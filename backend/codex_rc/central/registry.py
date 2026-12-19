@@ -323,7 +323,7 @@ class TargetRegistry:
 
     def check_enrollment(self, identity, binding):
         with self.repo.db() as conn:
-            self.require_active(conn, identity, recent=True)
+            self.require_active(conn, identity)
             socket_id = self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
             self.existing_binding(conn, identity, binding, socket_id)
             return socket_id
@@ -331,7 +331,7 @@ class TargetRegistry:
     def enroll_verified(self, identity, label, binding, operation, remember=None):
         """Atomically publish a verified connection in its owner's workspace."""
         with self.repo.db(write=True) as conn:
-            self.require_active(conn, identity, recent=True)
+            self.require_active(conn, identity)
             socket_id = self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
             self.existing_binding(conn, identity, binding, socket_id)
             approval = self._approve(conn, identity.user_id, label, binding)

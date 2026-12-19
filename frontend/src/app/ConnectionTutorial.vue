@@ -249,7 +249,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
               密码（加密保存）」。
             </li>
             <li>
-              点击「验证并连接」。若提示 Web 身份确认，输入 Codex RC 登录密码，而非 SSH 密码。{{
+              点击「验证并连接」。自助添加时无需再次输入 Web 密码。首次连接如提示主机指纹，请核对后再信任。{{
                 platform === 'linux'
                   ? '未开启自助登记时，提交登记并等待部署者核准，再进行连接。'
                   : '如未显示 Windows 原生选项，请联系部署者启用受信任的 Windows 接入。'

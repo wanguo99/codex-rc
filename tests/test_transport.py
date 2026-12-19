@@ -354,6 +354,41 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.proxy_commands)
         self.assertEqual(list(empty.iterdir()), [])
 
+    async def test_mkdir_is_exclusive_scoped_and_does_not_start_a_session(self):
+        project = self.file_root / "project"
+        project.mkdir()
+        client, connections, owner, _, target = await self.central_environment()
+        base = f"/api/v2/targets/{target}"
+        entry = await self.connect_sftp_target(client, connections, owner, target)
+        epoch = entry.manager.epoch
+        root = (await client.post(base + "/directory-tree", json={"connectionEpoch": epoch})).json()
+        body = dict(connectionEpoch=epoch, parent=root["items"][0]["token"], name="新 项目")
+
+        async def mkdir(**fields):
+            return await client.post(base + "/directories", json={**body, **fields})
+
+        for name in ("..", " ", "a/b", "a\b", ".SSH", ".git", ".codex", "x" * 256, "中" * 90):
+            self.assertIn((await mkdir(name=name)).status_code, (409, 422))
+        for fields in (
+            {"parent": "/project"},
+            {"parent": root["breadcrumbs"][0]["token"]},
+            {"connectionEpoch": "stale"},
+        ):
+            self.assertEqual((await mkdir(**fields)).status_code, 409)
+        self.assertEqual(list(project.iterdir()), [])
+        result = await mkdir()
+        self.assertEqual(result.status_code, 201, result.text)
+        page = result.json()
+        self.assertEqual(page["cwd"], "/project/新 项目")
+        self.assertTrue(page["selectionToken"])
+        self.assertTrue((project / "新 项目").is_dir())
+        self.assertEqual((await mkdir()).status_code, 409)
+        self.assertFalse(self.started_threads)
+        project.rename(self.file_root / "other")
+        project.symlink_to("other", target_is_directory=True)
+        self.assertEqual((await mkdir(name="outside")).status_code, 409)
+        self.assertFalse((project / "outside").exists())
+
     async def test_sftp_directory_tokens_recheck_scope_and_reject_replaced_directory(self):
         project = self.file_root / "project"
         project.mkdir()

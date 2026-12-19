@@ -89,6 +89,9 @@ class AuthRouteGateTests(unittest.TestCase):
                     "/api/v2/enroll-ssh",
                     "/api/v2/ssh-host-check",
                     "/api/v2/enroll-windows-ssh",
+                }:
+                    self.assertFalse(any(true_keyword(call, "recent") for call in guards))
+                if path in {
                     "/api/v2/targets/{target_id}/connect",
                     "/api/v2/targets/{target_id}/credentials/rotate",
                 } or (

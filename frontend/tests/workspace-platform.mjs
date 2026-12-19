@@ -95,7 +95,7 @@ await withWorkspaceFixture(async (context) => {
   await dialog.getByRole('radio', { name: /D:\\/ }).waitFor()
   await dialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
   await dialog.getByRole('radio', { name: '测试 ' + rawDirectory, exact: true }).check()
-  await dialog.getByRole('button', { name: '创建空白会话', exact: true }).click()
+  await dialog.getByRole('button', { name: '创建会话', exact: true }).click()
   await page.getByRole('heading', { name: '空白会话 1', exact: true }).waitFor()
   assert.equal(lifecycleWrites.length, 1)
   assert.equal(lifecycleWrites[0].body.cwd, rawDirectory)

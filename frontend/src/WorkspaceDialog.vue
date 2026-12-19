@@ -15,6 +15,7 @@ const props = defineProps<{
     initialTarget: string
     showTarget: boolean
     read: LifecyclePort['readDirectories']
+    mkdir: LifecyclePort['createDirectory']
     browse: LifecyclePort['browseDirectories']
     create: (scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) => Promise<void>
     pending: (scope: EnvironmentScope) => string[]
@@ -34,7 +35,9 @@ const browsed = ref<DirectorySelection | null>(null)
 const items = ref<Workspace[]>([]),
   selected = ref(''),
   loading = ref(true),
-  busy = ref(false),
+  working = ref(false),
+  makingDirectory = ref(false),
+  busy = computed(() => working.value || makingDirectory.value),
   error = ref(''),
   readError = ref(''),
   query = ref(''),
@@ -105,7 +108,7 @@ async function load(more = false) {
 async function create() {
   const scope = target.value
   if (!canCreate.value || !choice.value || !scope) return
-  busy.value = true
+  working.value = true
   error.value = ''
   const key = targetKey.value
   const generationAtClick = generation
@@ -118,26 +121,27 @@ async function create() {
   } catch (e) {
     if (key === targetKey.value && generation === generationAtClick) error.value = (e as Error).message
   } finally {
-    busy.value = false
+    working.value = false
   }
 }
 async function checkOperation() {
   const scope = target.value
   if (!scope || busy.value) return
   const key = targetKey.value
-  busy.value = true
+  working.value = true
   error.value = ''
   try {
     await props.scoped.check(scope, () => key === targetKey.value)
   } catch (e) {
     if (key === targetKey.value) error.value = (e as Error).message
   } finally {
-    busy.value = false
+    working.value = false
   }
 }
 function resetPicker(browse: boolean) {
   controller.abort()
   generation++
+  makingDirectory.value = false
   browsing.value = browse
   selectDirectory(null)
   items.value = []
@@ -236,7 +240,8 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
           :scope="target"
           :read="scoped.browse"
           :busy="busy"
-          :selected="!!browsed"
+          :mkdir="scoped.mkdir"
+          @creating="makingDirectory = $event"
           @select="selectDirectory"
         />
         <template v-else>
@@ -274,7 +279,7 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
         <output v-if="choice" aria-label="已选工作目录">{{ choice.directoryId }}</output>
         <span v-else class="muted small">选定工作目录后创建，不自动开始任务。</span>
         <button class="primary" :disabled="!canCreate" @click="create">
-          {{ busy ? '创建中…' : '创建空白会话' }}
+          {{ working ? '创建中…' : '创建会话' }}
         </button>
       </footer>
     </section>

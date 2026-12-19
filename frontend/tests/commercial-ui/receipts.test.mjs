@@ -61,14 +61,14 @@ for (const restore of ['same dialog', 'closed dialog', 'reload recent']) {
         }),
       )
       let dialog = await openPicker(page)
-      await button(dialog, '创建空白会话').evaluate((el) => {
+      await button(dialog, '创建会话').evaluate((el) => {
         el.click()
         el.click()
       })
       await dialog.getByText('操作结果待核对', { exact: true }).waitFor()
       assert.equal(posts.length, 1)
       await dialog.getByText(record.operationId, { exact: true }).waitFor()
-      assert.equal(await button(dialog, '创建空白会话').isEnabled(), false)
+      assert.equal(await button(dialog, '创建会话').isEnabled(), false)
       assert.equal(
         await page.evaluate(() => JSON.stringify({ ...sessionStorage }).includes('/fixture/west-project')),
         false,
@@ -81,7 +81,7 @@ for (const restore of ['same dialog', 'closed dialog', 'reload recent']) {
         await page.reload()
         dialog = await openPicker(page)
         await dialog.getByText(record.operationId, { exact: true }).waitFor()
-        assert.equal(await button(dialog, '创建空白会话').isEnabled(), false)
+        assert.equal(await button(dialog, '创建会话').isEnabled(), false)
         commandRecords.push(record)
       }
       reveal = true

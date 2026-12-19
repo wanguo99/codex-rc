@@ -70,6 +70,7 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 
 - `GET /api/v2/targets/{target_id}/directories` 保留当前账号的历史工作目录和已核验的本次新建目录。使用这一入口创建时，服务端仍会在当前账号的目录中核对路径。
 - `POST /api/v2/targets/{target_id}/directory-tree` 是只读操作。首次在请求体中提交 `connectionEpoch`，服务端复用当前目标的 SSH 连接打开 SFTP，读取主目录。进入子目录或跳至上级时提交返回节点的 `directory` 令牌。只读取一层，不执行 Shell 命令，不返回文件内容或文件名，也不从服务进程的本地文件系统取值。
+- `POST /api/v2/targets/{target_id}/directories` 仅接受当前连接代次、父目录导航令牌和单级名称。校验归属、路径、目录类型、列出权限和在线连接后，通过 SFTP 独占新建子目录并返回该目录页面。禁止在根目录或盘符根目录下创建。SFTP 路径校验和创建无法原子锁定父目录。响应丢失时刷新父目录核对，客户端不自动重试写入。
 - 单次读取限 12 秒、8,192 个原始条目，路径限 64 层、4,096 字节。按目录名排序，每页最多 80 个子目录。续页提交同一目录和 `cursor`，服务端重读当前层并核对名称摘要，目录变化时拒绝拼接。导航、分页和目录选择使用不同签名用途，绑定 Web 身份、设备、工作区、SSH 目标、连接代次及路径。只允许访问指定会话的环境不开放目录浏览。
 - `POST /api/v2/targets/{target_id}/threads` 对浏览选择使用 `cwd` 和对应的 `directoryToken`，在发送前再次核验签名、SFTP 规范路径、目录类型及可列出权限。两种来源都要通过 Codex 的 `fs/getMetadata` 检查，并在 `thread/start` 发送边界重新核对授权。只提交工作目录，沿用操作 ID 去重，不启动任务。目录选择与 Codex 打开目录由不同协议完成，无法保证跨进程原子锁定。
 

@@ -2515,7 +2515,7 @@ for (const source of ['全部会话', '活跃会话', '目录列表']) {
         await dialog.getByLabel('新建会话连接').selectOption('west')
         await dialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
         await dialog.getByRole('radio', { name: /west-page-two/ }).check()
-        await button('创建空白会话').click()
+        await button('创建会话').click()
         const heading = page.getByRole('heading', { name: '空白会话 1', exact: true })
         await heading.waitFor()
         await button('返回会话列表').click()

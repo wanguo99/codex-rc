@@ -51,13 +51,13 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
 
     def require_first_use(identity):
         with registry.repo.db() as db:
-            registry.require_active(db, identity, recent=True)
+            registry.require_active(db, identity)
             if first_use is None or has_policy(db):
                 raise HTTPException(403, "当前部署使用预先核验的 SSH 主机。")
 
     @app.post("/api/v2/ssh-host-check", response_model=SSHHostConfirmation)
     async def check_host(body: SSHHostCheck, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         require_first_use(identity)
         endpoint = body.address, body.port
         try:
@@ -77,7 +77,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll(body: SelfEnrollment, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         endpoint = body.address, body.port
         key = trusted_hosts.get(endpoint)
         if body.confirmationId is not None:
@@ -101,7 +101,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
 
     @app.post("/api/v2/enroll-windows-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll_windows(body: WindowsEnrollment, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         key = registry.windows_hosts.get((body.address, body.port))
         if not key:
             raise HTTPException(403, "此 SSH 主机未配置为可信 Windows 主机。")
@@ -114,7 +114,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     async def verify_enrollment(identity, body, binding):
         try:
             label = registry.label(body.label)
-            credential = await connections.supplied_credential(identity, body.credential)
+            credential = await connections.supplied_credential(identity, body.credential, enrollment=True)
         except ConnectionLimit:
             raise HTTPException(429, "私钥验证次数达到上限，请稍后再试。") from None
         except ValueError:
@@ -127,7 +127,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 raise HTTPException(503, "加密凭据库不可用，无法记住 SSH 密码。") from None
 
             def remember(db, target):
-                prepared = vault.prepare_password(db, identity, target, credential.secret)
+                prepared = vault.prepare_password(db, identity, target, credential.secret, enrollment=True)
                 vault.commit_password(db, identity, target, prepared)
 
         try:

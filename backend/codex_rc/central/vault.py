@@ -162,10 +162,14 @@ class CredentialVault:
     def password_aad(binding, target, revision):
         return b"codex-rc:ssh-password:v1:" + CredentialVault.aad(binding, target, revision, "")
 
-    def prepare_password(self, db, owner, target, secret):
-        self.registry.require_active(db, owner, recent=True)
+    def prepare_password(self, db, owner, target, secret, *, enrollment=False):
+        self.registry.require_active(db, owner, recent=not enrollment)
         binding = self.registry.owned(db, owner, target)
         old = self.password_info(db, target)
+        if enrollment and (
+            old or db.execute("SELECT 1 FROM connection_attempts WHERE target_id=?", (target,)).fetchone()
+        ):
+            raise PermissionError("Initial enrollment cannot replace existing credentials")
         revision = str(uuid4())
         nonce = secrets.token_bytes(12)
         self.require_version(db)

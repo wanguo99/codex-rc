@@ -163,14 +163,14 @@ try {
   const dialog = first.getByRole('dialog', { name: '新建会话', exact: true })
   await dialog.getByLabel('新建会话连接').selectOption(target)
   await button(dialog, '浏览目录').click()
-  await button(dialog, '选择当前目录').click()
+  await dialog.getByLabel('已选工作目录').waitFor()
   const checked = first.waitForResponse(
     (r) =>
       receipt &&
       r.url().endsWith(base + '/operations/' + receipt.operationId) &&
       r.request().method() === 'GET',
   )
-  await button(dialog, '创建空白会话').click()
+  await button(dialog, '创建会话').click()
   const resolved = await checked
   assert.equal(resolved.status(), 200)
   const result = await resolved.json()

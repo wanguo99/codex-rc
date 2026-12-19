@@ -138,6 +138,10 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
                 CentralConfig.from_env()
 
     async def test_first_use_confirmation_binds_the_device_and_persists_the_exact_key(self):
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE web_sessions SET issued_at=? WHERE user_id=?", (time() - 1000, self.viewer["id"])
+            )
         key = asyncssh.generate_private_key("ssh-ed25519")
         endpoint = {"address": "10.253.0.20", "port": 22, "linuxUser": "fixture-remote"}
         check = "/api/v2/ssh-host-check"

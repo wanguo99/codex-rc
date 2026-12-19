@@ -31,6 +31,7 @@ type Options = {
   verifyClipboard: (signal: AbortSignal) => Promise<boolean>
   readResumeEndpoint: LifecyclePort['readResumeEndpoint']
   readDirectories: LifecyclePort['readDirectories']
+  createDirectory: LifecyclePort['createDirectory']
   browseDirectories: LifecyclePort['browseDirectories']
   createTargets: Readonly<Ref<(EnvironmentScope & { label: string })[]>>
   selectedEnvironment: Readonly<Ref<string>>
@@ -58,6 +59,7 @@ export function useSessionManagement(options: Options) {
     verifyClipboard,
     readResumeEndpoint,
     readDirectories,
+    createDirectory,
     browseDirectories,
     createTargets,
     selectedEnvironment,
@@ -221,7 +223,7 @@ export function useSessionManagement(options: Options) {
       if (current()) managementError.value = (error as Error).message
     }
   }
-  function guardedDirectoryRead<Query, Page>(
+  function guardedDirectoryRequest<Query, Page>(
     read: (scope: EnvironmentScope, query: Query, signal: AbortSignal) => Promise<Page>,
   ) {
     return async (scope: EnvironmentScope, query: Query, signal: AbortSignal) => {
@@ -236,8 +238,9 @@ export function useSessionManagement(options: Options) {
     targets: createTargets.value,
     initialTarget: selectedEnvironment.value || selected.value?.target || '',
     showTarget: options.environmentLabels(),
-    read: guardedDirectoryRead(readDirectories),
-    browse: guardedDirectoryRead(browseDirectories),
+    read: guardedDirectoryRequest(readDirectories),
+    mkdir: guardedDirectoryRequest(createDirectory),
+    browse: guardedDirectoryRequest(browseDirectories),
     async create(scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) {
       const valid = () => current() && lifecycleCurrent(scope)
       const result = await lifecycle.submit({ kind: 'create', scope, ...choice }, valid, valid, (receipt) =>

@@ -1,4 +1,4 @@
-"""Read-only, owner-scoped workspace selection on an authenticated SSH target."""
+"""Owner-scoped workspace selection and single-directory creation on an authenticated SSH target."""
 
 from __future__ import annotations
 
@@ -29,6 +29,12 @@ class DirectoryTreeBody(StrictBody):
     connectionEpoch: str = Field(min_length=1, max_length=128)
     directory: str | None = Field(default=None, min_length=1, max_length=4200)
     cursor: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class CreateDirectoryBody(StrictBody):
+    connectionEpoch: str = Field(min_length=1, max_length=128)
+    parent: str = Field(min_length=1, max_length=4200)
+    name: str = Field(min_length=1, max_length=255)
 
 
 class DirectoryNode(BaseModel):
@@ -182,6 +188,36 @@ class DirectoryTree:
             selectionToken=self.selection.sign(cwd) if selectable else None,
             nextCursor=pages.pack(str(end)) if end < len(children) else None,
         )
+
+    async def create(self, body: CreateDirectoryBody, check) -> DirectoryTreePage:
+        parent = self.navigation.unpack(body.parent)
+        self._validate(parent)
+        if parent == "/" or (self.windows and DRIVE_ROOT.fullmatch(parent)):
+            raise Conflict("请先进入一个工作目录。")
+        if not body.name.strip() or not self._safe_name(body.name):
+            raise Conflict("请输入有效的单级目录名。")
+        path = parent + "/" + body.name
+        self._validate(path)
+        async with self._client() as client:
+            if not await same_directory(client, parent, self.windows):
+                raise Conflict("上级目录已变化，请重新选择。")
+            async with aclosing(client.scandir(parent)) as entries:
+                await anext(entries, None)
+            check()
+            try:
+                await client.mkdir(path, asyncssh.SFTPAttrs(permissions=0o700))
+            except asyncssh.SFTPPermissionDenied:
+                raise Conflict("当前 SSH 账号无权在此目录下新建目录。") from None
+            except (asyncssh.Error, OSError):
+                # OpenSSH SFTP v3 may report EEXIST as the generic FAILURE.
+                raise Conflict("未能确认创建结果，请刷新目录检查是否重名或无写入权限。") from None
+        check()
+        try:
+            return await self.browse(
+                DirectoryTreeBody(connectionEpoch=self.epoch, directory=self.navigation.pack(path))
+            )
+        except Conflict:
+            raise Conflict("目录已创建，但无法进入，请刷新上级目录核对。") from None
 
     async def verify(self, cwd: str, token: str):
         if not token.isascii() or not hmac.compare_digest(token, self.selection.sign(cwd)):

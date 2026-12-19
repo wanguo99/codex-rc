@@ -106,7 +106,7 @@ class TargetConnections:
         self.interaction_claims = None
         self.on_thread_deleted = lambda target, ident: None
 
-    async def supplied_credential(self, owner, body):
+    async def supplied_credential(self, owner, body, *, enrollment=False):
         if not isinstance(body, PrivateKeyConnect):
             return temporary_credential(body)
         now = monotonic()
@@ -116,7 +116,7 @@ class TargetConnections:
         self.key_attempts.append((now, owner.user_id))
         async with self.key_workers:
             with self.registry.repo.db() as db:
-                self.registry.require_active(db, owner, recent=True)
+                self.registry.require_active(db, owner, recent=not enrollment)
             return await asyncio.to_thread(temporary_credential, body)
 
     def status(self, owner, target):

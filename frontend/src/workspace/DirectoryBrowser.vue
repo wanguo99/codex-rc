@@ -8,9 +8,9 @@ const props = defineProps<{
   scope: EnvironmentScope
   read: LifecyclePort['browseDirectories']
   busy: boolean
-  selected: boolean
+  mkdir: LifecyclePort['createDirectory']
 }>()
-const emit = defineEmits<{ select: [choice: DirectorySelection | null] }>()
+const emit = defineEmits<{ select: [choice: DirectorySelection | null]; creating: [value: boolean] }>()
 const page = shallowRef<DirectoryTreePage>()
 const showHidden = ref(false)
 const visible = computed(() => {
@@ -20,6 +20,10 @@ const visible = computed(() => {
 const parent = computed(() => page.value?.breadcrumbs.at(-2))
 const entries = useTemplateRef<HTMLElement>('entries')
 const breadcrumbs = useTemplateRef<HTMLElement>('breadcrumbs')
+const editing = ref(false)
+const name = ref('')
+const nameInput = useTemplateRef<HTMLInputElement>('nameInput')
+const createError = ref('')
 const loading = ref(false)
 const error = ref('')
 const disabled = computed(() => props.busy || loading.value)
@@ -29,6 +33,7 @@ let last: DirectoryTreeQuery = { directory: null, cursor: null }
 
 async function load(directory: string | null, cursor: string | null = null) {
   if (disabled.value) return
+  editing.value = false
   last = { directory, cursor }
   emit('select', null)
   error.value = ''
@@ -51,6 +56,7 @@ async function load(directory: string | null, cursor: string | null = null) {
       if (entries.value) entries.value.scrollTop = 0
       if (breadcrumbs.value) breadcrumbs.value.scrollLeft = breadcrumbs.value.scrollWidth
     }
+    if (!controller.signal.aborted) choose()
   } catch (e) {
     if (!controller.signal.aborted) error.value = (e as Error).message
   } finally {
@@ -59,8 +65,46 @@ async function load(directory: string | null, cursor: string | null = null) {
   }
 }
 function choose() {
-  if (disabled.value || error.value || !page.value?.selectionToken) return
+  if (!page.value?.selectionToken) return
   emit('select', { directoryId: page.value.cwd, directoryToken: page.value.selectionToken })
+}
+async function editName() {
+  if (disabled.value || !page.value?.selectionToken) return
+  editing.value = true
+  name.value = ''
+  createError.value = ''
+  emit('select', null)
+  await nextTick()
+  nameInput.value?.focus()
+}
+function cancel() {
+  if (disabled.value) return
+  editing.value = false
+  choose()
+}
+async function createFolder() {
+  const parent = page.value?.breadcrumbs.at(-1)?.token
+  if (!parent || !editing.value || disabled.value || !name.value.trim()) return
+  loading.value = true
+  emit('creating', true)
+  createError.value = ''
+  try {
+    const result = await props.mkdir(props.scope, { parent, name: name.value.trim() }, controller.signal)
+    if (controller.signal.aborted) return
+    editing.value = false
+    seen.clear()
+    last = { directory: result.breadcrumbs.at(-1)!.token, cursor: null }
+    page.value = result
+    choose()
+    await nextTick()
+    if (entries.value) entries.value.scrollTop = 0
+    if (breadcrumbs.value) breadcrumbs.value.scrollLeft = breadcrumbs.value.scrollWidth
+  } catch (e) {
+    if (!controller.signal.aborted) createError.value = (e as Error).message
+  } finally {
+    loading.value = false
+    if (!controller.signal.aborted) emit('creating', false)
+  }
 }
 onMounted(() => load(null))
 onBeforeUnmount(() => controller.abort())
@@ -80,10 +124,10 @@ onBeforeUnmount(() => controller.abort())
       </button>
       <button
         class="secondary"
-        :disabled="disabled || !!error || !page?.selectionToken || selected"
-        @click="choose"
+        :disabled="disabled || !!error || !page?.selectionToken || editing"
+        @click="editName"
       >
-        {{ selected ? '已选择当前目录' : '选择当前目录' }}
+        新建目录
       </button>
     </div>
     <label class="hidden-toggle">
@@ -104,7 +148,23 @@ onBeforeUnmount(() => controller.abort())
       </template>
     </nav>
     <output v-if="page" class="directory-path mono" aria-label="当前目录">{{ page.cwd }}</output>
-    <p v-if="loading" class="muted small" role="status">正在读取服务器目录…</p>
+    <form v-if="editing" class="new-folder" @submit.prevent="createFolder" @keydown.esc.stop="cancel">
+      <input
+        ref="nameInput"
+        v-model="name"
+        aria-label="目录名称"
+        placeholder="输入目录名称"
+        maxlength="255"
+        autocomplete="off"
+        :disabled="disabled"
+      />
+      <button type="button" class="outline" :disabled="disabled" @click="cancel">取消</button>
+      <button class="primary" type="submit" :disabled="disabled || !name.trim()">创建</button>
+      <p v-if="createError" role="alert" class="error">{{ createError }}</p>
+    </form>
+    <p v-if="loading" class="muted small" role="status">
+      {{ editing ? '正在创建目录…' : '正在读取服务器目录…' }}
+    </p>
     <div v-else-if="error" class="directory-error" role="alert">
       <span class="error">{{ error }}</span>
       <button class="outline" :disabled="disabled" @click="load(last.directory, last.cursor)">重试</button>
@@ -142,6 +202,18 @@ onBeforeUnmount(() => controller.abort())
 </template>
 
 <style scoped>
+.new-folder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+.new-folder input {
+  min-width: 0;
+  width: 100%;
+}
+.new-folder p {
+  grid-column: 1/-1;
+}
 .directory-browser {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

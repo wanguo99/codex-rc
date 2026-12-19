@@ -68,14 +68,14 @@ export async function assertDirectoryCreation({ windows }) {
       const target = dialog.getByLabel('新建会话连接')
       const button = (name) => dialog.getByRole('button', { name, exact: true })
       const toggle = dialog.getByRole('checkbox', { name: '显示隐藏目录' })
-      const choose = button('选择当前目录')
-      const create = button('创建空白会话')
+      const mkdir = button('新建目录')
+      const create = button('创建会话')
       const selected = dialog.getByLabel('已选工作目录')
       const recent = dialog.getByRole('radio', { name: /west-project/ })
       async function selectHome() {
         await button('浏览目录').click()
         await button(first.name).waitFor()
-        await choose.click()
+
         await selected.waitFor()
       }
       async function openProject() {
@@ -107,16 +107,15 @@ export async function assertDirectoryCreation({ windows }) {
       assert.equal(await button(hidden.name).count(), 0)
       assert.equal(reads.length, 1)
       assert.equal(await dialog.getByLabel('当前目录').innerText(), homePath)
-      assert.equal(await create.isEnabled(), false)
+      assert.equal(await create.isEnabled(), true)
       if (!windows) {
-        await choose.click()
         await selected.waitFor()
         await button('返回上级目录').click()
         await dialog.getByLabel('当前目录').filter({ hasText: /^\/$/ }).waitFor()
         await dialog.getByText('当前仅有隐藏目录。').waitFor()
         await toggle.check()
         await button(hidden.name).waitFor()
-        assert.equal(await choose.isEnabled(), false)
+        assert.equal(await mkdir.isEnabled(), false)
         assert.equal(await create.isEnabled(), false)
         await button('返回常用目录').click()
         await recent.waitFor()
@@ -143,6 +142,24 @@ export async function assertDirectoryCreation({ windows }) {
         await button('重试').click()
         await button(first.name).waitFor()
       }
+      let writes = 0
+      await page.route('**/targets/west/directories', (route) => {
+        if (route.request().method() !== 'POST') return route.fallback()
+        writes++
+        assert.deepEqual(route.request().postDataJSON(), {
+          connectionEpoch: versions.west.epoch,
+          parent: home.token,
+          name: project.name,
+        })
+        return route.fulfill({
+          status: 201,
+          json: { targetId: 'west', epoch: versions.west.epoch, ...treePage(project.token, null) },
+        })
+      })
+      await mkdir.click()
+      assert.equal(await create.isEnabled(), false)
+      await button('取消').click()
+      assert.equal(await selected.innerText(), homePath)
       await openProject()
       await button('返回上级目录').click()
       await button(first.name).waitFor()
@@ -155,7 +172,7 @@ export async function assertDirectoryCreation({ windows }) {
         [home.token, 'next-page'],
         [project.token, null],
       ])
-      await choose.click()
+
       assert.equal(await selected.innerText(), cwd)
       assert.equal(
         await dialog.evaluate((element) =>
@@ -171,6 +188,15 @@ export async function assertDirectoryCreation({ windows }) {
         ),
         true,
       )
+      await button('返回上级目录').click()
+      await button(first.name).waitFor()
+      await mkdir.click()
+      const input = dialog.getByLabel('目录名称')
+      await input.fill(project.name)
+      await input.press('Enter')
+      await selected.filter({ hasText: project.name }).waitFor()
+      assert.equal(await selected.innerText(), cwd)
+      assert.equal(writes, 1)
       assert.equal(lifecycleWrites.length, 0)
       await create.click()
       await page.getByRole('heading', { name: '空白会话 1', exact: true }).waitFor()

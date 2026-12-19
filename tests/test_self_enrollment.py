@@ -1165,16 +1165,26 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.repo.targets(self.ida), [])
         self.assertFalse(self.runtime.active)
 
-    async def test_recent_auth_rejects_before_any_connection_and_has_specific_code(self):
+    async def test_valid_older_session_enrolls_once_but_cannot_change_credentials(self):
+        initialize_vault_key(self.runtime.registry, self.root)
         with self.repo.db(write=True) as db:
             db.execute(
                 "UPDATE web_sessions SET issued_at=? WHERE user_id=?", (time() - 1000, self.ida.user_id)
             )
-        response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        body = self.body()
+        body["credential"]["remember"] = True
+        response = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(response.status_code, 201, response.text)
+        target = response.json()["targetId"]
+        self.assertEqual(len(self.wires), 1)
+        with self.repo.db() as db:
+            self.assertTrue(
+                db.execute("SELECT 1 FROM target_passwords WHERE target_id=?", (target,)).fetchone()
+            )
+        response = await self.a.post(f"/api/v2/targets/{target}/connect", json=self.body()["credential"])
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["code"], "RECENT_AUTH_REQUIRED")
-        self.assertEqual(self.wires, [])
-        self.assertEqual(self.repo.targets(self.ida), [])
+        self.assertEqual(len(self.wires), 1)
 
     async def test_reserved_socket_is_checked_before_enrollment_and_on_connect(self):
         def entry(name, user):

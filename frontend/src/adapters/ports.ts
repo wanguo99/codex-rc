@@ -98,6 +98,11 @@ export interface LifecyclePort {
   readonly lifecycleBatchLimit: number
   readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal): Promise<LifecyclePermissions>
   readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal): Promise<DirectoryPage>
+  createDirectory(
+    scope: EnvironmentScope,
+    input: { parent: string; name: string },
+    signal: AbortSignal,
+  ): Promise<DirectoryTreePage>
   browseDirectories(
     scope: EnvironmentScope,
     query: DirectoryTreeQuery,

@@ -326,6 +326,21 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       complete: !result.nextCursor,
     }
   }
+  async createDirectory(
+    scope: EnvironmentScope,
+    input: { parent: string; name: string },
+    signal: AbortSignal,
+  ) {
+    const result = await request<Schema<'DirectoryTreePage'>>(
+      '/api/v2' + targetPath(scope.target) + '/directories',
+      { connectionEpoch: scope.epoch, ...input } satisfies Schema<'CreateDirectoryBody'>,
+      'POST',
+      signal,
+    )
+    if (result.targetId !== scope.target || result.epoch !== scope.epoch)
+      throw new Error('连接已变化，请刷新目录核对。')
+    return { ...scope, ...result }
+  }
   async browseDirectories(scope: EnvironmentScope, query: DirectoryTreeQuery, signal: AbortSignal) {
     const { directory, cursor } = query
     const result = await request<Schema<'DirectoryTreePage'>>(

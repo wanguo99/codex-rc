@@ -1053,6 +1053,7 @@ const {
   verifyClipboard,
   readResumeEndpoint: (scope, signal) => props.adapter.readResumeEndpoint(scope, signal),
   readDirectories: (scope, cursor, signal) => props.adapter.readDirectories(scope, cursor, signal),
+  createDirectory: (scope, input, signal) => props.adapter.createDirectory(scope, input, signal),
   browseDirectories: (scope, query, signal) => props.adapter.browseDirectories(scope, query, signal),
   createTargets,
   selectedEnvironment,

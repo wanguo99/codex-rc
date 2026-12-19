@@ -1,4 +1,4 @@
-"""Read-only Codex views scoped to the owner, verified target and connection epoch."""
+"""Codex views and workspace directory creation scoped to the owner, verified target and connection epoch."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from .schemas import StrictBody
 from .scoped_cursor import ScopedCursor
-from .directory_tree import DirectoryTree, DirectoryTreeBody, DirectoryTreePage
+from .directory_tree import CreateDirectoryBody, DirectoryTree, DirectoryTreeBody, DirectoryTreePage
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..session_scan import InvalidNativeResponse, loaded_page, read_thread
@@ -581,6 +581,24 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
             if body.connectionEpoch != entry.manager.epoch:
                 raise StaleScope("连接已变化，请重新选择工作目录。")
             return await DirectoryTree(key, owner, target_id, entry).browse(body)
+
+    @app.post("/api/v2/targets/{target_id}/directories", response_model=DirectoryTreePage, status_code=201)
+    async def create_directory(target_id: str, body: CreateDirectoryBody, request: Request):
+        owner = require(request)
+        async with read(owner, target_id) as entry:
+
+            def check():
+                if (
+                    entry.manager.epoch != body.connectionEpoch
+                    or connections.reader(owner, target_id) is not entry
+                ):
+                    raise StaleScope("连接已变化，请刷新目录核对。")
+
+            check()
+            result = await DirectoryTree(key, owner, target_id, entry).create(body, check)
+            check()
+            connections.registry.repo.audit(owner, "directory.create", "success", target_id)
+            return result
 
     @app.get("/api/v2/targets/{target_id}/directories", response_model=DirectoryCandidates)
     async def directories(
