@@ -113,3 +113,32 @@ test('a failed encoded-file read removes only the newly staged candidate files',
   await assert.rejects(readFile(manifest), { code: 'ENOENT' })
   assert.deepEqual(await readFile(join(old, 'assets', oldName)), text)
 })
+
+test('portable builds keep one generation and verify inherited records before exclusion', async (t) => {
+  const { old, next } = await fixture(t)
+  const { createHash } = await import('node:crypto')
+  const digest = (value) => createHash('sha256').update(value).digest('hex')
+  const prior = {
+    format: 1,
+    commit: 'a'.repeat(40),
+    currentIndexSha256: digest('old shell'),
+    retained: [{ name: oldName, bytes: text.length, sha256: digest(text) }],
+  }
+  const path = join(old, 'portable-release.json')
+  await writeFile(path, JSON.stringify(prior))
+  await writeFile(join(next, 'assets', fontName), 'fixture font')
+  await assert.rejects(retainAssets(old, next, true, 'b'.repeat(40)), /identity mismatch/)
+  await writeFile(path, JSON.stringify({ ...prior, retained: [...prior.retained, ...prior.retained] }))
+  await assert.rejects(retainAssets(old, next, true, prior.commit), /asset mismatch/)
+  await writeFile(path, JSON.stringify(prior))
+  const result = await retainAssets(old, next, true, prior.commit)
+  assert.equal(result.retained.length, 0)
+  assert.deepEqual(
+    result.shared.map((item) => item.name),
+    [fontName],
+  )
+  assert.deepEqual(
+    await readdir(join(next, 'assets')).then((files) => files.filter((name) => name.startsWith(oldName))),
+    [],
+  )
+})

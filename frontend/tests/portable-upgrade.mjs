@@ -47,7 +47,13 @@ await withWorkspaceFixture(
     await page.getByRole('button', { name: '工单系统', exact: true }).click()
     const menu = page.getByRole('dialog', { name: '工单中心', exact: true })
     await menu.waitFor()
-    assert.equal(await menu.getAttribute('data-package-build'), null)
+    const previousScript = await readFile(join(previous, 'assets', support.name), 'utf8')
+    assert.equal(
+      await menu.evaluate(
+        (node) => node.closest('[data-package-build]')?.getAttribute('data-package-build') ?? null,
+      ),
+      previousScript.includes(report.previousCommit) ? report.previousCommit : null,
+    )
     const served = assetServer.requests.find(({ path }) => path === asset)
     assert.equal(served?.contentType, 'application/javascript')
     assert.ok(['gzip', 'br'].includes(served?.encoding))

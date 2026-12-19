@@ -202,12 +202,12 @@ def verify_retained_assets(client, manifest):
         chunk = next(
             (
                 item
-                for item in manifest["retained"]
+                for item in manifest["retained"] + manifest.get("shared", [])
                 if item["name"].endswith(suffix) and item["bytes"] >= 1024
             ),
             None,
         )
-        assert chunk is not None, f"Expected a retained {suffix} asset with compressed variants"
+        assert chunk is not None, f"Expected a previous-build {suffix} asset with compressed variants"
         path = "/assets/" + chunk["name"]
         response = client.get(path, headers={"Accept-Encoding": "identity"}).raise_for_status()
         assert mime in response.headers["Content-Type"]

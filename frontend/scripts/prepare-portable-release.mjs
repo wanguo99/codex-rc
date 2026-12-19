@@ -18,7 +18,7 @@ const index = join(current, 'index.html')
 const html = await readFile(index, 'utf8')
 if (!html.includes('</head>') || html.includes('name="codex-rc-build"'))
   throw new Error('Expected an unstaged public build.')
-const preserved = await retainAssets(previous, current, true)
+const preserved = await retainAssets(previous, current, true, previousCommit)
 await writeFile(
   index,
   html.replace('</head>', '<meta name="codex-rc-build" content="' + commit + '">\n</head>'),
@@ -30,6 +30,7 @@ const report = {
   previousIndexSha256: hash(await readFile(join(previous, 'index.html'))),
   currentIndexSha256: hash(await readFile(index)),
   retained: preserved.retained,
+  shared: preserved.shared,
 }
 await writeFile(join(current, 'portable-release.json'), JSON.stringify(report, null, 2) + '\n', {
   flag: 'wx',

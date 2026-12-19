@@ -78,11 +78,33 @@ function sorted(items) {
 }
 
 // Validate every collision before copying anything; repeat runs preserve provenance.
-export async function retainAssets(previousDist, candidateDist, apply = false) {
+export async function retainAssets(previousDist, candidateDist, apply = false, previousCommit) {
   const previous = await publicDirectory(previousDist)
   const candidate = await publicDirectory(candidateDist)
   if (previous === candidate) throw new Error('Previous and candidate assets must differ')
   const old = await inventory(previous)
+  // The preceding package also contains assets inherited from its own predecessor.
+  // Only its original build is needed for tabs opened on that release.
+  if (previousCommit) {
+    const previousRoot = dirname(previous)
+    const raw = await readOptional(join(previousRoot, 'portable-release.json'))
+    if (raw) {
+      const prior = JSON.parse(raw.toString('utf8'))
+      if (
+        prior.format !== 1 ||
+        prior.commit !== previousCommit ||
+        prior.currentIndexSha256 !== hash(await readRegular(join(previousRoot, 'index.html'))) ||
+        !Array.isArray(prior.retained)
+      )
+        throw new Error('Previous release identity mismatch')
+      for (const entry of prior.retained) {
+        const actual = old.get(entry.name)
+        if (!actual || actual.bytes !== entry.bytes || actual.sha256 !== entry.sha256)
+          throw new Error('Previous retained asset mismatch')
+        old.delete(entry.name)
+      }
+    }
+  }
   const current = await inventory(candidate)
   const manifest = join(dirname(resolve(candidateDist)), manifestName)
   const existing = await readOptional(manifest)
@@ -116,6 +138,7 @@ export async function retainAssets(previousDist, candidateDist, apply = false) {
     build: provenance.build,
     retained,
     additions: sorted(additions),
+    shared: sorted([...old.values()].filter((item) => current.has(item.name))),
     candidateBytes: retained.reduce((total, item) => total + item.bytes, 0),
   }
   if (!apply) return result
