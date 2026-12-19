@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **2026-12-20 交互自动刷新**。7002 已上线 `326f2ec`，下次以该单文件为更新前序。浮窗与会话内交互自动更新，旧回复不重放。见[部署交接第 152 节](usr-local-deployment-handoff.md#interaction-auto-refresh)。
+
 - **2026-12-20 交互提示**。7002 已上线 `75674a9`，下次以该单文件为更新前序。签名刷新与可见内容变化分别处理，继续拒绝过期提交。见[部署交接第 151 节](usr-local-deployment-handoff.md#interaction-notice)。
 
 - **2026-12-20 会话列表空状态**。7002 已上线 `bc5b77d`，下次以该单文件为更新前序。按筛选后的可见会话和待处理交互统一判断空状态，单个连接没有结果不会单独显示提示。见[部署交接第 150 节](usr-local-deployment-handoff.md#catalog-empty)。
