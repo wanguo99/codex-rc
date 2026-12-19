@@ -45,5 +45,26 @@ jobs:
       - run: npm --prefix frontend run test:auth-baseline
       - run: npm --prefix frontend run test:interaction-performance
       - run: npm --prefix frontend run test:interaction-latency
-      - run: npm --prefix frontend run test:workspace:domains
+      - name: Workspace domain regressions
+        id: workspace
+        shell: bash
+        run: |
+          set -o pipefail
+          npm --prefix frontend run test:workspace:domains 2>&1 | tee "$RUNNER_TEMP/workspace-domains.tap"
+      - name: Record failed workspace tests
+        if: failure() && steps.workspace.outcome == 'failure'
+        shell: bash
+        run: |
+          while IFS= read -r line; do
+            if [[ "$line" == "not ok "* ]]; then
+              echo "::error file=frontend/tests/workspace-domains.mjs::${line//%/%25}"
+            fi
+          done < "$RUNNER_TEMP/workspace-domains.tap"
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.workspace.outcome == 'failure'
+        with:
+          name: workspace-domains-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/workspace-domains.tap
+          retention-days: 7
+          if-no-files-found: error
       - run: npm --prefix frontend run test:browser

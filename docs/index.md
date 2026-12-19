@@ -39,6 +39,7 @@
 - [商用优化并行开发计划](commercial-optimization-plan.md)列出文件归属、共同约定和验收顺序。首轮 [P0 验证记录](commercial-p0-verification.md)列出已完成工作、升级条件和限制。其余任务见[暂停待办](commercial-optimization-plan.md#paused)。四份任务书分别是 [A 后端写入与操作核对](commercial-plan-a-writes.md)、[B 原生状态与目录读取](commercial-plan-b-runtime.md)、[C 前端工作台与交互](commercial-plan-c-workspace.md)、[D 验证、运维与交付](commercial-plan-d-delivery.md)。
 - [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
 - [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
+- [架构、模块解耦与数据一致性重构计划](architecture-quality-roadmap.md)整理 AQ0–AQ8 的改造范围、测试基线、验收和回退条件。
 - [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。
 - [模块解耦与状态管理开发方案](module-decoupling-development-plan.md)涵盖身份与账户、SSH 连接、状态失效、操作复用、分阶段验收和交接。
 - [企业级重构设计](enterprise-refactor-design.md)、[实施与交接](enterprise-refactor-work-plan.md)、[前端实施记录](frontend-unification-progress.md)。

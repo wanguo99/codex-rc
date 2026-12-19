@@ -1,0 +1,56 @@
+# AQ0 规则、测试与基线
+
+[重构计划](architecture-quality-roadmap.md) · 源码 `6f69036` · 2026-12-19。所有场景使用合成数据。表中负责人指承担该规则的模块及后续阶段，测试名可在 tests 下检索。已有用例只证明其覆盖的路径。
+
+## AQ0.1 规则与增量工作
+
+| 规则 | 实现入口 | 已有测试或测试文件 | 仍需核对的场景与负责阶段 |
+| --- | --- | --- | --- |
+| 双设备同一 Thread，共享订阅、重放审批、终端完成同步 | central/events.py、sessions.py | test_two_devices_share_subscription_and_terminal_resolution、test_dual_client_pending_replay_resolved_and_disconnect | 叠加慢客户端、重连及迟到完成事件，AQ6/8 |
+| 初始化完整、预算分离 | central/web.py、events.py、controls.py | test_snapshot_admission_is_bounded_scoped_and_logs_no_identifiers | 缺服务、部分启动失败与清理，AQ1 |
+| 旧读不得越权返回 | central/catalog.py、sessions.py | test_central_catalog_authorization.py | 同名 Thread 跨目标交换、迟到的分页与实时快照，AQ2 |
+| 读取不完整不能清空活跃事实 | central/catalog.py、runtime.py | test_no_silent_retirement_on_missing_null_rpc_or_malformed_middle_page | 断开与扫描交错时的三态投影，AQ2/3 |
+| 恢复与手动预算分离、显式断开终止恢复 | central/runtime.py | test_five_recoveries_and_four_regular_connections_have_independent_limits、test_verified_loss_recovery_respects_manual_disconnect_and_failed_handshake | 旧代 finally 与新代占位竞争，AQ3 |
+| 幂等、执行权与证据 | central/operation_execution.py、operation_journal.py、operation_recovery.py | test_commercial_writes_recovery.py、test_central_catalog_journal.py | 真实隔离子进程在各持久化边界退出，AQ4 |
+| 无稳定账户的回执与授权 | central/operation_execution.py | test_commercial_writes_receipts.py | 主体变化与回执查询并发，AQ4 |
+| 密钥及备份隔离 | central/vault_rotation.py、recovery.py | test_central_operations.py | 锁竞争、轮换中断和备份重叠，AQ5 |
+| 上传不越界 | central/project_files.py | test_project_file_upload_streams_through_the_verified_ssh_connection | 并发同名、断流、空间耗尽，AQ5 |
+| 事件与历史归并 | sessions.py、domain.py | test_sessions.py、test_commercial_runtime_scan.py | 旧历史与新事件交叉、显式恢复调用次数，AQ6 |
+| 标签、草稿、待处理及回执 | SessionWorkspace.vue、workspaceSync.ts、sessionInteractionStore.ts | frontend/tests/workspace-domains.mjs、workspace/directory-browser.mjs | 页面返回、筛选、重连组合及慢设备，AQ7 |
+| 有界实时输出与服务恢复 | central/events.py、scripts/soak-central.py | test_commercial_runtime_events.py、test_soak_central.py | 慢读、长输出、队列峰值和固定候选长稳，AQ8 |
+
+## AQ1 输入清单
+
+- web.py 创建 repository、auth、connections、push、read_budget 和 snapshot_budget。目录及控制读取共享普通预算，快照读取使用独立预算。
+- events.py 注册 central_user_watchers、announce_update 和 operational_counts。前者供诊断读取，后两者供升级通知、运行观测使用。
+- controls.py 创建 operation_journal 和 operation_executor 并挂接连接丢失及审批完成回调。诊断与 lifespan 依赖这些安装副作用。
+- 关闭时先停观测、推送和连接，再停恢复任务，最后核对日志并关闭写入器。验证每一步异常时其余资源仍能清理；不改变恢复证据收集顺序。
+
+## AQ0.2 基线环境与证据
+
+Linux x86_64，Python 3.13.5，Node 22.23.5，依赖取自当前虚拟环境与前端安装。未固定独占 CPU，后端与前端同时运行。原始输出留在本机忽略目录 `.local/aq0/`，测试脚本名称对应日志文件名。此处为回归基准，不能替代 AQ8 隔离负载下的分位数或长稳证明。
+
+主线 [50442408358](https://github.com/wanguo99/codex-rc/actions/runs/50442408358) 与 [50441379566](https://github.com/wanguo99/codex-rc/actions/runs/50441379566) 在工作台领域测试失败，中间 [50442020061](https://github.com/wanguo99/codex-rc/actions/runs/50442020061) 成功。公开注释仅有退出码，不能据此判定具体断言。后续 CI 保留该步骤失败时的 TAP 输出七天，并将失败用例名写入注释。通过合成退出码 0、1 验证管道保留失败及百分号转义。
+
+Chromium（Playwright 1.65.0），CPU 可用列表 0–95。下表为身份夹具每场景三次的原始毫秒值，每次启动仅一次身份查询。
+
+| 场景 | 首条健康设备会话 | 首条消息 |
+| --- | --- | --- |
+| fast | 389 / 347 / 310 | 404 / 367 / 328 |
+| 120ms | 804 / 804 / 803 | 913 / 914 / 915 |
+| 150ms | 938 / 922 / 927 | 1079 / 1062 / 1067 |
+| 150ms-slow-peer | 921 / 901 / 910 | 1061 / 1040 / 1052 |
+| active-first | 924 / 917 / 918 | 1066 / 1058 / 1057 |
+
+审批延迟夹具单次点击至关闭 9 ms，提交 464 ms。弹窗性能夹具打开 124 ms，帧间隔 P95 为 16.8 ms。JS/CSS 原始体积 1,369,860 / 1,370,000 字节，干净构建 3,315,793 / 3,400,000 字节。AQ7 必须继续使用现有门槛。
+
+隔离 ASGI 短测命令如下。5 个用户、10 个目标、10 个浏览器模拟客户端和 1,000 条元数据运行 90.012 秒，注入两轮故障。预期 260 次投递中 180 次匹配、80 次合并，重复、超时、意外事件及未决均为零。目录、正文、事件 P95 分别为 456.45、85.633、188.577 ms，RSS 峰值 96.55 MiB。该事件指标不含真实浏览器绘制。实际运行时重启计数为零，不能用此结果证明重启恢复。
+
+```bash
+mkdir -p .local/aq0
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 2 --slow-target-ms 120 --result .local/aq0/soak.json
+```
+
+后端全量 463 项收录，454 项通过，Windows NTFS 7 项和 Winsock 2 项按平台跳过。Ruff 检查及格式、OpenAPI 兼容与重新生成、前端生成类型无差异。前端领域 19、列表 20、身份协调 8、保留资源 5 项通过，身份清单、格式、类型及构建通过。
+
+工作台领域 62 项全部通过（254.638 秒），Chromium 完整浏览器脚本通过。既往远端失败尚未获得具体断言，涉及前端迁移前继续核查。AQ0 本地验收完成，下一项 AQ1.1。
