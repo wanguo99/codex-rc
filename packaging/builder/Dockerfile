@@ -1,6 +1,6 @@
 FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
 FROM ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
-ARG UBUNTU_MIRROR
+ARG UBUNTU_MIRROR=""
 RUN set -eu; if [ -n "$UBUNTU_MIRROR" ]; then sed -i -E "s#http://(archive|security).ubuntu.com/ubuntu#$UBUNTU_MIRROR#g" /etc/apt/sources.list; fi; \
     apt-get -o Acquire::Retries=3 update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates git curl gcc libc6-dev make binutils openssl libsqlite3-0 libbz2-1.0 libffi8 liblzma5 libreadline8 libuuid1 libexpat1 \
