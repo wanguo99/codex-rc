@@ -11,7 +11,7 @@ export async function loginWorkspace({ page, origin, reads, api }) {
   await page.getByLabel('当前密码', { exact: true }).fill('synthetic-fixture')
   await page.getByLabel('新密码', { exact: true }).fill('synthetic-replacement')
   await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-replacement')
-  await page.getByRole('radio', { name: '仅本次浏览器会话' }).check()
+  assert.equal(await page.getByRole('radio').count(), 0)
   await page.getByRole('button', { name: '修改密码', exact: true }).click()
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
   assert.equal(await page.locator('.workspace > aside.sessions').count(), 1)

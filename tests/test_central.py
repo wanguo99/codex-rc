@@ -486,7 +486,7 @@ class CentralWebTests(unittest.TestCase):
         )
         self.assertEqual(a.get("/api/v2/targets").headers["cache-control"], "no-store")
 
-    def test_full_login_capacity_only_replaces_the_current_valid_session(self):
+    def test_login_beyond_32_only_replaces_the_current_valid_session(self):
         client, other = self.client(), self.client()
         name = "fixture-alice"
         payload = dict(username=name, password=PASSWORD)
@@ -494,27 +494,26 @@ class CentralWebTests(unittest.TestCase):
         self.login(client, name)
         previous = client.cookies.get(COOKIE)
         self.login(other, "fixture-bob")
+        bob_token = other.cookies.get(COOKIE)
         uid = self.alice["id"]
         password_hash = self.repo.login_record(name)["password_hash"]
         for i in range(31):
             self.repo.issue(uid, password_hash, f"fixture-{i}", time() + 3600)
-        denied = other.post(path, json=payload, headers=HEADERS)
-        self.assertEqual(denied.status_code, 409)
-        self.assertIn("32", denied.json()["detail"])
-        self.assertIn("可信设备", denied.json()["detail"])
-        self.assertTrue(other.get("/api/v2/auth/session").json()["authenticated"])
         self.assertEqual(
             client.post(path, json=dict(payload, password=OTHER), headers=HEADERS).status_code, 401
         )
         self.assertIsNotNone(self.app.state.auth.identity(previous))
+        self.login(other, name)
+        self.assertIsNone(self.app.state.auth.identity(bob_token))
+        self.assertIsNotNone(self.app.state.auth.identity(previous))
         self.login(client, name)
         self.assertIsNone(self.app.state.auth.identity(previous))
-        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 32)
+        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 33)
         self.assertTrue(all(self.repo.identity(f"fixture-{i}") for i in range(31)))
         with self.repo.db(write=True) as db:
             db.execute("UPDATE web_sessions SET expires_at=0 WHERE digest='fixture-0'")
         self.login(self.client(), name)
-        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 32)
+        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 33)
 
     def test_failed_login_rotation_keeps_previous_session(self):
         client = self.client()

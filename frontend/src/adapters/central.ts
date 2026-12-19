@@ -186,7 +186,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
               name: value.user.username,
               roleLabel: value.user.platformRole === 'admin' ? '平台管理员' : '普通用户',
               workspace: value.workspace?.label,
-              canDevices: true,
+              canChangePassword: true,
               platformAdmin: value.user.platformRole === 'admin',
             }
           : undefined,

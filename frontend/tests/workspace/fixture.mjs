@@ -273,7 +273,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         assert.deepEqual(req.postDataJSON(), {
           username: 'fixture',
           password: 'synthetic-fixture',
-          remember: true,
+          remember: false,
         })
         authenticated = true
         json = { authenticated: true }

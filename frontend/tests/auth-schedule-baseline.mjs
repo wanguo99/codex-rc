@@ -197,7 +197,7 @@ async function run(scenario, sample) {
       assert.deepEqual(req.postDataJSON(), {
         username: 'fixture',
         password: 'synthetic-fixture',
-        remember: true,
+        remember: false,
       })
       authenticated = true
       return reply({ authenticated: true })

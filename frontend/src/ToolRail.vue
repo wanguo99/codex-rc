@@ -3,15 +3,13 @@ import { computed, ref } from 'vue'
 import GitHubIcon from './GitHubIcon.vue'
 import { useDialogFocus } from './dialogFocus'
 import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
-export type RailAction =
-  'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'tutorial' | 'settings'
+export type RailAction = 'sessions' | 'connections' | 'users' | 'support' | 'tutorial' | 'settings'
 const props = defineProps<{
   drawer: boolean
   expanded: boolean
   pinned: boolean
   mobile: boolean
   attentionCount: number
-  canDevices: boolean
   canManageConnections?: boolean
   canManageUsers?: boolean
   canSupport?: boolean
@@ -179,22 +177,6 @@ function selected(id: (typeof primary)[number]['id']) {
       </button>
     </nav>
     <div class="rail-spacer"></div>
-    <nav v-if="canDevices && (drawer || !mobile)" class="rail-secondary" aria-label="工作台操作">
-      <button
-        type="button"
-        class="rail-tool"
-        aria-label="设备"
-        title="设备"
-        @click="emit('action', 'devices')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <rect x="3" y="4" width="13" height="11" rx="2" />
-          <path d="M9 15v4M5 19h8" stroke-linecap="round" />
-          <rect x="18" y="10" width="4" height="10" rx="1" />
-        </svg>
-        <span v-if="expanded" class="rail-label">设备</span>
-      </button>
-    </nav>
     <p v-if="expanded && restricted" class="rail-notice">测试范围</p>
     <p v-if="expanded && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
     <div class="rail-footer">
@@ -343,8 +325,7 @@ function selected(id: (typeof primary)[number]['id']) {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--rail-divider);
 }
-.rail-primary,
-.rail-secondary {
+.rail-primary {
   display: flex;
   flex-direction: column;
   align-items: center;

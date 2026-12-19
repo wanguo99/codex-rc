@@ -79,6 +79,7 @@ try {
     if (suffix.endsWith('auth/login')) {
       assert.ok(!name)
       const body = request.postDataJSON()
+      assert.equal(body.remember, false)
       if (body.password !== 'fixture-password' || !['fixture-alice', 'fixture-bob'].includes(body.username))
         return route.fulfill({ status: 401, json: { detail: '用户名或密码不正确。' } })
       identities.set(slot, body.username)

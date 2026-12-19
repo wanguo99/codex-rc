@@ -124,7 +124,6 @@ const props = defineProps<{
   manageThreads: boolean
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
-  canDevices: boolean
   canManageConnections?: boolean
   canManageUsers?: boolean
   canSupport?: boolean
@@ -138,7 +137,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   expired: []
   degraded: []
-  devices: []
   connections: []
   users: []
   support: []
@@ -326,9 +324,6 @@ function navigate(action: RailAction) {
       if (mobile.value || rememberedSession) dismissOpenSession()
       filter.value = 'all'
       mobileChat.value = false
-      break
-    case 'devices':
-      emit('devices')
       break
     case 'connections':
       emit('connections')
@@ -2040,7 +2035,6 @@ onBeforeUnmount(() => {
         :style="drawerOpen ? railViewportStyle : undefined"
         :mobile="mobile"
         :attention-count="visiblePending.length"
-        :can-devices="canDevices"
         :can-manage-connections="canManageConnections"
         :can-manage-users="canManageUsers"
         :can-support="canSupport"

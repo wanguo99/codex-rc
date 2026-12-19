@@ -53,7 +53,7 @@ export type AuthState = {
     name: string
     roleLabel: string
     workspace?: string
-    canDevices: boolean
+    canChangePassword: boolean
     platformAdmin?: boolean
   }
 }

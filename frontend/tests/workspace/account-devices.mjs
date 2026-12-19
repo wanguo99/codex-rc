@@ -314,12 +314,11 @@ export async function runAccountDevices(context) {
     await recovery.getByRole('button', { name: '关闭找回设置', exact: true }).click()
     await openAccountMenu()
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
-    await profile.getByRole('button', { name: '设备管理', exact: true }).click()
-    const devices = page.getByRole('dialog', { name: '可信设备', exact: true })
-    await devices.getByText('当前设备', { exact: true }).waitFor()
+    assert.equal(await profile.getByRole('button', { name: '设备管理' }).count(), 0)
+    await profile.getByRole('button', { name: '关闭用户资料' }).click()
+    assert.ok(!reads.includes(api + '/devices'))
     assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v1/')))
     controls.expireOnRead = api + '/admin/users'
-    assert.equal(await devices.getByRole('tab', { name: '用户管理', exact: true }).count(), 0)
     await adminUsers.click()
   }
   await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()

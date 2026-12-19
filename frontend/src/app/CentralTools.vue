@@ -1,5 +1,5 @@
 <script lang="ts">
-export type CentralPanel = 'targets' | 'devices' | 'users'
+export type CentralPanel = 'targets' | 'users'
 </script>
 
 <script setup lang="ts">
@@ -18,7 +18,6 @@ type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
   panel: CentralPanel | null
   mobile: boolean
-  deviceId: string
   identity: IdentityContext
   identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
   identityWriteReady: (identity: IdentityContext, signal?: AbortSignal) => boolean
@@ -31,7 +30,6 @@ const props = defineProps<{
   verifySensitive: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
 }>()
 const emit = defineEmits<{
-  select: [panel: CentralPanel]
   close: []
   expired: []
   changed: []
@@ -39,7 +37,6 @@ const emit = defineEmits<{
   locked: [value: boolean]
 }>()
 const targets = ref<Schema<'TargetView'>[]>([])
-const devices = ref<Schema<'DeviceView'>[]>([])
 const users = ref<Schema<'UserView'>[]>([])
 const userTab = ref<'list' | 'create'>('list')
 const userTabs = [
@@ -84,12 +81,8 @@ const detailTarget = ref<string | null>(null)
 const panelBlocked = computed(() => !!pending.value || detailTarget.value !== null)
 const lifetime = new AbortController()
 let read: AbortController | undefined
-const labels = { targets: '连接管理', devices: '可信设备', users: '用户管理' }
-const tabs = [
-  { id: 'targets', label: '连接' },
-  { id: 'devices', label: '可信设备' },
-] as const
-const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
+const labels = { targets: '连接管理', users: '用户管理' }
+const paths = { targets: '/api/v2/targets', users: '/api/v2/admin/users' }
 
 function actionLabel(path: string, method: string) {
   if (['/api/v2/enroll-ssh', '/api/v2/enroll-windows-ssh', '/api/v2/environment-requests'].includes(path))
@@ -97,7 +90,6 @@ function actionLabel(path: string, method: string) {
   if (path.endsWith('/connect')) return '建立连接'
   if (path.startsWith('/api/v2/admin/')) return '管理 Web 用户'
   if (path === '/api/v2/auth/recovery-settings') return '设置密码找回方式'
-  if (path.startsWith('/api/v2/devices/')) return '管理登录设备'
   return method === 'DELETE' ? '移除授权' : '更新连接配置'
 }
 function settle(accepted: boolean) {
@@ -142,11 +134,6 @@ async function refresh() {
         if (current()) targets.value = result.items
         break
       }
-      case 'devices': {
-        const result = await request<Schema<'DevicesView'>>(paths.devices, undefined, 'GET', signal)
-        if (current() && result.currentDeviceId === props.deviceId) devices.value = result.items
-        break
-      }
       case 'users': {
         const result = await request<Schema<'UserList'>>(paths.users, undefined, 'GET', signal)
         const issued = props.accountTickets
@@ -173,7 +160,6 @@ async function refresh() {
     if (!controller.signal.aborted && current()) {
       if (e instanceof ApiError && [403, 404].includes(e.status)) {
         if (panel === 'targets') targets.value = []
-        else if (panel === 'devices') devices.value = []
         else {
           users.value = []
           tickets.value = []
@@ -282,13 +268,6 @@ async function forceTemporaryPassword() {
 function recovery(user: Schema<'UserView'>) {
   if (window.confirm('为此账号签发 15 分钟有效的恢复码？'))
     void mutate(() => issueTicket(user.username, 'recovery'))
-}
-function renameDevice(device: Schema<'DeviceView'>) {
-  const name = window.prompt('设备名称', device.name || '')
-  if (name?.trim())
-    void mutate(() =>
-      request(paths.devices + '/' + encodeURIComponent(device.id), { name: name.trim() }, 'PATCH'),
-    )
 }
 async function createUser() {
   const name = username.value.trim()
@@ -419,13 +398,6 @@ function changeUser(user: Schema<'UserView'>) {
     user.enabled && user.username === props.name,
   )
 }
-function revoke(device: Schema<'DeviceView'>) {
-  if (busy.value || !window.confirm('撤销此浏览器设备的访问授权？')) return
-  void mutate(
-    () => request(paths.devices + '/' + encodeURIComponent(device.id), undefined, 'DELETE'),
-    device.id === props.deviceId,
-  )
-}
 function environmentChanged() {
   void refresh()
   emit('changed')
@@ -455,7 +427,6 @@ watch(
   () => {
     targets.value = []
     detailTarget.value = null
-    devices.value = []
     users.value = []
     tickets.value = []
     secret.value = ''
@@ -487,18 +458,8 @@ onBeforeUnmount(() => {
     :blocked="panelBlocked"
     @close="close"
   >
-    <template #tabs>
+    <template v-if="panel === 'users'" #tabs>
       <WorkspaceTabs
-        v-if="panel !== 'users'"
-        label="中心管理"
-        :tabs="tabs"
-        :active="panel"
-        controls="workspace-central-tools"
-        :disabled="locked"
-        @select="emit('select', $event)"
-      />
-      <WorkspaceTabs
-        v-else
         label="用户管理"
         :tabs="userTabs"
         :active="userTab"
@@ -510,8 +471,8 @@ onBeforeUnmount(() => {
     <div
       id="workspace-central-tools"
       class="central-tools-body"
-      role="tabpanel"
-      :aria-labelledby="'workspace-central-tools-tab-' + (panel === 'users' ? userTab : panel)"
+      :role="panel === 'users' ? 'tabpanel' : undefined"
+      :aria-labelledby="panel === 'users' ? 'workspace-central-tools-tab-' + userTab : undefined"
     >
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>
@@ -527,45 +488,6 @@ onBeforeUnmount(() => {
         @fail="environmentFailure"
         @view="emit('view', $event)"
       />
-      <template v-else-if="panel === 'devices'">
-        <div class="trusted-devices-heading">
-          <div>
-            <h3>浏览器登录设备</h3>
-            <p class="muted small">管理已授权的网页登录设备，与 SSH 连接相互独立。</p>
-          </div>
-          <button class="outline" type="button" :disabled="loading || locked" @click="refresh">刷新</button>
-        </div>
-        <p v-if="!loading && !devices.length" class="trusted-devices-empty muted">暂无登录设备。</p>
-        <article v-for="device in devices" :key="device.id" class="central-tool-row trusted-device-card">
-          <div class="trusted-device-main">
-            <span class="trusted-device-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                <rect x="3" y="4" width="18" height="12" rx="2" />
-                <path d="M8 20h8m-4-4v4" stroke-linecap="round" />
-              </svg>
-            </span>
-            <div class="trusted-device-info">
-              <div class="trusted-device-title">
-                <strong>{{ device.name || '浏览器设备' }}</strong>
-                <span class="trusted-device-state" :class="{ online: device.active }">{{
-                  device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期'
-                }}</span>
-              </div>
-              <p class="muted small">
-                最近活动 {{ new Date((device.lastActiveAt ?? device.createdAt) * 1000).toLocaleString() }}
-              </p>
-            </div>
-          </div>
-          <div class="central-tool-actions">
-            <button v-if="accountTickets" class="outline" :disabled="busy" @click="renameDevice(device)">
-              命名
-            </button>
-            <button class="outline trusted-device-revoke" :disabled="busy" @click="revoke(device)">
-              撤销
-            </button>
-          </div>
-        </article>
-      </template>
       <template v-else-if="admin">
         <template v-if="userTab === 'list'">
           <p v-if="!loading && !users.length" class="muted">暂无用户。</p>
@@ -785,78 +707,6 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   background: var(--surface);
   overflow-wrap: anywhere;
-}
-.trusted-devices-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.trusted-devices-heading h3 {
-  font-size: 17px;
-  margin: 0 0 4px;
-}
-.trusted-devices-heading > button {
-  flex: none;
-  min-height: 36px;
-}
-.trusted-device-card {
-  background: var(--panel);
-  border-radius: 10px;
-}
-.trusted-device-main {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  flex: 1 1 190px;
-  min-width: 0;
-}
-.trusted-device-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 9px;
-  color: var(--chat-link);
-  background: var(--accent-bg);
-  border: 1px solid var(--border);
-}
-.trusted-device-info {
-  min-width: 0;
-}
-.trusted-device-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px 8px;
-}
-.trusted-device-title strong {
-  font-size: 14px;
-}
-.trusted-device-state {
-  font-size: 11px;
-  padding: 3px 7px;
-  border-radius: 5px;
-  color: var(--muted);
-  background: var(--surface-soft);
-}
-.trusted-device-state.online {
-  color: var(--success);
-  background: var(--success-bg);
-}
-.trusted-device-info p {
-  margin: 4px 0 0;
-}
-.trusted-device-revoke {
-  color: var(--danger);
-  border-color: var(--danger-border);
-}
-.trusted-devices-empty {
-  padding: 20px;
-  border: 1px dashed var(--border);
-  border-radius: 10px;
-  text-align: center;
 }
 .central-user-table-wrap {
   min-width: 0;

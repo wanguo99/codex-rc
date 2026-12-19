@@ -17,13 +17,6 @@ from .web_identity import CentralIdentity, authorized_session
 from .. import audit as audit_log
 from ..platform import host
 
-MAX_WEB_SESSIONS = 32
-
-
-class DeviceCapacityReached(ValueError):
-    pass
-
-
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
@@ -621,11 +614,6 @@ class CentralRepository:
                 ).fetchone()
                 if previous:
                     self._revoke_device(conn, user_id, previous[0])
-            if (
-                conn.execute("SELECT COUNT(*) FROM web_sessions WHERE user_id=?", (user_id,)).fetchone()[0]
-                >= MAX_WEB_SESSIONS
-            ):
-                raise DeviceCapacityReached("Device capacity reached.")
             if upgraded_hash:
                 conn.execute("UPDATE users SET password_hash=? WHERE id=?", (upgraded_hash, user_id))
             conn.execute("INSERT INTO devices(id,user_id,created_at) VALUES (?,?,?)", (device, user_id, now))

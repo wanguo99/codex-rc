@@ -10,7 +10,6 @@ import ServiceNotice from './ServiceNotice.vue'
 import RecoverySettings from './RecoverySettings.vue'
 import type { AccountSeed } from './accountRecovery'
 import { loginNames, updateNames, saveLogin, fillLogin } from './savedLogins'
-import RememberLogin from '../RememberLogin.vue'
 import LogoutPending from '../LogoutPending.vue'
 import { useLogout } from '../useLogout'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
@@ -52,7 +51,6 @@ function chooseName(name: string) {
     void fillLogin(name, field)
   }
 }
-const remember = ref(true)
 const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
@@ -83,8 +81,7 @@ watch(
   { immediate: true },
 )
 const accountAuth = '用户名 / 密码'
-const canDevices = computed(() => !!account.value?.canDevices)
-const canChangePassword = computed(() => !!account.value?.canDevices)
+const canChangePassword = computed(() => !!account.value?.canChangePassword)
 const promptScope = computed(() =>
   workspace.value && auth.value?.identity && auth.value.promptLibraryAccess && !auth.value.mustChangePassword
     ? identityKey(auth.value.identity)
@@ -129,7 +126,7 @@ async function login(event?: SubmitEvent) {
     await authSession.login({
       username: name,
       password: value,
-      remember: auth.value?.rememberDays !== 0 && remember.value,
+      remember: false,
     })
     if (save && auth.value?.authenticated && !auth.value.mustChangePassword && account.value?.name === name) {
       void saveLogin(name, value)
@@ -195,11 +192,6 @@ function openProfile() {
   centralPanel.value = null
   workspace.value?.closeDrawer(false)
   accountPanel.value = 'profile'
-}
-function openDevices() {
-  if (!canDevices.value || centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
-  closeAccount()
-  centralPanel.value = 'devices'
 }
 function viewEnvironment(target: string) {
   closeCentralTools()
@@ -361,7 +353,6 @@ const backdropEvents = backdropDismiss(closeAccount)
     :delete-threads="auth.deleteThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
-    :can-devices="false"
     :can-manage-connections="true"
     :can-manage-users="!!account?.platformAdmin"
     :users-open="centralPanel === 'users'"
@@ -371,7 +362,6 @@ const backdropEvents = backdropDismiss(closeAccount)
     :connections-open="!!centralPanel"
     :connections-locked="centralToolsLocked"
     :shell-modal="!!accountPanel"
-    @devices="openDevices"
     @connections="toggleConnections"
     @users="toggleUsers"
     @support="toggleSupport"
@@ -411,7 +401,6 @@ const backdropEvents = backdropDismiss(closeAccount)
         v-else-if="auth?.identity && account && centralPanel !== 'support'"
         :panel="centralPanel"
         :mobile="mobile"
-        :device-id="auth.identity.deviceId"
         :identity="auth.identity"
         :identity-current="authSession.isCurrent"
         :identity-write-ready="authSession.canWrite"
@@ -422,7 +411,6 @@ const backdropEvents = backdropDismiss(closeAccount)
         :can-offboard="!!auth.canOffboard"
         :random-password="!!auth.randomInitialPassword"
         :verify-sensitive="authSession.verifySensitive"
-        @select="centralPanel = $event"
         @locked="centralToolsLocked = $event"
         @close="closeCentralTools"
         @view="viewEnvironment"
@@ -457,7 +445,6 @@ const backdropEvents = backdropDismiss(closeAccount)
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
         :endpoint="adapter.passwordEndpoint"
-        :remember-days="auth?.rememberDays"
         :initial="true"
         @changed="passwordChanged"
         @logout="logout"
@@ -530,9 +517,8 @@ const backdropEvents = backdropDismiss(closeAccount)
           </button>
         </div>
         <div class="login-duration">
-          <label><input type="checkbox" v-model="saveName" />记住账号，密码由浏览器保存和填充</label>
+          <label><input type="checkbox" v-model="saveName" />记住账号，使用浏览器保存和填充密码</label>
         </div>
-        <RememberLogin v-model="remember" :days="auth.rememberDays" />
         <button class="primary" :disabled="busy">登录</button>
       </form>
       <button v-else class="outline" :disabled="busy" @click="loadIdentity">重新读取登录状态</button>
@@ -557,12 +543,10 @@ const backdropEvents = backdropDismiss(closeAccount)
     :auth-label="accountAuth"
     mode-label="中心服务"
     :can-change-password="canChangePassword"
-    :can-devices="canDevices"
     :can-recover="auth?.accountRecovery"
     @close="closeAccountProfile"
     @password="accountPanel = 'password'"
     @recovery="accountPanel = 'recovery'"
-    @devices="openDevices"
     @clear-device="workspace?.clearDeviceData()"
   />
   <div v-if="accountPanel === 'recovery' && auth?.accountRecovery" class="modal-scrim" v-on="backdropEvents">
@@ -599,7 +583,6 @@ const backdropEvents = backdropDismiss(closeAccount)
       <div class="dialog-body">
         <PasswordChangeForm
           :endpoint="adapter.passwordEndpoint"
-          :remember-days="auth?.rememberDays"
           :initial="false"
           @changed="passwordChanged"
           @cancel="closeAccount"
