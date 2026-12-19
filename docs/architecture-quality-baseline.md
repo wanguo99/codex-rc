@@ -165,4 +165,26 @@ AQ6 单文件隔离首启、HTTPS/WSS、改密及重启通过。视口计算移�
 
 2026-12-19 16:20（UTC+8）启动用户级临时服务 `codex-rc-aq8-bbfe3eb.service`，与维护部署无关。固定独立工作树 `.local/aq8/candidate` 和同一 SQLite 库，按[发布清单](release-checklist.md)运行 5 用户、10 目标、10 个模拟客户端、1000 条元数据。保留工作树和 dist，禁止在其中重新构建。服务由 `.local/aq8/run-soak.sh` 串行执行 86400 秒、259200 秒两轮，第二轮通过 --after-baseline 校验第一轮的提交、构建摘要、样本、故障覆盖与时间。未设置失败自动重试。
 
-检查 `systemctl --user status codex-rc-aq8-bbfe3eb.service` 和本机 `.local/aq8/` 内的 formal.log、24h.json、72h.json。第一轮已生成进度报告，第二轮尚未开始。最终核对两份报告的 complete、errors、实际耗时、runId 和 baselineRunId、资源与延迟分位数。被中断的记录不能拼接或作为完成证据。真机移动浏览器、真实双端专项、独立安全复核及建议的三组百次浏览器性能采样仍无完整证据，暂不宣称正式验收。按要求不部署。
+检查 `systemctl --user status codex-rc-aq8-bbfe3eb.service` 和本机 `.local/aq8/` 内的 formal.log、24h.json、72h.json。第一轮已生成进度报告，第二轮尚未开始。最终核对两份报告的 complete、errors、实际耗时、runId 和 baselineRunId、资源与延迟分位数。被中断的记录不能拼接或作为完成证据。真机移动浏览器、真实双端专项、独立安全复核仍无完整证据，暂不宣称正式验收。按要求不部署。
+
+### AQ8 浏览器重复采样
+
+在仓库根目录执行 `node frontend/tests/workspace-read-samples.mjs`，前提为已构建 frontend/dist 并已安装 Chromium。输出 JSONL，每组前 5 次预热（i < 0），后 100 次正式计入最近秩分位数。使用 Playwright 合成点击及浏览器 requestAnimationFrame，记录首个能读取到新标题或正文的帧，不包括屏幕实际扫描输出。增量从浏览器取起点后经 Node 注入，包含自动化通信，使用回环模拟 WebSocket，不能代替局域网真机结果。
+
+固定 bbfe3eb 候选的原始样本在本机 `.local/aq8/reads.jsonl`，三组均无错误。下表每格为 P50 / P95 / 最大值，单位毫秒。复跑另存 read-recheck.jsonl，不合并样本。
+
+| 指标 | 第一组 | 第二组 | 第三组 |
+| --- | --- | --- | --- |
+| 切换至新标题 | 11.8 / 19.6 / 22.4 | 13.7 / 20.7 / 24.7 | 14.9 / 20.3 / 23.7 |
+| 切换至正文可读 | 23.1 / 30.1 / 32.9 | 21.4 / 30.2 / 33.2 | 21.2 / 29.1 / 32.4 |
+| 注入至增量可读 | 12.9 / 13.2 / 15.1 | 12.9 / 13.1 / 13.3 | 13.0 / 13.4 / 13.9 |
+
+发送与审批使用同一候选的 `RC_AUTH_BASELINE_SCENARIO=120ms` 夹具。每组先用 `RC_AUTH_BASELINE_SCENARIO=120ms RC_AUTH_BASELINE_SAMPLES=5 npm --prefix frontend run test:auth-baseline` 预热，再改为 10 连续运行十批。共 315 次，含 15 次预热，全部保留原始启动、身份预算及业务断言。每批新开浏览器，原始输出位于本机 `.local/aq8/timing-组号-批次.log`，第 0 批为预热。下表计量 DOM 变化，发送从点击事件起算，审批从 Playwright 准备点击起算，包含自动化开销，不能等同于原生调用完成或实际屏幕绘制。
+
+| 指标 | 第一组 | 第二组 | 第三组 |
+| --- | --- | --- | --- |
+| 发送按钮反馈 | 26 / 27 / 27 | 26 / 27 / 27 | 26 / 27 / 31 |
+| 本地消息出现 | 26 / 27 / 27 | 26 / 27 / 27 | 26 / 27 / 31 |
+| 审批卡片关闭 | 57 / 63 / 71 | 56 / 63 / 70 | 57 / 66 / 71 |
+
+GitHub CI 已通过 [AQ7 产品提交](https://github.com/wanguo99/codex-rc/actions/runs/50464137117) 和 [AQ8 回归提交](https://github.com/wanguo99/codex-rc/actions/runs/50464669146)。原始 AQ0、AQ1 红灯保留在历史记录，未取得两次的具体断言，后续绿色运行不构成根因证明。
