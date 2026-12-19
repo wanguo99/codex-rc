@@ -14,11 +14,9 @@ import {
 import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
-  mergeCatalogPage,
   summarizeDeviceConnections,
   type CatalogPage,
   type DeviceConnectionState,
-  type EnvironmentCatalogResult,
   type EnvironmentSummary,
 } from '../domain/environment'
 import {
@@ -36,7 +34,8 @@ import type { LiveActivity } from '../liveTranscript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
-import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
+import { fitViewport, workspaceViewport } from './workspaceViewport'
+import { observeViewport } from '../viewport'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import { formatFileAttachment } from '../domain/fileAttachments'
@@ -70,7 +69,12 @@ import { useChatFullscreen } from './chatFullscreen'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import HistorySearchPanel from '../HistorySearchPanel.vue'
 import { useSessionInspector } from './sessionInspector'
-import { operationSettled, type OperationHistoryItem, type OperationHistoryQuery } from '../domain/operation'
+import {
+  operationSettled,
+  type CommandRecord,
+  type OperationHistoryItem,
+  type OperationHistoryQuery,
+} from '../domain/operation'
 import ToolRail, { type RailAction } from '../ToolRail.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
@@ -88,7 +92,14 @@ import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
 import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
-import { useSessionCatalog, rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
+import {
+  resultTarget,
+  loadedState,
+  useSessionCatalog,
+  rowKey,
+  type SessionRowRef as Row,
+} from './sessionCatalogStore'
 import { useSessionList } from './sessionListStore'
 import { useSessionPagination } from './sessionPaginationStore'
 import { useSessionReorder } from './sessionReorderStore'
@@ -224,36 +235,7 @@ const connected = computed(() => environments.value.some((env) => env.connection
 const accountConnectionState = computed(() => summarizeDeviceConnections(environments.value))
 let requestedNotification: SessionLink | null = null
 let stopObservingViewport: (() => void) | undefined
-function fitViewport(height = 0, top = 0) {
-  const root = document.documentElement
-  root.classList.toggle('rc-mobile-viewport', height > 0)
-  if (height > 0) {
-    root.style.setProperty('--app-height', height + 'px')
-    root.style.setProperty('--app-top', top + 'px')
-  } else {
-    root.style.removeProperty('--app-height')
-    root.style.removeProperty('--app-top')
-  }
-}
-const viewportFrame = createFrameScheduler(() => {
-  const viewport = viewportBounds('layout-scale')
-  const fit =
-    viewport.visual && (mobile.value || viewport.height < window.innerHeight - 1 || viewport.top > 1)
-  if (fit) fitViewport(Math.round(viewport.height), Math.max(0, Math.round(viewport.top)))
-  else fitViewport()
-  if (drawerOpen.value) {
-    const visual = viewportBounds()
-    railViewportStyle.value =
-      visual.visual && !viewport.visual
-        ? {
-            left: visual.left + 'px',
-            top: visual.top + 'px',
-            height: visual.height + 'px',
-            '--drawer-viewport-width': visual.width + 'px',
-          }
-        : undefined
-  }
-})
+const viewportFrame = workspaceViewport(mobile, drawerOpen, railViewportStyle)
 function updateViewport() {
   mobile.value = layoutMedia.matches
   if (!mobile.value) closeDrawer(false)
@@ -372,8 +354,16 @@ function configureConnections(event: MouseEvent) {
 }
 const environments = ref<EnvironmentSummary[]>([])
 const onlineEnvironments = computed(() => environments.value.filter((env) => env.connection === 'online'))
-const { catalog, refs, restoredRow, currentRowScope, currentRow, rememberInputTimes, inputTime } =
-  useSessionCatalog(label)
+const {
+  catalog,
+  refs,
+  replaceCatalog,
+  restoredRow,
+  currentRowScope,
+  currentRow,
+  rememberInputTimes,
+  inputTime,
+} = useSessionCatalog(label)
 const pending = ref<PendingIndexSnapshot[]>([])
 const versions = ref<EnvironmentVersions | null>(null)
 let rememberedSession = readOpenSession(props.identity)
@@ -639,27 +629,11 @@ function chooseAttachment(replace: number | null = null) {
 function sameSelection(scope: SessionRef) {
   return active && !!selected.value && rowKey(selected.value) === rowKey(scope) && !archived.value
 }
-function removeImage(index: number) {
-  fileError.value = ''
-  const scope = selected.value
-  if (!scope || commandBusy.value || attachmentReading.value) return
-  drafts.updateImages(
-    scope.target,
-    scope.epoch,
-    scope.threadId,
-    images.value.filter((_, i) => i !== index),
-  )
-}
-function removeFile(index: number) {
+function removeAttachment(index: number, image: boolean) {
   const scope = selected.value
   if (!scope || commandBusy.value || attachmentReading.value) return
   fileError.value = ''
-  drafts.updateFiles(
-    scope.target,
-    scope.epoch,
-    scope.threadId,
-    files.value.filter((_, i) => i !== index),
-  )
+  drafts.removeAttachment(scope, index, image)
 }
 
 async function attach(picked: Blob[], { scope, replace }: { scope: SessionRef; replace: number | null }) {
@@ -754,17 +728,17 @@ function knownOperations(target: string, threadId?: string): OperationHistoryIte
 const operationTargets = computed(() => environments.value.filter((env) => env.manageable))
 const authorizedOperationTarget = (id: string) =>
   active && operationTargets.value.some((env) => env.target === id)
+function applyReceipt(item: OperationHistoryItem, result: CommandRecord) {
+  lifecycle.reviewKnown(item, result)
+  if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, result)
+}
 async function loadOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
   if (!authorizedOperationTarget(target) || !identityCurrent(signal))
     throw new Error('连接或登录身份已变化。')
   const page = await props.adapter.readOperationHistory(target, query, signal)
   if (!identityCurrent(signal) || !authorizedOperationTarget(target))
     throw new Error('连接或登录身份已变化。')
-  for (const item of page.items) {
-    if (!operationSettled(item)) continue
-    lifecycle.reviewKnown(item, item)
-    if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, item)
-  }
+  for (const item of page.items) if (operationSettled(item)) applyReceipt(item, item)
   return page
 }
 async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
@@ -773,8 +747,7 @@ async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortS
   const result = await props.adapter.reviewOperation(item, item.id, signal)
   if (!identityCurrent(signal) || !authorizedOperationTarget(item.target))
     throw new Error('连接或登录身份已变化。')
-  lifecycle.reviewKnown(item, result)
-  if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, result)
+  applyReceipt(item, result)
   void commands.refresh(true)
   schedule()
   return result
@@ -1294,9 +1267,7 @@ const {
   report,
   denyTarget(target) {
     denyPendingTarget(target)
-    catalog.value = catalog.value.filter((item) =>
-      item.kind === 'ready' ? item.page.target !== target : item.target !== target,
-    )
+    catalog.value = catalog.value.filter((item) => resultTarget(item) !== target)
     if (selected.value?.target === target) reader.reset()
     schedule()
   },
@@ -1542,7 +1513,7 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
           ...saved,
           thread,
           label: label(saved.target),
-          loaded: page.loadedIds.includes(saved.threadId) ? true : page.loadedComplete ? false : null,
+          loaded: loadedState(page, saved.threadId),
         }
         restoredRow.value = row
       }
@@ -1585,6 +1556,7 @@ async function refresh() {
   const requested = catalogQuery.value
   const initial = !environmentLoaded.value
   const currentRefresh = () =>
+    !ctl.signal.aborted &&
     identityCurrent(ctl.signal) &&
     requested.search === catalogQuery.value.search &&
     requested.archived === catalogQuery.value.archived
@@ -1592,11 +1564,6 @@ async function refresh() {
   let catalogRefreshSucceeded = false
   const pageFailures: string[] = []
   const deniedTargets = new Set<string>()
-  const resultTarget = (result: EnvironmentCatalogResult) =>
-    result.kind === 'ready' ? result.page.target : result.target
-  const replaceCatalog = (target: string, result: EnvironmentCatalogResult) => {
-    catalog.value = [...catalog.value.filter((item) => resultTarget(item) !== target), result]
-  }
   try {
     if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
     const env = await props.adapter.listEnvironments(ctl.signal)
@@ -1629,7 +1596,6 @@ async function refresh() {
     // failures are independent and never wait on a peer's native request.
     confirmReadConnection()
     const priority = rememberedSession?.target ?? requestedNotification?.target ?? selected.value?.target
-    const queue = [...allowed].sort((a, b) => Number(b === priority) - Number(a === priority)).values()
     const scopeValid = (scope: EnvironmentScope) =>
       allowed.has(scope.target) && (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
     function denyTarget(target: string) {
@@ -1740,18 +1706,17 @@ async function refresh() {
           indexRead = readIndex(indexScope, signal)
         }
         const count = requestedDepth(page)
-        const seen = new Set<string>()
         try {
-          for (let i = 1; i < count && page.nextCursor; i++) {
-            const cursor: string = page.nextCursor
-            if (seen.has(cursor)) throw new Error('会话分页未推进')
-            seen.add(cursor)
-            const next = await props.adapter.readCatalogPage(page, requested, cursor, signal)
-            if (next.target !== page.target || next.epoch !== page.epoch || next.nextCursor === cursor)
-              throw new Error('会话分页已变化')
-            page = mergeCatalogPage(page, next)
-            depth++
-          }
+          await continueCatalog(
+            page,
+            count,
+            (scope, cursor) => props.adapter.readCatalogPage(scope, requested, cursor, signal),
+            (next) => {
+              page = next
+              depth++
+            },
+            () => currentRefresh() && !!page && scopeValid(page),
+          )
         } catch (error) {
           if (error instanceof ApiError && [401, 403, 404].includes(error.status)) throw error
           failedHistory(error)
@@ -1836,13 +1801,7 @@ async function refresh() {
         }
       }
     }
-    const worker = async () => {
-      for (const target of queue) {
-        if (!currentRefresh()) return
-        await readTarget(target)
-      }
-    }
-    await Promise.all(Array.from({ length: Math.min(3, allowed.size) }, worker))
+    await runCatalogRefresh(allowed, priority, currentRefresh, readTarget)
     if (!currentRefresh()) return
     for (const target of deniedTargets) allowed.delete(target)
     const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
@@ -1880,7 +1839,10 @@ async function refresh() {
     )
       reader.reset()
   } catch (e) {
-    if (active && !ctl.signal.aborted) report(e)
+    if (active && !ctl.signal.aborted) {
+      ctl.abort()
+      report(e)
+    }
   } finally {
     if (refreshScope === ctl) {
       refreshScope = undefined
@@ -2510,9 +2472,9 @@ onBeforeUnmount(() => {
             :images="images"
             :files="files"
             :disabled="attachmentReading || commandBusy || commandBlocked"
-            @remove="removeImage"
+            @remove="removeAttachment($event, true)"
             @replace="chooseAttachment"
-            @remove-file="removeFile"
+            @remove-file="removeAttachment($event, false)"
           />
           <input ref="picker" type="file" hidden @change="addAttachments" />
           <input ref="projectFilePicker" type="file" multiple hidden @change="uploadProjectFile" />

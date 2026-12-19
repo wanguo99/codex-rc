@@ -46,6 +46,14 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   function updateDraft(target: string, epoch: string, threadId: string, text: string) {
     update({ target, epoch, threadId }, { text })
   }
+  function removeAttachment(scope: SessionRef, index: number, image: boolean) {
+    update(
+      scope,
+      image
+        ? { images: attachments(scope).filter((_, i) => i !== index) }
+        : { files: fileAttachments(scope).filter((_, i) => i !== index) },
+    )
+  }
   function updateImages(target: string, epoch: string, threadId: string, value: string[]) {
     update({ target, epoch, threadId }, { images: [...value] })
   }
@@ -140,6 +148,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     attachments,
     fileAttachments,
     updateDraft,
+    removeAttachment,
     updateImages,
     updateFiles,
     freeze,

@@ -1,11 +1,16 @@
 import { computed, ref } from 'vue'
-import type { EnvironmentCatalogResult } from '../domain/environment'
+import type { EnvironmentCatalogResult, CatalogPage } from '../domain/environment'
 import { scopeKey, sessionKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
 import type { ThreadSummary } from '../domain/session'
 import { isKnownTime } from '../sessionSorting'
 
 export type SessionRowRef = SessionRef & { thread: ThreadSummary; label: string; loaded: boolean | null }
 export const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
+
+export const resultTarget = (result: EnvironmentCatalogResult) =>
+  result.kind === 'ready' ? result.page.target : result.target
+export const loadedState = (page: CatalogPage, id: string) =>
+  page.loadedIds.includes(id) ? true : page.loadedComplete ? false : null
 
 /** One catalog projection and recency cache per mounted, verified workspace. */
 export function useSessionCatalog(label: (target: string) => string) {
@@ -20,11 +25,7 @@ export function useSessionCatalog(label: (target: string) => string) {
             threadId: thread.id,
             thread,
             label: label(result.page.target),
-            loaded: result.page.loadedIds.includes(thread.id)
-              ? true
-              : result.page.loadedComplete
-                ? false
-                : null,
+            loaded: loadedState(result.page, thread.id),
           }))
         : [],
     ),
@@ -60,5 +61,17 @@ export function useSessionCatalog(label: (target: string) => string) {
       if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
     }
   }
-  return { catalog, refs, restoredRow, currentRowScope, currentRow, inputTime, rememberInputTimes }
+  function replaceCatalog(target: string, result: EnvironmentCatalogResult) {
+    catalog.value = [...catalog.value.filter((item) => resultTarget(item) !== target), result]
+  }
+  return {
+    catalog,
+    replaceCatalog,
+    refs,
+    restoredRow,
+    currentRowScope,
+    currentRow,
+    inputTime,
+    rememberInputTimes,
+  }
 }

@@ -204,3 +204,4 @@ npm --prefix frontend run test:browser
 | AQ4 | 分离操作授权和失败分类，验证取消及进程退出后不重放 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ5.1 |
 | AQ5 | 限定工程上传清理归属并在发布文件前复核授权 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ6.1 |
 | AQ6 | 分离历史、扫描和会话命令，拒绝旧 RPC 迟到页 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ7.1 |
+| AQ7 | 目录刷新、附件和视口分离，合并回执更新 | [三引擎和预算通过](architecture-quality-baseline.md) | 按要求暂不部署 | AQ8.1 |

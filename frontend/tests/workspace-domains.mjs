@@ -2418,3 +2418,34 @@ test('chat: quota countdown fits a phone and recalculates on foreground', async 
     assert.match(await reset.innerText(), /7d .*（剩余6d 22h）/)
   })
 })
+
+for (const source of ['全部会话', '活跃会话', '目录列表']) {
+  test('navigation: mobile create, return and refresh from ' + source, async () => {
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page, lifecycleWrites, commandWrites } = ctx
+        ctx.updateAttention(false)
+        await loginWorkspace(ctx)
+        const button = (name) => page.getByRole('button', { name, exact: true })
+        await button(source).click()
+        await button('新建会话').click()
+        const dialog = page.getByRole('dialog', { name: '新建会话', exact: true })
+        await dialog.getByLabel('新建会话连接').selectOption('west')
+        await dialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
+        await dialog.getByRole('radio', { name: /west-page-two/ }).check()
+        await button('创建空白会话').click()
+        const heading = page.getByRole('heading', { name: '空白会话 1', exact: true })
+        await heading.waitFor()
+        await button('返回会话列表').click()
+        await button(source).waitFor()
+        assert.equal(await button(source).getAttribute('aria-pressed'), 'true')
+        await page.reload()
+        await button('新建会话').waitFor()
+        assert.equal(await heading.isVisible(), false)
+        assert.equal(lifecycleWrites.length, 1)
+        assert.equal(commandWrites.length, 0)
+      },
+      { viewport: { width: 390, height: 800 }, hasTouch: true },
+    )
+  })
+}

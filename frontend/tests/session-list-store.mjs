@@ -1233,3 +1233,73 @@ test('offscreen sort changes release pending reads and an on-screen clock does n
   )
   assert.equal(s.visibleRows.value[1].thread.lastMessageAt, 30)
 })
+
+const { runCatalogRefresh, continueCatalog } = await vite.ssrLoadModule('/src/workspace/catalogRefresh.ts')
+
+test('refresh prioritizes the selection, bounds workers and stops stale queued reads', async () => {
+  const gate = Promise.withResolvers()
+  const started = []
+  let current = true
+  const job = runCatalogRefresh(
+    new Set(['a', 'b', 'c', 'd', 'd']),
+    'd',
+    () => current,
+    async (target) => {
+      started.push(target)
+      await gate.promise
+    },
+  )
+  assert.deepEqual(started, ['d', 'a', 'b'])
+  current = false
+  gate.resolve()
+  await job
+  assert.deepEqual(started, ['d', 'a', 'b'])
+})
+
+test('a late continuation cannot publish or fetch its next cursor after scope loss', async () => {
+  const start = page(east, [], { nextCursor: '1' })
+  const gate = Promise.withResolvers()
+  let current = true
+  let calls = 0
+  const job = continueCatalog(
+    start,
+    3,
+    async () => {
+      calls++
+      return gate.promise
+    },
+    () => assert.fail('late page'),
+    () => current,
+  )
+  current = false
+  gate.resolve(page(east, [thread('late', 1)], { nextCursor: '2' }))
+  await job
+  assert.equal(calls, 1)
+  await assert.rejects(
+    continueCatalog(
+      start,
+      2,
+      async () => page(west, []),
+      () => assert.fail('foreign page'),
+      () => true,
+    ),
+    /分页已变化/,
+  )
+})
+
+test('attachment removal is isolated by connection, thread and attachment kind', () => {
+  const drafts = useSessionDrafts(() => 'account')
+  const a = { ...east, threadId: 'shared' },
+    b = { ...west, threadId: 'shared' }
+  for (const { target, epoch, threadId } of [a, b]) {
+    drafts.updateImages(target, epoch, threadId, ['image'])
+    drafts.updateFiles(target, epoch, threadId, [{ name: 'fixture.txt', content: 'test' }])
+  }
+  drafts.removeAttachment(a, 0, false)
+  assert.equal(drafts.fileAttachments(a).length, 0)
+  assert.equal(drafts.attachments(a).length, 1)
+  drafts.removeAttachment(a, 0, true)
+  assert.equal(drafts.attachments(a).length, 0)
+  assert.equal(drafts.attachments(b).length, 1)
+  assert.equal(drafts.fileAttachments(b).length, 1)
+})
