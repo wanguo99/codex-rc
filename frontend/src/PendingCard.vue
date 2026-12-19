@@ -193,7 +193,9 @@ function submitQuestions() {
       <span v-if="sourceEnvironment" class="request-origin-environment"> · {{ sourceEnvironment }}</span>
     </div>
     <div v-show="!collapsed" class="request-content">
-      <p v-if="interactionIssue(request)" class="error" role="status">{{ interactionIssue(request) }}</p>
+      <p v-if="!request.submitted && interactionIssue(request)" class="error" role="status">
+        {{ interactionIssue(request) }}
+      </p>
       <p
         v-if="request.blocking === false && request.method === 'agentMessage/asyncQuestion'"
         class="muted small"

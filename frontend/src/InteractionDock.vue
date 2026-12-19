@@ -21,6 +21,7 @@ import {
   INTERACTION_REFRESH_MS,
   dismissQuestion,
   interactionCards,
+  interactionContentChanged,
   interactionIssue,
   questionSummary,
   reuseInteractionSnapshot,
@@ -504,10 +505,14 @@ async function load(key: string, group: Group) {
         const changed = !!previous && previous.contextVersion !== item.contextVersion
         if (changed) {
           const queued = removeDeferred(interactionKey(scope, item.key))
-          group.windowErrors.set(
-            item.key,
-            queued ? '问题内容已变化，请重新核对并提交答案。' : '请求内容已更新，请重新核对并选择。',
-          )
+          if (interactionContentChanged(previous, item)) {
+            group.windowErrors.set(
+              item.key,
+              queued ? '问题内容已变化，请重新核对并提交答案。' : '请求内容已更新，请重新核对并选择。',
+            )
+          } else if (queued && !item.submitted) {
+            group.windowErrors.set(item.key, '会话状态已变化，排队答案未发送，请重新核对并提交。')
+          }
         }
         const draft = snapshot.drafts?.get(item.key)
         if (draft) group.drafts.set(item.key, draft)
@@ -885,10 +890,11 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       :quick-request="entry.request"
       :quick-answer-disabled="!entry.request || !canUseRequest(entry.group, entry.request)"
       :status-text="
+        (entry.request?.submitted && '已提交，等待确认') ||
         (entry.request && interactionIssue(entry.request)) ||
         (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
         entry.group.error ||
-        (entry.request?.submitted || entry.response
+        (entry.response
           ? '已提交，等待确认'
           : entry.group.lastStatus === 'waiting'
             ? '请求状态待核对，暂时无法提交。'

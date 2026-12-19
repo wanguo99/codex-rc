@@ -138,6 +138,22 @@ function samePayload(a: unknown, b: unknown): boolean {
   )
 }
 
+// Presentation only. A turn change or temporary loss of verification can
+// rotate the signature without editing the prompt. Never use this comparison
+// to retain a decision, dispatch an answer or bypass the signed preflight.
+function requestContent({ contextVersion, submitted, responseDisabled, ...content }: Pending) {
+  return content
+}
+
+export function interactionContentChanged(previous: Pending, current: Pending): boolean {
+  return (
+    previous.key === current.key &&
+    previous.contextVersion !== current.contextVersion &&
+    !current.submitted &&
+    !samePayload(requestContent(previous), requestContent(current))
+  )
+}
+
 export function reusePendingRequests(previous: readonly Pending[], next: Pending[]): Pending[] {
   const byKey = new Map(previous.map((request) => [request.key, request]))
   return next.map((request) => {

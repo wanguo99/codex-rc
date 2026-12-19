@@ -4,6 +4,7 @@ import {
   INTERACTION_REFRESH_MS,
   dismissQuestion,
   interactionCards,
+  interactionContentChanged,
   interactionIssue,
   reuseInteractionSnapshot,
   sameRequestKeys,
@@ -108,9 +109,7 @@ async function load(urgent = false) {
     const changed =
       next.complete &&
       next.pending.some((item) =>
-        view.value?.pending.some(
-          (previous) => previous.key === item.key && previous.contextVersion !== item.contextVersion,
-        ),
+        view.value?.pending.some((previous) => interactionContentChanged(previous, item)),
       )
     view.value = reuseInteractionSnapshot(
       view.value,

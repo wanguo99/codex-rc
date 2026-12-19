@@ -221,7 +221,7 @@ for (const version of ['same', 'changed', 'missing']) {
       versions.west.revision++
       publish()
       if (version === 'changed') {
-        await stack.getByText('问题内容已变化，请重新核对并提交答案。', { exact: true }).waitFor()
+        await stack.getByText('会话状态已变化，排队答案未发送，请重新核对并提交。', { exact: true }).waitFor()
         await open.click()
         assert.equal(await field.inputValue(), '')
         assert.equal(await button(stack, '提交答案').isEnabled(), false)
@@ -323,4 +323,65 @@ test('an inline answer uses the observed version and a before-dispatch rejection
     assert.equal(data.writes[1].contextVersion, second)
     assert.equal(data.writes[1].choice, 'decline')
   })
+})
+
+test('approval: restoring a verified context does not report a content edit', async () => {
+  await session(async ({ page, data, versions, publish }) => {
+    const accept = button(page, '同意本次')
+    const refresh = async (item) => {
+      data.item = item
+      const read = page.waitForResponse(readPath)
+      versions.west.revision++
+      publish()
+      await read
+    }
+    await refresh({ ...approval, contextVersion: null })
+    await page
+      .locator('.interaction-submit-status')
+      .getByText(/缺少有效/)
+      .waitFor()
+    assert.equal(await accept.isEnabled(), false)
+    await refresh({ ...approval, contextVersion: second })
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('button')).some(
+        (el) => el.textContent.trim() === '同意本次' && !el.disabled,
+      ),
+    )
+    assert.equal(await page.getByText(/请求内容已更新/).count(), 0)
+    await refresh({ ...approval, diff: '+修改后的内容', contextVersion: 'c'.repeat(64) })
+    await page
+      .getByText(/请求内容已更新/)
+      .first()
+      .waitFor()
+    assert.equal(data.writes.length, 0)
+  })
+})
+
+test('question: a new turn requires review without claiming the question was edited', async () => {
+  const question = {
+    key: approval.key,
+    method: 'agentMessage/asyncQuestion',
+    title: '合成提问',
+    reason: '',
+    submitted: false,
+    options: [],
+    blocking: false,
+    contextVersion: first,
+    questions: [{ id: 'q', header: '说明', question: '填写说明', isOther: true }],
+  }
+  await session(async ({ page, data, versions, publish }) => {
+    await button(page, '输入').click()
+    const field = page.getByLabel('说明：其他操作或答案')
+    await field.fill('未提交的内容')
+    data.item = { ...question, contextVersion: second }
+    versions.west.revision++
+    publish()
+    const recover = button(page, '找回之前的答案')
+    await recover.waitFor()
+    assert.equal(await page.getByText(/请求内容已更新/).count(), 0)
+    assert.equal(await field.inputValue(), '')
+    await recover.click()
+    assert.equal(await field.inputValue(), '未提交的内容')
+    assert.equal(data.writes.length, 0)
+  }, question)
 })
