@@ -195,14 +195,16 @@ npm --prefix frontend run test:browser
 4. 永久删除只用合成夹具。禁止操作真实工作会话、重启共享 Daemon、SSH 或 FRPC。真实设备写入、扩大信任范围、数据迁移和正式发行另外记录授权。
 5. 交接记录按下表追加。开发通过、远端 CI、维护上线和正式验收分别标记，不能互相替代。
 
+**部署补记（2026-12-19）**。AQ1–AQ7 的产品改动已随 `c81094e` 合并上线至 7002，之后 `e1f0398` 简化网页登录。表中单项证据来自分阶段隔离验证，实际合并上线记录见[当前交接](enterprise-refactor-work-plan.md#当前接手点)。AQ8 的固定候选与生产构建分别记录。
+
 | 子项 | 基线与改动 | 测试证据和未完成项 | 提交与部署 | 下一步 |
 | --- | --- | --- | --- | --- |
 | AQ0 | 6f69036 规则与测试映射 | [本地通过，历史 CI 失败待定位](architecture-quality-baseline.md) | 仅文档和 CI | AQ1.1 组装契约 |
-| AQ1 | 服务组装、路由依赖和异常清理 | [后端全量和隔离重建通过](architecture-quality-baseline.md) | 7002 待同步验收 | AQ2.1 |
-| AQ2 | 交互上下文统一读取有效会话事实 | [状态表与全量本地通过](architecture-quality-baseline.md) | 7002 待同步 | AQ3.1 |
-| AQ3 | 准入、恢复计划与旧回调隔离 | [全量后端、工作台与关闭测试通过](architecture-quality-baseline.md) | 7002 待同步 | AQ4.1 |
-| AQ4 | 分离操作授权和失败分类，验证取消及进程退出后不重放 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ5.1 |
-| AQ5 | 限定工程上传清理归属并在发布文件前复核授权 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ6.1 |
-| AQ6 | 分离历史、扫描和会话命令，拒绝旧 RPC 迟到页 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ7.1 |
-| AQ7 | 目录刷新、附件和视口分离，合并回执更新 | [三引擎和预算通过](architecture-quality-baseline.md) | 按要求暂不部署 | AQ8.1 |
-| AQ8.1 / AQ8.2 | 慢设备、短测、候选升级和回退 | [短测通过，按要求停止长稳](architecture-quality-baseline.md) | 产品 bbfe3eb，暂不部署 | 24 和 72 小时均未验收 |
+| AQ1 | 服务组装、路由依赖和异常清理 | [后端全量和隔离重建通过](architecture-quality-baseline.md) | 随 c81094e 上线 | AQ2.1 |
+| AQ2 | 交互上下文统一读取有效会话事实 | [状态表与全量本地通过](architecture-quality-baseline.md) | 随 c81094e 上线 | AQ3.1 |
+| AQ3 | 准入、恢复计划与旧回调隔离 | [全量后端、工作台与关闭测试通过](architecture-quality-baseline.md) | 随 c81094e 上线 | AQ4.1 |
+| AQ4 | 分离操作授权和失败分类，验证取消及进程退出后不重放 | [本地验证记录](architecture-quality-baseline.md) | 随 c81094e 上线 | AQ5.1 |
+| AQ5 | 限定工程上传清理归属并在发布文件前复核授权 | [本地验证记录](architecture-quality-baseline.md) | 随 c81094e 上线 | AQ6.1 |
+| AQ6 | 分离历史、扫描和会话命令，拒绝旧 RPC 迟到页 | [本地验证记录](architecture-quality-baseline.md) | 随 c81094e 上线 | AQ7.1 |
+| AQ7 | 目录刷新、附件和视口分离，合并回执更新 | [三引擎和预算通过](architecture-quality-baseline.md) | 随 c81094e 上线 | AQ8.1 |
+| AQ8.1 / AQ8.2 | 慢设备、短测、候选升级和回退 | [短测通过，按要求停止长稳](architecture-quality-baseline.md) | bbfe3eb 隔离候选，产品改动已合并上线 | 24 和 72 小时均未验收 |

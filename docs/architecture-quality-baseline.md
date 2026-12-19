@@ -153,7 +153,7 @@ AQ6 单文件隔离首启、HTTPS/WSS、改密及重启通过。视口计算移�
 
 ## AQ8 候选与交付证据
 
-固定产品提交 `bbfe3eb`，后续只增加测试和交接文档。按 Linux 工作流从 `ac1f9f0` 构建旧版，在两个独立工作树执行测试。初次升级命令缺少 --manifest，被参数校验拦截。按正式构建顺序执行 prepare-portable-release、portable-upgrade、build-platform-probe --candidate 后，使用真实资源清单和旧版程序重跑通过。保留 21 个旧资源，覆盖懒加载、Service Worker、重连、草稿、独立新标签、压缩资源。单文件首启、改密、HTTPS/WSS、替换、回退、配置模板和关闭前通知通过。两版同为 v22，未执行跨 schema 迁移，备份和恢复由隔离数据库测试覆盖。
+AQ8 隔离候选固定产品提交 `bbfe3eb`。后续登录相关功能已有独立变更，按[部署交接](enterprise-refactor-work-plan.md#当前接手点)区分线上版本。按 Linux 工作流从 `ac1f9f0` 构建旧版，在两个独立工作树执行测试。初次升级命令缺少 --manifest，被参数校验拦截。按正式构建顺序执行 prepare-portable-release、portable-upgrade、build-platform-probe --candidate 后，使用真实资源清单和旧版程序重跑通过。保留 21 个旧资源，覆盖懒加载、Service Worker、重连、草稿、独立新标签、压缩资源。单文件首启、改密、HTTPS/WSS、替换、回退、配置模板和关闭前通知通过。两版同为 v22，未执行跨 schema 迁移，备份和恢复由隔离数据库测试覆盖。
 
 - Linux x86_64 候选路径为本机忽略目录 `.local/aq8/release-bin/codex-rc-linux-amd64`，SHA-256 为 `37792c243244c22bcd205203ff87d4627ad639243ec37b19ec4154d70c6c9738`，与 evidence.json 一致。未发布版本或部署到 7002。
 - 载入候选相同的 SQLite 3.54.1 运行后端全量，482 项收录，473 通过，9 项 Windows 专项跳过。Ruff、格式、依赖完整性和契约检查通过。
@@ -192,3 +192,11 @@ GitHub CI 已通过 [AQ7 产品提交](https://github.com/wanguo99/codex-rc/acti
 ### 工作台滚动回归补证（2026-12-19）
 
 [运行 50479100990](https://github.com/wanguo99/codex-rc/actions/runs/50479100990) 的第 61 项在 workspace-domains.mjs 原第 2339 行等待「跳到最新消息」失败。注解未提供失败瞬间的布局，无法确定具体触发因素。改为等待字体就绪及滚动区域稳定、核对可滚动距离后使用浏览器滚轮，保留按钮坐标、自动隐藏、阅读位置和尾部跟随断言。Chromium 定向连续三次通过。此前已上线的 [e1f0398](https://github.com/wanguo99/codex-rc/actions/runs/50481338502) 也已通过 CI。
+
+### 无障碍复核（2026-12-19）
+
+Chromium 合成页面覆盖登录、列表、连接管理及桌面和手机宽度的聊天页。核对扫描、快捷处理、关闭管理面板、添加连接及返回会话列表五个图标的中文可访问名称。增加关闭交互卡片后的两次扫描，确认关闭时没有提交交互。七次 axe 扫描未报告违规。
+
+人工核对浅色截图时，连接浮窗覆盖了后台交互提示，聊天区边缘存在部分滚出视口的消息。侧栏数字标记的文字与底色为 #031217 和 #ff6074，按相对亮度计算对比度约 6.51∶1。axe 对符号、伪元素和遮挡内容仍有未判定项。以上不代表全部主题、真机辅助技术或独立安全复核通过。
+
+工作台领域完整回归 65/65 通过，包含长回复滚动用例。e797b72 隔离 Linux 单文件 SHA-256 为 `bea11841d931720be0087daa7c3f6a68bf7e9f5a6cda38a3e73c63d0901bae96`。该文件只用于本地功能验证，未替换线上程序。
