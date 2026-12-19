@@ -224,6 +224,7 @@ const railViewportStyle = ref<CSSProperties>()
 const toolRail = ref<InstanceType<typeof ToolRail> | null>(null)
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
+const headerActions = useTemplateRef<HTMLElement>('headerActions')
 const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
@@ -2089,6 +2090,9 @@ onBeforeUnmount(() => {
             :open-navigation="openDrawer"
           />
         </template>
+        <template v-if="mobile" #actions>
+          <div ref="headerActions" class="header-actions" />
+        </template>
       </WorkspaceListHeader>
       <form
         v-if="listSearchVisible"
@@ -2118,6 +2122,7 @@ onBeforeUnmount(() => {
       />
       <WorkspaceListActions
         ref="listActions"
+        :quick-target="headerActions"
         :search-open="listSearchVisible"
         :scan-title="archived ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
         :scan-label="archived ? '刷新历史' : scanning ? '扫描中' : '扫描会话'"

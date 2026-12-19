@@ -15,5 +15,6 @@ defineExpose({
     <div class="list-heading">
       <h2>{{ title }}</h2>
     </div>
+    <slot name="actions" />
   </header>
 </template>

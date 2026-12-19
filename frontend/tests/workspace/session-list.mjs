@@ -66,22 +66,25 @@ export async function runSessionList(context) {
   await sessionRow('项目 B').waitFor()
   await deviceFilter.selectOption('east')
   const batchToggle = page.locator('.group-toolbar .group-add')
-  async function assertListActionRow() {
-    assert.equal(await page.locator('.list-header .list-search-toggle, .list-header .scan-button').count(), 0)
+  async function assertListActionRow(mobile = false) {
+    const row = page.locator(mobile ? '.list-header' : '.group-toolbar')
+    await row.locator('.list-quick-controls').waitFor()
+    assert.equal(await page.locator('.list-quick-controls').count(), 1)
     assert.ok(
-      await page.locator('.group-toolbar').evaluate((toolbar) => {
-        const batch = toolbar.querySelector('.group-add').getBoundingClientRect()
+      await row.evaluate((toolbar) => {
+        const anchor = toolbar.querySelector('.group-add, .list-heading').getBoundingClientRect()
         const search = toolbar.querySelector('.list-search-toggle').getBoundingClientRect()
         const scan = toolbar.querySelector('.scan-button').getBoundingClientRect()
         const create = toolbar.querySelector('.list-create-toggle')?.getBoundingClientRect()
         const center = (box) => box.top + box.height / 2
         return (
-          Math.abs(center(batch) - center(search)) <= 2 &&
-          Math.abs(center(batch) - center(scan)) <= 2 &&
+          Math.abs(center(anchor) - center(search)) <= 2 &&
+          Math.abs(center(anchor) - center(scan)) <= 2 &&
           (!create ||
             (Math.abs(center(create) - center(search)) <= 2 &&
               create.right <= search.left &&
               Math.abs(create.height - search.height) <= 1)) &&
+          anchor.right <= (create ?? search).left &&
           search.right <= scan.left &&
           scan.right <= toolbar.getBoundingClientRect().right + 1 &&
           toolbar.scrollWidth <= toolbar.clientWidth + 1

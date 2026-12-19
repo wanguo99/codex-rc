@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { SortMode } from '../sessionSorting'
 
 defineProps<{
+  quickTarget: HTMLElement | null
   canBatch: boolean
   canCreate: boolean
   createDisabled: boolean
@@ -78,51 +79,53 @@ defineExpose({
           </svg>
         </button>
       </div>
-      <div class="list-quick-controls">
-        <button
-          v-if="canCreate"
-          ref="create"
-          type="button"
-          class="outline list-create-toggle"
-          aria-label="新建会话"
-          title="新建会话"
-          aria-haspopup="dialog"
-          :disabled="createDisabled"
-          @click="emit('create')"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-          </svg>
-        </button>
-        <button
-          ref="search"
-          type="button"
-          class="outline list-search-toggle"
-          :class="{ active: searchOpen }"
-          :aria-expanded="searchOpen"
-          :aria-label="searchOpen ? '关闭会话搜索' : '搜索会话'"
-          :title="searchOpen ? '关闭会话搜索' : '搜索会话'"
-          @click="emit('toggleSearch')"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <template v-if="!searchOpen">
-              <circle cx="10.5" cy="10.5" r="6.5" />
-              <path d="m15.5 15.5 4.5 4.5" stroke-linecap="round" />
-            </template>
-            <path v-else d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          class="scan-button"
-          :title="scanTitle"
-          :aria-label="scanLabel"
-          :disabled="scanDisabled"
-          @click="emit('scan')"
-        >
-          <span :class="{ spinning: scanning }" aria-hidden="true">↻</span>
-        </button>
-      </div>
+      <Teleport :to="quickTarget" :disabled="!quickTarget">
+        <div class="list-quick-controls" role="group" aria-label="会话快捷操作">
+          <button
+            v-if="canCreate"
+            ref="create"
+            type="button"
+            class="outline list-create-toggle"
+            aria-label="新建会话"
+            title="新建会话"
+            aria-haspopup="dialog"
+            :disabled="createDisabled"
+            @click="emit('create')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button
+            ref="search"
+            type="button"
+            class="outline list-search-toggle"
+            :class="{ active: searchOpen }"
+            :aria-expanded="searchOpen"
+            :aria-label="searchOpen ? '关闭会话搜索' : '搜索会话'"
+            :title="searchOpen ? '关闭会话搜索' : '搜索会话'"
+            @click="emit('toggleSearch')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <template v-if="!searchOpen">
+                <circle cx="10.5" cy="10.5" r="6.5" />
+                <path d="m15.5 15.5 4.5 4.5" stroke-linecap="round" />
+              </template>
+              <path v-else d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="scan-button"
+            :title="scanTitle"
+            :aria-label="scanLabel"
+            :disabled="scanDisabled"
+            @click="emit('scan')"
+          >
+            <span :class="{ spinning: scanning }" aria-hidden="true">↻</span>
+          </button>
+        </div>
+      </Teleport>
     </div>
   </div>
 </template>

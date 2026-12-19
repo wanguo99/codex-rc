@@ -733,6 +733,13 @@
     grid-template-areas: 'batch quick' 'view view';
   }
 }
+.mobile-layout .group-toolbar .list-actions {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'batch view';
+}
+.list-header .header-actions {
+  flex: none;
+}
 .group-toolbar .group-add {
   grid-area: batch;
   justify-self: start;
@@ -928,7 +935,7 @@
 }
 .list-search-toggle,
 .list-create-toggle,
-.group-toolbar .scan-button {
+.list-quick-controls .scan-button {
   display: grid;
   place-items: center;
   flex: none;
@@ -944,14 +951,14 @@
   background: var(--accent-bg);
   color: var(--chat-link);
 }
-.group-toolbar .scan-button:hover:not(:disabled),
+.list-quick-controls .scan-button:hover:not(:disabled),
 .list-search-toggle:hover:not(:disabled),
 .list-create-toggle:hover:not(:disabled) {
   background: var(--chat-inset-bg);
   border-color: var(--border);
   color: var(--text);
 }
-.group-toolbar .scan-button span {
+.list-quick-controls .scan-button span {
   font-size: 23px;
 }
 @media (max-width: 760px) {
@@ -960,7 +967,7 @@
   }
   .list-search-toggle,
   .list-create-toggle,
-  .group-toolbar .scan-button {
+  .list-quick-controls .scan-button {
     width: 30px;
     height: 34px;
   }
