@@ -164,7 +164,7 @@ class CatalogJournalTests(CatalogFixture):
         )
 
     async def test_fast_native_confirmation_wins_over_http_and_disconnect(self):
-        from codex_rc.central.controls import CentralOperations
+        from codex_rc.central.operation_journal import CentralOperations
 
         repo = self.runtime.registry.repo
         target = self.ids[0]
@@ -220,7 +220,7 @@ class CatalogJournalTests(CatalogFixture):
             )
 
     async def test_unfinished_journal_becomes_unknown_on_restart(self):
-        from codex_rc.central.controls import CentralOperations
+        from codex_rc.central.operation_journal import CentralOperations
 
         target = self.ids[0]
         epoch = self.runtime.active[target].manager.epoch

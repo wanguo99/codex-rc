@@ -8,6 +8,10 @@
 
 ## 架构
 
+[Central 服务组装](../backend/codex_rc/central/services.py)在注册路由前构造仓库、认证、连接、推送、两类读取预算和操作服务，检查共享依赖指向及预算独立性。HTTP 与 WSS 安装器显式接收所需对象，事件安装器返回订阅计数、更新通知和观测入口。既有探针与进程通知使用的 app.state 字段仅引用同一组对象。新业务代码直接声明依赖。
+
+[应用生命周期](../backend/codex_rc/central/web.py)按资源启动顺序登记清理。观测和推送任务先结束，连接关闭后停止恢复任务，最后核对日志并关闭写入器。启动或关闭中途异常时仍执行剩余清理。
+
 ```mermaid
 flowchart TB
     Browser["Codex RC 工作台"]

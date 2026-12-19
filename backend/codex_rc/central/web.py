@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-
 import re
-
 import sqlite3
-import sys
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import uuid4
 from time import time
@@ -26,27 +23,24 @@ from ..monitor import observe_runtime
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
 from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
-from ..platform import host
 from ..static_assets import PublicAssets
-from .budget import ReadBudget, ReadFailureLog, ReadLimitExceeded
-from .auth import CentralAuth, RecentAuthRequired
+from .budget import ReadFailureLog, ReadLimitExceeded
+from .auth import RecentAuthRequired
 from .web_identity import recently_confirmed
 from .accounts import install_account_routes
 from .support_tickets import install_support_routes
 from .offboarding import depart, set_platform_role
 from .config import CentralConfig
+from .services import build_services
 from .environments import install_environment_routes
-from .registry import TargetRegistry
-from .runtime import TargetConnections
 from .connections import install_connection_routes
 from .catalog import TargetReadUnavailable, install_catalog_routes
 from .events import install_catalog_events
 from .controls import install_control_routes
 from .preferences import install_preference_routes
-from .notifications import CentralPush, install_push_routes
+from .notifications import install_push_routes
 from .project_files import PROJECT_FILE_PATTERN, install_project_file_routes
-from .repository import SCHEMA_VERSION, CentralRepository, CentralIdentity
-from .trusted_hosts import DirectSSHHosts, RemoteOnlySSHHosts, load_user_known_hosts, load_system_loopback_key
+from .repository import CentralIdentity
 from .schemas import (
     LoginBody,
     ConfirmIdentityBody,
@@ -76,86 +70,28 @@ def create_central_app(
     require_bootstrap=False,
     operational_metrics=False,
 ):
-    from ..audit import configure as configure_audit
+    services = build_services(config, require_bootstrap=require_bootstrap)
+    repo, auth, registry = services.repository, services.auth, services.registry
+    connections, push = services.connections, services.push
 
-    from ..recovery import require_released
-
-    require_released(config.database)
-    repo = CentralRepository(config.database, serving=True)
-    with repo.db(write=True) as db:
-        repo.upgrade(db, SCHEMA_VERSION)
-        configure_audit(db, "created_at", config.audit_policy)
-    if require_bootstrap and not repo.has_admin():
-        raise ValueError("Initialize the central administrator using codex-rc init-central first.")
-    auth = CentralAuth(repo, config.session_key, remember_days=config.remember_days)
-
-    direct_hosts = None
-    local_addresses = (config.host, config.lan_host) if config.lan_host else (config.host,)
-    if config.ssh_direct_only:
-        from .first_use_ssh import FirstUseSSH
-
-        user_hosts = (
-            load_user_known_hosts(config.ssh_user_known_hosts) if config.ssh_user_known_hosts else None
-        )
-        first_use = (
-            FirstUseSSH(config.database.parent / "ssh-first-use-known-hosts", config.ssh_first_use_networks)
-            if config.ssh_first_use_networks
-            else None
-        )
-        direct_hosts = DirectSSHHosts(
-            config.ssh_hosts, user_hosts, local_addresses=local_addresses, first_use=first_use
-        )
-    local_guard = direct_hosts
-    if config.windows_ssh_hosts and local_guard is None:
-        loopback = load_system_loopback_key()
-        local_guard = DirectSSHHosts(
-            {("127.0.0.1", 22): loopback} if loopback else {}, local_addresses=local_addresses
-        )
-    remote_guard = None
-    if sys.platform == "win32":
-        remote_guard = RemoteOnlySSHHosts(
-            config.ssh_hosts,
-            config.windows_ssh_hosts,
-            local_addresses=host.local_addresses,
-            local_public_key=host.local_ssh_public_key,
-        )
-    registry = TargetRegistry(
-        repo,
-        direct_hosts=direct_hosts,
-        windows_hosts=config.windows_ssh_hosts,
-        local_guard=local_guard,
-        self_ssh=config.self_ssh,
-        remote_guard=remote_guard,
-    )
-    connections = TargetConnections(registry)
-    push = CentralPush(connections, config.session_key, config.push_contact)
+    async def stop_task(task):
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
     @asynccontextmanager
     async def lifespan(app):
-        recovery = app.state.operation_journal.recovery
-        recovery_task = asyncio.create_task(recovery.maintain())
-        push_task = asyncio.create_task(push.run()) if push.vapid else None
-        metrics_task = (
-            asyncio.create_task(observe_runtime(config.database, "central", app.state.operational_counts))
-            if operational_metrics
-            else None
-        )
-        try:
+        recovery = services.operation_journal.recovery
+        async with AsyncExitStack() as cleanup:
+            cleanup.push_async_callback(recovery.writer.close)
+            cleanup.push_async_callback(recovery.reconcile)
+            cleanup.push_async_callback(stop_task, asyncio.create_task(recovery.maintain()))
+            cleanup.push_async_callback(connections.close)
+            if push.vapid:
+                cleanup.push_async_callback(stop_task, asyncio.create_task(push.run()))
+            if operational_metrics:
+                metrics = observe_runtime(config.database, "central", events.operational_counts)
+                cleanup.push_async_callback(stop_task, asyncio.create_task(metrics))
             yield
-        finally:
-            if metrics_task:
-                metrics_task.cancel()
-                await asyncio.gather(metrics_task, return_exceptions=True)
-            if push_task:
-                push_task.cancel()
-                await asyncio.gather(push_task, return_exceptions=True)
-            await connections.close()
-            recovery_task.cancel()
-            await asyncio.gather(recovery_task, return_exceptions=True)
-            try:
-                await recovery.reconcile()
-            finally:
-                await recovery.writer.close()
 
     app = FastAPI(
         lifespan=lifespan,
@@ -170,12 +106,6 @@ def create_central_app(
     )
     # Canonical API paths are exact; never redirect a tab-scoped call to the default cookie path.
     app.router.redirect_slashes = False
-    app.state.repository = repo
-    app.state.auth = auth
-    app.state.connections = connections
-    app.state.push = push
-    app.state.read_budget = ReadBudget()
-    app.state.snapshot_budget = ReadBudget()
     read_failures = ReadFailureLog()
     app.add_middleware(
         TrustedHostMiddleware,
@@ -350,8 +280,8 @@ def create_central_app(
     @app.get("/api/v2/diagnostics", response_model=CentralDiagnostics)
     async def diagnostics(request: Request):
         owner = require(request)
-        journal = app.state.operation_journal
-        budget = app.state.read_budget
+        journal = services.operation_journal
+        budget = services.read_budget
         unresolved = journal.unresolved_targets(owner)
         scopes = {}
 
@@ -360,7 +290,7 @@ def create_central_app(
                 budget.acquire(owner.user_id, target)
                 try:
                     async with asyncio.timeout(0.5):
-                        scopes[target] = await app.state.operation_executor.scope(
+                        scopes[target] = await services.operation_executor.scope(
                             owner, target, reconcile=False
                         )
                 finally:
@@ -398,7 +328,7 @@ def create_central_app(
                         "targetId": ident,
                         "state": target["connectionState"],
                         "inFlightReads": budget.targets.get(ident, 0)
-                        + app.state.snapshot_budget.targets.get(ident, 0),
+                        + services.snapshot_budget.targets.get(ident, 0),
                         "scan": scan,
                         "operations": operations,
                     }
@@ -408,8 +338,8 @@ def create_central_app(
             "targets": targets,
             "activeConnections": sum(t["state"] in {"online", "connecting"} for t in targets),
             "inFlightReads": budget.owners.get(owner.user_id, 0)
-            + app.state.snapshot_budget.owners.get(owner.user_id, 0),
-            "eventStreams": app.state.central_user_watchers.get(owner.user_id, 0),
+            + services.snapshot_budget.owners.get(owner.user_id, 0),
+            "eventStreams": events.user_watchers.get(owner.user_id, 0),
         }
 
     @app.get("/api/v2/prompts", response_model=PromptLibraryView)
@@ -665,12 +595,46 @@ def create_central_app(
             raise HTTPException(404, "运行环境不可用。") from None
 
     install_environment_routes(
-        app, registry, require, connections, direct_hosts or config.ssh_hosts, config.database.parent
+        app, registry, require, connections, registry.direct_hosts or config.ssh_hosts, config.database.parent
     )
     install_connection_routes(app, connections, require, config.database.parent)
-    install_catalog_routes(app, connections, require, config.session_key)
-    install_catalog_events(app, connections, auth, config.origins, config.database.parent)
-    install_control_routes(app, connections, require, config.session_key, config.message_limits)
+    install_catalog_routes(
+        app, connections, require, config.session_key, services.read_budget, services.snapshot_budget
+    )
+    events = install_catalog_events(
+        app,
+        connections,
+        auth,
+        config.origins,
+        config.database.parent,
+        services.read_budget,
+        services.snapshot_budget,
+    )
+    install_control_routes(
+        app,
+        connections,
+        require,
+        config.session_key,
+        config.message_limits,
+        services.operation_executor,
+        services.read_budget,
+    )
+    # Compatibility for existing probes, fixtures and the process update notifier.
+    app.state.services = services
+    for name in (
+        "repository",
+        "auth",
+        "connections",
+        "push",
+        "read_budget",
+        "snapshot_budget",
+        "operation_journal",
+        "operation_executor",
+    ):
+        setattr(app.state, name, getattr(services, name))
+    app.state.central_user_watchers = events.user_watchers
+    app.state.announce_update = events.announce_update
+    app.state.operational_counts = events.operational_counts
     install_project_file_routes(app, connections, require)
     install_preference_routes(app, connections, require, config.session_key)
     install_push_routes(app, push, require)

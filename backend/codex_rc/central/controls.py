@@ -21,7 +21,7 @@ from .catalog import TargetReadUnavailable
 from .interaction_claims import context_version
 from .operation_batches import BatchLedger
 from .operation_execution import OperationExecutor
-from .operation_journal import CentralOperations, OperationRefused
+from .operation_journal import OperationRefused
 
 
 class OperationBody(StrictBody):
@@ -286,16 +286,9 @@ def refusal_response(exc: OperationRefused):
     return WriteError(status, str(exc), code, refused=exc.reason != "duplicate")
 
 
-def install_control_routes(app, connections, require, key, limits):
-    journal = CentralOperations(connections.registry, key)
-    app.state.operation_journal = journal
+def install_control_routes(app, connections, require, key, limits, executor: OperationExecutor, budget):
+    journal = executor.journal
     batches = BatchLedger(journal)
-    connections.on_interaction_resolved = journal.confirmed_interaction
-    connections.on_connection_lost = journal.connection_lost
-    budget = app.state.read_budget
-
-    executor = OperationExecutor(connections, journal, key)
-    app.state.operation_executor = executor
     operation_scope = executor.scope
 
     async def execute(owner, target, thread, action, body, request_key=None):

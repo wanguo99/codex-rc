@@ -148,7 +148,7 @@ class TargetScan(ScanResponse):
     epoch: str
 
 
-def install_catalog_routes(app, connections, require, key):
+def install_catalog_routes(app, connections, require, key, read_budget, snapshot_budget):
     @asynccontextmanager
     async def read(owner, target, *, snapshot=False):
         with connections.registry.repo.db() as db:
@@ -156,7 +156,7 @@ def install_catalog_routes(app, connections, require, key):
             connections.registry.owned(db, owner, target)
         # Only projections of already synchronized data may use this budget.
         # They do not dispatch RPCs, and retain all the same authority checks.
-        budget = app.state.snapshot_budget if snapshot else app.state.read_budget
+        budget = snapshot_budget if snapshot else read_budget
         budget.acquire(owner.user_id, target)
         try:
             entry = connections.reader(owner, target)

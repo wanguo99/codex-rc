@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from time import monotonic
 
 from anyio import move_on_after
@@ -127,12 +129,20 @@ class OwnerEvents:
             await self.reconcile_scans(scans, [])
 
 
-def install_catalog_events(app, connections, auth, origins, directory):
+@dataclass(frozen=True)
+class EventServices:
+    user_watchers: dict[str, int]
+    announce_update: Callable[[], Awaitable[None]]
+    operational_counts: Callable[[], dict]
+
+
+def install_catalog_events(
+    app, connections, auth, origins, directory, read_budget, snapshot_budget
+) -> EventServices:
     """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
     feeds = {}
     watchers = {}
     user_watchers = {}
-    app.state.central_user_watchers = user_watchers
     health = EventHealth()
     updating = False
     flushed = asyncio.Event()
@@ -147,8 +157,6 @@ def install_catalog_events(app, connections, auth, origins, directory):
                 wake.set()
         if any(feed.workbenches for feed in feeds.values()):
             await flushed.wait()
-
-    app.state.announce_update = announce_update
 
     def observe():
         entries = list(connections.active.values())
@@ -174,11 +182,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
             "stalledFeeds": sum(
                 f.task.done() or monotonic() - f.last_tick > EVENT_STALL_SECONDS for f in feeds.values()
             ),
-            "inFlightReads": sum(app.state.read_budget.owners.values())
-            + sum(app.state.snapshot_budget.owners.values()),
+            "inFlightReads": sum(read_budget.owners.values()) + sum(snapshot_budget.owners.values()),
         }
-
-    app.state.operational_counts = observe
 
     @app.websocket("/api/v2/events")
     async def events(ws: WebSocket):
@@ -398,3 +403,5 @@ def install_catalog_events(app, connections, auth, origins, directory):
                 task.cancel()
             with move_on_after(2, shield=True):
                 await asyncio.gather(*tasks, return_exceptions=True)
+
+    return EventServices(user_watchers, announce_update, observe)
