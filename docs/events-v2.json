@@ -664,7 +664,7 @@
     }
   ],
   "title": "Codex RC v2 server events",
-  "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery. Transcript patches additionally require the authenticated device subprotocol and ownership of the selected target and thread.",
+  "x-authentication": "HTTPS Origin, active tab-scoped cookie and matching device subprotocol required. Rechecked before delivery. Transcript patches additionally require ownership of the selected target and thread.",
   "x-client-message": {
     "discriminator": {
       "mapping": {
@@ -688,8 +688,8 @@
     "1013": "Capacity or request rate limit reached"
   },
   "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
-  "x-path": "/api/v2/events",
-  "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration.",
+  "x-path": "/api/v2/tabs/{slot}/events",
+  "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Missing or mismatched device subprotocols are rejected.",
   "x-subprotocol": [
     "codex-rc-v2",
     "device.<authenticated-device-id>"

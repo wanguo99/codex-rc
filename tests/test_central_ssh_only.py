@@ -14,13 +14,15 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
+from tab_client import AsyncTabClient
 import asyncssh
 
 from codex_rc.central.config import CentralConfig, SelfSSHConfig
 from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
 from codex_rc.central.registry import TargetRegistry
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
-from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.central.web import create_central_app
+from tab_client import COOKIE
 from codex_rc.domain import Conflict
 from central_catalog_fixture import FakeWire
 
@@ -71,7 +73,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         token = str(uuid4())
         auth = self.app.state.auth
         device = self.repo.issue(user["id"], "hash", auth.digest(token), time() + 600)
-        client = httpx.AsyncClient(
+        client = AsyncTabClient(
             base_url=ORIGIN,
             headers={"Origin": ORIGIN, "X-RC-Device": device},
             cookies={COOKIE: token},
@@ -352,13 +354,13 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
 
         runtime.transport_factory = transport
         async with (
-            httpx.AsyncClient(
+            AsyncTabClient(
                 base_url=ORIGIN,
                 headers={"Origin": ORIGIN},
                 cookies={COOKIE: self.a.cookies.get(COOKIE)},
                 transport=httpx.ASGITransport(app=app),
             ) as other,
-            httpx.AsyncClient(
+            AsyncTabClient(
                 base_url=ORIGIN,
                 headers={"Origin": ORIGIN},
                 cookies={COOKIE: self.b.cookies.get(COOKIE)},

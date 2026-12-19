@@ -6,9 +6,10 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
+from tab_client import AsyncTabClient
 
 from codex_rc.async_questions import parse_replies, question_identity
-from codex_rc.central.web import COOKIE
+from tab_client import COOKIE
 from codex_rc.domain import QUESTION
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import T
@@ -167,7 +168,7 @@ class InteractionTests(WriteFixture):
         path, body = await self.request(choice="decline")
         token = "synthetic-second-device"
         self.repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
-        async with httpx.AsyncClient(
+        async with AsyncTabClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},

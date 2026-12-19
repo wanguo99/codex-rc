@@ -7,7 +7,6 @@ from ..platform import host
 from .auth import CentralAuth
 from .budget import ReadBudget
 from .config import CentralConfig
-from .notifications import CentralPush
 from .operation_execution import OperationExecutor
 from .operation_journal import CentralOperations
 from .registry import TargetRegistry
@@ -22,7 +21,6 @@ class CentralServices:
     auth: CentralAuth
     registry: TargetRegistry
     connections: TargetConnections
-    push: CentralPush
     read_budget: ReadBudget
     snapshot_budget: ReadBudget
     operation_journal: CentralOperations
@@ -36,7 +34,6 @@ class CentralServices:
             self.auth.repo is not self.repository
             or self.registry.repo is not self.repository
             or self.connections.registry is not self.registry
-            or self.push.connections is not self.connections
             or self.operation_journal.registry is not self.registry
             or self.operation_executor.connections is not self.connections
             or self.operation_executor.journal is not self.operation_journal
@@ -98,7 +95,6 @@ def build_services(config: CentralConfig, *, require_bootstrap: bool) -> Central
         remote_guard=remote_guard,
     )
     connections = TargetConnections(registry)
-    push = CentralPush(connections, config.session_key, config.push_contact)
 
     journal = CentralOperations(registry, config.session_key)
     connections.on_interaction_resolved = journal.confirmed_interaction
@@ -108,7 +104,6 @@ def build_services(config: CentralConfig, *, require_bootstrap: bool) -> Central
         auth=auth,
         registry=registry,
         connections=connections,
-        push=push,
         read_budget=ReadBudget(),
         snapshot_budget=ReadBudget(),
         operation_journal=journal,

@@ -247,10 +247,11 @@ export async function runShell(context) {
   await appearance.getByLabel('主题', { exact: true }).selectOption('light')
   await appearance.getByRole('tab', { name: '界面设置', exact: true }).press('ArrowRight')
   assert.equal(
-    await appearance.getByRole('tab', { name: '通知设置', exact: true }).getAttribute('aria-selected'),
+    await appearance.getByRole('tab', { name: '关于', exact: true }).getAttribute('aria-selected'),
     'true',
   )
-  await appearance.getByText(/尚未配置/).waitFor()
+  await appearance.getByRole('heading', { name: 'Codex RC', exact: true }).waitFor()
+  assert.equal(await appearance.getByRole('tab', { name: '通知设置' }).count(), 0)
   assert.equal(await appearance.getByRole('button', { name: '启用后台通知' }).count(), 0)
   assert.equal(await appearance.getByLabel('主题', { exact: true }).isVisible(), false)
   await appearance.getByRole('tab', { name: '界面设置', exact: true }).click()
@@ -442,8 +443,9 @@ export async function runShell(context) {
   await mobileTutorial.getByRole('button', { name: '关闭使用教程' }).click()
   await page.getByRole('button', { name: '展开导航侧栏' }).click()
   await mobileRail.getByRole('button', { name: '系统设置', exact: true }).click()
-  await appearance.getByRole('tab', { name: '通知设置', exact: true }).click()
-  await appearance.getByText(/尚未配置/).waitFor()
+  await appearance.getByRole('tab', { name: '关于', exact: true }).click()
+  await appearance.getByRole('heading', { name: 'Codex RC', exact: true }).waitFor()
+  assert.equal(await appearance.getByRole('tab', { name: '通知设置' }).count(), 0)
   assert.equal(await appearance.getAttribute('aria-modal'), 'true')
   assert.equal(await listViews.evaluate((el) => !!el.closest('[inert]')), true)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)

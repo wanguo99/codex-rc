@@ -151,7 +151,7 @@ def install_catalog_events(
         nonlocal updating
         updating = True
         # Keep one writer per socket. Wake the existing authenticated send loops
-        # and wait only for device-bound workbenches, never passive observers.
+        # and wait for connected device-bound workbenches.
         for feed in feeds.values():
             for wake in feed.workbenches:
                 wake.set()
@@ -187,7 +187,7 @@ def install_catalog_events(
 
     @app.websocket("/api/v2/events")
     async def events(ws: WebSocket):
-        from .tab_sessions import session_token, tab_slot
+        from .tab_sessions import session_token
 
         token = session_token(ws)
         owner = auth.identity(token)
@@ -196,7 +196,7 @@ def install_catalog_events(
             return
         device = owner.device_id
         protocols = ws.scope.get("subprotocols", [])
-        if (tab_slot(ws) or protocols) and protocols != ["codex-rc-v2", "device." + device]:
+        if protocols != ["codex-rc-v2", "device." + device]:
             await ws.close(code=1008)
             return
         user_id = owner.user_id
@@ -218,23 +218,22 @@ def install_catalog_events(
         incoming = waiting = None
         stream = health.opened()
         try:
-            await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
-            if protocols:
-                if updating:
-                    await _notify_update(ws)
-                    return
-                connections.restore_after_login(owner, directory, saved_restore=True)
+            await ws.accept(subprotocol="codex-rc-v2")
+            if updating:
+                await _notify_update(ws)
+                return
+            connections.restore_after_login(owner, directory, saved_restore=True)
 
-                def valid_subscription():
-                    current = auth.identity(token)
-                    return (
-                        current
-                        and current.binding == owner.binding
-                        and not auth.requires_password_change(current)
-                    )
+            def valid_subscription():
+                current = auth.identity(token)
+                return (
+                    current
+                    and current.binding == owner.binding
+                    and not auth.requires_password_change(current)
+                )
 
-                feed.workbenches[wake] = valid_subscription
-                feed.wake()
+            feed.workbenches[wake] = valid_subscription
+            feed.wake()
             incoming = asyncio.create_task(ws.receive())
             previous = None
             ping = None
@@ -252,7 +251,7 @@ def install_catalog_events(
                 ):
                     await ws.close(code=1008)
                     break
-                if updating and protocols:
+                if updating:
                     await _notify_update(ws)
                     break
                 current = {}
@@ -290,7 +289,7 @@ def install_catalog_events(
                             {
                                 "type": "targets.changed",
                                 "targets": current,
-                                **({"schemaVersion": 2} if protocols else {}),
+                                "schemaVersion": 2,
                             }
                         )
                     previous = current
@@ -357,7 +356,7 @@ def install_catalog_events(
                 wake.clear()
                 if incoming in done:
                     message = incoming.result()
-                    if message.get("type") == "websocket.disconnect" or not protocols:
+                    if message.get("type") == "websocket.disconnect":
                         break
                     try:
                         frame = client_message(message.get("text"))

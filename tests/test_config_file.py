@@ -37,16 +37,13 @@ class ConfigFileTests(unittest.TestCase):
         return self.file
 
     def test_central_uses_only_central_settings(self):
-        path = self.profile(
-            'mode = "central"\nconfig_dir = "central-private"\npush_contact = "mailto:rc@example.org"'
-        )
+        path = self.profile('mode = "central"\nconfig_dir = "central-private"')
         mode, values = read_config_file(path)
         self.assertEqual(mode, "central")
         self.assertEqual(
             values,
             {
                 "CODEX_RC_CENTRAL_DIR": str(path.parent / "central-private"),
-                "CODEX_RC_CENTRAL_PUSH_CONTACT": "mailto:rc@example.org",
             },
         )
 

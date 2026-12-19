@@ -128,15 +128,15 @@ def event_contract(version):
         {
             "title": "Codex RC " + version + " server events",
             "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "x-path": f"/api/{version}/events",
-            "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery. Transcript patches additionally require the authenticated device subprotocol and ownership of the selected target and thread.",
+            "x-path": f"/api/{version}/tabs/{{slot}}/events",
+            "x-authentication": "HTTPS Origin, active tab-scoped cookie and matching device subprotocol required. Rechecked before delivery. Transcript patches additionally require ownership of the selected target and thread.",
             "x-client-message": client,
             "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
             "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
             "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes.",
             "x-reconnect": (
-                "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration."
+                "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Missing or mismatched device subprotocols are rejected."
             ),
             "x-close": {
                 "1008": "Authentication or origin rejected",

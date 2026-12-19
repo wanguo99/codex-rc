@@ -70,7 +70,6 @@ def doctor(mode="central"):
         print("Frontend:", "built" if (cfg.frontend / "index.html").is_file() else "missing")
         print("Web service:", "live" if probe(mode=mode) else "unavailable")
         print("Central readiness:", "ready" if probe("ready", mode=mode) else "not ready")
-        print("Background push:", "configured" if cfg.push_contact else "disabled")
         return 0
     except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
         print("Configuration requires attention:", type(exc).__name__)

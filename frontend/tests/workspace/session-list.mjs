@@ -135,7 +135,7 @@ export async function runSessionList(context) {
   await sessionSort.selectOption(initialSort)
   preferences.east = eastPreferences
   const refreshedPreferences = page.waitForResponse((response) =>
-    response.url().endsWith('/api/v2/targets/east/preferences'),
+    response.url().endsWith('/targets/east/preferences'),
   )
   versions.east.preferencesRevision = 2
   publish()

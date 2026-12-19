@@ -93,8 +93,8 @@ export async function runPreferencesCommands(context) {
   {
     controls.westUnavailable = true
     await statusFilter.selectOption('all')
-    const refresh = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === '/api/v2/targets/west/threads',
+    const refresh = page.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith('/targets/west/threads'),
     )
     await page.getByRole('button', { name: '扫描会话', exact: true }).click()
     await refresh

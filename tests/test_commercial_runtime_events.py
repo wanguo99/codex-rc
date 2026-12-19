@@ -6,10 +6,11 @@ from time import time
 from unittest.mock import patch
 
 import httpx
+from tab_client import AsyncTabClient
 
 import test_central_catalog_events
 from central_catalog_fixture import CatalogFixture
-from codex_rc.central.web import COOKIE
+from tab_client import COOKIE
 from codex_rc.domain import Conflict
 from codex_rc.rpc import RpcError
 from test_sessions import APPROVAL, T
@@ -41,12 +42,12 @@ def resolved():
 
 
 class Workspace:
-    def __init__(self, fixture, client, bound, *, outgoing=None):
+    def __init__(self, fixture, client, *, outgoing=None):
         self.incoming = asyncio.Queue()
         self.outgoing = outgoing if outgoing is not None else asyncio.Queue()
         token = client.cookies.get(COOKIE)
         identity = fixture.app.state.auth.identity(token)
-        protocols = ["codex-rc-v2", "device." + identity.device_id] if bound else []
+        protocols = ["codex-rc-v2", "device." + identity.device_id]
         scope = test_central_catalog_events.CatalogEventTests.events_scope(
             fixture, client, subprotocols=protocols
         )
@@ -94,7 +95,7 @@ class RuntimeEvents(CatalogFixture):
         self.app.state.repository.issue(
             self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600
         )
-        client = httpx.AsyncClient(
+        client = AsyncTabClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},
@@ -103,8 +104,8 @@ class RuntimeEvents(CatalogFixture):
         self.addAsyncCleanup(client.aclose)
         return client
 
-    async def subscribe(self, client, *, bound=True):
-        stream = Workspace(self, client, bound)
+    async def subscribe(self, client):
+        stream = Workspace(self, client)
         self.assertEqual(set((await stream.event())["targets"]), set(self.ids))
         return stream
 
@@ -126,7 +127,7 @@ class RuntimeEvents(CatalogFixture):
                     await release.wait()
                 await super().put(message)
 
-        slow = Workspace(self, self.a, True, outgoing=SlowSink())
+        slow = Workspace(self, self.a, outgoing=SlowSink())
         self.addCleanup(release.set)
         await slow.event()
         peer = await self.subscribe(self.peer())
@@ -373,8 +374,7 @@ class RuntimeEvents(CatalogFixture):
             self.assertEqual(healthy["consecutiveFailures"], 0)
             self.assertEqual(len(self.beta.manager.require(T).pending), 1)
 
-    async def test_last_device_bound_subscription_releases_scans_with_passive_feed_open(self):
-        passive = await self.subscribe(self.a, bound=False)
+    async def test_last_device_bound_subscription_releases_scans(self):
         for _ in range(3):
             first = await self.subscribe(self.a)
             second = await self.subscribe(self.a)
@@ -387,7 +387,6 @@ class RuntimeEvents(CatalogFixture):
             await until(lambda: self.alpha.scan_task is None and self.beta.scan_task is None)
             self.assertTrue(task.done())
             self.assertTrue(self.alpha.online)
-        await passive.close()
         self.assertFalse(self.alpha.manager.watchers or self.beta.manager.watchers)
 
     async def test_foreground_probe_keeps_selection_and_respects_device_revocation(self):

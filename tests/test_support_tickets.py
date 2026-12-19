@@ -3,7 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
+from tab_client import TabClient as TestClient
 
 from codex_rc.central.repository import SCHEMA_VERSION
 from codex_rc.central.web import create_central_app

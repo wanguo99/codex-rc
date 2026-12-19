@@ -224,14 +224,6 @@ class ScanResponse(BaseModel):
     unreadable: int
 
 
-class PushStatusResponse(BaseModel):
-    available: bool
-    publicKey: str | None
-    subscribed: bool
-    paused: bool
-    mutedThreads: list[str]
-
-
 class ChildView(BaseModel):
     id: str
     parentId: str | None = None

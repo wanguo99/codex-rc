@@ -77,7 +77,6 @@ import {
   type OperationHistoryQuery,
 } from '../domain/operation'
 import ToolRail, { type RailAction } from '../ToolRail.vue'
-import CentralNotificationPanel from '../CentralNotificationPanel.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
 import { useDesktopRail } from './desktopRail'
 import type { Appearance } from '../appearance'
@@ -165,7 +164,6 @@ const {
   clearDevice: clearAppearance,
 } = useWorkspaceAppearance(props.identity)
 const settingsOpen = ref(false)
-const settingsBusy = ref(false)
 let connectionEntry: HTMLButtonElement | null = null
 const activePanel = computed(() =>
   settingsOpen.value
@@ -196,7 +194,6 @@ function restoreAccountFocus() {
   })
 }
 function closeSettings(restoreFocus = true) {
-  if (settingsBusy.value) return false
   settingsOpen.value = false
   if (restoreFocus) restoreRailFocus()
   return true
@@ -312,7 +309,7 @@ function closeCreate() {
   void nextTick(() => listActions.value?.focusCreate())
 }
 function navigate(action: RailAction) {
-  if (settingsBusy.value || props.connectionsLocked) return
+  if (props.connectionsLocked) return
   if (action === 'settings' && settingsOpen.value) {
     closeSettings()
     return
@@ -346,7 +343,7 @@ function navigate(action: RailAction) {
   }
 }
 function configureConnections(event: MouseEvent) {
-  if (props.connectionsOpen || props.connectionsLocked || settingsBusy.value) return
+  if (props.connectionsOpen || props.connectionsLocked) return
   connectionEntry = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null
   navigate('connections')
 }
@@ -2031,7 +2028,7 @@ onBeforeUnmount(() => {
   >
     <template #rail>
       <ToolRail
-        :inert="workspaceModalOpen || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
+        :inert="workspaceModalOpen || connectionsLocked || (mobile && !!activePanel)"
         v-if="!mobile || railOpen"
         :key="drawerOpen ? 'drawer' : 'desktop'"
         ref="toolRail"
@@ -2846,14 +2843,9 @@ onBeforeUnmount(() => {
       v-if="settingsOpen"
       :appearance="appearance"
       :mobile="mobile"
-      @busy="settingsBusy = $event"
       @save="saveWorkspaceAppearance"
       @close="closeSettings()"
-    >
-      <template #notifications="{ setBusy }">
-        <CentralNotificationPanel :rows="refs" @busy="setBusy" />
-      </template>
-    </SettingsDialog>
+    />
     <slot name="connections" :mobile="mobile" />
     <OperationHistoryPanel
       v-if="recordContext"

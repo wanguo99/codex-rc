@@ -7,8 +7,10 @@ from unittest.mock import patch as mock_patch
 from uuid import uuid4
 
 import httpx
+from tab_client import PREFIX
+from tab_client import AsyncTabClient
 
-from codex_rc.central.web import COOKIE
+from tab_client import COOKIE
 from test_sessions import metadata, T
 
 
@@ -16,14 +18,16 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogEventTests(CatalogFixture):
-    def events_scope(self, client, *, origin=None, subprotocols=()):
+    def events_scope(self, client, *, origin=None, subprotocols=None):
         token = client.cookies.get(COOKIE)
+        if subprotocols is None:
+            subprotocols = ["codex-rc-v2", "device." + self.app.state.auth.identity(token).device_id]
         return {
             "type": "websocket",
             "asgi": {"version": "3.0", "spec_version": "2.3"},
             "scheme": "wss",
-            "path": "/api/v2/events",
-            "raw_path": b"/api/v2/events",
+            "path": PREFIX + "/events",
+            "raw_path": (PREFIX + "/events").encode(),
             "query_string": b"",
             "root_path": "",
             "http_version": "1.1",
@@ -149,7 +153,7 @@ class CatalogEventTests(CatalogFixture):
         self.app.state.repository.issue(
             self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600
         )
-        async with httpx.AsyncClient(
+        async with AsyncTabClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},
@@ -213,78 +217,11 @@ class CatalogEventTests(CatalogFixture):
         record_url = f"/api/v2/targets/{alpha}/operations/{answer_body['operationId']}"
         self.assertEqual((await self.a.get(record_url)).json()["state"], "unknown")
 
-    async def test_central_push_muted_target_and_device_revocation_no_network(self):
-        from base64 import urlsafe_b64encode
-        from unittest.mock import patch
-        from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric import ec
-        from codex_rc.central.notifications import Notice
-
-        push = self.app.state.push
-        alpha, beta = self.ids
-        public = (
-            ec.generate_private_key(ec.SECP256R1())
-            .public_key()
-            .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
-        )
-        encode = lambda b: urlsafe_b64encode(b).decode().rstrip("=")
-        body = {
-            "endpoint": "https://fcm.googleapis.com/fcm/send/synthetic-fixture",
-            "keys": {"p256dh": encode(public), "auth": encode(b"a" * 16)},
-            "mutedThreads": [{"targetId": alpha, "threadId": T}],
-        }
-        self.assertEqual((await self.a.get("/api/v2/push")).json()["available"], True)
-        self.assertEqual(
-            (
-                await self.a.post(
-                    "/api/v2/push", json={**body, "endpoint": "https://example.invalid/synthetic"}
-                )
-            ).status_code,
-            422,
-        )
-        saved = (await self.a.post("/api/v2/push", json=body)).json()
-        self.assertEqual(saved["mutedThreads"], body["mutedThreads"])
-        from codex_rc.central.notifications import CentralPush
-
-        with self.runtime.registry.repo.db() as db:
-            encrypted = db.execute("SELECT data FROM central_push_subscriptions").fetchone()[0]
-            self.assertNotIn(body["endpoint"], encrypted)
-            self.assertNotIn(body["keys"]["auth"], encrypted)
-            self.assertNotIn(
-                b"PRIVATE KEY", db.execute("SELECT ciphertext FROM central_push_key").fetchone()[0]
-            )
-        self.assertEqual(
-            CentralPush(self.runtime, b"d" * 32, "mailto:fixture@example.invalid").public_key, push.public_key
-        )
-
-        self.assertEqual(
-            (await self.b.post("/api/v2/push", json={**body, "mutedThreads": []})).status_code, 409
-        )
-        peer_body = {**body, "endpoint": body["endpoint"] + "-other", "mutedThreads": []}
-        self.assertEqual((await self.b.post("/api/v2/push", json=peer_body)).status_code, 200)
-        scopes = await push.scopes(self.identity)
-        with patch("codex_rc.central.notifications.send_web_push", return_value=None) as send:
-            await push.deliver(
-                Notice(self.identity, alpha, scopes[alpha][1], scopes[alpha][2], "attention", T)
-            )
-            send.assert_not_called()
-            await push.deliver(Notice(self.identity, beta, scopes[beta][1], scopes[beta][2], "attention", T))
-            self.assertEqual(send.call_count, 1)
-            self.assertEqual(send.call_args.args[-2].endpoint, body["endpoint"])
-            self.assertEqual(send.call_args.args[-1], {"kind": "attention", "targetId": beta, "threadId": T})
-            self.runtime.registry.repo.revoke(self.identity.user_id, self.identity.device_id)
-            await push.deliver(Notice(self.identity, beta, scopes[beta][1], scopes[beta][2], "attention", T))
-            self.assertEqual(send.call_count, 1)
-        with self.runtime.registry.repo.db() as db:
-            self.assertEqual(
-                db.execute(
-                    "SELECT COUNT(*) FROM central_push_subscriptions WHERE user_id=?",
-                    (self.identity.user_id,),
-                ).fetchone()[0],
-                0,
-            )
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_subscriptions").fetchone()[0], 1)
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_mutes").fetchone()[0], 0)
+    async def test_retired_push_routes_do_not_accept_subscriptions(self):
+        for method in ("GET", "POST", "DELETE"):
+            response = await self.a.request(method, "/api/v2/push")
+            self.assertEqual(response.status_code, 404)
+        self.assertFalse(hasattr(self.app.state, "push"))
 
     async def test_ws_selected_transcript_sends_native_delta_before_completion(self):
         from codex_rc.domain import ThreadState
@@ -459,7 +396,10 @@ class CatalogEventTests(CatalogFixture):
 
         rejected_origin = await first_frame(self.b, origin="https://elsewhere.invalid")
         self.assertEqual((rejected_origin["type"], rejected_origin["code"]), ("websocket.close", 1008))
-        self.assertEqual(await first_frame(self.b), {"type": "targets.changed", "targets": {}})
+        self.assertEqual((await first_frame(self.b, subprotocols=[]))["code"], 1008)
+        self.assertEqual(
+            await first_frame(self.b), {"type": "targets.changed", "targets": {}, "schemaVersion": 2}
+        )
         rejected_device = await first_frame(self.b, subprotocols=["codex-rc-v2", "device.foreign"])
         self.assertEqual((rejected_device["type"], rejected_device["code"]), ("websocket.close", 1008))
         owner = await first_frame(self.a)

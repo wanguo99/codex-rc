@@ -19,7 +19,12 @@ from soak_evidence import DeliveryLedger, PULSE_SECONDS, SCHEMA, baseline_ready,
 from soak_metrics import Observations, Samples, build_context, stop_sampler
 from codex_rc import __version__
 from codex_rc.central.config import CentralConfig
-from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.central.web import create_central_app
+from codex_rc.central.tab_sessions import COOKIE_PREFIX, TAB_PREFIX
+
+SLOT = "e" * 32
+COOKIE = COOKIE_PREFIX + SLOT
+TAB = TAB_PREFIX + SLOT
 
 ORIGIN = "https://localhost:6202"
 
@@ -202,7 +207,13 @@ async def run(args, obs, baseline_id):
                     await ready.wait()
                     if stop.is_set():
                         break
-                    groups = await measured_read(index, "catalog", ids, "/api/v2/threads", catalog)
+                    groups = await measured_read(
+                        index,
+                        "catalog",
+                        ids,
+                        TAB + "/threads",
+                        catalog,
+                    )
                     if groups:
                         group = groups[(iteration + offset) % len(groups)]
                         target = group["targetId"]
@@ -212,12 +223,12 @@ async def run(args, obs, baseline_id):
                             index,
                             "transcript",
                             [target],
-                            f"/api/v2/targets/{target}/threads/{row['id']}/transcript",
+                            f"{TAB}/targets/{target}/threads/{row['id']}/transcript",
                             transcript,
                         )
                     if iteration % 15 == 0 and args.users > 1:
                         foreign = next(t for t in target_names if t not in ids)
-                        denied = await client.get(f"/api/v2/targets/{foreign}/threads")
+                        denied = await client.get(f"{TAB}/targets/{foreign}/threads")
                         assert denied.status_code in (403, 404), denied.status_code
                         counts["isolation"] += 1
                     iteration += 1
@@ -248,8 +259,8 @@ async def run(args, obs, baseline_id):
                 "type": "websocket",
                 "asgi": {"version": "3.0"},
                 "scheme": "wss",
-                "path": "/api/v2/events",
-                "raw_path": b"/api/v2/events",
+                "path": TAB + "/events",
+                "raw_path": (TAB + "/events").encode(),
                 "query_string": b"",
                 "root_path": "",
                 "headers": [
@@ -300,7 +311,7 @@ async def run(args, obs, baseline_id):
                     event_hooks={"response": [obs.response]},
                 ) as connector:
                     reply = await connector.post(
-                        f"/api/v2/targets/{target}/connect",
+                        f"{TAB}/targets/{target}/connect",
                         json={"method": "password", "password": "synthetic", "operationId": str(uuid4())},
                     )
                     assert reply.status_code == 202, reply.status_code
@@ -310,7 +321,7 @@ async def run(args, obs, baseline_id):
                     assert runtime.active[target].manager.epoch != previous_epoch
                     obs.record("targetReconnect", (time.monotonic() - began) * 1000)
                     stale = await connector.post(
-                        f"/api/v2/targets/{target}/threads/{UUID(int=1)}/messages",
+                        f"{TAB}/targets/{target}/threads/{UUID(int=1)}/messages",
                         json={
                             "operationId": str(uuid4()),
                             "connectionEpoch": previous_epoch,
@@ -425,9 +436,9 @@ async def run(args, obs, baseline_id):
                     transport=httpx.ASGITransport(app=app),
                     event_hooks={"response": [obs.response]},
                 ) as probe:
-                    assert (await probe.get("/api/v2/diagnostics")).status_code == 200
+                    assert (await probe.get(TAB + "/diagnostics")).status_code == 200
                     repo.revoke(owner.user_id, device)
-                    assert (await probe.get("/api/v2/diagnostics")).status_code == 401
+                    assert (await probe.get(TAB + "/diagnostics")).status_code == 401
                     counts["revocations"] += 1
                 n += 1
                 next_fault = started + (n + 1) * args.fault_interval

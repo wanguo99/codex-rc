@@ -2,12 +2,7 @@ import { configureLimits } from './domain/composer'
 import { createApp } from 'vue'
 import { updateStartupMessage } from './startupShell'
 import { DeploymentIncompatible, discoverDeployment, supportsAccountTabs } from './adapters/deployment'
-import {
-  finishLegacyAccountVisit,
-  initializeFreshAccountSlot,
-  isolatedAccountTab,
-  needsFreshAccountSlot,
-} from './tabSessions'
+import { initializeFreshAccountSlot, needsFreshAccountSlot } from './tabSessions'
 import './style.css'
 import './theme.css'
 import './workspace-ui.css'
@@ -15,7 +10,6 @@ import './workspace-ui.css'
 export async function start() {
   const freshAccountVisit = needsFreshAccountSlot()
   // The public offline shell can install before the deployment API responds.
-  // The Central page has its own PushManager subscription on a shared origin.
   if ('serviceWorker' in navigator && window.isSecureContext) {
     const worker = location.pathname === '/central/' ? '/central/sw.js' : '/sw.js'
     void navigator.serviceWorker.register(worker).catch(() => {})
@@ -37,9 +31,8 @@ export async function start() {
       ])
       configureLimits(deployment.messageLimits)
       if (freshAccountVisit) {
-        if (tabs) initializeFreshAccountSlot()
-        else if (isolatedAccountTab) throw new DeploymentIncompatible()
-        else finishLegacyAccountVisit()
+        if (!tabs) throw new DeploymentIncompatible()
+        initializeFreshAccountSlot()
       }
       break
     } catch (error) {

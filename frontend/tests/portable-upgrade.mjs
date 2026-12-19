@@ -16,17 +16,8 @@ const hash = (value) => createHash('sha256').update(value).digest('hex')
 
 await withWorkspaceFixture(
   async (context) => {
-    const {
-      page,
-      assetServer,
-      sessionRow,
-      controls,
-      versions,
-      publish,
-      api,
-      commandWrites,
-      interactionWrites,
-    } = context
+    const { page, assetServer, sessionRow, controls, versions, publish, commandWrites, interactionWrites } =
+      context
     await loginWorkspace(context, { previousBuild: true })
     await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     await sessionRow('项目 A').locator('.thread-row').click()
@@ -65,7 +56,7 @@ await withWorkspaceFixture(
     await menu.getByRole('button', { name: '关闭工单中心' }).click()
 
     const preferencesRead = page.waitForResponse(
-      (response) => response.url().endsWith(api + '/targets/east/preferences') && response.ok(),
+      (response) => response.url().endsWith('/targets/east/preferences') && response.ok(),
     )
     versions.east = { epoch: 'fixture-after-upgrade', revision: 1 }
     publish()

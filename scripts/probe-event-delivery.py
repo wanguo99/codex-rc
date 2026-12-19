@@ -15,10 +15,15 @@ import uvicorn
 from websockets.asyncio.client import connect
 
 from codex_rc.central.config import CentralConfig
-from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.central.web import create_central_app
+from codex_rc.central.tab_sessions import COOKIE_PREFIX, TAB_PREFIX
 from codex_rc.monitor import failed_targets
 from fixture_tls import certificate
 from soak_fixture import central_targets
+
+SLOT = "e" * 32
+COOKIE = COOKIE_PREFIX + SLOT
+TAB = TAB_PREFIX + SLOT
 
 
 async def run():
@@ -83,12 +88,13 @@ async def run():
                 return (await http.get("/api/v2/health/ready")).status_code == 200
 
             assert await ready()
-            assert (await http.get("/api/v2/diagnostics")).status_code == 401
-            # Legacy authenticated, read-only event stream. No auto-connect or attach.
+            assert (await http.get(TAB + "/diagnostics")).status_code == 401
+            # Device-bound event stream in the isolated fixture.
             async with connect(
-                origin.replace("https:", "wss:") + "/api/v2/events",
+                origin.replace("https:", "wss:") + TAB + "/events",
                 ssl=ctx,
                 origin=origin,
+                subprotocols=["codex-rc-v2", "device." + identity.device_id],
                 additional_headers={"Cookie": f"{COOKIE}={token}"},
                 proxy=None,
                 open_timeout=3,
@@ -100,6 +106,16 @@ async def run():
                 first = await next_frame()
                 assert set(first) == set(targets)
                 assert app.state.operational_counts()["eventStreams"] == 1
+
+                # The bound workbench subscribes to loaded threads on both targets.
+                # Drain that initial scan before checking single-target invalidation.
+                async with asyncio.timeout(8):
+                    while True:
+                        try:
+                            first = await asyncio.wait_for(next_frame(), 0.5)
+                            assert set(first) == set(targets)
+                        except TimeoutError:
+                            break
 
                 # A synthetic native notification, with no native write or approval.
                 async def change():
@@ -133,7 +149,7 @@ async def run():
                 assert failed_targets(runtime.registry.repo.path) == 1
                 status = (
                     await http.get(
-                        "/api/v2/diagnostics",
+                        TAB + "/diagnostics",
                         cookies={COOKIE: token},
                         headers={"X-RC-Device": identity.device_id},
                     )
@@ -142,7 +158,7 @@ async def run():
                 foreign = owners[1][0][0][0]
                 assert all(
                     t["targetId"] not in targets
-                    for t in (await foreign.get("/api/v2/diagnostics")).json()["targets"]
+                    for t in (await foreign.get(TAB + "/diagnostics")).json()["targets"]
                 )
                 print("PASS: one-target failure, remaining event delivery and owner isolation")
             async with asyncio.timeout(3):

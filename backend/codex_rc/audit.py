@@ -73,7 +73,7 @@ _ACTIONS = (
         "account.register account.recovery.configure account.recovery.reset account.password.temporary "
         "account.invite.issue account.invite.revoke account.invite.consume "
         "account.recovery.issue account.recovery.revoke account.recovery.consume "
-        "identity.confirm pairing.create push.subscribe target.claim target.connect target.disconnect target.rename "
+        "identity.confirm pairing.create target.claim target.connect target.disconnect target.rename "
         "target.remove target.local_add target.local_legacy_review environment.request environment.cancel environment.enroll credential.prepare credential.cancel "
         "credential.rotate web_sessions.rotate vault.rotate.begin vault.rotate.extend vault.rotate.finish operation.review socket_policy.activate binding.revoke answer operation "
         "queue.add queue.update queue.delete queue.reorder queue.start".split()

@@ -59,18 +59,6 @@ class Review:
                 if not path.is_relative_to(root):
                     raise ValueError("Unexpected Python package notice path")
                 files.append(path)
-            if (
-                not files
-                and dist.metadata["Name"].lower().replace("-", "_") == "http_ece"
-                and dist.version == "1.2.1"
-            ):
-                # The published sdist omits the repository-level license. Verify the exact module first.
-                module = root / "http_ece/__init__.py"
-                if (
-                    hashlib.sha256(module.read_bytes()).hexdigest()
-                    == "2ddd0f18e1b0c287fe6bea53be7fbab1d950fe15b7184bb80ffabd98c40433f9"
-                ):
-                    files.append(Path("packaging/notices/http_ece-1.2.1.LICENSE"))
             self.add(f"python/{dist.metadata['Name']}=={dist.version}", files)
 
     def report(self, inventory):

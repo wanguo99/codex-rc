@@ -734,7 +734,7 @@ test('Central operation adapters reject a mismatched receipt and do not retry th
   assert.equal(created.resourceId, 'new-thread')
   assert.equal(created.id, submittedId)
   assert.deepEqual(
-    calls.map(({ method, path }) => [method, path]),
+    calls.map(({ method, path }) => [method, path.replace(/^\/api\/v2\/tabs\/[a-f0-9]{32}\//, '/api/v2/')]),
     [
       ['POST', '/api/v2/targets/east/threads/same/messages'],
       ['POST', '/api/v2/targets/east/threads/same/interactions/request/responses'],

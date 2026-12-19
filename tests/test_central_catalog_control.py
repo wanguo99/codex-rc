@@ -4,6 +4,7 @@ import json
 from uuid import uuid4
 
 import httpx
+from tab_client import AsyncTabClient
 
 from test_sessions import T
 
@@ -225,7 +226,7 @@ class CatalogControlTests(CatalogFixture):
 
         # The expanded body budget is restricted to authenticated message uploads.
         large = op(text="fixture", expectedTurnId=None, images=["data:image/png;base64," + "A" * 150000])
-        async with httpx.AsyncClient(
+        async with AsyncTabClient(
             base_url=self.origin, transport=httpx.ASGITransport(app=self.app), headers={"origin": self.origin}
         ) as anonymous:
             self.assertEqual((await anonymous.post(base + "/messages", json=large)).status_code, 401)

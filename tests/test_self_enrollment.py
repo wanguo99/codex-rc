@@ -14,6 +14,8 @@ from uuid import uuid4
 
 import asyncssh
 import httpx
+from tab_client import PREFIX
+from tab_client import AsyncTabClient
 
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.ownership import SocketInventory, activate_inventory
@@ -30,7 +32,8 @@ from codex_rc.central.trusted_hosts import (
     load_trusted_hosts,
     load_user_known_hosts,
 )
-from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.central.web import create_central_app
+from tab_client import COOKIE
 from codex_rc.transport import TransportFailure
 from codex_rc.passwords import hash_password
 from codex_rc.platform import host
@@ -148,7 +151,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
     def client(self, user):
         token = "fixture-" + user["id"]
         self.repo.issue(user["id"], "hash", self.app.state.auth.digest(token), time() + 600)
-        web = httpx.AsyncClient(
+        web = AsyncTabClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},
@@ -252,7 +255,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             token = "replacement-login-fixture"
             auth = self.app.state.auth
             device = self.repo.issue(self.ida.user_id, "hash", auth.digest(token), time() + 600)
-            async with httpx.AsyncClient(
+            async with AsyncTabClient(
                 base_url=self.origin,
                 transport=httpx.ASGITransport(app=self.app),
                 headers={"origin": self.origin, "X-RC-Device": device},
@@ -545,7 +548,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 "UPDATE users SET password_hash=? WHERE id=?",
                 (hash_password("synthetic-login-password"), self.ida.user_id),
             )
-        async with httpx.AsyncClient(
+        async with AsyncTabClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},
@@ -631,7 +634,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             incoming, outgoing = asyncio.Queue(), asyncio.Queue()
             scope = {
                 "type": "websocket",
-                "path": "/api/v2/events",
+                "path": PREFIX + "/events",
                 "root_path": "",
                 "scheme": "wss",
                 "query_string": b"",
@@ -728,7 +731,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 "UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?",
                 (hash_password("synthetic-initial-password"), self.ida.user_id),
             )
-        async with httpx.AsyncClient(
+        async with AsyncTabClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},

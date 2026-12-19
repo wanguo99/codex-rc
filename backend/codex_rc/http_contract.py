@@ -31,13 +31,11 @@ PUBLIC = {
 OPTIONAL = {"/auth/session", "/auth/logout"}
 
 
-def authorization_scope(suffix, central):
+def authorization_scope(suffix):
     if suffix in PUBLIC:
         return "public"
     if suffix in OPTIONAL:
         return "optional-session"
-    if not central:
-        return "local-device/permission/allowed-thread"
     if suffix.startswith("/admin/"):
         return "platform-admin"
     if suffix.startswith("/targets/"):
@@ -48,51 +46,41 @@ def authorization_scope(suffix, central):
 def declare_contract(app, version):
     original = app.openapi
     prefix = "/api/" + version
-    central = version == "v2"
+    if version != "v2":
+        raise ValueError("Only Central v2 is supported.")
 
     def schema():
         spec = original()
         if "x-codex-rc-events" in spec:
             return spec
-        spec["x-codex-rc-events"] = {"path": prefix + "/events", "contract": "events-" + version + ".json"}
+        spec["x-codex-rc-events"] = {
+            "path": prefix + "/tabs/{slot}/events",
+            "contract": "events-" + version + ".json",
+        }
         spec["x-error-codes"] = {
             "AUTH_REQUIRED": "Refresh the authenticated device or sign in.",
             "RESULT_UNKNOWN": "Reconcile the same operationId before another mutation.",
-            **(
-                {
-                    "STALE_SCOPE": "Refresh the authorized target and connection epoch.",
-                    "TARGET_READ_UNAVAILABLE": "Retry this target while retaining the other targets.",
-                    "RECENT_AUTH_REQUIRED": "Confirm the current account before retrying the authorized action.",
-                }
-                if central
-                else {}
-            ),
+            "STALE_SCOPE": "Refresh the authorized target and connection epoch.",
+            "TARGET_READ_UNAVAILABLE": "Retry this target while retaining the other targets.",
+            "RECENT_AUTH_REQUIRED": "Confirm the current account before retrying the authorized action.",
             "INVALID_REQUEST": "Correct the request parameters.",
         }
         cookie = {
             "type": "apiKey",
             "in": "cookie",
-            "name": "codex_rc_central_session" if central else "codex_rc_session",
+            "name": "codex_rc_central_session_{slot}",
             "description": "Secure, HttpOnly, SameSite=Strict browser session.",
         }
         schemes = spec["components"].setdefault("securitySchemes", {})
         schemes["WebSession"] = cookie
-        if central:
-            spec["x-rc-tab-sessions"] = {
-                "prefix": "/api/v2/tabs/{slot}",
-                "slotPattern": "^[0-9a-f]{32}$",
-                "cookieName": "codex_rc_central_session_{slot}",
-                "cookiePath": "/api/v2/tabs/{slot}",
-                "description": "Optional alternate routing prefix for all v2 API and event paths except browser-shared push. The same schemas and authorization apply; the selector is not a credential. No default-session fallback.",
-            }
+        spec["x-rc-tab-sessions"] = {
+            "prefix": "/api/v2/tabs/{slot}",
+            "slotPattern": "^[0-9a-f]{32}$",
+            "cookieName": "codex_rc_central_session_{slot}",
+            "cookiePath": "/api/v2/tabs/{slot}",
+            "description": "Required routing prefix for login, authenticated v2 requests and events. The same schemas and authorization apply; the selector is not a credential. No default-session fallback.",
+        }
         security = [{"WebSession": []}]
-        if not central:
-            schemes["SharedOwner"] = {
-                **cookie,
-                "name": "codex_rc_central_session",
-                "description": "Combined deployment only. Requires the explicitly configured Local owner.",
-            }
-            security.append({"SharedOwner": []})
         for path, methods in spec["paths"].items():
             if not path.startswith(prefix + "/"):
                 continue
@@ -103,7 +91,7 @@ def declare_contract(app, version):
                 op["security"] = (
                     [] if suffix in PUBLIC else ([{}] + security if suffix in OPTIONAL else security)
                 )
-                op["x-authorization-scope"] = authorization_scope(suffix, central)
+                op["x-authorization-scope"] = authorization_scope(suffix)
                 parameters = op.setdefault("parameters", [])
                 if method not in {"get", "head"}:
                     parameters.append(

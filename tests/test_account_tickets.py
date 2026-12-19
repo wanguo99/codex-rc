@@ -5,9 +5,10 @@ from time import time
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
-from fastapi.testclient import TestClient
+from tab_client import TabClient as TestClient
 
-from codex_rc.central.web import create_central_app, COOKIE
+from codex_rc.central.web import create_central_app
+from tab_client import COOKIE
 from codex_rc.passwords import needs_upgrade
 from central_fixture import CentralFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
 

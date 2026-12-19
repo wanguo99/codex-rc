@@ -66,19 +66,16 @@ class WorkbenchNotice(CatalogFixture):
         frame = await asyncio.wait_for(stream.outgoing.get(), 2)
         self.assertEqual(frame, {"type": "websocket.close", "code": 1012, "reason": ""})
 
-    async def test_signal_reaches_multiple_workbenches_and_retries_but_not_passive_observers(self):
-        first = Workspace(self, self.a, True)
-        second = Workspace(self, self.b, True)
-        passive = Workspace(self, self.a, False)
-        await asyncio.gather(first.event(), second.event(), passive.event())
+    async def test_signal_reaches_multiple_workbenches_and_retries(self):
+        first = Workspace(self, self.a)
+        second = Workspace(self, self.b)
+        await asyncio.gather(first.event(), second.event())
         await asyncio.wait_for(self.app.state.announce_update(), 2)
         await self.assert_update(first)
         await self.assert_update(second)
-        self.assertFalse(passive.task.done())
         with patch.object(self.runtime, "restore_after_login") as restore:
-            retry = Workspace(self, self.a, True)
+            retry = Workspace(self, self.a)
             await self.assert_update(retry)
             restore.assert_not_called()
-        await passive.close()
         self.assertFalse(self.app.state.central_user_watchers)
         await asyncio.wait_for(self.app.state.announce_update(), 1)

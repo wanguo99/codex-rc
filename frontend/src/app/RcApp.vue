@@ -21,7 +21,6 @@ import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, bindCentralDevice, bindMutationReadiness, resetReadConnection } from '../api'
-import { isolatedAccountTab } from '../tabSessions'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 import { resetDocumentTheme } from '../documentTheme'
 
@@ -201,11 +200,6 @@ function notificationLink(target: unknown, thread: unknown): SessionLink | null 
   const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
   return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
 }
-function notificationMessage(event: MessageEvent) {
-  if (isolatedAccountTab || event.data?.type !== 'open-thread') return
-  const link = notificationLink(event.data.targetId, event.data.threadId)
-  if (link) notification.value = link
-}
 watch([workspace, notification], ([pane, link]) => {
   if (!pane || !link) return
   notification.value = null
@@ -294,7 +288,6 @@ onMounted(async () => {
     history.replaceState(history.state, '', location.pathname + location.search)
     notification.value = link
   }
-  navigator.serviceWorker?.addEventListener('message', notificationMessage)
   if (logoutPending.value) return
   await loadIdentity()
   if (
@@ -323,7 +316,6 @@ onBeforeUnmount(() => {
   bindMutationReadiness(null)
   window.removeEventListener(AUTH_EXPIRED, expired)
   window.removeEventListener('hashchange', openInvitationFromHash)
-  navigator.serviceWorker?.removeEventListener('message', notificationMessage)
 })
 
 const backdropEvents = backdropDismiss(closeAccount)

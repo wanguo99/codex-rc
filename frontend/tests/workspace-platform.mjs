@@ -17,7 +17,6 @@ await withWorkspaceFixture(async (context) => {
     preferences,
     controls,
     b,
-    api,
   } = context
   const rawDirectory = 'D:/合成 Project/测试'
   controls.windowsDirectory = rawDirectory
@@ -55,7 +54,7 @@ await withWorkspaceFixture(async (context) => {
   async function newEpoch(target, suffix) {
     const preferencesRead = page.waitForResponse(
       (response) =>
-        response.url().endsWith(api + '/targets/' + target + '/preferences') &&
+        response.url().endsWith('/targets/' + target + '/preferences') &&
         response.request().method() === 'GET' &&
         response.ok(),
     )

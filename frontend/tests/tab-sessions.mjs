@@ -21,7 +21,7 @@ try {
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   const context = await browser.newContext({ serviceWorkers: 'block' })
   const identities = new Map([['default', 'fixture-legacy']])
-  let supported = false
+  const supported = true
   let deploymentUnavailable = false
   let capabilityUnavailable = false
   let legacy
@@ -53,6 +53,7 @@ try {
     assert.equal(new URL(request.frame().url()).searchParams.get('account-slot') ?? 'default', slot)
     if (supported && slot === 'default' && suffix === 'auth/session' && request.frame().page() !== legacy)
       unexpectedLegacyReads++
+    if (request.frame().page() === legacy && slot !== 'default') identities.set(slot, 'fixture-restored')
     const name = identities.get(slot)
     const device = `${slot}-${name}`
     if (suffix === 'auth/session') {
@@ -60,7 +61,10 @@ try {
       const slots = identityReads.get(page) ?? new Set()
       slots.add(slot)
       identityReads.set(page, slots)
-      if (pauseIdentity?.slot === slot) {
+      if (
+        pauseIdentity &&
+        (pauseIdentity.slot === slot || (page === legacy && pauseIdentity.slot === 'startup'))
+      ) {
         identityPaused()
         await pauseIdentity.until
       }
@@ -134,7 +138,7 @@ try {
     assert.equal(await workspaceLoaded(), true, 'The session workspace loads after authentication')
     await page.waitForFunction((value) => document.title === value + ' · Codex RC', name)
   }
-  // An already open pre-upgrade tab can refresh with its old login.
+  // A valid tab can refresh with its own login.
   legacy = await context.newPage()
   // Keep each normal startup phase visible on a phone. The three elements
   // must occupy the same coordinates before any app CSS, during identity
@@ -154,7 +158,7 @@ try {
     await workspaceGate
     await route.continue()
   }
-  pauseIdentity = { slot: 'default', until: new Promise((resolve) => (releaseIdentity = resolve)) }
+  pauseIdentity = { slot: 'startup', until: new Promise((resolve) => (releaseIdentity = resolve)) }
   const identityStarted = new Promise((resolve) => (identityPaused = resolve))
   await legacy.route(entryPattern, holdEntry)
   await legacy.route(workspacePattern, holdWorkspace)
@@ -163,7 +167,7 @@ try {
     const initialLayout = await assertStartupLayout(legacy)
     const identityRequested = legacy.waitForRequest(
       (request) =>
-        new URL(request.url()).pathname === '/api/v2/auth/session' &&
+        new URL(request.url()).pathname.endsWith('/auth/session') &&
         !new URL(request.url()).searchParams.has('capabilities'),
     )
     releaseEntry()
@@ -172,7 +176,7 @@ try {
     const workspaceRequested = legacy.waitForRequest(workspacePattern)
     releaseIdentity()
     await workspaceRequested
-    await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
+    await legacy.waitForFunction(() => document.title === 'fixture-restored · Codex RC')
     assert.deepEqual(await assertStartupLayout(legacy), initialLayout)
   } finally {
     releaseEntry()
@@ -184,17 +188,12 @@ try {
   }
   await legacy.setViewportSize(originalViewport)
   await legacy.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
-  await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
-  supported = true
-  // Simulate the history marker persisted by the previous frontend release.
-  await legacy.evaluate(() => {
-    const state = { ...history.state }
-    delete state.codexRcLegacyAccountVisit
-    history.replaceState(state, '')
-  })
+  await legacy.waitForFunction(() => document.title === 'fixture-restored · Codex RC')
+  const restoredSlot = new URL(legacy.url()).searchParams.get('account-slot')
+  assert.ok(restoredSlot)
   await legacy.reload()
-  await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
-  assert.equal(new URL(legacy.url()).searchParams.has('account-slot'), false)
+  await legacy.waitForFunction(() => document.title === 'fixture-restored · Codex RC')
+  assert.equal(new URL(legacy.url()).searchParams.get('account-slot'), restoredSlot)
 
   // Directly typing the plain address in a new tab must never load the default login.
   function passwordManager() {
@@ -456,17 +455,7 @@ try {
   await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
   await second.reload()
   await second.waitForFunction(() => document.title === 'fixture-bob · Codex RC')
-  // Simulate an established slot from the previous release without the new
-  // exact-entry marker. Its existing login survives the upgrade.
-  await first.evaluate(() => {
-    const state = { ...history.state }
-    delete state.codexRcAccountSlot
-    history.replaceState(state, '')
-  })
-  await first.reload()
-  await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
   assert.equal(new URL(first.url()).searchParams.get('account-slot'), firstSlot)
-
   // A copied/bookmarked address (even with a valid logged-in slot) is a fresh
   // entry. Never consult Alice's identity or take over her workspace.
   const reopened = await context.newPage()
@@ -529,7 +518,7 @@ try {
   assert.equal(await second.getByRole('button', { name: '登录', exact: true }).count(), 1)
   await context.close()
   console.log(
-    'PASS fresh address tabs, legacy reload, copied address isolation, scoped HTTP/events and logout: ' +
+    'PASS fresh address tabs, scoped reload, copied address isolation, scoped HTTP/events and logout: ' +
       engine,
   )
 } finally {

@@ -120,7 +120,6 @@ class CentralConfig:
     port: int = 6202
     hsts_seconds: int = 0
     lan_host: str | None = None
-    push_contact: str | None = None
     ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
 
     audit_policy: AuditPolicy = AuditPolicy()
@@ -236,7 +235,6 @@ class CentralConfig:
                 filter(None, os.environ.get("CODEX_RC_SSH_FIRST_USE_NETWORKS", "").split(","))
             ),
             public_registration=os.environ.get("CODEX_RC_PUBLIC_REGISTRATION") == "1",
-            push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=pins,
             windows_ssh_hosts=load_trusted_hosts(Path(windows_hosts).expanduser()) if windows_hosts else {},
         )

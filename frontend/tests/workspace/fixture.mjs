@@ -198,7 +198,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       versions.west.revision++
       if (notify) publish()
     }
-    await page.routeWebSocket('**' + api + '/events', (socket) => {
+    await page.routeWebSocket('**' + api + '/tabs/*/events', (socket) => {
       eventSocket = socket
       liveSockets.add(socket)
       mostSockets = Math.max(mostSockets, liveSockets.size)
@@ -219,7 +219,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     async function handleApi(route) {
       const req = route.request(),
         url = new URL(req.url()),
-        path = url.pathname
+        path = url.pathname.replace(/^\/api\/v2\/tabs\/[a-f0-9]{32}\//, '/api/v2/')
       if (req.method() !== 'GET' && !path.endsWith('/scan')) writes.push(path)
       else reads.push(path)
       if (req.method() === 'GET' && path === expireOnRead) {
@@ -244,7 +244,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       if (path === '/api/v2/deployment') json = { mode, apiVersion: 2, stage: 'fixture' }
       else if (path === api + '/auth/session') {
         if (new URL(req.url()).searchParams.get('capabilities') === 'tab-sessions') {
-          return route.fulfill({ json: { authenticated: false, tabSessions: false } })
+          return route.fulfill({ json: { authenticated: false, tabSessions: true } })
         }
         json = {
           authenticated,
@@ -615,15 +615,6 @@ export async function withWorkspaceFixture(run, options = {}) {
                 : []),
             ],
           }
-      } else if (path === api + '/push') {
-        assert.equal(req.method(), 'GET')
-        json = {
-          available: false,
-          publicKey: null,
-          mutedThreads: [],
-          paused: false,
-          subscribed: false,
-        }
       } else if (path === api + '/workspaces') {
         json = {
           items: [{ id: 'allowed-dir', name: 'local-project', cwd: '/fixture/local-project' }],

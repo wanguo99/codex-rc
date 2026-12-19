@@ -1,13 +1,8 @@
-"""Isolate explicitly selected browser workspaces using path-scoped HttpOnly cookies.
-
-The slot is an opaque routing selector, not an authentication credential. Scoped
-URLs are distinct even on older servers (which reject them rather than fall back
-to the default browser session). The same authorization handlers serve both.
-"""
+"""Route private browser sessions through validated, isolated tab prefixes."""
 
 import re
 
-COOKIE = "codex_rc_central_session"
+COOKIE_PREFIX = "codex_rc_central_session_"
 TAB_PREFIX = "/api/v2/tabs/"
 _SLOT = re.compile(r"[0-9a-f]{32}")
 
@@ -17,17 +12,15 @@ def tab_slot(connection):
 
 
 def cookie_name(connection):
-    slot = tab_slot(connection)
-    return f"{COOKIE}_{slot}" if slot else COOKIE
+    return COOKIE_PREFIX + connection.scope["rc_tab_slot"]
 
 
 def cookie_path(connection):
-    slot = tab_slot(connection)
-    return TAB_PREFIX + slot if slot else "/"
+    return TAB_PREFIX + connection.scope["rc_tab_slot"]
 
 
 def session_token(connection):
-    return connection.cookies.get(cookie_name(connection))
+    return connection.cookies.get(cookie_name(connection)) if tab_slot(connection) else None
 
 
 class TabSessionRouting:

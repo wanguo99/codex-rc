@@ -171,7 +171,6 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       promptLibraryAccess: !!identity,
       manageThreads: !!identity && !value.mustChangePassword,
       deleteThreads: !!identity && !value.mustChangePassword,
-      tabSessions: value.tabSessions === true,
       supportTickets: value.supportTickets === true,
       accountTickets: value.accountTickets === true,
       accountRecovery: value.accountRecovery === true,

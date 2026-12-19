@@ -25,8 +25,12 @@ import httpx
 from websockets.exceptions import InvalidStatus
 from websockets.asyncio.client import connect as connect_events
 
-from codex_rc.central.tab_sessions import COOKIE
+from codex_rc.central.tab_sessions import COOKIE_PREFIX, TAB_PREFIX
 from codex_rc.platform import host
+
+SLOT = "e" * 32
+COOKIE = COOKIE_PREFIX + SLOT
+TAB = TAB_PREFIX + SLOT
 
 if sys.platform == "win32":
     import win32console
@@ -157,7 +161,7 @@ def clean_fixture(directory):
 
 
 def verify_events(client, url, tls, *, stage_update=None):
-    identity = client.get("/api/v2/auth/session").json()
+    identity = client.get(TAB + "/auth/session").json()
     assert identity["authenticated"] and not identity["mustChangePassword"]
     cookie = client.cookies[COOKIE]
     options = {
@@ -168,7 +172,7 @@ def verify_events(client, url, tls, *, stage_update=None):
         "close_timeout": 3,
         "proxy": None,
     }
-    endpoint = url.replace("https:", "wss:", 1) + "/api/v2/events"
+    endpoint = url.replace("https:", "wss:", 1) + TAB + "/events"
 
     async def verify_handshakes():
         try:
@@ -317,25 +321,26 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         new_password = "synthetic-account-password-rotated"
         with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
             await_readiness(proc, client)
-            assert client.get("/api/v2/targets").status_code == 401
+            assert client.get(TAB + "/targets").status_code == 401
             page = client.get("/")
             assert page.is_success and "Codex RC" in page.text
             script = re.search(r'/assets/[^" ]+\.js', page.text)
             assert script and client.get(script[0]).is_success
             login = client.post(
-                "/api/v2/auth/login", json={"username": "admin", "password": password, "remember": False}
+                TAB + "/auth/login",
+                json={"username": "admin", "password": password, "remember": False},
             )
             assert login.is_success
-            assert client.get("/api/v2/auth/session").json()["mustChangePassword"]
+            assert client.get(TAB + "/auth/session").json()["mustChangePassword"]
             change = client.post(
-                "/api/v2/auth/password",
+                TAB + "/auth/password",
                 json={
                     "currentPassword": password,
                     "newPassword": new_password,
                     "remember": False,
                 },
             )
-            assert change.is_success and client.get("/api/v2/targets").is_success
+            assert change.is_success and client.get(TAB + "/targets").is_success
             verify_events(client, url, tls)
             if startup_args:
                 subprocess.run(
@@ -429,7 +434,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             ) as client:
                 await_readiness(proc, client)
                 if using_copy:
-                    assert client.get("/api/v2/targets").status_code == 401
+                    assert client.get(TAB + "/targets").status_code == 401
                 else:
                     verify_events(client, url, tls)
                 index = verify_retained_assets(client, assets)
@@ -438,10 +443,10 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                     assert old_index == assets["previousIndexSha256"]
             with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
                 login = client.post(
-                    "/api/v2/auth/login",
+                    TAB + "/auth/login",
                     json={"username": "admin", "password": new_password, "remember": False},
                 )
-                assert login.is_success and client.get("/api/v2/targets").is_success
+                assert login.is_success and client.get(TAB + "/targets").is_success
                 if using_copy:
                     verify_events(client, url, tls)
                 if check_update:

@@ -8,8 +8,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
+from tab_client import AsyncTabClient
 
-from codex_rc.central.web import COOKIE
+from tab_client import COOKIE
 from test_sessions import T
 
 
@@ -156,7 +157,7 @@ class CatalogAuthorizationTests(CatalogFixture):
         self.assertIn(reply.status_code, (401, 403))
         self.assertNotIn("turns", reply.json())
         self.assertEqual((await self.a.get(path)).status_code, 401)
-        async with httpx.AsyncClient(
+        async with AsyncTabClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin, "X-RC-Device": peer.device_id},
@@ -165,8 +166,7 @@ class CatalogAuthorizationTests(CatalogFixture):
             self.assertEqual((await web.get(path)).status_code, 200)
         self.assertIs(self.runtime.active[target], entry)
 
-    async def test_changed_account_invalidates_slow_read_cursor_and_queued_notifications(self):
-        from codex_rc.central.notifications import Notice
+    async def test_changed_account_invalidates_slow_read_and_cursor(self):
 
         target = self.ids[0]
         base = "/api/v2/targets/" + target
@@ -174,12 +174,6 @@ class CatalogAuthorizationTests(CatalogFixture):
         entry = self.runtime.active[target]
         epoch = entry.manager.epoch
         wire = self.wires["alpha"]
-        push = self.app.state.push
-        notice = Notice(self.identity, target, epoch, "fixture-scope", "attention", T)
-        disconnected = Notice(
-            self.identity, target, epoch, "fixture-scope", "connection", None, entry.operation
-        )
-        self.assertTrue(push.still_current(notice))
         wire.pause = asyncio.Event()
         read = asyncio.create_task(self.a.get(base + "/threads/" + T + "/transcript"))
         async with asyncio.timeout(3):
@@ -192,22 +186,18 @@ class CatalogAuthorizationTests(CatalogFixture):
         response = await read
         self.assertIn(response.status_code, (409, 503))
         self.assertNotIn("alpha", response.text)
-        self.assertFalse(push.still_current(notice))
         async with asyncio.timeout(4):
             while target in self.runtime.active:
                 await asyncio.sleep(0.02)
-        self.assertTrue(push.still_current(disconnected))
         result = await self.a.post(
             base + "/connect", json={"method": "password", "password": "fixture", "operationId": str(uuid4())}
         )
         self.assertEqual(result.status_code, 202)
-        self.assertFalse(push.still_current(disconnected))
         async with asyncio.timeout(4):
             while not self.runtime.active[target].online:
                 await asyncio.sleep(0.02)
         self.assertEqual((await self.a.get(base + "/threads", params={"cursor": cursor})).status_code, 409)
         self.assertEqual((await self.a.get(base + "/threads/" + T + "/interactions")).json()["pending"], [])
-        self.assertFalse(push.still_current(notice))
         self.assertEqual((await self.a.get(f"/api/v2/targets/{self.ids[1]}/threads")).status_code, 200)
 
     async def test_web_target_removal_audit_failure_preserves_live_authorization(self):

@@ -11,7 +11,7 @@ function valid(value: unknown): value is Attempt {
 }
 
 export function useLogout(mode: 'central', lock: () => void, finish: (replaced: boolean) => void) {
-  const key = 'codex-rc.logout.v1.' + mode + (accountSlot ? '.' + accountSlot : '')
+  const key = 'codex-rc.logout.v1.' + mode + '.' + accountSlot
   let saved: Attempt | null = null
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null')

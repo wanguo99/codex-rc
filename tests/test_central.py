@@ -9,11 +9,13 @@ from time import time
 from unittest.mock import patch
 from contextlib import closing
 
-from fastapi.testclient import TestClient
+from tab_client import PREFIX
+from tab_client import TabClient as TestClient
 from codex_rc.central.auth import hash_password, verify_password
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRATIONS, BASE_SCHEMA_VERSION
-from codex_rc.central.web import create_central_app, COOKIE
+from codex_rc.central.web import create_central_app
+from tab_client import COOKIE
 from codex_rc.mode import resolve_mode
 
 ORIGIN = "https://localhost:6201"
@@ -611,6 +613,23 @@ class CentralWebTests(unittest.TestCase):
             db.execute("UPDATE web_sessions SET expires_at=?", (time() - 1,))
         self.assertEqual(b.get("/api/v2/targets").status_code, 401)
 
+    def test_unscoped_login_and_legacy_cookie_cannot_authenticate(self):
+        from fastapi.testclient import TestClient as Browser
+
+        tab = self.enterContext(TestClient(self.app, base_url=ORIGIN))
+        self.login(tab, "fixture-alice")
+        browser = self.enterContext(Browser(self.app, base_url=ORIGIN))
+        browser.cookies.set("codex_rc_central_session", tab.cookies[COOKIE])
+        self.assertFalse(browser.get("/api/v2/auth/session").json()["authenticated"])
+        self.assertEqual(browser.get("/api/v2/targets").status_code, 401)
+        response = browser.post(
+            "/api/v2/auth/login", json=dict(username="fixture-bob", password=PASSWORD), headers=HEADERS
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("set-cookie", response.headers)
+        self.assertEqual(browser.post("/api/v2/auth/logout", headers=HEADERS).status_code, 400)
+        self.assertTrue(tab.get("/api/v2/auth/session").json()["authenticated"])
+
     def test_independent_tab_sessions_in_one_browser_cookie_jar(self):
         from starlette.websockets import WebSocketDisconnect
 
@@ -641,7 +660,7 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(
             c.get(prefix + "/targets", headers={"X-RC-Device": default_session["deviceId"]}).status_code, 401
         )
-        self.assertEqual(c.get(prefix + "/push").status_code, 403)
+        self.assertEqual(c.get(prefix + "/push").status_code, 404)
         self.assertEqual(c.get(prefix + "/targets/", follow_redirects=False).status_code, 404)
         self.assertEqual(c.get("/api/v2/tabs/invalid/auth/session").status_code, 404)
         with (
@@ -982,7 +1001,7 @@ class InitialCentralPasswordTests(unittest.TestCase):
                 with (
                     self.assertRaises(WebSocketDisconnect),
                     web.websocket_connect(
-                        endpoint.replace("https:", "wss:") + "/api/v2/events", headers=headers
+                        endpoint.replace("https:", "wss:") + PREFIX + "/events", headers=headers
                     ),
                 ):
                     pass
@@ -1005,7 +1024,7 @@ class InitialCentralPasswordTests(unittest.TestCase):
             with TestClient(create_central_app(config), base_url=loopback) as web:
                 headers = {"Origin": loopback}
                 self.assertEqual(web.post("/api/v2/auth/login", headers=headers, json=body).status_code, 401)
-                web.cookies.set(COOKIE, cookie)
+                web.cookies.set(COOKIE, cookie, path=PREFIX, domain="127.0.0.1")
                 self.assertEqual(web.get("/api/v2/targets").status_code, 401)
                 self.assertEqual(
                     web.post(

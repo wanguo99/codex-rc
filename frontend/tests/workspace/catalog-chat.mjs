@@ -44,15 +44,11 @@ export async function runCatalogChat(context) {
       targetId: 'west',
     },
   )
+  assert.equal(await page.getByRole('heading', { name: '项目 A', exact: true }).isVisible(), true)
+  await deviceFilter.selectOption('west')
+  await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
   await page.getByRole('heading', { name: '项目 B', exact: true }).waitFor()
-  {
-    await page.waitForFunction(
-      () =>
-        document.querySelector('select[aria-label="筛选类型"]').value === 'device' &&
-        document.querySelector('select[aria-label="筛选值"]').value === 'west',
-    )
-    await deviceFilter.selectOption('')
-  }
+  await deviceFilter.selectOption('')
   assert.equal(await page.locator('.thread-row').first().locator('.session-title-text').innerText(), '项目 B')
   await statusFilter.selectOption('attention')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
@@ -281,7 +277,7 @@ export async function runCatalogChat(context) {
     await page.getByRole('textbox', { name: '搜索会话', exact: true }).fill('')
     const reloaded = page.waitForResponse((response) => {
       const url = new URL(response.url())
-      return url.pathname === '/api/v2/targets/west/threads' && url.searchParams.get('search') === ''
+      return url.pathname.endsWith('/targets/west/threads') && url.searchParams.get('search') === ''
     })
     await page.getByRole('textbox', { name: '搜索会话', exact: true }).press('Enter')
     await reloaded

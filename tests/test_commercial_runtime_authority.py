@@ -171,7 +171,7 @@ class RuntimeAuthority(CatalogFixture):
         self.assertFalse(self.wire.responses)
 
     async def test_detected_account_mismatch_without_notification_retires_only_old_generation(self):
-        stream = Workspace(self, self.a, True)
+        stream = Workspace(self, self.a)
         await stream.event()
         await until(lambda: self.entry.scan_task is not None)
         req = await self.file_request()

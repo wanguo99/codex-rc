@@ -16,7 +16,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from fastapi.testclient import TestClient
+from tab_client import PREFIX
+from tab_client import TabClient as TestClient
 from starlette.websockets import WebSocketDisconnect
 from codex_rc.__main__ import tcp_listeners
 
@@ -109,7 +110,7 @@ class LANConfigTests(unittest.TestCase):
                 with (
                     self.assertRaises(WebSocketDisconnect),
                     web.websocket_connect(
-                        origin.replace("https:", "wss:") + "/api/v2/events", headers={"Origin": origin}
+                        origin.replace("https:", "wss:") + PREFIX + "/events", headers={"Origin": origin}
                     ),
                 ):
                     pass
@@ -123,7 +124,12 @@ class LANConfigTests(unittest.TestCase):
                 self.assertEqual(web.get("/api/v2/targets").json()["items"], [])
                 disconnected.clear()
                 with web.websocket_connect(
-                    origin.replace("https:", "wss:") + "/api/v2/events", headers={"Origin": origin}
+                    origin.replace("https:", "wss:") + PREFIX + "/events",
+                    headers={"Origin": origin},
+                    subprotocols=[
+                        "codex-rc-v2",
+                        "device." + web.get("/api/v2/auth/session").json()["deviceId"],
+                    ],
                 ) as stream:
                     self.assertEqual(stream.receive_json()["targets"], {})
                     # Let the ASGI handler finish disconnect cleanup before TestClient cancels its task.

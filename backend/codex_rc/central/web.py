@@ -39,7 +39,6 @@ from .catalog import TargetReadUnavailable, install_catalog_routes
 from .events import install_catalog_events
 from .controls import install_control_routes
 from .preferences import install_preference_routes
-from .notifications import install_push_routes
 from .project_files import PROJECT_FILE_PATTERN, install_project_file_routes
 from .repository import CentralIdentity
 from .schemas import (
@@ -60,7 +59,6 @@ from .schemas import (
     CentralDiagnostics,
 )
 
-from .tab_sessions import COOKIE as COOKIE
 from .tab_sessions import TabSessionRouting, cookie_name, cookie_path, session_token, tab_slot
 
 
@@ -72,7 +70,7 @@ def create_central_app(
 ):
     services = build_services(config, require_bootstrap=require_bootstrap)
     repo, auth, registry = services.repository, services.auth, services.registry
-    connections, push = services.connections, services.push
+    connections = services.connections
 
     async def stop_task(task):
         task.cancel()
@@ -86,8 +84,6 @@ def create_central_app(
             cleanup.push_async_callback(recovery.reconcile)
             cleanup.push_async_callback(stop_task, asyncio.create_task(recovery.maintain()))
             cleanup.push_async_callback(connections.close)
-            if push.vapid:
-                cleanup.push_async_callback(stop_task, asyncio.create_task(push.run()))
             if operational_metrics:
                 metrics = observe_runtime(config.database, "central", events.operational_counts)
                 cleanup.push_async_callback(stop_task, asyncio.create_task(metrics))
@@ -132,8 +128,8 @@ def create_central_app(
             request.method == "PUT" and request.url.path == "/api/v2/prompts"
         ):
             response = error(405, "Method not allowed")
-        elif tab_slot(request) and request.url.path.startswith("/api/v2/push"):
-            response = error(403, "独立标签页不使用浏览器共享的后台通知订阅。")
+        elif not tab_slot(request) and request.url.path in {"/api/v2/auth/login", "/api/v2/auth/logout"}:
+            response = error(400, "请刷新页面，使用独立标签页登录。")
         elif request.method not in {"GET", "HEAD"} and request.headers.get("origin") not in config.origins:
             response = error(403, "Access from an untrusted origin is not allowed.")
         elif request.method not in {"GET", "HEAD"}:
@@ -617,7 +613,6 @@ def create_central_app(
         "repository",
         "auth",
         "connections",
-        "push",
         "read_budget",
         "snapshot_budget",
         "operation_journal",
@@ -629,7 +624,6 @@ def create_central_app(
     app.state.operational_counts = events.operational_counts
     install_project_file_routes(app, connections, require)
     install_preference_routes(app, connections, require, config.session_key)
-    install_push_routes(app, push, require)
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 

@@ -44,14 +44,11 @@ export function bootstrapDocumentTheme() {
   try {
     const state = history.state
     const preference = state?.[preferenceKey]
-    if (!isThemePreference(preference) || state?.codexRcFreshAccountVisit !== false) return
+    if (!isThemePreference(preference)) return
     // Read only this established history entry, never the appearance data of
     // another account. A copied URL alone cannot carry a hint to a new tab.
     const slot = new URLSearchParams(location.search).get('account-slot')
-    const established =
-      slot === null
-        ? state.codexRcLegacyAccountVisit === true
-        : /^[0-9a-f]{32}$/.test(slot) && state.codexRcAccountSlot === slot
+    const established = slot && /^[0-9a-f]{32}$/.test(slot) && state?.codexRcAccountSlot === slot
     if (established) applyDocumentTheme(resolveTheme(preference, matchMedia(SYSTEM_THEME_QUERY).matches))
   } catch {
     // The static shell already supplies the public theme.

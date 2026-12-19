@@ -10,11 +10,13 @@ from uuid import uuid4
 
 import asyncssh
 import httpx
+from tab_client import AsyncTabClient
 
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.ownership import SocketInventory, activate_inventory
-from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.central.web import create_central_app
+from tab_client import COOKIE
 from test_sessions import metadata, T
 
 
@@ -330,7 +332,6 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
                 root,
                 root,
                 root,
-                push_contact="mailto:fixture@example.invalid",
             ),
             origin,
         )
@@ -359,7 +360,7 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
                 app.state.auth.digest(token),
                 time() + 600,
             )
-            web = httpx.AsyncClient(
+            web = AsyncTabClient(
                 base_url=self.origin,
                 transport=httpx.ASGITransport(app=app),
                 headers={"origin": self.origin},

@@ -25,12 +25,12 @@ try {
       let writes = 0
       await page.route('**/api/**', async (route) => {
         const url = new URL(route.request().url())
-        const path = url.pathname
+        const path = url.pathname.replace(/^\/api\/v2\/tabs\/[a-f0-9]{32}\//, '/api/v2/')
         if (path === '/api/v2/deployment')
           return route.fulfill({ json: { mode, apiVersion: mode === 'local' ? 1 : 2 } })
         if (path === '/api/' + version + '/auth/session') {
           if (url.searchParams.get('capabilities') === 'tab-sessions')
-            return route.fulfill({ json: { authenticated: false, tabSessions: false } })
+            return route.fulfill({ json: { authenticated: false, tabSessions: true } })
           if (offline) return route.abort()
           return route.fulfill({
             json: {
