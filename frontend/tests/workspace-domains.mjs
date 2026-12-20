@@ -1,3 +1,4 @@
+import { assertCreationName } from './workspace/creation-name.mjs'
 import { assertDelayedConfirmation } from './workspace/multi-device.mjs'
 // Small independently runnable browser regressions. Each test starts a fresh
 // synthetic account/browser/HTTP server; the full journey retains deeper,
@@ -2693,3 +2694,7 @@ test('updates: only an explicit confirmation queues the displayed release', asyn
     { updates },
   )
 })
+
+for (const outcome of ['confirmed', 'blank', 'rejected', 'unknown']) {
+  test('NS07 named creation · ' + outcome, () => assertCreationName(outcome))
+}

@@ -17,7 +17,12 @@ const props = defineProps<{
     read: LifecyclePort['readDirectories']
     mkdir: LifecyclePort['createDirectory']
     browse: LifecyclePort['browseDirectories']
-    create: (scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) => Promise<void>
+    create: (
+      scope: EnvironmentScope,
+      choice: DirectorySelection,
+      name: string,
+      current: () => boolean,
+    ) => Promise<void>
     pending: (scope: EnvironmentScope) => string[]
     check: (scope: EnvironmentScope, id: string, current: () => boolean) => Promise<void>
   }
@@ -56,8 +61,16 @@ const choice = computed(() => {
   if (!catalogValid.value || !filtered.value.some((item) => item.id === selected.value)) return null
   return { directoryId: selected.value }
 })
+const name = ref('')
+const tooLong = computed(() => Array.from(name.value.trim()).length > 120)
 const canCreate = computed(
-  () => !!target.value && !!choice.value && !busy.value && !loading.value && !unresolved.value.length,
+  () =>
+    !tooLong.value &&
+    !!target.value &&
+    !!choice.value &&
+    !busy.value &&
+    !loading.value &&
+    !unresolved.value.length,
 )
 function selectDirectory(value: DirectorySelection | null) {
   browsed.value = value
@@ -116,6 +129,7 @@ async function create() {
     await props.scoped.create(
       scope,
       choice.value,
+      name.value.trim(),
       () => key === targetKey.value && generation === generationAtClick,
     )
   } catch (e) {
@@ -202,6 +216,10 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
             </option>
           </select>
         </label>
+        <label class="connection"
+          >会话名（可选）<input v-model="name" :disabled="busy" :aria-invalid="tooLong"
+        /></label>
+        <p v-if="tooLong" class="error" role="alert">会话名最多 120 个字符。</p>
         <div class="workspace-source" role="group" aria-label="工作目录来源">
           <button
             :aria-label="browsing ? '返回常用目录' : '常用目录'"
@@ -302,6 +320,7 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
   align-items: center;
   gap: 8px;
 }
+.connection input,
 .connection select,
 .workspace-controls input {
   flex: 1;

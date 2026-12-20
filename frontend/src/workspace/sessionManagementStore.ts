@@ -241,12 +241,28 @@ export function useSessionManagement(options: Options) {
     read: guardedDirectoryRequest(readDirectories),
     mkdir: guardedDirectoryRequest(createDirectory),
     browse: guardedDirectoryRequest(browseDirectories),
-    async create(scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) {
+    async create(scope: EnvironmentScope, choice: DirectorySelection, name: string, current: () => boolean) {
       const valid = () => current() && lifecycleCurrent(scope)
       const result = await lifecycle.submit({ kind: 'create', scope, ...choice }, valid, valid, (receipt) =>
         openLifecycleResult(scope, receipt),
       )
-      if (result) openLifecycleResult(scope, result)
+      if (!result?.resourceId) return
+      openLifecycleResult(scope, result)
+      if (!name) return
+      // Keep the two operations independent. A late create receipt only
+      // restores the thread; it never dispatches a name after navigation.
+      const created = { target: scope.target, epoch: scope.epoch, threadId: result.resourceId }
+      const active = () => sameSelection(created) && lifecycleCurrent(created)
+      try {
+        await lifecycle.submit({ kind: 'rename', scope: created, name, archived: false }, active)
+      } catch {
+        if (active())
+          lifecycleError.value = lifecycle.pendingFor(created).some((entry) => entry.action === 'rename')
+            ? '会话已创建，名称待核对。请查看操作记录。'
+            : '会话已创建，名称未设置。可从会话菜单重新命名。'
+      } finally {
+        schedule()
+      }
     },
     pending: (scope: EnvironmentScope) =>
       lifecycle.pendingFor({ target: scope.target, threadId: null }).map((entry) => entry.id),
@@ -310,7 +326,7 @@ export function useSessionManagement(options: Options) {
     lifecycleError.value = ''
     try {
       const results = await lifecycle.inspect(scope, () => sameSelection(scope) && lifecycleCurrent(scope))
-      const confirmed = results.find((item) => item.state === 'confirmed')
+      const confirmed = results.find((item) => item.action === 'resume' && item.state === 'confirmed')
       if (confirmed) openLifecycleResult(scope, confirmed, scope.threadId)
       else schedule()
     } catch (e) {

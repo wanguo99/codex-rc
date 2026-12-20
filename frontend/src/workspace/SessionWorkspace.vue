@@ -1160,11 +1160,13 @@ function openManagementRecords() {
 function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, threadId = result.resourceId) {
   if (!threadId || !lifecycleCurrent(scope)) return
   creationOpen.value = false
-  const wasDevice = !!targetFilter.value
-  if (filter.value !== 'loaded') filter.value = 'all'
-  search.value = ''
-  query.value = ''
-  if (wasDevice) targetFilter.value = scope.target
+  if (result.action !== 'create' || archived.value) {
+    const wasDevice = !!targetFilter.value
+    if (filter.value !== 'loaded') filter.value = 'all'
+    search.value = ''
+    query.value = ''
+    if (wasDevice) targetFilter.value = scope.target
+  }
   // The blank thread may be usable before the saved catalog first includes it.
   void open({ target: scope.target, epoch: scope.epoch, threadId })
   schedule()
@@ -2495,7 +2497,11 @@ onBeforeUnmount(() => {
           </button>
           <div v-if="lifecyclePending.length" role="status" class="muted small">
             {{ lifecycleBusy ? '正在等待操作回执…' : '操作结果待核对' }}
-            <button class="outline" :disabled="lifecycleBusy" @click="checkLifecycle">核对恢复操作</button>
+            <button class="outline" :disabled="lifecycleBusy" @click="checkLifecycle">
+              {{
+                lifecyclePending.some((item) => item.action === 'rename') ? '核对命名操作' : '核对恢复操作'
+              }}
+            </button>
             <code v-for="entry in lifecyclePending" :key="entry.id" class="receipt-id">{{ entry.id }}</code>
           </div>
           <p v-if="lifecycleError" class="error" role="alert">{{ lifecycleError }}</p>
