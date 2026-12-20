@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **2026-12-20 额度恢复**。7002 已上线 `c2839fc`，后续更新以该单文件为前序。已接入会话的最近一轮因额度耗尽失败时，核验额度后恢复手动发送。见[部署交接第 153 节](usr-local-deployment-handoff.md#quota-recovery-deploy)。
+
 - **2026-12-20 交互自动刷新**。7002 已上线 `326f2ec`，下次以该单文件为更新前序。浮窗与会话内交互自动更新，旧回复不重放。见[部署交接第 152 节](usr-local-deployment-handoff.md#interaction-auto-refresh)。
 
 - **2026-12-20 交互提示**。7002 已上线 `75674a9`，下次以该单文件为更新前序。签名刷新与可见内容变化分别处理，继续拒绝过期提交。见[部署交接第 151 节](usr-local-deployment-handoff.md#interaction-notice)。

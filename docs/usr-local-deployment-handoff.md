@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1034,3 +1034,11 @@ Chromium、Firefox、WebKit 模拟工作台均验证手机快捷按钮位于会�
 7002 从 `75674a905ec5` 更新至 `326f2ecff3f1fa58442dc6273713ccf541efe261`，单文件 SHA-256 为 `9f6bf56e09f5a6299afbff906fe7ef543c926c6c17483489982e1faecd75ff18`，内嵌前端摘要为 `444900d480177a62cf73eda71a5b464473d649d90d5315d941eb36157fc59dbb`。离线构建、签名、隔离首启与升级回退、生产备份已验证。四个入口通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝、资源和首页摘要检查。
 
 按最新要求替代第 151 节的内容变化提示。审批详情、问答浮窗与会话内卡片自动更新。仅当旧操作或排队答案确定未发送时显示普通状态，结果未知仍阻止重复操作。模拟测试覆盖打开审批详情时替换 Diff、问题修改后清空失效答案、提交前版本变化和分派前 409。Chromium 与 WebKit 专项通过，未操作真实会话。
+
+<a id="quota-recovery-deploy"></a>
+
+## 153. 额度恢复后继续发送（2026-12-20）
+
+7002 从 `326f2ecff3f1` 更新至 `c2839fc6e85abd0c3d91b1c6491fad85b96ab02c`，单文件 SHA-256 为 `68ee0c858c64f1d84e33f6ad20a02f1d919d0417557b42e745220e60291773ee`，前端摘要为 `58d77e513be7e15c83e379c3d044d1b3cf57c80801258cbb52d159bf8abddbc5`。离线构建、签名、隔离升级回退和生产备份核验通过。四个入口均通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝、43 项静态资源和首页摘要检查。
+
+后端专项 83 项、前端领域 19 项、Chromium 发送专项 7 项通过。三引擎模拟额度恢复后手动发送通过。Codex 0.175.0 的真实只读轮次元数据和额度经新逻辑判定可恢复，未在真实会话中发送验证消息。

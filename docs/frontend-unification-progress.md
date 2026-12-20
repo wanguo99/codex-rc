@@ -396,6 +396,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 ## 当前交接
 
+- **2026-12-20 额度恢复**。7002 已上线 `c2839fc`，后续更新以该单文件为前序。已接入会话的最近一轮因额度耗尽失败时，核验额度后恢复手动发送。见[部署交接第 153 节](usr-local-deployment-handoff.md#quota-recovery-deploy)。
+
 更新于 2026-12-16。
 
 - [全屏阅读和目录显示](usr-local-deployment-handoff.md#fullscreen-deployment)已于 7002 部署。
