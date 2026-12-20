@@ -33,14 +33,14 @@ class OperationStorageTests(TestCase):
             )
 
     def test_old_storage_requires_explicit_upgrade_and_preserves_operation(self):
-        self.assertEqual(SCHEMA_VERSION, 22)
+        self.assertEqual(SCHEMA_VERSION, 23)
         with self.assertRaisesRegex(ValueError, "explicit"), self.repo.db(write=True) as db:
             self.repo.upgrade(db, SCHEMA_VERSION)
         with self.repo.db(write=True) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 21)
             original = tuple(db.execute("SELECT * FROM central_operations").fetchone())
             self.repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 22)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 23)
             restored = db.execute("SELECT * FROM central_operations").fetchone()
             self.assertEqual(tuple(restored)[: len(original)], original)
             self.assertIsNone(restored["executor_id"])
@@ -62,6 +62,22 @@ class OperationStorageTests(TestCase):
             dst.execute("UPDATE central_operations SET executor_id='different'")
             compare_history(src, dst, conflicts)
             self.assertIn("central_operations", conflicts)
+
+    def test_recovery_policy_upgrade_requires_offline_copy_and_preserves_legacy_default(self):
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, 22, allow_upgrade=True)
+        with self.assertRaisesRegex(ValueError, "explicit"), self.repo.db(write=True) as db:
+            self.repo.upgrade(db, 23)
+        staged = CentralRepository(self.path.with_name("candidate.sqlite3"))
+        with self.repo.db() as src, staged.db() as dst:
+            src.backup(dst)
+        with staged.db(write=True) as db:
+            staged.upgrade(db, 23, allow_upgrade=True)
+            self.assertEqual(db.execute("SELECT count(*) FROM target_recovery").fetchone()[0], 0)
+            self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+        with self.repo.db() as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 22)
+            self.assertEqual(db.execute("SELECT count(*) FROM central_operations").fetchone()[0], 1)
 
     def test_failed_upgrade_is_atomic(self):
         with self.repo.db(write=True) as db:

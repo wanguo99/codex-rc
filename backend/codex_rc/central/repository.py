@@ -20,7 +20,7 @@ from ..platform import host
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -366,6 +366,20 @@ MIGRATIONS = {
         """CREATE INDEX central_operations_unresolved ON central_operations(target_id,thread_id,state)
            WHERE state IN ('submitting','awaiting_confirmation','unknown')""",
     ),
+    23: (
+        """CREATE TABLE target_recovery (
+            workspace_id TEXT NOT NULL, user_id TEXT NOT NULL, target_id TEXT NOT NULL,
+            policy TEXT NOT NULL CHECK(policy IN ('legacy','disabled','enabled')),
+            revision INTEGER NOT NULL CHECK(revision>0), binding_digest TEXT,
+            password_revision TEXT, key_revision INTEGER, operation_id TEXT,
+            generation TEXT, step INTEGER NOT NULL DEFAULT 0 CHECK(step>=0),
+            next_at REAL, start_claimed INTEGER NOT NULL DEFAULT 0 CHECK(start_claimed IN (0,1)),
+            PRIMARY KEY(workspace_id,user_id,target_id),
+            FOREIGN KEY(workspace_id,target_id) REFERENCES targets(workspace_id,id),
+            FOREIGN KEY(workspace_id,user_id) REFERENCES memberships(workspace_id,user_id),
+            CHECK(password_revision IS NULL OR key_revision IS NULL)
+        )""",
+    ),
 }
 
 
@@ -435,7 +449,7 @@ class CentralRepository:
             )
         if not 0 <= version <= SCHEMA_VERSION or not 0 <= target <= SCHEMA_VERSION:
             raise ValueError("Unsupported central database schema.")
-        if 0 < version < 22 <= target and not allow_upgrade:
+        if 0 < version < target and target >= 22 and not allow_upgrade:
             # First-time setup creates a base store before the Web tables. A
             # previously served database must be staged and upgraded offline.
             if (
@@ -445,7 +459,7 @@ class CentralRepository:
                 ).fetchone()
             ):
                 raise ValueError(
-                    "Central schema 22 requires an explicit offline upgrade of a verified backup."
+                    f"Central schema {target} requires an explicit offline upgrade of a verified backup."
                 )
         if app_id == 0:
             conn.execute(f"PRAGMA application_id={APPLICATION_ID}")

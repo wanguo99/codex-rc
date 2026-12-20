@@ -58,7 +58,7 @@ GitHub 于北京时间 15:54 发布 Linux x86_64 归档和 `SHA256SUMS`。从公
 
 ## 复现命令
 
-`db33abcca7e3` 复现的事件探针、短测与 WebKit 上传失败已完成[隔离复测](commercial-p0-verification.md)。跨至 schema 22 须[显式升级副本](central-m7-operations.md#offline-schema-22)。P0 记录不包含正式候选冻结、真机复核或完整长稳。
+`db33abcca7e3` 复现的事件探针、短测与 WebKit 上传失败已完成[隔离复测](commercial-p0-verification.md)。跨至 schema 23 须[显式升级副本](central-m7-operations.md#offline-schema-23)。P0 记录不包含正式候选冻结、真机复核或完整长稳。
 
 ```bash
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
