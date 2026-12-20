@@ -8,6 +8,11 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const assetDir = join(root, 'assets')
 const names = await readdir(assetDir)
+const mathFonts = names.filter((name) => name.startsWith('KaTeX_'))
+assert.ok(
+  mathFonts.length > 0 && mathFonts.every((name) => name.endsWith('.woff2')),
+  'Expected only WOFF2 math fonts',
+)
 const known = [
   'index',
   'theme-bootstrap',

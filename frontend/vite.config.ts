@@ -73,6 +73,23 @@ function omitBareUrlMatcher(): Plugin {
   }
 }
 
+// All supported browsers use WOFF2. Remove only duplicate formats for
+// the very same face before Vite collects the URLs as immutable assets.
+function mathFonts(): Plugin {
+  return {
+    name: 'codex-rc-math-fonts',
+    enforce: 'pre',
+    apply: 'build',
+    transform(css, id) {
+      if (!id.endsWith('/katex/dist/katex.min.css')) return
+      return css.replace(
+        /(url\((fonts\/KaTeX_[\w-]+)\.woff2\) format\("woff2"\)),url\(\2\.woff\) format\("woff"\),url\(\2\.ttf\) format\("truetype"\)/g,
+        '$1',
+      )
+    },
+  }
+}
+
 const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
@@ -92,6 +109,7 @@ export default defineConfig({
         },
       },
     }),
+    mathFonts(),
     themeBootstrap(),
     omitBareUrlMatcher(),
   ],

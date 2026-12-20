@@ -219,6 +219,8 @@ export async function assertLiveMarkdown(page, controls) {
   const first = [
     '# 流式标题',
     '',
+    '$x^2$ 和 $$x+y$$ 以及 $\\href{https://unsafe.invalid}{x}$ 和 $x^{$',
+    '',
     '- **流式列表**',
     '',
     '[测试链接](javascript:void(0)) [本地](file:///fixture) ![图片](https://image.invalid/x)',
@@ -334,6 +336,20 @@ export async function assertLiveMarkdown(page, controls) {
   ])
   sendLiveFrame(controls, false, [turn({ text: first + remainder }, 'completed')])
   await json.locator('code.language-json .hljs-attr').waitFor()
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    await message.locator('[data-math-formula="inline"] .katex-html .msupsub').waitFor()
+    await message.locator('[data-math-formula="display"] .katex-display').waitFor()
+    assert.ok(
+      await page.evaluate(async () => {
+        const faces = await document.fonts.load('16px KaTeX_Main')
+        return faces.length > 0 && faces.every((face) => face.status === 'loaded')
+      }),
+    )
+    assert.equal(await message.locator('.rc-math-source math').count(), 3)
+    assert.equal(await message.locator('.rc-math-source a').count(), 0)
+    assert.equal(await message.locator('[data-rendered="fallback"]').textContent(), '$x^{$')
+  }
   await verifyLinks()
   assert.equal(await message.count(), 1)
 }
