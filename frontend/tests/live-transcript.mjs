@@ -235,6 +235,12 @@ export async function assertLiveMarkdown(page, controls) {
 
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
+    await page.locator(width <= 760 ? '.workspace.mobile-layout' : '.workspace:not(.mobile-layout)').waitFor()
+    await table.evaluate(async (element) => {
+      await document.fonts.ready
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      if (!element.isConnected) throw new Error('Table replaced during resize')
+    })
     assert.ok(
       await table.evaluate((element) => {
         const scroll = element.closest('.table-scroll')

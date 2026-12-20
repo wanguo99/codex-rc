@@ -21,7 +21,12 @@ export async function runShell(context) {
   const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
   const railAccount = page.getByRole('button', { name: /用户账户菜单$/ })
   async function openAccountMenu() {
-    if (await accountMenu.isVisible()) await accountMenu.click()
+    // Resizing resolves before Vue applies the matchMedia change.
+    if (page.viewportSize().width <= 760) {
+      await page.locator('.workspace.mobile-layout').waitFor()
+      await accountMenu.click()
+      await mobileRail.waitFor()
+    } else await page.locator('.workspace:not(.mobile-layout)').waitFor()
     await railAccount.click()
   }
   const profile = page.getByRole('dialog', { name: '用户资料', exact: true })

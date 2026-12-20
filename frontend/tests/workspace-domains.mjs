@@ -312,6 +312,14 @@ test('chat: a service update keeps the mobile draft and waits for a valid replac
       const editor = page.getByLabel('会话消息输入')
       await editor.fill('未发送的草稿')
       await page.locator('button.send:enabled').waitFor()
+      // Establish the normal mobile layout before comparing it to an outage.
+      await page.locator('.workspace.mobile-layout').waitFor()
+      await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      await page.getByRole('button', { name: /额度 75% · 60%/ }).waitFor()
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })
       const before = await editor.boundingBox()
       const focus = () => editor.evaluate((el) => el === document.activeElement)
       const notice = page.locator('.service-notice')
