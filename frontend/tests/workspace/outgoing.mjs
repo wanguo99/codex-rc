@@ -361,3 +361,38 @@ export async function assertRetryScope(ctx, changed) {
   }
   assert.equal(await input.inputValue(), '未发送的草稿')
 }
+
+export async function assertRetryPreflight(ctx, reason) {
+  const { page, controls, commandWrites, targets, versions } = ctx
+  const { input, send } = await open(ctx)
+  const text = '确认重发前重新核验'
+  controls.rejectNext = true
+  await input.fill(text)
+  await send.click()
+  const failed = button(byText(page, text), '发送失败')
+  await failed.waitFor()
+  await page.locator('.attach-button:enabled').waitFor()
+  await input.fill('独立未发送草稿')
+  await failed.click()
+  const confirm = button(page, '重新发送')
+  await confirm.waitFor()
+  const target = targets.find((item) => item.id === 'east')
+  if (reason === 'revoked') target.manageable = false
+  if (reason === 'offline') target.connectionState = 'offline'
+  if (reason === 'epoch') versions.east.epoch = 'replacement'
+  // A target refresh may invalidate the selection before the control read completes.
+  await confirm.evaluate((el) => el.click())
+  if (reason === 'epoch') {
+    await page.getByText('会话连接已变化。', { exact: true }).first().waitFor()
+    await failed.waitFor()
+    assert.equal(await input.inputValue(), '独立未发送草稿')
+  } else {
+    // Revocation and offline snapshots remove the old selection entirely.
+    await ctx.sessionRow('项目 A').waitFor({ state: 'detached' })
+    await ctx.sessionRow('项目 B').locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await byText(page, text).count(), 0)
+    assert.equal(await input.inputValue(), '')
+  }
+  assert.equal(commandWrites.length, 1)
+}

@@ -13,6 +13,7 @@ import { assertDirectoryCreation } from './workspace/directory-browser.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
 import {
   assertRetryScope,
+  assertRetryPreflight,
   assertImmediateSend,
   assertFailedSend,
   assertAnswerDelivery,
@@ -2773,6 +2774,11 @@ test('updates: only an explicit confirmation queues the displayed release', asyn
 for (const outcome of ['confirmed', 'blank', 'rejected', 'unknown']) {
   test('NS07 named creation · ' + outcome, () => assertCreationName(outcome))
 }
+
+for (const reason of ['revoked', 'offline', 'epoch'])
+  for (const width of [375, 1280])
+    test(`MR06 retry preflight ${reason} at ${width}`, () =>
+      withWorkspaceFixture((ctx) => assertRetryPreflight(ctx, reason), { viewport: { width, height: 800 } }))
 
 for (const changed of [false, true])
   test('MR03 MR06 identical failed messages and changed turn ' + changed, () =>
