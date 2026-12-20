@@ -2317,12 +2317,36 @@ onBeforeUnmount(() => {
             {{ environments.length ? '前往连接管理' : '添加 Codex 设备' }}
           </button>
         </div>
-        <div v-for="env in onlineEnvironments" :key="env.target">
-          <p v-if="catalog.some((r) => r.kind === 'loading' && r.target === env.target)" role="status">
+        <div v-for="env in environments" :key="env.target">
+          <p
+            v-if="
+              env.connection !== 'online' && env.manageable && (!targetFilter || targetFilter === env.target)
+            "
+            class="muted small"
+          >
+            {{ env.label }} ·
+            {{
+              { offline: '离线', failed: '连接失败', connecting: '正在连接', unknown: '连接状态未知' }[
+                env.connection
+              ]
+            }}
+          </p>
+          <p
+            v-else-if="
+              env.connection === 'online' &&
+              catalog.some((r) => r.kind === 'loading' && r.target === env.target)
+            "
+            role="status"
+          >
             {{ env.label }} · 正在加载会话…
           </p>
-          <p v-else-if="catalog.some((r) => r.kind === 'unavailable' && r.target === env.target)">
-            会话暂不可用
+          <p
+            v-else-if="
+              env.connection === 'online' &&
+              catalog.some((r) => r.kind === 'unavailable' && r.target === env.target)
+            "
+          >
+            {{ env.label }} · 会话暂不可用
           </p>
         </div>
         <p v-if="sessionListEmpty" role="status">没有匹配的会话</p>
@@ -2454,7 +2478,7 @@ onBeforeUnmount(() => {
         :fullscreen="fullscreen"
         @fullscreen="toggleFullscreen"
         :initials="headerThread ? initials(headerThread) : ''"
-        :status="current ? statusText(current.thread) : '状态未知'"
+        :status="current ? statusText(current.thread) : '正在核对任务状态'"
         :status-tone="headerStatusTone"
         :quick="!!(dockInteractions && selectedPending)"
         :cold="archived || current?.loaded === false"

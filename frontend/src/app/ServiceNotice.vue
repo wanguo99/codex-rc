@@ -6,7 +6,7 @@ const props = defineProps<{ issue: ConnectionIssue | null }>()
 const messages = {
   update: '服务更新中，正在自动重连…',
   restart: '服务重启中，正在自动重连…',
-  network: '连接异常，正在自动重连…',
+  network: '正在恢复连接…',
   restored: '服务已恢复，已自动重连',
 }
 const notice = ref<keyof typeof messages | null>(null)

@@ -19,4 +19,4 @@ export const statusText = (t: ThreadSummary) =>
           ? '未加载'
           : t.status === 'systemError'
             ? '异常'
-            : '不可用'
+            : '正在核对任务状态'

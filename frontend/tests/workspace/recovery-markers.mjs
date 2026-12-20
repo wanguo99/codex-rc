@@ -26,7 +26,7 @@ export async function runRecoveryMarkers(context) {
   state.revision++
   versions.west.revision++
   publish()
-  const recovery = page.getByText('连接异常，正在自动重连…', { exact: true })
+  const recovery = page.getByText('正在恢复连接…', { exact: true })
   await recovery.waitFor()
   // Browser recovery is separate from the last confirmed device overview.
   await assertAccountConnection(page, 'online')
