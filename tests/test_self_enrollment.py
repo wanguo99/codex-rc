@@ -69,11 +69,13 @@ class TrustedHostsTests(unittest.TestCase):
                 self.assertIsNone(pins.get(endpoint))
 
     def test_encrypted_private_key_with_bounded_parameters(self):
-        encoded = (
-            asyncssh.generate_private_key("ssh-ed25519")
-            .export_private_key(passphrase="fixture-passphrase", rounds=16)
-            .decode()
-        )
+        # The deliberately low-cost legacy key is an import fixture only.
+        with self.assertWarnsRegex(UserWarning, r"bcrypt\.kdf\(\) called with only 16 round"):
+            encoded = (
+                asyncssh.generate_private_key("ssh-ed25519")
+                .export_private_key(passphrase="fixture-passphrase", rounds=16)
+                .decode()
+            )
         data = dict(method="private_key", privateKey=encoded, operationId=str(uuid4()))
         self.assertIsInstance(
             temporary_credential(PrivateKeyConnect(**data, passphrase="fixture-passphrase")), KeyAuth

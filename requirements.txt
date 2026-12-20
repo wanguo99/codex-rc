@@ -4,5 +4,5 @@ websockets==15.0.1
 httpx==0.29.0
 Pillow==13.0.0
 cryptography==51.0.0
-asyncssh==2.24.2
+asyncssh==2.25.0
 bcrypt==5.0.0

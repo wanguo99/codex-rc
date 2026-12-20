@@ -43,6 +43,14 @@ else:
     process_options = {"start_new_session": True}
 
 
+def candidate_command(*args, **kwargs):
+    """Only used for the new candidate, never for historical executables."""
+    result = subprocess.run(*args, **kwargs)
+    if result.stderr.strip():
+        raise RuntimeError("Unexpected stderr from candidate maintenance command: " + str(args[0][1]))
+    return result
+
+
 def await_readiness(proc, client):
     deadline = monotonic() + 45
     status = None
@@ -343,7 +351,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             assert change.is_success and client.get(TAB + "/targets").is_success
             verify_events(client, url, tls)
             if startup_args:
-                subprocess.run(
+                candidate_command(
                     [executable, *startup_args, "--probe-service"],
                     cwd=root,
                     env=env,
@@ -351,7 +359,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                     capture_output=True,
                     timeout=180,
                 )
-                subprocess.run(
+                candidate_command(
                     [executable, "--export-public-assets", root / "public-assets"],
                     cwd=root,
                     env=env,
@@ -372,7 +380,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         stop_bundle(proc)
 
     if startup_args:
-        subprocess.run(
+        candidate_command(
             [executable, *startup_args, "--check"],
             cwd=root,
             env=env,
@@ -380,7 +388,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             capture_output=True,
             timeout=70,
         )
-        backup = subprocess.run(
+        backup = candidate_command(
             [executable, "backup", *startup_args],
             cwd=root,
             env=env,
@@ -391,7 +399,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         )
         snapshot = re.fullmatch(r"Private backup verified: (central-[A-Za-z0-9_.-]+)", backup.stdout.strip())
         assert snapshot
-        subprocess.run(
+        candidate_command(
             [executable, "verify-backup", *startup_args, "--backup-dir", state / "backups" / snapshot[1]],
             cwd=root,
             env=env,

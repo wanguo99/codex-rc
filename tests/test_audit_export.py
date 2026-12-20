@@ -1,6 +1,6 @@
 """Deployment-owner audit export reads only bounded, pseudonymous records."""
 
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import closing, redirect_stdout, redirect_stderr
 from io import StringIO
 import json
 from pathlib import Path
@@ -71,7 +71,7 @@ class AuditExportTests(unittest.TestCase):
                 run("--after", "9223372036854775808", success=False)
                 run("--stream", "another", success=False)
                 self.assertEqual(path.stat().st_mtime_ns, before)
-                with sqlite3.connect(path) as db:
+                with closing(sqlite3.connect(path)) as db, db:
                     clock = "created_at"
                     audit.configure(db, clock, audit.AuditPolicy(1, 100))
                     db.execute(f"UPDATE audit SET {clock}=0")

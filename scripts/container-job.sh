@@ -20,6 +20,10 @@ if [[ $1 == install ]]; then
     export PIP_NO_INDEX=1 PIP_FIND_LINKS=/cache/wheels npm_config_offline=true
   fi
   python -m pip install --disable-pip-version-check "${deps[@]}"
+  if [[ $MODE == package ]]; then
+    # Keep test clients out of the environment inspected by PyInstaller.
+    python -m pip install --disable-pip-version-check --no-deps --target /work/test-client -r requirements-test.txt
+  fi
   python -m pip check
   npm --prefix frontend ci --no-audit --no-fund
   if [[ $MODE == package ]]; then
@@ -37,7 +41,7 @@ if [[ $1 == test ]]; then
   pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off
   ruff check backend tests scripts
   ruff format --check backend tests scripts
-  python -B -m unittest discover -s tests -v
+  python -B -W error -m unittest discover -b -s tests -v
   python -B scripts/export-openapi.py
   python scripts/check-api-compat.py
   git diff --exit-code docs/api-v2.json docs/events-v2.json
@@ -67,7 +71,7 @@ fi
 node frontend/scripts/prepare-portable-release.mjs "$prior" frontend/dist "$base" "$sha"
 if [[ $1 == package ]]; then
   node frontend/tests/portable-upgrade.mjs "$prior" frontend/dist
-  python -B -m unittest discover -s tests -q
+  PYTHONPATH="/work/test-client:$PYTHONPATH" python -B -W error -m unittest discover -b -s tests -q
   PYTHONPATH=/work/previous/backend python scripts/build-platform-probe.py /work/baseline --source /work/previous --central --sqlite-library "$sqlite"
   mkdir "$out/baseline-bin"
   cp /work/baseline/codex-rc "$out/baseline-bin/"

@@ -135,8 +135,10 @@ npm run test:workspace -- --through lifecycle
 ```bash
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_central_catalog_lifecycle.py' -v
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_central_catalog*.py' -v
-PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
+PYTHONPATH=backend .venv/bin/python -B -W error -m unittest discover -b -s tests -v
 ```
+
+构建和 CI 将 Python 告警视为错误，使用 unittest 的缓冲模式，仅在用例失败时显示捕获的输出。负向用例仍核对错误状态和诊断。Starlette TestClient 使用 requirements-test.txt 中的测试依赖，单文件构建将它们隔离到测试路径。Linux 只排除 Windows 宿主适配器，仍测试 Windows SSH 目标。打包器、候选帮助、制品信息、配置检查、服务探测与备份验证若成功却写入标准错误，构建会失败。
 
 单域测试用于调试；提交和发布验收保留全量发现、Ruff、构建及契约检查。测试拆分不改变运行 API、配置、数据库或依赖。
 

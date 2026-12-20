@@ -14,6 +14,15 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 
+def require_clean(result):
+    """Don't ship a bundle which warns even when invoked successfully."""
+    if result.returncode:
+        sys.stderr.write(result.stderr.decode("utf-8", errors="replace"))
+        result.check_returncode()
+    if result.stderr.strip():
+        raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -51,6 +60,9 @@ def main():
         # Native file metadata and Windows SSH dependencies can load this helper dynamically.
         hidden_imports = ["--hidden-import", "win32timezone"]
     extras = ["--windowed"] if args.desktop else []
+    if sys.platform == "linux":
+        # Only the RC host adapter uses iphlpapi. Windows SSH is platform independent.
+        extras += ["--exclude-module", "codex_rc.platform.windows"]
     example_digest = None
     if args.candidate:
         # Use the committed template bytes on both hosts, independent of the
@@ -73,12 +85,14 @@ def main():
         version_function = ctypes.CDLL(str(sqlite_path)).sqlite3_libversion
         version_function.restype = ctypes.c_char_p
         sqlite_version = version_function().decode("ascii")
-    subprocess.run(
+    bundle = subprocess.run(
         [
             sys.executable,
             "-m",
             "PyInstaller",
             "--noconfirm",
+            "--log-level",
+            "WARN",
             "--onefile",
             "--name",
             name,
@@ -98,8 +112,9 @@ def main():
         ],
         cwd=root,
         env=build_environment,
-        check=True,
+        stderr=subprocess.PIPE,
     )
+    require_clean(bundle)
     suffix = ".exe" if sys.platform == "win32" else ""
     executable = output / (name + suffix)
     if args.desktop:
@@ -117,9 +132,7 @@ def main():
         start = perf_counter()
         command = [executable, "--help"] if central else [executable]
         result = subprocess.run(command, cwd=temp, env=environment, capture_output=True, timeout=70)
-        if result.returncode:
-            sys.stderr.buffer.write(result.stderr)
-            result.check_returncode()
+        require_clean(result)
         if central:
             if b"--data-dir" not in result.stdout or b"--check" not in result.stdout:
                 raise RuntimeError("The packaged Central command did not start.")
@@ -140,8 +153,8 @@ def main():
                     env=environment,
                     capture_output=True,
                     timeout=70,
-                    check=True,
                 )
+                require_clean(report)
                 evidence["resources"] = json.loads(report.stdout)
                 evidence["sqliteVersion"] = evidence["resources"].pop("sqliteVersion")
                 if evidence["resources"]["exampleSha256"] != example_digest:

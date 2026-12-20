@@ -2,7 +2,7 @@
 
 ## 决策
 
-采用成熟的 AsyncSSH 2.24.2（锁定版本）实现 **出站** SSH StreamLocal；原先 `ssh_transport.py` 的 Web 入站 Unix 传输保持独立。`AppServer` 不再直接创建 Unix WebSocket，而是依赖传输接口；`SessionManager` 可以注入连接工厂，保留 local 默认重连方式。中心连接须由后续授权 registry 构造；现在无 HTTP/WS 创建连接接口。
+采用成熟的 AsyncSSH 2.25.0（锁定版本）实现 **出站** SSH StreamLocal；原先 `ssh_transport.py` 的 Web 入站 Unix 传输保持独立。`AppServer` 不再直接创建 Unix WebSocket，而是依赖传输接口；`SessionManager` 可以注入连接工厂，保留 local 默认重连方式。中心连接须由后续授权 registry 构造；现在无 HTTP/WS 创建连接接口。
 
 本机 `LocalUnixTransport` 在 WebSocket 握手前核验 Socket 文件类型、实际 owner UID 及连接的 `SO_PEERCRED`，仅以当前 Linux 用户连接原有 Daemon。SSH 候选 `SSHStreamLocalTransport` 使用内部不可变批准绑定（精确 IP、端口、Linux 登录名、Unix 路径、固定的 Ed25519 主机公钥）；不使用用户 SSH config、agent、默认密钥、代理链或未知主机 TOFU。IP 由后续管理员批准策略解析绑定，用户不能提交任意目的地。专用密钥/临时密码二选一，候选传输单次消费凭证。失败时分类，不隐式重复认证；关闭 SSH 只关闭 RC 对应连接。
 

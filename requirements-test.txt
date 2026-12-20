@@ -1,0 +1,4 @@
+# Starlette TestClient only. Keep these out of the packaged runtime.
+httpx2==2.18.1
+httpcore2==2.18.1
+truststore==0.10.5
