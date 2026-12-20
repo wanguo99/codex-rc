@@ -19,7 +19,7 @@
 
 ## 架构与接口
 
-- [多设备会话同步、交互与并发控制方案](multi-device-coordination-plan.md) 收录跨端审批与问答、前台恢复、并发写入、共享 SSH 和网页登录管理的分阶段设计与验收矩阵。
+- [Codex RC 工作台体验与多设备协同开发计划](multi-device-coordination-plan.md) 包含[交付顺序](multi-device-coordination-plan.md#delivery)、[首个 PR 的每轮执行记录实施卡](multi-device-coordination-plan.md#turn-activity)、多端一致性与[发布验收门槛](multi-device-coordination-plan.md#quality)。
 - [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
 - Linux 与 Windows 跨平台从 P0 原生单文件打包试验开始，涵盖单 Central 宿主适配、首启、在线备份、跨机接替和旧聊天页升级验收。[跨平台系统抽象方案](os-platform-abstraction-plan.md)
 - [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
