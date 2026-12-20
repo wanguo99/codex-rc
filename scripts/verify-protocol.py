@@ -31,7 +31,15 @@ METHODS = {
     "fs/getMetadata",
     "thread/goal/get",
 }
+REQUESTS = {
+    "item/commandExecution/requestApproval",
+    "item/fileChange/requestApproval",
+    "item/permissions/requestApproval",
+    "item/tool/requestUserInput",
+}
 NOTIFICATIONS = {
+    "thread/status/changed",
+    "item/agentMessage/delta",
     "serverRequest/resolved",
     "thread/settings/updated",
     "thread/tokenUsage/updated",
@@ -45,6 +53,10 @@ NOTIFICATIONS = {
     "item/completed",
 }
 FIELDS = {
+    "AgentMessageDeltaNotification": {"threadId", "turnId", "itemId", "delta"},
+    "ThreadStatusChangedNotification": {"threadId", "status"},
+    "ServerRequestResolvedNotification": {"threadId", "requestId"},
+    "ThreadTurnsListParams": {"threadId", "limit", "cursor", "sortDirection"},
     "ThreadSettingsUpdateParams": {"threadId", "model", "effort", "serviceTier", "permissions"},
     "PermissionProfileListParams": {"cwd", "limit", "cursor"},
     "ThreadDeleteParams": {"threadId"},
@@ -76,11 +88,28 @@ def declared(path):
     return {m for x in schema["oneOf"] for m in x.get("properties", {}).get("method", {}).get("enum", [])}
 
 
+def verify_item_page(schema):
+    # Follow the actual response shape. A schema may also contain an unrelated
+    # legacy definition with all the expected fields.
+    data = schema.get("properties", {}).get("data", {})
+    ref = data.get("items", {}).get("$ref")
+    prefix = "#/definitions/"
+    if data.get("type") != "array" or not isinstance(ref, str) or not ref.startswith(prefix):
+        raise SystemExit("Incompatible thread/items/list data reference")
+    entry = schema.get("definitions", {}).get(ref.removeprefix(prefix), {})
+    if not {"turnId", "item", "startedAtMs", "completedAtMs"} <= entry.get("properties", {}).keys():
+        raise SystemExit("Incompatible thread/items/list entry fields")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--schema", type=Path, default=Path(".local/protocol"))
     args = parser.parse_args()
-    for file, expected in [("ClientRequest.json", METHODS), ("ServerNotification.json", NOTIFICATIONS)]:
+    for file, expected in [
+        ("ClientRequest.json", METHODS),
+        ("ServerRequest.json", REQUESTS),
+        ("ServerNotification.json", NOTIFICATIONS),
+    ]:
         missing = expected - declared(args.schema / file)
         if missing:
             raise SystemExit("Incompatible methods: " + ", ".join(sorted(missing)))
@@ -93,11 +122,7 @@ def main():
     ]
     if not {"parentThreadId", "attachedToThreadId", "forkedFromId", "status"} <= thread.keys():
         raise SystemExit("Incompatible thread relationship metadata")
-    entry = json.loads((args.schema / "v2/ThreadItemsListResponse.json").read_text())["definitions"][
-        "ThreadItemEntry"
-    ]["properties"]
-    if not {"startedAtMs", "completedAtMs"} <= entry.keys():
-        raise SystemExit("Incompatible ThreadItemEntry timing fields")
+    verify_item_page(json.loads((args.schema / "v2/ThreadItemsListResponse.json").read_text()))
     item_list = json.loads((args.schema / "v2/ThreadItemsListParams.json").read_text())
     deferral = item_list["definitions"]["ThreadItemOutputDeferral"]["properties"]
     if {"$ref": "#/definitions/ThreadItemOutputDeferral"} not in item_list["properties"]["deferOutput"].get(
@@ -122,7 +147,8 @@ def main():
     optional = {"thread/fork", "thread/compact/start"} & declared(args.schema / "ClientRequest.json")
     print("Extension methods declared (not runtime-verified): " + ", ".join(sorted(optional)))
     print(
-        f"PASS: {len(METHODS)} RPC methods, {len(NOTIFICATIONS)} notifications and {len(FIELDS)} field contracts"
+        f"PASS: {len(METHODS)} RPC methods, {len(REQUESTS)} server requests, "
+        f"{len(NOTIFICATIONS)} notifications and {len(FIELDS)} field contracts"
     )
 
 

@@ -76,6 +76,19 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 | 发送消息或补充指令 | `turn/start`、`turn/steer` |
 | 中断当前任务 | `turn/interrupt` |
 
+<a id="protocol-evidence"></a>
+
+**QA-02 协议证据（2026-12-20）**。本机 CLI 0.179.0 分别导出普通与实验性 schema。下表区分协议声明、模拟测试和已有实测。当前维护部署各 SSH 目标的实际共享后台版本未重新查询。
+
+| 范围 | 0.179.0 静态核对 | 运行证据及边界 |
+| --- | --- | --- |
+| 目录与会话 | 两套均声明 `thread/loaded/list`、`thread/list`、`thread/read` | [0.173.0 隔离握手](central-m2-transport.md)和[0.179.0 临时空线程](multi-device-coordination-plan.md#initial-capabilities)分别验证有限路径 |
+| 活动与输出分页 | 两套均有 `thread/turns/list`、`thread/items/list`，只有实验性声明 `thread/items/read` | [历史回环夹具](../tests/test_history_read_budget.py)使用模拟 App Server。按实际 data 数组的条目引用检查计时字段，不能从类型名称推断兼容 |
+| 流式文本 | 两套均有 `item/agentMessage/delta` 和 `thread/status/changed` | [Linux 双端历史实测](release-checklist.md#linux-live-sync)验证原生增量和完成同步，未据此推断其他平台版本 |
+| 审批与问答 | 两套 ServerRequest 均声明命令、文件、权限审批和结构化问答，ServerNotification 有 `serverRequest/resolved` | [并发交互夹具](../tests/test_commercial_writes_interactions.py)使用模拟请求，未处理真实审批 |
+| 额度 | 两套声明 `account/rateLimits/read` 和 `account/rateLimits/updated` | [0.175.0 只读复核](usr-local-deployment-handoff.md)仅核对轮次和额度，不代表已验证实际发送 |
+| Windows 代理 | SSH、固定 CMD 命令及默认 Socket 不属于 JSON-RPC schema | [传输测试](../tests/test_transport.py)核对受限代理路径。Windows 真机冷启动和重启恢复待验 |
+
 **2026-12-20 本地 CLI 0.179.0 静态核查**。使用临时目录分别运行 `codex app-server generate-json-schema --out "$dir/base"` 和 `codex app-server generate-json-schema --experimental --out "$dir/experimental"`，对比两个目录下的 v2 定义。未连接任何后台。以下字段只说明协议形状，不证明具体设备、提供方或空白线程接受这些操作。
 
 | 定义 | 普通 schema | 实验性 schema |
@@ -88,7 +101,7 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 
 [初始配置验收](multi-device-coordination-plan.md#initial-capabilities)仍需按实际目标核验。普通发送不为新建会话注入 effort。
 
-具体方法及字段以目标 Codex 版本的协议定义为准。当前已依据 0.173.0 生成的实验性协议 schema 实现；新会话尚无已持久化历史时会先显示元数据，随后自动重试实时订阅，不创建替代会话。后台实时缓存保留最近最多 24 个 turn（每轮最多 250 个展示项），用于事件和审批上下文；浏览器不直接下载整个缓存。聊天页面使用 `GET /api/v2/targets/{targetId}/threads/{threadId}/transcript`，由官方跨 turn 的 `thread/items/list` 降序游标读取文字消息，随后按时间正序显示；每页最多 30 条。实时输出来自 `item/agentMessage/delta` 原生通知，选中会话的 WSS 只传输新文本或有限重连快照，与已加载历史按原 turn/item ID 合并。待处理交互仍独立查询。目标版本原生项目列表没有按消息类型筛选参数，代理有界读取并过滤，工具日志/Diff 不随默认聊天投影发送到浏览器（待审批上下文除外）。历史轮次首次展开“执行记录”时调用 `GET /api/v2/targets/{targetId}/threads/{threadId}/turns/{turnId}/activity`；前端每次请求 30 项，用户可继续分页。重新打开时只显示最近一页，不重放已加载的旧页。极长或工具密集的历史经过有界扫描后可能返回少于 30 条文字，可继续向上分页。
+具体方法及字段以目标 Codex 版本的协议定义为准。早期实现参考 0.173.0 生成的实验性协议 schema，更新版本的核验范围见上表；新会话尚无已持久化历史时会先显示元数据，随后自动重试实时订阅，不创建替代会话。后台实时缓存保留最近最多 24 个 turn（每轮最多 250 个展示项），用于事件和审批上下文；浏览器不直接下载整个缓存。聊天页面使用 `GET /api/v2/targets/{targetId}/threads/{threadId}/transcript`，由官方跨 turn 的 `thread/items/list` 降序游标读取文字消息，随后按时间正序显示；每页最多 30 条。实时输出来自 `item/agentMessage/delta` 原生通知，选中会话的 WSS 只传输新文本或有限重连快照，与已加载历史按原 turn/item ID 合并。待处理交互仍独立查询。目标版本原生项目列表没有按消息类型筛选参数，代理有界读取并过滤，工具日志/Diff 不随默认聊天投影发送到浏览器（待审批上下文除外）。历史轮次首次展开“执行记录”时调用 `GET /api/v2/targets/{targetId}/threads/{threadId}/turns/{turnId}/activity`；前端每次请求 30 项，用户可继续分页。重新打开时只显示最近一页，不重放已加载的旧页。极长或工具密集的历史经过有界扫描后可能返回少于 30 条文字，可继续向上分页。
 
 审批使用独立于聊天历史的完整上下文（单个请求 JSON 预算 256 KiB）。命令使用原始审批请求提供的完整文本；常规命令缺少工作目录时，仅在同一 Thread、Turn 和 Item 的原生执行项与原始命令完全一致时补齐目录，不用历史文本替代审批命令。网络审批按 Codex 0.173.0 的原生请求显示目标主机、协议与申请原因，不强制要求命令和工作目录；仅提供原生支持的本次允许或拒绝选项。文件修改审批保留每个文件的操作类型、路径、移动目标和完整 Diff；缓存缺失时按请求范围只读补查 `thread/items/read`，不加载整段历史。真正缺少上下文、超过完整展示预算或不支持的审批仍禁止批准。Central 所有授权目标共用这一处理流程，任何审批都必须由用户手动确认。
 

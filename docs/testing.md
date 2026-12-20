@@ -6,6 +6,21 @@
 
 在 `db33abcca7e3` 上复现的[模拟传输初始化与 WebKit 上传失败](commercial-readiness-assessment.md)已修复。见[当前命令与隔离验证结果](commercial-p0-verification.md)。长稳、真机与实际部署验收仍独立记录。
 
+## 离线协议核验
+
+使用目标版本 CLI 在临时目录导出，不连接共享后台。记录 CLI 版本，按[协议证据表](architecture-overview.md#protocol-evidence)区分静态声明和运行验证。
+
+```bash
+codex --version
+dir=$(mktemp -d)
+CODEX_HOME="$dir" codex app-server generate-json-schema --out "$dir/base"
+CODEX_HOME="$dir" codex app-server generate-json-schema --experimental --out "$dir/experimental"
+.venv/bin/python -B scripts/verify-protocol.py --schema "$dir/experimental"
+.venv/bin/python -B -m unittest discover -s tests -p test_protocol_schema.py
+```
+
+0.179.0 实验性 schema 通过 24 个客户端方法、4 个服务端请求、13 个通知与 20 组字段检查。普通 schema 缺少 `thread/items/read` 和 `thread/settings/update`，单独以 `--schema "$dir/base"` 运行完整检查应拒绝。分页检查跟随 `data.items.$ref`，旧版或新版定义改名均不放宽条目和时间字段要求。该检查不启用任何协议能力。
+
 ## 高优先级操作回归
 
 先安装开发依赖与三种 Playwright 引擎，构建 `frontend/dist`。每个引擎单独运行。以下命令在仓库根目录执行，建议限制测试进程内存和总时间。
