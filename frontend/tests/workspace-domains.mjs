@@ -2575,6 +2575,9 @@ for (const width of [1280, 375, 390]) {
         const panel = page.getByRole('region', { name: 'SSH 终端' })
         await panel.getByText('已连接', { exact: true }).waitFor()
         await panel.getByText('fixture@host.invalid:22').waitFor()
+        const endButtons = panel.locator('header button')
+        assert.equal(await endButtons.last().getAttribute('aria-label'), '收起终端')
+        assert.equal(await endButtons.nth(-2).getAttribute('aria-label'), '断开终端')
         const target = panel.locator('textarea.xterm-helper-textarea')
         await target.focus()
         await page.keyboard.press('Control+c')
@@ -2590,16 +2593,55 @@ for (const width of [1280, 375, 390]) {
         await panel.getByRole('button', { name: '去掉末尾换行' }).click()
         await panel.getByRole('button', { name: '收起终端' }).click()
         await panel.waitFor({ state: 'hidden' })
-        await page.getByRole('button', { name: /终端仍连接/ }).click()
+        assert.equal(await page.locator('.terminal-chip').count(), 0)
+        await open.click()
         await panel.waitFor()
         assert.equal(opened, 1)
         assert.equal(frames.join(''), '\x03a\rb')
         assert.equal(await input.inputValue(), 'terminal draft')
         if (width < 760) {
           assert.equal((await panel.boundingBox()).width, width)
+          assert.equal(await panel.getByRole('button', { name: '键盘', exact: true }).count(), 0)
+          await panel.locator('.screen').tap()
+          const ime = panel.getByLabel('终端输入', { exact: true })
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          await ime.evaluate((el) => {
+            el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+            el.value = 'pin'
+            el.dispatchEvent(
+              new InputEvent('input', {
+                data: 'pin',
+                isComposing: true,
+                inputType: 'insertCompositionText',
+                bubbles: true,
+              }),
+            )
+          })
+          await page.waitForTimeout(50)
+          assert.equal(frames.join(''), '\x03a\rb')
+          await ime.evaluate((el) => {
+            el.value = '拼音'
+            el.dispatchEvent(new CompositionEvent('compositionend', { data: '拼音', bubbles: true }))
+            el.dispatchEvent(
+              new InputEvent('input', { data: '拼音', inputType: 'insertFromComposition', bubbles: true }),
+            )
+          })
+          await page.waitForTimeout(50)
+          await page.keyboard.type('x')
+          await page.keyboard.press('Backspace')
+          await page.keyboard.press('Enter')
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), '\x03a\rb拼音x\x7f\r')
+          assert.equal(await ime.inputValue(), '')
+          await panel.getByRole('button', { name: 'Ctrl+C', exact: true }).tap()
+          await page.waitForTimeout(100)
+          assert.equal(frames.at(-1), '\x03')
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth))
           await page.goBack()
           await panel.waitFor({ state: 'hidden' })
-          await page.getByRole('button', { name: /终端仍连接/ }).click()
+          assert.equal(await page.locator('.terminal-chip').count(), 0)
+          await open.click()
           await panel.getByRole('button', { name: 'Ctrl', exact: true }).click()
           await page.keyboard.press('d')
           await panel.getByRole('button', { name: 'Esc', exact: true }).click()
@@ -2618,7 +2660,7 @@ for (const width of [1280, 375, 390]) {
         assert.equal(closed, 1)
         assert.equal(ctx.commandWrites.length, 0)
       },
-      { terminal: true },
+      { terminal: true, hasTouch: width < 760 },
     )
   })
 }

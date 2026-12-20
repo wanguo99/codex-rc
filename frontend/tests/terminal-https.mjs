@@ -5,7 +5,7 @@ assert.ok(Number.isInteger(port) && port > 0 && port <= 65535)
 const url = 'https://127.0.0.1:' + port
 const b = await launchFixtureBrowser()
 try {
-  const c = await b.newContext({ ignoreHTTPSErrors: true })
+  const c = await b.newContext({ ignoreHTTPSErrors: true, hasTouch: true })
   await c.addCookies([
     {
       name: '__Host-rc-login-6202',
@@ -29,7 +29,14 @@ try {
   await p.keyboard.type('fixture-shell')
   await pane.getByText('fixture-shell', { exact: false }).first().waitFor()
   await pane.getByLabel('收起终端').click()
-  await p.getByRole('button', { name: /终端仍连接/ }).click()
+  await pane.waitFor({ state: 'hidden' })
+  assert.equal(await p.locator('.terminal-chip').count(), 0)
+  await p.getByRole('button', { name: 'SSH 终端', exact: true }).click()
+  await pane.getByText('fixture-shell', { exact: false }).first().waitFor()
+  await p.setViewportSize({ width: 375, height: 720 })
+  await pane.locator('.screen').tap()
+  await p.keyboard.insertText('中文')
+  await pane.getByText('中文', { exact: false }).first().waitFor()
   const result = await p.evaluate(async () => {
     const user = await (await fetch('/api/v2/auth/session')).json()
     return (await fetch('/api/v2/auth/logout', { method: 'POST', headers: { 'X-RC-Device': user.deviceId } }))

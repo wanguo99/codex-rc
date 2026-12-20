@@ -53,8 +53,9 @@ const placement = computed(() =>
   compact.value ? viewport.value : maximized.value ? undefined : position.value,
 )
 const modifier = ref('')
-const auxiliary = ['Esc', 'Tab', 'Ctrl', 'Alt', '←', '↑', '↓', '→']
+const auxiliary = ['Ctrl+C', 'Esc', 'Tab', 'Ctrl', 'Alt', '←', '↑', '↓', '→']
 const keys: Record<string, string> = {
+  'Ctrl+C': '\x03',
   Esc: '\x1b',
   Tab: '\t',
   '←': '\x1b[D',
@@ -71,6 +72,7 @@ function input(data: string) {
 }
 function shortcut(key: string) {
   focus()
+  if (key === 'Ctrl+C') modifier.value = ''
   if (keys[key]) input(keys[key])
   else modifier.value = modifier.value === key ? '' : key
 }
@@ -82,6 +84,7 @@ function pop() {
   if (history.state?.terminalPage === pageId && !history.state?.directoryPicker) history.back()
 }
 function viewportChanged() {
+  if (!mobile.matches) resetKeyboard()
   compact.value = mobile.matches
   const v = window.visualViewport
   viewport.value = {
@@ -94,8 +97,90 @@ function viewportChanged() {
   layout()
 }
 
+const keyboard = ref<HTMLTextAreaElement>()
+let composing = false
+let commitTimer: number | undefined
+
+function openKeyboard() {
+  if (!compact.value || !ready.value || props.blocked || preview.value || term.hasSelection()) return
+  // Focus in the actual tap handler. Mobile Safari may deny focus after an async render.
+  keyboard.value?.focus({ preventScroll: true })
+}
+function resetKeyboard() {
+  clearTimeout(commitTimer)
+  commitTimer = undefined
+  composing = false
+  if (keyboard.value) keyboard.value.value = ''
+}
+function flushKeyboard() {
+  const field = keyboard.value
+  if (!field || composing || document.activeElement !== field) return
+  const text = field.value
+  field.value = ''
+  if (!text) return
+  if (/[\r\n\x00-\x1f\x7f\u2028\u2029]/.test(text)) paste(text)
+  else input(text)
+}
+function commitComposition() {
+  if (!composing) return
+  composing = false
+  // WebKit and Chromium deliver the final input on different sides of compositionend.
+  commitTimer = window.setTimeout(() => {
+    commitTimer = undefined
+    flushKeyboard()
+  }, 0)
+}
+function nativeInput(e: Event) {
+  if (!(e as InputEvent).isComposing && commitTimer === undefined) flushKeyboard()
+}
+function beforeInput(e: InputEvent) {
+  if (composing || e.isComposing) return
+  if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') {
+    e.preventDefault()
+    paste(e.dataTransfer?.getData('text/plain') ?? e.data ?? '')
+    return
+  }
+  const code = (
+    {
+      deleteContentBackward: '\x7f',
+      deleteContentForward: '\x1b[3~',
+      insertLineBreak: '\r',
+      insertParagraph: '\r',
+    } as Record<string, string>
+  )[e.inputType]
+  if (code && e.cancelable) {
+    e.preventDefault()
+    flushKeyboard()
+    input(code)
+  }
+}
+function nativeKey(e: KeyboardEvent) {
+  if (composing || e.isComposing || e.keyCode === 229) return
+  const code = (
+    {
+      Enter: '\r',
+      Backspace: '\x7f',
+      Escape: keys.Esc,
+      Tab: keys.Tab,
+      ArrowUp: keys['↑'],
+      ArrowDown: keys['↓'],
+      ArrowLeft: keys['←'],
+      ArrowRight: keys['→'],
+    } as Record<string, string>
+  )[e.key]
+  if (code) {
+    e.preventDefault()
+    flushKeyboard()
+    input(code)
+  } else if (e.ctrlKey && !e.metaKey && /^[a-z]$/i.test(e.key)) {
+    e.preventDefault()
+    input(String.fromCharCode(e.key.charCodeAt(0) & 31))
+  }
+}
 function focus() {
-  if (!hidden.value && !props.blocked && !preview.value) term.focus()
+  if (hidden.value || props.blocked || preview.value) return
+  if (compact.value) openKeyboard()
+  else term.focus()
 }
 function layout() {
   cancelAnimationFrame(animation)
@@ -137,6 +222,7 @@ function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
 }
 function minimize() {
+  resetKeyboard()
   hidden.value = true
   pop()
   modifier.value = ''
@@ -154,6 +240,7 @@ function show() {
 }
 defineExpose({ show })
 function close() {
+  resetKeyboard()
   const ws = socket
   socket = null
   modifier.value = ''
@@ -347,9 +434,6 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <Teleport to="body">
-    <button v-if="hidden" class="terminal-chip" type="button" @click="show">
-      {{ ready ? '终端仍连接' : error ? '终端已断开' : '终端连接中' }} · {{ title }}
-    </button>
     <section
       ref="frame"
       v-show="!hidden"
@@ -366,7 +450,6 @@ onBeforeUnmount(() => {
       <header @pointerdown="drag">
         <strong :title="title">{{ title }}</strong>
         <span :class="{ live: ready }">{{ ready ? '已连接' : error ? '已断开' : '连接中' }}</span>
-        <button type="button" aria-label="收起终端" @click="minimize">−</button>
         <button
           type="button"
           v-if="!compact"
@@ -376,13 +459,34 @@ onBeforeUnmount(() => {
           □
         </button>
         <button type="button" aria-label="断开终端" @click="disconnect">断开</button>
+        <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">×</button>
       </header>
       <div class="tools">
         <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
         <button type="button" @click="clipboard(true)">复制</button>
         <button type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
       </div>
-      <div ref="host" class="screen"></div>
+      <div ref="host" class="screen" @click="openKeyboard"></div>
+      <textarea
+        v-if="compact"
+        ref="keyboard"
+        class="native-input"
+        rows="1"
+        aria-label="终端输入"
+        inputmode="text"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        :spellcheck="false"
+        :disabled="!ready"
+        tabindex="-1"
+        @compositionstart="composing = true"
+        @compositionend="commitComposition"
+        @input="nativeInput"
+        @beforeinput="beforeInput"
+        @keydown="nativeKey"
+        @blur="resetKeyboard"
+      ></textarea>
       <div v-if="compact" class="aux">
         <button
           v-for="key in auxiliary"
@@ -391,6 +495,7 @@ onBeforeUnmount(() => {
           :aria-pressed="modifier === key"
           :disabled="!ready"
           @pointerdown.prevent
+          @mousedown.prevent
           @click="shortcut(key)"
         >
           {{ key }}
@@ -419,8 +524,7 @@ onBeforeUnmount(() => {
   </Teleport>
 </template>
 <style scoped>
-.ssh-terminal,
-.terminal-chip {
+.ssh-terminal {
   position: fixed;
   z-index: 45;
   background: #101721;
@@ -429,8 +533,6 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   box-shadow: 0 12px 40px #0004;
   font: 14px/1.4 system-ui;
-}
-.ssh-terminal {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -450,16 +552,6 @@ onBeforeUnmount(() => {
   height: 100dvh !important;
   resize: none;
   border-radius: 0;
-}
-.terminal-chip {
-  bottom: 100px;
-  right: 12px;
-  max-width: 85vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 9px 14px;
-  cursor: pointer;
 }
 header,
 .tools {
@@ -506,8 +598,7 @@ header strong,
 .ssh-terminal button:hover {
   background: #304154;
 }
-.ssh-terminal button:focus-visible,
-.terminal-chip:focus-visible {
+.ssh-terminal button:focus-visible {
   outline: 2px solid #8de4c2;
   outline-offset: -2px;
 }
@@ -546,6 +637,19 @@ header strong,
 .compact .screen :deep(textarea) {
   font-size: 16px !important;
 }
+.native-input {
+  font-size: 16px;
+  padding: 0;
+  border: 0;
+  resize: none;
+  position: absolute;
+  bottom: 44px;
+  left: 8px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
 .aux {
   display: flex;
   gap: 2px;
@@ -557,6 +661,11 @@ header strong,
   min-width: 0;
   padding: 2px;
   min-height: 38px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.aux button:first-child {
+  flex: 1.75;
 }
 .aux button[aria-pressed='true'] {
   background: #8de4c2;
