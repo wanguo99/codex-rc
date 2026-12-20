@@ -64,6 +64,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.linux_started = False
         self.linux_default = "/home/fixture" + LINUX_DEFAULT_SOCKET_SUFFIX
         self.requests = []
+        self.output_bytes = []
+        self.command_output = ""
         self.project_cwd = metadata(T)["cwd"]
         self.directory_checks = []
         self.started_threads = []
@@ -236,6 +238,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                     }
                 elif method == "thread/read":
                     result = {"thread": dict(metadata(T), cwd=self.project_cwd)}
+                elif method == "thread/items/read":
+                    self.assertEqual(params, {"threadId": T, "turnId": "turn", "itemIds": ["cmd"]})
+                    item = {"id": "cmd", "type": "commandExecution", "aggregatedOutput": self.command_output}
+                    result = {"data": [{"turnId": "turn", "item": item}]}
+                    payload = json.dumps({"id": msg["id"], "result": result}, ensure_ascii=False)
+                    self.output_bytes.append(len(payload.encode()))
+                    await ws.send(payload)
+                    continue
                 elif method == "fs/getMetadata":
                     # The synthetic daemon trusts the path. RC must independently
                     # recheck the SSH directory before forwarding a selection.
@@ -301,6 +311,43 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         entry = connections.reader(owner, target)
         self.tasks.append(entry.task)
         return entry
+
+    async def test_history_output_budget_across_ssh_and_revocation(self):
+        from codex_rc.domain import MAX_TEXT
+
+        client, connections, owner, approval, target = await self.central_environment()
+        await self.connect_sftp_target(client, connections, owner, target)
+        path = f"/api/v2/targets/{target}/threads/{T}/items/cmd"
+        self.command_output = "示例🙂x" * (MAX_TEXT + 1)
+        params = {"turnId": "turn", "field": "output"}
+        sizes = []
+        start = monotonic()
+        for offset in range(0, len(self.command_output), MAX_TEXT):
+            response = await client.get(path, params={**params, "offset": offset})
+            self.assertEqual(response.status_code, 200, response.text[:100])
+            page = response.json()
+            sizes.append(len(response.content))
+            self.assertEqual(page["text"], self.command_output[offset : offset + MAX_TEXT])
+            end = offset + len(page["text"])
+            self.assertEqual(page["nextOffset"], end if end < len(self.command_output) else None)
+        elapsed = monotonic() - start
+        self.assertEqual(len(sizes), 5)
+        self.assertEqual(len(self.output_bytes), len(sizes))
+        self.assertGreater(sum(self.output_bytes), 4 * sum(sizes))
+        connections.registry.revoke(approval)
+        denied = await client.get(path, params={**params, "offset": MAX_TEXT})
+        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(self.requests.count("thread/items/read"), len(sizes))
+        self.assertNotIn("thread/resume", self.requests)
+        if os.environ.get("CODEX_RC_REPORT_HISTORY_BUDGET") == "1":
+            print(
+                dict(
+                    pages=len(sizes),
+                    native_json=sum(self.output_bytes),
+                    http_bytes=sum(sizes),
+                    elapsed_ms=round(elapsed * 1000, 2),
+                )
+            )
 
     async def test_sftp_browse_and_create_once_in_unused_empty_directory(self):
         project = self.file_root / "projects"

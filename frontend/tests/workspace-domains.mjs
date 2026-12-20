@@ -3079,3 +3079,83 @@ for (const width of [375, 1280])
       { viewport: { width, height: 800 } },
     ),
   )
+
+for (const width of [375, 1280])
+  test('PR-12 historical output stops after four pages until next segment ' + width, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, sessionRow } = ctx
+        page.setDefaultTimeout(8000)
+        ctx.updateAttention(false, undefined, false)
+        const scope = { targetId: 'east', threadId: 'shared', epoch: 'east-epoch' }
+        const offsets = []
+        const output = '示例🙂x'.repeat(7500)
+        await page.route('**/threads/shared/transcript*', (r) =>
+          r.fulfill({
+            json: {
+              ...scope,
+              turns: ['history', 'turn'].map((id) => ({
+                id,
+                status: 'completed',
+                hasActivity: true,
+                items: [{ id, type: 'agentMessage', text: id }],
+              })),
+              nextCursor: null,
+            },
+          }),
+        )
+        await page.route('**/turns/history/activity*', (r) =>
+          r.fulfill({
+            json: {
+              ...scope,
+              items: [
+                {
+                  id: 'cmd',
+                  type: 'commandExecution',
+                  text: '合成分页',
+                  status: 'completed',
+                  output: '短预览',
+                  truncatedOutput: true,
+                },
+              ],
+              nextCursor: null,
+            },
+          }),
+        )
+        await page.route('**/items/cmd*', (r) => {
+          const params = new URL(r.request().url()).searchParams
+          assert.equal(params.get('turnId'), 'history')
+          assert.equal(params.get('field'), 'output')
+          const offset = Number(params.get('offset'))
+          offsets.push(offset)
+          return r.fulfill({
+            json: {
+              ...scope,
+              text: offset < 120000 ? output : '示例🙂x',
+              nextOffset: offset < 120000 ? offset + 30000 : null,
+              totalLength: 120004,
+            },
+          })
+        })
+        await loginWorkspace(ctx)
+        await sessionRow('项目 A').click()
+        await page.getByRole('button', { name: '执行记录', exact: true }).click()
+        const first = page.getByRole('button', { name: '查看完整输出' })
+        await first.waitFor()
+        assert.deepEqual(offsets, [])
+        await first.click()
+        const next = page.getByRole('button', { name: '查看下一段输出' })
+        await next.waitFor()
+        assert.deepEqual(offsets, [0, 30000, 60000, 90000])
+        const panel = page.locator('.turn-activity')
+        assert.ok((await panel.textContent()).includes(output.repeat(4)))
+        await next.click()
+        await panel.getByText(/从偏移 120000 开始/).waitFor()
+        await panel.getByText('示例🙂x', { exact: true }).waitFor()
+        assert.equal(await next.count(), 0)
+        assert.deepEqual(offsets, [0, 30000, 60000, 90000, 120000])
+        assert.ok(!(await panel.textContent()).includes(output))
+      },
+      { viewport: { width, height: 800 } },
+    ),
+  )

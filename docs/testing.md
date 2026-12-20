@@ -182,3 +182,16 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fa
 ```
 
 axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理、桌面聊天及移动视口聊天。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。此本地入口未接入 CI，按所有者要求暂缓流水线变更。
+
+<a id="history-output-probe"></a>
+
+### PR-12 历史输出读取复测
+
+先构建前端。两组夹具分别验证 HTTP 到隔离 SSH 的输出读取、浏览器分段展示。均不连接业务设备。耗时仅供本机比较，JSON 字节不含网络帧开销。报告模式单独运行以显示计数，常规测试保留断言。
+
+```bash
+CODEX_RC_REPORT_HISTORY_BUDGET=1 PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest test_transport.TransportTests.test_history_output_budget_across_ssh_and_revocation
+for engine in chromium webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='PR-12 historical' frontend/tests/workspace-domains.mjs
+done
+```
