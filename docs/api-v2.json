@@ -825,6 +825,22 @@
             "title": "Epoch",
             "type": "string"
           },
+          "quotaRecovery": {
+            "anyOf": [
+              {
+                "enum": [
+                  "waiting",
+                  "ready",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotarecovery"
+          },
           "targetId": {
             "title": "Targetid",
             "type": "string"

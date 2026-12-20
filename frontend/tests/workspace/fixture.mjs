@@ -996,7 +996,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       } else if (path.endsWith('/control')) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]
-        const { attachmentPending = false, ...overrides } = controlStatusOverride ?? {}
+        const { attachmentPending = false, quotaRecovery = null, ...overrides } = controlStatusOverride ?? {}
         const thread = [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
           (thread) => thread.id === id,
         )
@@ -1004,6 +1004,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           targetId: target,
           epoch: versions[target].epoch,
           attachmentPending,
+          quotaRecovery,
           thread: thread && { ...thread, ...overrides },
         }
       } else if (path.endsWith('/operation-history')) {

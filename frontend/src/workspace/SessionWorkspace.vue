@@ -1336,6 +1336,7 @@ function executeShortcut(id: QuickActionId) {
       break
   }
 }
+const quotaRecovery = computed(() => commands.control.value?.quotaRecovery)
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
 // Both visible status indicators follow the same authorized catalog row.
 // An independent control snapshot remains available for command eligibility,
@@ -1996,6 +1997,10 @@ onMounted(() => {
   void refresh()
   interval = window.setInterval(() => {
     schedule()
+    if (quotaRecovery.value && document.visibilityState === 'visible') {
+      void commands.refresh()
+      pullUsage()
+    }
     for (const result of catalog.value)
       if (result.kind === 'ready' && versions.value?.[result.page.target]?.preferencesRevision === undefined)
         void prefs.pull(result.page, 0, true)
@@ -2474,6 +2479,15 @@ onBeforeUnmount(() => {
           <p v-if="lifecycleError" class="error" role="alert">{{ lifecycleError }}</p>
         </div>
         <div v-if="selected && !archived && current?.loaded !== false" class="composer">
+          <p v-if="quotaRecovery === 'waiting'" class="muted small" role="status">
+            上一轮额度已用完，额度恢复后可继续发送。
+          </p>
+          <p v-else-if="quotaRecovery === 'unavailable'" class="muted small" role="status">
+            暂时无法核对额度，稍后自动重试。
+          </p>
+          <p v-else-if="quotaRecovery === 'ready' && canSend" class="muted small" role="status">
+            额度已恢复，发送新消息可继续此会话。
+          </p>
           <AttachmentPreview
             v-if="images.length || files.length"
             :images="images"

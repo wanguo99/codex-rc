@@ -444,6 +444,26 @@ test('chat: foreground repairs a silently lost workbench without resuming a thre
   )
 })
 
+test('delivery: quota reset enables only a manually submitted new turn', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, commandWrites, sessionRow } = ctx
+    ctx.updateAttention(false, undefined, false)
+    controls.controlStatusOverride = { status: 'systemError', quotaRecovery: 'waiting' }
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByText(/上一轮额度已用完/).waitFor()
+    const input = page.getByLabel('会话消息输入')
+    await input.fill('恢复后继续')
+    assert.equal(await page.locator('button.send').isDisabled(), true)
+    controls.controlStatusOverride = { status: 'systemError', quotaRecovery: 'ready' }
+    await page.getByText(/额度已恢复，发送新消息/).waitFor({ timeout: 15000 })
+    assert.equal(commandWrites.length, 0)
+    assert.equal(await input.inputValue(), '恢复后继续')
+    const write = page.waitForRequest('**/targets/east/threads/shared/messages')
+    await page.locator('button.send').click()
+    assert.equal((await write).postDataJSON().expectedTurnId, null)
+  }))
+
 test('delivery: instant mobile preview and early native echo', () =>
   withWorkspaceFixture(assertImmediateSend, { hasTouch: true }))
 test('delivery: long messages, refusal, recovery and a lost receipt', () =>

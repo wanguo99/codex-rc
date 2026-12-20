@@ -218,6 +218,15 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
     return base
 
 
+def usage_limit_failure(turn: dict) -> bool:
+    error = turn.get("error")
+    return (
+        turn.get("status") == "failed"
+        and isinstance(error, dict)
+        and error.get("codexErrorInfo") == "usageLimitExceeded"
+    )
+
+
 def display_turn(turn: dict) -> dict:
     items = [shown for item in turn.get("items", []) if (shown := display_item(item)) is not None]
     return {
@@ -550,6 +559,7 @@ class ThreadState:
     token_usage: dict | None = None
     rerouted_model: str | None = None
     attach_note: str = ""
+    quota_failure_turn: str | None = None
     active_turn: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
     pending: dict[str, Pending] = field(default_factory=dict)
@@ -811,11 +821,26 @@ class ThreadState:
             "historyTruncated": self.history_truncated,
         }
 
+    def quota_retry_turn(self) -> str | None:
+        facts = self.facts()
+        if (
+            facts.status == "systemError"
+            and facts.attached
+            and facts.can_accept_direct_input
+            and not facts.active_turn
+            and not facts.blocking_attention
+            and self.quota_failure_turn == next(reversed(self.turns), None)
+        ):
+            return self.quota_failure_turn
+        return None
+
     def absorb_turn(self, turn: dict, *, discover_async: bool = True) -> None:
         ident = turn.get("id")
         if not ident:
             return
         existing = self.turns.setdefault(ident, {"id": ident, "status": "inProgress", "items": []})
+        if ident == next(reversed(self.turns)) and "status" in turn:
+            self.quota_failure_turn = ident if usage_limit_failure(turn) else None
         for k in ("status", "startedAt", "completedAt", "durationMs"):
             if k in turn:
                 existing[k] = turn[k]
@@ -912,6 +937,7 @@ class ThreadState:
     def hydrate(self, page: dict) -> None:
         previous = self.turns.copy()
         self.turns.clear()
+        self.quota_failure_turn = None
         self.history_truncated = False
         self.active_turn = None
         # Only reconstruct prompts from the two newest turns after a restart.

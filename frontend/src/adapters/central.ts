@@ -608,7 +608,11 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     )
     if (value.targetId !== ref.target || value.epoch !== ref.epoch || value.thread.id !== ref.threadId)
       throw new Error('会话连接已变化。')
-    return { thread: normalizeThread(value.thread), attachmentPending: value.attachmentPending }
+    return {
+      thread: normalizeThread(value.thread),
+      attachmentPending: value.attachmentPending,
+      quotaRecovery: value.quotaRecovery,
+    }
   }
   private async readThreadOperations(ref: SessionRef, signal: AbortSignal) {
     const records = await get<Schema<'OperationList'>>(

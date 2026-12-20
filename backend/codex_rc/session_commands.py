@@ -12,6 +12,7 @@ from .domain import (
     ThreadFacts,
     ThreadState,
     UncertainOperation,
+    usage_limit_failure,
 )
 from .rpc import AppServer, RpcError
 from .session_scan import read_thread
@@ -28,6 +29,7 @@ async def send_message(
     operation_id: str | None = None,
     images: list[dict] | None = None,
     *,
+    retry_turn: str | None = None,
     files: list[dict] | None = None,
     before_send: Callable[[], None] | None = None,
 ) -> dict:
@@ -38,6 +40,21 @@ async def send_message(
         if facts.pending_or_uncertain or not facts.attached:
             raise Conflict("请先处理待交互请求。")
         epoch = manager.epoch
+        if retry_turn:
+            if expected is not None or s.quota_retry_turn() != retry_turn:
+                raise Conflict("会话状态已变化。")
+            page = await rpc.call(
+                "thread/turns/list",
+                {
+                    "threadId": ident,
+                    "limit": 1,
+                    "itemsView": "notLoaded",
+                    "sortDirection": "desc",
+                },
+            )
+            latest = page.get("data") or []
+            if len(latest) != 1 or latest[0].get("id") != retry_turn or not usage_limit_failure(latest[0]):
+                raise Conflict("上一轮已变化。")
         meta = read_thread(await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}), ident)
         facts = s.facts()
         if epoch != manager.epoch or manager.states.get(ident) is not s or facts.pending_or_uncertain:
@@ -58,6 +75,7 @@ async def send_message(
                 or not facts.attached
                 or facts.pending_or_uncertain
                 or facts.active_turn != expected
+                or (retry_turn is not None and s.quota_retry_turn() != retry_turn)
             ):
                 raise Conflict("会话状态已变化。")
             if before_send:
@@ -67,7 +85,8 @@ async def send_message(
         inputs = [{"type": "text", "text": text}] if text else []
         inputs.extend(files or [])
         inputs.extend(images or [])
-        if native.status == "idle" and expected is None:
+        start_status = "systemError" if retry_turn else "idle"
+        if native.status == start_status and expected is None:
             result = await rpc.call(
                 "turn/start",
                 {

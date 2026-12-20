@@ -1791,6 +1791,8 @@ export interface components {
       attachmentPending: boolean
       /** Epoch */
       epoch: string
+      /** Quotarecovery */
+      quotaRecovery?: ('waiting' | 'ready' | 'unavailable') | null
       /** Targetid */
       targetId: string
       thread: components['schemas']['ThreadSummary']

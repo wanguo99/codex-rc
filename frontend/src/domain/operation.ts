@@ -53,6 +53,7 @@ export type OperationHistoryItem = CommandRecord & {
 }
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null }
 export type CommandControl = {
+  quotaRecovery?: 'waiting' | 'ready' | 'unavailable' | null
   thread: import('./session').ThreadSummary
   attachmentPending: boolean
   permitted: boolean

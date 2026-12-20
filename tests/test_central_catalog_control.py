@@ -13,6 +13,51 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogControlTests(CatalogFixture):
+    async def test_quota_recovery_requires_latest_failure_and_explicit_new_message(self):
+        target = self.ids[0]
+        entry = self.runtime.active[target]
+        wire = self.wires["alpha"]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+
+        def op(**values):
+            return {"connectionEpoch": entry.manager.epoch, "operationId": str(uuid4()), **values}
+
+        async def recovery():
+            return (await self.a.get(base + "/control")).json()["quotaRecovery"]
+
+        await self.a.post(base + "/resume", json=op())
+        state = entry.manager.require(T)
+        state.metadata["status"] = {"type": "systemError"}
+        failed = {"id": "failed", "status": "failed", "error": {"codexErrorInfo": "other"}}
+        wire.failed_turn = failed
+        state.hydrate({"data": [failed]})
+        self.assertIsNone(await recovery())
+        failed["error"]["codexErrorInfo"] = "usageLimitExceeded"
+        state.hydrate({"data": [failed]})
+        wire.used_percent = 100
+        self.assertEqual(await recovery(), "waiting")
+        wire.used_percent = 0
+        entry.usage.cache.pop("limits")
+        self.assertEqual(await recovery(), "ready")
+        state.pending_uncertain = True
+        self.assertIsNone(await recovery())
+        state.pending_uncertain = False
+        wire.used_percent = 100
+        rejected = await self.a.post(base + "/messages", json=op(text="blocked", expectedTurnId=None))
+        self.assertEqual(rejected.json()["state"], "rejected")
+        wire.used_percent = 0
+        wire.failed_turn = dict(failed, id="changed")
+        rejected = await self.a.post(base + "/messages", json=op(text="stale", expectedTurnId=None))
+        self.assertEqual(rejected.json()["state"], "rejected")
+        self.assertFalse(any(m.startswith("turn/") for m, _ in wire.calls))
+        wire.failed_turn = failed
+        body = op(text="next", expectedTurnId=None)
+        for _ in range(2):
+            result = await self.a.post(base + "/messages", json=body)
+            self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual([m for m, _ in wire.calls if m.startswith("turn/")], ["turn/start"])
+        self.assertIsNone(await recovery())
+
     async def test_history_image_is_lazy_authorized_and_bounded(self):
         from base64 import b64encode, b64decode
         from io import BytesIO

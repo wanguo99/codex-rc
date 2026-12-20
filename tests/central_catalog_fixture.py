@@ -30,6 +30,8 @@ class FakeWire:
         self.pause = None
         self.history_item = {"id": "text", "type": "agentMessage", "text": name}
         self.fail_catalog = False
+        self.failed_turn = None
+        self.used_percent = 10
         self.active_turn = None
         self.fail_write = False
         self.fail_delete = False
@@ -130,6 +132,8 @@ class FakeWire:
                     model=self.model,
                     cwd=self.cwd,
                 )
+            if self.failed_turn and not self.active_turn:
+                meta = dict(meta, status={"type": "systemError"})
             data = {"thread": meta}
         elif method == "fs/getMetadata":
             assert params == {"path": self.cwd}
@@ -204,6 +208,8 @@ class FakeWire:
                     }
                 ]
             }
+            if self.failed_turn:
+                data = {"data": [self.failed_turn]}
         elif method == "thread/items/list":
             if self.pause:
                 await self.pause.wait()
@@ -306,7 +312,7 @@ class FakeWire:
                 "dailyUsageBuckets": [{"startDate": "2000-01-01", "tokens": 12}],
             }
         elif method == "account/rateLimits/read":
-            data = {"rateLimits": {"limitId": "default", "primary": {"usedPercent": 10}}}
+            data = {"rateLimits": {"limitId": "default", "primary": {"usedPercent": self.used_percent}}}
         elif method != "initialize":
             raise AssertionError(method)
         await self.q.put(json.dumps({"id": msg["id"], "result": data}))

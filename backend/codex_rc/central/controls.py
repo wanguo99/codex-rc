@@ -235,6 +235,7 @@ class BatchResult(BaseModel):
 
 
 class ControlView(BaseModel):
+    quotaRecovery: Literal["waiting", "ready", "unavailable"] | None = None
     targetId: str
     epoch: str
     thread: ThreadSummary
@@ -311,6 +312,8 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
             epoch = entry.manager.epoch
             async with asyncio.timeout(25):
                 scope = await entry.manager.read_scope(thread_id)
+                retry_turn = scope.state.quota_retry_turn()
+                recovery = await entry.usage.quota_recovery() if retry_turn else None
             entry.manager.validate_read(scope)
             if connections.reader(owner, target_id) is not entry or epoch != entry.manager.epoch:
                 raise StaleScope("运行环境连接已变化。")
@@ -319,6 +322,7 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                 "epoch": epoch,
                 "thread": scope.state.summary(),
                 "attachmentPending": entry.manager.attachment_pending(scope),
+                "quotaRecovery": recovery if retry_turn == scope.state.quota_retry_turn() else None,
             }
         except StaleScope:
             raise

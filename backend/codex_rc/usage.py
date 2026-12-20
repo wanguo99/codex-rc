@@ -314,7 +314,7 @@ class Usage:
 
         return await self.cached("account", fetch)
 
-    async def limits(self, refresh: bool = False):
+    async def limits(self, refresh: bool = False, *, fresh: bool = False):
         async def fetch():
             rpc = self.manager.ensure_connected()
             try:
@@ -332,7 +332,7 @@ class Usage:
                 windows = []
                 for key in ("primary", "secondary"):
                     w = group.get(key)
-                    if isinstance(w, dict) and isinstance(w.get("usedPercent"), (int, float)):
+                    if isinstance(w, dict) and type(w.get("usedPercent")) in (int, float):
                         windows.append(
                             {
                                 "kind": key,
@@ -353,7 +353,22 @@ class Usage:
             return {"available": bool(items), "items": items, "updatedAt": int(time())}
 
         # Manual refresh is coalesced too; no per-device high-frequency upstream polling.
-        return await self.cached("limits", fetch, ttl=15 if refresh else 30)
+        ttl = 15 if refresh else 30
+        return await self.cached("limits", fetch, ttl=0 if fresh else ttl)
+
+    async def quota_recovery(self, *, fresh: bool = False):
+        limits = await self.limits(refresh=True, fresh=fresh)
+        groups = limits["items"]
+        group = next((item for item in groups if item["id"] == "codex"), None)
+        if group is None and len(groups) == 1:
+            group = groups[0]
+        if not group or not group["windows"]:
+            return "unavailable"
+        if group["reached"] or any(w["usedPercent"] >= 100 for w in group["windows"]):
+            return "waiting"
+        if not all(0 <= w["usedPercent"] < 100 for w in group["windows"]):
+            return "unavailable"
+        return "ready"
 
     async def activity(self):
         async def fetch():

@@ -728,11 +728,20 @@ class SessionManager:
         operation_id: str | None = None,
         images: list[dict] | None = None,
         *,
+        retry_turn: str | None = None,
         files: list[dict] | None = None,
         before_send: Callable[[], None] | None = None,
     ) -> dict:
         return await session_commands.send_message(
-            self, ident, text, expected, operation_id, images, files=files, before_send=before_send
+            self,
+            ident,
+            text,
+            expected,
+            operation_id,
+            images,
+            files=files,
+            before_send=before_send,
+            retry_turn=retry_turn,
         )
 
     async def interrupt(

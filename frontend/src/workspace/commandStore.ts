@@ -52,6 +52,13 @@ export function requireCurrentInteraction(
   return displayed.contextVersion
 }
 
+function messageReady(control: CommandControl) {
+  const t = control.thread
+  if (!t.canSend || (t.blockingAttention ?? t.needsAttention)) return false
+  if (t.status === 'systemError') return control.quotaRecovery === 'ready' && t.activeTurnId === null
+  return t.status === 'idle' || (t.status === 'active' && !!t.activeTurnId)
+}
+
 export function useCommands(
   adapter: CommandPort,
   identity: IdentityContext,
@@ -151,11 +158,9 @@ export function useCommands(
   const canSend = computed(
     () =>
       available.value &&
-      !!thread.value?.attached &&
-      thread.value.canSend &&
-      !thread.value.pendingUncertain &&
-      !(thread.value.blockingAttention ?? thread.value.needsAttention) &&
-      (thread.value.status === 'idle' || (thread.value.status === 'active' && !!thread.value.activeTurnId)),
+      !!control.value?.thread.attached &&
+      !control.value.thread.pendingUncertain &&
+      messageReady(control.value),
   )
   const canInterrupt = computed(
     () =>
@@ -258,10 +263,7 @@ export function useCommands(
       const valid =
         common &&
         (command.kind === 'message'
-          ? t.activeTurnId === command.expectedTurnId &&
-            t.canSend &&
-            !(t.blockingAttention ?? t.needsAttention) &&
-            (t.status === 'idle' || (t.status === 'active' && !!t.activeTurnId))
+          ? t.activeTurnId === command.expectedTurnId && messageReady(fresh)
           : command.kind === 'interrupt'
             ? t.activeTurnId === command.expectedTurnId && t.status === 'active'
             : settings && !t.needsAttention && ['idle', 'active'].includes(t.status))

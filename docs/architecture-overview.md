@@ -117,3 +117,9 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 - 工具栏、会话和审批仍使用统一工作台。`viewport.ts` 提供可视区域测量、事件订阅与逐帧调度。工作台及审批浮窗以布局比例处理键盘避让，账户菜单按缩放后的可视区域定位。
 
 测试模块化入口、合成夹具与分域执行命令见[测试体系](testing.md)。
+
+### 额度耗尽后的消息发送
+
+会话控制接口的可选字段 `quotaRecovery` 仅用于已订阅、允许直接输入、无进行中轮次且无阻塞交互的 `systemError` 会话。最近一轮必须明确为 `failed` 且原生 `error.codexErrorInfo` 为 `usageLimitExceeded`。控制视图按共享后台的额度窗口返回 `waiting`、`unavailable` 或 `ready`，其他情况为 null。原生会话状态独立保留。
+
+网页仅在 ready 且满足原有写入条件时允许手动发送。分派前重新读取额度、最新一轮元数据及会话状态，校验轮次和授权后调用一次 `turn/start`。轮次变化时拒绝，沿用操作 ID 去重。额度刷新本身只读。
