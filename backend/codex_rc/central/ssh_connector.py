@@ -209,6 +209,7 @@ class SSHAppServerTransport:
         authorize_start: Callable[[], None] | None = None,
     ):
         self.binding = binding
+        self.progress = None
         self._authorize_start = authorize_start
         self._credential: PasswordAuth | KeyAuth | None = credential
         self._ssh: asyncssh.SSHClientConnection | None = None
@@ -251,6 +252,7 @@ class SSHAppServerTransport:
             self._ssh = await asyncssh.connect(
                 binding.address, port=binding.port, username=binding.username, **options
             )
+            self.progress = "checking"
             if binding.windows:
                 stage = "ssh_windows_proxy_unavailable"
                 return await self._connect_windows(self._ssh)
@@ -333,8 +335,10 @@ class SSHAppServerTransport:
             if probe not in {(0, b"missing\r\n"), (0, b"missing\n")}:
                 raise TransportFailure(diagnostic, retryable=False) from None
         self._check_start_authorization()
+        self.progress = "starting"
         started = await self._fixed_command(ssh, WINDOWS_DAEMON_START_COMMAND, timeout=10)
         self._check_start_authorization()
+        self.progress = "checking"
         if started is None or started[0] != 0:
             raise TransportFailure("ssh_windows_daemon_start_failed", retryable=False)
         try:
@@ -366,8 +370,10 @@ class SSHAppServerTransport:
         # Recheck ownership/device/credential authorization immediately before
         # the only mutating command and before retrying the original socket.
         self._check_start_authorization()
+        self.progress = "starting"
         await self._fixed_command(ssh, LINUX_DAEMON_START_COMMAND, timeout=10)
         self._check_start_authorization()
+        self.progress = "checking"
         try:
             async with asyncio.timeout(3):
                 return await ssh.open_unix_connection(binding.socket_path, encoding=None)

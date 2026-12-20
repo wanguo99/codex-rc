@@ -2790,3 +2790,46 @@ test('A9: a fast turn between idle snapshots cannot silently start another turn'
     assert.equal(commandWrites[0].body.inputVersion, 'b'.repeat(64))
     assert.equal(commandWrites[0].body.expectedTurnId, null)
   }))
+
+test('connections: DB02 opt-in and disable share the current owner policy revision', async () => {
+  await loggedIn(async ({ page, commandWrites }) => {
+    page.setDefaultTimeout(6000)
+    const status = {
+      targetId: 'east',
+      connectionEpoch: 'epoch',
+      state: 'online',
+      binding: { linuxUser: 'fixture', address: '192.0.2.42', port: 22 },
+      recoveryPolicy: 'legacy',
+      recoveryRevision: 0,
+    }
+    await page.route('**/targets/east/status', (route) => route.fulfill({ json: status }))
+    const writes = []
+    await page.route('**/targets/east/recovery', (route) => {
+      const body = route.request().postDataJSON()
+      writes.push(body)
+      status.recoveryPolicy = body.policy
+      status.recoveryRevision++
+      return route.fulfill({ json: status })
+    })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    await page
+      .locator('.environment-card')
+      .filter({ hasText: 'east' })
+      .getByRole('button', { name: '详情', exact: true })
+      .click()
+    const policy = page.getByLabel('设备上线后自动恢复')
+    assert.equal(await policy.inputValue(), 'legacy')
+    assert.equal(writes.length, 0)
+    for (const [i, value] of ['enabled', 'disabled'].entries()) {
+      if (i) await page.setViewportSize({ width: 375, height: 740 })
+      await policy.selectOption(value)
+      await page.waitForFunction(
+        (v) => document.querySelector('select.recovery-policy')?.value === v,
+        value,
+        { timeout: 4000 },
+      )
+      assert.deepEqual(writes[i], { policy: value, expectedRevision: i, connectionEpoch: 'epoch' })
+    }
+    assert.equal(commandWrites.length, 0)
+  })
+})

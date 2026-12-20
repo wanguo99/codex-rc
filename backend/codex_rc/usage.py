@@ -228,28 +228,33 @@ class Usage:
                 raise UncertainOperation("设置结果未知。")
             m.changed()
 
+    @staticmethod
+    async def read_identity(rpc, *, fresh, allow_accountless):
+        result = await rpc.call("account/read", {"refreshToken": False})
+        account = result.get("account")
+        if allow_accountless and isinstance(result.get("requiresOpenaiAuth"), bool):
+            if "account" in result and account is None:
+                return "none"
+            if isinstance(account, dict) and account.get("type") == "apiKey":
+                return "apiKey"
+        if not isinstance(account, dict) or account.get("type") != "chatgpt":
+            return None
+        user = Usage.identity_field(result.get("userId"))
+        workspace = Usage.identity_field((result.get("workspaceRouting") or {}).get("chatgptAccountId"))
+        if user and workspace:
+            return user, workspace
+        try:
+            return await Usage.active_managed_identity(rpc, user, workspace)
+        except (RpcError, TimeoutError):
+            if fresh:
+                raise
+            return None
+
     async def account_identity(self, *, fresh=False, allow_accountless=False):
         async def fetch():
-            rpc = self.manager.ensure_connected()
-            result = await rpc.call("account/read", {"refreshToken": False})
-            account = result.get("account")
-            if allow_accountless and isinstance(result.get("requiresOpenaiAuth"), bool):
-                if "account" in result and account is None:
-                    return "none"
-                if isinstance(account, dict) and account.get("type") == "apiKey":
-                    return "apiKey"
-            if not isinstance(account, dict) or account.get("type") != "chatgpt":
-                return None
-            user = self.identity_field(result.get("userId"))
-            workspace = self.identity_field((result.get("workspaceRouting") or {}).get("chatgptAccountId"))
-            if user and workspace:
-                return user, workspace
-            try:
-                return await self.active_managed_identity(rpc, user, workspace)
-            except (RpcError, TimeoutError):
-                if fresh:
-                    raise
-                return None
+            return await self.read_identity(
+                self.manager.ensure_connected(), fresh=fresh, allow_accountless=allow_accountless
+            )
 
         # Never reuse a prior probe for write admission or receipt disclosure.
         # Regular readers may use the per-connection cache as before.
@@ -282,19 +287,20 @@ class Usage:
     def identity_field(value):
         return value if isinstance(value, str) and value.strip() else None
 
-    async def active_managed_identity(self, rpc, user, workspace):
+    @staticmethod
+    async def active_managed_identity(rpc, user, workspace):
         # The managed-session API can identify the selected workspace without
         # refreshing workspace memberships or selecting a different account.
         result = await rpc.call("accountSession/list", {"refreshWorkspaceMetadata": False}, timeout=3)
-        active_id = self.identity_field(result.get("activeSessionId"))
+        active_id = Usage.identity_field(result.get("activeSessionId"))
         sessions = result.get("sessions")
         if not active_id or not isinstance(sessions, list):
             return None
         active = [s for s in sessions if isinstance(s, dict) and s.get("isActive") is True]
         if len(active) != 1 or active[0].get("sessionId") != active_id:
             return None
-        active_user = self.identity_field(active[0].get("userId"))
-        active_workspace = self.identity_field(active[0].get("selectedWorkspaceAccountId"))
+        active_user = Usage.identity_field(active[0].get("userId"))
+        active_workspace = Usage.identity_field(active[0].get("selectedWorkspaceAccountId"))
         if not active_user or not active_workspace:
             return None
         if (user and active_user != user) or (workspace and active_workspace != workspace):

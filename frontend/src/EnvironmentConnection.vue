@@ -272,6 +272,22 @@ async function reconnect(event: MouseEvent) {
   })
   if (needsDetails && props.target.id === target) openDetails(trigger)
 }
+function recoveryPolicy(event: Event) {
+  const field = event.target as HTMLSelectElement
+  const snapshot = status.value
+  if (!snapshot) return
+  const body: Schema<'RecoveryBody'> = {
+    policy: field.value as Schema<'RecoveryBody'>['policy'],
+    expectedRevision: snapshot.recoveryRevision,
+    connectionEpoch: snapshot.connectionEpoch ?? null,
+  }
+  field.value = snapshot.recoveryPolicy
+  return operate(async () => {
+    const v = version
+    const value = await request<Schema<'ConnectionStatus'>>(root() + '/recovery', body)
+    if (v === version) publishStatus(value)
+  })
+}
 function connect() {
   const body =
     method.value === 'password'
@@ -414,7 +430,12 @@ function remove() {
     <button class="outline" type="button" :disabled="busy || locked || !canDisconnect" @click="askDisconnect">
       断开
     </button>
-    <button class="outline" type="button" :disabled="busy || locked || canDisconnect" @click="reconnect">
+    <button
+      class="outline"
+      type="button"
+      :disabled="busy || locked || (canDisconnect && status?.progress !== 'waiting')"
+      @click="reconnect"
+    >
       连接
     </button>
     <button
@@ -468,11 +489,17 @@ function remove() {
           <strong>{{ target.label }}</strong>
           <span v-if="status" class="connection-detail-state" :data-state="status.state">
             <strong>{{
-              recovering
-                ? '正在自动恢复'
-                : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
-                    status.state
-                  ]
+              status.progress
+                ? {
+                    waiting: '等待设备上线',
+                    checking: 'SSH 已连接，正在检查 Codex',
+                    starting: '正在启动 Codex',
+                  }[status.progress]
+                : recovering
+                  ? '正在自动恢复'
+                  : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
+                      status.state
+                    ]
             }}</strong>
           </span>
         </div>
@@ -502,7 +529,25 @@ function remove() {
               <dd>{{ status.binding.hostFingerprint }}</dd>
             </div>
           </dl>
-          <p v-if="recovering" role="status">正在使用此前验证并保存的凭据恢复连接。</p>
+          <label v-if="status.recoveryPolicy"
+            >设备上线后自动恢复
+            <select
+              class="recovery-policy"
+              :value="status.recoveryPolicy"
+              :disabled="busy || locked"
+              @change="recoveryPolicy"
+            >
+              <option value="legacy">默认短时恢复</option>
+              <option value="enabled" :disabled="status.state !== 'online'">开启</option>
+              <option value="disabled">关闭</option>
+            </select>
+          </label>
+          <p v-if="status.recoveryPolicy" class="muted small">
+            开启后，有效登录期间将使用已验证的保存凭据持续重连，标准后台确认缺失时可启动一次
+            Codex。关闭将停止自动连接。
+          </p>
+          <p v-if="status.manuallyDisconnected" role="status">已手动断开，请手动连接。</p>
+          <p v-else-if="recovering" role="status">正在使用此前验证并保存的凭据恢复连接。</p>
           <p v-else-if="status.errorCode" role="status">
             {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
           </p>

@@ -55,14 +55,22 @@ function themeBootstrap(): Plugin {
   }
 }
 
+const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
     vue({
       features: {
         optionsAPI: false,
-        // Keep all 32 bits of Vue's production scope ID in fewer CSS bytes.
+        // Scoped selectors repeat across CSS rules. Fail the build on any collision.
         componentIdGenerator(path, source, production, hash) {
-          return production ? Number.parseInt(hash(path + source), 16).toString(36) : hash(path)
+          if (!production) return hash(path)
+          const id = Number.parseInt(hash(path + source), 16)
+            .toString(36)
+            .slice(-5)
+          const owner = scopeOwners.get(id)
+          if (owner && owner !== path) throw new Error('Vue scope collision: ' + owner + ' and ' + path)
+          scopeOwners.set(id, path)
+          return id
         },
       },
     }),

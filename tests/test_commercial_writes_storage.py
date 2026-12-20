@@ -79,6 +79,28 @@ class OperationStorageTests(TestCase):
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 22)
             self.assertEqual(db.execute("SELECT count(*) FROM central_operations").fetchone()[0], 1)
 
+    def test_restore_rejects_an_earlier_device_policy_or_disconnect(self):
+        staged = CentralRepository(self.path.with_name("stale.sqlite3"))
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, 23, allow_upgrade=True)
+        with self.repo.db() as src, staged.db() as dst:
+            src.backup(dst)
+        with self.repo.db(write=True) as src, staged.db() as dst:
+            src.execute(
+                """INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision)
+                SELECT id,owner_id,?,'disabled',1 FROM workspaces""",
+                (self.target,),
+            )
+            src.execute(
+                """INSERT INTO connection_attempts(target_id,operation_id,created_at,error_code)
+                VALUES(?,'stop',100,'manual_disconnect')""",
+                (self.target,),
+            )
+            conflicts = []
+            compare_history(src, dst, conflicts)
+            self.assertIn("target_recovery", conflicts)
+            self.assertIn("connection_attempts", conflicts)
+
     def test_failed_upgrade_is_atomic(self):
         with self.repo.db(write=True) as db:
             db.execute("CREATE TABLE central_batch_members (unsupported INT)")

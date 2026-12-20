@@ -488,6 +488,14 @@ class TargetRegistry:
         verified = conn.execute(
             "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target_id,)
         ).fetchone()[0]
+        if mode != "explicit":
+            from .device_recovery import read
+
+            policy = read(conn, identity, target_id)
+            if policy and (
+                policy["policy"] == "disabled" or (policy["policy"] == "enabled" and mode == "automatic")
+            ):
+                raise PermissionError("Saved environment restoration unavailable")
         # A login or workspace subscription cannot retry a failed handshake.
         # The runtime alone can continue a bounded recovery it already started.
         if verified is None:

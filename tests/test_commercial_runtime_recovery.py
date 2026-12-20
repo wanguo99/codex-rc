@@ -135,3 +135,191 @@ class RecoveryTests(CatalogFixture):
         self.assertTrue(other.task.done())
         self.assertIsNone(other.scan_task)
         self.assertFalse(self.runtime.recovering or self.runtime.active or self.attempts)
+
+    async def set_policy(self, policy, revision=0, client=None):
+        return await (client or self.a).post(
+            self.root + "/recovery",
+            json={
+                "policy": policy,
+                "expectedRevision": revision,
+                "connectionEpoch": self.original.manager.epoch,
+            },
+        )
+
+    async def test_disabled_policy_persists_and_rejects_stale_or_foreign_changes(self):
+        self.assertEqual((await self.set_policy("disabled", client=self.b)).status_code, 404)
+        reply = await self.set_policy("disabled")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json()["recoveryPolicy"], "disabled")
+        self.assertEqual((await self.set_policy("legacy")).status_code, 409)
+        await self.wires["alpha"].q.put(None)
+        await until(lambda: self.target not in self.runtime.active)
+        self.runtime.restore_after_login(self.original.owner, self.runtime.registry.repo.path.parent)
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertNotIn(self.target, self.runtime.active)
+        self.assertEqual(
+            (await self.a.post(self.root + "/reconnect", json={"operationId": str(uuid4())})).status_code, 202
+        )
+        await until(lambda: self.runtime.active[self.target].online)
+        self.assertEqual((await self.a.get(self.root + "/status")).json()["recoveryPolicy"], "disabled")
+
+    async def test_extended_recovery_restart_single_chain_and_disconnect(self):
+        reply = await self.set_policy("enabled")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        await self.runtime.stop(self.target)
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.03, 0.1, 0.2, 0.3, 0.4)):
+            self.runtime.resume_recovery()
+            self.runtime.resume_recovery()
+            await until(
+                lambda: self.target in self.runtime.active and self.runtime.active[self.target].online
+            )
+            self.assertEqual(len(self.attempts), 1)
+            await self.wires["alpha"].q.put(None)
+            await until(lambda: self.target in self.runtime.recovering)
+            await self.a.post(self.root + "/disconnect", json={})
+            self.runtime.resume_recovery()
+            self.assertNotIn(self.target, self.runtime.recovering)
+            self.assertNotIn(self.target, self.runtime.active)
+
+    async def test_extended_start_claim_is_durable_and_not_repeated_after_fast_loss(self):
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        factory = self.runtime.transport_factory
+        checks = []
+
+        def probe(binding, credential, *, authorize_start):
+            wire = factory(binding, credential, authorize_start=authorize_start)
+            connect = wire.connect
+
+            async def missing():
+                if authorize_start:
+                    authorize_start()
+                    checks.append("start")
+                    authorize_start()
+                return await connect()
+
+            wire.connect = missing
+            return wire
+
+        self.runtime.transport_factory = probe
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
+            await self.drop_and_wait()
+            await self.drop_and_wait()
+            self.assertEqual(checks, ["start"])
+            self.assertIsNone(self.attempts[-1][1])
+
+    async def test_extended_account_change_stops_before_publish(self):
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        factory = self.runtime.transport_factory
+
+        def changed(*args, **kwargs):
+            wire = factory(*args, **kwargs)
+            wire.account_id = "other-workspace"
+            return wire
+
+        self.runtime.transport_factory = changed
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
+            await self.wires["alpha"].q.put(None)
+            await until(lambda: self.attempts and self.target not in self.runtime.active)
+        self.runtime.resume_recovery()
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertEqual(
+            (await self.a.get(self.root + "/status")).json()["errorCode"], "codex_account_changed"
+        )
+
+    def test_extended_budget_later_of_backoff_and_rate_limit(self):
+        from codex_rc.central.device_recovery import deadline
+
+        offsets = (3, 5, 15, 30, 60)
+        self.assertEqual(deadline(60, 5, offsets, [3, 5, 15, 30, 60], lambda *_: 1), 303)
+        self.assertEqual(deadline(305, 6, offsets, [], lambda *_: 2), 607)
+        self.assertEqual(deadline(608, 50, offsets, [], lambda *_: 3), 911)
+
+    async def test_disable_while_waiting_and_explicit_reconnect_replace_timer(self):
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        await self.wires["alpha"].q.put(None)
+        await until(lambda: self.target in self.runtime.recovering)
+        waiting = self.runtime.recovering[self.target]
+        self.assertEqual((await self.set_policy("disabled", 1)).status_code, 409)
+        response = await self.a.post(self.root + "/reconnect", json={"operationId": str(uuid4())})
+        self.assertEqual(response.status_code, 202)
+        await until(lambda: self.target in self.runtime.active and self.runtime.active[self.target].online)
+        self.assertTrue(waiting.task.cancelled())
+        await self.wires["alpha"].q.put(None)
+        await until(lambda: self.target in self.runtime.recovering)
+        epoch = self.runtime.recovering[self.target].epoch
+        reply = await self.a.post(
+            self.root + "/recovery",
+            json={"policy": "disabled", "connectionEpoch": epoch, "expectedRevision": 1},
+        )
+        self.assertEqual(reply.status_code, 200)
+        self.runtime.resume_recovery()
+        self.assertNotIn(self.target, self.runtime.recovering)
+        self.assertEqual(len(self.attempts), 1)
+
+    async def test_extended_no_web_session_pauses_and_never_replays_after_unknown_start(self):
+        import asyncio
+
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        factory = self.runtime.transport_factory
+        dispatched = asyncio.Event()
+
+        def delayed(binding, credential, *, authorize_start):
+            wire = factory(binding, credential, authorize_start=authorize_start)
+
+            async def lost_reply():
+                authorize_start()
+                dispatched.set()
+                await asyncio.Future()
+
+            wire.connect = lost_reply
+            return wire
+
+        self.runtime.transport_factory = delayed
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.05, 0.10, 0.15, 0.20)):
+            await self.wires["alpha"].q.put(None)
+            await asyncio.wait_for(dispatched.wait(), 3)
+            await self.runtime.stop(self.target)
+            self.runtime.transport_factory = factory
+            self.runtime.resume_recovery()
+            await until(
+                lambda: self.target in self.runtime.active and self.runtime.active[self.target].online
+            )
+            self.assertIsNone(self.attempts[-1][1])
+            await self.runtime.stop(self.target)
+            with self.runtime.registry.repo.db(write=True) as db:
+                db.execute("DELETE FROM web_sessions WHERE user_id=?", (self.identity.user_id,))
+            self.runtime.resume_recovery()
+            self.assertNotIn(self.target, self.runtime.recovering)
+
+    async def test_disabled_during_handshake_cancels_only_automatic_transport(self):
+        import asyncio
+
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        factory = self.runtime.transport_factory
+        arrived = asyncio.Event()
+
+        def delayed(binding, credential, *, authorize_start):
+            wire = factory(binding, credential, authorize_start=authorize_start)
+
+            async def handshake():
+                arrived.set()
+                await asyncio.Future()
+
+            wire.connect = handshake
+            return wire
+
+        self.runtime.transport_factory = delayed
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.01, 0.05, 0.10, 0.15, 0.20)):
+            await self.wires["alpha"].q.put(None)
+            await asyncio.wait_for(arrived.wait(), 3)
+            epoch = self.runtime.active[self.target].manager.epoch
+            response = await self.a.post(
+                self.root + "/recovery",
+                json={"policy": "disabled", "expectedRevision": 1, "connectionEpoch": epoch},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn(self.target, self.runtime.active)
+            self.assertNotIn(self.target, self.runtime.recovering)
+            with self.assertRaises(PermissionError):
+                self.attempts[-1][1]()
+            self.assertTrue(self.runtime.active[self.ids[1]].online)

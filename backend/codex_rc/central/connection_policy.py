@@ -97,6 +97,10 @@ def active_owner(db, previous):
     Only used internally to maintain an already authorized target. No
     session token or credential is synthesized or exposed.
     """
+    return live_owner(db, previous.user_id, previous.workspace_id, previous.device_id)
+
+
+def live_owner(db, user, workspace, preferred=None):
     row = db.execute(
         """SELECT u.id,u.username,u.platform_role,m.workspace_id,d.id,s.issued_at
         FROM users u JOIN memberships m ON m.user_id=u.id
@@ -105,6 +109,6 @@ def active_owner(db, previous):
         WHERE u.id=? AND m.workspace_id=? AND u.enabled=1 AND u.must_change_password=0
         AND d.revoked_at IS NULL AND s.expires_at>?
         ORDER BY (d.id=?) DESC,s.issued_at DESC LIMIT 1""",
-        (previous.user_id, previous.workspace_id, time(), previous.device_id),
+        (user, workspace, time(), preferred),
     ).fetchone()
     return CentralIdentity(*row) if row else None

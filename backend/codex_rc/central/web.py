@@ -84,6 +84,7 @@ def create_central_app(
             cleanup.push_async_callback(recovery.reconcile)
             cleanup.push_async_callback(stop_task, asyncio.create_task(recovery.maintain()))
             cleanup.push_async_callback(connections.close)
+            connections.resume_recovery()
             if operational_metrics:
                 metrics = observe_runtime(config.database, "central", events.operational_counts)
                 cleanup.push_async_callback(stop_task, asyncio.create_task(metrics))

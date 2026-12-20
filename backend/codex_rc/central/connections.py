@@ -15,6 +15,7 @@ from .schemas import (
     CandidateView,
     ConnectBody,
     DisconnectBody,
+    RecoveryBody,
     ReconnectBody,
     ConnectionStatus,
     CredentialView,
@@ -187,13 +188,23 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         identity = require(request)
         operation = str(body.operationId)
         snapshot = connections.status(identity, target_id)
-        if snapshot["operationId"] == operation or snapshot["state"] in {"online", "connecting"}:
+        if snapshot["operationId"] == operation or (
+            snapshot["state"] in {"online", "connecting"} and snapshot["progress"] != "waiting"
+        ):
             return snapshot
         try:
             connections.start_saved(identity, target_id, directory, operation, "explicit")
         except ConnectionLimit:
             raise HTTPException(429, "已达到连接或验证次数上限，请稍后再试。") from None
         return connections.status(identity, target_id)
+
+    @app.post("/api/v2/targets/{target_id}/recovery", response_model=ConnectionStatus)
+    async def recovery_policy(target_id: str, body: RecoveryBody, request: Request):
+        from .device_recovery import configure
+
+        return await configure(
+            connections, require(request, recent=body.policy != "disabled"), target_id, body
+        )
 
     @app.post("/api/v2/targets/{target_id}/disconnect", response_model=ConnectionStatus)
     async def disconnect(

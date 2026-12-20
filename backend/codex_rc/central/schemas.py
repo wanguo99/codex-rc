@@ -242,7 +242,17 @@ class DisconnectBody(StrictBody):
     connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
 
 
+class RecoveryBody(StrictBody):
+    policy: Literal["legacy", "disabled", "enabled"]
+    expectedRevision: int = Field(ge=0, le=2**53 - 1)
+    connectionEpoch: str | None = Field(max_length=128)
+
+
 class ConnectionStatus(BaseModel):
+    progress: Literal["waiting", "checking", "starting"] | None = None
+    recoveryPolicy: Literal["legacy", "disabled", "enabled"] = "legacy"
+    recoveryRevision: int = 0
+    manuallyDisconnected: bool = False
     connectionEpoch: str | None = None
     binding: ApprovalView
     targetId: str

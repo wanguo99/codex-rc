@@ -1010,6 +1010,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/targets/{target_id}/recovery': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Recovery Policy */
+    post: operations['recovery_policy_api_v2_targets__target_id__recovery_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/targets/{target_id}/saved-password': {
     parameters: {
       query?: never
@@ -1754,8 +1771,26 @@ export interface components {
       errorCode: string | null
       /** Lastverifiedat */
       lastVerifiedAt: number | null
+      /**
+       * Manuallydisconnected
+       * @default false
+       */
+      manuallyDisconnected: boolean
       /** Operationid */
       operationId: string | null
+      /** Progress */
+      progress?: ('waiting' | 'checking' | 'starting') | null
+      /**
+       * Recoverypolicy
+       * @default legacy
+       * @enum {string}
+       */
+      recoveryPolicy: 'legacy' | 'disabled' | 'enabled'
+      /**
+       * Recoveryrevision
+       * @default 0
+       */
+      recoveryRevision: number
       /**
        * State
        * @enum {string}
@@ -2710,6 +2745,18 @@ export interface components {
        * Format: uuid
        */
       operationId: string
+    }
+    /** RecoveryBody */
+    RecoveryBody: {
+      /** Connectionepoch */
+      connectionEpoch: string | null
+      /** Expectedrevision */
+      expectedRevision: number
+      /**
+       * Policy
+       * @enum {string}
+       */
+      policy: 'legacy' | 'disabled' | 'enabled'
     }
     /** RecoveryConfigured */
     RecoveryConfigured: {
@@ -11892,6 +11939,127 @@ export interface operations {
     responses: {
       /** @description Successful Response */
       202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConnectionStatus']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  recovery_policy_api_v2_targets__target_id__recovery_post: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
+      path: {
+        target_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecoveryBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
         headers: {
           [name: string]: unknown
         }

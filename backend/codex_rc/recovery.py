@@ -73,6 +73,16 @@ def compare_history(src, dst, conflicts):
     source_version, staged_version = (db.execute("PRAGMA user_version").fetchone()[0] for db in (src, dst))
     if not all(BASE_SCHEMA_VERSION <= v <= SCHEMA_VERSION for v in (source_version, staged_version)):
         raise ValueError("Unsupported Central recovery schema.")
+    # An old snapshot must not re-enable a stopped device or replay an
+    # already claimed start. Require the same owner intent and attempt ledger.
+    recovery_sql = "SELECT * FROM target_recovery ORDER BY workspace_id,user_id,target_id"
+    if source_version >= 23 > staged_version or (rows(src, recovery_sql) if source_version >= 23 else []) != (
+        rows(dst, recovery_sql) if staged_version >= 23 else []
+    ):
+        conflicts.append("target_recovery")
+    attempts = "SELECT target_id,operation_id,created_at,verified_at,error_code FROM connection_attempts ORDER BY target_id,rowid"
+    if rows(src, attempts) != rows(dst, attempts):
+        conflicts.append("connection_attempts")
     if source_version >= 22 > staged_version:
         conflicts.append("operation_schema")
     for table, sort in (
