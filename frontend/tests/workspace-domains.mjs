@@ -1,5 +1,9 @@
 import { assertCreationName } from './workspace/creation-name.mjs'
-import { assertDelayedConfirmation, assertIndependentReadRetry } from './workspace/multi-device.mjs'
+import {
+  assertDelayedConfirmation,
+  assertForegroundScopeChange,
+  assertIndependentReadRetry,
+} from './workspace/multi-device.mjs'
 // Small independently runnable browser regressions. Each test starts a fresh
 // synthetic account/browser/HTTP server; the full journey retains deeper,
 // deliberately stateful coverage (including all operation reconciliation).
@@ -44,6 +48,10 @@ async function loggedIn(run) {
 
 test('MD0: phone confirmation preserves the desktop draft and other approval', assertDelayedConfirmation)
 test('A8: cancelling mobile history does not cancel the desktop Retry-After', assertIndependentReadRetry)
+for (const width of [375, 1280])
+  for (const change of ['revocation', 'epoch'])
+    test(`A7: foreground ${change} discards stale reads and isolates drafts ${width}`, () =>
+      assertForegroundScopeChange(width, change))
 
 test('catalog: show one empty state only when the combined filtered list is empty', async () => {
   await withWorkspaceFixture(async (ctx) => {

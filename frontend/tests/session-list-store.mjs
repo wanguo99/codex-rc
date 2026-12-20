@@ -461,6 +461,7 @@ test('pending presentation keeps revisions and environments separate; cancellati
       writeReady: () => writable,
       expire: () => expires++,
       forgetForbidden: (scope) => forbidden.push(scope),
+      denyTarget: (target) => forbidden.push(target),
       openSession: (scope) => opened.push(scope.target),
       schedule() {},
     }),
@@ -560,6 +561,15 @@ test('pending presentation keeps revisions and environments separate; cancellati
   requests.at(-1).resolve(index(west, 8, []))
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(c.responseState(w, request.key), undefined)
+  const oldDenial = c.refreshChangedPending(west)
+  versions.value.west = { epoch: 'replacement', revision: 1 }
+  requests.at(-1).reject(new ApiError('obsolete denial', 403))
+  await oldDenial
+  assert.deepEqual(forbidden, [e])
+  const currentDenial = c.refreshChangedPending({ target: west.target, epoch: 'replacement' })
+  requests.at(-1).reject(new ApiError('no longer available', 404))
+  await currentDenial
+  assert.deepEqual(forbidden, [e, west.target])
 })
 
 test('interaction snapshot reads share a verified scope and discard replies from an earlier request index', async () => {

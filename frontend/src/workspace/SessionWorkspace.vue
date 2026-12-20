@@ -1324,13 +1324,26 @@ const {
   identityCurrent,
   refreshInProgress: () => !!refreshScope,
   report,
-  denyTarget(target) {
-    denyPendingTarget(target)
-    catalog.value = catalog.value.filter((item) => resultTarget(item) !== target)
-    if (selected.value?.target === target) reader.reset()
-    schedule()
-  },
+  denyTarget: denyLiveTarget,
 })
+function clearDeniedTarget(target: string, manageable: Set<string>) {
+  manageable.delete(target)
+  outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
+  drafts.prune({}, manageable)
+  denyPendingTarget(target)
+  replaceCatalog(target, { kind: 'unavailable', target })
+  if (selected.value?.target === target) reader.reset()
+  if (rememberedSession?.target === target) dismissOpenSession()
+}
+function denyLiveTarget(target: string) {
+  // A refresh started before the denial may still hold an authorized projection.
+  refreshScope?.abort()
+  clearDeniedTarget(
+    target,
+    new Set(environments.value.filter((env) => env.manageable).map((env) => env.target)),
+  )
+  schedule()
+}
 watch(
   [query, archived],
   () => {
@@ -1462,6 +1475,7 @@ const {
   writeReady,
   expire,
   forgetForbidden,
+  denyTarget: denyLiveTarget,
   openSession: open,
   schedule,
 })
@@ -1668,13 +1682,7 @@ async function refresh() {
       allowed.has(scope.target) && (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
     function denyTarget(target: string) {
       deniedTargets.add(target)
-      manageable.delete(target)
-      outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
-      drafts.prune({}, manageable)
-      denyPendingTarget(target)
-      replaceCatalog(target, { kind: 'unavailable', target })
-      if (selected.value?.target === target) reader.reset()
-      if (rememberedSession?.target === target) dismissOpenSession()
+      clearDeniedTarget(target, manageable)
       loading.value = false
     }
     async function readTarget(target: string) {

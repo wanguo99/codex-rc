@@ -50,6 +50,7 @@ type Options = {
   writeReady: () => boolean
   expire: () => void
   forgetForbidden: (scope: SessionRef) => void
+  denyTarget: (target: string) => void
   openSession: (scope: SessionRef) => void
   schedule: () => void
 }
@@ -449,7 +450,7 @@ export function useSessionInteractions(options: Options) {
         [403, 404].includes(error.status) &&
         versions.value?.[scope.target]?.epoch === scope.epoch
       ) {
-        denyPendingTarget(scope.target)
+        options.denyTarget(scope.target)
       } else publishIndex(result, false)
     } finally {
       if (pendingReads.get(scope.target)?.controller === ctl) pendingReads.delete(scope.target)

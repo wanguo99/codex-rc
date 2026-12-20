@@ -197,3 +197,95 @@ export async function assertIndependentReadRetry() {
     { deviceId: 'fixture-desktop', viewport: { width: 1280, height: 800 } },
   )
 }
+
+export async function assertForegroundScopeChange(width, change) {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, publish, versions } = ctx
+      page.setDefaultTimeout(7000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').click()
+      const original = page.getByText('项目 A 最近消息', { exact: true })
+      await original.waitFor()
+      const editor = page.getByLabel('会话消息输入')
+      await editor.fill('仅属于旧设备的草稿')
+      await page.evaluate(() => {
+        const fetch = window.fetch.bind(window)
+        window.fetch = (path, init) => {
+          if (window.oldSignal || !String(path).includes('/east/threads/shared/transcript?'))
+            return fetch(path, init)
+          window.oldSignal = init.signal
+          return new Promise((resolve) => {
+            window.finishOldRead = () =>
+              resolve(
+                Response.json({
+                  targetId: 'east',
+                  threadId: 'shared',
+                  epoch: 'east-epoch',
+                  turns: [
+                    {
+                      id: 'late',
+                      status: 'completed',
+                      items: [{ id: 'late', type: 'agentMessage', text: '撤权后迟到的正文' }],
+                    },
+                  ],
+                }),
+              )
+          })
+        }
+      })
+      versions.east.revision++
+      publish()
+      await page.waitForFunction(() => !!window.oldSignal)
+      const visible = (value) =>
+        page.evaluate((state) => {
+          Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+          document.dispatchEvent(new Event('visibilitychange'))
+        }, value)
+      await visible('hidden')
+      if (change === 'revocation') {
+        const index = ctx.targets.findIndex((target) => target.id === 'east')
+        assert.notEqual(index, -1)
+        ctx.targets.splice(index, 1)
+        // A stale target list must not be needed to clear a rejected scope.
+        const catalog = Promise.withResolvers()
+        await page.route('**/tabs/*/targets', async (route) => {
+          await catalog.promise
+          await route.fallback()
+        })
+        await page.route('**/targets/east/pending', (route) =>
+          route.fulfill({ status: 403, json: { code: 'HTTP_403', detail: 'fixture' } }),
+        )
+        const denied = page.waitForResponse(
+          (response) => response.url().endsWith('/targets/east/pending') && response.status() === 403,
+        )
+        try {
+          await visible('visible')
+          await denied
+          await original.waitFor({ state: 'detached', timeout: 1500 })
+        } finally {
+          catalog.resolve()
+        }
+      } else {
+        versions.east.epoch = 'replacement-connection'
+        versions.east.revision++
+        await visible('visible')
+        publish()
+      }
+      await original.waitFor({ state: 'detached' })
+      await page.waitForFunction(() => window.oldSignal.aborted)
+      await sessionRow('项目 B').click()
+      await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+      await page.evaluate(() => window.finishOldRead())
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      assert.equal(await page.getByText('撤权后迟到的正文').count(), 0)
+      assert.equal(await original.count(), 0)
+      assert.equal(await editor.inputValue(), '')
+      assert.equal(ctx.lifecycleWrites.length + ctx.commandWrites.length + ctx.interactionWrites.length, 0)
+    },
+    { viewport: { width, height: 800 } },
+  )
+}
