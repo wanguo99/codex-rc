@@ -19,6 +19,7 @@
 
 ## 架构与接口
 
+- [浏览器共享登录与会话内 SSH 终端设计及开发计划](browser-login-and-ssh-terminal-plan.md)（设计稿）涵盖认证迁移、独立 SSH 浮窗、Windows 与手机适配、验收矩阵和回退。
 - [Codex RC 工作台体验与多设备协同开发计划](multi-device-coordination-plan.md) 包含[交付顺序](multi-device-coordination-plan.md#delivery)、[首个 PR 的每轮执行记录实施卡](multi-device-coordination-plan.md#turn-activity)、多端一致性与[发布验收门槛](multi-device-coordination-plan.md#quality)。
 - [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
 - Linux 与 Windows 跨平台从 P0 原生单文件打包试验开始，涵盖单 Central 宿主适配、首启、在线备份、跨机接替和旧聊天页升级验收。[跨平台系统抽象方案](os-platform-abstraction-plan.md)
