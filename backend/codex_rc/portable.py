@@ -252,9 +252,11 @@ def main(argv=None):
             if args.probe_service:
                 if args.check:
                     parser.error("Choose either --probe-service or --check.")
+                from .release_journal import report_switch
                 from .release_probe import verify_service
 
                 asyncio.run(verify_service(CentralConfig.from_env()))
+                report_switch()
                 return 0
             if args.check:
                 check_tls(CentralConfig.from_env(), "central")
