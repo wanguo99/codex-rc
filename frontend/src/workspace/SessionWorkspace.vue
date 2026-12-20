@@ -3042,6 +3042,8 @@ watch(versions, (next) => {
     v-if="terminal"
     ref="terminalWindow"
     :scope="terminal"
+    :terminal-paste-enter="appearance.terminalPasteEnter"
+    :confirm-terminal-paste="appearance.confirmTerminalPaste"
     :device="identity.deviceId"
     :blocked="workspaceModalOpen || shortcutsOpen"
     @close="terminal = null"

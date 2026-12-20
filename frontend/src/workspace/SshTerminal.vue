@@ -5,7 +5,13 @@ import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { SessionRef } from '../domain/scope'
 
-const props = defineProps<{ scope: SessionRef; device: string; blocked: boolean }>()
+const props = defineProps<{
+  scope: SessionRef
+  device: string
+  blocked: boolean
+  terminalPasteEnter: boolean
+  confirmTerminalPaste: boolean
+}>()
 const emit = defineEmits<{ close: [] }>()
 const host = ref<HTMLElement>()
 const frame = ref<HTMLElement>()
@@ -17,6 +23,9 @@ const ready = ref(false)
 const error = ref('')
 const note = ref('')
 const preview = ref('')
+const appendEnter = ref(false)
+const needsReview = (text: string) => /[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7f]/.test(text)
+let clipboardVersion = 0
 const pageId = crypto.randomUUID()
 const fit = new FitAddon()
 const term = new Terminal({
@@ -222,6 +231,7 @@ function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
 }
 function minimize() {
+  clipboardVersion++
   resetKeyboard()
   hidden.value = true
   pop()
@@ -337,17 +347,27 @@ function connect(defaultDirectory = false) {
     if (socket === ws) fail('closed')
   }
 }
-function paste(text: string) {
-  if (!ready.value || hidden.value || props.blocked || !text) return
+function paste(text: string, fromButton = false) {
+  if (!ready.value || hidden.value || props.blocked || preview.value || !text) return
+  clipboardVersion++
+  modifier.value = ''
   if (text.length > 262144) {
     note.value = '粘贴内容过长，请分段粘贴。'
     return
   }
-  if (/[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7f]/.test(text)) {
+  const enter = fromButton && props.terminalPasteEnter && !/[\r\n]$/.test(text)
+  if (fromButton ? props.confirmTerminalPaste : needsReview(text)) {
+    appendEnter.value = enter
     preview.value = text
     term.blur()
     void nextTick(() => frame.value?.querySelector<HTMLButtonElement>('.paste button')?.focus())
-  } else term.paste(text)
+  } else writePaste(text, enter)
+}
+function writePaste(text: string, enter: boolean) {
+  if (!text || !ready.value || props.blocked || hidden.value) return
+  term.paste(text)
+  // The Enter key must be outside xterm's bracketed paste sequence.
+  if (enter) input('\r')
 }
 function onPaste(e: ClipboardEvent) {
   e.preventDefault()
@@ -358,8 +378,8 @@ function confirmPaste(mode: 'cancel' | 'trim' | 'send') {
   const text = preview.value
   preview.value = ''
   if (mode !== 'cancel' && ready.value && !props.blocked)
-    term.paste(mode === 'trim' ? text.replace(/[\r\n]+$/, '') : text)
-  focus()
+    writePaste(mode === 'trim' ? text.replace(/[\r\n]+$/, '') : text, mode === 'send' && appendEnter.value)
+  void nextTick(focus)
 }
 async function clipboard(copy: boolean) {
   const ws = socket
@@ -376,8 +396,10 @@ async function clipboard(copy: boolean) {
       // Safari does not always focus a tapped button. Keep the terminal as the input target.
       modifier.value = ''
       focus()
+      const version = ++clipboardVersion
       const text = await navigator.clipboard.readText()
       if (
+        version !== clipboardVersion ||
         !ws ||
         socket !== ws ||
         hidden.value ||
@@ -386,7 +408,7 @@ async function clipboard(copy: boolean) {
         !frame.value?.contains(document.activeElement)
       )
         return
-      if (text) paste(text)
+      if (text) paste(text, true)
       else note.value = '剪贴板中没有文本。'
     }
   } catch {
@@ -460,87 +482,97 @@ onBeforeUnmount(() => {
       @keyup.stop
       @paste.capture="onPaste"
     >
-      <header @pointerdown="drag">
-        <strong :title="title">{{ title }}</strong>
-        <span :class="{ live: ready }">{{ ready ? '已连接' : error ? '已断开' : '连接中' }}</span>
-        <button
-          type="button"
-          v-if="!compact"
-          :aria-label="maximized ? '还原终端' : '最大化终端'"
-          @click="maximized = !maximized"
-        >
-          □
-        </button>
-        <button type="button" aria-label="断开终端" @click="disconnect">断开</button>
-        <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">×</button>
-      </header>
-      <div class="tools">
-        <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
-        <button type="button" @click="clipboard(true)">复制</button>
-        <button v-if="!compact" type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
-      </div>
-      <div ref="host" class="screen" @click="openKeyboard"></div>
-      <textarea
-        v-if="compact"
-        ref="keyboard"
-        class="native-input"
-        rows="1"
-        aria-label="终端输入"
-        inputmode="text"
-        autocomplete="off"
-        autocapitalize="off"
-        autocorrect="off"
-        :spellcheck="false"
-        :disabled="!ready"
-        tabindex="-1"
-        @compositionstart="composing = true"
-        @compositionend="commitComposition"
-        @input="nativeInput"
-        @beforeinput="beforeInput"
-        @keydown="nativeKey"
-        @blur="resetKeyboard"
-      ></textarea>
-      <div v-if="compact" class="aux">
-        <button
-          type="button"
+      <div class="terminal-content" :inert="!!preview">
+        <header @pointerdown="drag">
+          <strong :title="title">{{ title }}</strong>
+          <span :class="{ live: ready }">{{ ready ? '已连接' : error ? '已断开' : '连接中' }}</span>
+          <button
+            type="button"
+            v-if="!compact"
+            :aria-label="maximized ? '还原终端' : '最大化终端'"
+            @click="maximized = !maximized"
+          >
+            □
+          </button>
+          <button type="button" aria-label="断开终端" @click="disconnect">断开</button>
+          <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">×</button>
+        </header>
+        <div class="tools">
+          <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
+          <button type="button" @click="clipboard(true)">复制</button>
+          <button v-if="!compact" type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
+        </div>
+        <div ref="host" class="screen" @click="openKeyboard"></div>
+        <textarea
+          v-if="compact"
+          ref="keyboard"
+          class="native-input"
+          rows="1"
+          aria-label="终端输入"
+          inputmode="text"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          :spellcheck="false"
           :disabled="!ready"
-          @pointerdown.prevent
-          @mousedown.prevent
-          @click="clipboard(false)"
-        >
-          粘贴
-        </button>
-        <button
-          v-for="key in auxiliary"
-          :key="key"
-          type="button"
-          :aria-pressed="modifier === key"
-          :disabled="!ready"
-          @pointerdown.prevent
-          @mousedown.prevent
-          @click="shortcut(key)"
-        >
-          {{ key }}
-        </button>
-      </div>
-      <div v-if="error || note" role="status" class="notice">
-        {{ error ? (errors[error] ?? '终端连接已结束。') : note }}
-        <button v-if="error === 'directory'" type="button" @click="connect(true)">使用账号默认目录</button>
-        <button v-else-if="error" type="button" @click="disconnect">关闭</button>
+          tabindex="-1"
+          @compositionstart="composing = true"
+          @compositionend="commitComposition"
+          @input="nativeInput"
+          @beforeinput="beforeInput"
+          @keydown="nativeKey"
+          @blur="resetKeyboard"
+        ></textarea>
+        <div v-if="compact" class="aux">
+          <button
+            type="button"
+            :disabled="!ready"
+            @pointerdown.prevent
+            @mousedown.prevent
+            @click="clipboard(false)"
+          >
+            粘贴
+          </button>
+          <button
+            v-for="key in auxiliary"
+            :key="key"
+            type="button"
+            :aria-pressed="modifier === key"
+            :disabled="!ready"
+            @pointerdown.prevent
+            @mousedown.prevent
+            @click="shortcut(key)"
+          >
+            {{ key }}
+          </button>
+        </div>
+        <div v-if="error || note" role="status" class="notice">
+          {{ error ? (errors[error] ?? '终端连接已结束。') : note }}
+          <button v-if="error === 'directory'" type="button" @click="connect(true)">使用账号默认目录</button>
+          <button v-else-if="error" type="button" @click="disconnect">关闭</button>
+        </div>
       </div>
       <div
         v-if="preview"
-        role="dialog"
-        aria-label="确认粘贴"
-        class="paste"
+        class="paste-backdrop"
+        @click.self="confirmPaste('cancel')"
         @keydown.esc.prevent="confirmPaste('cancel')"
       >
-        <strong>确认粘贴</strong>
-        <p>换行或控制字符可能立即执行命令，请核对内容。</p>
-        <pre>{{ preview }}</pre>
-        <button type="button" @click="confirmPaste('cancel')">取消</button>
-        <button type="button" @click="confirmPaste('trim')">去掉末尾换行</button>
-        <button type="button" @click="confirmPaste('send')">原样发送</button>
+        <div role="dialog" aria-label="确认粘贴" class="paste">
+          <strong>确认粘贴</strong>
+          <span v-if="appendEnter" class="warning">粘贴后将自动回车，命令可能立即执行</span>
+          <span v-else-if="needsReview(preview)" class="warning">换行或控制字符可能立即执行命令</span>
+          <pre dir="auto">{{ preview }}</pre>
+          <div class="paste-actions">
+            <button type="button" @click="confirmPaste('cancel')">取消</button>
+            <button v-if="/[\r\n]+$/.test(preview)" type="button" @click="confirmPaste('trim')">
+              去掉末尾换行
+            </button>
+            <button type="button" class="confirm" @click="confirmPaste('send')">
+              {{ appendEnter ? '粘贴并回车' : needsReview(preview) ? '原样发送' : '确认粘贴' }}
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   </Teleport>
@@ -624,25 +656,75 @@ header strong,
   outline: 2px solid #8de4c2;
   outline-offset: -2px;
 }
-.notice,
-.paste {
+.terminal-content {
+  display: contents;
+}
+.notice {
   padding: 12px;
   background: #192330;
 }
-.paste {
+.paste-backdrop {
   position: absolute;
   inset: 0;
   z-index: 10;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 12px;
+  background: #03080e80;
+}
+.paste {
+  width: min(100%, 380px);
+  max-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #455362;
+  border-radius: 14px;
+  background: #192330;
+  box-shadow: 0 10px 32px #0006;
   overflow: auto;
+}
+.paste strong {
+  font-size: 16px;
+}
+.paste .warning {
+  color: #f4cc89;
+  font-size: 13px;
 }
 .paste pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  margin: 0;
+  overflow: auto;
+  max-height: min(28dvh, 150px);
+  min-height: 24px;
+  padding: 9px;
+  border-radius: 7px;
   background: #101721;
-  padding: 8px;
+  color: #e2e9ef;
+  font: 13px/1.5 monospace;
 }
-.paste button {
-  margin: 4px;
+.paste-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.paste-actions button {
+  padding: 6px 8px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.paste-actions .confirm {
+  color: #101721;
+  background: #8de4c2;
+  border-color: #8de4c2;
+}
+.paste-actions .confirm:hover {
+  background: #adeeda;
 }
 .ssh-terminal.compact {
   min-width: 0;

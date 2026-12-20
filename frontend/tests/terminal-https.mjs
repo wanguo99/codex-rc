@@ -41,7 +41,9 @@ try {
     Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'paste-fixture' } })
   })
   await pane.getByRole('button', { name: '粘贴', exact: true }).tap()
-  await pane.getByText('paste-fixture', { exact: false }).first().waitFor()
+  const dialog = pane.getByRole('dialog', { name: '确认粘贴' })
+  await dialog.getByRole('button', { name: '粘贴并回车' }).click()
+  await pane.locator('.screen').getByText('paste-fixture', { exact: false }).first().waitFor()
   const result = await p.evaluate(async () => {
     const user = await (await fetch('/api/v2/auth/session')).json()
     return (await fetch('/api/v2/auth/logout', { method: 'POST', headers: { 'X-RC-Device': user.deviceId } }))

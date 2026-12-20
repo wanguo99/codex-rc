@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { sshTerminalEnabled } from './adapters/deployment'
 import { CHAT_MARGIN, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 const props = defineProps<{ appearance: Appearance }>()
 const emit = defineEmits<{ save: [Appearance] }>()
@@ -61,6 +62,23 @@ function move(key: StatusField, delta: number) {
       <p class="muted small">
         全局前置可在当前页面处理其他会话的请求，输入焦点保持不变。选择会话内后，打开对应会话或从列表进入处理。
       </p>
+      <template v-if="sshTerminalEnabled">
+        <label class="paste-setting">
+          终端粘贴前确认
+          <input v-model="value.confirmTerminalPaste" type="checkbox" role="switch" />
+        </label>
+        <label class="paste-setting">
+          粘贴后自动回车
+          <input v-model="value.terminalPasteEnter" type="checkbox" role="switch" />
+        </label>
+        <p class="muted small">
+          仅影响终端「粘贴」按钮。{{
+            !value.confirmTerminalPaste && value.terminalPasteEnter
+              ? '当前点击即粘贴并执行命令。'
+              : '已有末尾换行时不重复回车。关闭自动回车仍会保留原文中的换行。'
+          }}
+        </p>
+      </template>
       <label class="appearance-checkbox">
         <input v-model="value.renderAllMessages" type="checkbox" />
         完整渲染已加载消息（辅助阅读）
@@ -128,6 +146,40 @@ summary {
   border-radius: 7px;
   background: var(--field-bg);
   color: var(--field-text);
+}
+.paste-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  cursor: pointer;
+}
+.paste-setting input {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 38px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 20px;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  color: var(--field-text);
+  cursor: pointer;
+}
+.paste-setting input::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.paste-setting input:checked {
+  justify-content: flex-end;
+  color: var(--panel);
+  background: var(--chat-link);
 }
 .status-preference,
 .appearance-checkbox {

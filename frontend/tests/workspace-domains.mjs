@@ -2661,7 +2661,16 @@ for (const width of [1280, 375, 390]) {
           width < 760 ? 'aux' : 'tools',
         )
         await page.evaluate(() => {
-          const texts = ['echo fixture', 'first\nsecond\n', 'third\n']
+          const texts = [
+            'echo fixture',
+            'first\nsecond\n',
+            'third\n',
+            'direct\nnext',
+            'run',
+            'done\r\n',
+            'review',
+            'plain',
+          ]
           Object.defineProperty(navigator, 'clipboard', {
             configurable: true,
             value: { readText: async () => texts.shift() },
@@ -2670,16 +2679,76 @@ for (const width of [1280, 375, 390]) {
         const before = frames.join('')
         const pressPaste = () => (width < 760 ? pasteButton.tap() : pasteButton.click())
         await pressPaste()
-        await page.waitForTimeout(100)
-        assert.equal(frames.join(''), before + 'echo fixture')
-        await pressPaste()
         const preview = panel.getByRole('dialog', { name: '确认粘贴' })
+        await preview.getByText('echo fixture', { exact: true }).waitFor()
+        assert.equal(frames.join(''), before)
+        const box = await preview.boundingBox()
+        const container = await panel.boundingBox()
+        assert.ok(box.width <= 400 && box.width < container.width && box.height < container.height * 0.8)
+        await preview.getByRole('button', { name: '粘贴并回车', exact: true }).click()
+        await page.waitForTimeout(100)
+        assert.equal(frames.join(''), before + 'echo fixture\r')
+        await pressPaste()
         await preview.getByRole('button', { name: '取消' }).click()
-        assert.equal(frames.join(''), before + 'echo fixture')
+        assert.equal(frames.join(''), before + 'echo fixture\r')
         await pressPaste()
         await preview.getByRole('button', { name: '去掉末尾换行' }).click()
         await page.waitForTimeout(100)
-        assert.equal(frames.join(''), before + 'echo fixturethird')
+        assert.equal(frames.join(''), before + 'echo fixture\rthird')
+        if (width === 1280) {
+          async function preferences(confirm, enter) {
+            await panel.getByLabel('收起终端').click()
+            await page.setViewportSize({ width: 1280, height: 800 })
+            await page.getByRole('button', { name: '系统设置', exact: true }).click()
+            const settings = page.getByRole('dialog', { name: '系统设置' })
+            await settings.getByText('阅读与交互', { exact: true }).click()
+            const toggle = settings.getByRole('switch', { name: '终端粘贴前确认' })
+            const submit = settings.getByRole('switch', { name: '粘贴后自动回车' })
+            if (!confirm && !enter) {
+              assert.ok(await toggle.isChecked())
+              assert.equal(await submit.isChecked(), true)
+            }
+            if ((await toggle.isChecked()) !== confirm) await toggle.click()
+            if ((await submit.isChecked()) !== enter) await submit.click()
+            await settings.getByRole('button', { name: '保存设置' }).click()
+            await settings.waitFor({ state: 'detached' })
+            await open.click()
+          }
+          await preferences(false, false)
+          await pressPaste()
+          await page.waitForTimeout(100)
+          assert.equal(await preview.count(), 0)
+          const direct = before + 'echo fixture\rthirddirect\rnext'
+          assert.equal(frames.join(''), direct)
+          await preferences(false, true)
+          await pressPaste()
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), direct + 'run\r')
+          await pressPaste()
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), direct + 'run\rdone\r')
+          await preferences(true, true)
+          await pressPaste()
+          await preview.getByText('review', { exact: true }).waitFor()
+          assert.equal(frames.join(''), direct + 'run\rdone\r')
+          await preview.getByRole('button', { name: '粘贴并回车' }).click()
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), direct + 'run\rdone\rreview\r')
+          await target.evaluate((el) => {
+            const e = new Event('paste', { cancelable: true, bubbles: true })
+            Object.defineProperty(e, 'clipboardData', { value: { getData: () => 'system' } })
+            el.dispatchEvent(e)
+          })
+          await page.waitForTimeout(100)
+          const system = direct + 'run\rdone\rreview\rsystem'
+          assert.equal(frames.join(''), system)
+          await preferences(true, false)
+          await pressPaste()
+          await preview.getByRole('button', { name: '确认粘贴', exact: true }).click()
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), system + 'plain')
+          assert.equal(opened, 1)
+        }
         await panel.getByRole('button', { name: '断开终端' }).click()
         await panel.waitFor({ state: 'detached' })
         for (let i = 0; i < 30 && !closed; i++) await page.waitForTimeout(40)
