@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-20 7002 已运行 `ef50602`，主动关闭 RPC 时先停发和取消读取。隔离四路并发关闭告警从 4 条降为 0 条，真实异常断线保留告警。见[部署与回退记录](usr-local-deployment-handoff.md#rpc-close-ef50602)。
+
 > 2026-12-20 构建与部署告警核查。7002 已更新至 `455cf78`，schema 23 不变。后端 530 通过、9 跳过，部署和复查各四入口通过。原程序准备阶段的 DSA 告警及修复后的完整复测见[部署交接](usr-local-deployment-handoff.md#clean-455cf78)。
 
 > 2026-12-20 后续授权切换。7002 已运行固定候选 `4b805c2` 和 schema 23，保留原 v22 库和匹配旧程序。四入口独立复查通过。见[制品摘要、演练和回退限制](usr-local-deployment-handoff.md#schema23-deployment)。下方未切换记录对应此前开发阶段。
