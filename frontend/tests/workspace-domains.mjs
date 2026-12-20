@@ -2561,6 +2561,20 @@ for (const width of [1280, 375, 390]) {
         })
         ctx.updateAttention(false, undefined, false)
         await loginWorkspace(ctx)
+        if (width < 760) {
+          await page.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
+          await page
+            .getByRole('dialog', { name: '导航侧栏' })
+            .getByRole('button', { name: '系统设置' })
+            .click()
+          const settings = page.getByRole('dialog', { name: '系统设置' })
+          await settings.getByText('终端', { exact: true }).click()
+          const section = settings.locator('details[open]').filter({ hasText: '终端粘贴前确认' })
+          assert.equal(await section.getByRole('switch').count(), 2)
+          assert.equal(await section.getByRole('switch', { checked: true }).count(), 2)
+          await settings.getByRole('button', { name: '保存设置' }).click()
+          await settings.waitFor({ state: 'detached' })
+        }
         await sessionRow('项目 A').click()
         const input = page.getByLabel('会话消息输入')
         await input.fill('terminal draft')
@@ -2701,7 +2715,7 @@ for (const width of [1280, 375, 390]) {
             await page.setViewportSize({ width: 1280, height: 800 })
             await page.getByRole('button', { name: '系统设置', exact: true }).click()
             const settings = page.getByRole('dialog', { name: '系统设置' })
-            await settings.getByText('阅读与交互', { exact: true }).click()
+            await settings.getByText('终端', { exact: true }).click()
             const toggle = settings.getByRole('switch', { name: '终端粘贴前确认' })
             const submit = settings.getByRole('switch', { name: '粘贴后自动回车' })
             if (!confirm && !enter) {
