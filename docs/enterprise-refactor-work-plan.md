@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-20 [7002 已运行 52f5935](usr-local-deployment-handoff.md#session-menu-52f5935)。手机增加会话横滑、列表下拉刷新和常驻搜索，账号移至抽屉底部。双引擎及线上入口通过，切换日志 19 行诊断待定位。
+
 > 2026-12-20 [7002 已运行 1939a56](usr-local-deployment-handoff.md#terminal-settings-1939a56)。系统设置新增「终端」分组，粘贴确认与自动回车独立配置，均默认开启。仅影响终端粘贴按钮。
 
 > 2026-12-20 [7002 已运行 6219973](usr-local-deployment-handoff.md#paste-6219973)。手机终端辅助行提供粘贴，单行不补回车，含换行先预览。

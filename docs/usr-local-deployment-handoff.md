@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1261,3 +1261,17 @@ Chromium、Firefox、WebKit 模拟工作台均验证手机快捷按钮位于会�
 | --- | --- | --- | --- |
 | `e119ff7aca8e61da36a31ed35dfafc421350cf0f` | `d4dd2085bd9a75b396fd743d87635c2eb5605cd075da5e82913e1100716d7869` | `d2d9d8da0ba5544889eb284bcfb04381877f31fb81976e9d6d6584dc947006e1` | `e7d41352dbfcb57b529a321e9c0a6b96a5c947dbb3f96e970fd624741775618a` |
 | `1939a5666655b0b4c7019e52d7069374a4800b17` | `dd1d25cf37f65c3afffb606fe5db3c7d165d55ff926e0b0510fe1dadc79bdb21` | `12b5f339ae441e83843e4d7a489c12d0bddb05cb1afb239057a1a0c3b311d67b` | `696a5551984db3555a052614cc87f360fc6955ce1a8c7f546f392137201fdf95` |
+
+<a id="session-menu-52f5935"></a>
+
+## 167. 手机会话导航与列表搜索（2026-12-20）
+
+本地签名发布从 1939a56 更新至 52f5935，保持 0.0.3-rc、v24 和终端开启。保留已核验备份，隔离单文件升级及回退通过。如需回退，以当前提交为前序重新签发上一版同库制品，经统一入口核验，保留当前库。
+
+| 提交 | 更新包 SHA-256 | 单文件 SHA-256 | 前端 SHA-256 |
+| --- | --- | --- | --- |
+| `52f593506d0045d56a70ed7b2eb3565b98a03ff1` | `aa752e95bba252ff73e185959e0e2f465995cc92e16ed478a7e1551d377d97c9` | `2128079d367d6710838f99fe2618b96308d856352fb155b417fbeb31123cbba2` | `dab2a8c3867ed857642ee0adbf8659ad8a00ed35d80c57b1b61185d210892813` |
+
+Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单、全屏、侧栏、搜索、手势与草稿。Chromium 使用模拟触摸输入，WebKit 使用合成事件。无障碍扫描未报告违规，部分对比度与名称匹配需人工判断。隔离 HTTPS 登录和 SSH PTY 测试通过。未验 iPhone 真机。
+
+7002 四个 HTTPS 入口三轮就绪、匿名 HTTP/WSS 和各 47 项资源通过。首页摘要与候选一致，匿名目标读取 401、终端握手 403。构建日志无异常命中。**切换日志验收失败**，三次汇总为 87、95、105 行，均含退出超时分类 4 行、工作区 409 分类 2 行、其他 13 行。计数未增长，不等同于 19 个独立故障。委托账号仅能读取汇总，需服务所有者核对切换窗口脱敏分类和进程归属。未自动回退。未触发 GitHub 更新。
