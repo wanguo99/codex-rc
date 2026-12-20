@@ -13,7 +13,7 @@ from uuid import uuid4
 import asyncssh
 
 from ..domain import Conflict
-from .connection_attempts import is_verified_loss, latest_attempt
+from .connection_attempts import MANUAL_DISCONNECT, is_verified_loss, latest_attempt
 from .trusted_hosts import canonical_host_key
 from .ownership import active_inventory, has_policy
 
@@ -494,6 +494,16 @@ class TargetRegistry:
             if mode == "explicit":
                 raise SavedCredentialsUnavailable("请在详情中验证并保存此连接的 SSH 凭据。")
             raise PermissionError("Saved environment restoration unavailable")
+        # Failed explicit reconnects must not obscure the owner's last stop.
+        # Order by insertion so a late result from an older attempt cannot clear it.
+        if mode != "explicit":
+            intent = conn.execute(
+                """SELECT error_code FROM connection_attempts WHERE target_id=?
+                AND (verified_at IS NOT NULL OR error_code=?) ORDER BY rowid DESC LIMIT 1""",
+                (target_id, MANUAL_DISCONNECT),
+            ).fetchone()
+            if intent and intent["error_code"] == MANUAL_DISCONNECT:
+                raise PermissionError("Saved environment restoration unavailable")
         latest = latest_attempt(conn, target_id) if mode == "automatic" else None
         if latest and latest["error_code"] and not is_verified_loss(latest):
             # Each login creates a device. Password confirmation updates issued_at

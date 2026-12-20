@@ -480,6 +480,8 @@ PR 合并执行相关 Chromium、WebKit 合成测试及后端契约回归。NS12
 
 ### PR-16（B）· 设备重启后恢复
 
+> 2026-12-20 DB02、DB03 部分完成。复用连接尝试表跨设备、登录及进程保存手动断开，失败重连不解除，明确连接验证成功后解除。无数据库迁移。此阶段不启用延长退避、开机调度或恢复期启动。
+
 **当前边界**。登录或认证工作台订阅触发 `restore_after_login()`。已验证连接丢失后的 `schedule_recovery()` 由 Central 在内存中调度，[active_owner()](../backend/codex_rc/central/connection_policy.py) 要求同所有者、同工作区仍有有效 Web 登录。关闭页面与登录失效不同。现有恢复传入 `authorize_start=None`，不会启动目标后台；内存任务也无法跨 Central 重启。[require_saved_restore()](../backend/codex_rc/central/registry.py) 对最近失败与当前登录创建时间作比较，不能代替跨登录的持久断开意图。
 
 1. **用户意图**。在[连接详情](../frontend/src/EnvironmentConnection.vue)单独提供“设备上线后自动恢复”，说明依赖有效登录和已验证的保存凭据，可能在标准后台缺失时启动 Codex。旧目标不自动开启扩展恢复，未选择者维持现有短时策略。显式关闭自动恢复须取消所有自动尝试。区分沿用旧策略、明确启用、明确关闭；另存手动断开标记，仅用户明确重新连接才解除，不因登录、刷新或重启清除。

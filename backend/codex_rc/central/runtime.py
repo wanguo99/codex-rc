@@ -354,11 +354,13 @@ class TargetConnections:
                 "INSERT INTO connection_attempts(target_id,operation_id,created_at) VALUES (?,?,?)",
                 (target, operation, time()),
             )
-            # Keep the last successful verification plus one day of replay protection.
+            # Preserve the last verification and any unresolved manual stop.
             db.execute(
                 """DELETE FROM connection_attempts WHERE target_id=? AND created_at<? AND
+                rowid NOT IN (SELECT rowid FROM connection_attempts WHERE target_id=? AND
+                (verified_at IS NOT NULL OR error_code=?) ORDER BY rowid DESC LIMIT 1) AND
                 (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))""",
-                (target, time() - 86400, target),
+                (target, time() - 86400, target, MANUAL_DISCONNECT, target),
             )
 
         def authorize_start():

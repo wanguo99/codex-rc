@@ -569,6 +569,9 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await login.get("/api/v2/auth/session")).status_code, 200)
             self.assertEqual((await login.get("/api/v2/targets")).status_code, 200)
             self.assertNotIn(remembered, self.runtime.active)
+            # A different authenticated device must honor the shared disconnect.
+            self.assertEqual((await login.post("/api/v2/auth/login", json=body)).status_code, 200)
+            self.assertNotIn(remembered, self.runtime.active)
             saved = (await login.get(root + "/credentials")).json()["savedPassword"]
             self.assertEqual(
                 (
@@ -877,6 +880,25 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(target, self.runtime.active)
         self.assertEqual(len(self.wires), 1)
 
+        # Expiring the replay window and failing an explicit reconnect must
+        # preserve the intent when a new process opens the database.
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE connection_attempts SET created_at=created_at-90000")
+        self.fail_catalog = True
+        root = f"/api/v2/targets/{target}"
+        response = await self.a.post(
+            root + "/connect",
+            json={"method": "password", "password": "fixture", "operationId": str(uuid4())},
+        )
+        self.assertEqual(response.status_code, 202, response.text)
+        await asyncio.wait_for(asyncio.shield(self.runtime.active[target].task), 5)
+        reopened = TargetRegistry(CentralRepository(self.repo.path))
+        with reopened.repo.db() as db:
+            for mode in ("automatic", "recovery"):
+                with self.assertRaises(PermissionError):
+                    reopened.require_saved_restore(db, owner, target, mode=mode)
+            reopened.require_saved_restore(db, owner, target, mode="explicit")
+
     async def test_verified_loss_does_not_restore_forgotten_or_revoked_credentials(self):
         initialize_vault_key(self.runtime.registry, self.root)
 
@@ -1040,6 +1062,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status_code, 202, result.text)
         await self.wait_online(target)
         self.assertIs(self.credentials[-1], PasswordAuth)
+        with self.repo.db() as db:
+            self.runtime.registry.require_saved_restore(db, self.ida, target)
         with self.assertRaises(VaultUnavailable):
             CredentialVault(self.runtime.registry, b"z" * 32)
         self.assertEqual(
