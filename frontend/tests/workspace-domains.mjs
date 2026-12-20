@@ -1773,7 +1773,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
         )
       }
       await page.locator('.chat-avatar .session-header-status').waitFor()
-      for (const name of ['窗口内全屏', 'SSH 终端', '当前会话更多操作'])
+      for (const name of ['当前会话更多操作', 'SSH 终端', '窗口内全屏'])
         await page.locator('.chat-header').getByLabel(name).waitFor()
       await swipe(input, 230, -150)
       await swipe(transcript, 275, -18)
@@ -2700,6 +2700,27 @@ for (const width of [1280, 375, 390]) {
           ),
           false,
         )
+        const buttons = await page.locator('.chat-header .header-more').evaluateAll((items) =>
+          items.map((el) => {
+            const box = el.getBoundingClientRect()
+            return {
+              label: el.getAttribute('aria-label'),
+              left: box.left,
+              right: box.right,
+              icon: el.querySelector('svg').getBoundingClientRect().width,
+            }
+          }),
+        )
+        assert.deepEqual(
+          buttons.map((b) => b.label),
+          ['当前会话更多操作', 'SSH 终端', '窗口内全屏'],
+        )
+        assert.ok(
+          buttons[0].right <= buttons[1].left &&
+            buttons[1].right <= buttons[2].left &&
+            buttons[2].right <= width,
+        )
+        assert.equal(buttons[1].icon, 26)
         const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
         await open.click()
         const panel = page.getByRole('region', { name: 'SSH 终端' })
@@ -2917,6 +2938,12 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     assert.equal(await page.locator('.chat-device').textContent(), 'east')
     assert.equal((await page.locator('.chat-header').textContent()).includes(a.cwd), false)
     assert.equal(await page.getByRole('button', { name: 'SSH 终端' }).count(), 0)
+    assert.deepEqual(
+      await page
+        .locator('.chat-header .header-more')
+        .evaluateAll((items) => items.map((el) => el.getAttribute('aria-label'))),
+      ['当前会话更多操作', '窗口内全屏'],
+    )
     const enter = page.getByRole('button', { name: '窗口内全屏' })
     const exit = page.getByRole('button', { name: '退出全屏' })
     const list = page.locator('aside.sessions')

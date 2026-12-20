@@ -74,14 +74,15 @@ defineExpose({
       </span>
       <button
         v-if="thread"
+        ref="menu"
         class="header-more"
-        type="button"
-        :aria-label="fullscreen ? '退出全屏' : '窗口内全屏'"
-        :title="fullscreen ? '退出全屏' : '窗口内全屏'"
-        :aria-pressed="fullscreen"
-        @click="emit('fullscreen')"
+        title="当前会话更多操作"
+        aria-label="当前会话更多操作"
+        aria-haspopup="dialog"
+        :aria-expanded="menuOpen"
+        @click="emit('menu', $event)"
       >
-        <FullscreenIcon :fullscreen="fullscreen" />
+        <MoreDots />
       </button>
       <button
         v-if="thread && terminal"
@@ -92,8 +93,6 @@ defineExpose({
         @click="emit('terminal')"
       >
         <svg
-          width="18"
-          height="18"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -108,21 +107,24 @@ defineExpose({
       </button>
       <button
         v-if="thread"
-        ref="menu"
         class="header-more"
-        title="当前会话更多操作"
-        aria-label="当前会话更多操作"
-        aria-haspopup="dialog"
-        :aria-expanded="menuOpen"
-        @click="emit('menu', $event)"
+        type="button"
+        :aria-label="fullscreen ? '退出全屏' : '窗口内全屏'"
+        :title="fullscreen ? '退出全屏' : '窗口内全屏'"
+        :aria-pressed="fullscreen"
+        @click="emit('fullscreen')"
       >
-        <MoreDots />
+        <FullscreenIcon :fullscreen="fullscreen" />
       </button>
     </div>
   </header>
 </template>
 
 <style scoped>
+.terminal-toggle svg {
+  width: 26px;
+  height: 26px;
+}
 .chat-avatar {
   position: relative;
   flex: none;
