@@ -479,10 +479,13 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                         (root / "publish-transaction.json").write_text('{"phase":"prepared"}')
                         proc.terminate()
 
-                    verify_events(client, url, tls, stage_update=stage_update)
-                    # Release idle TLS connections before waiting for graceful shutdown.
-                    client.close()
-                    proc.wait(timeout=12)
+                    # Leave an incomplete TLS handshake and the HTTP keep-alive
+                    # open while the authenticated update stream shuts down.
+                    with socket.create_connection(("127.0.0.1", port), timeout=3) as idle:
+                        idle.sendall(b"\x16\x03")
+                        verify_events(client, url, tls, stage_update=stage_update)
+                        proc.wait(timeout=12)
+                        assert idle.recv(1) == b""
             assert "Initial password for admin" not in diagnostic.read_text(
                 encoding="utf-8", errors="replace"
             )

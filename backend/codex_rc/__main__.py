@@ -40,7 +40,26 @@ class ServiceServer(uvicorn.Server):
                     await self.config.app.state.announce_update()
         except Exception:
             logging.warning("Update notification incomplete, proceeding with shutdown")
-        await super().shutdown(sockets=sockets)
+        # An idle TLS peer can stall before ASGI starts or after the final
+        # response, beyond Uvicorn's graceful deadline. Give close_notify most
+        # of that window and keep Uvicorn in charge of all in-flight requests.
+        timeout = self.config.timeout_graceful_shutdown
+        if not timeout:
+            return await super().shutdown(sockets=sockets)
+        drain = asyncio.get_running_loop().call_later(timeout * 0.8, self._close_idle_tls)
+        try:
+            await super().shutdown(sockets=sockets)
+        finally:
+            drain.cancel()
+
+    def _close_idle_tls(self):
+        if self.server_state.tasks:
+            return
+        for listener in self.servers:
+            # Python 3.11/3.12 lack the public listener drain API.
+            abort = getattr(listener, "abort_clients", None)
+            if abort and not listener.is_serving():
+                abort()
 
 
 def main(argv=None):
