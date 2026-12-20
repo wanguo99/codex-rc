@@ -65,20 +65,40 @@ class TransactionTests(WriteFixture):
 
     async def test_cancel_waiting_and_queued_admission_never_sends(self):
         writer = self.app.state.operation_journal.writer
-        release = await self.hold_lock(2)
-        tasks = [
-            asyncio.create_task(self.a.post(self.thread + "/resume", json=self.body())) for _ in range(2)
-        ]
-        async with asyncio.timeout(1):
-            while writer.in_flight < 2:
-                await asyncio.sleep(0.005)
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        release.set()
-        async with asyncio.timeout(1):
-            while writer.in_flight:
-                await asyncio.sleep(0.005)
+        # Start contention after both HTTP requests reach journal admission.
+        # Fixture setup and authentication are not part of the lock deadline.
+        ready = asyncio.Barrier(3)
+        proceed = asyncio.Event()
+        run = writer.run
+
+        async def admit(fn, *args, **kwargs):
+            if fn == self.app.state.operation_journal.begin:
+                await ready.wait()
+                await proceed.wait()
+            return await run(fn, *args, **kwargs)
+
+        with patch.object(writer, "run", admit):
+            tasks = [
+                asyncio.create_task(self.a.post(self.thread + "/resume", json=self.body())) for _ in range(2)
+            ]
+            release = None
+            try:
+                await asyncio.wait_for(ready.wait(), 5)
+                release = await self.hold_lock(2)
+                proceed.set()
+                async with asyncio.timeout(1):
+                    while writer.in_flight < 2:
+                        await asyncio.sleep(0.005)
+                self.assertTrue(writer.gate.locked())
+            finally:
+                for task in tasks:
+                    task.cancel()
+                results = await asyncio.gather(*tasks, return_exceptions=True)
+                if release is not None:
+                    release.set()
+        self.assertTrue(all(isinstance(result, asyncio.CancelledError) for result in results))
+        await asyncio.wait_for(writer.drained.wait(), 1)
+        self.assertEqual(writer.in_flight, 0)
         self.assertFalse(self.calls("thread/resume"))
         with self.repo.db() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM central_operations").fetchone()[0], 0)
