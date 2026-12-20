@@ -176,6 +176,7 @@ function connect(defaultDirectory = false) {
     if (msg?.type === 'ready') {
       title.value = msg.user + '@' + msg.host + ':' + msg.port
       directory.value = msg.cwd ?? '账号默认目录'
+      if (msg.windows) note.value = 'Windows 终端使用 UTF-8，请核对远端 Shell 编码。'
       ready.value = true
       layout()
       focus()

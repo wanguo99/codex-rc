@@ -5,6 +5,7 @@ import contextlib
 import json
 import secrets
 from base64 import b64encode
+from pathlib import PureWindowsPath
 from time import monotonic
 from typing import Literal
 from uuid import UUID
@@ -49,11 +50,9 @@ class Refused(Exception):
 
 
 def startup(cwd, windows):
-    if windows:
-        raise Refused("platform")
     if (
         not isinstance(cwd, str)
-        or not cwd.startswith("/")
+        or (not windows and not cwd.startswith("/"))
         or len(cwd) > 4096
         or any(ord(c) < 32 for c in cwd)
     ):
@@ -62,6 +61,25 @@ def startup(cwd, windows):
     # keystrokes are injected. Confirm the directory before accepting input.
     encoded = b64encode(cwd.encode()).decode()
     marker = "rc" + secrets.token_hex(16)
+    if windows:
+        path = PureWindowsPath(cwd)
+        if not path.is_absolute() or path.drive.startswith(("\\\\?\\", "\\\\.\\")):
+            raise Refused("directory")
+        script = (
+            "try {"
+            f"$d=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'));"
+            "Set-Location -LiteralPath $d -ErrorAction Stop;"
+            f"[Console]::WriteLine('{marker}')"
+            "} catch {exit 1}"
+        )
+        command = (
+            "powershell.exe -NoLogo -NoProfile -NoExit -EncodedCommand "
+            + b64encode(script.encode("utf-16le")).decode()
+        )
+        # Leave room for OpenSSH's shell wrapper within cmd.exe's line limit.
+        if len(command) > 7600:
+            raise Refused("directory")
+        return command, marker.encode()
     command = f"""exec /bin/sh -c 'd=$(printf %s {encoded} | base64 -d) && cd "$d" && printf "%s\\n" {marker} && exec "$SHELL" -i'"""
     return command, marker.encode()
 
@@ -191,8 +209,6 @@ def install_terminal(app, config, auth, connections):
                     and not registry.direct_hosts.allows_account(binding)
                 ):
                     raise Refused("restricted")
-                if binding.windows:
-                    raise Refused("platform")
                 scope = await manager.read_scope(body.threadId)
                 await entry.usage.account_identity(fresh=True, allow_accountless=True)
                 cwd = scope.state.metadata.get("cwd")
@@ -236,6 +252,7 @@ def install_terminal(app, config, auth, connections):
                     dict(
                         type="ready",
                         user=binding.username,
+                        windows=binding.windows,
                         host=binding.address,
                         port=binding.port,
                         cwd=None if body.defaultDirectory else cwd,

@@ -1,6 +1,7 @@
 """Isolated PTY startup and binary bridge regressions."""
 
 import asyncio
+from base64 import b64decode, b64encode
 import os
 from pathlib import Path
 import tempfile
@@ -11,6 +12,28 @@ from codex_rc.central.terminal import Refused, bridge, startup
 
 
 class TerminalTests(unittest.IsolatedAsyncioTestCase):
+    def test_windows_literal_absolute_directory(self):
+        for path in (r"D:\空 格\foo & bar\$(no);'[]", r"\\server\share\中文", "C:/work"):
+            command, marker = startup(path, True)
+            self.assertTrue(command.startswith("powershell.exe -NoLogo -NoProfile -NoExit -EncodedCommand "))
+            script = b64decode(command.split()[-1], validate=True).decode("utf-16le")
+            self.assertNotIn(path, script)
+            self.assertIn(b64encode(path.encode()).decode(), script)
+            self.assertIn("Set-Location -LiteralPath", script)
+            self.assertIn(marker.decode(), script)
+        for path in (
+            None,
+            "C:relative",
+            r"\rooted",
+            r"\\?\C:\device",
+            r"\\.\pipe\test",
+            "/unix",
+            "C:/a\nb",
+            "C:/" + "x" * 3500,
+        ):
+            with self.assertRaises(Refused):
+                startup(path, True)
+
     async def test_linux_start_directory_is_data(self):
         with tempfile.TemporaryDirectory() as directory:
             cwd = Path(directory) / "空 格 ' ; $(false) $HOME"
