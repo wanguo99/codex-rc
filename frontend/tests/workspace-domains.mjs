@@ -2935,3 +2935,147 @@ for (const width of [375, 1280])
       assert.equal(activities, 1)
     })
   })
+
+for (const width of [375, 1280]) {
+  test('EX01 EX04 EX05 EX17 EX18 archived execution search and retry ' + width, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, created, row, statusFilter, sessionRow, commandWrites, lifecycleWrites } = ctx
+        page.setDefaultTimeout(6500)
+        await page.addInitScript(() =>
+          localStorage.setItem('codex-rc.appearance.v1', JSON.stringify({ renderAllMessages: true })),
+        )
+        ctx.updateAttention(false, undefined, false)
+        created.push({
+          target: 'west',
+          archived: true,
+          thread: { ...row('created-1', '归档执行夹具'), attached: false, status: 'notLoaded' },
+        })
+        const items = Array.from({ length: 135 }, (_, i) => ({
+          id: 'm' + i,
+          type: 'agentMessage',
+          text: '归档正文' + i,
+        }))
+        const reads = []
+        await page.route('**/threads/created-1/transcript*', (r) =>
+          r.fulfill({
+            json: {
+              targetId: 'west',
+              threadId: 'created-1',
+              epoch: 'west-epoch',
+              turns: [{ id: 'arch', status: 'completed', hasActivity: true, items }],
+              nextCursor: null,
+            },
+          }),
+        )
+        await page.route('**/threads/created-1/turns/arch/activity*', (r) => {
+          reads.push(new URL(r.request().url()).searchParams.get('archived'))
+          if (reads.length === 1) return r.abort('timedout')
+          if (reads.length === 2)
+            return r.fulfill({
+              status: 503,
+              json: { code: 'TARGET_READ_UNAVAILABLE', detail: '合成设备暂时离线' },
+            })
+          return r.fulfill({ json: { items: [], nextCursor: null } })
+        })
+        await loginWorkspace(ctx)
+        await ctx.showSessionList()
+        await statusFilter.selectOption('archived')
+        await sessionRow('归档执行夹具').locator('.thread-row').click()
+        await page.getByText('归档正文134', { exact: true }).waitFor()
+        assert.equal(await page.locator('.turn-placeholder').count(), 0)
+        assert.equal(await page.locator('.message.agent').count(), 135)
+        const menu = await openSessionMenu(page)
+        await menu.getByRole('button', { name: '查找消息', exact: true }).click()
+        const query = page.getByLabel('查找已加载消息')
+        await query.fill('归档正文')
+        await page.getByText('135 / 135', { exact: true }).waitFor()
+        await query.press('Enter')
+        await page.getByText('1 / 135', { exact: true }).waitFor()
+        await query.press('Escape')
+        const entry = page.getByRole('button', { name: '执行记录', exact: true })
+        assert.equal(await entry.count(), 1)
+        assert.deepEqual(reads, [])
+        await entry.press('Enter')
+        const panel = page.locator('.turn-activity')
+        await panel.getByRole('alert').waitFor()
+        assert.deepEqual(reads, ['true', 'true'])
+        await panel.getByRole('button', { name: '重试', exact: true }).click()
+        await panel.getByText('本轮暂无可用执行记录。').waitFor()
+        await entry.press('Enter')
+        assert.equal(await entry.getAttribute('aria-expanded'), 'false')
+        assert.ok(await entry.evaluate((el) => document.activeElement === el))
+        assert.deepEqual(reads, ['true', 'true', 'true'])
+        assert.equal(commandWrites.length + lifecycleWrites.length, 0)
+      },
+      { viewport: { width, height: 800 } },
+    ),
+  )
+}
+
+for (const width of [375, 1280])
+  test('EX03 EX05 append across execution block boundaries without prefetch ' + width, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, sessionRow } = ctx
+        page.setDefaultTimeout(7000)
+        ctx.updateAttention(false, undefined, false)
+        const item = (i) => ({ id: 'chunk' + i, type: 'agentMessage', text: '分块正文' + i })
+        const history = {
+          id: 'saved',
+          status: 'completed',
+          hasActivity: true,
+          items: Array.from({ length: 15 }, (_, i) => item(i)),
+        }
+        const last = { id: 'turn', status: 'inProgress', items: [item(99)] }
+        const reads = []
+        page.on('request', (r) => {
+          if (/\/(activity\?|items\/)/.test(r.url())) reads.push(r.url())
+        })
+        await page.route('**/threads/shared/transcript*', (r) => {
+          const older = new URL(r.request().url()).searchParams.has('cursor')
+          return r.fulfill({
+            json: {
+              targetId: 'east',
+              epoch: 'east-epoch',
+              threadId: 'shared',
+              turns: older
+                ? [{ id: 'prior', status: 'completed', hasActivity: false, items: [item(100)] }]
+                : [history, last],
+              nextCursor: older ? null : 'prior',
+            },
+          })
+        })
+        await loginWorkspace(ctx)
+        await sessionRow('项目 A').click()
+        const toggle = page.getByRole('button', { name: '执行记录', exact: true })
+        await toggle.waitFor()
+        // Scrolling to the top can load this page before the button receives the click.
+        await page.getByRole('button', { name: '加载更早消息' }).evaluate((el) => el.click())
+        await page.getByText('分块正文100', { exact: true }).waitFor()
+        const subscription = controls.liveSelection.subscription
+        for (const end of [15, 16, 30, 31, 32]) {
+          if (end > 15)
+            sendLiveFrame(controls, true, [
+              { ...history, items: Array.from({ length: end - 15 }, (_, i) => item(15 + i)) },
+              last,
+            ])
+          const tail = page.getByText('分块正文' + (end - 1), { exact: true })
+          await tail.waitFor()
+          assert.equal(await toggle.count(), 1)
+          assert.equal(
+            await page
+              .locator('section.turn')
+              .filter({ has: tail })
+              .getByRole('button', { name: '执行记录', exact: true })
+              .count(),
+            1,
+          )
+          assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+          assert.equal(controls.liveSelection.subscription, subscription)
+        }
+        assert.deepEqual(reads, [])
+      },
+      { viewport: { width, height: 800 } },
+    ),
+  )
