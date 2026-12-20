@@ -46,6 +46,7 @@ log = logging.getLogger(__name__)
 class RecoveryAttempt:
     owner: CentralIdentity
     task: asyncio.Task
+    epoch: str = field(default_factory=lambda: str(uuid4()))
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,13 @@ class TargetConnections:
                 self.registry.require_active(db, owner, recent=not enrollment)
             return await asyncio.to_thread(temporary_credential, body)
 
+    def _disconnect_epoch(self, target):
+        entry = self.active.get(target)
+        if entry:
+            return entry.manager.epoch
+        recovery = self.recovering.get(target)
+        return recovery.epoch if recovery else None
+
     def status(self, owner, target):
         with self.registry.repo.db() as db:
             self.registry.require_active(db, owner)
@@ -132,6 +140,7 @@ class TargetConnections:
         return dict(
             binding=binding,
             targetId=target,
+            connectionEpoch=self._disconnect_epoch(target),
             state=phase.public_state,
             operationId=row["operation_id"] if row else None,
             lastVerifiedAt=verified,
@@ -718,11 +727,15 @@ class TargetConnections:
         finally:
             health.retry_at = None
 
-    async def disconnect(self, owner, target):
+    async def disconnect(self, owner, target, expected_epoch=None):
         repo = self.registry.repo
         with repo.db(write=True) as db:
             self.registry.require_active(db, owner)
             self.registry.owned_ssh(db, owner, target)
+            # No await between this check, recording the manual stop and
+            # capturing both objects in stop() on the owning event loop.
+            if expected_epoch is not None and self._disconnect_epoch(target) != expected_epoch:
+                raise Conflict("连接已变化，请刷新后重新确认。")
             latest = latest_attempt(db, target)
             if not latest or latest["error_code"] != MANUAL_DISCONNECT:
                 db.execute(

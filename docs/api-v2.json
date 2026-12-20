@@ -712,6 +712,17 @@
           "binding": {
             "$ref": "#/components/schemas/ApprovalView"
           },
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
           "errorCode": {
             "anyOf": [
               {
@@ -1359,6 +1370,26 @@
           "nextCursor"
         ],
         "title": "DirectoryTreePage",
+        "type": "object"
+      },
+      "DisconnectBody": {
+        "additionalProperties": false,
+        "properties": {
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          }
+        },
+        "title": "DisconnectBody",
         "type": "object"
       },
       "EffortView": {
@@ -15321,6 +15352,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectBody"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

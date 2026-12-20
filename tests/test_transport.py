@@ -593,6 +593,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(connected.status_code, 202)
         await self.until(lambda: connections.active[target].online)
+        original = (await client.get(path + "/status")).json()["connectionEpoch"]
+        self.assertEqual(original, connections.active[target].manager.epoch)
         self.assertEqual((await client.post(path + "/disconnect")).json()["state"], "offline")
         with repo.db(write=True) as db:
             db.execute(
@@ -608,7 +610,16 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.json()["operationId"], reconnect["operationId"])
         await self.until(lambda: connections.active[target].online)
         self.assertEqual(len(self.authentications), 2)
-        self.assertEqual((await client.post(path + "/disconnect")).json()["state"], "offline")
+        current = connections.active[target]
+        stale = await client.post(path + "/disconnect", json={"connectionEpoch": original})
+        self.assertEqual(stale.status_code, 409)
+        self.assertIs(connections.active[target], current)
+        self.assertTrue(current.online)
+        status = (await client.get(path + "/status")).json()
+        self.assertEqual(status["operationId"], reconnect["operationId"])
+        self.assertNotEqual(original, status["connectionEpoch"])
+        stopped = await client.post(path + "/disconnect", json={"connectionEpoch": status["connectionEpoch"]})
+        self.assertEqual(stopped.json()["state"], "offline")
         self.assertEqual((await client.post(path + "/reconnect", json=reconnect)).json()["state"], "offline")
         self.assertEqual(len(self.authentications), 2)
 

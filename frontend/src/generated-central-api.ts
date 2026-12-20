@@ -1748,6 +1748,8 @@ export interface components {
     /** ConnectionStatus */
     ConnectionStatus: {
       binding: components['schemas']['ApprovalView']
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Errorcode */
       errorCode: string | null
       /** Lastverifiedat */
@@ -1976,6 +1978,11 @@ export interface components {
       selectionToken: string | null
       /** Targetid */
       targetId: string
+    }
+    /** DisconnectBody */
+    DisconnectBody: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
     }
     /** EffortView */
     EffortView: {
@@ -10809,7 +10816,11 @@ export interface operations {
       }
       cookie?: never
     }
-    requestBody?: never
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['DisconnectBody']
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {

@@ -6,6 +6,8 @@
 
 > 2026-12-20 交互。PR-02 c12bc45 在两引擎分别通过 11 项交互版本与 8 项问题卡片和并发审批测试。PR-04 基线 13600d3 与 MD1 红点投影的测量见[双端记录](multi-device-coordination-plan.md#md0-接手记录)。身份预算维持 14 处 16 个引用。未部署。
 
+> 2026-12-20 续。PR-12 d586560，PR-07 a847a1c，QA-01 38525a4，PR-04 262977d 保留没有对应请求键的警告。PR-10 的 58 项传输及设备测试、41 项 Central 与身份路由测试、恢复取消专项、两引擎各 7 项连接场景和工作台至 account-devices 通过。已导出 v2、生成前端类型并通过兼容检查。前端原构建超出总预算 665 字节，改用开发依赖 Terser，恢复 Vue 默认作用域和分块命名，未提高预算。以上均为开发验证，未更新 7002。
+
 > 历史设计/实施记录：2026-12-07 已进一步决定 Central 所有目标仅通过 SSH，旧本机 Unix Socket 直连及独立 Local/combined 均已退役。当前规范以 [README](../README.md)、[维护重构计划](maintenance-refactor-plan.md) 及[本机 SSH 接入](central-local-target.md)为准。
 
 编制日期为 2026-12-05，原始基线为 `main@d24e834`。设计决策和数据归属见[架构方案](enterprise-refactor-design.md)。U5b–U7 和旧共享登录的完成证据见[前端实施记录](frontend-unification-progress.md)。各子任务的实际验收、上线和回退证据见本文[交接记录](#交接记录)。

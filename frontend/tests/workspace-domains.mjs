@@ -1068,6 +1068,50 @@ test('connections: only an empty session list offers setup and reconnect require
   })
 })
 
+test('A12: stale shared disconnect confirmation cannot stop a replacement', async () => {
+  await loggedIn(async ({ page }) => {
+    let epoch = 'first'
+    const writes = []
+    await page.route('**/targets/east/status', (route) =>
+      route.fulfill({
+        json: {
+          targetId: 'east',
+          state: 'online',
+          connectionEpoch: epoch,
+          binding: { linuxUser: 'fixture', address: '192.0.2.42', port: 22 },
+        },
+      }),
+    )
+    await page.route('**/targets/east/disconnect', (route) => {
+      const body = route.request().postDataJSON()
+      writes.push(body)
+      return body.connectionEpoch === epoch
+        ? route.fulfill({ json: { targetId: 'east', state: 'offline' } })
+        : route.fulfill({ status: 409, json: { detail: '连接已变化，请刷新后重新确认。' } })
+    })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    await page.setViewportSize({ width: 390, height: 812 })
+    const card = page.locator('.environment-card').filter({ hasText: 'east' })
+    const open = card.getByRole('button', { name: '断开', exact: true })
+    const modal = page.getByRole('dialog', { name: '断开连接', exact: true })
+    const confirm = modal.getByRole('button', { name: '断开连接' })
+    await open.click()
+    await modal.getByText(/所有页面/).waitFor()
+    await modal.getByRole('button', { name: '取消' }).click()
+    assert.equal(writes.length, 0)
+    await open.click()
+    await confirm.waitFor()
+    epoch = 'second'
+    await confirm.click()
+    await card.getByRole('alert').waitFor()
+    assert.deepEqual(writes, [{ connectionEpoch: 'first' }])
+    await open.click()
+    await confirm.click()
+    await card.locator('.device-state[data-state="offline"]').waitFor()
+    assert.deepEqual(writes, [{ connectionEpoch: 'first' }, { connectionEpoch: 'second' }])
+  })
+})
+
 test('connections: status remains usable when credential reads fail', async () => {
   await loggedIn(async ({ page, controls }) => {
     let statusReads = 0

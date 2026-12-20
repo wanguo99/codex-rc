@@ -419,8 +419,14 @@ export async function withWorkspaceFixture(run, options = {}) {
             savedPassword: { revision: savedPasswordRevision, updatedAt: 1 },
           }
         } else if (path.endsWith('/status')) {
-          json = { targetId: enrolledTarget.id, state: enrolledTarget.connectionState, binding }
+          json = {
+            targetId: enrolledTarget.id,
+            state: enrolledTarget.connectionState,
+            binding,
+            connectionEpoch: 'fixture-epoch',
+          }
         } else if (path.endsWith('/disconnect')) {
+          assert.deepEqual(req.postDataJSON(), { connectionEpoch: 'fixture-epoch' })
           environmentWrites.push('disconnect')
           enrolledTarget.connectionState = 'offline'
           json = { targetId: enrolledTarget.id, state: 'offline', binding }

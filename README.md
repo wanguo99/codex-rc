@@ -22,7 +22,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 - **[自动重连与更新提示](docs/user-guide.md#foreground-reconnect)**。切回原标签页后，工作台按需重连并重新核验当前会话。服务更新时工作台显示横幅，重连后检测前端构建变化，有新资源时等待草稿处理完毕、工作台空闲后自动刷新。页面仍在时保留输入草稿，未加载的历史会话仍由你手动恢复。
 - **新建会话**可选择常用目录，或通过 SFTP [浏览和新建项目目录](docs/user-guide.md#workspace-picker)。打开目录后即可直接创建会话。
 - **提交结果可核对**。发送、新建会话或批量操作遇到回包丢失时，工作台按原 ID 查询结果。审批内容变更后，旧选择失效。[查看操作与草稿说明](docs/user-guide.md#receipts)
-- **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。App Server 重启等短暂断线时，[自动恢复最多尝试五次](docs/user-guide.md#ssh-reconnect)。
+- **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。同一账号的各页面共享目标的 SSH 连接，手动断开前会提示影响范围。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。App Server 重启等短暂断线时，[自动恢复最多尝试五次](docs/user-guide.md#ssh-reconnect)。
 - **个人部署**可启用[私有网段内首次 SSH 指纹确认](docs/deployment-reference.md#私有网段内首次连接-linux)。共享后台明确处于未登录或 API Key 模式时，会话操作仍可使用，由目标 Codex 配置决定模型能力。
 - **人工交互**支持审批摘要、按需查看详情、原生权限选项和键盘确认。已核验的[子代理审批](docs/user-guide.md#child-approvals)显示在所属主会话，审批始终由人确认。Codex 一次提出多个问题时，[每题都有独立卡片](docs/user-guide.md#question-cards)，异步问题可按任意顺序答复。普通聊天消息和补充指令不会关闭问题。可[手动关闭提示并保留待办](docs/user-guide.md#interaction-close)。[待处理列表暂时读不到时](docs/user-guide.md#pending-refresh)，保留红点和草稿，核实状态后再允许提交。
 - **聊天体验**支持[消息即时显示与发送状态](docs/user-guide.md#message-delivery)、流式 Markdown、[Mermaid 流程图预览和缩放](docs/user-guide.md#flowcharts)、表格自动折行与分块复制、消息分页、长回复开头与最新消息跳转、已加载消息查找定位、轮末开关实时查看命令、输出和 Diff、[图片粘贴、自动压缩与历史预览](docs/user-guide.md#message-attachments)、UTF-8 文本附件、[超限确认与 SFTP 批量上传](docs/user-guide.md#message-attachments)、历史输入、常用提示词、任务计时、耗时记录、24 小时制完成时间及显式停止。

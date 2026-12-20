@@ -14,6 +14,7 @@ from .schemas import (
     CandidateConnect,
     CandidateView,
     ConnectBody,
+    DisconnectBody,
     ReconnectBody,
     ConnectionStatus,
     CredentialView,
@@ -195,8 +196,10 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         return connections.status(identity, target_id)
 
     @app.post("/api/v2/targets/{target_id}/disconnect", response_model=ConnectionStatus)
-    async def disconnect(target_id: str, request: Request):
-        return await connections.disconnect(require(request), target_id)
+    async def disconnect(
+        target_id: str, request: Request, body: DisconnectBody = Body(default_factory=DisconnectBody)
+    ):
+        return await connections.disconnect(require(request), target_id, body.connectionEpoch)
 
     @app.patch("/api/v2/targets/{target_id}", response_model=TargetView)
     async def rename(target_id: str, body: RenameTarget, request: Request):

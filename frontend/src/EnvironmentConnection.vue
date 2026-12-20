@@ -102,6 +102,7 @@ function cancelReads() {
   statusRead = credentialRead = undefined
 }
 function reset(keepStatus = false) {
+  disconnectEpoch.value = null
   cancelReads()
   clearSecrets()
   error.value = ''
@@ -300,10 +301,28 @@ function connect() {
     }
   })
 }
-function disconnect() {
+const disconnectEpoch = ref<string | null>(null)
+function askDisconnect(event: MouseEvent) {
+  returnTo = event.currentTarget as HTMLElement
   return operate(async () => {
     const v = version
-    const value = await request<Schema<'ConnectionStatus'>>(root() + '/disconnect', {})
+    const current = await request<Schema<'ConnectionStatus'>>(root() + '/status')
+    if (v !== version) return
+    publishStatus(current)
+    if (!current.connectionEpoch || !['online', 'connecting'].includes(current.state))
+      throw new Error('连接已变化，请刷新后重新确认。')
+    disconnectEpoch.value = current.connectionEpoch
+  })
+}
+function disconnect() {
+  const connectionEpoch = disconnectEpoch.value
+  if (!connectionEpoch) return
+  disconnectEpoch.value = null
+  return operate(async () => {
+    const v = version
+    const value = await request<Schema<'ConnectionStatus'>>(root() + '/disconnect', {
+      connectionEpoch,
+    } satisfies Schema<'DisconnectBody'>)
     if (v === version) {
       if (savedPassword.value && canRememberPassword.value) method.value = 'saved_password'
       publishStatus(value)
@@ -392,7 +411,7 @@ function remove() {
 <template>
   <div class="environment-card-actions">
     <slot name="actions" />
-    <button class="outline" type="button" :disabled="busy || locked || !canDisconnect" @click="disconnect">
+    <button class="outline" type="button" :disabled="busy || locked || !canDisconnect" @click="askDisconnect">
       断开
     </button>
     <button class="outline" type="button" :disabled="busy || locked || canDisconnect" @click="reconnect">
@@ -415,6 +434,19 @@ function remove() {
   >
     {{ error || readError || errors[status?.errorCode ?? ''] || '连接失败，请打开详情。' }}
   </p>
+  <Teleport v-if="disconnectEpoch" to="body">
+    <WorkspaceModal label="断开连接" :return-to="returnTo" @close="disconnectEpoch = null">
+      <header class="dialog-header"><h2>断开连接</h2></header>
+      <div class="dialog-body">
+        <strong>{{ target.label }}</strong>
+        <p>将断开所有页面对该连接的访问，Codex 任务继续运行。</p>
+      </div>
+      <footer class="dialog-footer">
+        <button class="outline" @click="disconnectEpoch = null">取消</button>
+        <button class="primary" :disabled="busy || locked" @click="disconnect">断开连接</button>
+      </footer>
+    </WorkspaceModal>
+  </Teleport>
   <Teleport v-if="open" to="body">
     <WorkspaceModal label="连接详情" :return-to="returnTo" :inert="locked" @close="dismiss">
       <header class="dialog-header connection-dialog-header">
@@ -431,6 +463,7 @@ function remove() {
         </button>
       </header>
       <div class="dialog-body environment-controls">
+        <p class="muted small">此 SSH 连接由当前账号的各页面共享。</p>
         <div class="connection-detail-head">
           <strong>{{ target.label }}</strong>
           <span v-if="status" class="connection-detail-state" :data-state="status.state">

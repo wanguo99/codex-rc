@@ -238,7 +238,12 @@ class RotateBody(StrictBody):
     expectedRevision: int = Field(ge=1)
 
 
+class DisconnectBody(StrictBody):
+    connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
+
+
 class ConnectionStatus(BaseModel):
+    connectionEpoch: str | None = None
     binding: ApprovalView
     targetId: str
     state: Literal["offline", "connecting", "online", "failed"]
