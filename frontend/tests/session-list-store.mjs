@@ -66,6 +66,7 @@ const ready = (page) => ({ kind: 'ready', page })
 
 const quietTimes = {
   read: async () => ({ lastInputAt: null, lastMessageAt: null }),
+  updating: () => false,
   identityKey: () => 'first-owner',
   current: (_row, signal) => !signal.aborted,
 }
@@ -1083,6 +1084,7 @@ test('time requests serialize per target, cancel offscreen work and isolate owne
       })
     },
     current: (_row, signal) => allowed && !signal.aborted,
+    updating: () => false,
     identityKey: () => owner.value,
   })
   s.sort.value = 'title-asc'

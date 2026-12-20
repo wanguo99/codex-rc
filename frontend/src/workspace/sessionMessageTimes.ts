@@ -6,6 +6,7 @@ import { isKnownTime, type SortMode } from '../sessionSorting'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
 export type SessionTimeSource = {
+  updating: () => boolean
   read: (ref: SessionRef, archived: boolean, signal: AbortSignal) => Promise<SessionTimes>
   current: (row: Row, signal: AbortSignal) => boolean
   // Local key from the verified workspace. No identity request per row.
@@ -47,6 +48,7 @@ export function useSessionMessageTimes(
   // The demand depends on the unmodified catalog, never on an order produced
   // by a lookup. Scrolling or reordering cannot re-queue a completed read.
   const requested = computed(() => {
+    if (source.updating()) return new Map<string, Entry>()
     const mode = sort.value
     const byMessage = mode === 'message-recent' || mode === 'message-oldest'
     const first: Entry[] = []

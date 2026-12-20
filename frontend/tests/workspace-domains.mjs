@@ -3313,3 +3313,58 @@ for (const width of [375, 1280])
       { holdVersions: () => held, viewport: { width, height: 800 } },
     )
   })
+
+for (const width of [375, 1280])
+  test('service update suspends message clocks until replacement target versions ' + width, async () => {
+    let held = false
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, publish, a2, sessionRow } = ctx
+        page.setDefaultTimeout(9000)
+        Object.assign(a2, { status: 'notLoaded', attached: false, lastInputAt: null })
+        ctx.updateAttention(false, undefined, false)
+        await page.addInitScript(() => {
+          const original = window.fetch.bind(window)
+          window.clockProbe = { reads: 0 }
+          window.fetch = (path, init) => {
+            if (!String(path).includes('/auxiliary-id/message-time')) return original(path, init)
+            const probe = window.clockProbe
+            if (++probe.reads > 1) return original(path, init)
+            probe.signal = init.signal
+            return new Promise((resolve) => {
+              probe.release = () =>
+                resolve(
+                  Response.json({
+                    targetId: 'east',
+                    threadId: 'auxiliary-id',
+                    epoch: 'east-epoch',
+                    lastMessageAt: 123,
+                  }),
+                )
+            })
+          }
+        })
+        await loginWorkspace(ctx)
+        await page.getByLabel('会话排序', { exact: true }).selectOption('message-recent')
+        await page.waitForFunction(() => !!window.clockProbe.signal)
+        const old = controls.eventSocket
+        held = true
+        old.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
+        await page.getByText('服务更新中，正在自动重连…', { exact: true }).waitFor()
+        assert.equal(await page.evaluate(() => window.clockProbe.signal.aborted), true)
+        await page.evaluate(() => window.clockProbe.release())
+        const deadline = Date.now() + 7000
+        while (controls.eventSocket === old && Date.now() < deadline) await page.waitForTimeout(50)
+        assert.notEqual(controls.eventSocket, old)
+        assert.equal(await page.evaluate(() => window.clockProbe.reads), 1)
+        held = false
+        publish()
+        const clock = sessionRow('辅助项目').locator('.time time')
+        await clock.waitFor()
+        assert.equal(await clock.getAttribute('datetime'), new Date(1700000000 * 1000).toISOString())
+        assert.equal(await page.evaluate(() => window.clockProbe.reads), 2)
+        assert.equal(ctx.commandWrites.length + ctx.lifecycleWrites.length, 0)
+      },
+      { holdVersions: () => held, viewport: { width, height: 800 } },
+    )
+  })

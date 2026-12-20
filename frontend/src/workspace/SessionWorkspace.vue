@@ -390,6 +390,8 @@ const prefs = useScopedPreferences({
     return result
   },
 })
+const streamIssue = ref<ConnectionIssue | null>(null)
+const updating = () => streamIssue.value === 'update'
 const {
   search,
   query,
@@ -426,6 +428,7 @@ const {
   preference: prefs.data,
   inputTime,
   timeSource: {
+    updating,
     read: (row, isArchived, signal) => props.adapter.readMessageTime(row, isArchived, signal),
     current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
     identityKey: () => identityKey(props.identity),
@@ -450,7 +453,6 @@ const loading = ref(true)
 const refreshing = ref(false)
 const probing = ref(false)
 const recovering = ref(false)
-const streamIssue = ref<ConnectionIssue | null>(null)
 function connectionLost() {
   emit('degraded')
   recovering.value = true
@@ -467,7 +469,7 @@ const reader = useTranscriptReader(
   expire,
   forgetForbidden,
   markSeen,
-  () => streamIssue.value === 'update',
+  updating,
 )
 const { selected, transcript, chat } = reader
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
