@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1247,3 +1247,17 @@ Chromium、Firefox、WebKit 模拟工作台均验证手机快捷按钮位于会�
 | 单文件 | `9ddc8088e8fda05f493425ea275df48cf7a0315c62896f68d3e398bdd4abe868` |
 | 内嵌前端 | `99237297cb07f294a42bfb6f153db8360a72a92e63c2bb9ec9550d543e5babd5` |
 | 首页 | `5f184c69bd99af16527040d6c61dd5f4d69ad5525a9e89661508fa39d1199da4` |
+
+
+<a id="terminal-settings-1939a56"></a>
+
+## 166. 终端设置（2026-12-20）
+
+7002 从 `6219973` 更新至 `e119ff7`，随后更新至 `1939a56`。schema 24 不变。系统设置独立列出「终端」，两个开关默认开启，按账号与工作区保存在本浏览器。终端按钮默认显示小弹窗，确认后自动回车，末尾已有换行不重复追加。系统粘贴保留原规则。
+
+两次均通过双引擎桌面和手机模拟、隔离 SSH、单文件替换与回退。验证四种开关组合、取消、去掉末尾换行和系统粘贴。生产四入口各两轮就绪、匿名 HTTP/WSS 和资源通过，每入口分别为 47、46 项。两次切换均为 21 行，独立复查累计各 33 行，无诊断。未操作生产 Shell。iPhone 真机未测。同库回退可用上一版签名程序，保留当前库。
+
+| 提交 | 更新包 SHA-256 | 单文件 SHA-256 | 前端 SHA-256 |
+| --- | --- | --- | --- |
+| `e119ff7aca8e61da36a31ed35dfafc421350cf0f` | `d4dd2085bd9a75b396fd743d87635c2eb5605cd075da5e82913e1100716d7869` | `d2d9d8da0ba5544889eb284bcfb04381877f31fb81976e9d6d6584dc947006e1` | `e7d41352dbfcb57b529a321e9c0a6b96a5c947dbb3f96e970fd624741775618a` |
+| `1939a5666655b0b4c7019e52d7069374a4800b17` | `dd1d25cf37f65c3afffb606fe5db3c7d165d55ff926e0b0510fe1dadc79bdb21` | `12b5f339ae441e83843e4d7a489c12d0bddb05cb1afb239057a1a0c3b311d67b` | `696a5551984db3555a052614cc87f360fc6955ce1a8c7f546f392137201fdf95` |

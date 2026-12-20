@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-20 [7002 已运行 1939a56](usr-local-deployment-handoff.md#terminal-settings-1939a56)。系统设置新增「终端」分组，粘贴确认与自动回车独立配置，均默认开启。仅影响终端粘贴按钮。
+
 > 2026-12-20 [7002 已运行 6219973](usr-local-deployment-handoff.md#paste-6219973)。手机终端辅助行提供粘贴，单行不补回车，含换行先预览。
 
 > 2026-12-20 [7002 已运行 db03925](usr-local-deployment-handoff.md#terminal-db03925)。手机终端点击正文直接使用系统输入法，右上角 × 收起并保留原连接，底部无悬浮条。双引擎合成和隔离 SSH 通过，iPhone 真机待验。
