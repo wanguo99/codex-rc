@@ -616,14 +616,26 @@ test('chat: stop confirmation stays in the viewport and applies only to the orig
   await loggedIn(async ({ page, sessionRow, a, versions, publish, commandWrites }) => {
     a.status = 'active'
     a.activeTurnId = 'initial-turn'
+    await page.locator('.rail-footer .rail-theme-picker select').selectOption('system')
     await sessionRow('项目 A').click()
     const stop = page.getByRole('button', { name: '■ 停止', exact: true })
     const dialog = page.getByRole('dialog', { name: '停止当前任务？', exact: true })
     const cancel = dialog.getByRole('button', { name: '取消', exact: true })
     const confirm = dialog.getByRole('button', { name: '确认停止', exact: true })
     const height = 800
-    for (const width of [1280, 390, 320]) {
+    for (const width of [1280, 850, 390, 320]) {
       await page.setViewportSize({ width, height })
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme })
+        await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, colorScheme)
+        await stop.waitFor()
+        const palette = await stop.evaluate((button) => {
+          const send = document.querySelector('.composer-send-group .send')
+          return [getComputedStyle(button).backgroundColor, getComputedStyle(send).backgroundColor]
+        })
+        assert.equal(palette[0], colorScheme === 'light' ? 'rgb(251, 227, 231)' : 'rgb(50, 27, 38)')
+        assert.notEqual(palette[0], palette[1])
+      }
       await stop.click()
       await dialog.getByText(/项目 A/).waitFor()
       const bounds = await dialog.boundingBox()
