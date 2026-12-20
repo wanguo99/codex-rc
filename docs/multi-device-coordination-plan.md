@@ -408,6 +408,12 @@ done
 
 ### PR-14 · 初始设置与协议能力表
 
+**隔离原生证据（2026-12-20，RC 9139f8b）**。Linux CLI 和 stdio App Server 均为 0.179.0，initialize 返回 rc_probe/0.179.0，experimentalApi 开启。独立临时 HOME、CODEX_HOME、cwd，无登录凭据，返回提供方 openai。仅测试临时空线程，未发消息。以下结果不外推至已有共享后台或其他提供方。
+
+- NS13 空白线程创建后立即 thread/name/set，随后 thread/read 多次确认同一 ID、名称和 cwd，未验证失败恢复的原生分支。
+- NS12 默认创建返回 gpt-6.3-astra。model/list 后单独以 model=gpt-6.2-sol 创建，返回所选模型。permissionProfile/list 在测试目录允许 :read-only，单独以 permissions=:read-only 创建返回该模式，与默认一致，无法证明模式切换。受限目录、生产目标和首轮效果未验。
+- NS14 从模型支持列表选取非默认 medium，仅以 threadId 和 effort 调用 thread/settings/update，收到 thread/settings/updated 的 effort=medium。thread/read 不包含实际轮次的推理证据。未获消息发送授权，双轮仍待验，保持关闭。
+
 主表单增加可折叠的“初始设置”。默认折叠，摘要显示“沿用目标默认”或用户选择的模型、强度、权限及作用范围。未确认的值标“待应用”，不展示为已生效。推理强度按会话设置展示；能力未验证时不提供该字段。区分未选择和显式选择，未改字段从请求中省略，不用 null、默认模型字符串或客户端猜测值覆盖。能力查询失败时给出局部原因。若已有显式选择失效，要求重新选择或明确恢复默认，不静默清空后提交。
 
 **默认路径（2026-12-20）**。NS08、NS10、NS11 未核验分支已落地。初始设置默认折叠并说明沿用目标默认，不展示可写控件。模拟 API 拒绝 8 种未经核验的覆盖字段，未触发原生创建。随后同操作 ID 按默认创建仅发 cwd，无设置或新轮调用。目标能力和权限跨设备保护未验证，NS09、NS10、NS11 的高级选择与分步应用仍不开放。
