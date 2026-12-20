@@ -312,6 +312,29 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.tasks.append(entry.task)
         return entry
 
+    async def test_history_output_concurrent_offsets_and_fresh_reread(self):
+        from codex_rc.domain import MAX_TEXT
+
+        client, connections, owner, approval, target = await self.central_environment()
+        await self.connect_sftp_target(client, connections, owner, target)
+        path = f"/api/v2/targets/{target}/threads/{T}/items/cmd"
+
+        async def read(offset):
+            return await client.get(path, params={"turnId": "turn", "field": "output", "offset": offset})
+
+        self.command_output = "甲" * MAX_TEXT + "旧尾部"
+        first, second = await asyncio.gather(read(0), read(MAX_TEXT))
+        self.assertEqual(first.json()["text"], "甲" * MAX_TEXT)
+        self.assertEqual(second.json()["text"], "旧尾部")
+        self.command_output = "甲" * MAX_TEXT + "新尾部🙂"
+        self.assertEqual((await read(MAX_TEXT)).json()["text"], "新尾部🙂")
+        self.assertEqual(len(self.output_bytes), 3)
+        connections.registry.revoke(approval)
+        denied = await asyncio.gather(read(0), read(MAX_TEXT))
+        self.assertEqual([response.status_code for response in denied], [404, 404])
+        self.assertEqual(self.requests.count("thread/items/read"), 3)
+        self.assertNotIn("thread/resume", self.requests)
+
     async def test_history_output_budget_across_ssh_and_revocation(self):
         from codex_rc.domain import MAX_TEXT
 

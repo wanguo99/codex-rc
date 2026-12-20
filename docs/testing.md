@@ -206,7 +206,7 @@ axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管�
 先构建前端。两组夹具分别验证 HTTP 到隔离 SSH 的输出读取、浏览器分段展示。均不连接业务设备。耗时仅供本机比较，JSON 字节不含网络帧开销。报告模式单独运行以显示计数，常规测试保留断言。
 
 ```bash
-CODEX_RC_REPORT_HISTORY_BUDGET=1 PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest test_transport.TransportTests.test_history_output_budget_across_ssh_and_revocation
+CODEX_RC_REPORT_HISTORY_BUDGET=1 PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest test_transport.TransportTests -k history_output
 for engine in chromium webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='PR-12 historical' frontend/tests/workspace-domains.mjs
 done
