@@ -2837,3 +2837,75 @@ test('connections: DB02 opt-in and disable share the current owner policy revisi
 for (const width of [390, 1280])
   for (const outcome of ['refresh-before', 'refresh-confirmed', 'refresh-unknown'])
     test('NS15 ' + outcome + ' ' + width, () => assertCreationName(outcome, width))
+
+for (const width of [375, 1280])
+  test('EX15 prepend and live append preserve expanded reading position ' + width, async () => {
+    await loggedIn(async ({ page, sessionRow, controls, updateAttention }) => {
+      page.setDefaultTimeout(6500)
+      updateAttention(false, undefined, false)
+      await page.setViewportSize({ width, height: 800 })
+      const scope = { targetId: 'east', epoch: 'east-epoch', threadId: 'shared' }
+      const turn = (id, n, hasActivity = false) => ({
+        id,
+        status: 'completed',
+        hasActivity,
+        items: Array.from({ length: n }, (_, i) => ({ type: 'agentMessage', id: id + i, text: id + i })),
+      })
+      let pages = 0,
+        activities = 0
+      await page.route('**/threads/shared/transcript*', (route) => {
+        const older = new URL(route.request().url()).searchParams.has('cursor')
+        if (older) pages++
+        return route.fulfill({
+          json: {
+            ...scope,
+            turns: older
+              ? [turn('prior', 6)]
+              : [turn('read', 12, true), { ...turn('turn', 9), status: 'inProgress' }],
+            nextCursor: older ? null : 'previous',
+          },
+        })
+      })
+      await page.route('**/turns/*/activity*', (route) => {
+        activities++
+        return route.fulfill({
+          json: {
+            ...scope,
+            items: [{ id: 'cmd', type: 'commandExecution', status: 'completed', text: 'anchor command' }],
+            nextCursor: null,
+          },
+        })
+      })
+      await sessionRow('项目 A').click()
+      const entry = page.getByRole('button', { name: '执行记录', exact: true })
+      await entry.click()
+      const anchor = page.getByText('anchor command', { exact: true })
+      await anchor.waitFor()
+      await anchor.evaluate(async (el) => {
+        await document.fonts.ready
+        el.scrollIntoView({ block: 'center' })
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })
+      const latest = page.getByRole('button', { name: '跳到最新消息' })
+      await latest.waitFor()
+      const y = (await anchor.boundingBox()).y
+      await page.getByRole('button', { name: '加载更早消息' }).evaluate((el) => el.click())
+      await page.getByText('prior0', { exact: true }).waitFor()
+      assert.ok(Math.abs((await anchor.boundingBox()).y - y) < 8)
+      sendLiveFrame(controls, true, [
+        {
+          id: 'turn',
+          status: 'inProgress',
+          items: [{ id: 'live', type: 'agentMessage', text: 'appended text', status: 'inProgress' }],
+        },
+      ])
+      const appended = page.getByText('appended text', { exact: true })
+      await appended.waitFor()
+      assert.ok(Math.abs((await anchor.boundingBox()).y - y) < 8)
+      assert.equal(await entry.getAttribute('aria-expanded'), 'true')
+      await latest.click()
+      await latest.waitFor({ state: 'detached' })
+      assert.equal(pages, 1)
+      assert.equal(activities, 1)
+    })
+  })
