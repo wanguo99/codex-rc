@@ -144,6 +144,56 @@ export async function assertHistoryActivity() {
         await page.getByRole('button', { name: '加载更早执行记录' }).click()
         await page.getByText('执行记录分页游标未推进。').waitFor()
         assert.equal(await more.count(), 2)
+        await buttons.nth(1).click()
+        // A request from the east target must not settle into the same IDs on west.
+        await page.evaluate(() => {
+          window.pendingRead = null
+          window.holdPath = '/items/one'
+        })
+        await buttons.first().click()
+        await more.first().click()
+        await page.waitForFunction(() => !!window.pendingRead)
+        await ctx.showSessionList()
+        scope.targetId = 'west'
+        scope.epoch = ctx.versions.west.epoch
+        await sessionRow('项目 B').click()
+        await buttons.nth(1).waitFor()
+        assert.equal(await buttons.first().getAttribute('aria-expanded'), 'false')
+        assert.ok(await page.evaluate(() => window.pendingRead.signal.aborted))
+        await buttons.first().click()
+        await more.first().waitFor()
+        await page.evaluate(() => window.pendingRead.release(false))
+        await page.route('**/items/one*', (r) => r.fulfill({ json: { text: 'bad', nextOffset: 0 } }))
+        await more.first().click()
+        await page.getByText(/输出分页位置未推进/).waitFor()
+        assert.doesNotMatch(await page.locator('.turn-activity').innerText(), /obsolete|startend/)
+        await page.unroute('**/items/one*')
+        await more.first().click()
+        await page.getByText('startend', { exact: true }).waitFor()
+        ctx.versions.west = { ...ctx.versions.west, epoch: 'next-west' }
+        scope.epoch = 'next-west'
+        ctx.publish()
+        await page.locator('.turn-activity').waitFor({ state: 'detached' })
+        await ctx.showSessionList()
+        await page.route('**/threads/shared/transcript*', (r) =>
+          r.fulfill({
+            json: { ...scope, turns: [turn('long', 135, true), turn('tail', 1, false)], nextCursor: null },
+          }),
+        )
+        await sessionRow('项目 B').click()
+        await page.getByText('tail0', { exact: true }).waitFor()
+        const viewport = page.locator('.transcript')
+        await page.locator('.turn-placeholder').first().waitFor({ state: 'attached' })
+        await buttons.first().click()
+        await more.first().waitFor()
+        const count = reads.length
+        await viewport.evaluate((el) => (el.scrollTop = 0))
+        await page.getByText('long0', { exact: true }).waitFor()
+        assert.equal(await buttons.first().getAttribute('aria-expanded'), 'true')
+        await viewport.evaluate((el) => (el.scrollTop = el.scrollHeight))
+        await page.getByText('tail0', { exact: true }).waitFor()
+        assert.equal(reads.length, count)
+        assert.equal(await more.count(), 2)
       },
       { viewport: { width, height: 812 } },
     )
