@@ -104,7 +104,10 @@ def install_update_routes(app, repo, require, directory, notices=None):
                     raise HTTPException(403, "此安装仅支持检查版本。")
             else:
                 return enqueue(actor, body)
-        return await notices.check(str(body.operationId))
+        try:
+            return await notices.check(str(body.operationId))
+        except BlockingIOError:
+            raise HTTPException(409, "检查过于频繁或 GitHub 暂时限流，请稍后再试。") from None
 
     def enqueue(actor, body):
         try:

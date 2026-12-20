@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
+import { version } from '../package.json'
 import type { ApiSchema } from './api'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
 const props = defineProps<{ updates: ReturnType<typeof useServiceUpdates> }>()
@@ -43,7 +44,34 @@ async function save() {
 <template>
   <div class="policy">
     <p v-if="updates.error.value" class="error" role="alert">{{ updates.error.value }}</p>
+    <div class="policy-actions">
+      <strong>当前版本 v{{ version }}</strong>
+      <button
+        class="outline"
+        :disabled="updates.active.value || draft?.channel !== current?.channel"
+        @click="updates.refresh('check')"
+      >
+        立即检查
+      </button>
+    </div>
     <template v-if="draft && current">
+      <p class="muted small" role="status">
+        <template v-if="updates.active.value">正在处理更新请求…</template>
+        <template v-else-if="draft.channel !== current.channel">请先保存更新通道。</template>
+        <template v-else-if="current.error">{{ current.error }}</template>
+        <template v-else-if="current.checkedAt">
+          <a
+            v-if="current.latest"
+            :href="'https://github.com/wanguo99/codex-rc/releases/tag/v' + current.latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            >发现新版 v{{ current.latest }} ↗</a
+          >
+          <span v-else>已是最新版本</span>
+          · 上次检查 {{ new Date(current.checkedAt * 1000).toLocaleString() }}
+        </template>
+        <template v-else>尚未检查</template>
+      </p>
       <p class="muted small">
         {{ current.managed ? '策略对整台服务器生效。' : '当前安装仅检测版本，升级需要手动安装发行包。' }}
       </p>
@@ -81,7 +109,7 @@ async function save() {
           <p v-else class="muted small">
             {{
               draft.period === 'off'
-                ? '停止定期检查。仍可点击侧栏版本号手动检查。'
+                ? '停止定期检查。仍可手动检查。'
                 : draft.strategy === 'ignore'
                   ? '仍按周期检查，隐藏版本红点。'
                   : '发现新版时显示红点，由管理员决定何时升级。'

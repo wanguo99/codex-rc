@@ -25,6 +25,8 @@ class ReleaseNoticesTests(unittest.IsolatedAsyncioTestCase):
                     if not seconds:
                         await n.check(str(uuid4()))
                         self.assertEqual(fetch.await_count, 1)
+                        with self.assertRaises(BlockingIOError):
+                            await n.check(str(uuid4()))
                     else:
                         self.assertAlmostEqual(n.next_check - n.checked, seconds, delta=601)
                     self.assertEqual(n.view()["strategy"], "ignore")

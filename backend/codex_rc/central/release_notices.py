@@ -78,11 +78,17 @@ class ReleaseNotices:
 
     async def check(self, operation=None):
         now = time()
-        if not self.available() or self.checking or now < self.retry_at:
+        if not self.available() or self.checking:
+            return self.view()
+        if now < self.retry_at:
+            if operation:
+                raise BlockingIOError
             return self.view()
         if operation:
-            if operation == self.operation or now < self.manual_after:
+            if operation == self.operation:
                 return self.view()
+            if now < self.manual_after:
+                raise BlockingIOError
             self.operation = operation
             self.manual_after = now + 15
         elif self.settings["period"] == "off" or now < self.next_check:

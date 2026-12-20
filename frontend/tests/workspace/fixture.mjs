@@ -459,7 +459,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           period: 'daily',
           strategy: 'notify',
           revision: null,
-          ...options.updates.at(-1)?.settings,
+          ...options.updates.findLast((x) => x.action === 'configure')?.settings,
           installable: options.managed ?? true,
           state: options.updates.at(-1)?.action === 'install' ? 'queued' : 'idle',
           operationId: null,

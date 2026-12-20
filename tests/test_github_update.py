@@ -85,6 +85,30 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 worker["Redirect"]().redirect_request(None, None, 302, "", {}, url)
 
+    def test_manual_check_never_installs_even_with_automatic_policy(self):
+        from unittest.mock import Mock
+
+        actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
+        S["write"](self.directory, "policy.json", dict(self.policy, policyVersion=2))
+        for period, strategy in [("off", "ignore"), ("daily", "auto")]:
+            S["write"](
+                self.directory,
+                "managed-settings.json",
+                dict(period=period, strategy=strategy, revision="test", channel="stable", owner="a"),
+            )
+            S["write"](self.directory, "job.json", {})
+            discover = Mock(return_value=dict(installable=True, latest="0.1.0", manifestHash="fixture"))
+            install = Mock()
+            with patch.dict(globals_, authorize=lambda *_: actor, discover=discover, download=install):
+                if period == "off":
+                    worker["tick"](self.root)
+                    discover.assert_not_called()
+                S["enqueue"](self.directory, actor, "check", None, period)
+                worker["tick"](self.root)
+                discover.assert_called_once()
+                install.assert_not_called()
+                self.assertEqual(S["view"](self.directory)["state"], "completed")
+
     def test_manual_check_can_be_followed_immediately_by_install(self):
         actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
         S["enqueue"](self.directory, actor, "check", None, "check-1")

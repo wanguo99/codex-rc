@@ -3184,7 +3184,19 @@ for (const managed of [true, false])
         assert.equal(updates[0].action, 'configure')
         assert.equal(updates[0].settings.confirmAutomatic, managed)
         assert.equal(updates[0].settings.period, 'weekly')
-        if (!managed) assert.equal(await page.getByTitle('有版本更新').count(), 0)
+        if (!managed) {
+          assert.equal(await page.getByTitle('有版本更新').count(), 0)
+          await period.selectOption('off')
+          await save.click()
+          await panel.getByText('更新策略已保存').waitFor()
+        }
+        const checking = panel.getByRole('button', { name: '立即检查', exact: true })
+        await checking.click()
+        await panel.getByText(/发现新版 v0.1.0/).waitFor()
+        await page.waitForFunction(() => !document.querySelector('.policy .outline')?.disabled)
+        assert.equal(updates.at(-1).action, 'check')
+        assert.equal(updates.filter((x) => x.action === 'install').length, 0)
+        assert.equal(await period.inputValue(), managed ? 'weekly' : 'off')
         await page.setViewportSize({ width: 320, height: 640 })
         assert.ok(
           await panel.locator('[role=tablist]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
