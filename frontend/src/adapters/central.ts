@@ -1,3 +1,4 @@
+import { detectReplacement, notifyLoginChange, rememberDevice } from '../browserLogin'
 import type { ContentField } from '../domain/session'
 import { ApiError, getWhenAvailable, request, opaqueId, uploadFile } from '../api'
 import { validContextVersion } from '../interactionWindows'
@@ -147,8 +148,12 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   readPreferences = centralPreferences.readPreferences
   writePreferences = centralPreferences.writePreferences
   async identity(signal: AbortSignal): Promise<AuthState> {
-    const value = await get<Schema<'SessionView'>>('/auth/session', signal)
+    // Serialize the initial Set-Cookie across same-origin pages. All later
+    // login decisions are independently serialized in the database.
+    const read = () => get<Schema<'SessionView'>>('/auth/session', signal)
+    const value = await navigator.locks.request('codex-rc.browser', { signal }, read)
     signal.throwIfAborted()
+    detectReplacement(value.authenticated ? (value.deviceId ?? undefined) : undefined)
     const identity =
       value.authenticated === true &&
       typeof value.user?.id === 'string' &&
@@ -194,6 +199,8 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   }
   async login(input: LoginInput) {
     await request('/api/v2/auth/login', input)
+    rememberDevice(null)
+    notifyLoginChange()
   }
   async listEnvironments(signal: AbortSignal) {
     const result = await get<Schema<'TargetList'>>('/targets', signal)

@@ -664,7 +664,7 @@
     }
   ],
   "title": "Codex RC v2 server events",
-  "x-authentication": "HTTPS Origin, active tab-scoped cookie and matching device subprotocol required. Rechecked before delivery. Transcript patches additionally require ownership of the selected target and thread.",
+  "x-authentication": "HTTPS Origin, active browser cookie and matching device subprotocol required. Rechecked before delivery. Transcript patches additionally require ownership of the selected target and thread.",
   "x-client-message": {
     "discriminator": {
       "mapping": {

@@ -21,6 +21,7 @@ import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, bindCentralDevice, bindMutationReadiness, resetReadConnection } from '../api'
+import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } from '../browserLogin'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 import { resetDocumentTheme } from '../documentTheme'
 
@@ -71,6 +72,37 @@ const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus('passwordD
 const { trap: trapRecovery } = useDialogFocus('recoveryDialog')
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
 const lifetime = new AbortController()
+const replaced = ref(false)
+function lockPage() {
+  authSession.invalidate()
+  replaced.value = true
+  resetDocumentTheme()
+}
+function enterCurrent() {
+  rememberDevice(null)
+  location.reload()
+}
+function cover(hidden: boolean) {
+  const root = document.getElementById('app')
+  if (root) {
+    root.inert = hidden
+    root.style.visibility = hidden ? 'hidden' : ''
+  }
+}
+async function recheck(cross = false) {
+  if (logoutPending.value || replaced.value) return
+  const previous = auth.value?.identity
+  if (!previous) return
+  if (cross) authSession.invalidate(previous)
+  cover(true)
+  try {
+    await authSession.restore(lifetime.signal)
+  } catch {
+    lockPage()
+  } finally {
+    cover(false)
+  }
+}
 const account = computed(() => auth.value?.account)
 watch(
   account,
@@ -226,8 +258,13 @@ const {
   acceptNewIdentity,
 } = useLogout(
   'central',
-  () => authSession.invalidate(),
   () => {
+    authSession.invalidate()
+    notifyLoginChange()
+  },
+  (changed) => {
+    if (changed) rememberDevice(null)
+    notifyLoginChange()
     void loadIdentity()
   },
 )
@@ -244,6 +281,8 @@ function logout() {
   if (device && !busy.value) beginLogout(device)
 }
 async function passwordChanged() {
+  rememberDevice(null)
+  notifyLoginChange()
   closeAccount()
   authSession.invalidate()
   await nextTick()
@@ -275,6 +314,30 @@ function openInvitationFromHash() {
   }
 }
 onMounted(async () => {
+  const opts = { signal: lifetime.signal }
+  window.addEventListener(replacedEvent, lockPage, opts)
+  watchLoginChange(() => void recheck(true), lifetime.signal)
+  window.addEventListener(
+    'pagehide',
+    (e) => {
+      if (e.persisted && auth.value?.identity) cover(true)
+    },
+    opts,
+  )
+  window.addEventListener(
+    'pageshow',
+    (e) => {
+      if (e.persisted) void recheck().finally(() => cover(false))
+    },
+    opts,
+  )
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'visible') void recheck()
+    },
+    opts,
+  )
   window.addEventListener(AUTH_EXPIRED, expired)
   window.addEventListener('hashchange', openInvitationFromHash)
   const hash = new URLSearchParams(location.hash.slice(1))
@@ -322,8 +385,14 @@ const backdropEvents = backdropDismiss(closeAccount)
 </script>
 
 <template>
+  <main v-if="replaced" class="login-page">
+    <section class="login-card">
+      <h1>登录已变更</h1>
+      <button type="button" @click="enterCurrent">重新进入工作台</button>
+    </section>
+  </main>
   <LogoutPending
-    v-if="logoutPending"
+    v-else-if="logoutPending"
     :phase="logoutPhase"
     :busy="logoutBusy"
     @retry="retry"

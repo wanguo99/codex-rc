@@ -77,7 +77,6 @@ async function run(scenario, sample) {
   const writes = []
   const echoed = []
   let authenticated = false
-  let activeSlot
   let socket
   let measured = false
   let slowPeerStarted = false
@@ -89,7 +88,7 @@ async function run(scenario, sample) {
   const publish = () => socket?.send(JSON.stringify({ type: 'targets.changed', targets: versions }))
   await page.routeWebSocket('**/events', (stream) => {
     assert.ok(authenticated)
-    assert.equal(new URL(stream.url()).pathname, '/api/v2/tabs/' + activeSlot + '/events')
+    assert.equal(new URL(stream.url()).pathname, '/api/v2/events')
     socket = stream
     stream.onClose(() => {
       if (socket === stream) socket = null
@@ -176,21 +175,17 @@ async function run(scenario, sample) {
     }
     const reply = (json) => route.fulfill({ json })
     if (path === '/api/v2/deployment') return reply({ mode: 'central', apiVersion: 2 })
-    const match = /^\/api\/v2\/(?:tabs\/([a-f0-9]{32})\/)?(.*)$/.exec(path)
+    const match = /^\/api\/v2\/(.*)$/.exec(path)
     assert.ok(match, path)
-    const [, slot, suffix] = match
-    if (suffix === 'auth/session' && url.searchParams.get('capabilities') === 'tab-sessions') {
-      assert.equal(slot, undefined)
-      return reply({ authenticated: false, tabSessions: true })
+    const [, suffix] = match
+    if (suffix === 'auth/session' && url.searchParams.get('capabilities') === 'browser-login') {
+      return reply({ authenticated: false, sharedLogin: true })
     }
-    assert.ok(slot, 'Private bootstrap/data must use the selected tab scope')
-    activeSlot ??= slot
-    assert.equal(slot, activeSlot)
     if (suffix === 'auth/session')
       return reply(
         authenticated
-          ? { authenticated: true, deviceId: identity, user, workspace, tabSessions: true }
-          : { authenticated: false, tabSessions: true },
+          ? { authenticated: true, deviceId: identity, user, workspace, sharedLogin: true }
+          : { authenticated: false, sharedLogin: true },
       )
     if (suffix === 'auth/login') {
       assert.equal(req.method(), 'POST')

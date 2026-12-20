@@ -14,7 +14,7 @@ from uuid import uuid4
 from urllib.parse import quote
 
 import httpx
-from tab_client import AsyncTabClient
+from browser_client import AsyncBrowserClient
 from unittest.mock import patch
 
 import asyncssh
@@ -23,7 +23,7 @@ from websockets.exceptions import ConnectionClosed
 
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.web import create_central_app
-from tab_client import COOKIE
+from browser_client import COOKIE
 from codex_rc.central.vault import initialize_vault_key
 from codex_rc.central.ssh_connector import (
     ApprovedSSHBinding,
@@ -292,7 +292,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         repo.issue(user["id"], "hash", app.state.auth.digest(token), time() + 3600)
         owner = app.state.auth.identity(token)
         approval = registry.approve(user["id"], "fixture", binding or self.binding)
-        client = AsyncTabClient(
+        client = AsyncBrowserClient(
             transport=httpx.ASGITransport(app=app),
             base_url=origin,
             headers={"Origin": origin},

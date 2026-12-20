@@ -6,11 +6,11 @@ from time import time
 from unittest.mock import patch
 
 import httpx
-from tab_client import AsyncTabClient
+from browser_client import AsyncBrowserClient
 
 import test_central_catalog_events
 from central_catalog_fixture import CatalogFixture
-from tab_client import COOKIE
+from browser_client import COOKIE
 from codex_rc.domain import Conflict
 from codex_rc.rpc import RpcError
 from test_sessions import APPROVAL, T
@@ -95,7 +95,7 @@ class RuntimeEvents(CatalogFixture):
         self.app.state.repository.issue(
             self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600
         )
-        client = AsyncTabClient(
+        client = AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},

@@ -16,14 +16,12 @@ from websockets.asyncio.client import connect
 
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.web import create_central_app
-from codex_rc.central.tab_sessions import COOKIE_PREFIX, TAB_PREFIX
 from codex_rc.monitor import failed_targets
 from fixture_tls import certificate
 from soak_fixture import central_targets
 
-SLOT = "e" * 32
-COOKIE = COOKIE_PREFIX + SLOT
-TAB = TAB_PREFIX + SLOT
+COOKIE = "__Host-rc-login-6202"
+API = "/api/v2"
 
 
 async def run():
@@ -88,10 +86,10 @@ async def run():
                 return (await http.get("/api/v2/health/ready")).status_code == 200
 
             assert await ready()
-            assert (await http.get(TAB + "/diagnostics")).status_code == 401
+            assert (await http.get(API + "/diagnostics")).status_code == 401
             # Device-bound event stream in the isolated fixture.
             async with connect(
-                origin.replace("https:", "wss:") + TAB + "/events",
+                origin.replace("https:", "wss:") + API + "/events",
                 ssl=ctx,
                 origin=origin,
                 subprotocols=["codex-rc-v2", "device." + identity.device_id],
@@ -149,7 +147,7 @@ async def run():
                 assert failed_targets(runtime.registry.repo.path) == 1
                 status = (
                     await http.get(
-                        TAB + "/diagnostics",
+                        API + "/diagnostics",
                         cookies={COOKIE: token},
                         headers={"X-RC-Device": identity.device_id},
                     )
@@ -158,7 +156,7 @@ async def run():
                 foreign = owners[1][0][0][0]
                 assert all(
                     t["targetId"] not in targets
-                    for t in (await foreign.get(TAB + "/diagnostics")).json()["targets"]
+                    for t in (await foreign.get(API + "/diagnostics")).json()["targets"]
                 )
                 print("PASS: one-target failure, remaining event delivery and owner isolation")
             async with asyncio.timeout(3):

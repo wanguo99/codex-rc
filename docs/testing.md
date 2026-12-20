@@ -211,3 +211,8 @@ for engine in chromium webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='PR-12 historical' frontend/tests/workspace-domains.mjs
 done
 ```
+
+
+### 共享登录隔离回归
+
+构建前端后执行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py`。使用临时证书、临时用户和回环 HTTPS，分别在 Chromium、WebKit 同一浏览器上下文内并发登录，验证仅一个成功、刷新共享登录和跨页退出。另以 `npm --prefix frontend run test:tabs` 验证迟到替换、旧链接和账号填充。接口变更显式核对登录版本及设备头，其余兼容基线不变。

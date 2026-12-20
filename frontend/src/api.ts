@@ -1,5 +1,4 @@
 import type { components } from './generated-central-api'
-import { tabApiPath } from './tabSessions'
 import { connectionText } from './connectionText'
 export type ApiSchema<T extends keyof components['schemas']> = components['schemas'][T]
 
@@ -137,6 +136,7 @@ export function opaqueId() {
   )
 }
 
+let loginVersion = ''
 export async function request<T>(
   path: string,
   body?: unknown,
@@ -207,12 +207,13 @@ export async function request<T>(
     try {
       let response: Response
       try {
-        response = await fetch(tabApiPath(path), {
+        response = await fetch(path, {
           credentials: 'same-origin',
           method,
           signal: controller?.signal ?? signal,
           headers: {
             ...(expectedDevice ? { 'X-RC-Device': expectedDevice } : {}),
+            ...(path === '/api/v2/auth/login' ? { 'X-RC-Login': loginVersion } : {}),
             ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           },
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -234,6 +235,7 @@ export async function request<T>(
       }
       if (signal?.aborted && readOnly) throw signal.reason ?? new DOMException('Read cancelled', 'AbortError')
       if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+      if (response.ok && path === '/api/v2/auth/session') loginVersion = String(result.loginVersion ?? '')
       const targetReadUnavailable =
         path.startsWith('/api/v2/targets/') &&
         response.status === 503 &&
@@ -330,7 +332,7 @@ export async function uploadFile<T>(
     const xhr = new XMLHttpRequest()
     const abort = () => xhr.abort()
     const cleanup = () => signal.removeEventListener('abort', abort)
-    xhr.open('POST', tabApiPath(path))
+    xhr.open('POST', path)
     xhr.responseType = 'json'
     xhr.setRequestHeader('X-RC-Device', expectedDevice)
     xhr.setRequestHeader('X-RC-File-Name', encodeURIComponent(file.name))

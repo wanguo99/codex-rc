@@ -8,9 +8,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
-from tab_client import AsyncTabClient
+from browser_client import AsyncBrowserClient
 
-from tab_client import COOKIE
+from browser_client import COOKIE
 from test_sessions import T
 
 
@@ -157,7 +157,7 @@ class CatalogAuthorizationTests(CatalogFixture):
         self.assertIn(reply.status_code, (401, 403))
         self.assertNotIn("turns", reply.json())
         self.assertEqual((await self.a.get(path)).status_code, 401)
-        async with AsyncTabClient(
+        async with AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin, "X-RC-Device": peer.device_id},

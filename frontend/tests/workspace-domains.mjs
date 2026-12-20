@@ -906,18 +906,18 @@ for (const [catalogEmpty, width] of [
   test(`connections: first-use fingerprint precedes SSH password submission (empty=${catalogEmpty}, width=${width})`, async () => {
     await loggedIn(async ({ page, commandWrites, lifecycleWrites }) => {
       await page.setViewportSize({ width, height: 800 })
-      await page.route('**/api/v2/tabs/*/enrollment-policy', (route) =>
+      await page.route('**/api/v2/enrollment-policy', (route) =>
         route.fulfill({ json: { selfService: true, firstUseAvailable: true, directOnly: true } }),
       )
       const confirmationId = '5fa2215e-39e3-469e-a479-5b87fb3c1c94'
       const fingerprint = `SHA256:${'a'.repeat(43)}`
       const endpoint = { address: '10.253.0.20', port: 22, linuxUser: 'fixture-user' }
       let submissions = 0
-      await page.route('**/api/v2/tabs/*/ssh-host-check', (route) => {
+      await page.route('**/api/v2/ssh-host-check', (route) => {
         assert.deepEqual(route.request().postDataJSON(), endpoint)
         return route.fulfill({ json: { confirmationId, fingerprint } })
       })
-      await page.route('**/api/v2/tabs/*/enroll-ssh', (route) => {
+      await page.route('**/api/v2/enroll-ssh', (route) => {
         submissions++
         const body = route.request().postDataJSON()
         assert.equal(body.credential.remember, false)
@@ -982,14 +982,14 @@ test('connections: details keep the list in place and contain focus, scrolling a
       port: 22,
       hostFingerprint: 'SHA256:' + 'a'.repeat(43),
     }
-    await page.route('**/api/v2/tabs/*/targets/west/status', (route) =>
+    await page.route('**/api/v2/targets/west/status', (route) =>
       route.fulfill({ json: { targetId: 'west', state: 'online', binding } }),
     )
-    await page.route('**/api/v2/tabs/*/targets/west/credentials', (route) =>
+    await page.route('**/api/v2/targets/west/credentials', (route) =>
       route.fulfill({ json: { active: null, candidate: null, canRememberPassword: true } }),
     )
     let attempts = 0
-    await page.route('**/api/v2/tabs/*/targets/west', (route) => {
+    await page.route('**/api/v2/targets/west', (route) => {
       assert.equal(route.request().method(), 'PATCH')
       attempts++
       return route.fulfill({ status: 403, json: { code: 'RECENT_AUTH_REQUIRED' } })
@@ -1060,38 +1060,35 @@ test('connections: only an empty session list offers setup and reconnect require
     let verifyingQuickAction = false
     const binding = { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' }
     const revision = '00000000-0000-4000-8000-000000000051'
-    await page.route(
-      /\/api\/v2\/tabs\/[a-f0-9]{32}\/targets\/(east|west)\/(status|credentials|reconnect)$/,
-      async (route) => {
-        const request = route.request()
-        const [, target, action] = new URL(request.url()).pathname.match(/targets\/(east|west)\/(\w+)$/)
-        if (action === 'reconnect') {
-          assert.equal(request.method(), 'POST')
-          const body = request.postDataJSON()
-          connects.push({ target, body })
-          verifyingQuickAction = true
-          return route.fulfill({ json: { targetId: target, state: 'connecting', binding } })
-        }
-        assert.equal(request.method(), 'GET')
-        reads.push([target, action])
-        if (verifyingQuickAction && action === 'status') {
-          verifyingQuickAction = false
-          state = 'online'
-          controls.setTargetConnection(target, state)
-        }
-        return route.fulfill({
-          json:
-            action === 'status'
-              ? { targetId: target, state, binding }
-              : {
-                  active: null,
-                  candidate: null,
-                  canRememberPassword: true,
-                  savedPassword: { revision, updatedAt: 1 },
-                },
-        })
-      },
-    )
+    await page.route(/\/api\/v2\/targets\/(east|west)\/(status|credentials|reconnect)$/, async (route) => {
+      const request = route.request()
+      const [, target, action] = new URL(request.url()).pathname.match(/targets\/(east|west)\/(\w+)$/)
+      if (action === 'reconnect') {
+        assert.equal(request.method(), 'POST')
+        const body = request.postDataJSON()
+        connects.push({ target, body })
+        verifyingQuickAction = true
+        return route.fulfill({ json: { targetId: target, state: 'connecting', binding } })
+      }
+      assert.equal(request.method(), 'GET')
+      reads.push([target, action])
+      if (verifyingQuickAction && action === 'status') {
+        verifyingQuickAction = false
+        state = 'online'
+        controls.setTargetConnection(target, state)
+      }
+      return route.fulfill({
+        json:
+          action === 'status'
+            ? { targetId: target, state, binding }
+            : {
+                active: null,
+                candidate: null,
+                canRememberPassword: true,
+                savedPassword: { revision, updatedAt: 1 },
+              },
+      })
+    })
     const shortcut = page.getByRole('button', { name: '前往连接管理', exact: true })
     const empty = page.getByText('暂无连接可用，请前往连接管理配置。', { exact: true })
     await sessionRow('项目 B').waitFor()
@@ -1210,7 +1207,7 @@ test('connections: status remains usable when credential reads fail', async () =
     let statusReads = 0
     let credentialReads = 0
     let state = 'online'
-    await page.route('**/api/v2/tabs/*/targets/east/status', (route) => {
+    await page.route('**/api/v2/targets/east/status', (route) => {
       statusReads++
       return route.fulfill({
         json: {
@@ -1220,7 +1217,7 @@ test('connections: status remains usable when credential reads fail', async () =
         },
       })
     })
-    await page.route('**/api/v2/tabs/*/targets/east/credentials', (route) => {
+    await page.route('**/api/v2/targets/east/credentials', (route) => {
       credentialReads++
       return route.fulfill({ status: 409, json: { detail: '此环境已有凭证，请刷新。' } })
     })
@@ -1265,7 +1262,7 @@ test('connections: status remains usable when credential reads fail', async () =
 test('connections: reopening ignores the previous credential read', async () => {
   await loggedIn(async ({ page, controls }) => {
     controls.setTargetConnection('east', 'offline')
-    await page.route('**/api/v2/tabs/*/targets/east/status', (route) =>
+    await page.route('**/api/v2/targets/east/status', (route) =>
       route.fulfill({
         json: {
           targetId: 'east',
@@ -1276,14 +1273,14 @@ test('connections: reopening ignores the previous credential read', async () => 
     )
     let outstanding
     let reads = 0
-    await page.route('**/api/v2/tabs/*/targets/east/credentials', (route) => {
+    await page.route('**/api/v2/targets/east/credentials', (route) => {
       if (++reads === 1) {
         outstanding = route
         return
       }
       return route.fulfill({ json: { active: null, candidate: null, canRememberPassword: false } })
     })
-    await page.route('**/api/v2/tabs/*/targets/east/reconnect', (route) =>
+    await page.route('**/api/v2/targets/east/reconnect', (route) =>
       route.fulfill({
         status: 409,
         json: {
@@ -3197,7 +3194,7 @@ for (const width of [375, 1280])
     loggedIn(async ({ page, showSessionList, commandWrites, lifecycleWrites }) => {
       page.setDefaultTimeout(7000)
       await page.setViewportSize({ width, height: 800 })
-      await page.route('**/api/v2/tabs/*/enrollment-policy', (r) =>
+      await page.route('**/api/v2/enrollment-policy', (r) =>
         r.fulfill({ json: { selfService: true, directOnly: true } }),
       )
       const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
@@ -3247,7 +3244,7 @@ for (const width of [375, 1280])
       assert.equal(await password.inputValue(), 'synthetic-ssh')
       assert.equal(await panel.getByText('设备已就绪。').count(), 0)
       const ids = []
-      await page.route('**/api/v2/tabs/*/enroll-ssh', (r) => {
+      await page.route('**/api/v2/enroll-ssh', (r) => {
         const body = r.request().postDataJSON()
         assert.equal(body.address, '192.0.2.32')
         ids.push(body.credential.operationId)
@@ -3315,7 +3312,7 @@ for (const width of [375, 1280])
         publish()
         await page.waitForFunction(() => !!window.historyProbe.signal)
         held = true
-        const targetsRead = page.waitForResponse('**/tabs/*/targets')
+        const targetsRead = page.waitForResponse('**/targets')
         old.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
         await page.getByText('服务更新中，正在自动重连…', { exact: true }).waitFor()
         await targetsRead

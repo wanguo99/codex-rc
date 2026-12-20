@@ -250,7 +250,7 @@ export async function assertForegroundScopeChange(width, change) {
         ctx.targets.splice(index, 1)
         // A stale target list must not be needed to clear a rejected scope.
         const catalog = Promise.withResolvers()
-        await page.route('**/tabs/*/targets', async (route) => {
+        await page.route('**/targets', async (route) => {
           await catalog.promise
           await route.fallback()
         })

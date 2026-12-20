@@ -11,7 +11,7 @@ from uuid import uuid4
 from time import time
 
 from ..http_contract import declare_contract, SessionRequired
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Response, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -59,7 +59,7 @@ from .schemas import (
     CentralDiagnostics,
 )
 
-from .tab_sessions import TabSessionRouting, cookie_name, cookie_path, session_token, tab_slot
+from .browser_login import browser_key, browser_version, login_response, session_token
 
 
 def create_central_app(
@@ -101,7 +101,7 @@ def create_central_app(
             status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 405, 409, 413, 422, 429, 503)
         },
     )
-    # Canonical API paths are exact; never redirect a tab-scoped call to the default cookie path.
+    # Never redirect a mutation to another path.
     app.router.redirect_slashes = False
     read_failures = ReadFailureLog()
     app.add_middleware(
@@ -129,8 +129,6 @@ def create_central_app(
             request.method == "PUT" and request.url.path == "/api/v2/prompts"
         ):
             response = error(405, "Method not allowed")
-        elif not tab_slot(request) and request.url.path in {"/api/v2/auth/login", "/api/v2/auth/logout"}:
-            response = error(400, "请刷新页面，使用独立标签页登录。")
         elif request.method not in {"GET", "HEAD"} and request.headers.get("origin") not in config.origins:
             response = error(403, "Access from an untrusted origin is not allowed.")
         elif request.method not in {"GET", "HEAD"}:
@@ -152,7 +150,7 @@ def create_central_app(
             elif project_upload or (message_upload and length > 128 * 1024):
                 # Reject unauthenticated large bodies before JSON/image parsing.
                 identity = auth.identity(session_token(request))
-                if not identity or (request.headers.get("x-rc-device") not in (None, identity.device_id)):
+                if not identity or (request.headers.get("x-rc-device") != identity.device_id):
                     response = error(401, "请先登录。")
                 elif auth.requires_password_change(identity):
                     response = error(403, "请先修改初始密码。")
@@ -181,7 +179,7 @@ def create_central_app(
             response.headers["Strict-Transport-Security"] = f"max-age={config.hsts_seconds}"
         return response
 
-    app.add_middleware(TabSessionRouting)
+    app.state.cookie_port = config.port
 
     @app.exception_handler(TargetReadUnavailable)
     async def target_read_error(request, exc):
@@ -242,7 +240,7 @@ def create_central_app(
         if not identity:
             raise SessionRequired()
         expected_device = request.headers.get("x-rc-device")
-        if expected_device is not None and expected_device != identity.device_id:
+        if expected_device != identity.device_id:
             raise SessionRequired("登录身份已变化，请刷新。")
         auth.limit(identity)
         if not allow_password_change and auth.requires_password_change(identity):
@@ -354,12 +352,15 @@ def create_central_app(
             return write_prompts(conn, identity.workspace_id + ":" + identity.user_id, body)
 
     @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
-    async def session(request: Request):
+    async def session(request: Request, response: Response):
+        if request.query_params.get("capabilities"):
+            return {"authenticated": False, "sharedLogin": True}
+        key = browser_key(request, response)
         identity = auth.identity(session_token(request))
         policy = {
             "accountTickets": True,
             "accountRecovery": True,
-            "tabSessions": True,
+            "sharedLogin": True,
             "supportTickets": True,
         }
         if config.public_registration:
@@ -367,7 +368,11 @@ def create_central_app(
         if config.remember_days != 30:
             policy["rememberDays"] = config.remember_days
         if not identity:
-            return {"authenticated": False, **policy}
+            with repo.db() as db:
+                return {"authenticated": False, "loginVersion": browser_version(db, key), **policy}
+        expected = request.headers.get("x-rc-device")
+        if expected and expected != identity.device_id:
+            raise SessionRequired("登录身份已变化，请刷新。")
         return {
             "authenticated": True,
             "mustChangePassword": auth.requires_password_change(identity),
@@ -404,58 +409,41 @@ def create_central_app(
             pass
 
     @app.post("/api/v2/auth/login", response_model=AuthResponse)
-    async def login(body: LoginBody, request: Request):
+    async def login(body: LoginBody, request: Request, version: str = Header(..., alias="X-RC-Login")):
+        if auth.identity(session_token(request)):
+            raise HTTPException(409, "此浏览器已有登录，请先退出。")
         token = await auth.login(
             body.username,
             body.password.get_secret_value(),
             body.remember,
             request.client.host if request.client else "local",
-            previous_token=session_token(request),
+            browser=(browser_key(request), version),
             bootstrap_allowed=trusted_bootstrap_listener(request, config),
         )
-        # Same-owner rotation is atomic in issue(). Also retire a replaced cross-account login.
-        old = auth.identity(session_token(request))
-        if old:
-            try:
-                repo.revoke(old.user_id, old.device_id)
-            except KeyError:
-                pass
         restore_saved_environments(token)
-        res = JSONResponse({"authenticated": True})
-        res.set_cookie(
-            cookie_name(request),
-            token,
-            max_age=auth.remember_seconds if body.remember and auth.remember_seconds else None,
-            httponly=True,
-            secure=True,
-            samesite="strict",
-            path=cookie_path(request),
+        return login_response(
+            request, token, auth.remember_seconds if body.remember and auth.remember_seconds else None
         )
-        return res
 
     @app.post("/api/v2/auth/password", response_model=AuthResponse)
     async def change_password(body: PasswordChangeBody, request: Request):
         identity = require(request, allow_password_change=True)
+        key = browser_key(request)
+        with repo.db() as db:
+            version = browser_version(db, key)
         token = await auth.change_password(
             identity,
             body.currentPassword.get_secret_value(),
             body.newPassword.get_secret_value(),
             body.remember,
             request.client.host if request.client else "local",
+            browser=(key, version),
             bootstrap_allowed=trusted_bootstrap_listener(request, config),
         )
         restore_saved_environments(token)
-        response = JSONResponse({"authenticated": True})
-        response.set_cookie(
-            cookie_name(request),
-            token,
-            max_age=auth.remember_seconds if body.remember and auth.remember_seconds else None,
-            secure=True,
-            httponly=True,
-            samesite="strict",
-            path=cookie_path(request),
+        return login_response(
+            request, token, auth.remember_seconds if body.remember and auth.remember_seconds else None
         )
-        return response
 
     @app.post("/api/v2/auth/confirm", response_model=AcceptedResponse)
     async def confirm_identity(body: ConfirmIdentityBody, request: Request):
@@ -468,25 +456,15 @@ def create_central_app(
     @app.post("/api/v2/auth/logout", response_model=AuthResponse)
     async def logout(
         request: Request,
-        expected: str | None = Header(
-            None,
-            alias="X-RC-Device",
-            description="Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
-        ),
+        expected: str = Header(..., alias="X-RC-Device"),
     ):
         identity = auth.identity(session_token(request))
         if identity:
-            if expected is not None and expected != identity.device_id:
+            if expected != identity.device_id:
                 raise SessionRequired("登录身份已变化，请刷新。")
             auth.logout(identity)
-        res = JSONResponse({"authenticated": False})
-        # A delayed scoped response must not replace another tab's newer cookie.
-        if expected is not None:
-            return res
-        res.delete_cookie(
-            cookie_name(request), secure=True, httponly=True, samesite="strict", path=cookie_path(request)
-        )
-        return res
+        # A delayed response must not overwrite a newer login.
+        return {"authenticated": False}
 
     install_account_routes(app, repo, auth, config, require, connections.stop_user)
     install_support_routes(app, repo, require)

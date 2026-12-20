@@ -3,7 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
-from tab_client import TabClient as TestClient
+from browser_client import BrowserClient as TestClient
 
 from codex_rc.central.repository import SCHEMA_VERSION
 from codex_rc.central.web import create_central_app
@@ -110,20 +110,9 @@ class SupportTicketTests(CentralFixture):
         self.assertEqual(self.reporter.get(TICKETS, headers={"x-rc-device": "wrong"}).status_code, 401)
         # All inbox access is distinct from environment authorization.
         self.assertEqual(self.admin.get("/api/v2/targets").json()["items"], [])
-        slot = "/api/v2/tabs/" + "a" * 32
-        self.assertEqual(self.admin.get(slot + "/support/tickets").status_code, 401)
-        self.assertEqual(
-            self.admin.post(
-                slot + "/auth/login",
-                headers=HEADERS,
-                json={"username": "fixture-reporter", "password": PASSWORD},
-            ).status_code,
-            200,
-        )
-        self.assertEqual(self.admin.get(slot + "/support/tickets?scope=all").status_code, 403)
-        self.assertEqual(
-            {x["id"] for x in self.admin.get(slot + "/support/tickets").json()["items"]}, {ticket["id"]}
-        )
+        self.assertEqual(self.admin.get("/api/v2/tabs/" + "a" * 32 + "/support/tickets").status_code, 404)
+        self.assertEqual(self.reporter.get(TICKETS + "?scope=all").status_code, 403)
+        self.assertEqual({x["id"] for x in self.reporter.get(TICKETS).json()["items"]}, {ticket["id"]})
         self.assertEqual(len(self.admin.get(TICKETS + "?scope=all").json()["items"]), 3)
 
         with self.repository.db() as db:

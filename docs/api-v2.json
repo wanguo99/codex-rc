@@ -4233,6 +4233,17 @@
             "title": "Initialpasswordpolicy",
             "type": "string"
           },
+          "loginVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loginversion"
+          },
           "manageUpdates": {
             "default": false,
             "title": "Manageupdates",
@@ -4258,14 +4269,14 @@
             "title": "Rememberdays",
             "type": "integer"
           },
+          "sharedLogin": {
+            "default": false,
+            "title": "Sharedlogin",
+            "type": "boolean"
+          },
           "supportTickets": {
             "default": false,
             "title": "Supporttickets",
-            "type": "boolean"
-          },
-          "tabSessions": {
-            "default": false,
-            "title": "Tabsessions",
             "type": "boolean"
           },
           "user": {
@@ -6091,7 +6102,7 @@
       "WebSession": {
         "description": "Secure, HttpOnly, SameSite=Strict browser session.",
         "in": "cookie",
-        "name": "codex_rc_central_session_{slot}",
+        "name": "__Host-rc-login-{port}",
         "type": "apiKey"
       }
     }
@@ -6110,7 +6121,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -6252,7 +6263,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -6415,7 +6426,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -6550,7 +6561,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -6692,7 +6703,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -6837,7 +6848,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -6979,7 +6990,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7124,7 +7135,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7266,7 +7277,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7420,7 +7431,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7583,7 +7594,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7746,7 +7757,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7899,7 +7910,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -8062,7 +8073,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -8207,7 +8218,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -8492,7 +8503,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -8633,6 +8644,15 @@
       "post": {
         "operationId": "login_api_v2_auth_login_post",
         "parameters": [
+          {
+            "in": "header",
+            "name": "X-RC-Login",
+            "required": true,
+            "schema": {
+              "title": "X-Rc-Login",
+              "type": "string"
+            }
+          },
           {
             "description": "Configured HTTPS origin. Required for every mutation and login.",
             "in": "header",
@@ -8775,21 +8795,12 @@
         "operationId": "logout_api_v2_auth_logout_post",
         "parameters": [
           {
-            "description": "Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
-              "title": "X-Rc-Device"
+              "title": "X-Rc-Device",
+              "type": "string"
             }
           },
           {
@@ -8941,7 +8952,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -9227,7 +9238,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -9369,7 +9380,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -9900,7 +9911,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -10044,7 +10055,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -10198,7 +10209,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -10343,7 +10354,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -10478,7 +10489,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -10620,7 +10631,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -10783,7 +10794,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -11158,7 +11169,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -11300,7 +11311,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -11454,7 +11465,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -11701,7 +11712,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -11843,7 +11854,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -11998,7 +12009,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -12172,7 +12183,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -12326,7 +12337,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -12490,7 +12501,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -12635,7 +12646,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -12777,7 +12788,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -12940,7 +12951,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -13082,7 +13093,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -13233,7 +13244,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -13387,7 +13398,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -13531,7 +13542,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -13676,7 +13687,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -13829,7 +13840,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -13993,7 +14004,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -14146,7 +14157,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -14327,7 +14338,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -14478,7 +14489,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -14657,7 +14668,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -14810,7 +14821,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -14981,7 +14992,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -15132,7 +15143,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -15295,7 +15306,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -15458,7 +15469,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -15611,7 +15622,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -15825,7 +15836,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -15987,7 +15998,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -16141,7 +16152,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -16304,7 +16315,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -16449,7 +16460,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -16593,7 +16604,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -16744,7 +16755,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -16907,7 +16918,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -17070,7 +17081,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -17243,7 +17254,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -17396,7 +17407,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -17540,7 +17551,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -17734,7 +17745,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -17885,7 +17896,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -18057,7 +18068,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -18229,7 +18240,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -18392,7 +18403,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -18555,7 +18566,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -18717,7 +18728,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -18880,7 +18891,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -19052,7 +19063,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -19224,7 +19235,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -19452,7 +19463,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -19615,7 +19626,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -19777,7 +19788,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -19950,7 +19961,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -20103,7 +20114,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -20473,7 +20484,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -20645,7 +20656,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -20818,7 +20829,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -20978,7 +20989,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -21168,7 +21179,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -21369,7 +21380,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -21531,7 +21542,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -21697,7 +21708,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -21832,7 +21843,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -21976,7 +21987,7 @@
             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
             "in": "header",
             "name": "X-RC-Device",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -22106,7 +22117,7 @@
   },
   "x-codex-rc-events": {
     "contract": "events-v2.json",
-    "path": "/api/v2/tabs/{slot}/events"
+    "path": "/api/v2/events"
   },
   "x-error-codes": {
     "AUTH_REQUIRED": "Refresh the authenticated device or sign in.",
@@ -22116,11 +22127,10 @@
     "STALE_SCOPE": "Refresh the authorized target and connection epoch.",
     "TARGET_READ_UNAVAILABLE": "Retry this target while retaining the other targets."
   },
-  "x-rc-tab-sessions": {
-    "cookieName": "codex_rc_central_session_{slot}",
-    "cookiePath": "/api/v2/tabs/{slot}",
-    "description": "Required routing prefix for login, authenticated v2 requests and events. The same schemas and authorization apply; the selector is not a credential. No default-session fallback.",
-    "prefix": "/api/v2/tabs/{slot}",
-    "slotPattern": "^[0-9a-f]{32}$"
+  "x-rc-browser-login": {
+    "context": "__Host-rc-browser-{port}",
+    "cookiePath": "/",
+    "description": "Shared browser login. Read auth/session before login. Login conflicts require explicit logout.",
+    "loginVersion": "X-RC-Login"
   }
 }

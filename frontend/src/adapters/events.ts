@@ -2,7 +2,6 @@ import type { EnvironmentVersions, SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
 import { parseLiveTranscript } from '../liveTranscript'
 import type { ConnectionIssue, WorkspaceEvent } from './ports'
-import { tabApiPath } from '../tabSessions'
 
 const PROBE_TIMEOUT_MS = 2000
 const CONNECT_TIMEOUT_MS = 10000
@@ -107,7 +106,7 @@ export function subscribeEvents(
     if (!active || socket) return
     clearTimeout(timer)
     const stream = new WebSocket(
-      (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + tabApiPath(path),
+      (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + path,
       protocols,
     )
     socket = stream

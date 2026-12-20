@@ -14,8 +14,8 @@ from uuid import uuid4
 
 import asyncssh
 import httpx
-from tab_client import PREFIX
-from tab_client import AsyncTabClient
+from browser_client import PREFIX
+from browser_client import AsyncBrowserClient
 
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.ownership import SocketInventory, activate_inventory
@@ -33,7 +33,7 @@ from codex_rc.central.trusted_hosts import (
     load_user_known_hosts,
 )
 from codex_rc.central.web import create_central_app
-from tab_client import COOKIE
+from browser_client import COOKIE
 from codex_rc.transport import TransportFailure
 from codex_rc.passwords import hash_password
 from codex_rc.platform import host
@@ -153,7 +153,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
     def client(self, user):
         token = "fixture-" + user["id"]
         self.repo.issue(user["id"], "hash", self.app.state.auth.digest(token), time() + 600)
-        web = AsyncTabClient(
+        web = AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},
@@ -257,7 +257,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             token = "replacement-login-fixture"
             auth = self.app.state.auth
             device = self.repo.issue(self.ida.user_id, "hash", auth.digest(token), time() + 600)
-            async with AsyncTabClient(
+            async with AsyncBrowserClient(
                 base_url=self.origin,
                 transport=httpx.ASGITransport(app=self.app),
                 headers={"origin": self.origin, "X-RC-Device": device},
@@ -550,7 +550,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 "UPDATE users SET password_hash=? WHERE id=?",
                 (hash_password("synthetic-login-password"), self.ida.user_id),
             )
-        async with AsyncTabClient(
+        async with AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},
@@ -563,6 +563,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertCountEqual(self.credentials, [PasswordAuth, KeyAuth])
             # A second login must not replace already-online transports.
             entries = dict(self.runtime.active)
+            login.cookies.clear()  # Independent browser profile
             self.assertEqual((await login.post("/api/v2/auth/login", json=body)).status_code, 200)
             self.assertEqual(self.runtime.active, entries)
             # Disconnect and read-only refresh do not reconnect or create turns.
@@ -572,6 +573,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await login.get("/api/v2/targets")).status_code, 200)
             self.assertNotIn(remembered, self.runtime.active)
             # A different authenticated device must honor the shared disconnect.
+            login.cookies.clear()  # Independent browser profile
             self.assertEqual((await login.post("/api/v2/auth/login", json=body)).status_code, 200)
             self.assertNotIn(remembered, self.runtime.active)
             saved = (await login.get(root + "/credentials")).json()["savedPassword"]
@@ -581,6 +583,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 ).status_code,
                 200,
             )
+            login.cookies.clear()  # Independent browser profile
             self.assertEqual((await login.post("/api/v2/auth/login", json=body)).status_code, 200)
             self.assertEqual(set(self.runtime.active), {dedicated})
             self.assertEqual(len(self.wires), 2)
@@ -736,7 +739,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 "UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?",
                 (hash_password("synthetic-initial-password"), self.ida.user_id),
             )
-        async with AsyncTabClient(
+        async with AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},

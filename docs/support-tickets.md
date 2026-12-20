@@ -14,7 +14,7 @@
 
 ## API
 
-前缀为 `/api/v2/support/tickets`；独立标签页仍经既有 `/api/v2/tabs/{slot}/...` 路由。精确类型见 [OpenAPI v2](api-v2.json)。
+前缀为 `/api/v2/support/tickets`，使用共享登录和设备头。精确类型见 [OpenAPI v2](api-v2.json)。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |

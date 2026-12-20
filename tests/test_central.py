@@ -9,13 +9,13 @@ from time import time
 from unittest.mock import patch
 from contextlib import closing
 
-from tab_client import PREFIX
-from tab_client import TabClient as TestClient
+from browser_client import PREFIX
+from browser_client import BrowserClient as TestClient
 from codex_rc.central.auth import hash_password, verify_password
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRATIONS, BASE_SCHEMA_VERSION
 from codex_rc.central.web import create_central_app
-from tab_client import COOKIE
+from browser_client import COOKIE
 from codex_rc.mode import resolve_mode
 
 ORIGIN = "https://localhost:6201"
@@ -507,15 +507,14 @@ class CentralWebTests(unittest.TestCase):
         password_hash = self.repo.login_record(name)["password_hash"]
         for i in range(31):
             self.repo.issue(uid, password_hash, f"fixture-{i}", time() + 3600)
-        self.assertEqual(
-            client.post(path, json=dict(payload, password=OTHER), headers=HEADERS).status_code, 401
-        )
+        for user in (client, other):
+            self.assertEqual(user.post(path, json=payload, headers=HEADERS).status_code, 409)
+        self.assertIsNotNone(self.app.state.auth.identity(bob_token))
         self.assertIsNotNone(self.app.state.auth.identity(previous))
+        self.assertEqual(other.post("/api/v2/auth/logout", headers=HEADERS).status_code, 200)
         self.login(other, name)
         self.assertIsNone(self.app.state.auth.identity(bob_token))
         self.assertIsNotNone(self.app.state.auth.identity(previous))
-        self.login(client, name)
-        self.assertIsNone(self.app.state.auth.identity(previous))
         self.assertEqual(self.active_login_count(uid), 33)
         self.assertTrue(all(self.repo.identity(f"fixture-{i}") for i in range(31)))
         with self.repo.db(write=True) as db:
@@ -536,7 +535,6 @@ class CentralWebTests(unittest.TestCase):
                 self.repo.login_record("fixture-alice")["password_hash"],
                 "fixture-next",
                 time() + 3600,
-                previous_digest=self.app.state.auth.digest(previous),
             )
         self.assertIsNotNone(self.app.state.auth.identity(previous))
 
@@ -625,81 +623,64 @@ class CentralWebTests(unittest.TestCase):
         response = browser.post(
             "/api/v2/auth/login", json=dict(username="fixture-bob", password=PASSWORD), headers=HEADERS
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 422)
         self.assertNotIn("set-cookie", response.headers)
-        self.assertEqual(browser.post("/api/v2/auth/logout", headers=HEADERS).status_code, 400)
+        self.assertEqual(browser.post("/api/v2/auth/logout", headers=HEADERS).status_code, 422)
         self.assertTrue(tab.get("/api/v2/auth/session").json()["authenticated"])
 
-    def test_independent_tab_sessions_in_one_browser_cookie_jar(self):
-        from starlette.websockets import WebSocketDisconnect
+    def test_browser_login_race_and_stale_version(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from fastapi.testclient import TestClient as Browser
+        from threading import Barrier
 
-        c = self.enterContext(TestClient(self.app, base_url=ORIGIN))
-        self.login(c, "fixture-alice", remember=True)
-        default_session = c.get("/api/v2/auth/session").json()
-        self.assertTrue(default_session["tabSessions"])
-        prefix = "/api/v2/tabs/" + "b" * 32
-        empty = "/api/v2/tabs/" + "c" * 32
-        self.assertFalse(c.get(prefix + "/auth/session").json()["authenticated"])
-        self.assertEqual(c.get(prefix + "/targets").status_code, 401)
-        login = c.post(
-            prefix + "/auth/login",
-            json=dict(username="fixture-bob", password=PASSWORD, remember=True),
-            headers=HEADERS,
-        )
-        self.assertEqual(login.status_code, 200)
-        cookie = login.headers["set-cookie"]
-        for value in ("HttpOnly", "Secure", "SameSite=strict", "Max-Age=2592000", "Path=" + prefix):
-            self.assertIn(value, cookie)
-        bob = c.get(prefix + "/auth/session").json()
-        self.assertEqual(bob["user"]["username"], "fixture-bob")
-        self.assertEqual(c.get("/api/v2/auth/session").json(), default_session)
-        self.assertFalse(c.get(empty + "/auth/session").json()["authenticated"])
-        self.assertEqual(c.get(prefix + "/targets").json()["items"][0]["id"], self.target_b)
-        self.assertEqual(c.get("/api/v2/targets").json()["items"][0]["id"], self.target_a)
-        self.assertEqual(c.get(prefix + "/targets/" + self.target_a).status_code, 404)
+        c = self.enterContext(Browser(self.app, base_url=ORIGIN))
+        initial = c.get("/api/v2/auth/session").json()
+        headers = HEADERS | {"X-RC-Login": initial["loginVersion"]}
+        gate = Barrier(2)
+
+        def attempt(name):
+            gate.wait()
+            return c.post("/api/v2/auth/login", json=dict(username=name, password=PASSWORD), headers=headers)
+
+        with ThreadPoolExecutor(2) as pool:
+            answers = list(pool.map(attempt, ["fixture-alice", "fixture-bob"]))
+        self.assertEqual(sorted(x.status_code for x in answers), [200, 409])
         self.assertEqual(
-            c.get(prefix + "/targets", headers={"X-RC-Device": default_session["deviceId"]}).status_code, 401
+            self.active_login_count(self.alice["id"]) + self.active_login_count(self.bob["id"]), 1
         )
-        self.assertEqual(c.get(prefix + "/push").status_code, 404)
-        self.assertEqual(c.get(prefix + "/targets/", follow_redirects=False).status_code, 404)
-        self.assertEqual(c.get("/api/v2/tabs/invalid/auth/session").status_code, 404)
-        with (
-            self.assertRaises(WebSocketDisconnect),
-            c.websocket_connect(ORIGIN.replace("https:", "wss:") + prefix + "/events", headers=dict(HEADERS)),
-        ):
-            pass
-        for path, device in ((prefix, default_session["deviceId"]), (empty, bob["deviceId"])):
-            with (
-                self.assertRaises(WebSocketDisconnect),
-                c.websocket_connect(
-                    ORIGIN.replace("https:", "wss:") + path + "/events",
-                    headers=dict(HEADERS),
-                    subprotocols=["codex-rc-v2", "device." + device],
-                ),
-            ):
-                pass
+        for response in answers:
+            if response.status_code == 409:
+                self.assertNotIn("set-cookie", response.headers)
+        device = c.get("/api/v2/auth/session").json()["deviceId"]
+        self.assertEqual(c.get("/api/v2/targets").status_code, 401)
+        self.assertEqual(c.get("/api/v2/targets", headers={"X-RC-Device": device}).status_code, 200)
+        self.assertEqual(c.get("/api/v2/tabs/" + "a" * 32 + "/auth/session").status_code, 404)
+        self.assertEqual(
+            c.post("/api/v2/auth/logout", headers=HEADERS | {"X-RC-Device": device}).status_code, 200
+        )
         self.assertEqual(
             c.post(
-                prefix + "/auth/logout", headers=HEADERS | {"X-RC-Device": default_session["deviceId"]}
+                "/api/v2/auth/login", json=dict(username="fixture-alice", password=PASSWORD), headers=headers
             ).status_code,
-            401,
+            409,
         )
-        with c.websocket_connect(
-            ORIGIN.replace("https:", "wss:") + prefix + "/events",
-            headers=dict(HEADERS),
-            subprotocols=["codex-rc-v2", "device." + bob["deviceId"]],
-        ) as ws:
-            self.assertEqual(ws.receive_json()["targets"], {})
-            self.assertEqual(
-                c.post(
-                    prefix + "/auth/logout", headers=HEADERS | {"X-RC-Device": bob["deviceId"]}
-                ).status_code,
-                200,
-            )
-            with self.assertRaises(WebSocketDisconnect):
-                ws.receive_json()
-        self.assertFalse(c.get(prefix + "/auth/session").json()["authenticated"])
-        self.assertEqual(c.get("/api/v2/auth/session").json()["deviceId"], default_session["deviceId"])
+        current = c.get("/api/v2/auth/session").json()
+        self.assertFalse(current["authenticated"])
+        self.assertNotEqual(current["loginVersion"], initial["loginVersion"])
+        self.assertEqual(
+            c.post(
+                "/api/v2/auth/login",
+                json=dict(username="fixture-bob", password=PASSWORD),
+                headers=HEADERS | {"X-RC-Login": current["loginVersion"]},
+            ).status_code,
+            200,
+        )
+        for path in ("/api/v2/targets", "/api/v2/auth/session"):
+            self.assertEqual(c.get(path, headers={"X-RC-Device": device}).status_code, 401)
+        self.assertEqual(
+            c.post("/api/v2/auth/logout", headers=HEADERS | {"X-RC-Device": device}).status_code, 401
+        )
+        self.assertEqual(c.get("/api/v2/auth/session").json()["user"]["username"], "fixture-bob")
 
     def test_admin_create_disable_and_recent_authorization(self):
         admin, a = self.client(), self.client()
@@ -990,7 +971,7 @@ class InitialCentralPasswordTests(unittest.TestCase):
             headers = {"Origin": endpoint}
             with TestClient(app, base_url=endpoint) as web:
                 self.assertEqual(web.post("/api/v2/auth/login", json=body, headers=headers).status_code, 200)
-                cookie = web.cookies.get(COOKIE)
+                cookie = web.cookies.get("__Host-rc-login-6901")
                 self.assertTrue(web.get("/api/v2/auth/session").json()["mustChangePassword"])
                 self.assertEqual(web.get("/api/v2/targets").status_code, 403)
                 self.assertEqual(web.get("/api/v2/admin/users").status_code, 403)
@@ -1014,7 +995,7 @@ class InitialCentralPasswordTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertFalse(web.get("/api/v2/auth/session").json()["mustChangePassword"])
                 self.assertEqual(web.get("/api/v2/targets").status_code, 200)
-                self.assertNotEqual(cookie, web.cookies.get(COOKIE))
+                self.assertNotEqual(cookie, web.cookies.get("__Host-rc-login-6901"))
                 created = web.post(
                     "/api/v2/admin/users",
                     headers=headers,
@@ -1024,7 +1005,7 @@ class InitialCentralPasswordTests(unittest.TestCase):
             with TestClient(create_central_app(config), base_url=loopback) as web:
                 headers = {"Origin": loopback}
                 self.assertEqual(web.post("/api/v2/auth/login", headers=headers, json=body).status_code, 401)
-                web.cookies.set(COOKIE, cookie, path=PREFIX, domain="127.0.0.1")
+                web.cookies.set("__Host-rc-login-6901", cookie, path="/", domain="127.0.0.1")
                 self.assertEqual(web.get("/api/v2/targets").status_code, 401)
                 self.assertEqual(
                     web.post(
@@ -1033,6 +1014,7 @@ class InitialCentralPasswordTests(unittest.TestCase):
                     200,
                 )
                 self.assertEqual(web.get("/api/v2/targets").status_code, 200)
+                self.assertEqual(web.post("/api/v2/auth/logout", headers=headers).status_code, 200)
                 self.assertEqual(
                     web.post(
                         "/api/v2/auth/login",

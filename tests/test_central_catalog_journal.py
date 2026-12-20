@@ -6,9 +6,9 @@ from time import time
 from uuid import uuid4
 
 import httpx
-from tab_client import AsyncTabClient
+from browser_client import AsyncBrowserClient
 
-from tab_client import COOKIE
+from browser_client import COOKIE
 from test_sessions import T
 
 
@@ -61,7 +61,7 @@ class CatalogJournalTests(CatalogFixture):
             self.assertRegex(row["account_scope"], r"^[0-9a-f]{64}$")
         token = "fixture-second-device"
         repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
-        async with AsyncTabClient(
+        async with AsyncBrowserClient(
             base_url=self.origin, transport=httpx.ASGITransport(app=self.app), cookies={COOKIE: token}
         ) as device:
             self.assertEqual((await device.get(base + "/operations/" + first)).json()["threadId"], T)

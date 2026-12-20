@@ -124,7 +124,7 @@ test('lifecycle subjects retain the target of a duplicate native ID and creation
 })
 
 test('deployment discovery accepts Central v2 and refuses retired modes', async (t) => {
-  const { discoverDeployment, DeploymentIncompatible, supportsAccountTabs } =
+  const { discoverDeployment, DeploymentIncompatible, supportsSharedLogin } =
     await import('../src/adapters/deployment.ts')
   const calls = []
   let replies = {}
@@ -148,20 +148,20 @@ test('deployment discovery accepts Central v2 and refuses retired modes', async 
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = {}
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
-  const capability = '/api/v2/auth/session?capabilities=tab-sessions'
-  replies = { [capability]: { authenticated: false, tabSessions: true } }
-  assert.equal(await supportsAccountTabs(signal), true)
+  const capability = '/api/v2/auth/session?capabilities=browser-login'
+  replies = { [capability]: { authenticated: false, sharedLogin: true } }
+  assert.equal(await supportsSharedLogin(signal), true)
   assert.deepEqual(calls.at(-1), [capability, 'omit'])
   replies = { [capability]: { authenticated: false } }
-  assert.equal(await supportsAccountTabs(signal), false)
-  replies = { [capability]: { authenticated: true, tabSessions: true } }
-  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
+  assert.equal(await supportsSharedLogin(signal), false)
+  replies = { [capability]: { authenticated: true, sharedLogin: true } }
+  await assert.rejects(supportsSharedLogin(signal), DeploymentIncompatible)
   replies = { [capability]: { authenticated: true } }
-  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
-  replies = { [capability]: { authenticated: false, tabSessions: 'unverified' } }
-  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
+  await assert.rejects(supportsSharedLogin(signal), DeploymentIncompatible)
+  replies = { [capability]: { authenticated: false, sharedLogin: 'unverified' } }
+  await assert.rejects(supportsSharedLogin(signal), DeploymentIncompatible)
   replies = {}
-  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
+  await assert.rejects(supportsSharedLogin(signal), DeploymentIncompatible)
   mock.mock.restore()
 })
 

@@ -47,10 +47,10 @@ try {
     await context.route('**/api/**', async (route) => {
       const req = route.request()
       const url = new URL(req.url())
-      const path = url.pathname.replace(/^\/api\/v2\/tabs\/[a-f0-9]{32}\//, '/api/v2/')
+      const path = url.pathname
       if (path === '/api/v2/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
-      if (url.searchParams.get('capabilities') === 'tab-sessions')
-        return route.fulfill({ json: { authenticated: false, tabSessions: true } })
+      if (url.searchParams.get('capabilities') === 'browser-login')
+        return route.fulfill({ json: { authenticated: false, sharedLogin: true } })
       const suffix = path.slice('/api/v2/'.length)
       if (suffix === 'auth/session')
         return route.fulfill({

@@ -16,8 +16,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from tab_client import PREFIX
-from tab_client import TabClient as TestClient
+from browser_client import PREFIX
+from browser_client import BrowserClient as TestClient
 from starlette.websockets import WebSocketDisconnect
 from codex_rc.__main__ import tcp_listeners
 
@@ -105,6 +105,7 @@ class LANConfigTests(unittest.TestCase):
                 if scope["type"] == "websocket":
                     disconnected.set()
 
+            observe_disconnect.state = app.state
             with TestClient(observe_disconnect, base_url=origin) as web:
                 self.assertEqual(web.get("/api/v2/targets").status_code, 401)
                 with (

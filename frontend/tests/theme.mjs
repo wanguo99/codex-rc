@@ -48,7 +48,7 @@ try {
         return route.fulfill({
           json: {
             authenticated: false,
-            tabSessions: true,
+            sharedLogin: true,
             accountTickets: linksEnabled,
             accountRecovery: linksEnabled,
             publicRegistration: linksEnabled,

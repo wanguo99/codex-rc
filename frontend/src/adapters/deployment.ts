@@ -29,15 +29,15 @@ export async function discoverDeployment(signal: AbortSignal): Promise<Deploymen
 }
 
 // Capability discovery must not consult the browser's default login cookie.
-export async function supportsAccountTabs(signal: AbortSignal) {
-  const session = await readMarker('/api/v2/auth/session?capabilities=tab-sessions', signal)
+export async function supportsSharedLogin(signal: AbortSignal) {
+  const session = await readMarker('/api/v2/auth/session?capabilities=browser-login', signal)
   // Do not turn a missing/malformed or accidentally authenticated capability
   // response into permission to use the browser's default account.
   if (
     !session ||
     session.authenticated !== false ||
-    (session.tabSessions !== undefined && typeof session.tabSessions !== 'boolean')
+    (session.sharedLogin !== undefined && typeof session.sharedLogin !== 'boolean')
   )
     throw new DeploymentIncompatible()
-  return session.tabSessions === true
+  return session.sharedLogin === true
 }

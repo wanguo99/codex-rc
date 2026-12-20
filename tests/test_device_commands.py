@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import httpx
 
-from tab_client import COOKIE, AsyncTabClient
+from browser_client import COOKIE, AsyncBrowserClient
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import T
 
@@ -16,7 +16,7 @@ class DeviceCommands(WriteFixture):
         await super().asyncSetUp()
         token = "fixture-peer-device"
         self.repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
-        self.peer = AsyncTabClient(
+        self.peer = AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},

@@ -20,7 +20,7 @@ from ..platform import host
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -380,6 +380,13 @@ MIGRATIONS = {
             CHECK(password_revision IS NULL OR key_revision IS NULL)
         )""",
     ),
+    24: (
+        """CREATE TABLE browser_logins (
+        browser TEXT PRIMARY KEY,device_id TEXT NOT NULL UNIQUE,version TEXT NOT NULL,changed REAL NOT NULL
+        )""",
+        "UPDATE devices SET revoked_at=unixepoch() WHERE revoked_at IS NULL",
+        "DELETE FROM web_sessions",
+    ),
 }
 
 
@@ -609,7 +616,7 @@ class CentralRepository:
         expires_at: float,
         *,
         upgraded_hash=None,
-        previous_digest: str | None = None,
+        browser: tuple[str, str] | None = None,
     ):
         now, device = time(), str(uuid4())
         with self.db(write=True) as conn:
@@ -617,17 +624,10 @@ class CentralRepository:
             if not user or not user["enabled"] or user["password_hash"] != expected_hash:
                 raise ValueError("User identity changed.")
             conn.execute("DELETE FROM web_sessions WHERE expires_at<=?", (now,))
-            # Rotate only a session proven by this request's scoped cookie.
-            # A failed insert rolls back the revocation as well.
-            if previous_digest:
-                previous = conn.execute(
-                    """SELECT s.device_id FROM web_sessions s
-                    JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
-                    WHERE s.digest=? AND s.user_id=? AND d.revoked_at IS NULL""",
-                    (previous_digest, user_id),
-                ).fetchone()
-                if previous:
-                    self._revoke_device(conn, user_id, previous[0])
+            if browser is not None:
+                from .browser_login import claim_browser
+
+                claim_browser(conn, *browser, device, now)
             if upgraded_hash:
                 conn.execute("UPDATE users SET password_hash=? WHERE id=?", (upgraded_hash, user_id))
             conn.execute("INSERT INTO devices(id,user_id,created_at) VALUES (?,?,?)", (device, user_id, now))

@@ -11,6 +11,7 @@ from time import monotonic, time
 
 from fastapi import HTTPException
 
+from .browser_login import BrowserConflict
 from .repository import CentralIdentity, CentralRepository
 from .session_keys import active as active_session_key
 from .web_identity import recently_confirmed
@@ -126,7 +127,7 @@ class CentralAuth:
         source: str,
         *,
         bootstrap_allowed=True,
-        previous_token: str | None = None,
+        browser=None,
     ):
         try:
             username = normalize_username(username)
@@ -154,10 +155,10 @@ class CentralAuth:
                     time()
                     + (self.remember_seconds if remember and self.remember_seconds else SESSION_SECONDS),
                     upgraded_hash=upgraded_hash,
-                    previous_digest=self.digest(previous_token)
-                    if previous_token and len(previous_token) <= 128
-                    else None,
+                    browser=browser,
                 )
+            except BrowserConflict:
+                raise HTTPException(409, "此浏览器的登录已变化，请刷新，换账号前请先退出。") from None
             except ValueError:
                 raise HTTPException(409, "登录期间账户状态已变化，请使用当前密码重新登录。") from None
         identity = self.identity(token)
@@ -212,7 +213,7 @@ class CentralAuth:
         return identity.must_change_password
 
     async def change_password(
-        self, identity, current, replacement, remember, source, *, bootstrap_allowed=True
+        self, identity, current, replacement, remember, source, *, bootstrap_allowed=True, browser=None
     ):
         self.limit_login(identity.username, source)
         async with self.kdf_slots:
@@ -241,6 +242,7 @@ class CentralAuth:
                     self.digest(token),
                     time()
                     + (self.remember_seconds if remember and self.remember_seconds else SESSION_SECONDS),
+                    browser=browser,
                 )
             except ValueError:
                 raise HTTPException(409, "密码已更新，请使用新密码重新登录。") from None

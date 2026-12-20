@@ -158,6 +158,12 @@ def compatible(before, after):
                 return {(p["in"], p["name"]): p for p in op.get("parameters", [])}
 
             original, current = params(old), params(new)
+            if path == "/api/v2/auth/logout" and method == "post":
+                key = ("header", "X-RC-Device")
+                if not current.get(key, {}).get("required") or current[key]["schema"].get("type") != "string":
+                    problems.append(label + " expected required device")
+                elif key in original:
+                    original[key] = current[key]
             for k, p in original.items():
                 if k not in current:
                     problems.append(label + " missing parameter " + str(k))
@@ -168,7 +174,13 @@ def compatible(before, after):
             for k, p in current.items():
                 # Origin was already mandatory for mutations at the deployed baseline.
                 implicit_origin = k == ("header", "Origin") and method not in {"get", "head"}
-                if k not in original and p.get("required") and not implicit_origin:
+                # Deliberate schema 24 boundary: private requests must bind the
+                # expected device. Login alone carries the browser generation.
+                browser_header = (
+                    k == ("header", "X-RC-Device")
+                    and (new.get("security") == [{"WebSession": []}] or path == "/api/v2/auth/logout")
+                ) or (k == ("header", "X-RC-Login") and path == "/api/v2/auth/login" and method == "post")
+                if k not in original and p.get("required") and not implicit_origin and not browser_header:
                     problems.append(label + " new required parameter " + str(k))
             body = old.get("requestBody", {})
             incoming = new.get("requestBody", {})

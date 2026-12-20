@@ -25,12 +25,8 @@ import httpx
 from websockets.exceptions import InvalidStatus
 from websockets.asyncio.client import connect as connect_events
 
-from codex_rc.central.tab_sessions import COOKIE_PREFIX, TAB_PREFIX
 from codex_rc.platform import host
 
-SLOT = "e" * 32
-COOKIE = COOKIE_PREFIX + SLOT
-TAB = TAB_PREFIX + SLOT
 
 if sys.platform == "win32":
     import win32console
@@ -181,8 +177,35 @@ def clean_fixture(directory):
             sleep(0.2)
 
 
+def fixture_protocol(client):
+    # Exercise the original executable only during isolated upgrade/rollback.
+    # Never select an old path for the new service.
+    marker = client.get("/api/v2/auth/session?capabilities=browser-login").json()
+    if marker.get("sharedLogin"):
+        return "/api/v2", f"__Host-rc-login-{client.base_url.port}"
+    assert marker.get("tabSessions")
+    return "/api/v2/tabs/" + "e" * 32, "codex_rc_central_session_" + "e" * 32
+
+
+def fixture_login(client, password):
+    api, _ = fixture_protocol(client)
+    state = client.get(api + "/auth/session").json()
+    return client.post(
+        api + "/auth/login",
+        headers={"X-RC-Login": state.get("loginVersion", "")},
+        json={"username": "admin", "password": password, "remember": False},
+    )
+
+
+def bind_device(client, api):
+    state = client.get(api + "/auth/session").json()
+    client.headers["X-RC-Device"] = state["deviceId"]
+    return state
+
+
 def verify_events(client, url, tls, *, stage_update=None):
-    identity = client.get(TAB + "/auth/session").json()
+    API, COOKIE = fixture_protocol(client)
+    identity = client.get(API + "/auth/session").json()
     assert identity["authenticated"] and not identity["mustChangePassword"]
     cookie = client.cookies[COOKIE]
     options = {
@@ -193,7 +216,7 @@ def verify_events(client, url, tls, *, stage_update=None):
         "close_timeout": 3,
         "proxy": None,
     }
-    endpoint = url.replace("https:", "wss:", 1) + TAB + "/events"
+    endpoint = url.replace("https:", "wss:", 1) + API + "/events"
 
     async def verify_handshakes():
         try:
@@ -342,26 +365,27 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         new_password = "synthetic-account-password-rotated"
         with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
             await_readiness(proc, client)
-            assert client.get(TAB + "/targets").status_code == 401
+            API, COOKIE = fixture_protocol(client)
+            assert client.get(API + "/targets").status_code == 401
             page = client.get("/")
             assert page.is_success and "Codex RC" in page.text
             script = re.search(r'/assets/[^" ]+\.js', page.text)
             assert script and client.get(script[0]).is_success
-            login = client.post(
-                TAB + "/auth/login",
-                json={"username": "admin", "password": password, "remember": False},
-            )
+            login = fixture_login(client, password)
             assert login.is_success
-            assert client.get(TAB + "/auth/session").json()["mustChangePassword"]
+            assert bind_device(client, API)["mustChangePassword"]
             change = client.post(
-                TAB + "/auth/password",
+                API + "/auth/password",
                 json={
                     "currentPassword": password,
                     "newPassword": new_password,
                     "remember": False,
                 },
             )
-            assert change.is_success and client.get(TAB + "/targets").is_success
+            assert change.is_success
+            del client.headers["X-RC-Device"]
+            bind_device(client, API)
+            assert client.get(API + "/targets").is_success
             verify_events(client, url, tls)
             if startup_args:
                 candidate_command(
@@ -456,8 +480,11 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                 trust_env=False,
             ) as client:
                 await_readiness(proc, client)
+                endpoint, current_cookie = fixture_protocol(client)
                 if using_copy:
-                    assert client.get(TAB + "/targets").status_code == 401
+                    client.cookies.set(current_cookie, device_cookie)
+                    assert not client.get(endpoint + "/auth/session").json()["authenticated"]
+                    assert client.get(endpoint + "/targets").status_code == 401
                 else:
                     verify_events(client, url, tls)
                 index = verify_retained_assets(client, assets)
@@ -465,11 +492,11 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                 if assets:
                     assert old_index == assets["previousIndexSha256"]
             with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
-                login = client.post(
-                    TAB + "/auth/login",
-                    json={"username": "admin", "password": new_password, "remember": False},
-                )
-                assert login.is_success and client.get(TAB + "/targets").is_success
+                endpoint, _ = fixture_protocol(client)
+                login = fixture_login(client, new_password)
+                assert login.is_success
+                bind_device(client, endpoint)
+                assert client.get(endpoint + "/targets").is_success
                 if using_copy:
                     verify_events(client, url, tls)
                 if check_update:

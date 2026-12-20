@@ -33,20 +33,35 @@ class OperationStorageTests(TestCase):
             )
 
     def test_old_storage_requires_explicit_upgrade_and_preserves_operation(self):
-        self.assertEqual(SCHEMA_VERSION, 23)
+        self.assertEqual(SCHEMA_VERSION, 24)
         with self.assertRaisesRegex(ValueError, "explicit"), self.repo.db(write=True) as db:
             self.repo.upgrade(db, SCHEMA_VERSION)
         with self.repo.db(write=True) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 21)
             original = tuple(db.execute("SELECT * FROM central_operations").fetchone())
             self.repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 23)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 24)
             restored = db.execute("SELECT * FROM central_operations").fetchone()
             self.assertEqual(tuple(restored)[: len(original)], original)
             self.assertIsNone(restored["executor_id"])
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
         with self.repo.db() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM central_operations").fetchone()[0], 1)
+
+    def test_browser_upgrade_revokes_v23_devices_and_never_picks_a_winner(self):
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, 23, allow_upgrade=True)
+            owner = db.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+            for device in ("one", "two"):
+                db.execute("INSERT INTO devices(id,user_id,created_at) VALUES(?,?,1)", (device, owner))
+                db.execute("INSERT INTO web_sessions VALUES(?,?,?,1,9999999999)", (device, owner, device))
+            self.repo.upgrade(db, 24, allow_upgrade=True)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0], 0)
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM devices WHERE revoked_at IS NULL").fetchone()[0], 0
+            )
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM browser_logins").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_operations").fetchone()[0], 1)
 
     def test_new_schema_is_compared_with_a_staged_old_snapshot(self):
         other = CentralRepository(self.path.with_name("staged.sqlite3"))

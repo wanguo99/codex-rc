@@ -10,11 +10,9 @@ import httpx
 
 from codex_rc.central.ownership import SocketInventory, activate_inventory
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
-from codex_rc.central.tab_sessions import COOKIE_PREFIX, TAB_PREFIX
 
-SLOT = "e" * 32
-COOKIE = COOKIE_PREFIX + SLOT
-TAB = TAB_PREFIX + SLOT
+COOKIE = "__Host-rc-login-6202"
+API = "/api/v2"
 
 
 class SyntheticWire:
@@ -252,7 +250,7 @@ async def central_targets(app, origin, users, threads, seconds, slow_ms=0, obser
             ids.append(target)
             target_names[target] = target_name
             reply = await devices[0][0].post(
-                f"{TAB}/targets/{target}/connect",
+                f"{API}/targets/{target}/connect",
                 json={"method": "password", "password": "synthetic", "operationId": str(uuid4())},
             )
             assert reply.status_code == 202, reply.status_code

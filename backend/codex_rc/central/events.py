@@ -187,7 +187,7 @@ def install_catalog_events(
 
     @app.websocket("/api/v2/events")
     async def events(ws: WebSocket):
-        from .tab_sessions import session_token
+        from .browser_login import session_token
 
         token = session_token(ws)
         owner = auth.identity(token)

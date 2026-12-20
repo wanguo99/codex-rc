@@ -5,9 +5,9 @@ from time import time
 from uuid import uuid4
 
 import httpx
-from tab_client import AsyncTabClient
+from browser_client import AsyncBrowserClient
 
-from tab_client import COOKIE
+from browser_client import COOKIE
 from test_sessions import T
 
 
@@ -39,7 +39,7 @@ class CatalogTests(CatalogFixture):
         wire = self.wires["alpha"]
         wire.calls.clear()
         wire.pause_catalog = asyncio.Event()
-        async with AsyncTabClient(
+        async with AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},

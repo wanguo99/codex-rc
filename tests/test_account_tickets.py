@@ -5,10 +5,11 @@ from time import time
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
-from tab_client import TabClient as TestClient
+from browser_client import BrowserClient as TestClient
 
 from codex_rc.central.web import create_central_app
-from tab_client import COOKIE
+
+COOKIE = "__Host-rc-login-7002"
 from codex_rc.passwords import needs_upgrade
 from central_fixture import CentralFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
 
@@ -268,6 +269,7 @@ class AccountTicketTests(CentralFixture):
             with self.repository.db() as db:
                 last_seen = db.execute("SELECT last_seen FROM devices WHERE id=?", (device,)).fetchone()[0]
                 self.assertGreater(last_seen, time() - 20)
+            self.assertEqual(client.post("/api/v2/auth/logout", headers=HEADERS).status_code, 200)
             self.login(client, USERNAME, CENTRAL)
             self.assertEqual(
                 client.post(
@@ -284,6 +286,7 @@ class AccountTicketTests(CentralFixture):
             )
             self.assertEqual(result.status_code, 201, result.text)
             self.assertEqual(result.json()["user"]["platformRole"], "admin")
+            self.assertEqual(client.post("/api/v2/auth/logout", headers=HEADERS).status_code, 200)
             self.login(client, "fixture-random", result.json()["initialPassword"])
             self.assertTrue(client.get("/api/v2/auth/session").json()["mustChangePassword"])
             self.assertTrue(client.cookies.get(COOKIE))

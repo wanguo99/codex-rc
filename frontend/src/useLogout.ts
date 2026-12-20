@@ -1,5 +1,4 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { accountSlot, tabApiPath } from './tabSessions'
 
 type Attempt = { mode: 'central'; device: string }
 type Phase = 'sending' | 'unknown' | 'active' | 'replaced'
@@ -11,7 +10,7 @@ function valid(value: unknown): value is Attempt {
 }
 
 export function useLogout(mode: 'central', lock: () => void, finish: (replaced: boolean) => void) {
-  const key = 'codex-rc.logout.v1.' + mode + '.' + accountSlot
+  const key = 'codex-rc.logout.v1.' + mode
   let saved: Attempt | null = null
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null')
@@ -38,7 +37,7 @@ export function useLogout(mode: 'central', lock: () => void, finish: (replaced: 
   async function exchange(attempt: Attempt, write: boolean) {
     const device = attempt.device
     const endpoint = '/api/v2/auth/' + (write ? 'logout' : 'session')
-    const response = await fetch(tabApiPath(endpoint), {
+    const response = await fetch(endpoint, {
       method: write ? 'POST' : 'GET',
       credentials: 'same-origin',
       cache: 'no-store',

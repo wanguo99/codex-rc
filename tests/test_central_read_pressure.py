@@ -6,7 +6,7 @@ from time import time
 from unittest.mock import patch
 
 import httpx
-from tab_client import COOKIE, AsyncTabClient
+from browser_client import COOKIE, AsyncBrowserClient
 
 from central_catalog_fixture import CatalogFixture
 from test_sessions import T
@@ -146,7 +146,8 @@ class ReadPressureTests(CatalogFixture):
 
             await self.app(scope, receive_with_disconnect, send)
 
-        return AsyncTabClient(
+        connection.state = self.app.state
+        return AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=connection),
             headers={"origin": self.origin},
@@ -205,7 +206,7 @@ class ReadPressureTests(CatalogFixture):
         path = self.base + "/threads"
         async with (
             self.browser(closed) as phone,
-            AsyncTabClient(
+            AsyncBrowserClient(
                 base_url=self.origin,
                 transport=httpx.ASGITransport(app=self.app),
                 headers={"origin": self.origin},

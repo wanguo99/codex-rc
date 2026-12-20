@@ -7,10 +7,10 @@ from unittest.mock import patch as mock_patch
 from uuid import uuid4
 
 import httpx
-from tab_client import PREFIX
-from tab_client import AsyncTabClient
+from browser_client import PREFIX
+from browser_client import AsyncBrowserClient
 
-from tab_client import COOKIE
+from browser_client import COOKIE
 from test_sessions import metadata, T
 
 
@@ -153,7 +153,7 @@ class CatalogEventTests(CatalogFixture):
         self.app.state.repository.issue(
             self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600
         )
-        async with AsyncTabClient(
+        async with AsyncBrowserClient(
             base_url=self.origin,
             transport=httpx.ASGITransport(app=self.app),
             headers={"origin": self.origin},

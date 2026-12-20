@@ -54,7 +54,7 @@ def declare_contract(app, version):
         if "x-codex-rc-events" in spec:
             return spec
         spec["x-codex-rc-events"] = {
-            "path": prefix + "/tabs/{slot}/events",
+            "path": prefix + "/events",
             "contract": "events-" + version + ".json",
         }
         spec["x-error-codes"] = {
@@ -68,17 +68,16 @@ def declare_contract(app, version):
         cookie = {
             "type": "apiKey",
             "in": "cookie",
-            "name": "codex_rc_central_session_{slot}",
+            "name": "__Host-rc-login-{port}",
             "description": "Secure, HttpOnly, SameSite=Strict browser session.",
         }
         schemes = spec["components"].setdefault("securitySchemes", {})
         schemes["WebSession"] = cookie
-        spec["x-rc-tab-sessions"] = {
-            "prefix": "/api/v2/tabs/{slot}",
-            "slotPattern": "^[0-9a-f]{32}$",
-            "cookieName": "codex_rc_central_session_{slot}",
-            "cookiePath": "/api/v2/tabs/{slot}",
-            "description": "Required routing prefix for login, authenticated v2 requests and events. The same schemas and authorization apply; the selector is not a credential. No default-session fallback.",
+        spec["x-rc-browser-login"] = {
+            "cookiePath": "/",
+            "context": "__Host-rc-browser-{port}",
+            "loginVersion": "X-RC-Login",
+            "description": "Shared browser login. Read auth/session before login. Login conflicts require explicit logout.",
         }
         security = [{"WebSession": []}]
         for path, methods in spec["paths"].items():
@@ -110,7 +109,7 @@ def declare_contract(app, version):
                         {
                             "in": "header",
                             "name": "X-RC-Device",
-                            "required": False,
+                            "required": True,
                             "schema": {"type": "string"},
                             "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
                         }
