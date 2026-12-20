@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1275,3 +1275,17 @@ Chromium、Firefox、WebKit 模拟工作台均验证手机快捷按钮位于会�
 Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单、全屏、侧栏、搜索、手势与草稿。Chromium 使用模拟触摸输入，WebKit 使用合成事件。无障碍扫描未报告违规，部分对比度与名称匹配需人工判断。隔离 HTTPS 登录和 SSH PTY 测试通过。未验 iPhone 真机。
 
 7002 四个 HTTPS 入口三轮就绪、匿名 HTTP/WSS 和各 47 项资源通过。首页摘要与候选一致，匿名目标读取 401、终端握手 403。构建日志无异常命中。**切换日志验收失败**，三次汇总为 87、95、105 行，均含退出超时分类 4 行、工作区 409 分类 2 行、其他 13 行。计数未增长，不等同于 19 个独立故障。委托账号仅能读取汇总，需服务所有者核对切换窗口脱敏分类和进程归属。未自动回退。未触发 GitHub 更新。
+
+<a id="updates-dc00e08"></a>
+
+## 168. 版本检测与设置标签页（2026-12-20）
+
+7002 由 52f5935 经本地签名发布更新至 dc00e08，保持 0.0.3-rc、v24 和 SSH 终端开启。e6d2241 提供发行公钥、更新策略和设置标签页，b2de5ce 统一两个独立按钮的图标，dc00e08 在策略页加入主动检查。未安装生产升级计时器、授权自动安装、打标签或发布 Release。首次启用托管升级见[安装说明](shared-release.md#启用托管升级)。回退需以当前程序为前序，为上一版同库源码重新制作签名制品，保留当前库和备份。
+
+| 提交 | 更新包 SHA-256 | 单文件 SHA-256 | 前端 SHA-256 |
+| --- | --- | --- | --- |
+| `dc00e0818127f86fd2cb365f6bf06eef1c0a30a4` | `7b43282463f22f5038d86e1a6ec2de8a6f4f65f42552bad7d177047d572440f4` | `271b0508cf273bbcd0d6fff83077d741e56c66f8e0d195c85df29fb1220b8463` | `6ea41585b25afdc52be942ec936528cf1b85e7749020e4393159ba19259f2a25` |
+
+后端 91 项通过。Chromium、WebKit 完整浏览器和各 8 项专项通过，含切换子页、策略保存、关闭定期检查后手动查询、最大化终端不改变会话全屏状态。隔离 HTTPS 登录、SSH PTY、单文件升级和回退通过。安装器用临时私有目录、合成管理员和模拟 systemctl 验证，公钥与源码一致。公开 GitHub 列表只读查询成功，未用真实发行私钥测试签名或实际在线升级，未验手机真机。发布容器 JS/CSS 合计 1,720,600 B，总上限 1,730,000 B，终端与其余资源分项预算调整为 355,000 和 1,375,000 B。
+
+四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 47 项静态资源通过。回环首页摘要匹配，匿名目标 401、终端 WSS 403，备份已验证。本次切换日志 25 行、复查 33 行，均为 clean。此前第 167 节异常未在本次复现，原因未确认。
