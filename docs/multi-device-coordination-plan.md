@@ -490,7 +490,7 @@ PR 合并执行相关 Chromium、WebKit 合成测试及后端契约回归。NS12
 
 | 专项 | 需交付的证据和边界 |
 | --- | --- |
-| QA-01 CI 基线，独立跟进 | 2026-12-20 11:11（UTC+8）核对当前 checkout [130c55d · #50573566529](https://github.com/wanguo99/codex-rc/actions/runs/50573566529)，该次 CI 仍在运行，最终结论未核实。[1adaba3 · #50572250679](https://github.com/wanguo99/codex-rc/actions/runs/50572250679) 已通过。历史失败线索见下文，不纳入 PR-01 |
+| QA-01 CI 基线，独立跟进 | 2026-12-20 11:11（UTC+8）核对当前 checkout [130c55d · #50573566529](https://github.com/wanguo99/codex-rc/actions/runs/50573566529)，该次 CI 当时仍在运行，12 月 20 日接手时通过 GitHub Actions API 确认最终成功。[1adaba3 · #50572250679](https://github.com/wanguo99/codex-rc/actions/runs/50572250679) 已通过。历史失败线索见下文，不纳入 PR-01 |
 | QA-02 协议与文档 | 按目录、活动分页、流式文本、审批、问答、额度和 Windows 代理列出 CLI、共享后台、schema 与实测范围。文档中的 0.173.0 schema 与 0.175.0 额度专项不等于完整支持矩阵。清理架构文档残留推送描述，核对用户入口。可在 README 用已验证构建和合成内容展示终端→网页发送→原终端收到回复 |
 | QA-03 性能 | 固定长轮、长输出、跨会话、前台恢复与双端夹具。按构建记录请求、RPC、渲染、内存和取消结果，使用现有质量预算；新增阈值先测基线 |
 | QA-04 移动验收 | 既有 iPhone 主题、横屏键盘专项不重复立项。冻结候选后在实际手机验证登录、SSH、找会话、输入、跨会话交互、历史执行记录、长 Diff 返回与恢复。WebKit 合成测试单列 |
@@ -499,7 +499,8 @@ PR 合并执行相关 Chromium、WebKit 合成测试及后端契约回归。NS12
 | QA-07 长稳 | 24 小时基准、72 小时长稳保留为独立门槛，本轮不执行，不以短测替代 |
 | QA-08 发行包 | 冻结版本核对许可、第三方 NOTICE、完整对应源码、安装说明、签名、校验和、升级和回退。按[发布清单](release-checklist.md)记录，禁止在生产制造故障 |
 
-**QA-01 历史失败线索**。[a38da95 · #50572045035](https://github.com/wanguo99/codex-rc/actions/runs/50572045035) 失败，注释指向 [workspace-domains.mjs 第 333 行](https://github.com/wanguo99/codex-rc/blob/a38da95553e5987a1254f69548cd253b49e25a4e/frontend/tests/workspace-domains.mjs#L333) 的“服务更新后手机草稿与替换事件流”用例（not ok 16）。[6eb7abc · #50522295788](https://github.com/wanguo99/codex-rc/actions/runs/50522295788) 在 Linux builder 检查步骤失败。两次失败分别按首条失败断言、环境和事件时序复现并保存去敏报告，尚未核实根因是否相同。后续通过不代表根因已解决。
+**QA-01 复核（2026-12-20）**。核对 GitHub Check Run 注释和对应版本源码。[a38da95](https://github.com/wanguo99/codex-rc/actions/runs/50572045035) 的第 333 行比较更新通知出现前后的输入框边界，当前版本在 Chromium 和 WebKit 单独运行 `node --test --test-name-pattern='a service update keeps' frontend/tests/workspace-domains.mjs` 均通过。[6eb7abc](https://github.com/wanguo99/codex-rc/actions/runs/50522295788) 的注释指向 [shell.mjs 第 24 行](https://github.com/wanguo99/codex-rc/blob/6eb7abc5f6a9b26034b65b0cb4fb01e75bb4e9d3/frontend/tests/workspace/shell.mjs#L24) 展开导航侧栏的点击。两引擎运行 `node frontend/tests/workspace-read.mjs --through catalog-chat` 均通过 shell 阶段。此次为本地合成复测。匿名下载第二次作业日志返回 HTTP 403，尚不能判定原始浏览器版本、事件顺序或共同根因。需从有权读取日志的 Actions 账号提取首条错误与调用轨迹。保留原断言。
+
 
 QA-04–08 按正式发布门槛单独验收，不作为 PR-01 合并条件。冻结候选验收、生产部署和公开发布分别记录。真实环境验证和公开发布分别授权，开发或维护部署成功均不自动创建标签和 Release。
 
