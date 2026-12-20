@@ -54,11 +54,13 @@ function move(key: StatusField, delta: number) {
       <label class="appearance-control">
         待处理交互
         <select v-model="value.autoInteractionPopup" aria-label="待处理交互">
-          <option :value="true">独立交互区（默认）</option>
-          <option :value="false">在会话内处理</option>
+          <option :value="true">全局前置（默认）</option>
+          <option :value="false">会话内</option>
         </select>
       </label>
-      <p class="muted small">独立交互区不会抢占焦点；关闭后仍可在会话列表直接处理。</p>
+      <p class="muted small">
+        全局前置可在当前页面处理其他会话的请求，输入焦点保持不变。选择会话内后，打开对应会话或从列表进入处理。
+      </p>
       <label class="appearance-checkbox">
         <input v-model="value.renderAllMessages" type="checkbox" />
         完整渲染已加载消息（辅助阅读）

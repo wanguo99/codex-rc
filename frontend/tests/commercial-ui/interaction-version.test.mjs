@@ -289,10 +289,18 @@ test('an inline answer uses the observed version and a before-dispatch rejection
     await button(page.getByLabel('工作台工具', { exact: true }), '系统设置').click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
     await settings.getByText('阅读与交互', { exact: true }).click()
-    await settings.getByLabel('待处理交互', { exact: true }).selectOption('false')
+    const preference = settings.getByLabel('待处理交互', { exact: true })
+    assert.deepEqual(await preference.locator('option').allTextContents(), ['全局前置（默认）', '会话内'])
+    assert.equal(await preference.inputValue(), 'true')
+    await preference.selectOption({ label: '会话内' })
     await button(settings, '保存设置').click()
     const inline = page.getByRole('group', { name: '待处理交互', exact: true })
     await inline.getByText('合成审批', { exact: true }).waitFor()
+    assert.equal(data.writes.length, 0)
+    await page.reload()
+    await sessionRow('项目 B').click()
+    await inline.getByText('合成审批', { exact: true }).waitFor()
+    assert.equal(data.writes.length, 0)
     await page.route(
       writePath,
       (route) => {
