@@ -129,8 +129,6 @@ const props = defineProps<{
   canManageConnections?: boolean
   manageUpdates?: boolean
   canManageUsers?: boolean
-  canSupport?: boolean
-  supportOpen?: boolean
   tutorialOpen?: boolean
   usersOpen?: boolean
   connectionsOpen?: boolean
@@ -143,7 +141,6 @@ const emit = defineEmits<{
   degraded: []
   connections: []
   users: []
-  support: []
   tutorial: []
   closeConnections: []
 }>()
@@ -172,13 +169,11 @@ const activePanel = computed(
     settingsPanel.value ??
     (props.usersOpen
       ? 'users'
-      : props.supportOpen
-        ? 'support'
-        : props.tutorialOpen
-          ? 'tutorial'
-          : props.connectionsOpen
-            ? 'connections'
-            : undefined),
+      : props.tutorialOpen
+        ? 'tutorial'
+        : props.connectionsOpen
+          ? 'connections'
+          : undefined),
 )
 function restoreRailFocus() {
   const trigger = connectionEntry
@@ -322,8 +317,7 @@ function navigate(action: RailAction) {
     return
   }
   if (settingsPanel.value) closeSettings(false)
-  const centralTool =
-    action === 'connections' || action === 'users' || action === 'support' || action === 'tutorial'
+  const centralTool = action === 'connections' || action === 'users' || action === 'tutorial'
   if (props.connectionsOpen && !centralTool) emit('closeConnections')
   closeDrawer(action === 'sessions')
   switch (action) {
@@ -337,9 +331,6 @@ function navigate(action: RailAction) {
       break
     case 'users':
       if (props.canManageUsers) emit('users')
-      break
-    case 'support':
-      if (props.canSupport) emit('support')
       break
     case 'tutorial':
       emit('tutorial')
@@ -2191,7 +2182,6 @@ watch(versions, (next) => {
         :update-available="
           !!serviceUpdates.status.value?.latest && serviceUpdates.status.value.strategy !== 'ignore'
         "
-        :can-support="canSupport"
         :restricted="false"
         :preference-notice="''"
         :active-panel="activePanel"

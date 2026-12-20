@@ -55,7 +55,7 @@ const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
-const centralPanel = ref<CentralPanel | 'support' | 'tutorial' | null>(null)
+const centralPanel = ref<CentralPanel | 'tutorial' | null>(null)
 const centralToolsLocked = ref(false)
 const SessionWorkspace = defineAsyncComponent({
   loader: () => import('../workspace/SessionWorkspace.vue'),
@@ -64,7 +64,6 @@ const SessionWorkspace = defineAsyncComponent({
   delay: 0,
 })
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
-const SupportTickets = defineAsyncComponent(() => import('./SupportTickets.vue'))
 const TutorialPanel = defineAsyncComponent(() => import('./TutorialPanel.vue'))
 const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
 const notification = ref<SessionLink | null>(null)
@@ -200,14 +199,6 @@ function toggleUsers() {
   else {
     closeAccount()
     centralPanel.value = 'users'
-  }
-}
-function toggleSupport() {
-  if (!auth.value?.supportTickets || centralToolsLocked.value) return
-  if (centralPanel.value === 'support') closeCentralTools()
-  else {
-    closeAccount()
-    centralPanel.value = 'support'
   }
 }
 function toggleTutorial() {
@@ -418,15 +409,12 @@ const backdropEvents = backdropDismiss(closeAccount)
     :can-manage-users="!!account?.platformAdmin"
     :manage-updates="auth.manageUpdates"
     :users-open="centralPanel === 'users'"
-    :support-open="centralPanel === 'support'"
     :tutorial-open="centralPanel === 'tutorial'"
-    :can-support="!!auth.supportTickets"
     :connections-open="!!centralPanel"
     :connections-locked="centralToolsLocked"
     :shell-modal="!!accountPanel"
     @connections="toggleConnections"
     @users="toggleUsers"
-    @support="toggleSupport"
     @tutorial="toggleTutorial"
     @close-connections="closeCentralTools"
   >
@@ -449,19 +437,10 @@ const backdropEvents = backdropDismiss(closeAccount)
       />
     </template>
     <template #connections="{ mobile, enroll }">
-      <SupportTickets
-        v-if="centralPanel === 'support' && auth?.supportTickets && account"
-        :key="account.platformAdmin ? 'support-admin' : 'support-user'"
-        :mobile="mobile"
-        :username="account.name"
-        :admin="!!account.platformAdmin"
-        @close="closeCentralTools"
-        @locked="centralToolsLocked = $event"
-      />
-      <TutorialPanel v-else-if="centralPanel === 'tutorial'" :mobile="mobile" @close="closeCentralTools" />
+      <TutorialPanel v-if="centralPanel === 'tutorial'" :mobile="mobile" @close="closeCentralTools" />
       <CentralTools
         :enroll="enroll"
-        v-else-if="auth?.identity && account && centralPanel !== 'support'"
+        v-else-if="auth?.identity && account"
         :panel="centralPanel"
         :mobile="mobile"
         :identity="auth.identity"

@@ -249,7 +249,6 @@ export async function withWorkspaceFixture(run, options = {}) {
         }
         json = {
           authenticated,
-          supportTickets: !!options.supportTickets,
           accountTickets: true,
           accountRecovery: true,
           publicRegistration: true,
@@ -291,9 +290,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       } else if (path === api + '/auth/logout' && req.method() === 'POST') {
         authenticated = false
         json = { authenticated: false }
-      } else if (path === api + '/support/tickets' && options.supportTickets) {
-        assert.equal(req.method(), 'GET')
-        json = { items: [], nextCursor: null }
       } else if (path === api + '/auth/account-tickets/consume') {
         const body = req.postDataJSON()
         if (body.purpose === 'recovery') {

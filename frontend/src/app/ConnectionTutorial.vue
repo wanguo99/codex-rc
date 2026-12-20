@@ -140,7 +140,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
           />
           <p class="muted small">
             先核对主机指纹。公钥是 .pub
-            文件，连接认证所用的是专用私钥及其解密口令（如有）；不要把私钥或密码写入工单或日志。
+            文件，连接认证所用的是专用私钥及其解密口令（如有）；不要把私钥或密码写入公开 Issue 或日志。
           </p>
         </section>
 

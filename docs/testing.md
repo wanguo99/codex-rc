@@ -108,7 +108,7 @@ npm run build
 | `npm run test:auth-coordinator` / `test:auth-inventory` | 身份恢复与调用预算 |
 | `npm run test:workspace:domains` | 按用例隔离浏览器、合成账号与服务的独立功能验证 |
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
-| `npm run test:browser` | 标签页、主题、工单、注销及完整工作台 |
+| `npm run test:browser` | 标签页、主题、项目反馈、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
 
 独立领域测试可选择单个用例，不需要运行前序用例：

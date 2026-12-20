@@ -206,6 +206,11 @@ def main():
     queue = "/api/v2/targets/{target_id}/threads/{thread_id}/queue"
     retired = {queue, queue + "/reorder", queue + "/start", queue + "/{item_id}"}
     retired |= {
+        "/api/v2/support/tickets",
+        "/api/v2/support/tickets/{ticket_id}",
+        "/api/v2/support/tickets/{ticket_id}/history",
+        "/api/v2/support/tickets/{ticket_id}/replies",
+        "/api/v2/support/tickets/{ticket_id}/transition",
         "/api/v2/push",
         "/api/v2/devices",
         "/api/v2/devices/{device_id}",
@@ -217,7 +222,7 @@ def main():
     for route in retired:
         before["paths"].pop(route, None)
     retired_fields = {
-        "SessionView": ("canUseLocal",),
+        "SessionView": ("canUseLocal", "supportTickets"),
         "EnrollmentPolicy": ("localAvailable",),
         "TargetPreferences": ("hidden", "tags", "tagAssignments"),
     }

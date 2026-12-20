@@ -1,21 +1,17 @@
 <script setup lang="ts">
-import { ref, computed, useId, nextTick } from 'vue'
+import { ref, useId, nextTick } from 'vue'
 import { sshTerminalEnabled } from './adapters/deployment'
 import { CHAT_MARGIN, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
+import ProjectFeedback from './ProjectFeedback.vue'
+import { version } from '../package.json'
 import UpdatePolicy from './UpdatePolicy.vue'
 const props = defineProps<{ appearance: Appearance; updates?: ReturnType<typeof useServiceUpdates> }>()
-const tabs = computed(() => [
-  '主题与布局',
-  '阅读与交互',
-  ...(sshTerminalEnabled ? ['终端'] : []),
-  '状态栏',
-  ...(props.updates ? ['软件更新'] : []),
-])
+const tabs = ['主题与布局', '阅读与交互', ...(sshTerminalEnabled ? ['终端'] : []), '状态栏', '更新与反馈']
 const active = ref('主题与布局')
 const id = useId()
 function navigate(e: KeyboardEvent, i: number) {
-  const count = tabs.value.length
+  const count = tabs.length
   const index = (
     { ArrowLeft: (i + count - 1) % count, ArrowRight: (i + 1) % count, Home: 0, End: count - 1 } as Record<
       string,
@@ -24,7 +20,7 @@ function navigate(e: KeyboardEvent, i: number) {
   )[e.key]
   if (index === undefined) return
   e.preventDefault()
-  active.value = tabs.value[index]
+  active.value = tabs[index]
   void nextTick(() => document.getElementById(id + active.value)?.focus())
 }
 const emit = defineEmits<{ save: [Appearance] }>()
@@ -166,16 +162,17 @@ function move(key: StatusField, delta: number) {
       </div>
     </section>
     <section
-      v-show="active === '软件更新'"
+      v-show="active === '更新与反馈'"
       role="tabpanel"
-      :id="id + 'panel软件更新'"
-      :aria-labelledby="id + '软件更新'"
+      :id="id + 'panel更新与反馈'"
+      :aria-labelledby="id + '更新与反馈'"
       class="appearance-group"
-      v-if="updates"
     >
-      <UpdatePolicy :updates="updates" />
+      <UpdatePolicy v-if="updates" :updates="updates" />
+      <p v-else>当前版本 v{{ version }}</p>
+      <ProjectFeedback />
     </section>
-    <div v-show="active !== '软件更新'" class="appearance-actions">
+    <div v-show="active !== '更新与反馈'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
       <button class="primary" @click="emit('save', value)">保存设置</button>
     </div>

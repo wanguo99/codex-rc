@@ -40,7 +40,6 @@ export type AuthState = {
   promptLibraryAccess: boolean
   manageThreads: boolean
   deleteThreads: boolean
-  supportTickets?: boolean
   accountTickets?: boolean
   accountRecovery?: boolean
   publicRegistration?: boolean

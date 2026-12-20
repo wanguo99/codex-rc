@@ -547,6 +547,27 @@ class CentralWebTests(unittest.TestCase):
         self.assertNotIn("设备", result.json()["detail"])
         self.assertFalse(self.active_login_count(self.alice["id"]))
 
+    def test_retired_support_api_preserves_private_history(self):
+        path = "/api/v2/support/tickets"
+        with self.repo.db(write=True) as db:
+            db.execute(
+                """INSERT INTO support_tickets(id, requester_id,request_id,title,description,category,priority,created_at,updated_at)
+                VALUES('fixture',?,'fixture','fixture','private history','other','normal',1,1)""",
+                (self.admin["id"],),
+            )
+        for name in ("fixture-admin", "fixture-alice"):
+            client = self.client()
+            self.login(client, name)
+            self.assertNotIn("supportTickets", client.get("/api/v2/auth/session").json())
+            self.assertEqual(client.get(path).status_code, 404)
+            self.assertEqual(client.post(path, headers=HEADERS, json={}).status_code, 404)
+        self.assertFalse(any(route.path.startswith(path) for route in self.app.routes))
+        with self.repo.db() as db:
+            self.assertEqual(
+                db.execute("SELECT description FROM support_tickets WHERE id='fixture'").fetchone()[0],
+                "private history",
+            )
+
     def test_portable_updates_only_check_for_admin(self):
         from codex_rc.central.release_notices import ReleaseNotices
         from uuid import uuid4

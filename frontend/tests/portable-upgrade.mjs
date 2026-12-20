@@ -9,9 +9,11 @@ import { loginWorkspace } from './workspace/login.mjs'
 const [previous, candidate] = process.argv.slice(2)
 assert.ok(previous && candidate, 'Expected the previous and staged candidate dist directories')
 const report = JSON.parse(await readFile(join(candidate, 'portable-release.json'), 'utf8'))
-const support = report.retained.find(({ name }) => /^SupportTickets-.*\.js$/.test(name))
-assert.ok(support, 'The candidate must retain the old lazy-loaded menu')
-const asset = '/assets/' + support.name
+const settingsChunk = [...report.retained, ...report.shared].find(({ name }) =>
+  /^SettingsDialog-.*\.js$/.test(name),
+)
+assert.ok(settingsChunk, 'The candidate must retain the old lazy-loaded menu')
+const asset = '/assets/' + settingsChunk.name
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 
 await withWorkspaceFixture(
@@ -35,16 +37,11 @@ await withWorkspaceFixture(
     assert.notEqual(controls.eventSocket, socket, 'The old browser must establish a new event connection')
     assert.equal(await composer.inputValue(), '跨版本保留的未发送草稿')
 
-    await page.getByRole('button', { name: '工单系统', exact: true }).click()
-    const menu = page.getByRole('dialog', { name: '工单中心', exact: true })
+    await page.getByRole('button', { name: '系统设置', exact: true }).click()
+    const menu = page.getByRole('dialog', { name: '系统设置', exact: true })
     await menu.waitFor()
-    const previousScript = await readFile(join(previous, 'assets', support.name), 'utf8')
-    assert.equal(
-      await menu.evaluate(
-        (node) => node.closest('[data-package-build]')?.getAttribute('data-package-build') ?? null,
-      ),
-      previousScript.includes(report.previousCommit) ? report.previousCommit : null,
-    )
+    assert.equal(hash(await readFile(join(previous, 'assets', settingsChunk.name))), settingsChunk.sha256)
+    await menu.getByRole('tab', { selected: true }).waitFor()
     const served = assetServer.requests.find(({ path }) => path === asset)
     assert.equal(served?.contentType, 'application/javascript')
     assert.ok(['gzip', 'br'].includes(served?.encoding))
@@ -52,8 +49,8 @@ await withWorkspaceFixture(
       async (path) => Array.from(new Uint8Array(await (await fetch(path)).arrayBuffer())),
       asset,
     )
-    assert.equal(hash(Buffer.from(bytes)), support.sha256)
-    await menu.getByRole('button', { name: '关闭工单中心' }).click()
+    assert.equal(hash(Buffer.from(bytes)), settingsChunk.sha256)
+    await menu.getByRole('button', { name: '关闭设置' }).click()
 
     const preferencesRead = page.waitForResponse(
       (response) => response.url().endsWith('/targets/east/preferences') && response.ok(),
@@ -79,6 +76,6 @@ await withWorkspaceFixture(
       await fresh.close()
     }
   },
-  { assets: previous, serviceWorkers: true, supportTickets: true },
+  { assets: previous, serviceWorkers: true },
 )
 console.log('PASS immutable lazy asset, Service Worker, reconnect, scoped draft and new-version tab')

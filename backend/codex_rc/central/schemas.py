@@ -78,7 +78,6 @@ class SessionUser(BaseModel):
 class SessionView(BaseModel):
     sharedLogin: bool = False
     loginVersion: str | None = None
-    supportTickets: bool = False
     accountTickets: bool = False
     accountRecovery: bool = False
     publicRegistration: bool = False

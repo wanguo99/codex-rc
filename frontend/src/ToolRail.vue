@@ -4,8 +4,7 @@ import { version } from '../package.json'
 import GitHubIcon from './GitHubIcon.vue'
 import { useDialogFocus } from './dialogFocus'
 import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
-export type RailAction =
-  'sessions' | 'connections' | 'users' | 'support' | 'tutorial' | 'settings' | 'version'
+export type RailAction = 'sessions' | 'connections' | 'users' | 'tutorial' | 'settings' | 'version'
 const props = defineProps<{
   drawer: boolean
   expanded: boolean
@@ -15,7 +14,6 @@ const props = defineProps<{
   canManageConnections?: boolean
   updateAvailable?: boolean
   canManageUsers?: boolean
-  canSupport?: boolean
   restricted: boolean
   preferenceNotice: string
   activePanel?: Exclude<RailAction, 'sessions'>
@@ -44,7 +42,6 @@ const primary = [
   { id: 'sessions', label: '会话列表' },
   { id: 'connections', label: '连接管理' },
   { id: 'users', label: '用户管理' },
-  { id: 'support', label: '工单系统' },
   { id: 'tutorial', label: '使用教程' },
   { id: 'settings', label: '系统设置' },
 ] as const
@@ -83,10 +80,7 @@ function selected(id: (typeof primary)[number]['id']) {
     <nav class="rail-primary" aria-label="会话导航">
       <button
         v-for="item in primary.filter(
-          ({ id }) =>
-            (id !== 'connections' || canManageConnections) &&
-            (id !== 'users' || canManageUsers) &&
-            (id !== 'support' || canSupport),
+          ({ id }) => (id !== 'connections' || canManageConnections) && (id !== 'users' || canManageUsers),
         )"
         :key="item.id"
         type="button"
@@ -140,17 +134,6 @@ function selected(id: (typeof primary)[number]['id']) {
         >
           <circle cx="9" cy="8" r="3" />
           <path d="M3 19v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v1" stroke-linecap="round" />
-        </svg>
-        <svg
-          v-else-if="item.id === 'support'"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <rect x="4" y="5" width="16" height="14" rx="2" />
-          <path d="M8 5V3h8v2M8 10h8M8 14h5" stroke-linecap="round" />
         </svg>
         <svg
           v-else-if="item.id === 'tutorial'"

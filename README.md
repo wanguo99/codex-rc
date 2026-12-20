@@ -28,7 +28,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 - **聊天体验**支持[消息即时显示、失败后手动重发与跨设备输入核对](docs/user-guide.md#message-delivery)、流式 Markdown、[Mermaid 流程图预览和缩放](docs/user-guide.md#flowcharts)、表格自动折行与分块复制、消息分页、长回复开头与最新消息跳转、已加载消息查找定位、轮末开关实时查看命令、输出和 Diff、[图片粘贴、自动压缩与历史预览](docs/user-guide.md#message-attachments)、UTF-8 文本附件、[超限确认与 SFTP 批量上传](docs/user-guide.md#message-attachments)、历史输入、常用提示词、任务计时、耗时记录、24 小时制完成时间及显式停止。
 - **会话整理**支持搜索、筛选、目录视图、活跃视图、置顶、重命名和受保护的批量管理。已列出的活跃与历史会话可一起按[最后输入或最后消息时间排序](docs/user-guide.md#session-time-order)。
 - **运行信息**：模型、推理强度、Fast、命名权限模式及上下文、账号额度、重置时间和倒计时。上一轮因额度用完而失败时，工作台会在[核实额度恢复后重新允许发送](docs/user-guide.md#quota-recovery)。可用能力取决于目标 Codex 版本。
-- **账号与工单**：Central 独立 Web 账号、[多账号选择与密码自动填充](docs/getting-started.md#记住账号与填充密码)、角色管理、个人连接隔离、工单提交和管理员处理。
+- **账号与反馈**：Central 独立 Web 账号、[多账号选择与密码自动填充](docs/getting-started.md#记住账号与填充密码)、角色管理、个人连接隔离。通过「系统设置 → 更新与反馈」查看版本并前往 GitHub 提交问题。
 - **响应式界面**：深色、浅色和跟随系统主题，刷新已登录的工作台时从首屏沿用该标签页的主题。桌面侧栏与会话列表并排，鼠标移入时展开，可用底部按钮固定并在刷新后恢复。侧栏底部的头像打开账户菜单，手机点击会话列表左上角的三横线按钮打开导航抽屉，横竖屏进入会话均使用单独聊天窗口，返回列表即可切换会话。桌面可拖动列表与聊天区之间的分隔线调整列表宽度，并在界面设置调整聊天区左右页边距。同站点的标签页共享一个登录，通过统一身份协调器核验设备绑定和恢复。正常读写复用同一页面身份上下文，每个 API 仍由服务端授权，未核验状态禁止普通写入。
 
 ## 部署方式
@@ -122,7 +122,7 @@ codex resume --remote 'unix://' SESSION_ID
 | [配置与运维参考](docs/deployment-reference.md) | 完整配置、凭据、迁移、备份及回退 |
 | [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。Linux 单文件内置发行公钥和版本检测，默认每天提示。托管服务可由获授权管理员选择手动或自动升级 |
 | [架构与协议参考](docs/architecture-overview.md) | App Server、API 及事件契约 |
-| [工单中心](docs/support-tickets.md) | 工单工作流及 API |
+| [项目反馈](docs/support-tickets.md) | 提交问题与隐私说明 |
 | [完整文档索引](docs/index.md) | 开发计划、架构设计、验证及维护记录 |
 | [变更日志](CHANGELOG.md) · [发布验收](docs/release-checklist.md) | 版本与发布状态 |
 
