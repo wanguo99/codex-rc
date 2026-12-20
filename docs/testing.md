@@ -160,6 +160,7 @@ npm run quality:performance
 ```
 
 - `quality:types` 使用 Vue TypeScript 的两个未使用项检查选项，模板引用通过命名 `useTemplateRef` 或明确的绑定函数接入原焦点及滚动逻辑，不通过忽略诊断或关闭类型检查消除误报。
+- 工作台 Markdown 只允许显式 HTTP(S) 链接和尖括号链接。生产构建仅对 markdown-it 的 linkify-it 导入提供空构造器，省去禁用的裸网址匹配器。升级解析器或启用自动链接前须重新审查此构建规则。构建后分别以 `PLAYWRIGHT_BROWSER=chromium` 和 `PLAYWRIGHT_BROWSER=webkit` 执行 `node --test --test-name-pattern='chat: streaming Markdown' frontend/tests/workspace-domains.mjs`，核对流式和完成态的链接、图片、危险协议、复制和表格。
 - `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 500,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
 - 浏览器页面的全部 JS/CSS 仍限制在 1,300,000 B 内，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,370,000 B。各独立资源和总量同时检查。
 - 构建后在 `frontend` 运行 `node --test --test-name-pattern=flowcharts tests/workspace-domains.mjs` 可单独验证流程图。覆盖普通消息和未闭合代码块零绘图资源、增量完成、主题切换、源文复制、横竖屏适应、历史消息、非法内容、外部资源、切换目标取消以及绘图线程不可用。

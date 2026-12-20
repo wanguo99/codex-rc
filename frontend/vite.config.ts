@@ -55,6 +55,24 @@ function themeBootstrap(): Plugin {
   }
 }
 
+// MarkdownIt constructs LinkifyIt even with linkify:false. Only its disabled
+// bare-URL rules use this object. Explicit links and <https://...> use the
+// normal parser, validateLink and sanitizer. Keep other importers untouched.
+function omitBareUrlMatcher(): Plugin {
+  const id = '\0codex-rc:disabled-linkify'
+  return {
+    name: 'codex-rc-omit-bare-url-matcher',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (source === 'linkify-it' && importer?.endsWith('/markdown-it/dist/markdown-it.mjs')) return id
+    },
+    load(source) {
+      if (source === id) return 'export class LinkifyIt {}'
+    },
+  }
+}
+
 const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
@@ -75,6 +93,7 @@ export default defineConfig({
       },
     }),
     themeBootstrap(),
+    omitBareUrlMatcher(),
   ],
   build: {
     sourcemap: false,

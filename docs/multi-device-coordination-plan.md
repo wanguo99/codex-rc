@@ -562,6 +562,8 @@ DB03、DB05、DB06 补测（2026-12-20）。目录和原生账号核验后再次
 
 ## 9. 测试、版本与发布门槛
 
+**QA-03 构建体积（2026-12-20）**。按生产提交号长度构建，工作台 JS 从 493480 降至 482194 字节，JS/CSS 合计从 1369994 降至 1358708 字节。保留所有预算、代码高亮语言、显式链接和现有消毒策略。见[构建回归](testing.md)。
+
 **2026-12-20 开发复核**。代码与夹具截至 `8c4d6da`。后端 533 项中通过 524、跳过 9。Chromium、WebKit 工作台九阶段通过。[专项复测](testing.md#多设备与创建专项回归)后端 40 项及两引擎各 16 项通过，与全套有重叠。身份、交互性能与延迟固定夹具在 Chromium 通过。此记录不代表每一验收组合已穷尽，未做候选构建、长稳、生产部署或 NS14 消息验证。MD5 仍暂缓。
 
 **证据分开记录**。本次查阅时 [公开预发行](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.3-rc) 对应本地同名标签 `5e51d8f`，公开正式版为 [v0.0.2](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.2)。[手动候选 #50510236969](https://github.com/wanguo99/codex-rc/actions/runs/50510236969) 对应 `40b7ec6`。[维护部署第 153 节](usr-local-deployment-handoff.md#quota-recovery-deploy) 记录 `c2839fc`。三者均不代表当前 HEAD 已通过正式发布验收。

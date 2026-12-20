@@ -221,7 +221,11 @@ export async function assertLiveMarkdown(page, controls) {
     '',
     '- **流式列表**',
     '',
-    '[测试链接](javascript:void(0))',
+    '[测试链接](javascript:void(0)) [本地](file:///fixture) ![图片](https://image.invalid/x)',
+    '',
+    'https://bare.invalid/path www.bare.invalid test@example.invalid',
+    '',
+    '[文档](https://docs.invalid/page?a=1&b=2) <http://example.invalid/guide> `https://code.invalid/`',
     '',
     '| 文件 | 计算值 |',
     '| --- | --- |',
@@ -241,7 +245,21 @@ export async function assertLiveMarkdown(page, controls) {
   const message = page.locator('.message.agent').filter({ hasText: '流式标题' })
   await message.getByRole('heading', { name: '流式标题', exact: true }).waitFor()
   await message.locator('li strong').getByText('流式列表', { exact: true }).waitFor()
-  assert.equal(await message.getByRole('link', { name: '测试链接' }).count(), 0)
+  async function verifyLinks() {
+    const links = message.getByRole('link')
+    assert.deepEqual(
+      await links.evaluateAll((nodes) => nodes.map((a) => [a.textContent, a.href, a.target, a.rel])),
+      [
+        ['文档', 'https://docs.invalid/page?a=1&b=2', '_blank', 'noopener noreferrer'],
+        ['http://example.invalid/guide', 'http://example.invalid/guide', '_blank', 'noopener noreferrer'],
+      ],
+    )
+    assert.equal(await message.locator('img').count(), 0)
+    assert.ok(
+      (await message.innerText()).includes('https://bare.invalid/path www.bare.invalid test@example.invalid'),
+    )
+  }
+  await verifyLinks()
   const table = message.getByRole('table')
   await table.getByText(path, { exact: true }).waitFor()
   const commandCopy = message.getByRole('button', { name: '复制命令', exact: true })
@@ -316,5 +334,6 @@ export async function assertLiveMarkdown(page, controls) {
   ])
   sendLiveFrame(controls, false, [turn({ text: first + remainder }, 'completed')])
   await json.locator('code.language-json .hljs-attr').waitFor()
+  await verifyLinks()
   assert.equal(await message.count(), 1)
 }
