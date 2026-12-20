@@ -2735,3 +2735,35 @@ for (const changed of [false, true])
   test('MR03 MR06 identical failed messages and changed turn ' + changed, () =>
     withWorkspaceFixture((ctx) => assertRetryScope(ctx, changed)),
   )
+
+test('A9: a fast turn between idle snapshots cannot silently start another turn', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, sessionRow, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64) }
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    const input = page.getByLabel('会话消息输入')
+    await input.fill('在旧的空闲画面输入')
+    const send = page.locator('button.send:enabled')
+    await send.waitFor()
+    // Change the boundary only after the click has captured its snapshot.
+    await page.route(
+      '**/targets/east/threads/shared/control',
+      async (route) => {
+        controls.controlStatusOverride = { inputVersion: 'b'.repeat(64) }
+        await route.fallback()
+      },
+      { times: 1 },
+    )
+    await send.evaluate((el) => el.click())
+    await page.getByText(/该会话已有新输入/).waitFor()
+    assert.equal(commandWrites.length, 0)
+    await page.getByRole('button', { name: '发送失败' }).waitFor()
+    await input.fill('用户重新决定')
+    await send.click()
+    await page.locator('.message.user[data-message-key]').filter({ hasText: '用户重新决定' }).waitFor()
+    assert.equal(commandWrites.length, 1)
+    assert.equal(commandWrites[0].body.inputVersion, 'b'.repeat(64))
+    assert.equal(commandWrites[0].body.expectedTurnId, null)
+  }))

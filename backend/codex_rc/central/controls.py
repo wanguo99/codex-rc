@@ -54,6 +54,12 @@ class TextAttachmentBody(StrictBody):
 
 
 class MessageBody(OperationBody):
+    inputVersion: str | None = Field(
+        default=None,
+        pattern="^[0-9a-f]{64}$",
+        exclude_if=lambda value: value is None,
+        description="Optional device-bound control snapshot captured when composing a send. Omission preserves the original checks.",
+    )
     text: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=0, max_length=MAXIMUM.message_chars),
@@ -235,6 +241,11 @@ class BatchResult(BaseModel):
 
 
 class ControlView(BaseModel):
+    inputVersion: str | None = Field(
+        default=None,
+        pattern="^[0-9a-f]{64}$",
+        description="Opaque version of the last observed input boundary for an attached thread.",
+    )
     quotaRecovery: Literal["waiting", "ready", "unavailable"] | None = None
     targetId: str
     epoch: str
@@ -321,6 +332,9 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                 "targetId": target_id,
                 "epoch": epoch,
                 "thread": scope.state.summary(),
+                "inputVersion": executor.input_version(owner, target_id, entry.manager, scope.state)
+                if scope.live and scope.state.facts().attached
+                else None,
                 "attachmentPending": entry.manager.attachment_pending(scope),
                 "quotaRecovery": recovery if retry_turn == scope.state.quota_retry_turn() else None,
             }

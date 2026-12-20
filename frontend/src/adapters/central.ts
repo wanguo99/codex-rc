@@ -610,6 +610,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       throw new Error('会话连接已变化。')
     return {
       thread: normalizeThread(value.thread),
+      inputVersion: value.inputVersion,
       attachmentPending: value.attachmentPending,
       quotaRecovery: value.quotaRecovery,
     }

@@ -836,6 +836,19 @@
             "title": "Epoch",
             "type": "string"
           },
+          "inputVersion": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opaque version of the last observed input boundary for an attached thread.",
+            "title": "Inputversion"
+          },
           "quotaRecovery": {
             "anyOf": [
               {
@@ -2489,6 +2502,19 @@
             "maxItems": 10,
             "title": "Images",
             "type": "array"
+          },
+          "inputVersion": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional device-bound control snapshot captured when composing a send. Omission preserves the original checks.",
+            "title": "Inputversion"
           },
           "operationId": {
             "format": "uuid",

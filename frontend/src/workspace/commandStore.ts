@@ -272,6 +272,12 @@ export function useCommands(
       const fresh = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || !writeReady(signal)) throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
+      if (
+        command.kind === 'message' &&
+        command.inputVersion !== undefined &&
+        command.inputVersion !== fresh.inputVersion
+      )
+        throw new Error('该会话已有新输入或新一轮，请核对后再发送。')
       const settings = command.kind === 'settings' || command.kind === 'permissions'
       const common =
         (settings ? fresh.settingsPermitted : fresh.permitted) &&

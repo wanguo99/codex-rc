@@ -31,6 +31,7 @@ export type SessionCommand =
   | import('./usage').SettingsCommand
   | {
       kind: 'message'
+      inputVersion?: string
       text: string
       expectedTurnId: string | null
       images?: string[]
@@ -53,6 +54,7 @@ export type OperationHistoryItem = CommandRecord & {
 }
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null }
 export type CommandControl = {
+  inputVersion?: string | null
   quotaRecovery?: 'waiting' | 'ready' | 'unavailable' | null
   thread: import('./session').ThreadSummary
   attachmentPending: boolean

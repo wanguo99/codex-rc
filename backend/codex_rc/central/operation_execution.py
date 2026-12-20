@@ -68,6 +68,23 @@ class OperationExecutor:
         self.key = key
         self.principals = WeakKeyDictionary()
 
+    def input_version(self, owner, target, manager, state):
+        # Output deltas and unrelated directory revisions do not change intent.
+        # The epoch retires on account changes. Native account checks still run
+        # independently before dispatch.
+        payload = [
+            "central-input-v1",
+            *owner.binding,
+            target,
+            manager.epoch,
+            state.id,
+            manager.removed_at.get(state.id, 0),
+            next(reversed(state.turns), None),
+            state.active_turn,
+            state.last_input_at,
+        ]
+        return hmac.digest(self.key, json.dumps(payload, separators=(",", ":")).encode(), "sha256").hex()
+
     async def scope(self, owner, target, *, reconcile=True, report_unavailable=False):
         connections = self.connections
         try:
@@ -177,6 +194,12 @@ class OperationExecutor:
                 raise Conflict("此操作已结束。")
             journal.ensure_executing(target, operation, executor)
             authorize()
+            if action == "message" and body.inputVersion is not None:
+                manager = entry.manager
+                if not hmac.compare_digest(
+                    body.inputVersion, self.input_version(owner, target, manager, manager.require(thread))
+                ):
+                    raise Conflict("会话输入已变化。")
             if action == "interaction":
                 req = verify()
                 asynchronous = isinstance(req, AsyncQuestion)

@@ -1793,6 +1793,11 @@ export interface components {
       attachmentPending: boolean
       /** Epoch */
       epoch: string
+      /**
+       * Inputversion
+       * @description Opaque version of the last observed input boundary for an attached thread.
+       */
+      inputVersion?: string | null
       /** Quotarecovery */
       quotaRecovery?: ('waiting' | 'ready' | 'unavailable') | null
       /** Targetid */
@@ -2345,6 +2350,11 @@ export interface components {
       files?: components['schemas']['TextAttachmentBody'][]
       /** Images */
       images?: string[]
+      /**
+       * Inputversion
+       * @description Optional device-bound control snapshot captured when composing a send. Omission preserves the original checks.
+       */
+      inputVersion?: string | null
       /**
        * Operationid
        * Format: uuid

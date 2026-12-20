@@ -768,6 +768,7 @@ function send(template?: string) {
   if (original) fileError.value = ''
   const message = {
     kind: 'message' as const,
+    inputVersion: commands.control.value?.inputVersion ?? undefined,
     text,
     expectedTurnId,
     ...(attachments.length ? { images: attachments } : {}),
