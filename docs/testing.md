@@ -66,7 +66,7 @@ PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -q \
   test_commercial_runtime_recovery test_history_read_budget
 for engine in chromium webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test \
-    --test-name-pattern='^(MD0:|A9:|NS07 |NS15 |MR03 |MR06 |EX01 |EX03 |EX15 |DA01 |connections: first-use|PR-12 historical|lifecycle: (browsing Linux|mobile creation))' \
+    --test-name-pattern='^(MD0:|A8:|A9:|NS07 |NS15 |MR03 |MR06 |EX01 |EX03 |EX15 |DA01 |connections: first-use|PR-12 historical|lifecycle: (browsing Linux|mobile creation))' \
     frontend/tests/workspace-domains.mjs
 done
 ```

@@ -2,10 +2,11 @@
 
 import asyncio
 import json
+from time import time
 from unittest.mock import patch
 
 import httpx
-from tab_client import AsyncTabClient
+from tab_client import COOKIE, AsyncTabClient
 
 from central_catalog_fixture import CatalogFixture
 from test_sessions import T
@@ -192,3 +193,52 @@ class ReadPressureTests(CatalogFixture):
                 await asyncio.gather(first, other, return_exceptions=True)
             self.assertEqual(other.result().status_code, 200)
             self.assertFalse(self.budget.targets)
+
+    async def test_two_devices_cancel_and_retry_one_throttled_shared_read(self):
+        # A8: independent logins for one owner share a catalog, not cancellation.
+        token = "fixture-second-catalog-device"
+        auth = self.app.state.auth
+        self.app.state.repository.issue(self.identity.user_id, "hash", auth.digest(token), time() + 600)
+        self.assertNotEqual(auth.identity(token).device_id, self.identity.device_id)
+        closed = asyncio.Event()
+        self.wire.pause_catalog = asyncio.Event()
+        path = self.base + "/threads"
+        async with (
+            self.browser(closed) as phone,
+            AsyncTabClient(
+                base_url=self.origin,
+                transport=httpx.ASGITransport(app=self.app),
+                headers={"origin": self.origin},
+                cookies={COOKIE: token},
+            ) as desktop,
+        ):
+            first = asyncio.create_task(phone.get(path))
+            others = [asyncio.create_task(desktop.get(path)) for _ in range(self.budget.target_limit - 1)]
+            try:
+                await self.wait_readers(self.budget.target_limit)
+                with self.assertLogs("codex_rc.central.budget", "WARNING") as logs:
+                    busy = await desktop.get(path)
+                self.assertEqual(busy.status_code, 429)
+                self.assertEqual(busy.headers["retry-after"], "1")
+                self.assertEqual(len(logs.output), 1)
+                self.assertIn("view=threads status=429 limit=target", logs.output[0])
+                closed.set()
+                await asyncio.wait_for(first, 2)
+                self.assertEqual(self.budget.targets[self.target], len(others))
+                self.assertTrue(all(not reader.done() for reader in others))
+                self.assertEqual((await self.b.get(path)).status_code, 404)
+                await asyncio.sleep(int(busy.headers["retry-after"]))
+                others.append(asyncio.create_task(desktop.get(path)))
+                await self.wait_readers(self.budget.target_limit)
+                self.assertEqual(sum(m == "thread/list" for m, _ in self.wire.calls), 1)
+            finally:
+                closed.set()
+                self.wire.pause_catalog.set()
+                await asyncio.gather(first, *others, return_exceptions=True)
+            for reader in others:
+                self.assertEqual(reader.result().status_code, 200)
+                self.assertEqual(reader.result().json()["targetId"], self.target)
+            self.assertEqual(sum(m == "thread/list" for m, _ in self.wire.calls), 1)
+            self.assertFalse(self.budget.targets)
+            self.assertFalse(self.budget.owners)
+            self.assertFalse(self.wire.responses)

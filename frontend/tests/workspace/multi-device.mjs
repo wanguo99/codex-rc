@@ -126,3 +126,74 @@ export async function assertDelayedConfirmation() {
     { deviceId: 'fixture-desktop' },
   )
 }
+
+export async function assertIndependentReadRetry() {
+  await withWorkspaceFixture(
+    async (desktop) => {
+      await withWorkspaceFixture(
+        async (phone) => {
+          const clients = [desktop, phone]
+          for (const ctx of clients) {
+            ctx.page.setDefaultTimeout(8000)
+            ctx.updateAttention(false, undefined, false)
+          }
+          await Promise.all(clients.map((ctx) => loginWorkspace(ctx)))
+          const times = []
+          await phone.page.evaluate(() => {
+            const original = window.fetch.bind(window)
+            window.mobileClock = { reads: 0 }
+            window.fetch = (path, init) => {
+              if (!String(path).includes('/older-id/message-time')) return original(path, init)
+              const probe = window.mobileClock
+              probe.reads++
+              probe.signal = init.signal
+              return new Promise((resolve) => {
+                probe.release = () =>
+                  resolve(
+                    Response.json({
+                      targetId: 'west',
+                      threadId: 'older-id',
+                      epoch: 'west-epoch',
+                      lastMessageAt: 123,
+                    }),
+                  )
+              })
+            }
+          })
+          await desktop.page.route('**/threads/older-id/message-time?*', (route) => {
+            times.push(performance.now())
+            if (times.length > 1) return route.fallback()
+            return route.fulfill({ status: 429, headers: { 'retry-after': '1' }, json: { code: 'HTTP_429' } })
+          })
+          const throttled = desktop.page.waitForResponse(
+            (response) => response.url().includes('/older-id/message-time') && response.status() === 429,
+          )
+          for (const ctx of [phone, desktop]) {
+            await ctx.page.getByLabel('会话排序', { exact: true }).selectOption('message-recent')
+            await ctx.page.getByRole('button', { name: /加载更多会话/ }).click()
+            await ctx.sessionRow('历史项目').waitFor()
+            if (ctx === phone) await ctx.page.waitForFunction(() => !!window.mobileClock.signal)
+          }
+          await throttled
+          await phone.deviceFilter.selectOption('east')
+          await phone.page.waitForFunction(() => window.mobileClock.signal.aborted)
+          await phone.page.evaluate(() => window.mobileClock.release())
+          const clock = desktop.sessionRow('历史项目').locator('.time time')
+          await clock.waitFor()
+          assert.equal(await clock.getAttribute('datetime'), new Date(1700000000 * 1000).toISOString())
+          assert.equal(times.length, 2)
+          assert.ok(times[1] - times[0] >= 950)
+          assert.equal(await phone.page.evaluate(() => window.mobileClock.reads), 1)
+          assert.equal(await phone.sessionRow('历史项目').count(), 0)
+          for (const ctx of clients)
+            assert.equal(
+              ctx.lifecycleWrites.length + ctx.commandWrites.length + ctx.interactionWrites.length,
+              0,
+            )
+        },
+        { deviceId: 'fixture-mobile', hasTouch: true, viewport: { width: 390, height: 812 } },
+      )
+    },
+    { deviceId: 'fixture-desktop', viewport: { width: 1280, height: 800 } },
+  )
+}
