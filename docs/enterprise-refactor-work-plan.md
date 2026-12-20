@@ -1,6 +1,8 @@
 # Codex RC 优化重构开发工作计划
 
-> 2026-12-20 [7002 已运行 6a43629](usr-local-deployment-handoff.md#compact-6a43629)。系统设置改为纵向分类，项目反馈入口在「更新」。手机附件预览优先让出输入空间，精简会话菜单与手机抽屉。
+> 2026-12-21 [7002 已运行 7be4d14](usr-local-deployment-handoff.md#chat-7be4d14)。原生异常后可手动继续，新建支持模型和推理强度，重连核验后恢复聊天窗口。
+
+> 此前 [7002 运行 6a43629](usr-local-deployment-handoff.md#compact-6a43629)。系统设置改为纵向分类，项目反馈入口在「更新」。手机附件预览优先让出输入空间，精简会话菜单与手机抽屉。
 
 > 此前 [7002 运行 1bdeb12](usr-local-deployment-handoff.md#feedback-1bdeb12)。内置工单入口与接口已撤下，旧数据保留。设置中的「更新与反馈」对全部登录用户开放，升级仍需管理员授权。
 
