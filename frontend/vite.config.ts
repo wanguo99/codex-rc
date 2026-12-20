@@ -55,7 +55,25 @@ function themeBootstrap(): Plugin {
   }
 }
 
+// Scoped selectors repeat in every component rule. Keep production IDs short
+// and reject collisions before emitting any styles.
+const owners = new Map<string, string>()
 export default defineConfig({
-  plugins: [vue({ features: { optionsAPI: false } }), themeBootstrap()],
+  plugins: [
+    vue({
+      features: {
+        optionsAPI: false,
+        componentIdGenerator(path, source, production, hash) {
+          if (!production) return hash(path)
+          const id = hash(path + source).slice(0, 5)
+          const owner = owners.get(id)
+          if (owner && owner !== path) throw new Error('Duplicate Vue scope for ' + owner + ' and ' + path)
+          owners.set(id, path)
+          return id
+        },
+      },
+    }),
+    themeBootstrap(),
+  ],
   build: { sourcemap: false },
 })

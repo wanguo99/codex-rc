@@ -138,7 +138,7 @@ export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
       status: update.status === 'unknown' ? turn.status : update.status,
       completedAt: update.completedAt ?? turn.completedAt,
       durationMs: update.durationMs ?? turn.durationMs,
-      hasActivity: Boolean(turn.hasActivity || update.hasActivity),
+      hasActivity: mergeActivity(turn.hasActivity, update.hasActivity),
       items,
     }
   })
@@ -207,7 +207,7 @@ export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
       durationMs: turn.durationMs ?? previous?.durationMs,
       actualModel: turn.actualModel ?? previous?.actualModel,
       status: turn.status === 'unknown' ? (previous?.status ?? turn.status) : turn.status,
-      hasActivity: Boolean(previous?.hasActivity || turn.hasActivity),
+      hasActivity: mergeActivity(previous?.hasActivity, turn.hasActivity),
       items: [...items.values()],
     })
   }
@@ -233,11 +233,16 @@ export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
       completedAt: latest.completedAt ?? turn.completedAt,
       durationMs: latest.durationMs ?? turn.durationMs,
       status: latest.status === 'unknown' ? turn.status : latest.status,
-      hasActivity: Boolean(turn.hasActivity || latest.hasActivity),
+      hasActivity: mergeActivity(turn.hasActivity, latest.hasActivity),
       actualModel: latest.actualModel ?? turn.actualModel,
       items: mergeOrderedItems(turn.items, latest.items),
     }
   })
   const previousTurns = new Set(loaded.map((turn) => turn.id))
   return [...updated, ...recent.slice(Math.max(anchor, 0)).filter((turn) => !previousTurns.has(turn.id))]
+}
+
+// Missing activity metadata must remain queryable when merging partial turns.
+function mergeActivity(a?: boolean, b?: boolean) {
+  return a || b || (a ?? b)
 }

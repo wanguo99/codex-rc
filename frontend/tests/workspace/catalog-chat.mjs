@@ -1,3 +1,4 @@
+import { assertHistoryActivity } from './history-activity.mjs'
 import assert from 'node:assert/strict'
 import { assertLiveTranscript } from '../live-transcript.mjs'
 import { resolve } from 'node:path'
@@ -5,6 +6,7 @@ import { assertStatusTextAlignment } from '../status-geometry.mjs'
 import { assertStableLongDraft } from '../composer-geometry.mjs'
 
 export async function runCatalogChat(context) {
+  await assertHistoryActivity()
   const {
     page,
     scanWrites,

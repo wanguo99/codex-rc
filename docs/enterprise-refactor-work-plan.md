@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-20 开发交接。以 70452c1 为起点，QA-01 复核见 c37ee1f。PR-01 首个子阶段的范围和缺口见[实施卡](multi-device-coordination-plan.md#turn-activity)。领域 19 项、列表 23 项、资源、身份预算、格式、类型与构建、双引擎 catalog-chat 通过。执行面板按需加载，生产 CSS 作用域标识缩短并在构建时检查冲突，JS/CSS 合计 1,369,312 字节，原预算 1,370,000 字节。未更新 7002，未做真机或长稳验证。
+
 > 历史设计/实施记录：2026-12-07 已进一步决定 Central 所有目标仅通过 SSH，旧本机 Unix Socket 直连及独立 Local/combined 均已退役。当前规范以 [README](../README.md)、[维护重构计划](maintenance-refactor-plan.md) 及[本机 SSH 接入](central-local-target.md)为准。
 
 编制日期为 2026-12-05，原始基线为 `main@d24e834`。设计决策和数据归属见[架构方案](enterprise-refactor-design.md)。U5b–U7 和旧共享登录的完成证据见[前端实施记录](frontend-unification-progress.md)。各子任务的实际验收、上线和回退证据见本文[交接记录](#交接记录)。

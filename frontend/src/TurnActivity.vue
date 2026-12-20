@@ -7,6 +7,7 @@ import type { Item, ActivityPage, ItemContentPage } from './types'
 const props = defineProps<{
   connected: boolean
   inlineOutput?: boolean
+  historical?: boolean
   liveItems?: Item[]
   loadPage: (cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
   loadContent?: (
@@ -56,8 +57,41 @@ const visibleItems = computed(() => {
   }
   return [...merged.values()]
 })
+// Keep one selected output segment resident. A new segment replaces the previous one.
+const segment = ref<{ id: string; text: string; next: number | null; offset: number } | null>(null)
+const reading = ref('')
+async function readOutput(id: string) {
+  const read = props.loadContent
+  if (!read || !props.connected || outputRequest) return
+  const current = (outputRequest = new AbortController())
+  reading.value = id
+  outputErrors.value.clear()
+  const start = segment.value?.id === id ? (segment.value.next ?? 0) : 0
+  let offset: number | null = start
+  let text = ''
+  try {
+    for (let count = 0; count < 4 && offset !== null; count++) {
+      const page: ItemContentPage = await read(id, 'output', offset, current.signal)
+      if (current.signal.aborted) return
+      if (page.nextOffset !== null && page.nextOffset <= offset) throw new Error('输出分页位置未推进。')
+      text += page.text
+      offset = page.nextOffset
+    }
+    segment.value = { id, text, next: offset, offset: start }
+  } catch (e) {
+    if (!current.signal.aborted) outputErrors.value.set(id, (e as Error).message)
+  } finally {
+    if (outputRequest === current) {
+      outputRequest = null
+      reading.value = ''
+    }
+  }
+}
 const renderedItems = computed(() =>
   visibleItems.value.map((item) => {
+    const selected = segment.value
+    if (selected?.id === item.id)
+      return { ...item, output: selected.text, truncatedOutput: selected.next !== null }
     const output = completeOutputs.value.get(item.id)
     return output === undefined ? item : { ...item, output, truncatedOutput: false }
   }),
@@ -74,6 +108,7 @@ watch(renderedItems, async () => {
 
 let outputRequest: AbortController | null = null
 function stopOutputs() {
+  reading.value = ''
   outputRequest?.abort()
   outputRequest = null
 }
@@ -126,6 +161,7 @@ watch(
 )
 onBeforeUnmount(stopOutputs)
 
+const visited = new Set<string>()
 let controller: AbortController | null = null
 function cancel() {
   controller?.abort()
@@ -142,7 +178,10 @@ async function load(earlier = false) {
     const previous = earlier ? cursor.value : null
     const page = await props.loadPage(previous, current.signal)
     if (current.signal.aborted) return
-    if (previous && page.nextCursor === previous) throw new Error('执行记录分页游标未推进。')
+    if (!previous) visited.clear()
+    if (previous && page.nextCursor && (page.nextCursor === previous || visited.has(page.nextCursor)))
+      throw new Error('执行记录分页游标未推进。')
+    if (previous) visited.add(previous)
     const ordered = earlier ? [...page.items, ...items.value] : page.items
     items.value = [...new Map(ordered.map((item) => [item.id, item])).values()]
     cursor.value = page.nextCursor
@@ -168,12 +207,18 @@ watch(
 </script>
 
 <template>
-  <div class="turn-activity activity-body" :class="{ 'activity-body-inline': inlineOutput }">
+  <div
+    class="turn-activity activity-body"
+    :style="historical ? { maxHeight: '50dvh', overflow: 'auto' } : undefined"
+    :class="{ 'activity-body-inline': inlineOutput }"
+  >
     <div v-if="cursor || error" class="activity-actions">
       <button v-if="cursor" class="outline" :disabled="loading || !connected" @click="load(true)">
         加载更早执行记录
       </button>
-      <button v-if="error" class="outline" :disabled="loading || !connected" @click="load()">重试</button>
+      <button v-if="error" class="outline" :disabled="loading || !connected" @click="load(!!cursor)">
+        重试
+      </button>
     </div>
     <p v-if="loading && !visibleItems.length" class="muted small" role="status">正在加载执行记录…</p>
     <p v-if="error" class="error small" role="alert">{{ error }}</p>
@@ -187,16 +232,32 @@ watch(
       :aria-label="inlineOutput ? '执行输出' : undefined"
       :tabindex="inlineOutput ? 0 : undefined"
     >
-      <ChatItem
-        v-for="item in renderedItems"
-        :key="item.id"
-        :item="item"
-        :inline-activity="inlineOutput"
-        :output-error="outputErrors.get(item.id)"
-        :load-content="
-          loadContent ? (field, offset, signal) => loadContent!(item.id, field, offset, signal) : undefined
-        "
-      />
+      <template v-for="item in renderedItems" :key="item.id"
+        ><ChatItem
+          :item="item"
+          :inline-activity="inlineOutput || historical"
+          :output-error="outputErrors.get(item.id)"
+          :load-content="
+            loadContent ? (field, offset, signal) => loadContent!(item.id, field, offset, signal) : undefined
+          "
+        />
+        <template v-if="historical && loadContent">
+          <small v-if="segment?.id === item.id && segment.offset"
+            >仅显示当前分段，从偏移 {{ segment.offset }} 开始。</small
+          >
+          <button
+            v-if="item.truncatedOutput"
+            type="button"
+            class="outline"
+            :disabled="!!reading || !connected"
+            @click="readOutput(item.id)"
+          >
+            {{
+              reading === item.id ? '正在读取…' : segment?.id === item.id ? '查看下一段输出' : '查看完整输出'
+            }}
+          </button>
+        </template></template
+      >
     </div>
   </div>
 </template>

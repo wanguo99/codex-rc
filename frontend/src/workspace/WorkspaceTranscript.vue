@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { ContentField } from '../domain/session'
-import { computed } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from 'vue'
 import ChatItem from '../ChatItem.vue'
-import TurnActivity from '../TurnActivity.vue'
 import TranscriptBlock from '../TranscriptBlock.vue'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import TurnCompletion from '../TurnCompletion.vue'
@@ -14,6 +13,7 @@ import type { OutgoingMessage } from './outgoingMessages'
 import type { LiveActivity } from '../liveTranscript'
 import type { useTranscriptReader } from './transcriptStore'
 
+const TurnActivity = defineAsyncComponent(() => import('../TurnActivity.vue'))
 type ActivityLoader = (
   scope: SessionRef,
   turn: string,
@@ -52,7 +52,9 @@ const { transcript, chat, content, error: transcriptError, busy: transcriptBusy 
 function bindContent(node: unknown) {
   content.value = node instanceof HTMLElement ? node : null
 }
-const scopeKey = computed(() => sessionKey(props.scope.target, props.scope.epoch, props.scope.threadId))
+const scopeKey = computed(() =>
+  JSON.stringify([sessionKey(props.scope.target, props.scope.epoch, props.scope.threadId), props.archived]),
+)
 const blocks = computed(() => {
   const turns = transcript.value?.turns ?? []
   const active = props.activeTurnId
@@ -63,6 +65,26 @@ const blocks = computed(() => {
   )
 })
 const latestBlock = computed(() => blocks.value.at(-1)?.key)
+const expanded = ref<string | null>(null)
+const panelPrefix = useId()
+watch(
+  scopeKey,
+  () => {
+    expanded.value = null
+  },
+  { flush: 'sync' },
+)
+async function toggleHistory(key: string, event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
+  const top = button.getBoundingClientRect().top
+  const next = expanded.value === key ? null : key
+  props.reader.following.value = false
+  expanded.value = next
+  await nextTick()
+  if (!button.isConnected || expanded.value !== next || !chat.value) return
+  chat.value.scrollTop += button.getBoundingClientRect().top - top
+  button.focus({ preventScroll: true })
+}
 // Placement is view-only. Failed or uncertain sends must not enter the
 // authoritative history used by export, search, recall or live patch merging.
 const placement = computed(() => {
@@ -117,7 +139,11 @@ const matchedBlock = computed(() => {
             :key="scopeKey + block.key"
             :root="chat"
             :enabled="virtualize"
-            :pinned="block.key === matchedBlock || (showExecution && block.key === latestBlock)"
+            :pinned="
+              block.key === expanded ||
+              block.key === matchedBlock ||
+              (showExecution && block.key === latestBlock)
+            "
             :signature="block.signature"
           >
             <template v-for="item in block.items" :key="item.id">
@@ -154,6 +180,26 @@ const matchedBlock = computed(() => {
                 <span class="execution-switch-track" aria-hidden="true"></span>
                 实时执行记录
               </button>
+            </template>
+            <template v-else-if="block.last && block.turn.hasActivity !== false">
+              <button
+                type="button"
+                class="outline execution-switch"
+                :aria-expanded="expanded === block.key"
+                :aria-controls="panelPrefix + encodeURIComponent(block.key)"
+                @click="toggleHistory(block.key, $event)"
+              >
+                执行记录 <span aria-hidden="true">{{ expanded === block.key ? '▴' : '▾' }}</span>
+              </button>
+              <div :id="panelPrefix + encodeURIComponent(block.key)" :hidden="expanded !== block.key">
+                <TurnActivity
+                  v-if="expanded === block.key"
+                  historical
+                  :connected="connected"
+                  :load-page="activityLoader(scope, block.turn.id)"
+                  :load-content="contentLoader(scope, block.turn.id)"
+                />
+              </div>
             </template>
             <TurnCompletion v-if="block.last" :turn="block.turn" />
           </TranscriptBlock>
