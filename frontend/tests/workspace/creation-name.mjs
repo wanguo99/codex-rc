@@ -62,15 +62,40 @@ export async function assertCreationName(outcome, width) {
         })
       return route.fallback()
     })
+    const configure = outcome === 'confirmed' || outcome === 'model-rejected'
+    const initialWrites = []
+    await page.route('**/west/threads/created-1/settings', async (route) => {
+      const body = route.request().postDataJSON()
+      initialWrites.push(body)
+      const receipt = {
+        targetId: 'west',
+        threadId: 'created-1',
+        action: 'settings',
+        operationId: body.operationId,
+        state: outcome === 'model-rejected' ? 'rejected' : 'confirmed',
+        accepted: true,
+        reviewed: false,
+        updatedAt: 1,
+      }
+      ctx.commandRecords.push(receipt)
+      await route.fulfill({ json: receipt })
+    })
     await page.getByRole('button', { name: '新建会话', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
     await dialog.getByLabel('新建会话连接').selectOption('west')
-    const defaults = dialog.locator('details').filter({ hasText: '初始设置' })
-    assert.equal(await defaults.evaluate((el) => el.open), false)
-    await defaults.locator('summary').click()
-    await defaults.getByText(/尚未核验/).waitFor()
-    assert.equal(await defaults.locator('input,select,button').count(), 0)
-    await defaults.locator('summary').click()
+    const model = dialog.getByLabel('初始模型')
+    const effort = dialog.getByLabel('推理强度')
+    await model.locator('option[value="fixture-next"]').waitFor({ state: 'attached' })
+    assert.equal(await model.inputValue(), '')
+    assert.ok(await effort.isDisabled())
+    if (configure) {
+      await model.selectOption('fixture-model')
+      await effort.selectOption('medium')
+      await model.selectOption('fixture-next')
+      assert.equal(await effort.inputValue(), '')
+      assert.equal(await effort.locator('option[value="medium"]').count(), 0)
+      await effort.selectOption('high')
+    }
     const name = dialog.getByLabel('会话名（可选）')
     await name.fill('例'.repeat(121))
     await dialog.getByRole('button', { name: '工作目录', exact: true }).click()
@@ -131,9 +156,21 @@ export async function assertCreationName(outcome, width) {
     if (outcome === 'unknown') await page.getByText(/名称待核对/).waitFor()
     if (outcome === 'rejected') await page.getByText(/会话已创建，名称未设置/).waitFor()
     await page
-      .getByRole('heading', { name: outcome === 'confirmed' ? '合成会话名称' : '空白会话 1', exact: true })
+      .getByRole('heading', { name: configure ? '合成会话名称' : '空白会话 1', exact: true })
       .waitFor()
     assert.equal(lifecycleWrites.filter((w) => w.path.endsWith('/threads')).length, 1)
+    if (configure) {
+      if (outcome === 'model-rejected') await page.getByText(/会话已创建，模型设置未确认/).waitFor()
+      assert.equal(initialWrites.length, 1)
+      assert.ok(initialWrites[0].operationId)
+      assert.notEqual(initialWrites[0].operationId, lifecycleWrites[0].body.operationId)
+      assert.deepEqual(initialWrites[0], {
+        connectionEpoch: 'west-epoch',
+        operationId: initialWrites[0].operationId,
+        model: 'fixture-next',
+        effort: 'high',
+      })
+    } else assert.equal(initialWrites.length, 0)
     assert.equal(attempts.length, outcome === 'blank' ? 0 : 1)
     if (attempts.length) {
       assert.equal(attempts[0].name, '合成会话名称')

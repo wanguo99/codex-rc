@@ -17,6 +17,7 @@ export interface Limits {
 }
 
 export interface ModelOption {
+  isDefault?: boolean | null
   model: string
   displayName?: string | null
   defaultReasoningEffort?: string | null
@@ -31,8 +32,9 @@ export interface PermissionCatalog {
   current: string | null
   items: { id: string; description?: string | null; allowed: boolean }[]
 }
+export type ModelChoice = { model: string; effort?: string }
 export type SettingsCommand =
-  | { kind: 'settings'; model: string; effort?: string; serviceTier?: string | null }
+  | ({ kind: 'settings'; serviceTier?: string | null } & ModelChoice)
   | { kind: 'permissions'; permissions: string }
 
 // Keep the percentage and reset summaries in the same provider-window order.

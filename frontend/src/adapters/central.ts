@@ -317,6 +317,16 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       unavailable: !result.children || !result.goal,
     }
   }
+  async readCreationModels(scope: EnvironmentScope, signal: AbortSignal) {
+    // This optional picker has its own retry button. Do not loop on a gateway failure.
+    return request<Schema<'ModelsResponse'>>(
+      '/api/v2' + targetPath(scope.target) + '/models?epoch=' + encodeURIComponent(scope.epoch),
+      undefined,
+      'GET',
+      AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      false,
+    )
+  }
   async readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
     const query = cursor ? '?' + new URLSearchParams({ cursor }) : ''
     const result = await get<Schema<'DirectoryCandidates'>>(

@@ -3264,7 +3264,7 @@ test('updates: only an explicit confirmation queues the displayed release', asyn
   )
 })
 
-for (const outcome of ['confirmed', 'blank', 'rejected', 'unknown']) {
+for (const outcome of ['confirmed', 'blank', 'rejected', 'unknown', 'model-rejected']) {
   test('NS07 named creation · ' + outcome, () => assertCreationName(outcome))
 }
 
@@ -3852,3 +3852,38 @@ for (const width of [375, 1280])
       { holdVersions: () => held, viewport: { width, height: 800 } },
     )
   })
+
+test('NS14 creation loads models on open and discards stale choices on target change', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    await loginWorkspace(ctx)
+    await ctx.sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
+    const requests = []
+    let unavailable = true
+    await page.route('**/targets/*/models?*', async (route) => {
+      const url = new URL(route.request().url())
+      requests.push(url.searchParams.get('epoch'))
+      if (unavailable) return route.fulfill({ status: 503, json: { detail: 'fixture' } })
+      return route.fallback()
+    })
+    await page.getByRole('button', { name: '新建会话', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '新建会话' })
+    const retry = dialog.getByRole('button', { name: '重试' })
+    await retry.waitFor()
+    assert.ok(requests.length && requests.every((epoch) => epoch === 'east-epoch'))
+    unavailable = false
+    requests.length = 0
+    await retry.click()
+    const model = dialog.getByLabel('初始模型')
+    await model.selectOption('fixture-next')
+    await dialog.getByLabel('推理强度').selectOption('high')
+    await dialog.getByLabel('新建会话连接').selectOption('west')
+    await model.waitFor()
+    assert.deepEqual(requests, ['east-epoch', 'west-epoch'])
+    assert.equal(await model.inputValue(), '')
+    assert.ok(await dialog.getByLabel('推理强度').isDisabled())
+    assert.equal(ctx.lifecycleWrites.length, 0)
+    assert.equal(ctx.settingsWrites.length, 0)
+  })
+})

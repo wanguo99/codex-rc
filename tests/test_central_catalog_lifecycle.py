@@ -11,6 +11,37 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogLifecycleTests(CatalogFixture):
+    async def test_new_thread_catalog_and_independent_settings_receipt(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        base = f"/api/v2/targets/{target}"
+        epoch = self.runtime.active[target].manager.epoch
+        path = base + "/models"
+        self.assertEqual((await self.b.get(path, params={"epoch": epoch})).status_code, 404)
+        self.assertEqual((await self.a.get(path, params={"epoch": "obsolete"})).status_code, 409)
+        self.assertFalse(any(m == "model/list" for m, _ in wire.calls))
+        models = (await self.a.get(path, params={"epoch": epoch})).json()
+        self.assertEqual(models["items"][0]["supportedReasoningEfforts"][0]["reasoningEffort"], "medium")
+        self.assertFalse(any(m in ("thread/start", "thread/resume") for m, _ in wire.calls))
+        body = {"cwd": wire.cwd, "operationId": str(uuid4()), "connectionEpoch": epoch}
+        created = (await self.a.post(base + "/threads", json=body)).json()
+        ident = created["threadId"]
+        settings = {
+            "model": "fixture",
+            "effort": "medium",
+            "connectionEpoch": epoch,
+            "operationId": str(uuid4()),
+        }
+        for _ in range(2):
+            result = await self.a.patch(f"{base}/threads/{ident}/settings", json=settings)
+            self.assertEqual(result.json().get("state"), "confirmed", result.text)
+        self.assertEqual(
+            [params for m, params in wire.calls if m == "thread/settings/update"],
+            [{"threadId": ident, "model": "fixture", "effort": "medium"}],
+        )
+        self.assertEqual(sum(m == "thread/start" for m, _ in wire.calls), 1)
+        self.assertFalse(any(m == "turn/start" for m, _ in wire.calls))
+
     async def test_unverified_initial_settings_are_never_forwarded_or_silently_ignored(self):
         target = self.ids[0]
         wire = self.wires["alpha"]

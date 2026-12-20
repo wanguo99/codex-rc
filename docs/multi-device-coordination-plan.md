@@ -426,6 +426,12 @@ done
 
 ### PR-14 · 初始设置与协议能力表
 
+**2026-12-20 后续实施**。按最新需求开放模型与推理强度。以下早期冻结结论保留为历史记录。初始权限覆盖仍关闭。新增只读 `GET /api/v2/targets/{target_id}/models?epoch=...`，核对当前登录、目标归属、读取预算和连接代次，复用 `model/list` 及其分代缓存。打开弹窗或选定设备时查询，目录选择、模型选择互不阻塞。按所选模型的 supportedReasoningEfforts 列出强度。未选择时无额外写入。
+
+创建请求保持原契约。空白会话确认后，按新 threadId 重新核对状态，复用设置 PATCH、原生 `thread/settings/update` 和独立操作回执，再按需命名。服务端按实际线程提供方重新校验模型及强度。设置或名称失败只在原会话核对。刷新、失去授权、切换目标或迟到的创建确认不会补发。回退到前一版前后端即可停止入口，无库变更，已应用的会话设置由用户在会话内调整。
+
+**NS14 隔离复测**。Linux 官方 stdio App Server 0.179.0，临时 HOME、CODEX_HOME 和工作目录，无真实凭据。仅向回环模拟 Responses 服务发合成输入。选择 model/list 中非默认模型 gpt-6.2-sol 与非默认 medium，收到 thread/settings/updated 确认。两次 turn/start 均只传线程及合成输入。模拟提供方两次均收到所选模型和 reasoning.effort=medium，均完成。此证据验证该版本的参数传递，不代表真实模型推理、其他提供方或生产目标。
+
 **隔离原生证据（2026-12-20，RC 9139f8b）**。Linux CLI 和 stdio App Server 均为 0.179.0，initialize 返回 rc_probe/0.179.0，experimentalApi 开启。独立临时 HOME、CODEX_HOME、cwd，无登录凭据，返回提供方 openai。仅测试临时空线程，未发消息。以下结果不外推至已有共享后台或其他提供方。
 
 - NS13 空白线程创建后立即 thread/name/set，随后 thread/read 多次确认同一 ID、名称和 cwd，未验证失败恢复的原生分支。

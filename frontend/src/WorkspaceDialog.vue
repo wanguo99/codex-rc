@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { ModelChoice, ModelOption } from './domain/usage'
 import type { LifecyclePort } from './adapters/ports'
 import type { DirectorySelection } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
@@ -14,6 +15,7 @@ const props = defineProps<{
     targets: (EnvironmentScope & { label: string })[]
     initialTarget: string
     showTarget: boolean
+    models: LifecyclePort['readCreationModels']
     read: LifecyclePort['readDirectories']
     mkdir: LifecyclePort['createDirectory']
     browse: LifecyclePort['browseDirectories']
@@ -21,6 +23,7 @@ const props = defineProps<{
       scope: EnvironmentScope,
       choice: DirectorySelection,
       name: string,
+      settings: ModelChoice | null,
       current: () => boolean,
     ) => Promise<void>
     pending: (scope: EnvironmentScope) => string[]
@@ -34,6 +37,38 @@ const targetId = ref(
 )
 const target = computed(() => props.scoped.targets.find((option) => option.target === targetId.value))
 const targetKey = computed(() => (target.value ? scopeKey(target.value) : ''))
+const models = ref<ModelOption[]>([])
+const model = ref('')
+const effort = ref('')
+const selectedModel = computed(() => models.value.find((item) => item.model === model.value))
+const efforts = computed(() => selectedModel.value?.supportedReasoningEfforts ?? [])
+const loadingModels = ref(false)
+const retryModels = ref(0)
+watch(
+  [targetKey, retryModels],
+  (_, __, cleanup) => {
+    const scope = target.value
+    models.value = []
+    model.value = ''
+    effort.value = ''
+    loadingModels.value = !!scope
+    if (!scope) return
+    const ctl = new AbortController()
+    cleanup(() => ctl.abort())
+    void props.scoped
+      .models(scope, ctl.signal)
+      .then((result) => {
+        if (!ctl.signal.aborted && result.available) models.value = result.items.filter((item) => item.model)
+      })
+      .catch(() => {
+        /* Creation with target defaults stays available. */
+      })
+      .finally(() => {
+        if (!ctl.signal.aborted) loadingModels.value = false
+      })
+  },
+  { immediate: true, flush: 'sync' },
+)
 const unresolved = computed(() => (target.value ? props.scoped.pending(target.value) : []))
 const browsing = ref(false)
 const browsed = ref<DirectorySelection | null>(null)
@@ -134,6 +169,7 @@ async function create() {
       scope,
       chosen.value,
       name.value.trim(),
+      selectedModel.value ? { model: model.value, ...(effort.value ? { effort: effort.value } : {}) } : null,
       () => key === targetKey.value && generation === generationAtClick,
     )
   } catch (e) {
@@ -276,10 +312,32 @@ const backdropEvents = backdropDismiss(dismiss)
             >会话名（可选）<input v-model="name" :disabled="busy" :aria-invalid="tooLong"
           /></label>
           <p v-if="tooLong" class="error" role="alert">会话名最多 120 个字符。</p>
-          <details class="muted small">
-            <summary>初始设置 · 沿用目标默认</summary>
-            <p>尚未核验此设备的模型、推理强度和权限覆盖能力。</p>
-          </details>
+          <template v-if="target">
+            <p v-if="loadingModels" role="status" class="muted small">正在读取可用模型…</p>
+            <div v-else-if="!models.length" role="status" class="muted small">
+              模型列表不可用，将沿用设备默认设置。
+              <button class="outline" :disabled="busy" @click="retryModels++">重试</button>
+            </div>
+            <template v-else>
+              <label class="connection"
+                >初始模型<select v-model="model" aria-label="初始模型" :disabled="busy" @change="effort = ''">
+                  <option value="">沿用设备默认</option>
+                  <option v-for="item in models" :key="item.model" :value="item.model">
+                    {{ item.displayName || item.model }}{{ item.isDefault ? '（默认）' : '' }}
+                  </option>
+                </select></label
+              >
+              <label class="connection"
+                >推理强度<select v-model="effort" aria-label="推理强度" :disabled="busy || !efforts.length">
+                  <option value="">{{ !model ? '请先选择模型' : '沿用设备设置' }}</option>
+                  <option v-for="item in efforts" :key="item.reasoningEffort" :value="item.reasoningEffort">
+                    {{ item.reasoningEffort }}
+                  </option>
+                </select></label
+              >
+              <p v-if="model" class="muted small">创建后应用于此会话的后续轮次，权限保持不变。</p>
+            </template>
+          </template>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <div v-if="unresolved.length" role="status" class="muted small">
             <p>{{ busy ? '正在等待新建回执…' : '操作结果待核对' }}</p>

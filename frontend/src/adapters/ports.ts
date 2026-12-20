@@ -94,6 +94,7 @@ export type WorkspaceEvents = {
 }
 
 export interface LifecyclePort {
+  readCreationModels(scope: EnvironmentScope, signal: AbortSignal): Promise<ModelCatalog>
   readonly lifecycleBatchLimit: number
   readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal): Promise<LifecyclePermissions>
   readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal): Promise<DirectoryPage>

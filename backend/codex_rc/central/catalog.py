@@ -631,6 +631,15 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 "nextCursor": scoped.pack(result["nextCursor"]),
             }
 
+    @app.get("/api/v2/targets/{target_id}/models", response_model=ModelsResponse)
+    async def creation_models(
+        target_id: str, request: Request, epoch: str = Query(min_length=1, max_length=128)
+    ):
+        async with read(require(request), target_id) as entry:
+            if entry.manager.epoch != epoch:
+                raise StaleScope("连接已变化，请重新选择设备。")
+            return await entry.usage.provider_models(None)
+
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/models", response_model=ModelsResponse)
     async def models(target_id: str, thread_id: str, request: Request, archived: bool = False):
         async with read(require(request), target_id) as entry:

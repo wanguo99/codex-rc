@@ -1,4 +1,5 @@
 import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
+import type { ModelChoice } from '../domain/usage'
 import type { LifecyclePort } from '../adapters/ports'
 import {
   lifecycleEligible,
@@ -31,6 +32,8 @@ type Options = {
   identityCurrent: (signal?: AbortSignal) => boolean
   verifyClipboard: (signal: AbortSignal) => Promise<boolean>
   readResumeEndpoint: LifecyclePort['readResumeEndpoint']
+  readCreationModels: LifecyclePort['readCreationModels']
+  applyModel: (settings: ModelChoice) => Promise<boolean | undefined>
   readDirectories: LifecyclePort['readDirectories']
   createDirectory: LifecyclePort['createDirectory']
   browseDirectories: LifecyclePort['browseDirectories']
@@ -242,21 +245,42 @@ export function useSessionManagement(options: Options) {
     targets: createTargets.value,
     initialTarget: selectedEnvironment.value || selected.value?.target || '',
     showTarget: options.environmentLabels(),
+    async models(scope: EnvironmentScope, signal: AbortSignal) {
+      const result = await options.readCreationModels(scope, signal)
+      if (signal.aborted || !lifecycleCurrent(scope) || !identityCurrent(signal))
+        throw new Error('连接或登录身份已变化。')
+      return result
+    },
     read: guardedDirectoryRequest(readDirectories),
     mkdir: guardedDirectoryRequest(createDirectory),
     browse: guardedDirectoryRequest(browseDirectories),
-    async create(scope: EnvironmentScope, choice: DirectorySelection, name: string, current: () => boolean) {
+    async create(
+      scope: EnvironmentScope,
+      choice: DirectorySelection,
+      name: string,
+      settings: ModelChoice | null,
+      current: () => boolean,
+    ) {
       const valid = () => current() && lifecycleCurrent(scope)
       const result = await lifecycle.submit({ kind: 'create', scope, ...choice }, valid, valid, (receipt) =>
         openLifecycleResult(scope, receipt),
       )
       if (!result?.resourceId) return
       openLifecycleResult(scope, result)
-      if (!name) return
-      // Keep the two operations independent. A late create receipt only
-      // restores the thread; it never dispatches a name after navigation.
+      if (!name && !settings) return
+      // Late creation receipts restore the thread without replaying settings or naming.
       const created = { target: scope.target, epoch: scope.epoch, threadId: result.resourceId }
       const active = () => sameSelection(created) && lifecycleCurrent(created)
+      if (settings && active()) {
+        await nextTick()
+        if (!active()) return
+        await refreshCommandControl(true)
+        if (!active()) return
+        const applied = await options.applyModel(settings)
+        if (!active()) return
+        if (!applied) lifecycleError.value = '会话已创建，模型设置未确认。请在会话内核对，勿重复创建。'
+      }
+      if (!name || !active()) return
       try {
         await lifecycle.submit({ kind: 'rename', scope: created, name, archived: false }, active)
       } catch {
