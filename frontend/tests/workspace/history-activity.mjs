@@ -37,14 +37,23 @@ export async function assertHistoryActivity() {
           return r.fulfill({
             json: {
               ...scope,
-              items: ['one', 'two'].map((id) => ({
-                id,
-                type: 'commandExecution',
-                text: id,
-                status: 'completed',
-                truncatedOutput: true,
-                output: id === 'one' ? 'preview' : '',
-              })),
+              items: [
+                {
+                  id: 'diff',
+                  type: 'fileChange',
+                  text: 'sample',
+                  status: 'completed',
+                  output: '+added\n-removed\n'.repeat(90),
+                },
+                ...['one', 'two'].map((id) => ({
+                  id,
+                  type: 'commandExecution',
+                  text: id,
+                  status: 'completed',
+                  truncatedOutput: true,
+                  output: id === 'one' ? 'preview' : '',
+                })),
+              ],
               nextCursor: 'older',
             },
           })
@@ -74,6 +83,27 @@ export async function assertHistoryActivity() {
         assert.deepEqual(reads, ['activity'])
         await more.first().click()
         await page.getByText('startend', { exact: true }).waitFor()
+        const reviews = page.getByRole('button', { name: '查看输出详情' })
+        const review = reviews.nth(1)
+        await review.click()
+        const detail = page.getByRole('dialog', { name: '输出详情' })
+        await detail.getByText('startend', { exact: true }).waitFor()
+        for (const w of [width, width === 375 ? 1280 : 375, width]) {
+          await page.setViewportSize({ width: w, height: 780 })
+          const box = await detail.boundingBox()
+          assert.ok(box && Math.abs(box.x + box.width - w) <= 1)
+          assert.ok(w === 375 ? box.x < 1 : box.x > 400)
+        }
+        await page.keyboard.press('Escape')
+        await detail.waitFor({ state: 'detached' })
+        assert.ok(await review.evaluate((button) => document.activeElement === button))
+        await reviews.first().click()
+        await detail.locator('.diff-add').first().waitFor()
+        assert.equal(await detail.locator('.diff-delete').count(), 90)
+        await detail.evaluate((el) => (el.scrollTop = el.scrollHeight))
+        await detail.getByRole('button', { name: '关闭详情' }).click()
+        await detail.waitFor({ state: 'detached' })
+        assert.ok(await reviews.first().evaluate((el) => document.activeElement === el))
         assert.deepEqual(reads, ['activity', 'one0', 'one5'])
         await buttons.first().press('Enter')
         assert.equal(await buttons.first().getAttribute('aria-expanded'), 'false')

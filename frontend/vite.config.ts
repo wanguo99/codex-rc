@@ -56,7 +56,18 @@ function themeBootstrap(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [vue({ features: { optionsAPI: false } }), themeBootstrap()],
+  plugins: [
+    vue({
+      features: {
+        optionsAPI: false,
+        // Keep all 32 bits of Vue's production scope ID in fewer CSS bytes.
+        componentIdGenerator(path, source, production, hash) {
+          return production ? Number.parseInt(hash(path + source), 16).toString(36) : hash(path)
+        },
+      },
+    }),
+    themeBootstrap(),
+  ],
   build: {
     sourcemap: false,
     minify: 'terser',

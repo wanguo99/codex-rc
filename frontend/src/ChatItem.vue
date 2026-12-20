@@ -6,6 +6,7 @@ import type { OutgoingMessage } from './workspace/outgoingMessages'
 import AttachmentPreview from './attachmentViewer'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
+import OutputReview from './OutputReview.vue'
 import { copyText } from './clipboard'
 const props = defineProps<{
   item: Item
@@ -302,11 +303,13 @@ function copyLabel(field: CopyField, label: string) {
         :text="shownText"
         :streaming="item.status === 'inProgress'"
       />
-      <pre
-        v-if="item.output && item.type === 'fileChange'"
-        class="diff-view"
-      ><template v-for="(line,i) in diffLines" :key="i"><span :class="{'diff-add':line.startsWith('+')&&!line.startsWith('+++'),'diff-delete':line.startsWith('-')&&!line.startsWith('---')}">{{line}}<br></span></template></pre>
-      <pre v-else-if="item.output">{{ shownOutput }}</pre>
+      <OutputReview v-if="item.output">
+        <pre
+          v-if="item.type === 'fileChange'"
+          class="diff-view"
+        ><template v-for="(line,i) in diffLines" :key="i"><span :class="{'diff-add':line.startsWith('+')&&!line.startsWith('+++'),'diff-delete':line.startsWith('-')&&!line.startsWith('---')}">{{line}}<br></span></template></pre>
+        <pre v-else>{{ shownOutput }}</pre>
+      </OutputReview>
     </div>
   </component>
   <div v-if="canLoadText || item.truncatedOutput || outputError" class="content-truncated">
