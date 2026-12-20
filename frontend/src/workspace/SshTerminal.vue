@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FullscreenIcon from './FullscreenIcon.vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -487,12 +488,15 @@ onBeforeUnmount(() => {
           <strong :title="title">{{ title }}</strong>
           <span :class="{ live: ready }">{{ ready ? '已连接' : error ? '已断开' : '连接中' }}</span>
           <button
-            type="button"
             v-if="!compact"
+            class="header-more"
+            type="button"
             :aria-label="maximized ? '还原终端' : '最大化终端'"
+            :title="maximized ? '还原终端' : '最大化终端'"
+            :aria-pressed="maximized"
             @click="maximized = !maximized"
           >
-            □
+            <FullscreenIcon :fullscreen="maximized" />
           </button>
           <button type="button" aria-label="断开终端" @click="disconnect">断开</button>
           <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">×</button>
@@ -640,7 +644,7 @@ header strong,
   min-height: 0;
   padding: 5px 8px;
 }
-.ssh-terminal button {
+.ssh-terminal button:not(.header-more) {
   background: transparent;
   border: 1px solid #465667;
   color: inherit;
@@ -649,7 +653,7 @@ header strong,
   border-radius: 6px;
   cursor: pointer;
 }
-.ssh-terminal button:hover {
+.ssh-terminal button:not(.header-more):hover {
   background: #304154;
 }
 .ssh-terminal button:focus-visible {
