@@ -183,6 +183,57 @@ class InteractionTests(WriteFixture):
             self.assertEqual(sum(r.json().get("state") == "awaiting_confirmation" for r in results), 1)
         self.assertEqual(self.wire.responses, [{"id": 7, "result": {"decision": "decline"}}])
 
+    async def opposing_decisions(self, peer_first):
+        self.file()
+        self.event(
+            "item/fileChange/requestApproval",
+            {"turnId": "turn", "itemId": "file", "availableDecisions": ["accept", "decline"]},
+            id=7,
+        )
+        path, desktop = await self.request(choice="decline")
+        token = "fixture-mobile"
+        self.repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
+        async with AsyncTabClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin},
+            cookies={COOKIE: token},
+        ) as peer:
+            phone = self.body(contextVersion=(await self.pending(peer))["contextVersion"], choice="accept")
+            winner, loser = (
+                ((peer, phone), (self.a, desktop)) if peer_first else ((self.a, desktop), (peer, phone))
+            )
+            entered, release = asyncio.Event(), asyncio.Event()
+            respond = self.entry.rpc.respond
+
+            async def hold(*args, **kwargs):
+                entered.set()
+                await release.wait()
+                return await respond(*args, **kwargs)
+
+            with patch.object(self.entry.rpc, "respond", hold):
+                first = asyncio.create_task(winner[0].post(path, json=winner[1]))
+                try:
+                    await asyncio.wait_for(entered.wait(), 3)
+                    second = asyncio.create_task(loser[0].post(path, json=loser[1]))
+                    await asyncio.sleep(0)
+                finally:
+                    release.set()
+                accepted, rejected = await asyncio.gather(first, second)
+            self.assertEqual(accepted.json().get("state"), "awaiting_confirmation")
+            self.assertNotIn(rejected.json().get("state"), {"confirmed", "awaiting_confirmation"})
+            self.assertEqual(self.wire.responses, [{"id": 7, "result": {"decision": winner[1]["choice"]}}])
+            self.event("serverRequest/resolved", {"requestId": 7})
+            for client in (self.a, peer):
+                self.assertEqual((await client.get(self.path)).json()["pending"], [])
+            self.assertEqual(len(self.wire.responses), 1)
+
+    async def test_desktop_declines_while_phone_accepts(self):
+        await self.opposing_decisions(False)
+
+    async def test_phone_accepts_while_desktop_declines(self):
+        await self.opposing_decisions(True)
+
     async def test_rpc_question_batch_requires_one_complete_response(self):
         questions = [{"id": qid, "header": "Fixture", "question": "Choose"} for qid in ("first", "second")]
         self.event(QUESTION, {"questions": questions}, id=18)
