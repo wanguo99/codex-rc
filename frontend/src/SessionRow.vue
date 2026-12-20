@@ -10,6 +10,7 @@ type QuickAction = { disabled: boolean }
 const props = defineProps<{
   thread: ThreadSummary
   attention: boolean
+  inputClock?: number
   statusTone: SessionStatusTone
   selected: boolean
   batch?: { checked: boolean; disabled: boolean }
@@ -199,7 +200,16 @@ function escapeActions(event: KeyboardEvent) {
         ></span
       >
       <span class="row-end"
-        ><SessionClock :time="thread.lastMessageAt" @visible="emit('clockVisible', $event)" />
+        ><SessionClock
+          :time="inputClock ?? thread.lastMessageAt"
+          :kind="
+            inputClock === undefined
+              ? '最后消息'
+              : inputClock && inputClock === thread.lastInputAt
+                ? '最后输入'
+                : '输入排序参考'
+          "
+          @visible="emit('clockVisible', $event)" />
         <span class="row-badges"
           ><span v-if="unread" class="unread-dot" aria-label="未读消息"></span
           ><span v-if="attention" class="red-dot big" aria-label="等待交互"></span></span

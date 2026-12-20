@@ -106,6 +106,7 @@ test('catalog: active rows and paginated saved rows remain distinct', async () =
 
 test('catalog: visible unloaded rows show authoritative message time without resuming', async () => {
   await loggedIn(async ({ page, sessionRow, lifecycleWrites, reads }) => {
+    await page.getByLabel('会话排序', { exact: true }).selectOption('message-recent')
     await page.getByRole('button', { name: /加载更多会话/ }).click()
     const cold = sessionRow('历史项目')
     await cold.waitFor()
@@ -183,6 +184,17 @@ test('catalog: offscreen paginated history joins both input and message orders o
     }
     const sort = page.getByLabel('会话排序', { exact: true })
     await order(['项目 A', '项目 B', '历史项目', '辅助项目', '目录索引', '时间未知'])
+    const checkClock = async (title, offset, label) => {
+      const clock = sessionRow(title).locator('.time')
+      assert.equal(
+        await clock.locator('time').getAttribute('datetime'),
+        new Date((base + offset) * 1000).toISOString(),
+      )
+      assert.ok((await clock.getAttribute('aria-label')).startsWith(label))
+    }
+    await checkClock('项目 A', 40, '最后输入')
+    await checkClock('历史项目', 20, '最后输入')
+    await checkClock('目录索引', 1, '输入排序参考')
     assert.equal(lookedUp.includes('indexed'), false, 'indexed input requires no offscreen read')
     await sort.selectOption('message-recent')
     await order(['目录索引', '历史项目', '项目 B', '项目 A', '辅助项目', '时间未知'])
@@ -193,9 +205,13 @@ test('catalog: offscreen paginated history joins both input and message orders o
     await page.setViewportSize({ width: 1280, height: 820 })
     await sort.selectOption('message-oldest')
     await order(['辅助项目', '项目 A', '项目 B', '历史项目', '目录索引', '时间未知'])
+    await checkClock('项目 A', 60, '最后消息')
     await sort.selectOption('oldest')
     await order(['目录索引', '辅助项目', '历史项目', '项目 B', '项目 A', '时间未知'])
+    await checkClock('项目 A', 40, '最后输入')
     await page.getByRole('button', { name: '目录列表', exact: true }).click()
+    await sort.selectOption('directory')
+    await checkClock('项目 A', 40, '最后输入')
     await sort.selectOption('message-recent')
     await page.locator('.folder-section').first().getByText('目录索引', { exact: true }).waitFor()
     assert.deepEqual(lookedUp.sort(), ['indexed', 'missing', 'saved'])

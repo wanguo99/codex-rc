@@ -75,5 +75,14 @@ export default defineConfig({
     }),
     themeBootstrap(),
   ],
-  build: { sourcemap: false },
+  build: {
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        // Internal Vue script chunks can be imported by many lazy views.
+        chunkFileNames: ({ name }) =>
+          name.includes('.vue_vue_type_') ? 'assets/shared-[hash].js' : 'assets/[name]-[hash].js',
+      },
+    },
+  },
 })

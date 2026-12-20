@@ -2310,6 +2310,9 @@ onBeforeUnmount(() => {
               :scoped-key="rowKey(row)"
               :thread="row.thread"
               :attention="rowAttention(row)"
+              :input-clock="
+                sort === 'recent' || sort === 'oldest' || sort === 'directory' ? inputTime(row) : undefined
+              "
               :status-tone="sessionStatusTone(row.thread, row.loaded)"
               :selected="!!selected && rowKey(selected) === rowKey(row)"
               :batch="

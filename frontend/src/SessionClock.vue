@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { isKnownTime } from './sessionSorting'
-const props = defineProps<{ time?: number | null }>()
+const props = defineProps<{ time?: number | null; kind: string }>()
 const emit = defineEmits<{ visible: [boolean] }>()
 const root = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | undefined
@@ -10,6 +10,12 @@ const date = computed(() => {
   const result = new Date(props.time * 1000)
   return Number.isNaN(result.getTime()) ? null : result
 })
+const description = computed(
+  () =>
+    props.kind +
+    '时间' +
+    (date.value ? '：' + date.value.toLocaleString('zh-CN', { hour12: false }) : '未知'),
+)
 const label = computed(() => {
   const d = date.value
   if (!d) return '—'
@@ -29,13 +35,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <span
-    ref="root"
-    class="time"
-    :title="
-      date ? '最后一条消息：' + date.toLocaleString('zh-CN', { hour12: false }) : '最后一条消息时间未知'
-    "
-  >
+  <span ref="root" class="time" :title="description" :aria-label="description" role="group">
     <time v-if="date" :datetime="date.toISOString()">{{ label }}</time><template v-else>—</template>
   </span>
 </template>
