@@ -5832,7 +5832,7 @@
   },
   "info": {
     "title": "Codex RC Central",
-    "version": "0.0.3-rc"
+    "version": "0.0.3"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -9,7 +9,7 @@ case "$mode" in test|build|package|update) ;; *) exit 2 ;; esac
 [[ $(id -u) != 0 ]] || { echo 'Run as an ordinary user.' >&2; exit 1; }
 sha=$(git rev-parse HEAD)
 git diff --quiet HEAD -- || { echo 'Commit tracked changes before building.' >&2; exit 1; }
-base=${PORTABLE_BASELINE:-5e51d8f64febbc722d61fa7ffccfeadee33b1061}
+base=${PORTABLE_BASELINE:-7be4d14fe02e481562cd72bd9f836e92c7154103}
 out=${OUT:-$PWD/.local/artifacts/$sha/$mode}
 if [[ $mode != test && -e $out ]]; then echo "Output already exists: $out" >&2; exit 1; fi
 tmp=$(mktemp -d)

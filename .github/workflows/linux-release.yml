@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PORTABLE_BASELINE: ${{ vars.CODEX_RC_PREVIOUS_COMMIT || '5e51d8f64febbc722d61fa7ffccfeadee33b1061' }}
+  PORTABLE_BASELINE: ${{ github.ref == 'refs/tags/v0.0.3' && '7be4d14fe02e481562cd72bd9f836e92c7154103' || vars.CODEX_RC_PREVIOUS_COMMIT || '7be4d14fe02e481562cd72bd9f836e92c7154103' }}
 
 jobs:
   build:
@@ -134,6 +134,7 @@ jobs:
           with tarfile.open("dist/codex-rc-linux-amd64.tar.gz") as tar:
               evidence = json.load(tar.extractfile("evidence.json"))
           assert evidence["commit"] == os.environ["GITHUB_SHA"]
+          assert evidence["resources"]["previousCommit"] == os.environ["PORTABLE_BASELINE"]
           assert not evidence["trackedSourceModified"]
           assert evidence["buildPlatform"]["system"] == "Linux"
           assert evidence["buildPlatform"]["machine"] == "x86_64"
