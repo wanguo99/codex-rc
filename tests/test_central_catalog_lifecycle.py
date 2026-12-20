@@ -11,6 +11,36 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogLifecycleTests(CatalogFixture):
+    async def test_unverified_initial_settings_are_never_forwarded_or_silently_ignored(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        path = f"/api/v2/targets/{target}/threads"
+        body = {
+            "cwd": wire.cwd,
+            "operationId": str(uuid4()),
+            "connectionEpoch": self.runtime.active[target].manager.epoch,
+        }
+        for field, value in (
+            ("model", "fixture"),
+            ("effort", "high"),
+            ("reasoningEffort", "high"),
+            ("permissions", "fixture"),
+            ("permissionProfile", "fixture"),
+            ("sandbox", "fixture"),
+            ("approvalPolicy", "fixture"),
+            ("config", {}),
+        ):
+            with self.subTest(field=field):
+                response = await self.a.post(path, json={**body, field: value})
+                self.assertEqual(response.status_code, 422)
+        self.assertFalse(any(method == "thread/start" for method, _ in wire.calls))
+        response = await self.a.post(path, json=body)
+        self.assertEqual(response.json()["state"], "confirmed")
+        self.assertEqual(
+            [params for method, params in wire.calls if method == "thread/start"], [{"cwd": wire.cwd}]
+        )
+        self.assertFalse(any(method in {"thread/settings/update", "turn/start"} for method, _ in wire.calls))
+
     async def test_target_create_checks_directory_and_never_replays(self):
         target = self.ids[0]
         base = f"/api/v2/targets/{target}"

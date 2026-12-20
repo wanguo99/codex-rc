@@ -276,6 +276,10 @@ const backdropEvents = backdropDismiss(dismiss)
             >会话名（可选）<input v-model="name" :disabled="busy" :aria-invalid="tooLong"
           /></label>
           <p v-if="tooLong" class="error" role="alert">会话名最多 120 个字符。</p>
+          <details class="muted small">
+            <summary>初始设置 · 沿用目标默认</summary>
+            <p>尚未核验此设备的模型、推理强度和权限覆盖能力。</p>
+          </details>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <div v-if="unresolved.length" role="status" class="muted small">
             <p>{{ busy ? '正在等待新建回执…' : '操作结果待核对' }}</p>
