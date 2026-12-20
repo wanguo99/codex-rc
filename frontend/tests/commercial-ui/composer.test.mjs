@@ -202,9 +202,16 @@ test('composer and prompt library use trimmed Unicode code points, IME, paste an
     assert.equal(commandWrites[0].body.text === emoji, true)
     await page.setViewportSize({ width: 390, height: 844 })
     await editor.fill('未发送的内容')
+    await editor.evaluate((el) => el.setSelectionRange(1, 4, 'backward'))
     await page.getByRole('button', { name: '上一条历史输入' }).click()
     assert.equal((await editor.inputValue()) === emoji, true)
+    await page.setViewportSize({ width: 375, height: 480 })
     await page.getByRole('button', { name: '下一条历史输入' }).click()
+    assert.deepEqual(
+      await editor.evaluate((el) => [el.selectionStart, el.selectionEnd, el.selectionDirection]),
+      [1, 4, 'backward'],
+    )
+    await page.setViewportSize({ width: 390, height: 844 })
     assert.equal(await editor.inputValue(), '未发送的内容')
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     await page.locator('.template-add').click()

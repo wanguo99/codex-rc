@@ -45,7 +45,8 @@ const historySnapshot = ref<string[]>([])
 const historyNote = ref('')
 const historyLoading = ref(false)
 let historyAbort: AbortController | undefined
-let originalDraft: { text: string; start: number; end: number } | null = null
+type Direction = HTMLTextAreaElement['selectionDirection']
+let originalDraft: { text: string; start: number; end: number; direction: Direction } | null = null
 let recalledText = ''
 const olderChecked = ref(false)
 const canReadOlder = computed(() => !!props.hasOlderInputs && !!props.loadInputHistory)
@@ -70,10 +71,10 @@ function resetRecall() {
   recalledText = ''
   olderChecked.value = false
 }
-function placeCaret(text: string, start = text.length, end = start) {
+function placeCaret(text: string, start = text.length, end = start, direction?: Direction) {
   void nextTick(() => {
-    if (mounted && !props.disabled && draft.value === text && document.activeElement === area.value)
-      area.value?.setSelectionRange(start, end)
+    if (mounted && !props.disabled && draft.value === text)
+      area.value?.setSelectionRange(start, end, direction)
   })
 }
 function showHistory(index: number) {
@@ -90,7 +91,7 @@ function restoreDraft() {
   resetRecall()
   if (!saved) return
   draft.value = saved.text
-  placeCaret(saved.text, saved.start, saved.end)
+  placeCaret(saved.text, saved.start, saved.end, saved.direction)
 }
 async function olderInputs() {
   if (!props.loadInputHistory || !props.hasOlderInputs || olderChecked.value || historyLoading.value) return
@@ -127,7 +128,12 @@ function previousInput() {
     historySnapshot.value = props.inputHistory.slice(0, INPUT_HISTORY_LIMIT)
     olderChecked.value = false
     if (!historySnapshot.value.length && !canReadOlder.value) return false
-    originalDraft = { text: draft.value, start: input.selectionStart, end: input.selectionEnd }
+    originalDraft = {
+      text: draft.value,
+      start: input.selectionStart,
+      end: input.selectionEnd,
+      direction: input.selectionDirection,
+    }
   }
   if (historyPosition.value + 1 < historySnapshot.value.length) showHistory(historyPosition.value + 1)
   else if (historySnapshot.value.length < INPUT_HISTORY_LIMIT) void olderInputs()

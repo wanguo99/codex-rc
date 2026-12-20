@@ -23,6 +23,10 @@ await withWorkspaceFixture(
     await composer.waitFor()
     await composer.fill('横竖屏保留的合成草稿')
 
+    await composer.evaluate((el) => el.setSelectionRange(2, 5))
+    async function assertSelection() {
+      assert.deepEqual(await composer.evaluate((el) => [el.selectionStart, el.selectionEnd]), [2, 5])
+    }
     async function assertFullSizeChat() {
       await page.locator('.workspace.mobile-layout.mobile-chat').waitFor()
       assert.equal(await list.isVisible(), false)
@@ -60,6 +64,7 @@ await withWorkspaceFixture(
     ]) {
       await page.setViewportSize(size)
       await assertFullSizeChat()
+      await assertSelection()
       assert.equal(await composer.inputValue(), '横竖屏保留的合成草稿')
       assert.equal(await page.getByRole('heading', { name: '项目 A', exact: true }).isVisible(), true)
     }
@@ -88,6 +93,8 @@ await withWorkspaceFixture(
       )
     })
     assert.equal(await composer.inputValue(), '横竖屏保留的合成草稿')
+    await assertSelection()
+    assert.ok(await composer.evaluate((el) => el === document.activeElement))
     await page.evaluate(() => {
       delete window.visualViewport.height
       delete window.visualViewport.offsetTop
@@ -125,6 +132,7 @@ await withWorkspaceFixture(
     await banner.waitFor({ state: 'detached' })
     assert.equal(await composer.inputValue(), '横竖屏保留的合成草稿')
     updateAttention(false)
+    await assertSelection()
     controls.questionMode = false
 
     // Session management remains reachable and fits the landscape viewport.
