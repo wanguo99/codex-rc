@@ -752,6 +752,38 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await client.get(path + "/credentials")).status_code, 401)
         self.assertFalse(self.authentications)
 
+    async def test_local_close_when_peer_drops_before_close_reply(self):
+        transport = self.transport()
+        rpc = AppServer(transport, lambda *_: None)
+        await rpc.connect()
+        pending = asyncio.get_running_loop().create_future()
+        rpc.waiters["fixture"] = pending
+        close = transport.close
+
+        async def close_without_reply():
+            # The proxy can tear down its channel without a WebSocket close frame.
+            next(iter(self.clients)).transport.abort()
+            await self.until(lambda: rpc.reader.done())
+            await close()
+
+        with patch.object(transport, "close", close_without_reply):
+            with self.assertNoLogs("codex_rc.rpc", level="WARNING"):
+                await rpc.close()
+        with self.assertRaises(ConnectionResetError):
+            await pending
+        self.assertTrue(rpc.closed.is_set())
+        self.assertIsNone(rpc.reader)
+        await self.until(lambda: not self.ssh_clients and not self.clients)
+
+    async def test_unexpected_peer_loss_still_warns(self):
+        rpc = AppServer(self.transport(), lambda *_: None)
+        await rpc.connect()
+        with self.assertLogs("codex_rc.rpc", level="WARNING") as logs:
+            next(iter(self.clients)).transport.abort()
+            await asyncio.wait_for(rpc.closed.wait(), 3)
+        self.assertIn("App Server connection ended (ConnectionClosedError)", logs.output[0])
+        await rpc.close()
+
     async def test_pinned_password_and_key_authenticated_read(self):
         for credential in (PasswordAuth(PASSWORD), KeyAuth(self.client_key)):
             transport = self.transport(credential)

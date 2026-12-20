@@ -200,12 +200,15 @@ class AppServer:
         await self.send({"id": request_id, "result": result}, before_send=before_send)
 
     async def close(self) -> None:
+        # Stop dispatch and receive before the SSH proxy can drop the stream.
+        # The transport still owns the WebSocket close handshake and SSH cleanup.
+        self.closed.set()
+        if self.reader is not None:
+            self.reader.cancel()
         try:
             await self.transport.close()
         finally:
             if self.reader is not None:
-                self.reader.cancel()
                 await asyncio.gather(self.reader, return_exceptions=True)
             self.reader = None
-            self.closed.set()
             self.ws = None
