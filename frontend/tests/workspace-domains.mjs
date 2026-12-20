@@ -2654,6 +2654,32 @@ for (const width of [1280, 375, 390]) {
         await page.setViewportSize({ width: width === 1280 ? 800 : 320, height: 590 })
         await page.waitForTimeout(300)
         assert.ok(controls.some((x) => x.type === 'resize'))
+        const pasteButton = panel.getByRole('button', { name: '粘贴', exact: true })
+        assert.equal(await pasteButton.count(), 1)
+        assert.equal(
+          await pasteButton.evaluate((el) => el.parentElement.className),
+          width < 760 ? 'aux' : 'tools',
+        )
+        await page.evaluate(() => {
+          const texts = ['echo fixture', 'first\nsecond\n', 'third\n']
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { readText: async () => texts.shift() },
+          })
+        })
+        const before = frames.join('')
+        const pressPaste = () => (width < 760 ? pasteButton.tap() : pasteButton.click())
+        await pressPaste()
+        await page.waitForTimeout(100)
+        assert.equal(frames.join(''), before + 'echo fixture')
+        await pressPaste()
+        const preview = panel.getByRole('dialog', { name: '确认粘贴' })
+        await preview.getByRole('button', { name: '取消' }).click()
+        assert.equal(frames.join(''), before + 'echo fixture')
+        await pressPaste()
+        await preview.getByRole('button', { name: '去掉末尾换行' }).click()
+        await page.waitForTimeout(100)
+        assert.equal(frames.join(''), before + 'echo fixturethird')
         await panel.getByRole('button', { name: '断开终端' }).click()
         await panel.waitFor({ state: 'detached' })
         for (let i = 0; i < 30 && !closed; i++) await page.waitForTimeout(40)

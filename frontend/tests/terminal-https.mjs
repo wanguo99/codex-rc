@@ -37,6 +37,11 @@ try {
   await pane.locator('.screen').tap()
   await p.keyboard.insertText('中文')
   await pane.getByText('中文', { exact: false }).first().waitFor()
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'paste-fixture' } })
+  })
+  await pane.getByRole('button', { name: '粘贴', exact: true }).tap()
+  await pane.getByText('paste-fixture', { exact: false }).first().waitFor()
   const result = await p.evaluate(async () => {
     const user = await (await fetch('/api/v2/auth/session')).json()
     return (await fetch('/api/v2/auth/logout', { method: 'POST', headers: { 'X-RC-Device': user.deviceId } }))

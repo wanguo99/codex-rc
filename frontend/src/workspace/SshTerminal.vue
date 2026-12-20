@@ -373,8 +373,21 @@ async function clipboard(copy: boolean) {
       await navigator.clipboard.writeText(text)
       note.value = '已复制'
     } else {
+      // Safari does not always focus a tapped button. Keep the terminal as the input target.
+      modifier.value = ''
+      focus()
       const text = await navigator.clipboard.readText()
-      if (socket === ws && frame.value?.contains(document.activeElement)) paste(text)
+      if (
+        !ws ||
+        socket !== ws ||
+        hidden.value ||
+        props.blocked ||
+        preview.value ||
+        !frame.value?.contains(document.activeElement)
+      )
+        return
+      if (text) paste(text)
+      else note.value = '剪贴板中没有文本。'
     }
   } catch {
     note.value = '剪贴板不可用，请使用系统复制或粘贴。'
@@ -464,7 +477,7 @@ onBeforeUnmount(() => {
       <div class="tools">
         <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
         <button type="button" @click="clipboard(true)">复制</button>
-        <button type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
+        <button v-if="!compact" type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
       </div>
       <div ref="host" class="screen" @click="openKeyboard"></div>
       <textarea
@@ -488,6 +501,15 @@ onBeforeUnmount(() => {
         @blur="resetKeyboard"
       ></textarea>
       <div v-if="compact" class="aux">
+        <button
+          type="button"
+          :disabled="!ready"
+          @pointerdown.prevent
+          @mousedown.prevent
+          @click="clipboard(false)"
+        >
+          粘贴
+        </button>
         <button
           v-for="key in auxiliary"
           :key="key"
@@ -655,16 +677,23 @@ header strong,
   gap: 2px;
   padding: 3px;
   background: #192330;
+  overflow-x: auto;
 }
 .aux button {
   flex: 1;
-  min-width: 0;
+  min-width: 28px;
   padding: 2px;
   min-height: 38px;
   font-size: 12px;
   white-space: nowrap;
 }
 .aux button:first-child {
+  flex: 1.5;
+  min-width: 42px;
+  color: #8de4c2;
+}
+.aux button:nth-child(2) {
+  min-width: 48px;
   flex: 1.75;
 }
 .aux button[aria-pressed='true'] {
