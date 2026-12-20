@@ -22,6 +22,7 @@ export function useTranscriptReader(
   expired: () => void,
   forbidden: (ref: SessionRef) => void,
   onSeen: (ref: SessionRef) => void,
+  updating: () => boolean,
 ) {
   const selected = ref<SessionRef | null>(null)
   const history = ref<HistoryPage | null>(null)
@@ -129,13 +130,18 @@ export function useTranscriptReader(
   let liveAdjusting = false
   let liveGeneration = 0
 
+  function cancelRead() {
+    request?.abort()
+    request = undefined
+    busy.value = false
+  }
+
   function reset() {
     window.clearTimeout(hideTimer)
     cancelAnimationFrame(frame)
     frame = 0
     showStart.value = showLatest.value = false
-    request?.abort()
-    request = undefined
+    cancelRead()
     lifetime.abort()
     lifetime = new AbortController()
     selected.value = null
@@ -143,7 +149,6 @@ export function useTranscriptReader(
     liveGeneration++
     liveAdjusting = false
     clearLive()
-    busy.value = false
     following.value = true
     error.value = ''
     previousTop = 0
@@ -199,6 +204,8 @@ export function useTranscriptReader(
       reset()
       selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
     } else if (busy.value || !selected.value || key(selected.value) !== key(ref)) return
+    // Keep the selection and draft, but never retry an old page against a restarting service.
+    if (updating()) return
     if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
     const cursor = kind === 'older' ? history.value?.nextCursor : undefined
     if (kind === 'older' && !cursor) return
@@ -314,6 +321,7 @@ export function useTranscriptReader(
     jumpStart,
     jumpLatest,
     load,
+    cancelRead,
     reset,
     older,
     scroll,

@@ -3245,3 +3245,71 @@ for (const width of [375, 1280])
       assert.equal(commandWrites.length + lifecycleWrites.length, 0)
     }),
   )
+
+for (const width of [375, 1280])
+  test('service update cancels old transcript reads until replacement target versions ' + width, async () => {
+    let held = false
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page, sessionRow, controls, publish, versions } = ctx
+        page.setDefaultTimeout(9000)
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await sessionRow('项目 A').click()
+        await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+        const editor = page.getByLabel('会话消息输入')
+        await editor.fill('升级时的未发送草稿')
+        const old = controls.eventSocket
+        await page.evaluate(() => {
+          const original = window.fetch.bind(window)
+          window.historyProbe = { reads: 0 }
+          window.fetch = (path, init) => {
+            if (!String(path).includes('/threads/shared/transcript?')) return original(path, init)
+            const probe = window.historyProbe
+            probe.reads++
+            if (probe.reads > 1) return original(path, init)
+            probe.signal = init.signal
+            return new Promise((resolve) => {
+              probe.release = () =>
+                resolve(
+                  Response.json({
+                    targetId: 'east',
+                    threadId: 'shared',
+                    epoch: 'east-epoch',
+                    turns: [
+                      {
+                        id: 'obsolete',
+                        status: 'completed',
+                        items: [{ id: 'obsolete', type: 'agentMessage', text: '过期的更新前正文' }],
+                      },
+                    ],
+                  }),
+                )
+            })
+          }
+        })
+        versions.east.revision++
+        publish()
+        await page.waitForFunction(() => !!window.historyProbe.signal)
+        held = true
+        const targetsRead = page.waitForResponse('**/tabs/*/targets')
+        old.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
+        await page.getByText('服务更新中，正在自动重连…', { exact: true }).waitFor()
+        await targetsRead
+        assert.equal(await page.evaluate(() => window.historyProbe.signal.aborted), true)
+        await page.evaluate(() => window.historyProbe.release())
+        const deadline = Date.now() + 7000
+        while (controls.eventSocket === old && Date.now() < deadline) await page.waitForTimeout(50)
+        assert.notEqual(controls.eventSocket, old)
+        assert.equal(await page.evaluate(() => window.historyProbe.reads), 1)
+        assert.equal(await page.getByText('过期的更新前正文').count(), 0)
+        const resumed = page.waitForResponse('**/threads/shared/transcript*')
+        held = false
+        publish()
+        await resumed
+        assert.equal(await editor.inputValue(), '升级时的未发送草稿')
+        assert.equal(ctx.commandWrites.length + ctx.lifecycleWrites.length, 0)
+      },
+      { holdVersions: () => held, viewport: { width, height: 800 } },
+    )
+  })

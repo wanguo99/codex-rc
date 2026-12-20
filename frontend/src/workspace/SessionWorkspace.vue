@@ -467,6 +467,7 @@ const reader = useTranscriptReader(
   expire,
   forgetForbidden,
   markSeen,
+  () => streamIssue.value === 'update',
 )
 const { selected, transcript, chat } = reader
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
@@ -2007,6 +2008,7 @@ const event = createWorkspaceEventHandler({
   disconnected(issue) {
     // A retry may fail before the replacement server has opened its listener.
     if (!streamIssue.value || issue === 'update') streamIssue.value = issue
+    if (issue === 'update') reader.cancelRead()
     disconnectPending(probing.value)
     liveActivity.value = null
     emit('degraded')
