@@ -8,9 +8,9 @@
 
 ## 架构
 
-[Central 服务组装](../backend/codex_rc/central/services.py)在注册路由前构造仓库、认证、连接、推送、两类读取预算和操作服务，检查共享依赖指向及预算独立性。HTTP 与 WSS 安装器显式接收所需对象，事件安装器返回订阅计数、更新通知和观测入口。既有探针与进程通知使用的 app.state 字段仅引用同一组对象。新业务代码直接声明依赖。
+[Central 服务组装](../backend/codex_rc/central/services.py)在注册路由前构造仓库、认证、连接、两类读取预算和操作服务，检查共享依赖指向及预算独立性。HTTP 与 WSS 安装器显式接收所需对象，事件安装器返回订阅计数、更新通知和观测入口。既有探针与进程通知使用的 app.state 字段仅引用同一组对象。新业务代码直接声明依赖。
 
-[应用生命周期](../backend/codex_rc/central/web.py)按资源启动顺序登记清理。观测和推送任务先结束，连接关闭后停止恢复任务，最后核对日志并关闭写入器。启动或关闭中途异常时仍执行剩余清理。
+[应用生命周期](../backend/codex_rc/central/web.py)按资源启动顺序登记清理。已启用的观测任务先结束，连接关闭后停止恢复任务，最后核对日志并关闭写入器。启动或关闭中途异常时仍执行剩余清理。
 
 ```mermaid
 flowchart TB
@@ -62,7 +62,19 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 | 发送消息或补充指令 | `turn/start`、`turn/steer` |
 | 中断当前任务 | `turn/interrupt` |
 
-具体方法及字段以目标 Codex 版本的协议定义为准。当前已依据 0.173.0 生成的实验性协议 schema 实现；新会话尚无已持久化历史时会先显示元数据，随后自动重试实时订阅，不创建替代会话。后台实时缓存保留最近最多 24 个 turn（每轮最多 250 个展示项），用于事件和审批上下文；浏览器不直接下载整个缓存。聊天页面使用 `GET /api/v2/targets/{targetId}/threads/{threadId}/transcript`，由官方跨 turn 的 `thread/items/list` 降序游标读取文字消息，随后按时间正序显示；每页最多 30 条。实时输出来自 `item/agentMessage/delta` 原生通知，选中会话的 WSS 只传输新文本或有限重连快照，与已加载历史按原 turn/item ID 合并。待处理交互仍独立查询。目标版本原生项目列表没有按消息类型筛选参数，代理有界读取并过滤，工具日志/Diff 不随默认聊天投影发送到浏览器（待审批上下文除外）。首次点击“查看本轮执行记录”才调用 `GET /api/v2/targets/{targetId}/threads/{threadId}/turns/{turnId}/activity`；每次最多 30 项，可刷新或继续分页。重新打开时只显示最近一页，不重放已加载的旧页。极长或工具密集的历史经过有界扫描后可能返回少于 30 条文字，可继续向上分页。
+**2026-12-20 本地 CLI 0.179.0 静态核查**。使用临时目录分别运行 `codex app-server generate-json-schema --out "$dir/base"` 和 `codex app-server generate-json-schema --experimental --out "$dir/experimental"`，对比两个目录下的 v2 定义。未连接任何后台。以下字段只说明协议形状，不证明具体设备、提供方或空白线程接受这些操作。
+
+| 定义 | 普通 schema | 实验性 schema |
+| --- | --- | --- |
+| ThreadStartParams | 有 cwd、model，无 effort、reasoningEffort、permissions | 增加 permissions，与 sandbox 互斥，仍无 effort 或 reasoningEffort |
+| ThreadStartResponse | 有 cwd、model、reasoningEffort | 另有 activePermissionProfile |
+| ThreadSettingsUpdateParams | 未生成 | 包含 threadId、model、effort、permissions，描述作用于后续轮次 |
+| TurnStartParams.effort | 作用于本轮及后续轮次 | 同左 |
+| ThreadSetNameParams | threadId、name | 同左 |
+
+[初始配置验收](multi-device-coordination-plan.md#initial-capabilities)仍需按实际目标核验。普通发送不为新建会话注入 effort。
+
+具体方法及字段以目标 Codex 版本的协议定义为准。当前已依据 0.173.0 生成的实验性协议 schema 实现；新会话尚无已持久化历史时会先显示元数据，随后自动重试实时订阅，不创建替代会话。后台实时缓存保留最近最多 24 个 turn（每轮最多 250 个展示项），用于事件和审批上下文；浏览器不直接下载整个缓存。聊天页面使用 `GET /api/v2/targets/{targetId}/threads/{threadId}/transcript`，由官方跨 turn 的 `thread/items/list` 降序游标读取文字消息，随后按时间正序显示；每页最多 30 条。实时输出来自 `item/agentMessage/delta` 原生通知，选中会话的 WSS 只传输新文本或有限重连快照，与已加载历史按原 turn/item ID 合并。待处理交互仍独立查询。目标版本原生项目列表没有按消息类型筛选参数，代理有界读取并过滤，工具日志/Diff 不随默认聊天投影发送到浏览器（待审批上下文除外）。历史轮次首次展开“执行记录”时调用 `GET /api/v2/targets/{targetId}/threads/{threadId}/turns/{turnId}/activity`；前端每次请求 30 项，用户可继续分页。重新打开时只显示最近一页，不重放已加载的旧页。极长或工具密集的历史经过有界扫描后可能返回少于 30 条文字，可继续向上分页。
 
 审批使用独立于聊天历史的完整上下文（单个请求 JSON 预算 256 KiB）。命令使用原始审批请求提供的完整文本；常规命令缺少工作目录时，仅在同一 Thread、Turn 和 Item 的原生执行项与原始命令完全一致时补齐目录，不用历史文本替代审批命令。网络审批按 Codex 0.173.0 的原生请求显示目标主机、协议与申请原因，不强制要求命令和工作目录；仅提供原生支持的本次允许或拒绝选项。文件修改审批保留每个文件的操作类型、路径、移动目标和完整 Diff；缓存缺失时按请求范围只读补查 `thread/items/read`，不加载整段历史。真正缺少上下文、超过完整展示预算或不支持的审批仍禁止批准。Central 所有授权目标共用这一处理流程，任何审批都必须由用户手动确认。
 
