@@ -304,17 +304,7 @@
   border-color: color-mix(in srgb, var(--chat-agent-border) 55%, transparent);
   box-shadow: none;
 }
-.composer-send-group button.composer-stop,
-.composer-send-group button.composer-stop:hover:enabled {
-  background: var(--chat-diff-del-bg);
-  color: var(--chat-diff-del-text);
-  border-color: currentColor;
-}
-.composer-send-group button.composer-stop:hover:enabled {
-  text-decoration: underline;
-}
-.composer-send-group .send,
-.composer-send-group .composer-stop {
+.composer-send-group .send {
   font-weight: 600;
 }
 .message.user .bubble {

@@ -993,7 +993,6 @@ pre {
   min-height: 28px;
   padding: 4px 7px;
   line-height: 1.25;
-  color: var(--chat-diff-del-text, var(--muted));
   white-space: nowrap;
   border-radius: 6px;
 }

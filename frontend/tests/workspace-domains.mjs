@@ -639,12 +639,26 @@ test('chat: stop confirmation stays in the viewport and applies only to the orig
         await page.emulateMedia({ colorScheme })
         await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, colorScheme)
         await stop.waitFor()
-        const palette = await stop.evaluate((button) => {
-          const send = document.querySelector('.composer-send-group .send')
-          return [getComputedStyle(button).backgroundColor, getComputedStyle(send).backgroundColor]
-        })
-        assert.equal(palette[0], colorScheme === 'light' ? 'rgb(251, 227, 231)' : 'rgb(50, 27, 38)')
-        assert.notEqual(palette[0], palette[1])
+        const paste = page.locator('.composer-bottom .paste-button')
+        const palette = (locator) =>
+          locator.evaluate((button) => {
+            const style = getComputedStyle(button)
+            return [
+              style.backgroundColor,
+              style.color,
+              style.borderTopColor,
+              style.fontWeight,
+              style.textDecorationLine,
+            ]
+          })
+        await page.mouse.move(0, 0)
+        const secondary = await palette(paste)
+        assert.deepEqual(await palette(stop), secondary)
+        assert.notEqual(secondary[0], (await palette(page.locator('.composer-send-group .send')))[0])
+        await paste.hover()
+        const hover = await palette(paste)
+        await stop.hover()
+        assert.deepEqual(await palette(stop), hover)
       }
       await stop.click()
       await dialog.getByText(/项目 A/).waitFor()
