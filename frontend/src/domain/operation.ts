@@ -71,3 +71,17 @@ export function parseOperationState(value: unknown): OperationState {
     return value
   return 'unknown'
 }
+
+// The caller has already scoped the journal to the authorized target.
+export function confirmedCreation<T extends CommandRecord & { resourceId?: string }>(
+  records: T[],
+  id: string,
+) {
+  return records.find(
+    (record) =>
+      sameOperationId(record.id, id) &&
+      record.action === 'create' &&
+      record.state === 'confirmed' &&
+      record.resourceId?.trim(),
+  )
+}

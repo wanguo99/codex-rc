@@ -7,7 +7,7 @@ import {
   mergeCatalogPage,
   summarizeDeviceConnections,
 } from '../src/domain/environment.ts'
-import { operationBlocked } from '../src/domain/operation.ts'
+import { operationBlocked, confirmedCreation } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
@@ -485,4 +485,24 @@ test('catalog continuation keeps prior row values and rejects mismatched or repe
   assert.throws(() => mergeCatalogPage(first, { ...next, epoch: 'two' }))
   assert.throws(() => mergeCatalogPage(first, { ...next, nextCursor: 'second' }))
   assert.throws(() => mergeCatalogPage(merged, next))
+})
+
+test('NS recovery opens only the requested confirmed create receipt', () => {
+  const expected = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  const receipt = {
+    id: expected.replaceAll('-', '').toUpperCase(),
+    state: 'confirmed',
+    resourceId: 'new-thread',
+    action: 'create',
+  }
+  const other = { ...receipt, id: 'different', resourceId: 'other-thread' }
+  assert.equal(confirmedCreation([other, receipt], expected), receipt)
+  for (const invalid of [
+    other,
+    { ...receipt, state: 'unknown', reviewed: true },
+    { ...receipt, action: 'rename' },
+    { ...receipt, resourceId: '' },
+  ]) {
+    assert.equal(confirmedCreation([invalid], expected), undefined)
+  }
 })

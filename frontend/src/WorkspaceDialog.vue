@@ -19,7 +19,7 @@ const props = defineProps<{
     browse: LifecyclePort['browseDirectories']
     create: (scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) => Promise<void>
     pending: (scope: EnvironmentScope) => string[]
-    check: (scope: EnvironmentScope, current: () => boolean) => Promise<void>
+    check: (scope: EnvironmentScope, id: string, current: () => boolean) => Promise<void>
   }
 }>()
 const emit = defineEmits<{ close: []; records: [target?: string] }>()
@@ -124,14 +124,14 @@ async function create() {
     working.value = false
   }
 }
-async function checkOperation() {
+async function checkOperation(id: string) {
   const scope = target.value
   if (!scope || busy.value) return
   const key = targetKey.value
   working.value = true
   error.value = ''
   try {
-    await props.scoped.check(scope, () => key === targetKey.value)
+    await props.scoped.check(scope, id, () => key === targetKey.value)
   } catch (e) {
     if (key === targetKey.value) error.value = (e as Error).message
   } finally {
@@ -222,8 +222,12 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
         <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
         <div v-if="unresolved.length" role="status" class="muted small">
           <p>{{ busy ? '正在等待新建回执…' : '操作结果待核对' }}</p>
-          <p v-for="id in unresolved" :key="id">{{ id }}</p>
-          <button class="outline" :disabled="busy || !target" @click="checkOperation">核对新建操作</button>
+          <div v-for="id in unresolved" :key="id">
+            <p>{{ id }}</p>
+            <button class="outline" :disabled="busy || !target" @click="checkOperation(id)">
+              核对新建操作
+            </button>
+          </div>
         </div>
         <button
           v-if="(unresolved.length || error) && target"

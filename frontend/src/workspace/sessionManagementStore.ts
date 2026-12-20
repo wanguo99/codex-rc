@@ -8,7 +8,7 @@ import {
   type LifecycleCommand,
   type LifecycleRecord,
 } from '../domain/lifecycle'
-import type { CommandControl } from '../domain/operation'
+import { confirmedCreation, type CommandControl } from '../domain/operation'
 import type { EnvironmentScope, SessionRef } from '../domain/scope'
 import { terminalResumeCommand } from '../terminalResume'
 import { copyText } from '../clipboard'
@@ -250,12 +250,12 @@ export function useSessionManagement(options: Options) {
     },
     pending: (scope: EnvironmentScope) =>
       lifecycle.pendingFor({ target: scope.target, threadId: null }).map((entry) => entry.id),
-    async check(scope: EnvironmentScope, current: () => boolean) {
+    async check(scope: EnvironmentScope, id: string, current: () => boolean) {
       const results = await lifecycle.inspect(
         { target: scope.target, threadId: null },
         () => current() && lifecycleCurrent(scope),
       )
-      const confirmed = results.find((item) => item.state === 'confirmed')
+      const confirmed = confirmedCreation(results, id)
       if (confirmed) openLifecycleResult(scope, confirmed)
     },
   }))
