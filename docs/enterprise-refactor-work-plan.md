@@ -4,6 +4,8 @@
 
 > 2026-12-20 续。PR-01 追加测试 ffc1f94。PR-14 静态协议核对 c26c5e0。PR-13 回执子阶段通过领域 20 项、后端目录与写入恢复等 34 项、格式、构建和体积预算，Chromium 与 WebKit 工作台均通过 lifecycle 阶段。可独立回退该前端提交，无数据库变更。未部署。
 
+> 2026-12-20 交互。PR-02 c12bc45 在两引擎分别通过 11 项交互版本与 8 项问题卡片和并发审批测试。PR-04 基线 13600d3 与 MD1 红点投影的测量见[双端记录](multi-device-coordination-plan.md#md0-接手记录)。身份预算维持 14 处 16 个引用。未部署。
+
 > 历史设计/实施记录：2026-12-07 已进一步决定 Central 所有目标仅通过 SSH，旧本机 Unix Socket 直连及独立 Local/combined 均已退役。当前规范以 [README](../README.md)、[维护重构计划](maintenance-refactor-plan.md) 及[本机 SSH 接入](central-local-target.md)为准。
 
 编制日期为 2026-12-05，原始基线为 `main@d24e834`。设计决策和数据归属见[架构方案](enterprise-refactor-design.md)。U5b–U7 和旧共享登录的完成证据见[前端实施记录](frontend-unification-progress.md)。各子任务的实际验收、上线和回退证据见本文[交接记录](#交接记录)。

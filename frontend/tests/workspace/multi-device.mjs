@@ -75,6 +75,15 @@ export async function assertDelayedConfirmation() {
           await editor.focus()
           await page.locator('.request-card').waitFor({ state: 'detached' })
           await banner.getByText(/项目 B/).waitFor()
+          // The desktop should not need the slower full catalogue to update badges.
+          const resumeCatalog = Promise.withResolvers()
+          await page.route(
+            (url) => /\/(active-)?threads$/.test(url.pathname),
+            async (route) => {
+              await resumeCatalog.promise
+              await route.fallback()
+            },
+          )
           desktop.controls.windowFixtures.east = [{ ...approval, key: 'another', title: '其他待办' }]
           Object.assign(desktop.a, {
             pendingKeys: ['another'],
@@ -103,6 +112,7 @@ export async function assertDelayedConfirmation() {
           const cardMs = Math.round(performance.now() - start)
           await desktop.sessionRow('项目 A').locator('.red-dot.big').waitFor()
           assert.equal(await desktop.sessionRow('项目 B').locator('.red-dot.big').count(), 0)
+          resumeCatalog.resolve()
           const elapsed = Math.round(performance.now() - start)
           await receipt
           await checkDraft()

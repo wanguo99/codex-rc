@@ -9,6 +9,7 @@ import type { QuickLifecycleAction } from './domain/lifecycle'
 type QuickAction = { disabled: boolean }
 const props = defineProps<{
   thread: ThreadSummary
+  attention: boolean
   statusTone: SessionStatusTone
   selected: boolean
   batch?: { checked: boolean; disabled: boolean }
@@ -183,7 +184,7 @@ function escapeActions(event: KeyboardEvent) {
     >
       <span
         class="avatar"
-        :class="{ 'avatar-attention': thread.needsAttention, 'reorder-avatar': reorderable && !batch }"
+        :class="{ 'avatar-attention': attention, 'reorder-avatar': reorderable && !batch }"
         :title="reorderable && !batch ? '拖动头像排序' : undefined"
       >
         {{ initials }}<SessionStatusDot class="avatar-status session-avatar-status" :tone="statusTone" />
@@ -201,12 +202,12 @@ function escapeActions(event: KeyboardEvent) {
         ><SessionClock :time="thread.lastMessageAt" @visible="emit('clockVisible', $event)" />
         <span class="row-badges"
           ><span v-if="unread" class="unread-dot" aria-label="未读消息"></span
-          ><span v-if="thread.needsAttention" class="red-dot big" aria-label="等待交互"></span></span
+          ><span v-if="attention" class="red-dot big" aria-label="等待交互"></span></span
       ></span>
     </button>
     <div class="row-tools">
       <button
-        v-if="thread.needsAttention"
+        v-if="attention"
         class="quick-key"
         title="不进入会话，快捷处理交互"
         :aria-label="'快捷处理 ' + thread.title"
