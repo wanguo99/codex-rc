@@ -88,6 +88,7 @@ import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
+import { pullRefresh } from './touchNavigation'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
@@ -1275,6 +1276,33 @@ const scanScopes = computed(() =>
       : [],
   ),
 )
+const scanDisabled = computed(
+  () => scanning.value || (archived.value ? refreshing.value : !scanScopes.value.length),
+)
+const {
+  events: pullEvents,
+  distance: pullDistance,
+  pending: pullPending,
+  threshold: pullThreshold,
+} = pullRefresh(
+  () =>
+    mobile.value &&
+    !mobileChat.value &&
+    !drawerOpen.value &&
+    !workspaceModalOpen.value &&
+    !scanDisabled.value &&
+    !batchBusy.value &&
+    !lifecycleBusy.value &&
+    !props.connectionsLocked
+      ? JSON.stringify([
+          view.value,
+          archived.value,
+          selectedEnvironment.value,
+          scanScopes.value.map((s) => [s.target, s.epoch]),
+        ])
+      : undefined,
+  scan,
+)
 async function scan() {
   if (scanning.value) return
   if (archived.value) {
@@ -2113,10 +2141,6 @@ onBeforeUnmount(() => {
 const SshTerminal = defineAsyncComponent(() => import('./SshTerminal.vue'))
 const terminal = ref<SessionRef | null>(null)
 const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
-function fullscreenFromMenu() {
-  closeManagement(false)
-  toggleFullscreen()
-}
 function openTerminal() {
   if (terminal.value) {
     terminalWindow.value?.show()
@@ -2141,6 +2165,9 @@ watch(versions, (next) => {
     :chat-margin="appearance.chatMargin"
     :mobile="mobile"
     :mobile-chat="mobileChat"
+    :chat-scope="current ? rowKey(current) : undefined"
+    @chat-back="backToList"
+    @chat-menu="current && openManagement(current, chatHeader?.menuButton() ?? null)"
     :rail-open="railOpen"
     :content-inactive="workspaceModalOpen || !!activePanel || shortcutsOpen"
     @close-rail="closeDrawer"
@@ -2179,7 +2206,7 @@ watch(versions, (next) => {
           <slot
             name="account"
             :connection-state="accountConnectionState"
-            :footer="mobile ? undefined : railOpen ? 'expanded' : 'compact'"
+            :footer="mobile || railOpen ? 'expanded' : 'compact'"
             :on-menu-change="mobile ? undefined : desktopRail.accountMenuChanged"
           />
         </template>
@@ -2212,24 +2239,6 @@ watch(versions, (next) => {
           <div ref="headerActions" class="header-actions" />
         </template>
       </WorkspaceListHeader>
-      <form
-        v-if="listSearchVisible"
-        class="search"
-        @submit.prevent="submitSearch"
-        @keydown.esc.stop.prevent="toggleListSearch"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="10.5" cy="10.5" r="6.5" />
-          <path d="m15 15 5 5" />
-        </svg>
-        <input
-          ref="listSearchInput"
-          v-model="search"
-          aria-label="搜索会话"
-          placeholder="搜索会话、工作目录或消息"
-        />
-        <button v-if="search" type="button" title="清空搜索" @click="clearSearch">×</button>
-      </form>
       <p v-if="scanNotice && !archived" class="scan-notice" role="status">{{ scanNotice }}</p>
       <WorkspaceSessionFilters
         :groups="filterGroups"
@@ -2239,13 +2248,14 @@ watch(versions, (next) => {
         @value="sessionFilters.chooseValue"
       />
       <WorkspaceListActions
+        :mobile="mobile"
         ref="listActions"
         :quick-target="headerActions"
         :search-open="listSearchVisible"
         :scan-title="archived ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
         :scan-label="archived ? '刷新历史' : scanning ? '扫描中' : '扫描会话'"
         :scanning="scanning || (archived && refreshing)"
-        :scan-disabled="scanning || (archived ? refreshing : !scanScopes.length)"
+        :scan-disabled="scanDisabled"
         @toggle-search="toggleListSearch"
         @scan="scan"
         can-batch
@@ -2261,7 +2271,28 @@ watch(versions, (next) => {
         @batch="batchMode = !batchMode"
         @sort="sort = ($event.target as HTMLSelectElement).value as SortMode"
         @fold="toggleAllSections"
-      />
+      >
+        <template #search>
+          <form
+            v-if="mobile || listSearchVisible"
+            class="search"
+            @submit.prevent="submitSearch"
+            @keydown.esc.stop.prevent="mobile ? clearSearch() : toggleListSearch()"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6.5" />
+              <path d="m15 15 5 5" />
+            </svg>
+            <input
+              ref="listSearchInput"
+              v-model="search"
+              aria-label="搜索会话"
+              :placeholder="mobile ? '搜索' : '搜索会话、工作目录或消息'"
+            />
+            <button v-if="search" type="button" title="清空搜索" @click="clearSearch">×</button>
+          </form>
+        </template></WorkspaceListActions
+      >
       <div v-if="batchMode" class="session-filters">
         <select v-model="batchAction" aria-label="批量操作" :disabled="batchBusy">
           <option v-if="manageThreads && !archived" value="archive">归档</option>
@@ -2338,7 +2369,18 @@ watch(versions, (next) => {
           </li>
         </ul>
       </section>
-      <div ref="list" class="thread-list" @scroll.passive="scrollSessionList">
+      <div
+        v-if="pullDistance || pullPending"
+        role="status"
+        class="pull-refresh"
+        :style="{ height: (pullPending ? 36 : pullDistance / 2) + 'px' }"
+      >
+        <span :class="{ spinning: pullPending }" aria-hidden="true">{{
+          pullPending ? '↻' : pullDistance >= pullThreshold ? '↑' : '↓'
+        }}</span>
+        {{ pullPending ? '正在刷新…' : pullDistance >= pullThreshold ? '松开刷新' : '下拉刷新' }}
+      </div>
+      <div ref="list" v-on="pullEvents" class="thread-list" @scroll.passive="scrollSessionList">
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="pendingNotice" class="error" role="alert">{{ pendingNotice }}</p>
@@ -2509,6 +2551,8 @@ watch(versions, (next) => {
     <template #chat>
       <WorkspaceChatHeader
         ref="chatHeader"
+        :fullscreen="fullscreen"
+        @fullscreen="toggleFullscreen"
         :thread="headerThread"
         :terminal="sshTerminalEnabled && !!current && !archived && current.loaded !== false"
         @terminal="openTerminal"
@@ -2548,7 +2592,7 @@ watch(versions, (next) => {
           </button>
         </template>
         <template v-if="current && adapter.environmentLabels" #source>
-          <span class="divider">·</span
+          <span v-if="headerStatusTone !== 'running'" class="divider">·</span
           ><span class="chat-device" :title="current.label">{{ current.label }}</span>
         </template>
       </WorkspaceChatHeader>
@@ -2944,8 +2988,6 @@ watch(versions, (next) => {
           : undefined
       "
       :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
-      :fullscreen="fullscreen"
-      @fullscreen="fullscreenFromMenu"
       @inspect="inspectManagedSession"
       @pin="editManagedPreference('pin')"
       @shortcuts="editManagedPreference('shortcuts')"

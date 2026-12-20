@@ -70,6 +70,18 @@ export async function runSessionList(context) {
     const row = page.locator(mobile ? '.list-header' : '.group-toolbar')
     await row.locator('.list-quick-controls').waitFor()
     assert.equal(await page.locator('.list-quick-controls').count(), 1)
+    if (mobile) {
+      assert.equal(await row.locator('.scan-button,.list-search-toggle').count(), 0)
+      const sort = await page.locator('.session-sort').boundingBox()
+      const search = await page.getByPlaceholder('搜索', { exact: true }).boundingBox()
+      assert.ok(
+        search.x > sort.x + sort.width &&
+          search.width > 38 &&
+          search.x + search.width <= page.viewportSize().width &&
+          Math.abs(search.y + search.height / 2 - sort.y - sort.height / 2) < 2,
+      )
+      return
+    }
     assert.ok(
       await row.evaluate((toolbar) => {
         const anchor = toolbar.querySelector('.group-add, .list-heading').getBoundingClientRect()

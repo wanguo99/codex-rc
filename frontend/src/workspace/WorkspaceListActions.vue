@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { SortMode } from '../sessionSorting'
 
 defineProps<{
+  mobile: boolean
   quickTarget: HTMLElement | null
   canBatch: boolean
   canCreate: boolean
@@ -37,6 +38,7 @@ defineExpose({
 </script>
 
 <template>
+  <slot v-if="!mobile" name="search" />
   <div class="list-meta group-toolbar">
     <slot />
     <div
@@ -79,6 +81,7 @@ defineExpose({
           </svg>
         </button>
       </div>
+      <slot v-if="mobile" name="search" />
       <Teleport :to="quickTarget" :disabled="!quickTarget">
         <div class="list-quick-controls" role="group" aria-label="会话快捷操作">
           <button
@@ -97,6 +100,7 @@ defineExpose({
             </svg>
           </button>
           <button
+            v-if="!mobile"
             ref="search"
             type="button"
             class="outline list-search-toggle"
@@ -116,6 +120,7 @@ defineExpose({
           </button>
           <button
             type="button"
+            v-if="!mobile"
             class="scan-button"
             :title="scanTitle"
             :aria-label="scanLabel"

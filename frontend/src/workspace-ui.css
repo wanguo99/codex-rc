@@ -536,12 +536,6 @@ select:focus-visible,
 .workspace.mobile-layout .header-actions {
   gap: 4px;
 }
-@media (max-width: 340px) {
-  .workspace.mobile-layout .chat-header .chat-avatar {
-    display: none;
-  }
-}
-
 .workspace.chat-reading > .chat > :is(.composer, .status-strip) {
   display: none;
 }

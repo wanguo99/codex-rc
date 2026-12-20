@@ -80,9 +80,6 @@ function selected(id: (typeof primary)[number]['id']) {
         ></span>
       </button>
     </div>
-    <div v-if="drawer" ref="accountArea" class="rail-account">
-      <slot name="account" />
-    </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
         v-for="item in primary.filter(
@@ -299,7 +296,7 @@ function selected(id: (typeof primary)[number]['id']) {
         </svg>
         <span v-if="expanded" class="rail-label">{{ toggleLabel }}</span>
       </button>
-      <div v-if="!drawer" ref="accountArea" class="rail-account-footer">
+      <div ref="accountArea" :class="drawer ? 'rail-account' : 'rail-account-footer'">
         <slot name="account" />
       </div>
     </div>
@@ -368,8 +365,9 @@ function selected(id: (typeof primary)[number]['id']) {
 .rail-account {
   display: grid;
   gap: 4px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rail-divider);
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--rail-divider);
 }
 .rail-primary {
   display: flex;

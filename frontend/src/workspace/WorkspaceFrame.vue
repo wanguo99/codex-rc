@@ -2,16 +2,25 @@
 import { computed, ref, useId, watch } from 'vue'
 import { LIST_WIDTH } from '../appearance'
 
+import { chatSwipe } from './touchNavigation'
 const props = defineProps<{
   listWidth: number
   chatMargin: number
   mobile: boolean
   mobileChat: boolean
+  chatScope?: string
   railOpen: boolean
   contentInactive?: boolean
 }>()
-const emit = defineEmits<{ closeRail: []; 'update:listWidth': [width: number] }>()
+const emit = defineEmits<{ chatBack: []; chatMenu: []; closeRail: []; 'update:listWidth': [width: number] }>()
 const drawerOpen = computed(() => props.mobile && props.railOpen)
+const swipe = chatSwipe(
+  () =>
+    props.mobile && props.mobileChat && !props.contentInactive && !drawerOpen.value
+      ? props.chatScope
+      : undefined,
+  (back) => (back ? emit('chatBack') : emit('chatMenu')),
+)
 const railExpanded = computed(() => !props.mobile && props.railOpen)
 const sessions = ref<HTMLElement | null>(null)
 const listId = useId()
@@ -111,7 +120,7 @@ watch(() => props.mobile, cancelResize)
         @keydown="resizeByKey"
       />
     </aside>
-    <main class="chat" :inert="contentInactive || drawerOpen" aria-label="会话聊天">
+    <main v-on="swipe" class="chat" :inert="contentInactive || drawerOpen" aria-label="会话聊天">
       <slot name="chat" />
     </main>
     <slot />

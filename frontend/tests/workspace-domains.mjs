@@ -1739,6 +1739,113 @@ test('layout: long approval details scroll independently of every decision butto
   )
 })
 
+test('chat: mobile swipes open only the current menu or return to the list', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow } = ctx
+      page.setDefaultTimeout(5000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').locator('.thread-row').click()
+      const input = page.getByLabel('会话消息输入', { exact: true })
+      await input.fill('手势草稿')
+      const transcript = page.locator('.chat .transcript')
+      const menu = page.getByRole('dialog', { name: '会话管理' })
+      const list = page.getByRole('complementary', { name: '会话列表' })
+      async function swipe(target, x, dx, dy = 0, kind = 'touchend') {
+        await target.evaluate(
+          (el, { x, dx, dy, kind }) => {
+            const touch = (type, cx, cy) => {
+              const e = new Event(type, { bubbles: true, cancelable: true })
+              const points = [{ identifier: 7, clientX: cx, clientY: cy }]
+              Object.defineProperties(e, {
+                touches: { value: type === 'touchend' ? [] : points },
+                changedTouches: { value: points },
+              })
+              el.dispatchEvent(e)
+            }
+            touch('touchstart', x, 200)
+            touch('touchmove', x + dx / 2, 200 + dy / 2)
+            touch(kind, x + dx, 200 + dy)
+          },
+          { x, dx, dy, kind },
+        )
+      }
+      await page.locator('.chat-avatar .session-header-status').waitFor()
+      for (const name of ['窗口内全屏', 'SSH 终端', '当前会话更多操作'])
+        await page.locator('.chat-header').getByLabel(name).waitFor()
+      await swipe(input, 230, -150)
+      await swipe(transcript, 275, -18)
+      await swipe(transcript, 275, -110, 145)
+      await swipe(transcript, 371, -140)
+      await swipe(transcript, 275, -140, 0, 'touchcancel')
+      await page.waitForTimeout(100)
+      assert.equal(await menu.count(), 0)
+      assert.equal(await input.inputValue(), '手势草稿')
+      const cdp =
+        page.context().browser().browserType().name() === 'chromium'
+          ? await page.context().newCDPSession(page)
+          : null
+      async function drag(target, x, dx, dy = 0) {
+        if (!cdp) return swipe(target, x, dx, dy)
+        const rect = await target.boundingBox()
+        for (let i = 0; i <= 6; i++)
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: i ? 'touchMove' : 'touchStart',
+            touchPoints: [{ x: x + (dx * i) / 6, y: rect.y + 50 + (dy * i) / 6 }],
+          })
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await drag(transcript, 275, -170, 9)
+      await menu.waitFor()
+      await menu.getByText('项目 A', { exact: true }).waitFor()
+      const rect = await menu.boundingBox()
+      assert.ok(rect.width <= 345 && rect.height < 490 && Math.abs(rect.y + rect.height / 2 - 333.5) < 3)
+      assert.ok(
+        await menu
+          .locator('.menu-action')
+          .evaluateAll((nodes) =>
+            nodes.every(
+              (n) =>
+                n.querySelector('svg') &&
+                n.offsetHeight >= 44 &&
+                getComputedStyle(n).borderTopStyle !== 'none',
+            ),
+          ),
+      )
+      if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT })
+      await menu.getByLabel('关闭会话管理').click()
+      await drag(transcript, 70, 165)
+      await list.waitFor()
+      const rows = page.locator('.thread-list')
+      if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT + '.list.png' })
+      assert.equal(
+        await page.locator('.list-header .scan-button,.list-header .list-search-toggle').count(),
+        0,
+      )
+      const search = page.getByPlaceholder('搜索', { exact: true })
+      await search.fill('项目 A')
+      await search.press('Enter')
+      await sessionRow('项目 B').waitFor({ state: 'hidden' })
+      await search.press('Escape')
+      await sessionRow('项目 B').waitFor()
+      await swipe(rows, 180, 1, 32)
+      await swipe(rows, 180, 1, 210, 'touchcancel')
+      assert.equal(ctx.scanWrites.length, 0)
+      await drag(rows, 180, 1, 205)
+      await page.getByText('扫描完成', { exact: true }).waitFor()
+      assert.equal(ctx.scanWrites.length, 2)
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await input.waitFor()
+      assert.equal(await input.inputValue(), '手势草稿')
+      assert.equal(ctx.commandWrites.length, 0)
+      assert.equal(ctx.interactionWrites.length, 0)
+      assert.equal(ctx.lifecycleWrites.length, 0)
+    },
+    { terminal: true, hasTouch: true, viewport: { width: 375, height: 667 } },
+  )
+})
+
 test('accessibility: session inspection dialogs contain focus and return it to the opening control', async () => {
   await loggedIn(async ({ page, sessionRow, interactionWrites }) => {
     await sessionRow('项目 A').locator('.thread-row').click()
@@ -1797,7 +1904,7 @@ test('accessibility: session inspection dialogs contain focus and return it to t
     await page.setViewportSize({ width: 320, height: 620 })
     await openSessionMenu(page)
     const sheet = await menu.boundingBox()
-    assert.ok(sheet.x >= 0 && sheet.x + sheet.width <= 320 && sheet.y + sheet.height === 620)
+    assert.ok(sheet.x >= 12 && sheet.x + sheet.width <= 308 && Math.abs(sheet.y + sheet.height / 2 - 310) < 2)
     await checkCopyActions()
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).click()
     assert.equal(interactionWrites.length, 0)
@@ -1985,7 +2092,10 @@ test('chat: header and list status follow the same scoped catalog despite stale 
         const text = { idle: '空闲', running: '正在执行', waiting: '等待交互', cold: '未加载' }[tone]
         const device = title === '项目 A' ? 'east' : 'west'
         await assertRowMetadata(title, text, device)
-        await page.locator('.chat-sub').getByText(text, { exact: true }).waitFor()
+        if (tone === 'running') {
+          assert.ok(!(await page.locator('.chat-sub').innerText()).includes(text))
+          await page.locator('.chat-avatar .session-header-status.running').waitFor()
+        } else await page.locator('.chat-sub').getByText(text, { exact: true }).waitFor()
         const colors = await header.evaluate((el, selector) => {
           const selectedDot = document.querySelector(selector)
           const root = document.documentElement
@@ -2799,7 +2909,6 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
       }
     })
     const width = (await chat.boundingBox()).width
-    await openSessionMenu(page)
     await enter.click()
     await page.locator('.workspace.chat-fullscreen').waitFor()
     await list.waitFor({ state: 'hidden' })
@@ -2813,7 +2922,6 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await input.waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: '展开输入区' }).click()
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
-    await openSessionMenu(page)
     await exit.click()
     await list.waitFor()
     assert.equal((await chat.boundingBox()).width, width)
@@ -2821,13 +2929,11 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await page.evaluate(() =>
       Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }),
     )
-    await openSessionMenu(page)
     await enter.click()
     await page.keyboard.press('Escape')
     await list.waitFor()
     assert.equal(await page.getByRole('dialog').count(), 0)
     await page.setViewportSize({ width: 320, height: 568 })
-    await openSessionMenu(page)
     await enter.click()
     const menu = await openSessionMenu(page)
     const path = menu.locator('.menu-session-directory')
