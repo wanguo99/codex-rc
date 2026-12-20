@@ -73,7 +73,8 @@ def main():
         public_example.write_bytes(example)
         example_digest = hashlib.sha256(example).hexdigest()
         extras += ["--add-data", f"{public_example}:examples"]
-    build_environment = os.environ.copy()
+    # PyInstaller logs its startup banner before parsing command-line flags.
+    build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN"}
     sqlite_version = None
     if args.sqlite_library:
         sqlite_path = args.sqlite_library.resolve(strict=True)
@@ -91,8 +92,6 @@ def main():
             "-m",
             "PyInstaller",
             "--noconfirm",
-            "--log-level",
-            "WARN",
             "--onefile",
             "--name",
             name,
