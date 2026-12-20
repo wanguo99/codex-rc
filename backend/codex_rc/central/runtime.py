@@ -473,7 +473,7 @@ class TargetConnections:
                 authorize_start=lambda: self.registry.check_enrollment(owner, binding),
             )
             async with asyncio.timeout(25):
-                await self.verify_catalog(
+                catalog_empty = await self.verify_catalog(
                     rpc, manager, lambda: self.registry.check_enrollment(owner, binding)
                 )
             if rpc.closed.is_set():
@@ -490,7 +490,7 @@ class TargetConnections:
             )
             self._publish_connection(entry)
             published = True
-            return target
+            return target, catalog_empty
         except asyncio.CancelledError:
             if not self.registry.repo.active_device(owner.user_id, owner.device_id):
                 raise PermissionError("Web authorization changed") from None
@@ -532,13 +532,16 @@ class TargetConnections:
             except OSError:
                 raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=False) from None
             try:
-                catalog_page(page)
+                rows, cursor = catalog_page(page)
             except InvalidNativeResponse:
                 raise TransportFailure("codex_catalog_rejected", retryable=False) from None
             if rpc.closed.is_set():
                 raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=True)
             if epoch == manager.epoch:
-                return
+                # Only the verified account's terminal empty page proves absence.
+                if manager.allowlist and "includedThreadIds" not in params:
+                    return None
+                return False if rows else (True if cursor is None else None)
         raise TransportFailure("codex_account_changed", retryable=False)
 
     def permitted(self, entry):

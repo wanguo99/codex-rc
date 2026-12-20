@@ -1142,6 +1142,34 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         with self.repo.db() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM target_passwords").fetchone()[0], 0)
 
+    async def test_enrollment_empty_page_with_cursor_is_inconclusive(self):
+        from test_sessions import T
+
+        wire = FakeWire("fixture")
+        wire.deleted.add(T)
+        self.runtime.transport_factory = lambda *_, **__: wire
+        response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertIsNone(response.json()["catalogEmpty"])
+
+    async def test_enrollment_empty_catalog_uses_existing_probe(self):
+        class EmptyWire(FakeWire):
+            async def send(self, raw):
+                msg = json.loads(raw)
+                if msg.get("method") == "thread/list":
+                    self.calls.append((msg["method"], msg["params"]))
+                    await self.q.put(json.dumps({"id": msg["id"], "result": {"data": []}}))
+                    return
+                await super().send(raw)
+
+        wire = EmptyWire("fixture")
+        self.runtime.transport_factory = lambda *_, **__: wire
+        response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertIs(response.json()["catalogEmpty"], True)
+        self.assertEqual([method for method, _ in wire.calls], ["initialize", "thread/list"])
+        self.assertEqual(wire.calls[-1][1]["limit"], 1)
+
     async def test_initial_account_notification_rechecks_same_connection(self):
         class AnnouncingWire(FakeWire):
             async def send(self, raw):
@@ -1157,6 +1185,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
         self.assertEqual(response.status_code, 201, response.text)
         self.assertEqual(response.json()["state"], "online")
+        self.assertIs(response.json()["catalogEmpty"], False)
         self.assertEqual([method for method, _ in wire.calls], ["initialize", "thread/list", "thread/list"])
         target = response.json()["targetId"]
         item = (await self.a.get("/api/v2/targets")).json()["items"][0]

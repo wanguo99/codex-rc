@@ -872,59 +872,74 @@ test('connections: manager summary, search, state filters and narrow layout stay
   })
 })
 
-test('connections: first-use fingerprint precedes SSH password submission', async () => {
-  await loggedIn(async ({ page, commandWrites, lifecycleWrites }) => {
-    await page.route('**/api/v2/tabs/*/enrollment-policy', (route) =>
-      route.fulfill({ json: { selfService: true, firstUseAvailable: true, directOnly: true } }),
-    )
-    const confirmationId = '5fa2215e-39e3-469e-a479-5b87fb3c1c94'
-    const fingerprint = `SHA256:${'a'.repeat(43)}`
-    const endpoint = { address: '10.253.0.20', port: 22, linuxUser: 'fixture-user' }
-    let submissions = 0
-    await page.route('**/api/v2/tabs/*/ssh-host-check', (route) => {
-      assert.deepEqual(route.request().postDataJSON(), endpoint)
-      return route.fulfill({ json: { confirmationId, fingerprint } })
+for (const [catalogEmpty, width] of [
+  [true, 375],
+  [false, 1280],
+  [undefined, 390],
+]) {
+  test(`connections: first-use fingerprint precedes SSH password submission (empty=${catalogEmpty})`, async () => {
+    await loggedIn(async ({ page, commandWrites, lifecycleWrites }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.route('**/api/v2/tabs/*/enrollment-policy', (route) =>
+        route.fulfill({ json: { selfService: true, firstUseAvailable: true, directOnly: true } }),
+      )
+      const confirmationId = '5fa2215e-39e3-469e-a479-5b87fb3c1c94'
+      const fingerprint = `SHA256:${'a'.repeat(43)}`
+      const endpoint = { address: '10.253.0.20', port: 22, linuxUser: 'fixture-user' }
+      let submissions = 0
+      await page.route('**/api/v2/tabs/*/ssh-host-check', (route) => {
+        assert.deepEqual(route.request().postDataJSON(), endpoint)
+        return route.fulfill({ json: { confirmationId, fingerprint } })
+      })
+      await page.route('**/api/v2/tabs/*/enroll-ssh', (route) => {
+        submissions++
+        const body = route.request().postDataJSON()
+        assert.equal(body.credential.remember, false)
+        assert.equal(body.confirmationId, confirmationId)
+        assert.equal(body.credential.password, 'fixture-ssh-password')
+        return route.fulfill({ status: 201, json: { state: 'online', targetId: 'east', catalogEmpty } })
+      })
+      if (width <= 760) await page.getByRole('button', { name: '展开导航侧栏' }).click()
+      await page.getByRole('button', { name: '连接管理', exact: true }).click()
+      const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
+      await panel.getByRole('heading', { name: 'SSH 连接', exact: true }).waitFor()
+      await page.setViewportSize({ width: 390, height: 800 })
+      await panel.getByRole('button', { name: '添加 Codex 设备' }).click()
+      assert.equal(await panel.getByLabel('SSH 端口').isVisible(), false)
+      await panel.getByLabel('主机 IP').fill(endpoint.address)
+      await panel.getByLabel('Linux 用户').fill(endpoint.linuxUser)
+      await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
+      await panel.getByLabel('主机 IP').fill('10.253.0.21')
+      assert.equal(await panel.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
+      await panel.getByLabel('主机 IP').fill(endpoint.address)
+      await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
+      const submit = panel.getByRole('button', { name: '验证并连接' })
+      const dialog = page.getByRole('dialog', { name: '确认 SSH 主机', exact: true })
+      await submit.click()
+      await dialog.getByText(fingerprint, { exact: true }).waitFor()
+      assert.equal(submissions, 0)
+      await dialog.getByRole('button', { name: '取消', exact: true }).click()
+      await dialog.waitFor({ state: 'detached' })
+      assert.equal(submissions, 0)
+      await submit.click()
+      await dialog.getByRole('button', { name: '信任并连接' }).click()
+      await panel.getByText('设备已就绪。', { exact: true }).waitFor()
+      assert.equal(submissions, 1)
+      const actions = panel.locator('.enrollment-notice button')
+      assert.deepEqual(
+        await actions.allTextContents(),
+        catalogEmpty ? ['新建会话', '继续已有会话'] : ['继续已有会话', '新建会话'],
+      )
+      assert.equal(await actions.first().getAttribute('class'), 'primary')
+      assert.equal(await actions.last().getAttribute('class'), 'outline')
+      await panel.getByRole('button', { name: '新建会话', exact: true }).click()
+      const creation = page.getByRole('dialog', { name: '新建会话', exact: true })
+      await creation.waitFor()
+      assert.equal(await creation.getByLabel('新建会话连接').inputValue(), 'east')
+      assert.equal(commandWrites.length + lifecycleWrites.length, 0)
     })
-    await page.route('**/api/v2/tabs/*/enroll-ssh', (route) => {
-      submissions++
-      const body = route.request().postDataJSON()
-      assert.equal(body.credential.remember, false)
-      assert.equal(body.confirmationId, confirmationId)
-      assert.equal(body.credential.password, 'fixture-ssh-password')
-      return route.fulfill({ status: 201, json: { state: 'online', targetId: 'east' } })
-    })
-    await page.getByRole('button', { name: '连接管理', exact: true }).click()
-    const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
-    await panel.getByRole('heading', { name: 'SSH 连接', exact: true }).waitFor()
-    await page.setViewportSize({ width: 390, height: 800 })
-    await panel.getByRole('button', { name: '添加 Codex 设备' }).click()
-    assert.equal(await panel.getByLabel('SSH 端口').isVisible(), false)
-    await panel.getByLabel('主机 IP').fill(endpoint.address)
-    await panel.getByLabel('Linux 用户').fill(endpoint.linuxUser)
-    await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
-    await panel.getByLabel('主机 IP').fill('10.253.0.21')
-    assert.equal(await panel.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
-    await panel.getByLabel('主机 IP').fill(endpoint.address)
-    await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
-    const submit = panel.getByRole('button', { name: '验证并连接' })
-    const dialog = page.getByRole('dialog', { name: '确认 SSH 主机', exact: true })
-    await submit.click()
-    await dialog.getByText(fingerprint, { exact: true }).waitFor()
-    assert.equal(submissions, 0)
-    await dialog.getByRole('button', { name: '取消', exact: true }).click()
-    await dialog.waitFor({ state: 'detached' })
-    assert.equal(submissions, 0)
-    await submit.click()
-    await dialog.getByRole('button', { name: '信任并连接' }).click()
-    await panel.getByText('设备已就绪。', { exact: true }).waitFor()
-    assert.equal(submissions, 1)
-    await panel.getByRole('button', { name: '新建会话', exact: true }).click()
-    const creation = page.getByRole('dialog', { name: '新建会话', exact: true })
-    await creation.waitFor()
-    assert.equal(await creation.getByLabel('新建会话连接').inputValue(), 'east')
-    assert.equal(commandWrites.length + lifecycleWrites.length, 0)
   })
-})
+}
 
 test('connections: details keep the list in place and contain focus, scrolling and identity confirmation', async () => {
   await loggedIn(async ({ page }) => {

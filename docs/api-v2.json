@@ -712,6 +712,17 @@
           "binding": {
             "$ref": "#/components/schemas/ApprovalView"
           },
+          "catalogEmpty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalogempty"
+          },
           "connectionEpoch": {
             "anyOf": [
               {

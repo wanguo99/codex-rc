@@ -7,6 +7,7 @@ import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{ enroll?: boolean }>()
 const ready = ref('')
+const createFirst = ref(false)
 let attempt = new AbortController()
 let secretVersion = 0
 const emit = defineEmits<{ view: [target: string, create?: boolean]; changed: []; fail: [error: unknown] }>()
@@ -217,8 +218,10 @@ function submit() {
         signal,
       )
       if (!active || signal.aborted) return
-      if (result.state === 'online' && result.targetId) ready.value = result.targetId
-      else notice.value = '已添加连接，请在连接管理中查看状态。'
+      if (result.state === 'online' && result.targetId) {
+        createFirst.value = result.catalogEmpty === true
+        ready.value = result.targetId
+      } else notice.value = '已添加连接，请在连接管理中查看状态。'
     } else {
       const result = await request<Schema<'EnrollmentResult'>>('/api/v2/environment-requests', form.value)
       if (active && result.approvalId) await claim(result.approvalId)
@@ -257,8 +260,14 @@ onMounted(refresh)
   </p>
   <div v-if="ready" class="enrollment-notice">
     <p role="status">设备已就绪。</p>
-    <button class="outline" @click="emit('view', ready)">继续已有会话</button>
-    <button class="primary" @click="emit('view', ready, true)">新建会话</button>
+    <button
+      v-for="create in [createFirst, !createFirst]"
+      :key="String(create)"
+      :class="create === createFirst ? 'primary' : 'outline'"
+      @click="emit('view', ready, create)"
+    >
+      {{ create ? '新建会话' : '继续已有会话' }}
+    </button>
   </div>
   <p v-if="notice" class="enrollment-notice" role="status">{{ notice }}</p>
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>

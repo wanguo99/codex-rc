@@ -131,7 +131,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 vault.commit_password(db, identity, target, prepared)
 
         try:
-            target = await connections.enroll(
+            target, catalog_empty = await connections.enroll(
                 identity, binding, label, credential, str(body.credential.operationId), remember=remember
             )
         except ConnectionLimit:
@@ -169,7 +169,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
             log.info("SSH enrollment verification failed (overall_timeout_or_conflict)")
             raise HTTPException(409, "连接验证未完成，请检查目标 SSH 和 Codex 后台后重试。") from None
         registry.repo.audit(identity, "target.self_enroll", "success", target)
-        return connections.status(identity, target)
+        return {**connections.status(identity, target), "catalogEmpty": catalog_empty}
 
     @app.get("/api/v2/approved-bindings", response_model=ApprovalList)
     async def approvals(request: Request):

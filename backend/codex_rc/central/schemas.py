@@ -249,6 +249,7 @@ class RecoveryBody(StrictBody):
 
 
 class ConnectionStatus(BaseModel):
+    catalogEmpty: bool | None = None
     progress: Literal["waiting", "checking", "starting"] | None = None
     recoveryPolicy: Literal["legacy", "disabled", "enabled"] = "legacy"
     recoveryRevision: int = 0

@@ -1765,6 +1765,8 @@ export interface components {
     /** ConnectionStatus */
     ConnectionStatus: {
       binding: components['schemas']['ApprovalView']
+      /** Catalogempty */
+      catalogEmpty?: boolean | null
       /** Connectionepoch */
       connectionEpoch?: string | null
       /** Errorcode */
