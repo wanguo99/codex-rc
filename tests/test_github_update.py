@@ -190,3 +190,34 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(len(downloads), 3)
                 self.assertFalse(downloads[-1].parent.exists())
                 publisher["assert_no_transaction"](self.root)
+
+    def test_download_uses_fixed_repository_and_numeric_asset_id(self):
+        from unittest.mock import Mock
+
+        tag = "1.2.3"
+        asset = dict(name=B["MANIFEST"], id=42, url="https://example.invalid/not-trusted")
+        data = dict(
+            tag_name="v" + tag,
+            draft=False,
+            assets=[asset, dict(name=B["ARCHIVE"], id=43), dict(name=B["SIGNATURE"], id=44)],
+        )
+        fetch = Mock(return_value=(data, None))
+        with patch.dict(globals_, fetch=fetch):
+            worker["download"](tag, B["MANIFEST"], self.root)
+        self.assertEqual(fetch.call_args_list[0].args[0], worker["API"] + "/tags/v1.2.3")
+        self.assertEqual(
+            fetch.call_args.args, (worker["API"] + "/assets/42", 16384, self.root / B["MANIFEST"])
+        )
+
+    def test_download_rejects_mismatched_draft_duplicate_or_invalid_asset(self):
+        asset = dict(name=B["MANIFEST"], id=42)
+        for change in (
+            dict(tag_name="v1.0.1"),
+            dict(draft=True),
+            dict(assets=[asset, asset]),
+            dict(assets=[dict(asset, id="../archive")]),
+            dict(assets=[]),
+        ):
+            data = dict(tag_name="v1.0.0", draft=False, assets=[asset]) | change
+            with patch.dict(globals_, fetch=lambda *_: (data, None)), self.assertRaises(RuntimeError):
+                worker["download"]("1.0.0", B["MANIFEST"], self.root)

@@ -13,6 +13,7 @@ import time
 import tomllib
 import uuid
 from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -24,7 +25,6 @@ B = runpy.run_path(str(HERE / "binary-release.py"))
 SUPPORT = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backend/codex_rc/central"
 S = runpy.run_path(str(SUPPORT / "update_state.py"))
 W = runpy.run_path(str(SUPPORT / "web_identity.py"))
-REPO = "wanguo99/codex-rc"
 API = S["RELEASE_API"]
 ASSETS = {B["ARCHIVE"], B["SIGNATURE"], B["MANIFEST"]}
 require = P["require"]
@@ -43,6 +43,8 @@ class Redirect(HTTPRedirectHandler):
 
 def fetch(url, limit, destination=None, etag=None):
     headers = {"User-Agent": "codex-rc-update"}
+    if destination is not None:
+        headers["Accept"] = "application/octet-stream"
     if etag:
         headers["If-None-Match"] = etag
     opener = build_opener(ProxyHandler({}), Redirect())
@@ -85,10 +87,26 @@ def releases(cache):
     return items, pages
 
 
+@lru_cache(maxsize=10)
+def asset_ids(tag):
+    # One worker process handles one tick. Never trust a URL from release metadata.
+    data, _ = fetch(f"{API}/tags/v{tag}", 4 * 1024 * 1024)
+    require(data["tag_name"] == f"v{tag}" and data["draft"] is False, "Unexpected release")
+    ids = {}
+    for asset in data["assets"]:
+        name = asset["name"]
+        if name in ASSETS:
+            value = asset["id"]
+            require(type(value) is int and value > 0 and name not in ids, "Invalid asset ID")
+            ids[name] = value
+    require(ids.keys() == ASSETS, "Incomplete release")
+    return ids
+
+
 def download(tag, name, directory):
     require(name in ASSETS and B["VERSION"].fullmatch(tag), "Invalid asset")
     fetch(
-        f"https://github.com/{REPO}/releases/download/v{tag}/{name}",
+        f"{API}/assets/{asset_ids(tag)[name]}",
         B["LIMIT"] if name == B["ARCHIVE"] else 16384,
         directory / name,
     )
