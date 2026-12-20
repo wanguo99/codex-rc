@@ -1,8 +1,32 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed, useId, nextTick } from 'vue'
 import { sshTerminalEnabled } from './adapters/deployment'
 import { CHAT_MARGIN, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
-const props = defineProps<{ appearance: Appearance }>()
+import type { useServiceUpdates } from './workspace/serviceUpdates'
+import UpdatePolicy from './UpdatePolicy.vue'
+const props = defineProps<{ appearance: Appearance; updates?: ReturnType<typeof useServiceUpdates> }>()
+const tabs = computed(() => [
+  '主题与布局',
+  '阅读与交互',
+  ...(sshTerminalEnabled ? ['终端'] : []),
+  '状态栏',
+  ...(props.updates ? ['软件更新'] : []),
+])
+const active = ref('主题与布局')
+const id = useId()
+function navigate(e: KeyboardEvent, i: number) {
+  const count = tabs.value.length
+  const index = (
+    { ArrowLeft: (i + count - 1) % count, ArrowRight: (i + 1) % count, Home: 0, End: count - 1 } as Record<
+      string,
+      number
+    >
+  )[e.key]
+  if (index === undefined) return
+  e.preventDefault()
+  active.value = tabs.value[index]
+  void nextTick(() => document.getElementById(id + active.value)?.focus())
+}
 const emit = defineEmits<{ save: [Appearance] }>()
 const value = ref<Appearance>({ ...props.appearance, statusFields: [...props.appearance.statusFields] })
 const labels: Record<StatusField, string> = {
@@ -28,8 +52,28 @@ function move(key: StatusField, delta: number) {
 </script>
 <template>
   <div class="appearance-form">
-    <details class="appearance-group" open>
-      <summary>主题与布局</summary>
+    <div class="settings-tabs" role="tablist" aria-label="系统设置分类">
+      <button
+        v-for="(tab, i) in tabs"
+        :key="tab"
+        role="tab"
+        :id="id + tab"
+        :aria-selected="active === tab"
+        :aria-controls="id + 'panel' + tab"
+        :tabindex="active === tab ? 0 : -1"
+        @click="active = tab"
+        @keydown="navigate($event, i)"
+      >
+        {{ tab }}
+      </button>
+    </div>
+    <section
+      v-show="active === '主题与布局'"
+      role="tabpanel"
+      :id="id + 'panel主题与布局'"
+      :aria-labelledby="id + '主题与布局'"
+      class="appearance-group"
+    >
       <label class="appearance-control">
         主题
         <select v-model="value.theme" aria-label="主题">
@@ -49,9 +93,14 @@ function move(key: StatusField, delta: number) {
           aria-label="桌面聊天区左右页边距"
         />
       </label>
-    </details>
-    <details class="appearance-group">
-      <summary>阅读与交互</summary>
+    </section>
+    <section
+      v-show="active === '阅读与交互'"
+      role="tabpanel"
+      :id="id + 'panel阅读与交互'"
+      :aria-labelledby="id + '阅读与交互'"
+      class="appearance-group"
+    >
       <label class="appearance-control">
         待处理交互
         <select v-model="value.autoInteractionPopup" aria-label="待处理交互">
@@ -66,9 +115,15 @@ function move(key: StatusField, delta: number) {
         <input v-model="value.renderAllMessages" type="checkbox" />
         完整渲染已加载消息（辅助阅读）
       </label>
-    </details>
-    <details v-if="sshTerminalEnabled" class="appearance-group">
-      <summary>终端</summary>
+    </section>
+    <section
+      v-show="active === '终端'"
+      role="tabpanel"
+      :id="id + 'panel终端'"
+      :aria-labelledby="id + '终端'"
+      class="appearance-group"
+      v-if="sshTerminalEnabled"
+    >
       <label class="paste-setting">
         终端粘贴前确认
         <input v-model="value.confirmTerminalPaste" type="checkbox" role="switch" />
@@ -84,9 +139,14 @@ function move(key: StatusField, delta: number) {
             : '已有末尾换行时不重复回车。关闭自动回车仍会保留原文中的换行。'
         }}
       </p>
-    </details>
-    <details class="appearance-group">
-      <summary>状态栏 · 显示与排序</summary>
+    </section>
+    <section
+      v-show="active === '状态栏'"
+      role="tabpanel"
+      :id="id + 'panel状态栏'"
+      :aria-labelledby="id + '状态栏'"
+      class="appearance-group"
+    >
       <div
         v-for="key in [
           ...value.statusFields,
@@ -104,8 +164,18 @@ function move(key: StatusField, delta: number) {
           <button class="outline" :aria-label="'下移' + labels[key]" @click="move(key, 1)">↓</button>
         </div>
       </div>
-    </details>
-    <div class="appearance-actions">
+    </section>
+    <section
+      v-show="active === '软件更新'"
+      role="tabpanel"
+      :id="id + 'panel软件更新'"
+      :aria-labelledby="id + '软件更新'"
+      class="appearance-group"
+      v-if="updates"
+    >
+      <UpdatePolicy :updates="updates" />
+    </section>
+    <div v-show="active !== '软件更新'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
       <button class="primary" @click="emit('save', value)">保存设置</button>
     </div>
@@ -118,19 +188,38 @@ function move(key: StatusField, delta: number) {
   gap: 12px;
 }
 .appearance-group {
-  padding: 0 16px;
+  padding: 16px 14px 4px;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
 }
-summary {
-  cursor: pointer;
-  padding: 14px 16px;
-  margin: 0 -16px;
-  font-size: 15px;
-  font-weight: 650;
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px;
+  background: var(--surface-soft);
+  border-radius: 10px;
 }
-.appearance-group > :not(summary) {
+.settings-tabs button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  border-radius: 7px;
+  padding: 6px 9px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.settings-tabs button[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--chat-link);
+  font-weight: 650;
+  box-shadow: 0 1px 4px #0002;
+}
+.appearance-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.appearance-group > * {
   margin: 0 0 12px;
 }
 .appearance-control {

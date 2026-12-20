@@ -75,6 +75,16 @@ def main():
         public_example.write_bytes(example)
         example_digest = hashlib.sha256(example).hexdigest()
         extras += ["--add-data", f"{public_example}:examples"]
+        for file in (
+            "install-github-update.py",
+            "github-release.pub",
+            "binary-release.py",
+            "github-update.py",
+            "publish-central.py",
+        ):
+            extras += ["--add-data", f"{root / 'scripts' / file}:updater"]
+        for file in ("web_identity.py", "update_state.py"):
+            extras += ["--add-data", f"{root / 'backend/codex_rc/central' / file}:updater"]
     # PyInstaller logs its startup banner before parsing command-line flags.
     build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN"}
     sqlite_version = None
@@ -158,6 +168,11 @@ def main():
                 require_clean(report)
                 evidence["resources"] = json.loads(report.stdout)
                 evidence["sqliteVersion"] = evidence["resources"].pop("sqliteVersion")
+                if (
+                    evidence["resources"]["updateKeySha256"]
+                    != hashlib.sha256((root / "scripts/github-release.pub").read_bytes()).hexdigest()
+                ):
+                    raise RuntimeError("Unexpected embedded update key")
                 if evidence["resources"]["exampleSha256"] != example_digest:
                     raise RuntimeError("The embedded example does not match its committed source.")
                 if sqlite_version and evidence["sqliteVersion"] != sqlite_version:

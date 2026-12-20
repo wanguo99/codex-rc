@@ -13,7 +13,10 @@ export function useServiceUpdates(enabled: () => boolean) {
   const path = '/api/v2/admin/updates'
   let timer: ReturnType<typeof setTimeout>
   let controller: AbortController | undefined
-  async function refresh(action?: 'check' | 'install') {
+  async function refresh(
+    action?: 'check' | 'install' | 'configure',
+    settings?: ApiSchema<'UpdatePreferences'>,
+  ) {
     if (!enabled() || (action && active.value)) return
     clearTimeout(timer)
     controller?.abort()
@@ -24,12 +27,16 @@ export function useServiceUpdates(enabled: () => boolean) {
       const body = action
         ? {
             action,
+            settings,
             operationId: crypto.randomUUID(),
             target: action === 'install' ? status.value?.latest : null,
           }
         : undefined
       const result = await request<ApiSchema<'UpdateStatus'>>(path, body, action ? 'POST' : 'GET', own.signal)
-      if (!own.signal.aborted) status.value = result
+      if (!own.signal.aborted) {
+        status.value = result
+        return true
+      }
     } catch (e) {
       if (!own.signal.aborted) error.value = e instanceof Error ? e.message : '无法读取更新状态'
     } finally {

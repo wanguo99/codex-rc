@@ -10,7 +10,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 当前开发和维护部署优先支持 Linux。Linux x64 单文件为主要发行候选，源码仅用于开发和构建，服务部署统一使用可执行文件；Windows 服务端构建已停用，保留 Windows SSH 目标接入。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
 
-> 从旧版本升级前请先检查数据库版本。当前源码使用 schema 23，已有 schema 21 或 22 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。直接替换可执行文件无法完成升级。
+> 从旧版本升级前请先检查数据库版本。当前源码使用 schema 24，已有 schema 21、22 或 23 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。直接替换可执行文件无法完成升级。
 
 [快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
@@ -120,7 +120,7 @@ codex resume --remote 'unix://' SESSION_ID
 | [快速开始与部署指南](docs/getting-started.md) | 安装、模式选择、Linux/Windows 接入、HTTPS 和用户服务 |
 | [用户功能手册](docs/user-guide.md) | 会话、交互、账号、布局及功能限制 |
 | [配置与运维参考](docs/deployment-reference.md) | 完整配置、凭据、迁移、备份及回退 |
-| [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。托管 Linux 服务可选启用 GitHub 检查，由获授权管理员点击侧栏左上角的版本号确认升级 |
+| [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。Linux 单文件内置发行公钥和版本检测，默认每天提示。托管服务可由获授权管理员选择手动或自动升级 |
 | [架构与协议参考](docs/architecture-overview.md) | App Server、API 及事件契约 |
 | [工单中心](docs/support-tickets.md) | 工单工作流及 API |
 | [完整文档索引](docs/index.md) | 开发计划、架构设计、验证及维护记录 |

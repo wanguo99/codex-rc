@@ -547,6 +547,64 @@ class CentralWebTests(unittest.TestCase):
         self.assertNotIn("设备", result.json()["detail"])
         self.assertFalse(self.active_login_count(self.alice["id"]))
 
+    def test_portable_updates_only_check_for_admin(self):
+        from codex_rc.central.release_notices import ReleaseNotices
+        from uuid import uuid4
+
+        path = "/api/v2/admin/updates"
+        notices = ReleaseNotices(self.config.database.parent / "updates", "stable", "a" * 40)
+        self.app = create_central_app(self.config, notices=notices)
+        admin, user = self.client(), self.client()
+        self.login(admin)
+        self.login(user, "fixture-alice")
+        self.assertEqual(user.get(path).status_code, 403)
+        self.assertTrue(admin.get("/api/v2/auth/session").json()["manageUpdates"])
+        body = dict(operationId=str(uuid4()), action="check")
+        with patch.object(notices, "fetch", return_value=["1.0.0"]) as fetch:
+            for _ in range(2):
+                status = admin.post(path, json=body, headers=HEADERS)
+                self.assertEqual(status.status_code, 202)
+                self.assertEqual(status.json()["latest"], "1.0.0")
+                self.assertFalse(status.json()["installable"])
+            self.assertEqual(fetch.await_count, 1)
+        body.update(action="install", target="1.0.0", operationId=str(uuid4()))
+        self.assertEqual(admin.post(path, json=body, headers=HEADERS).status_code, 403)
+
+    def test_update_settings_require_consent_and_current_revision(self):
+        from codex_rc.central import update_state
+        from uuid import uuid4
+
+        client = self.client()
+        self.login(client)
+        directory = self.config.database.parent / "updates"
+        directory.mkdir(mode=0o700)
+        update_state.write(
+            directory, "policy.json", dict(channel="stable", admins=[self.admin["id"]], policyVersion=2)
+        )
+        path = "/api/v2/admin/updates"
+        self.assertEqual(client.get(path).json()["strategy"], "notify")
+        settings = dict(period="weekly", strategy="auto", channel="stable", revision=None)
+
+        def send():
+            return client.post(
+                path,
+                json=dict(action="configure", operationId=str(uuid4()), settings=settings),
+                headers=HEADERS,
+            )
+
+        self.assertEqual(send().status_code, 409)
+        settings.update(confirmAutomatic=True)
+        saved = send()
+        self.assertEqual(saved.status_code, 202)
+        self.assertEqual(saved.json()["strategy"], "auto")
+        self.assertNotIn("owner", saved.json())
+        self.assertEqual(send().status_code, 409)
+        settings.update(period="off", revision=saved.json()["revision"])
+        self.assertEqual(send().status_code, 409)
+        settings.update(strategy="ignore", confirmAutomatic=False)
+        self.assertEqual(send().json()["period"], "off")
+        self.assertFalse((directory / "job.json").exists())
+
     def test_update_access_is_opt_in_admin_scoped_and_idempotent(self):
         from codex_rc.central import update_state
         from uuid import uuid4

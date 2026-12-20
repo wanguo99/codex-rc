@@ -2,9 +2,43 @@
 
 import json
 import os
+import re
 import tempfile
 from contextlib import contextmanager
 from time import time
+
+RELEASE_API = "https://api.github.com/repos/wanguo99/codex-rc/releases"
+RELEASE_VERSION = re.compile(
+    r"(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})(?:-rc(\.[0-9]{1,6})?)?", re.ASCII
+)
+
+
+def release_version(tag):
+    match = RELEASE_VERSION.fullmatch(tag)
+    if not match:
+        raise ValueError("Invalid release version")
+    major, minor, patch, rc = match.groups()
+    return (int(major), int(minor), int(patch), "-rc" not in tag, int(rc[1:] if rc else 0))
+
+
+def release_rows(data, assets=None):
+    if not isinstance(data, list):
+        raise ValueError("Invalid GitHub response")
+    for row in data:
+        tag = row["tag_name"]
+        if (
+            row["draft"]
+            or not isinstance(tag, str)
+            or not tag.startswith("v")
+            or not RELEASE_VERSION.fullmatch(tag[1:])
+        ):
+            continue
+        yield [
+            tag[1:],
+            row["prerelease"] or "-rc" in tag,
+            bool(assets and assets.issubset({a["name"] for a in row["assets"]})),
+        ]
+
 
 ACTIVE = {"queued", "checking", "downloading", "verifying", "switching"}
 
@@ -54,13 +88,18 @@ def locked(directory):
 def view(directory):
     cache = read(directory, "cache.json")
     job = read(directory, "job.json")
+    settings = public_settings(directory, True)
+    if cache.get("channel", settings["channel"]) != settings["channel"]:
+        cache = {}
     return dict(
+        **settings,
+        managed=True,
+        configurable=policy(directory).get("policyVersion") == 2,
         latest=cache.get("latest"),
         checkedAt=cache.get("checkedAt"),
         installable=bool(cache.get("installable")),
         state=job.get("state", "idle"),
         operationId=job.get("id"),
-        channel=policy(directory)["channel"],
         error=job.get("error") or cache.get("error"),
         currentCommit=cache.get("currentCommit"),
     )
@@ -72,7 +111,7 @@ def enqueue(directory, identity, action, target, operation):
     with locked(directory):
         job = read(directory, "job.json")
         if job.get("id") == operation:
-            if job["identity"]["user_id"] != identity.user_id or (action, target) != (
+            if job.get("identity", {}).get("user_id") != identity.user_id or (action, target) != (
                 job["action"],
                 job["target"],
             ):
@@ -101,3 +140,71 @@ def enqueue(directory, identity, action, target, operation):
             ),
         )
         return view(directory)
+
+
+PERIODS = {"daily": 86400, "weekly": 604800, "monthly": 2592000, "off": 0}
+
+
+def preferences(directory, managed):
+    config = policy(directory) if managed else {}
+    defaults = dict(period="daily", strategy="notify", channel=config.get("channel", "stable"), revision=None)
+    if managed and config.get("policyVersion") != 2:
+        return defaults
+    if directory.is_symlink():
+        return dict(defaults, period="off")
+    try:
+        saved = read(directory, "managed-settings.json" if managed else "notice-settings.json")
+    except (ValueError, OSError):
+        return dict(defaults, period="off")
+    if not isinstance(saved, dict):
+        return dict(defaults, period="off")
+    if not saved:
+        return defaults
+    if (
+        not isinstance(saved.get("period"), str)
+        or saved.get("period") not in PERIODS
+        or not isinstance(saved.get("revision"), str)
+        or saved.get("strategy") not in ("notify", "ignore", "auto")
+        or saved.get("channel") not in ("stable", "preview")
+    ):
+        return dict(defaults, period="off")
+    return saved
+
+
+def save_preferences(directory, managed, actor, settings, operation):
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if directory.is_symlink() or directory.stat().st_uid != os.geteuid() or directory.stat().st_mode & 0o077:
+        raise ValueError("Unsafe updates directory")
+    with locked(directory):
+        policy_now = policy(directory)
+        if managed and (policy_now.get("policyVersion") != 2 or actor.user_id not in policy_now["admins"]):
+            raise ValueError("Worker changed")
+        if not managed and os.path.lexists(directory / "policy.json"):
+            raise ValueError("Installation changed")
+        old = preferences(directory, managed)
+        if old["revision"] == operation:
+            return
+        if settings["revision"] != old["revision"] or (
+            managed and read(directory, "job.json").get("state") in ACTIVE
+        ):
+            raise BlockingIOError
+        if settings["strategy"] == "auto" and (
+            not managed or not settings["confirmAutomatic"] or settings["period"] == "off"
+        ):
+            raise ValueError("Automatic installation requires explicit consent")
+        write(
+            directory,
+            "managed-settings.json" if managed else "notice-settings.json",
+            dict(
+                period=settings["period"],
+                strategy=settings["strategy"],
+                channel=settings["channel"],
+                revision=operation,
+                owner=actor.user_id,
+            ),
+        )
+
+
+def public_settings(directory, managed):
+    prefs = preferences(directory, managed)
+    return {k: prefs[k] for k in ("period", "strategy", "channel", "revision")}

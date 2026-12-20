@@ -3487,18 +3487,44 @@ export interface components {
     } & {
       [key: string]: unknown
     }
+    /** UpdatePreferences */
+    UpdatePreferences: {
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: 'stable' | 'preview'
+      /**
+       * Confirmautomatic
+       * @default false
+       */
+      confirmAutomatic: boolean
+      /**
+       * Period
+       * @enum {string}
+       */
+      period: 'daily' | 'weekly' | 'monthly' | 'off'
+      /** Revision */
+      revision: string | null
+      /**
+       * Strategy
+       * @enum {string}
+       */
+      strategy: 'notify' | 'ignore' | 'auto'
+    }
     /** UpdateRequest */
     UpdateRequest: {
       /**
        * Action
        * @enum {string}
        */
-      action: 'check' | 'install'
+      action: 'check' | 'install' | 'configure'
       /**
        * Operationid
        * Format: uuid
        */
       operationId: string
+      settings?: components['schemas']['UpdatePreferences'] | null
       /** Target */
       target?: string | null
     }
@@ -3511,6 +3537,11 @@ export interface components {
       channel: 'stable' | 'preview'
       /** Checkedat */
       checkedAt: number | null
+      /**
+       * Configurable
+       * @default true
+       */
+      configurable: boolean
       /** Currentcommit */
       currentCommit: string | null
       /** Error */
@@ -3519,8 +3550,21 @@ export interface components {
       installable: boolean
       /** Latest */
       latest: string | null
+      /**
+       * Managed
+       * @default false
+       */
+      managed: boolean
       /** Operationid */
       operationId: string | null
+      /**
+       * Period
+       * @default daily
+       * @enum {string}
+       */
+      period: 'daily' | 'weekly' | 'monthly' | 'off'
+      /** Revision */
+      revision?: string | null
       /**
        * State
        * @enum {string}
@@ -3536,6 +3580,12 @@ export interface components {
         | 'failed'
         | 'rolledBack'
         | 'interrupted'
+      /**
+       * Strategy
+       * @default notify
+       * @enum {string}
+       */
+      strategy: 'notify' | 'ignore' | 'auto'
     }
     /** UsageResponse */
     UsageResponse: {

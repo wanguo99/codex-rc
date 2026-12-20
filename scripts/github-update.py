@@ -11,6 +11,7 @@ import sqlite3
 import tempfile
 import time
 import tomllib
+import uuid
 from contextlib import closing
 from pathlib import Path
 from urllib.error import HTTPError
@@ -24,7 +25,7 @@ SUPPORT = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backe
 S = runpy.run_path(str(SUPPORT / "update_state.py"))
 W = runpy.run_path(str(SUPPORT / "web_identity.py"))
 REPO = "wanguo99/codex-rc"
-API = f"https://api.github.com/repos/{REPO}/releases"
+API = S["RELEASE_API"]
 ASSETS = {B["ARCHIVE"], B["SIGNATURE"], B["MANIFEST"]}
 require = P["require"]
 
@@ -75,19 +76,7 @@ def releases(cache):
         if data is None:
             page = old
         else:
-            require(isinstance(data, list), "Invalid GitHub response")
-            rows = []
-            for r in data:
-                tag = r["tag_name"]
-                if r["draft"] or not tag.startswith("v") or not B["VERSION"].fullmatch(tag[1:]):
-                    continue
-                rows.append(
-                    [
-                        tag[1:],
-                        r["prerelease"] or "-rc" in tag,
-                        ASSETS.issubset({a["name"] for a in r["assets"]}),
-                    ]
-                )
+            rows = list(S["release_rows"](data, ASSETS))
             page = dict(etag=etag, items=rows, more=len(data) == 30)
         pages.append(page)
         items.extend(page["items"])
@@ -124,7 +113,7 @@ def discover(cache, channel, current, key, work):
         installable=False,
         currentCommit=current["commit"],
         channel=channel,
-        nextCheck=time.time() + 43200 + random.randint(0, 600),
+        nextCheck=time.time() + 86400 + random.randint(0, 600),
     )
     for tag, _, signed in candidates[:10]:
         if not result["latest"]:
@@ -151,7 +140,7 @@ def authorize(directory, job, channel):
     policy = S["policy"](directory)
     require(
         actor.user_id in policy.get("admins", [])
-        and policy.get("channel") == channel
+        and S["preferences"](directory, True)["channel"] == channel
         and actor.platform_role == "admin",
         "Update permission changed",
     )
@@ -165,6 +154,29 @@ def authorize(directory, job, channel):
     return actor
 
 
+def check_delegation(directory, saved):
+    policy = S["policy"](directory)
+    require(
+        policy.get("policyVersion") == 2
+        and saved["strategy"] == "auto"
+        and saved["period"] != "off"
+        and saved.get("owner") in policy["admins"]
+        and saved.get("revision")
+        and saved == S["preferences"](directory, True),
+        "Update delegation changed",
+    )
+    with closing(
+        sqlite3.connect((directory.parent / "central.sqlite3").as_uri() + "?mode=ro", uri=True)
+    ) as db:
+        require(
+            db.execute(
+                "SELECT 1 FROM users WHERE id=? AND enabled=1 AND must_change_password=0 AND platform_role='admin'",
+                (saved["owner"],),
+            ).fetchone(),
+            "Administrator revoked",
+        )
+
+
 def tick(root):
     directory = root / "state/central/updates"
     policy = S["policy"](directory)
@@ -172,7 +184,9 @@ def tick(root):
         return
     job = S["read"](directory, "job.json")
     cache = S["read"](directory, "cache.json")
-    channel = policy["channel"]
+    prefs = S["preferences"](directory, True)
+    channel = prefs["channel"]
+    period = S["PERIODS"][prefs["period"]]
     key = root / "config/github-public.pem"
 
     def mark(phase, error=None):
@@ -183,12 +197,22 @@ def tick(root):
     if not queued and job.get("state") in S["ACTIVE"]:
         mark("interrupted", "升级进程中断，请核对服务版本和发布记录。")
         return
-    if not queued and cache.get("nextCheck", 0) > time.time() and cache.get("channel") == channel:
-        return
+    if not queued:
+        if not period or cache.get("retryAt", 0) > time.time():
+            return
+        if cache.get("channel") == channel:
+            due = (
+                cache.get("nextCheck", 0)
+                if cache.get("period") == prefs["period"] or cache.get("error")
+                else cache.get("checkedAt", 0) + period
+            )
+            if due > time.time():
+                return
     installing = queued and job["action"] == "install"
     try:
         if queued:
             actor = authorize(directory, job, channel)
+            caller = "web-" + actor.user_id
         current = P["package_info"](root / "codex-rc")
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             work = Path(tmp)
@@ -197,19 +221,38 @@ def tick(root):
                     mark("checking")
                 require(time.time() >= cache.get("retryAt", 0), "Waiting for retry")
                 fresh = discover(cache, channel, current, key, work)
+                fresh.update(period=prefs["period"], nextCheck=time.time() + period + random.randint(0, 600))
                 S["write"](directory, "cache.json", fresh)
                 if queued:
                     mark("completed")
                 elif job.get("action") == "check" and job.get("state") == "failed":
                     mark("completed")
-                return
+                if queued or prefs["strategy"] != "auto" or not fresh["installable"]:
+                    return
+                # Persist the attempt before downloading. Never replay an interrupted switch.
+                attempt = dict(revision=prefs["revision"], manifest=fresh["manifestHash"])
+                if S["read"](directory, "automatic-attempt.json") == attempt:
+                    return
+                installing = True
+                job = dict(
+                    id=str(uuid.uuid4()),
+                    action="install",
+                    target=fresh["latest"],
+                    automatic=True,
+                    submitted=time.time(),
+                )
+                S["write"](directory, "automatic-attempt.json", attempt)
+                mark("verifying")
+                check_delegation(directory, prefs)
+                caller = "automatic-" + prefs["owner"]
+                cache = fresh
             tag = job["target"]
             require(
                 cache.get("installable")
                 and tag == cache["latest"]
                 and channel == cache["channel"]
                 and cache["currentCommit"] == current["commit"]
-                and time.time() - cache["checkedAt"] < 86400
+                and 0 <= time.time() - cache["checkedAt"] < 86400
                 and B["version"](tag) > B["version"](current["version"]),
                 "Stale release",
             )
@@ -238,7 +281,6 @@ def tick(root):
                 pid = P["runtime_pid"](root, root / "codex-rc")
                 require(current == P["package_info"](root / "codex-rc"), "Service changed")
                 mark("switching")
-                caller = "web-" + actor.user_id
                 P["record_publish"](root, caller, commit, "github", "started")
                 try:
                     P["publish_binary"](
@@ -248,7 +290,11 @@ def tick(root):
                         frpc,
                         P["file_hash"](config),
                         pid,
-                        gate=lambda: authorize(directory, job, channel),
+                        gate=lambda: (
+                            authorize(directory, job, channel)
+                            if queued
+                            else check_delegation(directory, prefs)
+                        ),
                         notify=mark,
                     )
                 except Exception:
@@ -272,7 +318,7 @@ def tick(root):
                 error="检查失败，已保留上次结果。",
             )
             S["write"](directory, "cache.json", cache)
-        if queued and job.get("state") != "rolledBack":
+        if (queued or installing) and job.get("state") != "rolledBack":
             mark(
                 "failed",
                 "升级失败，请检查授权、签名、在途操作及发布记录。"

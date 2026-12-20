@@ -228,6 +228,31 @@ class ArtifactTests(unittest.TestCase):
                     self.assertEqual(switched, [self.info["commit"]])
                     self.assertEqual(state["view"](directory)["state"], "completed")
 
+            for revoke in (True, False):
+                switched.clear()
+                state["write"](directory, "policy.json", dict(policy, policyVersion=2))
+                state["write"](
+                    directory,
+                    "managed-settings.json",
+                    dict(
+                        period="daily", strategy="auto", channel="stable", owner="alice", revision=str(revoke)
+                    ),
+                )
+                state["write"](directory, "cache.json", {})
+                if revoke:
+                    with self.assertRaises(SystemExit):
+                        worker["tick"](self.root)
+                    self.assertFalse(switched)
+                    self.assertEqual(state["view"](directory)["state"], "failed")
+                    state["write"](directory, "policy.json", dict(policy, policyVersion=2))
+                    state["write"](directory, "cache.json", {})
+                    worker["tick"](self.root)
+                    self.assertFalse(switched)
+                else:
+                    worker["tick"](self.root)
+                    self.assertEqual(switched, [self.info["commit"]])
+                    self.assertEqual(state["view"](directory)["state"], "completed")
+
     def test_owner_installs_two_web_admins_in_isolation(self):
         import os
         import sqlite3
@@ -286,5 +311,5 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(len(units), 2)
         installed = runpy.run_path(str(self.root / "bin/github-update.py"))
         policy = installed["S"]["policy"](self.root / "state/central/updates")
-        self.assertEqual(policy, {"admins": ["id-1", "id-2"], "channel": "stable"})
+        self.assertEqual(policy, {"admins": ["id-1", "id-2"], "channel": "stable", "policyVersion": 2})
         self.assertEqual((self.root / "config/github-public.pem").read_bytes(), self.public.read_bytes())

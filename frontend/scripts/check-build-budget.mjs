@@ -53,9 +53,9 @@ const checks = {
   workspace: { actual: sum(['SessionWorkspace']), max: 190_000 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
   terminal: { actual: sum(['SshTerminal']), max: 95_000 },
-  terminalRaw: { actual: groups.get('SshTerminal').raw, max: 360_000 },
-  // Keep the existing ceiling for everything outside the optional terminal.
-  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_370_000 },
+  terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 },
+  // Share the unchanged total between the optional terminal and the rest of the app.
+  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_375_000 },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },

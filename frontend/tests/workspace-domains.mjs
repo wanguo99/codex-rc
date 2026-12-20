@@ -1385,7 +1385,8 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     async function checkAppearance(settings) {
       const groups = settings.locator('.appearance-group')
       await groups.first().waitFor()
-      const opened = () => groups.evaluateAll((items) => items.map((item) => item.open))
+      const opened = () =>
+        groups.evaluateAll((items) => items.map((item) => item.getClientRects().length > 0))
       assert.deepEqual(await opened(), [true, false, false])
       const layout = settings.getByText('主题与布局', { exact: true })
       const reading = settings.getByText('阅读与交互', { exact: true })
@@ -1395,14 +1396,14 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
       const initial = await full.isChecked()
       await full.setChecked(!initial)
       await reading.click()
-      await settings.getByText('状态栏 · 显示与排序').press('Enter')
+      await reading.press('ArrowRight')
       assert.deepEqual(await opened(), [false, false, true])
       await reading.click()
       assert.equal(await full.isChecked(), !initial)
       await full.setChecked(initial)
       await layout.click()
-      assert.deepEqual(await opened(), [true, true, true])
-      assert.equal(await settings.getByRole('tab').count(), 0)
+      assert.deepEqual(await opened(), [true, false, false])
+      assert.equal(await settings.getByRole('tab').count(), 3)
     }
     async function selectTheme(value) {
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
@@ -2679,7 +2680,7 @@ for (const width of [1280, 375, 390]) {
             .click()
           const settings = page.getByRole('dialog', { name: '系统设置' })
           await settings.getByText('终端', { exact: true }).click()
-          const section = settings.locator('details[open]').filter({ hasText: '终端粘贴前确认' })
+          const section = settings.getByRole('tabpanel', { name: '终端', exact: true })
           assert.equal(await section.getByRole('switch').count(), 2)
           assert.equal(await section.getByRole('switch', { checked: true }).count(), 2)
           await settings.getByRole('button', { name: '保存设置' }).click()
@@ -3135,6 +3136,48 @@ for (const source of ['全部会话', '活跃会话', '目录列表']) {
   })
 }
 
+for (const managed of [true, false])
+  test('updates: settings tabs and service policy ' + managed, async () => {
+    const updates = []
+    await withWorkspaceFixture(
+      async (ctx) => {
+        await loginWorkspace(ctx)
+        const { page } = ctx
+        page.setDefaultTimeout(6000)
+        await page.getByRole('button', { name: '固定侧栏', exact: true }).click()
+        await page.getByRole('button', { name: '系统设置', exact: true }).click()
+        const panel = page.getByRole('dialog', { name: '系统设置' })
+        await panel.getByRole('tab', { name: '软件更新' }).click()
+        const period = panel.getByLabel('版本检测周期')
+        const strategy = panel.getByLabel('升级操作')
+        await period.selectOption('weekly')
+        await panel.getByRole('tab', { name: '主题与布局' }).click()
+        await panel.getByRole('tab', { name: '软件更新' }).click()
+        assert.equal(await period.inputValue(), 'weekly')
+        const save = panel.getByRole('button', { name: '保存更新策略' })
+        if (managed) {
+          await strategy.selectOption('auto')
+          assert.ok(await save.isDisabled())
+          await panel.getByRole('checkbox', { name: /允许服务器/ }).check()
+        } else {
+          assert.ok(await strategy.locator('option[value=auto]').isDisabled())
+          await strategy.selectOption('ignore')
+        }
+        await save.click()
+        await panel.getByText('更新策略已保存').waitFor()
+        assert.equal(updates.length, 1)
+        assert.equal(updates[0].action, 'configure')
+        assert.equal(updates[0].settings.confirmAutomatic, managed)
+        assert.equal(updates[0].settings.period, 'weekly')
+        if (!managed) assert.equal(await page.getByTitle('有版本更新').count(), 0)
+        await page.setViewportSize({ width: 320, height: 640 })
+        assert.ok(
+          await panel.locator('[role=tablist]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        )
+      },
+      { updates, managed, terminal: true },
+    )
+  })
 test('updates: only an explicit confirmation queues the displayed release', async () => {
   const updates = []
   await withWorkspaceFixture(

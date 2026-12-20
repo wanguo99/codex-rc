@@ -332,6 +332,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         TEMP=str(root),
         TMP=str(root),
         TMPDIR=str(root),
+        CODEX_RC_UPDATE_CHECKS="0",
         CODEX_RC_CENTRAL_DIR=str(state),
         CODEX_RC_PORT=str(port),
     )

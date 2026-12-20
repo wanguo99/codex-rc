@@ -121,6 +121,7 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$SIGNING_KEY" > "$key"
           unset SIGNING_KEY
+          openssl pkey -in "$key" -pubout | cmp - scripts/github-release.pub
           python3 scripts/binary-release.py dist --key "$key" --version "${GITHUB_REF_NAME#v}"
       - name: Verify tagged archive and publish Linux release
         env:

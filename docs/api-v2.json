@@ -5778,13 +5778,71 @@
         "title": "TurnView",
         "type": "object"
       },
+      "UpdatePreferences": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "stable",
+              "preview"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "confirmAutomatic": {
+            "default": false,
+            "title": "Confirmautomatic",
+            "type": "boolean"
+          },
+          "period": {
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "off"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "strategy": {
+            "enum": [
+              "notify",
+              "ignore",
+              "auto"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "strategy",
+          "channel",
+          "revision"
+        ],
+        "title": "UpdatePreferences",
+        "type": "object"
+      },
       "UpdateRequest": {
         "additionalProperties": false,
         "properties": {
           "action": {
             "enum": [
               "check",
-              "install"
+              "install",
+              "configure"
             ],
             "title": "Action",
             "type": "string"
@@ -5793,6 +5851,16 @@
             "format": "uuid",
             "title": "Operationid",
             "type": "string"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdatePreferences"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "target": {
             "anyOf": [
@@ -5835,6 +5903,11 @@
             ],
             "title": "Checkedat"
           },
+          "configurable": {
+            "default": true,
+            "title": "Configurable",
+            "type": "boolean"
+          },
           "currentCommit": {
             "anyOf": [
               {
@@ -5872,6 +5945,11 @@
             ],
             "title": "Latest"
           },
+          "managed": {
+            "default": false,
+            "title": "Managed",
+            "type": "boolean"
+          },
           "operationId": {
             "anyOf": [
               {
@@ -5882,6 +5960,28 @@
               }
             ],
             "title": "Operationid"
+          },
+          "period": {
+            "default": "daily",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "off"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           },
           "state": {
             "enum": [
@@ -5897,6 +5997,16 @@
               "interrupted"
             ],
             "title": "State",
+            "type": "string"
+          },
+          "strategy": {
+            "default": "notify",
+            "enum": [
+              "notify",
+              "ignore",
+              "auto"
+            ],
+            "title": "Strategy",
             "type": "string"
           }
         },

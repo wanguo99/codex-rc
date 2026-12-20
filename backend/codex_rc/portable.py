@@ -10,6 +10,7 @@ import secrets
 import shutil
 import sqlite3
 import sys
+import subprocess
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -198,6 +199,34 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="codex-rc", epilog="Maintenance subcommands: " + ", ".join(MAINTENANCE)
     )
+    if argv[:1] == ["--install-github-update"]:
+        if not getattr(sys, "frozen", False) or not sys.platform.startswith("linux"):
+            parser.error("Requires a Linux release.")
+        owner = argparse.ArgumentParser(prog="codex-rc --install-github-update")
+        owner.add_argument("--channel", choices=("stable", "preview"), default="stable")
+        owner.add_argument("--admin", action="append", default=[])
+        opts = owner.parse_args(argv[1:])
+        root = Path(sys.executable).resolve().parent
+        if root / "codex-rc" != Path(sys.executable).resolve():
+            parser.error("Run from the managed codex-rc binary.")
+        installer = Path(sys._MEIPASS) / "updater/install-github-update.py"
+        env = os.environ.copy()
+        env.pop("LD_LIBRARY_PATH", None)
+        if "LD_LIBRARY_PATH_ORIG" in env:
+            env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+        return subprocess.run(
+            [
+                "/usr/bin/python3",
+                "-I",
+                str(installer),
+                "--root",
+                str(root),
+                "--channel",
+                opts.channel,
+                *[f"--admin={name}" for name in opts.admin],
+            ],
+            env=env,
+        ).returncode
     parser.add_argument("-c", "--config", type=Path)
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--check", action="store_true")
@@ -239,6 +268,9 @@ def main(argv=None):
                     "frontendSha256": asset_tree_digest(assets),
                     "exampleSha256": hashlib.sha256(example.read_bytes()).hexdigest(),
                     "sqliteVersion": sqlite3.sqlite_version,
+                    "updateKeySha256": hashlib.sha256(
+                        (resources / "updater/github-release.pub").read_bytes()
+                    ).hexdigest(),
                     "schemaVersion": SCHEMA_VERSION,
                     "version": __version__,
                 },
@@ -264,9 +296,26 @@ def main(argv=None):
             interactive = sys.stdin.isatty() and sys.stdout.isatty()
             with prepared_service(interactive=interactive) as (config, listeners):
                 print(f"Codex RC is available at https://127.0.0.1:{config.port}", flush=True)
+                notices = None
+                if (
+                    getattr(sys, "frozen", False)
+                    and sys.platform.startswith("linux")
+                    and os.getenv("CODEX_RC_UPDATE_CHECKS", "1") != "0"
+                ):
+                    from .central.release_notices import ReleaseNotices
+
+                    manifest = Path(sys._MEIPASS) / "web/portable-release.json"
+                    if manifest.is_file():
+                        notices = ReleaseNotices(
+                            config.database.parent / "updates",
+                            "stable",
+                            json.loads(manifest.read_bytes())["commit"],
+                        )
                 serve_bound(
                     config,
-                    lambda: create_central_app(config, require_bootstrap=True, operational_metrics=True),
+                    lambda: create_central_app(
+                        config, require_bootstrap=True, operational_metrics=True, notices=notices
+                    ),
                     listeners,
                 )
     except (OSError, ValueError, sqlite3.Error) as exc:

@@ -1,0 +1,144 @@
+<script setup lang="ts">
+import { ref, watch, computed } from 'vue'
+import type { ApiSchema } from './api'
+import type { useServiceUpdates } from './workspace/serviceUpdates'
+const props = defineProps<{ updates: ReturnType<typeof useServiceUpdates> }>()
+const current = computed(() => props.updates.status.value)
+const draft = ref<ApiSchema<'UpdatePreferences'>>()
+const saved = ref(false)
+function reload() {
+  const status = current.value
+  if (status)
+    draft.value = {
+      channel: status.channel,
+      period: status.period,
+      strategy: status.strategy,
+      revision: status.revision ?? null,
+      confirmAutomatic: false,
+    }
+  saved.value = false
+}
+watch(
+  current,
+  () => {
+    if (!draft.value) reload()
+  },
+  { immediate: true },
+)
+const stale = computed(() => (current.value?.revision ?? null) !== draft.value?.revision)
+function changed() {
+  saved.value = false
+  if (!draft.value) return
+  draft.value.confirmAutomatic = false
+  if (draft.value.period === 'off' && draft.value.strategy === 'auto') draft.value.strategy = 'notify'
+}
+async function save() {
+  if (!draft.value || stale.value) return
+  if (await props.updates.refresh('configure', { ...draft.value })) {
+    reload()
+    saved.value = true
+  }
+}
+</script>
+<template>
+  <div class="policy">
+    <p v-if="updates.error.value" class="error" role="alert">{{ updates.error.value }}</p>
+    <template v-if="draft && current">
+      <p class="muted small">
+        {{ current.managed ? '策略对整台服务器生效。' : '当前安装仅检测版本，升级需要手动安装发行包。' }}
+      </p>
+      <p v-if="!current.configurable">请由服务所有者更新托管升级组件。</p>
+      <template v-else>
+        <fieldset :disabled="updates.active.value || stale">
+          <label
+            >版本检测周期<select v-model="draft.period" @change="changed">
+              <option value="daily">每天</option>
+              <option value="weekly">每周</option>
+              <option value="monthly">每月（30 天）</option>
+              <option value="off">关闭检测</option>
+            </select></label
+          >
+          <label
+            >更新通道<select v-model="draft.channel" @change="changed">
+              <option value="stable">正式版</option>
+              <option value="preview">包含预发布版</option>
+            </select></label
+          >
+          <label
+            >升级操作<select v-model="draft.strategy" @change="changed">
+              <option value="notify">提示但不自动升级</option>
+              <option value="auto" :disabled="!current.managed || draft.period === 'off'">自动升级</option>
+              <option value="ignore">忽略更新提示</option>
+            </select></label
+          >
+          <label v-if="draft.strategy === 'auto'" class="confirm"
+            ><input
+              type="checkbox"
+              v-model="draft.confirmAutomatic"
+            />允许服务器在定期检查发现匹配的签名版本时自动安装并重启
+            RC。网页和终端连接会中断，退出登录后授权仍有效。</label
+          >
+          <p v-else class="muted small">
+            {{
+              draft.period === 'off'
+                ? '停止定期检查。仍可点击侧栏版本号手动检查。'
+                : draft.strategy === 'ignore'
+                  ? '仍按周期检查，隐藏版本红点。'
+                  : '发现新版时显示红点，由管理员决定何时升级。'
+            }}
+          </p>
+        </fieldset>
+        <div class="policy-actions">
+          <span role="status">{{ saved && !stale ? '更新策略已保存' : '' }}</span>
+          <button v-if="stale" class="outline" @click="reload">设置已变更，重新读取</button>
+          <button
+            v-else
+            class="primary"
+            :disabled="updates.active.value || (draft.strategy === 'auto' && !draft.confirmAutomatic)"
+            @click="save"
+          >
+            保存更新策略
+          </button>
+        </div>
+      </template>
+    </template>
+    <p v-else-if="!updates.error.value">正在读取更新策略…</p>
+  </div>
+</template>
+<style scoped>
+.policy,
+fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+label,
+.policy-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+select {
+  padding: 8px;
+  background: var(--field-bg);
+  color: var(--field-text);
+  border: 1px solid var(--field-border);
+  border-radius: 7px;
+  min-width: 0;
+  width: min(100%, 210px);
+}
+.confirm {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  line-height: 1.6;
+}
+.confirm input {
+  margin-top: 5px;
+}
+</style>

@@ -2188,7 +2188,9 @@ watch(versions, (next) => {
         :attention-count="visiblePending.length"
         :can-manage-connections="canManageConnections"
         :can-manage-users="canManageUsers"
-        :update-available="!!serviceUpdates.status.value?.latest"
+        :update-available="
+          !!serviceUpdates.status.value?.latest && serviceUpdates.status.value.strategy !== 'ignore'
+        "
         :can-support="canSupport"
         :restricted="false"
         :preference-notice="''"

@@ -67,6 +67,7 @@ def create_central_app(
     *,
     require_bootstrap=False,
     operational_metrics=False,
+    notices=None,
 ):
     services = build_services(config, require_bootstrap=require_bootstrap)
     repo, auth, registry = services.repository, services.auth, services.registry
@@ -85,6 +86,8 @@ def create_central_app(
             cleanup.push_async_callback(stop_task, asyncio.create_task(recovery.maintain()))
             cleanup.push_async_callback(connections.close)
             connections.resume_recovery()
+            if notices is not None:
+                cleanup.push_async_callback(stop_task, asyncio.create_task(notices.maintain()))
             if operational_metrics:
                 metrics = observe_runtime(config.database, "central", events.operational_counts)
                 cleanup.push_async_callback(stop_task, asyncio.create_task(metrics))
@@ -388,7 +391,7 @@ def create_central_app(
             ),
             **(
                 {"manageUpdates": True}
-                if updates.enabled(config.database.parent / "updates", identity)
+                if updates.enabled(config.database.parent / "updates", identity, notices)
                 else {}
             ),
             "needsConfirmation": not recently_confirmed(identity.issued_at, time()),
@@ -472,7 +475,7 @@ def create_central_app(
 
     install_account_routes(app, repo, auth, config, require, connections.stop_user)
     install_support_routes(app, repo, require)
-    updates.install_update_routes(app, repo, require, config.database.parent / "updates")
+    updates.install_update_routes(app, repo, require, config.database.parent / "updates", notices)
 
     @app.get("/api/v2/admin/users", response_model=UserList)
     async def users(request: Request):
