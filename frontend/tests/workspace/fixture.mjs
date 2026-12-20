@@ -256,7 +256,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           canOffboard: secondAccount,
           ...(authenticated
             ? {
-                deviceId: secondAccount ? 'other-device' : 'fixture-device',
+                deviceId: secondAccount ? 'other-device' : (options.deviceId ?? 'fixture-device'),
                 mustChangePassword,
                 user: {
                   id: secondAccount ? 'other-user' : 'fixture-user',
