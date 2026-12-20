@@ -13,9 +13,11 @@ const hidden = (route, status = 404) => route.fulfill({ status, json: { detail: 
 const button = (locator, name) => locator.getByRole('button', { name, exact: true })
 async function openPicker(page) {
   await button(page, '新建会话').click()
-  const dialog = page.getByRole('dialog', { name: '新建会话', exact: true })
+  const dialog = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
   await dialog.getByLabel('新建会话连接').selectOption('west')
+  await dialog.getByRole('button', { name: '工作目录', exact: true }).click()
   await dialog.getByRole('radio', { name: /west-project/ }).check()
+  await dialog.getByRole('button', { name: '选择此目录', exact: true }).click()
   return dialog
 }
 

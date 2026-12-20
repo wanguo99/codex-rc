@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { definitelyNotSent } from '../api'
 import type { LifecyclePort } from '../adapters/ports'
 import type { DirectorySelection, DirectoryTreePage, DirectoryTreeQuery } from '../domain/lifecycle'
 import type { EnvironmentScope } from '../domain/scope'
@@ -80,12 +81,14 @@ async function editName() {
 function cancel() {
   if (disabled.value) return
   editing.value = false
+  createError.value = ''
   choose()
 }
 async function createFolder() {
   const parent = page.value?.breadcrumbs.at(-1)?.token
   if (!parent || !editing.value || disabled.value || !name.value.trim()) return
   loading.value = true
+  let verify = false
   emit('creating', true)
   createError.value = ''
   try {
@@ -100,10 +103,17 @@ async function createFolder() {
     if (entries.value) entries.value.scrollTop = 0
     if (breadcrumbs.value) breadcrumbs.value.scrollLeft = breadcrumbs.value.scrollWidth
   } catch (e) {
-    if (!controller.signal.aborted) createError.value = (e as Error).message
+    if (controller.signal.aborted) return
+    verify = !definitelyNotSent(e)
+    createError.value = verify ? '创建结果未确认，请核对父目录，勿重复创建。' : (e as Error).message
   } finally {
     loading.value = false
     if (!controller.signal.aborted) emit('creating', false)
+  }
+  if (verify) {
+    editing.value = false
+    await nextTick()
+    if (!controller.signal.aborted) await load(parent)
   }
 }
 onMounted(() => load(null))
@@ -160,8 +170,8 @@ onBeforeUnmount(() => controller.abort())
       />
       <button type="button" class="outline" :disabled="disabled" @click="cancel">取消</button>
       <button class="primary" type="submit" :disabled="disabled || !name.trim()">创建</button>
-      <p v-if="createError" role="alert" class="error">{{ createError }}</p>
     </form>
+    <p v-if="createError" role="alert" class="error">{{ createError }}</p>
     <p v-if="loading" class="muted small" role="status">
       {{ editing ? '正在创建目录…' : '正在读取服务器目录…' }}
     </p>

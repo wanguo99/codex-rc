@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { backdropDismiss } from './backdropDismiss'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { LifecyclePort } from './adapters/ports'
 import type { DirectorySelection } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
@@ -61,13 +61,17 @@ const choice = computed(() => {
   if (!catalogValid.value || !filtered.value.some((item) => item.id === selected.value)) return null
   return { directoryId: selected.value }
 })
+const picking = ref(false)
+const opener = ref<HTMLButtonElement>()
+const closeButton = ref<HTMLButtonElement>()
+const chosen = ref<DirectorySelection | null>(null)
 const name = ref('')
 const tooLong = computed(() => Array.from(name.value.trim()).length > 120)
 const canCreate = computed(
   () =>
     !tooLong.value &&
     !!target.value &&
-    !!choice.value &&
+    !!chosen.value &&
     !busy.value &&
     !loading.value &&
     !unresolved.value.length,
@@ -120,7 +124,7 @@ async function load(more = false) {
 }
 async function create() {
   const scope = target.value
-  if (!canCreate.value || !choice.value || !scope) return
+  if (!canCreate.value || !chosen.value || !scope) return
   working.value = true
   error.value = ''
   const key = targetKey.value
@@ -128,28 +132,30 @@ async function create() {
   try {
     await props.scoped.create(
       scope,
-      choice.value,
+      chosen.value,
       name.value.trim(),
       () => key === targetKey.value && generation === generationAtClick,
     )
   } catch (e) {
     if (key === targetKey.value && generation === generationAtClick) error.value = (e as Error).message
   } finally {
-    working.value = false
+    if (generation === generationAtClick) working.value = false
   }
 }
 async function checkOperation(id: string) {
   const scope = target.value
   if (!scope || busy.value) return
   const key = targetKey.value
+  const attempt = generation
+  const current = () => key === targetKey.value && generation === attempt
   working.value = true
   error.value = ''
   try {
-    await props.scoped.check(scope, id, () => key === targetKey.value)
+    await props.scoped.check(scope, id, current)
   } catch (e) {
-    if (key === targetKey.value) error.value = (e as Error).message
+    if (current()) error.value = (e as Error).message
   } finally {
-    working.value = false
+    if (current()) working.value = false
   }
 }
 function resetPicker(browse: boolean) {
@@ -166,140 +172,201 @@ function resetPicker(browse: boolean) {
   complete.value = true
   catalogValid.value = false
   loading.value = false
-  if (!browse && target.value) void load()
+  if (picking.value && !browse && target.value) void load()
 }
-watch(targetKey, () => resetPicker(false), { immediate: true, flush: 'sync' })
+function showPicker() {
+  picking.value = true
+  resetPicker(false)
+  if (matchMedia('(max-width: 760px)').matches)
+    history.pushState({ ...history.state, directoryPicker: true }, '')
+  void nextTick(() => closeButton.value?.focus())
+}
+function leavePicker() {
+  picking.value = false
+  resetPicker(false)
+  if (history.state?.directoryPicker) history.back()
+  void nextTick(() => opener.value?.focus())
+}
+function dismiss() {
+  if (busy.value) return
+  if (picking.value) leavePicker()
+  else emit('close')
+}
+function back() {
+  if (!picking.value) return
+  if (busy.value) history.pushState({ ...history.state, directoryPicker: true }, '')
+  else leavePicker()
+}
+function confirmChoice() {
+  if (!choice.value || busy.value || loading.value) return
+  chosen.value = choice.value
+  leavePicker()
+}
+watch(
+  targetKey,
+  () => {
+    chosen.value = null
+    working.value = false
+    resetPicker(false)
+  },
+  { immediate: true, flush: 'sync' },
+)
 onMounted(() => {
+  window.addEventListener('popstate', back)
   timer = window.setInterval(() => {
-    if (!browsing.value && !busy.value && !loading.value) void load()
+    if (picking.value && !browsing.value && !busy.value && !loading.value) void load()
   }, 60_000)
 })
 onBeforeUnmount(() => {
   generation++
   controller.abort()
+  window.removeEventListener('popstate', back)
+  if (picking.value && history.state?.directoryPicker) history.back()
   clearInterval(timer)
 })
 
-const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
+const backdropEvents = backdropDismiss(dismiss)
 </script>
 <template>
-  <div class="modal-scrim" v-on="backdropEvents">
+  <div class="modal-scrim" :class="{ picking }" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog"
       role="dialog"
       aria-modal="true"
-      aria-label="新建会话"
+      :aria-label="picking ? '选择工作目录' : '新建会话'"
       @keydown="trap"
-      @keydown.esc.stop="!busy && emit('close')"
+      @keydown.esc.stop="dismiss"
     >
       <header class="dialog-header">
         <div>
-          <h2>新建会话</h2>
+          <h2>{{ picking ? '选择工作目录' : '新建会话' }}</h2>
         </div>
         <button
           class="dialog-close icon-btn"
-          aria-label="关闭新建会话"
+          ref="closeButton"
+          :aria-label="picking ? '取消选择目录' : '关闭新建会话'"
           :disabled="busy"
-          @click="emit('close')"
+          @click="dismiss"
         >
           ×
         </button>
       </header>
       <div class="dialog-body workspace-picker">
-        <label v-if="scoped.showTarget" class="connection">
-          连接
-          <select v-model="targetId" :disabled="busy" aria-label="新建会话连接">
-            <option value="">选择连接</option>
-            <option v-for="option in scoped.targets" :key="scopeKey(option)" :value="option.target">
-              {{ option.label }}
-            </option>
-          </select>
-        </label>
-        <label class="connection"
-          >会话名（可选）<input v-model="name" :disabled="busy" :aria-invalid="tooLong"
-        /></label>
-        <p v-if="tooLong" class="error" role="alert">会话名最多 120 个字符。</p>
-        <div class="workspace-source" role="group" aria-label="工作目录来源">
+        <template v-if="!picking"
+          ><label v-if="scoped.showTarget" class="connection">
+            设备
+            <select v-model="targetId" :disabled="busy" aria-label="新建会话连接">
+              <option value="">选择连接</option>
+              <option v-for="option in scoped.targets" :key="scopeKey(option)" :value="option.target">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
           <button
-            :aria-label="browsing ? '返回常用目录' : '常用目录'"
-            :aria-pressed="!browsing"
+            ref="opener"
+            class="outline path"
+            aria-label="工作目录"
             :disabled="busy || !target"
-            @click="browsing && resetPicker(false)"
+            @click="showPicker"
           >
-            常用目录
+            工作目录　{{ chosen?.directoryId || '请选择目录' }}
           </button>
+          <label class="connection"
+            >会话名（可选）<input v-model="name" :disabled="busy" :aria-invalid="tooLong"
+          /></label>
+          <p v-if="tooLong" class="error" role="alert">会话名最多 120 个字符。</p>
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <div v-if="unresolved.length" role="status" class="muted small">
+            <p>{{ busy ? '正在等待新建回执…' : '操作结果待核对' }}</p>
+            <div v-for="id in unresolved" :key="id">
+              <p>{{ id }}</p>
+              <button class="outline" :disabled="busy || !target" @click="checkOperation(id)">
+                核对新建操作
+              </button>
+            </div>
+          </div>
           <button
-            :aria-pressed="browsing"
-            :disabled="busy || !target"
-            @click="!browsing && resetPicker(true)"
+            v-if="(unresolved.length || error) && target"
+            class="outline"
+            :disabled="busy"
+            @click="emit('records', target?.target)"
           >
-            浏览目录
+            查看操作记录
           </button>
-        </div>
-        <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
-        <div v-if="unresolved.length" role="status" class="muted small">
-          <p>{{ busy ? '正在等待新建回执…' : '操作结果待核对' }}</p>
-          <div v-for="id in unresolved" :key="id">
-            <p>{{ id }}</p>
-            <button class="outline" :disabled="busy || !target" @click="checkOperation(id)">
-              核对新建操作
+          <p v-if="!target" class="muted">
+            {{ scoped.targets.length ? '请选择连接。' : '暂无可用连接。' }}
+          </p> </template
+        ><template v-else
+          ><p v-if="readError" class="error" role="alert">{{ readError }}</p>
+          <div class="workspace-source" role="group" aria-label="工作目录来源">
+            <button
+              :aria-label="browsing ? '返回常用目录' : '常用目录'"
+              :aria-pressed="!browsing"
+              :disabled="busy || !target"
+              @click="browsing && resetPicker(false)"
+            >
+              常用目录
+            </button>
+            <button
+              :aria-pressed="browsing"
+              :disabled="busy || !target"
+              @click="!browsing && resetPicker(true)"
+            >
+              浏览目录
             </button>
           </div>
-        </div>
-        <button
-          v-if="(unresolved.length || error) && target"
-          class="outline"
-          :disabled="busy"
-          @click="emit('records', target?.target)"
-        >
-          查看操作记录
-        </button>
-        <p v-if="!target" class="muted">{{ scoped.targets.length ? '请选择连接。' : '暂无可用连接。' }}</p>
-        <DirectoryBrowser
-          v-else-if="browsing"
-          :key="targetKey"
-          :scope="target"
-          :read="scoped.browse"
-          :busy="busy"
-          :mkdir="scoped.mkdir"
-          @creating="makingDirectory = $event"
-          @select="selectDirectory"
-        />
-        <template v-else>
-          <div class="workspace-controls">
-            <input
-              v-if="items.length"
-              v-model="query"
-              aria-label="查找授权工作目录"
-              placeholder="按项目名称或路径筛选"
-              :disabled="busy"
-            />
-            <span v-else-if="loading" class="muted small">正在查找常用目录…</span>
-            <span v-else-if="!readError" class="muted small">暂无常用目录，请使用「浏览目录」。</span>
-            <button class="outline" :disabled="busy || loading" @click="load()">刷新目录</button>
-          </div>
-          <p v-if="!complete && !nextCursor" class="muted small">
-            目录超过读取预算，仅显示当前已获取的可用目录。
-          </p>
-          <div v-if="items.length || nextCursor" class="workspace-list">
-            <p v-if="items.length && !filtered.length" class="muted">无匹配项目。</p>
-            <label v-for="item in filtered" :key="item.id" class="workspace-choice">
-              <input v-model="selected" type="radio" :value="item.id" :disabled="busy || !catalogValid" />
-              <span>
-                <strong>{{ item.name }}</strong>
-                <small>{{ item.cwd }}</small>
-              </span>
-            </label>
-            <button v-if="nextCursor" class="outline" :disabled="loading || busy" @click="load(true)">
-              加载更多目录
-            </button>
-          </div>
+          <p v-if="!target" class="muted">设备暂不可用，请返回选择设备。</p>
+          <DirectoryBrowser
+            v-else-if="target && browsing"
+            :key="targetKey"
+            :scope="target"
+            :read="scoped.browse"
+            :busy="busy"
+            :mkdir="scoped.mkdir"
+            @creating="makingDirectory = $event"
+            @select="selectDirectory"
+          />
+          <template v-else>
+            <div class="workspace-controls">
+              <input
+                v-if="items.length"
+                v-model="query"
+                aria-label="查找授权工作目录"
+                placeholder="按项目名称或路径筛选"
+                :disabled="busy"
+              />
+              <span v-else-if="loading" class="muted small">正在查找常用目录…</span>
+              <span v-else-if="!readError" class="muted small">暂无常用目录，请使用「浏览目录」。</span>
+              <button class="outline" :disabled="busy || loading" @click="load()">刷新目录</button>
+            </div>
+            <p v-if="!complete && !nextCursor" class="muted small">
+              目录超过读取预算，仅显示当前已获取的可用目录。
+            </p>
+            <div v-if="items.length || nextCursor" class="workspace-list">
+              <p v-if="items.length && !filtered.length" class="muted">无匹配项目。</p>
+              <label v-for="item in filtered" :key="item.id" class="workspace-choice">
+                <input v-model="selected" type="radio" :value="item.id" :disabled="busy || !catalogValid" />
+                <span>
+                  <strong>{{ item.name }}</strong>
+                  <small>{{ item.cwd }}</small>
+                </span>
+              </label>
+              <button v-if="nextCursor" class="outline" :disabled="loading || busy" @click="load(true)">
+                加载更多目录
+              </button>
+            </div>
+          </template>
         </template>
       </div>
-      <footer class="dialog-footer">
+      <footer v-if="picking" class="dialog-footer">
         <output v-if="choice" aria-label="已选工作目录">{{ choice.directoryId }}</output>
-        <span v-else class="muted small">选定工作目录后创建，不自动开始任务。</span>
+        <button class="primary" :disabled="!choice || busy || loading" @click="confirmChoice">
+          选择此目录
+        </button>
+      </footer>
+      <footer v-else class="dialog-footer">
+        <span class="muted small">选定工作目录后创建，不自动开始任务。</span>
         <button class="primary" :disabled="!canCreate" @click="create">
           {{ working ? '创建中…' : '创建会话' }}
         </button>
@@ -308,6 +375,23 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
   </div>
 </template>
 <style scoped>
+.path {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+@media (max-width: 760px) {
+  .picking {
+    padding: 0;
+  }
+  .picking .dialog {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+}
 .workspace-picker {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

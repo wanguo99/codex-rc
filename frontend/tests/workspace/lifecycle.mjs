@@ -24,36 +24,44 @@ export async function runLifecycle(context) {
     controls,
   } = context
   const createControl = page.getByRole('button', { name: '新建会话', exact: true })
-  const directoryDialog = page.getByRole('dialog', { name: '新建会话', exact: true })
+  const directoryDialog = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
   const createBlank = directoryDialog.getByRole('button', { name: '创建会话', exact: true })
   const directoryTarget = directoryDialog.getByLabel('新建会话连接')
   const chosenDirectory = directoryDialog.getByRole('radio', {
     name: /west-page-two/,
   })
+  const choose = async () => directoryDialog.getByRole('button', { name: '工作目录', exact: true }).click()
+  const confirm = async () => directoryDialog.getByRole('button', { name: '选择此目录' }).click()
   async function pickDirectory() {
     await createControl.click()
     {
       await directoryTarget.selectOption('west')
+      await choose()
       await directoryDialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
     }
     await chosenDirectory.check()
+    await confirm()
   }
   await pickDirectory()
   assert.equal(lifecycleWrites.length, 0)
   {
     await directoryTarget.selectOption('east')
+    await choose()
     await directoryDialog.getByRole('radio', { name: /east-project/ }).waitFor()
     assert.equal(await chosenDirectory.count(), 0)
+    await page.keyboard.press('Escape')
     assert.equal(await createBlank.isEnabled(), false)
     await directoryTarget.selectOption('west')
+    await choose()
     await directoryDialog.getByRole('radio', { name: /west-project/ }).check()
     versions.west = { ...versions.west, epoch: 'west-creation-epoch' }
     publish()
     await directoryDialog.getByRole('radio', { name: /west-project/ }).waitFor()
     await page.waitForFunction(() => !document.querySelector('.workspace-picker input[type=radio]:checked'))
-    assert.equal(await createBlank.isEnabled(), false)
+    assert.equal(await directoryDialog.getByRole('button', { name: '选择此目录' }).isEnabled(), false)
     await directoryDialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
     await chosenDirectory.check()
+    await confirm()
   }
   await createBlank.click()
   await directoryDialog.waitFor({ state: 'detached' })

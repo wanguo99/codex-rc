@@ -64,12 +64,12 @@ export async function assertDirectoryCreation({ windows }) {
       const activeTab = page.getByRole('button', { name: '活跃会话', exact: true })
       await activeTab.click()
       await page.getByRole('button', { name: '新建会话', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: '新建会话', exact: true })
+      const dialog = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
       const target = dialog.getByLabel('新建会话连接')
       const button = (name) => dialog.getByRole('button', { name, exact: true })
       const toggle = dialog.getByRole('checkbox', { name: '显示隐藏目录' })
       const mkdir = button('新建目录')
-      const create = button('创建会话')
+      const create = button('选择此目录')
       const selected = dialog.getByLabel('已选工作目录')
       const recent = dialog.getByRole('radio', { name: /west-project/ })
       async function selectHome() {
@@ -91,6 +91,7 @@ export async function assertDirectoryCreation({ windows }) {
         await dialog.getByLabel('当前目录').filter({ hasText: project.name }).waitFor()
       }
       await target.selectOption('west')
+      await button('工作目录').click()
       if (windows) await dialog.getByText(/暂无常用目录/).waitFor()
       else {
         await recent.check()
@@ -122,12 +123,16 @@ export async function assertDirectoryCreation({ windows }) {
         assert.equal(await create.isEnabled(), false)
         await selectHome()
         assert.equal(await toggle.isChecked(), false)
+        await create.click()
         await target.selectOption('east')
+        await button('工作目录').click()
         await dialog.getByRole('radio', { name: /east-project/ }).waitFor()
         assert.equal(await selected.count(), 0)
         assert.equal(await create.isEnabled(), false)
 
+        await page.keyboard.press('Escape')
         await target.selectOption('west')
+        await button('工作目录').click()
         await selectHome()
         versions.west = { ...versions.west, epoch: 'replacement-epoch' }
         publish()
@@ -151,6 +156,7 @@ export async function assertDirectoryCreation({ windows }) {
           parent: home.token,
           name: project.name,
         })
+        if (windows) return route.abort()
         return route.fulfill({
           status: 201,
           json: { targetId: 'west', epoch: versions.west.epoch, ...treePage(project.token, null) },
@@ -194,11 +200,32 @@ export async function assertDirectoryCreation({ windows }) {
       const input = dialog.getByLabel('目录名称')
       await input.fill(project.name)
       await input.press('Enter')
+      if (windows) {
+        await dialog.getByText(/请核对父目录/).waitFor()
+        await button(first.name).waitFor()
+        assert.deepEqual(reads.at(-1), [home.token, null])
+        assert.equal(await input.count(), 0)
+        await openProject()
+      }
       await selected.filter({ hasText: project.name }).waitFor()
       assert.equal(await selected.innerText(), cwd)
       assert.equal(writes, 1)
       assert.equal(lifecycleWrites.length, 0)
       await create.click()
+      assert.equal(lifecycleWrites.length, 0)
+      assert.ok((await button('工作目录').innerText()).includes(cwd))
+      const name = dialog.getByLabel('会话名（可选）')
+      await name.fill('表单暂存')
+      await button('工作目录').click()
+      if (windows) await page.goBack()
+      else await page.keyboard.press('Escape')
+      await button('创建会话').waitFor()
+      assert.ok(await button('工作目录').evaluate((el) => document.activeElement === el))
+      assert.ok((await button('工作目录').innerText()).includes(cwd))
+      assert.equal(writes, 1)
+      assert.equal(await name.inputValue(), '表单暂存')
+      await name.fill('')
+      await button('创建会话').click()
       await page.getByRole('heading', { name: '空白会话 1', exact: true }).waitFor()
       if (windows) await page.getByRole('button', { name: '返回会话列表', exact: true }).click()
       assert.equal(await activeTab.getAttribute('aria-pressed'), 'true')

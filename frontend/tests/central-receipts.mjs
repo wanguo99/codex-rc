@@ -160,10 +160,12 @@ try {
     },
   )
   await button(first, '新建会话').click()
-  const dialog = first.getByRole('dialog', { name: '新建会话', exact: true })
+  const dialog = first.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
   await dialog.getByLabel('新建会话连接').selectOption(target)
+  await dialog.getByRole('button', { name: '工作目录', exact: true }).click()
   await button(dialog, '浏览目录').click()
   await dialog.getByLabel('已选工作目录').waitFor()
+  await dialog.getByRole('button', { name: '选择此目录', exact: true }).click()
   const checked = first.waitForResponse(
     (r) =>
       receipt &&
