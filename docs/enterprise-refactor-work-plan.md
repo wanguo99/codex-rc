@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-20 [7002 已运行 db03925](usr-local-deployment-handoff.md#terminal-db03925)。手机终端点击正文直接使用系统输入法，右上角 × 收起并保留原连接，底部无悬浮条。双引擎合成和隔离 SSH 通过，iPhone 真机待验。
+
 > 2026-12-20 [7002 已运行 c84c74b](usr-local-deployment-handoff.md#shared-terminal-c84c74b)，schema 24，共享浏览器登录和独立 SSH 终端已启用。生产匿名与资源检查通过，独立复查累计 122 行无诊断。后续 `a5742c4` 更新 CI、测试及事件契约生成说明，无运行行为变更。原生 Windows 终端、iPhone Safari 仍待真机验证。
 
 > 2026-12-20 7002 已运行 [9ba21a3](usr-local-deployment-handoff.md#journal-9ba21a3)。首次自动核验切换窗口，复查累计 29 行无诊断。四入口两轮通过，后端最终全量 550 项通过、9 项仅限 Windows。PR-14 高级设置仍关闭。
