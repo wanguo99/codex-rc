@@ -36,6 +36,7 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
 <template>
   <WorkspacePanel
     v-if="panel === 'settings'"
+    class="settings-panel"
     title="系统设置"
     close-label="关闭设置"
     :mobile="mobile"
@@ -112,6 +113,19 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
 </template>
 
 <style scoped>
+.settings-panel :deep(.workspace-panel) {
+  width: min(100%, 760px);
+  height: min(100%, 460px);
+}
+.settings-panel :deep(.workspace-panel-body) {
+  padding-block: 4px 12px;
+  scrollbar-gutter: auto;
+}
+.settings-panel :deep(.workspace-panel-header) {
+  background: var(--panel);
+  border-bottom: 0;
+  padding-block: 12px 4px;
+}
 .version-panel :deep(.workspace-panel) {
   width: min(100%, 440px);
   height: auto;

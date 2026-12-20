@@ -22,7 +22,23 @@ for (const admin of [false, true]) {
       assert.equal(await page.getByRole('button', { name: '工单系统' }).count(), 0)
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
       const panel = page.getByRole('dialog', { name: '系统设置' })
-      await panel.getByRole('tab', { name: '更新与反馈' }).click()
+      const tabs = panel.getByRole('tab')
+      await tabs.first().waitFor()
+      assert.equal(await tabs.count(), admin ? 4 : 5)
+      for (const width of admin ? [1280] : [320, 375, 430]) {
+        await page.setViewportSize({ width, height: 700 })
+        const rows = await tabs.evaluateAll((items) =>
+          items.map((el) => ({
+            top: el.offsetTop,
+            fits: el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight >= 44,
+          })),
+        )
+        assert.equal(new Set(rows.map((row) => row.top)).size, 1)
+        assert.ok(rows.every((row) => row.fits))
+      }
+      if (!admin) await page.setViewportSize({ width: 320, height: 640 })
+      await tabs.first().press('End')
+      await panel.getByRole('tab', { name: '更新与反馈', selected: true }).waitFor()
       const feedback = panel.getByRole('group', { name: '项目与反馈' })
       await feedback.waitFor()
       for (const [name, path] of [
@@ -57,7 +73,7 @@ for (const admin of [false, true]) {
       )
       assert.deepEqual(external, [])
     },
-    admin ? { updates: [] } : { viewport: { width: 320, height: 640 }, hasTouch: true },
+    admin ? { updates: [] } : { viewport: { width: 320, height: 640 }, hasTouch: true, terminal: true },
   )
 }
 console.log(

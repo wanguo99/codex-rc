@@ -1187,6 +1187,32 @@ html.rc-mobile-viewport body {
   max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));
 }
 
+/* Safari's keyboard reduces the visual viewport while dvh can stay unchanged.
+   Let only the pending attachments yield space to the editor and its actions. */
+.workspace.mobile-layout .chat .composer.has-attachments {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.workspace.mobile-layout .chat .composer > :is(.attachment-preview, .attached-files) {
+  min-height: 0;
+  max-height: min(18dvh, calc(var(--app-height, 100dvh) * 0.18));
+  padding-block: 0;
+  margin-bottom: 4px;
+  overscroll-behavior: contain;
+}
+.workspace.mobile-layout .composer.has-attachments > :not(.attachment-preview, .attached-files) {
+  flex: none;
+}
+.workspace.mobile-layout .composer.has-attachments .composer-input textarea {
+  max-height: clamp(
+    34px,
+    calc(var(--app-height, 100dvh) - 200px),
+    min(160px, calc(var(--app-height, 100dvh) * 0.3))
+  );
+}
+
 /* Non-modal notification banner / expanded overlay: never participates in
    the workspace grid or reserves space beside the conversation. */
 .interaction-window-stack {

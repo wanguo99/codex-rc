@@ -318,7 +318,13 @@ watch(
     measuredWidth = 0
     if (!el) return
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => {
+      let lastHeight = 0
+      resizeObserver = new ResizeObserver(([entry]) => {
+        // Keep an end caret visible when the soft keyboard shrinks a multiline editor.
+        const height = entry.contentRect.height
+        if (height < lastHeight && document.activeElement === el && el.selectionStart === el.value.length)
+          el.scrollTop = el.scrollHeight
+        lastHeight = height
         if (Math.abs(el.getBoundingClientRect().width - measuredWidth) > 0.5) scheduleResize()
       })
       resizeObserver.observe(el)

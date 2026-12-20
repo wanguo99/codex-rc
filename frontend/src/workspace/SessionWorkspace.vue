@@ -2652,7 +2652,11 @@ watch(versions, (next) => {
           </div>
           <p v-if="lifecycleError" class="error" role="alert">{{ lifecycleError }}</p>
         </div>
-        <div v-if="selected && !archived && current?.loaded !== false" class="composer">
+        <div
+          v-if="selected && !archived && current?.loaded !== false"
+          class="composer"
+          :class="{ 'has-attachments': images.length || files.length }"
+        >
           <p v-if="quotaRecovery === 'waiting'" class="muted small" role="status">
             上一轮额度已用完，额度恢复后可继续发送。
           </p>

@@ -288,7 +288,7 @@ test('an inline answer uses the observed version and a before-dispatch rejection
     await sessionRow('项目 B').click()
     await button(page.getByLabel('工作台工具', { exact: true }), '系统设置').click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
-    await settings.getByText('阅读与交互', { exact: true }).click()
+    await settings.getByRole('tab', { name: '阅读与交互', exact: true }).click()
     const preference = settings.getByLabel('待处理交互', { exact: true })
     assert.deepEqual(await preference.locator('option').allTextContents(), ['全局前置（默认）', '会话内'])
     assert.equal(await preference.inputValue(), 'true')

@@ -1,3 +1,4 @@
+import { pasteImage } from './clipboard-images.mjs'
 import assert from 'node:assert/strict'
 import { engine } from './fixture-browser.mjs'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
@@ -187,3 +188,64 @@ await withWorkspaceFixture(
   { hasTouch: true, viewport: { width: 390, height: 844 } },
 )
 console.log('PASS touch landscape, rotation, draft, navigation, reload and tablet layout: ' + engine)
+
+await withWorkspaceFixture(
+  async (ctx) => {
+    const { page, sessionRow, commandWrites } = ctx
+    await loginWorkspace(ctx)
+    await page.getByRole('button', { name: '关闭待处理交互' }).click()
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const input = page.getByLabel('会话消息输入')
+    const draft = '带附件的草稿\n第二行\n第三行\n最后一行'
+    await input.fill(draft)
+    await pasteImage(input)
+    await page.getByRole('button', { name: '预览图片 1' }).waitFor()
+    await input.focus()
+    await input.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
+    for (const height of [252, 310, 720]) {
+      await page.evaluate((height) => {
+        const visual = window.visualViewport
+        Object.defineProperty(visual, 'height', { value: height, configurable: true })
+        visual.dispatchEvent(new Event('resize'))
+      }, height)
+      await page.waitForFunction((h) => document.querySelector('.workspace').offsetHeight === h, height)
+      await page.waitForFunction(
+        () => {
+          const input = document.querySelector('.composer textarea')
+          return input.scrollHeight - input.scrollTop - input.clientHeight <= 2
+        },
+        undefined,
+        { timeout: 2000 },
+      )
+      const rects = await page.evaluate(() =>
+        [
+          '.chat-header',
+          '.composer .attachment-preview',
+          '.composer textarea',
+          '.composer .send',
+          '.status-strip',
+        ].map((selector) => {
+          const el = document.querySelector(selector)
+          const { top, bottom, height } = el.getBoundingClientRect()
+          return [top, bottom, height]
+        }),
+      )
+      const [header, preview, editor, send, status] = rects
+      assert.ok(
+        header[1] <= preview[0] + 1 &&
+          preview[1] <= editor[0] + 1 &&
+          editor[2] >= 34 &&
+          editor[1] <= send[0] + 1 &&
+          send[1] <= status[0] + 1 &&
+          status[1] <= height + 1,
+        JSON.stringify(rects),
+      )
+      assert.equal(await input.inputValue(), draft)
+    }
+    await page.locator('.composer .attachment-controls').getByText('移除').click()
+    assert.equal(await input.inputValue(), draft)
+    assert.equal(commandWrites.length, 0)
+  },
+  { hasTouch: true, viewport: { width: 375, height: 812 } },
+)
+console.log('PASS keyboard-height attachment preview, text and send visibility: ' + engine)

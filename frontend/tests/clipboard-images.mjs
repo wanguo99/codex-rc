@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 // Synthetic clipboard only: realistic PNG raster, no live clipboard contents.
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'
 
-async function pasteImage(input, type = 'image/png', tooLarge = false) {
+export async function pasteImage(input, type = 'image/png', tooLarge = false) {
   assert.equal(
     await input.evaluate(
       (element, { png, type, tooLarge }) => {

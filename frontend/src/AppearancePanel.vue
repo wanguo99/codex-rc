@@ -7,7 +7,22 @@ import ProjectFeedback from './ProjectFeedback.vue'
 import { version } from '../package.json'
 import UpdatePolicy from './UpdatePolicy.vue'
 const props = defineProps<{ appearance: Appearance; updates?: ReturnType<typeof useServiceUpdates> }>()
-const tabs = ['主题与布局', '阅读与交互', ...(sshTerminalEnabled ? ['终端'] : []), '状态栏', '更新与反馈']
+const categories = {
+  主题与布局: ['外观', 'M4 4h16v16H4zM4 10h16M10 10v10'],
+  阅读与交互: [
+    '交互',
+    'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5',
+  ],
+  终端: [
+    '终端',
+    'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3M13 15h4',
+  ],
+  状态栏: ['状态栏', 'M4 19v-5M10 19V5M16 19V9M22 19V3'],
+  更新与反馈: ['更新反馈', 'M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6'],
+}
+const tabs = (Object.keys(categories) as (keyof typeof categories)[]).filter(
+  (tab) => tab !== '终端' || sshTerminalEnabled,
+)
 const active = ref('主题与布局')
 const id = useId()
 function navigate(e: KeyboardEvent, i: number) {
@@ -54,13 +69,27 @@ function move(key: StatusField, delta: number) {
         :key="tab"
         role="tab"
         :id="id + tab"
+        :aria-label="tab"
         :aria-selected="active === tab"
         :aria-controls="id + 'panel' + tab"
         :tabindex="active === tab ? 0 : -1"
         @click="active = tab"
         @keydown="navigate($event, i)"
       >
-        {{ tab }}
+        <svg
+          aria-hidden="true"
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <path :d="categories[tab][1]" />
+        </svg>
+        <span class="full-label">{{ tab }}</span><span class="short-label">{{ categories[tab][0] }}</span>
       </button>
     </div>
     <section
@@ -182,39 +211,67 @@ function move(key: StatusField, delta: number) {
 <style scoped>
 .appearance-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  container-type: inline-size;
+  min-height: 100%;
+  grid-template-rows: auto 1fr auto;
 }
 .appearance-group {
-  padding: 16px 14px 4px;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
 }
 .settings-tabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  padding: 4px;
-  background: var(--surface-soft);
-  border-radius: 10px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--border);
 }
 .settings-tabs button {
-  flex: 1 0 auto;
-  min-height: 40px;
-  border-radius: 7px;
-  padding: 6px 9px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
   color: var(--muted);
   font-size: 14px;
+  white-space: nowrap;
+  background: transparent;
+}
+.settings-tabs button:hover {
+  color: var(--text);
 }
 .settings-tabs button[aria-selected='true'] {
-  background: var(--panel);
   color: var(--chat-link);
   font-weight: 650;
-  box-shadow: 0 1px 4px #0002;
 }
-.appearance-form {
-  grid-template-columns: minmax(0, 1fr);
+.settings-tabs button[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  width: 36px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+}
+.short-label {
+  display: none;
+}
+@container (max-width:560px) {
+  .settings-tabs button {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 58px;
+    font-size: 12px;
+  }
+  .full-label {
+    display: none;
+  }
+  .short-label {
+    display: inline;
+  }
 }
 .appearance-group > * {
   margin: 0 0 12px;
@@ -285,7 +342,7 @@ function move(key: StatusField, delta: number) {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 0 14px;
+  padding: 12px 0 4px;
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
