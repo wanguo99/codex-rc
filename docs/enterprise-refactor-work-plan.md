@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-20 7002 已运行 PR-15 `366abbd`，见[部署交接](usr-local-deployment-handoff.md#onboarding-366abbd)。DA05 就绪主操作在 Chromium、WebKit 各 5 项通过，含桌面和手机空目录、非空目录及缺字段。后续测试可独立回退。
+
 > PR-12 回环 SSH 及历史分段复测。后端 47 项、Chromium 与 WebKit 各 2 项通过。仅合成基线与回归，未引入缓存，可独立回退测试。
 
 > PR-01 归档、搜索、完整渲染、分块追加和失败重试。Chromium、WebKit 各 6 项通过，含原 EX15。仅增加独立用例，可单独撤回。

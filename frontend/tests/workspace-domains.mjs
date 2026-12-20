@@ -875,10 +875,12 @@ test('connections: manager summary, search, state filters and narrow layout stay
 
 for (const [catalogEmpty, width] of [
   [true, 375],
+  [true, 1280],
+  [false, 375],
   [false, 1280],
   [undefined, 390],
 ]) {
-  test(`connections: first-use fingerprint precedes SSH password submission (empty=${catalogEmpty})`, async () => {
+  test(`connections: first-use fingerprint precedes SSH password submission (empty=${catalogEmpty}, width=${width})`, async () => {
     await loggedIn(async ({ page, commandWrites, lifecycleWrites }) => {
       await page.setViewportSize({ width, height: 800 })
       await page.route('**/api/v2/tabs/*/enrollment-policy', (route) =>
@@ -933,10 +935,17 @@ for (const [catalogEmpty, width] of [
       )
       assert.equal(await actions.first().getAttribute('class'), 'primary')
       assert.equal(await actions.last().getAttribute('class'), 'outline')
-      await panel.getByRole('button', { name: '新建会话', exact: true }).click()
+      await actions.first().click()
       const creation = page.getByRole('dialog', { name: '新建会话', exact: true })
-      await creation.waitFor()
-      assert.equal(await creation.getByLabel('新建会话连接').inputValue(), 'east')
+      if (catalogEmpty) {
+        await creation.waitFor()
+        assert.equal(await creation.getByLabel('新建会话连接').inputValue(), 'east')
+      } else {
+        await panel.waitFor({ state: 'detached' })
+        await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
+        await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
+        assert.equal(await creation.count(), 0)
+      }
       assert.equal(commandWrites.length + lifecycleWrites.length, 0)
     })
   })
