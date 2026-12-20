@@ -11,6 +11,7 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
+import { sshTerminalEnabled } from '../adapters/deployment'
 import { useServiceUpdates } from './serviceUpdates'
 import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
@@ -1524,6 +1525,8 @@ function report(e: unknown) {
   else error.value = (e as Error).message
 }
 function forgetForbidden(scope: SessionRef) {
+  if (terminal.value?.target === scope.target && terminal.value.threadId === scope.threadId)
+    terminal.value = null
   if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
   const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
   catalog.value = catalog.value.map((result) => {
@@ -2107,6 +2110,26 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   clearInterval(interval)
 })
+const SshTerminal = defineAsyncComponent(() => import('./SshTerminal.vue'))
+const terminal = ref<SessionRef | null>(null)
+const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
+function fullscreenFromMenu() {
+  closeManagement(false)
+  toggleFullscreen()
+}
+function openTerminal() {
+  if (terminal.value) {
+    terminalWindow.value?.show()
+    return
+  }
+  const row = current.value
+  if (row && sshTerminalEnabled && !archived.value && row.loaded !== false)
+    terminal.value = { target: row.target, threadId: row.threadId, epoch: row.epoch }
+}
+watch(versions, (next) => {
+  const scope = terminal.value
+  if (next && scope && next[scope.target]?.epoch !== scope.epoch) terminal.value = null
+})
 </script>
 <template>
   <WorkspaceFrame
@@ -2487,8 +2510,8 @@ onBeforeUnmount(() => {
       <WorkspaceChatHeader
         ref="chatHeader"
         :thread="headerThread"
-        :fullscreen="fullscreen"
-        @fullscreen="toggleFullscreen"
+        :terminal="sshTerminalEnabled && !!current && !archived && current.loaded !== false"
+        @terminal="openTerminal"
         :initials="headerThread ? initials(headerThread) : ''"
         :status="current ? statusText(current.thread) : '正在核对任务状态'"
         :status-tone="headerStatusTone"
@@ -2921,6 +2944,8 @@ onBeforeUnmount(() => {
           : undefined
       "
       :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
+      :fullscreen="fullscreen"
+      @fullscreen="fullscreenFromMenu"
       @inspect="inspectManagedSession"
       @pin="editManagedPreference('pin')"
       @shortcuts="editManagedPreference('shortcuts')"
@@ -3013,6 +3038,14 @@ onBeforeUnmount(() => {
       @close="settingsRef = null"
     />
   </WorkspaceFrame>
+  <SshTerminal
+    v-if="terminal"
+    ref="terminalWindow"
+    :scope="terminal"
+    :device="identity.deviceId"
+    :blocked="workspaceModalOpen || shortcutsOpen"
+    @close="terminal = null"
+  />
 </template>
 <style scoped>
 .interrupt-scrim :deep(.dialog) {

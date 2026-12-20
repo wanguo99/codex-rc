@@ -4,6 +4,8 @@ export class DeploymentIncompatible extends Error {
   }
 }
 
+export let sshTerminalEnabled = false
+
 type Deployment = { mode: 'central'; messageLimits: unknown }
 
 async function readMarker(path: string, signal: AbortSignal, credentials: RequestCredentials = 'omit') {
@@ -23,6 +25,7 @@ async function readMarker(path: string, signal: AbortSignal, credentials: Reques
 export async function discoverDeployment(signal: AbortSignal): Promise<Deployment> {
   const marker = await readMarker('/api/v2/deployment', signal, 'same-origin')
   if (marker?.mode === 'central' && marker.apiVersion === 2) {
+    sshTerminalEnabled = marker.sshTerminal === true
     return { mode: 'central', messageLimits: marker.messageLimits }
   }
   throw new DeploymentIncompatible()

@@ -16,11 +16,13 @@ const props = defineProps<{
   error: string
   canViewRecords: boolean
   canCopy: boolean
+  fullscreen: boolean
   canInspect: boolean
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
   shortcuts?: boolean
 }>()
 const emit = defineEmits<{
+  fullscreen: []
   close: []
   copyId: []
   copyResume: []
@@ -62,6 +64,13 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
           <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
         </svg>
         {{ archived ? '复制会话 ID' : '复制终端恢复命令' }}
+      </button>
+      <button v-if="canInspect" type="button" class="menu-action" @click="emit('fullscreen')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path v-if="fullscreen" d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" />
+          <path v-else d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6" />
+        </svg>
+        {{ fullscreen ? '退出全屏' : '窗口内全屏' }}
       </button>
       <button
         v-if="canInspect"

@@ -14,11 +14,11 @@ defineProps<{
   cold: boolean
   live: boolean
   menuOpen: boolean
-  fullscreen: boolean
+  terminal: boolean
 }>()
 const emit = defineEmits<{
   back: []
-  fullscreen: []
+  terminal: []
   quick: [MouseEvent]
   menu: [MouseEvent]
 }>()
@@ -68,12 +68,12 @@ defineExpose({
         {{ cold ? '历史' : live ? '实时' : '重连中' }}
       </span>
       <button
-        v-if="thread"
+        v-if="thread && terminal"
         type="button"
-        class="header-more fullscreen-toggle"
-        :title="fullscreen ? '退出全屏' : '窗口内全屏'"
-        :aria-label="fullscreen ? '退出全屏' : '窗口内全屏'"
-        @click="emit('fullscreen')"
+        class="header-more terminal-toggle"
+        title="SSH 终端"
+        aria-label="SSH 终端"
+        @click="emit('terminal')"
       >
         <svg
           width="18"
@@ -86,8 +86,8 @@ defineExpose({
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path v-if="fullscreen" d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" />
-          <path v-else d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6" />
+          <rect x="2" y="4" width="20" height="16" rx="3" />
+          <path d="m6 9 3 3-3 3m6 0h5" />
         </svg>
       </button>
       <button

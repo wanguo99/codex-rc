@@ -20,6 +20,7 @@ const known = [
   'RcApp',
   'SessionWorkspace',
   'mathRenderer',
+  'SshTerminal',
   'FlowchartPreview',
   'flowchartWorker',
 ]
@@ -51,12 +52,14 @@ const checks = {
   loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
   workspace: { actual: sum(['SessionWorkspace']), max: 190_000 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
-  // The browser thread retains its existing cap (including preview controls).
-  // Only the dedicated on-demand layout worker has its own raw allowance.
-  pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_300_000 },
+  terminal: { actual: sum(['SshTerminal']), max: 95_000 },
+  terminalRaw: { actual: groups.get('SshTerminal').raw, max: 360_000 },
+  // Keep the existing ceiling for everything outside the optional terminal.
+  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_370_000 },
+  pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_370_000 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_730_000 },
 }
 async function countBytes(dir) {
   let total = 0

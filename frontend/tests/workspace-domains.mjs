@@ -2522,6 +2522,92 @@ test('catalog: sustained updates coalesce full refreshes while a new approval st
   )
 })
 
+for (const width of [1280, 375]) {
+  test('terminal: separate floating shell, paste and preserved draft ' + width, async () => {
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page, sessionRow } = ctx
+        page.setDefaultTimeout(6500)
+        await page.setViewportSize({ width, height: 800 })
+        const frames = []
+        const controls = []
+        let opened = 0,
+          closed = 0
+        await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+          opened++
+          ws.onClose(() => closed++)
+          ws.onMessage((raw) => {
+            if (typeof raw !== 'string') {
+              frames.push(raw.toString())
+              return
+            }
+            const frame = JSON.parse(raw)
+            controls.push(frame)
+            if (frame.type === 'open') {
+              assert.equal(frame.targetId, 'east')
+              assert.equal(frame.threadId, 'shared')
+              ws.send(
+                JSON.stringify({
+                  type: 'ready',
+                  user: 'fixture',
+                  host: 'host.invalid',
+                  port: 22,
+                  cwd: '/fixture',
+                }),
+              )
+              ws.send(Buffer.from('fixture-output\r\n'))
+            }
+          })
+        })
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await sessionRow('项目 A').click()
+        const input = page.getByLabel('会话消息输入')
+        await input.fill('terminal draft')
+        assert.equal(
+          await page.evaluate(() =>
+            performance.getEntriesByType('resource').some((r) => r.name.includes('SshTerminal')),
+          ),
+          false,
+        )
+        const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
+        await open.click()
+        const panel = page.getByRole('region', { name: 'SSH 终端' })
+        await panel.getByText('已连接', { exact: true }).waitFor()
+        await panel.getByText('fixture@host.invalid:22').waitFor()
+        const target = panel.locator('textarea.xterm-helper-textarea')
+        await target.focus()
+        await page.keyboard.press('Control+c')
+        await target.evaluate((el) => {
+          const data = new DataTransfer()
+          data.setData('text/plain', 'a\nb\n')
+          const ev = new Event('paste', { bubbles: true, cancelable: true })
+          Object.defineProperty(ev, 'clipboardData', { value: data })
+          el.dispatchEvent(ev)
+        })
+        await panel.getByText('确认粘贴', { exact: true }).waitFor()
+        assert.deepEqual(frames, ['\x03'])
+        await panel.getByRole('button', { name: '去掉末尾换行' }).click()
+        await panel.getByRole('button', { name: '收起终端' }).click()
+        await panel.waitFor({ state: 'hidden' })
+        await page.getByRole('button', { name: /终端仍连接/ }).click()
+        await panel.waitFor()
+        assert.equal(opened, 1)
+        assert.equal(frames.join(''), '\x03a\rb')
+        assert.equal(await input.inputValue(), 'terminal draft')
+        await page.setViewportSize({ width: width === 1280 ? 800 : 320, height: 590 })
+        await page.waitForTimeout(300)
+        assert.ok(controls.some((x) => x.type === 'resize'))
+        await panel.getByRole('button', { name: '断开终端' }).click()
+        await panel.waitFor({ state: 'detached' })
+        for (let i = 0; i < 30 && !closed; i++) await page.waitForTimeout(40)
+        assert.equal(closed, 1)
+        assert.equal(ctx.commandWrites.length, 0)
+      },
+      { terminal: true },
+    )
+  })
+}
 test('chat: fullscreen preserves drafts and shows the complete working directory on narrow screens', async () => {
   await withWorkspaceFixture(async (ctx) => {
     const { page, sessionRow, a } = ctx
@@ -2534,6 +2620,7 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await input.fill('未发送的阅读草稿')
     assert.equal(await page.locator('.chat-device').textContent(), 'east')
     assert.equal((await page.locator('.chat-header').textContent()).includes(a.cwd), false)
+    assert.equal(await page.getByRole('button', { name: 'SSH 终端' }).count(), 0)
     const enter = page.getByRole('button', { name: '窗口内全屏' })
     const exit = page.getByRole('button', { name: '退出全屏' })
     const list = page.locator('aside.sessions')
@@ -2547,8 +2634,9 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
       }
     })
     const width = (await chat.boundingBox()).width
+    await openSessionMenu(page)
     await enter.click()
-    await exit.waitFor()
+    await page.locator('.workspace.chat-fullscreen').waitFor()
     await list.waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.rail').isVisible(), false)
     assert.ok((await chat.boundingBox()).width > width)
@@ -2560,6 +2648,7 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await input.waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: '展开输入区' }).click()
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
+    await openSessionMenu(page)
     await exit.click()
     await list.waitFor()
     assert.equal((await chat.boundingBox()).width, width)
@@ -2567,11 +2656,13 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await page.evaluate(() =>
       Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }),
     )
+    await openSessionMenu(page)
     await enter.click()
     await page.keyboard.press('Escape')
     await list.waitFor()
     assert.equal(await page.getByRole('dialog').count(), 0)
     await page.setViewportSize({ width: 320, height: 568 })
+    await openSessionMenu(page)
     await enter.click()
     const menu = await openSessionMenu(page)
     const path = menu.locator('.menu-session-directory')
@@ -2585,11 +2676,11 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     )
     await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
-    await exit.waitFor()
+    await page.locator('.workspace.chat-fullscreen').waitFor()
     await page.getByRole('button', { name: '返回会话列表' }).click()
     await list.waitFor()
     await sessionRow('项目 A').click()
-    await enter.waitFor()
+    await page.locator('.workspace:not(.chat-fullscreen)').waitFor()
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
     assert.equal(ctx.commandWrites.length, 0)
   })

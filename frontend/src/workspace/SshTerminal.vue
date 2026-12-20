@@ -1,0 +1,429 @@
+<script setup lang="ts">
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { SessionRef } from '../domain/scope'
+
+const props = defineProps<{ scope: SessionRef; device: string; blocked: boolean }>()
+const emit = defineEmits<{ close: [] }>()
+const host = ref<HTMLElement>()
+const frame = ref<HTMLElement>()
+const hidden = ref(false)
+const maximized = ref(false)
+const title = ref(props.scope.target)
+const directory = ref('')
+const ready = ref(false)
+const error = ref('')
+const note = ref('')
+const preview = ref('')
+const pageId = crypto.randomUUID()
+const fit = new FitAddon()
+const term = new Terminal({
+  fontSize: 14,
+  scrollback: 5000,
+  cursorBlink: true,
+  linkHandler: null,
+  theme: { background: '#101721', foreground: '#e2e9ef', cursor: '#8de4c2' },
+  screenReaderMode: false,
+})
+const previous = document.activeElement
+const lifecycle = new AbortController()
+const errors: Record<string, string> = {
+  credentials: '没有可用的 SSH 登录凭据，请在连接管理中核对。',
+  capacity: '终端连接数或请求频率已达上限。',
+  directory: '无法进入会话工作目录。',
+  changed: '目标授权或连接已变化。',
+  host: 'SSH 主机公钥不匹配。',
+  restricted: '此绑定仅允许访问 Codex 控制通道。',
+  platform: '此平台暂不支持终端。',
+  idle: '长时间无输入，终端已断开。',
+  connection: '无法建立 SSH 交互连接，请核对网络和 Shell 权限。',
+  frame: '终端数据格式不正确。',
+}
+let socket: WebSocket | null = null
+let observer: ResizeObserver
+let pending = 0
+let animation = 0
+const position = ref<{ left: string; top: string }>()
+const placement = computed(() => (maximized.value ? undefined : position.value))
+
+function focus() {
+  if (!hidden.value && !props.blocked && !preview.value) term.focus()
+}
+function layout() {
+  cancelAnimationFrame(animation)
+  animation = requestAnimationFrame(() => {
+    if (!host.value?.clientWidth || !host.value.clientHeight) return
+    fit.fit()
+    if (position.value && !maximized.value && frame.value) {
+      const box = frame.value.getBoundingClientRect()
+      move(box.left, box.top)
+    }
+  })
+}
+function move(left: number, top: number) {
+  if (!frame.value) return
+  position.value = {
+    left: Math.max(0, Math.min(left, window.innerWidth - frame.value.offsetWidth)) + 'px',
+    top: Math.max(0, Math.min(top, window.innerHeight - frame.value.offsetHeight)) + 'px',
+  }
+}
+function drag(e: PointerEvent) {
+  if (maximized.value || !frame.value || e.button !== 0 || (e.target as Element).closest('button')) return
+  const bar = e.currentTarget as HTMLElement
+  const box = frame.value.getBoundingClientRect()
+  bar.setPointerCapture(e.pointerId)
+  bar.onpointermove = (event) =>
+    move(box.left + event.clientX - e.clientX, box.top + event.clientY - e.clientY)
+  bar.onlostpointercapture = () => {
+    bar.onpointermove = null
+  }
+}
+function restoreFocus() {
+  if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
+}
+function minimize() {
+  hidden.value = true
+  preview.value = ''
+  term.blur()
+  restoreFocus()
+}
+function show() {
+  hidden.value = false
+  void nextTick(() => {
+    layout()
+    focus()
+  })
+}
+defineExpose({ show })
+function close() {
+  const ws = socket
+  socket = null
+  ready.value = false
+  preview.value = ''
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'close' }))
+  ws?.close()
+}
+function disconnect() {
+  close()
+  restoreFocus()
+  emit('close')
+}
+function fail(code: string) {
+  error.value = code
+  note.value = ''
+  close()
+}
+function send(bytes: Uint8Array) {
+  const ws = socket
+  if (!ready.value || ws?.readyState !== WebSocket.OPEN || props.blocked || hidden.value || preview.value)
+    return
+  if (ws.bufferedAmount + bytes.length > 1048576) {
+    fail('capacity')
+    return
+  }
+  note.value = ''
+  for (let i = 0; i < bytes.length; i += 32768) ws.send(bytes.slice(i, i + 32768))
+}
+function connect(defaultDirectory = false) {
+  if (socket || props.blocked) return
+  error.value = ''
+  note.value = ''
+  const ws = new WebSocket(
+    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v2/terminal',
+    ['codex-rc-terminal-v1', 'device.' + props.device],
+  )
+  socket = ws
+  ws.binaryType = 'arraybuffer'
+  ws.onopen = () => {
+    if (ws !== socket) return
+    const { target, threadId, epoch } = props.scope
+    ws.send(
+      JSON.stringify({
+        type: 'open',
+        pageId,
+        targetId: target,
+        threadId,
+        epoch,
+        cols: term.cols,
+        rows: term.rows,
+        defaultDirectory,
+      }),
+    )
+  }
+  ws.onmessage = (e) => {
+    if (socket !== ws) return
+    if (e.data instanceof ArrayBuffer) {
+      if (!ready.value || pending + e.data.byteLength > 1048576) {
+        fail('capacity')
+        return
+      }
+      const bytes = new Uint8Array(e.data)
+      pending += bytes.length
+      term.write(bytes, () => {
+        pending -= bytes.length
+      })
+      return
+    }
+    let msg
+    try {
+      msg = JSON.parse(e.data)
+    } catch {
+      fail('frame')
+      return
+    }
+    if (msg?.type === 'ready') {
+      title.value = msg.user + '@' + msg.host + ':' + msg.port
+      directory.value = msg.cwd ?? '账号默认目录'
+      ready.value = true
+      layout()
+      focus()
+    } else if (msg?.type === 'idle') note.value = '一分钟后将因无输入断开'
+    else fail(msg?.code ?? 'connection')
+  }
+  ws.onclose = () => {
+    if (socket === ws) fail('closed')
+  }
+}
+function paste(text: string) {
+  if (!ready.value || hidden.value || props.blocked || !text) return
+  if (text.length > 262144) {
+    note.value = '粘贴内容过长，请分段粘贴。'
+    return
+  }
+  if (/[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7f]/.test(text)) {
+    preview.value = text
+    term.blur()
+    void nextTick(() => frame.value?.querySelector<HTMLButtonElement>('.paste button')?.focus())
+  } else term.paste(text)
+}
+function onPaste(e: ClipboardEvent) {
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  paste(e.clipboardData?.getData('text/plain') ?? '')
+}
+function confirmPaste(mode: 'cancel' | 'trim' | 'send') {
+  const text = preview.value
+  preview.value = ''
+  if (mode !== 'cancel' && ready.value && !props.blocked)
+    term.paste(mode === 'trim' ? text.replace(/[\r\n]+$/, '') : text)
+  focus()
+}
+async function clipboard(copy: boolean) {
+  const ws = socket
+  try {
+    if (copy) {
+      const text = term.getSelection()
+      if (!text) {
+        note.value = '请先选中要复制的内容'
+        return
+      }
+      await navigator.clipboard.writeText(text)
+      note.value = '已复制'
+    } else {
+      const text = await navigator.clipboard.readText()
+      if (socket === ws && frame.value?.contains(document.activeElement)) paste(text)
+    }
+  } catch {
+    note.value = '剪贴板不可用，请使用系统复制或粘贴。'
+  }
+}
+onMounted(() => {
+  term.loadAddon(fit)
+  term.open(host.value!)
+  term.parser.registerOscHandler(52, () => true)
+  term.parser.registerOscHandler(8, () => true)
+  term.onData((text) => send(new TextEncoder().encode(text)))
+  term.onBinary((data) => send(Uint8Array.from(data, (c) => c.charCodeAt(0))))
+  term.onResize(({ cols, rows }) => {
+    if (ready.value && socket?.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify({ type: 'resize', cols, rows }))
+  })
+  observer = new ResizeObserver(layout)
+  observer.observe(host.value!)
+  window.addEventListener('resize', layout, { signal: lifecycle.signal })
+  window.addEventListener('pagehide', disconnect, { signal: lifecycle.signal })
+  fit.fit()
+  connect()
+})
+onBeforeUnmount(() => {
+  lifecycle.abort()
+  close()
+  observer?.disconnect()
+  cancelAnimationFrame(animation)
+  term.dispose()
+})
+</script>
+<template>
+  <Teleport to="body">
+    <button v-if="hidden" class="terminal-chip" type="button" @click="show">
+      {{ ready ? '终端仍连接' : error ? '终端已断开' : '终端连接中' }} · {{ title }}
+    </button>
+    <section
+      ref="frame"
+      v-show="!hidden"
+      aria-label="SSH 终端"
+      class="ssh-terminal"
+      :class="{ maximized }"
+      :style="placement"
+      :inert="blocked"
+      @keydown.stop
+      @keyup.stop
+      @paste.capture="onPaste"
+    >
+      <header @pointerdown="drag">
+        <strong :title="title">{{ title }}</strong>
+        <span :class="{ live: ready }">{{ ready ? '已连接' : error ? '已断开' : '连接中' }}</span>
+        <button type="button" aria-label="收起终端" @click="minimize">−</button>
+        <button
+          type="button"
+          :aria-label="maximized ? '还原终端' : '最大化终端'"
+          @click="maximized = !maximized"
+        >
+          □
+        </button>
+        <button type="button" aria-label="断开终端" @click="disconnect">断开</button>
+      </header>
+      <div class="tools">
+        <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
+        <button type="button" @click="clipboard(true)">复制</button>
+        <button type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
+      </div>
+      <div ref="host" class="screen"></div>
+      <div v-if="error || note" role="status" class="notice">
+        {{ error ? (errors[error] ?? '终端连接已结束。') : note }}
+        <button v-if="error === 'directory'" type="button" @click="connect(true)">使用账号默认目录</button>
+        <button v-else-if="error" type="button" @click="disconnect">关闭</button>
+      </div>
+      <div
+        v-if="preview"
+        role="dialog"
+        aria-label="确认粘贴"
+        class="paste"
+        @keydown.esc.prevent="confirmPaste('cancel')"
+      >
+        <strong>确认粘贴</strong>
+        <p>换行或控制字符可能立即执行命令，请核对内容。</p>
+        <pre>{{ preview }}</pre>
+        <button type="button" @click="confirmPaste('cancel')">取消</button>
+        <button type="button" @click="confirmPaste('trim')">去掉末尾换行</button>
+        <button type="button" @click="confirmPaste('send')">原样发送</button>
+      </div>
+    </section>
+  </Teleport>
+</template>
+<style scoped>
+.ssh-terminal,
+.terminal-chip {
+  position: fixed;
+  z-index: 45;
+  background: #101721;
+  color: #e2e9ef;
+  border: 1px solid #455362;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px #0004;
+  font: 14px/1.4 system-ui;
+}
+.ssh-terminal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  resize: both;
+  left: 16vw;
+  top: 14vh;
+  width: min(68vw, 980px);
+  height: 64vh;
+  min-width: min(360px, 100vw);
+  min-height: min(220px, 100dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+}
+.ssh-terminal.maximized {
+  inset: 0;
+  width: 100vw !important;
+  height: 100dvh !important;
+  resize: none;
+  border-radius: 0;
+}
+.terminal-chip {
+  bottom: 100px;
+  right: 12px;
+  max-width: 85vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 9px 14px;
+  cursor: pointer;
+}
+header,
+.tools {
+  display: flex;
+  align-items: center;
+  padding: 4px 10px;
+  gap: 6px;
+  background: #192330;
+}
+header {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+header strong,
+.tools span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live {
+  color: #8de4c2;
+}
+.tools {
+  font-size: 12px;
+  color: #c4d0de;
+  background: #141e2b;
+}
+.screen {
+  flex: 1;
+  min-height: 0;
+  padding: 5px 8px;
+}
+.ssh-terminal button {
+  background: transparent;
+  border: 1px solid #465667;
+  color: inherit;
+  padding: 5px 9px;
+  min-height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ssh-terminal button:hover {
+  background: #304154;
+}
+.ssh-terminal button:focus-visible,
+.terminal-chip:focus-visible {
+  outline: 2px solid #8de4c2;
+  outline-offset: -2px;
+}
+.notice,
+.paste {
+  padding: 12px;
+  background: #192330;
+}
+.paste {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+}
+.paste pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #101721;
+  padding: 8px;
+}
+.paste button {
+  margin: 4px;
+}
+</style>

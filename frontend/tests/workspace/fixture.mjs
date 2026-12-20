@@ -241,7 +241,8 @@ export async function withWorkspaceFixture(run, options = {}) {
         return
       }
       let json
-      if (path === '/api/v2/deployment') json = { mode, apiVersion: 2, stage: 'fixture' }
+      if (path === '/api/v2/deployment')
+        json = { mode, apiVersion: 2, stage: 'fixture', sshTerminal: !!options.terminal }
       else if (path === api + '/auth/session') {
         if (new URL(req.url()).searchParams.get('capabilities') === 'browser-login') {
           return route.fulfill({ json: { authenticated: false, sharedLogin: true } })
