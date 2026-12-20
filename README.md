@@ -102,7 +102,7 @@ codex app-server daemon version
 codex app-server daemon start
 ```
 
-本机也须启用 SSH 服务并通过相同登记流程；同服务 Linux 账号须由部署者明确授予同账号 SSH 权限。Central 中打开 **侧栏 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再在「连接」添加设备。用户只能访问经授权的设备及账号，不能添加任意未核验目标。独立「使用教程」还包含 [FRP 与 Tailscale 远程访问配置](docs/remote-access-guide.md)。
+本机也须启用 SSH 服务并通过相同登记流程；同服务 Linux 账号须由部署者明确授予同账号 SSH 权限。Central 中打开 **侧栏 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再点击「添加 Codex 设备」。Windows 和非默认端口可在「高级设置」中选择。用户只能访问经授权的设备及账号，不能添加任意未核验目标。独立「使用教程」还包含 [FRP 与 Tailscale 远程访问配置](docs/remote-access-guide.md)。
 
 终端可通过共享后台继续使用会话：
 

@@ -57,5 +57,9 @@ function themeBootstrap(): Plugin {
 
 export default defineConfig({
   plugins: [vue({ features: { optionsAPI: false } }), themeBootstrap()],
-  build: { sourcemap: false, minify: 'terser', terserOptions: { maxWorkers: 2 } },
+  build: {
+    sourcemap: false,
+    minify: 'terser',
+    terserOptions: { maxWorkers: 2, module: true, compress: { passes: 2 } },
+  },
 })

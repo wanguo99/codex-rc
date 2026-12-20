@@ -40,7 +40,7 @@ await withWorkspaceFixture(async (context) => {
   await page.getByRole('button', { name: '连接管理', exact: true }).click()
   const connections = page.getByRole('dialog', { name: '连接管理', exact: true })
   await connections.locator('.environment-card').first().waitFor()
-  await connections.getByRole('button', { name: '添加连接', exact: true }).waitFor()
+  await connections.getByRole('button', { name: '添加 Codex 设备', exact: true }).waitFor()
   await survey(page, 'desktop-connections')
   await connections.getByRole('button', { name: '关闭管理面板' }).click()
   await sessionRow('项目 A').locator('.thread-row').click()

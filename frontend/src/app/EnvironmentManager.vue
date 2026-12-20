@@ -7,6 +7,7 @@ import type { components } from '../generated-central-api'
 type Target = components['schemas']['TargetView']
 type View = 'all' | 'online' | 'pending' | 'failed'
 const props = defineProps<{
+  enroll?: boolean
   targets: Target[]
   loading: boolean
   locked: boolean
@@ -17,7 +18,7 @@ const emit = defineEmits<{
   changed: []
   status: [value: components['schemas']['ConnectionStatus']]
   fail: [error: unknown]
-  view: [target: string]
+  view: [target: string, create?: boolean]
 }>()
 const view = ref<View>('all')
 const query = ref('')
@@ -69,7 +70,12 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 
 <template>
   <div id="workspace-connections" class="environment-manager">
-    <EnvironmentEnrollment @changed="emit('changed')" @fail="emit('fail', $event)">
+    <EnvironmentEnrollment
+      :enroll="enroll"
+      @view="(target, create) => emit('view', target, create)"
+      @changed="emit('changed')"
+      @fail="emit('fail', $event)"
+    >
       <template #actions="{ refreshEnrollment, busy }">
         <button
           type="button"

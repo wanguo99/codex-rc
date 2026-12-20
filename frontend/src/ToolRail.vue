@@ -71,7 +71,7 @@ function selected(id: (typeof primary)[number]['id']) {
         type="button"
         aria-haspopup="dialog"
         :aria-expanded="activePanel === 'version'"
-        :aria-label="'版本信息 v' + version + (updateAvailable ? '，有版本更新' : '')"
+        title="版本信息"
         @click="emit('action', 'version')"
       >
         <span class="rail-wordmark">Codex RC</span>

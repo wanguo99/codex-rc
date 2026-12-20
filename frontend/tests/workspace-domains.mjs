@@ -818,7 +818,7 @@ test('connections: manager summary, search, state filters and narrow layout stay
       const header = panel.locator('.enrollment-header')
       const titleRect = await header.getByRole('heading', { name: 'SSH 连接', exact: true }).boundingBox()
       const refreshRect = await header.getByRole('button', { name: '刷新连接列表' }).boundingBox()
-      const add = header.getByRole('button', { name: '添加连接', exact: true })
+      const add = header.getByRole('button', { name: '添加 Codex 设备', exact: true })
       assert.equal((await add.textContent()).trim(), '＋')
       const addRect = await add.boundingBox()
       assert.ok(titleRect && refreshRect && addRect)
@@ -861,7 +861,7 @@ test('connections: manager summary, search, state filters and narrow layout stay
 })
 
 test('connections: first-use fingerprint precedes SSH password submission', async () => {
-  await loggedIn(async ({ page }) => {
+  await loggedIn(async ({ page, commandWrites, lifecycleWrites }) => {
     await page.route('**/api/v2/tabs/*/enrollment-policy', (route) =>
       route.fulfill({ json: { selfService: true, firstUseAvailable: true, directOnly: true } }),
     )
@@ -876,17 +876,23 @@ test('connections: first-use fingerprint precedes SSH password submission', asyn
     await page.route('**/api/v2/tabs/*/enroll-ssh', (route) => {
       submissions++
       const body = route.request().postDataJSON()
+      assert.equal(body.credential.remember, false)
       assert.equal(body.confirmationId, confirmationId)
       assert.equal(body.credential.password, 'fixture-ssh-password')
-      return route.fulfill({ status: 201, json: { state: 'online' } })
+      return route.fulfill({ status: 201, json: { state: 'online', targetId: 'east' } })
     })
     await page.getByRole('button', { name: '连接管理', exact: true }).click()
     const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
     await panel.getByRole('heading', { name: 'SSH 连接', exact: true }).waitFor()
     await page.setViewportSize({ width: 390, height: 800 })
-    await panel.getByRole('button', { name: '添加连接' }).click()
+    await panel.getByRole('button', { name: '添加 Codex 设备' }).click()
+    assert.equal(await panel.getByLabel('SSH 端口').isVisible(), false)
     await panel.getByLabel('主机 IP').fill(endpoint.address)
     await panel.getByLabel('Linux 用户').fill(endpoint.linuxUser)
+    await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
+    await panel.getByLabel('主机 IP').fill('10.253.0.21')
+    assert.equal(await panel.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
+    await panel.getByLabel('主机 IP').fill(endpoint.address)
     await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
     const submit = panel.getByRole('button', { name: '验证并连接' })
     const dialog = page.getByRole('dialog', { name: '确认 SSH 主机', exact: true })
@@ -898,8 +904,13 @@ test('connections: first-use fingerprint precedes SSH password submission', asyn
     assert.equal(submissions, 0)
     await submit.click()
     await dialog.getByRole('button', { name: '信任并连接' }).click()
-    await panel.getByText('SSH 验证成功，连接已建立。', { exact: true }).waitFor()
+    await panel.getByText('设备已就绪。', { exact: true }).waitFor()
     assert.equal(submissions, 1)
+    await panel.getByRole('button', { name: '新建会话', exact: true }).click()
+    const creation = page.getByRole('dialog', { name: '新建会话', exact: true })
+    await creation.waitFor()
+    assert.equal(await creation.getByLabel('新建会话连接').inputValue(), 'east')
+    assert.equal(commandWrites.length + lifecycleWrites.length, 0)
   })
 })
 
@@ -1353,7 +1364,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await rail.getByRole('button', { name: '固定侧栏', exact: true }).click()
     const desktopLabel = picker.locator('.rail-label')
     await desktopLabel.filter({ hasText: /^深色模式$/ }).waitFor()
-    await rail.getByRole('button', { name: '版本信息 v' + pkg.version, exact: true }).click()
+    await rail.getByRole('button', { name: 'Codex RC v' + pkg.version, exact: true }).click()
     const versionPanel = page.getByRole('dialog', { name: '版本信息' })
     await versionPanel.getByText('当前版本 v' + pkg.version, { exact: true }).waitFor()
     assert.equal(await versionPanel.getByText('检查更新').count(), 0)
@@ -2707,7 +2718,7 @@ test('updates: only an explicit confirmation queues the displayed release', asyn
       await loginWorkspace(ctx)
       const { page } = ctx
       await page.getByRole('button', { name: '固定侧栏', exact: true }).click()
-      const version = page.getByRole('button', { name: /^版本信息 v/ })
+      const version = page.getByRole('button', { name: /^Codex RC v/ })
       await version.getByTitle('有版本更新', { exact: true }).waitFor({ timeout: 5000 })
       await version.click()
       const dialog = page.getByRole('dialog', { name: '版本信息' })

@@ -5,7 +5,11 @@ import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-const emit = defineEmits<{ changed: []; fail: [error: unknown] }>()
+const props = defineProps<{ enroll?: boolean }>()
+const ready = ref('')
+let attempt = new AbortController()
+let secretVersion = 0
+const emit = defineEmits<{ view: [target: string, create?: boolean]; changed: []; fail: [error: unknown] }>()
 const open = ref(false),
   busy = ref(false)
 const selfService = ref(false)
@@ -30,17 +34,21 @@ const password = ref(''),
   notice = ref(''),
   formError = ref('')
 function toggleForm() {
+  ready.value = notice.value = ''
   open.value = !open.value
   formError.value = ''
   rememberPassword.value = false
   clearSecrets()
 }
 function clearSecrets() {
+  secretVersion++
   password.value = privateKey.value = passphrase.value = ''
 }
 async function readKey(event: Event) {
   const input = event.target as HTMLInputElement
-  const current = () => active && open.value && method.value === 'private_key' && input.isConnected
+  const version = ++secretVersion
+  const current = () =>
+    version === secretVersion && active && open.value && method.value === 'private_key' && input.isConnected
   try {
     const content = await readSshKeyFile(input)
     if (content !== undefined && current()) privateKey.value = content
@@ -88,10 +96,20 @@ watch(
       form.value.label = defaultLabel(user, address)
   },
 )
+watch(
+  () => [form.value.address, form.value.linuxUser, form.value.port, platform.value],
+  () => {
+    changePlatform()
+    attempt.abort()
+    confirmHost(false)
+  },
+  { flush: 'sync' },
+)
 let active = true
 let revision = 0
 onBeforeUnmount(() => {
   active = false
+  attempt.abort()
   confirmHost(false)
   clearSecrets()
 })
@@ -111,6 +129,7 @@ async function refresh() {
     firstUseAvailable.value = policy.firstUseAvailable === true
     if (!windowsAvailable.value) platform.value = 'linux'
     canRememberPassword.value = policy.canRememberPassword ?? false
+    if (!policyReady.value && props.enroll) open.value = true
     policyReady.value = true
   } catch (e) {
     if (active && rev === revision) emit('fail', e)
@@ -140,21 +159,32 @@ async function claim(id: string) {
 }
 function submit() {
   void action(async () => {
-    notice.value = ''
+    notice.value = ready.value = ''
     if (directForm.value) {
+      attempt.abort()
+      const { signal } = (attempt = new AbortController())
       const { label, address, port, linuxUser } = form.value
       const windows = platform.value === 'windows'
       let confirmationId: string | undefined
       if (firstUseAvailable.value && !windows) {
-        const host = await request<Schema<'SSHHostConfirmation'>>('/api/v2/ssh-host-check', {
-          address,
-          port,
-          linuxUser,
-        })
-        if (!active) return
+        const host = await request<Schema<'SSHHostConfirmation'>>(
+          '/api/v2/ssh-host-check',
+          {
+            address,
+            port,
+            linuxUser,
+          },
+          'POST',
+          signal,
+        )
+        if (!active || signal.aborted) return
         if (host.confirmationId && host.fingerprint) {
           hostConfirmation.value = { address: `${address}:${port}`, fingerprint: host.fingerprint }
-          if (!(await new Promise<boolean>((resolve) => (resolveHostConfirmation = resolve))) || !active)
+          if (
+            !(await new Promise<boolean>((resolve) => (resolveHostConfirmation = resolve))) ||
+            !active ||
+            signal.aborted
+          )
             return
           confirmationId = host.confirmationId
         }
@@ -183,10 +213,12 @@ function submit() {
           ...(windows ? { windowsUser: linuxUser } : { linuxUser, confirmationId }),
           credential,
         },
+        'POST',
+        signal,
       )
-      if (active)
-        notice.value =
-          result.state === 'online' ? 'SSH 验证成功，连接已建立。' : '已添加连接，请在连接管理中查看状态。'
+      if (!active || signal.aborted) return
+      if (result.state === 'online' && result.targetId) ready.value = result.targetId
+      else notice.value = '已添加连接，请在连接管理中查看状态。'
     } else {
       const result = await request<Schema<'EnrollmentResult'>>('/api/v2/environment-requests', form.value)
       if (active && result.approvalId) await claim(result.approvalId)
@@ -211,8 +243,8 @@ onMounted(refresh)
         type="button"
         class="primary enrollment-toggle"
         :aria-expanded="open"
-        :aria-label="open ? '收起登记表' : '添加连接'"
-        :title="open ? '收起登记表' : '添加连接'"
+        :aria-label="open ? '收起登记表' : '添加 Codex 设备'"
+        :title="open ? '收起登记表' : '添加 Codex 设备'"
         :disabled="!policyReady || busy"
         @click="toggleForm"
       >
@@ -223,21 +255,19 @@ onMounted(refresh)
   <p v-if="policyReady && !selfService && !windowsAvailable" class="muted small">
     申请授权后，再使用 SSH 验证连接。
   </p>
+  <div v-if="ready" class="enrollment-notice">
+    <p role="status">设备已就绪。</p>
+    <button class="outline" @click="emit('view', ready)">继续已有会话</button>
+    <button class="primary" @click="emit('view', ready, true)">新建会话</button>
+  </div>
   <p v-if="notice" class="enrollment-notice" role="status">{{ notice }}</p>
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>
   <form v-if="open" class="central-enroll-form" @submit.prevent="submit">
     <div class="enrollment-section-head">
-      <h3>{{ directForm ? '添加 SSH 连接' : '添加连接' }}</h3>
+      <h3>添加 Codex 设备</h3>
     </div>
     <fieldset :disabled="busy" class="enrollment-fields">
       <h4>1. 服务器连接信息</h4>
-      <label v-if="windowsAvailable">
-        <span id="enrollment-platform-label">连接类型</span>
-        <select v-model="platform" aria-labelledby="enrollment-platform-label" @change="changePlatform">
-          <option value="linux">Linux</option>
-          <option value="windows">Windows 原生</option>
-        </select>
-      </label>
       <label
         >主机 IP<input
           v-model.trim="form.address"
@@ -246,7 +276,7 @@ onMounted(refresh)
           autocapitalize="none"
           spellcheck="false"
       /></label>
-      <label>SSH 端口<input v-model.number="form.port" type="number" required min="1" max="65535" /></label>
+
       <label
         >{{ platform === 'windows' ? 'Windows 用户' : 'Linux 用户'
         }}<input
@@ -302,50 +332,66 @@ onMounted(refresh)
         </p>
       </template>
       <p v-else class="muted small enrollment-wide">自助 SSH 登记未配置；当前使用人工核准流程。</p>
-      <h4>{{ directForm ? '3. 连接信息（自动生成）' : '2. 连接信息' }}</h4>
-      <div class="enrollment-field">
-        <label
-          >连接名称<input
-            v-model.trim="form.label"
-            required
-            maxlength="120"
-            placeholder="自动生成 user@hostname"
-        /></label>
-        <button
-          v-if="form.label !== defaultLabel(form.linuxUser, form.address)"
-          type="button"
-          class="outline"
-          @click="form.label = defaultLabel(form.linuxUser, form.address)"
-        >
-          使用默认名称
-        </button>
-      </div>
-      <div v-if="platform === 'linux'" class="enrollment-field enrollment-wide">
-        <label
-          >Codex Socket 绝对路径<input
-            :value="selfService ? defaultSocket(form.linuxUser) : form.socketPath"
-            @input="form.socketPath = ($event.target as HTMLInputElement).value"
-            :readonly="selfService"
-            placeholder="根据 Linux 用户自动生成"
-            required
-            maxlength="107"
-            autocapitalize="none"
-            spellcheck="false"
-        /></label>
-        <button
-          v-if="!selfService && form.socketPath !== defaultSocket(form.linuxUser)"
-          type="button"
-          class="outline"
-          @click="form.socketPath = defaultSocket(form.linuxUser)"
-        >
-          使用默认路径
-        </button>
-      </div>
-      <p v-else class="muted small enrollment-wide">通过 SSH 使用 Codex 自带的代理连接该账户的默认后台。</p>
+      <details class="enrollment-wide" :open="!directForm">
+        <summary>高级设置</summary>
+        <div class="enrollment-fields">
+          <label v-if="windowsAvailable">
+            <span id="enrollment-platform-label">连接类型</span>
+            <select v-model="platform" aria-labelledby="enrollment-platform-label">
+              <option value="linux">Linux</option>
+              <option value="windows">Windows 原生</option>
+            </select>
+          </label>
+          <label
+            >SSH 端口<input v-model.number="form.port" type="number" required min="1" max="65535"
+          /></label>
+          <div class="enrollment-field">
+            <label
+              >连接名称<input
+                v-model.trim="form.label"
+                required
+                maxlength="120"
+                placeholder="自动生成 user@hostname"
+            /></label>
+            <button
+              v-if="form.label !== defaultLabel(form.linuxUser, form.address)"
+              type="button"
+              class="outline"
+              @click="form.label = defaultLabel(form.linuxUser, form.address)"
+            >
+              使用默认名称
+            </button>
+          </div>
+          <div v-if="platform === 'linux'" class="enrollment-field enrollment-wide">
+            <label
+              >Codex Socket 绝对路径<input
+                :value="selfService ? defaultSocket(form.linuxUser) : form.socketPath"
+                @input="form.socketPath = ($event.target as HTMLInputElement).value"
+                :readonly="selfService"
+                placeholder="根据 Linux 用户自动生成"
+                required
+                maxlength="107"
+                autocapitalize="none"
+                spellcheck="false"
+            /></label>
+            <button
+              v-if="!selfService && form.socketPath !== defaultSocket(form.linuxUser)"
+              type="button"
+              class="outline"
+              @click="form.socketPath = defaultSocket(form.linuxUser)"
+            >
+              使用默认路径
+            </button>
+          </div>
+          <p v-else class="muted small enrollment-wide">
+            通过 SSH 使用 Codex 自带的代理连接该账户的默认后台。
+          </p>
+        </div>
+      </details>
     </fieldset>
     <p v-if="formError" class="error enrollment-error" role="alert">{{ formError }}</p>
     <div class="enrollment-footer">
-      <p v-if="busy" class="muted small" role="status">正在验证 SSH 和 Codex 连接…</p>
+      <p v-if="busy" class="muted small" role="status">正在连接设备…</p>
       <p v-else class="muted small">
         {{ directForm ? '验证成功后自动登记并连接，可立即查看会话。' : '提交申请不会直接连接目标服务器。' }}
       </p>

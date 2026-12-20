@@ -192,9 +192,9 @@ function openProfile() {
   workspace.value?.closeDrawer(false)
   accountPanel.value = 'profile'
 }
-function viewEnvironment(target: string) {
+function viewEnvironment(target: string, create = false) {
   closeCentralTools()
-  workspace.value?.showEnvironment(target)
+  workspace.value?.showEnvironment(target, create)
 }
 function notificationLink(target: unknown, thread: unknown): SessionLink | null {
   const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
@@ -379,7 +379,7 @@ const backdropEvents = backdropDismiss(closeAccount)
         @logout="logout"
       />
     </template>
-    <template #connections="{ mobile }">
+    <template #connections="{ mobile, enroll }">
       <SupportTickets
         v-if="centralPanel === 'support' && auth?.supportTickets && account"
         :key="account.platformAdmin ? 'support-admin' : 'support-user'"
@@ -391,6 +391,7 @@ const backdropEvents = backdropDismiss(closeAccount)
       />
       <TutorialPanel v-else-if="centralPanel === 'tutorial'" :mobile="mobile" @close="closeCentralTools" />
       <CentralTools
+        :enroll="enroll"
         v-else-if="auth?.identity && account && centralPanel !== 'support'"
         :panel="centralPanel"
         :mobile="mobile"

@@ -154,7 +154,7 @@ defineSlots<{
     openNavigation?: () => void
     onMenuChange?: (open: boolean) => void
   }): unknown
-  connections(props: { mobile: boolean }): unknown
+  connections(props: { mobile: boolean; enroll: boolean }): unknown
 }>()
 const {
   appearance,
@@ -269,11 +269,15 @@ function toggleListSearch() {
     void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
   }
 }
-function showEnvironment(target: string) {
+function showEnvironment(target: string, create = false) {
   dismissOpenSession()
   filter.value = 'all'
+  search.value = query.value = directoryFilter.value = ''
   targetFilter.value = target
   mobileChat.value = false
+  if (create && props.manageThreads) {
+    creationOpen.value = true
+  }
   void refresh()
 }
 function openNotification(link: SessionLink) {
@@ -2310,7 +2314,7 @@ onBeforeUnmount(() => {
         <div v-if="environmentLoaded && !onlineEnvironments.length" class="connections-empty">
           <p class="muted" role="status">暂无连接可用，请前往连接管理配置。</p>
           <button v-if="canManageConnections" type="button" class="outline" @click="configureConnections">
-            前往连接管理
+            {{ environments.length ? '前往连接管理' : '添加 Codex 设备' }}
           </button>
         </div>
         <div v-for="env in onlineEnvironments" :key="env.target">
@@ -2950,7 +2954,7 @@ onBeforeUnmount(() => {
       @save="saveWorkspaceAppearance"
       @close="closeSettings()"
     />
-    <slot name="connections" :mobile="mobile" />
+    <slot name="connections" :mobile="mobile" :enroll="!!connectionEntry && !environments.length" />
     <OperationHistoryPanel
       v-if="recordContext"
       :targets="operationTargets"

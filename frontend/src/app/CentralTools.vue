@@ -16,6 +16,7 @@ import type { IdentityContext } from '../domain/scope'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
+  enroll?: boolean
   panel: CentralPanel | null
   mobile: boolean
   identity: IdentityContext
@@ -33,7 +34,7 @@ const emit = defineEmits<{
   close: []
   expired: []
   changed: []
-  view: [target: string]
+  view: [target: string, create?: boolean]
   locked: [value: boolean]
 }>()
 const targets = ref<Schema<'TargetView'>[]>([])
@@ -477,6 +478,7 @@ onBeforeUnmount(() => {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>
       <EnvironmentManager
+        :enroll="enroll"
         v-if="panel === 'targets'"
         v-model:detail-target="detailTarget"
         :targets="targets"
@@ -486,7 +488,7 @@ onBeforeUnmount(() => {
         @changed="environmentChanged"
         @status="environmentStatus"
         @fail="environmentFailure"
-        @view="emit('view', $event)"
+        @view="(target, create) => emit('view', target, create)"
       />
       <template v-else-if="admin">
         <template v-if="userTab === 'list'">
