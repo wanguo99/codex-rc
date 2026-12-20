@@ -364,3 +364,49 @@ class RecoveryTests(CatalogFixture):
             self.assertNotIn(self.target, self.runtime.recovering)
             self.runtime.resume_recovery()
             self.assertNotIn(self.target, self.runtime.recovering)
+
+    async def test_extended_outage_then_fast_loss_and_stable_reset(self):
+        import asyncio
+        import time
+        from types import SimpleNamespace
+
+        from codex_rc.central.connection_attempts import VERIFIED_TRANSPORT_LOST
+
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        factory = self.runtime.transport_factory
+        elapsed = 0
+        started = time.time() + 1
+        ticks = []
+
+        async def advance(delay):
+            nonlocal elapsed
+            elapsed += delay
+            ticks.append(elapsed)
+            await asyncio.sleep(0)
+
+        def offline(binding, credential, *, authorize_start):
+            wire = factory(binding, credential, authorize_start=authorize_start)
+
+            async def fail():
+                raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=True)
+
+            if len(self.attempts) <= 6:
+                wire.connect = fail
+            return wire
+
+        self.runtime.transport_factory = offline
+        clock = SimpleNamespace(**vars(asyncio))
+        clock.sleep = advance
+        with (
+            patch("codex_rc.central.runtime.asyncio", clock),
+            patch("codex_rc.central.runtime.time", lambda: started + elapsed),
+            patch("codex_rc.central.runtime.monotonic", lambda: 100 + elapsed),
+        ):
+            await self.drop_and_wait()
+            self.assertEqual(ticks[:6], [3, 5, 15, 30, 60, 303])
+            self.assertTrue(300 <= ticks[6] - ticks[5] <= 310)
+            await self.drop_and_wait()
+            self.assertTrue(300 <= ticks[7] - ticks[6] <= 310)
+            elapsed += RECOVERY_STABLE_SECONDS + 1
+            await self.drop_and_wait()
+            self.assertAlmostEqual(ticks[8] - ticks[7], RECOVERY_STABLE_SECONDS + 4)
