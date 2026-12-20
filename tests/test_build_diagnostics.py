@@ -35,3 +35,21 @@ class BuildDiagnosticsTests(unittest.TestCase):
                 capture_output=True,
                 check=True,
             )
+
+    def test_service_diagnostics_never_disclose_console(self):
+        smoke = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/portable-bundle-smoke.py"))
+        check = smoke["check_service_log"]
+        complete = "INFO: Application shutdown complete.\n"
+        check(complete)
+        for line in (
+            "\x1b[31mERROR\x1b[0m: timeout",
+            "WARNING:root: shutdown incomplete",
+            "library.py:13: CryptographyDeprecationWarning: DSA",
+            "Traceback (most recent call last):",
+            "[PYI-123:ERROR] aborted",
+        ):
+            with self.subTest(line=line), self.assertRaises(RuntimeError) as caught:
+                check("Initial password for admin (shown once): secret\n" + line + "\n" + complete)
+            self.assertNotIn("secret", str(caught.exception))
+        with self.assertRaises(RuntimeError):
+            check("INFO: starting")

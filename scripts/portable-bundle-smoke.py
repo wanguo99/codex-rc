@@ -135,6 +135,18 @@ def initial_password(proc, read):
     raise RuntimeError(f"The packaged interactive first run did not start (exit: {proc.poll()}).")
 
 
+def check_service_log(output):
+    # The first-run console includes a one-time password. Never echo it.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    if re.search(
+        r"(?im)\b(?:warning|error|critical|fatal)\b[:\] ]|\w+Warning:|Traceback \(most recent call last\)",
+        text,
+    ):
+        raise RuntimeError("Unexpected service diagnostic during packaged smoke test.")
+    if "Application shutdown complete." not in text:
+        raise RuntimeError("Packaged service did not finish graceful shutdown.")
+
+
 def stop_bundle(proc):
     if proc.poll() is not None:
         return
@@ -142,7 +154,8 @@ def stop_bundle(proc):
         if sys.platform == "win32":
             proc.send_signal(signal.CTRL_BREAK_EVENT)
         else:
-            os.killpg(proc.pid, signal.SIGINT)
+            # The one-file parent forwards the signal to its worker.
+            proc.terminate()
         proc.wait(timeout=12)
     except (OSError, subprocess.TimeoutExpired):
         if proc.poll() is None:
@@ -378,6 +391,8 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         raise
     finally:
         stop_bundle(proc)
+    if sys.platform == "linux" and not replacement:
+        check_service_log(read())
 
     if startup_args:
         candidate_command(
@@ -462,15 +477,19 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                     def stage_update():
                         (root / "codex-rc.old").hardlink_to(program)
                         (root / "publish-transaction.json").write_text('{"phase":"prepared"}')
-                        os.killpg(proc.pid, signal.SIGTERM)
+                        proc.terminate()
 
                     verify_events(client, url, tls, stage_update=stage_update)
+                    # Release idle TLS connections before waiting for graceful shutdown.
+                    client.close()
                     proc.wait(timeout=12)
             assert "Initial password for admin" not in diagnostic.read_text(
                 encoding="utf-8", errors="replace"
             )
         finally:
             stop_bundle(proc)
+        if sys.platform == "linux" and (not replacement or program == replacement):
+            check_service_log(diagnostic.read_text(encoding="utf-8", errors="replace"))
 
 
 def main():
