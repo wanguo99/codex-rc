@@ -3168,3 +3168,80 @@ for (const width of [375, 1280])
       { viewport: { width, height: 800 } },
     ),
   )
+
+for (const width of [375, 1280])
+  test('DA01 cancelled enrollment cannot overwrite a new device or its retry ' + width, () =>
+    loggedIn(async ({ page, showSessionList, commandWrites, lifecycleWrites }) => {
+      page.setDefaultTimeout(7000)
+      await page.setViewportSize({ width, height: 800 })
+      await page.route('**/api/v2/tabs/*/enrollment-policy', (r) =>
+        r.fulfill({ json: { selfService: true, directOnly: true } }),
+      )
+      const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
+      const address = panel.getByLabel('主机 IP')
+      const user = panel.getByLabel('Linux 用户')
+      const password = panel.getByLabel('SSH 密码', { exact: true })
+      const submit = panel.getByRole('button', { name: '验证并连接' })
+      async function openForm(ip) {
+        await showSessionList()
+        if (width <= 760) await page.getByRole('button', { name: '展开导航侧栏' }).click()
+        await page.getByRole('button', { name: '连接管理', exact: true }).click()
+        await panel.getByRole('button', { name: '添加 Codex 设备', exact: true }).click()
+        assert.equal(await password.inputValue(), '')
+        await address.fill(ip)
+        await user.fill('fixture-user')
+        await password.fill('synthetic-ssh')
+      }
+      await openForm('192.0.2.31')
+      await page.evaluate(() => {
+        const original = window.fetch.bind(window)
+        window.fetch = (path, init) => {
+          if (!String(path).endsWith('/enroll-ssh')) return original(path, init)
+          window.fetch = original
+          return new Promise((resolve) => {
+            window.enrollGate = {
+              signal: init.signal,
+              release: () =>
+                resolve(
+                  Response.json({ state: 'online', targetId: 'west', catalogEmpty: false }, { status: 201 }),
+                ),
+            }
+          })
+        }
+      })
+      await submit.click()
+      await page.waitForFunction(() => !!window.enrollGate)
+      await panel.getByText('正在连接设备…', { exact: true }).waitFor()
+      await panel.getByRole('button', { name: '关闭管理面板' }).click()
+      await panel.waitFor({ state: 'detached' })
+      assert.equal(await page.evaluate(() => window.enrollGate.signal.aborted), true)
+      await openForm('192.0.2.32')
+      await page.evaluate(async () => {
+        window.enrollGate.release()
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })
+      assert.equal(await address.inputValue(), '192.0.2.32')
+      assert.equal(await password.inputValue(), 'synthetic-ssh')
+      assert.equal(await panel.getByText('设备已就绪。').count(), 0)
+      const ids = []
+      await page.route('**/api/v2/tabs/*/enroll-ssh', (r) => {
+        const body = r.request().postDataJSON()
+        assert.equal(body.address, '192.0.2.32')
+        ids.push(body.credential.operationId)
+        return ids.length === 1
+          ? r.fulfill({ status: 409, json: { detail: '合成认证拒绝' } })
+          : r.fulfill({ status: 201, json: { state: 'online', targetId: 'east', catalogEmpty: true } })
+      })
+      await submit.click()
+      await panel.getByRole('alert').waitFor()
+      assert.equal(await address.inputValue(), '192.0.2.32')
+      assert.equal(await user.inputValue(), 'fixture-user')
+      assert.equal(await password.inputValue(), '')
+      await password.fill('synthetic-retry')
+      await submit.click()
+      await panel.getByText('设备已就绪。', { exact: true }).waitFor()
+      assert.equal(ids.length, 2)
+      assert.notEqual(ids[0], ids[1])
+      assert.equal(commandWrites.length + lifecycleWrites.length, 0)
+    }),
+  )

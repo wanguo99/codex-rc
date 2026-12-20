@@ -66,12 +66,12 @@ PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -q \
   test_commercial_runtime_recovery test_history_read_budget
 for engine in chromium webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test \
-    --test-name-pattern='^(MD0:|A9:|NS07 |NS15 |MR03 |lifecycle: (browsing Linux|mobile creation))' \
+    --test-name-pattern='^(MD0:|A9:|NS07 |NS15 |MR03 |MR06 |EX01 |EX03 |EX15 |DA01 |connections: first-use|PR-12 historical|lifecycle: (browsing Linux|mobile creation))' \
     frontend/tests/workspace-domains.mjs
 done
 ```
 
-后端覆盖双设备审批、消息并发、读请求取消、恢复时钟和长输出读取成本。浏览器覆盖 MD0、A9、NS05、NS07、NS15、MR03 和 MR06 的代表场景。执行记录 EX15、EX16 还需在两种引擎下运行下节的完整工作台。运行结果不替代[隔离原生核验](multi-device-coordination-plan.md#initial-capabilities)或 iPhone 真机证据。
+后端覆盖双设备审批、消息并发、读请求取消、恢复时钟和长输出读取成本。浏览器覆盖 MD0、A9、NS05、NS07、NS15、MR03、MR06、DA01、DA05、归档执行记录、分块追加、EX15 和输出分段的代表场景。执行记录 EX16 还需在两种引擎下运行下节的完整工作台。运行结果不替代[隔离原生核验](multi-device-coordination-plan.md#initial-capabilities)或 iPhone 真机证据。
 
 ## 前端
 
