@@ -1693,6 +1693,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     }
     await run({
       page,
+      targets,
       assetServer: server,
       legacyOperation,
       openCode,

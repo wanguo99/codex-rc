@@ -521,6 +521,8 @@ PR 合并执行相关 Chromium、WebKit 合成测试及后端契约回归。NS12
 | QA-07 长稳 | 24 小时基准、72 小时长稳保留为独立门槛，本轮不执行，不以短测替代 |
 | QA-08 发行包 | 冻结版本核对许可、第三方 NOTICE、完整对应源码、安装说明、签名、校验和、升级和回退。按[发布清单](release-checklist.md)记录，禁止在生产制造故障 |
 
+**QA-01 后续复核（2026-12-20）**。GitHub 注释指向 385fe4a 断开后离线断言、262977d 历史流程图可见性、38525a4 无键警告。前两项本地三引擎未复现，但原夹具断开后列表和状态接口仍返回在线，已让两者与成功回执一致。历史图在异步挂载期间保持在视口内，保留 SVG 内容与安全断言。无键警告已由 262977d 修正。双引擎定向及完整工作台至 recovery-markers 通过，尚不能证明远端原因已全部消除。
+
 **QA-01 再现与调整（2026-12-20）**。[9a3da09](https://github.com/wanguo99/codex-rc/actions/runs/50578777219) 再次指向 shell.mjs 第 24 行。[c26c5e0](https://github.com/wanguo99/codex-rc/actions/runs/50578742799) 指向手机输入框位置和 live-transcript.mjs 第 238 行的表格换行。测试现等待目标布局、字体与必要的初始数据，切换视口后按实际宽度等待侧栏，保留位置、焦点与换行断言。双引擎定向复测通过。尚无失败作业的完整轨迹，需继续观察 CI。
 
 **QA-01 复核（2026-12-20）**。核对 GitHub Check Run 注释和对应版本源码。[a38da95](https://github.com/wanguo99/codex-rc/actions/runs/50572045035) 的第 333 行比较更新通知出现前后的输入框边界，当前版本在 Chromium 和 WebKit 单独运行 `node --test --test-name-pattern='a service update keeps' frontend/tests/workspace-domains.mjs` 均通过。[6eb7abc](https://github.com/wanguo99/codex-rc/actions/runs/50522295788) 的注释指向 [shell.mjs 第 24 行](https://github.com/wanguo99/codex-rc/blob/6eb7abc5f6a9b26034b65b0cb4fb01e75bb4e9d3/frontend/tests/workspace/shell.mjs#L24) 展开导航侧栏的点击。两引擎运行 `node frontend/tests/workspace-read.mjs --through catalog-chat` 均通过 shell 阶段。此次为本地合成复测。匿名下载第二次作业日志返回 HTTP 403，尚不能判定原始浏览器版本、事件顺序或共同根因。需从有权读取日志的 Actions 账号提取首条错误与调用轨迹。保留原断言。

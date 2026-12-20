@@ -204,7 +204,20 @@ export async function assertHistoryCharts({ page, sessionRow, updateAttention, c
   await sessionRow('项目 A').click()
   const message = page.locator('.message.agent').filter({ hasText: 'sequenceDiagram' })
   const blocks = message.locator('.code-block')
-  await blocks.first().scrollIntoViewIfNeeded()
+  // Initial follow-to-tail and font layout can move the block away before
+  // the lazy IntersectionObserver mounts. Keep it visible until it renders.
+  await blocks.first().evaluate(async (block) => {
+    await document.fonts.ready
+    const until = performance.now() + 6000
+    while (
+      block.isConnected &&
+      !block.querySelector('.flowchart-panel,.chart-error') &&
+      performance.now() < until
+    ) {
+      block.scrollIntoView({ block: 'center' })
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+  })
   const graph = graphic(blocks.first())
   await graph.waitFor()
   assert.match(await graph.textContent(), /通过吗/)

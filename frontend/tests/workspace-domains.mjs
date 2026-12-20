@@ -1075,14 +1075,15 @@ test('connections: only an empty session list offers setup and reconnect require
 })
 
 test('A12: stale shared disconnect confirmation cannot stop a replacement', async () => {
-  await loggedIn(async ({ page }) => {
+  await loggedIn(async ({ page, targets }) => {
+    const target = targets.find((item) => item.id === 'east')
     let epoch = 'first'
     const writes = []
     await page.route('**/targets/east/status', (route) =>
       route.fulfill({
         json: {
           targetId: 'east',
-          state: 'online',
+          state: target.connectionState,
           connectionEpoch: epoch,
           binding: { linuxUser: 'fixture', address: '192.0.2.42', port: 22 },
         },
@@ -1091,6 +1092,7 @@ test('A12: stale shared disconnect confirmation cannot stop a replacement', asyn
     await page.route('**/targets/east/disconnect', (route) => {
       const body = route.request().postDataJSON()
       writes.push(body)
+      if (body.connectionEpoch === epoch) target.connectionState = 'offline'
       return body.connectionEpoch === epoch
         ? route.fulfill({ json: { targetId: 'east', state: 'offline' } })
         : route.fulfill({ status: 409, json: { detail: '连接已变化，请刷新后重新确认。' } })
