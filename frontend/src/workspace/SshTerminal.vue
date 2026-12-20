@@ -24,6 +24,8 @@ const ready = ref(false)
 const error = ref('')
 const note = ref('')
 const preview = ref('')
+const snapshot = ref<string>()
+const output = ref<HTMLTextAreaElement>()
 const appendEnter = ref(false)
 const needsReview = (text: string) => /[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7f]/.test(text)
 let clipboardVersion = 0
@@ -188,7 +190,7 @@ function nativeKey(e: KeyboardEvent) {
   }
 }
 function focus() {
-  if (hidden.value || props.blocked || preview.value) return
+  if (snapshot.value !== undefined || hidden.value || props.blocked || preview.value) return
   if (compact.value) openKeyboard()
   else term.focus()
 }
@@ -232,6 +234,7 @@ function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
 }
 function minimize() {
+  snapshot.value = undefined
   clipboardVersion++
   resetKeyboard()
   hidden.value = true
@@ -251,6 +254,7 @@ function show() {
 }
 defineExpose({ show })
 function close() {
+  snapshot.value = undefined
   resetKeyboard()
   const ws = socket
   socket = null
@@ -278,7 +282,14 @@ function fail(code: string) {
 }
 function send(bytes: Uint8Array) {
   const ws = socket
-  if (!ready.value || ws?.readyState !== WebSocket.OPEN || props.blocked || hidden.value || preview.value)
+  if (
+    snapshot.value !== undefined ||
+    !ready.value ||
+    ws?.readyState !== WebSocket.OPEN ||
+    props.blocked ||
+    hidden.value ||
+    preview.value
+  )
     return
   if (ws.bufferedAmount + bytes.length > 1048576) {
     fail('capacity')
@@ -349,7 +360,8 @@ function connect(defaultDirectory = false) {
   }
 }
 function paste(text: string, fromButton = false) {
-  if (!ready.value || hidden.value || props.blocked || preview.value || !text) return
+  if (snapshot.value !== undefined || !ready.value || hidden.value || props.blocked || preview.value || !text)
+    return
   clipboardVersion++
   modifier.value = ''
   if (text.length > 262144) {
@@ -382,11 +394,42 @@ function confirmPaste(mode: 'cancel' | 'trim' | 'send') {
     writePaste(mode === 'trim' ? text.replace(/[\r\n]+$/, '') : text, mode === 'send' && appendEnter.value)
   void nextTick(focus)
 }
+// Freeze the rendered buffer only. Preserve hard line breaks, not xterm's soft wraps.
+function selectOutput() {
+  clipboardVersion++
+  resetKeyboard()
+  term.blur()
+  modifier.value = ''
+  note.value = ''
+  const buffer = term.buffer.active
+  const lines: string[] = []
+  for (let i = 0; i < buffer.length; i++) {
+    const line = buffer.getLine(i)
+    if (!line) continue
+    if (i && !line.isWrapped) lines.push('\n')
+    lines.push(line.translateToString(!buffer.getLine(i + 1)?.isWrapped))
+  }
+  snapshot.value = lines.join('').replace(/\n+$/, '')
+  void nextTick(() => {
+    const el = output.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+}
+function returnToShell() {
+  snapshot.value = undefined
+  note.value = ''
+  void nextTick(() => {
+    layout()
+    focus()
+  })
+}
 async function clipboard(copy: boolean) {
   const ws = socket
   try {
     if (copy) {
-      const text = term.getSelection()
+      const el = output.value
+      const text = el ? el.value.slice(el.selectionStart, el.selectionEnd) : term.getSelection()
+      if (!el && !text) return selectOutput()
       if (!text) {
         note.value = '请先选中要复制的内容'
         return
@@ -501,14 +544,30 @@ onBeforeUnmount(() => {
           <button type="button" aria-label="断开终端" @click="disconnect">断开</button>
           <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">×</button>
         </header>
-        <div class="tools">
+        <div v-if="snapshot !== undefined" class="tools">
+          <span>{{ note || (compact ? '长按选字' : '拖动选字') }}</span>
+          <button type="button" @click="output?.select()">全选</button>
+          <button type="button" @mousedown.prevent @click="clipboard(true)">复制选中</button>
+          <button type="button" @click="returnToShell">返回终端</button>
+        </div>
+        <div v-else class="tools">
           <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
           <button type="button" @click="clipboard(true)">复制</button>
           <button v-if="!compact" type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
         </div>
-        <div ref="host" class="screen" @click="openKeyboard"></div>
         <textarea
-          v-if="compact"
+          v-if="snapshot !== undefined"
+          ref="output"
+          aria-label="终端输出"
+          class="copy-output"
+          :value="snapshot"
+          readonly
+          spellcheck="false"
+          @keydown.esc.prevent="returnToShell"
+        ></textarea>
+        <div v-show="snapshot === undefined" ref="host" class="screen" @click="openKeyboard"></div>
+        <textarea
+          v-if="compact && snapshot === undefined"
           ref="keyboard"
           class="native-input"
           rows="1"
@@ -527,7 +586,7 @@ onBeforeUnmount(() => {
           @keydown="nativeKey"
           @blur="resetKeyboard"
         ></textarea>
-        <div v-if="compact" class="aux">
+        <div v-if="compact && snapshot === undefined" class="aux">
           <button
             type="button"
             :disabled="!ready"
@@ -550,7 +609,7 @@ onBeforeUnmount(() => {
             {{ key }}
           </button>
         </div>
-        <div v-if="error || note" role="status" class="notice">
+        <div v-if="error || (note && snapshot === undefined)" role="status" class="notice">
           {{ error ? (errors[error] ?? '终端连接已结束。') : note }}
           <button v-if="error === 'directory'" type="button" @click="connect(true)">使用账号默认目录</button>
           <button v-else-if="error" type="button" @click="disconnect">关闭</button>
@@ -638,6 +697,23 @@ header strong,
   font-size: 12px;
   color: #c4d0de;
   background: #141e2b;
+}
+.copy-output {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  resize: none;
+  border: 0;
+  background: #101721;
+  color: #e2e9ef;
+  font: 16px/1.4 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 .screen {
   flex: 1;

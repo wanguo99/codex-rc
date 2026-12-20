@@ -17,6 +17,7 @@ class TerminalBrowser(fixture.TransportTests):
             marker = re.search(r"rc[0-9a-f]{32}", process.command)
             self.assertIsNotNone(marker)
             process.stdout.write(marker[0].encode() + b"\r\n")
+            process.stdout.write(b"usage: " + b"arg-" * 25 + b"\r\nerror: missing option\r\n")
         await super().run_proxy(process)
 
 

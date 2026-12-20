@@ -28,6 +28,36 @@ try {
   await pane.locator('textarea').focus()
   await p.keyboard.type('fixture-shell')
   await pane.getByText('fixture-shell', { exact: false }).first().waitFor()
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        readText: async () => 'paste-fixture',
+        writeText: async (text) => {
+          window.copied = text
+        },
+      },
+    })
+  })
+  async function checkCopy(text) {
+    await pane.getByRole('button', { name: '复制', exact: true }).click()
+    const area = pane.getByLabel('终端输出', { exact: true })
+    await area.waitFor()
+    assert.ok(await area.evaluate((el) => el.readOnly))
+    assert.ok((await area.inputValue()).includes(text))
+    await area.evaluate((el, value) => {
+      el.focus()
+      const start = el.value.indexOf(value)
+      el.setSelectionRange(start, start + value.length)
+    }, text)
+    await pane.getByRole('button', { name: '复制选中' }).click()
+    assert.equal(await p.evaluate(() => window.copied), text)
+    await pane.getByRole('button', { name: '全选', exact: true }).click()
+    await pane.getByRole('button', { name: '复制选中' }).click()
+    assert.equal(await p.evaluate(() => window.copied), await area.inputValue())
+    await pane.getByRole('button', { name: '返回终端' }).click()
+    await area.waitFor({ state: 'detached' })
+  }
+  await checkCopy('fixture-shell')
   await pane.getByLabel('收起终端').click()
   await pane.waitFor({ state: 'hidden' })
   assert.equal(await p.locator('.terminal-chip').count(), 0)
@@ -37,9 +67,8 @@ try {
   await pane.locator('.screen').tap()
   await p.keyboard.insertText('中文')
   await pane.getByText('中文', { exact: false }).first().waitFor()
-  await p.evaluate(() => {
-    Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'paste-fixture' } })
-  })
+  await checkCopy('usage: ' + 'arg-'.repeat(25) + '\nerror: missing option')
+  await checkCopy('中文')
   await pane.getByRole('button', { name: '粘贴', exact: true }).tap()
   const dialog = pane.getByRole('dialog', { name: '确认粘贴' })
   await dialog.getByRole('button', { name: '粘贴并回车' }).click()
