@@ -582,6 +582,13 @@ pre {
     750 13px/1 system-ui,
     sans-serif;
 }
+.message-delivery button {
+  position: absolute;
+  inset: -6px;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+}
 .message-delivery[data-state='rejected'] {
   background: var(--status-error);
 }

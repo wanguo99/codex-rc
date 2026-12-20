@@ -44,7 +44,10 @@ const props = defineProps<{
   contentLoader: ContentLoader
   itemLoader: ItemLoader
 }>()
-const emit = defineEmits<{ toggleExecution: [] }>()
+const emit = defineEmits<{ toggleExecution: []; deliveryAction: [id: string, origin: HTMLElement] }>()
+function deliveryAction(id: string, origin: HTMLElement) {
+  emit('deliveryAction', id, origin)
+}
 
 // The reader is owned by the workbench for the entire component lifetime.
 // Bind its DOM refs here without creating a second scroll or history store.
@@ -151,10 +154,12 @@ const matchedBlock = computed(() => {
                 v-for="prior in placement.before.get(messageKey(block.turn.id, item.id))"
                 :key="prior.id"
                 :item="prior"
+                @delivery-action="deliveryAction"
                 :delivery="prior"
               />
               <ChatItem
                 :item="item"
+                @delivery-action="deliveryAction"
                 :delivery="placement.echoes.get(messageKey(block.turn.id, item.id))"
                 :message-anchor="messageKey(block.turn.id, item.id)"
                 :match="block.key === matchedBlock && item.id === messageMatch?.itemId"
@@ -204,7 +209,13 @@ const matchedBlock = computed(() => {
             <TurnCompletion v-if="block.last" :turn="block.turn" />
           </TranscriptBlock>
         </template>
-        <ChatItem v-for="item in placement.tail" :key="item.id" :item="item" :delivery="item" />
+        <ChatItem
+          v-for="item in placement.tail"
+          :key="item.id"
+          :item="item"
+          @delivery-action="deliveryAction"
+          :delivery="item"
+        />
       </div>
     </div>
     <div

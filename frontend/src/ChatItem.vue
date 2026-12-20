@@ -9,7 +9,7 @@ import MessageTimestamp from './MessageTimestamp.vue'
 import { copyText } from './clipboard'
 const props = defineProps<{
   item: Item
-  delivery?: Pick<OutgoingMessage, 'state' | 'reviewed' | 'images'>
+  delivery?: OutgoingMessage
   time?: string
   archived?: boolean
   threadId?: string
@@ -21,6 +21,7 @@ const props = defineProps<{
   outputError?: string
   loadContent?: (field: ContentField, offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
+const emit = defineEmits<{ deliveryAction: [id: string, origin: HTMLElement] }>()
 type CopyField = 'text' | 'output'
 const copyFeedback = ref<{ field: CopyField; copied: boolean } | null>(null)
 let copyTimer: number | undefined
@@ -191,6 +192,14 @@ function copyLabel(field: CopyField, label: string) {
           <circle cx="10" cy="10" r="8" />
           <path d="M10 5v5l3 2" stroke-linecap="round" />
         </svg>
+        <button
+          v-else-if="delivery?.message && (delivery.state === 'rejected' || delivery.state === 'unknown')"
+          type="button"
+          :aria-label="deliveryLabel"
+          @click="emit('deliveryAction', delivery.id, $event.currentTarget as HTMLElement)"
+        >
+          {{ delivery.state === 'rejected' ? '!' : '?' }}
+        </button>
         <span v-else aria-hidden="true">{{
           delivery?.state === 'rejected' ? '!' : delivery?.state === 'unknown' ? '?' : ''
         }}</span>

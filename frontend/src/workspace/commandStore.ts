@@ -192,6 +192,27 @@ export function useCommands(
   function same(scope: SessionRef) {
     return active && !!selected.value && key(selected.value) === key(scope) && !archived.value
   }
+  async function checkMessage(scope: SessionRef, id: string) {
+    const signal = AbortSignal.timeout(15000)
+    if (!same(scope) || !mayRead(scope) || !identityCurrent(signal) || !journal.knows(scope, id)) return
+    try {
+      const result = await adapter.readCommand(scope, id, signal)
+      if (
+        !same(scope) ||
+        !mayRead(scope) ||
+        !identityCurrent(signal) ||
+        result.action !== 'message' ||
+        !sameOperationId(id, result.id)
+      )
+        return
+      reviewKnown(scope, result)
+      const accepted = journal.recordedFor(scope).find((item) => sameOperationId(item.id, id))
+      if (accepted?.action === 'message') updated(accepted, scope)
+      void refresh()
+    } catch (e) {
+      if (same(scope)) error.value = (e as Error).message
+    }
+  }
   async function refresh(force = false) {
     const scope = selected.value
     if (!scope || archived.value || busy.value || (read && !force)) return
@@ -425,6 +446,7 @@ export function useCommands(
     refresh,
     operationHistory: journal.operationHistory,
     reviewKnown,
+    checkMessage,
     submit,
     inspectInteractions,
     respond,

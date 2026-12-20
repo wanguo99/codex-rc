@@ -143,7 +143,10 @@ export async function assertFailedSend(ctx) {
   const failed = status(bubble, '发送失败')
   await failed.waitFor()
   assert.equal(await failed.innerText(), '!')
-  assert.equal(await input.inputValue(), text)
+  assert.equal(await input.inputValue(), '')
+  await button(bubble, '发送失败').click()
+  await button(page.getByRole('dialog', { name: '重新发送消息？' }), '取消').click()
+  assert.equal(commandWrites.length, 1)
   await page.setViewportSize({ width: 1280, height: 800 })
   await sessionRow('项目 B').locator('.thread-row').click()
   await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
@@ -165,15 +168,32 @@ export async function assertFailedSend(ctx) {
   assert.equal(await status(unknown, '发送失败').count(), 0)
   assert.equal(await input.inputValue(), '')
   assert.equal(await send.isDisabled(), true)
+  await button(unknown, '发送结果待核对').click()
+  assert.equal(commandWrites.length, 3)
+  assert.equal(await button(page, '重新发送').count(), 0)
   commandRecords.at(-1).state = 'rejected'
   await status(unknown, '发送失败').waitFor()
-  assert.equal(await input.inputValue(), '回执丢失')
+  assert.equal(await input.inputValue(), '')
   assert.equal(commandWrites.length, 3)
-  await send.click()
+  await input.fill('独立草稿')
+  const retry = button(unknown, '发送失败')
+  await retry.press('Enter')
+  const modal = page.getByRole('dialog', { name: '重新发送消息？' })
+  await button(modal, '取消').click()
+  assert.ok(await retry.evaluate((el) => document.activeElement === el))
+  assert.equal(commandWrites.length, 3)
+  await retry.click()
+  await button(modal, '重新发送').evaluate((el) => {
+    el.click()
+    el.click()
+  })
   await page.locator('.message.user[data-message-key]').filter({ hasText: '回执丢失' }).waitFor()
   assert.equal(await unknown.count(), 1)
   assert.equal(await status(unknown, '发送失败').count(), 0)
   assert.equal(commandWrites.length, 4)
+  assert.equal(await input.inputValue(), '独立草稿')
+  assert.notEqual(commandWrites[2].body.operationId, commandWrites[3].body.operationId)
+  assert.equal(commandWrites[2].body.expectedTurnId, commandWrites[3].body.expectedTurnId)
 }
 
 export async function assertAnswerDelivery(ctx, mode) {
@@ -256,6 +276,7 @@ export async function assertAnswerDelivery(ctx, mode) {
     )
     await button(panel, '提交答案').click()
     await status(bubble, '发送失败').waitFor()
+    assert.equal(await button(bubble, '发送失败').count(), 0)
     await button(panel, '输入').click()
     assert.equal(await field.inputValue(), answer)
     assert.equal(await input.inputValue(), '我的主输入草稿')
@@ -302,4 +323,41 @@ export async function assertAnswerDelivery(ctx, mode) {
   await page.locator('.message.user[data-message-key]').filter({ hasText: answer }).waitFor()
   assert.equal(await bubble.count(), 1)
   assert.equal(await input.inputValue(), '我的主输入草稿')
+}
+
+export async function assertRetryScope(ctx, changed) {
+  const { page, controls, a, commandWrites } = ctx
+  a.status = 'active'
+  a.activeTurnId = 'turn-original'
+  const { input, send } = await open(ctx)
+  const text = '相同文本的两次尝试'
+  const failed = button(byText(page, text), '发送失败')
+  for (let n = 0; n < 2; n++) {
+    controls.rejectNext = true
+    await input.fill(text)
+    await send.click()
+    await failed.nth(n).waitFor()
+    await page.locator('.attach-button:enabled').waitFor()
+  }
+  assert.equal(commandWrites.length, 2)
+  await input.fill('未发送的草稿')
+  await failed.first().click()
+  if (changed) a.activeTurnId = 'turn-other'
+  await button(page, '重新发送').click()
+  if (changed) {
+    await page
+      .getByText(/会话状态已变化|会话或轮次已变化/)
+      .first()
+      .waitFor()
+    assert.equal(commandWrites.length, 2)
+    assert.equal(await failed.count(), 2)
+  } else {
+    await page.locator('.message.user[data-message-key]').filter({ hasText: text }).waitFor()
+    assert.equal(commandWrites.length, 3)
+    assert.equal(commandWrites.at(-1).body.expectedTurnId, 'turn-original')
+    assert.equal(new Set(commandWrites.map((w) => w.body.operationId)).size, 3)
+    assert.equal(await failed.count(), 1)
+    assert.equal(await byText(page, text).count(), 2)
+  }
+  assert.equal(await input.inputValue(), '未发送的草稿')
 }

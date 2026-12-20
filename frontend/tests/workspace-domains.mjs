@@ -11,7 +11,12 @@ import { loginWorkspace } from './workspace/login.mjs'
 import { assertAccountConnection } from './workspace/connection-status.mjs'
 import { assertDirectoryCreation } from './workspace/directory-browser.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
-import { assertImmediateSend, assertFailedSend, assertAnswerDelivery } from './workspace/outgoing.mjs'
+import {
+  assertRetryScope,
+  assertImmediateSend,
+  assertFailedSend,
+  assertAnswerDelivery,
+} from './workspace/outgoing.mjs'
 import { assertChoiceCards, assertQuestionCards } from './workspace/question-cards.mjs'
 import {
   assertAccessLost,
@@ -1950,7 +1955,7 @@ test('preferences: pin applies only to the chosen target', async () => {
   })
 })
 
-test('chat: text files stay in their session draft and return after a rejected send', async () => {
+test('chat: text files stay scoped and retry independently after a rejected send', async () => {
   await loggedIn(async ({ page, sessionRow, controls, commandWrites }) => {
     const open = async (name) => {
       await sessionRow(name).locator('.thread-row').click()
@@ -1989,13 +1994,27 @@ test('chat: text files stay in their session draft and return after a rejected s
     )
     await send.click()
     await rejected
-    await page.waitForFunction(
-      () => document.querySelector('textarea[aria-label="会话消息输入"]')?.value === '查看合成附件',
-    )
-    await listed.getByText(file.name, { exact: true }).waitFor()
+    await page.getByRole('button', { name: '发送失败' }).waitFor()
+    assert.equal(await input.inputValue(), '')
+    assert.equal(await listed.count(), 0)
     assert.deepEqual(commandWrites[0].body.files, [file])
 
     await page.setViewportSize({ width: 390, height: 844 })
+    await page
+      .locator('.interaction-window-stack')
+      .getByRole('button', { name: '关闭待处理交互', exact: true })
+      .click()
+    await input.fill('另一条草稿')
+    await page.getByRole('button', { name: '发送失败' }).click()
+    await page.getByRole('button', { name: '重新发送', exact: true }).click()
+    await page
+      .locator('.message.user[data-message-key]')
+      .getByText(/文件附件 fixture\.csv/)
+      .waitFor()
+    assert.equal(await input.inputValue(), '另一条草稿')
+    assert.deepEqual(commandWrites[1].body.files, [file])
+    await attach([{ name: file.name, mimeType: 'text/csv', buffer: Buffer.from(file.content) }])
+    await listed.getByText(file.name, { exact: true }).waitFor()
     const preflight = Promise.withResolvers()
     await page.route(
       '**/targets/east/threads/shared/control',
@@ -2011,18 +2030,18 @@ test('chat: text files stay in their session draft and return after a rejected s
       // Keep Safari's button-click focus behavior even on Chromium.
       await send.evaluate((button) => button.click())
       assert.ok(await input.evaluate((node) => node !== document.activeElement))
-      assert.equal(commandWrites.length, 1, 'Keyboard dismissal does not wait for the send preflight')
+      assert.equal(commandWrites.length, 2, 'Keyboard dismissal does not wait for the send preflight')
     } finally {
       preflight.resolve()
     }
     await listed.waitFor({ state: 'detached' })
     await page
       .locator('.message.user[data-message-key]')
-      .getByText(/文件附件 fixture\.csv/)
+      .getByText(/另一条草稿/)
       .waitFor()
-    assert.equal(await page.getByText(/文件附件 fixture\.csv/).count(), 1)
-    assert.equal(commandWrites.length, 2)
-    assert.deepEqual(commandWrites[1].body.files, [file])
+    assert.equal(await page.getByText(/文件附件 fixture\.csv/).count(), 2)
+    assert.equal(commandWrites.length, 3)
+    assert.deepEqual(commandWrites[2].body.files, [file])
   })
 })
 
@@ -2700,3 +2719,8 @@ test('updates: only an explicit confirmation queues the displayed release', asyn
 for (const outcome of ['confirmed', 'blank', 'rejected', 'unknown']) {
   test('NS07 named creation · ' + outcome, () => assertCreationName(outcome))
 }
+
+for (const changed of [false, true])
+  test('MR03 MR06 identical failed messages and changed turn ' + changed, () =>
+    withWorkspaceFixture((ctx) => assertRetryScope(ctx, changed)),
+  )

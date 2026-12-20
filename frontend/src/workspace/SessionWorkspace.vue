@@ -500,10 +500,8 @@ watch([selected, archived], () => {
   shortcutsOpen.value = false
 })
 const drafts = useSessionDrafts(prefs.accountScope)
-const { outgoing, visibleOutgoing, previewMessage, previewAnswer, previewQueued, updateMessage } =
-  useOutgoingMessages(reader, archived, (scope, original) => {
-    if (currentRowScope(scope)) drafts.reject(scope, original)
-  })
+const { outgoing, visibleOutgoing, attempt, previewMessage, previewAnswer, previewQueued, updateMessage } =
+  useOutgoingMessages(reader, archived)
 let active = true
 const commands = useCommands(
   props.adapter,
@@ -764,27 +762,57 @@ function send(template?: string) {
   if (!scope || !thread || !inputReady.value || !valid) return
   const expectedTurnId = thread.activeTurnId
   const original = template === undefined ? drafts.freeze(scope) : undefined
-  const attachments = original?.content.images ?? []
-  const documents = original?.content.files ?? []
+  const attachments = original?.images ?? []
+  const documents = original?.files ?? []
   if (original) fileError.value = ''
+  const message = {
+    kind: 'message' as const,
+    text,
+    expectedTurnId,
+    ...(attachments.length ? { images: attachments } : {}),
+    ...(documents.length ? { files: documents } : {}),
+  }
   const preview = previewMessage(
     scope,
     [text, ...documents.map(formatFileAttachment), ...attachments.map(() => '[image]')]
       .filter(Boolean)
       .join('\n'),
-    { expectedTurnId, textOnly: !attachments.length && !documents.length, original },
+    { expectedTurnId, textOnly: !attachments.length && !documents.length, message },
   )
-  void commands.submit(
-    {
-      kind: 'message',
-      text,
-      expectedTurnId,
-      ...(attachments.length ? { images: attachments } : {}),
-      ...(documents.length ? { files: documents } : {}),
-    },
-    preview,
-  )
+  void commands.submit(message, preview)
   if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
+}
+const retryPrompt = ref<{ id: string; origin: HTMLElement } | null>(null)
+function deliveryAction(id: string, origin: HTMLElement) {
+  const item = visibleOutgoing.value.find((entry) => entry.id === id)
+  if (!item?.message) return
+  if (item.state === 'unknown' && item.operationId) void commands.checkMessage(item.scope, item.operationId)
+  else if (item.state === 'rejected') retryPrompt.value = { id, origin }
+}
+const retryItem = computed(() =>
+  visibleOutgoing.value.find((item) => item.id === retryPrompt.value?.id && item.state === 'rejected'),
+)
+watch(retryItem, (item) => {
+  if (!item) retryPrompt.value = null
+})
+function retryMessage() {
+  const item = retryItem.value
+  retryPrompt.value = null
+  if (!item?.message) return
+  if (
+    !inputReady.value ||
+    !currentRowScope(item.scope) ||
+    (mobile.value && !mobileChat.value) ||
+    commands.control.value?.thread.activeTurnId !== item.message.expectedTurnId
+  ) {
+    commandError.value = '会话或轮次已变化，未重新发送。'
+    return
+  }
+  if (!item.textOnly && Date.now() - item.startedAtMs > 15 * 60_000) {
+    commandError.value = '附件已过期，请重新选择。'
+    return
+  }
+  void commands.submit(item.message, attempt(item))
 }
 function composerKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
@@ -1087,6 +1115,7 @@ const workspaceModalOpen = computed(
     !!detailRef.value ||
     !!historySearchRef.value ||
     !!recordContext.value ||
+    !!retryPrompt.value ||
     !!interruptPrompt.value,
 )
 const messageSearchPanel = ref<InstanceType<typeof MessageSearchPanel> | null>(null)
@@ -2473,6 +2502,7 @@ onBeforeUnmount(() => {
           :render-all-messages="appearance.renderAllMessages"
           :message-match="messageMatch"
           :outgoing="visibleOutgoing"
+          @delivery-action="deliveryAction"
           :active-turn-id="statusThread?.activeTurnId"
           :active-turn-started-at="statusThread?.activeTurnStartedAt"
           :activity-loader="activityLoader"
@@ -2540,14 +2570,6 @@ onBeforeUnmount(() => {
           <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
           <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
             恢复上次草稿
-          </button>
-          <button
-            v-if="drafts.alternative(selected)"
-            class="outline"
-            :disabled="attachmentReading || composerInput?.composing"
-            @click="drafts.swap(selected)"
-          >
-            {{ drafts.alternative(selected) }}
           </button>
           <ComposerInput
             :key="rowKey(selected)"
@@ -2764,6 +2786,19 @@ onBeforeUnmount(() => {
           导出已加载消息
         </button>
       </div>
+    </WorkspaceModal>
+    <WorkspaceModal
+      v-if="retryPrompt"
+      label="重新发送消息？"
+      :return-to="retryPrompt.origin"
+      @close="retryPrompt = null"
+    >
+      <header class="dialog-header"><h2>重新发送消息？</h2></header>
+      <div class="dialog-body">此消息发送失败，是否重新发送？</div>
+      <footer class="dialog-footer">
+        <button class="outline" @click="retryPrompt = null">取消</button
+        ><button class="primary" @click="retryMessage">重新发送</button>
+      </footer>
     </WorkspaceModal>
     <WorkspaceModal
       v-if="interruptPrompt"

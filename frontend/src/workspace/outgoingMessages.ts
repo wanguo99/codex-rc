@@ -3,7 +3,7 @@ import { sameOperationId, type CommandRecord, type OperationState } from '../dom
 import type { SessionRef } from '../domain/scope'
 import type { Answer, Pending } from '../domain/session'
 import { messageKey } from '../messageSearch'
-import type { FrozenDraft } from './draftsStore'
+import type { SessionCommand } from '../domain/operation'
 import type { SubmissionPreview } from './commandStore'
 import { rowKey } from './sessionCatalogStore'
 import type { useTranscriptReader } from './transcriptStore'
@@ -15,6 +15,7 @@ export type OutgoingMessage = {
   startedAtMs: number
   state: OperationState | 'queued'
   images?: string[]
+  message?: Extract<SessionCommand, { kind: 'message' }>
   reviewed?: boolean
   before?: string
   provisionalEcho?: string
@@ -27,10 +28,9 @@ type Preview = OutgoingMessage & {
   expectedTurnId?: string | null
   requestKey?: string
   textOnly: boolean
-  original?: FrozenDraft
 }
 
-type PreviewOptions = Pick<Preview, 'textOnly' | 'expectedTurnId' | 'original' | 'requestKey'>
+type PreviewOptions = Pick<Preview, 'textOnly' | 'expectedTurnId' | 'message' | 'requestKey'>
 
 // Async answers become native user messages. Mirror the displayed transcript
 // (including its UTF-8 title limit), never the native reply envelope.
@@ -47,11 +47,7 @@ function answerText(request: Pending, answer: Answer) {
   return lines.join('\n\n')
 }
 
-export function useOutgoingMessages(
-  reader: ReturnType<typeof useTranscriptReader>,
-  archived: Ref<boolean>,
-  restore: (scope: SessionRef, draft: FrozenDraft) => void,
-) {
+export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReader>, archived: Ref<boolean>) {
   const { selected, transcript, chat } = reader
   const outgoing = ref<Preview[]>([])
   let sequence = 0
@@ -113,8 +109,6 @@ export function useOutgoingMessages(
     item.state = 'rejected'
     item.provisionalEcho = undefined
     item.baseline.clear()
-    if (item.original) restore(item.scope, item.original)
-    item.original = undefined
   }
 
   function updateMessage(
@@ -126,14 +120,15 @@ export function useOutgoingMessages(
         entry.scope.target === scope.target &&
         entry.scope.epoch === scope.epoch &&
         entry.scope.threadId === scope.threadId &&
-        entry.operationId === record.id,
+        !!entry.operationId &&
+        sameOperationId(entry.operationId, record.id),
     )
     if (!item) return
     if (record.state === 'rejected') return reject(item)
     item.state = record.state
     item.reviewed = record.reviewed
     if (record.state === 'confirmed') {
-      item.original = undefined
+      item.message = undefined
       reconcile()
     }
   }
@@ -146,7 +141,7 @@ export function useOutgoingMessages(
   ) {
     const item = reactive<Preview>({
       ...options,
-      images: options.original?.content.images,
+      images: options.message?.images,
       id: 'preview-' + ++sequence,
       type: 'userMessage',
       startedAtMs: Date.now(),
@@ -155,16 +150,15 @@ export function useOutgoingMessages(
       baseline: new Set(),
       state,
     })
-    // A new explicit attempt replaces its failed preview, never a successful
-    // or uncertain send with the same text.
+    // Only answers share a request key. Equal message text does not identify an attempt.
     outgoing.value = outgoing.value
       .filter(
         (previous) =>
           !(
             previous.state === 'rejected' &&
             rowKey(previous.scope) === rowKey(scope) &&
-            previous.requestKey === item.requestKey &&
-            (item.requestKey || previous.text === text)
+            item.requestKey &&
+            previous.requestKey === item.requestKey
           ),
       )
       .slice(-99)
@@ -177,7 +171,13 @@ export function useOutgoingMessages(
   }
 
   function previewMessage(scope: SessionRef, text: string, options: PreviewOptions): SubmissionPreview {
-    const item = addPreview(scope, text, options, 'submitting')
+    return attempt(addPreview(scope, text, options, 'submitting'))
+  }
+  function attempt(item: Preview): SubmissionPreview {
+    const scope = item.scope
+    item.state = 'submitting'
+    item.operationId = undefined
+    item.reviewed = false
     return {
       submitted(id) {
         // Only the adapter assigns a real operation ID, after all preflight
@@ -203,5 +203,5 @@ export function useOutgoingMessages(
       outgoing.value = outgoing.value.filter((item) => item !== preview)
     }
   }
-  return { outgoing, visibleOutgoing, previewMessage, previewAnswer, previewQueued, updateMessage }
+  return { outgoing, visibleOutgoing, attempt, previewMessage, previewAnswer, previewQueued, updateMessage }
 }

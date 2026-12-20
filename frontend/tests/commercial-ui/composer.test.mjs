@@ -122,14 +122,25 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
       if (outcome === 'rejected' || outcome === 'preflight') {
         await bubble.getByRole('status', { name: '发送失败' }).waitFor()
         assert.equal(await bubble.count(), 1)
-        await recover.waitFor()
-        assert.equal(await page.locator('.composer .attached-file,.composer .attachment-thumb').count(), 0)
-        await recover.click()
-        assert.equal(await editor.inputValue(), '第一条')
-        assert.equal(await page.locator('.composer .attached-file,.composer .attachment-thumb').count(), 2)
-        await page.getByRole('button', { name: '切回原草稿' }).click()
+        assert.equal(await recover.count(), 0)
         assert.equal(await editor.inputValue(), '第二条')
         assert.equal(await page.locator('.composer .attached-file,.composer .attachment-thumb').count(), 0)
+        if (outcome === 'rejected') {
+          await bubble.getByRole('button', { name: '发送失败' }).click()
+          const next = page.waitForRequest('**/targets/east/threads/shared/messages')
+          await page.getByRole('button', { name: '重新发送', exact: true }).click()
+          const { operationId, ...payload } = (await next).postDataJSON()
+          const { operationId: first, ...original } = commandWrites[0].body
+          assert.notEqual(operationId, first)
+          assert.deepEqual(payload, original)
+          assert.equal(await editor.inputValue(), '第二条')
+          await bubble.getByRole('button', { name: '发送失败' }).waitFor()
+          await page.clock.setFixedTime(new Date(Date.now() + 16 * 60_000))
+          await bubble.getByRole('button', { name: '发送失败' }).click()
+          await page.getByRole('button', { name: '重新发送', exact: true }).click()
+          await page.getByText(/附件已过期/).waitFor()
+          assert.equal(commandWrites.length, 2)
+        }
       } else {
         assert.equal(await recover.count(), 0)
         if (outcome === 'unknown') {

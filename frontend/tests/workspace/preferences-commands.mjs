@@ -151,17 +151,15 @@ export async function runPreferencesCommands(context) {
   assert.equal(commandWrites.length, 3)
   assert.equal(await page.getByText('合成发送测试', { exact: true }).count(), 1)
   controls.rejectNext = true
-  await page.getByLabel('会话消息输入').fill('合成拒绝恢复草稿')
+  await page.getByLabel('会话消息输入').fill('合成拒绝保留气泡')
   const denied = page.waitForResponse(
     (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 409,
   )
   await sendButton.click()
   await denied
-  await page.waitForFunction(
-    () => document.querySelector('textarea[aria-label="会话消息输入"]').value === '合成拒绝恢复草稿',
-  )
+  assert.equal(await page.getByLabel('会话消息输入').inputValue(), '')
   assert.equal(commandWrites.length, 4)
-  const failed = page.locator('.message.user').filter({ hasText: '合成拒绝恢复草稿' })
+  const failed = page.locator('.message.user').filter({ hasText: '合成拒绝保留气泡' })
   await failed.getByRole('status', { name: '发送失败' }).waitFor()
   assert.equal(await failed.count(), 1)
   assert.equal(await page.locator('.composer .queue-button').count(), 0)
@@ -173,6 +171,7 @@ export async function runPreferencesCommands(context) {
   assert.equal(queueWrites.length, 0)
   assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
   assert.equal(controls.queueItems.length, 1, 'The existing native queue must remain untouched')
+  await page.getByLabel('会话消息输入').fill('独立上传草稿')
   const projectBody = Buffer.alloc(256 * 1024, 0xa5)
   // WebKit may omit a File-backed XHR body at interception. Check the bytes
   // that reach the loopback server, and never format a large binary diff.
@@ -205,7 +204,7 @@ export async function runPreferencesCommands(context) {
     upload.postDataBuffer().equals(projectBody),
     'Received project upload differs from the selected file',
   )
-  assert.equal(await page.getByLabel('会话消息输入').inputValue(), '合成拒绝恢复草稿')
+  assert.equal(await page.getByLabel('会话消息输入').inputValue(), '独立上传草稿')
   assert.equal(commandWrites.length, 4, 'Project uploads must not send a message')
   const picker = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: '添加附件', exact: true }).click()

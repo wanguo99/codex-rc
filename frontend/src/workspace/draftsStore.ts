@@ -11,10 +11,7 @@ import type { FileAttachment } from '../domain/fileAttachments'
 type Content = { text: string; images: string[]; files: FileAttachment[] }
 type Draft = Content & {
   account: string | null
-  revision: number
-  alternatives: { content: Content; original: boolean }[]
 }
-export type FrozenDraft = { content: Content; revision: number; account: string | null }
 type Recovery = { text: string; account: string; originEpoch: string }
 const recoveryKey = (target: string, thread: string) => JSON.stringify([target, thread])
 const keyOf = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
@@ -29,7 +26,6 @@ const content = ({ text, images, files }: Content): Content => ({
 export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => string | null) {
   const drafts = ref(new Map<string, Draft>())
   const saved = ref<Record<string, Recovery>>({})
-  let revision = 0
   const read = (row: SessionRef | null) => (row ? drafts.value.get(keyOf(row)) : undefined)
   const draft = (row: SessionRef | null) => read(row)?.text ?? ''
   const attachments = (row: SessionRef | null) => read(row)?.images ?? []
@@ -37,11 +33,8 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   function update(row: SessionRef, change: Partial<Content>) {
     const previous = read(row)
     const account = accountScope(row)
-    const entry =
-      previous && (!previous.account || previous.account === account)
-        ? previous
-        : { ...empty(), alternatives: [] }
-    drafts.value.set(keyOf(row), { ...entry, ...change, account, revision: ++revision })
+    const entry = previous && (!previous.account || previous.account === account) ? previous : empty()
+    drafts.value.set(keyOf(row), { ...entry, ...change, account })
   }
   function updateDraft(target: string, epoch: string, threadId: string, text: string) {
     update({ target, epoch, threadId }, { text })
@@ -61,30 +54,10 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     update({ target, epoch, threadId }, { files: [...value] })
   }
   // Clear all three fields synchronously, before the asynchronous turn preflight.
-  // Even typing and erasing a new draft changes its revision.
-  function freeze(row: SessionRef): FrozenDraft {
+  function freeze(row: SessionRef) {
     const snapshot = content(read(row) ?? empty())
     update(row, empty())
-    return { content: snapshot, revision, account: accountScope(row) }
-  }
-  function reject(row: SessionRef, frozen: FrozenDraft) {
-    const entry = read(row)
-    if (!entry || (frozen.account && frozen.account !== accountScope(row))) return
-    if (entry.revision === frozen.revision && !hasInput(entry)) update(row, frozen.content)
-    else entry.alternatives.unshift({ content: frozen.content, original: false })
-  }
-  function alternative(row: SessionRef) {
-    const entry = read(row)
-    const first = entry?.alternatives[0]
-    return first ? (first.original ? '切回原草稿' : '找回未发送草稿') : ''
-  }
-  function swap(row: SessionRef) {
-    const entry = read(row)
-    if (!entry || (entry.account && entry.account !== accountScope(row))) return
-    const next = entry.alternatives.shift()
-    if (!next) return
-    if (hasInput(entry)) entry.alternatives.push({ content: content(entry), original: !next.original })
-    update(row, next.content)
+    return snapshot
   }
   function observeAccount(scope: EnvironmentScope, account: string | null) {
     const { target, epoch } = scope
@@ -141,9 +114,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   }
   onBeforeUnmount(clear)
   return {
-    hasDraft: () =>
-      Object.keys(saved.value).length > 0 ||
-      [...drafts.value.values()].some((entry) => hasInput(entry) || entry.alternatives.length),
+    hasDraft: () => Object.keys(saved.value).length > 0 || [...drafts.value.values()].some(hasInput),
     draft,
     attachments,
     fileAttachments,
@@ -152,9 +123,6 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     updateImages,
     updateFiles,
     freeze,
-    reject,
-    alternative,
-    swap,
     observeAccount,
     recoverable,
     recover,
