@@ -202,15 +202,14 @@ export async function assertHistoryActivity() {
         await page.getByText('startend', { exact: true }).waitFor()
         ctx.versions.west = { ...ctx.versions.west, epoch: 'next-west' }
         scope.epoch = 'next-west'
-        ctx.publish()
-        await page.locator('.turn-activity').waitFor({ state: 'detached' })
-        await ctx.showSessionList()
         await page.route('**/threads/shared/transcript*', (r) =>
           r.fulfill({
             json: { ...scope, turns: [turn('long', 135, true), turn('tail', 1, false)], nextCursor: null },
           }),
         )
-        await sessionRow('项目 B').click()
+        ctx.publish()
+        await page.locator('.turn-activity').waitFor({ state: 'detached' })
+        await page.waitForFunction(() => history.state?.codexRcOpenSession?.epoch === 'next-west')
         await page.getByText('tail0', { exact: true }).waitFor()
         const viewport = page.locator('.transcript')
         await page.locator('.turn-placeholder').first().waitFor({ state: 'attached' })

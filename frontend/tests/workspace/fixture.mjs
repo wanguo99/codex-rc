@@ -167,6 +167,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       status: 'unconfigured',
       role: 'owner',
       manageable: true,
+      configRevision: 1,
       connectionState: 'online',
     }))
     const versions = {

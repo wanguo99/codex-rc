@@ -4,6 +4,7 @@ import type { ThreadSummary } from './session'
 export type EnvironmentSummary = EnvironmentRef & {
   label: string
   manageable: boolean
+  configRevision?: number
   creationRestricted?: boolean
   connection: 'offline' | 'connecting' | 'online' | 'failed' | 'unknown'
 }

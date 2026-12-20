@@ -21,6 +21,7 @@ export async function runCatalogChat(context) {
     lifecycleWrites,
     showSessionList,
     versions,
+    preferences,
     initialBanner,
     accountMenu,
     openAccountMenu,
@@ -105,6 +106,21 @@ export async function runCatalogChat(context) {
   await bMessage.waitFor()
   assert.equal(await page.locator('.account-trigger').count(), 0)
   assert.ok(await page.locator('.chat-header').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
+  assert.ok(
+    await page
+      .locator('.chat-sub')
+      .evaluate(
+        (el) =>
+          el.getBoundingClientRect().top - el.previousElementSibling.getBoundingClientRect().bottom <= 2,
+      ),
+  )
+  versions.west.epoch = 'west-upgrade'
+  await page.reload()
+  await bMessage.waitFor()
+  await page.waitForFunction(() => history.state?.codexRcOpenSession?.epoch === 'west-upgrade')
+  assert.equal(lifecycleWrites.length, 0)
+  preferences.west.scope = 'c'.repeat(64)
   versions.west.epoch = 'west-replaced-epoch'
   await page.reload()
   await sessionRow('项目 B').waitFor()

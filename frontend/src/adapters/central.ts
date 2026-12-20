@@ -206,6 +206,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     return result.items.map((target) => ({
       target: target.id,
       label: target.label,
+      configRevision: target.configRevision,
       manageable: target.manageable ?? false,
       connection: target.connectionState ?? ('unknown' as const),
     }))

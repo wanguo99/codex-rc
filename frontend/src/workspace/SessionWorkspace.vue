@@ -1521,12 +1521,33 @@ function forgetForbidden(scope: SessionRef) {
   error.value = '会话授权已变化，正在重新核对目录。'
   schedule()
 }
+function targetRevision(scope: EnvironmentScope) {
+  return environments.value.find((item) => item.target === scope.target)?.configRevision
+}
+function saveLayout(scope: SessionRef) {
+  saveOpenSession(props.identity, scope, archived.value, {
+    account: prefs.accountScope(scope),
+    revision: targetRevision(scope),
+    fullscreen: fullscreen.value,
+  })
+}
+watch([fullscreen, () => selected.value && prefs.accountScope(selected.value)], () => {
+  const scope = selected.value
+  if (!scope || rememberedSession || !active || !currentRowScope(scope)) return
+  const saved = readOpenSession(props.identity)
+  if (saved && rowKey(saved) === rowKey(scope)) saveLayout(scope)
+})
+function resetForReconnect() {
+  const saved = readOpenSession(props.identity)
+  if (saved && selected.value && rowKey(saved) === rowKey(selected.value)) rememberedSession = saved
+  reader.reset()
+}
 function open(ref: SessionRef, keep = false) {
   if (!keep) {
     rememberedSession = null
     if (restoredRow.value && rowKey(restoredRow.value) !== rowKey(ref)) restoredRow.value = null
     mobileChat.value = true
-    saveOpenSession(props.identity, ref, archived.value)
+    saveLayout(ref)
   }
   return reader.load(ref, keep ? 'latest' : 'open')
 }
@@ -1541,16 +1562,26 @@ function backToList() {
 watch(selected, (scope) => {
   if (!scope && active) {
     restoredRow.value = null
-    backToList()
+    if (!rememberedSession) backToList()
+    else mobileChat.value = false
   }
 })
 async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) {
-  const saved = rememberedSession
-  if (!saved) return
-  if (scope.epoch !== saved.epoch) {
-    dismissOpenSession()
-    return
+  const locator = rememberedSession
+  if (!locator || locator.target !== scope.target || !currentRowScope(scope)) return
+  if (scope.epoch !== locator.epoch) {
+    if (!prefs.loaded(scope)) return
+    if (
+      !locator.account ||
+      prefs.accountScope(scope) !== locator.account ||
+      !Number.isSafeInteger(locator.revision) ||
+      locator.revision !== targetRevision(scope)
+    ) {
+      dismissOpenSession()
+      return
+    }
   }
+  const saved = { ...locator, epoch: scope.epoch }
   try {
     let row = currentRow(saved)
     if (!row) {
@@ -1560,7 +1591,7 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
         null,
         signal,
       )
-      if (rememberedSession !== saved || !identityCurrent(signal)) return
+      if (rememberedSession !== locator || !identityCurrent(signal)) return
       if (!currentRowScope(saved)) return
       const thread = page.rows.find((entry) => entry.id === saved.threadId)
       if (thread) {
@@ -1573,11 +1604,13 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
         restoredRow.value = row
       }
     }
-    if (rememberedSession !== saved || !identityCurrent(signal) || !currentRowScope(saved)) return
-    if (row) void open(row)
-    else dismissOpenSession()
+    if (rememberedSession !== locator || !identityCurrent(signal) || !currentRowScope(saved)) return
+    if (row) {
+      void open(row)
+      if (saved.fullscreen) fullscreen.value = true
+    } else dismissOpenSession()
   } catch (e) {
-    if (!active || signal.aborted || rememberedSession !== saved) return
+    if (!active || signal.aborted || rememberedSession !== locator) return
     if (e instanceof ApiError && [403, 404].includes(e.status)) dismissOpenSession()
     else report(e)
   }
@@ -1636,7 +1669,12 @@ async function refresh() {
     catalog.value = catalog.value.filter((item) => allowed.has(resultTarget(item)))
     pending.value = pending.value.filter((index) => allowed.has(index.target))
     const chosen = selected.value
-    if (chosen && !allowed.has(chosen.target)) reader.reset()
+    if (
+      chosen &&
+      (!allowed.has(chosen.target) ||
+        (versions.value?.[chosen.target] && versions.value[chosen.target].epoch !== chosen.epoch))
+    )
+      resetForReconnect()
     if (
       rememberedSession &&
       !env.some((item) => item.target === rememberedSession!.target && item.manageable)
@@ -1723,11 +1761,12 @@ async function refresh() {
             lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
             replaceCatalog(target, { kind: 'ready', page: lastProjection })
             loading.value = false
-            void prefs.pull(activePage, versions.value?.[target]?.preferencesRevision ?? 0)
+            const activePrefs = prefs.pull(activePage, versions.value?.[target]?.preferencesRevision ?? 0)
             if (
               rememberedSession?.target === target &&
               activePage.loadedIds.includes(rememberedSession.threadId)
             ) {
+              if (rememberedSession.epoch !== activePage.epoch) await activePrefs
               await restoreOpenSession(activePage, signal)
               earlySelection = selected.value ? rowKey(selected.value) : null
             }
@@ -1810,14 +1849,14 @@ async function refresh() {
       const before = selected.value
       if (!page) {
         replaceCatalog(target, { kind: 'unavailable', target })
-        if (before?.target === target && !indexScope) reader.reset()
+        if (before?.target === target && !indexScope) resetForReconnect()
         loading.value = false
         return
       }
       replaceCatalog(target, { kind: 'ready', page })
       completedDepths.set(scopeKey(page), depth)
       loading.value = false
-      void prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
+      const pagePrefs = prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
       confirmReadConnection()
       const notification = requestedNotification
       if (notification?.target === target && !requested.archived && !requested.search) {
@@ -1834,7 +1873,10 @@ async function refresh() {
       }
       // Only the selected target's own authorized page/index is needed to
       // restore its history. A slow peer cannot hold this operation open.
-      if (rememberedSession?.target === target) await restoreOpenSession(page, signal)
+      if (rememberedSession?.target === target) {
+        if (rememberedSession.epoch !== page.epoch) await pagePrefs
+        await restoreOpenSession(page, signal)
+      }
       if (!currentRefresh()) return
       if (
         before?.target === target &&
@@ -1956,7 +1998,7 @@ const event = createWorkspaceEventHandler({
   selected,
   identityCurrent,
   initialReadInFlight: () => !environmentLoaded.value && !!refreshScope,
-  resetSelection: reader.reset,
+  resetSelection: resetForReconnect,
   receiveTranscript(event) {
     if (showExecution.value && event.activity !== undefined) liveActivity.value = event.activity
     if (!event.reset && !event.turns.length) return

@@ -6,7 +6,8 @@ type ViewIdentity = {
   principalId?: string | null
   workspaceId?: string | null
 }
-type OpenSession = SessionRef & { archived: boolean }
+type Layout = { account: string | null; revision?: number; fullscreen: boolean }
+type OpenSession = SessionRef & Layout & { archived: boolean }
 
 const key = 'codexRcOpenSession'
 const owner = (identity: ViewIdentity) =>
@@ -31,11 +32,25 @@ export function readOpenSession(identity: ViewIdentity): OpenSession | null {
     clearOpenSession()
     return null
   }
-  return { target: saved.target, epoch: saved.epoch, threadId: saved.threadId, archived: saved.archived }
+  return {
+    target: saved.target,
+    epoch: saved.epoch,
+    threadId: saved.threadId,
+    archived: saved.archived,
+    account: typeof saved.account === 'string' ? saved.account : null,
+    revision: saved.revision,
+    fullscreen: saved.fullscreen === true,
+  }
 }
 
-export function saveOpenSession(identity: ViewIdentity, scope: SessionRef, archived: boolean) {
+export function saveOpenSession(
+  identity: ViewIdentity,
+  scope: SessionRef,
+  archived: boolean,
+  layout: Layout,
+) {
   replace({
+    ...layout,
     owner: owner(identity),
     target: scope.target,
     epoch: scope.epoch,
