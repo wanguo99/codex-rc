@@ -55,10 +55,12 @@ def main():
         name += "-windows-amd64" if sys.platform == "win32" else "-linux-amd64"
     if args.desktop:
         name, entry = "codex-rc-desktop", "platform-desktop-entry.py"
-    hidden_imports = []
+    # AsyncSSH 2.25 registers these modules via importlib during import.
+    algorithms = ("sk_eddsa", "sk_ecdsa", "eddsa", "ecdsa", "rsa", "dsa", "kex_dh", "kex_rsa")
+    hidden_imports = [f"--hidden-import=asyncssh.{module}" for module in algorithms]
     if sys.platform == "win32":
         # Native file metadata and Windows SSH dependencies can load this helper dynamically.
-        hidden_imports = ["--hidden-import", "win32timezone"]
+        hidden_imports += ["--hidden-import", "win32timezone"]
     extras = ["--windowed"] if args.desktop else []
     if sys.platform == "linux":
         # Only the RC host adapter uses iphlpapi. Windows SSH is platform independent.
