@@ -119,3 +119,74 @@ class UpdateTests(unittest.TestCase):
             S["enqueue"](self.directory, actor, "check", None, "check-2")
         result = S["enqueue"](self.directory, actor, "install", "1.0.0", "install-1")
         self.assertEqual(result["state"], "queued")
+
+    def test_install_discards_download_and_only_commits_after_health_check(self):
+        import time
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+
+        actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
+        config = self.root / "config/central.toml"
+        config.parent.mkdir()
+        config.write_text(f'config_dir = "{self.directory.parent}"')
+        binary = self.root / "codex-rc"
+        publisher = worker["P"]
+        for fail in (True, False):
+            with self.subTest(fail=fail):
+                binary.write_bytes(b"old")
+                S["write"](self.directory, "job.json", {})
+                S["write"](
+                    self.directory,
+                    "cache.json",
+                    dict(
+                        latest="1.0.0",
+                        installable=True,
+                        currentCommit=self.info["commit"],
+                        channel="stable",
+                        checkedAt=time.time(),
+                        manifestHash="fixture",
+                    ),
+                )
+                S["enqueue"](self.directory, actor, "install", "1.0.0", "install-1")
+                downloads = []
+
+                def download(tag, name, work):
+                    downloads.append(work / name)
+                    downloads[-1].write_bytes(b"new")
+
+                def prepare(work, *_):
+                    return work / B["ARCHIVE"], "b" * 40
+
+                checks = []
+
+                def ready(*_):
+                    checks.append(binary.read_bytes())
+                    if checks == [b"new"]:
+                        self.assertEqual((self.root / "codex-rc.old").read_bytes(), b"old")
+                        if fail:
+                            raise RuntimeError("unhealthy")
+
+                hooks = dict(
+                    prop=lambda _, key: "active" if key == "ActiveState" else "123",
+                    runtime_pid=lambda *_: 123,
+                    package_info=lambda _: self.info,
+                    state_check=lambda *a, **kw: 22,
+                    config_command=Mock(),
+                    service=Mock(),
+                    backup=lambda *_: Path("snapshot"),
+                    wait_ready=ready,
+                )
+                with (
+                    patch.dict(globals_, authorize=lambda *_: actor, download=download),
+                    patch.dict(B, digest=lambda _: "fixture", verify_manifest=Mock(), prepare=prepare),
+                    patch.dict(publisher, hooks),
+                    patch.dict(publisher["publish_binary"].__globals__, hooks),
+                    self.assertRaises(SystemExit) if fail else nullcontext(),
+                ):
+                    worker["tick"](self.root)
+                self.assertEqual(checks, [b"new", b"old"] if fail else [b"new"])
+                self.assertEqual(binary.read_bytes(), b"old" if fail else b"new")
+                self.assertEqual(S["view"](self.directory)["state"], "rolledBack" if fail else "completed")
+                self.assertEqual(len(downloads), 3)
+                self.assertFalse(downloads[-1].parent.exists())
+                publisher["assert_no_transaction"](self.root)

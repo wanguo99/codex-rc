@@ -133,7 +133,7 @@ const props = defineProps<{
   connectionsLocked?: boolean
   shellModal?: boolean
 }>()
-const serviceUpdates = useServiceUpdates(() => props.manageUpdates === true)
+const serviceUpdates = useServiceUpdates(() => props.manageUpdates === true, showToast)
 const emit = defineEmits<{
   expired: []
   degraded: []

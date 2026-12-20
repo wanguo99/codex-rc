@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import ReleaseDownload from './ReleaseDownload.vue'
+import ReleaseInstall from './ReleaseInstall.vue'
 import { version } from '../package.json'
 import type { ApiSchema } from './api'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
@@ -57,9 +57,8 @@ async function save() {
     </div>
     <template v-if="draft && current">
       <p class="muted small" role="status">
-        <template v-if="updates.active.value">正在处理更新请求…</template>
-        <template v-else-if="draft.channel !== current.channel">请先保存更新通道。</template>
-        <template v-else-if="current.error">{{ current.error }}</template>
+        <template v-if="draft.channel !== current.channel">请先保存更新通道。</template>
+        <template v-else-if="current.error && !updates.outcome.value">{{ current.error }}</template>
         <template v-else-if="current.checkedAt">
           <a
             v-if="current.latest"
@@ -73,7 +72,7 @@ async function save() {
         </template>
         <template v-else>尚未检查</template>
       </p>
-      <ReleaseDownload v-if="draft.channel === current.channel" :updates="updates" />
+      <ReleaseInstall v-if="draft.channel === current.channel" :updates="updates" />
       <p v-if="current.managed" class="muted small">策略对整台服务器生效。</p>
       <p v-if="!current.configurable">请由服务所有者更新托管升级组件。</p>
       <template v-else>

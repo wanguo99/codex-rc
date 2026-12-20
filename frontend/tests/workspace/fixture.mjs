@@ -458,8 +458,13 @@ export async function withWorkspaceFixture(run, options = {}) {
           revision: null,
           ...options.updates.findLast((x) => x.action === 'configure')?.settings,
           installable: options.managed ?? true,
-          state: options.updates.at(-1)?.action === 'install' ? 'queued' : 'idle',
-          operationId: null,
+          state:
+            options.updates.at(-1)?.action !== 'install'
+              ? 'idle'
+              : req.method() === 'POST'
+                ? 'queued'
+                : (options.updateOutcome ?? 'queued'),
+          operationId: options.updates.at(-1)?.operationId ?? null,
           error: null,
         }
       } else if (secondAccount && path === api + '/admin/open-invitations') {

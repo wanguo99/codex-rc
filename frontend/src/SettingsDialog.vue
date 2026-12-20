@@ -1,36 +1,17 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import ReleaseDownload from './ReleaseDownload.vue'
+import ReleaseInstall from './ReleaseInstall.vue'
 import { version } from '../package.json'
 import AppearancePanel from './AppearancePanel.vue'
 import WorkspacePanel from './workspace/WorkspacePanel.vue'
 import type { Appearance } from './appearance'
 
 import type { useServiceUpdates } from './workspace/serviceUpdates'
-const props = defineProps<{
+defineProps<{
   panel: 'settings' | 'version'
   appearance: Appearance
   mobile: boolean
   updates?: ReturnType<typeof useServiceUpdates>
 }>()
-const phases = {
-  idle: '',
-  queued: '等待更新服务',
-  checking: '正在检查',
-  downloading: '正在下载',
-  verifying: '正在验证签名',
-  switching: '正在切换服务，请等待自动重连',
-  completed: '操作完成',
-  failed: '操作失败',
-  rolledBack: '已回退到原版本',
-  interrupted: '操作中断',
-}
-const confirming = ref('')
-function install() {
-  confirming.value = ''
-  void props.updates?.refresh('install')
-}
-
 const emit = defineEmits<{ close: []; save: [Appearance] }>()
 </script>
 
@@ -72,41 +53,18 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
             rel="noopener noreferrer"
             >发现 v{{ updates.status.value.latest }} · 更新说明 ↗</a
           >
-          <span v-if="updates.status.value.managed && !updates.status.value.installable">
-            暂无匹配当前构建的签名更新包</span
-          >
         </p>
         <p v-else-if="updates.status.value?.checkedAt && !updates.status.value.error">已是最新版本</p>
-        <p role="status">
-          {{
-            updates.error.value ||
-            updates.status.value?.error ||
-            (updates.status.value && phases[updates.status.value.state])
-          }}
-        </p>
-        <template
-          v-if="confirming && confirming === updates.status.value?.latest && updates.status.value.installable"
+        <p
+          v-if="updates.error.value || (!updates.outcome.value && updates.status.value?.error)"
+          role="status"
         >
-          <p>
-            升级到 v{{ confirming }} 前将备份数据，网页会短暂断开。请先保存草稿。原生 Codex 任务继续运行。
-          </p>
-          <button class="outline" @click="confirming = ''">取消</button>
-          <button class="primary" :disabled="updates.active.value" @click="install">确认升级</button>
-        </template>
-        <template v-else>
-          <ReleaseDownload :updates="updates" />
-          <button class="outline" :disabled="updates.active.value" @click="updates.refresh('check')">
-            检查更新
-          </button>
-          <button
-            v-if="updates.status.value?.installable && updates.status.value.latest"
-            class="primary"
-            :disabled="updates.active.value"
-            @click="confirming = updates.status.value.latest"
-          >
-            安装到服务器
-          </button>
-        </template>
+          {{ updates.error.value || updates.status.value?.error }}
+        </p>
+        <ReleaseInstall :updates="updates" />
+        <button class="outline" :disabled="updates.active.value" @click="updates.refresh('check')">
+          检查更新
+        </button>
       </template>
       <a href="https://github.com/wanguo99/codex-rc" target="_blank" rel="noopener noreferrer"
         >GitHub 仓库 ↗</a
