@@ -123,10 +123,43 @@ export async function assertDirectoryCreation({ windows }) {
         assert.equal(await create.isEnabled(), false)
         await selectHome()
         assert.equal(await toggle.isChecked(), false)
+        // Hold a completed page at the fetch boundary, even if the UI aborts the
+        // request later. Deliver it only after a new selection is visible.
+        async function delayPage(failure) {
+          await page.evaluate((failure) => {
+            const original = window.fetch
+            window.fetch = async (...args) => {
+              if (!String(args[0]).endsWith('/directory-tree')) return original(...args)
+              window.fetch = original
+              const response = await original(...args)
+              const body = await response.text()
+              await new Promise((resolve) => {
+                window.releaseDirectory = resolve
+              })
+              delete window.releaseDirectory
+              return new Response(body, { status: failure ? 503 : 200 })
+            }
+          }, failure)
+          await button('加载更多目录').click()
+          await page.waitForFunction(() => !!window.releaseDirectory)
+        }
+        async function releasePage() {
+          await page.evaluate(() => {
+            window.releaseDirectory()
+            return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          })
+          assert.equal(await button(project.name).count(), 0)
+          assert.equal(await button('重试').count(), 0)
+        }
         await create.click()
+        await button('工作目录').click()
+        await selectHome()
+        await delayPage(true)
+        await page.keyboard.press('Escape')
         await target.selectOption('east')
         await button('工作目录').click()
         await dialog.getByRole('radio', { name: /east-project/ }).waitFor()
+        await releasePage()
         assert.equal(await selected.count(), 0)
         assert.equal(await create.isEnabled(), false)
 
@@ -134,6 +167,7 @@ export async function assertDirectoryCreation({ windows }) {
         await target.selectOption('west')
         await button('工作目录').click()
         await selectHome()
+        await delayPage(false)
         versions.west = { ...versions.west, epoch: 'replacement-epoch' }
         publish()
         await selected.waitFor({ state: 'detached' })
@@ -146,6 +180,8 @@ export async function assertDirectoryCreation({ windows }) {
         stale = false
         await button('重试').click()
         await button(first.name).waitFor()
+        await releasePage()
+        assert.equal(await selected.innerText(), homePath)
       }
       let writes = 0
       await page.route('**/targets/west/directories', (route) => {

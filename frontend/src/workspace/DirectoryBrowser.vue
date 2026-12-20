@@ -39,7 +39,8 @@ async function load(directory: string | null, cursor: string | null = null) {
   emit('select', null)
   error.value = ''
   loading.value = true
-  const keepFocus = document.activeElement?.matches('.directory-browser button:focus-visible')
+  // Keep Escape and Tab inside the picker while the triggering button is disabled.
+  entries.value?.focus({ preventScroll: true })
   try {
     const result = await props.read(props.scope, last, controller.signal)
     if (controller.signal.aborted) return
@@ -62,7 +63,6 @@ async function load(directory: string | null, cursor: string | null = null) {
     if (!controller.signal.aborted) error.value = (e as Error).message
   } finally {
     loading.value = false
-    if (keepFocus && document.activeElement === document.body) entries.value?.focus({ preventScroll: true })
   }
 }
 function choose() {
