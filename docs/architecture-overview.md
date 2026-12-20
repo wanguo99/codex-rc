@@ -169,3 +169,7 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 登录页面在同源 Web Lock 中读取 auth/session，服务端下发浏览器上下文 Cookie 和登录版本。登录提交 X-RC-Login，在 SQLite 写事务内校验版本、检查已有登录、创建新设备并推进版本。登录凭据与浏览器上下文均为部署端口区分的 Secure、HttpOnly、SameSite=Strict 主机 Cookie。受保护 HTTP 强制核对 X-RC-Device，登出响应不清 Cookie，以免迟到覆盖新登录。跨页通知仅触发用户界面清理与服务端复核。Web Locks 不可用时不能创建未经协调的登录。旧槽位路由已删除。
 
 从 v23 升级须停写、保留匹配程序及私有备份，使用隔离恢复目录升级，核对并切换。迁移使旧设备和 Web 凭据失效。回退前必须在恢复副本撤销所有旧登录并核实拒绝，不能直接恢复仍有有效登录的历史快照。新库若有需保留写入则保持停写并保全两库。
+
+### 独立 SSH 终端
+
+Central 的 `ssh_terminal_enabled` 缺省关闭。启用即允许获授权用户使用可复用的已验证 SSH 凭据建立独立 PTY，操作能力由 SSH 服务端与操作系统决定。仅授权服务账号固定 Socket 的例外不提供 Shell。专用 WSS 的设备子协议、控制帧和二进制流见 [events-v2.json](events-v2.json)。每页最多一个终端，每用户四个，服务共 32 个。慢端直接施加背压，输入或输出阻塞超过 10 秒断开，30 分钟无输入关闭。只审计主体、目标、启停和固定结果，不记录正文。Linux 目录由服务端读取，作为编码数据传给固定启动程序，进入成功前不开放输入。终端不调用 Codex 写操作。

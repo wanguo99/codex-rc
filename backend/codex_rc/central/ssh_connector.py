@@ -198,6 +198,33 @@ class KeyAuth:
     key: asyncssh.SSHKey = field(repr=False)
 
 
+async def open_pinned_ssh(binding: ApprovedSSHBinding, credential: PasswordAuth | KeyAuth):
+    """Authenticate one transport without opening a channel or starting Codex."""
+    host_key = asyncssh.import_public_key(binding.host_public_key)
+    options = {
+        "known_hosts": ([host_key], [], []),
+        "config": None,
+        "agent_path": None,
+        "client_keys": None,
+        "kbdint_auth": False,
+        "gss_host": None,
+        "gss_auth": False,
+        "gss_kex": False,
+        "host_based_auth": False,
+        "login_timeout": 5,
+        "connect_timeout": 5,
+        # Keep the authenticated transport alive through idle NATs
+        # and bound detection of a half-open SSH connection.
+        "keepalive_interval": 15,
+        "keepalive_count_max": 3,
+    }
+    if isinstance(credential, PasswordAuth):
+        options.update(password=credential.secret, preferred_auth=["password"], public_key_auth=False)
+    else:
+        options.update(client_keys=[credential.key], preferred_auth=["publickey"], password_auth=False)
+    return await asyncssh.connect(binding.address, port=binding.port, username=binding.username, **options)
+
+
 class SSHAppServerTransport:
     """Single-use connection to precisely one approved App Server socket."""
 
@@ -225,33 +252,7 @@ class SSHAppServerTransport:
         binding = self.binding
         stage = "ssh_connection"
         try:
-            host_key = asyncssh.import_public_key(binding.host_public_key)
-            options = {
-                "known_hosts": ([host_key], [], []),
-                "config": None,
-                "agent_path": None,
-                "client_keys": None,
-                "kbdint_auth": False,
-                "gss_host": None,
-                "gss_auth": False,
-                "gss_kex": False,
-                "host_based_auth": False,
-                "login_timeout": 5,
-                "connect_timeout": 5,
-                # Keep the authenticated transport alive through idle NATs
-                # and bound detection of a half-open SSH connection.
-                "keepalive_interval": 15,
-                "keepalive_count_max": 3,
-            }
-            if isinstance(credential, PasswordAuth):
-                options.update(password=credential.secret, preferred_auth=["password"], public_key_auth=False)
-            else:
-                options.update(
-                    client_keys=[credential.key], preferred_auth=["publickey"], password_auth=False
-                )
-            self._ssh = await asyncssh.connect(
-                binding.address, port=binding.port, username=binding.username, **options
-            )
+            self._ssh = await open_pinned_ssh(binding, credential)
             self.progress = "checking"
             if binding.windows:
                 stage = "ssh_windows_proxy_unavailable"

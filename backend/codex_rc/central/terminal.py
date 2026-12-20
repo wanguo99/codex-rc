@@ -1,0 +1,275 @@
+"""A single interactive PTY per page, independent of Codex transports."""
+
+import asyncio
+import contextlib
+import json
+import secrets
+from base64 import b64encode
+from time import monotonic
+from typing import Literal
+from uuid import UUID
+
+import asyncssh
+from fastapi import HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import Field
+
+from ..domain import Conflict
+from ..rpc import RpcError
+from .registry import SavedCredentialsUnavailable
+from .browser_login import session_token
+from .schemas import StrictBody
+from .ssh_connector import open_pinned_ssh
+from .vault import CredentialVault, read_vault_key, VaultUnavailable
+
+PROTOCOL = "codex-rc-terminal-v1"
+IDLE = 1800
+STALL = 10
+
+
+class Size(StrictBody):
+    cols: int = Field(ge=2, le=500, strict=True)
+    rows: int = Field(ge=1, le=300, strict=True)
+
+
+class Open(Size):
+    type: Literal["open"]
+    targetId: str = Field(min_length=1, max_length=128)
+    threadId: str = Field(min_length=1, max_length=128)
+    epoch: str = Field(min_length=1, max_length=128)
+    pageId: UUID
+    defaultDirectory: bool = Field(default=False, strict=True)
+
+
+class Resize(Size):
+    type: Literal["resize"]
+
+
+class Refused(Exception):
+    pass
+
+
+def startup(cwd, windows):
+    if windows:
+        raise Refused("platform")
+    if (
+        not isinstance(cwd, str)
+        or not cwd.startswith("/")
+        or len(cwd) > 4096
+        or any(ord(c) < 32 for c in cwd)
+    ):
+        raise Refused("directory")
+    # Only base64 and a server nonce cross the login shell parser. No terminal
+    # keystrokes are injected. Confirm the directory before accepting input.
+    encoded = b64encode(cwd.encode()).decode()
+    marker = "rc" + secrets.token_hex(16)
+    command = f"""exec /bin/sh -c 'd=$(printf %s {encoded} | base64 -d) && cd "$d" && printf "%s\\n" {marker} && exec "$SHELL" -i'"""
+    return command, marker.encode()
+
+
+async def start_pty(ssh, body, cwd, windows):
+    command, marker = (None, None) if body.defaultDirectory else startup(cwd, windows)
+    process = await ssh.create_process(
+        command,
+        term_type="xterm-256color",
+        term_size=(body.cols, body.rows),
+        encoding=None,
+        stderr=asyncssh.STDOUT,
+    )
+    if marker:
+        for _ in range(16):
+            line = await process.stdout.readline()
+            if not line:
+                break
+            if line.strip() == marker:
+                return process
+        raise Refused("directory")
+    return process
+
+
+async def bridge(ws, process, check):
+    last = monotonic()
+    warned = False
+
+    async def incoming():
+        nonlocal last, warned
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                return
+            check()
+            data = msg.get("bytes")
+            if data is not None:
+                if not 0 < len(data) <= 65536:
+                    raise Refused("frame")
+                process.stdin.write(data)
+                await asyncio.wait_for(process.stdin.drain(), STALL)
+                last = monotonic()
+                warned = False
+            else:
+                raw = msg["text"]
+                if len(raw.encode()) > 4096:
+                    raise Refused("frame")
+                if json.loads(raw) == {"type": "close"}:
+                    return
+                size = Resize.model_validate_json(raw)
+                process.change_terminal_size(size.cols, size.rows)
+
+    async def outgoing():
+        while data := await process.stdout.read(32768):
+            check()
+            await asyncio.wait_for(ws.send_bytes(data), STALL)
+
+    async def monitor():
+        nonlocal warned
+        while True:
+            await asyncio.sleep(1)
+            check()
+            elapsed = monotonic() - last
+            if elapsed >= IDLE:
+                raise Refused("idle")
+            if not warned and elapsed >= IDLE - 60:
+                warned = True
+                await asyncio.wait_for(ws.send_json({"type": "idle"}), STALL)
+
+    tasks = [asyncio.create_task(fn()) for fn in (incoming, outgoing, monitor)]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def install_terminal(app, config, auth, connections):
+    pages = set()
+    registry = connections.registry
+
+    @app.websocket("/api/v2/terminal")
+    async def terminal(ws: WebSocket):
+        if not config.ssh_terminal_enabled or ws.headers.get("origin") not in config.origins:
+            await ws.close(code=1008)
+            return
+        token = session_token(ws)
+        owner = auth.identity(token)
+        if (
+            not owner
+            or auth.requires_password_change(owner)
+            or ws.scope.get("subprotocols") != [PROTOCOL, "device." + owner.device_id]
+        ):
+            await ws.close(code=1008)
+            return
+        await ws.accept(subprotocol=PROTOCOL)
+        key = target = ssh = None
+        result = "invalid"
+        try:
+            auth.limit(owner)
+            async with asyncio.timeout(15):
+                initial = await ws.receive()
+                if initial["type"] == "websocket.disconnect":
+                    return
+                raw = initial.get("text") or ""
+                if len(raw.encode()) > 4096:
+                    raise Refused("frame")
+                body = Open.model_validate_json(raw)
+                page = (owner.user_id, owner.device_id, body.pageId)
+                if page in pages or len(pages) >= 32 or sum(p[0] == owner.user_id for p in pages) >= 4:
+                    raise Refused("capacity")
+                pages.add(page)
+                key = page
+                entry = connections.reader(owner, body.targetId)
+                target = body.targetId
+                manager = entry.manager
+                if manager.epoch != body.epoch:
+                    raise Refused("changed")
+                binding = registry.resolve(owner, target, saved_restore="explicit")
+                grant = registry.self_ssh
+                if (
+                    grant
+                    and (binding.address, binding.port) == grant.endpoint
+                    and not registry.direct_hosts.allows_account(binding)
+                ):
+                    raise Refused("restricted")
+                if binding.windows:
+                    raise Refused("platform")
+                scope = await manager.read_scope(body.threadId)
+                await entry.usage.account_identity(fresh=True, allow_accountless=True)
+                cwd = scope.state.metadata.get("cwd")
+
+                def revisions():
+                    with registry.repo.db() as db:
+                        return connections.saved_restore_revisions(db, owner, target, mode="explicit")
+
+                password, private_key = revisions()
+                if not (password or private_key):
+                    raise Refused("credentials")
+
+                def check():
+                    if (
+                        connections.closing
+                        or connections.reader(owner, target) is not entry
+                        or manager.epoch != body.epoch
+                    ):
+                        raise Refused("changed")
+                    manager.validate_read(scope)
+                    if (
+                        revisions() != (password, private_key)
+                        or registry.resolve(owner, target, saved_restore="explicit") != binding
+                    ):
+                        raise Refused("changed")
+
+                check()
+                vault = CredentialVault(registry, read_vault_key(config.database.parent))
+                credential = (
+                    vault.load_password(owner, target, password, saved_restore="explicit")
+                    if password
+                    else vault.load_for_connection(owner, target, private_key, saved_restore="explicit")
+                )
+                ssh = await open_pinned_ssh(binding, credential)
+                del credential
+                check()
+                process = await start_pty(ssh, body, cwd, binding.windows)
+                check()
+                registry.repo.audit(owner, "terminal.open", "success", target)
+                await ws.send_json(
+                    dict(
+                        type="ready",
+                        user=binding.username,
+                        host=binding.address,
+                        port=binding.port,
+                        cwd=None if body.defaultDirectory else cwd,
+                    )
+                )
+            await bridge(ws, process, check)
+            result = "closed"
+        except HTTPException:
+            result = "capacity"
+        except Refused as exc:
+            result = exc.args[0]
+        except WebSocketDisconnect:
+            result = "closed"
+        except asyncssh.HostKeyNotVerifiable:
+            result = "host"
+        except (asyncssh.PermissionDenied, VaultUnavailable, SavedCredentialsUnavailable):
+            result = "credentials"
+        except (KeyError, PermissionError, Conflict):
+            result = "changed"
+        except (asyncssh.Error, OSError, TimeoutError, RpcError):
+            result = "connection"
+        except (ValueError, TypeError, RecursionError):
+            result = "frame"
+        finally:
+            if ssh:
+                ssh.close()
+                with contextlib.suppress(TimeoutError, asyncssh.Error, OSError):
+                    await asyncio.wait_for(ssh.wait_closed(), 2)
+            if key:
+                pages.discard(key)
+            if target:
+                registry.repo.audit(owner, "terminal.close", result, target)
+            with contextlib.suppress(WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
+                async with asyncio.timeout(2):
+                    if result != "closed":
+                        await ws.send_json({"type": "error", "code": result})
+                    await ws.close()

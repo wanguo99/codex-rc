@@ -145,4 +145,16 @@ def event_contract(version):
             },
         }
     )
+    result["x-ssh-terminal"] = {
+        "path": "/api/v2/terminal",
+        "subprotocols": ["codex-rc-terminal-v1", "device.{deviceId}"],
+        "authentication": "Enabled deployments only. Trusted Origin, browser session, matching device, owned live target and thread, pinned SSH host, verified saved credential.",
+        "control": {
+            "open": ["targetId", "threadId", "epoch", "pageId", "cols", "rows", "defaultDirectory?"],
+            "resize": ["cols", "rows"],
+            "close": [],
+        },
+        "server": {"ready": ["user", "host", "port", "cwd"], "error": ["code"], "idle": []},
+        "binary": "PTY bytes after ready only. Input <= 65536 bytes per frame. No resume or replay.",
+    }
     return result

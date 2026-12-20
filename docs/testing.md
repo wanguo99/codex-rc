@@ -216,3 +216,7 @@ done
 ### 共享登录隔离回归
 
 构建前端后执行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py`。使用临时证书、临时用户和回环 HTTPS，分别在 Chromium、WebKit 同一浏览器上下文内并发登录，验证仅一个成功、刷新共享登录和跨页退出。另以 `npm --prefix frontend run test:tabs` 验证迟到替换、旧链接和账号填充。接口变更显式核对登录版本及设备头，其余兼容基线不变。
+
+### 终端传输
+
+`PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b test_terminal test_transport test_auth_route_gate test_lan test_registry_vault` 覆盖独立回环 SSH PTY、原生模拟服务、设备和目标校验、过期代次、重复握手、撤权、背压、目录及原连接存活。PTY 夹具只回显合成字节，目录启动测试使用本机临时目录及无副作用的 pwd。关闭开关可单独停用终端。

@@ -35,6 +35,7 @@ CENTRAL = {
     "self_ssh_owner_user_id": ("CODEX_RC_SELF_SSH_OWNER_USER_ID", "string"),
     "self_ssh_endpoint": ("CODEX_RC_SELF_SSH_ENDPOINT", "string"),
     "self_ssh_socket": ("CODEX_RC_SELF_SSH_SOCKET", "path"),
+    "ssh_terminal_enabled": ("CODEX_RC_SSH_TERMINAL_ENABLED", "boolean"),
     "public_registration": ("CODEX_RC_PUBLIC_REGISTRATION", "boolean"),
 }
 

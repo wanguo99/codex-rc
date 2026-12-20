@@ -133,6 +133,16 @@ class AuthRouteGateTests(unittest.TestCase):
         logout = registry[("post", "/api/v2/auth/logout")]
         self.assertTrue(named_calls(logout, "auth.logout"))
         self.assertTrue(named_calls(logout, "SessionRequired"))
+        terminal = registry[("websocket", "/api/v2/terminal")]
+        for guard in (
+            "auth.identity",
+            "session_token",
+            "connections.reader",
+            "registry.resolve",
+            "manager.read_scope",
+            "manager.validate_read",
+        ):
+            self.assertTrue(named_calls(terminal, guard))
         ws = registry[("websocket", "/api/v2/events")]
         self.assertTrue(named_calls(ws, "session_token"))
         self.assertGreaterEqual(len(named_calls(ws, "auth.identity")), 2)

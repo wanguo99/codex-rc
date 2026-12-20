@@ -111,6 +111,7 @@ class TargetList(BaseModel):
 
 
 class DeploymentView(BaseModel):
+    sshTerminal: bool = False
     mode: Literal["local", "central"]
     apiVersion: Literal[1, 2]
     stage: str

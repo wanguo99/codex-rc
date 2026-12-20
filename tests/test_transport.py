@@ -169,6 +169,19 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         return result
 
     async def run_proxy(self, process):
+        if process.term_type == "xterm-256color":
+            try:
+                while True:
+                    try:
+                        raw = await process.stdin.read(4096)
+                    except asyncssh.TerminalSizeChanged:
+                        continue
+                    if not raw:
+                        break
+                    process.stdout.write(raw)
+            finally:
+                process.exit(0)
+            return
         self.proxy_commands.append(process.command)
         if self.linux_start_fixture and process.command == LINUX_SOCKET_PROBE_COMMAND:
             process.stdout.write((self.linux_default + "\n").encode())
@@ -278,11 +291,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         finally:
             self.clients.discard(ws)
 
-    async def central_environment(self, binding=None):
+    async def central_environment(self, binding=None, *, terminal=False):
         root = Path(self.tmp.name)
         origin = "https://localhost:6201"
         config = CentralConfig(root / "central.db", os.urandom(32), frozenset({origin}), root, root, root)
-        app = create_central_app(config)
+        app = create_central_app(replace(config, ssh_terminal_enabled=terminal))
         connections = app.state.connections
         self.addAsyncCleanup(connections.close)
         repo = app.state.repository
@@ -311,6 +324,97 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         entry = connections.reader(owner, target)
         self.tasks.append(entry.task)
         return entry
+
+    async def test_terminal_separate_pty_ownership_and_shutdown(self):
+        client, connections, owner, approval, target = await self.central_environment(terminal=True)
+        initialize_vault_key(connections.registry, Path(self.tmp.name))
+        response = await client.post(
+            f"/api/v2/targets/{target}/connect",
+            json=dict(method="password", operationId=str(uuid4()), password=PASSWORD, remember=True),
+        )
+        self.assertEqual(response.status_code, 202)
+        await self.until(lambda: connections.active[target].online)
+        entry = connections.reader(owner, target)
+        self.tasks.append(entry.task)
+        app = client._transport.app
+        epoch = entry.manager.epoch
+        data = dict(
+            type="open",
+            targetId=target,
+            threadId=T,
+            epoch=epoch,
+            pageId=str(uuid4()),
+            cols=80,
+            rows=24,
+            defaultDirectory=True,
+        )
+
+        async def open_ws(body, origin="https://localhost:6201", device=owner.device_id):
+            incoming, outgoing = asyncio.Queue(), asyncio.Queue()
+            scope = {
+                "type": "websocket",
+                "scheme": "wss",
+                "path": "/api/v2/terminal",
+                "query_string": b"",
+                "headers": [
+                    (b"host", b"localhost:6201"),
+                    (b"origin", origin.encode()),
+                    (b"cookie", f"{COOKIE}=fixture-owner-cookie".encode()),
+                ],
+                "subprotocols": ["codex-rc-terminal-v1", "device." + device],
+            }
+            await incoming.put({"type": "websocket.connect"})
+            await incoming.put({"type": "websocket.receive", "text": json.dumps(body)})
+            task = asyncio.create_task(app(scope, incoming.get, outgoing.put))
+            self.addAsyncCleanup(self.stop_terminal, task)
+
+            async def receive():
+                message = await asyncio.wait_for(outgoing.get(), 4)
+                if message["type"] == "websocket.accept":
+                    return await receive()
+                if "text" in message:
+                    return json.loads(message["text"])
+                return message
+
+            return incoming, receive, task
+
+        for body, opts in [
+            (data, {"device": "wrong"}),
+            (data, {"origin": "https://other.invalid"}),
+            (dict(data, epoch="expired"), {}),
+            (dict(data, targetId=str(uuid4())), {}),
+            (dict(data, command="untrusted"), {}),
+        ]:
+            _, receive, task = await open_ws(body, **opts)
+            await asyncio.wait_for(task, 3)
+            self.assertIn((await receive())["type"], ["websocket.close", "error"])
+        self.assertEqual(len(self.authentications), 1)
+        queue, receive, task = await open_ws(data)
+        self.assertEqual((await receive())["type"], "ready")
+        self.assertEqual(len(self.authentications), 2)
+        _, other, duplicate = await open_ws(data)
+        self.assertEqual((await other())["type"], "error")
+        await duplicate
+        await queue.put(
+            {"type": "websocket.receive", "text": json.dumps(dict(type="resize", cols=100, rows=32))}
+        )
+        await queue.put({"type": "websocket.receive", "bytes": b"fixture\x03"})
+        self.assertEqual((await receive())["bytes"], b"fixture\x03")
+        await queue.put({"type": "websocket.disconnect", "code": 1000})
+        await asyncio.wait_for(task, 3)
+        self.assertIs(connections.reader(owner, target), entry)
+        self.assertEqual(entry.manager.epoch, epoch)
+        _, receive, task = await open_ws(data)
+        self.assertEqual((await receive())["type"], "ready")
+        connections.registry.revoke(approval)
+        await asyncio.wait_for(task, 4)
+        self.assertNotIn("thread/resume", self.requests)
+        self.assertNotIn("turn/start", self.requests)
+
+    @staticmethod
+    async def stop_terminal(task):
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
     async def test_history_output_concurrent_offsets_and_fresh_reread(self):
         from codex_rc.domain import MAX_TEXT

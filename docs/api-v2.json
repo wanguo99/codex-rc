@@ -1257,6 +1257,11 @@
             "title": "Mode",
             "type": "string"
           },
+          "sshTerminal": {
+            "default": false,
+            "title": "Sshterminal",
+            "type": "boolean"
+          },
           "stage": {
             "title": "Stage",
             "type": "string"

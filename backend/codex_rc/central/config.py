@@ -129,6 +129,7 @@ class CentralConfig:
     ssh_user_known_hosts: Path | None = None
     ssh_first_use_networks: tuple[str, ...] = ()
     public_registration: bool = False
+    ssh_terminal_enabled: bool = False
     windows_ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
     self_ssh: SelfSSHConfig | None = None
     message_limits: MessageLimits = MessageLimits()
@@ -234,6 +235,7 @@ class CentralConfig:
             ssh_first_use_networks=tuple(
                 filter(None, os.environ.get("CODEX_RC_SSH_FIRST_USE_NETWORKS", "").split(","))
             ),
+            ssh_terminal_enabled=os.environ.get("CODEX_RC_SSH_TERMINAL_ENABLED") == "1",
             public_registration=os.environ.get("CODEX_RC_PUBLIC_REGISTRATION") == "1",
             ssh_hosts=pins,
             windows_ssh_hosts=load_trusted_hosts(Path(windows_hosts).expanduser()) if windows_hosts else {},

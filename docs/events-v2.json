@@ -690,6 +690,43 @@
   "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
   "x-path": "/api/v2/tabs/{slot}/events",
   "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Missing or mismatched device subprotocols are rejected.",
+  "x-ssh-terminal": {
+    "authentication": "Enabled deployments only. Trusted Origin, browser session, matching device, owned live target and thread, pinned SSH host, verified saved credential.",
+    "binary": "PTY bytes after ready only. Input <= 65536 bytes per frame. No resume or replay.",
+    "control": {
+      "close": [],
+      "open": [
+        "targetId",
+        "threadId",
+        "epoch",
+        "pageId",
+        "cols",
+        "rows",
+        "defaultDirectory?"
+      ],
+      "resize": [
+        "cols",
+        "rows"
+      ]
+    },
+    "path": "/api/v2/terminal",
+    "server": {
+      "error": [
+        "code"
+      ],
+      "idle": [],
+      "ready": [
+        "user",
+        "host",
+        "port",
+        "cwd"
+      ]
+    },
+    "subprotocols": [
+      "codex-rc-terminal-v1",
+      "device.{deviceId}"
+    ]
+  },
   "x-subprotocol": [
     "codex-rc-v2",
     "device.<authenticated-device-id>"

@@ -180,6 +180,9 @@ def create_central_app(
         return response
 
     app.state.cookie_port = config.port
+    from .terminal import install_terminal
+
+    install_terminal(app, config, auth, connections)
 
     @app.exception_handler(TargetReadUnavailable)
     async def target_read_error(request, exc):
@@ -258,6 +261,7 @@ def create_central_app(
             "apiVersion": 2,
             "stage": "M8-candidate",
             "messageLimits": config.message_limits,
+            "sshTerminal": config.ssh_terminal_enabled,
         }
 
     @app.get("/api/v2/health/live", response_model=HealthView)

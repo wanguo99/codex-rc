@@ -1974,6 +1974,11 @@ export interface components {
        * @enum {string}
        */
       mode: 'local' | 'central'
+      /**
+       * Sshterminal
+       * @default false
+       */
+      sshTerminal: boolean
       /** Stage */
       stage: string
     }
