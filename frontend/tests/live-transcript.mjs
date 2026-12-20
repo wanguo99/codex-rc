@@ -69,7 +69,8 @@ export async function assertLiveTranscript(page, controls, reads) {
 
   const execution = page.getByRole('switch', { name: '实时执行记录', exact: true })
   assert.equal(await execution.getAttribute('aria-checked'), 'false')
-  assert.equal(await page.getByText('查看本轮执行记录', { exact: true }).count(), 0)
+  const historical = page.getByRole('button', { name: '执行记录', exact: true })
+  assert.equal(await historical.count(), 0)
   const activityReads = () => reads.filter((path) => path.endsWith('/activity')).length
   const outputReads = () => reads.filter((path) => path.endsWith('/items/command')).length
   assert.equal(activityReads(), 0)
@@ -169,6 +170,25 @@ export async function assertLiveTranscript(page, controls, reads) {
   )
   assert.equal(await page.locator('.execution-switch + .turn-completion').count(), 1)
   assert.equal(await execution.getAttribute('aria-checked'), 'true')
+  // EX16. A completed live turn becomes an on-demand record on the next turn.
+  const next = {
+    ...liveTurn,
+    id: 'next-turn',
+    items: [{ id: 'next-reply', type: 'agentMessage', status: 'inProgress', text: '下一轮实时正文' }],
+  }
+  const newPage = page.waitForResponse((response) => response.url().includes('/turns/next-turn/activity'))
+  streamReply(false, [next], { ...activity('下一轮执行输出'), turnId: next.id })
+  await panel.getByText('下一轮执行输出', { exact: true }).waitFor({ timeout: 5000 })
+  await historical.waitFor({ timeout: 5000 })
+  assert.equal(await historical.getAttribute('aria-expanded'), 'false')
+  assert.equal(await execution.getAttribute('aria-checked'), 'true')
+  assert.equal(controls.liveSelection.subscription, enabledSubscription)
+  await newPage
+  assert.deepEqual(
+    reads.filter((path) => path.endsWith('/activity')).map((path) => path.split('/').at(-2)),
+    ['turn', 'next-turn'],
+  )
+  assert.equal(outputReads(), 2)
   await execution.click()
   await panel.waitFor({ state: 'detached' })
   for (let attempt = 0; controls.liveSelection.activity && attempt < 40; attempt++)
@@ -177,7 +197,7 @@ export async function assertLiveTranscript(page, controls, reads) {
   streamReply(false, [], activity('关闭后不应该显示'), enabledSubscription)
   assert.equal(await execution.getAttribute('aria-checked'), 'false')
   assert.equal(await page.getByText('关闭后不应该显示', { exact: true }).count(), 0)
-  assert.equal(activityReads(), 1)
+  assert.equal(activityReads(), 2)
   streamReply(true, [])
   await streamed.waitFor({ state: 'detached' })
 }

@@ -1366,6 +1366,8 @@ export async function withWorkspaceFixture(run, options = {}) {
         }
       } else if (path.endsWith('/threads/older-id/goal')) {
         json = { goal: { objective: '合成任务目标', status: 'active' } }
+      } else if (path.endsWith('/turns/next-turn/activity')) {
+        json = { items: [], nextCursor: null }
       } else if (path.endsWith('/activity')) {
         json = {
           items: [
