@@ -21,6 +21,7 @@ type SyncOptions = {
   pruneEnvironmentData: (versions: EnvironmentVersions, scopes: EnvironmentScope[]) => void
   disconnected: (issue: ConnectionIssue) => void
   connected: () => void
+  probing: () => void
   responsive: () => void
   schedule: (connectionChanged: boolean) => void
 }
@@ -29,6 +30,7 @@ export function createWorkspaceEventHandler(options: SyncOptions) {
   const { versions, catalog } = options
   return (event: WorkspaceEvent) => {
     if (!options.identityCurrent()) return
+    if (event.kind === 'probing') return options.probing()
     if (event.kind === 'responsive') return options.responsive()
     if (event.kind === 'transcript') {
       options.receiveTranscript(event)

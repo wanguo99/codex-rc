@@ -62,7 +62,7 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   replaceGlobal(t, 'window', window)
   replaceGlobal(t, 'document', document)
   const feed = subscribeEvents(
-    '/events',
+    '/api/v2/events',
     [],
     (value) => value,
     (event) => {
@@ -112,6 +112,7 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
     'versions',
     'disconnected',
     'versions',
+    'probing',
     'disconnected',
     'versions',
     'disconnected',

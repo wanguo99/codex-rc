@@ -503,7 +503,7 @@ export function useSessionInteractions(options: Options) {
     pendingDeniedTargets.value.add(target)
     pending.value = pending.value.filter((item) => item.target !== target)
   }
-  function cancelPendingReads() {
+  function cancelPendingReads(keepResponses = false) {
     pendingGeneration++
     indices.invalidate()
     checks.clear()
@@ -515,7 +515,7 @@ export function useSessionInteractions(options: Options) {
     pendingTimer = undefined
     nextPendingRead = 0
     snapshots.invalidate()
-    responses.clear()
+    if (!keepResponses) responses.clear()
   }
   function applyPendingVersions(next: EnvironmentVersions, previous: EnvironmentVersions | null) {
     for (const [target, version] of Object.entries(previous ?? {}))
@@ -529,8 +529,8 @@ export function useSessionInteractions(options: Options) {
     }
     pending.value = pending.value.filter((index) => next[index.target]?.epoch === index.epoch)
   }
-  function disconnectPending() {
-    cancelPendingReads()
+  function disconnectPending(keepResponses = false) {
+    cancelPendingReads(keepResponses)
     pending.value = pending.value.map((index) => ({ ...index, complete: false }))
   }
   function clearInteractionPresentation() {

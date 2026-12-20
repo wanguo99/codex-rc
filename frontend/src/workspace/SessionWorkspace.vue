@@ -444,6 +444,7 @@ const toast = ref('')
 const preferenceError = ref('')
 const loading = ref(true)
 const refreshing = ref(false)
+const probing = ref(false)
 const recovering = ref(false)
 const streamIssue = ref<ConnectionIssue | null>(null)
 function connectionLost() {
@@ -1104,7 +1105,7 @@ watch(
     return JSON.stringify([rowKey(row), version.catalogRevision, row.thread.attached])
   },
   (key) => {
-    if (key && document.visibilityState === 'visible') void commands.refresh(true)
+    if (key && !probing.value && document.visibilityState === 'visible') void commands.refresh(true)
   },
 )
 const workspaceModalOpen = computed(
@@ -1489,7 +1490,7 @@ function identityCurrent(signal?: AbortSignal) {
   return active && props.identityCurrent(props.identity, signal)
 }
 function writeReady(signal?: AbortSignal) {
-  return active && !recovering.value && props.identityWriteReady(props.identity, signal)
+  return active && !probing.value && !recovering.value && props.identityWriteReady(props.identity, signal)
 }
 async function verifyClipboard(signal: AbortSignal) {
   if (!active || signal.aborted) return false
@@ -1947,6 +1948,19 @@ function toggleExecution() {
   else executionSessions.value.add(key)
 }
 
+function verifyForeground() {
+  // The authenticated pong establishes liveness, not the validity of an
+  // earlier control snapshot. Preserve drafts and in-flight response locks.
+  if (!probing.value) return
+  disconnectPending(true)
+  commands.control.value = null
+  probing.value = false
+  const scope = selected.value
+  if (scope && versions.value?.[scope.target]?.epoch === scope.epoch) void commands.refresh(true)
+  for (const [target, { epoch }] of Object.entries(versions.value ?? {})) {
+    if (interactionConnected({ target, epoch })) queuePendingRefresh({ target, epoch })
+  }
+}
 const event = createWorkspaceEventHandler({
   versions,
   catalog,
@@ -1977,22 +1991,23 @@ const event = createWorkspaceEventHandler({
     prefs.prune(scopes)
     usage.prune(scopes)
   },
+  probing() {
+    probing.value = true
+  },
   connected() {
+    if (probing.value) verifyForeground()
     if (streamIssue.value) void checkAssets()
     streamIssue.value = null
   },
   disconnected(issue) {
     // A retry may fail before the replacement server has opened its listener.
     if (!streamIssue.value || issue === 'update') streamIssue.value = issue
-    disconnectPending()
+    disconnectPending(probing.value)
     liveActivity.value = null
     emit('degraded')
     usage.disconnected()
   },
-  responsive() {
-    // A verified map may already have arrived while the tab was hidden.
-    if (sessionSyncing.value) void commands.refresh(true)
-  },
+  responsive: verifyForeground,
   schedule(connectionChanged) {
     if (connectionChanged) {
       schedule()
@@ -2045,8 +2060,9 @@ onMounted(() => {
   syncLiveSelection()
   void refresh()
   interval = window.setInterval(() => {
+    if (document.visibilityState !== 'visible' || probing.value) return
     schedule()
-    if (quotaRecovery.value && document.visibilityState === 'visible') {
+    if (quotaRecovery.value) {
       void commands.refresh()
       pullUsage()
     }

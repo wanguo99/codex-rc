@@ -88,6 +88,7 @@ export function subscribeEvents(
     if (probeTimer !== undefined) return
     // OPEN may describe a connection that disappeared while the tab was frozen.
     // Check the authenticated transport without replaying the transcript or a write.
+    listener({ kind: 'probing' })
     probeTimer = window.setTimeout(() => disconnect(stream, true), PROBE_TIMEOUT_MS)
     try {
       stream.send(JSON.stringify({ type: 'workbench.ping', sequence: ++probeSequence }))

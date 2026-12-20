@@ -396,6 +396,7 @@ test('chat: a service update keeps the mobile draft and waits for a valid replac
 
 test('chat: foreground repairs a silently lost workbench without resuming a thread or losing the draft', async () => {
   const probes = []
+  const firstProbe = Promise.withResolvers()
   await withWorkspaceFixture(
     async (ctx) => {
       const { page, sessionRow, controls, publish, versions, updateAttention } = ctx
@@ -425,6 +426,13 @@ test('chat: foreground repairs a silently lost workbench without resuming a thre
         }, value)
       await visible(false)
       await visible(true)
+      await firstProbe.promise
+      assert.equal(await enabled.count(), 0)
+      assert.equal(await editor.inputValue(), '切回前台时保留的草稿')
+      const pending = page.waitForRequest('**/targets/east/pending')
+      const control = page.waitForRequest('**/targets/east/threads/shared/control')
+      first.send(JSON.stringify({ type: 'workbench.pong', schemaVersion: 2, sequence: probes[0] }))
+      await Promise.all([pending, control, enabled.waitFor()])
       await page.waitForTimeout(2300)
       assert.equal(probes.length, 1)
       assert.equal(controls.eventSocket, first)
@@ -470,6 +478,7 @@ test('chat: foreground repairs a silently lost workbench without resuming a thre
     {
       onProbe(socket, sequence) {
         probes.push(sequence)
+        if (probes.length === 1) return firstProbe.resolve()
         // The first probe succeeds. Only its stale response arrives on the next wake.
         socket.send(JSON.stringify({ type: 'workbench.pong', schemaVersion: 2, sequence: probes[0] }))
       },
