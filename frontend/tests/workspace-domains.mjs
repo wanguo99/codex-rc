@@ -2522,7 +2522,7 @@ test('catalog: sustained updates coalesce full refreshes while a new approval st
   )
 })
 
-for (const width of [1280, 375]) {
+for (const width of [1280, 375, 390]) {
   test('terminal: separate floating shell, paste and preserved draft ' + width, async () => {
     await withWorkspaceFixture(
       async (ctx) => {
@@ -2595,6 +2595,20 @@ for (const width of [1280, 375]) {
         assert.equal(opened, 1)
         assert.equal(frames.join(''), '\x03a\rb')
         assert.equal(await input.inputValue(), 'terminal draft')
+        if (width < 760) {
+          assert.equal((await panel.boundingBox()).width, width)
+          await page.goBack()
+          await panel.waitFor({ state: 'hidden' })
+          await page.getByRole('button', { name: /终端仍连接/ }).click()
+          await panel.getByRole('button', { name: 'Ctrl', exact: true }).click()
+          await page.keyboard.press('d')
+          await panel.getByRole('button', { name: 'Esc', exact: true }).click()
+          await page.setViewportSize({ width: 740, height: 340 })
+          await page.waitForTimeout(200)
+          assert.equal((await panel.boundingBox()).height, 340)
+          assert.equal(frames.slice(-2).join(''), '\x04\x1b')
+          assert.equal(opened, 1)
+        }
         await page.setViewportSize({ width: width === 1280 ? 800 : 320, height: 590 })
         await page.waitForTimeout(300)
         assert.ok(controls.some((x) => x.type === 'resize'))

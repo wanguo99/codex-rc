@@ -46,7 +46,53 @@ let observer: ResizeObserver
 let pending = 0
 let animation = 0
 const position = ref<{ left: string; top: string }>()
-const placement = computed(() => (maximized.value ? undefined : position.value))
+const mobile = matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)')
+const compact = ref(mobile.matches)
+const viewport = ref<Record<string, string>>({})
+const placement = computed(() =>
+  compact.value ? viewport.value : maximized.value ? undefined : position.value,
+)
+const modifier = ref('')
+const auxiliary = ['Esc', 'Tab', 'Ctrl', 'Alt', '←', '↑', '↓', '→']
+const keys: Record<string, string> = {
+  Esc: '\x1b',
+  Tab: '\t',
+  '←': '\x1b[D',
+  '↑': '\x1b[A',
+  '↓': '\x1b[B',
+  '→': '\x1b[C',
+}
+function input(data: string) {
+  const key = modifier.value
+  modifier.value = ''
+  if (key === 'Ctrl' && /^[A-Za-z@[\]\\^_]$/.test(data)) data = String.fromCharCode(data.charCodeAt(0) & 31)
+  if (key === 'Alt') data = '\x1b' + data
+  send(new TextEncoder().encode(data))
+}
+function shortcut(key: string) {
+  focus()
+  if (keys[key]) input(keys[key])
+  else modifier.value = modifier.value === key ? '' : key
+}
+function historyEntry() {
+  if (compact.value && !hidden.value && history.state?.terminalPage !== pageId)
+    history.pushState({ ...history.state, terminalPage: pageId }, '')
+}
+function pop() {
+  if (history.state?.terminalPage === pageId && !history.state?.directoryPicker) history.back()
+}
+function viewportChanged() {
+  compact.value = mobile.matches
+  const v = window.visualViewport
+  viewport.value = {
+    left: (v?.offsetLeft ?? 0) + 'px',
+    top: (v?.offsetTop ?? 0) + 'px',
+    width: (v?.width ?? innerWidth) + 'px',
+    height: (v?.height ?? innerHeight) + 'px',
+  }
+  historyEntry()
+  layout()
+}
 
 function focus() {
   if (!hidden.value && !props.blocked && !preview.value) term.focus()
@@ -56,7 +102,7 @@ function layout() {
   animation = requestAnimationFrame(() => {
     if (!host.value?.clientWidth || !host.value.clientHeight) return
     fit.fit()
-    if (position.value && !maximized.value && frame.value) {
+    if (!compact.value && position.value && !maximized.value && frame.value) {
       const box = frame.value.getBoundingClientRect()
       move(box.left, box.top)
     }
@@ -70,7 +116,14 @@ function move(left: number, top: number) {
   }
 }
 function drag(e: PointerEvent) {
-  if (maximized.value || !frame.value || e.button !== 0 || (e.target as Element).closest('button')) return
+  if (
+    compact.value ||
+    maximized.value ||
+    !frame.value ||
+    e.button !== 0 ||
+    (e.target as Element).closest('button')
+  )
+    return
   const bar = e.currentTarget as HTMLElement
   const box = frame.value.getBoundingClientRect()
   bar.setPointerCapture(e.pointerId)
@@ -85,12 +138,15 @@ function restoreFocus() {
 }
 function minimize() {
   hidden.value = true
+  pop()
+  modifier.value = ''
   preview.value = ''
   term.blur()
   restoreFocus()
 }
 function show() {
   hidden.value = false
+  historyEntry()
   void nextTick(() => {
     layout()
     focus()
@@ -100,17 +156,24 @@ defineExpose({ show })
 function close() {
   const ws = socket
   socket = null
+  modifier.value = ''
   ready.value = false
   preview.value = ''
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'close' }))
   ws?.close()
 }
 function disconnect() {
+  hidden.value = true
+  pop()
   close()
   restoreFocus()
   emit('close')
 }
 function fail(code: string) {
+  if (code === 'changed') {
+    disconnect()
+    return
+  }
   error.value = code
   note.value = ''
   close()
@@ -235,7 +298,26 @@ onMounted(() => {
   term.open(host.value!)
   term.parser.registerOscHandler(52, () => true)
   term.parser.registerOscHandler(8, () => true)
-  term.onData((text) => send(new TextEncoder().encode(text)))
+  term.onData(input)
+  const options = { signal: lifecycle.signal }
+  window.addEventListener(
+    'popstate',
+    () => {
+      if (!hidden.value && compact.value && history.state?.terminalPage !== pageId) minimize()
+    },
+    options,
+  )
+  window.visualViewport?.addEventListener('resize', viewportChanged, options)
+  window.visualViewport?.addEventListener('scroll', viewportChanged, options)
+  window.addEventListener(
+    'blur',
+    () => {
+      modifier.value = ''
+    },
+    options,
+  )
+  mobile.addEventListener('change', viewportChanged, options)
+  viewportChanged()
   term.onBinary((data) => send(Uint8Array.from(data, (c) => c.charCodeAt(0))))
   term.onResize(({ cols, rows }) => {
     if (ready.value && socket?.readyState === WebSocket.OPEN)
@@ -243,8 +325,15 @@ onMounted(() => {
   })
   observer = new ResizeObserver(layout)
   observer.observe(host.value!)
-  window.addEventListener('resize', layout, { signal: lifecycle.signal })
-  window.addEventListener('pagehide', disconnect, { signal: lifecycle.signal })
+  window.addEventListener('resize', viewportChanged, { signal: lifecycle.signal })
+  window.addEventListener(
+    'pagehide',
+    () => {
+      close()
+      emit('close')
+    },
+    options,
+  )
   fit.fit()
   connect()
 })
@@ -266,7 +355,8 @@ onBeforeUnmount(() => {
       v-show="!hidden"
       aria-label="SSH 终端"
       class="ssh-terminal"
-      :class="{ maximized }"
+      :class="{ maximized: maximized && !compact, compact }"
+      @focusout="modifier = ''"
       :style="placement"
       :inert="blocked"
       @keydown.stop
@@ -279,6 +369,7 @@ onBeforeUnmount(() => {
         <button type="button" aria-label="收起终端" @click="minimize">−</button>
         <button
           type="button"
+          v-if="!compact"
           :aria-label="maximized ? '还原终端' : '最大化终端'"
           @click="maximized = !maximized"
         >
@@ -292,6 +383,19 @@ onBeforeUnmount(() => {
         <button type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
       </div>
       <div ref="host" class="screen"></div>
+      <div v-if="compact" class="aux">
+        <button
+          v-for="key in auxiliary"
+          :key="key"
+          type="button"
+          :aria-pressed="modifier === key"
+          :disabled="!ready"
+          @pointerdown.prevent
+          @click="shortcut(key)"
+        >
+          {{ key }}
+        </button>
+      </div>
       <div v-if="error || note" role="status" class="notice">
         {{ error ? (errors[error] ?? '终端连接已结束。') : note }}
         <button v-if="error === 'directory'" type="button" @click="connect(true)">使用账号默认目录</button>
@@ -426,5 +530,36 @@ header strong,
 }
 .paste button {
   margin: 4px;
+}
+.ssh-terminal.compact {
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  border-radius: 0;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.compact header {
+  cursor: default;
+}
+.compact .screen :deep(textarea) {
+  font-size: 16px !important;
+}
+.aux {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: #192330;
+}
+.aux button {
+  flex: 1;
+  min-width: 0;
+  padding: 2px;
+  min-height: 38px;
+}
+.aux button[aria-pressed='true'] {
+  background: #8de4c2;
+  color: #101721;
 }
 </style>

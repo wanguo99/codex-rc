@@ -344,3 +344,7 @@ npm --prefix frontend run api:generate
 ### B2.1 Windows 平台适配
 
 会话目录模式明确使用 PowerShell，允许绝对盘符和 UNC 路径，UTF-8 路径按数据编码，固定脚本调用 Set-Location -LiteralPath，等待独立随机标记。默认目录模式直接请求目标的登录 Shell。设备命名空间、超长或相对路径拒绝。未修改注册表或代码页。W02 路径编码夹具及 Linux 回环 SSH 等 35 项测试通过。W01–W04 原生 Windows、ConPTY、实际 UNC 权限和编码仍待真机验证。
+
+### B2.2 手机合成验收
+
+增加 visualViewport、安全区、手机返回收起和一次性 Ctrl/Alt 辅助行。先复现窄屏浮窗溢出，再用 Chromium 与 WebKit 各通过 4 项专项测试。M01、M03、M04 部分覆盖 375、390、320 和横向 740 px 模拟视口、Ctrl+D、Esc、粘贴预览、返回保留连接和断开。M02、真机触控、系统切后台和换网未测。关闭配置后重启 RC 可停用整个终端。
