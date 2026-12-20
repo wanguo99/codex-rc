@@ -1,6 +1,8 @@
 """Exercise real HTTPS cookie races on a private ephemeral Central instance."""
 
 import asyncio
+from contextlib import asynccontextmanager
+import sys
 import os
 from pathlib import Path
 import secrets
@@ -14,7 +16,7 @@ from codex_rc.central.web import create_central_app
 from codex_rc.passwords import hash_password
 
 
-async def probe(root):
+def certificate(root):
     cert, key = root / "cert", root / "key"
     subprocess.run(
         [
@@ -38,6 +40,29 @@ async def probe(root):
         check=True,
         capture_output=True,
     )
+    return cert, key
+
+
+@asynccontextmanager
+async def serve(app, sock, cert, key):
+    server = uvicorn.Server(
+        uvicorn.Config(app, ssl_certfile=cert, ssl_keyfile=key, log_level="warning", access_log=False)
+    )
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    try:
+        while not server.started:
+            if task.done():
+                await task
+                raise RuntimeError("Test service did not start")
+            await asyncio.sleep(0.05)
+        yield
+    finally:
+        server.should_exit = True
+        await task
+
+
+async def probe(root):
+    cert, key = certificate(root)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -54,17 +79,9 @@ async def probe(root):
         )
         password = secrets.token_urlsafe(24)
         app.state.repository.bootstrap_admin("fixture-admin", hash_password(password))
-        server = uvicorn.Server(
-            uvicorn.Config(app, ssl_certfile=cert, ssl_keyfile=key, log_level="warning", access_log=False)
-        )
-        task = asyncio.create_task(server.serve(sockets=[sock]))
-        try:
-            while not server.started:
-                if task.done():
-                    await task
-                    raise RuntimeError("Test service did not start")
-                await asyncio.sleep(0.05)
-            for engine in ("chromium", "webkit"):
+        app.state.repository.create_user("fixture-member", hash_password(password))
+        async with serve(app, sock, cert, key):
+            for engine in engines():
                 await asyncio.to_thread(
                     subprocess.run,
                     ["node", "frontend/tests/shared-login-https.mjs", str(port)],
@@ -72,11 +89,20 @@ async def probe(root):
                     check=True,
                     timeout=90,
                 )
-        finally:
-            server.should_exit = True
-            await task
+
+
+def engines():
+    return (
+        [os.environ["PLAYWRIGHT_BROWSER"]] if "PLAYWRIGHT_BROWSER" in os.environ else ["chromium", "webkit"]
+    )
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         asyncio.run(probe(Path(temp)))
+        if "--terminal" in sys.argv:
+            sys.path.insert(0, str(Path("tests").resolve()))
+            from terminal_browser import verify
+
+            for engine in engines():
+                asyncio.run(verify(engine, serve, Path(temp) / "cert", Path(temp) / "key"))

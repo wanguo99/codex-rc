@@ -291,10 +291,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         finally:
             self.clients.discard(ws)
 
-    async def central_environment(self, binding=None, *, terminal=False):
+    async def central_environment(self, binding=None, *, terminal=False, browser_origin=None):
         root = Path(self.tmp.name)
         origin = "https://localhost:6201"
         config = CentralConfig(root / "central.db", os.urandom(32), frozenset({origin}), root, root, root)
+        if browser_origin:
+            config = replace(
+                config, origins=config.origins | {browser_origin}, frontend=Path("frontend/dist").resolve()
+            )
         app = create_central_app(replace(config, ssh_terminal_enabled=terminal))
         connections = app.state.connections
         self.addAsyncCleanup(connections.close)

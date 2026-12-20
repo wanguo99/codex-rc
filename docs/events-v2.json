@@ -719,7 +719,8 @@
         "user",
         "host",
         "port",
-        "cwd"
+        "cwd",
+        "windows"
       ]
     },
     "subprotocols": [

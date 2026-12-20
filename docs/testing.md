@@ -220,3 +220,5 @@ done
 ### 终端传输
 
 `PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b test_terminal test_transport test_auth_route_gate test_lan test_registry_vault` 覆盖独立回环 SSH PTY、原生模拟服务、设备和目标校验、过期代次、重复握手、撤权、背压、目录及原连接存活。PTY 夹具只回显合成字节，目录启动测试使用本机临时目录及无副作用的 pwd。关闭开关可单独停用终端。
+
+构建后可运行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py --terminal`。默认运行 Chromium、WebKit，容器 CI 只设置 `PLAYWRIGHT_BROWSER=chromium`。先让不同账号并发登录，验证同一身份、刷新、跨页退出和关闭开关时的直连拒绝。再通过临时 HTTPS 页面打开真实 xterm，用独立 WSS 经 Central 连接回环 AsyncSSH 回显 PTY。验证收到合成回显、收起再开无新增认证、服务端退出后终端移除、模拟 App Server 没有收到 turn/start。测试程序不接受外部目标。

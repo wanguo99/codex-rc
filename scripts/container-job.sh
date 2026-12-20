@@ -51,6 +51,7 @@ if [[ $1 == test ]]; then
   for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency; do
     npm --prefix frontend run "$task"
   done
+  PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal
   npm --prefix frontend run test:workspace:domains 2>&1 | tee "$out/workspace-domains.tap" || { touch "$out/workspace.failed"; exit 1; }
   npm --prefix frontend run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
   exit 0
