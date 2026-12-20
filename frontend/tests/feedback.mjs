@@ -29,16 +29,40 @@ for (const admin of [false, true]) {
         await page.setViewportSize({ width, height: 700 })
         const rows = await tabs.evaluateAll((items) =>
           items.map((el) => ({
-            top: el.offsetTop,
+            left: el.offsetLeft,
+            title: el.innerText.trim(),
+            icon: el.querySelector('svg').getBoundingClientRect().width,
+            font: parseFloat(getComputedStyle(el).fontSize),
             fits: el.scrollWidth <= el.clientWidth + 1 && el.offsetHeight >= 44,
           })),
         )
-        assert.equal(new Set(rows.map((row) => row.top)).size, 1)
-        assert.ok(rows.every((row) => row.fits))
+        assert.equal(new Set(rows.map((row) => row.left)).size, 1)
+        assert.ok(
+          rows.every(
+            (row) =>
+              row.fits && row.title.length === 2 && row.icon === 16 && row.font <= (width <= 660 ? 11 : 13),
+          ),
+        )
       }
-      if (!admin) await page.setViewportSize({ width: 320, height: 640 })
+      await page.setViewportSize({ width: 320, height: 640 })
+      assert.equal(await panel.getByRole('tablist').getAttribute('aria-orientation'), 'vertical')
+      for (const tab of await tabs.all()) {
+        await tab.click()
+        const section = panel.getByRole('tabpanel')
+        await section.waitFor()
+        assert.ok(
+          await section.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.getBoundingClientRect().left >=
+                el.parentElement.querySelector('[role=tablist]').getBoundingClientRect().right - 1,
+          ),
+          await tab.innerText(),
+        )
+      }
+      await tabs.first().click()
       await tabs.first().press('End')
-      await panel.getByRole('tab', { name: '更新与反馈', selected: true }).waitFor()
+      await panel.getByRole('tab', { name: '更新', selected: true }).waitFor()
       const feedback = panel.getByRole('group', { name: '项目与反馈' })
       await feedback.waitFor()
       for (const [name, path] of [

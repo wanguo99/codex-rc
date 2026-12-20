@@ -4,6 +4,7 @@ import {
   lifecycleEligible,
   type DirectorySelection,
   type LifecycleAction,
+  type MenuLifecycleAction,
   type QuickLifecycleAction,
   type LifecycleCommand,
   type LifecycleRecord,
@@ -74,7 +75,7 @@ export function useSessionManagement(options: Options) {
   const managementAnchor = shallowRef<HTMLElement | null>(null)
   const lifecycleError = ref('')
   const management = ref<{ scope: SessionRef; archived: boolean } | null>(null)
-  const managementAction = ref<LifecycleAction | null>(null)
+  const managementAction = ref<MenuLifecycleAction | null>(null)
   const managementNotice = ref('')
   const managementError = ref('')
   const managementNeedsReview = ref(false)
@@ -88,8 +89,11 @@ export function useSessionManagement(options: Options) {
   const managementActions = computed(() => {
     const row = managedRow.value
     if (!row) return []
-    const actions: LifecycleAction[] = []
-    if (options.canManage()) actions.push('rename', archived.value ? 'unarchive' : 'archive')
+    const actions: MenuLifecycleAction[] = []
+    if (options.canManage()) {
+      actions.push('rename')
+      if (archived.value) actions.push('unarchive')
+    }
     if (options.canDelete()) actions.push('delete')
     return actions.map((kind) => ({
       kind,
@@ -258,7 +262,7 @@ export function useSessionManagement(options: Options) {
       } catch {
         if (active())
           lifecycleError.value = lifecycle.pendingFor(created).some((entry) => entry.action === 'rename')
-            ? '会话已创建，名称待核对。请查看操作记录。'
+            ? '会话已创建，名称待核对。请点击「核对命名操作」。'
             : '会话已创建，名称未设置。可从会话菜单重新命名。'
       } finally {
         schedule()

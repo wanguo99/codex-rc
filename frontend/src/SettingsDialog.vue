@@ -118,13 +118,19 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
   height: min(100%, 460px);
 }
 .settings-panel :deep(.workspace-panel-body) {
-  padding-block: 4px 12px;
+  padding-block: 10px 14px;
+  overflow: hidden;
   scrollbar-gutter: auto;
 }
 .settings-panel :deep(.workspace-panel-header) {
   background: var(--panel);
-  border-bottom: 0;
-  padding-block: 12px 4px;
+  padding-block: 10px;
+}
+.settings-panel :deep(.workspace-panel-header h2) {
+  font-size: 16px;
+}
+.settings-panel :deep(.dialog-close) {
+  font-size: 20px;
 }
 .version-panel :deep(.workspace-panel) {
   width: min(100%, 440px);

@@ -392,6 +392,10 @@ test('management resolves scoped row and revalidates directory reads; no automat
   assert.equal(m.quickActionAllowed(row, 'delete'), true)
   assert.equal(m.quickActionAllowed(row, 'rename'), true)
   m.management.value = { scope: row, archived: false }
+  assert.equal(
+    m.managementActions.value.some((action) => action.kind === 'archive'),
+    false,
+  )
   assert.ok(m.managementActions.value.some((action) => action.kind === 'delete' && action.enabled))
   assert.equal(writes, 0)
   const pendingRead = m.directorySource.value.read(east, null, new AbortController().signal)

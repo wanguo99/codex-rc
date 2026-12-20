@@ -81,8 +81,6 @@ import ToolRail, { type RailAction } from '../ToolRail.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
 import { useDesktopRail } from './desktopRail'
 import type { Appearance } from '../appearance'
-import QuickActions from '../QuickActions.vue'
-import type { QuickActionId } from '../quickActions'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
@@ -237,10 +235,6 @@ function updateViewport() {
   if (!mobile.value) closeDrawer(false)
   viewportFrame.schedule()
 }
-function toggleRail() {
-  if (mobile.value) closeDrawer()
-  else desktopRail.togglePin()
-}
 function openDrawer() {
   drawerOpen.value = true
   viewportFrame.schedule()
@@ -362,7 +356,8 @@ const pending = ref<PendingIndexSnapshot[]>([])
 const versions = ref<EnvironmentVersions | null>(null)
 let rememberedSession = readOpenSession(props.identity)
 const scanning = ref(false)
-const scanNotice = ref('')
+const scanResult = ref<'complete' | 'incomplete' | null>(null)
+let scanTimer = 0
 const prefs = useScopedPreferences({
   async readPreferences(scope, signal) {
     if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
@@ -496,10 +491,6 @@ const {
   contentLoader,
   itemLoader,
 } = useSessionInspector(props.adapter, reader, archived)
-const shortcutsOpen = ref(false)
-watch([selected, archived], () => {
-  shortcutsOpen.value = false
-})
 const drafts = useSessionDrafts(prefs.accountScope)
 const { outgoing, visibleOutgoing, attempt, previewMessage, previewAnswer, previewQueued, updateMessage } =
   useOutgoingMessages(reader, archived)
@@ -1142,20 +1133,16 @@ function inspectManagedSession(kind: 'search' | 'details') {
   if (kind === 'search') openMessageSearch()
   else openInspection('details', anchor)
 }
-function editManagedPreference(action: 'pin' | 'shortcuts') {
+function pinManagedSession() {
   const row = managedRow.value
   if (!row) return
-  if (action === 'pin') {
-    togglePin(row)
-    closeManagement()
-  } else {
-    closeManagement(false)
-    shortcutsOpen.value = true
-  }
+  void togglePin(row)
+  closeManagement()
 }
-function closeShortcuts() {
-  shortcutsOpen.value = false
-  void nextTick(() => chatHeader.value?.menuButton()?.focus({ preventScroll: true }))
+async function checkPendingManagement() {
+  const entry = management.value
+  await checkManagement()
+  if (entry && entry === management.value && managementPending.value.length) openManagementRecords()
 }
 function showToast(message: string) {
   clearTimeout(toastTimer)
@@ -1303,7 +1290,8 @@ async function scan() {
   const scopes = scanScopes.value
   if (!scopes.length) return
   scanning.value = true
-  scanNotice.value = ''
+  clearTimeout(scanTimer)
+  scanResult.value = null
   try {
     const results = await Promise.allSettled(
       scopes.map(async (scope) => {
@@ -1312,9 +1300,12 @@ async function scan() {
       }),
     )
     if (!active) return
-    scanNotice.value = results.some((result) => result.status === 'rejected')
-      ? '部分连接的扫描结果未确认，正在同步会话目录。'
-      : '扫描完成'
+    scanResult.value = results.some((result) => result.status === 'rejected') ? 'incomplete' : 'complete'
+    if (scanResult.value === 'complete') {
+      scanTimer = window.setTimeout(() => {
+        scanResult.value = null
+      }, 3000)
+    }
     await refresh()
   } finally {
     scanning.value = false
@@ -1387,46 +1378,6 @@ watch(
 const selectedPending = computed(() =>
   visiblePending.value.find((row) => selected.value && rowKey(row) === rowKey(selected.value)),
 )
-const shortcutIds = computed<QuickActionId[]>(() => {
-  const row = current.value
-  if (!row) return []
-  const ids: QuickActionId[] = ['search', 'details', 'latest', 'operations']
-  if (lifecycleScopeAvailable(row)) ids.push('copyId', 'resume', 'manageSession')
-  if (prefs.editable(row) && !archived.value) ids.push('pin')
-  if (selectedPending.value && !archived.value) ids.push('pending')
-  return ids
-})
-function executeShortcut(id: QuickActionId) {
-  const row = current.value
-  if (!row || !shortcutIds.value.includes(id)) return
-  shortcutsOpen.value = false
-  switch (id) {
-    case 'search':
-      openMessageSearch()
-      break
-    case 'details':
-      openInspection('details', chatHeader.value?.menuButton() ?? null)
-      break
-    case 'operations':
-      openCommandRecords()
-      break
-    case 'pin':
-      void togglePin(row)
-      break
-    case 'pending':
-      if (selectedPending.value) chooseInteraction(selectedPending.value)
-      break
-    case 'latest':
-      reader.jumpLatest()
-      break
-    case 'manageSession':
-    case 'copyId':
-    case 'resume':
-      openManagement(row, chatHeader.value?.menuButton() ?? null)
-      if (id !== 'manageSession') void copyManaged(id === 'resume')
-      break
-  }
-}
 const quotaRecovery = computed(() => commands.control.value?.quotaRecovery)
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
 // Both visible status indicators follow the same authorized catalog row.
@@ -2065,7 +2016,6 @@ const checkAssets = useAssetRefresh(() =>
     props.connectionsLocked ||
     activePanel.value ||
     workspaceModalOpen.value ||
-    shortcutsOpen.value ||
     batchMode.value ||
     messageSearchOpen.value ||
     commandBusy.value ||
@@ -2126,6 +2076,7 @@ onBeforeUnmount(() => {
   reader.reset()
   stream?.close()
   clearTimeout(refreshTimer)
+  clearTimeout(scanTimer)
   clearTimeout(toastTimer)
   clearInterval(interval)
 })
@@ -2160,7 +2111,7 @@ watch(versions, (next) => {
     @chat-back="backToList"
     @chat-menu="current && openManagement(current, chatHeader?.menuButton() ?? null)"
     :rail-open="railOpen"
-    :content-inactive="workspaceModalOpen || !!activePanel || shortcutsOpen"
+    :content-inactive="workspaceModalOpen || !!activePanel"
     @close-rail="closeDrawer"
     @update:list-width="appearance.width = $event"
   >
@@ -2187,7 +2138,7 @@ watch(versions, (next) => {
         :active-panel="activePanel"
         :theme="resolvedTheme"
         :theme-preference="appearance.theme"
-        @toggle="toggleRail"
+        @toggle="desktopRail.togglePin"
         @dismiss="dismissRail"
         @pointerenter="desktopRail.enter"
         @pointerleave="desktopRail.leave"
@@ -2207,6 +2158,7 @@ watch(versions, (next) => {
     <template #sessions>
       <WorkspaceListHeader
         ref="listHeader"
+        :scan-complete="scanResult === 'complete' && !archived"
         :title="
           filter === 'loaded'
             ? '活跃会话'
@@ -2231,7 +2183,9 @@ watch(versions, (next) => {
           <div ref="headerActions" class="header-actions" />
         </template>
       </WorkspaceListHeader>
-      <p v-if="scanNotice && !archived" class="scan-notice" role="status">{{ scanNotice }}</p>
+      <p v-if="scanResult === 'incomplete' && !archived" class="scan-notice failed" role="status">
+        部分连接的扫描结果未确认，正在同步会话目录。
+      </p>
       <WorkspaceSessionFilters
         :groups="filterGroups"
         :selection="filterSelection"
@@ -2786,6 +2740,13 @@ watch(versions, (next) => {
             >
               核对操作
             </button>
+            <button
+              v-if="commandRecords.some((item) => item.state === 'unknown' && !item.reviewed)"
+              class="outline"
+              @click="openCommandRecords"
+            >
+              核对上次操作
+            </button>
             <code v-for="entry in commandPending" :key="entry.id" class="receipt-id">{{ entry.id }}</code>
           </div>
         </div>
@@ -2835,13 +2796,6 @@ watch(versions, (next) => {
     </template>
     <slot name="connectionNotice" :issue="streamIssue ?? (recovering ? 'network' : null)" />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
-    <QuickActions
-      v-if="shortcutsOpen && current"
-      :allowed="shortcutIds"
-      :title="current.thread.title"
-      @close="closeShortcuts"
-      @invoke="executeShortcut"
-    />
     <HistorySearchPanel
       v-if="historySearchRef"
       :thread-id="historySearchRef.threadId"
@@ -2971,7 +2925,6 @@ watch(versions, (next) => {
       :notice="managementNotice"
       :error="managementError"
       :pending="managementPending"
-      :can-view-records="authorizedOperationTarget(managedRow.target)"
       :can-copy="lifecycleScopeAvailable(managedRow)"
       :can-inspect="!!current && rowKey(current) === rowKey(managedRow)"
       :preferences="
@@ -2983,20 +2936,17 @@ watch(versions, (next) => {
             }
           : undefined
       "
-      :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
       @inspect="inspectManagedSession"
-      @pin="editManagedPreference('pin')"
-      @shortcuts="editManagedPreference('shortcuts')"
+      @pin="pinManagedSession"
       @action="managementAction = $event"
       @copy-id="copyManaged(false)"
       @copy-resume="copyManaged(true)"
-      @check="checkManagement"
-      @records="openManagementRecords"
+      @check="checkPendingManagement"
       @close="closeManagement"
     />
     <InteractionDock
       :ref="bindInteractionDock"
-      :inert="drawerOpen || workspaceModalOpen || shortcutsOpen"
+      :inert="drawerOpen || workspaceModalOpen"
       :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
@@ -3083,7 +3033,7 @@ watch(versions, (next) => {
     :terminal-paste-enter="appearance.terminalPasteEnter"
     :confirm-terminal-paste="appearance.confirmTerminalPaste"
     :device="identity.deviceId"
-    :blocked="workspaceModalOpen || shortcutsOpen"
+    :blocked="workspaceModalOpen"
     @close="terminal = null"
   />
 </template>

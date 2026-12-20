@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { backdropDismiss } from './backdropDismiss'
 import { onMounted, ref } from 'vue'
+import type { MenuLifecycleAction } from './domain/lifecycle'
 import type { ThreadSummary } from './types'
 import { useDialogFocus } from './dialogFocus'
 const props = defineProps<{
   thread: ThreadSummary
-  action: 'rename' | 'archive' | 'unarchive' | 'delete'
+  action: MenuLifecycleAction
   archived: boolean
   environment?: string
   blocked?: boolean
@@ -14,7 +15,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; done: []; records: [] }>()
 const { trap } = useDialogFocus()
-const labels = { rename: '重命名会话', archive: '归档会话', unarchive: '恢复归档', delete: '永久删除会话' }
+const labels = { rename: '重命名会话', unarchive: '恢复归档', delete: '永久删除会话' }
 const name = ref(props.thread.title),
   busy = ref(false),
   error = ref('')
@@ -66,9 +67,6 @@ const backdropEvents = backdropDismiss(() => props.action !== 'rename' && !busy.
         <p v-else-if="action === 'delete'" class="error">
           此操作将永久删除 Codex
           会话及其派生会话历史，不可撤销，不会回滚已经修改的文件。正在执行、等待审批或状态未知的会话不能删除。
-        </p>
-        <p v-else-if="action === 'archive'">
-          归档将从活动或历史列表移除会话，也可能归档派生会话。可在归档列表恢复，不会自动中断任务。
         </p>
         <p v-else>取消归档仅恢复历史记录，不会自动开始任务。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>

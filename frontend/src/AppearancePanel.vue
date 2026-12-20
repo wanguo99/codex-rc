@@ -17,8 +17,8 @@ const categories = {
     '终端',
     'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3M13 15h4',
   ],
-  状态栏: ['状态栏', 'M4 19v-5M10 19V5M16 19V9M22 19V3'],
-  更新与反馈: ['更新反馈', 'M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6'],
+  状态栏: ['状态', 'M4 19v-5M10 19V5M16 19V9M22 19V3'],
+  更新与反馈: ['更新', 'M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6'],
 }
 const tabs = (Object.keys(categories) as (keyof typeof categories)[]).filter(
   (tab) => tab !== '终端' || sshTerminalEnabled,
@@ -28,7 +28,7 @@ const id = useId()
 function navigate(e: KeyboardEvent, i: number) {
   const count = tabs.length
   const index = (
-    { ArrowLeft: (i + count - 1) % count, ArrowRight: (i + 1) % count, Home: 0, End: count - 1 } as Record<
+    { ArrowUp: (i + count - 1) % count, ArrowDown: (i + 1) % count, Home: 0, End: count - 1 } as Record<
       string,
       number
     >
@@ -63,13 +63,13 @@ function move(key: StatusField, delta: number) {
 </script>
 <template>
   <div class="appearance-form">
-    <div class="settings-tabs" role="tablist" aria-label="系统设置分类">
+    <div class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="系统设置分类">
       <button
         v-for="(tab, i) in tabs"
         :key="tab"
         role="tab"
         :id="id + tab"
-        :aria-label="tab"
+        :title="tab"
         :aria-selected="active === tab"
         :aria-controls="id + 'panel' + tab"
         :tabindex="active === tab ? 0 : -1"
@@ -78,8 +78,8 @@ function move(key: StatusField, delta: number) {
       >
         <svg
           aria-hidden="true"
-          width="19"
-          height="19"
+          width="16"
+          height="16"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -89,7 +89,7 @@ function move(key: StatusField, delta: number) {
         >
           <path :d="categories[tab][1]" />
         </svg>
-        <span class="full-label">{{ tab }}</span><span class="short-label">{{ categories[tab][0] }}</span>
+        <span>{{ categories[tab][0] }}</span>
       </button>
     </div>
     <section
@@ -210,68 +210,58 @@ function move(key: StatusField, delta: number) {
 
 <style scoped>
 .appearance-form {
+  font-size: 14px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  container-type: inline-size;
-  min-height: 100%;
-  grid-template-rows: auto 1fr auto;
-}
-.appearance-group {
-  min-width: 0;
+  grid-template-columns: clamp(108px, 20%, 148px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
 }
 .settings-tabs {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  border-bottom: 1px solid var(--border);
+  grid-row: 1/-1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 6px 0;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 .settings-tabs button {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: 48px;
+  flex: none;
+  min-height: 44px;
   padding: 0;
+  gap: 8px;
   color: var(--muted);
-  font-size: 14px;
-  white-space: nowrap;
+  font-size: 13px;
+  border-radius: 10px;
   background: transparent;
 }
+.settings-tabs svg {
+  width: 16px;
+  height: 16px;
+}
 .settings-tabs button:hover {
-  color: var(--text);
+  background: var(--surface-soft);
 }
 .settings-tabs button[aria-selected='true'] {
   color: var(--chat-link);
+  background: var(--accent-bg);
   font-weight: 650;
 }
-.settings-tabs button[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  width: 36px;
-  height: 3px;
-  border-radius: 3px;
-  background: currentColor;
+.settings-tabs button:focus-visible {
+  outline-offset: -2px;
 }
-.short-label {
-  display: none;
-}
-@container (max-width:560px) {
-  .settings-tabs button {
-    flex-direction: column;
-    gap: 4px;
-    min-height: 58px;
-    font-size: 12px;
-  }
-  .full-label {
-    display: none;
-  }
-  .short-label {
-    display: inline;
-  }
+.appearance-group {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 4px 4px 20px;
 }
 .appearance-group > * {
   margin: 0 0 12px;
@@ -336,24 +326,61 @@ function move(key: StatusField, delta: number) {
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
+.status-preference > div {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.status-preference:first-child {
+  padding-top: 0;
+  border: 0;
+}
 .appearance-actions {
-  position: sticky;
-  bottom: -20px;
+  grid-column: 2;
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 0 4px;
+  gap: 6px;
+  padding-top: 12px;
+  margin-left: 20px;
   border-top: 1px solid var(--border);
-  background: var(--panel);
 }
-@media (max-width: 760px) {
-  .appearance-actions {
-    bottom: -12px;
+@media (max-width: 660px) {
+  .appearance-form {
+    grid-template-columns: 58px minmax(0, 1fr);
   }
-}
-@media (max-width: 540px) {
+  .settings-tabs {
+    padding: 0 6px 0 0;
+    gap: 4px;
+  }
+  .settings-tabs button {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 56px;
+    font-size: 11px;
+  }
+  .appearance-group {
+    padding: 8px 2px 4px 12px;
+    font-size: 13px;
+  }
+  .appearance-actions {
+    margin-left: 12px;
+  }
+  .appearance-actions button {
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
   .appearance-control {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .appearance-control input {
+    min-width: 0;
+    width: 100%;
+  }
+  .status-preference button {
+    min-width: 32px;
+    min-height: 38px;
+    padding: 4px;
   }
 }
 </style>

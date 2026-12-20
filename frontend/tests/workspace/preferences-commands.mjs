@@ -19,8 +19,7 @@ export async function runPreferencesCommands(context) {
     commandWrites,
     assertPresence,
     commandRecords,
-    menu,
-    shortcuts,
+    legacyOperation,
     queueWrites,
     reads,
     controls,
@@ -163,11 +162,6 @@ export async function runPreferencesCommands(context) {
   await failed.getByRole('status', { name: '发送失败' }).waitFor()
   assert.equal(await failed.count(), 1)
   assert.equal(await page.locator('.composer .queue-button').count(), 0)
-  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
-  await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
-  await shortcuts.getByLabel('筛选快捷动作').fill('队列')
-  await shortcuts.getByText('无匹配的可用内置动作。').waitFor()
-  await shortcuts.getByRole('button', { name: '关闭快捷动作', exact: true }).click()
   assert.equal(queueWrites.length, 0)
   assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
   assert.equal(controls.queueItems.length, 1, 'The existing native queue must remain untouched')
@@ -245,8 +239,7 @@ export async function runPreferencesCommands(context) {
   await page.getByRole('button', { name: '核对操作', exact: true }).waitFor()
   assert.equal(commandWrites.length, sentCount, 'Reload only reads the outstanding operation')
   assert.equal(await page.getByRole('button', { name: '会话操作记录', exact: true }).count(), 0)
-  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
-  await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
+  await page.getByRole('button', { name: '核对上次操作', exact: true }).click()
   const records = page.getByRole('dialog', { name: '会话操作记录' })
   const unknownRecord = records.locator('.operation-history-item').filter({ hasText: unknown.operationId })
   await unknownRecord.getByText('结果未知', { exact: true }).waitFor()
@@ -256,6 +249,12 @@ export async function runPreferencesCommands(context) {
   assert.equal(unknown.state, 'unknown')
   assert.equal(unknown.reviewed, true)
   assert.equal(commandWrites.length, sentCount)
+  await records.getByLabel('仅当前会话', { exact: true }).uncheck()
+  await records
+    .locator('.operation-history-item')
+    .filter({ hasText: legacyOperation })
+    .getByText('结果未知', { exact: true })
+    .waitFor()
   await records.getByRole('button', { name: '关闭操作记录', exact: true }).click()
   await page.getByRole('button', { name: '核对操作', exact: true }).waitFor({ state: 'detached' })
   await page.getByLabel('会话消息输入').fill('保留原草稿')

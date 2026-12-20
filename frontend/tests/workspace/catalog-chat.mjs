@@ -27,14 +27,13 @@ export async function runCatalogChat(context) {
     mobileRail,
     profile,
     reads,
-    menu,
     mode,
     writes,
     promptLibraries,
     controls,
   } = context
   await page.getByRole('button', { name: '扫描会话', exact: true }).click()
-  await page.getByText('扫描完成', { exact: true }).waitFor()
+  await page.locator('.list-heading').getByText('扫描完成', { exact: true }).waitFor()
   assert.deepEqual(scanWrites.sort(), [api + '/targets/east/scan', api + '/targets/west/scan'])
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
   await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
@@ -138,15 +137,17 @@ export async function runCatalogChat(context) {
   assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
   assert.equal(await page.locator('.rail-account-footer .account-trigger').count(), 1)
   await assertLiveTranscript(page, controls, reads)
-  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
-  await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
-  const shortcuts = page.getByRole('dialog', { name: '会话快捷动作', exact: true })
-  await shortcuts.getByLabel('筛选快捷动作').fill('最新消息')
-  // The live-output fixture scrolls away from the tail. An explicit jump
-  // triggers the HTTP read without depending on a background catalog refresh.
   controls.finishedTiming = true
-  await shortcuts.getByRole('button', { name: /回到最新消息/ }).click()
-  await shortcuts.waitFor({ state: 'detached' })
+  async function jumpLatest() {
+    const pane = page.locator('.transcript')
+    await pane.evaluate(async (el) => {
+      await document.fonts.ready
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+      el.scrollTop = el.scrollHeight - el.clientHeight - 140
+    })
+    await page.getByRole('button', { name: '跳到最新消息' }).click({ timeout: 5000 })
+  }
+  await jumpLatest()
   const worked = page.locator('.turn-completion').filter({ hasText: 'Worked for 5m 30s' })
   await worked.waitFor()
   assert.match(await worked.innerText(), /^Worked for 5m 30s\s*•\s*(?:[01]\d|2[0-3]):[0-5]\d$/)
@@ -197,11 +198,7 @@ export async function runCatalogChat(context) {
   assert.equal(await composer.inputValue(), '历史输入 A')
   await composer.press('ArrowDown')
   assert.equal(await composer.inputValue(), '测试草稿 A')
-  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
-  await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
-  await shortcuts.getByLabel('筛选快捷动作').fill('最新消息')
-  await shortcuts.getByRole('button', { name: /回到最新消息/ }).click()
-  await shortcuts.waitFor({ state: 'detached' })
+  await jumpLatest()
   await page.setViewportSize({ width: 390, height: 800 })
   await page.waitForFunction(() => {
     const pane = document.querySelector('.transcript')
@@ -300,5 +297,5 @@ export async function runCatalogChat(context) {
   await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
   assert.ok(promptLibraries[0].items.includes('新账号收藏'))
   await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
-  Object.assign(context, { shortcuts, status, promptDialog })
+  Object.assign(context, { status, promptDialog })
 }

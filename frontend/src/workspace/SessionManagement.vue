@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SessionMenuFrame from './SessionMenuFrame.vue'
-import type { LifecycleAction } from '../domain/lifecycle'
+import type { MenuLifecycleAction } from '../domain/lifecycle'
 import type { ThreadSummary } from '../domain/session'
 
 const props = defineProps<{
@@ -9,37 +9,31 @@ const props = defineProps<{
   thread: ThreadSummary
   environment?: string
   archived: boolean
-  actions: { kind: LifecycleAction; enabled: boolean }[]
+  actions: { kind: MenuLifecycleAction; enabled: boolean }[]
   busy: boolean
   pending: string[]
   notice: string
   error: string
-  canViewRecords: boolean
   canCopy: boolean
   canInspect: boolean
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
-  shortcuts?: boolean
 }>()
 const emit = defineEmits<{
   close: []
   copyId: []
   copyResume: []
   inspect: ['search' | 'details']
-  action: [LifecycleAction]
+  action: [MenuLifecycleAction]
   check: []
-  records: []
   pin: []
-  shortcuts: []
 }>()
-const labels: Record<LifecycleAction, string> = {
+const labels: Record<MenuLifecycleAction, string> = {
   rename: '重命名',
-  archive: '归档',
   unarchive: '恢复归档',
   delete: '永久删除',
 }
-const icons: Record<LifecycleAction, string> = {
+const icons: Record<MenuLifecycleAction, string> = {
   rename: 'M4 16 16 4l4 4L8 20H4zM13 7l4 4',
-  archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
   unarchive: 'M3 4h18v5H3zM5 9v11h14V9M12 17v-5m-3 3 3-3 3 3',
   delete: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
 }
@@ -71,6 +65,16 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
           {{ archived ? '复制会话 ID' : '复制终端恢复命令' }}
         </button>
         <button
+          v-if="!archived"
+          type="button"
+          class="menu-action"
+          :disabled="busy || !canCopy"
+          @click="emit('copyId')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h15M4 15h15M10 4 7 20M17 4l-3 16" /></svg
+          >复制会话 ID
+        </button>
+        <button
           v-if="canInspect"
           type="button"
           class="menu-action"
@@ -97,42 +101,7 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
           会话详情
         </button>
       </div>
-      <div
-        v-if="!archived || canViewRecords || shortcuts"
-        class="menu-action-list"
-        role="group"
-        aria-label="会话工具"
-      >
-        <button
-          v-if="!archived"
-          type="button"
-          class="menu-action"
-          :disabled="busy || !canCopy"
-          @click="emit('copyId')"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h15M4 15h15M10 4 7 20M17 4l-3 16" /></svg
-          >复制会话 ID
-        </button>
-        <button
-          v-if="canViewRecords"
-          type="button"
-          class="menu-action"
-          :disabled="busy"
-          @click="emit('records')"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2" /></svg
-          >查看操作记录
-        </button>
-        <button
-          v-if="shortcuts"
-          type="button"
-          class="menu-action"
-          :disabled="busy"
-          @click="emit('shortcuts')"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-12h-7z" /></svg>快捷动作
-        </button>
-      </div>
+
       <div
         v-if="preferences || organizationActions.length"
         class="menu-action-list"
@@ -196,8 +165,10 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
   display: contents;
 }
 .menu-primary button:first-child {
-  grid-column: 1/-1;
   background: var(--accent-bg);
+}
+.menu-primary > button:first-child:nth-last-child(odd) {
+  grid-column: 1/-1;
 }
 .menu-section {
   border-top: 1px solid var(--border);

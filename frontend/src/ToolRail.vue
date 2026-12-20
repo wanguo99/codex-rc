@@ -28,7 +28,7 @@ const emit = defineEmits<{
 }>()
 const { trap } = useDialogFocus()
 const accountArea = ref<HTMLElement | null>(null)
-const toggleLabel = computed(() => (props.drawer ? '收起侧栏' : props.pinned ? '取消固定' : '固定侧栏'))
+const toggleLabel = computed(() => (props.pinned ? '取消固定' : '固定侧栏'))
 defineExpose({
   focusAccount: () =>
     accountArea.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
@@ -246,6 +246,7 @@ function selected(id: (typeof primary)[number]['id']) {
       </a>
       <button
         type="button"
+        v-if="!drawer"
         class="rail-tool rail-toggle"
         :aria-expanded="expanded"
         :aria-label="toggleLabel"
@@ -253,19 +254,6 @@ function selected(id: (typeof primary)[number]['id']) {
         @click="emit('toggle')"
       >
         <svg
-          v-if="drawer"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <rect x="3" y="4" width="18" height="16" rx="3" />
-          <path d="M9 4v16" />
-          <path d="m16 9-3 3 3 3" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <svg
-          v-else
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

@@ -9,7 +9,6 @@ export async function runShell(context) {
     statusFilter,
     openFullManagement,
     menu,
-    legacyOperation,
     initialBanner,
     interactionWrites,
     writes,
@@ -153,15 +152,9 @@ export async function runShell(context) {
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   await openFullManagement('项目 A', 'east')
-  await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
-  const legacyHistory = page.getByRole('dialog', { name: '会话操作记录', exact: true })
-  await legacyHistory.getByLabel('仅当前会话', { exact: true }).uncheck()
-  await legacyHistory
-    .locator('.operation-history-item')
-    .filter({ hasText: legacyOperation })
-    .getByText('结果未知', { exact: true })
-    .waitFor()
-  await legacyHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
+  for (const name of ['查看操作记录', '归档', '快捷动作'])
+    assert.equal(await menu.getByRole('button', { name, exact: true }).count(), 0)
+  await menu.getByLabel('关闭会话管理').click()
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
   const listWidth = () => list.evaluate((node) => node.offsetWidth)
   assert.equal(await listWidth(), 372)
@@ -196,7 +189,7 @@ export async function runShell(context) {
   assert.equal(await margin.inputValue(), '24')
   assert.equal(await margin.getAttribute('max'), '240')
   await margin.fill('240')
-  await appearance.getByRole('tab', { name: '阅读与交互', exact: true }).click()
+  await appearance.getByRole('tab', { name: '交互', exact: true }).click()
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('false')
   await saveAppearance()
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
@@ -244,7 +237,7 @@ export async function runShell(context) {
   assert.equal(interactionWrites.length, 0)
   await editAppearance()
   assert.equal(await margin.inputValue(), '240')
-  await appearance.getByRole('tab', { name: '阅读与交互', exact: true }).click()
+  await appearance.getByRole('tab', { name: '交互', exact: true }).click()
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('true')
   await saveAppearance()
   await inlineRequest.waitFor({ state: 'detached' })
@@ -417,13 +410,14 @@ export async function runShell(context) {
   assert.ok(itemBox.y >= 0 && itemBox.y + itemBox.height <= drawerAccount.y)
   await page.keyboard.press('Escape')
   await mobileRail.locator('.rail-version').focus()
-  const drawerToggleBox = await mobileRail.locator('.rail-toggle').boundingBox()
+  assert.equal(await mobileRail.locator('.rail-toggle').count(), 0)
+  const drawerToggleBox = await mobileRail.locator('.rail-repository').boundingBox()
   assert.ok(drawerAccount.y >= drawerToggleBox.y + drawerToggleBox.height)
   await page.keyboard.press('Shift+Tab')
   assert.ok(await railAccount.evaluate((node) => node === document.activeElement))
   await page.keyboard.press('Shift+Tab')
-  const closeDrawer = mobileRail.getByRole('button', { name: '收起侧栏', exact: true })
-  assert.ok(await closeDrawer.evaluate((node) => node === document.activeElement))
+  const repositoryLink = mobileRail.locator('.rail-repository')
+  assert.ok(await repositoryLink.evaluate((node) => node === document.activeElement))
   await page.keyboard.press('Escape')
   await mobileRail.waitFor({ state: 'detached' })
   assert.equal(

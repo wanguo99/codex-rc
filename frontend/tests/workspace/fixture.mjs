@@ -672,7 +672,8 @@ export async function withWorkspaceFixture(run, options = {}) {
           const item = created.find((entry) => entry.target === target && entry.thread.id === threadId)
           assert.ok(item)
           const operationState = threadId.split('-').at(-1)
-          const state = operationState === 'accepted' ? 'confirmed' : operationState
+          const state =
+            threadId.startsWith('created-') || operationState === 'accepted' ? 'confirmed' : operationState
           if (state === 'confirmed') {
             if (body.action === 'delete') created.splice(created.indexOf(item), 1)
             else item.archived = body.action === 'archive'

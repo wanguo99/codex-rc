@@ -52,8 +52,8 @@ async function copy() {
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"
-          width="17"
-          height="17"
+          width="15"
+          height="15"
           fill="none"
           stroke="currentColor"
           stroke-width="2"
@@ -70,7 +70,7 @@ async function copy() {
       <summary>预览诊断信息</summary>
       <pre>{{ info }}</pre>
     </details>
-    <button type="button" @click="copy">复制诊断信息</button>
+    <button type="button" class="outline" @click="copy">复制诊断信息</button>
     <span role="status">{{ result }}</span>
   </div>
 </template>
@@ -90,7 +90,7 @@ pre {
 }
 .links {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 114px), 1fr));
   gap: 8px;
 }
 a {
@@ -99,12 +99,16 @@ a {
   justify-content: center;
   gap: 5px;
   min-height: 44px;
-  font-size: 13px;
+  font-size: 12px;
   text-decoration: none;
   border: 1px solid var(--field-border);
   border-radius: 9px;
   background: var(--field-bg);
   color: var(--field-text);
+}
+.links svg {
+  width: 15px;
+  height: 15px;
 }
 a:first-child,
 a:hover {
@@ -114,7 +118,7 @@ a:hover {
 p,
 summary,
 span {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
   line-height: 1.55;
 }
