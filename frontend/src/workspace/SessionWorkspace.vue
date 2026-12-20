@@ -1211,6 +1211,9 @@ const badgeIndex = computed(() => {
   return index
 })
 function rowAttention(row: Row) {
+  // An unkeyed warning cannot be matched to a resolved request.
+  const { needsAttention, pendingKeys, pendingUncertain } = row.thread
+  if (needsAttention && (pendingUncertain || !pendingKeys?.length)) return true
   return badgeIndex.value.get(scopeKey(row))?.has(row.threadId) ?? row.thread.needsAttention
 }
 function openRowInteraction(row: Row, event: MouseEvent) {
