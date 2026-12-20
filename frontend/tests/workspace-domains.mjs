@@ -2833,3 +2833,7 @@ test('connections: DB02 opt-in and disable share the current owner policy revisi
     assert.equal(commandWrites.length, 0)
   })
 })
+
+for (const width of [390, 1280])
+  for (const outcome of ['refresh-before', 'refresh-confirmed', 'refresh-unknown'])
+    test('NS15 ' + outcome + ' ' + width, () => assertCreationName(outcome, width))
