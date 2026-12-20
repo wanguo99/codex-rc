@@ -56,6 +56,23 @@ done
 
 重点检查旧消息读取取消后能释放名额，共享目录页的其他读者不受影响。短时繁忙时红点和草稿应保留，提交按钮应禁用。持续失败应指出设备和原因，读取恢复后清除提示。撤权时应立即移除受影响的交互，不能复用旧的核验结果。
 
+## 多设备与创建专项回归
+
+从仓库根目录执行，先完成下节前端构建，并在 frontend 目录安装 Playwright 的 Chromium 和 WebKit。命令使用隔离数据库和模拟 App Server，不连接部署环境。
+
+```bash
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -q \
+  test_commercial_writes_interactions test_device_commands test_central_read_pressure \
+  test_commercial_runtime_recovery test_history_read_budget
+for engine in chromium webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test \
+    --test-name-pattern='^(MD0:|A9:|NS07 |NS15 |MR03 |lifecycle: (browsing Linux|mobile creation))' \
+    frontend/tests/workspace-domains.mjs
+done
+```
+
+后端覆盖双设备审批、消息并发、读请求取消、恢复时钟和长输出读取成本。浏览器覆盖 MD0、A9、NS05、NS07、NS15、MR03 和 MR06 的代表场景。执行记录 EX15、EX16 还需在两种引擎下运行下节的完整工作台。运行结果不替代[隔离原生核验](multi-device-coordination-plan.md#initial-capabilities)或 iPhone 真机证据。
+
 ## 前端
 
 [分题卡片测试](../frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。

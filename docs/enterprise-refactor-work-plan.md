@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-20 多设备开发复核 `70452c1..8c4d6da`。后端 524 通过、9 跳过，双引擎工作台九阶段、专项各 16 项和 API 兼容检查通过。详见[开发计划](multi-device-coordination-plan.md)及[复测入口](testing.md#多设备与创建专项回归)。未切换 7002。候选前核对 CI，单独演练 v23 离线升级和备份回退，禁止旧二进制直接打开新库。
+
 > 2026-12-20 PR-01 EX16。Chromium、WebKit 工作台通过 catalog-chat。夹具按新轮返回空持久页并通过实时帧送达新输出。仅测试和文档，独立回退。
 
 > 2026-12-20 PR-13 NS05。Chromium 和 WebKit 均复现分页时 Esc 失效。修复后桌面和 375px Windows 路径合成均通过，类型、构建、资源、格式、领域和身份预算通过。可独立回退焦点处理。未部署。
@@ -236,7 +238,7 @@
 | --- | --- | --- |
 | 1.1 定义可信归属与兼容迁移 | 扩展 [TargetRegistry](../backend/codex_rc/central/registry.py)、[可信主机配置](../backend/codex_rc/central/trusted_hosts.py)、[Central 迁移](../backend/codex_rc/central/repository.py)。定义部署侧的主机标识、已核验别名、用户/路径及绑定所有者。盘点旧环境为已确认、明确冲突、待核验。支持只读预检。 | 两个不同 Linux 用户的独立 Socket 可登记。同一已核验 Socket 的两个别名不能分配给不同 Web 用户。归属不明条目保留数据及可核对原因。预检不发起 SSH、不改旧库。 |
 | 1.2 预留 Local 并覆盖全部登记入口 | 在 [combined](https://github.com/wanguo99/codex-rc/blob/3de0629c710c5016c95f3ba212c0bd19cadbc10d/backend/codex_rc/combined.py) 传入本机预留关系。[人工核准](../backend/codex_rc/central/provision.py)、[自助登记](../backend/codex_rc/central/environments.py)、[目标连接](../backend/codex_rc/central/runtime.py) 共用检查。多用户公司策略以受信部署配置显式启用。登记、连接、恢复到新机都检查归属。 | 其他用户认领本机已预留 Socket 时模拟拨号次数为零。并发登记只产生一份有效绑定。同一所有者的合法回访及原 Local 模式正常。主机公钥变更停止该连接并提示复核，其他环境仍可用。 |
-| 1.3 贯通 HTTP、WSS、通知与审批 | 复核 [目录](../backend/codex_rc/central/catalog.py)、[审批和原生操作](../backend/codex_rc/central/controls.py)、[推送](../backend/codex_rc/central/notifications.py) 的调用方授权。在新策略启用时用同一已核验绑定。保留读后及发送前复核。 | 矩阵 A–D 通过。旧代次的读取、游标及通知不能出现在新环境。被撤权前已发出的写入能核对。终端侧已完成的请求不会被再次回答。 |
+| 1.3 贯通 HTTP、WSS、通知与审批 | 复核 [目录](../backend/codex_rc/central/catalog.py)、[审批和原生操作](../backend/codex_rc/central/controls.py)、[推送（历史）](https://github.com/wanguo99/codex-rc/blob/c2e63a564a4b083813d7f1af856a0dc41d610cc4/backend/codex_rc/central/notifications.py) 的调用方授权。在新策略启用时用同一已核验绑定。保留读后及发送前复核。 | 矩阵 A–D 通过。旧代次的读取、游标及通知不能出现在新环境。被撤权前已发出的写入能核对。终端侧已完成的请求不会被再次回答。 |
 
 部署策略先报告当前配置差异，再对已确认环境启用。曾明确冲突的授权在回退时仍应保持禁用。根据撤权记录选用兼容构建或前向修复。
 
@@ -254,7 +256,7 @@
 
 | 子任务 | 改动位置与输出 | 通过条件 |
 | --- | --- | --- |
-| 3.1 加密现有 Local 推送资料 | 修改 [Local 通知](../backend/codex_rc/notifications.py)、私有配置及迁移。参考 [Central 通知](../backend/codex_rc/central/notifications.py) 的认证加密和对象绑定。对迁移前快照、SQLite 临时/日志文件及旧备份制定受控留存和清理办法。 | 使用合成旧库，迁移前后 VAPID 公钥一致，订阅和静音设置可用，新持久化记录不含原 PEM 或订阅秘密。缺密钥、错密钥、只迁移一部分、重复运行均不会覆盖可恢复数据。推送未配置的安装仍可启动。 |
+| 3.1 加密现有 Local 推送资料 | 修改 [Local 通知（历史）](https://github.com/wanguo99/codex-rc/blob/c2e63a564a4b083813d7f1af856a0dc41d610cc4/backend/codex_rc/notifications.py)、私有配置及迁移。参考 [Central 通知（历史）](https://github.com/wanguo99/codex-rc/blob/c2e63a564a4b083813d7f1af856a0dc41d610cc4/backend/codex_rc/central/notifications.py) 的认证加密和对象绑定。对迁移前快照、SQLite 临时/日志文件及旧备份制定受控留存和清理办法。 | 使用合成旧库，迁移前后 VAPID 公钥一致，订阅和静音设置可用，新持久化记录不含原 PEM 或订阅秘密。缺密钥、错密钥、只迁移一部分、重复运行均不会覆盖可恢复数据。推送未配置的安装仍可启动。 |
 | 3.2 密钥版本和轮换 | 扩展 [凭据库](../backend/codex_rc/central/vault.py) 和 [密钥检查](../backend/codex_rc/central/config.py)。将 SSH 目标密钥、凭据库主密钥、会话摘要密钥、备份恢复密钥的用途和轮换影响分别记录。对凭据库主密钥实现有版本的分批迁移，旧版本解密范围和到期由密钥清单控制。 | 错误密钥和绑定变更验证失败。轮换中断后按版本续做，候选 SSH 密钥和保存的密码仍归原所有者。会话摘要密钥的变更有显式设备失效及关联数据处置流程。 |
 | 3.3 combined 双库备份与恢复 | 扩展 [Central 备份](../backend/codex_rc/central/backup.py) 与 [部署工具](../backend/codex_rc/cli.py)。可短暂暂停 RC 新变更、收敛在途操作后取双库一致快照。清单登记配置引用、密钥版本和授权水位。支持完整归档认证加密，恢复密钥独立保管，旧格式只在私有目录读取迁移。 | 中断或错密钥不会发布半成品。在新目录恢复不会改动活动实例。新实例保留目标、提示词和原绑定，旧设备失效、未知操作不重放。核对恢复时间、允许的最大数据丢失窗口和快照之后的撤权。 |
 
