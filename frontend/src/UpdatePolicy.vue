@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
+import ReleaseDownload from './ReleaseDownload.vue'
 import { version } from '../package.json'
 import type { ApiSchema } from './api'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
@@ -72,9 +73,8 @@ async function save() {
         </template>
         <template v-else>尚未检查</template>
       </p>
-      <p class="muted small">
-        {{ current.managed ? '策略对整台服务器生效。' : '当前安装仅检测版本，升级需要手动安装发行包。' }}
-      </p>
+      <ReleaseDownload v-if="draft.channel === current.channel" :updates="updates" />
+      <p v-if="current.managed" class="muted small">策略对整台服务器生效。</p>
       <p v-if="!current.configurable">请由服务所有者更新托管升级组件。</p>
       <template v-else>
         <fieldset :disabled="updates.active.value || stale">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import ReleaseDownload from './ReleaseDownload.vue'
 import { version } from '../package.json'
 import AppearancePanel from './AppearancePanel.vue'
 import WorkspacePanel from './workspace/WorkspacePanel.vue'
@@ -71,8 +72,9 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
             rel="noopener noreferrer"
             >发现 v{{ updates.status.value.latest }} · 更新说明 ↗</a
           >
-          <span v-if="!updates.status.value.managed"> 当前安装仅提供版本检测，请下载发行包手动更新。</span
-          ><span v-else-if="!updates.status.value.installable"> 暂无匹配当前构建的签名更新包</span>
+          <span v-if="updates.status.value.managed && !updates.status.value.installable">
+            暂无匹配当前构建的签名更新包</span
+          >
         </p>
         <p v-else-if="updates.status.value?.checkedAt && !updates.status.value.error">已是最新版本</p>
         <p role="status">
@@ -92,6 +94,7 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
           <button class="primary" :disabled="updates.active.value" @click="install">确认升级</button>
         </template>
         <template v-else>
+          <ReleaseDownload :updates="updates" />
           <button class="outline" :disabled="updates.active.value" @click="updates.refresh('check')">
             检查更新
           </button>
@@ -101,7 +104,7 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
             :disabled="updates.active.value"
             @click="confirming = updates.status.value.latest"
           >
-            立即更新
+            安装到服务器
           </button>
         </template>
       </template>

@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import { assertCreationName } from './workspace/creation-name.mjs'
 import {
   assertDelayedConfirmation,
@@ -3207,6 +3208,42 @@ for (const source of ['全部会话', '活跃会话', '目录列表']) {
   })
 }
 
+async function checkReleaseDownload(page, panel) {
+  const url = 'https://github.com/wanguo99/codex-rc/releases/download/v0.1.0/codex-rc-linux-amd64.tar.gz'
+  const download = panel.getByRole('link', { name: '开始更新', exact: true })
+  await download.waitFor()
+  assert.equal(await download.getAttribute('href'), url)
+  const original = page.url()
+  let requests = 0
+  let referer
+  // Exercise actual cross-origin attachment handling without contacting GitHub.
+  const server = createServer((req, res) => {
+    requests++
+    referer = req.headers.referer
+    res.writeHead(200, {
+      'Content-Disposition': 'attachment; filename="codex-rc-linux-amd64.tar.gz"',
+      'Content-Type': 'application/gzip',
+    })
+    res.end('synthetic package')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await download.evaluate((link, port) => {
+      link.href = 'http://127.0.0.1:' + port + link.pathname
+    }, server.address().port)
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), download.click()])
+    assert.equal(file.suggestedFilename(), 'codex-rc-linux-amd64.tar.gz')
+    assert.equal(await file.failure(), null)
+    assert.equal(requests, 1)
+    assert.equal(referer, undefined)
+    assert.equal(page.url(), original)
+    await panel.waitFor()
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+}
+
 for (const managed of [true, false])
   test('updates: settings tabs and service policy ' + managed, async () => {
     const updates = []
@@ -3254,6 +3291,11 @@ for (const managed of [true, false])
         assert.equal(updates.filter((x) => x.action === 'install').length, 0)
         assert.equal(await period.inputValue(), managed ? 'weekly' : 'off')
         await page.setViewportSize({ width: 320, height: 640 })
+        const before = updates.length
+        await checkReleaseDownload(page, panel)
+        assert.equal(updates.length, before)
+        await panel.getByLabel('更新通道').selectOption('preview')
+        assert.equal(await panel.getByRole('link', { name: '开始更新' }).count(), 0)
         assert.ok(
           await panel.locator('[role=tablist]').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
         )
@@ -3272,7 +3314,9 @@ test('updates: only an explicit confirmation queues the displayed release', asyn
       await version.getByTitle('有版本更新', { exact: true }).waitFor({ timeout: 5000 })
       await version.click()
       const dialog = page.getByRole('dialog', { name: '版本信息' })
-      const update = dialog.getByRole('button', { name: '立即更新' })
+      await checkReleaseDownload(page, dialog)
+      assert.equal(updates.length, 0)
+      const update = dialog.getByRole('button', { name: '安装到服务器' })
       await update.click()
       await dialog.getByRole('button', { name: '取消', exact: true }).click()
       assert.equal(updates.length, 0)
