@@ -320,7 +320,7 @@ class Usage:
 
         return await self.cached("account", fetch)
 
-    async def limits(self, refresh: bool = False, *, fresh: bool = False):
+    async def limits(self, refresh: bool = False):
         async def fetch():
             rpc = self.manager.ensure_connected()
             try:
@@ -360,10 +360,10 @@ class Usage:
 
         # Manual refresh is coalesced too; no per-device high-frequency upstream polling.
         ttl = 15 if refresh else 30
-        return await self.cached("limits", fetch, ttl=0 if fresh else ttl)
+        return await self.cached("limits", fetch, ttl=ttl)
 
-    async def quota_recovery(self, *, fresh: bool = False):
-        limits = await self.limits(refresh=True, fresh=fresh)
+    async def quota_recovery(self):
+        limits = await self.limits(refresh=True)
         groups = limits["items"]
         group = next((item for item in groups if item["id"] == "codex"), None)
         if group is None and len(groups) == 1:

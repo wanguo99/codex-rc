@@ -728,7 +728,6 @@ class SessionManager:
         operation_id: str | None = None,
         images: list[dict] | None = None,
         *,
-        retry_turn: str | None = None,
         files: list[dict] | None = None,
         before_send: Callable[[], None] | None = None,
     ) -> dict:
@@ -741,7 +740,6 @@ class SessionManager:
             images,
             files=files,
             before_send=before_send,
-            retry_turn=retry_turn,
         )
 
     async def interrupt(

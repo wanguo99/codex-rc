@@ -5344,6 +5344,18 @@
             ],
             "title": "Durationms"
           },
+          "failureMessage": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failuremessage"
+          },
           "id": {
             "title": "Id",
             "type": "string"

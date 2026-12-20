@@ -2656,10 +2656,10 @@ watch(versions, (next) => {
           :class="{ 'has-attachments': images.length || files.length }"
         >
           <p v-if="quotaRecovery === 'waiting'" class="muted small" role="status">
-            上一轮额度已用完，额度恢复后可继续发送。
+            当前额度已用完，发送新消息可能仍会失败。
           </p>
           <p v-else-if="quotaRecovery === 'unavailable'" class="muted small" role="status">
-            暂时无法核对额度，稍后自动重试。
+            暂时无法核对额度。
           </p>
           <p v-else-if="quotaRecovery === 'ready' && canSend" class="muted small" role="status">
             额度已恢复，发送新消息可继续此会话。

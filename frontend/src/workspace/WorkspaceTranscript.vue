@@ -167,6 +167,9 @@ const matchedBlock = computed(() => {
                 :load-content="itemLoader(scope, block.turn.id, item.id)"
               />
             </template>
+            <div v-if="block.last && block.turn.status === 'failed'" class="turn-failure" role="status">
+              {{ block.turn.failureMessage || '本轮执行失败。' }}
+            </div>
             <template v-if="block.key === latestBlock && !archived">
               <TurnActivity
                 v-if="showExecution"
@@ -245,6 +248,20 @@ const matchedBlock = computed(() => {
 </template>
 
 <style>
+.turn-failure {
+  width: fit-content;
+  max-width: min(92%, 48rem);
+  margin-block: 8px;
+  padding: 9px 13px;
+  border: 1px solid var(--danger-border);
+  border-radius: 4px 14px 14px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .transcript-jumps {
   position: absolute;
   top: clamp(0px, 100% - 96px, 48px);

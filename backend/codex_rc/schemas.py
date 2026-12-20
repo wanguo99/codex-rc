@@ -71,6 +71,7 @@ class ItemView(BaseModel):
 
 
 class TurnView(BaseModel):
+    failureMessage: str | None = Field(default=None, max_length=320)
     model_config = ConfigDict(extra="allow")
     id: str
     items: list[ItemView]

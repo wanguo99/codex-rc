@@ -55,6 +55,7 @@ export interface Item {
   activityActions?: { type: 'read' | 'search' | 'listFiles'; text: string }[] | null
 }
 export interface Turn {
+  failureMessage?: string | null
   id: string
   status: string
   actualModel?: string | null

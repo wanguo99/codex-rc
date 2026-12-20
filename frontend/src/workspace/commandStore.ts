@@ -55,7 +55,7 @@ export function requireCurrentInteraction(
 function messageReady(control: CommandControl) {
   const t = control.thread
   if (!t.canSend || (t.blockingAttention ?? t.needsAttention)) return false
-  if (t.status === 'systemError') return control.quotaRecovery === 'ready' && t.activeTurnId === null
+  if (t.status === 'systemError') return t.activeTurnId === null
   return t.status === 'idle' || (t.status === 'active' && !!t.activeTurnId)
 }
 

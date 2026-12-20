@@ -3246,6 +3246,8 @@ export interface components {
       completedAt?: number | null
       /** Durationms */
       durationMs?: number | null
+      /** Failuremessage */
+      failureMessage?: string | null
       /** Id */
       id: string
       /** Items */

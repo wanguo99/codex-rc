@@ -409,6 +409,19 @@
           ],
           "title": "Durationms"
         },
+        "failureMessage": {
+          "anyOf": [
+            {
+              "maxLength": 320,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failuremessage"
+        },
         "hasActivity": {
           "title": "Hasactivity",
           "type": "boolean"

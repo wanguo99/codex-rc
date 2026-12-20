@@ -496,25 +496,49 @@ test('chat: foreground repairs a silently lost workbench without resuming a thre
   )
 })
 
-test('delivery: quota reset enables only a manually submitted new turn', () =>
-  withWorkspaceFixture(async (ctx) => {
-    const { page, controls, commandWrites, sessionRow } = ctx
-    ctx.updateAttention(false, undefined, false)
-    controls.controlStatusOverride = { status: 'systemError', quotaRecovery: 'waiting' }
-    await loginWorkspace(ctx)
-    await sessionRow('项目 A').locator('.thread-row').click()
-    await page.getByText(/上一轮额度已用完/).waitFor()
-    const input = page.getByLabel('会话消息输入')
-    await input.fill('恢复后继续')
-    assert.equal(await page.locator('button.send').isDisabled(), true)
-    controls.controlStatusOverride = { status: 'systemError', quotaRecovery: 'ready' }
-    await page.getByText(/额度已恢复，发送新消息/).waitFor({ timeout: 15000 })
-    assert.equal(commandWrites.length, 0)
-    assert.equal(await input.inputValue(), '恢复后继续')
-    const write = page.waitForRequest('**/targets/east/threads/shared/messages')
-    await page.locator('button.send').click()
-    assert.equal((await write).postDataJSON().expectedTurnId, null)
-  }))
+for (const quotaRecovery of [null, 'waiting', 'unavailable', 'ready'])
+  test('delivery: native failure permits only a manual next turn · ' + quotaRecovery, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, commandWrites, sessionRow } = ctx
+        ctx.updateAttention(false, undefined, false)
+        controls.controlStatusOverride = { status: 'systemError', quotaRecovery }
+        await loginWorkspace(ctx)
+        const failureMessage = quotaRecovery ? 'Usage limit exceeded' : 'unexpected status 403 Forbidden'
+        await page.route('**/threads/shared/transcript*', (route) =>
+          route.fulfill({
+            json: {
+              targetId: 'east',
+              epoch: 'east-epoch',
+              threadId: 'shared',
+              nextCursor: null,
+              turns: [
+                {
+                  id: 'failed-turn',
+                  status: 'failed',
+                  failureMessage,
+                  items: [{ type: 'userMessage', id: 'original', text: '原始输入' }],
+                },
+              ],
+            },
+          }),
+        )
+        await sessionRow('项目 A').locator('.thread-row').click()
+        const bubble = page.locator('.turn-failure')
+        await bubble.waitFor()
+        assert.equal(await bubble.innerText(), failureMessage)
+        const input = page.getByLabel('会话消息输入')
+        await input.fill('手动继续')
+        assert.equal(commandWrites.length, 0)
+        const write = page.waitForRequest('**/targets/east/threads/shared/messages')
+        await page.locator('button.send').click()
+        const body = (await write).postDataJSON()
+        assert.equal(body.expectedTurnId, null)
+        assert.equal(body.text, '手动继续')
+      },
+      { viewport: { width: quotaRecovery ? 1280 : 375, height: 800 } },
+    ),
+  )
 
 test('delivery: instant mobile preview and early native echo', () =>
   withWorkspaceFixture(assertImmediateSend, { hasTouch: true }))
@@ -3887,3 +3911,34 @@ test('NS14 creation loads models on open and discards stale choices on target ch
     assert.equal(ctx.settingsWrites.length, 0)
   })
 })
+
+test('delivery: a live failure remains a single plain-text bubble after the next turn', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { controls, page, sessionRow, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.locator('.transcript .message').first().waitFor()
+    const failure = {
+      id: 'turn',
+      status: 'failed',
+      failureMessage: 'upstream failed <b>fixture</b>',
+      items: [],
+    }
+    sendLiveFrame(controls, true, [failure])
+    const bubble = page.locator('.turn-failure')
+    await bubble.waitFor()
+    assert.equal(await bubble.innerText(), failure.failureMessage)
+    assert.equal(await bubble.locator('b').count(), 0)
+    sendLiveFrame(controls, false, [
+      failure,
+      {
+        id: 'next',
+        status: 'completed',
+        items: [{ id: 'answer', type: 'agentMessage', text: '下一轮已完成' }],
+      },
+    ])
+    await page.getByText('下一轮已完成', { exact: true }).waitFor()
+    assert.equal(await bubble.count(), 1)
+    assert.equal(commandWrites.length, 0)
+  }))

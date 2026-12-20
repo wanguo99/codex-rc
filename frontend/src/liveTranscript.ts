@@ -34,6 +34,11 @@ export function parseLiveTranscript(
   for (const turn of event.turns) {
     if (!turn || typeof turn.id !== 'string' || typeof turn.status !== 'string' || !Array.isArray(turn.items))
       return null
+    if (
+      turn.failureMessage != null &&
+      (typeof turn.failureMessage !== 'string' || turn.failureMessage.length > 320)
+    )
+      return null
     count += turn.items.length
     if (
       count > 30 ||

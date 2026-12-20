@@ -222,3 +222,9 @@ done
 `PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b test_terminal test_transport test_auth_route_gate test_lan test_registry_vault` 覆盖独立回环 SSH PTY、原生模拟服务、设备和目标校验、过期代次、重复握手、撤权、背压、目录及原连接存活。PTY 夹具只回显合成字节，目录启动测试使用本机临时目录及无副作用的 pwd。关闭开关可单独停用终端。
 
 构建后可运行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py --terminal`。默认运行 Chromium、WebKit，容器 CI 只设置 `PLAYWRIGHT_BROWSER=chromium`。先让不同账号并发登录，验证同一身份、刷新、跨页退出和关闭开关时的直连拒绝。再通过临时 HTTPS 页面打开真实 xterm，用独立 WSS 经 Central 连接回环 AsyncSSH 回显 PTY。验证收到合成回显、收起再开无新增认证、服务端退出后终端移除、模拟 App Server 没有收到 turn/start。测试程序不接受外部目标。
+
+
+### 2026-12-21 原生失败后的续发
+
+- Linux 上的官方 App Server 0.179.0 在临时工作目录、HOME 和 CODEX_HOME 中使用仅监听回环的模拟 Responses 提供方。首轮持续返回 HTTP 403 和 HTML，原生重试结束后，turn/completed 与 thread/turns/list 一致报告 failed，thread/read 返回 systemError。同一线程第二次显式 turn/start 后模拟服务返回成功，thread/read 回到 idle。无真实账号、业务会话或外部模型调用。
+- `tests/test_central_catalog_control.py` 校验错误摘要、无附加错误码、额度提醒、待交互、过期轮次及操作 ID 防重。浏览器用 `delivery: native failure` 与 `delivery: a live failure` 验证历史和实时气泡、纯文本转义、下一轮与禁止自动重发。

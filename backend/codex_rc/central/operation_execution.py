@@ -346,9 +346,6 @@ class OperationExecutor:
                 raise Conflict("模型已变化，请重新核对图片输入能力。")
             before_send()
 
-        retry_turn = manager.require(thread).quota_retry_turn()
-        if retry_turn and await entry.usage.quota_recovery(fresh=True) != "ready":
-            raise Conflict("额度尚未恢复或暂时无法核对。")
         await manager.send_message(
             thread,
             body.text,
@@ -357,5 +354,4 @@ class OperationExecutor:
             images=images,
             files=files,
             before_send=claim,
-            retry_turn=retry_turn,
         )

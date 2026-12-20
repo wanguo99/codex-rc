@@ -13,6 +13,64 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogControlTests(CatalogFixture):
+    async def test_native_failure_is_visible_and_does_not_require_quota_or_resume(self):
+        from codex_rc.central.live_transcript import live_projection
+
+        target = self.ids[0]
+        entry = self.runtime.active[target]
+        wire = self.wires["alpha"]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+
+        def op(**values):
+            return {"connectionEpoch": entry.manager.epoch, "operationId": str(uuid4()), **values}
+
+        await self.a.post(base + "/resume", json=op())
+        state = entry.manager.require(T)
+        state.metadata["status"] = {"type": "systemError"}
+        wire.calls.clear()
+        for error, expected in [
+            (
+                {
+                    "message": "unexpected status 403 Forbidden: <html>private</html>, url: https://example.invalid/?token=private",
+                    "codexErrorInfo": {"httpConnectionFailed": {"httpStatusCode": 403}},
+                },
+                "403 Forbidden",
+            ),
+            (
+                {"message": "provider temporarily unavailable", "codexErrorInfo": "other"},
+                "provider temporarily unavailable",
+            ),
+            ({"message": "Authorization: Bearer private"}, "失败"),
+            (None, "失败"),
+        ]:
+            failed = {"id": "turn", "status": "failed", "error": error}
+            state.hydrate({"data": [failed]})
+            wire.failed_turn = failed
+            self.assertIsNone((await self.a.get(base + "/control")).json()["quotaRecovery"])
+            history = (await self.a.get(base + "/transcript")).json()
+            live = live_projection(state)
+            for turn in (history["turns"][0], live[0]):
+                self.assertIn(expected, turn["failureMessage"])
+                self.assertNotIn("private", str(turn))
+        self.assertFalse(
+            any(m in ("account/rateLimits/read", "thread/resume", "turn/start") for m, _ in wire.calls)
+        )
+        state.pending_uncertain = True
+        rejected = await self.a.post(base + "/messages", json=op(text="blocked", expectedTurnId=None))
+        self.assertEqual(rejected.json()["state"], "rejected")
+        state.pending_uncertain = False
+        wire.failed_turn = dict(failed, id="changed")
+        stale = await self.a.post(base + "/messages", json=op(text="stale", expectedTurnId=None))
+        self.assertEqual(stale.json()["state"], "rejected")
+        wire.failed_turn = failed
+        body = op(text="manual next", expectedTurnId=None)
+        for _ in range(2):
+            result = await self.a.post(base + "/messages", json=body)
+            self.assertEqual(result.json()["state"], "confirmed", result.text)
+        writes = [params for m, params in wire.calls if m.startswith("turn/")]
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0]["input"], [{"type": "text", "text": "manual next"}])
+
     async def test_quota_recovery_requires_latest_failure_and_explicit_new_message(self):
         target = self.ids[0]
         entry = self.runtime.active[target]
@@ -43,9 +101,8 @@ class CatalogControlTests(CatalogFixture):
         self.assertIsNone(await recovery())
         state.pending_uncertain = False
         wire.used_percent = 100
-        rejected = await self.a.post(base + "/messages", json=op(text="blocked", expectedTurnId=None))
-        self.assertEqual(rejected.json()["state"], "rejected")
-        wire.used_percent = 0
+        entry.usage.cache.pop("limits")
+        self.assertEqual(await recovery(), "waiting")
         wire.failed_turn = dict(failed, id="changed")
         rejected = await self.a.post(base + "/messages", json=op(text="stale", expectedTurnId=None))
         self.assertEqual(rejected.json()["state"], "rejected")

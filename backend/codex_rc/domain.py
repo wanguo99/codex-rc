@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any
 from time import time
@@ -218,6 +219,27 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
     return base
 
 
+def failure_message(turn: dict) -> str | None:
+    """Project the native failure once, without response bodies or connection secrets."""
+    if turn.get("status") != "failed":
+        return None
+    fallback = "本轮执行失败。"
+    error = turn.get("error")
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str) or not message.strip():
+        return fallback
+    # Only display a bounded first line. Upstream HTTP failures commonly
+    # append HTML, JSON, URLs and headers to the status line.
+    line = message[:1024].splitlines()[0]
+    line = re.split(r"(?i)<|[\[{]|,?\s*\burl:\s*|https?://", line, maxsplit=1)[0]
+    if re.search(
+        r"(?i)authorization|bearer|cookie|password|secret|token|api[ _-]?key|sk-|[A-Za-z0-9_=-]{32,}|[/\\]|@|密码|密钥|令牌",
+        line,
+    ):
+        return fallback
+    return " ".join(line.split()).rstrip(" :,")[:320] or fallback
+
+
 def usage_limit_failure(turn: dict) -> bool:
     error = turn.get("error")
     return (
@@ -232,6 +254,7 @@ def display_turn(turn: dict) -> dict:
     return {
         "id": turn["id"],
         "status": turn.get("status"),
+        **({"failureMessage": failure_message(turn)} if turn.get("status") == "failed" else {}),
         "startedAt": turn.get("startedAt"),
         "completedAt": turn.get("completedAt"),
         "durationMs": turn.get("durationMs"),
@@ -786,7 +809,7 @@ class ThreadState:
             items = turn["items"]
             if messages_only:
                 items = [i for i in items if i["type"] in CHAT_ITEM_TYPES and i.get("text")]
-            if not items and turn["id"] != self.active_turn:
+            if not items and turn["id"] != self.active_turn and not turn.get("failureMessage"):
                 continue
             if remaining <= 0:
                 break
@@ -844,6 +867,10 @@ class ThreadState:
         for k in ("status", "startedAt", "completedAt", "durationMs"):
             if k in turn:
                 existing[k] = turn[k]
+        if turn.get("status") == "failed":
+            existing["failureMessage"] = failure_message(turn)
+        elif "status" in turn:
+            existing.pop("failureMessage", None)
         if turn.get("status") == "inProgress":
             self.active_turn = ident
         for item in existing["items"]:

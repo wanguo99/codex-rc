@@ -80,6 +80,7 @@ def event_contract(version):
         truncatedText: bool | None = None
 
     class LiveTurn(BaseModel):
+        failureMessage: str | None = Field(default=None, max_length=320)
         id: str
         status: str
         startedAt: int | None

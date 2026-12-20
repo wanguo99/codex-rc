@@ -31,6 +31,7 @@ export function transcriptBlocks(turns: Turn[]) {
         last,
         signature: JSON.stringify([
           turn.status,
+          turn.failureMessage,
           turn.startedAt,
           turn.completedAt,
           turn.durationMs,
@@ -58,7 +59,10 @@ export function splitLatest(turns: Turn[], limit: number): { older: Turn[]; late
   for (const turn of [...turns].reverse()) {
     const split = Math.max(0, turn.items.length - remaining)
     if (split) older.unshift({ ...turn, items: turn.items.slice(0, split) })
-    if (split < turn.items.length || (!turn.items.length && turn.status === 'inProgress'))
+    if (
+      split < turn.items.length ||
+      (!turn.items.length && (turn.status === 'inProgress' || turn.status === 'failed'))
+    )
       latest.unshift({ ...turn, items: turn.items.slice(split) })
     remaining -= turn.items.length - split
   }

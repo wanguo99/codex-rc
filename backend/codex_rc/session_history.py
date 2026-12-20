@@ -24,6 +24,7 @@ from .domain import (
     Conflict,
     ThreadState,
     budget_item,
+    failure_message,
     display_item,
     display_turn,
     has_activity,
@@ -186,6 +187,8 @@ class SessionHistory:
                     found[turn["id"]] = {
                         key: turn.get(key) for key in ("status", "startedAt", "completedAt", "durationMs")
                     }
+                    if message := failure_message(turn):
+                        found[turn["id"]]["failureMessage"] = message
             cursor = page.get("nextCursor")
             if turn_ids <= found.keys() or not cursor or cursor in seen:
                 break
@@ -285,6 +288,7 @@ class SessionHistory:
                 {
                     "id": entry_turn,
                     "status": native.get("status") or "unknown",
+                    "failureMessage": native.get("failureMessage") or cached.get("failureMessage"),
                     "startedAt": native.get("startedAt"),
                     "completedAt": native.get("completedAt"),
                     "durationMs": completed_duration(native),
@@ -307,6 +311,16 @@ class SessionHistory:
             # Live items may contain more recent streaming content than the stored history.
             latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
             turn["items"].append(budget_item(merge_item_timing(item, latest) if latest else item, limit))
+        if view == "messages" and cursor is None and state.turns:
+            last = state.turns[next(reversed(state.turns))]
+            if last.get("failureMessage") and last["id"] not in turns:
+                turns[last["id"]] = {
+                    "id": last["id"],
+                    "status": "failed",
+                    "failureMessage": last["failureMessage"],
+                    "items": [],
+                    "hasActivity": has_activity(last),
+                }
         page = {"turns": list(turns.values()), "nextCursor": next_cursor}
         if json_bytes(page) > TRANSCRIPT_PAGE_BYTES:
             raise Conflict("历史记录超出响应预算，请降低页大小。")

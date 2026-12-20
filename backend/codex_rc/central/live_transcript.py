@@ -71,10 +71,11 @@ def live_projection(state):
             items.append(shown)
             remaining -= 1
             budget -= size
-        if items or native["id"] == state.active_turn:
+        if items or native["id"] == state.active_turn or native.get("failureMessage"):
             turns.append(
                 {
                     "id": native["id"],
+                    **({"failureMessage": native["failureMessage"]} if native.get("failureMessage") else {}),
                     "status": native.get("status") or "unknown",
                     "startedAt": native.get("startedAt"),
                     "completedAt": native.get("completedAt"),
