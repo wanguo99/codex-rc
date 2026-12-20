@@ -174,6 +174,11 @@ class RecoveryTests(CatalogFixture):
                 lambda: self.target in self.runtime.active and self.runtime.active[self.target].online
             )
             self.assertEqual(len(self.attempts), 1)
+            wire, _ = self.attempts[0]
+            self.assertEqual(
+                [method for method, _ in wire.calls], ["initialize", "thread/list", "account/read"]
+            )
+            self.assertFalse(wire.responses)
             await self.wires["alpha"].q.put(None)
             await until(lambda: self.target in self.runtime.recovering)
             await self.a.post(self.root + "/disconnect", json={})
@@ -323,3 +328,39 @@ class RecoveryTests(CatalogFixture):
             with self.assertRaises(PermissionError):
                 self.attempts[-1][1]()
             self.assertTrue(self.runtime.active[self.ids[1]].online)
+
+    async def test_extended_rechecks_binding_after_native_identity_read(self):
+        from dataclasses import replace
+        from codex_rc.central import device_recovery
+
+        self.assertEqual((await self.set_policy("enabled")).status_code, 200)
+        original = device_recovery.digest
+        resolve = self.runtime.registry.resolve
+        changed = False
+
+        async def change_binding(*args):
+            nonlocal changed
+            value = await original(*args)
+            changed = True
+            return value
+
+        def current(*args, **kwargs):
+            value = resolve(*args, **kwargs)
+            return replace(value, port=2222) if changed else value
+
+        with (
+            patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)),
+            patch.object(device_recovery, "digest", change_binding),
+            patch.object(self.runtime.registry, "resolve", current),
+        ):
+            await self.wires["alpha"].q.put(None)
+            await until(
+                lambda: (
+                    changed
+                    and (self.target not in self.runtime.active or self.runtime.active[self.target].online)
+                )
+            )
+            self.assertNotIn(self.target, self.runtime.active)
+            self.assertNotIn(self.target, self.runtime.recovering)
+            self.runtime.resume_recovery()
+            self.assertNotIn(self.target, self.runtime.recovering)

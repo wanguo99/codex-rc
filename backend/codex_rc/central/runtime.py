@@ -668,9 +668,32 @@ class TargetConnections:
             if proof != policy["binding_digest"] and entry.automatic:
                 raise TransportFailure("codex_account_changed", retryable=False)
             self.permitted(entry)
+        if entry.recovery:
+            # Catalog and account reads yield to policy and host-pin changes.
+            # Re-resolve the same fixed endpoint before making it visible.
+            try:
+                current_binding = self.registry.resolve(entry.owner, entry.target, saved_restore="recovery")
+            except Conflict:
+                raise TransportFailure("ssh_host_identity", retryable=False) from None
+            if current_binding != entry.recovery.binding:
+                raise TransportFailure("ssh_host_identity", retryable=False)
+            if self.closing or self.active.get(entry.target) is not entry or entry.task.cancelling():
+                raise PermissionError("Recovery no longer active")
         with self.registry.repo.db(write=True) as db:
             self.registry.require_active(db, entry.owner)
             self.registry.owned(db, entry.owner, entry.target)
+            current = durable.read(db, entry.owner, entry.target)
+            if (
+                entry.recovery
+                and entry.recovery.generation
+                and (
+                    not current
+                    or current["generation"] != entry.recovery.generation
+                    or current["operation_id"] != entry.operation
+                    or not self.is_latest_failure(db, entry.target, entry.operation, None)
+                )
+            ):
+                raise Conflict("恢复计划已变化。")
             if entry.candidate_id:
                 CredentialVault.promote(db, entry.target, entry.candidate_id, entry.key_revision)
             if entry.password_save:
@@ -680,7 +703,6 @@ class TargetConnections:
                 (time(), entry.target, entry.operation),
             )
             if policy and policy["policy"] == "enabled":
-                current = durable.read(db, entry.owner, entry.target)
                 if not current or current["revision"] != policy["revision"]:
                     raise Conflict("恢复策略已变化。")
                 if not entry.automatic:
