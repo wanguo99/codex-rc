@@ -73,18 +73,6 @@ defineExpose({
         {{ cold ? '历史' : live ? '实时' : '重连中' }}
       </span>
       <button
-        v-if="thread"
-        ref="menu"
-        class="header-more"
-        title="当前会话更多操作"
-        aria-label="当前会话更多操作"
-        aria-haspopup="dialog"
-        :aria-expanded="menuOpen"
-        @click="emit('menu', $event)"
-      >
-        <MoreDots />
-      </button>
-      <button
         v-if="thread && terminal"
         type="button"
         class="header-more terminal-toggle"
@@ -115,6 +103,18 @@ defineExpose({
         @click="emit('fullscreen')"
       >
         <FullscreenIcon :fullscreen="fullscreen" />
+      </button>
+      <button
+        v-if="thread"
+        ref="menu"
+        class="header-more"
+        title="当前会话更多操作"
+        aria-label="当前会话更多操作"
+        aria-haspopup="dialog"
+        :aria-expanded="menuOpen"
+        @click="emit('menu', $event)"
+      >
+        <MoreDots />
       </button>
     </div>
   </header>

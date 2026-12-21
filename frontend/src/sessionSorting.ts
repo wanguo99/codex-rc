@@ -95,4 +95,3 @@ export function compareGroups<T>(
 }
 export const isAbnormal = (status: string | null | undefined) =>
   !['active', 'idle', 'notLoaded'].includes(status ?? '')
-export const isOtherSource = (source: string) => !!source && source !== 'cli'

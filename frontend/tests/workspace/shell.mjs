@@ -133,6 +133,16 @@ export async function runShell(context) {
     ['全部会话', '活跃会话', '目录列表'],
   )
   const activeView = listViews.getByRole('button', { name: '活跃会话', exact: true })
+  await statusFilter.selectOption('all')
+  assert.deepEqual(await page.getByLabel('筛选值', { exact: true }).locator('option').allTextContents(), [
+    '全部',
+    '待交互',
+    '运行中',
+    '未读',
+    '异常',
+    '未加载',
+    '已归档',
+  ])
   await activeView.click()
   assert.equal(await statusFilter.inputValue(), 'loaded')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()

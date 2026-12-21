@@ -12,6 +12,7 @@ const props = defineProps<{
   loading: boolean
   locked: boolean
 }>()
+const enrolling = defineModel<boolean>('enrolling', { required: true })
 const detailTarget = defineModel<string | null>('detailTarget', { required: true })
 const emit = defineEmits<{
   refresh: []
@@ -72,6 +73,8 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
   <div id="workspace-connections" class="environment-manager">
     <EnvironmentEnrollment
       :enroll="enroll"
+      v-model:open="enrolling"
+      :locked="locked"
       @view="(target, create) => emit('view', target, create)"
       @changed="emit('changed')"
       @fail="emit('fail', $event)"

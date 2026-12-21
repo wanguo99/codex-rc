@@ -1,12 +1,5 @@
 import { directoryPath, collapseKey } from '../sessionGroups'
-import {
-  compareThreads,
-  compareGroups,
-  compareNames,
-  isAbnormal,
-  isOtherSource,
-  type SortMode,
-} from '../sessionSorting'
+import { compareThreads, compareGroups, compareNames, isAbnormal, type SortMode } from '../sessionSorting'
 import type { EnvironmentScope } from './scope'
 import type { ThreadSummary } from './session'
 import { applyScopedManualOrder } from './manualOrder'
@@ -26,20 +19,7 @@ export type CatalogPreference = {
 }
 export type { SortMode } from '../sessionSorting'
 export type ViewMode = 'flat' | 'directory'
-export type Filter =
-  | 'all'
-  | 'attention'
-  | 'archived'
-  | 'active'
-  | 'loaded'
-  | 'idle'
-  | 'unloaded'
-  | 'unread'
-  | 'pinned'
-  | 'attached'
-  | 'error'
-  | 'source-cli'
-  | 'source-other'
+export type Filter = 'all' | 'attention' | 'archived' | 'active' | 'loaded' | 'unloaded' | 'unread' | 'error'
 export type Section<T> = {
   id: string
   target: string
@@ -62,15 +42,11 @@ export function filterRows<T extends CatalogRow>(
     if (filter === 'attention') return r.thread.needsAttention
     if (filter === 'archived') return true
     if (filter === 'loaded') return r.loaded === true
-    if (filter === 'active' || filter === 'idle') return r.thread.status === filter
+    if (filter === 'active') return r.thread.status === filter
     if (filter === 'unloaded') return r.loaded === false
-    if (filter === 'pinned') return pref(r).pins.includes(r.thread.id)
     if (filter === 'unread')
       return !!r.thread.lastAgentVersion && pref(r).seen[r.thread.id] !== r.thread.lastAgentVersion
-    if (filter === 'attached') return r.thread.attached
     if (filter === 'error') return isAbnormal(r.thread.status)
-    if (filter === 'source-cli') return r.thread.source === 'cli'
-    if (filter === 'source-other') return isOtherSource(r.thread.source)
     return true
   })
 }

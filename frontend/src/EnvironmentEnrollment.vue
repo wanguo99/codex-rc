@@ -5,14 +5,16 @@ import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-const props = defineProps<{ enroll?: boolean }>()
+const props = defineProps<{ enroll?: boolean; locked: boolean }>()
 const ready = ref('')
 const createFirst = ref(false)
 let attempt = new AbortController()
 let secretVersion = 0
 const emit = defineEmits<{ view: [target: string, create?: boolean]; changed: []; fail: [error: unknown] }>()
-const open = ref(false),
-  busy = ref(false)
+const open = defineModel<boolean>('open', { required: true })
+const busy = ref(false)
+const addButton = ref<HTMLButtonElement>()
+let actionVersion = 0
 const selfService = ref(false)
 const windowsAvailable = ref(false)
 const firstUseAvailable = ref(false)
@@ -35,9 +37,21 @@ const password = ref(''),
   passphrase = ref(''),
   notice = ref(''),
   formError = ref('')
-function toggleForm() {
+function closeForm() {
+  if (props.locked || hostConfirmation.value || (busy.value && !directForm.value)) return
+  attempt.abort()
+  actionVersion++
+  busy.value = false
+  clearSecrets()
+  formError.value = ''
+  open.value = false
+}
+function openForm() {
+  form.value = { label: '', address: '', linuxUser: '', port: 22, socketPath: '' }
+  platform.value = 'linux'
+  method.value = 'password'
   ready.value = notice.value = ''
-  open.value = !open.value
+  open.value = true
   formError.value = ''
   rememberPassword.value = false
   clearSecrets()
@@ -55,7 +69,7 @@ async function readKey(event: Event) {
     const content = await readSshKeyFile(input)
     if (content !== undefined && current()) privateKey.value = content
   } catch (e) {
-    if (current()) notice.value = (e as Error).message
+    if (current()) formError.value = (e as Error).message
   }
 }
 function usePending(item: Schema<'EnvironmentRequestView'>) {
@@ -139,21 +153,22 @@ async function refresh() {
 }
 async function action(work: () => Promise<void>) {
   if (busy.value) return
+  const version = ++actionVersion
   busy.value = true
   formError.value = ''
   try {
     await work()
-    if (active) {
+    if (active && version === actionVersion) {
       await refresh()
       emit('changed')
     }
   } catch (e) {
-    if (active && !(e instanceof IdentityConfirmationCancelled)) {
+    if (active && version === actionVersion && !(e instanceof IdentityConfirmationCancelled)) {
       if (e instanceof ApiError && e.status === 401) emit('fail', e)
       else formError.value = e instanceof Error ? e.message : '操作未完成，请重试。'
     }
   } finally {
-    busy.value = false
+    if (version === actionVersion) busy.value = false
   }
 }
 async function claim(id: string) {
@@ -257,13 +272,14 @@ onMounted(refresh)
       <button
         type="button"
         class="primary enrollment-toggle"
-        :aria-expanded="open"
-        :aria-label="open ? '收起登记表' : '添加 Codex 设备'"
-        :title="open ? '收起登记表' : '添加 Codex 设备'"
+        ref="addButton"
+        aria-haspopup="dialog"
+        aria-label="添加 Codex 设备"
+        title="新增 SSH 连接"
         :disabled="!policyReady || busy"
-        @click="toggleForm"
+        @click="openForm"
       >
-        <span aria-hidden="true">{{ open ? '−' : '＋' }}</span>
+        <span aria-hidden="true">＋</span>
       </button>
     </div>
   </div>
@@ -283,171 +299,189 @@ onMounted(refresh)
   </div>
   <p v-if="notice" class="enrollment-notice" role="status">{{ notice }}</p>
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>
-  <form v-if="open" class="central-enroll-form" @submit.prevent="submit">
-    <div class="enrollment-section-head">
-      <h3>添加 Codex 设备</h3>
-    </div>
-    <fieldset :disabled="busy" class="enrollment-fields">
-      <h4>1. 服务器连接信息</h4>
-      <p v-if="selfService" class="muted small enrollment-wide">
-        {{ windowsAvailable ? '自动识别 Linux / Windows' : '当前部署仅开放 Linux SSH 接入' }}
-      </p>
-      <label
-        >主机 IP<input
-          v-model.trim="form.address"
-          required
-          maxlength="45"
-          autocapitalize="none"
-          spellcheck="false"
-      /></label>
-
-      <label
-        >SSH 用户名<input
-          v-model.trim="form.linuxUser"
-          required
-          maxlength="64"
-          autocapitalize="none"
-          spellcheck="false"
-      /></label>
-      <template v-if="directForm">
-        <h4>2. SSH 身份验证</h4>
-        <label
-          >SSH 认证方式<select v-model="method" @change="clearSecrets()">
-            <option value="password">密码</option>
-            <option value="private_key">私钥</option>
-          </select></label
+  <Teleport v-if="open" to="body">
+    <WorkspaceModal
+      label="新增 SSH 连接"
+      :return-to="addButton"
+      :inert="locked || !!hostConfirmation"
+      @close="closeForm"
+    >
+      <header class="dialog-header">
+        <h2>新增 SSH 连接</h2>
+        <button
+          type="button"
+          class="icon-btn dialog-close"
+          aria-label="关闭新增连接"
+          :disabled="busy && !directForm"
+          @click="closeForm"
         >
-        <label v-if="method === 'password'"
-          >SSH 密码<input v-model="password" type="password" required maxlength="1024" autocomplete="off"
-        /></label>
-        <template v-else>
-          <label class="enrollment-wide"
-            >OpenSSH Ed25519 私钥<textarea
-              v-model="privateKey"
-              rows="4"
+          ×
+        </button>
+      </header>
+      <form id="ssh-enrollment" class="dialog-body central-enroll-form" @submit.prevent="submit">
+        <fieldset :disabled="busy" class="enrollment-fields">
+          <h4>1. 服务器连接信息</h4>
+          <p v-if="selfService" class="muted small enrollment-wide">
+            {{ windowsAvailable ? '自动识别 Linux / Windows' : '当前部署仅开放 Linux SSH 接入' }}
+          </p>
+          <label
+            >主机 IP<input
+              v-model.trim="form.address"
               required
-              maxlength="16384"
-              autocomplete="off"
+              maxlength="45"
+              autocapitalize="none"
               spellcheck="false"
-            />
-          </label>
-          <label>上传私钥文件<input type="file" @change="readKey" /></label>
-          <label
-            >私钥解密口令（可选）<input
-              v-model="passphrase"
-              type="password"
-              maxlength="1024"
-              autocomplete="off"
           /></label>
-        </template>
-        <label v-if="method === 'password' && canRememberPassword" class="remember-ssh enrollment-wide"
-          ><input v-model="rememberPassword" type="checkbox" />记住 SSH 密码（加密保存）</label
-        >
-        <p class="muted small enrollment-wide">
-          {{
-            firstUseAvailable && platform === 'linux'
-              ? '首次连接新主机会显示 SSH 指纹。'
-              : '仅连接可信 SSH 主机。'
-          }}
-          未勾选时不保存密码，私钥上传仅用于本次验证。{{
-            method === 'password' && !canRememberPassword ? ' 当前服务未初始化加密凭据库。' : ''
-          }}
+
+          <label
+            >SSH 用户名<input
+              v-model.trim="form.linuxUser"
+              required
+              maxlength="64"
+              autocapitalize="none"
+              spellcheck="false"
+          /></label>
+          <template v-if="directForm">
+            <h4>2. SSH 身份验证</h4>
+            <label
+              >SSH 认证方式<select v-model="method" @change="clearSecrets()">
+                <option value="password">密码</option>
+                <option value="private_key">私钥</option>
+              </select></label
+            >
+            <label v-if="method === 'password'"
+              >SSH 密码<input v-model="password" type="password" required maxlength="1024" autocomplete="off"
+            /></label>
+            <template v-else>
+              <label class="enrollment-wide"
+                >OpenSSH Ed25519 私钥<textarea
+                  v-model="privateKey"
+                  rows="4"
+                  required
+                  maxlength="16384"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+              <label>上传私钥文件<input type="file" @change="readKey" /></label>
+              <label
+                >私钥解密口令（可选）<input
+                  v-model="passphrase"
+                  type="password"
+                  maxlength="1024"
+                  autocomplete="off"
+              /></label>
+            </template>
+            <label v-if="method === 'password' && canRememberPassword" class="remember-ssh enrollment-wide"
+              ><input v-model="rememberPassword" type="checkbox" />记住 SSH 密码（加密保存）</label
+            >
+            <p class="muted small enrollment-wide">
+              {{
+                firstUseAvailable && platform === 'linux'
+                  ? '首次连接新主机会显示 SSH 指纹。'
+                  : '仅连接可信 SSH 主机。'
+              }}
+              未勾选时不保存密码，私钥上传仅用于本次验证。{{
+                method === 'password' && !canRememberPassword ? ' 当前服务未初始化加密凭据库。' : ''
+              }}
+            </p>
+          </template>
+          <p v-else class="muted small enrollment-wide">自助 SSH 登记未配置；当前使用人工核准流程。</p>
+          <details class="enrollment-wide" :open="!directForm">
+            <summary>高级设置</summary>
+            <div class="enrollment-fields">
+              <label v-if="windowsAvailable && !selfService">
+                <span id="enrollment-platform-label">连接类型</span>
+                <select v-model="platform" aria-labelledby="enrollment-platform-label">
+                  <option value="linux">Linux</option>
+                  <option value="windows">Windows 原生</option>
+                </select>
+              </label>
+              <label
+                >SSH 端口<input v-model.number="form.port" type="number" required min="1" max="65535"
+              /></label>
+              <div class="enrollment-field">
+                <label
+                  >连接名称<input
+                    v-model.trim="form.label"
+                    required
+                    maxlength="120"
+                    placeholder="自动生成 user@hostname"
+                /></label>
+                <button
+                  v-if="form.label !== defaultLabel(form.linuxUser, form.address)"
+                  type="button"
+                  class="outline"
+                  @click="form.label = defaultLabel(form.linuxUser, form.address)"
+                >
+                  使用默认名称
+                </button>
+              </div>
+              <div v-if="!directForm" class="enrollment-field enrollment-wide">
+                <label
+                  >Codex Socket 绝对路径<input
+                    :value="selfService ? defaultSocket(form.linuxUser) : form.socketPath"
+                    @input="form.socketPath = ($event.target as HTMLInputElement).value"
+                    :readonly="selfService"
+                    placeholder="根据 Linux 用户自动生成"
+                    required
+                    maxlength="107"
+                    autocapitalize="none"
+                    spellcheck="false"
+                /></label>
+                <button
+                  v-if="!selfService && form.socketPath !== defaultSocket(form.linuxUser)"
+                  type="button"
+                  class="outline"
+                  @click="form.socketPath = defaultSocket(form.linuxUser)"
+                >
+                  使用默认路径
+                </button>
+              </div>
+            </div>
+          </details>
+        </fieldset>
+        <p v-if="busy" class="muted small" role="status">正在连接设备…</p>
+        <p v-else class="muted small">
+          {{ directForm ? '验证成功后自动登记并连接，可立即查看会话。' : '提交申请不会直接连接目标服务器。' }}
         </p>
-      </template>
-      <p v-else class="muted small enrollment-wide">自助 SSH 登记未配置；当前使用人工核准流程。</p>
-      <details class="enrollment-wide" :open="!directForm">
-        <summary>高级设置</summary>
-        <div class="enrollment-fields">
-          <label v-if="windowsAvailable && !selfService">
-            <span id="enrollment-platform-label">连接类型</span>
-            <select v-model="platform" aria-labelledby="enrollment-platform-label">
-              <option value="linux">Linux</option>
-              <option value="windows">Windows 原生</option>
-            </select>
-          </label>
-          <label
-            >SSH 端口<input v-model.number="form.port" type="number" required min="1" max="65535"
-          /></label>
-          <div class="enrollment-field">
-            <label
-              >连接名称<input
-                v-model.trim="form.label"
-                required
-                maxlength="120"
-                placeholder="自动生成 user@hostname"
-            /></label>
-            <button
-              v-if="form.label !== defaultLabel(form.linuxUser, form.address)"
-              type="button"
-              class="outline"
-              @click="form.label = defaultLabel(form.linuxUser, form.address)"
-            >
-              使用默认名称
-            </button>
-          </div>
-          <div v-if="!directForm" class="enrollment-field enrollment-wide">
-            <label
-              >Codex Socket 绝对路径<input
-                :value="selfService ? defaultSocket(form.linuxUser) : form.socketPath"
-                @input="form.socketPath = ($event.target as HTMLInputElement).value"
-                :readonly="selfService"
-                placeholder="根据 Linux 用户自动生成"
-                required
-                maxlength="107"
-                autocapitalize="none"
-                spellcheck="false"
-            /></label>
-            <button
-              v-if="!selfService && form.socketPath !== defaultSocket(form.linuxUser)"
-              type="button"
-              class="outline"
-              @click="form.socketPath = defaultSocket(form.linuxUser)"
-            >
-              使用默认路径
-            </button>
-          </div>
-        </div>
-      </details>
-    </fieldset>
-    <p v-if="formError" class="error enrollment-error" role="alert">{{ formError }}</p>
-    <div class="enrollment-footer">
-      <p v-if="busy" class="muted small" role="status">正在连接设备…</p>
-      <p v-else class="muted small">
-        {{ directForm ? '验证成功后自动登记并连接，可立即查看会话。' : '提交申请不会直接连接目标服务器。' }}
-      </p>
-      <button type="button" class="outline" :disabled="busy" @click="toggleForm">取消</button>
-      <button class="primary" :disabled="busy">
-        {{ busy ? '正在验证…' : directForm ? '验证并连接' : '提交登记' }}
-      </button>
-    </div>
-  </form>
-  <WorkspaceModal v-if="hostConfirmation" label="确认 SSH 主机" @close="confirmHost(false)">
-    <header class="dialog-header"><h2>确认 SSH 主机</h2></header>
-    <div class="dialog-body">
-      <p>是否信任该主机？请核对 {{ hostConfirmation.address }} 的 Ed25519 指纹，无法确认时请取消。</p>
-      <p class="fingerprint">{{ hostConfirmation.fingerprint }}</p>
-      <label v-if="hostConfirmation.detected === 'unknown'"
-        >目标系统
-        <select v-model="choice">
-          <option value="" disabled>未识别，请选择</option>
-          <option value="linux">Linux</option>
-          <option value="windows">Windows 原生</option>
-        </select>
-      </label>
-      <p v-else>目标系统 · {{ hostConfirmation.detected === 'windows' ? 'Windows 原生' : 'Linux' }}</p>
-    </div>
-    <div class="dialog-footer">
-      <button type="button" class="outline" @click="confirmHost(false)">取消</button>
-      <button
-        type="button"
-        class="primary"
-        :disabled="hostConfirmation.detected === 'unknown' && !choice"
-        @click="confirmHost(true)"
-      >
-        信任并连接
-      </button>
-    </div>
-  </WorkspaceModal>
+        <p v-if="formError" class="error enrollment-error" role="alert">{{ formError }}</p>
+      </form>
+      <div class="dialog-footer enrollment-footer">
+        <button type="button" class="outline" :disabled="busy" @click="closeForm">取消</button>
+        <button type="submit" form="ssh-enrollment" class="primary" :disabled="busy">
+          {{ busy ? '正在验证…' : directForm ? '验证并连接' : '提交登记' }}
+        </button>
+      </div>
+    </WorkspaceModal>
+    <WorkspaceModal v-if="hostConfirmation" label="确认 SSH 主机" @close="confirmHost(false)">
+      <header class="dialog-header"><h2>确认 SSH 主机</h2></header>
+      <div class="dialog-body">
+        <p>是否信任该主机？请核对 {{ hostConfirmation.address }} 的 Ed25519 指纹，无法确认时请取消。</p>
+        <p class="fingerprint">{{ hostConfirmation.fingerprint }}</p>
+        <label v-if="hostConfirmation.detected === 'unknown'"
+          >目标系统
+          <select v-model="choice">
+            <option value="" disabled>未识别，请选择</option>
+            <option value="linux">Linux</option>
+            <option value="windows">Windows 原生</option>
+          </select>
+        </label>
+        <p v-else>目标系统 · {{ hostConfirmation.detected === 'windows' ? 'Windows 原生' : 'Linux' }}</p>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="outline" @click="confirmHost(false)">取消</button>
+        <button
+          type="button"
+          class="primary"
+          :disabled="hostConfirmation.detected === 'unknown' && !choice"
+          @click="confirmHost(true)"
+        >
+          信任并连接
+        </button>
+      </div>
+    </WorkspaceModal>
+  </Teleport>
   <h3 v-if="pending.length || approvals.length" class="pending-heading">尚未完成的登记</h3>
   <div v-for="item in pending" :key="item.id" class="central-row">
     <div>
@@ -511,9 +545,8 @@ onMounted(refresh)
   font-size: 21px;
   line-height: 1;
 }
-.enrollment-section-head p,
-.enrollment-footer p {
-  margin: 4px 0 0;
+.central-enroll-form > p {
+  margin: 0;
 }
 .enrollment-notice,
 .enrollment-error {
@@ -528,13 +561,10 @@ onMounted(refresh)
 .central-enroll-form {
   display: grid;
   gap: 10px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-  padding: 16px;
+  overscroll-behavior: contain;
+  align-content: start;
   min-width: 0;
 }
-.enrollment-section-head h3,
 .pending-heading {
   font-size: 15px;
   margin: 0;
@@ -594,15 +624,15 @@ onMounted(refresh)
   justify-self: start;
 }
 .enrollment-footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  align-items: stretch;
+  flex: none;
+  justify-content: flex-end;
+  gap: 10px;
 }
-.enrollment-footer p {
-  flex: 1 1 160px;
+.enrollment-footer button {
+  min-height: 44px;
+  padding-block: 8px;
+  font-size: 14px;
 }
 .fingerprint {
   overflow-wrap: anywhere;
@@ -637,10 +667,16 @@ onMounted(refresh)
     grid-template-columns: minmax(0, 1fr);
   }
   .central-enroll-form {
-    padding: 9px;
+    padding: 12px 14px;
   }
-  .enrollment-footer p {
-    flex-basis: 100%;
+  .enrollment-footer {
+    padding: 10px 14px;
+    justify-content: flex-end;
+  }
+  .enrollment-footer button {
+    flex: 1;
+    white-space: nowrap;
+    padding-inline: 6px;
   }
 }
 </style>

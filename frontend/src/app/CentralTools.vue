@@ -79,7 +79,8 @@ const busy = ref(false)
 const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | null>(null)
 const locked = computed(() => busy.value || !!pending.value)
 const detailTarget = ref<string | null>(null)
-const panelBlocked = computed(() => !!pending.value || detailTarget.value !== null)
+const enrolling = ref(false)
+const panelBlocked = computed(() => !!pending.value || enrolling.value || detailTarget.value !== null)
 const lifetime = new AbortController()
 let read: AbortController | undefined
 const labels = { targets: '连接管理', users: '用户管理' }
@@ -428,6 +429,7 @@ watch(
   () => {
     targets.value = []
     detailTarget.value = null
+    enrolling.value = false
     users.value = []
     tickets.value = []
     secret.value = ''
@@ -481,6 +483,7 @@ onBeforeUnmount(() => {
         :enroll="enroll"
         v-if="panel === 'targets'"
         v-model:detail-target="detailTarget"
+        v-model:enrolling="enrolling"
         :targets="targets"
         :loading="loading"
         :locked="locked"

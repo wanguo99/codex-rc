@@ -963,15 +963,61 @@ for (const [catalogEmpty, width] of [
       await panel.getByRole('heading', { name: 'SSH 连接', exact: true }).waitFor()
       await page.setViewportSize({ width: 390, height: 800 })
       await panel.getByRole('button', { name: '添加 Codex 设备' }).click()
-      assert.equal(await panel.getByLabel('SSH 端口').isVisible(), false)
-      await panel.getByLabel('主机 IP').fill(endpoint.address)
-      await panel.getByLabel('SSH 用户名').fill(endpoint.linuxUser)
-      await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
-      await panel.getByLabel('主机 IP').fill('10.253.0.21')
-      assert.equal(await panel.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
-      await panel.getByLabel('主机 IP').fill(endpoint.address)
-      await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
-      const submit = panel.getByRole('button', { name: '验证并连接' })
+      const enrollment = page.getByRole('dialog', { name: '新增 SSH 连接', exact: true })
+      await enrollment.waitFor()
+      assert.equal(await panel.locator('.central-enroll-form').count(), 0)
+      assert.ok(await page.locator('.workspace-panel[inert]').count())
+      await enrollment.getByLabel('SSH 密码', { exact: true }).fill('discard')
+      await page.evaluate(() => {
+        Object.defineProperties(window.visualViewport, {
+          height: { value: 296, configurable: true },
+          offsetTop: { value: 32, configurable: true },
+        })
+        window.visualViewport.dispatchEvent(new Event('resize'))
+      })
+      await page.waitForFunction(
+        () => document.documentElement.style.getPropertyValue('--app-height') === '296px',
+      )
+      const footer = enrollment.locator('.dialog-footer')
+      const anchors = await footer.evaluate((el) =>
+        [...el.querySelectorAll('button')].map((b) => {
+          const box = b.getBoundingClientRect()
+          return [b.textContent.trim(), box.top, box.bottom, box.left, box.right]
+        }),
+      )
+      assert.deepEqual(
+        anchors.map((a) => a[0]),
+        ['取消', '验证并连接'],
+      )
+      assert.ok(
+        anchors.every(
+          ([, top, bottom, left, right]) =>
+            top >= 32 && bottom <= 328 && left >= 0 && right <= 390 && bottom - top >= 44,
+        ),
+      )
+      assert.equal(anchors[0][1], anchors[1][1])
+      await enrollment.locator('form').evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      assert.equal((await footer.locator('button').first().boundingBox()).y, anchors[0][1])
+      await page.evaluate(() => {
+        delete window.visualViewport.height
+        delete window.visualViewport.offsetTop
+        window.visualViewport.dispatchEvent(new Event('resize'))
+      })
+      await page.keyboard.press('Escape')
+      await enrollment.waitFor({ state: 'detached' })
+      await panel.getByRole('button', { name: '添加 Codex 设备' }).click()
+      assert.equal(await enrollment.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
+      assert.equal(await enrollment.getByLabel('SSH 端口').isVisible(), false)
+      await enrollment.getByLabel('主机 IP').fill(endpoint.address)
+      await enrollment.getByLabel('SSH 用户名').fill(endpoint.linuxUser)
+      await enrollment.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
+      await enrollment.getByLabel('主机 IP').fill('10.253.0.21')
+      assert.equal(await enrollment.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
+      await enrollment.getByLabel('主机 IP').fill(endpoint.address)
+      await enrollment.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
+      const submit = enrollment.getByRole('button', { name: '验证并连接' })
       const dialog = page.getByRole('dialog', { name: '确认 SSH 主机', exact: true })
       await submit.click()
       await dialog.getByText('是否信任该主机？', { exact: false }).waitFor()
@@ -1810,7 +1856,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
         )
       }
       await page.locator('.chat-avatar .session-header-status').waitFor()
-      for (const name of ['当前会话更多操作', 'SSH 终端', '窗口内全屏'])
+      for (const name of ['SSH 终端', '窗口内全屏', '当前会话更多操作'])
         await page.locator('.chat-header').getByLabel(name).waitFor()
       await swipe(input, 230, -150)
       await swipe(transcript, 275, -18)
@@ -2750,14 +2796,14 @@ for (const width of [1280, 375, 390]) {
         )
         assert.deepEqual(
           buttons.map((b) => b.label),
-          ['当前会话更多操作', 'SSH 终端', '窗口内全屏'],
+          ['SSH 终端', '窗口内全屏', '当前会话更多操作'],
         )
         assert.ok(
           buttons[0].right <= buttons[1].left &&
             buttons[1].right <= buttons[2].left &&
             buttons[2].right <= width,
         )
-        assert.equal(buttons[1].icon, 26)
+        assert.equal(buttons[0].icon, 26)
         const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
         await open.click()
         const panel = page.getByRole('region', { name: 'SSH 终端' })
@@ -2992,7 +3038,7 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
       await page
         .locator('.chat-header .header-more')
         .evaluateAll((items) => items.map((el) => el.getAttribute('aria-label'))),
-      ['当前会话更多操作', '窗口内全屏'],
+      ['窗口内全屏', '当前会话更多操作'],
     )
     const enter = page.getByRole('button', { name: '窗口内全屏' })
     const exit = page.getByRole('button', { name: '退出全屏' })
@@ -3724,10 +3770,11 @@ for (const width of [375, 1280])
         r.fulfill({ json: { selfService: true, directOnly: true } }),
       )
       const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
-      const address = panel.getByLabel('主机 IP')
-      const user = panel.getByLabel('SSH 用户名')
-      const password = panel.getByLabel('SSH 密码', { exact: true })
-      const submit = panel.getByRole('button', { name: '验证并连接' })
+      const enrollment = page.getByRole('dialog', { name: '新增 SSH 连接', exact: true })
+      const address = enrollment.getByLabel('主机 IP')
+      const user = enrollment.getByLabel('SSH 用户名')
+      const password = enrollment.getByLabel('SSH 密码', { exact: true })
+      const submit = enrollment.getByRole('button', { name: '验证并连接' })
       async function openForm(ip) {
         await showSessionList()
         if (width <= 760) await page.getByRole('button', { name: '展开导航侧栏' }).click()
@@ -3757,7 +3804,9 @@ for (const width of [375, 1280])
       })
       await submit.click()
       await page.waitForFunction(() => !!window.enrollGate)
-      await panel.getByText('正在连接设备…', { exact: true }).waitFor()
+      await enrollment.getByText('正在连接设备…', { exact: true }).waitFor()
+      await enrollment.getByRole('button', { name: '关闭新增连接' }).click()
+      await enrollment.waitFor({ state: 'detached' })
       await panel.getByRole('button', { name: '关闭管理面板' }).click()
       await panel.waitFor({ state: 'detached' })
       assert.equal(await page.evaluate(() => window.enrollGate.signal.aborted), true)
@@ -3779,7 +3828,7 @@ for (const width of [375, 1280])
           : r.fulfill({ status: 201, json: { state: 'online', targetId: 'east', catalogEmpty: true } })
       })
       await submit.click()
-      await panel.getByRole('alert').waitFor()
+      await enrollment.getByRole('alert').waitFor()
       assert.equal(await address.inputValue(), '192.0.2.32')
       assert.equal(await user.inputValue(), 'fixture-user')
       assert.equal(await password.inputValue(), '')
