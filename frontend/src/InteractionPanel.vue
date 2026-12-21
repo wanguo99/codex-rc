@@ -232,7 +232,13 @@ defineExpose({ element, focusPreview })
             :disabled="quickDisabled"
             @click="quickAnswer(rejection)"
           >
-            {{ rejection === 'cancel' ? '拒绝并中断' : '拒绝' }}
+            {{
+              approval.approvalKind === 'mcpTool'
+                ? '取消调用'
+                : rejection === 'cancel'
+                  ? '拒绝并中断'
+                  : '拒绝'
+            }}
           </button>
           <button
             v-if="hasAccept"

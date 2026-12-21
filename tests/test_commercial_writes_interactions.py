@@ -366,3 +366,82 @@ class InteractionTests(WriteFixture):
         self.assertEqual(result.json()["state"], "confirmed", result.text)
         self.assertEqual(len(self.calls("turn/start")), 1)
         self.assertFalse(self.wire.responses)
+
+    async def test_mcp_tool_approval_only_offers_and_sends_explicit_native_choices(self):
+        for request_id, (choice, result) in enumerate(
+            [
+                ("accept", {"action": "accept", "content": None}),
+                ("acceptForSession", {"action": "accept", "content": None, "_meta": {"persist": "session"}}),
+                ("acceptAlways", {"action": "accept", "content": None, "_meta": {"persist": "always"}}),
+                (
+                    "cancel",
+                    {
+                        "action": "cancel",
+                        "content": None,
+                        "_meta": {"codex_approval_cancellation_reason": "user"},
+                    },
+                ),
+            ],
+            80,
+        ):
+            self.event("mcpServer/elicitation/request", self.mcp_prompt(), id=request_id)
+            pending = await self.pending()
+            self.assertEqual(pending["options"], ["accept", "acceptForSession", "acceptAlways", "cancel"])
+            self.assertIn("fixture.run_demo", pending["title"])
+            self.assertIn("sample", pending["reason"])
+            path, body = await self.request(choice=choice)
+            count = len(self.wire.responses)
+            response = await self.a.post(path, json=body)
+            self.assertEqual(response.json()["state"], "awaiting_confirmation", response.text)
+            self.assertEqual(self.wire.responses[count:], [{"id": request_id, "result": result}])
+            self.event("serverRequest/resolved", {"requestId": request_id})
+
+    async def test_mcp_display_fields_prefer_native_projection_and_single_persist_scope(self):
+        prompt = self.mcp_prompt()
+        prompt["_meta"].update(
+            persist="session",
+            tool_params_display=[dict(name="project", display_name="项目", value="display")],
+        )
+        self.event("mcpServer/elicitation/request", prompt, id=91)
+        item = await self.pending()
+        self.assertEqual(item["options"], ["accept", "acceptForSession", "cancel"])
+        self.assertIn("项目", item["reason"])
+        self.assertNotIn("sample", item["reason"])
+
+    @staticmethod
+    def mcp_prompt():
+        return dict(
+            mode="form",
+            serverName="fixture",
+            message="Allow tool?",
+            requestedSchema={"type": "object", "properties": {}},
+            _meta={
+                "codex_approval_kind": "mcp_tool_call",
+                "tool_name": "run_demo",
+                "tool_params": {"project": "sample"},
+                "persist": ["session", "always"],
+            },
+        )
+
+    async def test_mcp_changed_params_unoffered_persistence_and_other_forms_fail_closed(self):
+        prompt = self.mcp_prompt()
+        prompt["_meta"].pop("persist")
+        self.event("mcpServer/elicitation/request", prompt, id=90)
+        self.assertEqual((await self.pending())["options"], ["accept", "cancel"])
+        path, body = await self.request(choice="acceptAlways")
+        await self.a.post(path, json=body)
+        self.assertFalse(self.wire.responses)
+        path, body = await self.request(choice="accept")
+        prompt["_meta"]["tool_params"]["project"] = "changed"
+        await self.changed(path, body)
+        for extra in [
+            {"mode": "url"},
+            {"requestedSchema": {"type": "object", "properties": {"value": {}}}},
+            {"_meta": {}},
+            {"message": "x" * 20000},
+        ]:
+            self.event("mcpServer/elicitation/request", {**prompt, **extra}, id=90)
+            item = await self.pending()
+            self.assertIsNone(item["contextVersion"])
+            self.assertEqual(item["options"], [])
+        self.assertFalse(self.wire.responses)

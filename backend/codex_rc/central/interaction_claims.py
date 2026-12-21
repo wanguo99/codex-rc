@@ -5,7 +5,7 @@ import json
 from time import time
 
 from ..async_questions import AsyncQuestion
-from ..domain import APPROVALS, PERMISSION, QUESTION, Conflict
+from ..domain import APPROVALS, MCP_ELICITATION, PERMISSION, QUESTION, Conflict
 
 
 class InteractionChanged(Conflict):
@@ -74,7 +74,8 @@ def context_version(key, owner, target, scope, state, public):
             public.get("responseDisabled")
             or type(req.request_id) not in (str, int)
             or not req.belongs_to(state.id)
-            or req.method not in APPROVALS | {QUESTION, PERMISSION}
+            or req.method not in APPROVALS | {QUESTION, PERMISSION, MCP_ELICITATION}
+            or (req.method == MCP_ELICITATION and not public.get("options"))
         ):
             return None
         if req.method == QUESTION and not _answerable(req.params.get("questions")):

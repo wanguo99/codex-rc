@@ -101,7 +101,7 @@ class InterruptBody(OperationBody):
 
 class InteractionBody(OperationBody):
     contextVersion: str = Field(pattern=r"^[0-9a-f]{64}$")
-    choice: Literal["accept", "acceptForSession", "decline", "cancel"] | None = None
+    choice: Literal["accept", "acceptForSession", "acceptAlways", "decline", "cancel"] | None = None
     answers: (
         dict[
             Annotated[str, StringConstraints(min_length=1, max_length=128)],

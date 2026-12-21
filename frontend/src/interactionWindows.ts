@@ -90,11 +90,21 @@ export function validContextVersion(version: unknown): version is string {
 }
 
 export function interactionIssue(request: Pending) {
+  if (request.method === 'mcpServer/elicitation/request' && request.approvalKind !== 'mcpTool')
+    return '此 MCP 请求需要在原 Codex 客户端处理。'
   if (!validContextVersion(request.contextVersion)) return '缺少有效的请求版本，请刷新后核对或返回原终端。'
   const unsupported = '无法核验此请求，请在原终端处理。'
   if (!request.key || request.contextIssue === 'unsupported' || request.approvalKind === 'unknown')
     return unsupported
   switch (request.method) {
+    case 'mcpServer/elicitation/request':
+      return request.contextIncomplete ||
+        request.questions?.length ||
+        !request.options.includes('accept') ||
+        !request.options.includes('cancel') ||
+        request.options.some((v) => !['accept', 'acceptForSession', 'acceptAlways', 'cancel'].includes(v))
+        ? unsupported
+        : ''
     case 'item/commandExecution/requestApproval':
     case 'item/fileChange/requestApproval':
     case 'item/permissions/requestApproval':

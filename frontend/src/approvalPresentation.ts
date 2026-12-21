@@ -7,6 +7,7 @@ export function isApprovalRequest(request?: Pending): request is Pending {
       'item/commandExecution/requestApproval',
       'item/fileChange/requestApproval',
       'item/permissions/requestApproval',
+      'mcpServer/elicitation/request',
     ].includes(request.method)
   )
 }
@@ -30,6 +31,7 @@ export function approvalSummary(request?: Pending): string {
     parts.push(fragment)
     remaining -= fragment.length
   }
+  if (request.approvalKind === 'mcpTool') append('', request.title)
   append('命令：', request.command)
   append('文件：', request.fileChanges)
   append('写入范围：', request.grantRoot)

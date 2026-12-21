@@ -31,6 +31,7 @@ APPROVAL_CONTEXT_BYTES = 256 * 1024
 APPROVAL_CWD_LIMIT = 4096
 APPROVAL_RECENT_ITEMS = 4
 APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/requestApproval"}
+MCP_ELICITATION = "mcpServer/elicitation/request"
 QUESTION = "item/tool/requestUserInput"
 PERMISSION = "item/permissions/requestApproval"
 
@@ -317,6 +318,68 @@ def approval_item(item: dict) -> dict | None:
     return {"type": typ, **context, **evidence}
 
 
+def mcp_tool_approval(p: dict) -> dict | None:
+    """Codex tool consent uses a marked empty form, not arbitrary MCP elicitation."""
+    meta, schema = p.get("_meta"), p.get("requestedSchema")
+    if (
+        p.get("mode") != "form"
+        or not isinstance(meta, dict)
+        or meta.get("codex_approval_kind") != "mcp_tool_call"
+        or meta.get("codex_requires_user_input")
+        or not isinstance(schema, dict)
+        or schema.get("type") != "object"
+        or schema.get("properties") != {}
+        or schema.get("required") not in (None, [])
+        or schema.keys() - {"type", "properties", "required", "$schema"}
+    ):
+        return None
+    server, tool, message = p.get("serverName"), meta.get("tool_name"), p.get("message")
+    if any(
+        not isinstance(v, str) or not v.strip() or len(v) > 256 or not v.isprintable() for v in (server, tool)
+    ):
+        return None
+    if not isinstance(message, str) or not message.strip():
+        return None
+    reason = message
+    # Respect the native display projection when provided. Do not expose
+    # underlying values omitted by the approval template.
+    display = meta.get("tool_params_display")
+    if display:
+        if not isinstance(display, list):
+            return None
+        lines = []
+        for field in display:
+            if not isinstance(field, dict) or "value" not in field:
+                return None
+            label = field.get("display_name") or field.get("name")
+            if not isinstance(label, str) or not label.strip():
+                return None
+            lines.append(label + ": " + json.dumps(field["value"], ensure_ascii=False))
+        reason += "\n" + "\n".join(lines)
+    elif meta.get("tool_params") is not None:
+        reason += "\n" + json.dumps(meta["tool_params"], ensure_ascii=False, indent=2)
+    if len(reason) > 16000:
+        return None
+    persist = meta.get("persist", [])
+    if isinstance(persist, str):
+        persist = [persist]
+    if not isinstance(persist, list) or any(mode not in ("session", "always") for mode in persist):
+        return None
+    options = ["accept"]
+    if "session" in persist:
+        options.append("acceptForSession")
+    if "always" in persist:
+        options.append("acceptAlways")
+    options.append("cancel")
+    return dict(
+        title=f"MCP 工具审批 · {server}.{tool}",
+        reason=reason,
+        options=options,
+        approvalKind="mcpTool",
+        environmentId=p.get("environmentId"),
+    )
+
+
 @dataclass
 class Pending:
     key: str
@@ -458,6 +521,14 @@ class Pending:
                 data["contextIncomplete"] = True
                 data["contextIssue"] = issue
                 data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
+        elif self.method == MCP_ELICITATION:
+            approval = mcp_tool_approval(p)
+            if approval:
+                data.update(approval)
+            else:
+                data.update(
+                    title="MCP 交互", contextIssue="unsupported", reason="请在原 Codex 客户端核对并处理。"
+                )
         elif self.method == QUESTION:
             data["title"] = "Codex 提问"
             data["questions"] = p.get("questions", [])
@@ -483,6 +554,21 @@ class Pending:
             if choice not in self.public()["options"]:
                 raise Conflict("该审批选项不可用。")
             return {"decision": choice}
+        if self.method == MCP_ELICITATION:
+            if answers is not None or choice not in self.public()["options"]:
+                raise Conflict("该 MCP 审批选项不可用。")
+            if choice == "cancel":
+                return {
+                    "action": "cancel",
+                    "content": None,
+                    "_meta": {"codex_approval_cancellation_reason": "user"},
+                }
+            result = {"action": "accept", "content": None}
+            if choice != "accept":
+                result["_meta"] = {
+                    "persist": {"acceptForSession": "session", "acceptAlways": "always"}[choice]
+                }
+            return result
         if self.method == PERMISSION:
             if choice not in ("accept", "decline"):
                 raise Conflict("请选择允许本次或拒绝。")

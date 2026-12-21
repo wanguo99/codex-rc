@@ -40,6 +40,7 @@ from codex_rc.central.ssh_connector import (
     WINDOWS_VERSION_COMMAND,
 )
 from codex_rc.rpc import AppServer
+from codex_rc.domain import ThreadState
 from codex_rc.sessions import SessionManager
 from codex_rc.transport import TransportFailure
 from unix_transport_fixture import LocalUnixTransport
@@ -404,7 +405,13 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(task, 3)
             self.assertIn((await receive())["type"], ["websocket.close", "error"])
         self.assertEqual(len(self.authentications), 1)
-        queue, receive, task = await open_ws(data)
+        # A verified RC-created thread need not be in thread/list yet.
+        fresh = str(uuid4())
+        entry.manager.states[fresh] = ThreadState(fresh, metadata(fresh), attached=True)
+        entry.manager.verified.add(fresh)
+        entry.manager.created_here.add(fresh)
+        self.assertTrue(entry.manager.current_created(fresh))
+        queue, receive, task = await open_ws(dict(data, threadId=fresh))
         self.assertEqual((await receive())["type"], "ready")
         self.assertEqual(len(self.authentications), 2)
         _, other, duplicate = await open_ws(data)

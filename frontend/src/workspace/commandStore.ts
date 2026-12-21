@@ -46,7 +46,7 @@ export function requireCurrentInteraction(
       ? !answer.answers || !request.questions?.length
       : !!answer.answers ||
         !request.options.includes(answer.choice) ||
-        (request.contextIncomplete && ['accept', 'acceptForSession'].includes(answer.choice)))
+        (request.contextIncomplete && ['accept', 'acceptForSession', 'acceptAlways'].includes(answer.choice)))
   )
     throw new Error('请求已处理或内容已变化，请重新核对。')
   return displayed.contextVersion

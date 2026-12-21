@@ -66,6 +66,7 @@ export function interactionTone(request?: Pending): InteractionTone {
   )
     return 'danger'
   if (
+    request.method === 'mcpServer/elicitation/request' ||
     request.method === 'item/permissions/requestApproval' ||
     request.method === 'item/fileChange/requestApproval' ||
     request.approvalKind === 'humanCommand' ||

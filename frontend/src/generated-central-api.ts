@@ -2187,7 +2187,7 @@ export interface components {
         [key: string]: string[]
       } | null
       /** Choice */
-      choice?: ('accept' | 'acceptForSession' | 'decline' | 'cancel') | null
+      choice?: ('accept' | 'acceptForSession' | 'acceptAlways' | 'decline' | 'cancel') | null
       /** Connectionepoch */
       connectionEpoch: string
       /** Contextversion */

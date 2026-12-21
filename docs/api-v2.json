@@ -2081,6 +2081,7 @@
                 "enum": [
                   "accept",
                   "acceptForSession",
+                  "acceptAlways",
                   "decline",
                   "cancel"
                 ],

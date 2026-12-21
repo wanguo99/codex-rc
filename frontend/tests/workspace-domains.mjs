@@ -4610,3 +4610,47 @@ test('catalog: empty new session comes first until another message arrives', asy
     await first(a.title)
   })
 })
+
+for (const width of [375, 1280])
+  test('MCP consent shows native scopes and waits for an explicit answer ' + width, async () => {
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page, b, controls, windowWrites } = ctx
+        const consent = {
+          key: 'mcp-confirm',
+          method: 'mcpServer/elicitation/request',
+          approvalKind: 'mcpTool',
+          title: 'MCP 工具审批 · fixture.run_demo',
+          reason: 'Allow tool?\n{"project":"sample"}',
+          submitted: false,
+          options: ['accept', 'acceptForSession', 'acceptAlways', 'cancel'],
+        }
+        controls.windowFixtures = { west: [consent], east: [] }
+        b.pendingKeys = [consent.key]
+        b.pendingCount = 1
+        await loginWorkspace(ctx)
+        await ctx.sessionRow('项目 A').locator('.thread-row').click()
+        await page.locator('.composer textarea').waitFor({ timeout: 5000 })
+        await page.locator('.interaction-banner-main').first().click({ timeout: 4000 })
+        const card = page.locator('.request-card').filter({ hasText: 'fixture.run_demo' }).first()
+        await card.waitFor({ timeout: 5000 })
+        await card
+          .getByText(/sample/)
+          .first()
+          .waitFor({ timeout: 3000 })
+        assert.equal(await card.locator('button.option:enabled').count(), 4)
+        assert.equal(windowWrites.length, 0)
+        await card.getByRole('button', { name: '本会话内允许', exact: true }).click()
+        await page.waitForFunction(
+          () => !document.querySelector('.request-card button.option:enabled'),
+          null,
+          { timeout: 5000 },
+        )
+        assert.deepEqual(
+          windowWrites.map((w) => [w.target, w.key, w.body.choice]),
+          [['west', consent.key, 'acceptForSession']],
+        )
+      },
+      { viewport: { width, height: 740 } },
+    )
+  })

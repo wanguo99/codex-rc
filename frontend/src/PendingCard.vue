@@ -21,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
 function defaultChoice() {
+  if (props.request.approvalKind === 'mcpTool') return ''
   return !props.draft?.changed && !props.request.contextIncomplete && props.request.options.includes('accept')
     ? 'accept'
     : ''
@@ -57,6 +58,7 @@ const candidates = ref<Record<string, string>>(props.draft?.candidates ?? Object
 const labels: Record<string, string> = {
   accept: '允许本次',
   acceptForSession: '本会话内允许',
+  acceptAlways: '始终允许',
   decline: '拒绝',
   cancel: '拒绝并中断',
 }
@@ -75,7 +77,7 @@ const submitLabel = computed(() => {
 })
 const approval = computed(() => isApprovalRequest(props.request))
 const preview = computed(() => approvalSummary(props.request))
-const detailsOpen = ref(!!props.openDetails)
+const detailsOpen = ref(!!props.openDetails || props.request.approvalKind === 'mcpTool')
 function toggleCollapsed() {
   collapsed.value = !collapsed.value
   if (collapsed.value) detailsOpen.value = false
@@ -89,7 +91,13 @@ watch(
 const approvalOptions = computed(() =>
   props.request.options
     .filter((value) => !props.request.contextIncomplete || ['decline', 'cancel'].includes(value))
-    .map((value) => ({ value, label: labels[value] ?? value })),
+    .map((value) => ({
+      value,
+      label:
+        value === 'cancel' && props.request.approvalKind === 'mcpTool'
+          ? '取消调用'
+          : (labels[value] ?? value),
+    })),
 )
 function questionOptions(q: Question) {
   return (q.options ?? []).map((o) => ({ value: o.label, label: o.label, description: o.description }))
