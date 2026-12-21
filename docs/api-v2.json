@@ -5537,6 +5537,17 @@
             ],
             "title": "Currentcommit"
           },
+          "downloadedBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloadedbytes"
+          },
           "error": {
             "anyOf": [
               {
@@ -5547,6 +5558,24 @@
               }
             ],
             "title": "Error"
+          },
+          "installPhase": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queued",
+                  "downloading",
+                  "verifying",
+                  "installing",
+                  "restarting"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installphase"
           },
           "installable": {
             "title": "Installable",
@@ -5626,6 +5655,17 @@
             ],
             "title": "Strategy",
             "type": "string"
+          },
+          "totalBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalbytes"
           }
         },
         "required": [

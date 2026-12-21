@@ -41,7 +41,7 @@ class Redirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url, limit, destination=None, etag=None):
+def fetch(url, limit, destination=None, etag=None, *, progress=None):
     headers = {"User-Agent": "codex-rc-update"}
     if destination is not None:
         headers["Accept"] = "application/octet-stream"
@@ -66,6 +66,8 @@ def fetch(url, limit, destination=None, etag=None):
                 limit -= len(chunk)
                 require(limit >= 0, "Oversized download")
                 f.write(chunk)
+                if progress:
+                    progress(f.tell())
 
 
 def releases(cache):
@@ -103,12 +105,13 @@ def asset_ids(tag):
     return ids
 
 
-def download(tag, name, directory):
+def download(tag, name, directory, *, progress=None):
     require(name in ASSETS and B["VERSION"].fullmatch(tag), "Invalid asset")
     fetch(
         f"{API}/assets/{asset_ids(tag)[name]}",
         B["LIMIT"] if name == B["ARCHIVE"] else 16384,
         directory / name,
+        progress=progress,
     )
 
 
@@ -208,6 +211,9 @@ def tick(root):
     key = root / "config/github-public.pem"
 
     def mark(phase, error=None):
+        if phase == "restarting":
+            phase = "switching"
+            job["restarting"] = True
         job.update(state=phase, error=error)
         S["write"](directory, "job.json", job)
 
@@ -260,7 +266,7 @@ def tick(root):
                     submitted=time.time(),
                 )
                 S["write"](directory, "automatic-attempt.json", attempt)
-                mark("verifying")
+                mark("downloading")
                 check_delegation(directory, prefs)
                 caller = "automatic-" + prefs["owner"]
                 cache = fresh
@@ -278,8 +284,21 @@ def tick(root):
             for name in (B["MANIFEST"], B["SIGNATURE"]):
                 download(tag, name, work)
             require(B["digest"](work / B["MANIFEST"]) == cache["manifestHash"], "Release changed")
-            B["verify_manifest"](work, key)
-            download(tag, B["ARCHIVE"], work)
+            size = B["verify_manifest"](work, key)["size"]
+            job.update(totalBytes=size, downloadedBytes=0)
+            mark("downloading")
+            last_write = None
+
+            def progress(count):
+                nonlocal last_write
+                require(count <= size, "Archive exceeds signed size")
+                now = time.monotonic()
+                if last_write is None or count == size or now - last_write >= 1:
+                    last_write = now
+                    job["downloadedBytes"] = count
+                    S["write"](directory, "job.json", job)
+
+            download(tag, B["ARCHIVE"], work, progress=progress)
             mark("verifying")
             private = work / "private"
             private.mkdir()

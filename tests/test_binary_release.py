@@ -180,9 +180,11 @@ class ArtifactTests(unittest.TestCase):
                 "INSERT INTO web_sessions VALUES('device','alice',?,?)", (time() + 3600, actor.issued_at)
             )
 
-        def retrieve(tag, name, work):
+        def retrieve(tag, name, work, progress=None):
             self.assertEqual(tag, "0.0.3")
             shutil.copyfile(self.root / name, work / name)
+            if progress:
+                progress((work / name).stat().st_size)
 
         switched = []
 

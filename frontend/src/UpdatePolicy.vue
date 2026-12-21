@@ -73,7 +73,10 @@ async function save() {
         </template>
         <template v-else-if="!updates.error.value">尚未检查</template>
       </p>
-      <ReleaseInstall v-if="draft.channel === current.channel" :updates="updates" />
+      <ReleaseInstall
+        v-if="updates.installing.value || draft.channel === current.channel"
+        :updates="updates"
+      />
       <p v-if="current.managed" class="muted small">策略对整台服务器生效。</p>
       <p v-if="!current.configurable">请由服务所有者更新托管升级组件。</p>
       <template v-else>

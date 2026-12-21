@@ -91,7 +91,16 @@ def view(directory):
     settings = public_settings(directory, True)
     if cache.get("channel", settings["channel"]) != settings["channel"]:
         cache = {}
+    phase = None
+    if job.get("action") == "install":
+        if job.get("state") == "switching":
+            phase = "restarting" if job.get("restarting") else "installing"
+        elif job.get("state") in ("queued", "downloading", "verifying"):
+            phase = job["state"]
     return dict(
+        installPhase=phase,
+        downloadedBytes=job.get("downloadedBytes") if phase == "downloading" else None,
+        totalBytes=job.get("totalBytes") if phase == "downloading" else None,
         **settings,
         managed=True,
         configurable=policy(directory).get("policyVersion") == 2,

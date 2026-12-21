@@ -12,6 +12,7 @@ import {
   type CSSProperties,
 } from 'vue'
 import { sshTerminalEnabled } from '../adapters/deployment'
+import UpdateProgress from './UpdateProgress.vue'
 import { useServiceUpdates } from './serviceUpdates'
 import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
@@ -133,7 +134,7 @@ const props = defineProps<{
   connectionsLocked?: boolean
   shellModal?: boolean
 }>()
-const serviceUpdates = useServiceUpdates(() => props.manageUpdates === true, showToast)
+const serviceUpdates = useServiceUpdates(() => props.manageUpdates === true)
 const emit = defineEmits<{
   expired: []
   degraded: []
@@ -2056,6 +2057,7 @@ const checkAssets = useAssetRefresh(() =>
   Boolean(
     streamIssue.value ||
     recovering.value ||
+    serviceUpdates.progressOpen.value ||
     props.shellModal ||
     props.connectionsLocked ||
     activePanel.value ||
@@ -2838,7 +2840,11 @@ watch(versions, (next) => {
         />
       </div>
     </template>
-    <slot name="connectionNotice" :issue="streamIssue ?? (recovering ? 'network' : null)" />
+    <slot
+      v-if="!serviceUpdates.progressOpen.value"
+      name="connectionNotice"
+      :issue="streamIssue ?? (recovering ? 'network' : null)"
+    />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
     <HistorySearchPanel
       v-if="historySearchRef"
@@ -3070,6 +3076,13 @@ watch(versions, (next) => {
       @close="settingsRef = null"
     />
   </WorkspaceFrame>
+  <Teleport to="body">
+    <UpdateProgress
+      v-if="serviceUpdates.progressOpen.value && !shellModal"
+      :updates="serviceUpdates"
+      :restarting="streamIssue === 'update' || streamIssue === 'restart'"
+    />
+  </Teleport>
   <SshTerminal
     v-if="terminal"
     ref="terminalWindow"

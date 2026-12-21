@@ -197,12 +197,12 @@ export async function request<T>(
         'correct',
       )
     }
-    // Bound each check attempt without timing out the separate identity prompt or retrying a POST.
-    const updateCheck =
+    // Bound each update request without timing out the separate identity prompt or retrying a POST.
+    const updateRequest =
       path === '/api/v2/admin/updates' &&
       method === 'POST' &&
-      (body as { action?: string } | null)?.action === 'check'
-    const controller = readOnly || updateCheck ? new AbortController() : undefined
+      ['check', 'install'].includes((body as { action?: string } | null)?.action ?? '')
+    const controller = readOnly || updateRequest ? new AbortController() : undefined
     const abort = () => controller?.abort(signal?.reason)
     if (controller) signal?.addEventListener('abort', abort, { once: true })
     const timeout = controller

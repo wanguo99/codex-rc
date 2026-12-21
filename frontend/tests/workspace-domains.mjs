@@ -3332,7 +3332,8 @@ for (const managed of [true, false])
         await panel.getByLabel('更新通道').selectOption('stable')
         if (managed) {
           await start.click()
-          await panel.getByText('升级成功', { exact: true }).waitFor()
+          await page.locator('.update-float').getByText('升级成功', { exact: true }).waitFor()
+          assert.equal(await page.locator('.toast').filter({ hasText: '升级成功' }).count(), 0)
           assert.equal(updates.at(-1).target, '0.1.0')
           assert.equal(updates.filter((x) => x.action === 'install').length, 1)
         } else {
@@ -3393,6 +3394,59 @@ for (const lost of [false, true])
     )
   })
 
+test('updates: floating progress follows a lost install response without blocking settings or replaying', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      await loginWorkspace(ctx)
+      await page.getByRole('button', { name: '固定侧栏', exact: true }).click()
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const panel = page.getByRole('dialog', { name: '系统设置' })
+      await panel.getByRole('tab', { name: '更新' }).click()
+      const start = panel.getByRole('button', { name: '开始更新' })
+      await start.waitFor()
+      await page.setViewportSize({ width: 375, height: 650 })
+      let id,
+        posts = 0,
+        step = 0
+      await page.route('**/api/v2/admin/updates', async (route) => {
+        if (route.request().method() === 'POST') {
+          id = route.request().postDataJSON().operationId
+          posts++
+          return route.abort()
+        }
+        const state = ['downloading', 'verifying', 'switching', 'switching', 'completed'][step]
+        return route.fulfill({
+          json: {
+            state,
+            operationId: id,
+            installPhase: ['downloading', 'verifying', 'installing', 'restarting', null][step],
+            downloadedBytes: 500000,
+            totalBytes: 2000000,
+            managed: true,
+            channel: 'stable',
+            strategy: 'notify',
+            period: 'daily',
+          },
+        })
+      })
+      await start.click()
+      const floating = page.locator('.update-float')
+      await floating.getByText(/25%/).waitFor({ timeout: 6000 })
+      assert.equal(await floating.locator('progress').getAttribute('value'), '25')
+      await panel.getByRole('tab', { name: '外观' }).click()
+      await floating.getByRole('button').click()
+      await panel.getByRole('tab', { name: '更新' }).click()
+      await panel.getByRole('button', { name: '更新中', exact: true }).click()
+      for (const label of [/校验/, /安装/, /重启/, /升级成功/]) {
+        step++
+        await floating.getByText(label).waitFor({ timeout: 6000 })
+      }
+      assert.equal(posts, 1)
+    },
+    { updates: [] },
+  ))
+
 test('updates: one click, no replay through restart, rollback reports failure', async () => {
   const updates = []
   await withWorkspaceFixture(
@@ -3406,10 +3460,15 @@ test('updates: one click, no replay through restart, rollback reports failure', 
       const dialog = page.getByRole('dialog', { name: '版本信息' })
       const start = dialog.getByRole('button', { name: '开始更新' })
       await start.click()
-      await page.waitForFunction(() => document.querySelector('.version-panel button.primary:disabled'))
-      assert.doesNotMatch(await dialog.innerText(), /正在下载|正在切换|等待更新服务|确认升级/)
+      const floating = page.locator('.update-float')
+      await floating.getByText(/排队/).waitFor()
+      await floating.getByRole('button', { name: '收起更新进度' }).click()
+      await floating.waitFor({ state: 'hidden' })
+      assert.equal(await start.count(), 0)
+      await dialog.getByRole('button', { name: '更新中', exact: true }).click()
+      await floating.waitFor()
       await dialog.getByRole('button', { name: '关闭版本信息' }).click()
-      await page.locator('.toast').filter({ hasText: '升级失败' }).waitFor({ timeout: 10000 })
+      await floating.filter({ hasText: '升级失败' }).waitFor({ timeout: 10000 })
       assert.equal(updates.length, 1)
       assert.equal(updates[0].action, 'install')
       assert.equal(updates[0].target, '0.1.0')

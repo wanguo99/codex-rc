@@ -3320,8 +3320,12 @@ export interface components {
       configurable: boolean
       /** Currentcommit */
       currentCommit: string | null
+      /** Downloadedbytes */
+      downloadedBytes?: number | null
       /** Error */
       error: string | null
+      /** Installphase */
+      installPhase?: ('queued' | 'downloading' | 'verifying' | 'installing' | 'restarting') | null
       /** Installable */
       installable: boolean
       /** Latest */
@@ -3362,6 +3366,8 @@ export interface components {
        * @enum {string}
        */
       strategy: 'notify' | 'ignore' | 'auto'
+      /** Totalbytes */
+      totalBytes?: number | null
     }
     /** UsageResponse */
     UsageResponse: {

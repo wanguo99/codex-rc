@@ -25,6 +25,19 @@ class UpdateTests(unittest.TestCase):
         self.info = dict(commit="a" * 40, version="0.0.3-rc", schemaVersion=22)
         self.enterContext(patch.dict(worker["P"], package_info=lambda _: self.info))
 
+    def test_download_progress_counts_written_bytes(self):
+        from io import BytesIO
+        from unittest.mock import Mock
+
+        stream = BytesIO(b"a" * 262145)
+        stream.status = 200
+        opener = Mock()
+        opener.open.return_value = stream
+        counts = []
+        with patch.dict(globals_, build_opener=lambda *_: opener):
+            worker["fetch"](worker["API"], 262145, self.root / "package", progress=counts.append)
+        self.assertEqual(counts, [262144, 262145])
+
     def test_semver(self):
         releases = ["0.0.3-rc", "0.0.3-rc.2", "0.0.3-rc.10", "0.0.3", "0.0.10", "1.0.0"]
         self.assertEqual(sorted(reversed(releases), key=B["version"]), releases)
@@ -150,16 +163,26 @@ class UpdateTests(unittest.TestCase):
                 S["enqueue"](self.directory, actor, "install", "1.0.0", "install-1")
                 downloads = []
 
-                def download(tag, name, work):
+                def download(tag, name, work, progress=None):
+                    if name == B["ARCHIVE"]:
+                        progress(2)
+                        view = S["view"](self.directory)
+                        self.assertEqual(
+                            (view["installPhase"], view["downloadedBytes"], view["totalBytes"]),
+                            ("downloading", 2, 3),
+                        )
+                        progress(3)
                     downloads.append(work / name)
                     downloads[-1].write_bytes(b"new")
 
                 def prepare(work, *_):
+                    self.assertEqual(S["view"](self.directory)["installPhase"], "verifying")
                     return work / B["ARCHIVE"], "b" * 40
 
                 checks = []
 
                 def ready(*_):
+                    self.assertEqual(S["view"](self.directory)["installPhase"], "restarting")
                     checks.append(binary.read_bytes())
                     if checks == [b"new"]:
                         self.assertEqual((self.root / "codex-rc.old").read_bytes(), b"old")
@@ -178,7 +201,12 @@ class UpdateTests(unittest.TestCase):
                 )
                 with (
                     patch.dict(globals_, authorize=lambda *_: actor, download=download),
-                    patch.dict(B, digest=lambda _: "fixture", verify_manifest=Mock(), prepare=prepare),
+                    patch.dict(
+                        B,
+                        digest=lambda _: "fixture",
+                        verify_manifest=Mock(return_value={"size": 3}),
+                        prepare=prepare,
+                    ),
                     patch.dict(publisher, hooks),
                     patch.dict(publisher["publish_binary"].__globals__, hooks),
                     self.assertRaises(SystemExit) if fail else nullcontext(),
@@ -187,6 +215,8 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(checks, [b"new", b"old"] if fail else [b"new"])
                 self.assertEqual(binary.read_bytes(), b"old" if fail else b"new")
                 self.assertEqual(S["view"](self.directory)["state"], "rolledBack" if fail else "completed")
+                self.assertIsNone(S["view"](self.directory)["installPhase"])
+                self.assertIsNone(S["view"](self.directory)["downloadedBytes"])
                 self.assertEqual(len(downloads), 3)
                 self.assertFalse(downloads[-1].parent.exists())
                 publisher["assert_no_transaction"](self.root)

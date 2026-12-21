@@ -363,6 +363,8 @@ def publish_binary(root, candidate, commit, frpc, config_hash, pid, *, gate=None
         )
         if gate:
             gate()
+        if notify:
+            notify("restarting")
         stopped = True
         service("stop")
         require(state_check(state) == version, "RC state changed before switch")

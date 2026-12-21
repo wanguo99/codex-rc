@@ -49,6 +49,9 @@ class UpdateStatus(BaseModel):
         "rolledBack",
         "interrupted",
     ]
+    installPhase: Literal["queued", "downloading", "verifying", "installing", "restarting"] | None = None
+    downloadedBytes: int | None = None
+    totalBytes: int | None = None
     operationId: str | None
     error: str | None
 
