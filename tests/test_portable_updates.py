@@ -53,3 +53,50 @@ class ReleaseNoticesTests(unittest.IsolatedAsyncioTestCase):
             directory.mkdir(mode=0o700)
             update_state.write(directory, "policy.json", {"admins": [], "channel": "stable"})
             self.assertFalse(notices.available())
+
+    async def test_atom_revalidation_and_stable_confirmation(self):
+        import httpx
+
+        web = update_state.RELEASE_WEB
+        feed = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><link rel="alternate" href="https://github.com/wanguo99/codex-rc/releases/tag/v2.0.0"/></entry>
+            <entry><link rel="alternate" href="https://github.com/wanguo99/codex-rc/releases/tag/v3.0.0-rc.2"/></entry>
+            </feed>"""
+        calls = []
+
+        def respond(req):
+            calls.append(req.url.host)
+            if str(req.url) == web + ".atom":
+                if len(calls) > 1:
+                    self.assertEqual(req.headers["If-None-Match"], "fixture")
+                    return httpx.Response(304)
+                return httpx.Response(200, content=feed, headers={"ETag": "fixture"})
+            if req.method == "HEAD":
+                self.assertEqual(str(req.url), web + "/latest")
+                return httpx.Response(302, headers={"Location": web + "/tag/v1.0.0"})
+            self.assertEqual(req.url.host, "api.github.com")
+            return httpx.Response(
+                200,
+                json=[
+                    dict(tag_name="v2.0.0", draft=False, prerelease=True),
+                    dict(tag_name="v1.0.0", draft=False, prerelease=False),
+                ],
+            )
+
+        client = httpx.AsyncClient
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(
+                httpx,
+                "AsyncClient",
+                side_effect=lambda **kw: client(transport=httpx.MockTransport(respond), **kw),
+            ),
+        ):
+            n = ReleaseNotices(Path(tmp), "preview", "a" * 40)
+            await n.check()
+            self.assertEqual(n.latest, "3.0.0-rc.2")
+            self.assertEqual(calls, ["github.com"])
+            n.channel = "stable"
+            await n.check(str(uuid4()))
+            self.assertEqual(n.latest, "1.0.0")
+            self.assertEqual(calls, ["github.com", "github.com", "github.com", "api.github.com"])

@@ -19,6 +19,8 @@ class ReleaseNotices:
         self.commit = commit
         self.next_check = self.retry_at = self.manual_after = 0
         self.latest = self.checked = self.error = self.operation = None
+        self.atom_etag = None
+        self.atom_tags = []
         self.checking = False
         self.wake = asyncio.Event()
         self.settings = update_state.public_settings(directory, False)
@@ -55,19 +57,39 @@ class ReleaseNotices:
     async def fetch(self):
         versions = []
         async with httpx.AsyncClient(trust_env=False, timeout=8) as client:
-            for page in range(1, 6):
-                async with client.stream(
-                    "GET",
-                    update_state.RELEASE_API,
-                    params={"per_page": 30, "page": page},
-                    headers={"Accept-Encoding": "identity"},
-                ) as response:
+
+            async def read(url, *, params=None, etag=None):
+                headers = {"Accept-Encoding": "identity"}
+                if etag:
+                    headers["If-None-Match"] = etag
+                async with client.stream("GET", url, params=params, headers=headers) as response:
+                    if response.status_code == 304 and etag:
+                        return None, etag
                     response.raise_for_status()
                     data = bytearray()
                     async for chunk in response.aiter_bytes():
                         if len(data) + len(chunk) > 4 * 1024 * 1024:
                             raise ValueError("Oversized feed")
                         data.extend(chunk)
+                    return data, response.headers.get("ETag")
+
+            web = update_state.RELEASE_WEB
+            try:
+                async with asyncio.timeout(4):
+                    raw, etag = await read(web + ".atom", etag=self.atom_etag)
+                    if raw is not None:
+                        self.atom_tags = update_state.atom_versions(raw)
+                        self.atom_etag = etag
+                    expected = update_state.stable_link(self.atom_tags, self.channel, __version__)
+                    if expected:
+                        latest = await client.head(web + "/latest")
+                        if latest.status_code != 302 or latest.headers.get("Location") != expected:
+                            raise ValueError("Unconfirmed stable tag")
+                    return self.atom_tags
+            except (OSError, httpx.HTTPError, ValueError):
+                pass
+            for page in range(1, 6):
+                data, _ = await read(update_state.RELEASE_API, params={"per_page": 30, "page": page})
                 entries = json.loads(data)
                 for version, preview, _ in update_state.release_rows(entries):
                     if not preview or self.channel == "preview":

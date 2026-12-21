@@ -6,7 +6,9 @@ import re
 import tempfile
 from contextlib import contextmanager
 from time import time
+from xml.etree import ElementTree
 
+RELEASE_WEB = "https://github.com/wanguo99/codex-rc/releases"
 RELEASE_API = "https://api.github.com/repos/wanguo99/codex-rc/releases"
 RELEASE_VERSION = re.compile(
     r"(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})(?:-rc(\.[0-9]{1,6})?)?", re.ASCII
@@ -19,6 +21,40 @@ def release_version(tag):
         raise ValueError("Invalid release version")
     major, minor, patch, rc = match.groups()
     return (int(major), int(minor), int(patch), "-rc" not in tag, int(rc[1:] if rc else 0))
+
+
+def atom_versions(raw):
+    # Only accept tag links from this repository. Never follow a feed-supplied URL.
+    if not isinstance(raw, (bytes, bytearray)) or b"<!DOCTYPE" in raw or b"\0" in raw:
+        raise ValueError("Invalid release feed")
+    ns = "{http://www.w3.org/2005/Atom}"
+    try:
+        root = ElementTree.fromstring(raw.decode("utf-8"))
+    except ElementTree.ParseError as exc:
+        raise ValueError("Invalid release feed") from exc
+    prefix = RELEASE_WEB + "/tag/v"
+    tags = set()
+    if root.tag == ns + "feed":
+        for link in root.findall(f"{ns}entry/{ns}link"):
+            href = link.get("href", "")
+            if link.get("rel") == "alternate" and href.startswith(prefix):
+                tag = href[len(prefix) :]
+                if RELEASE_VERSION.fullmatch(tag):
+                    tags.add(tag)
+    if not tags:
+        raise ValueError("Missing release tags")
+    return sorted(tags, key=release_version, reverse=True)
+
+
+def stable_link(tags, channel, current):
+    # Atom omits GitHub's prerelease flag. Confirm a new plain tag via /latest.
+    if channel == "stable":
+        stable = next((tag for tag in tags if "-rc" not in tag), None)
+        if stable is None:
+            raise ValueError("Stable version outside recent feed")
+        if release_version(stable) > release_version(current):
+            return RELEASE_WEB + "/tag/v" + stable
+    return None
 
 
 def release_rows(data, assets=None):

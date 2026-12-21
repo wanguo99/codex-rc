@@ -49,6 +49,7 @@ class UpdateTests(unittest.TestCase):
 
         stream = BytesIO(b"a" * 262145)
         stream.status = 200
+        stream.headers = {"Content-Length": "262145"}
         opener = Mock()
         opener.open.return_value = stream
         counts = []
@@ -105,6 +106,111 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 B["version"](bad)
 
+    def test_atom_fixed_links_and_channel(self):
+        feed = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+        <entry><link rel="alternate" href="https://github.com/wanguo99/codex-rc/releases/tag/v1.0.0-rc.10"/></entry>
+        <entry><link rel="alternate" href="https://github.com/wanguo99/codex-rc/releases/tag/v1.0.0-rc.2"/></entry>
+        <entry><link rel="alternate" href="https://github.com/wanguo99/codex-rc/releases/tag/v0.0.2"/></entry>
+        <entry><link rel="alternate" href="https://example.invalid/releases/tag/v9.0.0"/></entry>
+        </feed>"""
+        from unittest.mock import Mock
+
+        fetch = Mock(return_value=(feed, "atom-etag"))
+        with patch.dict(globals_, fetch=fetch):
+            result = worker["discover"]({}, "preview", self.info, self.root / "missing", self.root)
+            self.assertEqual(result["latest"], "1.0.0-rc.10")
+            fetch.return_value = (None, "atom-etag")
+            self.assertIsNone(
+                worker["discover"](result, "stable", self.info, self.root / "missing", self.root)["latest"]
+            )
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(fetch.call_args.args[0], S["RELEASE_WEB"] + ".atom")
+            self.assertEqual(fetch.call_args.kwargs["etag"], "atom-etag")
+        for malformed in (b"<feed/>", b"<!DOCTYPE feed>" + feed, feed[:60]):
+            with self.assertRaises(ValueError):
+                S["atom_versions"](malformed)
+
+    def test_stable_atom_must_match_latest_and_offer_verified_archive(self):
+        from unittest.mock import Mock
+
+        web = S["RELEASE_WEB"]
+        tag = "1.0.0"
+        raw = f'<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="{web}/tag/v{tag}"/></entry></feed>'.encode()
+        current = dict(version=tag, previous=self.info["commit"], schema=self.info["schemaVersion"])
+
+        def fetch(url, limit, destination=None, **kwargs):
+            self.assertTrue(url.startswith(web))
+            if destination is None:
+                return raw, None
+            destination.write_bytes(b"fixture")
+
+        with (
+            patch.dict(
+                globals_,
+                fetch=fetch,
+                redirect_location=Mock(
+                    side_effect=[web + "/tag/v1.0.0", "https://release-assets.githubusercontent.com/archive"]
+                ),
+            ),
+            patch.dict(B, verify_manifest=lambda *_: current),
+        ):
+            offer = worker["discover"]({}, "stable", self.info, self.root, self.root)
+            self.assertTrue(offer["installable"])
+            self.assertEqual(offer["latest"], tag)
+        with patch.dict(
+            globals_,
+            fetch=fetch,
+            redirect_location=lambda _: web + "/tag/v0.0.2",
+            api_releases=Mock(return_value=([], [])),
+        ):
+            self.assertEqual(worker["releases"]({}, "stable", self.info), ([], []))
+
+    def test_invalid_manifest_never_retried_through_api(self):
+        from unittest.mock import Mock
+
+        def retrieve(tag, name, folder):
+            (folder / name).write_bytes(b"invalid")
+
+        api = Mock()
+        with (
+            patch.dict(
+                globals_,
+                releases=lambda *_: ([("1.0.0", False, None)], []),
+                download=retrieve,
+                api_releases=api,
+            ),
+            patch.dict(B, verify_manifest=Mock(side_effect=ValueError("signature"))),
+        ):
+            with self.assertRaisesRegex(ValueError, "signature"):
+                worker["discover"]({}, "preview", self.info, self.root, self.root)
+            api.assert_not_called()
+
+    def test_direct_asset_and_partial_transport_fallback(self):
+        tag = "1.0.0"
+        name = B["MANIFEST"]
+
+        def direct(url, limit, destination, **kwargs):
+            self.assertEqual(url, S["RELEASE_WEB"] + "/download/v1.0.0/" + name)
+            destination.write_bytes(b"direct")
+
+        with patch.dict(globals_, fetch=direct):
+            worker["download"](tag, name, self.root)
+        self.assertEqual((self.root / name).read_bytes(), b"direct")
+        (self.root / name).unlink()
+
+        def partial(url, limit, destination, **kwargs):
+            if url.startswith(worker["API"]):
+                with destination.open("xb") as f:
+                    f.write(b"complete")
+            else:
+                destination.write_bytes(b"partial")
+                raise TimeoutError
+
+        with patch.dict(globals_, fetch=partial, asset_ids=lambda tag: {name: 42}):
+            worker["download"](tag, name, self.root)
+        self.assertEqual((self.root / name).read_bytes(), b"complete")
+        self.assertEqual([p.name for p in self.root.glob("*.part")], [])
+
     def test_cache_filter_and_revalidate(self):
         def item(tag, **kw):
             return dict(tag_name="v" + tag, assets=[], draft=kw.get("draft", False), prerelease=False)
@@ -116,7 +222,9 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(cache["latest"], "0.0.3")
         self.assertFalse(cache["installable"])
 
-        def unchanged(*args, etag):
+        def unchanged(url, *args, etag):
+            if not url.startswith(worker["API"]):
+                raise TimeoutError
             self.assertEqual(etag, "tag")
             return None, etag
 
@@ -302,10 +410,10 @@ class UpdateTests(unittest.TestCase):
             draft=False,
             assets=[asset, dict(name=B["ARCHIVE"], id=43), dict(name=B["SIGNATURE"], id=44)],
         )
-        fetch = Mock(return_value=(data, None))
+        fetch = Mock(side_effect=[TimeoutError(), (data, None), None])
         with patch.dict(globals_, fetch=fetch):
             worker["download"](tag, B["MANIFEST"], self.root)
-        self.assertEqual(fetch.call_args_list[0].args[0], worker["API"] + "/tags/v1.2.3")
+        self.assertEqual(fetch.call_args_list[1].args[0], worker["API"] + "/tags/v1.2.3")
         self.assertEqual(
             fetch.call_args.args, (worker["API"] + "/assets/42", 16384, self.root / B["MANIFEST"])
         )
@@ -320,5 +428,11 @@ class UpdateTests(unittest.TestCase):
             dict(assets=[]),
         ):
             data = dict(tag_name="v1.0.0", draft=False, assets=[asset]) | change
-            with patch.dict(globals_, fetch=lambda *_: (data, None)), self.assertRaises(RuntimeError):
+
+            def api_only(url, *args, **kwargs):
+                if not url.startswith(worker["API"]):
+                    raise TimeoutError
+                return data, None
+
+            with patch.dict(globals_, fetch=api_only), self.assertRaises(RuntimeError):
                 worker["download"]("1.0.0", B["MANIFEST"], self.root)

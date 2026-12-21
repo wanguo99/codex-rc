@@ -223,7 +223,7 @@ class ArtifactTests(unittest.TestCase):
             patch.dict(
                 worker["tick"].__globals__,
                 download=retrieve,
-                releases=Mock(return_value=([], [])) if local else lambda c: ([("0.0.3", False, True)], []),
+                releases=Mock(return_value=([], [])) if local else lambda *_: ([("0.0.3", False, True)], []),
             ),
             patch.dict(
                 publisher,

@@ -15,6 +15,7 @@ import tomllib
 import uuid
 from contextlib import closing
 from functools import lru_cache
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -27,19 +28,38 @@ SUPPORT = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backe
 S = runpy.run_path(str(SUPPORT / "update_state.py"))
 W = runpy.run_path(str(SUPPORT / "web_identity.py"))
 API = S["RELEASE_API"]
+WEB = S["RELEASE_WEB"]
+ATOM = WEB + ".atom"
 ASSETS = {B["ARCHIVE"], B["SIGNATURE"], B["MANIFEST"]}
 require = P["require"]
 
 
+def asset_host(url):
+    u = urlsplit(url)
+    return u.scheme == "https" and u.netloc in (
+        "release-assets.githubusercontent.com",
+        "objects.githubusercontent.com",
+    )
+
+
 class Redirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        u = urlsplit(newurl)
-        require(
-            u.scheme == "https"
-            and u.netloc in ("release-assets.githubusercontent.com", "objects.githubusercontent.com"),
-            "Unexpected download redirect",
-        )
+        if req is not None and req.get_method() == "HEAD":
+            return None
+        require(asset_host(newurl), "Unexpected download redirect")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def redirect_location(url):
+    # Inspect the public link without transferring the HTML or archive.
+    try:
+        with build_opener(ProxyHandler({}), Redirect()).open(Request(url, method="HEAD"), timeout=3):
+            raise ValueError("Expected release redirect")
+    except HTTPError as exc:
+        with exc:
+            if exc.code != 302:
+                raise
+            return exc.headers.get("Location", "")
 
 
 def fetch(url, limit, destination=None, etag=None, *, progress=None):
@@ -50,7 +70,8 @@ def fetch(url, limit, destination=None, etag=None, *, progress=None):
         headers["If-None-Match"] = etag
     opener = build_opener(ProxyHandler({}), Redirect())
     try:
-        response = opener.open(Request(url, headers=headers), timeout=15)
+        timeout = 3 if url == ATOM else 6 if url.startswith(WEB) else 15
+        response = opener.open(Request(url, headers=headers), timeout=timeout)
     except HTTPError as exc:
         if exc.code == 304 and etag:
             exc.close()
@@ -61,7 +82,8 @@ def fetch(url, limit, destination=None, etag=None, *, progress=None):
         if destination is None:
             raw = response.read(limit + 1)
             require(len(raw) <= limit, "Oversized release response")
-            return json.loads(raw), response.headers.get("ETag")
+            return (raw if url == ATOM else json.loads(raw)), response.headers.get("ETag")
+        expected = response.headers.get("Content-Length")
         with destination.open("xb") as f:
             while chunk := response.read(256 * 1024):
                 limit -= len(chunk)
@@ -69,13 +91,15 @@ def fetch(url, limit, destination=None, etag=None, *, progress=None):
                 f.write(chunk)
                 if progress:
                     progress(f.tell())
+            if expected and f.tell() != int(expected):
+                raise HTTPException("Incomplete download")
 
 
-def releases(cache):
+def api_releases(cache):
     items = []
     pages = []
+    previous = [p for p in cache.get("pages", []) if "atom" not in p]
     for i in range(1, 6):
-        previous = cache.get("pages", [])
         old = previous[i - 1] if len(previous) >= i else {}
         data, etag = fetch(f"{API}?per_page=30&page={i}", 4 * 1024 * 1024, etag=old.get("etag"))
         if data is None:
@@ -90,6 +114,28 @@ def releases(cache):
     return items, pages
 
 
+def releases(cache, channel, current):
+    previous = next((p for p in cache.get("pages", []) if "atom" in p), {})
+    try:
+        raw, etag = fetch(ATOM, 4 * 1024 * 1024, etag=previous.get("etag"))
+        tags = previous["atom"] if raw is None else S["atom_versions"](raw)
+        expected = S["stable_link"](tags, channel, current["version"])
+        if expected and redirect_location(WEB + "/latest") != expected:
+            raise ValueError("Unconfirmed stable tag")
+        rows = [
+            (tag, "-rc" in tag, None)
+            for tag in tags
+            if channel == "preview" or expected == WEB + "/tag/v" + tag
+        ]
+        return rows, [dict(atom=tags, etag=etag)]
+    except (OSError, HTTPException, ValueError, KeyError):
+        return api_releases(cache)
+
+
+class IncompleteRelease(RuntimeError):
+    pass
+
+
 @lru_cache(maxsize=10)
 def asset_ids(tag):
     # One worker process handles one tick. Never trust a URL from release metadata.
@@ -102,22 +148,30 @@ def asset_ids(tag):
             value = asset["id"]
             require(type(value) is int and value > 0 and name not in ids, "Invalid asset ID")
             ids[name] = value
-    require(ids.keys() == ASSETS, "Incomplete release")
+    if ids.keys() != ASSETS:
+        raise IncompleteRelease("Incomplete release")
     return ids
 
 
 def download(tag, name, directory, *, progress=None):
     require(name in ASSETS and B["VERSION"].fullmatch(tag), "Invalid asset")
-    fetch(
-        f"{API}/assets/{asset_ids(tag)[name]}",
-        B["LIMIT"] if name == B["ARCHIVE"] else 16384,
-        directory / name,
-        progress=progress,
-    )
+    limit = B["LIMIT"] if name == B["ARCHIVE"] else 16384
+    path = directory / name
+    part = directory / (name + ".part")
+    try:
+        fetch(f"{WEB}/download/v{tag}/{name}", limit, part, progress=progress)
+    except (OSError, HTTPException) as exc:
+        if getattr(exc, "filename", None) and not isinstance(exc, HTTPError):
+            raise
+        part.unlink(missing_ok=True)
+        fetch(f"{API}/assets/{asset_ids(tag)[name]}", limit, path, progress=progress)
+    else:
+        os.link(part, path)
+        part.unlink()
 
 
 def discover(cache, channel, current, key, work):
-    items, pages = releases(cache)
+    items, pages = releases(cache, channel, current)
     candidates = sorted(
         (
             row
@@ -137,21 +191,33 @@ def discover(cache, channel, current, key, work):
         channel=channel,
         nextCheck=time.time() + 86400 + random.randint(0, 600),
     )
-    for tag, _, signed in candidates[:10]:
+    for tag, _, assets in candidates[:10]:
         if not result["latest"]:
             result["latest"] = tag
-        if not signed or not key.exists():
+        if assets is False or not key.exists():
             continue
         folder = work / tag
         folder.mkdir()
-        for name in (B["MANIFEST"], B["SIGNATURE"]):
-            download(tag, name, folder)
+        try:
+            for name in (B["MANIFEST"], B["SIGNATURE"]):
+                download(tag, name, folder)
+        except IncompleteRelease:
+            continue
         data = B["verify_manifest"](folder, key)
         if (
             data["version"] == tag
             and data["previous"] == current["commit"]
             and data["schema"] == current["schemaVersion"]
         ):
+            if assets is None:
+                try:
+                    location = redirect_location(f"{WEB}/download/v{tag}/{B['ARCHIVE']}")
+                    require(asset_host(location), "Unexpected archive redirect")
+                except (OSError, HTTPException, ValueError):
+                    try:
+                        asset_ids(tag)
+                    except IncompleteRelease:
+                        continue
             result.update(latest=tag, installable=True, manifestHash=B["digest"](folder / B["MANIFEST"]))
             break
     return result
@@ -220,7 +286,15 @@ def discover_all(root, publisher, cache, channel, current, work):
         github = discover(cache, channel, current, root / "config/github-public.pem", work)
         pages = github.get("pages", [])
         offers.append(dict(github, source="github"))
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+    except (
+        OSError,
+        HTTPException,
+        ValueError,
+        RuntimeError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
         if not publisher:
             raise
         retry = max(retry, github_retry_at(exc))
