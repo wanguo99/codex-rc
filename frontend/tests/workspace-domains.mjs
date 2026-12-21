@@ -2989,6 +2989,19 @@ for (const width of [1280, 375, 390]) {
           await panel.locator('.screen').tap()
           const ime = panel.getByLabel('终端输入', { exact: true })
           assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          const screen = panel.locator('.screen')
+          await screen.tap()
+          assert.ok(await ime.evaluate((el) => document.activeElement !== el))
+          await screen.tap()
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          const [up, left, down, right] = await Promise.all(
+            ['↑', '←', '↓', '→'].map((name) =>
+              panel.getByRole('button', { name, exact: true }).boundingBox(),
+            ),
+          )
+          assert.ok(up.y + up.height <= down.y && Math.abs(up.x - down.x) < 1)
+          assert.ok(left.y === down.y && right.y === down.y && left.x < down.x && down.x < right.x)
+          assert.equal(frames.join(''), '\x03a\rb')
           await ime.evaluate((el) => {
             el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
             el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
@@ -3032,6 +3045,12 @@ for (const width of [1280, 375, 390]) {
           await panel.getByRole('button', { name: 'Ctrl+C', exact: true }).tap()
           await page.waitForTimeout(100)
           assert.equal(frames.at(-1), '\x03')
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          for (const name of ['↑', '←', '↓', '→']) {
+            await panel.getByRole('button', { name, exact: true }).tap()
+          }
+          await page.waitForTimeout(100)
+          assert.equal(frames.slice(-4).join(''), '\x1b[A\x1b[D\x1b[B\x1b[C')
           assert.ok(await ime.evaluate((el) => document.activeElement === el))
           assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth))
           await page.goBack()

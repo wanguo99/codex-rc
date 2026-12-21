@@ -66,7 +66,7 @@ const placement = computed(() =>
   compact.value ? viewport.value : maximized.value ? undefined : position.value,
 )
 const modifier = ref('')
-const auxiliary = ['Ctrl+C', 'Esc', 'Tab', 'Ctrl', 'Alt', '←', '↑', '↓', '→']
+const auxiliary = ['Ctrl+C', 'Esc', '↑', 'Tab', 'Ctrl', 'Alt', '←', '↓', '→']
 const keys: Record<string, string> = {
   'Ctrl+C': '\x03',
   Esc: '\x1b',
@@ -170,8 +170,18 @@ function startHold(event: TouchEvent) {
 function preserveSelection(event: MouseEvent) {
   if (!compact.value) return
   // A compatibility mouse event after touchend would collapse the new selection.
-  if (held) event.preventDefault()
+  if (held || document.activeElement === keyboard.value) event.preventDefault()
   event.stopPropagation()
+}
+function tapScreen(event: MouseEvent) {
+  if (!compact.value || held || composing) return
+  const field = keyboard.value
+  if (field && document.activeElement === field) {
+    const row = (event.target as Element).closest('.xterm-rows > div')
+    if (!row?.textContent?.trim() || event.target === row) field.blur()
+    return
+  }
+  openKeyboard()
 }
 function openKeyboard() {
   const selection = window.getSelection()
@@ -316,7 +326,7 @@ function show() {
   historyEntry()
   void nextTick(() => {
     layout()
-    focus()
+    if (!compact.value) focus()
   })
 }
 defineExpose({ show })
@@ -417,7 +427,7 @@ function connect(defaultDirectory = false) {
       if (msg.windows) note.value = 'Windows 终端使用 UTF-8，请核对远端 Shell 编码。'
       ready.value = true
       layout()
-      focus()
+      if (!compact.value) focus()
     } else if (msg?.type === 'idle') note.value = '一分钟后将因无输入断开'
     else fail(msg?.code ?? 'connection')
   }
@@ -682,7 +692,7 @@ onBeforeUnmount(() => {
           @touchcancel="cancelHold"
           @mousedown.capture="preserveSelection"
           @copy.capture="copyRows"
-          @click="openKeyboard"
+          @click="tapScreen"
         ></div>
         <textarea
           v-if="compact && snapshot === undefined"
@@ -708,6 +718,7 @@ onBeforeUnmount(() => {
           <button
             v-for="key in auxiliary"
             :key="key"
+            :class="{ up: key === '↑' }"
             type="button"
             :aria-pressed="modifier === key"
             :disabled="!ready"
@@ -960,23 +971,28 @@ header span {
   pointer-events: none;
 }
 .aux {
-  display: flex;
-  gap: 2px;
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
   padding: 3px;
   background: #192330;
-  overflow-x: auto;
 }
 .aux button {
-  flex: 1;
-  min-width: 28px;
+  min-width: 0;
   padding: 2px;
-  min-height: 38px;
-  font-size: 12px;
+  min-height: 34px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .aux button:first-child {
-  min-width: 48px;
-  flex: 1.75;
+  grid-column: span 2;
+}
+.aux button.up {
+  grid-column: 5;
+}
+.aux button:nth-child(4) {
+  grid-column: 1;
 }
 .aux button[aria-pressed='true'] {
   background: #8de4c2;
