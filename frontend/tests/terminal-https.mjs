@@ -64,11 +64,55 @@ try {
   await p.getByRole('button', { name: 'SSH 终端', exact: true }).click()
   await pane.getByText('fixture-shell', { exact: false }).first().waitFor()
   await p.setViewportSize({ width: 375, height: 720 })
+  const rows = pane.locator('.xterm-rows')
+  const point = await rows.evaluate((root) => {
+    const line = [...root.children].find((row) => row.textContent.includes('missing option'))
+    const box = line.getBoundingClientRect()
+    const x = box.left + box.height * 4.5
+    const y = box.top + box.height / 2
+    const target = document.elementFromPoint(x, y)
+    return { x, y, hit: root.contains(target), select: getComputedStyle(target).userSelect }
+  })
+  assert.ok(point.hit)
+  assert.equal(point.select, 'text')
+  assert.equal(await pane.getByRole('button', { name: '复制', exact: true }).count(), 0)
+  if (engine === 'chromium') {
+    const cdp = await c.newCDPSession(p)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: point.x, y: point.y }],
+    })
+    await p.waitForTimeout(800)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await cdp.detach()
+  } else {
+    await p.evaluate(({ x, y }) => {
+      const event = new Event('touchstart', { bubbles: true })
+      Object.defineProperty(event, 'touches', { value: [{ clientX: x, clientY: y }] })
+      document.elementFromPoint(x, y).dispatchEvent(event)
+    }, point)
+    await p.waitForTimeout(800)
+  }
+  assert.match(await p.evaluate(() => getSelection().toString()), /missing|option/)
+  const copied = await rows.evaluate((root) => {
+    const lines = [...root.children]
+    const start = lines.find((row) => row.textContent.includes('usage:'))
+    const end = lines.find((row) => row.textContent.includes('missing option'))
+    const range = document.createRange()
+    range.setStart(start, 0)
+    range.setEnd(end, end.childNodes.length)
+    const sel = getSelection()
+    sel.removeAllRanges()
+    sel.addRange(range)
+    const data = new DataTransfer()
+    start.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }))
+    sel.removeAllRanges()
+    return data.getData('text/plain')
+  })
+  assert.equal(copied, 'usage: ' + 'arg-'.repeat(25) + '\nerror: missing option')
   await pane.locator('.screen').tap()
   await p.keyboard.insertText('中文')
   await pane.getByText('中文', { exact: false }).first().waitFor()
-  await checkCopy('usage: ' + 'arg-'.repeat(25) + '\nerror: missing option')
-  await checkCopy('中文')
   await pane.getByRole('button', { name: '粘贴', exact: true }).tap()
   const dialog = pane.getByRole('dialog', { name: '确认粘贴' })
   await dialog.getByRole('button', { name: '粘贴并回车' }).click()

@@ -113,7 +113,63 @@ const keyboard = ref<HTMLTextAreaElement>()
 let composing = false
 let commitTimer: number | undefined
 
+// Keep native touch selection on the rendered rows. A visual wrap isn't a shell newline.
+function copyRows(event: ClipboardEvent) {
+  const rows = host.value?.querySelector('.xterm-rows')
+  const selection = window.getSelection()
+  if (!compact.value || !rows || !event.clipboardData || !selection?.rangeCount || selection.isCollapsed)
+    return
+  const range = selection.getRangeAt(0)
+  if (!rows.contains(range.startContainer) || !rows.contains(range.endContainer)) return
+  const buffer = term.buffer.active
+  const parts: string[] = []
+  for (const [index, row] of Array.from(rows.children).entries()) {
+    if (!range.intersectsNode(row)) continue
+    const piece = range.cloneRange()
+    if (!row.contains(range.startContainer)) piece.setStart(row, 0)
+    if (!row.contains(range.endContainer)) piece.setEnd(row, row.childNodes.length)
+    if (parts.length && !buffer.getLine(buffer.viewportY + index)?.isWrapped) parts.push('\n')
+    parts.push(piece.toString())
+  }
+  if (!parts.length) return
+  event.clipboardData.setData('text/plain', parts.join(''))
+  event.preventDefault()
+  event.stopPropagation()
+}
+// Give the OS first chance to show its selection handles and Copy menu.
+let holdTimer: number | undefined
+let held = false
+function cancelHold() {
+  clearTimeout(holdTimer)
+}
+function startHold(event: TouchEvent) {
+  held = false
+  cancelHold()
+  if (!compact.value || event.touches.length !== 1) return
+  const { clientX: x, clientY: y } = event.touches[0]
+  const row = (event.target as Element).closest('.xterm-rows > div')
+  if (!row) return
+  holdTimer = window.setTimeout(() => {
+    held = true
+    const selection = window.getSelection()
+    if (!selection?.isCollapsed || props.blocked || hidden.value || !compact.value || !row.isConnected) return
+    const range = document.caretRangeFromPoint?.(x, y)
+    if (!range || !row.contains(range.startContainer)) return
+    selection.removeAllRanges()
+    selection.addRange(range)
+    selection.modify('move', 'backward', 'word')
+    selection.modify('extend', 'forward', 'word')
+  }, 650)
+}
+function preserveSelection(event: MouseEvent) {
+  if (!compact.value) return
+  // A compatibility mouse event after touchend would collapse the new selection.
+  if (held) event.preventDefault()
+  event.stopPropagation()
+}
 function openKeyboard() {
+  const selection = window.getSelection()
+  if (selection && !selection.isCollapsed && host.value?.contains(selection.anchorNode)) return
   if (!compact.value || !ready.value || props.blocked || preview.value || term.hasSelection()) return
   // Focus in the actual tap handler. Mobile Safari may deny focus after an async render.
   keyboard.value?.focus({ preventScroll: true })
@@ -234,6 +290,7 @@ function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
 }
 function minimize() {
+  cancelHold()
   snapshot.value = undefined
   clipboardVersion++
   resetKeyboard()
@@ -254,6 +311,7 @@ function show() {
 }
 defineExpose({ show })
 function close() {
+  cancelHold()
   snapshot.value = undefined
   resetKeyboard()
   const ws = socket
@@ -552,7 +610,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-else class="tools">
           <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
-          <button type="button" @click="clipboard(true)">复制</button>
+          <button v-if="!compact" type="button" @click="clipboard(true)">复制</button>
           <button v-if="!compact" type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
         </div>
         <textarea
@@ -565,7 +623,18 @@ onBeforeUnmount(() => {
           spellcheck="false"
           @keydown.esc.prevent="returnToShell"
         ></textarea>
-        <div v-show="snapshot === undefined" ref="host" class="screen" @click="openKeyboard"></div>
+        <div
+          v-show="snapshot === undefined"
+          ref="host"
+          class="screen"
+          @touchstart.passive="startHold"
+          @touchmove.passive="cancelHold"
+          @touchend="cancelHold"
+          @touchcancel="cancelHold"
+          @mousedown.capture="preserveSelection"
+          @copy.capture="copyRows"
+          @click="openKeyboard"
+        ></div>
         <textarea
           v-if="compact && snapshot === undefined"
           ref="keyboard"
@@ -817,6 +886,15 @@ header strong,
 }
 .compact header {
   cursor: default;
+}
+.compact .screen :deep(.xterm-rows) {
+  pointer-events: auto;
+}
+.compact .screen :deep(.xterm-rows),
+.compact .screen :deep(.xterm-rows *) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 .compact .screen :deep(textarea) {
   font-size: 16px !important;
