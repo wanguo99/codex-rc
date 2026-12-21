@@ -2986,21 +2986,21 @@ for (const width of [1280, 375, 390]) {
         const pasteButton = panel.getByRole('button', { name: '粘贴', exact: true })
         assert.equal(await pasteButton.count(), 1)
         assert.equal(await panel.getByRole('button', { name: '复制', exact: true }).count(), 0)
-        if (width < 760) {
-          assert.equal(await pasteButton.evaluate((el) => el.parentElement.className), 'aux')
-        } else {
-          assert.equal(await panel.locator('.tools button').count(), 0)
-          assert.ok(
-            await pasteButton.evaluate((el) => {
-              const status = el.nextElementSibling
-              return (
-                el.parentElement.tagName === 'HEADER' &&
-                status?.textContent === '已连接' &&
-                el.getBoundingClientRect().right <= status.getBoundingClientRect().left
-              )
-            }),
-          )
-        }
+        assert.equal(await panel.locator('.tools button').count(), 0)
+        assert.equal(await endButtons.last().innerText(), '收起')
+        assert.ok(
+          await pasteButton.evaluate((el) => {
+            const status = el.nextElementSibling
+            const bar = el.parentElement
+            return (
+              bar.tagName === 'HEADER' &&
+              bar.scrollWidth <= bar.clientWidth &&
+              status?.textContent === '已连接' &&
+              el.getBoundingClientRect().right <= status.getBoundingClientRect().left &&
+              bar.lastElementChild.getBoundingClientRect().right <= window.innerWidth
+            )
+          }),
+        )
         await page.evaluate(() => {
           const texts = [
             'echo fixture',

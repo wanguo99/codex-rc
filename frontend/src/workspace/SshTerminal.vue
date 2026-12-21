@@ -606,9 +606,11 @@ onBeforeUnmount(() => {
         <header @pointerdown="drag">
           <strong :title="title">{{ title }}</strong>
           <button
-            v-if="!compact && snapshot === undefined"
+            v-if="snapshot === undefined"
             type="button"
             :disabled="!ready"
+            @pointerdown.prevent
+            @mousedown.prevent
             @click="clipboard(false)"
           >
             粘贴
@@ -626,7 +628,9 @@ onBeforeUnmount(() => {
             <FullscreenIcon :fullscreen="maximized" />
           </button>
           <button type="button" aria-label="断开终端" @click="disconnect">断开</button>
-          <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">×</button>
+          <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">
+            收起
+          </button>
         </header>
         <div v-if="snapshot !== undefined" class="tools">
           <span>{{ note || (compact ? '长按选字' : '拖动选字') }}</span>
@@ -682,15 +686,6 @@ onBeforeUnmount(() => {
           @blur="resetKeyboard"
         ></textarea>
         <div v-if="compact && snapshot === undefined" class="aux">
-          <button
-            type="button"
-            :disabled="!ready"
-            @pointerdown.prevent
-            @mousedown.prevent
-            @click="clipboard(false)"
-          >
-            粘贴
-          </button>
           <button
             v-for="key in auxiliary"
             :key="key"
@@ -912,6 +907,16 @@ header strong,
 }
 .compact header {
   cursor: default;
+  padding-inline: 6px;
+  gap: 4px;
+}
+.compact header button {
+  min-height: 38px;
+}
+header button,
+header span {
+  flex: none;
+  white-space: nowrap;
 }
 .compact .screen :deep(.xterm-rows) {
   pointer-events: auto;
@@ -954,11 +959,6 @@ header strong,
   white-space: nowrap;
 }
 .aux button:first-child {
-  flex: 1.5;
-  min-width: 42px;
-  color: #8de4c2;
-}
-.aux button:nth-child(2) {
   min-width: 48px;
   flex: 1.75;
 }
