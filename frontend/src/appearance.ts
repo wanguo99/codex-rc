@@ -12,6 +12,7 @@ export interface Appearance {
   sessionSort: SortMode
   autoInteractionPopup: boolean
   confirmSystemPaste: boolean
+  notifications: ('approval' | 'question' | 'complete' | 'failure')[]
   terminalPasteEnter: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
@@ -32,6 +33,7 @@ export function defaults(): Appearance {
     sessionSort: 'recent',
     autoInteractionPopup: true,
     confirmSystemPaste: true,
+    notifications: ['approval', 'question', 'complete', 'failure'],
     terminalPasteEnter: true,
   }
 }
@@ -71,6 +73,9 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
             : 'recent',
       autoInteractionPopup: data.autoInteractionPopup !== false,
       confirmSystemPaste: data.confirmSystemPaste !== false,
+      notifications: Array.isArray(data.notifications)
+        ? defaults().notifications.filter((k) => data.notifications.includes(k))
+        : defaults().notifications,
       terminalPasteEnter: data.terminalPasteEnter !== false,
     }
   } catch {

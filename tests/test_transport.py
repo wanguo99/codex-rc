@@ -330,6 +330,56 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.tasks.append(entry.task)
         return entry
 
+    async def test_notification_events_are_scoped_and_never_replay_operations(self):
+        client, connections, owner, approval, target = await self.central_environment()
+        entry = await self.connect_sftp_target(client, connections, owner, target)
+        service = client._transport.app.state.notifications
+        path = "/api/v2/notifications"
+        response = await client.put(path, json={"barkKey": "notification-fixture"})
+        self.assertEqual(response.status_code, 200, response.text)
+        manager = entry.manager
+        manager.states[T] = ThreadState(T, metadata(T), attached=True)
+        manager.verified.add(T)
+        calls = []
+
+        def post(url, headers, body):
+            self.assertEqual(url, "https://api.day.app/push")
+            calls.append(json.loads(body))
+            return 200
+
+        with patch("codex_rc.central.notifications.post", post):
+
+            def event(method, params, **extra):
+                manager.event(
+                    dict(method=method, params=dict(threadId=T, **params), **extra), manager.last_seq + 1
+                )
+
+            for i, method in enumerate(
+                ["item/commandExecution/requestApproval", "item/tool/requestUserInput"]
+            ):
+                for _ in range(2):
+                    event(method, dict(command="private-fixture"), id=i)
+            for status in ("completed", "failed", "interrupted"):
+                event("turn/completed", dict(turn=dict(id=str(uuid4()), status=status, items=[])))
+            self.assertEqual(service.queue.qsize(), 4)
+            while not service.queue.empty():
+                await service.deliver(*service.queue.get_nowait())
+            self.assertEqual(
+                [c["body"] for c in calls],
+                ["有工具或操作等待审批", "有问题等待回答", "任务已完成", "任务执行异常"],
+            )
+            self.assertNotIn("private-fixture", str(calls))
+            self.assertNotIn(T, str(calls))
+            link = path + "/open/" + calls[0]["url"].split("#notice=")[1]
+            self.assertEqual((await client.get(link)).json(), dict(target=target, thread=T))
+            event("item/commandExecution/requestApproval", {}, id=5)
+            event("serverRequest/resolved", dict(requestId=5))
+            await service.deliver(*service.queue.get_nowait())
+            self.assertEqual(len(calls), 4)
+            connections.registry.revoke(approval)
+            self.assertEqual((await client.get(link)).status_code, 404)
+        self.assertNotIn("turn/start", self.requests)
+
     async def test_terminal_separate_pty_ownership_and_shutdown(self):
         client, connections, owner, approval, target = await self.central_environment(terminal=True)
         initialize_vault_key(connections.registry, Path(self.tmp.name))

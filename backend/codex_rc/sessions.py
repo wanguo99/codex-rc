@@ -113,6 +113,7 @@ class SessionManager:
         self.created_here: set[str] = set()
         self.claim_interaction = None
         self.on_resolved = lambda operation_id: None
+        self.on_notice = lambda *args: None
         self.on_thread_deleted = lambda ident: None
         self.on_disconnect = lambda: None
 
@@ -401,6 +402,20 @@ class SessionManager:
         else:
             before = len(s.pending)
             s.apply(msg)
+            if "id" in msg:
+                for r in s.pending.values():
+                    if r.request_id == msg["id"] and not r.approval_path:
+                        self.on_notice(ident, "question" if r.method == QUESTION else "approval", r.key)
+                        break
+            elif msg["method"] == "turn/completed":
+                turn = p.get("turn") or {}
+                status = turn.get("status")
+                if status in ("completed", "failed"):
+                    self.on_notice(ident, "failure" if status == "failed" else "complete", turn.get("id"))
+            elif msg["method"] == "item/completed" and s.async_pending:
+                for card in s.async_pending.values():
+                    if card.item_id == p.get("item", {}).get("id"):
+                        self.on_notice(ident, "question", card.key)
             if s.buffer is not None and len(s.pending) > before:
                 self.observations["pendingDuringAttach"] += 1
         self.changed()

@@ -106,3 +106,39 @@ self.addEventListener('fetch', (event) => {
     }),
   )
 })
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      const { ticket, body, device } = event.data.json()
+      if (
+        typeof body !== 'string' ||
+        typeof device !== 'string' ||
+        typeof ticket !== 'string' ||
+        (ticket && !/^[\w-]{32}$/.test(ticket))
+      )
+        return
+      const path = '/api/v2/notifications' + (ticket ? '/open/' + ticket : '')
+      const response = await fetch(path, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { 'X-RC-Device': device },
+        redirect: 'error',
+      })
+      if (!response.ok) return
+      await self.registration.showNotification('Codex RC', {
+        body,
+        icon: '/icons/icon-192.png',
+        tag: ticket || 'test',
+        data: { ticket },
+      })
+    })(),
+  )
+})
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const ticket = event.notification.data?.ticket
+  const url = new URL(self.registration.scope)
+  if (ticket && /^[\w-]{32}$/.test(ticket)) url.hash = 'notice=' + ticket
+  event.waitUntil(self.clients.openWindow(url.href))
+})

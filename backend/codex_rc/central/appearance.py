@@ -19,6 +19,9 @@ class PersonalSettings(StrictBody):
     autoInteractionPopup: StrictBool
     terminalPasteEnter: StrictBool
     confirmSystemPaste: StrictBool
+    notifications: list[Literal["approval", "question", "complete", "failure"]] = Field(
+        default_factory=lambda: ["approval", "question", "complete", "failure"], max_length=4
+    )
 
     @field_validator("statusFields")
     @classmethod

@@ -379,6 +379,7 @@ class CentralWebTests(unittest.TestCase):
             autoInteractionPopup=False,
             terminalPasteEnter=False,
             confirmSystemPaste=False,
+            notifications=["approval", "question", "complete", "failure"],
         )
         body = dict(revision=0, settings=settings)
         self.assertEqual(a.put(path, json=body).status_code, 403)

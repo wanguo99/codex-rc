@@ -108,6 +108,7 @@ class TargetConnections:
         self.on_interaction_resolved = lambda target, operation: None
         self.on_connection_lost = lambda target: None
         self.interaction_claims = None
+        self.on_notice = lambda *args: None
         self.on_thread_deleted = lambda target, ident: None
 
     async def supplied_credential(self, owner, body):
@@ -303,6 +304,7 @@ class TargetConnections:
                 self.on_thread_deleted(target, ident)
 
         manager.on_disconnect = disconnected
+        manager.on_notice = lambda *args: self.on_notice(entry, *args)
         manager.on_thread_deleted = deleted
         if entry.online:
             manager.connected = manager.synchronized = True

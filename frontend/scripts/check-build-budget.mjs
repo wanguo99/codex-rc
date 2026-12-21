@@ -21,6 +21,7 @@ const known = [
   'SessionWorkspace',
   'mathRenderer',
   'SshTerminal',
+  'NotificationPanel',
   'FlowchartPreview',
   'flowchartWorker',
 ]
@@ -54,12 +55,13 @@ const checks = {
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
   terminal: { actual: sum(['SshTerminal']), max: 95_000 },
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 },
-  // Share the unchanged total between the optional terminal and the rest of the app.
-  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_375_000 },
+  notificationsRaw: { actual: groups.get('NotificationPanel').raw, max: 6_000 },
+  notifications: { actual: sum(['NotificationPanel']), max: 3_300 },
+  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_381_000 },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_730_000 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_736_000 },
 }
 async function countBytes(dir) {
   let total = 0

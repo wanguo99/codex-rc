@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId, nextTick } from 'vue'
+import { ref, useId, nextTick, defineAsyncComponent } from 'vue'
 import { sshTerminalEnabled } from './adapters/deployment'
 import { CHAT_MARGIN, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
@@ -11,6 +11,8 @@ const props = defineProps<{
   appearance: Appearance
   updates?: ReturnType<typeof useServiceUpdates>
 }>()
+const NotificationPanel = defineAsyncComponent(() => import('./NotificationPanel.vue'))
+const kinds = { approval: '待审批', question: '待回答', complete: '任务完成', failure: '执行异常' }
 const categories = {
   主题与布局: ['外观', 'M4 4h16v16H4zM4 10h16M10 10v10'],
   阅读与交互: [
@@ -22,6 +24,7 @@ const categories = {
     'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3M13 15h4',
   ],
   状态栏: ['状态', 'M4 19v-5M10 19V5M16 19V9M22 19V3'],
+  通知: ['通知', 'M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4'],
   更新与反馈: ['更新', 'M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6'],
 }
 const tabs = (Object.keys(categories) as (keyof typeof categories)[]).filter(
@@ -196,6 +199,19 @@ function move(key: StatusField, delta: number) {
           <button class="outline" :aria-label="'下移' + labels[key]" @click="move(key, 1)">↓</button>
         </div>
       </div>
+    </section>
+    <section
+      v-if="active === '通知'"
+      role="tabpanel"
+      :id="id + 'panel通知'"
+      :aria-labelledby="id + '通知'"
+      class="appearance-group"
+    >
+      <NotificationPanel />
+      <strong>通知类型 · 账号同步</strong>
+      <label v-for="(label, kind) in kinds" :key="kind" class="appearance-checkbox"
+        ><input v-model="value.notifications" type="checkbox" :value="kind" />{{ label }}</label
+      >
     </section>
     <section
       v-show="active === '更新与反馈'"

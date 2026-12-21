@@ -20,7 +20,14 @@ import { clearOpenSession } from '../workspace/openSessionHistory'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
-import { AUTH_EXPIRED, bindCentralDevice, bindMutationReadiness, resetReadConnection } from '../api'
+import {
+  request,
+  type ApiSchema,
+  AUTH_EXPIRED,
+  bindCentralDevice,
+  bindMutationReadiness,
+  resetReadConnection,
+} from '../api'
 import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } from '../browserLogin'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 import { resetDocumentTheme } from '../documentTheme'
@@ -224,7 +231,7 @@ function notificationLink(target: unknown, thread: unknown): SessionLink | null 
   return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
 }
 watch([workspace, notification], ([pane, link]) => {
-  if (!pane || !link) return
+  if (!pane?.openNotification || !link) return
   notification.value = null
   pane.openNotification(link)
 })
@@ -337,6 +344,8 @@ onMounted(async () => {
   const inviteLink = hash.get('account') === 'invite'
   const registrationRequested = new URLSearchParams(location.search).get('register') === '1'
   if (inviteLink) history.replaceState(history.state, '', location.pathname + location.search)
+  const ticket = hash.get('notice')
+  if (ticket) history.replaceState(history.state, '', location.pathname + location.search)
   const link = notificationLink(hash.get('target'), hash.get('thread'))
   if (link && !inviteLink) {
     history.replaceState(history.state, '', location.pathname + location.search)
@@ -344,6 +353,14 @@ onMounted(async () => {
   }
   if (logoutPending.value) return
   await loadIdentity()
+  if (ticket && /^[A-Za-z0-9_-]{32}$/.test(ticket) && auth.value?.authenticated && !inviteLink) {
+    try {
+      const dest = await request<ApiSchema<'NotificationLink'>>('/api/v2/notifications/open/' + ticket)
+      notification.value = notificationLink(dest.target, dest.thread)
+    } catch {
+      /* Expired or revoked links stay in the authorized workspace. */
+    }
+  }
   if (
     inviteLink &&
     auth.value?.accountTickets &&

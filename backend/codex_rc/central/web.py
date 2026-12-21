@@ -20,6 +20,7 @@ from .. import __version__
 from ..domain import Conflict
 from ..monitor import observe_runtime
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
+from .notifications import Notifications, install_notifications
 from .appearance import AppearanceChange, AppearanceView, account_appearance
 from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
@@ -69,6 +70,8 @@ def create_central_app(
     services = build_services(config, require_bootstrap=require_bootstrap)
     repo, auth, registry = services.repository, services.auth, services.registry
     connections = services.connections
+    notifications = Notifications(connections, config)
+    connections.on_notice = notifications.enqueue
 
     async def stop_task(task):
         task.cancel()
@@ -82,6 +85,7 @@ def create_central_app(
             cleanup.push_async_callback(recovery.reconcile)
             cleanup.push_async_callback(stop_task, asyncio.create_task(recovery.maintain()))
             cleanup.push_async_callback(connections.close)
+            cleanup.push_async_callback(stop_task, asyncio.create_task(notifications.run()))
             connections.resume_recovery()
             if notices is not None:
                 cleanup.push_async_callback(stop_task, asyncio.create_task(notices.maintain()))
@@ -126,7 +130,8 @@ def create_central_app(
     @app.middleware("http")
     async def protect(request: Request, call_next):
         if request.method not in {"GET", "HEAD", "POST", "PATCH", "DELETE"} and not (
-            request.method == "PUT" and request.url.path in {"/api/v2/prompts", "/api/v2/appearance"}
+            request.method == "PUT"
+            and request.url.path in {"/api/v2/prompts", "/api/v2/appearance", "/api/v2/notifications"}
         ):
             response = error(405, "Method not allowed")
         elif request.method not in {"GET", "HEAD"} and request.headers.get("origin") not in config.origins:
@@ -595,6 +600,8 @@ def create_central_app(
         services.read_budget,
     )
     # Compatibility for existing probes, fixtures and the process update notifier.
+    app.state.notifications = notifications
+    install_notifications(app, notifications, require)
     app.state.services = services
     for name in (
         "repository",

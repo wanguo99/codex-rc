@@ -1192,6 +1192,8 @@ export async function withWorkspaceFixture(run, options = {}) {
           current.settings = body.settings
         }
         json = current
+      } else if (path === api + '/notifications') {
+        json = { enabled: false, bark: false, publicKey: 'BAAA' }
       } else if (path === api + '/prompts') {
         const current = promptLibraries[secondAccount ? 1 : 0]
         if (req.method() === 'PUT') {

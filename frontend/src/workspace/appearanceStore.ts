@@ -20,6 +20,7 @@ function personal({
   renderAllMessages,
   autoInteractionPopup,
   terminalPasteEnter,
+  notifications,
   confirmSystemPaste,
 }: Appearance): ApiSchema<'PersonalSettings'> {
   return {
@@ -29,6 +30,7 @@ function personal({
     renderAllMessages,
     autoInteractionPopup,
     terminalPasteEnter,
+    notifications,
     confirmSystemPaste,
   }
 }

@@ -105,6 +105,10 @@ class ChildApprovals:
         root = manager.states[path[-1]]
         if approval:
             root.record_request(msg, path=path)
+            for request in root.pending.values():
+                if request.approval_path == path and request.request_id == msg["id"]:
+                    manager.on_notice(root.id, "approval", request.key)
+                    break
             root.waiting_children.discard(ident)
             self.retry_at.pop(ident, None)
             manager.changed()

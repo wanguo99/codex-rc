@@ -24,7 +24,7 @@ for (const admin of [false, true]) {
       const panel = page.getByRole('dialog', { name: '系统设置' })
       const tabs = panel.getByRole('tab')
       await tabs.first().waitFor()
-      assert.equal(await tabs.count(), admin ? 4 : 5)
+      assert.equal(await tabs.count(), admin ? 5 : 6)
       for (const width of admin ? [1280] : [320, 375, 430]) {
         await page.setViewportSize({ width, height: 700 })
         const rows = await tabs.evaluateAll((items) =>

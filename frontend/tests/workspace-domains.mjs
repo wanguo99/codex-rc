@@ -1485,7 +1485,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
       await full.setChecked(initial)
       await layout.click()
       assert.deepEqual(await opened(), [true, false, false, false])
-      assert.equal(await settings.getByRole('tab').count(), 4)
+      assert.equal(await settings.getByRole('tab').count(), 5)
     }
     async function selectTheme(value) {
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
@@ -4410,6 +4410,7 @@ test('appearance: desktop and phone share settings without sharing window state'
         'autoInteractionPopup',
         'chatMargin',
         'confirmSystemPaste',
+        'notifications',
         'renderAllMessages',
         'statusFields',
         'terminalPasteEnter',
@@ -4654,3 +4655,136 @@ for (const width of [375, 1280])
       { viewport: { width, height: 740 } },
     )
   })
+
+for (const width of [375, 1280])
+  test('notifications: opt-in, fallback, disable and shared event types ' + width, async () => {
+    const personal = { revision: 0, settings: null }
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        page.setDefaultTimeout(6500)
+        ctx.updateAttention(false, undefined, false)
+        const state = { enabled: false, bark: false, publicKey: 'BAAA' }
+        const changes = []
+        await page.addInitScript(() => {
+          Object.defineProperty(window, 'PushManager', { value: class {} })
+          Object.defineProperty(window, 'Notification', {
+            value: { permission: 'default', requestPermission: async () => 'granted' },
+          })
+          Object.defineProperty(navigator, 'serviceWorker', {
+            value: {
+              register: async () => {},
+              getRegistration: async () => ({
+                active: true,
+                pushManager: {
+                  getSubscription: async () => null,
+                  subscribe: async () => ({
+                    endpoint: 'https://web.push.apple.com/fixture',
+                    toJSON: () => ({ keys: { auth: 'fixture', p256dh: 'fixture' } }),
+                  }),
+                },
+              }),
+            },
+          })
+        })
+        await page.route('**/api/v2/notifications**', async (route) => {
+          const req = route.request()
+          if (req.method() === 'PUT') {
+            const body = req.postDataJSON()
+            changes.push(body)
+            if ('subscription' in body) state.enabled = !!body.subscription
+            if ('barkKey' in body) state.bark = !!body.barkKey
+          }
+          await route.fulfill({ json: req.method() === 'POST' ? { channel: 'web' } : state })
+        })
+        await loginWorkspace(ctx)
+        if (width < 760) await page.getByRole('button', { name: '展开导航侧栏' }).click()
+        await page.getByRole('button', { name: '系统设置', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '系统设置' })
+        await dialog.getByRole('tab', { name: '通知', exact: true }).click()
+        const button = (name) => dialog.getByRole('button', { name, exact: true })
+        await button('开启推送').waitFor()
+        assert.equal(changes.length, 0)
+        await button('开启推送').click()
+        await button('发送测试通知').click()
+        await dialog.getByText(/系统推送服务已接收/).waitFor()
+        await dialog.getByLabel('Bark 设备密钥').fill('fixture-only')
+        await button('启用 Bark').click()
+        await button('移除 Bark').click()
+        await button('关闭推送').click()
+        await button('开启推送').waitFor()
+        assert.equal(changes.length, 4)
+        assert.deepEqual(changes.slice(1), [
+          { barkKey: 'fixture-only' },
+          { barkKey: null },
+          { subscription: null },
+        ])
+        await dialog.getByLabel('任务完成').uncheck()
+        await button('保存设置').click()
+        await dialog.waitFor({ state: 'detached' })
+        assert.deepEqual(personal.settings.notifications, ['approval', 'question', 'failure'])
+      },
+      { personal, viewport: { width, height: 740 }, hasTouch: width < 760 },
+    )
+  })
+
+test('notifications: click resolves an authorized session link and removes the ticket', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    ctx.updateAttention(false, undefined, false)
+    const { page, origin } = ctx
+    page.setDefaultTimeout(7000)
+    await loginWorkspace(ctx)
+    const token = 'a'.repeat(32)
+    await page.route('**/api/v2/notifications/open/' + token, (route) =>
+      route.fulfill({ json: { target: 'east', thread: 'auxiliary-id' } }),
+    )
+    await page.goto(origin + '/?notification-test#notice=' + token)
+    await page.locator('.chat-header').filter({ hasText: '辅助项目' }).waitFor()
+    assert.equal(new URL(page.url()).hash, '')
+  })
+})
+
+test('notifications: service worker verifies device before display and opens only this installation', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const { readFile } = await import('node:fs/promises')
+  const handlers = {},
+    shown = [],
+    opened = []
+  let allowed = false
+  const scope = 'https://fixture.invalid/central/'
+  const self = {
+    registration: { scope, showNotification: (title, options) => shown.push({ title, ...options }) },
+    clients: { openWindow: (url) => opened.push(url) },
+    addEventListener: (name, listener) => {
+      handlers[name] = listener
+    },
+  }
+  const ticket = 'q'.repeat(32)
+  runInNewContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), {
+    URL,
+    self,
+    fetch: async (path, init) => {
+      assert.equal(path, '/api/v2/notifications/open/' + ticket)
+      assert.equal(init.headers['X-RC-Device'], 'fixture-device')
+      return { ok: allowed }
+    },
+  })
+  let pending
+  const waitUntil = (p) => {
+    pending = p
+  }
+  const event = {
+    data: { json: () => ({ ticket, device: 'fixture-device', body: '任务已完成' }) },
+    waitUntil,
+  }
+  handlers.push(event)
+  await pending
+  assert.equal(shown.length, 0)
+  allowed = true
+  handlers.push(event)
+  await pending
+  assert.equal(shown[0].body, '任务已完成')
+  handlers.notificationclick({ notification: { ...shown[0], close() {} }, waitUntil })
+  await pending
+  assert.deepEqual(opened, [scope + '#notice=' + ticket])
+})
