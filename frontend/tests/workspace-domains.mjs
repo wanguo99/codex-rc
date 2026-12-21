@@ -2943,7 +2943,6 @@ for (const width of [1280, 375, 390]) {
         const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
         await open.click()
         const panel = page.getByRole('region', { name: 'SSH 终端' })
-        await panel.getByText('已连接', { exact: true }).waitFor()
         await panel.getByText('fixture@host.invalid:22').waitFor()
         const endButtons = panel.locator('header button')
         assert.equal(await endButtons.last().getAttribute('aria-label'), '收起终端')
@@ -3058,13 +3057,14 @@ for (const width of [1280, 375, 390]) {
         assert.equal(await endButtons.last().innerText(), '收起')
         assert.ok(
           await pasteButton.evaluate((el) => {
-            const status = el.nextElementSibling
+            const nextButton = el.nextElementSibling
             const bar = el.parentElement
             return (
               bar.tagName === 'HEADER' &&
               bar.scrollWidth <= bar.clientWidth &&
-              status?.textContent === '已连接' &&
-              el.getBoundingClientRect().right <= status.getBoundingClientRect().left &&
+              !bar.textContent.includes('已连接') &&
+              nextButton?.tagName === 'BUTTON' &&
+              el.getBoundingClientRect().right <= nextButton.getBoundingClientRect().left &&
               bar.lastElementChild.getBoundingClientRect().right <= window.innerWidth
             )
           }),

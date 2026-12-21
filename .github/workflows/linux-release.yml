@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PORTABLE_BASELINE: ${{ github.ref == 'refs/tags/v0.0.4-rc.1' && '47a994c75ec0d1456bc063e0d9c381783cc7e3a3' || github.ref == 'refs/tags/v0.0.3' && '7be4d14fe02e481562cd72bd9f836e92c7154103' || vars.CODEX_RC_PREVIOUS_COMMIT || '7be4d14fe02e481562cd72bd9f836e92c7154103' }}
+  PORTABLE_BASELINE: ${{ github.ref == 'refs/tags/v0.0.4-rc.2' && '75e3843e4dfb28e7cb22cdf7732208c7aa53f349' || github.ref == 'refs/tags/v0.0.4-rc.1' && '47a994c75ec0d1456bc063e0d9c381783cc7e3a3' || github.ref == 'refs/tags/v0.0.3' && '7be4d14fe02e481562cd72bd9f836e92c7154103' || vars.CODEX_RC_PREVIOUS_COMMIT || '7be4d14fe02e481562cd72bd9f836e92c7154103' }}
 
 jobs:
   build:

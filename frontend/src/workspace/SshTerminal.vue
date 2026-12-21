@@ -634,7 +634,7 @@ onBeforeUnmount(() => {
           >
             粘贴
           </button>
-          <span :class="{ live: ready }">{{ ready ? '已连接' : error ? '已断开' : '连接中' }}</span>
+          <span v-if="!ready">{{ error ? '已断开' : '连接中' }}</span>
           <button
             v-if="!compact"
             class="header-more"
@@ -798,9 +798,6 @@ header strong,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.live {
-  color: #8de4c2;
 }
 .tools {
   font-size: 12px;
