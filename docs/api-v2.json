@@ -5854,7 +5854,7 @@
   },
   "info": {
     "title": "Codex RC Central",
-    "version": "0.0.3"
+    "version": "0.0.4-rc.1"
   },
   "openapi": "3.1.0",
   "paths": {
