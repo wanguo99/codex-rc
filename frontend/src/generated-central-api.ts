@@ -178,6 +178,24 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/appearance': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Appearance */
+    get: operations['get_appearance_api_v2_appearance_get']
+    /** Put Appearance */
+    put: operations['put_appearance_api_v2_appearance_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/approved-bindings': {
     parameters: {
       query?: never
@@ -1444,6 +1462,18 @@ export interface components {
       /** Nextcursor */
       nextCursor?: string | null
     }
+    /** AppearanceChange */
+    AppearanceChange: {
+      /** Revision */
+      revision: number
+      settings: components['schemas']['PersonalSettings']
+    }
+    /** AppearanceView */
+    AppearanceView: {
+      /** Revision */
+      revision: number
+      settings: components['schemas']['PersonalSettings'] | null
+    }
     /** ApprovalList */
     ApprovalList: {
       /** Items */
@@ -2586,6 +2616,26 @@ export interface components {
       current: string | null
       /** Items */
       items: components['schemas']['PermissionProfileView'][]
+    }
+    /** PersonalSettings */
+    PersonalSettings: {
+      /** Autointeractionpopup */
+      autoInteractionPopup: boolean
+      /** Chatmargin */
+      chatMargin: number
+      /** Confirmsystempaste */
+      confirmSystemPaste: boolean
+      /** Renderallmessages */
+      renderAllMessages: boolean
+      /** Statusfields */
+      statusFields: ('model' | 'git' | 'context' | 'quota' | 'connection')[]
+      /** Terminalpasteenter */
+      terminalPasteEnter: boolean
+      /**
+       * Theme
+       * @enum {string}
+       */
+      theme: 'system' | 'light' | 'dark'
     }
     /** PreferenceView */
     PreferenceView: {
@@ -5015,6 +5065,238 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AcceptedResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  get_appearance_api_v2_appearance_get: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AppearanceView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  put_appearance_api_v2_appearance_put: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AppearanceChange']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AppearanceView']
         }
       }
       /** @description Bad Request */

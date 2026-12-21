@@ -362,6 +362,46 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response
 
+    def test_personal_appearance_shared_across_devices(self):
+        a, b, second = self.client(), self.client(), self.client()
+        path = "/api/v2/appearance"
+        self.assertEqual(a.get(path).status_code, 401)
+        self.login(a, "fixture-alice")
+        self.login(b, "fixture-bob")
+        self.login(second, "fixture-alice")
+        initial = {"revision": 0, "settings": None}
+        self.assertEqual(a.get(path).json(), initial)
+        settings = dict(
+            theme="system",
+            chatMargin=32,
+            statusFields=["quota", "git"],
+            renderAllMessages=True,
+            autoInteractionPopup=False,
+            terminalPasteEnter=False,
+            confirmSystemPaste=False,
+        )
+        body = dict(revision=0, settings=settings)
+        self.assertEqual(a.put(path, json=body).status_code, 403)
+        saved = a.put(path, json=body, headers=HEADERS)
+        self.assertEqual(saved.json(), dict(revision=1, settings=settings))
+        self.assertEqual(second.get(path).json(), saved.json())
+        self.assertEqual(b.get(path).json(), initial)
+        self.assertEqual(second.put(path, json=body, headers=HEADERS).status_code, 409)
+        for invalid in [
+            dict(width=300),
+            dict(userId="other"),
+            dict(chatMargin=241),
+            dict(statusFields=["git", "git"]),
+            dict(confirmSystemPaste="false"),
+        ]:
+            bad = dict(revision=1, settings={**settings, **invalid})
+            self.assertEqual(a.put(path, json=bad, headers=HEADERS).status_code, 422)
+        settings.update(confirmSystemPaste=True, statusFields=[])
+        self.assertEqual(
+            second.put(path, json=dict(revision=1, settings=settings), headers=HEADERS).status_code, 200
+        )
+        self.assertEqual(a.get(path).json(), dict(revision=2, settings=settings))
+
     def test_prompt_library_account_scope_without_target_connection(self):
         a, b, second = self.client(), self.client(), self.client()
         path = "/api/v2/prompts"

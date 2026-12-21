@@ -200,6 +200,7 @@ async function run(scenario, sample) {
     assert.ok(authenticated)
     assert.equal(req.headers()['x-rc-device'], identity)
     if (suffix === 'targets') return reply({ items: targets })
+    if (suffix === 'appearance') return reply({ revision: 0, settings: null })
     if (suffix === 'prompts') return reply({ revision: 0, items: [] })
     const catalogPage = (target) => ({
       targetId: target,

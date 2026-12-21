@@ -63,6 +63,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     const environmentWrites = []
     const savedPasswordRevision = '00000000-0000-4000-8000-000000000051'
     const binding = { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' }
+    const personal = [options.personal ?? { revision: 0, settings: null }, { revision: 0, settings: null }]
     const promptLibraries = [
       { revision: 0, items: ['账号收藏'] },
       { revision: 0, items: ['另一账号收藏'] },
@@ -1181,6 +1182,16 @@ export async function withWorkspaceFixture(run, options = {}) {
           a.activeTurnStartedAt = null
         }
         json = op
+      } else if (path === api + '/appearance') {
+        const current = personal[secondAccount ? 1 : 0]
+        if (req.method() === 'PUT') {
+          const body = req.postDataJSON()
+          if (body.revision !== current.revision)
+            return route.fulfill({ status: 409, json: { detail: '设置已变更' } })
+          current.revision++
+          current.settings = body.settings
+        }
+        json = current
       } else if (path === api + '/prompts') {
         const current = promptLibraries[secondAccount ? 1 : 0]
         if (req.method() === 'PUT') {

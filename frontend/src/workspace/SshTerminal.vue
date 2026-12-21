@@ -11,6 +11,7 @@ const props = defineProps<{
   scope: SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }
   device: string
   blocked: boolean
+  preferenceError?: string
   terminalPasteEnter: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -730,8 +731,12 @@ onBeforeUnmount(() => {
             {{ key }}
           </button>
         </div>
-        <div v-if="error || (note && snapshot === undefined)" role="status" class="notice">
-          {{ error ? (errors[error] ?? '终端连接已结束。') : note }}
+        <div
+          v-if="error || ((note || preferenceError) && snapshot === undefined)"
+          role="status"
+          class="notice"
+        >
+          {{ error ? (errors[error] ?? '终端连接已结束。') : note || preferenceError }}
           <button v-if="error === 'directory'" type="button" @click="connect(true)">使用账号默认目录</button>
           <button v-else-if="error" type="button" @click="disconnect">关闭</button>
         </div>
@@ -744,7 +749,7 @@ onBeforeUnmount(() => {
       >
         <div role="dialog" aria-label="确认粘贴" class="paste">
           <strong>确认粘贴</strong>
-          <span class="warning">换行或控制字符可能立即执行命令</span>
+          <span class="warning">换行或控制字符可能立即执行命令。「不再提示」会同步到其他设备。</span>
           <pre dir="auto">{{ preview }}</pre>
           <div class="paste-actions">
             <label><input v-model="skipPrompt" type="checkbox" />不再提示</label>

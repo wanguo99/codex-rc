@@ -20,6 +20,7 @@ from .. import __version__
 from ..domain import Conflict
 from ..monitor import observe_runtime
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
+from .appearance import AppearanceChange, AppearanceView, account_appearance
 from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
@@ -125,7 +126,7 @@ def create_central_app(
     @app.middleware("http")
     async def protect(request: Request, call_next):
         if request.method not in {"GET", "HEAD", "POST", "PATCH", "DELETE"} and not (
-            request.method == "PUT" and request.url.path == "/api/v2/prompts"
+            request.method == "PUT" and request.url.path in {"/api/v2/prompts", "/api/v2/appearance"}
         ):
             response = error(405, "Method not allowed")
         elif request.method not in {"GET", "HEAD"} and request.headers.get("origin") not in config.origins:
@@ -331,6 +332,20 @@ def create_central_app(
             + services.snapshot_budget.owners.get(owner.user_id, 0),
             "eventStreams": events.user_watchers.get(owner.user_id, 0),
         }
+
+    @app.get("/api/v2/appearance", response_model=AppearanceView)
+    async def get_appearance(request: Request):
+        identity = require(request)
+        with repo.db() as conn:
+            registry.require_active(conn, identity)
+            return account_appearance(config.database, identity)
+
+    @app.put("/api/v2/appearance", response_model=AppearanceView)
+    async def put_appearance(body: AppearanceChange, request: Request):
+        identity = require(request)
+        with repo.db(write=True) as conn:
+            registry.require_active(conn, identity)
+            return account_appearance(config.database, identity, body)
 
     @app.get("/api/v2/prompts", response_model=PromptLibraryView)
     async def get_prompts(request: Request):

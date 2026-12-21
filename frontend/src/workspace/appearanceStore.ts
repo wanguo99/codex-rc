@@ -1,4 +1,5 @@
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { request, ApiError, type ApiSchema } from '../api'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { defaults, loadAppearance, saveAppearance, type Appearance } from '../appearance'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext } from '../domain/scope'
@@ -12,7 +13,27 @@ function readFolded(value: unknown): string[] {
     : []
 }
 
-export function useWorkspaceAppearance(identity: IdentityContext) {
+function personal({
+  theme,
+  chatMargin,
+  statusFields,
+  renderAllMessages,
+  autoInteractionPopup,
+  terminalPasteEnter,
+  confirmSystemPaste,
+}: Appearance): ApiSchema<'PersonalSettings'> {
+  return {
+    theme,
+    chatMargin,
+    statusFields,
+    renderAllMessages,
+    autoInteractionPopup,
+    terminalPasteEnter,
+    confirmSystemPaste,
+  }
+}
+
+export function useWorkspaceAppearance(identity: IdentityContext, editing: () => boolean) {
   // Identity is verified before the workspace mounts. Keep the layout through a
   // device rotation for the same principal, scoped to this origin and workspace.
   const scope = JSON.stringify([identity.mode, identity.principalId, identity.workspaceId])
@@ -45,8 +66,71 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   function systemChanged(event: MediaQueryListEvent) {
     systemDark.value = event.matches
   }
-  function setTheme(value: Appearance['theme']) {
-    appearance.value.theme = value
+  const endpoint = '/api/v2/appearance'
+  const syncError = ref('')
+  const saving = ref(false)
+  let revision = 0
+  let disposed = false
+  let pending: Promise<void> | undefined
+  function apply(view: ApiSchema<'AppearanceView'>) {
+    if (disposed) return
+    revision = view.revision
+    if (view.settings) appearance.value = { ...appearance.value, ...view.settings }
+    syncError.value = ''
+  }
+  function refresh() {
+    if (disposed || saving.value) return
+    pending ??= request<ApiSchema<'AppearanceView'>>(endpoint)
+      .then(apply)
+      .catch(() => {
+        if (!disposed) syncError.value = '个人设置同步失败，正在沿用本机设置。'
+      })
+      .finally(() => {
+        pending = undefined
+      })
+    return pending
+  }
+  function foreground() {
+    if (!document.hidden && !editing()) void refresh()
+  }
+  onMounted(() => {
+    void refresh()
+    window.addEventListener('focus', foreground)
+    document.addEventListener('visibilitychange', foreground)
+  })
+  onBeforeUnmount(() => {
+    disposed = true
+    window.removeEventListener('focus', foreground)
+    document.removeEventListener('visibilitychange', foreground)
+  })
+  async function savePersonal(changes: Partial<ApiSchema<'PersonalSettings'>>) {
+    if (saving.value || disposed) return false
+    saving.value = true
+    try {
+      await pending
+      if (disposed) return false
+      const body: ApiSchema<'AppearanceChange'> = {
+        revision,
+        settings: { ...personal(appearance.value), ...changes },
+      }
+      apply(await request<ApiSchema<'AppearanceView'>>(endpoint, body, 'PUT'))
+      return !disposed
+    } catch (e) {
+      if (!disposed)
+        syncError.value =
+          e instanceof ApiError && e.status === 409
+            ? '其他设备已修改设置，请重新打开设置。'
+            : '个人设置未确认保存，请重新打开设置核对。'
+      return false
+    } finally {
+      saving.value = false
+    }
+  }
+  function setTheme(theme: Appearance['theme']) {
+    void savePersonal({ theme })
+  }
+  function savePanel(value: Appearance) {
+    return savePersonal(personal(value))
   }
   system.addEventListener('change', systemChanged)
   watch(theme, applyDocumentTheme, { immediate: true, flush: 'sync' })
@@ -65,7 +149,7 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   )
   onBeforeUnmount(() => system.removeEventListener('change', systemChanged))
   function clearDevice() {
-    appearance.value = defaults()
+    appearance.value = revision ? { ...defaults(), ...personal(appearance.value) } : defaults()
     collapsed.value = new Set()
     try {
       localStorage.removeItem(key)
@@ -74,5 +158,16 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
       // The in-memory layout has already been cleared.
     }
   }
-  return { appearance, collapsed, theme, setTheme, clearDevice }
+  return {
+    appearance,
+    collapsed,
+    theme,
+    setTheme,
+    clearDevice,
+    refresh,
+    savePanel,
+    savePersonal,
+    saving,
+    syncError,
+  }
 }

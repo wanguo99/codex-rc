@@ -6,7 +6,11 @@ import type { useServiceUpdates } from './workspace/serviceUpdates'
 import ProjectFeedback from './ProjectFeedback.vue'
 import { version } from '../package.json'
 import UpdatePolicy from './UpdatePolicy.vue'
-const props = defineProps<{ appearance: Appearance; updates?: ReturnType<typeof useServiceUpdates> }>()
+const props = defineProps<{
+  saving: boolean
+  appearance: Appearance
+  updates?: ReturnType<typeof useServiceUpdates>
+}>()
 const categories = {
   主题与布局: ['外观', 'M4 4h16v16H4zM4 10h16M10 10v10'],
   阅读与交互: [
@@ -208,7 +212,7 @@ function move(key: StatusField, delta: number) {
     </section>
     <div v-show="active !== '更新与反馈'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
-      <button class="primary" @click="emit('save', value)">保存设置</button>
+      <button class="primary" :disabled="saving" @click="emit('save', value)">保存设置</button>
     </div>
   </div>
 </template>

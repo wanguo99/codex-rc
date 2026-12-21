@@ -9,6 +9,9 @@ import type { useServiceUpdates } from './workspace/serviceUpdates'
 defineProps<{
   panel: 'settings' | 'version'
   appearance: Appearance
+  loading: boolean
+  saving: boolean
+  syncError: string
   mobile: boolean
   updates?: ReturnType<typeof useServiceUpdates>
 }>()
@@ -24,7 +27,15 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
     :mobile="mobile"
     @close="emit('close')"
   >
-    <AppearancePanel :updates="updates" :appearance="appearance" @save="emit('save', $event)" />
+    <p v-if="syncError" role="alert">{{ syncError }}</p>
+    <p v-if="loading" role="status">正在读取设置…</p>
+    <AppearancePanel
+      v-else
+      :saving="saving"
+      :updates="updates"
+      :appearance="appearance"
+      @save="emit('save', $event)"
+    />
   </WorkspacePanel>
   <WorkspacePanel
     v-else

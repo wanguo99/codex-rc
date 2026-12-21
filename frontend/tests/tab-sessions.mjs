@@ -24,6 +24,7 @@ try {
   let deploymentUnavailable = false
   let pauseIdentity, identityPaused, legacy
   const sockets = new Set()
+  const preferences = new Map()
   await context.route('**/api/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -69,6 +70,17 @@ try {
       return route.fulfill({ json: { authenticated: false } })
     }
     if (suffix === 'targets') return route.fulfill({ json: { items: [] } })
+    if (suffix === 'appearance') {
+      const current = preferences.get(name) ?? { revision: 0, settings: null }
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON()
+        assert.equal(body.revision, current.revision)
+        current.revision++
+        current.settings = body.settings
+        preferences.set(name, current)
+      }
+      return route.fulfill({ json: current })
+    }
     if (suffix === 'prompts') return route.fulfill({ json: { revision: 0, items: [] } })
     return route.fulfill({ status: 404, json: {} })
   })

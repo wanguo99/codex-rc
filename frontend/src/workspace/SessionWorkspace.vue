@@ -155,14 +155,20 @@ defineSlots<{
   }): unknown
   connections(props: { mobile: boolean; enroll: boolean }): unknown
 }>()
+const settingsPanel = ref<'settings' | 'version'>()
+const loadingSettings = ref(false)
 const {
+  refresh: refreshAppearance,
+  savePanel,
+  savePersonal,
+  saving: savingSettings,
+  syncError,
   appearance,
   collapsed,
   theme: resolvedTheme,
   setTheme,
   clearDevice: clearAppearance,
-} = useWorkspaceAppearance(props.identity)
-const settingsPanel = ref<'settings' | 'version'>()
+} = useWorkspaceAppearance(props.identity, () => settingsPanel.value === 'settings')
 let connectionEntry: HTMLButtonElement | null = null
 const activePanel = computed(
   () =>
@@ -195,10 +201,8 @@ function closeSettings(restoreFocus = true) {
   if (restoreFocus) restoreRailFocus()
   return true
 }
-function saveWorkspaceAppearance(value: Appearance) {
-  const { width, railPinned } = appearance.value
-  appearance.value = { ...value, width, railPinned }
-  closeSettings()
+async function saveWorkspaceAppearance(value: Appearance) {
+  if ((await savePanel(value)) && settingsPanel.value === 'settings') closeSettings()
 }
 // A phone in landscape is wider than the portrait breakpoint but still has
 // very little vertical space. Do not treat a short mouse-driven desktop or
@@ -334,6 +338,12 @@ function navigate(action: RailAction) {
     case 'settings':
     case 'version':
       settingsPanel.value = action
+      if (action === 'settings') {
+        loadingSettings.value = true
+        void Promise.resolve(refreshAppearance()).finally(() => {
+          loadingSettings.value = false
+        })
+      }
       break
   }
 }
@@ -2410,6 +2420,7 @@ watch(versions, (next) => {
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="pendingNotice" class="error" role="alert">{{ pendingNotice }}</p>
+        <p v-if="syncError && !settingsPanel" class="error" role="alert">{{ syncError }}</p>
         <p v-if="preferenceError" class="error" role="alert">{{ preferenceError }}</p>
         <p v-for="item in preferenceNotices" :key="item.key" class="muted" role="status">
           {{ adapter.environmentLabels ? item.label + ' · ' : '' }}{{ item.notice }}
@@ -3083,6 +3094,9 @@ watch(versions, (next) => {
       v-if="settingsPanel"
       :key="settingsPanel"
       :panel="settingsPanel"
+      :sync-error="syncError"
+      :loading="loadingSettings"
+      :saving="savingSettings"
       :appearance="appearance"
       :mobile="mobile"
       @save="saveWorkspaceAppearance"
@@ -3122,7 +3136,9 @@ watch(versions, (next) => {
     v-if="terminal"
     ref="terminalWindow"
     :scope="terminal"
-    v-model:confirm-system-paste="appearance.confirmSystemPaste"
+    :confirm-system-paste="appearance.confirmSystemPaste"
+    @update:confirm-system-paste="savePersonal({ confirmSystemPaste: $event })"
+    :preference-error="syncError"
     :terminal-paste-enter="appearance.terminalPasteEnter"
     :device="identity.deviceId"
     :blocked="workspaceModalOpen"

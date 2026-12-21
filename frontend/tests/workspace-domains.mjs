@@ -4380,3 +4380,57 @@ test('delivery: a live failure remains a single plain-text bubble after the next
     assert.equal(await bubble.count(), 1)
     assert.equal(commandWrites.length, 0)
   }))
+
+test('appearance: desktop and phone share settings without sharing window state', async () => {
+  const personal = { revision: 0, settings: null }
+  await withWorkspaceFixture(
+    async (ctx) => {
+      ctx.updateAttention(false, undefined, false)
+      const { page } = ctx
+      await loginWorkspace(ctx)
+      const divider = page.getByRole('separator', { name: '调整会话列表宽度' })
+      await divider.press('ArrowRight')
+      const width = await divider.getAttribute('aria-valuenow')
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '系统设置' })
+      await dialog.getByLabel('主题', { exact: true }).selectOption('dark')
+      await dialog.getByRole('slider').fill('64')
+      await dialog.getByRole('tab', { name: '终端', exact: true }).click()
+      await dialog.getByRole('switch', { name: '系统粘贴前提示' }).uncheck()
+      await dialog.getByRole('button', { name: '保存设置' }).click()
+      await dialog.waitFor({ state: 'detached' })
+      assert.deepEqual(Object.keys(personal.settings).sort(), [
+        'autoInteractionPopup',
+        'chatMargin',
+        'confirmSystemPaste',
+        'renderAllMessages',
+        'statusFields',
+        'terminalPasteEnter',
+        'theme',
+      ])
+      await withWorkspaceFixture(
+        async (phone) => {
+          phone.updateAttention(false, undefined, false)
+          await loginWorkspace(phone)
+          const p = phone.page
+          await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+          await p.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
+          await p.getByRole('dialog', { name: '导航侧栏' }).getByRole('button', { name: '系统设置' }).click()
+          const settings = p.getByRole('dialog', { name: '系统设置' })
+          assert.equal(await settings.getByRole('slider').inputValue(), '64')
+          await settings.getByLabel('主题', { exact: true }).selectOption('light')
+          await settings.getByRole('tab', { name: '终端', exact: true }).click()
+          assert.equal(await settings.getByRole('switch', { name: '系统粘贴前提示' }).isChecked(), false)
+          await settings.getByRole('button', { name: '保存设置' }).click()
+          await settings.waitFor({ state: 'detached' })
+        },
+        { personal, terminal: true, viewport: { width: 375, height: 720 }, hasTouch: true },
+      )
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+      assert.equal(await divider.getAttribute('aria-valuenow'), width)
+      assert.equal(personal.revision, 2)
+    },
+    { personal, terminal: true },
+  )
+})
