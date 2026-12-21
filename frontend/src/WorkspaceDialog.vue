@@ -299,15 +299,30 @@ const backdropEvents = backdropDismiss(dismiss)
               </option>
             </select>
           </label>
-          <button
-            ref="opener"
-            class="outline path"
-            aria-label="工作目录"
-            :disabled="busy || !target"
-            @click="showPicker"
-          >
-            工作目录　{{ chosen?.directoryId || '请选择目录' }}
-          </button>
+          <div class="connection">
+            工作目录<button
+              ref="opener"
+              class="path"
+              aria-label="工作目录"
+              :disabled="busy || !target"
+              @click="showPicker"
+            >
+              <span>{{ chosen?.directoryId || '请选择目录' }}</span>
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4.5 6 8 2.5 11.5 6 M4.5 10 8 13.5 11.5 10" />
+              </svg>
+            </button>
+          </div>
           <label class="connection"
             >会话名（可选）<input v-model="name" :disabled="busy" :aria-invalid="tooLong"
           /></label>
@@ -438,6 +453,15 @@ const backdropEvents = backdropDismiss(dismiss)
 </template>
 <style scoped>
 .path {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.path svg {
+  flex: none;
+}
+.path span {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-align: left;
@@ -466,6 +490,7 @@ const backdropEvents = backdropDismiss(dismiss)
   align-items: center;
   gap: 8px;
 }
+.connection .path,
 .connection input,
 .connection select,
 .workspace-controls input {
@@ -473,6 +498,8 @@ const backdropEvents = backdropDismiss(dismiss)
   min-width: 0;
   padding: 7px 9px;
   border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  color: var(--field-text);
   border-radius: 7px;
   font-size: 16px;
 }

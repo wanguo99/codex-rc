@@ -3406,7 +3406,23 @@ for (const source of ['全部会话', '活跃会话', '目录列表']) {
         await button('新建会话').click()
         const dialog = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
         await dialog.getByLabel('新建会话连接').selectOption('west')
-        await dialog.getByRole('button', { name: '工作目录', exact: true }).click()
+        const directory = dialog.getByRole('button', { name: '工作目录', exact: true })
+        assert.ok(
+          await directory.evaluate((el) => {
+            const field = getComputedStyle(el)
+            const select = getComputedStyle(el.closest('.workspace-picker').querySelector('select'))
+            const arrows = el.querySelector('svg').getBoundingClientRect()
+            const box = el.getBoundingClientRect()
+            return (
+              field.backgroundColor === select.backgroundColor &&
+              field.borderTopColor === select.borderTopColor &&
+              arrows.width > 0 &&
+              arrows.right <= box.right &&
+              box.right - arrows.right < 18
+            )
+          }),
+        )
+        await directory.click()
         await dialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
         await dialog.getByRole('radio', { name: /west-page-two/ }).check()
         await dialog.getByRole('button', { name: '选择此目录', exact: true }).click()
