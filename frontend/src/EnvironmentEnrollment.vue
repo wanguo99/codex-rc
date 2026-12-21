@@ -16,7 +16,8 @@ const open = ref(false),
 const selfService = ref(false)
 const windowsAvailable = ref(false)
 const firstUseAvailable = ref(false)
-const hostConfirmation = ref<{ address: string; fingerprint: string } | null>(null)
+const hostConfirmation = ref<{ address: string; fingerprint: string; detected: string } | null>(null)
+const choice = ref<'' | 'linux' | 'windows'>('')
 let resolveHostConfirmation: ((accepted: boolean) => void) | undefined
 function confirmHost(accepted: boolean) {
   hostConfirmation.value = null
@@ -165,9 +166,9 @@ function submit() {
       attempt.abort()
       const { signal } = (attempt = new AbortController())
       const { label, address, port, linuxUser } = form.value
-      const windows = platform.value === 'windows'
+      let windows = platform.value === 'windows'
       let confirmationId: string | undefined
-      if (firstUseAvailable.value && !windows) {
+      if ((firstUseAvailable.value || windowsAvailable.value) && selfService.value) {
         const host = await request<Schema<'SSHHostConfirmation'>>(
           '/api/v2/ssh-host-check',
           {
@@ -179,14 +180,24 @@ function submit() {
           signal,
         )
         if (!active || signal.aborted) return
+        windows = host.sshPlatform === 'windows'
         if (host.confirmationId && host.fingerprint) {
-          hostConfirmation.value = { address: `${address}:${port}`, fingerprint: host.fingerprint }
+          choice.value = ''
+          hostConfirmation.value = {
+            address: `${address}:${port}`,
+            fingerprint: host.fingerprint,
+            detected: host.sshPlatform,
+          }
           if (
             !(await new Promise<boolean>((resolve) => (resolveHostConfirmation = resolve))) ||
             !active ||
             signal.aborted
           )
             return
+          if (host.sshPlatform === 'unknown') {
+            if (!choice.value) return
+            windows = String(choice.value) === 'windows'
+          }
           confirmationId = host.confirmationId
         }
       }
@@ -211,7 +222,8 @@ function submit() {
           label,
           address,
           port,
-          ...(windows ? { windowsUser: linuxUser } : { linuxUser, confirmationId }),
+          ...(windows ? { windowsUser: linuxUser } : { linuxUser }),
+          confirmationId,
           credential,
         },
         'POST',
@@ -277,6 +289,9 @@ onMounted(refresh)
     </div>
     <fieldset :disabled="busy" class="enrollment-fields">
       <h4>1. 服务器连接信息</h4>
+      <p v-if="selfService" class="muted small enrollment-wide">
+        {{ windowsAvailable ? '自动识别 Linux / Windows' : '当前部署仅开放 Linux SSH 接入' }}
+      </p>
       <label
         >主机 IP<input
           v-model.trim="form.address"
@@ -287,8 +302,7 @@ onMounted(refresh)
       /></label>
 
       <label
-        >{{ platform === 'windows' ? 'Windows 用户' : 'Linux 用户'
-        }}<input
+        >SSH 用户名<input
           v-model.trim="form.linuxUser"
           required
           maxlength="64"
@@ -344,7 +358,7 @@ onMounted(refresh)
       <details class="enrollment-wide" :open="!directForm">
         <summary>高级设置</summary>
         <div class="enrollment-fields">
-          <label v-if="windowsAvailable">
+          <label v-if="windowsAvailable && !selfService">
             <span id="enrollment-platform-label">连接类型</span>
             <select v-model="platform" aria-labelledby="enrollment-platform-label">
               <option value="linux">Linux</option>
@@ -371,7 +385,7 @@ onMounted(refresh)
               使用默认名称
             </button>
           </div>
-          <div v-if="platform === 'linux'" class="enrollment-field enrollment-wide">
+          <div v-if="!directForm" class="enrollment-field enrollment-wide">
             <label
               >Codex Socket 绝对路径<input
                 :value="selfService ? defaultSocket(form.linuxUser) : form.socketPath"
@@ -392,9 +406,6 @@ onMounted(refresh)
               使用默认路径
             </button>
           </div>
-          <p v-else class="muted small enrollment-wide">
-            通过 SSH 使用 Codex 自带的代理连接该账户的默认后台。
-          </p>
         </div>
       </details>
     </fieldset>
@@ -413,12 +424,28 @@ onMounted(refresh)
   <WorkspaceModal v-if="hostConfirmation" label="确认 SSH 主机" @close="confirmHost(false)">
     <header class="dialog-header"><h2>确认 SSH 主机</h2></header>
     <div class="dialog-body">
-      <p>首次连接 {{ hostConfirmation.address }}，请核对服务器指纹。</p>
+      <p>是否信任该主机？请核对 {{ hostConfirmation.address }} 的 Ed25519 指纹，无法确认时请取消。</p>
       <p class="fingerprint">{{ hostConfirmation.fingerprint }}</p>
+      <label v-if="hostConfirmation.detected === 'unknown'"
+        >目标系统
+        <select v-model="choice">
+          <option value="" disabled>未识别，请选择</option>
+          <option value="linux">Linux</option>
+          <option value="windows">Windows 原生</option>
+        </select>
+      </label>
+      <p v-else>目标系统 · {{ hostConfirmation.detected === 'windows' ? 'Windows 原生' : 'Linux' }}</p>
     </div>
     <div class="dialog-footer">
       <button type="button" class="outline" @click="confirmHost(false)">取消</button>
-      <button type="button" class="primary" @click="confirmHost(true)">信任并连接</button>
+      <button
+        type="button"
+        class="primary"
+        :disabled="hostConfirmation.detected === 'unknown' && !choice"
+        @click="confirmHost(true)"
+      >
+        信任并连接
+      </button>
     </div>
   </WorkspaceModal>
   <h3 v-if="pending.length || approvals.length" class="pending-heading">尚未完成的登记</h3>

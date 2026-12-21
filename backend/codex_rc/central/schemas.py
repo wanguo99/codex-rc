@@ -190,11 +190,13 @@ class SSHHostCheck(StrictBody):
 
 
 class SSHHostConfirmation(BaseModel):
+    sshPlatform: Literal["linux", "windows", "unknown"] = "linux"
     confirmationId: UUID | None = None
     fingerprint: str | None = None
 
 
 class WindowsEnrollment(SSHEnrollment):
+    confirmationId: UUID | None = None
     windowsUser: str = Field(min_length=1, max_length=64)
 
 

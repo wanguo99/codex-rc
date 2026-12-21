@@ -60,6 +60,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
                 ssh_direct_only=True,
                 ssh_user_known_hosts=known_hosts,
                 ssh_first_use_networks=("10.253.0.0/24",),
+                ssh_auto_first_use_networks=("10.254.0.20/32",),
             )
         )
         self.runtime = self.app.state.connections
@@ -187,6 +188,86 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.b.post(enroll, json=body)).status_code, 409)
         first_use = self.runtime.registry.direct_hosts.first_use
         self.assertIn(key.export_public_key().decode().strip(), first_use.path.read_text())
+
+    async def test_unknown_platform_requires_a_confirmed_pin_and_one_platform(self):
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        endpoint = dict(address="10.254.0.20", port=22, linuxUser="Fixture")
+        with patch(
+            "codex_rc.central.first_use_ssh.asyncssh.get_server_host_key", new=AsyncMock(return_value=key)
+        ) as read:
+            for change in (dict(address="10.254.0.21"), dict(port=2222)):
+                self.assertEqual(
+                    (await self.b.post("/api/v2/ssh-host-check", json=endpoint | change)).status_code, 403
+                )
+            read.assert_not_awaited()
+            response = await self.b.post("/api/v2/ssh-host-check", json=endpoint)
+            self.assertEqual(response.json()["sshPlatform"], "unknown")
+            self.assertFalse(self.runtime.registry.direct_hosts.first_use.windows_pins)
+            self.assertFalse(self.runtime.registry.direct_hosts.first_use.pins)
+            self.assertEqual(
+                (
+                    await self.b.post("/api/v2/ssh-host-check", json=endpoint | dict(password="fixture"))
+                ).status_code,
+                422,
+            )
+            read.assert_awaited_once()
+
+    async def test_windows_first_use_checks_platform_before_credentials(self):
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        endpoint = dict(address="10.254.0.20", port=22, linuxUser="Fixture")
+        check = "/api/v2/ssh-host-check"
+        body = dict(
+            endpoint,
+            label="Auto fixture",
+            credential=dict(method="password", password="fixture", operationId=str(uuid4())),
+        )
+
+        read_key = asyncssh.get_server_host_key
+        server = await asyncssh.create_server(
+            asyncssh.SSHServer,
+            "127.0.0.1",
+            0,
+            server_host_keys=[key],
+            server_version="OpenSSH_for_Windows_9.5",
+        )
+        self.addAsyncCleanup(server.wait_closed)
+        self.addCleanup(server.close)
+
+        async def discover(*args, **kwargs):
+            return await read_key("127.0.0.1", server.get_port(), **kwargs)
+
+        def transport(binding, credential, *, authorize_start):
+            authorize_start()
+            self.assertTrue(binding.windows)
+            self.assertEqual(binding.username, "fixture")
+            return FakeWire("windows-first-use")
+
+        self.runtime.transport_factory = transport
+        with patch(
+            "codex_rc.central.first_use_ssh.asyncssh.get_server_host_key", side_effect=discover
+        ) as probe:
+            response = await self.b.post(check, json=endpoint)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["sshPlatform"], "windows")
+            body["confirmationId"] = response.json()["confirmationId"]
+            self.assertEqual((await self.b.post("/api/v2/enroll-ssh", json=body)).status_code, 409)
+            body["windowsUser"] = body.pop("linuxUser")
+            url = "/api/v2/enroll-windows-ssh"
+            self.assertEqual((await self.a.post(url, json=body)).status_code, 409)
+            result = await self.b.post(url, json=body)
+            self.assertEqual(result.status_code, 201, result.text)
+            self.assertEqual(result.json()["binding"]["sshPlatform"], "windows")
+            self.assertEqual((await self.b.post(url, json=body)).status_code, 409)
+            known = (await self.b.post(check, json=endpoint)).json()
+            self.assertEqual(known["sshPlatform"], "windows")
+            self.assertIsNone(known["confirmationId"])
+            probe.assert_awaited_once()
+        hosts = self.runtime.registry.direct_hosts.first_use
+        self.assertIsNone(hosts.get((endpoint["address"], 22)))
+        restored = type(hosts)(hosts.path, (), ("10.254.0.20/32",))
+        self.assertEqual(
+            restored.windows_key((endpoint["address"], 22)), key.export_public_key().decode().strip()
+        )
 
     async def test_ssh_does_not_implicitly_grant_service_account(self):
         direct_hosts = self.runtime.registry.direct_hosts

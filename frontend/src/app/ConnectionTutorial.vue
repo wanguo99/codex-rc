@@ -213,7 +213,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
         <section class="tutorial-section">
           <h3><span>04</span> 登记并连接设备</h3>
           <p>
-            新的设备须先由部署者独立核验 SSH 主机公钥并授权，以下命令仅用于读取目标设备的 Ed25519
+            新设备须在授权范围内确认指纹或由部署者预先核验 SSH 主机公钥，以下命令仅用于读取目标设备的 Ed25519
             主机公钥和指纹：
           </p>
           <TutorialCommand
@@ -240,9 +240,8 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
           <ol>
             <li>切换本页面上方的「连接」，点击「添加 Codex 设备」。本机与远端均使用 SSH 登记。</li>
             <li>
-              在「高级设置」中选择
-              <strong>{{ platform === 'linux' ? 'Linux' : 'Windows 原生' }}</strong>，输入目标设备的真实数字
-              IP、SSH 端口（默认 22），以及实际运行 Codex 的系统用户名。
+              输入目标设备的数字 IP、SSH 端口（默认 22）和运行 Codex 的 SSH
+              用户名。自助连接会自动识别系统，无法识别时在指纹弹窗中选择 Linux 或 Windows 原生。
             </li>
             <li>
               选择密码或专用 Ed25519 私钥认证。需要自动重连时，在提供该选项的部署中可勾选「记住 SSH
@@ -252,7 +251,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
               点击「验证并连接」。自助添加时无需再次输入 Web 密码。首次连接如提示主机指纹，请核对后再信任。{{
                 platform === 'linux'
                   ? '未开启自助登记时，提交登记并等待部署者核准，再进行连接。'
-                  : '如未显示 Windows 原生选项，请联系部署者启用受信任的 Windows 接入。'
+                  : '若地址未获授权，请联系部署者开启该设备的首次确认或预设 Windows 公钥。'
               }}
             </li>
             <li>

@@ -936,19 +936,27 @@ for (const [catalogEmpty, width] of [
       const confirmationId = '5fa2215e-39e3-469e-a479-5b87fb3c1c94'
       const fingerprint = `SHA256:${'a'.repeat(43)}`
       const endpoint = { address: '10.253.0.20', port: 22, linuxUser: 'fixture-user' }
+      const detected = width === 390 ? 'unknown' : catalogEmpty ? 'linux' : 'windows'
       let submissions = 0
       await page.route('**/api/v2/ssh-host-check', (route) => {
         assert.deepEqual(route.request().postDataJSON(), endpoint)
-        return route.fulfill({ json: { confirmationId, fingerprint } })
+        return route.fulfill({ json: { confirmationId, fingerprint, sshPlatform: detected } })
       })
-      await page.route('**/api/v2/enroll-ssh', (route) => {
-        submissions++
-        const body = route.request().postDataJSON()
-        assert.equal(body.credential.remember, false)
-        assert.equal(body.confirmationId, confirmationId)
-        assert.equal(body.credential.password, 'fixture-ssh-password')
-        return route.fulfill({ status: 201, json: { state: 'online', targetId: 'east', catalogEmpty } })
-      })
+      await page.route(
+        detected === 'linux' ? '**/api/v2/enroll-ssh' : '**/api/v2/enroll-windows-ssh',
+        (route) => {
+          assert.equal(
+            route.request().postDataJSON()[detected === 'linux' ? 'linuxUser' : 'windowsUser'],
+            endpoint.linuxUser,
+          )
+          submissions++
+          const body = route.request().postDataJSON()
+          assert.equal(body.credential.remember, false)
+          assert.equal(body.confirmationId, confirmationId)
+          assert.equal(body.credential.password, 'fixture-ssh-password')
+          return route.fulfill({ status: 201, json: { state: 'online', targetId: 'east', catalogEmpty } })
+        },
+      )
       if (width <= 760) await page.getByRole('button', { name: '展开导航侧栏' }).click()
       await page.getByRole('button', { name: '连接管理', exact: true }).click()
       const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
@@ -957,7 +965,7 @@ for (const [catalogEmpty, width] of [
       await panel.getByRole('button', { name: '添加 Codex 设备' }).click()
       assert.equal(await panel.getByLabel('SSH 端口').isVisible(), false)
       await panel.getByLabel('主机 IP').fill(endpoint.address)
-      await panel.getByLabel('Linux 用户').fill(endpoint.linuxUser)
+      await panel.getByLabel('SSH 用户名').fill(endpoint.linuxUser)
       await panel.getByLabel('SSH 密码', { exact: true }).fill('fixture-ssh-password')
       await panel.getByLabel('主机 IP').fill('10.253.0.21')
       assert.equal(await panel.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
@@ -966,12 +974,17 @@ for (const [catalogEmpty, width] of [
       const submit = panel.getByRole('button', { name: '验证并连接' })
       const dialog = page.getByRole('dialog', { name: '确认 SSH 主机', exact: true })
       await submit.click()
+      await dialog.getByText('是否信任该主机？', { exact: false }).waitFor()
       await dialog.getByText(fingerprint, { exact: true }).waitFor()
       assert.equal(submissions, 0)
       await dialog.getByRole('button', { name: '取消', exact: true }).click()
       await dialog.waitFor({ state: 'detached' })
       assert.equal(submissions, 0)
       await submit.click()
+      if (detected === 'unknown') {
+        assert.ok(await dialog.getByRole('button', { name: '信任并连接' }).isDisabled())
+        await dialog.getByLabel('目标系统').selectOption('windows')
+      }
       await dialog.getByRole('button', { name: '信任并连接' }).click()
       await panel.getByText('设备已就绪。', { exact: true }).waitFor()
       assert.equal(submissions, 1)
@@ -3699,7 +3712,7 @@ for (const width of [375, 1280])
       )
       const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
       const address = panel.getByLabel('主机 IP')
-      const user = panel.getByLabel('Linux 用户')
+      const user = panel.getByLabel('SSH 用户名')
       const password = panel.getByLabel('SSH 密码', { exact: true })
       const submit = panel.getByRole('button', { name: '验证并连接' })
       async function openForm(ip) {

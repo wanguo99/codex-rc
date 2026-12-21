@@ -31,6 +31,7 @@ CENTRAL = {
     "ssh_known_hosts": ("CODEX_RC_SSH_KNOWN_HOSTS", "path"),
     "windows_ssh_known_hosts": ("CODEX_RC_WINDOWS_SSH_KNOWN_HOSTS", "path"),
     "ssh_direct_only": ("CODEX_RC_SSH_DIRECT_ONLY", "boolean"),
+    "ssh_auto_first_use_networks": ("CODEX_RC_SSH_AUTO_FIRST_USE_NETWORKS", "list"),
     "ssh_first_use_networks": ("CODEX_RC_SSH_FIRST_USE_NETWORKS", "list"),
     "self_ssh_owner_user_id": ("CODEX_RC_SELF_SSH_OWNER_USER_ID", "string"),
     "self_ssh_endpoint": ("CODEX_RC_SELF_SSH_ENDPOINT", "string"),

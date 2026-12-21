@@ -45,7 +45,8 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
             "selfService": bool(trusted_hosts),
             "canRememberPassword": vault_available(directory, registry.repo),
             "directOnly": registry.direct_hosts is not None or registry.remote_guard is not None,
-            "windowsAvailable": bool(registry.windows_hosts) and not inventory,
+            "windowsAvailable": bool(registry.windows_hosts or (first_use and first_use.auto_networks))
+            and not inventory,
             "firstUseAvailable": first_use is not None and not inventory,
         }
 
@@ -58,15 +59,20 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     @app.post("/api/v2/ssh-host-check", response_model=SSHHostConfirmation)
     async def check_host(body: SSHHostCheck, request: Request):
         identity = require(request)
-        require_first_use(identity)
         endpoint = body.address, body.port
         try:
             SSHEndpoint(*endpoint, body.linuxUser, default_socket(body.linuxUser))
         except ValueError:
             raise HTTPException(422, "请检查 SSH 用户和目标地址。") from None
-        if direct_hosts.get(endpoint):
-            return {}
-        if endpoint in registry.windows_hosts or direct_hosts.configured_pin(endpoint)[0]:
+        if registry.windows_key(endpoint):
+            with registry.repo.db() as db:
+                if has_policy(db):
+                    raise HTTPException(403, "当前部署未启用 Windows 接入。")
+            return {"sshPlatform": "windows"}
+        if trusted_hosts.get(endpoint):
+            return {"sshPlatform": "linux"}
+        require_first_use(identity)
+        if direct_hosts.configured_pin(endpoint)[0]:
             raise HTTPException(403, "该地址已有独立的 SSH 主机信任配置，请核对配置。")
         result = await first_use.discover(identity, endpoint, body.linuxUser, direct_hosts.loopback_keys)
         require_first_use(identity)
@@ -82,7 +88,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         key = trusted_hosts.get(endpoint)
         if body.confirmationId is not None:
             require_first_use(identity)
-            if endpoint in registry.windows_hosts or (not key and direct_hosts.configured_pin(endpoint)[0]):
+            if registry.windows_key(endpoint) or (not key and direct_hosts.configured_pin(endpoint)[0]):
                 raise HTTPException(403, "该地址已有独立的 SSH 主机信任配置，请核对配置。")
             key = first_use.confirm(identity, endpoint, body.linuxUser, body.confirmationId, key)
         if not key:
@@ -102,7 +108,15 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     @app.post("/api/v2/enroll-windows-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll_windows(body: WindowsEnrollment, request: Request):
         identity = require(request)
-        key = registry.windows_hosts.get((body.address, body.port))
+        endpoint = body.address, body.port
+        key = registry.windows_key(endpoint)
+        if body.confirmationId is not None:
+            require_first_use(identity)
+            if direct_hosts.configured_pin(endpoint)[0] or direct_hosts.get(endpoint):
+                raise HTTPException(403, "该地址已有独立的 SSH 主机信任配置，请核对配置。")
+            key = first_use.confirm(
+                identity, endpoint, body.windowsUser, body.confirmationId, key, windows=True
+            )
         if not key:
             raise HTTPException(403, "此 SSH 主机未配置为可信 Windows 主机。")
         try:

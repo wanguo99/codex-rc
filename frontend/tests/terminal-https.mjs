@@ -64,6 +64,10 @@ try {
   await p.getByRole('button', { name: 'SSH 终端', exact: true }).click()
   await pane.getByText('fixture-shell', { exact: false }).first().waitFor()
   await p.setViewportSize({ width: 375, height: 720 })
+  await pane.locator('.native-input').waitFor({ state: 'attached' })
+  await p.waitForFunction(
+    () => document.querySelector('.ssh-terminal.compact .xterm-rows')?.getBoundingClientRect().width < 375,
+  )
   const rows = pane.locator('.xterm-rows')
   const point = await rows.evaluate((root) => {
     const line = [...root.children].find((row) => row.textContent.includes('missing option'))

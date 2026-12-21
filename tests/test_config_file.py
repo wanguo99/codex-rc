@@ -47,6 +47,11 @@ class ConfigFileTests(unittest.TestCase):
             },
         )
 
+    def test_auto_ssh_scope_is_separate_from_linux_only(self):
+        path = self.profile('ssh_auto_first_use_networks = ["10.254.0.20/32"]')
+        _, values = read_config_file(path)
+        self.assertEqual(values, {"CODEX_RC_SSH_AUTO_FIRST_USE_NETWORKS": "10.254.0.20/32"})
+
     def test_environment_override_and_cleanup(self):
         path = self.profile('mode = "central"\nport = 6202\norigins = ["https://localhost:6202"]')
         os.environ["CODEX_RC_PORT"] = "7202"

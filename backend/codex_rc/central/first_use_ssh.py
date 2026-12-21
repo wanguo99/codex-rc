@@ -36,12 +36,36 @@ class HostConfirmation:
     username: str
     key: str
     expires: float
+    platform: str
+
+
+class HostProbe(asyncssh.SSHClient):
+    """Read only the software identifier from this key exchange. Never authenticate."""
+
+    connection = None
+
+    def connection_made(self, conn):
+        self.connection = conn
+
+    def platform(self):
+        version = self.connection.get_extra_info("server_version", "") if self.connection else ""
+        if version.startswith("SSH-2.0-OpenSSH_for_Windows_"):
+            return "windows"
+        if version.startswith("SSH-2.0-OpenSSH_") and any(name in version for name in ("Ubuntu", "Debian")):
+            return "linux"
+        return "unknown"
 
 
 class FirstUseSSH:
-    def __init__(self, path, networks):
+    def __init__(self, path, networks, auto_networks=()):
         self.path = path
-        self.networks = parse_first_use_networks(networks)
+        self.networks = parse_first_use_networks(networks + auto_networks)
+        self.auto_networks = parse_first_use_networks(auto_networks)
+        self.windows_path = path.with_name("windows-first-use-known-hosts")
+        try:
+            self.windows_pins = load_trusted_hosts(self.windows_path) if auto_networks else {}
+        except FileNotFoundError:
+            self.windows_pins = {}
         try:
             self.pins = load_trusted_hosts(path)
         except FileNotFoundError:
@@ -72,6 +96,17 @@ class FirstUseSSH:
                 return exc.errno == EADDRNOTAVAIL
         return False
 
+    def automatic(self, endpoint):
+        ip = IPv4Address(endpoint[0])
+        return any(
+            ip in net and (net.prefixlen >= 31 or ip not in (net.network_address, net.broadcast_address))
+            for net in self.auto_networks
+        )
+
+    def windows_key(self, endpoint):
+        key = self.windows_pins.get(endpoint)
+        return key if key and self.permits(endpoint) and self.automatic(endpoint) else None
+
     def get(self, endpoint):
         key = self.pins.get(endpoint)
         return key if key and self.permits(endpoint) else None
@@ -95,10 +130,16 @@ class FirstUseSSH:
             raise HTTPException(429, "SSH 主机核验次数过多，请稍后重试。")
         self.attempts.append((now, owner.user_id))
         self.probing.add(owner.user_id)
+        probe = HostProbe() if self.automatic(endpoint) else None
         try:
             async with asyncio.timeout(6):
                 key = await asyncssh.get_server_host_key(
-                    *endpoint, config=None, server_host_key_algs=["ssh-ed25519"]
+                    *endpoint,
+                    config=None,
+                    server_host_key_algs=["ssh-ed25519"],
+                    options=asyncssh.SSHClientConnectionOptions(config=None, client_factory=lambda: probe)
+                    if probe
+                    else None,
                 )
             if key is None:
                 raise ValueError("No host key")
@@ -109,16 +150,23 @@ class FirstUseSSH:
             self.probing.remove(owner.user_id)
         if canonical in local_keys:
             raise HTTPException(403, "本机 SSH 主机使用已有的本机授权配置。")
+        platform = probe.platform() if probe else "linux"
         identifier = uuid4()
         self.confirmations[identifier] = HostConfirmation(
-            self.owner_scope(owner), endpoint, username, canonical, monotonic() + CONFIRMATION_SECONDS
+            self.owner_scope(owner),
+            endpoint,
+            username,
+            canonical,
+            monotonic() + CONFIRMATION_SECONDS,
+            platform,
         )
-        return {"confirmationId": identifier, "fingerprint": key.get_fingerprint()}
+        return {"sshPlatform": platform, "confirmationId": identifier, "fingerprint": key.get_fingerprint()}
 
-    def confirm(self, owner, endpoint, username, identifier, current_key):
+    def confirm(self, owner, endpoint, username, identifier, current_key, *, windows=False):
         pending = self.confirmations.get(identifier)
         if (
             not pending
+            or pending.platform not in ("unknown", "windows" if windows else "linux")
             or pending.owner != self.owner_scope(owner)
             or pending.endpoint != endpoint
             or pending.username != username
@@ -133,7 +181,8 @@ class FirstUseSSH:
             raise HTTPException(409, "SSH 主机指纹已变化，请核对设备上的指纹。")
         # The private state directory is already held by one RC process.
         # No await between validating the pin, replacing the file and publishing it.
-        pins = {**self.pins, endpoint: pending.key}
+        path = self.windows_path if windows else self.path
+        pins = {**(self.windows_pins if windows else self.pins), endpoint: pending.key}
         temporary = None
         try:
             with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False) as stream:
@@ -145,12 +194,15 @@ class FirstUseSSH:
                     raise ValueError("Too many host pins")
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
+            os.replace(temporary, path)
             temporary = None
         except (OSError, ValueError):
             raise HTTPException(503, "无法保存 SSH 主机指纹，请联系部署者。") from None
         finally:
             if temporary:
                 os.unlink(temporary)
-        self.pins = pins
+        if windows:
+            self.windows_pins = pins
+        else:
+            self.pins = pins
         return pending.key

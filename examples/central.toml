@@ -39,6 +39,8 @@
 # ssh_direct_only = false
 # 可选。启用 ssh_direct_only 后，允许普通用户在网页首次确认指定私有网段的 Linux SSH 主机。
 # ssh_first_use_networks = ["192.168.1.0/24"]
+# 可选。仅允许指定内网设备首次确认 Linux 或 Windows，要求 ssh_direct_only 和 SSH 端口 22。
+# ssh_auto_first_use_networks = ["192.168.1.20/32"]
 
 # Exact Ed25519 host pins for native Windows Codex over SSH.
 # windows_ssh_known_hosts = "./windows-ssh-known-hosts"

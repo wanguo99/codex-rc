@@ -3868,6 +3868,16 @@
               }
             ],
             "title": "Fingerprint"
+          },
+          "sshPlatform": {
+            "default": "linux",
+            "enum": [
+              "linux",
+              "windows",
+              "unknown"
+            ],
+            "title": "Sshplatform",
+            "type": "string"
           }
         },
         "title": "SSHHostConfirmation",
@@ -5738,6 +5748,18 @@
             "minLength": 1,
             "title": "Address",
             "type": "string"
+          },
+          "confirmationId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmationid"
           },
           "credential": {
             "discriminator": {

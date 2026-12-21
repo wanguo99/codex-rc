@@ -260,7 +260,7 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 如果 npm 启动器报告缺少 `@openai/codex-win32-x64`，在 Windows 上用 `npm.cmd install -g "@openai/codex@<已安装版本>" --include=optional` 修复同版本安装，再执行 `codex --version`。
 
-在 Central TOML 配置 `windows_ssh_known_hosts = "./windows-ssh-known-hosts"`，按 `known_hosts` 格式填写经独立核验的 Windows 主机 IP、SSH 端口和 Ed25519 公钥。加载配置后，在「连接管理 → 连接 → 添加 Codex 设备 → 高级设置」选择「Windows 原生」，填写 SSH 地址和 Windows 本地账户，用密码或 Ed25519 私钥连接。每台经公钥识别的 Windows 主机只登记一个默认后台，避免同一主机的地址或账户别名造成重复归属。启用独立 Socket 归属清单的部署会隐藏 Windows 入口，直到归属策略支持这种后端。浏览器无需填写 Socket 路径或命令。
+在 Central TOML 配置 `windows_ssh_known_hosts = "./windows-ssh-known-hosts"`，按 `known_hosts` 格式填写经独立核验的 Windows 主机 IP、SSH 端口和 Ed25519 公钥。也可由部署者通过 `ssh_auto_first_use_networks` 允许指定内网设备首次确认。在「连接管理 → 添加 Codex 设备」填写 SSH 地址和 Windows 本地账户。自助连接按已登记的主机或 SSH 软件标识识别系统，无法识别时在指纹弹窗内选择系统。确认指纹与目标设备一致后，用密码或 Ed25519 私钥连接。每台经公钥识别的 Windows 主机只登记一个默认后台，避免同一主机的地址或账户别名造成重复归属。启用独立 Socket 归属清单的部署会隐藏 Windows 入口，直到归属策略支持这种后端。浏览器无需填写 Socket 路径或命令。
 
 已经由共享后台加载的会话保留原 Thread ID。独立终端会话在当前账户的历史目录可查后，可以在网页中预览。Windows 新建会话支持从常用目录或设备目录树选择可核验的本地盘符路径。已在 Windows 实机验证 npm 启动入口、共享后台接入、当前账户目录读取，以及后台登录和 SSH 重连后的会话与额度显示。写入和权限边界另有隔离测试记录。[Windows 验收交接](enterprise-refactor-work-plan.md#交接记录)
 

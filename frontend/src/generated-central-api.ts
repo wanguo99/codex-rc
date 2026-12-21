@@ -2776,6 +2776,12 @@ export interface components {
       confirmationId?: string | null
       /** Fingerprint */
       fingerprint?: string | null
+      /**
+       * Sshplatform
+       * @default linux
+       * @enum {string}
+       */
+      sshPlatform: 'linux' | 'windows' | 'unknown'
     }
     /** SavedPasswordConnect */
     SavedPasswordConnect: {
@@ -3403,6 +3409,8 @@ export interface components {
     WindowsEnrollment: {
       /** Address */
       address: string
+      /** Confirmationid */
+      confirmationId?: string | null
       /** Credential */
       credential: components['schemas']['PasswordConnect'] | components['schemas']['PrivateKeyConnect']
       /** Label */

@@ -53,6 +53,14 @@ class TargetRegistry:
         }
         self.windows_keys = frozenset(self.windows_hosts.values())
 
+    def windows_key(self, endpoint):
+        if endpoint in self.windows_hosts:
+            return self.windows_hosts[endpoint]
+        hosts = self.direct_hosts
+        if hosts and hosts.first_use and not hosts.configured_pin(endpoint)[0]:
+            return hosts.first_use.windows_key(endpoint)
+        return None
+
     @staticmethod
     def require_active(conn, identity: CentralIdentity, *, recent=False):
         if not authorized_session(conn, identity, recent=recent):
@@ -167,14 +175,22 @@ class TargetRegistry:
             raise Conflict("Windows 宿主仅允许连接可核验的远程 SSH 目标。请检查主机公钥和地址。")
         if binding.windows:
             if (
-                self.windows_hosts.get(endpoint) != key
+                self.windows_key(endpoint) != key
                 or self.local_guard is None
                 or self.local_guard.is_local(binding)
                 or has_policy(conn)
             ):
                 raise Conflict("此 Windows 环境不在可信 SSH 范围内，或当前部署启用了独立 Socket 归属策略。")
             return None
-        if endpoint in self.windows_hosts or key in self.windows_keys:
+        if (
+            self.windows_key(endpoint)
+            or key in self.windows_keys
+            or (
+                self.direct_hosts
+                and self.direct_hosts.first_use
+                and key in self.direct_hosts.first_use.windows_pins.values()
+            )
+        ):
             raise Conflict("此主机已配置为 Windows 原生环境。")
         if self.direct_hosts is not None:
             if self.direct_hosts.get(endpoint) != key:

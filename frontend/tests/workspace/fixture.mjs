@@ -357,6 +357,10 @@ export async function withWorkspaceFixture(run, options = {}) {
       ) {
         assert.equal(req.method(), 'GET')
         json = { items: [] }
+      } else if (secondAccount && path === api + '/ssh-host-check') {
+        const body = req.postDataJSON()
+        assert.deepEqual(Object.keys(body).sort(), ['address', 'linuxUser', 'port'])
+        json = { sshPlatform: body.address === '192.0.2.79' ? 'windows' : 'linux' }
       } else if (secondAccount && path === api + '/enroll-ssh') {
         const body = req.postDataJSON()
         enrollmentAttempts.push(body)

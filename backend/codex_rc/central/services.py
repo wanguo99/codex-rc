@@ -65,8 +65,12 @@ def build_services(config: CentralConfig, *, require_bootstrap: bool) -> Central
             load_user_known_hosts(config.ssh_user_known_hosts) if config.ssh_user_known_hosts else None
         )
         first_use = (
-            FirstUseSSH(config.database.parent / "ssh-first-use-known-hosts", config.ssh_first_use_networks)
-            if config.ssh_first_use_networks
+            FirstUseSSH(
+                config.database.parent / "ssh-first-use-known-hosts",
+                config.ssh_first_use_networks,
+                config.ssh_auto_first_use_networks,
+            )
+            if config.ssh_first_use_networks or config.ssh_auto_first_use_networks
             else None
         )
         direct_hosts = DirectSSHHosts(
