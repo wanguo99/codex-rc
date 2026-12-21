@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1378,3 +1378,12 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 后端共 578 项，跳过 9 项，其余通过。补测后更新与发布专项 49 项通过。隔离签名包验签、错签拒绝、真实前序单文件升级及回退演练通过。下一次候选的前序提交须指向 abec169。失败时先核对发布事务和运行版本，不自动重发或覆盖已接收写入的库。
 
 09:23 服务所有者完成独立更新组件登记。脚本已备份原配置和脚本，核对管理员名单未变，确认选中本地签名包、保留 GitHub、包含预发布版、沿用检测周期且仅提示。定时器处于 active/waiting，登记后更新任务正常退出。7002 进程自 09:10:42 持续运行，首页摘要、终端开关和匿名 HTTP/WSS 边界复查通过。未触发新版本安装，本地源完整生产升级仍待下一份匹配的签名包验收。
+
+<a id="settings-d2967e6"></a>
+## 176. 设置侧栏（2026-12-21）
+
+7002 通过固定发布入口从 abec169 更新到本地签名构建 `d2967e6db60b04be51bf46bec30e561704183c0d`，版本和 schema 24 不变。隔离单文件升级和回退通过。核验私有备份后清理旧程序。四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和每入口 43 个资源均通过，切换日志 21、29 行均无诊断。回环首页与构建一致，终端开启，匿名目标 401、终端 WSS 403。未通过网页发起升级。
+
+- 归档 SHA-256 `bdcee33fb7d7ff7297f5e3d0295308898757b6ceb6873de662b07be4f65e41ce`
+- 单文件 SHA-256 `272d5d5634cf17efb38645f20471bd22d41b3a3362e3e0f0e39a196f402a44a3`
+- 首页 SHA-256 `5805f27e13e61b150e223c2cd07a49bd4b922a2071772138073554e97d81100a`
