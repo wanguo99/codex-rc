@@ -458,6 +458,8 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
                 while not runtime.active[target].online:
                     await asyncio.sleep(0.01)
             self.assertEqual((await web.get(path + "/status")).json()["state"], "online")
+            targets = (await web.get("/api/v2/targets")).json()["items"]
+            self.assertTrue(next(row for row in targets if row["id"] == target)["terminalRestricted"])
             self.assertEqual((await other.get(path + "/threads")).status_code, 404)
             self.assertNotIn("localAvailable", (await web.get("/api/v2/enrollment-policy")).json())
             self.assertEqual(len(wires), 1)

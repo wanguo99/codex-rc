@@ -154,15 +154,18 @@ class TargetRegistry:
             pass
         return None
 
-    def transport_binding(self, binding):
-        # Only called after policy_socket has verified the owner, pin and exact
-        # configured alias. Never let an alias redirect the live transport.
+    def control_only(self, binding) -> bool:
         grant = self.self_ssh
-        if (
+        return bool(
             grant
             and (binding.address, binding.port) == grant.endpoint
             and not self.direct_hosts.allows_account(binding)
-        ):
+        )
+
+    def transport_binding(self, binding):
+        # Only called after policy_socket has verified the owner, pin and exact
+        # configured alias. Never let an alias redirect the live transport.
+        if self.control_only(binding):
             if (socket := self._verified_self_socket(binding)) is None:
                 raise Conflict("服务账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
             return replace(binding, socket_path=str(socket))

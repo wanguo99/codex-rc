@@ -202,12 +202,7 @@ def install_terminal(app, config, auth, connections):
                 if manager.epoch != body.epoch:
                     raise Refused("changed")
                 binding = registry.resolve(owner, target, saved_restore="explicit")
-                grant = registry.self_ssh
-                if (
-                    grant
-                    and (binding.address, binding.port) == grant.endpoint
-                    and not registry.direct_hosts.allows_account(binding)
-                ):
+                if registry.control_only(binding):
                     raise Refused("restricted")
                 scope = await manager.read_scope(body.threadId)
                 await entry.usage.account_identity(fresh=True, allow_accountless=True)

@@ -11,6 +11,7 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
+import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
 import { sshTerminalEnabled } from '../adapters/deployment'
 import UpdateProgress from './UpdateProgress.vue'
 import { useServiceUpdates } from './serviceUpdates'
@@ -2126,8 +2127,32 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   clearInterval(interval)
 })
-const SshTerminal = defineAsyncComponent(() => import('./SshTerminal.vue'))
-const terminal = ref<SessionRef | null>(null)
+const SshTerminal = defineAsyncComponent({
+  loader: () => import('./SshTerminal.vue'),
+  onError(_, __, fail) {
+    terminal.value = null
+    showToast('终端加载失败，请刷新页面后重试。')
+    fail()
+  },
+})
+const terminal = ref<(SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }) | null>(
+  null,
+)
+watch(
+  terminal,
+  (scope, _, cleanup) => {
+    if (!scope) return
+    function cancelOpening() {
+      if (!terminalWindow.value) terminal.value = null
+    }
+    window.addEventListener('pagehide', cancelOpening)
+    cleanup(() => {
+      window.removeEventListener('pagehide', cancelOpening)
+      scope.pending.cancel()
+    })
+  },
+  { flush: 'sync' },
+)
 const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
 function openTerminal() {
   if (terminal.value) {
@@ -2135,8 +2160,17 @@ function openTerminal() {
     return
   }
   const row = current.value
-  if (row && sshTerminalEnabled && !archived.value && row.loaded !== false)
-    terminal.value = { target: row.target, threadId: row.threadId, epoch: row.epoch }
+  if (!row || !sshTerminalEnabled || archived.value || row.loaded === false || workspaceModalOpen.value)
+    return
+  const env = environments.value.find((item) => item.target === row.target)
+  if (env?.terminalRestricted) return showToast(controlOnlyMessage)
+  terminal.value = {
+    target: row.target,
+    threadId: row.threadId,
+    epoch: row.epoch,
+    label: env?.label || 'SSH 终端',
+    pending: prepareTerminal(props.identity.deviceId),
+  }
 }
 watch(versions, (next) => {
   const scope = terminal.value
@@ -2846,6 +2880,7 @@ watch(versions, (next) => {
       :issue="streamIssue ?? (recovering ? 'network' : null)"
     />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
+    <div v-else-if="terminal && !terminalWindow" class="toast" role="status">正在打开 SSH 终端…</div>
     <HistorySearchPanel
       v-if="historySearchRef"
       :thread-id="historySearchRef.threadId"

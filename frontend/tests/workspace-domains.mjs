@@ -2721,6 +2721,74 @@ test('catalog: sustained updates coalesce full refreshes while a new approval st
   )
 })
 
+for (const scenario of [
+  'control-only hint',
+  'server refusal during cold load',
+  'pagehide during cold load',
+]) {
+  test('terminal: ' + scenario, async () => {
+    const restricted = scenario === 'control-only hint'
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        page.setDefaultTimeout(5000)
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await ctx.sessionRow('项目 A').click()
+        let sockets = 0,
+          chunks = 0,
+          opens = 0,
+          closed = 0,
+          release
+        const held = new Promise((resolve) => {
+          release = resolve
+        })
+        await page.route('**/SshTerminal-*.js', async (route) => {
+          chunks++
+          await held
+          await route.continue()
+        })
+        await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+          sockets++
+          ws.onClose(() => closed++)
+          ws.onMessage((raw) => {
+            if (typeof raw === 'string' && JSON.parse(raw).type === 'open') {
+              opens++
+              ws.send(JSON.stringify({ type: 'error', code: 'restricted' }))
+            }
+          })
+        })
+        const pane = page.getByRole('region', { name: 'SSH 终端' })
+        try {
+          await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
+          if (restricted) {
+            await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。', { exact: true }).waitFor()
+            assert.deepEqual([sockets, chunks, await pane.count()], [0, 0, 0])
+            return
+          }
+          for (let i = 0; i < 100 && (!sockets || !chunks); i++) await page.waitForTimeout(20)
+          assert.deepEqual([sockets, chunks, opens], [1, 1, 0])
+          if (scenario.startsWith('pagehide')) {
+            await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+            for (let i = 0; i < 100 && !closed; i++) await page.waitForTimeout(20)
+            assert.deepEqual([closed, opens, await pane.count()], [1, 0, 0])
+            return
+          }
+        } finally {
+          release()
+        }
+        await pane
+          .getByRole('status')
+          .filter({ hasText: '此连接仅支持 Codex，无法打开 SSH 终端。' })
+          .waitFor()
+        assert.equal(await pane.getByText(/正在核对|正在连接|连接中/).count(), 0)
+        assert.equal(opens, 1)
+      },
+      { terminal: true, controlOnly: restricted ? 'east' : undefined },
+    )
+  })
+}
+
 for (const width of [1280, 375, 390]) {
   test('terminal: separate floating shell, paste and preserved draft ' + width, async () => {
     await withWorkspaceFixture(

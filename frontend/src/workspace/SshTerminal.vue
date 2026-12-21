@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { controlOnlyMessage, terminalSocket, type prepareTerminal } from './terminalSocket'
 import FullscreenIcon from './FullscreenIcon.vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -7,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { SessionRef } from '../domain/scope'
 
 const props = defineProps<{
-  scope: SessionRef
+  scope: SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }
   device: string
   blocked: boolean
   terminalPasteEnter: boolean
@@ -18,7 +19,7 @@ const host = ref<HTMLElement>()
 const frame = ref<HTMLElement>()
 const hidden = ref(false)
 const maximized = ref(false)
-const title = ref(props.scope.target)
+const title = ref(props.scope.label)
 const directory = ref('')
 const ready = ref(false)
 const error = ref('')
@@ -47,7 +48,7 @@ const errors: Record<string, string> = {
   directory: '无法进入会话工作目录。',
   changed: '目标授权或连接已变化。',
   host: 'SSH 主机公钥不匹配。',
-  restricted: '此绑定仅允许访问 Codex 控制通道。',
+  restricted: controlOnlyMessage,
   platform: '此平台暂不支持终端。',
   idle: '长时间无输入，终端已断开。',
   connection: '无法建立 SSH 交互连接，请核对网络和 Shell 权限。',
@@ -358,16 +359,14 @@ function send(bytes: Uint8Array) {
   for (let i = 0; i < bytes.length; i += 32768) ws.send(bytes.slice(i, i + 32768))
 }
 function connect(defaultDirectory = false) {
-  if (socket || props.blocked) return
+  if (socket) return
+  if (props.blocked) return disconnect()
   error.value = ''
   note.value = ''
-  const ws = new WebSocket(
-    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v2/terminal',
-    ['codex-rc-terminal-v1', 'device.' + props.device],
-  )
+  const ws = defaultDirectory ? terminalSocket(props.device) : props.scope.pending.take()
   socket = ws
   ws.binaryType = 'arraybuffer'
-  ws.onopen = () => {
+  const sendOpen = () => {
     if (ws !== socket) return
     const { target, threadId, epoch } = props.scope
     ws.send(
@@ -417,6 +416,9 @@ function connect(defaultDirectory = false) {
   ws.onclose = () => {
     if (socket === ws) fail('closed')
   }
+  if (ws.readyState === WebSocket.OPEN) sendOpen()
+  else if (ws.readyState === WebSocket.CONNECTING) ws.onopen = sendOpen
+  else fail('connection')
 }
 function paste(text: string, fromButton = false) {
   if (snapshot.value !== undefined || !ready.value || hidden.value || props.blocked || preview.value || !text)
@@ -611,7 +613,9 @@ onBeforeUnmount(() => {
           <button type="button" @click="returnToShell">返回终端</button>
         </div>
         <div v-else class="tools">
-          <span :title="directory">起始目录 {{ directory || '正在核对' }}</span>
+          <span :title="directory">{{
+            directory ? '起始目录 ' + directory : error ? '连接未建立' : '正在连接 SSH…'
+          }}</span>
           <button v-if="!compact" type="button" @click="clipboard(true)">复制</button>
           <button v-if="!compact" type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
         </div>

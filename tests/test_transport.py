@@ -382,6 +382,17 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
             return incoming, receive, task
 
+        binding = connections.registry.resolve(owner, target, saved_restore="explicit")
+        with (
+            patch.object(connections.registry, "resolve", return_value=binding),
+            patch.object(connections.registry, "control_only", return_value=True),
+            patch.object(entry.manager, "read_scope") as read_scope,
+        ):
+            _, receive, task = await open_ws(data)
+            await asyncio.wait_for(task, 3)
+            self.assertEqual((await receive())["code"], "restricted")
+            read_scope.assert_not_called()
+        self.assertEqual(len(self.authentications), 1)
         for body, opts in [
             (data, {"device": "wrong"}),
             (data, {"origin": "https://other.invalid"}),

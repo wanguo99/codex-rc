@@ -5,6 +5,7 @@ export type EnvironmentSummary = EnvironmentRef & {
   label: string
   manageable: boolean
   configRevision?: number
+  terminalRestricted?: boolean
   creationRestricted?: boolean
   connection: 'offline' | 'connecting' | 'online' | 'failed' | 'unknown'
 }

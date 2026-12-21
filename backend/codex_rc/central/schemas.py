@@ -94,6 +94,7 @@ class SessionView(BaseModel):
 
 
 class TargetView(BaseModel):
+    terminalRestricted: bool = False
     connectionState: Literal["offline", "connecting", "online", "failed"] = "offline"
     lastVerifiedAt: float | None = None
     manageable: bool = False

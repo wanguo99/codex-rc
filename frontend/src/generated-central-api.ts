@@ -3138,6 +3138,11 @@ export interface components {
        * @enum {string}
        */
       status: 'unconfigured' | 'disabled'
+      /**
+       * Terminalrestricted
+       * @default false
+       */
+      terminalRestricted: boolean
     }
     /** TemporaryPassword */
     TemporaryPassword: {

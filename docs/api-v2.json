@@ -4920,6 +4920,11 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "terminalRestricted": {
+            "default": false,
+            "title": "Terminalrestricted",
+            "type": "boolean"
           }
         },
         "required": [

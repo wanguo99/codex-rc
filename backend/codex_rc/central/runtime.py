@@ -85,6 +85,7 @@ class ActiveConnection:
     recovery: RecoveryPlan | None = None
     verified_since: float = 0.0
     automatic: bool = False
+    terminal_restricted: bool = False
 
     def __post_init__(self):
         self.usage = Usage(self.manager)
@@ -175,6 +176,8 @@ class TargetConnections:
                 if row["manageable"]
                 else "offline"
             )
+            if row["connectionState"] == "online":
+                row["terminalRestricted"] = self.active[row["id"]].terminal_restricted
             if not row["manageable"]:
                 row["lastVerifiedAt"] = None
         return rows
@@ -438,6 +441,7 @@ class TargetConnections:
             password_save=password_save,
             password_revision=password_revision,
             windows=binding.windows,
+            terminal_restricted=self.registry.control_only(binding),
             recovery=recovery,
             automatic=saved_restore in ("automatic", "recovery"),
         )
@@ -487,6 +491,7 @@ class TargetConnections:
                 rpc,
                 online=True,
                 windows=binding.windows,
+                terminal_restricted=self.registry.control_only(binding),
             )
             self._publish_connection(entry)
             published = True

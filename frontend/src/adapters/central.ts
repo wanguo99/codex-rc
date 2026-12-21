@@ -208,6 +208,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       label: target.label,
       configRevision: target.configRevision,
       manageable: target.manageable ?? false,
+      terminalRestricted: target.terminalRestricted,
       connection: target.connectionState ?? ('unknown' as const),
     }))
   }

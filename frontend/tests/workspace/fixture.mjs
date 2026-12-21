@@ -163,6 +163,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     const targets = ['east', 'west'].map((id) => ({
       id,
       label: id,
+      terminalRestricted: id === options.controlOnly,
       kind: 'ssh',
       status: 'unconfigured',
       role: 'owner',
