@@ -183,7 +183,7 @@ class ArtifactTests(unittest.TestCase):
                 directory,
                 True,
                 actor,
-                dict(period="daily", strategy="notify", channel="stable", revision=None, source="local"),
+                dict(period="daily", strategy="notify", channel="stable", revision=None),
                 "initial",
             )
         with closing(sqlite3.connect(directory.parent / "central.sqlite3")) as db, db:
@@ -223,9 +223,7 @@ class ArtifactTests(unittest.TestCase):
             patch.dict(
                 worker["tick"].__globals__,
                 download=retrieve,
-                releases=Mock(side_effect=AssertionError("unexpected network"))
-                if local
-                else lambda c: ([("0.0.3", False, True)], []),
+                releases=Mock(return_value=([], [])) if local else lambda c: ([("0.0.3", False, True)], []),
             ),
             patch.dict(
                 publisher,
@@ -244,7 +242,7 @@ class ArtifactTests(unittest.TestCase):
                 state["enqueue"](directory, actor, "install", self.info["commit"], "bound")
                 with self.assertRaises(BlockingIOError):
                     state["save_preferences"](
-                        directory, True, actor, dict(revision="initial", source="github"), "changed"
+                        directory, True, actor, dict(revision="initial", channel="preview"), "changed"
                     )
             for revoke in (True, False):
                 state["write"](

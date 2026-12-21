@@ -56,24 +56,47 @@ class UpdateTests(unittest.TestCase):
             worker["fetch"](worker["API"], 262145, self.root / "package", progress=counts.append)
         self.assertEqual(counts, [262144, 262145])
 
-    def test_local_source_requires_enrollment_and_never_inherits_github_offer(self):
-        actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
-        settings = dict(period="daily", strategy="notify", revision=None, channel="stable", source="local")
-        policy = dict(self.policy, policyVersion=2)
-        S["write"](self.directory, "policy.json", policy)
-        S["write"](self.directory, "cache.json", dict(latest="1.0.0", installable=True))
-        with self.assertRaises(ValueError):
-            S["save_preferences"](self.directory, True, actor, settings, "bad")
-        S["write"](self.directory, "policy.json", dict(policy, localPublisher="fixture"))
-        S["save_preferences"](self.directory, True, actor, settings, "local")
-        status = S["view"](self.directory)
-        self.assertTrue(status["localAvailable"])
-        self.assertFalse(status["installable"])
-        self.assertIsNone(status["latest"])
-        with self.assertRaises(ValueError):
-            S["enqueue"](self.directory, actor, "install", "1.0.0", "stale")
-        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
-            S["save_preferences"](Path(tmp), False, actor, settings, "portable")
+    def test_multi_source_selects_highest_installable_and_isolates_failures(self):
+        from unittest.mock import Mock
+
+        github = Mock()
+        local = Mock()
+        with (
+            patch.dict(globals_, discover=github, discover_local=local),
+            patch.dict(worker["P"], artifact_binding=lambda *_: (self.root, self.root)),
+        ):
+
+            def check(cache=None):
+                return worker["discover_all"](
+                    self.root, "fixture", cache or {}, "preview", self.info, self.root
+                )
+
+            github.return_value = dict(latest="0.0.4-rc.10", installable=True, pages=["page"])
+            local.return_value = dict(latest="0.0.4-rc.2", installable=True, localCommit="b" * 40)
+            self.assertEqual(check()["source"], "github")
+            local.return_value["latest"] = "0.0.4"
+            self.assertEqual(check()["source"], "local")
+            local.return_value["latest"] = "0.0.4-rc.10"
+            self.assertEqual(check()["source"], "github")
+            github.return_value["installable"] = False
+            self.assertEqual(check()["source"], "local")
+            github.side_effect = HTTPError("fixture", 429, "limit", {}, None)
+            offer = check()
+            self.assertEqual(offer["source"], "local")
+            github.reset_mock()
+            self.assertTrue(check(offer)["installable"])
+            github.assert_not_called()
+            github.side_effect = None
+            github.return_value["installable"] = True
+            local.side_effect = ValueError("invalid signature")
+            self.assertEqual(check()["source"], "github")
+            github.side_effect = OSError()
+            with self.assertRaises(OSError):
+                check()
+
+    def test_unenrolled_local_offer_is_never_installable(self):
+        S["write"](self.directory, "cache.json", dict(source="local", localCommit="b" * 40, installable=True))
+        self.assertFalse(S["view"](self.directory)["installable"])
 
     def test_semver(self):
         releases = ["0.0.3-rc", "0.0.3-rc.2", "0.0.3-rc.10", "0.0.3", "0.0.10", "1.0.0"]
@@ -104,6 +127,13 @@ class UpdateTests(unittest.TestCase):
             self.assertIsNone(
                 worker["discover"]({}, "preview", self.info, self.root / "no-key", self.root)["latest"]
             )
+
+    def test_rate_limit_honors_server_deadline(self):
+        with patch.object(worker["time"], "time", return_value=100):
+            for headers in ({"Retry-After": "20"}, {"X-RateLimit-Reset": "120"}):
+                self.assertEqual(
+                    worker["github_retry_at"](HTTPError("fixture", 429, "limit", headers, None)), 120
+                )
 
     def test_failed_check_preserves_cache_and_backs_off(self):
         S["write"](self.directory, "cache.json", dict(latest="1.0.0", installable=True))
@@ -165,8 +195,11 @@ class UpdateTests(unittest.TestCase):
         status = S["read"](self.directory, "job.json")
         S["write"](self.directory, "job.json", dict(status, state="completed"))
         S["write"](self.directory, "cache.json", dict(latest="1.0.0", installable=True))
+        self.assertTrue(S["enqueue"](self.directory, actor, "check", None, "check-2")[1])
+        self.assertFalse(S["enqueue"](self.directory, actor, "check", None, "check-2")[1])
         with self.assertRaises(BlockingIOError):
-            S["enqueue"](self.directory, actor, "check", None, "check-2")
+            S["enqueue"](self.directory, actor, "check", None, "check-3")
+        S["write"](self.directory, "job.json", dict(status, state="completed", id="check-2"))
         result, created = S["enqueue"](self.directory, actor, "install", "1.0.0", "install-1")
         self.assertTrue(created)
         self.assertEqual(result["state"], "queued")

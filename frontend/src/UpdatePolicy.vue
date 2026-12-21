@@ -12,7 +12,6 @@ function reload() {
   const status = current.value
   if (status)
     draft.value = {
-      source: status.source ?? 'github',
       channel: status.channel,
       period: status.period,
       strategy: status.strategy,
@@ -28,11 +27,7 @@ watch(
   },
   { immediate: true },
 )
-const sourceChanged = computed(
-  () =>
-    draft.value?.channel !== current.value?.channel ||
-    draft.value?.source !== (current.value?.source ?? 'github'),
-)
+const channelChanged = computed(() => draft.value?.channel !== current.value?.channel)
 const stale = computed(() => (current.value?.revision ?? null) !== draft.value?.revision)
 function changed() {
   saved.value = false
@@ -56,7 +51,7 @@ async function save() {
         <strong>当前版本 v{{ version }}</strong>
         <button
           class="outline"
-          :disabled="updates.active.value || sourceChanged"
+          :disabled="updates.active.value || channelChanged"
           @click="updates.refresh('check')"
         >
           立即检查
@@ -64,7 +59,7 @@ async function save() {
       </div>
       <template v-if="draft && current">
         <p class="muted small" role="status">
-          <template v-if="sourceChanged">请先保存软件源和更新通道。</template>
+          <template v-if="channelChanged">请先保存更新通道。</template>
           <template v-else-if="updates.checkMessage.value">{{ updates.checkMessage.value }}</template>
           <template v-else-if="current.error && !updates.outcome.value">{{ current.error }}</template>
           <template v-else-if="current.checkedAt && !updates.error.value">
@@ -83,17 +78,14 @@ async function save() {
           </template>
           <template v-else-if="!updates.error.value">尚未检查</template>
         </p>
-        <ReleaseInstall v-if="updates.installing.value || !sourceChanged" :updates="updates" />
-        <p v-if="current.managed" class="muted small">策略对整台服务器生效。</p>
+        <ReleaseInstall v-if="updates.installing.value || !channelChanged" :updates="updates" />
+        <p v-if="current.managed" class="muted small">
+          <template v-if="current.localAvailable">自动检查 GitHub 和本地签名包。 </template
+          >策略对整台服务器生效。
+        </p>
         <p v-if="!current.configurable">请由服务所有者更新托管升级组件。</p>
         <template v-else>
           <fieldset :disabled="updates.active.value || stale">
-            <label v-if="current.localAvailable || draft.source === 'local'"
-              >软件源<select v-model="draft.source" @change="changed">
-                <option value="github">GitHub</option>
-                <option value="local" :disabled="!current.localAvailable">本地签名包</option>
-              </select></label
-            >
             <label
               >版本检测周期<select v-model="draft.period" @change="changed">
                 <option value="daily">每天</option>

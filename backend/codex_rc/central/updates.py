@@ -14,7 +14,6 @@ from .web_identity import authorized_session
 
 
 class UpdatePreferences(StrictBody):
-    source: Literal["github", "local"] = "github"
     period: Literal["daily", "weekly", "monthly", "off"]
     strategy: Literal["notify", "ignore", "auto"]
     channel: Literal["stable", "preview"]
@@ -141,6 +140,6 @@ def install_update_routes(app, repo, require, directory, notices=None):
         try:
             return state.enqueue(directory, actor, body.action, body.target, str(body.operationId))
         except BlockingIOError:
-            raise HTTPException(409, "更新任务处理中或刚提交，请稍后再试。") from None
+            raise HTTPException(409, "已有更新任务正在处理，请稍后再试。") from None
         except ValueError:
             raise HTTPException(409, "候选版本已变化，请重新检查。") from None

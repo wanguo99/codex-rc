@@ -5439,15 +5439,6 @@
             ],
             "title": "Revision"
           },
-          "source": {
-            "default": "github",
-            "enum": [
-              "github",
-              "local"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
           "strategy": {
             "enum": [
               "notify",

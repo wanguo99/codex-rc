@@ -8,6 +8,7 @@ import random
 import runpy
 import signal
 import sqlite3
+import subprocess
 import tempfile
 import time
 import tomllib
@@ -195,6 +196,59 @@ def discover_local(source, channel, current, key, work):
     )
 
 
+def github_retry_at(exc):
+    if not isinstance(exc, HTTPError) or exc.code not in (403, 429):
+        return 0
+    now = time.time()
+    headers = exc.headers or {}
+    after = headers.get("Retry-After", "")
+    reset = headers.get("X-RateLimit-Reset", "")
+    if after.isdecimal():
+        return now + int(after)
+    if reset.isdecimal() and int(reset) > now:
+        return int(reset)
+    return now + 3600
+
+
+def discover_all(root, publisher, cache, channel, current, work):
+    """Compare verified offers. GitHub wins equal versions; never combine their credentials."""
+    offers = []
+    pages = cache.get("pages", [])
+    retry = cache.get("retryAt", 0)
+    try:
+        require(time.time() >= retry, "Waiting for GitHub retry")
+        github = discover(cache, channel, current, root / "config/github-public.pem", work)
+        pages = github.get("pages", [])
+        offers.append(dict(github, source="github"))
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        if not publisher:
+            raise
+        retry = max(retry, github_retry_at(exc))
+        failure = exc
+    if publisher:
+        try:
+            inbox, key = P["artifact_binding"](root, publisher)
+            local = discover_local(inbox, channel, current, key, work)
+            offers.append(dict(local, source="local"))
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError):
+            if not offers:
+                raise failure
+    best = max(
+        offers,
+        key=lambda item: (
+            item["installable"],
+            B["version"](item["latest"]) if item["latest"] else (),
+        ),
+    )
+    if publisher and len(offers) == 1 and not best["latest"]:
+        best["error"] = (
+            "仅检查了本地源，GitHub 暂不可用。"
+            if best["source"] == "local"
+            else "仅检查了 GitHub，本地源暂不可用。"
+        )
+    return dict(best, pages=pages, retryAt=retry)
+
+
 def authorize(directory, job, channel):
     actor = W["CentralIdentity"](**job["identity"])
     policy = S["policy"](directory)
@@ -246,10 +300,8 @@ def tick(root):
     cache = S["read"](directory, "cache.json")
     prefs = S["preferences"](directory, True)
     channel = prefs["channel"]
-    source = prefs.get("source", "github")
-    local = source == "local"
-    if cache.get("source", "github") != source:
-        cache = {}
+    publisher = policy.get("localPublisher")
+    source = cache.get("source", "github")
     period = S["PERIODS"][prefs["period"]]
     key = root / "config/github-public.pem"
 
@@ -265,7 +317,7 @@ def tick(root):
         mark("interrupted", "升级进程中断，请核对服务版本和发布记录。")
         return
     if not queued:
-        if not period or cache.get("retryAt", 0) > time.time():
+        if not period or (not publisher and cache.get("retryAt", 0) > time.time()):
             return
         if cache.get("channel") == channel:
             due = (
@@ -280,22 +332,14 @@ def tick(root):
         if queued:
             actor = authorize(directory, job, channel)
             caller = "web-" + actor.user_id
-        if local:
-            inbox, key = P["artifact_binding"](root, policy["localPublisher"])
-            trusted = B["read_public_key"](key)
         current = P["package_info"](root / "codex-rc")
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             work = Path(tmp)
             if not installing:
                 if queued:
                     mark("checking")
-                require(time.time() >= cache.get("retryAt", 0), "Waiting for retry")
-                fresh = (
-                    discover_local(inbox, channel, current, key, work)
-                    if local
-                    else discover(cache, channel, current, key, work)
-                )
-                fresh["source"] = source
+                fresh = discover_all(root, publisher, cache, channel, current, work)
+                source = fresh["source"]
                 fresh.update(period=prefs["period"], nextCheck=time.time() + period + random.randint(0, 600))
                 S["write"](directory, "cache.json", fresh)
                 if queued:
@@ -303,6 +347,9 @@ def tick(root):
                 elif job.get("action") == "check" and job.get("state") == "failed":
                     mark("completed")
                 if queued or prefs["strategy"] != "auto" or not fresh["installable"]:
+                    return
+                # A pre-existing automatic policy only delegated its original publisher.
+                if prefs.get("source", source) != source:
                     return
                 # Persist the attempt before downloading. Never replay an interrupted switch.
                 attempt = dict(revision=prefs["revision"], manifest=fresh["manifestHash"])
@@ -312,7 +359,7 @@ def tick(root):
                 job = dict(
                     id=str(uuid.uuid4()),
                     action="install",
-                    target=fresh["localCommit"] if local else fresh["latest"],
+                    target=fresh["localCommit"] if source == "local" else fresh["latest"],
                     automatic=True,
                     submitted=time.time(),
                 )
@@ -321,6 +368,10 @@ def tick(root):
                 check_delegation(directory, prefs)
                 caller = "automatic-" + prefs["owner"]
                 cache = fresh
+            local = source == "local"
+            if local:
+                inbox, key = P["artifact_binding"](root, policy["localPublisher"])
+                trusted = B["read_public_key"](key)
             tag = cache["latest"]
             require(
                 cache.get("installable")
@@ -418,13 +469,13 @@ def tick(root):
             mark("completed")
     except Exception as exc:
         if not installing:
-            retry = 3600 if isinstance(exc, HTTPError) and exc.code in (403, 429) else 300
+            retry_at = max(cache.get("retryAt", 0), github_retry_at(exc))
             cache.update(
                 source=source,
-                nextCheck=time.time() + retry,
+                nextCheck=max(time.time() + 300, retry_at),
                 channel=channel,
                 installable=False,
-                retryAt=max(cache.get("retryAt", 0), time.time() + retry if retry == 3600 else 0),
+                retryAt=retry_at,
                 error="检查失败，已保留上次结果。",
             )
             S["write"](directory, "cache.json", cache)

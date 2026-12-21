@@ -3288,12 +3288,6 @@ export interface components {
       /** Revision */
       revision: string | null
       /**
-       * Source
-       * @default github
-       * @enum {string}
-       */
-      source: 'github' | 'local'
-      /**
        * Strategy
        * @enum {string}
        */

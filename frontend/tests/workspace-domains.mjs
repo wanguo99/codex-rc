@@ -3600,7 +3600,7 @@ for (const lost of [false, true])
     )
   })
 
-test('updates: selecting local binds installation to the displayed commit', () =>
+test('updates: automatic local selection binds installation to the displayed commit', () =>
   withWorkspaceFixture(
     async (ctx) => {
       await loginWorkspace(ctx)
@@ -3609,9 +3609,8 @@ test('updates: selecting local binds installation to the displayed commit', () =
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
       const panel = page.getByRole('dialog', { name: '系统设置' })
       await panel.getByRole('tab', { name: '更新' }).click()
-      await panel.getByLabel('软件源').selectOption('local')
-      assert.equal(await panel.getByText('开始更新').count(), 0)
-      await panel.getByRole('button', { name: '保存更新策略' }).click()
+      assert.equal(await panel.getByLabel('软件源').count(), 0)
+      await panel.getByRole('button', { name: '立即检查' }).click()
       await panel.getByText(/本地构建 v0.1.0 · bbbbbbbb/).waitFor({ timeout: 5000 })
       assert.equal(await panel.locator('a[href*="releases/tag"]').count(), 0)
       const request = page.waitForRequest(

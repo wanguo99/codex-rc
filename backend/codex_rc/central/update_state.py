@@ -89,11 +89,11 @@ def view(directory):
     cache = read(directory, "cache.json")
     job = read(directory, "job.json")
     settings = public_settings(directory, True)
-    if (
-        cache.get("channel", settings["channel"]) != settings["channel"]
-        or cache.get("source", "github") != settings["source"]
+    if cache.get("channel", settings["channel"]) != settings["channel"] or (
+        cache.get("source") == "local" and not policy(directory).get("localPublisher")
     ):
         cache = {}
+    settings["source"] = cache.get("source", "github")
     phase = None
     if job.get("action") == "install":
         if job.get("state") == "switching":
@@ -132,7 +132,7 @@ def enqueue(directory, identity, action, target, operation):
                 raise ValueError
             return view(directory), False
         if job.get("state") in ACTIVE or (
-            action == job.get("action") and time() - job.get("submitted", 0) < 15
+            action == job.get("action") == "install" and time() - job.get("submitted", 0) < 15
         ):
             raise BlockingIOError
         status = view(directory)
@@ -197,9 +197,6 @@ def save_preferences(directory, managed, actor, settings, operation):
             raise ValueError("Worker changed")
         if not managed and os.path.lexists(directory / "policy.json"):
             raise ValueError("Installation changed")
-        source = settings.get("source", "github")
-        if source != "github" and (source != "local" or not managed or not policy_now.get("localPublisher")):
-            raise ValueError("Local publisher is not enrolled")
         old = preferences(directory, managed)
         if old["revision"] == operation:
             return
@@ -215,7 +212,6 @@ def save_preferences(directory, managed, actor, settings, operation):
             directory,
             "managed-settings.json" if managed else "notice-settings.json",
             dict(
-                source=source,
                 period=settings["period"],
                 strategy=settings["strategy"],
                 channel=settings["channel"],
