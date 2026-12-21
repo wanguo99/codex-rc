@@ -57,7 +57,7 @@ const checks = {
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 },
   notificationsRaw: { actual: groups.get('NotificationPanel').raw, max: 6_000 },
   notifications: { actual: sum(['NotificationPanel']), max: 3_300 },
-  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_381_000 },
+  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_384_000 },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },

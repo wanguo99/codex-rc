@@ -70,3 +70,67 @@ function replace(value: (OpenSession & { owner: string }) | null) {
     // Opening a chat still works when the browser restricts history updates.
   }
 }
+
+export type ReadingMark = { message: string; offset: number; pages: number }
+type Bookmark = ReadingMark & { id: string; epoch: string; account: string | null; revision?: number }
+const positions = 'codexRcReadingPositions'
+
+function bookmarks(): Bookmark[] {
+  const list = history.state?.[positions]
+  return Array.isArray(list) ? list.slice(0, 32).filter((entry) => entry && typeof entry.id === 'string') : []
+}
+function store(list: Bookmark[]) {
+  try {
+    history.replaceState({ ...history.state, [positions]: list }, '')
+  } catch {
+    // History state is optional in restricted browser contexts.
+  }
+}
+export function clearReadingPositions() {
+  if (history.state?.[positions]) store([])
+}
+export function readingPositions(
+  identity: ViewIdentity,
+  account: (scope: SessionRef) => string | null,
+  revision: (scope: SessionRef) => number | undefined,
+) {
+  const id = (scope: SessionRef, archived: boolean) =>
+    JSON.stringify([owner(identity), scope.target, scope.threadId, archived])
+  return {
+    read(scope: SessionRef, archived: boolean) {
+      const key = id(scope, archived)
+      const entry = bookmarks().find((item) => item.id === key)
+      if (
+        !entry ||
+        typeof entry.message !== 'string' ||
+        !Number.isFinite(entry.offset) ||
+        !Number.isSafeInteger(entry.pages) ||
+        entry.pages < 1
+      )
+        return
+      const current = account(scope)
+      if (entry.account && current && entry.account !== current) return
+      if (
+        entry.epoch === scope.epoch ||
+        (current &&
+          entry.account === current &&
+          Number.isSafeInteger(entry.revision) &&
+          entry.revision === revision(scope))
+      )
+        return entry
+    },
+    write(scope: SessionRef, archived: boolean, mark: ReadingMark | null) {
+      const key = id(scope, archived)
+      const list = bookmarks().filter((item) => item.id !== key)
+      if (mark)
+        list.unshift({
+          ...mark,
+          id: key,
+          epoch: scope.epoch,
+          account: account(scope),
+          revision: revision(scope),
+        })
+      store(list.slice(0, 32))
+    },
+  }
+}

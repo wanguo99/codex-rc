@@ -16,7 +16,7 @@ import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
 import AccountProfile from '../AccountProfile.vue'
 import type WorkspaceComponent from '../workspace/SessionWorkspace.vue'
-import { clearOpenSession } from '../workspace/openSessionHistory'
+import { clearOpenSession, clearReadingPositions } from '../workspace/openSessionHistory'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
@@ -128,7 +128,10 @@ const promptLibrary = usePromptLibrary(adapter.promptEndpoint, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
 async function readIdentity() {
   const state = await authSession.restore(lifetime.signal)
-  if (state && (!state.identity || state.mustChangePassword)) clearOpenSession()
+  if (state && (!state.identity || state.mustChangePassword)) {
+    clearOpenSession()
+    clearReadingPositions()
+  }
 }
 async function runAuth(action: () => Promise<void>) {
   if (busy.value) return
@@ -261,6 +264,7 @@ watch(account, (value) => {
 function clearScope() {
   noticeSequence++
   clearOpenSession()
+  clearReadingPositions()
   closeAccount()
   centralPanel.value = null
   centralToolsLocked.value = false

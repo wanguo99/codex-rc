@@ -10,6 +10,8 @@ import {
   overlayLiveTurns,
   type LiveTranscript,
 } from '../liveTranscript'
+import type { readingPositions, ReadingMark } from './openSessionHistory'
+import { messageKey } from '../messageSearch'
 import { ApiError } from '../api'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
@@ -23,6 +25,7 @@ export function useTranscriptReader(
   forbidden: (ref: SessionRef) => void,
   onSeen: (ref: SessionRef) => void,
   updating: () => boolean,
+  positions: ReturnType<typeof readingPositions>,
 ) {
   const selected = ref<SessionRef | null>(null)
   const history = ref<HistoryPage | null>(null)
@@ -112,12 +115,14 @@ export function useTranscriptReader(
     if (top === undefined) return
     following.value = false
     view.scrollTop = top
+    moved()
     // Record before the browser's scroll event so this jump cannot trigger pagination.
     rememberGeometry(view)
     updateJumps()
   }
   function jumpLatest() {
     following.value = true
+    moved()
     if (chat.value) pinTail(chat.value)
     if (selected.value) void load(selected.value, 'latest')
   }
@@ -130,6 +135,50 @@ export function useTranscriptReader(
   let liveAdjusting = false
   let liveGeneration = 0
 
+  let depth = 1
+  let archivedAtOpen = false
+  let restored: ReadingMark | undefined
+  let saveTimer: number | undefined
+  function flushPosition() {
+    if (saveTimer === undefined) return
+    window.clearTimeout(saveTimer)
+    saveTimer = undefined
+    const view = chat.value
+    const scope = selected.value
+    if (!scope || !view?.clientHeight || !identityCurrent(lifetime.signal)) return
+    if (following.value) return positions.write(scope, archivedAtOpen, null)
+    const top = view.getBoundingClientRect().top
+    for (const node of view.querySelectorAll<HTMLElement>('[data-message-key]')) {
+      const rect = node.getBoundingClientRect()
+      if (rect.bottom <= top || !node.dataset.messageKey) continue
+      positions.write(scope, archivedAtOpen, {
+        message: node.dataset.messageKey,
+        offset: rect.top - top,
+        pages: depth,
+      })
+      break
+    }
+  }
+  function moved() {
+    restored = undefined
+    window.clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(flushPosition, 200)
+    if (following.value) flushPosition()
+  }
+  function align(view: HTMLElement) {
+    if (!restored) return false
+    const node = view.querySelector<HTMLElement>('[data-message-key="' + CSS.escape(restored.message) + '"]')
+    if (!node) return false
+    view.scrollTop += node.getBoundingClientRect().top - view.getBoundingClientRect().top - restored.offset
+    return true
+  }
+  window.addEventListener('pagehide', flushPosition)
+  document.addEventListener('visibilitychange', flushPosition)
+  onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', flushPosition)
+    document.removeEventListener('visibilitychange', flushPosition)
+  })
+
   function cancelRead() {
     request?.abort()
     request = undefined
@@ -137,6 +186,9 @@ export function useTranscriptReader(
   }
 
   function reset() {
+    flushPosition()
+    restored = undefined
+    depth = 1
     window.clearTimeout(hideTimer)
     cancelAnimationFrame(frame)
     frame = 0
@@ -174,7 +226,10 @@ export function useTranscriptReader(
       const observer = new ResizeObserver(() => {
         if (adjusting || liveAdjusting) return
         if (following.value) pinTail(viewport)
-        else rememberGeometry(viewport)
+        else {
+          if (viewport.scrollTop === previousTop) align(viewport)
+          rememberGeometry(viewport)
+        }
       })
       observer.observe(viewport)
       observer.observe(messages)
@@ -202,6 +257,7 @@ export function useTranscriptReader(
     if (!identityCurrent(lifetime.signal)) return
     if (kind === 'open') {
       reset()
+      archivedAtOpen = archived.value
       selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
     } else if (busy.value || !selected.value || key(selected.value) !== key(ref)) return
     // Keep the selection and draft, but never retry an old page against a restarting service.
@@ -217,12 +273,48 @@ export function useTranscriptReader(
     if (!automatic) error.value = ''
     if (kind === 'older') following.value = false
     try {
-      const page = await adapter.readTranscript(
+      let page = await adapter.readTranscript(
         ref,
         { archived: archivedView, ...(cursor ? { cursor } : {}) },
         signal,
       )
       if (!current(ref, signal)) return
+      const mark = kind === 'open' ? positions.read(ref, archivedView) : undefined
+      if (mark) {
+        // Only use fresh cursors returned by this authorized read. Allow for new replies.
+        let candidate = page
+        let batch = page.turns
+        const seen = new Set<string>()
+        for (let count = 1; ; count++) {
+          if (
+            batch.some((turn) => turn.items.some((item) => messageKey(turn.id, item.id) === mark.message))
+          ) {
+            restored = mark
+            depth = count
+            page = candidate
+            break
+          }
+          const next = candidate.nextCursor
+          if (!next || seen.has(next) || count >= Math.min(mark.pages + 2, 32)) break
+          seen.add(next)
+          let older: HistoryPage
+          try {
+            older = await adapter.readTranscript(ref, { archived: archivedView, cursor: next }, signal)
+          } catch (cause) {
+            if (!current(ref, signal)) return
+            // Keep the authorized first page on a transient history failure. Never retry or mask denial.
+            if (
+              cause instanceof ApiError &&
+              (cause.status === 429 || cause.status >= 500 || cause.status === 0)
+            )
+              break
+            throw cause
+          }
+          batch = older.turns
+          if (!current(ref, signal)) return
+          candidate = { ...older, turns: mergePages(older.turns, candidate.turns) }
+        }
+      }
       if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
       if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
       const followTail = !automatic || (following.value && atLatest())
@@ -241,22 +333,27 @@ export function useTranscriptReader(
       adjusting = true
       if (element) element.style.overflowAnchor = 'none'
       try {
-        if (kind === 'older' && history.value)
+        if (kind === 'older' && history.value) {
+          depth++
           history.value = { ...page, turns: mergePages(page.turns, history.value.turns) }
-        else if (previous && merged) history.value = { ...previous, turns: merged }
+        } else if (previous && merged) history.value = { ...previous, turns: merged }
         else history.value = page
         error.value = ''
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
-          element.scrollTop =
-            kind === 'older' ? top + element.scrollHeight - height : followTail ? element.scrollHeight : top
+          if (kind === 'open' && align(element)) following.value = false
+          else {
+            if (kind === 'open') restored = undefined
+            element.scrollTop =
+              kind === 'older' ? top + element.scrollHeight - height : followTail ? element.scrollHeight : top
+          }
           rememberGeometry(element)
         }
       } finally {
         if (element) element.style.overflowAnchor = priorAnchor
         adjusting = false
       }
-      if (kind !== 'older' && current(ref, signal) && atLatest()) onSeen(ref)
+      if (kind !== 'older' && !restored && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
       if (!handleDenial(e, ref, kind === 'open') && (!automatic || !transcript.value))
@@ -284,6 +381,7 @@ export function useTranscriptReader(
     const up = viewport.scrollTop < previousTop
     if (viewport.scrollTop !== previousTop) {
       following.value = atLatest()
+      if (viewport.clientHeight) moved()
       if (showStart.value || showLatest.value) revealJumps()
     }
     if (!following.value && up && viewport.scrollTop < 40) older()
@@ -321,6 +419,7 @@ export function useTranscriptReader(
     jumpStart,
     jumpLatest,
     load,
+    flushPosition,
     cancelRead,
     reset,
     older,

@@ -4907,3 +4907,90 @@ test('catalog pressure: hidden live changes pause reads and resume verification 
     assert.equal(await editor.inputValue(), 'keep draft')
   })
 })
+
+test('chat: reading position survives a switch, reload and upgraded connection with new replies', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, versions, showSessionList, updateAttention } = ctx
+    updateAttention(false, undefined, false)
+    await page.setViewportSize({ width: 390, height: 800 })
+    let added = false
+    let older = 0
+    let limited = false
+    await page.route('**/targets/east/threads/shared/transcript?*', async (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      if (cursor) {
+        assert.equal(cursor, 'previous')
+        older++
+        if (limited) return route.fulfill({ status: 429, json: { detail: 'busy' } })
+      }
+      const recent = added && !cursor
+      await route.fulfill({
+        json: {
+          targetId: 'east',
+          epoch: versions.east.epoch,
+          threadId: 'shared',
+          turns: [
+            {
+              id: recent ? 'new' : 'long',
+              status: 'completed',
+              items: [
+                {
+                  type: 'agentMessage',
+                  id: 'reply',
+                  text: recent ? '新增回复' : '接着读这段内容。\n\n'.repeat(60),
+                },
+              ],
+            },
+          ],
+          nextCursor: recent ? 'previous' : null,
+        },
+      })
+    })
+    await loginWorkspace(ctx)
+    const open = async () => {
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await page
+        .getByText(/接着读这段内容/)
+        .first()
+        .waitFor()
+    }
+    await open()
+    await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
+    const pane = page.locator('.transcript')
+    await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop > 600)
+    await pane.evaluate((el) => {
+      el.scrollTop = 420
+      el.dispatchEvent(new Event('scroll'))
+    })
+    const check = async () => {
+      await page.waitForFunction(
+        () => Math.abs((document.querySelector('.transcript')?.scrollTop ?? 0) - 420) < 3,
+      )
+    }
+    await showSessionList()
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    await showSessionList()
+    await open()
+    await check()
+    await page.reload()
+    await check()
+    await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
+    added = true
+    versions.east.epoch = 'upgrade-reading'
+    await page.reload()
+    await check()
+    assert.equal(older, 1)
+    limited = true
+    await page.reload()
+    await page.getByText('新增回复', { exact: true }).waitFor()
+    assert.equal(older, 2)
+    limited = false
+    await page.reload()
+    await check()
+    await page.getByRole('button', { name: '跳到最新消息' }).click()
+    await page.reload()
+    await page.getByText('新增回复', { exact: true }).waitFor()
+    assert.equal(older, 3)
+  })
+})

@@ -40,7 +40,13 @@ import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
 import { fitViewport, workspaceViewport } from './workspaceViewport'
 import { observeViewport } from '../viewport'
-import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
+import {
+  clearReadingPositions,
+  readingPositions,
+  clearOpenSession,
+  readOpenSession,
+  saveOpenSession,
+} from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../attachmentViewer'
@@ -494,6 +500,7 @@ const reader = useTranscriptReader(
   forgetForbidden,
   markSeen,
   updating,
+  readingPositions(props.identity, prefs.accountScope, targetRevision),
 )
 const { selected, transcript, chat } = reader
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
@@ -596,6 +603,8 @@ watch(awaitingMessageId, (id, _previous, cleanup) => {
   queue()
 })
 function clearDeviceData() {
+  reader.flushPosition()
+  clearReadingPositions()
   dismissOpenSession()
   invalidateAttachmentReads()
   drafts.clear()
@@ -1594,6 +1603,7 @@ function dismissOpenSession() {
   clearOpenSession()
 }
 function backToList() {
+  reader.flushPosition()
   dismissOpenSession()
   mobileChat.value = false
 }
