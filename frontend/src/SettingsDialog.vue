@@ -91,6 +91,7 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
 }
 .settings-panel :deep(.workspace-panel-body) {
   padding-block: 10px 14px;
+  padding-inline-start: 12px;
   overflow: hidden;
   scrollbar-gutter: auto;
 }

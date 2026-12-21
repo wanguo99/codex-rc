@@ -212,7 +212,7 @@ function move(key: StatusField, delta: number) {
 .appearance-form {
   font-size: 14px;
   display: grid;
-  grid-template-columns: clamp(108px, 20%, 148px) minmax(0, 1fr);
+  grid-template-columns: clamp(106px, 17%, 122px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   min-height: 0;
@@ -222,7 +222,7 @@ function move(key: StatusField, delta: number) {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px 12px 6px 0;
+  padding: 4px 10px 4px 0;
   border-right: 1px solid var(--border);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -230,14 +230,15 @@ function move(key: StatusField, delta: number) {
 .settings-tabs button {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   flex: none;
   min-height: 44px;
-  padding: 0;
+  padding: 0 11px;
   gap: 8px;
   color: var(--muted);
   font-size: 13px;
-  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  border-radius: 8px;
   background: transparent;
 }
 .settings-tabs svg {
@@ -245,9 +246,11 @@ function move(key: StatusField, delta: number) {
   height: 16px;
 }
 .settings-tabs button:hover {
+  border-color: var(--border);
   background: var(--surface-soft);
 }
 .settings-tabs button[aria-selected='true'] {
+  border-color: color-mix(in srgb, var(--chat-link) 55%, var(--border));
   color: var(--chat-link);
   background: var(--accent-bg);
   font-weight: 650;
@@ -354,6 +357,8 @@ function move(key: StatusField, delta: number) {
   }
   .settings-tabs button {
     flex-direction: column;
+    justify-content: center;
+    padding: 0;
     gap: 4px;
     min-height: 56px;
     font-size: 11px;

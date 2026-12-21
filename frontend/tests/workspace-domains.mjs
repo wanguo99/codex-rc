@@ -3291,6 +3291,18 @@ for (const managed of [true, false])
         await page.getByRole('button', { name: '系统设置', exact: true }).click()
         const panel = page.getByRole('dialog', { name: '系统设置' })
         await panel.getByRole('tab', { name: '更新' }).click()
+        const tabs = panel.getByRole('tablist')
+        const firstTab = tabs.getByRole('tab').first()
+        const layout = await firstTab.evaluate((tab) => {
+          const x = tab.getBoundingClientRect().left
+          return {
+            inset: x - tab.closest('[role=dialog]').getBoundingClientRect().left,
+            icon: tab.querySelector('svg').getBoundingClientRect().left - x,
+            border: getComputedStyle(tab).borderLeftWidth,
+          }
+        })
+        assert.ok(layout.inset <= 14 && layout.icon <= 16, JSON.stringify(layout))
+        assert.equal(layout.border, '1px')
         const period = panel.getByLabel('版本检测周期')
         const strategy = panel.getByLabel('升级操作')
         await period.selectOption('weekly')
@@ -3326,6 +3338,17 @@ for (const managed of [true, false])
         assert.equal(updates.filter((x) => x.action === 'install').length, 0)
         assert.equal(await period.inputValue(), managed ? 'weekly' : 'off')
         await page.setViewportSize({ width: 320, height: 640 })
+        assert.ok(
+          await firstTab.evaluate((tab) => {
+            const box = tab.getBoundingClientRect()
+            const icon = tab.querySelector('svg').getBoundingClientRect()
+            return (
+              box.width >= 44 &&
+              box.height >= 44 &&
+              Math.abs(box.x + box.width / 2 - icon.x - icon.width / 2) < 1
+            )
+          }),
+        )
         const start = panel.getByRole('button', { name: '开始更新' })
         await panel.getByLabel('更新通道').selectOption('preview')
         assert.equal(await start.count(), 0)
