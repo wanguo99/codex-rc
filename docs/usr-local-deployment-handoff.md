@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1387,3 +1387,14 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 - 归档 SHA-256 `bdcee33fb7d7ff7297f5e3d0295308898757b6ceb6873de662b07be4f65e41ce`
 - 单文件 SHA-256 `272d5d5634cf17efb38645f20471bd22d41b3a3362e3e0f0e39a196f402a44a3`
 - 首页 SHA-256 `5805f27e13e61b150e223c2cd07a49bd4b922a2071772138073554e97d81100a`
+
+<a id="settings-63a6cb6"></a>
+## 177. 设置弹窗（2026-12-21）
+
+7002 通过固定发布入口从 d2967e6 更新至 `63a6cb65fdc6313a3e7dc633e8ce13498976d53f`，版本和 schema 24 不变。隔离升级与回退通过。已核验备份，旧程序已清理。发布及两次复查的四个 HTTPS 入口、每入口 43 项资源、就绪和匿名 HTTP/WSS 均通过，回环首页与制品一致。
+
+日志验收未通过。发布时 19 行无诊断，复查 32 行出现 1 次 workspace_conflict，再查 40 行仍为 1 次。仅确认工作区读取 409，脱敏分类无法定位视图及原因，后续由服务所有者核查对应时间段的工作区读取记录。未据此回退。
+
+- 归档 SHA-256 `b16809c86eb066ae51ae1d31fdb7bd1f7420cfa1d8f81463952f4c808ce69dca`
+- 单文件 SHA-256 `91a0ea2f9206692d26ce474cf82229859cbf1b2bcd30fad6ec2daae78c327dfa`
+- 首页 SHA-256 `7a269be18881fa4c25907898fd54505c9a4249a92f2d40bb632e298dd9d7cbf5`
