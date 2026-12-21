@@ -3346,6 +3346,53 @@ for (const managed of [true, false])
       { updates, managed, terminal: true, updateOutcome: 'completed' },
     )
   })
+for (const lost of [false, true])
+  test('updates: checking gives feedback and only polls after submission, lost=' + lost, async () => {
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        await loginWorkspace(ctx)
+        await page.getByRole('button', { name: '固定侧栏', exact: true }).click()
+        await page.getByRole('button', { name: /^Codex RC v/ }).click()
+        const dialog = page.getByRole('dialog', { name: '版本信息' })
+        await dialog.getByRole('button', { name: '开始更新' }).waitFor()
+        let posts = 0,
+          reads = 0,
+          operationId = ''
+        await page.route('**/api/v2/admin/updates', async (route) => {
+          const req = route.request()
+          if (req.method() === 'POST') {
+            posts++
+            assert.equal(req.postDataJSON().action, 'check')
+            operationId = req.postDataJSON().operationId
+            if (lost) return route.abort()
+          } else reads++
+          return route.fulfill({
+            json: {
+              state: reads === 0 ? 'queued' : reads === 1 ? 'checking' : 'completed',
+              operationId,
+              latest: reads < 2 ? '0.1.0' : '0.2.0',
+              checkedAt: 1700000000,
+              managed: true,
+              installable: true,
+              channel: 'stable',
+              error: null,
+            },
+          })
+        })
+        await dialog.getByRole('button', { name: '检查更新' }).click()
+        await dialog.getByText(lost ? /正在核对检查结果/ : /等待更新服务/).waitFor({ timeout: 2500 })
+        assert.equal(await dialog.getByRole('button', { name: '开始更新' }).count(), 0)
+        await dialog.getByText(/正在检查更新/).waitFor({ timeout: 6000 })
+        await dialog.getByText(/发现 v0.2.0/).waitFor({ timeout: 6000 })
+        assert.equal(posts, 1)
+        assert.equal(reads, 2)
+        assert.ok(await dialog.getByRole('button', { name: '检查更新' }).isEnabled())
+      },
+      { updates: [] },
+    )
+  })
+
 test('updates: one click, no replay through restart, rollback reports failure', async () => {
   const updates = []
   await withWorkspaceFixture(

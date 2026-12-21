@@ -6,7 +6,7 @@ const current = computed(() => props.updates.status.value)
 </script>
 <template>
   <p v-if="updates.outcome.value" role="status">{{ updates.outcome.value }}</p>
-  <template v-if="current?.latest && !current.error && !updates.error.value">
+  <template v-if="!updates.checkMessage.value && current?.latest && !current.error && !updates.error.value">
     <p v-if="!current.managed" class="muted small">服务器尚未启用托管升级。</p>
     <p v-else-if="!current.installable" class="muted small">暂无匹配当前构建的签名更新包。</p>
     <button v-else class="primary" :disabled="updates.active.value" @click="updates.refresh('install')">

@@ -46,7 +46,8 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
               : '尚未检查'
           }}
         </p>
-        <p v-if="updates.status.value?.latest">
+        <p v-if="updates.checkMessage.value" role="status">{{ updates.checkMessage.value }}</p>
+        <p v-else-if="updates.status.value?.latest && !updates.error.value && !updates.status.value.error">
           <a
             :href="'https://github.com/wanguo99/codex-rc/releases/tag/v' + updates.status.value.latest"
             target="_blank"
@@ -54,9 +55,14 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
             >发现 v{{ updates.status.value.latest }} · 更新说明 ↗</a
           >
         </p>
-        <p v-else-if="updates.status.value?.checkedAt && !updates.status.value.error">已是最新版本</p>
+        <p v-else-if="updates.status.value?.checkedAt && !updates.status.value.error && !updates.error.value">
+          已是最新版本
+        </p>
         <p
-          v-if="updates.error.value || (!updates.outcome.value && updates.status.value?.error)"
+          v-if="
+            updates.error.value ||
+            (!updates.checkMessage.value && !updates.outcome.value && updates.status.value?.error)
+          "
           role="status"
         >
           {{ updates.error.value || updates.status.value?.error }}

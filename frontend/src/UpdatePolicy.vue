@@ -58,8 +58,9 @@ async function save() {
     <template v-if="draft && current">
       <p class="muted small" role="status">
         <template v-if="draft.channel !== current.channel">请先保存更新通道。</template>
+        <template v-else-if="updates.checkMessage.value">{{ updates.checkMessage.value }}</template>
         <template v-else-if="current.error && !updates.outcome.value">{{ current.error }}</template>
-        <template v-else-if="current.checkedAt">
+        <template v-else-if="current.checkedAt && !updates.error.value">
           <a
             v-if="current.latest"
             :href="'https://github.com/wanguo99/codex-rc/releases/tag/v' + current.latest"
@@ -70,7 +71,7 @@ async function save() {
           <span v-else>已是最新版本</span>
           · 上次检查 {{ new Date(current.checkedAt * 1000).toLocaleString() }}
         </template>
-        <template v-else>尚未检查</template>
+        <template v-else-if="!updates.error.value">尚未检查</template>
       </p>
       <ReleaseInstall v-if="draft.channel === current.channel" :updates="updates" />
       <p v-if="current.managed" class="muted small">策略对整台服务器生效。</p>

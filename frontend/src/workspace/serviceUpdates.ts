@@ -4,10 +4,18 @@ import { ApiError, IdentityConfirmationCancelled, request, type ApiSchema } from
 export function useServiceUpdates(enabled: () => boolean, notify: (message: string) => void) {
   const status = ref<ApiSchema<'UpdateStatus'>>()
   const error = ref('')
-  const pending = ref(false)
+  const pending = ref<'check' | 'configure' | 'install'>()
+  const unconfirmed = ref('')
+  const checkMessage = computed(() => {
+    if (unconfirmed.value) return '正在核对检查结果…'
+    if (pending.value === 'check' || status.value?.state === 'checking') return '正在检查更新…'
+    if (status.value?.state === 'queued' && !receipt) return '已排队，等待更新服务…'
+    return ''
+  })
   const active = computed(
     () =>
-      pending.value ||
+      !!pending.value ||
+      !!unconfirmed.value ||
       ['queued', 'checking', 'downloading', 'verifying', 'switching'].includes(status.value?.state ?? ''),
   )
   const outcome = ref('')
@@ -46,27 +54,42 @@ export function useServiceUpdates(enabled: () => boolean, notify: (message: stri
     clearTimeout(timer)
     controller?.abort()
     const own = (controller = new AbortController())
-    pending.value = !!action
+    pending.value = action
     error.value = ''
+    const operationId = action ? crypto.randomUUID() : ''
     try {
       const body = action
         ? {
             action,
             settings,
-            operationId: crypto.randomUUID(),
+            operationId,
             target: action === 'install' ? status.value?.latest : null,
           }
         : undefined
       if (action) outcome.value = ''
       if (action === 'install' && body) remember(body.operationId)
-      const result = await request<ApiSchema<'UpdateStatus'>>(path, body, action ? 'POST' : 'GET', own.signal)
+      const result = await request<ApiSchema<'UpdateStatus'>>(
+        path,
+        body,
+        action ? 'POST' : 'GET',
+        own.signal,
+        false,
+      )
       if (!own.signal.aborted) {
+        if (unconfirmed.value && result.operationId !== unconfirmed.value)
+          error.value = '未核对到本次检查，请稍后再试。'
+        unconfirmed.value = ''
         status.value = result
         reconcile(result)
         return true
       }
     } catch (e) {
       if (own.signal.aborted) return
+      if (action === 'check' && e instanceof IdentityConfirmationCancelled) return
+      if (action === 'check' && e instanceof ApiError && (e.status < 400 || e.status >= 500)) {
+        unconfirmed.value = operationId
+        return
+      }
       if (action === 'install' && e instanceof IdentityConfirmationCancelled) {
         remember('')
         return
@@ -79,7 +102,7 @@ export function useServiceUpdates(enabled: () => boolean, notify: (message: stri
       error.value = e instanceof Error ? e.message : '无法读取更新状态'
     } finally {
       if (!own.signal.aborted) {
-        pending.value = false
+        pending.value = undefined
         timer = setTimeout(() => void refresh(), active.value ? 3000 : error.value ? 30000 : 300000)
       }
     }
@@ -87,9 +110,10 @@ export function useServiceUpdates(enabled: () => boolean, notify: (message: stri
   watch(
     enabled,
     (allowed, _, cleanup) => {
+      unconfirmed.value = ''
       status.value = undefined
       error.value = ''
-      pending.value = false
+      pending.value = undefined
       outcome.value = ''
       receipt = ''
       if (!allowed) return
@@ -106,5 +130,5 @@ export function useServiceUpdates(enabled: () => boolean, notify: (message: stri
     },
     { immediate: true },
   )
-  return { status, active, error, outcome, refresh }
+  return { status, active, checkMessage, error, outcome, refresh }
 }
