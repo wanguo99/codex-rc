@@ -2156,6 +2156,11 @@ export interface components {
       archived: boolean
       /** Cursor */
       cursor?: string | null
+      /**
+       * Keywords
+       * @default false
+       */
+      keywords: boolean
       /** Query */
       query: string
     }

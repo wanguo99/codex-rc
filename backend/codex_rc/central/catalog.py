@@ -131,6 +131,7 @@ class TargetDetails(BaseModel):
 
 
 class HistorySearchBody(StrictBody):
+    keywords: bool = False
     query: str = Field(min_length=1, max_length=300)
     cursor: str | None = Field(None, max_length=16384)
     archived: bool = False
@@ -537,7 +538,9 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
     )
     async def history_search(target_id: str, thread_id: str, body: HistorySearchBody, request: Request):
         async with read(require(request), target_id) as entry:
-            return await entry.search.page(thread_id, body.query, body.cursor, archived=body.archived)
+            return await entry.search.page(
+                thread_id, body.query, body.cursor, archived=body.archived, keywords=body.keywords
+            )
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/settings", response_model=TargetSettings)
     async def read_settings(target_id: str, thread_id: str, request: Request, archived: bool = False):

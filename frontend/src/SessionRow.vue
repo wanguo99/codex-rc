@@ -8,6 +8,7 @@ import MoreDots from './MoreDots.vue'
 import type { QuickLifecycleAction } from './domain/lifecycle'
 type QuickAction = { disabled: boolean }
 const props = defineProps<{
+  searchExcerpt?: string
   thread: ThreadSummary
   attention: boolean
   inputClock?: number
@@ -195,7 +196,8 @@ function escapeActions(event: KeyboardEvent) {
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>
           <span class="session-title-text" :title="thread.title">{{ thread.title }}</span> </span
         ><span class="thread-meta" :title="metadata">{{ metadata }}</span
-        ><span v-if="thread.lastMessage?.preview" class="thread-preview"
+        ><span v-if="searchExcerpt" class="thread-preview">消息：{{ searchExcerpt }}</span
+        ><span v-else-if="thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span
         ></span
       >

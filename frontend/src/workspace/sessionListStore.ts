@@ -9,8 +9,10 @@ import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
 import { directoryPath, legacyDirectoryPath } from '../sessionGroups'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 import { useSessionMessageTimes, type SessionTimeSource } from './sessionMessageTimes'
+import { useSessionSearch, type SearchSource } from './sessionSearch'
 
 type Options = {
+  searchSource: SearchSource
   appearance: Ref<Appearance>
   collapsed: Ref<Set<string>>
   environments: Ref<EnvironmentSummary[]>
@@ -42,7 +44,9 @@ export function useSessionList(options: Options) {
   })
   const view = computed<Appearance['sessionLayout']>({
     get: () =>
-      filter.value === 'attention' || filter.value === 'loaded' ? 'flat' : appearance.value.sessionLayout,
+      query.value || filter.value === 'attention' || filter.value === 'loaded'
+        ? 'flat'
+        : appearance.value.sessionLayout,
     set: (value) => {
       appearance.value.sessionLayout = value
       if (appearance.value.sessionSort === 'recent' || appearance.value.sessionSort === 'directory')
@@ -71,7 +75,7 @@ export function useSessionList(options: Options) {
   const archived = computed(() => filter.value === 'archived')
   const catalogQuery = computed<CatalogQuery>(() => ({ search: query.value, archived: archived.value }))
   const selectedEnvironment = computed(() => targetFilter.value || '')
-  const filteredRows = computed(() =>
+  const candidates = computed(() =>
     filterRows(
       refs.value.filter(
         (row) => !directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value,
@@ -81,6 +85,16 @@ export function useSessionList(options: Options) {
       preference,
     ),
   )
+  const {
+    results: filteredRows,
+    scans,
+    busy: searchBusy,
+    hasMore: moreMessages,
+    scan: searchMessages,
+    status: searchStatus,
+    reset,
+  } = useSessionSearch(candidates, query, archived, options.searchSource)
+  watch([search, query, archived, filterSelection], reset, { flush: 'sync' })
   const { timedRows, clockVisible } = useSessionMessageTimes(filteredRows, archived, sort, options.timeSource)
   const visibleRows = computed(() => sortRows(timedRows.value, preference, inputTime, sort.value))
   const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
@@ -178,6 +192,11 @@ export function useSessionList(options: Options) {
   return {
     search,
     query,
+    scans,
+    searchBusy,
+    moreMessages,
+    searchMessages,
+    searchStatus,
     sessionFilters,
     filter,
     targetFilter,

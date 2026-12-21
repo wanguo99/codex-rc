@@ -1986,6 +1986,11 @@
             ],
             "title": "Cursor"
           },
+          "keywords": {
+            "default": false,
+            "title": "Keywords",
+            "type": "boolean"
+          },
           "query": {
             "maxLength": 300,
             "minLength": 1,

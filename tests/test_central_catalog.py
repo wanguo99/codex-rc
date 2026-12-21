@@ -259,6 +259,15 @@ class CatalogTests(CatalogFixture):
         self.assertEqual((await self.b.post(a + "/history-search", json=query)).status_code, 404)
         found = (await self.a.post(a + "/history-search", json=query)).json()
         self.assertEqual(found["matches"][0]["excerpt"], "alpha")
+        terms = {"query": "HA al", "keywords": True}
+        matching = (await self.a.post(a + "/history-search", json=terms)).json()
+        self.assertEqual(matching["matches"][0]["excerpt"], "alpha")
+        literal = (await self.a.post(a + "/history-search", json={"query": "HA al"})).json()
+        self.assertEqual(literal["matches"], [])
+        mixed = await self.a.post(
+            a + "/history-search", json={**query, "keywords": True, "cursor": found["nextCursor"]}
+        )
+        self.assertEqual(mixed.status_code, 409)
         self.assertTrue(found["nextCursor"])
         self.assertEqual(
             (

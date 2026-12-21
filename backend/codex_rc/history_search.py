@@ -42,14 +42,15 @@ class HistorySearch:
         except (ValueError, TypeError, UnicodeError) as exc:
             raise Conflict("搜索游标过期或不属于当前查询，请重新搜索。") from exc
 
-    async def page(self, ident: str, query: str, cursor: str | None, *, archived=False):
+    async def page(self, ident: str, query: str, cursor: str | None, *, archived=False, keywords=False):
         m = self.manager
         scope = await m.read_scope(ident, archived=archived)
         epoch = scope.epoch
         needle = unicodedata.normalize("NFC", query.strip())
         if not needle or len(needle) > 300:
             raise Conflict("请输入 1–300 字的搜索词。")
-        digest = hashlib.sha256((str(archived) + "\0" + needle).encode()).hexdigest()
+        mode = "keywords:" if keywords else ""
+        digest = hashlib.sha256((mode + str(archived) + "\0" + needle).encode()).hexdigest()
         upstream, pages = self.decode(cursor, ident, epoch, digest) if cursor else (None, 0)
         # One bounded upstream page per explicit user action. No background search.
         try:
@@ -66,7 +67,9 @@ class HistorySearch:
             raise Conflict("历史搜索分页异常。")
         found, seen = [], set()
         partial = 0
-        pattern = re.compile(re.escape(needle), re.IGNORECASE)
+        terms = sorted(set(needle.split()), key=len, reverse=True) if keywords else [needle]
+        pattern = re.compile(re.escape(terms[0]), re.IGNORECASE)
+        remaining = [term.casefold() for term in terms[1:]]
         for entry in entries:
             item = entry.get("item") or {}
             turn_id, item_id = entry.get("turnId"), item.get("id")
@@ -85,6 +88,10 @@ class HistorySearch:
                 text = text[:100_000]
             text = unicodedata.normalize("NFC", text)
             hit = pattern.search(text)
+            if hit and remaining:
+                folded = text.casefold()
+                if not all(term in folded for term in remaining):
+                    continue
             if hit:
                 excerpt = text[max(0, hit.start() - 100) : min(len(text), hit.end() + 100)]
                 found.append(

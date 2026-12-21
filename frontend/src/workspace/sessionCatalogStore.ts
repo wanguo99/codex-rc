@@ -4,7 +4,12 @@ import { scopeKey, sessionKey, type EnvironmentScope, type SessionRef } from '..
 import type { ThreadSummary } from '../domain/session'
 import { isKnownTime } from '../sessionSorting'
 
-export type SessionRowRef = SessionRef & { thread: ThreadSummary; label: string; loaded: boolean | null }
+export type SessionRowRef = SessionRef & {
+  indexedHit?: boolean
+  thread: ThreadSummary
+  label: string
+  loaded: boolean | null
+}
 export const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
 
 export const resultTarget = (result: EnvironmentCatalogResult) =>
@@ -23,6 +28,7 @@ export function useSessionCatalog(label: (target: string) => string) {
             target: result.page.target,
             epoch: result.page.epoch,
             threadId: thread.id,
+            indexedHit: result.page.indexedHits?.includes(thread.id),
             thread,
             label: label(result.page.target),
             loaded: loadedState(result.page, thread.id),

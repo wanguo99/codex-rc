@@ -395,6 +395,11 @@ const updating = () => streamIssue.value === 'update'
 const {
   search,
   query,
+  scans,
+  searchBusy,
+  moreMessages,
+  searchMessages,
+  searchStatus,
   sessionFilters,
   filter,
   targetFilter,
@@ -419,6 +424,12 @@ const {
   submitSearch,
   rowIsUnread,
 } = useSessionList({
+  searchSource: {
+    read: (row, terms, signal) => props.adapter.searchHistory(row, terms, signal),
+    current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
+    expired: expire,
+    forbidden: forgetForbidden,
+  },
   appearance,
   collapsed,
   environments,
@@ -2322,6 +2333,7 @@ watch(versions, (next) => {
             <input
               ref="listSearchInput"
               v-model="search"
+              maxlength="160"
               aria-label="搜索会话"
               :placeholder="mobile ? '搜索' : '搜索会话、工作目录或消息'"
             />
@@ -2463,7 +2475,22 @@ watch(versions, (next) => {
             {{ env.label }} · 会话暂不可用
           </p>
         </div>
-        <p v-if="sessionListEmpty" role="status">没有匹配的会话</p>
+        <div
+          v-if="query && search.trim() === query && (moreMessages || searchStatus)"
+          class="catalog-search-info"
+        >
+          <span class="muted small" role="status">{{ searchStatus || '查找当前范围内的消息正文' }}</span>
+          <button
+            v-if="moreMessages"
+            type="button"
+            class="outline"
+            :disabled="searchBusy"
+            @click="searchMessages"
+          >
+            {{ scans.size ? '继续搜索' : '搜索历史消息' }}
+          </button>
+        </div>
+        <p v-if="sessionListEmpty && !searchBusy" role="status">没有匹配的会话</p>
         <section v-if="pendingOutsideList.length" aria-label="待处理交互列表" class="reader-attention">
           <strong>待处理交互</strong>
           <button
@@ -2502,6 +2529,7 @@ watch(versions, (next) => {
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
               :thread="row.thread"
+              :search-excerpt="scans.get(rowKey(row))?.excerpt"
               :attention="rowAttention(row)"
               :input-clock="
                 sort === 'recent' || sort === 'oldest' || sort === 'directory' ? inputTime(row) : undefined
@@ -3229,6 +3257,19 @@ watch(versions, (next) => {
 </style>
 
 <style scoped>
+.catalog-search-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+}
+.catalog-search-info button {
+  padding: 5px 9px;
+  font-size: 13px;
+  min-height: 36px;
+}
 .attachment-split {
   position: relative;
   display: inline-flex;

@@ -144,7 +144,7 @@ export interface WorkspaceReadPort {
   ): Promise<HistoryPage>
   searchHistory(
     ref: SessionRef,
-    query: { text: string; cursor: string | null; archived: boolean },
+    query: { text: string; cursor: string | null; archived: boolean; keywords?: boolean },
     signal: AbortSignal,
   ): Promise<HistorySearchPage>
   readSessionDetails(ref: SessionRef, signal: AbortSignal): Promise<SessionDetails>

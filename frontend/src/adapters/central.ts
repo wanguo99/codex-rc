@@ -20,7 +20,7 @@ import type {
   LoginInput,
   WorkspaceEvent,
 } from './ports'
-import type { CatalogQuery, CatalogPage } from '../domain/environment'
+import { mergeActiveCatalog, type CatalogQuery, type CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
 import {
@@ -251,8 +251,32 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       nextCursor: null,
     }
   }
+  private async searchPage(target: string, query: CatalogQuery, cursor: string | null, signal: AbortSignal) {
+    // Native title hits and the general catalog have independently signed cursors.
+    // Never reuse one with the other query, or restart an exhausted stream.
+    const [titleCursor, listCursor]: [string | null, string | null] = cursor
+      ? JSON.parse(cursor)
+      : [null, null]
+    const terms = query.search.split(/\s+/).sort((a, b) => b.length - a.length)
+    const [indexed, catalog] = await Promise.all([
+      !cursor || titleCursor
+        ? this.targetPage(target, { ...query, search: terms[0] }, titleCursor, signal)
+        : null,
+      !cursor || listCursor ? this.targetPage(target, { ...query, search: '' }, listCursor, signal) : null,
+    ])
+    const page = indexed && catalog ? mergeActiveCatalog(indexed, catalog) : (indexed ?? catalog)
+    if (!page) throw new Error('会话搜索分页已失效')
+    const next = [indexed?.nextCursor ?? null, catalog?.nextCursor ?? null]
+    return {
+      ...page,
+      nextCursor: next.some(Boolean) ? JSON.stringify(next) : null,
+      indexedHits: terms.length === 1 ? indexed?.rows.map((row) => row.id) : undefined,
+    }
+  }
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage> {
-    return this.targetPage(target, query, null, signal)
+    return query.search
+      ? this.searchPage(target, query, null, signal)
+      : this.targetPage(target, query, null, signal)
   }
   async readCatalogPage(
     scope: EnvironmentScope,
@@ -260,7 +284,10 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     cursor: string | null,
     signal: AbortSignal,
   ): Promise<CatalogPage> {
-    const page = await this.targetPage(scope.target, query, cursor, signal)
+    const page =
+      cursor && query.search
+        ? await this.searchPage(scope.target, query, cursor, signal)
+        : await this.targetPage(scope.target, query, cursor, signal)
     if (page.epoch !== scope.epoch) throw new Error('会话连接已变化。')
     return page
   }
@@ -288,12 +315,12 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   }
   async searchHistory(
     ref: SessionRef,
-    query: { text: string; cursor: string | null; archived: boolean },
+    query: { text: string; cursor: string | null; archived: boolean; keywords?: boolean },
     signal: AbortSignal,
   ) {
     const result = await request<Schema<'HistorySearchPage'>>(
       '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/history-search',
-      { query: query.text, cursor: query.cursor, archived: query.archived },
+      { query: query.text, cursor: query.cursor, archived: query.archived, keywords: query.keywords },
       'POST',
       signal,
     )

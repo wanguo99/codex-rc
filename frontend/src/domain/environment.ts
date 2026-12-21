@@ -21,6 +21,7 @@ export function summarizeDeviceConnections(
   return 'offline'
 }
 export type CatalogPage = EnvironmentScope & {
+  indexedHits?: string[]
   rows: ThreadSummary[]
   nextCursor: string | null
   loadedIds: string[]
@@ -52,6 +53,9 @@ export function mergeCatalogPage(page: CatalogPage, next: CatalogPage): CatalogP
     throw new Error('会话分页已变化')
   return {
     ...page,
+    ...(page.indexedHits || next.indexedHits
+      ? { indexedHits: [...new Set([...(page.indexedHits ?? []), ...(next.indexedHits ?? [])])] }
+      : {}),
     rows: [...new Map([...next.rows, ...page.rows].map((row) => [row.id, row])).values()],
     nextCursor: next.nextCursor,
     loadedIds: [...new Set([...page.loadedIds, ...next.loadedIds])],
