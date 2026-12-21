@@ -26,6 +26,11 @@ class CatalogLifecycleTests(CatalogFixture):
         body = {"cwd": wire.cwd, "operationId": str(uuid4()), "connectionEpoch": epoch}
         created = (await self.a.post(base + "/threads", json=body)).json()
         ident = created["threadId"]
+        rows = (await self.a.get(base + "/threads")).json()["threads"]
+        fresh = next(row for row in rows if row["id"] == ident)
+        self.assertGreater(fresh["initialCreatedAt"], 0)
+        self.assertIsNone(fresh["lastMessageAt"])
+        self.assertIsNone(fresh["lastInputAt"])
         settings = {
             "model": "fixture",
             "effort": "medium",
@@ -41,6 +46,35 @@ class CatalogLifecycleTests(CatalogFixture):
         )
         self.assertEqual(sum(m == "thread/start" for m, _ in wire.calls), 1)
         self.assertFalse(any(m == "turn/start" for m, _ in wire.calls))
+
+    async def test_new_name_survives_first_message_preview_and_lagging_catalog(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        base = f"/api/v2/targets/{target}/threads"
+        manager = self.runtime.active[target].manager
+
+        def body(**fields):
+            return dict(operationId=str(uuid4()), connectionEpoch=manager.epoch, **fields)
+
+        ident = (await self.a.post(base, json=body(cwd=wire.cwd))).json()["threadId"]
+        renamed = await self.a.post(f"{base}/{ident}/rename", json=body(name="Chosen title"))
+        self.assertEqual(renamed.json()["state"], "confirmed")
+
+        async def row():
+            rows = (await self.a.get(base)).json()["threads"]
+            return next(r for r in rows if r["id"] == ident)
+
+        self.assertEqual((await row())["title"], "Chosen title")
+        wire.indexed_created[ident] = dict(wire.created[ident], name=None, preview="")
+        self.assertGreater((await row())["initialCreatedAt"], 0)
+        manager.states[ident].last_input_at = 100
+        wire.indexed_created[ident]["preview"] = "First message"
+        current = await row()
+        self.assertEqual(current["title"], "Chosen title")
+        self.assertIsNone(current["initialCreatedAt"])
+        wire.created[ident]["name"] = "Later native rename"
+        self.assertEqual((await row())["title"], "Later native rename")
+        self.assertEqual(sum(m == "thread/name/set" for m, _ in wire.calls), 1)
 
     async def test_unverified_initial_settings_are_never_forwarded_or_silently_ignored(self):
         target = self.ids[0]

@@ -5184,6 +5184,17 @@
             "title": "Id",
             "type": "string"
           },
+          "initialCreatedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initialcreatedat"
+          },
           "lastAgentVersion": {
             "anyOf": [
               {

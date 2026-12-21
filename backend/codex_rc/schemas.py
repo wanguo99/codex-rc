@@ -24,6 +24,7 @@ class ThreadSummary(BaseModel):
     tokenUsage: dict[str, Any] | None = None
     contextRemainingPercent: int | None = None
     updatedAt: int | float
+    initialCreatedAt: float | None = None
     lastInputAt: float | None = None
     lastMessageAt: float | None = None
     recencyAt: float | None = None

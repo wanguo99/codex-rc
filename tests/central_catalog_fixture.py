@@ -47,6 +47,7 @@ class FakeWire:
         self.deleted = set()
         self.fail_create = False
         self.directory_info = {"isDirectory": True, "isFile": False, "isSymlink": False}
+        self.indexed_created = {}
         self.model = "fixture"
         self.profile = None
         self.queue_items = [{"id": "q1", "input": [{"type": "text", "text": "fixture queued"}]}]
@@ -86,6 +87,11 @@ class FakeWire:
                 [dict(metadata(T), name=self.name, cwd=self.cwd)]
                 if T in ids and T not in self.deleted
                 else []
+            )
+            rows.extend(
+                v
+                for k, v in self.indexed_created.items()
+                if k in params.get("includedThreadIds", self.indexed_created)
             )
             if params.get("ancestorThreadId"):
                 rows = [
@@ -147,8 +153,11 @@ class FakeWire:
             self.created[ident] = dict(metadata(ident), name="New fixture", cwd=self.cwd)
             data = {"thread": self.created[ident]}
         elif method == "thread/name/set":
-            assert params["threadId"] == T
-            self.name = params["name"]
+            if params["threadId"] in self.created:
+                self.created[params["threadId"]]["name"] = params["name"]
+            else:
+                assert params["threadId"] == T
+                self.name = params["name"]
         elif method == "thread/archive":
             self.archived.add(params["threadId"])
         elif method == "thread/unarchive":

@@ -8,7 +8,15 @@ export type CatalogRow = EnvironmentScope & {
   label: string
   thread: Pick<
     ThreadSummary,
-    'id' | 'title' | 'cwd' | 'source' | 'needsAttention' | 'attached' | 'lastAgentVersion' | 'lastMessageAt'
+    | 'initialCreatedAt'
+    | 'id'
+    | 'title'
+    | 'cwd'
+    | 'source'
+    | 'needsAttention'
+    | 'attached'
+    | 'lastAgentVersion'
+    | 'lastMessageAt'
   > & { status?: string | null }
   loaded: boolean | null
 }

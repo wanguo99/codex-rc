@@ -1319,3 +1319,32 @@ test('attachment removal is isolated by connection, thread and attachment kind',
   assert.equal(drafts.attachments(b).length, 1)
   assert.equal(drafts.fileAttachments(b).length, 1)
 })
+
+test('empty new sessions use creation time only in recent orders, below attention and pins', (t) => {
+  const s = state(t)
+  s.preferences.value.east.pins = ['pin']
+  s.catalog.value = [
+    ready(
+      page(east, [
+        thread('old', 10, { lastMessageAt: 10 }),
+        thread('unknown', null, { updatedAt: 999 }),
+        thread('first', null, { initialCreatedAt: 20 }),
+        thread('second', null, { initialCreatedAt: 21, cwd: '/fixture/new' }),
+        thread('pin', 2, { lastMessageAt: 2 }),
+        thread('attention', 1, { needsAttention: true }),
+      ]),
+    ),
+  ]
+  const ids = () => s.visibleRows.value.map((r) => r.threadId)
+  for (const mode of ['recent', 'message-recent']) {
+    s.sort.value = mode
+    assert.deepEqual(ids(), ['attention', 'pin', 'second', 'first', 'old', 'unknown'])
+    const ordinary = s.visibleRows.value.slice(2)
+    assert.equal(sections(ordinary, 'directory', mode, s.inputTime)[0].cwd, '/fixture/new')
+  }
+  s.sort.value = 'message-oldest'
+  assert.equal(ids()[2], 'old')
+  s.sort.value = 'message-recent'
+  s.catalog.value[0].page.rows[0].lastMessageAt = 22
+  assert.equal(ids()[2], 'old')
+})

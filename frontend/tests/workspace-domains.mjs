@@ -4580,3 +4580,33 @@ test('catalog search: mobile pagination and delayed history stay scoped to the q
     { viewport: { width: 375, height: 670 }, hasTouch: true },
   )
 })
+
+test('catalog: empty new session comes first until another message arrives', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, a, a2, b, versions } = ctx
+    ctx.updateAttention(false, undefined, false)
+    Object.assign(a, { lastMessageAt: 1700000001, lastInputAt: 1700000001 })
+    Object.assign(a2, { lastMessageAt: 1700000002, lastInputAt: 1700000002 })
+    Object.assign(b, {
+      initialCreatedAt: 1700000003,
+      lastMessageAt: null,
+      lastInputAt: null,
+      lastMessage: null,
+    })
+    await loginWorkspace(ctx)
+    const first = (name) =>
+      page.waitForFunction(
+        (text) => document.querySelector('.thread-entry .session-title-text')?.textContent.trim() === text,
+        name,
+        { timeout: 5000 },
+      )
+    await page.getByLabel('会话排序', { exact: true }).selectOption('message-recent')
+    await first(b.title)
+    await page.setViewportSize({ width: 375, height: 680 })
+    await first(b.title)
+    a.lastMessageAt = 1700000004
+    versions.east.revision++
+    ctx.publish()
+    await first(a.title)
+  })
+})

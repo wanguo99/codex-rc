@@ -66,6 +66,7 @@ export async function assertCreationName(outcome, width) {
     const initialWrites = []
     await page.route('**/west/threads/created-1/settings', async (route) => {
       const body = route.request().postDataJSON()
+      assert.equal(attempts.length, 1, 'name must be submitted before settings')
       initialWrites.push(body)
       const receipt = {
         targetId: 'west',

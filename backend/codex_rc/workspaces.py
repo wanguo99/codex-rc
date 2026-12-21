@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from collections.abc import Awaitable, Callable
 
@@ -210,7 +211,7 @@ class Workspaces:
             or meta.get("cwd") != cwd
         ):
             raise UncertainOperation("创建结果尚不能核对，请刷新列表。")
-        s = ThreadState(ident, meta, attached=True)
+        s = ThreadState(ident, meta, attached=True, initial_created_at=time.time())
         s.settings.update(
             {
                 k: result[k]

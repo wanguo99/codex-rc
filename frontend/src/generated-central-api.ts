@@ -3240,6 +3240,8 @@ export interface components {
       gitBranch?: string | null
       /** Id */
       id: string
+      /** Initialcreatedat */
+      initialCreatedAt?: number | null
       /** Lastagentversion */
       lastAgentVersion?: string | null
       /** Lastinputat */

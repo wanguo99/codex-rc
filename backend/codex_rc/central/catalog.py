@@ -264,6 +264,10 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 snapshot = ThreadState(row["id"], meta).summary()
                 for field in ("status", "flags", "needsAttention", "model", "modelProvider"):
                     row[field] = snapshot[field]
+                # The saved index can still contain the first prompt or an
+                # empty preview after the native rename has succeeded.
+                if meta.get("name"):
+                    row["title"] = snapshot["title"]
                 attached = m.states.get(row["id"])
                 if attached and attached.attached and row["id"] in m.verified:
                     # The verified live request lifecycle overrides the
@@ -282,6 +286,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                         "actualModel",
                         "tokenUsage",
                         "contextRemainingPercent",
+                        "initialCreatedAt",
                         "lastMessageAt",
                         "lastInputAt",
                         "lastMessage",

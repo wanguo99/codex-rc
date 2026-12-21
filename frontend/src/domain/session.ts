@@ -6,6 +6,7 @@ export interface ThreadSummary {
   cwd: string
   model: string | null
   updatedAt: number
+  initialCreatedAt?: number | null
   lastInputAt?: number | null
   lastMessageAt?: number | null
   recencyAt?: number | null

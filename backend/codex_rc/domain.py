@@ -595,6 +595,7 @@ class ThreadState:
     cursor: str | None = None
     history_truncated: bool = False
     last_input_at: float | None = None
+    initial_created_at: float | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def update_metadata(self, meta: dict) -> None:
@@ -665,6 +666,9 @@ class ThreadState:
             "tokenUsage": self.token_usage,
             "contextRemainingPercent": context_remaining(self.token_usage),
             "updatedAt": activity_at,
+            "initialCreatedAt": self.initial_created_at
+            if not self.turns and not self.last_input_at
+            else None,
             "lastInputAt": self.last_input_at,
             "recencyAt": m.get("recencyAt"),
             "lastMessage": last_message,

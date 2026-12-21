@@ -271,6 +271,19 @@ export function useSessionManagement(options: Options) {
       // Late creation receipts restore the thread without replaying settings or naming.
       const created = { target: scope.target, epoch: scope.epoch, threadId: result.resourceId }
       const active = () => sameSelection(created) && lifecycleCurrent(created)
+      // Submit the explicit title before model initialization can delay or fail.
+      if (name && active()) {
+        try {
+          await lifecycle.submit({ kind: 'rename', scope: created, name, archived: false }, active)
+        } catch {
+          if (active())
+            lifecycleError.value = lifecycle.pendingFor(created).some((entry) => entry.action === 'rename')
+              ? '会话已创建，名称待核对。请点击「核对命名操作」。'
+              : '会话已创建，名称未设置。可从会话菜单重新命名。'
+        } finally {
+          schedule()
+        }
+      }
       if (settings && active()) {
         await nextTick()
         if (!active()) return
@@ -279,17 +292,6 @@ export function useSessionManagement(options: Options) {
         const applied = await options.applyModel(settings)
         if (!active()) return
         if (!applied) lifecycleError.value = '会话已创建，模型设置未确认。请在会话内核对，勿重复创建。'
-      }
-      if (!name || !active()) return
-      try {
-        await lifecycle.submit({ kind: 'rename', scope: created, name, archived: false }, active)
-      } catch {
-        if (active())
-          lifecycleError.value = lifecycle.pendingFor(created).some((entry) => entry.action === 'rename')
-            ? '会话已创建，名称待核对。请点击「核对命名操作」。'
-            : '会话已创建，名称未设置。可从会话菜单重新命名。'
-      } finally {
-        schedule()
       }
     },
     pending: (scope: EnvironmentScope) =>

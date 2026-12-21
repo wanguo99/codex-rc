@@ -19,6 +19,7 @@ interface Sortable {
   title: string
   cwd: string
   lastMessageAt?: number | null
+  initialCreatedAt?: number | null
 }
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 export const compareNames = (a: string, b: string) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)
@@ -43,6 +44,13 @@ export function compareTimes(a: number | null | undefined, b: number | null | un
 function compareTitles(a: string, b: string, descending: boolean) {
   return Number(!a.trim()) - Number(!b.trim()) || (descending ? compareNames(b, a) : compareNames(a, b))
 }
+// A confirmed empty thread has no message clock. Use its creation time for
+// recent ordering only, without presenting it as input or message activity.
+function orderTime(mode: SortMode, thread: Sortable, time: number | null | undefined) {
+  return (mode === 'recent' || mode === 'message-recent') && isKnownTime(thread.initialCreatedAt)
+    ? thread.initialCreatedAt
+    : time
+}
 export function compareThreads<T>(
   a: T,
   b: T,
@@ -51,17 +59,16 @@ export function compareThreads<T>(
   inputTime: (item: T) => number,
   messageTime: (item: T) => number | null | undefined = (item) => thread(item).lastMessageAt,
 ): number {
+  const stamp = (item: T) =>
+    orderTime(mode, thread(item), mode.startsWith('message-') ? messageTime(item) : inputTime(item))
   switch (mode) {
     case 'directory':
       return compareDirectories(thread(a).cwd, thread(b).cwd) || compareTimes(inputTime(a), inputTime(b))
     case 'title-asc':
     case 'title-desc':
       return compareTitles(thread(a).title, thread(b).title, mode === 'title-desc')
-    case 'message-recent':
-    case 'message-oldest':
-      return compareTimes(messageTime(a), messageTime(b), mode === 'message-oldest')
     default:
-      return compareTimes(inputTime(a), inputTime(b), mode === 'oldest')
+      return compareTimes(stamp(a), stamp(b), mode === 'oldest' || mode === 'message-oldest')
   }
 }
 // A group's key is its earliest/latest known timestamp or first title in the
@@ -88,7 +95,9 @@ export function compareGroups<T>(
   const oldest = mode === 'oldest' || mode === 'message-oldest'
   const stamp = (items: T[]) =>
     items.reduce((best, item) => {
-      const value = knownTime(mode.startsWith('message-') ? messageTime(item) : inputTime(item))
+      const value = knownTime(
+        orderTime(mode, thread(item), mode.startsWith('message-') ? messageTime(item) : inputTime(item)),
+      )
       return value && (!best || (oldest ? value < best : value > best)) ? value : best
     }, 0)
   return compareTimes(stamp(a.items), stamp(b.items), oldest) || directory
