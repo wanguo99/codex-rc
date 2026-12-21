@@ -3497,6 +3497,10 @@ for (const managed of [true, false])
         assert.equal(updates.filter((x) => x.action === 'install').length, 0)
         assert.equal(await period.inputValue(), managed ? 'weekly' : 'off')
         await page.setViewportSize({ width: 320, height: 640 })
+        // The workspace applies the mobile viewport on the next animation frame.
+        await page.waitForFunction(
+          () => document.documentElement.style.getPropertyValue('--app-height') === '640px',
+        )
         assert.ok(await visibleSave())
         assert.ok(await panel.getByRole('tabpanel').evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
         await panel.getByText('预览诊断信息').scrollIntoViewIfNeeded()
