@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ApiError, IdentityConfirmationCancelled, opaqueId, request } from './api'
+import { ApiError, opaqueId, request } from './api'
 import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
@@ -163,7 +163,7 @@ async function action(work: () => Promise<void>) {
       emit('changed')
     }
   } catch (e) {
-    if (active && version === actionVersion && !(e instanceof IdentityConfirmationCancelled)) {
+    if (active && version === actionVersion) {
       if (e instanceof ApiError && e.status === 401) emit('fail', e)
       else formError.value = e instanceof Error ? e.message : '操作未完成，请重试。'
     }

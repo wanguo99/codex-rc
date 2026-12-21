@@ -163,7 +163,7 @@ class CredentialVault:
         return b"codex-rc:ssh-password:v1:" + CredentialVault.aad(binding, target, revision, "")
 
     def prepare_password(self, db, owner, target, secret, *, enrollment=False):
-        self.registry.require_active(db, owner, recent=not enrollment)
+        self.registry.require_active(db, owner)
         binding = self.registry.owned(db, owner, target)
         old = self.password_info(db, target)
         if enrollment and (
@@ -211,7 +211,7 @@ class CredentialVault:
             if saved_restore:
                 verified = self.registry.require_saved_restore(db, owner, target, mode=saved_restore)
             else:
-                self.registry.require_active(db, owner, recent=True)
+                self.registry.require_active(db, owner)
             binding = self.registry.owned(db, owner, target)
             row = db.execute(
                 "SELECT * FROM target_passwords WHERE target_id=? AND revision=?", (target, revision)
@@ -279,7 +279,7 @@ class CredentialVault:
 
     def _replace(self, identity, target_id, expected_revision, public, private):
         with self.registry.repo.db(write=True) as conn:
-            self.registry.require_active(conn, identity, recent=True)
+            self.registry.require_active(conn, identity)
             binding = self.registry.owned(conn, identity, target_id)
             old = conn.execute(
                 "SELECT revision FROM target_credentials WHERE target_id=?", (target_id,)
@@ -333,7 +333,7 @@ class CredentialVault:
 
     def prepare_rotation(self, owner, target, expected_revision):
         with self.registry.repo.db(write=True) as db:
-            self.registry.require_active(db, owner, recent=True)
+            self.registry.require_active(db, owner)
             binding = self.registry.owned(db, owner, target)
             current = db.execute(
                 "SELECT revision FROM target_credentials WHERE target_id=?", (target,)
@@ -400,10 +400,10 @@ class CredentialVault:
             verified = None
             if saved_restore:
                 if candidate_id:
-                    raise PermissionError("Candidate credentials require recent authentication")
+                    raise PermissionError("Candidate credentials require an explicit connection")
                 verified = self.registry.require_saved_restore(conn, identity, target_id, mode=saved_restore)
             else:
-                self.registry.require_active(conn, identity, recent=True)
+                self.registry.require_active(conn, identity)
             binding = self.registry.owned(conn, identity, target_id)
             if candidate_id:
                 row = conn.execute(

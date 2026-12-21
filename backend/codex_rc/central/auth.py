@@ -14,7 +14,6 @@ from fastapi import HTTPException
 from .browser_login import BrowserConflict
 from .repository import CentralIdentity, CentralRepository
 from .session_keys import active as active_session_key
-from .web_identity import recently_confirmed
 from ..passwords import (
     normalize_username,
     hash_password,
@@ -25,13 +24,6 @@ from ..passwords import (
 
 SESSION_SECONDS = 8 * 3600
 REMEMBER_SECONDS = 30 * 86400
-
-
-class RecentAuthRequired(HTTPException):
-    """Only raised by the pre-operation recent Web identity gate."""
-
-    def __init__(self):
-        super().__init__(403, "此操作需要重新验证当前 Web 账号身份。")
 
 
 class CentralAuth:
@@ -253,8 +245,3 @@ class CentralAuth:
         async with self.kdf_slots:
             encoded = await asyncio.to_thread(hash_password, password)
         return self.repo.create_user(username, encoded, actor, must_change_password=True, role=role)
-
-    @staticmethod
-    def require_recent(identity: CentralIdentity):
-        if not recently_confirmed(identity.issued_at, time()):
-            raise RecentAuthRequired()

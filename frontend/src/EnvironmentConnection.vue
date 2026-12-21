@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
-import { ApiError, IdentityConfirmationCancelled, request, opaqueId } from './api'
+import { ApiError, request, opaqueId } from './api'
 import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
@@ -90,7 +90,6 @@ let statusRead: AbortController | undefined
 let credentialRead: AbortController | undefined
 let credentialReadAt = -Infinity
 function failure(e: unknown, notice = error) {
-  if (e instanceof IdentityConfirmationCancelled) return
   if (e instanceof ApiError && (e.status === 401 || e.status === 404)) emit('fail', e)
   notice.value = e instanceof Error ? e.message : '读取连接失败。'
 }

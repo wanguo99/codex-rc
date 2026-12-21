@@ -626,7 +626,8 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(send().json()["period"], "off")
         self.assertFalse((directory / "job.json").exists())
 
-    def test_update_access_is_opt_in_admin_scoped_and_idempotent(self):
+    @patch("codex_rc.central.updates.subprocess.run")
+    def test_update_access_is_opt_in_admin_scoped_and_idempotent(self, wake):
         from codex_rc.central import update_state
         from uuid import uuid4
 
@@ -649,14 +650,32 @@ class CentralWebTests(unittest.TestCase):
         def send(client, body):
             return client.post(path, json=body, headers=HEADERS)
 
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE web_sessions SET issued_at=?", (time() - 3600,))
         self.assertEqual(send(other, payload).status_code, 403)
         self.assertEqual(send(admin, payload).status_code, 409)
         update_state.write(directory, "cache.json", dict(latest="0.1.0", installable=True))
         self.assertEqual(send(admin, dict(payload, url="http://example.invalid")).status_code, 422)
+        wake.assert_not_called()
+        check = dict(operationId=str(uuid4()), action="check")
+        wake.side_effect = OSError("no user bus")
+        self.assertEqual(send(admin, check).status_code, 202)
+        self.assertEqual(send(admin, check).json()["operationId"], check["operationId"])
+        wake.assert_called_once()
+        job = update_state.read(directory, "job.json")
+        self.assertEqual(job["state"], "queued")
+        update_state.write(directory, "job.json", dict(job, state="completed"))
+        wake.reset_mock(side_effect=True)
         self.assertEqual(send(admin, payload).status_code, 202)
         self.assertEqual(send(admin, payload).json()["operationId"], payload["operationId"])
         self.assertEqual(send(admin, dict(payload, operationId=str(uuid4()))).status_code, 409)
         self.assertNotIn("identity", admin.get(path).json())
+        wake.assert_called_once()
+        self.assertEqual(
+            wake.call_args.args[0],
+            ["/usr/bin/systemctl", "--user", "--no-block", "start", "codex-rc-update.service"],
+        )
+        self.assertEqual(wake.call_args.kwargs["timeout"], 1)
         (directory / "policy.json").unlink()
         self.assertEqual(admin.get(path).status_code, 403)
 
@@ -985,11 +1004,11 @@ class CentralWebTests(unittest.TestCase):
         with self.repo.db(write=True) as db:
             db.execute("UPDATE web_sessions SET issued_at=?", (time() - 1000,))
             expiry = db.execute("SELECT expires_at FROM web_sessions").fetchone()[0]
-        self.assertTrue(c.get("/api/v2/auth/session").json()["needsConfirmation"])
+        self.assertFalse(c.get("/api/v2/auth/session").json()["needsConfirmation"])
         self.assertEqual(
             c.post("/api/v2/auth/confirm", headers=HEADERS, json={"password": OTHER}).status_code, 403
         )
-        self.assertTrue(c.get("/api/v2/auth/session").json()["needsConfirmation"])
+        self.assertFalse(c.get("/api/v2/auth/session").json()["needsConfirmation"])
         self.assertEqual(
             c.post("/api/v2/auth/confirm", headers=HEADERS, json={"password": PASSWORD}).status_code, 200
         )

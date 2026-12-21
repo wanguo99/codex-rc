@@ -221,12 +221,12 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(explicit.status_code, 409, explicit.text)
         reconnect = await self.a.post(path + "/reconnect", json={"operationId": str(uuid4())})
         self.assertEqual(reconnect.status_code, 409, reconnect.text)
-        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        self.runtime.restore_after_login(self.ida, self.root)
         self.assertNotIn(target, self.runtime.active)
         self.assertEqual(len(self.wires), 1)
 
         addresses.remove("192.0.2.10")
-        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        self.runtime.restore_after_login(self.ida, self.root)
         await self.wait_online(target)
         self.assertNotEqual(self.runtime.active[target].manager.epoch, initial_epoch)
         self.assertEqual(len(self.wires), 2)
@@ -351,12 +351,12 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(explicit.status_code, 409, explicit.text)
         quick = await self.a.post(path + "/reconnect", json={"operationId": str(uuid4())})
         self.assertEqual(quick.status_code, 409, quick.text)
-        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        self.runtime.restore_after_login(self.ida, self.root)
         self.assertNotIn(target, self.runtime.active)
         self.assertEqual(len(self.wires), 1)
 
         addresses.remove(body["address"])
-        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        self.runtime.restore_after_login(self.ida, self.root)
         await self.wait_online(target)
         self.assertNotEqual(self.runtime.active[target].manager.epoch, initial)
         self.assertEqual(len(self.wires), 2)
@@ -630,13 +630,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         token = self.a.cookies.get(COOKIE)
         owner = self.app.state.auth.identity(token)
         self.assertIsNotNone(owner)
-        # The normal credential, enrollment and connection endpoints still
-        # require recent authentication; this path cannot supply a new password.
-        connect = await self.a.post(
-            f"/api/v2/targets/{live}/connect",
-            json={"method": "password", "password": "fixture", "operationId": str(uuid4())},
-        )
-        self.assertEqual(connect.status_code, 403)
+        with self.repo.db() as db, self.assertRaises(PermissionError):
+            self.runtime.registry.require_active(db, self.ida)
 
         async def open_workspace(device=None):
             incoming, outgoing = asyncio.Queue(), asyncio.Queue()
@@ -830,7 +825,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(self.wires), healthy_count + 1)
             # Refreshing this still-valid login must not retry a failed new
             # verification, wake a history, or undo its explicit disconnect.
-            self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+            self.runtime.restore_after_login(self.ida, self.root)
             await asyncio.sleep(0.1)
             self.assertEqual(len(self.wires), healthy_count + 1)
             self.assertFalse(self.runtime.active)
@@ -881,7 +876,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(confirmation.status_code, 200)
         owner = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
         self.assertGreater(owner.issued_at, self.ida.issued_at)
-        self.runtime.restore_after_login(owner, self.root, saved_restore=True)
+        self.runtime.restore_after_login(owner, self.root)
         self.assertNotIn(target, self.runtime.active)
         self.assertEqual(len(self.wires), 1)
 
@@ -1014,7 +1009,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 while target in self.runtime.active:
                     await asyncio.sleep(0.01)
             self.assertFalse(self.runtime.recovering)
-            self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+            self.runtime.restore_after_login(self.ida, self.root)
             self.assertNotIn(target, self.runtime.active)
 
         failed = (await self.a.get(path + "/status")).json()
@@ -1232,7 +1227,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.repo.targets(self.ida), [])
         self.assertFalse(self.runtime.active)
 
-    async def test_valid_older_session_enrolls_once_but_cannot_change_credentials(self):
+    async def test_valid_older_session_enrolls_and_can_manage_credentials(self):
         initialize_vault_key(self.runtime.registry, self.root)
         with self.repo.db(write=True) as db:
             db.execute(
@@ -1245,12 +1240,15 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         target = response.json()["targetId"]
         self.assertEqual(len(self.wires), 1)
         with self.repo.db() as db:
-            self.assertTrue(
+            revision = db.execute(
+                "SELECT revision FROM target_passwords WHERE target_id=?", (target,)
+            ).fetchone()[0]
+        response = await self.a.delete(f"/api/v2/targets/{target}/saved-password?revision={revision}")
+        self.assertEqual(response.status_code, 200, response.text)
+        with self.repo.db() as db:
+            self.assertIsNone(
                 db.execute("SELECT 1 FROM target_passwords WHERE target_id=?", (target,)).fetchone()
             )
-        response = await self.a.post(f"/api/v2/targets/{target}/connect", json=self.body()["credential"])
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()["code"], "RECENT_AUTH_REQUIRED")
         self.assertEqual(len(self.wires), 1)
 
     async def test_reserved_socket_is_checked_before_enrollment_and_on_connect(self):

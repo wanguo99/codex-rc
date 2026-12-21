@@ -30,25 +30,14 @@ let mutationReady: (() => boolean) | null = null
 export function bindMutationReadiness(handler: typeof mutationReady) {
   mutationReady = handler
 }
-let confirmRecent: ((path: string, method: string) => Promise<boolean>) | null = null
-export function bindRecentConfirmation(handler: typeof confirmRecent) {
-  confirmRecent = handler
-}
-export class IdentityConfirmationCancelled extends Error {
-  constructor() {
-    super('已取消身份确认，本次操作未执行。')
-  }
-}
-
 // A status alone cannot distinguish validation from an unavailable post-write receipt.
 export function definitelyNotSent(error: unknown) {
   return (
-    error instanceof IdentityConfirmationCancelled ||
-    (error instanceof ApiError &&
-      error.phase === 'before_dispatch' &&
-      error.nextAction === 'correct' &&
-      !!error.code &&
-      error.code !== 'OPERATION_ID_CONFLICT')
+    error instanceof ApiError &&
+    error.phase === 'before_dispatch' &&
+    error.nextAction === 'correct' &&
+    !!error.code &&
+    error.code !== 'OPERATION_ID_CONFLICT'
   )
 }
 
@@ -280,23 +269,6 @@ export async function request<T>(
       await delay(retryDelay, signal)
       retryDelay = Math.min(5000, retryDelay * 2)
     }
-  }
-  // Only this machine-readable, pre-operation rejection proves the mutation
-  // did not execute. Never retry an unknown result, a generic 403 or a failed
-  // confirmation; the user must explicitly choose "验证并继续".
-  if (
-    response.status === 403 &&
-    result.code === 'RECENT_AUTH_REQUIRED' &&
-    path.startsWith('/api/v2/') &&
-    path !== '/api/v2/auth/confirm' &&
-    !readOnly &&
-    confirmRecent &&
-    expectedDevice &&
-    started === scopeGeneration
-  ) {
-    if (!(await confirmRecent(path, method))) throw new IdentityConfirmationCancelled()
-    if (started !== scopeGeneration) throw new IdentityConfirmationCancelled()
-    ;({ response, result } = await attempt())
   }
   if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
   if (signal?.aborted && readOnly) throw signal.reason

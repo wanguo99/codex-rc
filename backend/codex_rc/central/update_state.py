@@ -130,7 +130,7 @@ def enqueue(directory, identity, action, target, operation):
                 job["target"],
             ):
                 raise ValueError
-            return view(directory)
+            return view(directory), False
         if job.get("state") in ACTIVE or (
             action == job.get("action") and time() - job.get("submitted", 0) < 15
         ):
@@ -154,7 +154,7 @@ def enqueue(directory, identity, action, target, operation):
                 state="queued",
             ),
         )
-        return view(directory)
+        return view(directory), True
 
 
 PERIODS = {"daily": 86400, "weekly": 604800, "monthly": 2592000, "off": 0}

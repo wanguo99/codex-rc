@@ -4,9 +4,8 @@ export type CentralPanel = 'targets' | 'users'
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentManager from './EnvironmentManager.vue'
-import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
+import { ApiError, request } from '../api'
 import type { components } from '../generated-central-api'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
 import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
@@ -76,38 +75,17 @@ const password = ref('')
 const error = ref('')
 const loading = ref(false)
 const busy = ref(false)
-const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | null>(null)
-const locked = computed(() => busy.value || !!pending.value)
+const locked = busy
 const detailTarget = ref<string | null>(null)
 const enrolling = ref(false)
-const panelBlocked = computed(() => !!pending.value || enrolling.value || detailTarget.value !== null)
+const panelBlocked = computed(() => enrolling.value || detailTarget.value !== null)
 const lifetime = new AbortController()
 let read: AbortController | undefined
 const labels = { targets: '连接管理', users: '用户管理' }
 const paths = { targets: '/api/v2/targets', users: '/api/v2/admin/users' }
 
-function actionLabel(path: string, method: string) {
-  if (['/api/v2/enroll-ssh', '/api/v2/enroll-windows-ssh', '/api/v2/environment-requests'].includes(path))
-    return '添加连接'
-  if (path.endsWith('/connect')) return '建立连接'
-  if (path.startsWith('/api/v2/admin/')) return '管理 Web 用户'
-  if (path === '/api/v2/auth/recovery-settings') return '设置密码找回方式'
-  return method === 'DELETE' ? '移除授权' : '更新连接配置'
-}
-function settle(accepted: boolean) {
-  const current = pending.value
-  pending.value = null
-  current?.resolve(accepted)
-}
-bindRecentConfirmation((path, method) => {
-  if (lifetime.signal.aborted || pending.value) return Promise.resolve(false)
-  return new Promise<boolean>((resolve) => {
-    pending.value = { action: actionLabel(path, method), resolve }
-  })
-})
-
 function failure(value: unknown) {
-  if (value instanceof IdentityConfirmationCancelled || lifetime.signal.aborted) return
+  if (lifetime.signal.aborted) return
   if (value instanceof ApiError && value.status === 401) {
     emit('expired')
     return
@@ -439,15 +417,12 @@ watch(
     createRole.value = 'user'
     inviteDuration.value = 86400
     username.value = password.value = ''
-    settle(false)
     void refresh()
   },
   { immediate: true },
 )
 onBeforeUnmount(() => {
   lifetime.abort()
-  settle(false)
-  bindRecentConfirmation(null)
 })
 </script>
 
@@ -680,14 +655,6 @@ onBeforeUnmount(() => {
       </template>
     </div>
   </WorkspacePanel>
-  <CentralIdentityDialog
-    v-if="pending"
-    :username="name"
-    :action="pending.action"
-    @confirmed="settle(true)"
-    @cancel="settle(false)"
-    @expired="emit('expired')"
-  />
 </template>
 
 <style scoped>

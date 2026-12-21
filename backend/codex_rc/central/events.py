@@ -222,7 +222,7 @@ def install_catalog_events(
             if updating:
                 await _notify_update(ws)
                 return
-            connections.restore_after_login(owner, directory, saved_restore=True)
+            connections.restore_after_login(owner, directory)
 
             def valid_subscription():
                 current = auth.identity(token)

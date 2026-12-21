@@ -52,9 +52,9 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
 
     @app.delete("/api/v2/targets/{target_id}/saved-password", response_model=AcceptedResponse)
     async def forget_password(target_id: str, revision: UUID, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         with repo.db(write=True) as db:
-            registry.require_active(db, identity, recent=True)
+            registry.require_active(db, identity)
             registry.owned_ssh(db, identity, target_id)
             if not db.execute(
                 "DELETE FROM target_passwords WHERE target_id=? AND revision=?", (target_id, str(revision))
@@ -69,7 +69,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         request: Request,
         body: GenerateKey | RegisterPublicKey = Body(default_factory=GenerateKey),
     ):
-        identity = require(request, recent=True)
+        identity = require(request)
         registry.resolve(identity, target_id)
         try:
             store = vault()
@@ -95,7 +95,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
 
     @app.post("/api/v2/targets/{target_id}/credentials/rotate", response_model=CandidateView)
     async def prepare_rotation(target_id: str, body: RotateBody, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         registry.resolve(identity, target_id)
         try:
             info = vault().prepare_rotation(identity, target_id, body.expectedRevision)
@@ -110,9 +110,9 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         "/api/v2/targets/{target_id}/credentials/candidates/{candidate_id}", response_model=AcceptedResponse
     )
     async def cancel_rotation(target_id: str, candidate_id: str, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         with repo.db(write=True) as db:
-            registry.require_active(db, identity, recent=True)
+            registry.require_active(db, identity)
             registry.owned_ssh(db, identity, target_id)
             if not db.execute(
                 "DELETE FROM candidate_credentials WHERE target_id=? AND id=?", (target_id, candidate_id)
@@ -130,7 +130,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
 
     @app.post("/api/v2/targets/{target_id}/connect", response_model=ConnectionStatus, status_code=202)
     async def connect(target_id: str, body: ConnectBody, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         registry.resolve(identity, target_id)
         operation = str(body.operationId)
         snapshot = connections.status(identity, target_id)
@@ -202,9 +202,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
     async def recovery_policy(target_id: str, body: RecoveryBody, request: Request):
         from .device_recovery import configure
 
-        return await configure(
-            connections, require(request, recent=body.policy != "disabled"), target_id, body
-        )
+        return await configure(connections, require(request), target_id, body)
 
     @app.post("/api/v2/targets/{target_id}/disconnect", response_model=ConnectionStatus)
     async def disconnect(
@@ -214,13 +212,13 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
 
     @app.patch("/api/v2/targets/{target_id}", response_model=TargetView)
     async def rename(target_id: str, body: RenameTarget, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         try:
             label = registry.label(body.label)
         except ValueError:
             raise HTTPException(422, "环境名称无效。") from None
         with repo.db(write=True) as db:
-            registry.require_active(db, identity, recent=True)
+            registry.require_active(db, identity)
             registry.owned(db, identity, target_id)
             if not db.execute(
                 "UPDATE targets SET label=?,config_revision=config_revision+1 WHERE id=? AND config_revision=?",
@@ -232,9 +230,9 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
 
     @app.delete("/api/v2/targets/{target_id}", response_model=AcceptedResponse)
     async def remove(target_id: str, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         with repo.db(write=True) as db:
-            registry.require_active(db, identity, recent=True)
+            registry.require_active(db, identity)
             binding = registry.owned(db, identity, target_id)
             db.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (binding["id"],))
             db.execute("UPDATE targets SET status='disabled' WHERE id=?", (target_id,))

@@ -62,8 +62,8 @@ class TargetRegistry:
         return None
 
     @staticmethod
-    def require_active(conn, identity: CentralIdentity, *, recent=False):
-        if not authorized_session(conn, identity, recent=recent):
+    def require_active(conn, identity: CentralIdentity):
+        if not authorized_session(conn, identity):
             raise PermissionError("Web authorization changed")
 
     @staticmethod
@@ -241,7 +241,7 @@ class TargetRegistry:
     def request(self, identity: CentralIdentity, label: str, endpoint: SSHEndpoint):
         label = self.label(label)
         with self.repo.db(write=True) as conn:
-            self.require_active(conn, identity, recent=True)
+            self.require_active(conn, identity)
             if self.remote_guard is not None:
                 raise ValueError("Windows hosts require a verified SSH pin for direct enrollment.")
             inventory = active_inventory(conn)
@@ -296,7 +296,7 @@ class TargetRegistry:
 
     def cancel_request(self, identity: CentralIdentity, ident: str):
         with self.repo.db(write=True) as conn:
-            self.require_active(conn, identity, recent=True)
+            self.require_active(conn, identity)
             if not conn.execute(
                 "DELETE FROM environment_requests WHERE user_id=? AND workspace_id=? AND id=?",
                 (identity.user_id, identity.workspace_id, ident),
@@ -451,7 +451,7 @@ class TargetRegistry:
     def claim(self, identity: CentralIdentity, approval_id: str) -> str:
         """Claim an immutable approved binding; no user-supplied endpoint fields."""
         with self.repo.db(write=True) as conn:
-            self.require_active(conn, identity, recent=True)
+            self.require_active(conn, identity)
             return self._claim(conn, identity, approval_id)
 
     def _claim(self, conn, identity, approval_id):
@@ -550,7 +550,7 @@ class TargetRegistry:
             if saved_restore:
                 self.require_saved_restore(conn, identity, target_id, mode=saved_restore)
             else:
-                self.require_active(conn, identity, recent=True)
+                self.require_active(conn, identity)
             binding = self.binding(self.owned_ssh(conn, identity, target_id))
             if (
                 self.direct_hosts is not None

@@ -8,7 +8,6 @@ import sqlite3
 from contextlib import AsyncExitStack, asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import uuid4
-from time import time
 
 from ..http_contract import declare_contract, SessionRequired
 from fastapi import FastAPI, Response, Header, HTTPException, Request
@@ -25,8 +24,6 @@ from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
 from .budget import ReadFailureLog, ReadLimitExceeded
-from .auth import RecentAuthRequired
-from .web_identity import recently_confirmed
 from . import updates
 from .accounts import install_account_routes
 from .offboarding import depart, set_platform_role
@@ -190,10 +187,6 @@ def create_central_app(
     async def target_read_error(request, exc):
         return error(503, exc.detail, "TARGET_READ_UNAVAILABLE", request=request)
 
-    @app.exception_handler(RecentAuthRequired)
-    async def recent_identity(request, exc):
-        return error(403, exc.detail, "RECENT_AUTH_REQUIRED")
-
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
         return error(
@@ -238,9 +231,7 @@ def create_central_app(
     async def changed_identity(request, exc):
         return error(403, "授权已变化，请重新登录。", request=request)
 
-    def require(
-        request: Request, *, admin=False, recent=False, allow_password_change=False
-    ) -> CentralIdentity:
+    def require(request: Request, *, admin=False, allow_password_change=False) -> CentralIdentity:
         identity = auth.identity(session_token(request))
         if not identity:
             raise SessionRequired()
@@ -252,8 +243,6 @@ def create_central_app(
             raise HTTPException(403, "请先修改初始密码。")
         if admin and identity.platform_role != "admin":
             raise HTTPException(403, "当前用户无管理权限。")
-        if recent:
-            auth.require_recent(identity)
         return identity
 
     @app.get("/api/v2/deployment", response_model=DeploymentView)
@@ -392,7 +381,7 @@ def create_central_app(
                 if updates.enabled(config.database.parent / "updates", identity, notices)
                 else {}
             ),
-            "needsConfirmation": not recently_confirmed(identity.issued_at, time()),
+            "needsConfirmation": False,
             "user": {
                 "id": identity.user_id,
                 "username": identity.username,
@@ -481,7 +470,7 @@ def create_central_app(
 
     @app.post("/api/v2/admin/users", response_model=UserView, status_code=201)
     async def create_user(body: CreateUserBody, request: Request):
-        identity = require(request, admin=True, recent=True)
+        identity = require(request, admin=True)
         if config.initial_password_policy == "random":
             raise HTTPException(422, "当前策略要求生成随机初始密码。")
         try:
@@ -498,7 +487,7 @@ def create_central_app(
 
     @app.patch("/api/v2/admin/users/{user_id}", response_model=UserView)
     async def set_user(user_id: str, body: SetUserBody, request: Request):
-        identity = require(request, admin=True, recent=True)
+        identity = require(request, admin=True)
         try:
             result = repo.set_enabled(user_id, body.enabled, identity)
         except KeyError:
@@ -511,7 +500,7 @@ def create_central_app(
 
     @app.patch("/api/v2/admin/users/{user_id}/role", response_model=UserView)
     async def change_role(user_id: str, body: SetPlatformRoleBody, request: Request):
-        actor = require(request, admin=True, recent=True)
+        actor = require(request, admin=True)
         try:
             result, changed = set_platform_role(
                 repo,
@@ -529,7 +518,7 @@ def create_central_app(
 
     @app.post("/api/v2/admin/users/{user_id}/offboard", response_model=UserView)
     async def offboard_user(user_id: str, request: Request):
-        actor = require(request, admin=True, recent=True)
+        actor = require(request, admin=True)
         try:
             result = depart(
                 repo,

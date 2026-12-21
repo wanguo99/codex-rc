@@ -42,7 +42,6 @@ export async function withWorkspaceFixture(run, options = {}) {
     let secondAccount = false
     let enrolledTarget
     let enrolledWindows
-    let recentCentralIdentity = false
     let centralUserCreated = false
     let newUserRole = 'user'
     let roleRequests = 0
@@ -341,10 +340,6 @@ export async function withWorkspaceFixture(run, options = {}) {
           unreadable: 0,
           ...{ targetId: target, epoch: versions[target].epoch },
         }
-      } else if (secondAccount && path === api + '/auth/confirm') {
-        assert.deepEqual(req.postDataJSON(), { password: 'synthetic-fixture' })
-        recentCentralIdentity = true
-        json = { confirmed: true }
       } else if (authenticated && path === api + '/enrollment-policy') {
         json = {
           selfService: true,
@@ -369,13 +364,6 @@ export async function withWorkspaceFixture(run, options = {}) {
           [body.address, body.linuxUser, body.credential.password, body.credential.remember],
           ['192.0.2.42', 'fixture-user', 'synthetic-ssh-secret', true],
         )
-        if (!recentCentralIdentity) {
-          await route.fulfill({
-            status: 403,
-            json: { code: 'RECENT_AUTH_REQUIRED', detail: 'Confirm identity' },
-          })
-          return
-        }
         enrolledTarget = {
           id: 'explicit-environment',
           label: '授权环境夹具',

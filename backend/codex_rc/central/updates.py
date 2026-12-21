@@ -1,9 +1,11 @@
 """Only explicitly enrolled administrators can queue a fixed GitHub release."""
 
+import os
+import subprocess
 from typing import Literal
 from uuid import UUID
 
-from fastapi import HTTPException, Request
+from fastapi import BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool
 
 from . import update_state as state
@@ -66,6 +68,24 @@ def enabled(directory, identity, notices=None):
     return identity.platform_role == "admin" and identity.user_id in state.policy(directory).get("admins", [])
 
 
+def wake_updater():
+    """Start the fixed owner unit outside the database and job locks. The timer covers bus failure."""
+    runtime = f"/run/user/{os.geteuid()}"
+    try:
+        subprocess.run(
+            ["/usr/bin/systemctl", "--user", "--no-block", "start", "codex-rc-update.service"],
+            env={"XDG_RUNTIME_DIR": runtime, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus"},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=1,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        # The durable operation remains available to the existing timer. Never resubmit.
+        return
+
+
 def install_update_routes(app, repo, require, directory, notices=None):
     @app.get("/api/v2/admin/updates", response_model=UpdateStatus)
     async def status(request: Request):
@@ -77,12 +97,10 @@ def install_update_routes(app, repo, require, directory, notices=None):
         return state.view(directory)
 
     @app.post("/api/v2/admin/updates", response_model=UpdateStatus, status_code=202)
-    async def submit(request: Request, body: UpdateRequest):
-        actor = require(request, admin=True, recent=True)
+    async def submit(request: Request, body: UpdateRequest, tasks: BackgroundTasks):
+        actor = require(request, admin=True)
         with repo.db(write=True) as db:
-            if not enabled(directory, actor, notices) or not authorized_session(
-                db, actor, admin=True, recent=True
-            ):
+            if not enabled(directory, actor, notices) or not authorized_session(db, actor, admin=True):
                 raise HTTPException(403, "未授权管理服务更新。")
             portable = notices is not None and notices.available()
             if body.action == "configure":
@@ -110,7 +128,10 @@ def install_update_routes(app, repo, require, directory, notices=None):
                 if body.action != "check" or body.target is not None:
                     raise HTTPException(403, "此安装仅支持检查版本。")
             else:
-                return enqueue(actor, body)
+                status, created = enqueue(actor, body)
+                if created:
+                    tasks.add_task(wake_updater)
+                return status
         try:
             return await notices.check(str(body.operationId))
         except BlockingIOError:

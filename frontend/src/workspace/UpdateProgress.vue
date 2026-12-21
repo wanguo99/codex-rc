@@ -12,7 +12,7 @@ const message = computed(() => {
   if (u.reconnecting.value) return '正在重新连接，核对更新进度…'
   switch (phase.value) {
     case 'queued':
-      return '已排队，等待开始更新'
+      return '正在准备更新…'
     case 'downloading':
       return current.value?.source === 'local' ? '正在读取本地更新包' : '正在下载更新包'
     case 'verifying':

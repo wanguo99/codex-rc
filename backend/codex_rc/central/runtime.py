@@ -110,7 +110,7 @@ class TargetConnections:
         self.interaction_claims = None
         self.on_thread_deleted = lambda target, ident: None
 
-    async def supplied_credential(self, owner, body, *, enrollment=False):
+    async def supplied_credential(self, owner, body):
         if not isinstance(body, PrivateKeyConnect):
             return temporary_credential(body)
         now = monotonic()
@@ -120,7 +120,7 @@ class TargetConnections:
         self.key_attempts.append((now, owner.user_id))
         async with self.key_workers:
             with self.registry.repo.db() as db:
-                self.registry.require_active(db, owner, recent=not enrollment)
+                self.registry.require_active(db, owner)
             return await asyncio.to_thread(temporary_credential, body)
 
     def _disconnect_epoch(self, target):
@@ -185,7 +185,7 @@ class TargetConnections:
     def _at_capacity(self, owner):
         return connection_policy.at_capacity(owner, self.active, self.enrolling)
 
-    def restore_after_login(self, owner, directory: Path, *, saved_restore=False):
+    def restore_after_login(self, owner, directory: Path):
         """One bounded pass after authentication or an owner-bound workspace subscription.
 
         Only existing, previously verified owner bindings can be restored. The
@@ -196,7 +196,7 @@ class TargetConnections:
         repo = self.registry.repo
         try:
             with repo.db() as db:
-                self.registry.require_active(db, owner, recent=not saved_restore)
+                self.registry.require_active(db, owner)
             targets = self.target_views(owner)
         except (PermissionError, KeyError, Conflict, sqlite3.Error):
             return
@@ -339,7 +339,7 @@ class TargetConnections:
                 if recovery_after and not self.is_latest_failure(db, target, *recovery_after):
                     raise Conflict("运行环境连接已变化。")
             else:
-                self.registry.require_active(db, owner, recent=True)
+                self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
             if password_revision:
                 saved = CredentialVault.password_info(db, target)

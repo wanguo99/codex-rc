@@ -128,7 +128,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     async def verify_enrollment(identity, body, binding):
         try:
             label = registry.label(body.label)
-            credential = await connections.supplied_credential(identity, body.credential, enrollment=True)
+            credential = await connections.supplied_credential(identity, body.credential)
         except ConnectionLimit:
             raise HTTPException(429, "私钥验证次数达到上限，请稍后再试。") from None
         except ValueError:
@@ -191,7 +191,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
 
     @app.post("/api/v2/targets", response_model=TargetView)
     async def claim(body: ClaimBody, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         try:
             target = registry.claim(identity, body.approvalId)
         except ValueError:
@@ -205,7 +205,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
 
     @app.post("/api/v2/environment-requests", response_model=EnrollmentResult)
     async def propose(body: EnvironmentBody, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         if registry.direct_hosts is not None:
             raise HTTPException(409, "请通过 SSH 验证并直接连接运行环境。")
         try:
@@ -224,7 +224,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
 
     @app.delete("/api/v2/environment-requests/{request_id}", response_model=AcceptedResponse)
     async def cancel(request_id: str, request: Request):
-        identity = require(request, recent=True)
+        identity = require(request)
         registry.cancel_request(identity, request_id)
         registry.repo.audit(identity, "environment.cancel", "success", request_id)
         return {"accepted": True}

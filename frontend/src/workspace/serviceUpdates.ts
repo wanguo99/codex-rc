@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { ApiError, IdentityConfirmationCancelled, request, type ApiSchema } from '../api'
+import { ApiError, request, type ApiSchema } from '../api'
 
 export function useServiceUpdates(enabled: () => boolean) {
   const status = ref<ApiSchema<'UpdateStatus'>>()
@@ -15,8 +15,12 @@ export function useServiceUpdates(enabled: () => boolean) {
   )
   const checkMessage = computed(() => {
     if (unconfirmed.value) return '正在核对检查结果…'
-    if (pending.value === 'check' || status.value?.state === 'checking') return '正在检查更新…'
-    if (status.value?.state === 'queued' && !installing.value) return '已排队，等待更新服务…'
+    if (
+      pending.value === 'check' ||
+      status.value?.state === 'checking' ||
+      (status.value?.state === 'queued' && !installing.value)
+    )
+      return '正在检查更新…'
     return ''
   })
   const active = computed(
@@ -62,6 +66,7 @@ export function useServiceUpdates(enabled: () => boolean) {
     else if (result.state === 'interrupted') finish('更新中断，请核对服务版本')
   }
   const path = '/api/v2/admin/updates'
+  let quickReads = 0
   let timer: ReturnType<typeof setTimeout>
   let controller: AbortController | undefined
   async function refresh(
@@ -90,6 +95,7 @@ export function useServiceUpdates(enabled: () => boolean) {
           }
         : undefined
       if (action) {
+        quickReads = action === 'configure' ? 0 : 3
         clearTimeout(dismiss)
         outcome.value = ''
         progressOpen.value = action === 'install'
@@ -113,14 +119,8 @@ export function useServiceUpdates(enabled: () => boolean) {
       }
     } catch (e) {
       if (own.signal.aborted) return
-      if (action === 'check' && e instanceof IdentityConfirmationCancelled) return
       if (action === 'check' && e instanceof ApiError && (e.status < 400 || e.status >= 500)) {
         unconfirmed.value = operationId
-        return
-      }
-      if (action === 'install' && e instanceof IdentityConfirmationCancelled) {
-        remember('')
-        progressOpen.value = false
         return
       }
       if (action === 'install' && e instanceof ApiError && e.status >= 400 && e.status < 500) {
@@ -135,9 +135,19 @@ export function useServiceUpdates(enabled: () => boolean) {
     } finally {
       if (!own.signal.aborted) {
         pending.value = undefined
+        const fast = active.value && quickReads > 0
+        if (fast) quickReads--
         timer = setTimeout(
           () => void refresh(),
-          installing.value && progressOpen.value ? 1200 : active.value ? 3000 : error.value ? 30000 : 300000,
+          fast
+            ? 500
+            : installing.value && progressOpen.value
+              ? 1200
+              : active.value
+                ? 3000
+                : error.value
+                  ? 30000
+                  : 300000,
         )
       }
     }
@@ -145,6 +155,7 @@ export function useServiceUpdates(enabled: () => boolean) {
   watch(
     enabled,
     (allowed, _, cleanup) => {
+      quickReads = 0
       unconfirmed.value = ''
       status.value = undefined
       error.value = ''

@@ -789,10 +789,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             db.execute(
                 "UPDATE web_sessions SET issued_at=? WHERE device_id=?", (time() - 1800, owner.device_id)
             )
-        denied = await client.post(
-            path + "/connect", json=dict(method="password", operationId=str(uuid4()), password=PASSWORD)
-        )
-        self.assertEqual((denied.status_code, denied.json()["code"]), (403, "RECENT_AUTH_REQUIRED"))
+        with repo.db() as db, self.assertRaises(PermissionError):
+            connections.registry.require_active(db, owner)
         for _ in range(2):
             response = await client.post(path + "/reconnect", json=reconnect)
             self.assertEqual(response.status_code, 202, response.text)

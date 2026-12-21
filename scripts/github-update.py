@@ -208,7 +208,7 @@ def authorize(directory, job, channel):
         sqlite3.connect((directory.parent / "central.sqlite3").as_uri() + "?mode=ro", uri=True)
     ) as db:
         require(
-            W["authorized_session"](db, actor, admin=True, recent=True),
+            W["authorized_session"](db, actor, admin=True),
             "Session changed",
         )
     return actor

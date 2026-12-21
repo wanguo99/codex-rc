@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from functools import partial
 from time import time
 from unittest.mock import patch
 from uuid import uuid4
@@ -46,35 +45,20 @@ class CatalogAuthorizationTests(CatalogFixture):
         self.assertFalse(any(method.startswith("turn/") for method, _ in wire.calls))
         self.assertEqual((await self.a.get(base + "/control")).status_code, 200)
 
-    async def test_recent_auth_boundary_matches_transaction_policy(self):
-        from codex_rc.central.web_identity import RECENT_SECONDS
-
-        now = time()
+    async def test_valid_older_login_keeps_authority_but_old_snapshot_is_invalid(self):
         repo = self.app.state.repository
-        for age, allowed in ((RECENT_SECONDS - 1, True), (RECENT_SECONDS, False)):
-            with self.subTest(age=age):
-                with repo.db(write=True) as db:
-                    db.execute(
-                        "UPDATE web_sessions SET issued_at=? WHERE device_id=?",
-                        (now - age, self.identity.device_id),
-                    )
-                with patch("codex_rc.central.web.time", return_value=now):
-                    session = await self.a.get("/api/v2/auth/session")
-                self.assertEqual(session.json()["needsConfirmation"], not allowed)
-                identity = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
-                with (
-                    patch("codex_rc.central.web_identity.time", return_value=now),
-                    repo.db() as db,
-                ):
-                    for check in (
-                        partial(self.runtime.registry.require_active, recent=True),
-                        repo.require_admin,
-                    ):
-                        if allowed:
-                            check(db, identity)
-                        else:
-                            with self.assertRaises(PermissionError):
-                                check(db, identity)
+        with repo.db(write=True) as db:
+            db.execute(
+                "UPDATE web_sessions SET issued_at=? WHERE device_id=?",
+                (time() - 3600, self.identity.device_id),
+            )
+        self.assertFalse((await self.a.get("/api/v2/auth/session")).json()["needsConfirmation"])
+        identity = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
+        with repo.db() as db:
+            for check in (self.runtime.registry.require_active, repo.require_admin):
+                check(db, identity)
+                with self.assertRaises(PermissionError):
+                    check(db, self.identity)
 
     async def test_revoke_during_upstream_read_discards_reply(self):
         target = self.ids[0]

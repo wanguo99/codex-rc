@@ -41,7 +41,7 @@ async def configure(runtime, owner, target, body):
             raise Conflict("连接已变化。")
         operation = entry.operation
     with repo.db(write=True) as db:
-        runtime.registry.require_active(db, owner, recent=body.policy != "disabled")
+        runtime.registry.require_active(db, owner)
         runtime.registry.owned_ssh(db, owner, target)
         row = read(db, owner, target)
         if (row["revision"] if row else 0) != body.expectedRevision or runtime._disconnect_epoch(

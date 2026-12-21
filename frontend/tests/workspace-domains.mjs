@@ -1057,7 +1057,7 @@ for (const [catalogEmpty, width] of [
   })
 }
 
-test('connections: details keep the list in place and contain focus, scrolling and identity confirmation', async () => {
+test('connections: details keep the list in place and contain focus, scrolling and rejected writes', async () => {
   await loggedIn(async ({ page }) => {
     const binding = {
       linuxUser: 'fixture-user',
@@ -1075,7 +1075,7 @@ test('connections: details keep the list in place and contain focus, scrolling a
     await page.route('**/api/v2/targets/west', (route) => {
       assert.equal(route.request().method(), 'PATCH')
       attempts++
-      return route.fulfill({ status: 403, json: { code: 'RECENT_AUTH_REQUIRED' } })
+      return route.fulfill({ status: 403, json: { code: 'FORBIDDEN', detail: '权限已变化' } })
     })
     await page.getByRole('button', { name: '连接管理', exact: true }).click()
     const panel = page.locator('.workspace-panel[aria-label="连接管理"]')
@@ -1106,9 +1106,8 @@ test('connections: details keep the list in place and contain focus, scrolling a
     await name.fill('未保存的名称')
     await dialog.getByRole('button', { name: '保存名称' }).click()
     const confirm = page.getByRole('dialog', { name: '确认 Web 账号身份' })
-    await confirm.getByLabel('Web 账号密码').waitFor()
-    await page.keyboard.press('Escape')
-    await confirm.waitFor({ state: 'detached' })
+    await dialog.getByText('权限已变化', { exact: true }).waitFor()
+    assert.equal(await confirm.count(), 0)
     assert.equal(await name.inputValue(), '未保存的名称')
     assert.equal(attempts, 1)
     assert.ok(await dialog.evaluate((el) => el.contains(document.activeElement)))
@@ -3500,10 +3499,10 @@ for (const lost of [false, true])
           })
         })
         await dialog.getByRole('button', { name: '检查更新' }).click()
-        await dialog.getByText(lost ? /正在核对检查结果/ : /等待更新服务/).waitFor({ timeout: 2500 })
+        await dialog.getByText(lost ? /正在核对检查结果/ : /正在检查更新/).waitFor({ timeout: 2500 })
         assert.equal(await dialog.getByRole('button', { name: '开始更新' }).count(), 0)
         await dialog.getByText(/正在检查更新/).waitFor({ timeout: 6000 })
-        await dialog.getByText(/发现 v0.2.0/).waitFor({ timeout: 6000 })
+        await dialog.getByText(/发现 v0.2.0/).waitFor({ timeout: 2500 })
         assert.equal(posts, 1)
         assert.equal(reads, 2)
         assert.ok(await dialog.getByRole('button', { name: '检查更新' }).isEnabled())
@@ -3605,7 +3604,7 @@ test('updates: one click, no replay through restart, rollback reports failure', 
       const start = dialog.getByRole('button', { name: '开始更新' })
       await start.click()
       const floating = page.locator('.update-float')
-      await floating.getByText(/排队/).waitFor()
+      await floating.getByText(/正在准备更新/).waitFor()
       await floating.getByRole('button', { name: '收起更新进度' }).click()
       await floating.waitFor({ state: 'hidden' })
       assert.equal(await start.count(), 0)

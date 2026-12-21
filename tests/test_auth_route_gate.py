@@ -83,27 +83,7 @@ class AuthRouteGateTests(unittest.TestCase):
                 self.assertTrue(any(call.args and ast.unparse(call.args[0]) == "request" for call in guards))
                 if path.startswith("/api/v2/admin/"):
                     self.assertTrue(any(true_keyword(call, "admin") for call in guards))
-                    if method != "get":
-                        self.assertTrue(any(true_keyword(call, "recent") for call in guards))
-                if path in {
-                    "/api/v2/enroll-ssh",
-                    "/api/v2/ssh-host-check",
-                    "/api/v2/enroll-windows-ssh",
-                }:
-                    self.assertFalse(any(true_keyword(call, "recent") for call in guards))
-                if path in {
-                    "/api/v2/targets/{target_id}/connect",
-                    "/api/v2/targets/{target_id}/credentials/rotate",
-                } or (
-                    method != "get"
-                    and path
-                    in {
-                        "/api/v2/targets/{target_id}/credentials",
-                        "/api/v2/targets/{target_id}/saved-password",
-                        "/api/v2/targets/{target_id}/credentials/candidates/{candidate_id}",
-                    }
-                ):
-                    self.assertTrue(any(true_keyword(call, "recent") for call in guards))
+                self.assertFalse(any(true_keyword(call, "recent") for call in guards))
 
     def test_session_logout_and_wss_keep_independent_identity_guards(self):
         registry = routes()
@@ -116,7 +96,6 @@ class AuthRouteGateTests(unittest.TestCase):
             "auth.identity",
             "session_token",
             "auth.requires_password_change",
-            "auth.require_recent",
         ):
             self.assertTrue(named_calls(require, name), name)
         self.assertTrue(

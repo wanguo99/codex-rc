@@ -522,7 +522,7 @@ class CentralRepository:
 
     @staticmethod
     def require_admin(conn, actor):
-        if not authorized_session(conn, actor, recent=True, admin=True):
+        if not authorized_session(conn, actor, admin=True):
             raise PermissionError("Administrator authorization changed.")
 
     def create_user(

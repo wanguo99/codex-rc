@@ -208,7 +208,7 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
 
     @app.post("/api/v2/auth/recovery-settings", response_model=RecoveryConfigured)
     async def configure_recovery(body: ConfigureRecovery, request: Request):
-        actor = require(request, recent=True)
+        actor = require(request)
         if body.method == "question" and actor.platform_role == "admin":
             raise HTTPException(422, "管理员凭据必须包括恢复码。")
         needs_question = body.method != "code"
@@ -229,7 +229,7 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
                     raise HTTPException(422, "找回答案须为 20–256 字符的私密短语。") from None
         code = secrets.token_urlsafe(32) if body.method != "question" else None
         with repo.db(write=True) as db:
-            TargetRegistry.require_active(db, actor, recent=True)
+            TargetRegistry.require_active(db, actor)
             current = db.execute(
                 "SELECT password_hash,platform_role FROM users WHERE id=?", (actor.user_id,)
             ).fetchone()
@@ -289,7 +289,7 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
 
     @app.post("/api/v2/admin/users/{user_id}/temporary-password", response_model=AcceptedResponse)
     async def temporary_password(user_id: str, body: TemporaryPassword, request: Request):
-        actor = require(request, admin=True, recent=True)
+        actor = require(request, admin=True)
         query = "SELECT username,password_hash,platform_role FROM users WHERE id=? AND enabled=1 AND departed_at IS NULL"
         with repo.db() as db:
             row = db.execute(query, (user_id,)).fetchone()
@@ -364,7 +364,7 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
 
     @app.post("/api/v2/admin/account-tickets", response_model=IssuedTicket, status_code=201)
     async def issue(body: IssueTicketBody, request: Request):
-        actor = require(request, admin=True, recent=True)
+        actor = require(request, admin=True)
         name = canonical(body.username)
         if body.purpose == "recovery" and body.expiresInSeconds is not None:
             raise HTTPException(422, "恢复码固定有效 15 分钟。")
@@ -384,12 +384,12 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
 
     @app.post("/api/v2/admin/open-invitations", response_model=IssuedOpenInvitation, status_code=201)
     async def issue_open_invitation(body: OpenInvitationBody, request: Request):
-        actor = require(request, admin=True, recent=True)
+        actor = require(request, admin=True)
         return issue_ticket(actor, "", "invite", body.expiresInSeconds or 86400)
 
     @app.delete("/api/v2/admin/account-tickets/{ticket_id}", response_model=AcceptedResponse)
     async def revoke(ticket_id: str, request: Request):
-        actor = require(request, admin=True, recent=True)
+        actor = require(request, admin=True)
         with repo.db(write=True) as db:
             repo.require_admin(db, actor)
             row = db.execute(
@@ -438,7 +438,7 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
 
     @app.post("/api/v2/admin/users/generated", response_model=GeneratedUser, status_code=201)
     async def generated(body: GeneratedUserBody, request: Request):
-        actor = require(request, admin=True, recent=True)
+        actor = require(request, admin=True)
         password = secrets.token_urlsafe(24)
         try:
             user = await auth.new_user(canonical(body.username), password, actor, role=body.platformRole)

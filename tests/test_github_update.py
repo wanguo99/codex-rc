@@ -25,6 +25,24 @@ class UpdateTests(unittest.TestCase):
         self.info = dict(commit="a" * 40, version="0.0.3-rc", schemaVersion=22)
         self.enterContext(patch.dict(worker["P"], package_info=lambda _: self.info))
 
+    def test_worker_accepts_older_login_and_rechecks_revocation_before_switch(self):
+        from dataclasses import asdict
+        from time import time
+        from codex_rc.central.repository import CentralRepository
+
+        self.directory.parent.chmod(0o700)
+        repo = CentralRepository(self.directory.parent / "central.sqlite3")
+        user = repo.bootstrap_admin("fixture-admin", "fixture-hash")
+        S["write"](self.directory, "policy.json", dict(self.policy, admins=[user["id"]]))
+        with patch("codex_rc.central.repository.time", return_value=time() - 3600):
+            repo.issue(user["id"], "fixture-hash", "fixture-login", time() + 3600)
+        actor = repo.identity("fixture-login")
+        job = dict(identity=asdict(actor))
+        self.assertEqual(worker["authorize"](self.directory, job, "stable").device_id, actor.device_id)
+        repo.revoke(actor.user_id, actor.device_id)
+        with self.assertRaisesRegex(RuntimeError, "Session changed"):
+            worker["authorize"](self.directory, job, "stable")
+
     def test_download_progress_counts_written_bytes(self):
         from io import BytesIO
         from unittest.mock import Mock
@@ -149,7 +167,8 @@ class UpdateTests(unittest.TestCase):
         S["write"](self.directory, "cache.json", dict(latest="1.0.0", installable=True))
         with self.assertRaises(BlockingIOError):
             S["enqueue"](self.directory, actor, "check", None, "check-2")
-        result = S["enqueue"](self.directory, actor, "install", "1.0.0", "install-1")
+        result, created = S["enqueue"](self.directory, actor, "install", "1.0.0", "install-1")
+        self.assertTrue(created)
         self.assertEqual(result["state"], "queued")
 
     def test_install_discards_download_and_only_commits_after_health_check(self):
