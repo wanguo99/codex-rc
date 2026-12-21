@@ -34,11 +34,15 @@ export async function runShell(context) {
     assert.ok(
       await sidebar.locator('.rail-primary').evaluate((nav) => {
         const style = getComputedStyle(nav)
+        const divider = nav.getBoundingClientRect().top
+        const above = divider - nav.previousElementSibling.getBoundingClientRect().bottom
+        const below = nav.firstElementChild.getBoundingClientRect().top - divider - nav.clientTop
         const footer = nav.parentElement.querySelector('.rail-account, .rail-account-footer')
         return (
           style.borderTopWidth === '1px' &&
           style.borderTopColor === getComputedStyle(footer).borderTopColor &&
-          nav.firstElementChild.getBoundingClientRect().top > nav.getBoundingClientRect().top + 1
+          Math.abs(above - 16) < 1 &&
+          Math.abs(below - 16) < 1
         )
       }),
     )
