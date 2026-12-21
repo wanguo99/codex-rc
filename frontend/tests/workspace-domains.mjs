@@ -2905,7 +2905,7 @@ for (const width of [1280, 375, 390]) {
           const settings = page.getByRole('dialog', { name: '系统设置' })
           await settings.getByRole('tab', { name: '终端', exact: true }).click()
           const section = settings.getByRole('tabpanel', { name: '终端', exact: true })
-          assert.equal(await section.getByRole('switch').count(), 1)
+          assert.ok(await section.getByRole('switch', { name: '系统粘贴前提示' }).isChecked())
           assert.equal(
             await section.getByRole('switch', { name: '粘贴后自动回车', checked: true }).count(),
             1,
@@ -2977,13 +2977,29 @@ for (const width of [1280, 375, 390]) {
             el.dispatchEvent(ev)
           })
         await systemPaste()
-        await panel.getByRole('dialog', { name: '确认粘贴' }).getByRole('button', { name: '取消' }).click()
+        const dialog = panel.getByRole('dialog', { name: '确认粘贴' })
+        const skip = dialog.getByRole('checkbox', { name: '不再提示' })
+        const savedPrompt = () =>
+          page.evaluate(() => {
+            const key = Object.keys(localStorage).find((k) =>
+              k.startsWith('codex-rc.workspace.appearance.v1:'),
+            )
+            return JSON.parse(localStorage.getItem(key)).confirmSystemPaste
+          })
+        assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
+        assert.equal(await skip.isChecked(), false)
+        await skip.check()
+        await dialog.getByRole('button', { name: '取消' }).click()
+        assert.equal(await savedPrompt(), true)
         assert.deepEqual(frames, ['\x03'])
         await systemPaste()
         await panel.getByText('确认粘贴', { exact: true }).waitFor()
         assert.deepEqual(frames, ['\x03'])
         assert.equal(await panel.getByRole('button', { name: '去掉末尾换行' }).count(), 0)
+        assert.equal(await skip.isChecked(), false)
+        await skip.check()
         await panel.getByRole('button', { name: '原样发送' }).click()
+        assert.equal(await savedPrompt(), false)
         await panel.getByRole('button', { name: '收起终端' }).click()
         await panel.waitFor({ state: 'hidden' })
         assert.equal(await page.locator('.terminal-chip').count(), 0)
@@ -3118,6 +3134,11 @@ for (const width of [1280, 375, 390]) {
         if (width < 760) assert.equal(await panel.locator('.native-input:focus').count(), 0)
         await pasteOnce('first\rsecond\r')
         await pasteOnce('third\r')
+        await systemPaste()
+        await page.waitForTimeout(100)
+        assert.equal(await dialog.count(), 0)
+        expected += 'a\rb\r'
+        assert.equal(frames.join(''), expected)
         if (width === 1280) {
           async function toggleEnter(checked) {
             await panel.getByLabel('收起终端').click()
@@ -3125,7 +3146,9 @@ for (const width of [1280, 375, 390]) {
             await page.getByRole('button', { name: '系统设置', exact: true }).click()
             const settings = page.getByRole('dialog', { name: '系统设置' })
             await settings.getByRole('tab', { name: '终端', exact: true }).click()
-            assert.equal(await settings.getByRole('switch', { name: '终端粘贴前确认' }).count(), 0)
+            const prompt = settings.getByRole('switch', { name: '系统粘贴前提示' })
+            assert.equal(await prompt.isChecked(), checked)
+            if (!checked) await prompt.check()
             const submit = settings.getByRole('switch', { name: '粘贴后自动回车' })
             assert.equal(await submit.isChecked(), !checked)
             await submit.click()
@@ -3134,6 +3157,10 @@ for (const width of [1280, 375, 390]) {
             await open.click()
           }
           await toggleEnter(false)
+          assert.equal(await savedPrompt(), true)
+          await systemPaste()
+          await dialog.getByRole('button', { name: '取消' }).click()
+          assert.equal(frames.join(''), expected)
           await pasteOnce('plain')
           await toggleEnter(true)
           await pasteOnce('run\r')

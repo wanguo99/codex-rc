@@ -23,6 +23,8 @@ const directory = ref('')
 const ready = ref(false)
 const error = ref('')
 const note = ref('')
+const confirmSystemPaste = defineModel<boolean>('confirmSystemPaste', { required: true })
+const skipPrompt = ref(false)
 const preview = ref('')
 const snapshot = ref<string>()
 const output = ref<HTMLTextAreaElement>()
@@ -446,7 +448,8 @@ function paste(text: string, fromButton = false) {
     return
   }
   const enter = fromButton && props.terminalPasteEnter && !/[\r\n]$/.test(text)
-  if (!fromButton && needsReview(text)) {
+  if (!fromButton && confirmSystemPaste.value && needsReview(text)) {
+    skipPrompt.value = false
     preview.value = text
     term.blur()
     void nextTick(() => frame.value?.querySelector<HTMLButtonElement>('.paste button')?.focus())
@@ -476,7 +479,10 @@ function onPaste(e: ClipboardEvent) {
 function confirmPaste(mode: 'cancel' | 'send') {
   const text = preview.value
   preview.value = ''
-  if (mode === 'send') writePaste(text, false)
+  if (mode === 'send' && text && ready.value && !props.blocked && !hidden.value) {
+    writePaste(text, false)
+    if (skipPrompt.value) confirmSystemPaste.value = false
+  }
   void nextTick(focus)
 }
 // Freeze the rendered buffer only. Preserve hard line breaks, not xterm's soft wraps.
@@ -741,6 +747,7 @@ onBeforeUnmount(() => {
           <span class="warning">换行或控制字符可能立即执行命令</span>
           <pre dir="auto">{{ preview }}</pre>
           <div class="paste-actions">
+            <label><input v-model="skipPrompt" type="checkbox" />不再提示</label>
             <button type="button" @click="confirmPaste('cancel')">取消</button>
             <button type="button" class="confirm" @click="confirmPaste('send')">原样发送</button>
           </div>
@@ -898,6 +905,21 @@ header strong,
   gap: 6px;
   justify-content: flex-end;
   flex-wrap: wrap;
+}
+.paste-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  min-height: 36px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.paste-actions input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #8de4c2;
 }
 .paste-actions button {
   padding: 6px 8px;

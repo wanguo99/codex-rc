@@ -11,6 +11,7 @@ export interface Appearance {
   sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
+  confirmSystemPaste: boolean
   terminalPasteEnter: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
@@ -30,6 +31,7 @@ export function defaults(): Appearance {
     sessionLayout: 'flat',
     sessionSort: 'recent',
     autoInteractionPopup: true,
+    confirmSystemPaste: true,
     terminalPasteEnter: true,
   }
 }
@@ -68,6 +70,7 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
             ? data.sessionSort
             : 'recent',
       autoInteractionPopup: data.autoInteractionPopup !== false,
+      confirmSystemPaste: data.confirmSystemPaste !== false,
       terminalPasteEnter: data.terminalPasteEnter !== false,
     }
   } catch {

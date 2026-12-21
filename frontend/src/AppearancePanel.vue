@@ -150,6 +150,13 @@ function move(key: StatusField, delta: number) {
       v-if="sshTerminalEnabled"
     >
       <label class="paste-setting">
+        系统粘贴前提示
+        <input v-model="value.confirmSystemPaste" type="checkbox" role="switch" />
+      </label>
+      <p class="muted small">
+        仅在系统粘贴或快捷键粘贴含换行或控制字符的内容时提示。关闭后可能直接执行命令。
+      </p>
+      <label class="paste-setting">
         粘贴后自动回车
         <input v-model="value.terminalPasteEnter" type="checkbox" role="switch" />
       </label>

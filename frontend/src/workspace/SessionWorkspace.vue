@@ -3122,6 +3122,7 @@ watch(versions, (next) => {
     v-if="terminal"
     ref="terminalWindow"
     :scope="terminal"
+    v-model:confirm-system-paste="appearance.confirmSystemPaste"
     :terminal-paste-enter="appearance.terminalPasteEnter"
     :device="identity.deviceId"
     :blocked="workspaceModalOpen"
