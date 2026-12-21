@@ -2788,6 +2788,75 @@ for (const scenario of [
   })
 }
 
+for (const width of [1280, 375]) {
+  test('terminal: system paste never sends Ctrl+V before bracketed text ' + width, async () => {
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        page.setDefaultTimeout(5000)
+        const frames = []
+        await page.routeWebSocket('**/api/v2/terminal', (ws) =>
+          ws.onMessage((raw) => {
+            if (typeof raw !== 'string') frames.push(raw.toString())
+            else if (JSON.parse(raw).type === 'open') {
+              ws.send(
+                JSON.stringify({
+                  type: 'ready',
+                  user: 'test',
+                  host: 'host.invalid',
+                  port: 22,
+                  cwd: '/fixture',
+                }),
+              )
+              ws.send(Buffer.from('\x1b[?2004hpaste-ready'))
+            }
+          }),
+        )
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await ctx.sessionRow('项目 A').click()
+        await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
+        const panel = page.getByRole('region', { name: 'SSH 终端' })
+        await panel.getByText('paste-ready', { exact: false }).first().waitFor()
+        const field = panel.locator(width < 760 ? '.native-input' : '.xterm-helper-textarea')
+        await field.focus()
+        if (process.env.PLAYWRIGHT_BROWSER !== 'webkit') {
+          await page.evaluate(() => navigator.clipboard.writeText('native'))
+          await page.keyboard.press('Control+v')
+        } else {
+          await field.evaluate((el) => {
+            const key = new KeyboardEvent('keydown', {
+              ctrlKey: true,
+              key: 'v',
+              bubbles: true,
+              cancelable: true,
+            })
+            el.dispatchEvent(key)
+            if (key.defaultPrevented) throw new Error('native paste suppressed')
+            const paste = new Event('paste', { cancelable: true, bubbles: true })
+            Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'native' } })
+            el.dispatchEvent(paste)
+          })
+        }
+        const bracket = (text) => '\x1b[200~' + text + '\x1b[201~'
+        await page.waitForTimeout(150)
+        assert.equal(frames.join(''), bracket('native'))
+        if (width < 760) {
+          await page.evaluate(() =>
+            Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'mobile' } }),
+          )
+          await panel.getByRole('button', { name: 'Ctrl', exact: true }).tap()
+          await page.keyboard.insertText('v')
+          await page.waitForTimeout(150)
+          assert.equal(frames.join(''), bracket('native') + bracket('mobile'))
+        }
+        await panel.getByRole('button', { name: '断开终端' }).click()
+      },
+      { terminal: true, hasTouch: width < 760, viewport: { width, height: 720 } },
+    )
+  })
+}
+
 for (const width of [1280, 375, 390]) {
   test('terminal: separate floating shell, paste and preserved draft ' + width, async () => {
     await withWorkspaceFixture(

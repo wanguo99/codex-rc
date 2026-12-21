@@ -79,6 +79,10 @@ const keys: Record<string, string> = {
 function input(data: string) {
   const key = modifier.value
   modifier.value = ''
+  if (key === 'Ctrl' && (data === 'v' || data === 'V')) {
+    void clipboard(false, false)
+    return
+  }
   if (key === 'Ctrl' && /^[A-Za-z@[\]\\^_]$/.test(data)) data = String.fromCharCode(data.charCodeAt(0) & 31)
   if (key === 'Alt') data = '\x1b' + data
   send(new TextEncoder().encode(data))
@@ -206,8 +210,12 @@ function nativeInput(e: Event) {
 function beforeInput(e: InputEvent) {
   if (composing || e.isComposing) return
   if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') {
+    // A non-cancelable edit will arrive through input. Consume it there only.
+    if (!e.cancelable) return
+    const text = e.dataTransfer?.getData('text/plain') || e.data
+    if (!text) return
     e.preventDefault()
-    paste(e.dataTransfer?.getData('text/plain') ?? e.data ?? '')
+    paste(text)
     return
   }
   const code = (
@@ -443,6 +451,16 @@ function writePaste(text: string, enter: boolean) {
   // The Enter key must be outside xterm's bracketed paste sequence.
   if (enter) input('\r')
 }
+function preserveSystemPaste(e: KeyboardEvent) {
+  // Let the browser deliver a single paste event. Sending ^V to the PTY first
+  // would quote the leading ESC of the shell's bracketed paste sequence.
+  if (
+    !e.altKey &&
+    (((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'v' || e.code === 'KeyV')) ||
+      (e.shiftKey && e.key === 'Insert'))
+  )
+    e.stopPropagation()
+}
 function onPaste(e: ClipboardEvent) {
   e.preventDefault()
   e.stopImmediatePropagation()
@@ -485,7 +503,7 @@ function returnToShell() {
     focus()
   })
 }
-async function clipboard(copy: boolean) {
+async function clipboard(copy: boolean, fromButton = true) {
   const ws = socket
   try {
     if (copy) {
@@ -514,7 +532,7 @@ async function clipboard(copy: boolean) {
         !frame.value?.contains(document.activeElement)
       )
         return
-      if (text) paste(text, true)
+      if (text) paste(text, fromButton)
       else note.value = '剪贴板中没有文本。'
     }
   } catch {
@@ -598,6 +616,7 @@ onBeforeUnmount(() => {
       @focusout="modifier = ''"
       :style="placement"
       :inert="blocked"
+      @keydown.capture="preserveSystemPaste"
       @keydown.stop
       @keyup.stop
       @paste.capture="onPaste"
