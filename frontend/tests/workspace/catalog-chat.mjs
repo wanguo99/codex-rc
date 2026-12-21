@@ -283,7 +283,12 @@ export async function runCatalogChat(context) {
     .getByRole('region', { name: '待处理交互列表' })
     .getByText(/项目 B/)
     .waitFor()
-  assert.deepEqual(writes, [api + '/auth/login', api + '/auth/password'])
+  assert.deepEqual(writes, [
+    api + '/auth/login',
+    api + '/auth/password',
+    api + '/appearance',
+    api + '/appearance',
+  ])
   {
     assert.ok(reads.includes('/api/v2/targets/east/threads/shared/transcript'))
     assert.ok(reads.includes('/api/v2/targets/west/threads/shared/transcript'))

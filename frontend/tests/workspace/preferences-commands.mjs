@@ -103,7 +103,7 @@ export async function runPreferencesCommands(context) {
   assert.ok(
     writes.every(
       (path) =>
-        [api + '/auth/login', api + '/auth/password', api + '/prompts'].includes(path) ||
+        [api + '/auth/login', api + '/auth/password', api + '/appearance', api + '/prompts'].includes(path) ||
         path.endsWith('/preferences'),
     ),
   )

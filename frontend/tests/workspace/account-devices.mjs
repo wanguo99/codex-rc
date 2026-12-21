@@ -38,7 +38,15 @@ export async function runAccountDevices(context) {
         !lifecycleWrites.some((item) => item.path === path) &&
         !/\/interactions\/[^/]+\/responses$/.test(path),
     ),
-    [api + '/auth/login', api + '/auth/password', api + '/auth/logout'],
+    [
+      api + '/auth/login',
+      api + '/auth/password',
+      api + '/appearance',
+      api + '/appearance',
+      api + '/appearance',
+      api + '/appearance',
+      api + '/auth/logout',
+    ],
   )
   assert.equal(queueWrites.length, 0)
   assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))

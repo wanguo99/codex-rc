@@ -2998,8 +2998,15 @@ for (const width of [1280, 375, 390]) {
         assert.equal(await panel.getByRole('button', { name: '去掉末尾换行' }).count(), 0)
         assert.equal(await skip.isChecked(), false)
         await skip.check()
+        const saved = page.waitForResponse(
+          (r) => r.url().endsWith('/api/v2/appearance') && r.request().method() === 'PUT',
+        )
         await panel.getByRole('button', { name: '原样发送' }).click()
-        assert.equal(await savedPrompt(), false)
+        assert.equal((await (await saved).json()).settings.confirmSystemPaste, false)
+        await page.waitForFunction(() => {
+          const key = Object.keys(localStorage).find((k) => k.startsWith('codex-rc.workspace.appearance.v1:'))
+          return JSON.parse(localStorage.getItem(key)).confirmSystemPaste === false
+        })
         await panel.getByRole('button', { name: '收起终端' }).click()
         await panel.waitFor({ state: 'hidden' })
         assert.equal(await page.locator('.terminal-chip').count(), 0)
@@ -4432,5 +4439,39 @@ test('appearance: desktop and phone share settings without sharing window state'
       assert.equal(personal.revision, 2)
     },
     { personal, terminal: true },
+  )
+})
+
+test('appearance: stale dialog cannot replace another device settings', async () => {
+  const personal = { revision: 0, settings: null }
+  await withWorkspaceFixture(
+    async (ctx) => {
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const { page } = ctx
+      const open = () => page.getByRole('button', { name: '系统设置', exact: true }).click()
+      await open()
+      const dialog = page.getByRole('dialog', { name: '系统设置' })
+      await dialog.getByRole('slider').fill('64')
+      personal.revision = 1
+      personal.settings = {
+        theme: 'dark',
+        chatMargin: 88,
+        statusFields: [],
+        renderAllMessages: false,
+        autoInteractionPopup: false,
+        terminalPasteEnter: false,
+        confirmSystemPaste: true,
+      }
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await dialog.getByRole('button', { name: '保存设置' }).click()
+      await dialog.getByRole('alert').filter({ hasText: '其他设备已修改设置' }).waitFor()
+      assert.equal(personal.revision, 1)
+      assert.equal(personal.settings.chatMargin, 88)
+      await dialog.getByRole('button', { name: '关闭设置' }).click()
+      await open()
+      assert.equal(await dialog.getByRole('slider').inputValue(), '88')
+    },
+    { personal },
   )
 })
