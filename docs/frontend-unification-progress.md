@@ -1254,3 +1254,7 @@ Chromium、WebKit 的目录与更新用例各 10 项、终端各 8 项，以及�
 ### 2026-12-21 个人设置与终端粘贴
 
 `1f21853`、`6a5e5db`、`9a98d18` 增加系统粘贴「不再提示」和按工作区、账号共享的个人设置。窗口状态仍按设备保存。Chromium 和 WebKit 各 11 项专项测试、工作台回归和隔离 SSH PTY 验证通过。手机采用合成视口，未进行 iPhone 真机验收。已随 [7002 本地构建](usr-local-deployment-handoff.md#release-a47d24b) 上线。
+
+### 2026-12-21 会话关键词搜索
+
+`59f42d1` 支持会话名、工作目录、连接名、部分 ID 和最近消息预览匹配，可按需分批查找历史正文。Chromium 和 WebKit 的搜索、分页、换词取消和完整浏览器回归通过。手机使用合成视口，未做 iPhone 真机测试。部署日志见[本次交接](usr-local-deployment-handoff.md#release-59f42d1)。
