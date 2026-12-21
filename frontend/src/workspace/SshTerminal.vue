@@ -81,6 +81,7 @@ function input(data: string) {
   if (key === 'Ctrl' && /^[A-Za-z@[\]\\^_]$/.test(data)) data = String.fromCharCode(data.charCodeAt(0) & 31)
   if (key === 'Alt') data = '\x1b' + data
   send(new TextEncoder().encode(data))
+  if (data === '\r') keyboard.value?.blur()
 }
 function shortcut(key: string) {
   focus()
@@ -448,9 +449,10 @@ function onPaste(e: ClipboardEvent) {
 function confirmPaste(mode: 'cancel' | 'trim' | 'send') {
   const text = preview.value
   preview.value = ''
+  const enter = mode === 'send' && appendEnter.value
   if (mode !== 'cancel' && ready.value && !props.blocked)
-    writePaste(mode === 'trim' ? text.replace(/[\r\n]+$/, '') : text, mode === 'send' && appendEnter.value)
-  void nextTick(focus)
+    writePaste(mode === 'trim' ? text.replace(/[\r\n]+$/, '') : text, enter)
+  if (!compact.value || !enter) void nextTick(focus)
 }
 // Freeze the rendered buffer only. Preserve hard line breaks, not xterm's soft wraps.
 function selectOutput() {

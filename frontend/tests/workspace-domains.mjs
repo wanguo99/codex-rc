@@ -2810,6 +2810,7 @@ for (const width of [1280, 375, 390]) {
           assert.ok(await ime.evaluate((el) => document.activeElement === el))
           await ime.evaluate((el) => {
             el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
             el.value = 'pin'
             el.dispatchEvent(
               new InputEvent('input', {
@@ -2836,6 +2837,17 @@ for (const width of [1280, 375, 390]) {
           await page.waitForTimeout(100)
           assert.equal(frames.join(''), '\x03a\rb拼音x\x7f\r')
           assert.equal(await ime.inputValue(), '')
+          assert.ok(await ime.evaluate((el) => document.activeElement !== el))
+          for (const kind of ['insertLineBreak', 'insertParagraph']) {
+            await panel.locator('.screen').tap()
+            assert.ok(await ime.evaluate((el) => document.activeElement === el))
+            await ime.evaluate((el, inputType) => {
+              el.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }))
+            }, kind)
+            assert.ok(await ime.evaluate((el) => document.activeElement !== el))
+          }
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), '\x03a\rb拼音x\x7f\r\r\r')
           await panel.getByRole('button', { name: 'Ctrl+C', exact: true }).tap()
           await page.waitForTimeout(100)
           assert.equal(frames.at(-1), '\x03')
@@ -2890,6 +2902,7 @@ for (const width of [1280, 375, 390]) {
         assert.ok(box.width <= 400 && box.width < container.width && box.height < container.height * 0.8)
         await preview.getByRole('button', { name: '粘贴并回车', exact: true }).click()
         await page.waitForTimeout(100)
+        if (width < 760) assert.equal(await panel.locator('.native-input:focus').count(), 0)
         assert.equal(frames.join(''), before + 'echo fixture\r')
         await pressPaste()
         await preview.getByRole('button', { name: '取消' }).click()

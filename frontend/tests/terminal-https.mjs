@@ -117,6 +117,8 @@ try {
   await pane.locator('.screen').tap()
   await p.keyboard.insertText('中文')
   await pane.getByText('中文', { exact: false }).first().waitFor()
+  await p.keyboard.press('Enter')
+  assert.equal(await pane.locator('.native-input:focus').count(), 0)
   await pane.getByRole('button', { name: '粘贴', exact: true }).tap()
   const dialog = pane.getByRole('dialog', { name: '确认粘贴' })
   await dialog.getByRole('button', { name: '粘贴并回车' }).click()
