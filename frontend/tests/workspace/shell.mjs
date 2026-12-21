@@ -30,6 +30,19 @@ export async function runShell(context) {
   }
   const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
   const rail = page.getByLabel('工作台工具', { exact: true })
+  async function assertBrandDivider(sidebar) {
+    assert.ok(
+      await sidebar.locator('.rail-primary').evaluate((nav) => {
+        const style = getComputedStyle(nav)
+        const footer = nav.parentElement.querySelector('.rail-account, .rail-account-footer')
+        return (
+          style.borderTopWidth === '1px' &&
+          style.borderTopColor === getComputedStyle(footer).borderTopColor &&
+          nav.firstElementChild.getBoundingClientRect().top > nav.getBoundingClientRect().top + 1
+        )
+      }),
+    )
+  }
   async function assertAccountPlacement(mobile = false) {
     const avatarButton = mobile ? accountMenu : railAccount
     assert.equal(await page.locator('.account-trigger').count(), 1)
@@ -37,6 +50,7 @@ export async function runShell(context) {
     assert.equal(await page.locator('.list-header .account-trigger').count(), mobile ? 1 : 0)
     assert.equal(await rail.locator('.rail-account-footer .account-trigger').count(), mobile ? 0 : 1)
     if (!mobile) {
+      await assertBrandDivider(rail)
       const brand = rail.getByRole('group', { name: 'Codex RC', exact: true })
       assert.ok(
         await brand.evaluate((node) => {
@@ -403,6 +417,7 @@ export async function runShell(context) {
   await accountMenu.locator('.navigation-icon svg').waitFor()
   await accountMenu.click()
   await mobileRail.waitFor()
+  await assertBrandDivider(mobileRail)
   const mobileBrand = mobileRail.getByRole('group', { name: 'Codex RC', exact: true })
   const brandBox = await mobileBrand.boundingBox()
   const drawerAccount = await mobileRail.locator('.rail-account').boundingBox()

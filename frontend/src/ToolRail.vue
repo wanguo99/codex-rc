@@ -341,6 +341,8 @@ function selected(id: (typeof primary)[number]['id']) {
   border-top: 1px solid var(--rail-divider);
 }
 .rail-primary {
+  padding-top: 8px;
+  border-top: 1px solid var(--rail-divider);
   display: flex;
   flex-direction: column;
   align-items: center;
