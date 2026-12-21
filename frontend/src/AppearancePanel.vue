@@ -197,9 +197,11 @@ function move(key: StatusField, delta: number) {
       :aria-labelledby="id + '更新与反馈'"
       class="appearance-group"
     >
-      <UpdatePolicy v-if="updates" :updates="updates" />
-      <p v-else>当前版本 v{{ version }}</p>
-      <ProjectFeedback />
+      <UpdatePolicy v-if="updates" :updates="updates"><ProjectFeedback /></UpdatePolicy>
+      <template v-else>
+        <p>当前版本 v{{ version }}</p>
+        <ProjectFeedback />
+      </template>
     </section>
     <div v-show="active !== '更新与反馈'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
@@ -221,8 +223,8 @@ function move(key: StatusField, delta: number) {
   grid-row: 1/-1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 4px 10px 4px 0;
+  gap: 3px;
+  padding: 2px 9px 2px 0;
   border-right: 1px solid var(--border);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -264,10 +266,10 @@ function move(key: StatusField, delta: number) {
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 12px 4px 4px 20px;
+  padding: 4px 2px 2px 16px;
 }
-.appearance-group > * {
-  margin: 0 0 12px;
+.appearance-group > :not(:last-child) {
+  margin: 0 0 8px;
 }
 .appearance-control {
   display: grid;
@@ -343,8 +345,8 @@ function move(key: StatusField, delta: number) {
   display: flex;
   justify-content: space-between;
   gap: 6px;
-  padding-top: 12px;
-  margin-left: 20px;
+  padding-top: 8px;
+  margin-left: 16px;
   border-top: 1px solid var(--border);
 }
 @media (max-width: 660px) {
@@ -360,7 +362,7 @@ function move(key: StatusField, delta: number) {
     justify-content: center;
     padding: 0;
     gap: 4px;
-    min-height: 56px;
+    min-height: 50px;
     font-size: 11px;
   }
   .appearance-group {

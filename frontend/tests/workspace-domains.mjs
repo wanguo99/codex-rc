@@ -3291,6 +3291,8 @@ for (const managed of [true, false])
         await page.getByRole('button', { name: '系统设置', exact: true }).click()
         const panel = page.getByRole('dialog', { name: '系统设置' })
         await panel.getByRole('tab', { name: '更新' }).click()
+        const size = await panel.boundingBox()
+        assert.ok(size.width >= 820 && size.height >= 520, JSON.stringify(size))
         const tabs = panel.getByRole('tablist')
         const firstTab = tabs.getByRole('tab').first()
         const layout = await firstTab.evaluate((tab) => {
@@ -3303,6 +3305,7 @@ for (const managed of [true, false])
         })
         assert.ok(layout.inset <= 14 && layout.icon <= 16, JSON.stringify(layout))
         assert.equal(layout.border, '1px')
+        assert.ok(await tabs.evaluate((el) => parseFloat(getComputedStyle(el).rowGap) <= 4))
         const period = panel.getByLabel('版本检测周期')
         const strategy = panel.getByLabel('升级操作')
         await period.selectOption('weekly')
@@ -3310,6 +3313,14 @@ for (const managed of [true, false])
         await panel.getByRole('tab', { name: '更新' }).click()
         assert.equal(await period.inputValue(), 'weekly')
         const save = panel.getByRole('button', { name: '保存更新策略' })
+        const visibleSave = () =>
+          save.evaluate((button) => {
+            const box = button.getBoundingClientRect()
+            return [box.top + 2, box.bottom - 2].every((y) =>
+              button.contains(document.elementFromPoint(box.left + box.width / 2, y)),
+            )
+          })
+        assert.ok(await visibleSave())
         if (managed) {
           await strategy.selectOption('auto')
           assert.ok(await save.isDisabled())
@@ -3338,6 +3349,10 @@ for (const managed of [true, false])
         assert.equal(updates.filter((x) => x.action === 'install').length, 0)
         assert.equal(await period.inputValue(), managed ? 'weekly' : 'off')
         await page.setViewportSize({ width: 320, height: 640 })
+        assert.ok(await visibleSave())
+        assert.ok(await panel.getByRole('tabpanel').evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
+        await panel.getByText('预览诊断信息').scrollIntoViewIfNeeded()
+        assert.ok(await visibleSave())
         assert.ok(
           await firstTab.evaluate((tab) => {
             const box = tab.getBoundingClientRect()

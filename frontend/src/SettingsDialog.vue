@@ -85,19 +85,22 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
 </template>
 
 <style scoped>
+.settings-panel:not(.mobile-panel) {
+  padding: clamp(14px, 2.5vw, 32px);
+}
 .settings-panel :deep(.workspace-panel) {
-  width: min(100%, 760px);
-  height: min(100%, 460px);
+  width: min(100%, 860px);
+  height: min(100%, 560px);
 }
 .settings-panel :deep(.workspace-panel-body) {
-  padding-block: 10px 14px;
+  padding-block: 8px 10px;
   padding-inline-start: 12px;
   overflow: hidden;
   scrollbar-gutter: auto;
 }
 .settings-panel :deep(.workspace-panel-header) {
   background: var(--panel);
-  padding-block: 10px;
+  padding-block: 7px;
 }
 .settings-panel :deep(.workspace-panel-header h2) {
   font-size: 16px;
