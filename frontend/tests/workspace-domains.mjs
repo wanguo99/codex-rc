@@ -4754,7 +4754,7 @@ test('notifications: service worker verifies device before display and opens onl
   const scope = 'https://fixture.invalid/central/'
   const self = {
     registration: { scope, showNotification: (title, options) => shown.push({ title, ...options }) },
-    clients: { openWindow: (url) => opened.push(url) },
+    clients: { matchAll: async () => [], openWindow: (url) => opened.push(url) },
     addEventListener: (name, listener) => {
       handlers[name] = listener
     },
@@ -4787,4 +4787,63 @@ test('notifications: service worker verifies device before display and opens onl
   handlers.notificationclick({ notification: { ...shown[0], close() {} }, waitUntil })
   await pending
   assert.deepEqual(opened, [scope + '#notice=' + ticket])
+  const calls = []
+  const client = {
+    url: scope + '?app=1',
+    focus: async () => calls.push('focus'),
+    postMessage: ({ type, ticket }) => calls.push(type, ticket),
+  }
+  self.clients.matchAll = async () => [
+    { ...client, url: scope + 'other', focus: async () => calls.push('wrong') },
+    {
+      ...client,
+      focus: async () => {
+        throw new Error('closed')
+      },
+    },
+    client,
+    client,
+  ]
+  handlers.notificationclick({ notification: { ...shown[0], close() {} }, waitUntil })
+  await pending
+  assert.deepEqual(calls, ['focus', 'rc-open-notice', ticket])
+  handlers.notificationclick({ notification: { data: { ticket: '' }, close() {} }, waitUntil })
+  await pending
+  assert.deepEqual(calls, ['focus', 'rc-open-notice', ticket, 'focus'])
+  assert.equal(opened.length, 1)
+})
+
+test('notifications: reuse the running workspace and preserve the active draft', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    ctx.updateAttention(false, undefined, false)
+    const { page } = ctx
+    page.setDefaultTimeout(7000)
+    await loginWorkspace(ctx)
+    const token = 'b'.repeat(32)
+    const path = '/api/v2/notifications/open/' + token
+    await page.route('**' + path, (route) =>
+      route.fulfill({ json: { target: 'east', thread: 'auxiliary-id' } }),
+    )
+    const notify = async () => {
+      const response = page.waitForResponse((r) => r.url().endsWith(path))
+      await page.evaluate(
+        (ticket) =>
+          navigator.serviceWorker.dispatchEvent(
+            new MessageEvent('message', { data: { type: 'rc-open-notice', ticket } }),
+          ),
+        token,
+      )
+      await response
+    }
+    const workspace = await page.locator('.workspace').elementHandle()
+    await notify()
+    await page.locator('.chat-header').filter({ hasText: '辅助项目' }).waitFor()
+    const input = page.locator('main.chat textarea:visible').first()
+    await input.fill('draft preserved')
+    await notify()
+    await page.waitForTimeout(150)
+    assert.equal(await input.inputValue(), 'draft preserved')
+    assert.ok(await workspace.evaluate((el) => el.isConnected))
+    assert.equal(page.context().pages().length, 1)
+  })
 })

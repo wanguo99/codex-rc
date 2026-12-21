@@ -135,10 +135,27 @@ self.addEventListener('push', (event) => {
     })(),
   )
 })
+async function openNotice(ticket) {
+  const url = new URL(self.registration.scope)
+  const valid = typeof ticket === 'string' && /^[\w-]{32}$/.test(ticket)
+  // matchAll returns windows in most-recently-focused order. Keep the existing document alive.
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  for (const client of windows) {
+    const current = new URL(client.url)
+    if (current.origin !== url.origin || current.pathname !== url.pathname || client.frameType === 'nested')
+      continue
+    try {
+      await client.focus()
+      if (valid) client.postMessage({ type: 'rc-open-notice', ticket })
+      return
+    } catch {
+      // The window may have closed between enumeration and focus.
+    }
+  }
+  if (valid) url.hash = 'notice=' + ticket
+  await self.clients.openWindow(url.href)
+}
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const ticket = event.notification.data?.ticket
-  const url = new URL(self.registration.scope)
-  if (ticket && /^[\w-]{32}$/.test(ticket)) url.hash = 'notice=' + ticket
-  event.waitUntil(self.clients.openWindow(url.href))
+  event.waitUntil(openNotice(event.notification.data?.ticket))
 })

@@ -226,6 +226,26 @@ function viewEnvironment(target: string, create = false) {
   closeCentralTools()
   workspace.value?.showEnvironment(target, create)
 }
+let noticeSequence = 0
+async function resolveNotice(ticket: unknown) {
+  const identity = workspaceKey.value
+  if (
+    !identity ||
+    logoutPending.value ||
+    replaced.value ||
+    typeof ticket !== 'string' ||
+    !/^[\w-]{32}$/.test(ticket)
+  )
+    return
+  const sequence = ++noticeSequence
+  try {
+    const dest = await request<ApiSchema<'NotificationLink'>>('/api/v2/notifications/open/' + ticket)
+    if (sequence === noticeSequence && identity === workspaceKey.value && !lifetime.signal.aborted)
+      notification.value = notificationLink(dest.target, dest.thread)
+  } catch {
+    // Leave the current session intact for expired or revoked links.
+  }
+}
 function notificationLink(target: unknown, thread: unknown): SessionLink | null {
   const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
   return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
@@ -239,6 +259,7 @@ watch(account, (value) => {
   if (!value?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
 })
 function clearScope() {
+  noticeSequence++
   clearOpenSession()
   closeAccount()
   centralPanel.value = null
@@ -298,6 +319,11 @@ function expired() {
 function openInvitationFromHash() {
   if (!auth.value) return
   const hash = new URLSearchParams(location.hash.slice(1))
+  if (hash.has('notice') && hash.get('account') !== 'invite') {
+    history.replaceState(history.state, '', location.pathname + location.search)
+    void resolveNotice(hash.get('notice'))
+    return
+  }
   if (hash.get('account') !== 'invite') return
   const inviteName = hash.get('username') ?? ''
   const inviteCode = hash.get('code') ?? ''
@@ -313,6 +339,13 @@ function openInvitationFromHash() {
 }
 onMounted(async () => {
   const opts = { signal: lifetime.signal }
+  navigator.serviceWorker?.addEventListener?.(
+    'message',
+    (event) => {
+      if (event.data?.type === 'rc-open-notice') void resolveNotice(event.data.ticket)
+    },
+    opts,
+  )
   window.addEventListener(replacedEvent, lockPage, opts)
   watchLoginChange(() => void recheck(true), lifetime.signal)
   window.addEventListener(
@@ -353,14 +386,7 @@ onMounted(async () => {
   }
   if (logoutPending.value) return
   await loadIdentity()
-  if (ticket && /^[A-Za-z0-9_-]{32}$/.test(ticket) && auth.value?.authenticated && !inviteLink) {
-    try {
-      const dest = await request<ApiSchema<'NotificationLink'>>('/api/v2/notifications/open/' + ticket)
-      notification.value = notificationLink(dest.target, dest.thread)
-    } catch {
-      /* Expired or revoked links stay in the authorized workspace. */
-    }
-  }
+  if (!inviteLink) await resolveNotice(ticket)
   if (
     inviteLink &&
     auth.value?.accountTickets &&

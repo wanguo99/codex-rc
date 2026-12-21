@@ -278,6 +278,19 @@ function showEnvironment(target: string, create = false) {
   void refresh()
 }
 function openNotification(link: SessionLink) {
+  const current = selected.value
+  if (
+    current &&
+    current.target === link.target &&
+    current.threadId === link.threadId &&
+    currentRowScope(current) &&
+    !archived.value
+  ) {
+    requestedNotification = null
+    mobileChat.value = true
+    saveLayout(current)
+    return
+  }
   dismissOpenSession()
   requestedNotification = link
   filter.value = 'all'
