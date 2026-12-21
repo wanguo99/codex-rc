@@ -371,7 +371,23 @@ try {
   await first.evaluate(() => window.dispatchEvent(new Event('codex-rc:auth-expired')))
   await first.getByText('登录已变更').waitFor()
   assert.equal(await first.locator('.workspace').count(), 0)
-  await first.getByText('重新进入工作台').click()
+  const reenter = first.getByRole('button', { name: '重新进入工作台' })
+  for (const width of [1280, 375]) {
+    await first.setViewportSize({ width, height: 720 })
+    assert.ok(
+      await reenter.evaluate((el) => {
+        const style = getComputedStyle(el)
+        const box = el.getBoundingClientRect()
+        return (
+          style.textDecorationLine.includes('underline') &&
+          style.color !== getComputedStyle(el.parentElement).color &&
+          box.height >= 44 &&
+          box.right <= window.innerWidth
+        )
+      }),
+    )
+  }
+  await reenter.click()
   await first.waitForFunction(() => document.title === 'fixture-bob · Codex RC')
   assert.ok(sockets.size > 0)
   await context.close()

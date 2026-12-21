@@ -379,7 +379,7 @@ const backdropEvents = backdropDismiss(closeAccount)
   <main v-if="replaced" class="login-page">
     <section class="login-card">
       <h1>登录已变更</h1>
-      <button type="button" @click="enterCurrent">重新进入工作台</button>
+      <button type="button" class="reenter-workspace" @click="enterCurrent">重新进入工作台</button>
     </section>
   </main>
   <LogoutPending
@@ -685,6 +685,13 @@ const backdropEvents = backdropDismiss(closeAccount)
 }
 </style>
 <style scoped>
+.reenter-workspace {
+  min-height: 44px;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
 .login-password-field {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
