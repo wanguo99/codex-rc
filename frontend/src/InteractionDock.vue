@@ -437,7 +437,7 @@ function activeRequests(group: Group) {
 function pump() {
   clearTimeout(refreshTimer)
   refreshTimer = 0
-  if (stopped || submitting.value) return
+  if (stopped || submitting.value || document.visibilityState === 'hidden') return
   let next = Infinity
   const now = Date.now()
   for (const [key, group] of groups) {

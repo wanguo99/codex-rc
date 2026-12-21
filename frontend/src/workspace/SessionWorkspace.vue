@@ -970,7 +970,7 @@ let refreshScope: AbortController | undefined
 let refreshTimer: number | undefined
 let refreshDue = Infinity
 let lastRefreshStarted = -Infinity
-const LIVE_WORKSPACE_REFRESH_MS = 4000
+const LIVE_WORKSPACE_REFRESH_MS = 6000
 const LIVE_REFRESH_PER_TARGET_MS = 1500
 let interval: number | undefined
 let stream: ReturnType<typeof props.adapter.subscribe> | undefined
@@ -1988,6 +1988,7 @@ async function refresh() {
 function schedule() {
   scheduleRefresh(250)
 }
+let missedRefresh = false
 function scheduleRefresh(delay: number) {
   const due = performance.now() + delay
   if (!active || (refreshTimer !== undefined && refreshDue <= due)) return
@@ -1996,6 +1997,11 @@ function scheduleRefresh(delay: number) {
   refreshTimer = window.setTimeout(() => {
     refreshTimer = undefined
     refreshDue = Infinity
+    if (document.visibilityState === 'hidden') {
+      probing.value = true
+      missedRefresh = true
+      return
+    }
     const scope = liveHistoryScope.value
     if (scope) void reader.load(scope, 'sync')
     void refresh()
@@ -2020,10 +2026,14 @@ function toggleExecution() {
 function verifyForeground() {
   // The authenticated pong establishes liveness, not the validity of an
   // earlier control snapshot. Preserve drafts and in-flight response locks.
-  if (!probing.value) return
+  if (!probing.value || document.visibilityState === 'hidden') return
   disconnectPending(true)
   commands.control.value = null
   probing.value = false
+  if (missedRefresh) {
+    missedRefresh = false
+    schedule()
+  }
   const scope = selected.value
   if (scope && versions.value?.[scope.target]?.epoch === scope.epoch) void commands.refresh(true)
   for (const [target, { epoch }] of Object.entries(versions.value ?? {})) {
@@ -2036,7 +2046,11 @@ const event = createWorkspaceEventHandler({
   selected,
   identityCurrent,
   initialReadInFlight: () => !environmentLoaded.value && !!refreshScope,
-  resetSelection: resetForReconnect,
+  resetSelection() {
+    // A catalog started before the epoch change holds the old binding revision.
+    refreshScope?.abort()
+    resetForReconnect()
+  },
   receiveTranscript(event) {
     if (showExecution.value && event.activity !== undefined) liveActivity.value = event.activity
     if (!event.reset && !event.turns.length) return
@@ -2047,7 +2061,7 @@ const event = createWorkspaceEventHandler({
   },
   applyPendingVersions,
   refreshPending(scope) {
-    if (interactionConnected(scope)) queuePendingRefresh(scope)
+    if (document.visibilityState === 'visible' && interactionConnected(scope)) queuePendingRefresh(scope)
   },
   pruneEnvironmentData(next, scopes) {
     outgoing.value = outgoing.value.filter(
@@ -2079,6 +2093,11 @@ const event = createWorkspaceEventHandler({
   },
   responsive: verifyForeground,
   schedule(connectionChanged) {
+    if (document.visibilityState === 'hidden') {
+      probing.value = true
+      missedRefresh = true
+      return
+    }
     if (connectionChanged) {
       schedule()
       return
@@ -2713,14 +2732,18 @@ watch(versions, (next) => {
           @toggle-execution="toggleExecution"
         />
         <div
-          v-if="sessionEntry || sessionSyncing || lifecyclePending.length || lifecycleError"
+          v-if="sessionEntry || sessionSyncing || probing || lifecyclePending.length || lifecycleError"
           class="reader-lifecycle"
         >
-          <span v-if="sessionSyncing && !lifecyclePending.length" role="status" class="muted small">
+          <span
+            v-if="(sessionSyncing || probing) && !lifecyclePending.length"
+            role="status"
+            class="muted small"
+          >
             正在同步会话状态…
           </span>
           <button
-            v-if="sessionEntry"
+            v-if="sessionEntry && !probing"
             class="outline"
             :disabled="lifecycleBusy || batchBusy || !!lifecyclePending.length"
             @click="enterSession"

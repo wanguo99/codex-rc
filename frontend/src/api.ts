@@ -1,3 +1,4 @@
+import { reserveRead } from './workspace/readSlots'
 import type { components } from './generated-central-api'
 import { connectionText } from './connectionText'
 export type ApiSchema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -248,7 +249,13 @@ export async function request<T>(
   }
   for (;;) {
     try {
-      ;({ response, result } = await attempt())
+      const slot = method === 'GET' ? reserveRead(path, signal) : undefined
+      const release = slot && (await slot)
+      try {
+        ;({ response, result } = await attempt())
+      } finally {
+        release?.()
+      }
       break
     } catch (e) {
       if (

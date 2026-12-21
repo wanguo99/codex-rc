@@ -268,6 +268,9 @@ export async function assertForegroundScopeChange(width, change) {
           catalog.resolve()
         }
       } else {
+        // A replacement binding must not be treated as a same-account upgrade
+        // (which may legitimately restore the chat before switching rows).
+        ctx.targets.find((target) => target.id === 'east').configRevision++
         versions.east.epoch = 'replacement-connection'
         versions.east.revision++
         await visible('visible')

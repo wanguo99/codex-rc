@@ -134,7 +134,7 @@ export function useSessionMessageTimes(
     }
   }
   function pump() {
-    if (disposed) return
+    if (disposed || globalThis.document?.visibilityState === 'hidden') return
     for (const [key, entry] of requested.value) {
       if (running.size >= 2) break
       if (running.has(entry.row.target) || cache.value.has(key)) continue
@@ -161,7 +161,9 @@ export function useSessionMessageTimes(
     },
     { immediate: true },
   )
+  globalThis.document?.addEventListener('visibilitychange', pump)
   onScopeDispose(() => {
+    globalThis.document?.removeEventListener('visibilitychange', pump)
     disposed = true
     for (const { controller } of running.values()) controller.abort()
     for (const retry of retries.values()) clearTimeout(retry.timer)

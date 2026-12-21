@@ -21,7 +21,7 @@ import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 import { createInteractionSnapshotReads, createSharedSnapshotReads } from './interactionSnapshotReads'
 
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }
-const LIVE_PENDING_REFRESH_MS = 450
+const LIVE_PENDING_REFRESH_MS = 900
 type PendingRead = {
   scope: EnvironmentScope
   sequence: number
@@ -411,7 +411,12 @@ export function useSessionInteractions(options: Options) {
   // Refresh the first invalidated target promptly and share a bounded read
   // rate across all targets during a burst of native control events.
   function pumpPendingReads() {
-    if (pendingTimer !== undefined || !queuedPending.size) return
+    if (
+      globalThis.document?.visibilityState === 'hidden' ||
+      pendingTimer !== undefined ||
+      !queuedPending.size
+    )
+      return
     const delay = nextPendingRead - performance.now()
     if (delay > 0) {
       pendingTimer = window.setTimeout(() => {
@@ -425,6 +430,15 @@ export function useSessionInteractions(options: Options) {
       if (pendingReads.has(target)) continue
       queuedPending.delete(target)
       if (!identityCurrent() || !interactionConnected(scope)) continue
+      const version = versions.value?.[target]
+      if (
+        version &&
+        pending.value.some(
+          (p) =>
+            p.target === target && p.epoch === scope.epoch && p.complete && p.revision >= version.revision,
+        )
+      )
+        continue
       nextPendingRead = performance.now() + LIVE_PENDING_REFRESH_MS
       void refreshChangedPending(scope)
       pumpPendingReads()

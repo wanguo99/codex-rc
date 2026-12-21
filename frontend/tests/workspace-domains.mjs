@@ -4847,3 +4847,63 @@ test('notifications: reuse the running workspace and preserve the active draft',
     assert.equal(page.context().pages().length, 1)
   })
 })
+
+test('catalog pressure: slow opening with pending approval leaves a free target slot', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow } = ctx
+    page.setDefaultTimeout(9000)
+    const active = new Set(),
+      seen = new Set()
+    let peak = 0
+    await page.route('**/targets/west/**', async (route) => {
+      const view = new URL(route.request().url()).pathname.split('/').pop()
+      if (!['threads', 'interactions', 'transcript', 'control', 'limits'].includes(view))
+        return route.fallback()
+      active.add(route)
+      seen.add(view)
+      peak = Math.max(peak, active.size)
+      await new Promise((resolve) => setTimeout(resolve, 550))
+      active.delete(route)
+      await route.fallback()
+    })
+    const limits = page.waitForResponse('**/targets/west/limits')
+    await loginWorkspace(ctx)
+    await sessionRow('项目 B').click()
+    await limits
+    assert.equal(seen.size, 5)
+    assert.ok(peak <= 3, 'ordinary reads should leave a spare slot, peak ' + peak)
+    await page.getByRole('button', { name: '同意本次', exact: true }).first().waitFor()
+  })
+})
+
+test('catalog pressure: hidden live changes pause reads and resume verification on focus', async () => {
+  await loggedIn(async ({ page, versions, publish, sessionRow }) => {
+    await sessionRow('项目 A').click()
+    const editor = page.getByLabel('会话消息输入')
+    await editor.fill('keep draft')
+    const visible = (state) =>
+      page.evaluate((state) => {
+        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, state)
+    await visible('hidden')
+    await page.waitForTimeout(900)
+    const reads = []
+    page.on('request', (req) => {
+      const path = new URL(req.url()).pathname
+      if (/\/(pending|threads|interactions|transcript|active-threads|limits|message-time)$/.test(path))
+        reads.push(path)
+    })
+    for (let i = 0; i < 16; i++) {
+      versions.east.revision++
+      versions.west.revision++
+      publish()
+      await page.waitForTimeout(210)
+    }
+    assert.deepEqual(reads, [])
+    const checked = page.waitForResponse('**/targets/east/pending', { timeout: 6500 })
+    await visible('visible')
+    await checked
+    assert.equal(await editor.inputValue(), 'keep draft')
+  })
+})

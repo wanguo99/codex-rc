@@ -1348,3 +1348,33 @@ test('empty new sessions use creation time only in recent orders, below attentio
   s.catalog.value[0].page.rows[0].lastMessageAt = 22
   assert.equal(ids()[2], 'old')
 })
+
+test('target read scheduling reserves interactive capacity, releases on cancel and isolates targets', async () => {
+  const { reserveRead } = await vite.ssrLoadModule('/src/workspace/readSlots.ts')
+  const base = '/api/v2/targets/east/'
+  const path = base + 'threads/id/transcript'
+  assert.equal(reserveRead(base + 'pending'), undefined)
+  assert.equal(reserveRead(base + 'active-threads'), undefined)
+  assert.equal(reserveRead(base + 'operations'), undefined)
+  const one = await reserveRead(path),
+    two = await reserveRead(path)
+  let background = false
+  const low = reserveRead(base + 'limits').then((release) => {
+    background = true
+    return release
+  })
+  const three = await reserveRead(base + 'threads/id/interactions')
+  const controller = new AbortController()
+  const cancelled = reserveRead(path, controller.signal)
+  controller.abort()
+  await assert.rejects(cancelled, { name: 'AbortError' })
+  const other = await reserveRead('/api/v2/targets/west/threads')
+  other()
+  one()
+  await Promise.resolve()
+  assert.equal(background, false)
+  two()
+  const release = await low
+  release()
+  three()
+})

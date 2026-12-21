@@ -91,7 +91,7 @@ function schedule() {
   timer = window.setTimeout(() => void load(), Math.max(1, lastReadAt + INTERACTION_REFRESH_MS - Date.now()))
 }
 async function load(urgent = false) {
-  if (!current() || request || answering.value) return
+  if (!current() || request || answering.value || document.visibilityState === 'hidden') return
   if (!urgent && Date.now() - lastReadAt < INTERACTION_REFRESH_MS) {
     schedule()
     return
@@ -192,8 +192,15 @@ watch(
     void load(true)
   },
 )
-onMounted(() => void load(true))
+function visible() {
+  if (document.visibilityState === 'visible') void load(true)
+}
+onMounted(() => {
+  document.addEventListener('visibilitychange', visible)
+  visible()
+})
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', visible)
   active = false
   request?.abort()
   clearTimeout(timer)
