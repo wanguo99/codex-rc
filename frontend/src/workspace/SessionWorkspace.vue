@@ -3123,7 +3123,6 @@ watch(versions, (next) => {
     ref="terminalWindow"
     :scope="terminal"
     :terminal-paste-enter="appearance.terminalPasteEnter"
-    :confirm-terminal-paste="appearance.confirmTerminalPaste"
     :device="identity.deviceId"
     :blocked="workspaceModalOpen"
     @close="terminal = null"

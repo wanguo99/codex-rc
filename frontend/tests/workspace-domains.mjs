@@ -2905,8 +2905,11 @@ for (const width of [1280, 375, 390]) {
           const settings = page.getByRole('dialog', { name: '系统设置' })
           await settings.getByRole('tab', { name: '终端', exact: true }).click()
           const section = settings.getByRole('tabpanel', { name: '终端', exact: true })
-          assert.equal(await section.getByRole('switch').count(), 2)
-          assert.equal(await section.getByRole('switch', { checked: true }).count(), 2)
+          assert.equal(await section.getByRole('switch').count(), 1)
+          assert.equal(
+            await section.getByRole('switch', { name: '粘贴后自动回车', checked: true }).count(),
+            1,
+          )
           await settings.getByRole('button', { name: '保存设置' }).click()
           await settings.waitFor({ state: 'detached' })
         }
@@ -2965,23 +2968,29 @@ for (const width of [1280, 375, 390]) {
         const target = panel.locator('textarea.xterm-helper-textarea')
         await target.focus()
         await page.keyboard.press('Control+c')
-        await target.evaluate((el) => {
-          const data = new DataTransfer()
-          data.setData('text/plain', 'a\nb\n')
-          const ev = new Event('paste', { bubbles: true, cancelable: true })
-          Object.defineProperty(ev, 'clipboardData', { value: data })
-          el.dispatchEvent(ev)
-        })
+        const systemPaste = () =>
+          target.evaluate((el) => {
+            const data = new DataTransfer()
+            data.setData('text/plain', 'a\nb\n')
+            const ev = new Event('paste', { bubbles: true, cancelable: true })
+            Object.defineProperty(ev, 'clipboardData', { value: data })
+            el.dispatchEvent(ev)
+          })
+        await systemPaste()
+        await panel.getByRole('dialog', { name: '确认粘贴' }).getByRole('button', { name: '取消' }).click()
+        assert.deepEqual(frames, ['\x03'])
+        await systemPaste()
         await panel.getByText('确认粘贴', { exact: true }).waitFor()
         assert.deepEqual(frames, ['\x03'])
-        await panel.getByRole('button', { name: '去掉末尾换行' }).click()
+        assert.equal(await panel.getByRole('button', { name: '去掉末尾换行' }).count(), 0)
+        await panel.getByRole('button', { name: '原样发送' }).click()
         await panel.getByRole('button', { name: '收起终端' }).click()
         await panel.waitFor({ state: 'hidden' })
         assert.equal(await page.locator('.terminal-chip').count(), 0)
         await open.click()
         await panel.waitFor()
         assert.equal(opened, 1)
-        assert.equal(frames.join(''), '\x03a\rb')
+        assert.equal(frames.join(''), '\x03a\rb\r')
         assert.equal(await input.inputValue(), 'terminal draft')
         if (width < 760) {
           assert.equal((await panel.boundingBox()).width, width)
@@ -3001,7 +3010,7 @@ for (const width of [1280, 375, 390]) {
           )
           assert.ok(up.y + up.height <= down.y && Math.abs(up.x - down.x) < 1)
           assert.ok(left.y === down.y && right.y === down.y && left.x < down.x && down.x < right.x)
-          assert.equal(frames.join(''), '\x03a\rb')
+          assert.equal(frames.join(''), '\x03a\rb\r')
           await ime.evaluate((el) => {
             el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
             el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
@@ -3016,7 +3025,7 @@ for (const width of [1280, 375, 390]) {
             )
           })
           await page.waitForTimeout(50)
-          assert.equal(frames.join(''), '\x03a\rb')
+          assert.equal(frames.join(''), '\x03a\rb\r')
           await ime.evaluate((el) => {
             el.value = '拼音'
             el.dispatchEvent(new CompositionEvent('compositionend', { data: '拼音', bubbles: true }))
@@ -3029,7 +3038,7 @@ for (const width of [1280, 375, 390]) {
           await page.keyboard.press('Backspace')
           await page.keyboard.press('Enter')
           await page.waitForTimeout(100)
-          assert.equal(frames.join(''), '\x03a\rb拼音x\x7f\r')
+          assert.equal(frames.join(''), '\x03a\rb\r拼音x\x7f\r')
           assert.equal(await ime.inputValue(), '')
           assert.ok(await ime.evaluate((el) => document.activeElement !== el))
           for (const kind of ['insertLineBreak', 'insertParagraph']) {
@@ -3041,7 +3050,7 @@ for (const width of [1280, 375, 390]) {
             assert.ok(await ime.evaluate((el) => document.activeElement !== el))
           }
           await page.waitForTimeout(100)
-          assert.equal(frames.join(''), '\x03a\rb拼音x\x7f\r\r\r')
+          assert.equal(frames.join(''), '\x03a\rb\r拼音x\x7f\r\r\r')
           await panel.getByRole('button', { name: 'Ctrl+C', exact: true }).tap()
           await page.waitForTimeout(100)
           assert.equal(frames.at(-1), '\x03')
@@ -3089,16 +3098,7 @@ for (const width of [1280, 375, 390]) {
           }),
         )
         await page.evaluate(() => {
-          const texts = [
-            'echo fixture',
-            'first\nsecond\n',
-            'third\n',
-            'direct\nnext',
-            'run',
-            'done\r\n',
-            'review',
-            'plain',
-          ]
+          const texts = ['echo fixture', 'first\nsecond\n', 'third\r\n', 'plain', 'run']
           Object.defineProperty(navigator, 'clipboard', {
             configurable: true,
             value: { readText: async () => texts.shift() },
@@ -3106,76 +3106,44 @@ for (const width of [1280, 375, 390]) {
         })
         const before = frames.join('')
         const pressPaste = () => (width < 760 ? pasteButton.tap() : pasteButton.click())
-        await pressPaste()
-        const preview = panel.getByRole('dialog', { name: '确认粘贴' })
-        await preview.getByText('echo fixture', { exact: true }).waitFor()
-        assert.equal(frames.join(''), before)
-        const box = await preview.boundingBox()
-        const container = await panel.boundingBox()
-        assert.ok(box.width <= 400 && box.width < container.width && box.height < container.height * 0.8)
-        await preview.getByRole('button', { name: '粘贴并回车', exact: true }).click()
-        await page.waitForTimeout(100)
+        let expected = before
+        async function pasteOnce(text) {
+          await pressPaste()
+          await page.waitForTimeout(100)
+          assert.equal(await panel.getByRole('dialog', { name: '确认粘贴' }).count(), 0)
+          expected += text
+          assert.equal(frames.join(''), expected)
+        }
+        await pasteOnce('echo fixture\r')
         if (width < 760) assert.equal(await panel.locator('.native-input:focus').count(), 0)
-        assert.equal(frames.join(''), before + 'echo fixture\r')
-        await pressPaste()
-        await preview.getByRole('button', { name: '取消' }).click()
-        assert.equal(frames.join(''), before + 'echo fixture\r')
-        await pressPaste()
-        await preview.getByRole('button', { name: '去掉末尾换行' }).click()
-        await page.waitForTimeout(100)
-        assert.equal(frames.join(''), before + 'echo fixture\rthird')
+        await pasteOnce('first\rsecond\r')
+        await pasteOnce('third\r')
         if (width === 1280) {
-          async function preferences(confirm, enter) {
+          async function toggleEnter(checked) {
             await panel.getByLabel('收起终端').click()
             await page.setViewportSize({ width: 1280, height: 800 })
             await page.getByRole('button', { name: '系统设置', exact: true }).click()
             const settings = page.getByRole('dialog', { name: '系统设置' })
             await settings.getByRole('tab', { name: '终端', exact: true }).click()
-            const toggle = settings.getByRole('switch', { name: '终端粘贴前确认' })
+            assert.equal(await settings.getByRole('switch', { name: '终端粘贴前确认' }).count(), 0)
             const submit = settings.getByRole('switch', { name: '粘贴后自动回车' })
-            if (!confirm && !enter) {
-              assert.ok(await toggle.isChecked())
-              assert.equal(await submit.isChecked(), true)
-            }
-            if ((await toggle.isChecked()) !== confirm) await toggle.click()
-            if ((await submit.isChecked()) !== enter) await submit.click()
+            assert.equal(await submit.isChecked(), !checked)
+            await submit.click()
             await settings.getByRole('button', { name: '保存设置' }).click()
             await settings.waitFor({ state: 'detached' })
             await open.click()
           }
-          await preferences(false, false)
-          await pressPaste()
-          await page.waitForTimeout(100)
-          assert.equal(await preview.count(), 0)
-          const direct = before + 'echo fixture\rthirddirect\rnext'
-          assert.equal(frames.join(''), direct)
-          await preferences(false, true)
-          await pressPaste()
-          await page.waitForTimeout(100)
-          assert.equal(frames.join(''), direct + 'run\r')
-          await pressPaste()
-          await page.waitForTimeout(100)
-          assert.equal(frames.join(''), direct + 'run\rdone\r')
-          await preferences(true, true)
-          await pressPaste()
-          await preview.getByText('review', { exact: true }).waitFor()
-          assert.equal(frames.join(''), direct + 'run\rdone\r')
-          await preview.getByRole('button', { name: '粘贴并回车' }).click()
-          await page.waitForTimeout(100)
-          assert.equal(frames.join(''), direct + 'run\rdone\rreview\r')
+          await toggleEnter(false)
+          await pasteOnce('plain')
+          await toggleEnter(true)
+          await pasteOnce('run\r')
           await target.evaluate((el) => {
             const e = new Event('paste', { cancelable: true, bubbles: true })
             Object.defineProperty(e, 'clipboardData', { value: { getData: () => 'system' } })
             el.dispatchEvent(e)
           })
           await page.waitForTimeout(100)
-          const system = direct + 'run\rdone\rreview\rsystem'
-          assert.equal(frames.join(''), system)
-          await preferences(true, false)
-          await pressPaste()
-          await preview.getByRole('button', { name: '确认粘贴', exact: true }).click()
-          await page.waitForTimeout(100)
-          assert.equal(frames.join(''), system + 'plain')
+          assert.equal(frames.join(''), expected + 'system')
           assert.equal(opened, 1)
         }
         await panel.getByRole('button', { name: '断开终端' }).click()

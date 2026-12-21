@@ -134,8 +134,7 @@ try {
   await p.keyboard.press('Enter')
   assert.equal(await pane.locator('.native-input:focus').count(), 0)
   await pane.getByRole('button', { name: '粘贴', exact: true }).tap()
-  const dialog = pane.getByRole('dialog', { name: '确认粘贴' })
-  await dialog.getByRole('button', { name: '粘贴并回车' }).click()
+  assert.equal(await pane.getByRole('dialog', { name: '确认粘贴' }).count(), 0)
   await pane.locator('.screen').getByText('paste-fixture', { exact: false }).first().waitFor()
   const result = await p.evaluate(async () => {
     const user = await (await fetch('/api/v2/auth/session')).json()

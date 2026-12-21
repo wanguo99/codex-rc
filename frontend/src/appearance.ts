@@ -12,7 +12,6 @@ export interface Appearance {
   sessionSort: SortMode
   autoInteractionPopup: boolean
   terminalPasteEnter: boolean
-  confirmTerminalPaste: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 export const LIST_WIDTH = { min: 240, max: 480, default: 348 }
@@ -32,7 +31,6 @@ export function defaults(): Appearance {
     sessionSort: 'recent',
     autoInteractionPopup: true,
     terminalPasteEnter: true,
-    confirmTerminalPaste: true,
   }
 }
 function layoutPreference(value: unknown, range: typeof LIST_WIDTH): number {
@@ -71,7 +69,6 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
             : 'recent',
       autoInteractionPopup: data.autoInteractionPopup !== false,
       terminalPasteEnter: data.terminalPasteEnter !== false,
-      confirmTerminalPaste: data.confirmTerminalPaste !== false,
     }
   } catch {
     return defaults()

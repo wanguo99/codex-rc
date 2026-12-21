@@ -150,16 +150,12 @@ function move(key: StatusField, delta: number) {
       v-if="sshTerminalEnabled"
     >
       <label class="paste-setting">
-        终端粘贴前确认
-        <input v-model="value.confirmTerminalPaste" type="checkbox" role="switch" />
-      </label>
-      <label class="paste-setting">
         粘贴后自动回车
         <input v-model="value.terminalPasteEnter" type="checkbox" role="switch" />
       </label>
       <p class="muted small">
         仅影响终端「粘贴」按钮。{{
-          !value.confirmTerminalPaste && value.terminalPasteEnter
+          value.terminalPasteEnter
             ? '当前点击即粘贴并执行命令。'
             : '已有末尾换行时不重复回车。关闭自动回车仍会保留原文中的换行。'
         }}

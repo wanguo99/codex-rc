@@ -12,7 +12,6 @@ const props = defineProps<{
   device: string
   blocked: boolean
   terminalPasteEnter: boolean
-  confirmTerminalPaste: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const host = ref<HTMLElement>()
@@ -27,7 +26,6 @@ const note = ref('')
 const preview = ref('')
 const snapshot = ref<string>()
 const output = ref<HTMLTextAreaElement>()
-const appendEnter = ref(false)
 const needsReview = (text: string) => /[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7f]/.test(text)
 let clipboardVersion = 0
 const pageId = crypto.randomUUID()
@@ -448,8 +446,7 @@ function paste(text: string, fromButton = false) {
     return
   }
   const enter = fromButton && props.terminalPasteEnter && !/[\r\n]$/.test(text)
-  if (fromButton ? props.confirmTerminalPaste : needsReview(text)) {
-    appendEnter.value = enter
+  if (!fromButton && needsReview(text)) {
     preview.value = text
     term.blur()
     void nextTick(() => frame.value?.querySelector<HTMLButtonElement>('.paste button')?.focus())
@@ -476,13 +473,11 @@ function onPaste(e: ClipboardEvent) {
   e.stopImmediatePropagation()
   paste(e.clipboardData?.getData('text/plain') ?? '')
 }
-function confirmPaste(mode: 'cancel' | 'trim' | 'send') {
+function confirmPaste(mode: 'cancel' | 'send') {
   const text = preview.value
   preview.value = ''
-  const enter = mode === 'send' && appendEnter.value
-  if (mode !== 'cancel' && ready.value && !props.blocked)
-    writePaste(mode === 'trim' ? text.replace(/[\r\n]+$/, '') : text, enter)
-  if (!compact.value || !enter) void nextTick(focus)
+  if (mode === 'send') writePaste(text, false)
+  void nextTick(focus)
 }
 // Freeze the rendered buffer only. Preserve hard line breaks, not xterm's soft wraps.
 function selectOutput() {
@@ -743,17 +738,11 @@ onBeforeUnmount(() => {
       >
         <div role="dialog" aria-label="确认粘贴" class="paste">
           <strong>确认粘贴</strong>
-          <span v-if="appendEnter" class="warning">粘贴后将自动回车，命令可能立即执行</span>
-          <span v-else-if="needsReview(preview)" class="warning">换行或控制字符可能立即执行命令</span>
+          <span class="warning">换行或控制字符可能立即执行命令</span>
           <pre dir="auto">{{ preview }}</pre>
           <div class="paste-actions">
             <button type="button" @click="confirmPaste('cancel')">取消</button>
-            <button v-if="/[\r\n]+$/.test(preview)" type="button" @click="confirmPaste('trim')">
-              去掉末尾换行
-            </button>
-            <button type="button" class="confirm" @click="confirmPaste('send')">
-              {{ appendEnter ? '粘贴并回车' : needsReview(preview) ? '原样发送' : '确认粘贴' }}
-            </button>
+            <button type="button" class="confirm" @click="confirmPaste('send')">原样发送</button>
           </div>
         </div>
       </div>
