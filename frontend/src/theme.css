@@ -1183,6 +1183,9 @@ html.rc-mobile-viewport body {
   inset: var(--app-top, 0px) 0 auto;
   height: var(--app-height, 100dvh);
 }
+.rc-keyboard-open .workspace.mobile-layout .central-status-footer {
+  display: none;
+}
 .rc-mobile-viewport .composer .composer-input textarea {
   max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));
 }

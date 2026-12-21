@@ -74,6 +74,8 @@ await withWorkspaceFixture(
     // CSS layout viewport. Keep the single pane and the focused editor visible.
     await page.setViewportSize({ width: 844, height: 390 })
     await composer.focus()
+    const strip = page.locator('.central-status-footer')
+    assert.ok(await strip.isVisible(), 'focus alone must not hide the status strip')
     await page.evaluate(() => {
       Object.defineProperties(window.visualViewport, {
         height: { value: 230, configurable: true },
@@ -96,6 +98,7 @@ await withWorkspaceFixture(
     assert.equal(await composer.inputValue(), '横竖屏保留的合成草稿')
     await assertSelection()
     assert.ok(await composer.evaluate((el) => el === document.activeElement))
+    assert.ok(await strip.isHidden(), 'hide the strip while the landscape keyboard is open')
     await page.evaluate(() => {
       delete window.visualViewport.height
       delete window.visualViewport.offsetTop
@@ -103,6 +106,7 @@ await withWorkspaceFixture(
     })
     await assertFullSizeChat()
 
+    await strip.waitFor({ state: 'visible' })
     // Pending questions stay above the composer and can expand without
     // displacing the chat or changing the text draft.
     updateAttention(false)
@@ -203,7 +207,7 @@ await withWorkspaceFixture(
     await page.getByRole('button', { name: '预览图片 1' }).waitFor()
     await input.focus()
     await input.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
-    for (const height of [252, 310, 720]) {
+    for (const height of [210, 252, 310, 720]) {
       await page.evaluate((height) => {
         const visual = window.visualViewport
         Object.defineProperty(visual, 'height', { value: height, configurable: true })
@@ -232,12 +236,14 @@ await withWorkspaceFixture(
         }),
       )
       const [header, preview, editor, send, status] = rects
+      assert.equal(status[2] === 0, height < 720, 'restore the strip on small viewport changes')
       assert.ok(
         header[1] <= preview[0] + 1 &&
           preview[1] <= editor[0] + 1 &&
           editor[2] >= 34 &&
           editor[1] <= send[0] + 1 &&
-          send[1] <= status[0] + 1 &&
+          send[2] > 0 &&
+          send[1] <= (status[2] ? status[0] : height) + 1 &&
           status[1] <= height + 1,
         JSON.stringify(rects),
       )
