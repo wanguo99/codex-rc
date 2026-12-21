@@ -38,6 +38,25 @@ class UpdateTests(unittest.TestCase):
             worker["fetch"](worker["API"], 262145, self.root / "package", progress=counts.append)
         self.assertEqual(counts, [262144, 262145])
 
+    def test_local_source_requires_enrollment_and_never_inherits_github_offer(self):
+        actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
+        settings = dict(period="daily", strategy="notify", revision=None, channel="stable", source="local")
+        policy = dict(self.policy, policyVersion=2)
+        S["write"](self.directory, "policy.json", policy)
+        S["write"](self.directory, "cache.json", dict(latest="1.0.0", installable=True))
+        with self.assertRaises(ValueError):
+            S["save_preferences"](self.directory, True, actor, settings, "bad")
+        S["write"](self.directory, "policy.json", dict(policy, localPublisher="fixture"))
+        S["save_preferences"](self.directory, True, actor, settings, "local")
+        status = S["view"](self.directory)
+        self.assertTrue(status["localAvailable"])
+        self.assertFalse(status["installable"])
+        self.assertIsNone(status["latest"])
+        with self.assertRaises(ValueError):
+            S["enqueue"](self.directory, actor, "install", "1.0.0", "stale")
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            S["save_preferences"](Path(tmp), False, actor, settings, "portable")
+
     def test_semver(self):
         releases = ["0.0.3-rc", "0.0.3-rc.2", "0.0.3-rc.10", "0.0.3", "0.0.10", "1.0.0"]
         self.assertEqual(sorted(reversed(releases), key=B["version"]), releases)

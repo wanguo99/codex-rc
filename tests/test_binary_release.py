@@ -298,6 +298,12 @@ class ArtifactTests(unittest.TestCase):
                     self.assertEqual(state["view"](directory)["state"], "completed")
 
     def test_owner_installs_two_web_admins_in_isolation(self):
+        self.install_with_source(False)
+
+    def test_owner_enrolls_only_a_bound_local_publisher(self):
+        self.install_with_source(True)
+
+    def install_with_source(self, local):
         import os
         import sqlite3
         from contextlib import closing
@@ -351,9 +357,22 @@ class ArtifactTests(unittest.TestCase):
             self.assertFalse((self.root / "config/github-public.pem").exists())
             self.assertFalse((self.root / "state/central/updates").exists())
             self.public.chmod(0o600)
+            if local:
+                args.extend(["--local-publisher", "fixture"])
+                with patch("sys.stderr"), self.assertRaises(SystemExit):
+                    installer["main"]()
+                self.assertFalse(units)
+                directory = self.root / "config/binary-publishers"
+                directory.mkdir(mode=0o700)
+                binding = directory / "fixture.source"
+                binding.write_text(str(self.root))
+                binding.chmod(0o600)
+                shutil.copy(self.public, directory / "fixture.pem")
             installer["main"]()
         self.assertEqual(len(units), 2)
         installed = runpy.run_path(str(self.root / "bin/github-update.py"))
         policy = installed["S"]["policy"](self.root / "state/central/updates")
+        if local:
+            self.assertEqual(policy.pop("localPublisher"), "fixture")
         self.assertEqual(policy, {"admins": ["id-1", "id-2"], "channel": "stable", "policyVersion": 2})
         self.assertEqual((self.root / "config/github-public.pem").read_bytes(), self.public.read_bytes())
