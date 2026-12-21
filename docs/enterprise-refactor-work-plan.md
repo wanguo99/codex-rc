@@ -1,6 +1,8 @@
 # Codex RC 优化重构开发工作计划
 
-> 2026-12-21 [7002 已运行 7be4d14](usr-local-deployment-handoff.md#chat-7be4d14)。原生异常后可手动继续，新建支持模型和推理强度，重连核验后恢复聊天窗口。
+> 2026-12-21 [7002 本地签名构建 abec169](usr-local-deployment-handoff.md#managed-abec169)已通过两轮入口验收。GitHub 在线升级测试超时，未完成在线切换。
+
+> 2026-12-21 [此前运行 7be4d14](usr-local-deployment-handoff.md#chat-7be4d14)。原生异常后可手动继续，新建支持模型和推理强度，重连核验后恢复聊天窗口。
 
 > 此前 [7002 运行 6a43629](usr-local-deployment-handoff.md#compact-6a43629)。系统设置改为纵向分类，项目反馈入口在「更新」。手机附件预览优先让出输入空间，精简会话菜单与手机抽屉。
 

@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1361,3 +1361,18 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 后端 567 项通过，9 项 Windows 本机测试跳过。Chromium、WebKit 完整浏览器回归及各 7 项连接、3 项终端专项通过。隔离 AsyncSSH 握手模拟 Windows 标识，独立 PTY 验证回显与焦点。未连接实际 Windows 设备，未实测 iPhone 系统键盘。
 
 更新包 SHA-256 为 `b378737fcfb2f2bdff8996b0a7bebaf09e61763d6edb3cc08a9f4a84c202b865`，单文件为 `fc6872382b60d317c4021532c00bac765b7763770939e409744b3f37d2f3275e`，前端为 `dd0e5aa485a5729fc98bc0559bd65db10d4f760125a52f6d96428864f9fe49e5`。隔离升级回退和线上备份核验通过，四入口两轮各 43 项资源及匿名 HTTP/WSS 通过，日志 17、25 行无诊断。回退时撤下本次服务配置片段，重载用户单元，使用 e47531d 与现有 v24 库并保全两份指纹文件。
+
+<a id="managed-abec169"></a>
+## 175. 托管更新浮窗和本地签名源（2026-12-21）
+
+08:53:21 至 09:08:21 用户发起的 GitHub 预发布安装在下载期间达到 systemd 15 分钟时限。原服务进程未变，核对 47a994c 的首页与四个 HTTPS 入口通过。没有自动重发。GitHub 上的 4868231 与本地构建版本号相同，二者的前序都是 47a994c，不能互为升级包。
+
+经授权，通过原固定发布入口切换到本地 `abec169255dd9caa0f5cd0021ec2d2eec8c99170`，v0.0.4-rc.1、schema 24。核验私有备份后清理旧程序。发布与复查两轮各 4 个 HTTPS 入口、每入口 44 个资源、就绪与匿名 HTTP/WSS 均通过。两轮切换日志分别 23 和 33 行，诊断为空。回环再次核验首页摘要、终端开启、匿名目标 HTTP 401 和终端 WSS 403。
+
+| 对象 | SHA-256 |
+| --- | --- |
+| Linux 归档 | `450c3187f7f13756690b8d96527f9e8667c40402e8b40bcd33b2e0b566747a6d` |
+| 运行单文件 | `e15096bdf909e5a66b03fbd6e261bd8120c50e51fef5f9c24ba4def04d0bceee` |
+| 前端首页 | `1c58ff875e35b83c7665ea52a63b9e735c6d1faa2cbd724ba3783a8319ee692c` |
+
+后端共 578 项，跳过 9 项，其余通过。补测后更新与发布专项 49 项通过。隔离签名包验签、错签拒绝、真实前序单文件升级及回退演练通过。独立更新器需服务所有者另行登记，下一次候选的前序提交须指向 abec169。失败时先核对发布事务和运行版本，不自动重发或覆盖已接收写入的库。
