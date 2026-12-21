@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 180 节，终端直接粘贴](#release-9d587e1)。此前见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1435,3 +1435,15 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 - 内嵌首页 SHA-256 `3d069884d68f28a640cb738731fd6048f93a4c42fde7d8b77f6b293a5f0d0ce3`
 - 隔离升级与回退通过。发布前核对旧程序，发布器验证私有备份后清理旧程序。四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 边界与各 44 个资源均通过。两次切换日志统计分别为 21、29 行，诊断均为空。真机输入法仍待验证。
 - 服务所有者反馈独立更新组件脚本返回 `OK`，脚本已核对文件摘要和双源检查入口。未触发线上检查或安装，双源实际查询结果待手动验证。手动回退需停止写入并核对状态，按当前提交重新制作同库已验签回退候选，保留数据库和配置备份。
+
+<a id="release-9d587e1"></a>
+
+## 180. 2026-12-21 终端直接粘贴
+
+7002 从 `22143b276bb5` 切换至本地签名构建 `9d587e16738cead76ec64cd0673f53eaf457e752`，保留 0.0.4-rc.2 版本号及 v24 状态库。标题栏粘贴直接输入原文，自动回车开关沿用原设置。系统粘贴遇到换行或控制字符仍可取消或原样发送。
+
+- 归档 SHA-256 `3aa75ead4394d456faffdf0692181473c9ec6b0cc79e7135b627637b7e1916b1`
+- 单文件 SHA-256 `4e0107217a3354bec563376e1dba67766fcf228216aa003f639c5b0d3b3265e9`
+- 内嵌首页 SHA-256 `89159913ebf9712449c7327c56d8bc0631ccb016d5a0b24fe770399eb6625acd`
+- Chromium 和 WebKit 各 8 项终端合成测试、隔离 SSH PTY 回显、单文件升级与回退通过。未操作真实业务会话，未核验 iPhone 系统剪贴板权限弹窗。
+- 发布器核验私有备份后清理旧程序。四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 44 个静态资源通过。切换和复查日志分别为 26 和 34 行，均无诊断。
