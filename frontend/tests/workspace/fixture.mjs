@@ -453,6 +453,12 @@ export async function withWorkspaceFixture(run, options = {}) {
         json = {
           channel: 'stable',
           currentCommit: 'a'.repeat(40),
+          source: 'github',
+          localAvailable: !!options.localSource,
+          localCommit:
+            options.updates.findLast((x) => x.action === 'configure')?.settings.source === 'local'
+              ? 'b'.repeat(40)
+              : null,
           latest: '0.1.0',
           checkedAt: 1700000000,
           managed: options.managed ?? true,

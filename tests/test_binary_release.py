@@ -148,6 +148,13 @@ class ArtifactTests(unittest.TestCase):
             release["unpack"](self.archive, self.root / "out")
 
     def test_worker_download_and_revocation_before_switch(self):
+        self.exercise_worker(False)
+
+    def test_signed_local_same_version_and_revocation_without_network(self):
+        self.old["version"] = "0.0.3"
+        self.exercise_worker(True)
+
+    def exercise_worker(self, local):
         from dataclasses import asdict
         from time import time
         import sqlite3
@@ -165,7 +172,20 @@ class ArtifactTests(unittest.TestCase):
         shutil.copy(self.public, config / "github-public.pem")
         actor = worker["W"]["CentralIdentity"]("alice", "alice", "admin", "workspace", "device", time())
         policy = dict(admins=["alice", "bob"], channel="stable")
+        if local:
+            (config / "binary-source").write_text(str(self.root))
+            (config / "binary-source").chmod(0o600)
+            shutil.copy(self.public, config / "release-public.pem")
+            policy.update(policyVersion=2, localPublisher="tester")
         state["write"](directory, "policy.json", policy)
+        if local:
+            state["save_preferences"](
+                directory,
+                True,
+                actor,
+                dict(period="daily", strategy="notify", channel="stable", revision=None, source="local"),
+                "initial",
+            )
         with closing(sqlite3.connect(directory.parent / "central.sqlite3")) as db, db:
             db.executescript("""
             CREATE TABLE users(id,enabled,must_change_password,platform_role);
@@ -181,6 +201,7 @@ class ArtifactTests(unittest.TestCase):
             )
 
         def retrieve(tag, name, work, progress=None):
+            self.assertFalse(local)
             self.assertEqual(tag, "0.0.3")
             shutil.copyfile(self.root / name, work / name)
             if progress:
@@ -202,7 +223,9 @@ class ArtifactTests(unittest.TestCase):
             patch.dict(
                 worker["tick"].__globals__,
                 download=retrieve,
-                releases=lambda c: ([("0.0.3", False, True)], []),
+                releases=Mock(side_effect=AssertionError("unexpected network"))
+                if local
+                else lambda c: ([("0.0.3", False, True)], []),
             ),
             patch.dict(
                 publisher,
@@ -214,11 +237,25 @@ class ArtifactTests(unittest.TestCase):
         ):
             worker["tick"](self.root)
             self.assertTrue(state["view"](directory)["installable"])
+            if local:
+                self.assertEqual(state["view"](directory)["localCommit"], self.info["commit"])
+                with self.assertRaises(ValueError):
+                    state["enqueue"](directory, actor, "install", "0.0.3", "bad")
+                state["enqueue"](directory, actor, "install", self.info["commit"], "bound")
+                with self.assertRaises(BlockingIOError):
+                    state["save_preferences"](
+                        directory, True, actor, dict(revision="initial", source="github"), "changed"
+                    )
             for revoke in (True, False):
                 state["write"](
                     directory,
                     "job.json",
-                    dict(action="install", identity=asdict(actor), state="queued", target="0.0.3"),
+                    dict(
+                        action="install",
+                        identity=asdict(actor),
+                        state="queued",
+                        target=self.info["commit"] if local else "0.0.3",
+                    ),
                 )
                 if revoke:
                     with self.assertRaises(SystemExit):
@@ -237,7 +274,12 @@ class ArtifactTests(unittest.TestCase):
                     directory,
                     "managed-settings.json",
                     dict(
-                        period="daily", strategy="auto", channel="stable", owner="alice", revision=str(revoke)
+                        period="daily",
+                        strategy="auto",
+                        channel="stable",
+                        owner="alice",
+                        revision=str(revoke),
+                        source="local" if local else "github",
                     ),
                 )
                 state["write"](directory, "cache.json", {})

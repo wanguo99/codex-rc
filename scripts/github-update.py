@@ -156,6 +156,45 @@ def discover(cache, channel, current, key, work):
     return result
 
 
+def copy_local(source, work, name, limit, progress=None):
+    fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        B["copy_input"](fd, name, work / name, limit, progress=progress)
+    finally:
+        os.close(fd)
+
+
+def discover_local(source, channel, current, key, work):
+    folder = work / "discovery"
+    folder.mkdir()
+    for name in (B["MANIFEST"], B["SIGNATURE"]):
+        copy_local(source, folder, name, 16384)
+    data = B["verify_manifest"](folder, key)
+    tag = data["version"]
+    result = dict(
+        checkedAt=time.time(),
+        currentCommit=current["commit"],
+        channel=channel,
+        installable=False,
+        latest=None,
+    )
+    if data["commit"] == current["commit"] or (channel == "stable" and "-rc" in tag):
+        return result
+    require(
+        B["version"](tag) >= B["version"](current["version"])
+        and data["previous"] == current["commit"]
+        and data["schema"] == current["schemaVersion"],
+        "Incompatible local release",
+    )
+    return dict(
+        result,
+        latest=tag,
+        localCommit=data["commit"],
+        installable=True,
+        manifestHash=B["digest"](folder / B["MANIFEST"]),
+    )
+
+
 def authorize(directory, job, channel):
     actor = W["CentralIdentity"](**job["identity"])
     policy = S["policy"](directory)
@@ -207,6 +246,10 @@ def tick(root):
     cache = S["read"](directory, "cache.json")
     prefs = S["preferences"](directory, True)
     channel = prefs["channel"]
+    source = prefs.get("source", "github")
+    local = source == "local"
+    if cache.get("source", "github") != source:
+        cache = {}
     period = S["PERIODS"][prefs["period"]]
     key = root / "config/github-public.pem"
 
@@ -237,6 +280,9 @@ def tick(root):
         if queued:
             actor = authorize(directory, job, channel)
             caller = "web-" + actor.user_id
+        if local:
+            inbox, key = P["artifact_binding"](root, policy["localPublisher"])
+            trusted = B["read_public_key"](key)
         current = P["package_info"](root / "codex-rc")
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             work = Path(tmp)
@@ -244,7 +290,12 @@ def tick(root):
                 if queued:
                     mark("checking")
                 require(time.time() >= cache.get("retryAt", 0), "Waiting for retry")
-                fresh = discover(cache, channel, current, key, work)
+                fresh = (
+                    discover_local(inbox, channel, current, key, work)
+                    if local
+                    else discover(cache, channel, current, key, work)
+                )
+                fresh["source"] = source
                 fresh.update(period=prefs["period"], nextCheck=time.time() + period + random.randint(0, 600))
                 S["write"](directory, "cache.json", fresh)
                 if queued:
@@ -261,7 +312,7 @@ def tick(root):
                 job = dict(
                     id=str(uuid.uuid4()),
                     action="install",
-                    target=fresh["latest"],
+                    target=fresh["localCommit"] if local else fresh["latest"],
                     automatic=True,
                     submitted=time.time(),
                 )
@@ -270,19 +321,25 @@ def tick(root):
                 check_delegation(directory, prefs)
                 caller = "automatic-" + prefs["owner"]
                 cache = fresh
-            tag = job["target"]
+            tag = cache["latest"]
             require(
                 cache.get("installable")
-                and tag == cache["latest"]
+                and job["target"] == (cache["localCommit"] if local else tag)
                 and channel == cache["channel"]
                 and cache["currentCommit"] == current["commit"]
                 and 0 <= time.time() - cache["checkedAt"] < 86400
-                and B["version"](tag) > B["version"](current["version"]),
+                and (
+                    B["version"](tag) > B["version"](current["version"])
+                    or (local and tag == current["version"])
+                ),
                 "Stale release",
             )
             mark("downloading")
             for name in (B["MANIFEST"], B["SIGNATURE"]):
-                download(tag, name, work)
+                if local:
+                    copy_local(inbox, work, name, 16384)
+                else:
+                    download(tag, name, work)
             require(B["digest"](work / B["MANIFEST"]) == cache["manifestHash"], "Release changed")
             size = B["verify_manifest"](work, key)["size"]
             job.update(totalBytes=size, downloadedBytes=0)
@@ -298,11 +355,30 @@ def tick(root):
                     job["downloadedBytes"] = count
                     S["write"](directory, "job.json", job)
 
-            download(tag, B["ARCHIVE"], work, progress=progress)
+            if local:
+                copy_local(inbox, work, B["ARCHIVE"], size, progress)
+            else:
+                download(tag, B["ARCHIVE"], work, progress=progress)
             mark("verifying")
             private = work / "private"
             private.mkdir()
             binary, commit = B["prepare"](work, private, key, current, P["package_info"], tag)
+
+            def gate():
+                if queued:
+                    authorize(directory, job, channel)
+                else:
+                    check_delegation(directory, prefs)
+                require(S["preferences"](directory, True) == prefs, "Update source changed")
+                if local:
+                    require(
+                        commit == job["target"]
+                        and policy == S["policy"](directory)
+                        and P["artifact_binding"](root, policy["localPublisher"]) == (inbox, key)
+                        and B["read_public_key"](key) == trusted,
+                        "Local publisher changed",
+                    )
+
             with P["release_lock"](root):
                 P["assert_no_transaction"](root)
                 config = root / "config/central.toml"
@@ -318,7 +394,7 @@ def tick(root):
                 pid = P["runtime_pid"](root, root / "codex-rc")
                 require(current == P["package_info"](root / "codex-rc"), "Service changed")
                 mark("switching")
-                P["record_publish"](root, caller, commit, "github", "started")
+                P["record_publish"](root, caller, commit, source, "started")
                 try:
                     P["publish_binary"](
                         root,
@@ -327,27 +403,24 @@ def tick(root):
                         frpc,
                         P["file_hash"](config),
                         pid,
-                        gate=lambda: (
-                            authorize(directory, job, channel)
-                            if queued
-                            else check_delegation(directory, prefs)
-                        ),
+                        gate=gate,
                         notify=mark,
                     )
                 except Exception:
-                    P["record_publish"](root, caller, commit, "github", "failed")
+                    P["record_publish"](root, caller, commit, source, "failed")
                     raise
-                P["record_publish"](root, caller, commit, "github", "published")
+                P["record_publish"](root, caller, commit, source, "published")
             S["write"](
                 directory,
                 "cache.json",
-                dict(currentCommit=commit, channel=channel, nextCheck=time.time() + 60),
+                dict(source=source, currentCommit=commit, channel=channel, nextCheck=time.time() + 60),
             )
             mark("completed")
     except Exception as exc:
         if not installing:
             retry = 3600 if isinstance(exc, HTTPError) and exc.code in (403, 429) else 300
             cache.update(
+                source=source,
                 nextCheck=time.time() + retry,
                 channel=channel,
                 installable=False,

@@ -81,7 +81,12 @@ export function useServiceUpdates(enabled: () => boolean) {
             action,
             settings,
             operationId,
-            target: action === 'install' ? status.value?.latest : null,
+            target:
+              action === 'install'
+                ? status.value?.source === 'local'
+                  ? status.value.localCommit
+                  : status.value?.latest
+                : null,
           }
         : undefined
       if (action) {

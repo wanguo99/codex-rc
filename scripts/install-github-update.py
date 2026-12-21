@@ -29,6 +29,7 @@ def main():
     cli.add_argument("--root", required=True, type=Path)
     cli.add_argument("--public-key", default=HERE / "github-release.pub", type=Path)
     cli.add_argument("--channel", choices=("stable", "preview"), default="stable")
+    cli.add_argument("--local-publisher")
     cli.add_argument("--admin", action="append", default=[])
     args = cli.parse_args()
     os.umask(0o077)
@@ -56,6 +57,13 @@ def main():
     if len(der) != 44 or not der.startswith(bytes.fromhex("302a300506032b6570032100")):
         cli.error("Expected an Ed25519 public key")
     publisher = runpy.run_path(str(HERE / "publish-central.py"))
+    policy = dict(channel=args.channel, policyVersion=2)
+    if args.local_publisher:
+        binding = publisher["artifact_binding"](root, args.local_publisher)
+        if not binding:
+            cli.error("Missing local publisher binding")
+        release["read_public_key"](binding[1])
+        policy["localPublisher"] = args.local_publisher
     info = publisher["package_info"](root / "codex-rc")
     if not info.get("version"):
         cli.error("Install a version-aware managed binary before enabling GitHub updates")
@@ -96,7 +104,7 @@ def main():
         put(root / "config/github-public.pem", key)
         put(
             updates / "policy.json",
-            json.dumps(dict(channel=args.channel, admins=admins, policyVersion=2)).encode(),
+            json.dumps(dict(policy, admins=admins)).encode(),
         )
         put(
             units / "codex-rc-update.service",

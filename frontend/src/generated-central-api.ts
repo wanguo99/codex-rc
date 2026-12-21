@@ -3283,6 +3283,12 @@ export interface components {
       /** Revision */
       revision: string | null
       /**
+       * Source
+       * @default github
+       * @enum {string}
+       */
+      source: 'github' | 'local'
+      /**
        * Strategy
        * @enum {string}
        */
@@ -3331,6 +3337,13 @@ export interface components {
       /** Latest */
       latest: string | null
       /**
+       * Localavailable
+       * @default false
+       */
+      localAvailable: boolean
+      /** Localcommit */
+      localCommit?: string | null
+      /**
        * Managed
        * @default false
        */
@@ -3345,6 +3358,12 @@ export interface components {
       period: 'daily' | 'weekly' | 'monthly' | 'off'
       /** Revision */
       revision?: string | null
+      /**
+       * Source
+       * @default github
+       * @enum {string}
+       */
+      source: 'github' | 'local'
       /**
        * State
        * @enum {string}

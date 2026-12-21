@@ -3394,6 +3394,32 @@ for (const lost of [false, true])
     )
   })
 
+test('updates: selecting local binds installation to the displayed commit', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      await loginWorkspace(ctx)
+      const { page } = ctx
+      await page.getByRole('button', { name: '固定侧栏', exact: true }).click()
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const panel = page.getByRole('dialog', { name: '系统设置' })
+      await panel.getByRole('tab', { name: '更新' }).click()
+      await panel.getByLabel('软件源').selectOption('local')
+      assert.equal(await panel.getByText('开始更新').count(), 0)
+      await panel.getByRole('button', { name: '保存更新策略' }).click()
+      await panel.getByText(/本地构建 v0.1.0 · bbbbbbbb/).waitFor({ timeout: 5000 })
+      assert.equal(await panel.locator('a[href*="releases/tag"]').count(), 0)
+      const request = page.waitForRequest(
+        (req) =>
+          req.url().endsWith('/admin/updates') &&
+          req.method() === 'POST' &&
+          req.postDataJSON().action === 'install',
+      )
+      await panel.getByRole('button', { name: '开始更新' }).click()
+      assert.equal((await request).postDataJSON().target, 'b'.repeat(40))
+    },
+    { updates: [], localSource: true },
+  ))
+
 test('updates: floating progress follows a lost install response without blocking settings or replaying', () =>
   withWorkspaceFixture(
     async (ctx) => {

@@ -5434,6 +5434,15 @@
             ],
             "title": "Revision"
           },
+          "source": {
+            "default": "github",
+            "enum": [
+              "github",
+              "local"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
           "strategy": {
             "enum": [
               "notify",
@@ -5592,6 +5601,22 @@
             ],
             "title": "Latest"
           },
+          "localAvailable": {
+            "default": false,
+            "title": "Localavailable",
+            "type": "boolean"
+          },
+          "localCommit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localcommit"
+          },
           "managed": {
             "default": false,
             "title": "Managed",
@@ -5629,6 +5654,15 @@
               }
             ],
             "title": "Revision"
+          },
+          "source": {
+            "default": "github",
+            "enum": [
+              "github",
+              "local"
+            ],
+            "title": "Source",
+            "type": "string"
           },
           "state": {
             "enum": [

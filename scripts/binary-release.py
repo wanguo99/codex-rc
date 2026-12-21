@@ -112,7 +112,7 @@ def sign(directory, key, release):
     )
 
 
-def copy_input(directory_fd, name, dst, limit):
+def copy_input(directory_fd, name, dst, limit, *, progress=None):
     fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory_fd)
     with os.fdopen(fd, "rb") as src, dst.open("xb") as out:
         info = os.fstat(fd)
@@ -125,6 +125,8 @@ def copy_input(directory_fd, name, dst, limit):
             chunk = src.read(min(left, 1024 * 1024))
             check(chunk, "Truncated input")
             out.write(chunk)
+            if progress:
+                progress(out.tell())
             left -= len(chunk)
         check(not src.read(1), "Release changed during copy")
 

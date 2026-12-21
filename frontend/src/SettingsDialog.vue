@@ -48,7 +48,12 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
         </p>
         <p v-if="updates.checkMessage.value" role="status">{{ updates.checkMessage.value }}</p>
         <p v-else-if="updates.status.value?.latest && !updates.error.value && !updates.status.value.error">
+          <span v-if="updates.status.value.source === 'local'"
+            >本地构建 v{{ updates.status.value.latest }} ·
+            {{ updates.status.value.localCommit?.slice(0, 8) }}</span
+          >
           <a
+            v-else
             :href="'https://github.com/wanguo99/codex-rc/releases/tag/v' + updates.status.value.latest"
             target="_blank"
             rel="noopener noreferrer"

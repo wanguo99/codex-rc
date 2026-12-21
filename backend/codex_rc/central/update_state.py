@@ -89,7 +89,10 @@ def view(directory):
     cache = read(directory, "cache.json")
     job = read(directory, "job.json")
     settings = public_settings(directory, True)
-    if cache.get("channel", settings["channel"]) != settings["channel"]:
+    if (
+        cache.get("channel", settings["channel"]) != settings["channel"]
+        or cache.get("source", "github") != settings["source"]
+    ):
         cache = {}
     phase = None
     if job.get("action") == "install":
@@ -98,6 +101,8 @@ def view(directory):
         elif job.get("state") in ("queued", "downloading", "verifying"):
             phase = job["state"]
     return dict(
+        localAvailable=bool(policy(directory).get("localPublisher")),
+        localCommit=cache.get("localCommit") if settings["source"] == "local" else None,
         installPhase=phase,
         downloadedBytes=job.get("downloadedBytes") if phase == "downloading" else None,
         totalBytes=job.get("totalBytes") if phase == "downloading" else None,
@@ -132,7 +137,8 @@ def enqueue(directory, identity, action, target, operation):
             raise BlockingIOError
         status = view(directory)
         if action == "install":
-            if not target or not status["installable"] or status["latest"] != target:
+            expected = status["localCommit"] if status["source"] == "local" else status["latest"]
+            if not target or not status["installable"] or expected != target:
                 raise ValueError
         elif target is not None:
             raise ValueError
@@ -170,7 +176,8 @@ def preferences(directory, managed):
     if not saved:
         return defaults
     if (
-        not isinstance(saved.get("period"), str)
+        saved.get("source", "github") not in ("local", "github")
+        or not isinstance(saved.get("period"), str)
         or saved.get("period") not in PERIODS
         or not isinstance(saved.get("revision"), str)
         or saved.get("strategy") not in ("notify", "ignore", "auto")
@@ -190,6 +197,9 @@ def save_preferences(directory, managed, actor, settings, operation):
             raise ValueError("Worker changed")
         if not managed and os.path.lexists(directory / "policy.json"):
             raise ValueError("Installation changed")
+        source = settings.get("source", "github")
+        if source != "github" and (source != "local" or not managed or not policy_now.get("localPublisher")):
+            raise ValueError("Local publisher is not enrolled")
         old = preferences(directory, managed)
         if old["revision"] == operation:
             return
@@ -205,6 +215,7 @@ def save_preferences(directory, managed, actor, settings, operation):
             directory,
             "managed-settings.json" if managed else "notice-settings.json",
             dict(
+                source=source,
                 period=settings["period"],
                 strategy=settings["strategy"],
                 channel=settings["channel"],
@@ -216,4 +227,7 @@ def save_preferences(directory, managed, actor, settings, operation):
 
 def public_settings(directory, managed):
     prefs = preferences(directory, managed)
-    return {k: prefs[k] for k in ("period", "strategy", "channel", "revision")}
+    return dict(
+        source=prefs.get("source", "github"),
+        **{k: prefs[k] for k in ("period", "strategy", "channel", "revision")},
+    )

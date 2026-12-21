@@ -12,6 +12,7 @@ from .web_identity import authorized_session
 
 
 class UpdatePreferences(StrictBody):
+    source: Literal["github", "local"] = "github"
     period: Literal["daily", "weekly", "monthly", "off"]
     strategy: Literal["notify", "ignore", "auto"]
     channel: Literal["stable", "preview"]
@@ -27,6 +28,9 @@ class UpdateRequest(StrictBody):
 
 
 class UpdateStatus(BaseModel):
+    source: Literal["github", "local"] = "github"
+    localAvailable: bool = False
+    localCommit: str | None = None
     period: Literal["daily", "weekly", "monthly", "off"] = "daily"
     strategy: Literal["notify", "ignore", "auto"] = "notify"
     revision: str | None = None

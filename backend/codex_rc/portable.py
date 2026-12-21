@@ -204,6 +204,7 @@ def main(argv=None):
             parser.error("Requires a Linux release.")
         owner = argparse.ArgumentParser(prog="codex-rc --install-github-update")
         owner.add_argument("--channel", choices=("stable", "preview"), default="stable")
+        owner.add_argument("--local-publisher")
         owner.add_argument("--admin", action="append", default=[])
         opts = owner.parse_args(argv[1:])
         root = Path(sys.executable).resolve().parent
@@ -223,6 +224,7 @@ def main(argv=None):
                 str(root),
                 "--channel",
                 opts.channel,
+                *([f"--local-publisher={opts.local_publisher}"] if opts.local_publisher else []),
                 *[f"--admin={name}" for name in opts.admin],
             ],
             env=env,

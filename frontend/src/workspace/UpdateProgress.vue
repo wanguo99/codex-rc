@@ -14,7 +14,7 @@ const message = computed(() => {
     case 'queued':
       return '已排队，等待开始更新'
     case 'downloading':
-      return '正在下载更新包'
+      return current.value?.source === 'local' ? '正在读取本地更新包' : '正在下载更新包'
     case 'verifying':
       return '正在校验更新包'
     case 'installing':
