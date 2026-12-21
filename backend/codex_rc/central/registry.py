@@ -154,7 +154,7 @@ class TargetRegistry:
             pass
         return None
 
-    def control_only(self, binding) -> bool:
+    def uses_self_socket(self, binding) -> bool:
         grant = self.self_ssh
         return bool(
             grant
@@ -162,10 +162,14 @@ class TargetRegistry:
             and not self.direct_hosts.allows_account(binding)
         )
 
+    def terminal_restricted(self, binding, owner: CentralIdentity) -> bool:
+        """Only the configured Web owner may use a verified service-account binding."""
+        return self.uses_self_socket(binding) and owner.user_id != self.self_ssh.owner
+
     def transport_binding(self, binding):
         # Only called after policy_socket has verified the owner, pin and exact
         # configured alias. Never let an alias redirect the live transport.
-        if self.control_only(binding):
+        if self.uses_self_socket(binding):
             if (socket := self._verified_self_socket(binding)) is None:
                 raise Conflict("服务账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
             return replace(binding, socket_path=str(socket))

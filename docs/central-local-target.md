@@ -23,6 +23,8 @@ Central 的所有会话均通过 SSH 接入。运行 RC 的本机也是正常 SS
 
 仍须通过实际 SSH 密码或密钥认证。服务启动时固定已存在别名的规范路径，连接时再次核验路径和属主。如果启动时原生 Codex 控制别名尚未创建，RC 会等待该别名指向由已配置路径和服务账号推导出的 Codex 私有 Socket。私有目录、Socket 权限和当前 Web 所有者都必须通过核验。遇到「控制 Socket 尚未就绪或路径已变化」，先核对该账号的共享后台和配置路径，再在连接管理中重连。 [Codex 0.174.0 控制 Socket 实现](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-transport/src/transport/unix_socket.rs)
 
+**权限提示** 同时开启 `ssh_terminal_enabled` 后，指定的 Web 所有者可使用已保存且验证过的凭据另建独立 SSH 终端。该账号可能有权读取 RC 私有数据库和密钥。升级前请核对所有者。如果不希望提供 Shell，请关闭终端开关。
+
 ## 已有版本升级
 
 备份配置与 Central 数据，移除 `local_enabled`、`local_owner_user_id`、`local_socket`、`local_session_db`、`local_thread_allowlist` 及相应环境变量。保留现有 SSH 配置、自助登记和同账号授权。新版拒绝旧直连选项、隐藏旧本机目标，原记录只留作历史审计及旧版回退。若此前仅使用直连，在获得 SSH 授权后重新登记同一运行环境；不自动迁移凭据或会话偏好。原始 Thread ID 不变。

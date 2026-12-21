@@ -441,7 +441,7 @@ class TargetConnections:
             password_save=password_save,
             password_revision=password_revision,
             windows=binding.windows,
-            terminal_restricted=self.registry.control_only(binding),
+            terminal_restricted=self.registry.terminal_restricted(binding, owner),
             recovery=recovery,
             automatic=saved_restore in ("automatic", "recovery"),
         )
@@ -491,7 +491,7 @@ class TargetConnections:
                 rpc,
                 online=True,
                 windows=binding.windows,
-                terminal_restricted=self.registry.control_only(binding),
+                terminal_restricted=self.registry.terminal_restricted(binding, owner),
             )
             self._publish_connection(entry)
             published = True

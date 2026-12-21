@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 import httpx
 from browser_client import AsyncBrowserClient
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import asyncssh
 from websockets.asyncio.server import unix_serve
@@ -386,7 +386,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         binding = connections.registry.resolve(owner, target, saved_restore="explicit")
         with (
             patch.object(connections.registry, "resolve", return_value=binding),
-            patch.object(connections.registry, "control_only", return_value=True),
+            patch.object(connections.registry, "uses_self_socket", return_value=True),
+            patch.object(connections.registry, "self_ssh", Mock(owner=str(uuid4()))),
             patch.object(entry.manager, "read_scope") as read_scope,
         ):
             _, receive, task = await open_ws(data)
@@ -411,8 +412,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         entry.manager.verified.add(fresh)
         entry.manager.created_here.add(fresh)
         self.assertTrue(entry.manager.current_created(fresh))
-        queue, receive, task = await open_ws(dict(data, threadId=fresh))
-        self.assertEqual((await receive())["type"], "ready")
+        # The designated owner gets a separate, authenticated SSH connection.
+        with (
+            patch.object(connections.registry, "resolve", return_value=binding),
+            patch.object(connections.registry, "uses_self_socket", return_value=True),
+            patch.object(connections.registry, "self_ssh", Mock(owner=owner.user_id)),
+        ):
+            queue, receive, task = await open_ws(dict(data, threadId=fresh))
+            self.assertEqual((await receive())["type"], "ready")
         self.assertEqual(len(self.authentications), 2)
         _, other, duplicate = await open_ws(data)
         self.assertEqual((await other())["type"], "error")

@@ -307,6 +307,8 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         # the transport, not the persisted original binding or ownership.
         target = registry.enroll_verified(identity, "Fixture self SSH", binding, str(uuid4()))
         resolved = registry.resolve(identity, target)
+        self.assertFalse(registry.terminal_restricted(resolved, identity))
+        self.assertTrue(registry.terminal_restricted(resolved, other))
         self.assertEqual(resolved.socket_path, str(socket))
         with self.assertRaises(KeyError):
             registry.resolve(other, target)
@@ -459,7 +461,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.sleep(0.01)
             self.assertEqual((await web.get(path + "/status")).json()["state"], "online")
             targets = (await web.get("/api/v2/targets")).json()["items"]
-            self.assertTrue(next(row for row in targets if row["id"] == target)["terminalRestricted"])
+            self.assertFalse(next(row for row in targets if row["id"] == target)["terminalRestricted"])
             self.assertEqual((await other.get(path + "/threads")).status_code, 404)
             self.assertNotIn("localAvailable", (await web.get("/api/v2/enrollment-policy")).json())
             self.assertEqual(len(wires), 1)
