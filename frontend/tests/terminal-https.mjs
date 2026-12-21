@@ -41,7 +41,9 @@ try {
     })
   })
   async function checkCopy(text) {
-    await pane.getByRole('button', { name: '复制', exact: true }).click()
+    assert.equal(await pane.getByRole('button', { name: '复制', exact: true }).count(), 0)
+    await pane.locator('.xterm-helper-textarea').focus()
+    await p.keyboard.press('Control+Shift+C')
     const area = pane.getByLabel('终端输出', { exact: true })
     await area.waitFor()
     assert.ok(await area.evaluate((el) => el.readOnly))
@@ -60,6 +62,15 @@ try {
     await area.waitFor({ state: 'detached' })
   }
   await checkCopy('fixture-shell')
+  const line = pane.locator('.xterm-rows > div').filter({ hasText: 'fixture-shell' }).first()
+  const box = await line.boundingBox()
+  const rowY = box.y + box.height / 2
+  await p.mouse.move(box.x + 1, rowY)
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width / 2, rowY, { steps: 5 })
+  await p.mouse.up()
+  await p.keyboard.press('Control+Shift+C')
+  assert.equal(await p.evaluate(() => window.copied.trim()), 'fixture-shell')
   await pane.getByLabel('收起终端').click()
   await pane.waitFor({ state: 'hidden' })
   assert.equal(await p.locator('.terminal-chip').count(), 0)

@@ -526,6 +526,20 @@ onMounted(() => {
   term.open(host.value!)
   term.parser.registerOscHandler(52, () => true)
   term.parser.registerOscHandler(8, () => true)
+  term.attachCustomKeyEventHandler((event) => {
+    if (
+      compact.value ||
+      !event.ctrlKey ||
+      !event.shiftKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.key.toLowerCase() !== 'c'
+    )
+      return true
+    event.preventDefault()
+    if (event.type === 'keydown' && !event.repeat) void clipboard(true)
+    return false
+  })
   term.onData(input)
   const options = { signal: lifecycle.signal }
   window.addEventListener(
@@ -591,6 +605,14 @@ onBeforeUnmount(() => {
       <div class="terminal-content" :inert="!!preview">
         <header @pointerdown="drag">
           <strong :title="title">{{ title }}</strong>
+          <button
+            v-if="!compact && snapshot === undefined"
+            type="button"
+            :disabled="!ready"
+            @click="clipboard(false)"
+          >
+            粘贴
+          </button>
           <span :class="{ live: ready }">{{ ready ? '已连接' : error ? '已断开' : '连接中' }}</span>
           <button
             v-if="!compact"
@@ -616,8 +638,6 @@ onBeforeUnmount(() => {
           <span :title="directory">{{
             directory ? '起始目录 ' + directory : error ? '连接未建立' : '正在连接 SSH…'
           }}</span>
-          <button v-if="!compact" type="button" @click="clipboard(true)">复制</button>
-          <button v-if="!compact" type="button" :disabled="!ready" @click="clipboard(false)">粘贴</button>
         </div>
         <textarea
           v-if="snapshot !== undefined"

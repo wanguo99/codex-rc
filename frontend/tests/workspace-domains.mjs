@@ -2985,10 +2985,22 @@ for (const width of [1280, 375, 390]) {
         assert.ok(controls.some((x) => x.type === 'resize'))
         const pasteButton = panel.getByRole('button', { name: '粘贴', exact: true })
         assert.equal(await pasteButton.count(), 1)
-        assert.equal(
-          await pasteButton.evaluate((el) => el.parentElement.className),
-          width < 760 ? 'aux' : 'tools',
-        )
+        assert.equal(await panel.getByRole('button', { name: '复制', exact: true }).count(), 0)
+        if (width < 760) {
+          assert.equal(await pasteButton.evaluate((el) => el.parentElement.className), 'aux')
+        } else {
+          assert.equal(await panel.locator('.tools button').count(), 0)
+          assert.ok(
+            await pasteButton.evaluate((el) => {
+              const status = el.nextElementSibling
+              return (
+                el.parentElement.tagName === 'HEADER' &&
+                status?.textContent === '已连接' &&
+                el.getBoundingClientRect().right <= status.getBoundingClientRect().left
+              )
+            }),
+          )
+        }
         await page.evaluate(() => {
           const texts = [
             'echo fixture',
