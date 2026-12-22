@@ -373,7 +373,7 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(a.get(path).json(), initial)
         settings = dict(
             theme="system",
-            chatMargin=32,
+            chatWidth=80,
             statusFields=["quota", "git"],
             renderAllMessages=True,
             autoInteractionPopup=False,
@@ -381,6 +381,10 @@ class CentralWebTests(unittest.TestCase):
             confirmSystemPaste=False,
             notifications=["approval", "question", "complete", "failure"],
         )
+        legacy = {**settings, "chatMargin": 80}
+        del legacy["chatWidth"]
+        with patch("codex_rc.central.appearance.read", return_value=dict(revision=3, settings=legacy)):
+            self.assertEqual(a.get(path).json(), dict(revision=3, settings={**settings, "chatWidth": 90}))
         body = dict(revision=0, settings=settings)
         self.assertEqual(a.put(path, json=body).status_code, 403)
         saved = a.put(path, json=body, headers=HEADERS)
@@ -391,7 +395,8 @@ class CentralWebTests(unittest.TestCase):
         for invalid in [
             dict(width=300),
             dict(userId="other"),
-            dict(chatMargin=241),
+            dict(chatWidth=49),
+            dict(chatWidth=101),
             dict(statusFields=["git", "git"]),
             dict(confirmSystemPaste="false"),
         ]:

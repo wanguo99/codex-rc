@@ -3253,7 +3253,6 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await tapBlank()
     await input.waitFor()
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
-    await tapBlank()
     const menu = await openSessionMenu(page)
     const path = menu.locator('.menu-session-directory')
     assert.equal(await path.textContent(), a.cwd)
@@ -3266,7 +3265,7 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     )
     await page.keyboard.press('Escape')
     await menu.waitFor({ state: 'hidden' })
-    await page.locator('.workspace.chat-fullscreen').waitFor()
+    assert.equal(await page.locator('.chat-header').isVisible(), true)
     await page.getByRole('button', { name: '返回会话列表' }).click()
     await list.waitFor()
     await sessionRow('项目 A').click()
@@ -4414,7 +4413,7 @@ test('appearance: desktop and phone share settings without sharing window state'
       await dialog.waitFor({ state: 'detached' })
       assert.deepEqual(Object.keys(personal.settings).sort(), [
         'autoInteractionPopup',
-        'chatMargin',
+        'chatWidth',
         'confirmSystemPaste',
         'notifications',
         'renderAllMessages',
@@ -4463,7 +4462,7 @@ test('appearance: stale dialog cannot replace another device settings', async ()
       personal.revision = 1
       personal.settings = {
         theme: 'dark',
-        chatMargin: 88,
+        chatWidth: 88,
         statusFields: [],
         renderAllMessages: false,
         autoInteractionPopup: false,
@@ -4474,7 +4473,7 @@ test('appearance: stale dialog cannot replace another device settings', async ()
       await dialog.getByRole('button', { name: '保存设置' }).click()
       await dialog.getByRole('alert').filter({ hasText: '其他设备已修改设置' }).waitFor()
       assert.equal(personal.revision, 1)
-      assert.equal(personal.settings.chatMargin, 88)
+      assert.equal(personal.settings.chatWidth, 88)
       await dialog.getByRole('button', { name: '关闭设置' }).click()
       await open()
       assert.equal(await dialog.getByRole('slider').inputValue(), '88')

@@ -3435,10 +3435,10 @@
             "title": "Autointeractionpopup",
             "type": "boolean"
           },
-          "chatMargin": {
-            "maximum": 240.0,
-            "minimum": 8.0,
-            "title": "Chatmargin",
+          "chatWidth": {
+            "maximum": 100.0,
+            "minimum": 50.0,
+            "title": "Chatwidth",
             "type": "integer"
           },
           "confirmSystemPaste": {
@@ -3494,7 +3494,7 @@
         },
         "required": [
           "theme",
-          "chatMargin",
+          "chatWidth",
           "statusFields",
           "renderAllMessages",
           "autoInteractionPopup",

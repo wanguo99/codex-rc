@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, useId, nextTick, defineAsyncComponent } from 'vue'
 import { sshTerminalEnabled } from './adapters/deployment'
-import { CHAT_MARGIN, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
+import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
 import ProjectFeedback from './ProjectFeedback.vue'
 import { version } from '../package.json'
@@ -115,14 +115,14 @@ function move(key: StatusField, delta: number) {
         </select>
       </label>
       <label class="appearance-control">
-        桌面聊天区左右页边距 · {{ value.chatMargin }}px
+        桌面正文宽度 · {{ value.chatWidth }}%
         <input
-          v-model.number="value.chatMargin"
+          v-model.number="value.chatWidth"
           type="range"
-          :min="CHAT_MARGIN.min"
-          :max="CHAT_MARGIN.max"
-          step="4"
-          aria-label="桌面聊天区左右页边距"
+          :min="CHAT_WIDTH.min"
+          :max="CHAT_WIDTH.max"
+          step="1"
+          aria-label="桌面正文宽度"
         />
       </label>
     </section>

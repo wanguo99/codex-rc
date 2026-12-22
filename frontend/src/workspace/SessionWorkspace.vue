@@ -2247,7 +2247,7 @@ watch(versions, (next) => {
     :class="{ 'chat-fullscreen': fullscreen, 'chat-reading': reading }"
     :inert="shellModal"
     :list-width="appearance.width"
-    :chat-margin="appearance.chatMargin"
+    :chat-width="appearance.chatWidth"
     :mobile="mobile"
     :mobile-chat="mobileChat"
     :chat-scope="current ? rowKey(current) : undefined"
@@ -3131,7 +3131,7 @@ watch(versions, (next) => {
           reading,
           railOpen,
           appearance.width,
-          appearance.chatMargin,
+          appearance.chatWidth,
           !!sessionEntry || sessionSyncing,
         ].join(':')
       "

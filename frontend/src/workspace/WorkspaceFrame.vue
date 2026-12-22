@@ -5,7 +5,7 @@ import { LIST_WIDTH } from '../appearance'
 import { chatSwipe } from './touchNavigation'
 const props = defineProps<{
   listWidth: number
-  chatMargin: number
+  chatWidth: number
   mobile: boolean
   mobileChat: boolean
   chatScope?: string
@@ -75,7 +75,7 @@ watch(() => props.mobile, cancelResize)
     :style="{
       '--list-width': (dragWidth ?? listWidth) + 'px',
       '--list-min-width': LIST_WIDTH.min + 'px',
-      '--chat-page-margin': chatMargin + 'px',
+      '--chat-page-margin': (100 - chatWidth) / 2 + '%',
     }"
     :class="{
       'mobile-layout': mobile,

@@ -2708,8 +2708,8 @@ export interface components {
     PersonalSettings: {
       /** Autointeractionpopup */
       autoInteractionPopup: boolean
-      /** Chatmargin */
-      chatMargin: number
+      /** Chatwidth */
+      chatWidth: number
       /** Confirmsystempaste */
       confirmSystemPaste: boolean
       /** Notifications */

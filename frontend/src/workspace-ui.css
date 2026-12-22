@@ -520,7 +520,8 @@ select:focus-visible,
   --rail-width: 0px;
   grid-template-columns: minmax(0, 1fr);
 }
-.workspace.chat-fullscreen > :is(.rail, .sessions) {
+.mobile-layout.chat-reading .chat-header,
+.chat-fullscreen > :is(.rail, .sessions) {
   display: none;
 }
 .workspace.chat-fullscreen:not(.mobile-layout) > .chat {
@@ -529,6 +530,9 @@ select:focus-visible,
 .workspace.chat-fullscreen .chat-header {
   min-height: 44px;
   padding-block: max(3px, env(safe-area-inset-top)) 3px;
+}
+.mobile-layout.chat-reading > .chat {
+  padding-top: env(safe-area-inset-top);
 }
 .workspace.chat-fullscreen .chat-header :is(.chat-avatar, .chat-sub, .live-label) {
   display: none;

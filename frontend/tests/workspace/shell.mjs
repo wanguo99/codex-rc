@@ -205,7 +205,7 @@ export async function runShell(context) {
   const appearance = page.getByRole('dialog', { name: '系统设置', exact: true })
   const editAppearance = () => rail.getByRole('button', { name: '系统设置', exact: true }).click()
   const saveAppearance = () => appearance.getByRole('button', { name: '保存设置', exact: true }).click()
-  const margin = appearance.getByRole('slider', { name: '桌面聊天区左右页边距' })
+  const margin = appearance.getByRole('slider', { name: '桌面正文宽度' })
   await editAppearance()
   await appearance.waitFor()
   const settingsEntry = rail.getByRole('button', { name: '系统设置', exact: true })
@@ -214,9 +214,9 @@ export async function runShell(context) {
   const panelBounds = await appearance.boundingBox()
   assert.ok(panelBounds.x > railBounds.x + railBounds.width && panelBounds.width > 750)
   await appearance.getByLabel('主题', { exact: true }).selectOption('dark')
-  assert.equal(await margin.inputValue(), '24')
-  assert.equal(await margin.getAttribute('max'), '240')
-  await margin.fill('240')
+  assert.equal(await margin.inputValue(), '90')
+  assert.equal(await margin.getAttribute('max'), '100')
+  await margin.fill('60')
   await appearance.getByRole('tab', { name: '交互', exact: true }).click()
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('false')
   await saveAppearance()
@@ -227,12 +227,15 @@ export async function runShell(context) {
   await transcript.waitFor()
   await page.setViewportSize({ width: 1600, height: 800 })
   for (const region of [transcript, page.locator('.chat .chat-header'), page.locator('.chat .composer')]) {
-    assert.deepEqual(
-      await region.evaluate((node) => {
-        const style = getComputedStyle(node)
-        return [style.paddingLeft, style.paddingRight]
-      }),
-      ['240px', '240px'],
+    const ratio = await region.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return [style.paddingLeft, style.paddingRight].map(
+        (side) => parseFloat(side) / node.parentElement.clientWidth,
+      )
+    })
+    assert.ok(
+      ratio.every((side) => Math.abs(side - 0.2) < 0.002),
+      String(ratio),
     )
   }
   await page.setViewportSize({ width: 800, height: 800 })
@@ -256,7 +259,7 @@ export async function runShell(context) {
         .filter((key) => key.startsWith('codex-rc.workspace.appearance.v1:'))
         .some((key) => {
           const value = JSON.parse(localStorage.getItem(key))
-          return value.width === 420 && value.chatMargin === 240
+          return value.width === 420 && value.chatWidth === 60
         }),
     ),
   )
@@ -264,7 +267,7 @@ export async function runShell(context) {
   await inlineRequest.getByText('合成审批', { exact: true }).waitFor()
   assert.equal(interactionWrites.length, 0)
   await editAppearance()
-  assert.equal(await margin.inputValue(), '240')
+  assert.equal(await margin.inputValue(), '60')
   await appearance.getByRole('tab', { name: '交互', exact: true }).click()
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('true')
   await saveAppearance()

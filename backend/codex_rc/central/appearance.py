@@ -13,7 +13,7 @@ from .update_state import read, write
 
 class PersonalSettings(StrictBody):
     theme: Literal["system", "light", "dark"]
-    chatMargin: int = Field(strict=True, ge=8, le=240)
+    chatWidth: int = Field(strict=True, ge=50, le=100)
     statusFields: list[Literal["model", "git", "context", "quota", "connection"]] = Field(max_length=5)
     renderAllMessages: StrictBool
     autoInteractionPopup: StrictBool
@@ -47,6 +47,10 @@ def account_appearance(database: Path, identity, change: AppearanceChange | None
     name = "appearance-" + sha256(scope.encode()).hexdigest() + ".json"
     try:
         data = read(database.parent, name)
+        if data and isinstance(data.get("settings"), dict) and "chatMargin" in data["settings"]:
+            # A pixel margin has no unique percentage without the old viewport.
+            data["settings"].pop("chatMargin")
+            data["settings"].setdefault("chatWidth", 90)
         current = AppearanceChange.model_validate(data) if data else None
         revision = current.revision if current else 0
         if change is None:

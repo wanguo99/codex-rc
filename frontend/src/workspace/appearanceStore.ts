@@ -15,7 +15,7 @@ function readFolded(value: unknown): string[] {
 
 function personal({
   theme,
-  chatMargin,
+  chatWidth,
   statusFields,
   renderAllMessages,
   autoInteractionPopup,
@@ -25,7 +25,7 @@ function personal({
 }: Appearance): ApiSchema<'PersonalSettings'> {
   return {
     theme,
-    chatMargin,
+    chatWidth,
     statusFields,
     renderAllMessages,
     autoInteractionPopup,
