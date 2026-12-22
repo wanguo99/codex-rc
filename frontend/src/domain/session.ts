@@ -56,6 +56,7 @@ export interface Item {
   activityActions?: { type: 'read' | 'search' | 'listFiles'; text: string }[] | null
 }
 export interface Turn {
+  retryProgress?: string | null
   failureMessage?: string | null
   id: string
   status: string

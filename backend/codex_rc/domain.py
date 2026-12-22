@@ -670,6 +670,7 @@ class ThreadState:
     attach_note: str = ""
     quota_failure_turn: str | None = None
     active_turn: str | None = None
+    retry_progress: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
     pending: dict[str, Pending] = field(default_factory=dict)
     waiting_children: set[str] = field(default_factory=set)
@@ -962,6 +963,8 @@ class ThreadState:
         elif "status" in turn:
             existing.pop("failureMessage", None)
         if turn.get("status") == "inProgress":
+            if self.active_turn != ident:
+                self.retry_progress = None
             self.active_turn = ident
         for item in existing["items"]:
             self.observe_input(existing, item)
@@ -979,6 +982,7 @@ class ThreadState:
             self.active_turn = ident
         elif self.active_turn == ident:
             self.active_turn = None
+            self.retry_progress = None
         if turn.get("status") in {"completed", "failed", "interrupted"}:
             for item in existing["items"]:
                 if item.get("type") == "agentMessage" and item.get("status") in (None, "inProgress"):
@@ -1057,6 +1061,7 @@ class ThreadState:
         self.quota_failure_turn = None
         self.history_truncated = False
         self.active_turn = None
+        self.retry_progress = None
         # Only reconstruct prompts from the two newest turns after a restart.
         # Older history still supplies native answer receipts; live unanswered
         # prompts remain available across turns without reviving stale surveys.
@@ -1113,6 +1118,36 @@ class ThreadState:
         if "id" in msg:
             self.record_request(msg)
             return
+        if self.active_turn and p.get("turnId") == self.active_turn:
+            if method == "error":
+                # Only the native retry flag drives this indication. Never expose raw transport errors.
+                if p.get("willRetry") is True:
+                    error = p.get("error")
+                    message = error.get("message") if isinstance(error, dict) else None
+                    match = (
+                        re.search(r"(?i)\breconnecting[. …]*([0-9]{1,5}/[0-9]{1,5})\b", message[:256])
+                        if isinstance(message, str)
+                        else None
+                    )
+                    self.retry_progress = match[1] if match else ""
+                elif p.get("willRetry") is False:
+                    self.retry_progress = None
+                return
+            if self.retry_progress is not None and (
+                method
+                in (
+                    "item/agentMessage/delta",
+                    "item/plan/delta",
+                    "item/reasoning/textDelta",
+                    "item/reasoning/summaryTextDelta",
+                    "item/reasoning/summaryPartAdded",
+                )
+                or (
+                    method in ("item/started", "item/completed")
+                    and (p.get("item") or {}).get("type") in ("agentMessage", "reasoning", "plan")
+                )
+            ):
+                self.retry_progress = None
         if method == "serverRequest/resolved":
             self.resolve(p.get("requestId"))
         elif method == "item/fileChange/patchUpdated":
@@ -1122,6 +1157,8 @@ class ThreadState:
             )
         elif method == "thread/status/changed":
             self.metadata["status"] = p.get("status") or {"type": "notLoaded"}
+            if self.metadata["status"].get("type") != "active":
+                self.retry_progress = None
         elif method in ("turn/started", "turn/completed"):
             turn = p.get("turn", {})
             self.absorb_turn(turn)

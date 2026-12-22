@@ -244,6 +244,7 @@ const matchedBlock = computed(() => {
     v-if="!archived && activeTurnId"
     class="transcript-status"
     :started-at="activeTurnStartedAt"
+    :retry-progress="transcript?.turns.find((turn) => turn.id === activeTurnId)?.retryProgress"
   />
 </template>
 

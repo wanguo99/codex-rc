@@ -438,6 +438,19 @@
           "title": "Items",
           "type": "array"
         },
+        "retryProgress": {
+          "anyOf": [
+            {
+              "pattern": "^([0-9]{1,5}/[0-9]{1,5})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retryprogress"
+        },
         "startedAt": {
           "anyOf": [
             {

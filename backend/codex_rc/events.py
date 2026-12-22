@@ -80,6 +80,7 @@ def event_contract(version):
         truncatedText: bool | None = None
 
     class LiveTurn(BaseModel):
+        retryProgress: str | None = Field(default=None, pattern=r"^([0-9]{1,5}/[0-9]{1,5})?$")
         failureMessage: str | None = Field(default=None, max_length=320)
         id: str
         status: str

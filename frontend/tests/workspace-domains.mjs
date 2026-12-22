@@ -4994,3 +4994,28 @@ test('chat: reading position survives a switch, reload and upgraded connection w
     assert.equal(older, 3)
   })
 })
+
+test('chat: native reconnect progress follows the current turn without resending', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls, a, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    a.status = 'active'
+    a.activeTurnId = 'turn'
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.locator('.transcript .message').first().waitFor()
+    const working = page.locator('.working')
+    await working.getByText(/Codex 正在处理/).waitFor()
+    const frame = (retryProgress, reset = false) =>
+      sendLiveFrame(controls, reset, [{ id: 'turn', status: 'inProgress', retryProgress, items: [] }])
+    frame('1/5', true)
+    await working.getByText('Reconnecting… 1/5', { exact: true }).waitFor()
+    frame('2/5')
+    await working.getByText('Reconnecting… 2/5', { exact: true }).waitFor()
+    frame('')
+    await working.getByText('Reconnecting…', { exact: true }).waitFor()
+    frame(null)
+    await working.getByText(/Codex 正在处理/).waitFor()
+    assert.equal(await page.locator('.turn-failure').count(), 0)
+    assert.equal(commandWrites.length, 0)
+  }))

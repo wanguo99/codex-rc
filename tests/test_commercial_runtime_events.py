@@ -574,6 +574,31 @@ class RuntimeEvents(CatalogFixture):
         self.assertFalse(any(name == "thread/resume" for name, _ in self.wire.calls))
         self.assertFalse(self.app.state.read_budget.targets)
 
+    async def test_retry_and_recovery_reach_selected_websocket_without_polling(self):
+        stream = await self.subscribe(self.a)
+        await self.attached()
+        stream.subscribe(self.alpha, 1)
+        await stream.event("transcript.live")
+
+        async def push(method, **params):
+            await self.wire.q.put(json.dumps({"method": method, "params": {"threadId": T, **params}}))
+            return await stream.event("transcript.live")
+
+        await push("turn/started", turn={"id": "retry-turn", "status": "inProgress", "items": []})
+        retry = await push(
+            "error",
+            turnId="retry-turn",
+            willRetry=True,
+            error={"message": "Reconnecting... 2/5", "additionalDetails": "private"},
+        )
+        self.assertEqual(retry["turns"][-1]["retryProgress"], "2/5")
+        self.assertNotIn("private", json.dumps(retry))
+        recovered = await push(
+            "item/agentMessage/delta", turnId="retry-turn", itemId="answer", delta="resumed"
+        )
+        self.assertIsNone(recovered["turns"][-1]["retryProgress"])
+        self.assertIn("resumed", json.dumps(recovered))
+
     async def test_stale_selection_is_reset_and_rechecked_before_stream_resumes(self):
         stream = await self.subscribe(self.a)
         await self.attached()

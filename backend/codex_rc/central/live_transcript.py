@@ -75,6 +75,7 @@ def live_projection(state):
             turns.append(
                 {
                     "id": native["id"],
+                    "retryProgress": state.retry_progress if native["id"] == state.active_turn else None,
                     **({"failureMessage": native["failureMessage"]} if native.get("failureMessage") else {}),
                     "status": native.get("status") or "unknown",
                     "startedAt": native.get("startedAt"),

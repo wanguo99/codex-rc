@@ -10,6 +10,55 @@ from codex_rc.sessions import SessionManager, ThreadState
 
 
 class LiveTranscriptTests(unittest.TestCase):
+    def test_native_retry_is_scoped_transient_and_clears_in_live_patches(self):
+        manager = SessionManager(frozenset({"fixture"}))
+        state = manager.states["fixture"] = ThreadState(
+            "fixture", {"id": "fixture", "status": {"type": "active"}}, attached=True
+        )
+
+        def emit(method, **params):
+            manager.event(
+                {"method": method, "params": {"threadId": "fixture", **params}}, manager.last_seq + 1
+            )
+            return live_projection(state)
+
+        def retry(text="Reconnecting... 1/5", turn="turn", flag=True):
+            return emit(
+                "error",
+                turnId=turn,
+                willRetry=flag,
+                error={"message": text, "additionalDetails": "private-detail"},
+            )
+
+        start = emit("turn/started", turn={"id": "turn", "status": "inProgress", "items": []})
+        self.assertEqual(retry(turn="stale"), start)
+        self.assertEqual(retry(flag="true"), start)
+        first = retry()
+        self.assertEqual(live_patch(start, first)["turns"][0]["retryProgress"], "1/5")
+        self.assertNotIn("private-detail", str(first))
+        self.assertNotIn("failureMessage", first[0])
+        self.assertEqual(retry("Reconnecting… 2/5")[0]["retryProgress"], "2/5")
+        unknown = retry("temporary network failure")
+        self.assertEqual(unknown[0]["retryProgress"], "")
+        self.assertNotIn("network failure", str(unknown))
+        self.assertEqual(emit("item/reasoning/textDelta", turnId="stale"), unknown)
+        resumed = emit("item/reasoning/textDelta", turnId="turn")
+        self.assertIsNone(live_patch(unknown, resumed)["turns"][0]["retryProgress"])
+        retry()
+        self.assertIsNone(
+            emit("item/agentMessage/delta", turnId="turn", itemId="reply", delta="text")[0]["retryProgress"]
+        )
+        retry()
+        self.assertIsNone(retry(flag=False)[0]["retryProgress"])
+        retry()
+        done = emit(
+            "turn/completed",
+            turn={"id": "turn", "status": "failed", "error": {"message": "final failure"}, "items": []},
+        )
+        self.assertIsNone(done[0]["retryProgress"])
+        self.assertEqual(done[0]["failureMessage"], "final failure")
+        self.assertEqual(retry(), done)
+
     def test_native_deltas_are_scoped_and_sent_as_suffixes(self):
         manager = SessionManager(frozenset({"fixture"}))
         state = manager.states["fixture"] = ThreadState(

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { formatDuration } from './turnTiming'
-const props = defineProps<{ startedAt?: number | null }>()
+const props = defineProps<{ startedAt?: number | null; retryProgress?: string | null }>()
 const now = ref(Date.now())
 let timer: number | undefined
 const elapsed = computed(() => {
@@ -20,7 +20,8 @@ onBeforeUnmount(() => clearInterval(timer))
 <template>
   <div class="working">
     <span class="processing-dot" aria-hidden="true"></span>
-    <span>Codex 正在处理<span v-if="!elapsed">…</span></span>
+    <span v-if="retryProgress != null" role="status" class="retrying">Reconnecting… {{ retryProgress }}</span>
+    <span v-else>Codex 正在处理<span v-if="!elapsed">…</span></span>
     <span v-if="elapsed" class="working-elapsed" aria-label="已运行时长">{{ elapsed }}</span>
   </div>
 </template>
@@ -29,6 +30,10 @@ onBeforeUnmount(() => clearInterval(timer))
   flex-wrap: wrap;
   gap: 5px;
   color: var(--muted);
+}
+.retrying {
+  color: var(--warning);
+  font-weight: 600;
 }
 .working-elapsed {
   font-variant-numeric: tabular-nums;

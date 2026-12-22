@@ -39,6 +39,11 @@ export function parseLiveTranscript(
       (typeof turn.failureMessage !== 'string' || turn.failureMessage.length > 320)
     )
       return null
+    if (
+      turn.retryProgress != null &&
+      (typeof turn.retryProgress !== 'string' || !/^(\d{1,5}\/\d{1,5})?$/.test(turn.retryProgress))
+    )
+      return null
     count += turn.items.length
     if (
       count > 30 ||
