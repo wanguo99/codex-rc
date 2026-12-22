@@ -1671,3 +1671,14 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 - 单文件 SHA-256 `b141cb6f57813ad7c6b8c18a324ac9418e588c9cd671838e89a006c4ebb22060`
 - 内嵌首页 SHA-256 `e4edad3698fdacbdb627aa88249b3f61bd2a81146c82418b39af3fb76ea3e87f`
 - 四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 46 个资源通过。切换 31 行、复查 39 行，workspace_conflict 均为 2 条，未增加，具体原因未核实。
+
+<a id="release-85b3e7d"></a>
+
+## 201. 2026-12-22 手机轻点正文切换阅读
+
+7002 从 `ec018508fac5` 更新到 `85b3e7dcf7f3da8a5341654442b70e8b56ba209a`，版本 0.0.4-rc.2，数据库 v24。隔离升级与回退通过。发布器核验私有备份并清理旧程序。必要时用前版签名包按同库发布流程回退。
+
+- 归档 SHA-256 `49896837a43fccaabeaa45b3033f480429fa609ff1979677fc5c8ea296a038da`
+- 单文件 SHA-256 `1b02ff8236bf17db2f5c77f1804d53e3d96acd707d98826399e3deed6beabc3a`
+- 内嵌首页 SHA-256 `656c1e82cb241c3a1c5ffe54c5fe811bc2ccb0f1912dcf53ded5588b3c7397f3`
+- 四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 46 个资源通过。切换 22 行、复查 30 行无诊断。
