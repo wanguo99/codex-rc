@@ -137,3 +137,9 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 首次排查时，`requirements.lock` 中的 AsyncSSH 提供 [EPL-2.0](https://www.eclipse.org/legal/epl-2.0/) 或 GPL-2.0-or-later 选项，certifi、py-vapid、pywebpush 标注 [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)。前端 `frontend/package-lock.json` 中 DOMPurify 提供 MPL-2.0 或 Apache-2.0 选项。[Pele 和 Lucide 声明](../frontend/public/assets/pele-license.txt) 应原样保留。发行前按冻结版本逐项核对，项目许可证不替代这些条款。
 
 未经授权不删除真实数据、不迁移线上环境，也不创建稳定发行标签。
+
+## v0.0.4 正式版（2026-12-22）
+
+[发行](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.4) 对应 `1f13c1d`，GitHub [Linux release](https://github.com/wanguo99/codex-rc/actions/runs/51072309416) 构建、归档复验与发布成功。公开下载的 Linux x86_64 包 SHA-256 为 `163fe0dab68b724e837778303e3b37b19aa736801d42a79dbae724c3d52c39e6`。核对签名、归档摘要、标签和在线升级前序 v0.0.3 通过。
+
+[主分支 CI](https://github.com/wanguo99/codex-rc/actions/runs/51072309828) 在 pip-audit 失败。Pillow 13.0.0 命中 [CVE-2026-137940](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9)，当日审计未列修复版本。附件代码未发现受影响的 ImageMath 运算，仍需跟踪上游修复。未禁用检查。更新专项 22 项通过。另一次本机后端全量运行 597 项、跳过 9 项、心跳耗时断言失败 1 项，单独重跑该模块 6 项通过。
