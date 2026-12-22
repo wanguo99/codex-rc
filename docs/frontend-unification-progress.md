@@ -1368,3 +1368,7 @@ Chromium、WebKit 完整 test:browser 通过，包含前台 503 后联网恢复�
 ### 2026-12-22 v0.0.4 正式版
 
 前后端和 OpenAPI 版本统一为 0.0.4，前端类型、构建、体积和 API 兼容检查通过。GitHub 发布和独立 CI 结果见[发行清单](release-checklist.md)，本地部署见交接 209。
+
+## 2026-12-23 个人偏好与手动阅读同步
+
+`99eeba8` 已推送并部署 7002。Central 113 项、前端领域 20 项、身份调用清单、契约兼容、类型和构建检查通过。工作台脚本上限从 505 调至 507 kB，总 JS/CSS 原始预算增加 3500 字节。Chromium 和 WebKit 各通过 5 项阅读与偏好专项、工作台至 preferences-commands 阶段。独立模拟浏览器从 1280px 切到 390px 恢复同一段落，未使用真实手机或生产会话。详见[部署记录](usr-local-deployment-handoff.md#release-99eeba8)。
