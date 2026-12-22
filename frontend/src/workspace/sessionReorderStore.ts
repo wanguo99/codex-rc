@@ -23,7 +23,7 @@ type Options = {
 export function useSessionReorder(options: Options) {
   const { batchMode, archived, reorderPeers, list, sort, prefs, currentRow, changePreference, showToast } =
     options
-  const drag = ref<{ source: Row; pointer: number; target?: Row; after: boolean } | null>(null)
+  const drag = ref<{ source: Row; pointer: number; target?: Row } | null>(null)
   function reorderable(row: Row) {
     return (
       !batchMode.value &&
@@ -37,7 +37,7 @@ export function useSessionReorder(options: Options) {
   function siblingsOf(row: Row) {
     return reorderPeers.value.get(rowKey(row)) ?? []
   }
-  async function reorder(row: Row, target: Row, after?: boolean) {
+  async function reorder(row: Row, target: Row) {
     if (!reorderable(row) || scopeKey(row) !== scopeKey(target)) return
     const siblings = siblingsOf(row)
     const from = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
@@ -45,8 +45,7 @@ export function useSessionReorder(options: Options) {
     if (from < 0 || to < 0 || from === to) return
     const order = siblings.map((candidate) => candidate.threadId)
     order.splice(from, 1)
-    const destination = after === undefined ? to : order.indexOf(target.threadId) + Number(after)
-    order.splice(destination, 0, row.threadId)
+    order.splice(to, 0, row.threadId)
     if (
       await changePreference(row, (data) => {
         data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
@@ -64,7 +63,7 @@ export function useSessionReorder(options: Options) {
   }
   function startDrag(row: Row, event: PointerEvent) {
     if (!event.isPrimary || drag.value || !reorderable(row)) return
-    drag.value = { source: row, pointer: event.pointerId, after: false }
+    drag.value = { source: row, pointer: event.pointerId }
   }
   function moveDrag(event: PointerEvent, slot: DragSlot) {
     const state = drag.value
@@ -73,8 +72,7 @@ export function useSessionReorder(options: Options) {
     state.target = siblingsOf(state.source).find(
       (row) => rowKey(row) !== rowKey(state.source) && rowKey(row) === entry?.dataset.sessionKey,
     )
-    state.after = slot.after
-    slot.place(state.target ? entry : undefined, state.after)
+    slot.place(state.target ? entry : undefined)
     const bounds = list.value?.getBoundingClientRect()
     if (bounds && event.clientY < bounds.top + 24) list.value?.scrollBy(0, -14)
     else if (bounds && event.clientY > bounds.bottom - 24) list.value?.scrollBy(0, 14)
@@ -84,7 +82,7 @@ export function useSessionReorder(options: Options) {
     if (!state || state.pointer !== event.pointerId) return
     drag.value = null
     const row = currentRow(state.source)
-    if (row && !cancel && state.target) void reorder(row, state.target, state.after)
+    if (row && !cancel && state.target) void reorder(row, state.target)
   }
 
   watch(options.resetOn, () => {

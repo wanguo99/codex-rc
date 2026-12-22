@@ -110,9 +110,8 @@ function preview(source: HTMLElement, down: PointerEvent) {
   const boxes = rows.map((row) => row.getBoundingClientRect())
   const motions = new Map<HTMLElement, Animation>()
   let index = from
-  function place(target?: HTMLElement, after?: boolean) {
-    let to = target ? rows.indexOf(target) : from
-    if (to !== from && after !== undefined) to += Number(after) - Number(to > from)
+  function place(target?: HTMLElement) {
+    const to = target ? rows.indexOf(target) : from
     if (to === index || to < 0) return
     index = to
     const before = rows.map((row) => row.getBoundingClientRect())
@@ -144,7 +143,7 @@ function preview(source: HTMLElement, down: PointerEvent) {
       const i = boxes.findIndex(
         (b) => x >= b.left - 9 && x <= b.right + 9 && y >= b.top - 3 && y <= b.bottom + 3,
       )
-      return { target: rows[i], after: i >= 0 && y > boxes[i].top + boxes[i].height / 2, place }
+      return { target: rows[i], place }
     },
     close() {
       ghost.remove()

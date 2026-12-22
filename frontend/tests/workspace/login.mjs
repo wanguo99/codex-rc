@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 
 // Fresh synthetic account: enforce mandatory password change before private reads.
-export async function loginWorkspace({ page, origin, reads, api }, { previousBuild = false } = {}) {
+export async function loginWorkspace(
+  { page, origin, reads, api },
+  { previousBuild = false, expectedRows = 3 } = {},
+) {
   await page.goto(origin)
   await page.getByLabel('用户名', { exact: true }).fill('fixture')
   await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
@@ -20,5 +23,5 @@ export async function loginWorkspace({ page, origin, reads, api }, { previousBui
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
   assert.equal(await page.locator('.workspace > aside.sessions').count(), 1)
   assert.equal(await page.locator('.workspace > main.chat > .chat-header').count(), 1)
-  assert.equal(await page.locator('.thread-row .avatar-status').count(), 3)
+  assert.equal(await page.locator('.thread-row .avatar-status').count(), expectedRows)
 }

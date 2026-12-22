@@ -5152,3 +5152,51 @@ test('session touch: swipe from avatar scrolls, hold text to reorder', async (t)
     { hasTouch: true, viewport: { width: 390, height: 740 } },
   )
 })
+
+test('session slots: neighbours move successively on drag and reversal', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, b, created, deviceFilter } = ctx
+    page.setDefaultTimeout(5000)
+    ctx.updateAttention(false, undefined, false)
+    for (let i = 1; i <= 3; i++)
+      created.push({ target: 'west', thread: { ...b, id: 'drag-' + i, title: '排序 ' + i } })
+    await loginWorkspace(ctx, { expectedRows: 6 })
+    await deviceFilter.selectOption('west')
+    const rows = page.locator('.thread-list .thread-entry')
+    await rows.nth(3).waitFor()
+    const boxes = await rows.evaluateAll((nodes) =>
+      nodes.slice(0, 4).map((n) => n.getBoundingClientRect().toJSON()),
+    )
+    const ids = await rows.evaluateAll((nodes) => nodes.slice(0, 4).map((n) => n.dataset.threadId))
+    const x = boxes[0].x + 75
+    await page.mouse.move(x, boxes[0].y + 20)
+    await page.mouse.down()
+    for (const to of [1, 2, 1, 0, 1, 2]) {
+      await page.mouse.move(x, boxes[to].y + 18, { steps: 4 })
+      await page.locator('[data-drag-slot]').waitFor()
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .querySelector('.sorting-rows')
+            .getAnimations({ subtree: true })
+            .filter((a) => a.effect.getTiming().duration === 190)
+            .map((a) => a.finished),
+        ),
+      )
+      const order = await rows.evaluateAll((nodes) =>
+        nodes
+          .slice(0, 4)
+          .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+          .map((n) => n.dataset.threadId),
+      )
+      const expected = ids.slice()
+      expected.splice(to, 0, expected.shift())
+      assert.deepEqual(order, expected)
+    }
+    await page.mouse.up()
+    await page.waitForFunction(
+      (id) => document.querySelectorAll('.thread-list .thread-entry')[2]?.dataset.threadId === id,
+      ids[0],
+    )
+  })
+})
