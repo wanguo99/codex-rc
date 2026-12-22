@@ -203,8 +203,10 @@
   color: var(--text);
   border-color: var(--button-border);
 }
-[data-theme='dark'] .thread-entry:hover {
-  background: var(--surface-soft);
+@media (hover: hover) {
+  [data-theme='dark'] .thread-entry:hover {
+    background: var(--surface-soft);
+  }
 }
 [data-theme='dark'] .thread-entry.selected {
   background: var(--accent-bg);
@@ -552,6 +554,15 @@
   align-items: stretch;
   gap: 6px;
   padding: 3px 0;
+}
+.template-choice,
+.thread-row {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.drop-target .template-choice {
+  outline: 2px solid var(--accent);
 }
 .template-choice {
   flex: 1;

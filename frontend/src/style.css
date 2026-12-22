@@ -1172,8 +1172,10 @@ pre {
   border-radius: 10px;
   border: 1px solid transparent;
 }
-.thread-entry:hover {
-  background: var(--surface-soft);
+@media (hover: hover) {
+  .thread-entry:hover {
+    background: var(--surface-soft);
+  }
 }
 .thread-entry.selected {
   background: var(--accent-bg);
@@ -1809,13 +1811,7 @@ pre {
     cursor: grab;
   }
 }
-.thread-row .reorder-avatar {
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-.thread-entry.session-dragging .thread-row,
-.thread-entry.session-dragging .reorder-avatar {
+.thread-entry.session-dragging .thread-row {
   cursor: grabbing;
 }
 .thread-entry.session-dragging {

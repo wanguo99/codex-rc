@@ -31,9 +31,11 @@
   margin-block: 2px;
 }
 
-.thread-entry:hover,
-[data-theme='dark'] .thread-entry:hover {
-  background: var(--surface-soft);
+@media (hover: hover) {
+  .thread-entry:hover,
+  [data-theme='dark'] .thread-entry:hover {
+    background: var(--surface-soft);
+  }
 }
 
 .thread-entry.selected,

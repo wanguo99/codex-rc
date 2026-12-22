@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rowDrag } from './rowDrag'
 import { computed, nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './types'
 import type { SessionStatusTone } from './domain/sessionStatus'
@@ -51,15 +52,7 @@ const actionCount = computed(
     Number(!!props.quickActions?.rename) +
     Number(!!props.quickActions?.delete),
 )
-let pointer: { id: number; x: number; y: number; started: boolean } | null = null
-let suppressClick = false
-function clickRow(event: MouseEvent) {
-  if (suppressClick && event.detail > 0) {
-    suppressClick = false
-    event.preventDefault()
-    return
-  }
-  suppressClick = false
+function clickRow() {
   if (props.quickActions?.open) {
     emit('actionsChange', false)
     return
@@ -87,43 +80,13 @@ function manage(kind: QuickLifecycleAction) {
   emit('manage', kind, actionsButton.value)
 }
 function armDrag(event: PointerEvent) {
-  suppressClick = false
-  if (!props.reorderable || props.batch || props.quickActions?.open || !event.isPrimary || event.button !== 0)
-    return
-  // Mouse can drag the full row. Touch/pen starts only on the avatar so a
-  // regular vertical scroll elsewhere never becomes a reorder gesture.
-  if (
-    event.pointerType !== 'mouse' &&
-    !(event.target instanceof Element && event.target.closest('.reorder-avatar'))
+  if (!props.reorderable || props.batch || props.quickActions?.open) return
+  rowDrag(
+    event,
+    (e) => emit('dragStart', e),
+    (e) => emit('dragMove', e),
+    (e, cancel) => (cancel ? emit('dragCancel', e) : emit('dragEnd', e)),
   )
-    return
-  const row = event.currentTarget as HTMLElement
-  row.setPointerCapture(event.pointerId)
-  pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, started: false }
-}
-function draggingPointer(event: PointerEvent) {
-  const state = pointer
-  if (!state || state.id !== event.pointerId) return
-  if (!state.started) {
-    if (!props.reorderable || props.batch || props.quickActions?.open) return
-    const dx = Math.abs(event.clientX - state.x),
-      dy = Math.abs(event.clientY - state.y)
-    if (dy < 6 || (event.pointerType !== 'mouse' && dy < dx)) return
-    state.started = true
-    suppressClick = true
-    emit('dragStart', event)
-  }
-  emit('dragMove', event)
-}
-function finishDrag(event: PointerEvent, cancel = false) {
-  const state = pointer
-  if (!state || state.id !== event.pointerId) return
-  pointer = null
-  if (state.started) {
-    suppressClick = true
-    if (cancel) emit('dragCancel', event)
-    else emit('dragEnd', event)
-  }
 }
 function reorderKey(event: KeyboardEvent, direction: number) {
   if (!props.reorderable || props.batch || props.quickActions?.open) return
@@ -172,10 +135,6 @@ function escapeActions(event: KeyboardEvent) {
       :class="{ selected, 'row-reorderable': reorderable && !batch }"
       :aria-description="reorderable && !batch ? '拖动排序，也可使用上下方向键' : undefined"
       @pointerdown="armDrag"
-      @pointermove="draggingPointer"
-      @pointerup="finishDrag($event)"
-      @pointercancel="finishDrag($event, true)"
-      @lostpointercapture="finishDrag($event, true)"
       @keydown.up="reorderKey($event, -1)"
       @keydown.down="reorderKey($event, 1)"
       @dragstart.prevent
@@ -184,11 +143,7 @@ function escapeActions(event: KeyboardEvent) {
       :aria-disabled="batch?.disabled || undefined"
       @click="clickRow"
     >
-      <span
-        class="avatar"
-        :class="{ 'avatar-attention': attention, 'reorder-avatar': reorderable && !batch }"
-        :title="reorderable && !batch ? '拖动头像排序' : undefined"
-      >
+      <span class="avatar" :class="{ 'avatar-attention': attention }">
         {{ initials }}<SessionStatusDot class="avatar-status session-avatar-status" :tone="statusTone" />
       </span>
       <span class="thread-text"

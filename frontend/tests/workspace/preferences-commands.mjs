@@ -55,7 +55,7 @@ export async function runPreferencesCommands(context) {
   await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
   await deviceFilter.selectOption('')
   const dragHandle = sessionRow('项目 A').locator('.thread-row')
-  assert.equal(await dragHandle.locator('.reorder-avatar').count(), 1)
+  assert.equal(await dragHandle.locator('.reorder-avatar').count(), 0)
   assert.equal(await page.locator('.session-drag-handle').count(), 0)
   await dragHandle.dragTo(sessionRow('辅助项目'), { targetPosition: { x: 30, y: 45 } })
   await page.getByLabel('会话排序').waitFor()

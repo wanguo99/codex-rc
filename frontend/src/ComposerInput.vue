@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rowDrag } from './rowDrag'
 import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './clipboard'
@@ -597,6 +598,39 @@ async function save() {
   templateDraft.value = ''
   void nextTick(focusAdd)
 }
+function movePrompt(from: number, to: number) {
+  if (templateUnavailable.value || from === to || to < 0 || to >= templates.value.length) return
+  const next = [...templates.value]
+  next.splice(to, 0, ...next.splice(from, 1))
+  void commitTemplates(next)
+}
+function dragPrompt(e: PointerEvent, from: number) {
+  if (templateUnavailable.value || templates.value.length < 2) return
+  const handle = e.currentTarget as HTMLElement
+  const list = handle.closest('.template-list')!
+  const items = templates.value
+  const rows = [...list.querySelectorAll('.template-option')]
+  let target: Element | undefined
+  function update(event: PointerEvent) {
+    const { clientX: x, clientY: y } = event
+    target?.classList.remove('drop-target')
+    const row = document.elementFromPoint(x, y)?.closest('.template-option')
+    target = row && rows.includes(row) ? row : undefined
+    target?.classList.add('drop-target')
+    const box = list.getBoundingClientRect()
+    if (event.type === 'pointermove' && x >= box.left && x <= box.right) {
+      if (y < box.top + 24) list.scrollTop -= 14
+      if (y > box.bottom - 24) list.scrollTop += 14
+    }
+  }
+  rowDrag(e, update, update, (event, cancel) => {
+    if (!cancel && items === templates.value && handle.isConnected) {
+      update(event)
+      if (target) movePrompt(from, rows.indexOf(target))
+    }
+    target?.classList.remove('drop-target')
+  })
+}
 async function removeTemplate(index: number) {
   if (templateUnavailable.value || !(await commitTemplates(templates.value.filter((_, i) => i !== index))))
     return
@@ -788,8 +822,11 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
             <button
               type="button"
               class="template-choice"
+              @pointerdown="dragPrompt($event, i)"
+              @keydown.up.stop.prevent="movePrompt(i, i - 1)"
+              @keydown.down.stop.prevent="movePrompt(i, i + 1)"
               :title="canSendTemplate ? '直接发送：' + text : '当前会话暂不可发送'"
-              :disabled="disabled || !canSendTemplate"
+              :aria-disabled="disabled || !canSendTemplate"
               @click="apply(text)"
             >
               {{ text }}

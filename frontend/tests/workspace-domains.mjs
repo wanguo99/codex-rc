@@ -2559,6 +2559,30 @@ test('interactions: dismissing a banner is not approval or resolution', async ()
   })
 })
 
+test('prompt library: drag and keyboard reorder persist without sending', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, promptLibraries, commandWrites } = ctx
+    const items = ['第一条', '第二条', '第三条']
+    promptLibraries[0].items = items
+    await loginWorkspace(ctx)
+    await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+    const choices = page.locator('.template-choice')
+    const save = () =>
+      page.waitForResponse((r) => r.url().endsWith('/prompts') && r.request().method() === 'PUT', {
+        timeout: 5000,
+      })
+    await Promise.all([save(), choices.first().dragTo(choices.last())])
+    assert.deepEqual(promptLibraries[0].items, [items[1], items[2], items[0]])
+    await page.waitForFunction(
+      () => document.querySelectorAll('.template-choice')[2].textContent.trim() === '第一条',
+    )
+    await page.locator('.template-remove:enabled').last().waitFor()
+    await Promise.all([save(), choices.last().press('ArrowUp')])
+    assert.deepEqual(promptLibraries[0].items, [items[1], items[0], items[2]])
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
 test('prompt library: use the fewest columns that fit and scroll only within the list', async () => {
   await withWorkspaceFixture(async (context) => {
     const { page, promptLibraries, commandWrites } = context
@@ -5024,3 +5048,54 @@ test('chat: native reconnect progress follows the current turn without resending
     assert.equal(await page.locator('.turn-failure').count(), 0)
     assert.equal(commandWrites.length, 0)
   }))
+
+test('session touch: swipe from avatar scrolls, hold text to reorder', async (t) => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow } = ctx
+      if (page.context().browser().browserType().name() !== 'chromium') return t.skip('Chromium CDP')
+      page.setDefaultTimeout(5000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const client = await page.context().newCDPSession(page)
+      const touch = (type, x, y) =>
+        client.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y }] : [] })
+      const source = sessionRow('项目 A')
+      await source.waitFor()
+      const avatar = source.locator('.avatar')
+      const list = page.getByRole('complementary', { name: '会话列表' })
+      const scroll = await avatar.evaluateHandle((el) => {
+        while (el && !/auto|scroll/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+        el.style.maxHeight = '125px'
+        return el
+      })
+      await avatar.scrollIntoViewIfNeeded()
+      const pos = await avatar.boundingBox()
+      const top = await scroll.evaluate((el) => el.scrollTop)
+      await touch('touchStart', pos.x + 10, pos.y + 20)
+      await touch('touchMove', pos.x + 10, pos.y - 25)
+      await touch('touchMove', pos.x + 10, pos.y - 55)
+      await touch('touchEnd')
+      await page.waitForFunction(([el, y]) => el.scrollTop > y, [scroll, top])
+      await list.waitFor()
+      assert.equal(await page.locator('.session-dragging').count(), 0)
+      await scroll.evaluate((el) => {
+        el.style.maxHeight = ''
+        el.scrollTop = 0
+      })
+      const text = await source.locator('.thread-text').boundingBox()
+      const dest = await sessionRow('辅助项目').boundingBox()
+      await touch('touchStart', text.x + 15, text.y + 10)
+      await page.locator('.session-dragging').waitFor()
+      await touch('touchMove', text.x + 15, dest.y + dest.height - 10)
+      await touch('touchEnd')
+      await page.waitForFunction(
+        () => document.querySelector('select[aria-label="会话排序"]').value === 'manual',
+      )
+      await list.waitFor()
+      await source.locator('.thread-row').tap()
+      await page.getByLabel('会话消息输入', { exact: true }).waitFor()
+    },
+    { hasTouch: true, viewport: { width: 390, height: 740 } },
+  )
+})
