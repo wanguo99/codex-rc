@@ -2571,7 +2571,17 @@ test('prompt library: drag and keyboard reorder persist without sending', async 
       page.waitForResponse((r) => r.url().endsWith('/prompts') && r.request().method() === 'PUT', {
         timeout: 5000,
       })
-    await Promise.all([save(), choices.first().dragTo(choices.last())])
+    const first = await choices.first().boundingBox()
+    const last = await choices.last().boundingBox()
+    await page.mouse.move(first.x + 10, first.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(last.x + 10, last.y + 10, { steps: 6 })
+    const ghost = page.locator('.drag-preview')
+    assert.match(await ghost.textContent(), /第一条/)
+    assert.ok(Math.abs((await ghost.boundingBox()).y - last.y) < 6)
+    assert.ok((await page.locator('[data-drag-slot]').boundingBox()).y > first.y)
+    await Promise.all([save(), page.mouse.up()])
+    assert.equal(await ghost.count(), 0)
     assert.deepEqual(promptLibraries[0].items, [items[1], items[2], items[0]])
     await page.waitForFunction(
       () => document.querySelectorAll('.template-choice')[2].textContent.trim() === '第一条',
@@ -5087,7 +5097,26 @@ test('session touch: swipe from avatar scrolls, hold text to reorder', async (t)
       const dest = await sessionRow('辅助项目').boundingBox()
       await touch('touchStart', text.x + 15, text.y + 10)
       await page.locator('.session-dragging').waitFor()
-      await touch('touchMove', text.x + 15, dest.y + dest.height - 10)
+      const preview = page.locator('.drag-preview')
+      const start = await preview.boundingBox()
+      const y = dest.y + dest.height - 10
+      await touch('touchMove', text.x + 23, y)
+      await page.waitForFunction(
+        ([x, y]) => {
+          const box = document.querySelector('.drag-preview').getBoundingClientRect()
+          return Math.abs(box.x - x) < 2 && Math.abs(box.y - y) < 2
+        },
+        [start.x + 8, start.y + y - text.y - 10],
+      )
+      assert.ok((await page.locator('[data-drag-slot]').boundingBox()).y > start.y)
+      await page.waitForFunction(
+        (top) =>
+          [...document.querySelectorAll('.thread-entry')]
+            .find((el) => el.textContent.includes('辅助项目'))
+            .getBoundingClientRect().top <
+          top - 10,
+        dest.y,
+      )
       await touch('touchEnd')
       await page.waitForFunction(
         () => document.querySelector('select[aria-label="会话排序"]').value === 'manual',

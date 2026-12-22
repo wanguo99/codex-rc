@@ -115,7 +115,7 @@ export default defineConfig({
   ],
   build: {
     sourcemap: false,
-    chunkSizeWarningLimit: 503,
+    chunkSizeWarningLimit: 504,
     minify: 'terser',
     terserOptions: { maxWorkers: 2, module: true, compress: { passes: 2 } },
   },

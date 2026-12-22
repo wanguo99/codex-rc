@@ -561,9 +561,6 @@
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
-.drop-target .template-choice {
-  outline: 2px solid var(--accent);
-}
 .template-choice {
   flex: 1;
   min-width: 0;

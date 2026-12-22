@@ -1,3 +1,4 @@
+import type { DragSlot } from '../rowDrag'
 import { ref, watch, type Ref, type WatchSource } from 'vue'
 import type { Organization } from '../domain/preferences'
 import { scopeKey, type SessionRef } from '../domain/scope'
@@ -65,19 +66,15 @@ export function useSessionReorder(options: Options) {
     if (!event.isPrimary || drag.value || !reorderable(row)) return
     drag.value = { source: row, pointer: event.pointerId, after: false }
   }
-  function moveDrag(event: PointerEvent) {
+  function moveDrag(event: PointerEvent, slot: DragSlot) {
     const state = drag.value
     if (!state || state.pointer !== event.pointerId) return
-    const entry = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>('.thread-entry[data-session-key]')
+    const entry = slot.target
     state.target = siblingsOf(state.source).find(
       (row) => rowKey(row) !== rowKey(state.source) && rowKey(row) === entry?.dataset.sessionKey,
     )
-    if (entry && state.target) {
-      const bounds = entry.getBoundingClientRect()
-      state.after = event.clientY > bounds.top + bounds.height / 2
-    }
+    state.after = slot.after
+    slot.place(state.target ? entry : undefined, state.after)
     const bounds = list.value?.getBoundingClientRect()
     if (bounds && event.clientY < bounds.top + 24) list.value?.scrollBy(0, -14)
     else if (bounds && event.clientY > bounds.bottom - 24) list.value?.scrollBy(0, 14)

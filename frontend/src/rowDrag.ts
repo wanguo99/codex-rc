@@ -9,7 +9,7 @@ function blockClick(e: MouseEvent) {
 export function rowDrag(
   down: PointerEvent,
   start: (e: PointerEvent) => void,
-  move: (e: PointerEvent) => void,
+  move: (e: PointerEvent, slot: DragSlot) => void,
   end: (e: PointerEvent, cancel: boolean) => void,
 ) {
   if (!down.isPrimary || down.button !== 0) return
@@ -18,13 +18,13 @@ export function rowDrag(
   const controller = new AbortController()
   const options = { signal: controller.signal }
   const touch = down.pointerType !== 'mouse'
-  let active = false
+  let active: ReturnType<typeof preview> | undefined
   function block() {
     el.addEventListener('click', blockClick, { capture: true, once: true })
   }
   function begin(e: PointerEvent) {
     if (!el.isConnected) return
-    active = true
+    active = preview(el.parentElement!, down)
     block()
     start(e)
   }
@@ -33,8 +33,20 @@ export function rowDrag(
     if (e.pointerId !== down.pointerId) return
     clearTimeout(timer)
     controller.abort()
-    if (active) end(e, e.type !== 'pointerup')
+    if (active) {
+      active.close()
+      end(e, e.type !== 'pointerup')
+    }
   }
+  window.addEventListener('blur', () => finish(down), options)
+  document.addEventListener('lostpointercapture', finish, options)
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape') finish(down)
+    },
+    options,
+  )
   el.setPointerCapture(down.pointerId)
   el.addEventListener(
     'pointermove',
@@ -49,7 +61,7 @@ export function rowDrag(
         }
         begin(e)
       }
-      move(e)
+      if (active) move(e, active.move(e))
     },
     options,
   )
@@ -69,3 +81,78 @@ export function rowDrag(
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
     el.addEventListener(name, finish, options)
 }
+
+// Hit-test the resting slots, so moving neighbours never push the pointer
+// back across the threshold. Track the container as its scroller moves.
+function preview(source: HTMLElement, down: PointerEvent) {
+  const parent = source.parentElement!
+  const rows = Array.from(
+    parent.querySelectorAll<HTMLElement>(':scope > .thread-entry, :scope > .template-option'),
+  )
+  const from = rows.indexOf(source)
+  const rect = source.getBoundingClientRect()
+  const ghost = source.cloneNode(true) as HTMLElement
+  ghost.inert = true
+  ghost.removeAttribute('data-session-key')
+  ghost.removeAttribute('data-thread-id')
+  ghost.classList.add('drag-preview')
+  Object.assign(ghost.style, {
+    left: rect.left + 'px',
+    top: rect.top + 'px',
+    width: rect.width + 'px',
+    height: rect.height + 'px',
+  })
+  document.body.append(ghost)
+  parent.classList.add('sorting-rows')
+  source.dataset.dragSlot = ''
+  const origin = parent.getBoundingClientRect()
+  const initialScroll = parent.scrollTop
+  const boxes = rows.map((row) => row.getBoundingClientRect())
+  const motions = new Map<HTMLElement, Animation>()
+  let index = from
+  function place(target?: HTMLElement, after?: boolean) {
+    let to = target ? rows.indexOf(target) : from
+    if (to !== from && after !== undefined) to += Number(after) - Number(to > from)
+    if (to === index || to < 0) return
+    index = to
+    const before = rows.map((row) => row.getBoundingClientRect())
+    motions.forEach((a) => a.cancel())
+    const order = rows.slice()
+    order.splice(to, 0, ...order.splice(from, 1))
+    order.forEach((row, i) => (row.style.order = String(i)))
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const next = rows.map((row) => row.getBoundingClientRect())
+    rows.forEach((row, i) => {
+      const x = before[i].left - next[i].left,
+        y = before[i].top - next[i].top
+      if (row !== source && (x || y))
+        motions.set(
+          row,
+          row.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], {
+            duration: 190,
+            easing: 'cubic-bezier(.2,.75,.25,1)',
+          }),
+        )
+    })
+  }
+  return {
+    move(e: PointerEvent) {
+      ghost.style.transform = `translate3d(${e.clientX - down.clientX}px,${e.clientY - down.clientY}px,0)`
+      const bounds = parent.getBoundingClientRect()
+      const x = e.clientX + origin.left - bounds.left,
+        y = e.clientY + origin.top - bounds.top + parent.scrollTop - initialScroll
+      const i = boxes.findIndex(
+        (b) => x >= b.left - 9 && x <= b.right + 9 && y >= b.top - 3 && y <= b.bottom + 3,
+      )
+      return { target: rows[i], after: i >= 0 && y > boxes[i].top + boxes[i].height / 2, place }
+    },
+    close() {
+      ghost.remove()
+      motions.forEach((a) => a.cancel())
+      rows.forEach((row) => row.style.removeProperty('order'))
+      delete source.dataset.dragSlot
+      parent.classList.remove('sorting-rows')
+    },
+  }
+}
+export type DragSlot = ReturnType<ReturnType<typeof preview>['move']>

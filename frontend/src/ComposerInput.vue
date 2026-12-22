@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { rowDrag } from './rowDrag'
+import { rowDrag, type DragSlot } from './rowDrag'
 import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './clipboard'
@@ -610,26 +610,27 @@ function dragPrompt(e: PointerEvent, from: number) {
   const list = handle.closest('.template-list')!
   const items = templates.value
   const rows = [...list.querySelectorAll('.template-option')]
-  let target: Element | undefined
-  function update(event: PointerEvent) {
+  let to = from
+  function update(event: PointerEvent, slot: DragSlot) {
     const { clientX: x, clientY: y } = event
-    target?.classList.remove('drop-target')
-    const row = document.elementFromPoint(x, y)?.closest('.template-option')
-    target = row && rows.includes(row) ? row : undefined
-    target?.classList.add('drop-target')
+    to = rows.indexOf(slot.target)
+    slot.place(slot.target)
     const box = list.getBoundingClientRect()
     if (event.type === 'pointermove' && x >= box.left && x <= box.right) {
       if (y < box.top + 24) list.scrollTop -= 14
       if (y > box.bottom - 24) list.scrollTop += 14
     }
   }
-  rowDrag(e, update, update, (event, cancel) => {
-    if (!cancel && items === templates.value && handle.isConnected) {
-      update(event)
-      if (target) movePrompt(from, rows.indexOf(target))
-    }
-    target?.classList.remove('drop-target')
-  })
+  rowDrag(
+    e,
+    () => {},
+    update,
+    (_, cancel) => {
+      if (!cancel && items === templates.value && handle.isConnected) {
+        movePrompt(from, to)
+      }
+    },
+  )
 }
 async function removeTemplate(index: number) {
   if (templateUnavailable.value || !(await commitTemplates(templates.value.filter((_, i) => i !== index))))

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { rowDrag } from './rowDrag'
+import { rowDrag, type DragSlot } from './rowDrag'
 import { computed, nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './types'
 import type { SessionStatusTone } from './domain/sessionStatus'
@@ -26,14 +26,13 @@ const props = defineProps<{
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
-  dropPosition?: 'before' | 'after'
 }>()
 const emit = defineEmits<{
   select: []
   batchToggle: [checked: boolean]
   quick: [MouseEvent]
   dragStart: [PointerEvent]
-  dragMove: [PointerEvent]
+  dragMove: [PointerEvent, DragSlot]
   dragEnd: [PointerEvent]
   dragCancel: [PointerEvent]
   reorder: [number]
@@ -84,7 +83,7 @@ function armDrag(event: PointerEvent) {
   rowDrag(
     event,
     (e) => emit('dragStart', e),
-    (e) => emit('dragMove', e),
+    (e, slot) => emit('dragMove', e, slot),
     (e, cancel) => (cancel ? emit('dragCancel', e) : emit('dragEnd', e)),
   )
 }
@@ -116,8 +115,6 @@ function escapeActions(event: KeyboardEvent) {
       'batch-selecting': !!batch,
       'batch-selected': batch?.checked,
       'session-dragging': dragging,
-      'drop-before': dropPosition === 'before',
-      'drop-after': dropPosition === 'after',
       'quick-actions-open': quickActions?.open,
     }"
   >

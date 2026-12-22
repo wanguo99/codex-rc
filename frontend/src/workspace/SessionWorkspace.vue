@@ -2620,13 +2620,6 @@ watch(versions, (next) => {
               "
               :reorderable="reorderable(row)"
               :dragging="!!drag && rowKey(drag.source) === rowKey(row)"
-              :drop-position="
-                drag?.target && rowKey(drag.target) === rowKey(row)
-                  ? drag.after
-                    ? 'after'
-                    : 'before'
-                  : undefined
-              "
               @select="open(row)"
               @batch-toggle="toggleBatch(row)"
               @quick="openRowInteraction(row, $event)"
