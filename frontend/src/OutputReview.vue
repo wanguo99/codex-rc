@@ -51,7 +51,7 @@ function show() {
 .tool-item .output-review pre {
   max-height: none;
 }
-@container (min-width: 720px) {
+@media (min-width: 720px) {
   .output-review {
     width: min(58vw, 820px);
   }
