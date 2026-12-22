@@ -71,9 +71,21 @@ try {
   await p.mouse.move(box.x + box.width / 2, rowY, { steps: 5 })
   await p.mouse.up()
   await p.evaluate(() => (window.copied = ''))
+  await p.evaluate(() => {
+    window.addEventListener('contextmenu', (event) => (window.menuAllowed = !event.defaultPrevented), {
+      once: true,
+    })
+  })
   await p.mouse.click(box.x + 10, rowY, { button: 'right' })
-  assert.equal(await p.evaluate(() => window.copied.trim()), 'fixture-shell')
-  await p.evaluate(() => (window.copied = ''))
+  assert.equal(await p.evaluate(() => window.menuAllowed), true)
+  assert.equal(await p.evaluate(() => window.copied), '')
+  assert.equal(
+    await pane
+      .locator('.xterm-helper-textarea')
+      .evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd).trim()),
+    'fixture-shell',
+  )
+
   await p.keyboard.press('Control+Shift+C')
   assert.equal(await p.evaluate(() => window.copied.trim()), 'fixture-shell')
   await pane.getByLabel('收起终端').click()

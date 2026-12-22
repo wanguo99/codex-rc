@@ -168,14 +168,25 @@ function startHold(event: TouchEvent) {
     selection.modify('extend', 'forward', 'word')
   }, 650)
 }
-function rightClickCopy(event: MouseEvent) {
-  if (compact.value || event.button !== 2 || !term.hasSelection()) return
-  event.preventDefault()
-  event.stopPropagation()
-  void clipboard(true)
-}
 function preserveSelection(event: MouseEvent) {
-  if (!compact.value) return
+  if (!compact.value) {
+    // Expose the selection before the browser hit-tests the context menu.
+    const field = term.textarea
+    if (event.button === 2 && field?.offsetParent && term.hasSelection()) {
+      const rect = field.offsetParent.getBoundingClientRect()
+      Object.assign(field.style, {
+        left: event.clientX - rect.left - 10 + 'px',
+        top: event.clientY - rect.top - 10 + 'px',
+        width: '20px',
+        height: '20px',
+        zIndex: '1000',
+      })
+      field.value = term.getSelection()
+      field.focus({ preventScroll: true })
+      field.select()
+    }
+    return
+  }
   // A compatibility mouse event after touchend would collapse the new selection.
   if (held || document.activeElement === keyboard.value) event.preventDefault()
   event.stopPropagation()
@@ -699,7 +710,6 @@ onBeforeUnmount(() => {
           @touchend="cancelHold"
           @touchcancel="cancelHold"
           @mousedown.capture="preserveSelection"
-          @contextmenu.capture="rightClickCopy"
           @copy.capture="copyRows"
           @click="tapScreen"
         ></div>
