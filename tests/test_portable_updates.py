@@ -31,6 +31,7 @@ class ReleaseNoticesTests(unittest.IsolatedAsyncioTestCase):
                         self.assertAlmostEqual(n.next_check - n.checked, seconds, delta=601)
                     self.assertEqual(n.view()["strategy"], "ignore")
 
+    @patch("codex_rc.central.release_notices.__version__", "0.0.3")
     async def test_bounded_checks_without_install_authority(self):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp) / "updates"
