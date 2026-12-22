@@ -57,11 +57,11 @@ const checks = {
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 },
   notificationsRaw: { actual: groups.get('NotificationPanel').raw, max: 6_000 },
   notifications: { actual: sum(['NotificationPanel']), max: 3_300 },
-  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_386_000 },
+  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_387_000 },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_738_500 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_739_500 },
 }
 async function countBytes(dir) {
   let total = 0

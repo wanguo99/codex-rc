@@ -54,6 +54,10 @@ const labels: Record<StatusField, string> = {
   quota: '账户额度',
   connection: '连接状态',
 }
+function editWidth(event: Event) {
+  const field = event.target as HTMLInputElement
+  if (field.value && field.validity.valid) value.value.chatWidth = field.valueAsNumber
+}
 function toggle(key: StatusField) {
   value.value.statusFields = value.value.statusFields.includes(key)
     ? value.value.statusFields.filter((x) => x !== key)
@@ -114,17 +118,29 @@ function move(key: StatusField, delta: number) {
           <option value="dark">深色（默认）</option>
         </select>
       </label>
-      <label class="appearance-control">
-        桌面正文宽度 · {{ value.chatWidth }}%
-        <input
-          v-model.number="value.chatWidth"
-          type="range"
-          :min="CHAT_WIDTH.min"
-          :max="CHAT_WIDTH.max"
-          step="1"
-          aria-label="桌面正文宽度"
-        />
-      </label>
+      <div class="appearance-control">
+        <label :for="id + 'width'">桌面正文宽度</label>
+        <div class="width-fields">
+          <input
+            :id="id + 'width'"
+            v-model.number="value.chatWidth"
+            type="range"
+            :min="CHAT_WIDTH.min"
+            :max="CHAT_WIDTH.max"
+          />
+          <input
+            type="number"
+            inputmode="numeric"
+            aria-label="正文宽度百分比"
+            :min="CHAT_WIDTH.min"
+            :max="CHAT_WIDTH.max"
+            :value="value.chatWidth"
+            @input="editWidth"
+            @blur="($event.target as HTMLInputElement).value = String(value.chatWidth)"
+          />
+          %
+        </div>
+      </div>
     </section>
     <section
       v-show="active === '阅读与交互'"
@@ -300,6 +316,16 @@ function move(key: StatusField, delta: number) {
   align-items: center;
   gap: 10px;
 }
+.width-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px auto;
+  align-items: center;
+  gap: 6px;
+}
+.width-fields input {
+  min-width: 0;
+}
+.width-fields input[type='number'],
 .appearance-control select {
   width: 100%;
   min-width: 0;
