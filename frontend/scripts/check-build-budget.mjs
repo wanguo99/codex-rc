@@ -36,7 +36,7 @@ for (const name of names.filter((name) => /\.(?:js|css)$/.test(name))) {
   entry.raw += raw
   entry.gzip += wire
   if (name.endsWith('.js')) {
-    assert.ok(raw <= 504_000, name + ' exceeds the 504 kB raw JS chunk budget')
+    assert.ok(raw <= 505_000, name + ' exceeds the 505 kB raw JS chunk budget')
     entry.js++
   }
   groups.set(group, entry)
@@ -57,11 +57,11 @@ const checks = {
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 },
   notificationsRaw: { actual: groups.get('NotificationPanel').raw, max: 6_000 },
   notifications: { actual: sum(['NotificationPanel']), max: 3_300 },
-  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_390_000 },
+  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_392_000 },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_742_500 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_744_500 },
 }
 async function countBytes(dir) {
   let total = 0

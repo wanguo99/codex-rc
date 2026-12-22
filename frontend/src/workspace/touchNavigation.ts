@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, onBeforeUnmount, watch } from 'vue'
 
 function start(e: TouchEvent) {
   const point = e.touches[0]
@@ -7,14 +7,46 @@ function start(e: TouchEvent) {
   return { id: point.identifier, x: point.clientX, y: point.clientY, time: e.timeStamp }
 }
 
-export function chatSwipe(scope: () => string | undefined, action: (back: boolean) => void) {
+export function chatSwipe(
+  scope: () => string | undefined,
+  action: (back: boolean) => void,
+  preview: (open: boolean) => void,
+) {
   let origin: (NonNullable<ReturnType<typeof start>> & { key: string }) | undefined
-  function cancel() {
+  let frame: HTMLElement | undefined
+  let direction = 0
+  let timer = 0
+  function reset() {
+    clearTimeout(timer)
+    timer = 0
     origin = undefined
+    direction = 0
+    if (!frame) return
+    delete frame.dataset.swipe
+    frame.style.removeProperty('--swipe')
+    frame.style.removeProperty('--slide-time')
+    frame = undefined
+    preview(false)
+  }
+  watch(scope, reset, { flush: 'sync' })
+  onBeforeUnmount(reset)
+  function settle(commit = false) {
+    const key = origin?.key
+    origin = undefined
+    if (!frame || !direction) return reset()
+    const back = direction > 0
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : commit ? 210 : 160
+    frame.style.setProperty('--slide-time', duration + 'ms')
+    frame.style.setProperty('--swipe', commit ? '1' : '0')
+    timer = window.setTimeout(() => {
+      reset()
+      if (commit && key === scope()) action(back)
+    }, duration)
   }
   return {
     touchstart(e: TouchEvent) {
-      cancel()
+      if (timer) return
+      reset()
       const key = scope()
       if (
         !key ||
@@ -32,36 +64,51 @@ export function chatSwipe(scope: () => string | undefined, action: (back: boolea
       }
       origin = { ...point, key }
     },
-    touchcancel: cancel,
+    touchcancel: () => {
+      if (origin) settle()
+    },
     touchmove(e: TouchEvent) {
       if (!origin) return
       const p = e.touches[0]
       if (
         e.touches.length !== 1 ||
         p.identifier !== origin.id ||
-        Math.abs(p.clientY - origin.y) > Math.max(12, Math.abs(p.clientX - origin.x))
+        e.defaultPrevented ||
+        window.getSelection()?.isCollapsed === false
       )
-        cancel()
+        return settle()
+      const dx = p.clientX - origin.x,
+        dy = Math.abs(p.clientY - origin.y)
+      if (!direction) {
+        if (Math.max(Math.abs(dx), dy) < 9) return
+        if (Math.abs(dx) < 1.5 * dy) return reset()
+        direction = Math.sign(dx)
+        frame = (e.currentTarget as HTMLElement).parentElement!
+        frame.dataset.swipe = direction > 0 ? 'back' : 'menu'
+        if (direction < 0) preview(true)
+      }
+      if (e.cancelable) e.preventDefault()
+      const width = direction > 0 ? innerWidth : Math.min(340, innerWidth - 28)
+      frame!.style.setProperty('--swipe', String(Math.min(1, Math.max(0, (direction * dx) / width))))
     },
     touchend(e: TouchEvent) {
-      const from = origin
-      cancel()
+      if (!origin) return
       const p = e.changedTouches[0]
       if (
-        !from ||
+        !direction ||
         !p ||
         e.touches.length ||
-        p.identifier !== from.id ||
+        p.identifier !== origin.id ||
         e.defaultPrevented ||
-        e.timeStamp - from.time > 650 ||
         window.getSelection()?.isCollapsed === false ||
-        scope() !== from.key
+        scope() !== origin.key
       )
-        return
-      const dx = p.clientX - from.x
-      if (Math.abs(dx) < Math.max(60, 1.8 * Math.abs(p.clientY - from.y))) return
+        return settle()
       if (e.cancelable) e.preventDefault()
-      action(dx > 0)
+      const distance = (p.clientX - origin.x) * direction
+      const threshold =
+        distance / (e.timeStamp - origin.time || 1) > 0.55 ? 48 : Math.min(110, innerWidth * 0.26)
+      settle(distance >= threshold && distance > 1.5 * Math.abs(p.clientY - origin.y))
     },
   }
 }

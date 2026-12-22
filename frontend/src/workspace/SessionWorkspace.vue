@@ -1085,6 +1085,7 @@ const {
   managementCopying,
   managedRow,
   managementActions,
+  actionsFor,
   managementPending,
   quickActionAllowed,
   openQuickAction,
@@ -1147,6 +1148,8 @@ watch(
     if (key && !probing.value && document.visibilityState === 'visible') void commands.refresh(true)
   },
 )
+const previewMenu = ref(false)
+const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
 const workspaceModalOpen = computed(
   () =>
     !!uploadOffer.value ||
@@ -2252,6 +2255,7 @@ watch(versions, (next) => {
     :mobile-chat="mobileChat"
     :chat-scope="current ? rowKey(current) : undefined"
     @chat-back="backToList"
+    @preview-menu="previewMenu = $event"
     @chat-menu="current && openManagement(current, chatHeader?.menuButton() ?? null)"
     :rail-open="railOpen"
     :content-inactive="workspaceModalOpen || !!activePanel"
@@ -3080,24 +3084,27 @@ watch(versions, (next) => {
       @done="closeManagement"
     />
     <SessionManagement
-      v-else-if="managedRow"
+      v-else-if="menuRow"
+      :key="Number(previewMenu)"
+      :inert="previewMenu"
+      :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
-      :thread="managedRow.thread"
-      :environment="adapter.environmentLabels ? managedRow.label : undefined"
+      :thread="menuRow.thread"
+      :environment="adapter.environmentLabels ? menuRow.label : undefined"
       :archived="archived"
-      :actions="managementActions"
+      :actions="previewMenu ? actionsFor(menuRow) : managementActions"
       :busy="lifecycleBusy || managementCopying"
       :notice="managementNotice"
       :error="managementError"
       :pending="managementPending"
-      :can-copy="lifecycleScopeAvailable(managedRow)"
-      :can-inspect="!!current && rowKey(current) === rowKey(managedRow)"
+      :can-copy="lifecycleScopeAvailable(menuRow)"
+      :can-inspect="!!current && rowKey(current) === rowKey(menuRow)"
       :preferences="
-        prefs.editable(managedRow)
+        prefs.editable(menuRow)
           ? {
-              pinned: prefs.data(managedRow).pins.includes(managedRow.threadId),
-              busy: !!prefs.busy.value[scopeKey(managedRow)],
-              notice: prefs.temporary(managedRow) ? temporaryPreferenceNotice : undefined,
+              pinned: prefs.data(menuRow).pins.includes(menuRow.threadId),
+              busy: !!prefs.busy.value[scopeKey(menuRow)],
+              notice: prefs.temporary(menuRow) ? temporaryPreferenceNotice : undefined,
             }
           : undefined
       "

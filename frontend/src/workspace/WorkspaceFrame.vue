@@ -12,7 +12,13 @@ const props = defineProps<{
   railOpen: boolean
   contentInactive?: boolean
 }>()
-const emit = defineEmits<{ chatBack: []; chatMenu: []; closeRail: []; 'update:listWidth': [width: number] }>()
+const emit = defineEmits<{
+  chatBack: []
+  chatMenu: []
+  previewMenu: [open: boolean]
+  closeRail: []
+  'update:listWidth': [width: number]
+}>()
 const drawerOpen = computed(() => props.mobile && props.railOpen)
 const swipe = chatSwipe(
   () =>
@@ -20,6 +26,7 @@ const swipe = chatSwipe(
       ? props.chatScope
       : undefined,
   (back) => (back ? emit('chatBack') : emit('chatMenu')),
+  (open) => emit('previewMenu', open),
 )
 const railExpanded = computed(() => !props.mobile && props.railOpen)
 const sessions = ref<HTMLElement | null>(null)
@@ -97,7 +104,7 @@ watch(() => props.mobile, cancelResize)
       :id="listId"
       ref="sessions"
       class="sessions"
-      :inert="contentInactive || drawerOpen"
+      :inert="contentInactive || drawerOpen || (mobile && mobileChat)"
       aria-label="会话列表"
     >
       <slot name="sessions" />

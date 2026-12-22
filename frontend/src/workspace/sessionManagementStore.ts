@@ -89,8 +89,7 @@ export function useSessionManagement(options: Options) {
       ? currentRow(management.value.scope)
       : undefined,
   )
-  const managementActions = computed(() => {
-    const row = managedRow.value
+  function actionsFor(row?: Row) {
     if (!row) return []
     const actions: MenuLifecycleAction[] = []
     if (options.canManage()) {
@@ -102,7 +101,8 @@ export function useSessionManagement(options: Options) {
       kind,
       enabled: lifecycleScopeAvailable(row) && lifecycleEligible(row.thread, kind, archived.value),
     }))
-  })
+  }
+  const managementActions = computed(() => actionsFor(managedRow.value))
   const managementPending = computed(() =>
     managedRow.value ? lifecycle.pendingFor(managedRow.value).map((entry) => entry.id) : [],
   )
@@ -375,6 +375,7 @@ export function useSessionManagement(options: Options) {
     managementCopying,
     managedRow,
     managementActions,
+    actionsFor,
     managementPending,
     quickActionAllowed,
     openQuickAction,

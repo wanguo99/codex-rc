@@ -548,3 +548,33 @@ select:focus-visible,
 .workspace.chat-reading .transcript {
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
+
+.workspace.mobile-layout.mobile-chat[data-swipe='back'] > .sessions {
+  display: flex;
+  grid-area: 1/1;
+  pointer-events: none;
+  transform: translate3d(calc((var(--swipe) - 1) * 16%), 0, 0);
+  filter: brightness(calc(0.76 + 0.24 * var(--swipe)));
+}
+.mobile-layout[data-swipe='back'] > .chat {
+  grid-area: 1/1;
+  z-index: 1;
+  box-shadow: -6px 0 26px #0003;
+  transform: translate3d(calc(100% * var(--swipe)), 0, 0);
+}
+.mobile-layout.mobile-chat .session-menu-scrim {
+  justify-content: flex-end;
+}
+.mobile-layout[data-swipe='menu'] .session-menu-scrim {
+  background: color-mix(in srgb, var(--backdrop) calc(100% * var(--swipe)), transparent);
+  pointer-events: none;
+}
+.mobile-layout[data-swipe='menu'] .session-menu-dialog {
+  transform: translate3d(calc((100% + 14px) * (1 - var(--swipe))), 0, 0);
+}
+.mobile-layout[data-swipe] :is(.chat, .sessions, .session-menu-dialog, .session-menu-scrim) {
+  transition:
+    transform var(--slide-time, 0ms) cubic-bezier(0.2, 0.75, 0.25, 1),
+    filter var(--slide-time, 0ms),
+    background-color var(--slide-time, 0ms);
+}

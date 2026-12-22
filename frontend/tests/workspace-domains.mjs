@@ -1849,7 +1849,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
             }
             touch('touchstart', x, 200)
             touch('touchmove', x + dx / 2, 200 + dy / 2)
-            touch(kind, x + dx, 200 + dy)
+            if (kind !== 'hold') touch(kind, x + dx, 200 + dy)
           },
           { x, dx, dy, kind },
         )
@@ -1862,7 +1862,19 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       await swipe(transcript, 275, -110, 145)
       await swipe(transcript, 371, -140)
       await swipe(transcript, 275, -140, 0, 'touchcancel')
-      await page.waitForTimeout(100)
+      const settled = () => page.locator('.workspace[data-swipe]').waitFor({ state: 'detached' })
+      await settled()
+      for (const dx of [-180, 180]) {
+        await swipe(transcript, 180, dx, 0, 'hold')
+        const pane = page.locator(dx < 0 ? '.session-menu-dialog' : '.chat')
+        await pane.waitFor()
+        const rect = await pane.boundingBox()
+        assert.ok(dx < 0 ? rect.x > 250 && rect.x < 355 : Math.abs(rect.x - 90) < 2, JSON.stringify(rect))
+        if (dx < 0) assert.equal(await menu.count(), 0)
+        else assert.ok(await page.locator('.sessions').isVisible())
+        await transcript.dispatchEvent('touchcancel')
+        await settled()
+      }
       assert.equal(await menu.count(), 0)
       assert.equal(await input.inputValue(), '手势草稿')
       const cdp =
@@ -1901,6 +1913,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT })
       await menu.getByLabel('关闭会话管理').click()
       await drag(transcript, 70, 165)
+      await settled()
       await list.waitFor()
       const rows = page.locator('.thread-list')
       if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT + '.list.png' })
