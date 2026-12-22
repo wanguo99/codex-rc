@@ -285,3 +285,26 @@ await withWorkspaceFixture(
   { hasTouch: true, viewport: { width: 375, height: 812 } },
 )
 console.log('PASS keyboard-height attachment preview, text and send visibility: ' + engine)
+
+await withWorkspaceFixture(
+  async (ctx) => {
+    const { page, sessionRow, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const input = page.getByLabel('会话消息输入')
+    assert.equal(await input.getAttribute('enterkeyhint'), 'send')
+    await input.fill('第一行第二行')
+    await page.locator('button.send:enabled').waitFor()
+    await input.evaluate((el) => el.setSelectionRange(3, 3))
+    await page.keyboard.insertText('\n')
+    assert.equal(await input.inputValue(), '第一行\n第二行')
+    assert.equal(await input.evaluate((el) => document.activeElement === el), true)
+    assert.equal(commandWrites.length, 0)
+    const sent = page.waitForRequest('**/targets/east/threads/shared/messages')
+    await input.press('Enter')
+    assert.equal((await sent).postDataJSON().text, '第一行\n第二行')
+  },
+  { hasTouch: true, viewport: { width: 375, height: 812 } },
+)
+console.log('PASS mobile send hint, direct newline insertion and Enter submission: ' + engine)
