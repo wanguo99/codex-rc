@@ -10,9 +10,11 @@ function start(e: TouchEvent) {
 export function chatSwipe(
   scope: () => string | undefined,
   action: (back: boolean) => void,
-  preview: (open: boolean) => void,
+  preview?: (open: boolean) => void,
 ) {
   let origin: (NonNullable<ReturnType<typeof start>> & { key: string }) | undefined
+  // The open menu uses the same animation in reverse.
+  const closing = !preview
   let frame: HTMLElement | undefined
   let direction = 0
   let timer = 0
@@ -26,7 +28,7 @@ export function chatSwipe(
     frame.style.removeProperty('--swipe')
     frame.style.removeProperty('--slide-time')
     frame = undefined
-    preview(false)
+    preview?.(false)
   }
   watch(scope, reset, { flush: 'sync' })
   onBeforeUnmount(reset)
@@ -37,7 +39,7 @@ export function chatSwipe(
     const back = direction > 0
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : commit ? 210 : 160
     frame.style.setProperty('--slide-time', duration + 'ms')
-    frame.style.setProperty('--swipe', commit ? '1' : '0')
+    frame.style.setProperty('--swipe', commit !== closing ? '1' : '0')
     timer = window.setTimeout(() => {
       reset()
       if (commit && key === scope()) action(back)
@@ -51,10 +53,11 @@ export function chatSwipe(
       if (
         !key ||
         !(e.target instanceof Element) ||
-        !e.target.closest('.transcript,.chat-header') ||
-        e.target.closest(
-          'input,textarea,button,a,select,summary,pre,table,[contenteditable],[role=button],[role=slider]',
-        )
+        (!closing &&
+          (!e.target.closest('.transcript,.chat-header') ||
+            e.target.closest(
+              'input,textarea,button,a,select,summary,pre,table,[contenteditable],[role=button],[role=slider]',
+            )))
       )
         return
       const point = start(e)
@@ -81,15 +84,16 @@ export function chatSwipe(
         dy = Math.abs(p.clientY - origin.y)
       if (!direction) {
         if (Math.max(Math.abs(dx), dy) < 9) return
-        if (Math.abs(dx) < 1.5 * dy) return reset()
+        if ((closing && dx < 0) || Math.abs(dx) < 1.5 * dy) return reset()
         direction = Math.sign(dx)
         frame = (e.currentTarget as HTMLElement).parentElement!
-        frame.dataset.swipe = direction > 0 ? 'back' : 'menu'
-        if (direction < 0) preview(true)
+        frame.dataset.swipe = direction > 0 && !closing ? 'back' : 'menu'
+        if (direction < 0) preview?.(true)
       }
       if (e.cancelable) e.preventDefault()
-      const width = direction > 0 ? innerWidth : Math.min(340, innerWidth - 28)
-      frame!.style.setProperty('--swipe', String(Math.min(1, Math.max(0, (direction * dx) / width))))
+      const width = direction > 0 && !closing ? innerWidth : Math.min(340, innerWidth - 28)
+      const progress = Math.min(1, Math.max(0, (direction * dx) / width))
+      frame!.style.setProperty('--swipe', String(closing ? 1 - progress : progress))
     },
     touchend(e: TouchEvent) {
       if (!origin) return

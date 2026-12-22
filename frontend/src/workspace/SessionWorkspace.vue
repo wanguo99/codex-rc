@@ -94,7 +94,7 @@ import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
-import { pullRefresh } from './touchNavigation'
+import { chatSwipe, pullRefresh } from './touchNavigation'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
@@ -1147,6 +1147,13 @@ watch(
   (key) => {
     if (key && !probing.value && document.visibilityState === 'visible') void commands.refresh(true)
   },
+)
+const closeSwipe = chatSwipe(
+  () =>
+    mobile.value && mobileChat.value && managedRow.value && !lifecycleBusy.value && !managementCopying.value
+      ? rowKey(managedRow.value)
+      : undefined,
+  () => closeManagement(),
 )
 const previewMenu = ref(false)
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
@@ -3086,6 +3093,7 @@ watch(versions, (next) => {
     <SessionManagement
       v-else-if="menuRow"
       :key="Number(previewMenu)"
+      v-on="closeSwipe"
       :inert="previewMenu"
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"

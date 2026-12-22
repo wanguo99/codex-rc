@@ -567,7 +567,6 @@ select:focus-visible,
 }
 .mobile-layout[data-swipe='menu'] .session-menu-scrim {
   background: color-mix(in srgb, var(--backdrop) calc(100% * var(--swipe)), transparent);
-  pointer-events: none;
 }
 .mobile-layout[data-swipe='menu'] .session-menu-dialog {
   transform: translate3d(calc((100% + 14px) * (1 - var(--swipe))), 0, 0);
