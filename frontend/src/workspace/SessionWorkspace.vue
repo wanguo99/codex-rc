@@ -2725,7 +2725,7 @@ watch(versions, (next) => {
           @history="openInspection('history', $event.currentTarget)"
         />
         <WorkspaceTranscript
-          @blank="mobile && toggleFullscreen()"
+          @read="mobile && toggleFullscreen()"
           :reader="reader"
           :scope="selected"
           :archived="archived"

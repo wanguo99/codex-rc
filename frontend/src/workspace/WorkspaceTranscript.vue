@@ -45,7 +45,7 @@ const props = defineProps<{
   itemLoader: ItemLoader
 }>()
 const emit = defineEmits<{
-  blank: []
+  read: []
   toggleExecution: []
   deliveryAction: [id: string, origin: HTMLElement]
 }>()
@@ -116,14 +116,16 @@ const matchedBlock = computed(() => {
       )?.key
     : undefined
 })
-function tapBlank(event: MouseEvent) {
+function tapText(event: MouseEvent) {
   if (
     !event.defaultPrevented &&
     event.target instanceof Element &&
-    event.target.matches('.transcript, .transcript-content, .message') &&
+    !event.target.closest(
+      'button,a,input,textarea,select,label,summary,[contenteditable],[role=button],[role=switch],[role=link],[tabindex]:not(.transcript)',
+    ) &&
     window.getSelection()?.isCollapsed
   )
-    emit('blank')
+    emit('read')
 }
 </script>
 
@@ -136,7 +138,7 @@ function tapBlank(event: MouseEvent) {
       role="region"
       aria-label="会话消息"
       tabindex="0"
-      @click="tapBlank"
+      @click="tapText"
       @scroll.passive="reader.scroll"
     >
       <div :ref="bindContent" class="transcript-content">
