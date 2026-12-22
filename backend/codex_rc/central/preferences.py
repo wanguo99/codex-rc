@@ -15,6 +15,7 @@ from ..domain import StaleScope, Conflict
 from ..rpc import RpcError
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
+from .personal import personal_db
 
 ThreadId = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 SeenVersion = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
@@ -43,6 +44,21 @@ class PreferenceView(BaseModel):
     revision: int
     writable: bool
     data: TargetPreferences
+
+
+class ReadingMark(StrictBody):
+    turn: str = Field(max_length=512)
+    item: str = Field(max_length=512)
+    offset: float = Field(allow_inf_nan=False)
+    pages: int = Field(ge=1)
+    width: int = Field(ge=0)
+    block: int = Field(ge=-1)
+    fraction: float = Field(ge=0, le=1)
+
+
+class ReadingView(StrictBody):
+    revision: int = Field(ge=0)
+    mark: ReadingMark | None
 
 
 class CentralPreferences:
@@ -166,7 +182,50 @@ class CentralPreferences:
         m.changed()
         return self.view(target, epoch, scope, revision + 1, data)
 
+    async def reading(self, owner, target, entry, epoch, ident, archived, expected, account, change):
+        m = entry.manager
+        if epoch != expected or (m.allowlist and ident not in m.allowlist):
+            raise StaleScope("会话范围已变化。")
+        scope = await self.scope(owner, target, entry, epoch)
+        if not scope or scope != account:
+            raise StaleScope("账户作用域已变化。")
+        if ident not in m.verified or ident not in m.states or not m.eligible(m.states[ident].metadata):
+            params = m.saved_params()
+            params.update(includedThreadIds=[ident], archived=archived, limit=1, useStateDbOnly=True)
+            page = await entry.rpc.call("thread/list", params)
+            self.check(owner, target, entry, epoch)
+            if not any(t.get("id") == ident and m.eligible(t) for t in page.get("data", [])):
+                raise HTTPException(404, "会话不可用。")
+        with self.repo.db() as central:
+            self.registry.require_active(central, owner)
+            self.registry.owned(central, owner, target)
+            with personal_db(self.repo.path) as db:
+                key = (target, scope, ident, archived)
+                if change:
+                    db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT revision,mark FROM reading WHERE target=? AND scope=? AND thread=? AND archived=?",
+                    key,
+                ).fetchone()
+                revision = row[0] if row else 0
+                if change is None:
+                    return ReadingView(
+                        revision=revision,
+                        mark=ReadingMark.model_validate_json(row[1]) if row and row[1] else None,
+                    )
+                if change.revision != revision:
+                    raise Conflict("阅读位置已变更。")
+                if change.mark or (row and row[1]):
+                    revision += 1
+                    db.execute(
+                        "INSERT OR REPLACE INTO reading VALUES(?,?,?,?,?,?)",
+                        (*key, revision, change.mark.model_dump_json() if change.mark else None),
+                    )
+                return ReadingView(revision=revision, mark=change.mark)
+
     def remove_thread(self, target, ident):
+        with personal_db(self.repo.path) as personal:
+            personal.execute("DELETE FROM reading WHERE target=? AND thread=?", (target, ident))
         with self.repo.db(write=True) as db:
             rows = db.execute("SELECT * FROM central_preferences WHERE target_id=?", (target,)).fetchall()
             for row in rows:
@@ -199,7 +258,7 @@ def install_preference_routes(app, connections, require, key):
     connections.on_thread_deleted = service.remove_thread
     readers: dict[str, int] = {}
 
-    async def run(owner, target, body=None):
+    async def run(owner, target, body=None, reading=None):
         if readers.get(target, 0) >= 2 or sum(readers.values()) >= 16:
             raise HTTPException(429, "偏好同步请求过多。")
         entry = connections.reader(owner, target)
@@ -207,6 +266,8 @@ def install_preference_routes(app, connections, require, key):
         readers[target] = readers.get(target, 0) + 1
         try:
             async with asyncio.timeout(20):
+                if reading:
+                    return await service.reading(owner, target, entry, epoch, *reading)
                 if body is None:
                     return await service.read(owner, target, entry, epoch)
                 return await service.write(owner, target, entry, epoch, body)
@@ -224,3 +285,23 @@ def install_preference_routes(app, connections, require, key):
     @app.patch("/api/v2/targets/{target_id}/preferences", response_model=PreferenceView)
     async def write(target_id: str, body: PreferenceWrite, request: Request):
         return await run(require(request), target_id, body)
+
+    path = "/api/v2/targets/{target_id}/threads/{thread_id}/reading"
+
+    @app.get(path, response_model=ReadingView)
+    async def get_reading(
+        target_id: str, thread_id: ThreadId, request: Request, epoch: str, scope: str, archived: bool = False
+    ):
+        return await run(require(request), target_id, reading=(thread_id, archived, epoch, scope, None))
+
+    @app.patch(path, response_model=ReadingView)
+    async def save_reading(
+        target_id: str,
+        thread_id: ThreadId,
+        request: Request,
+        epoch: str,
+        scope: str,
+        body: ReadingView,
+        archived: bool = False,
+    ):
+        return await run(require(request), target_id, reading=(thread_id, archived, epoch, scope, body))

@@ -8,7 +8,8 @@ from fastapi import HTTPException
 from pydantic import Field, StrictBool, field_validator
 
 from .schemas import StrictBody
-from .update_state import read, write
+from .personal import personal_db
+from .update_state import read
 
 
 class PersonalSettings(StrictBody):
@@ -18,6 +19,7 @@ class PersonalSettings(StrictBody):
     renderAllMessages: StrictBool
     autoInteractionPopup: StrictBool
     terminalPasteEnter: StrictBool
+    syncReading: StrictBool = True
     confirmSystemPaste: StrictBool
     notifications: list[Literal["approval", "question", "complete", "failure"]] = Field(
         default_factory=lambda: ["approval", "question", "complete", "failure"], max_length=4
@@ -42,23 +44,38 @@ class AppearanceView(StrictBody):
 
 
 def account_appearance(database: Path, identity, change: AppearanceChange | None = None):
-    # Caller holds the repository write transaction across comparison and replacement.
+    with personal_db(database) as db:
+        db.execute("BEGIN IMMEDIATE")
+        return _appearance(db, database, identity, change)
+
+
+def _appearance(db, database, identity, change):
+    key = (identity.workspace_id, identity.user_id)
+    row = db.execute("SELECT data FROM appearance WHERE workspace=? AND user=?", key).fetchone()
+
+    def save(view):
+        db.execute("INSERT OR REPLACE INTO appearance VALUES(?,?,?)", (*key, view.model_dump_json()))
+
     scope = "\0".join((database.name, identity.workspace_id, identity.user_id))
     name = "appearance-" + sha256(scope.encode()).hexdigest() + ".json"
     try:
-        data = read(database.parent, name)
+        data = None if row else read(database.parent, name)
         if data and isinstance(data.get("settings"), dict) and "chatMargin" in data["settings"]:
             # A pixel margin has no unique percentage without the old viewport.
             data["settings"].pop("chatMargin")
             data["settings"].setdefault("chatWidth", 90)
         current = AppearanceChange.model_validate(data) if data else None
+        if row:
+            current = AppearanceChange.model_validate_json(row[0])
+        elif current:
+            save(current)
         revision = current.revision if current else 0
         if change is None:
             return AppearanceView(revision=revision, settings=current.settings if current else None)
         if change.revision != revision:
             raise HTTPException(409, "其他设备已修改设置，请重新打开设置。")
         saved = AppearanceView(revision=revision + 1, settings=change.settings)
-        write(database.parent, name, saved.model_dump())
+        save(saved)
         return saved
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "个人设置暂时不可用。") from exc

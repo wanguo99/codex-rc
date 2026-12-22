@@ -11,6 +11,7 @@ export interface Appearance {
   sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
+  syncReading: boolean
   confirmSystemPaste: boolean
   notifications: ('approval' | 'question' | 'complete' | 'failure')[]
   terminalPasteEnter: boolean
@@ -32,6 +33,7 @@ export function defaults(): Appearance {
     sessionLayout: 'flat',
     sessionSort: 'recent',
     autoInteractionPopup: true,
+    syncReading: true,
     confirmSystemPaste: true,
     notifications: ['approval', 'question', 'complete', 'failure'],
     terminalPasteEnter: true,
@@ -72,6 +74,7 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
             ? data.sessionSort
             : 'recent',
       autoInteractionPopup: data.autoInteractionPopup !== false,
+      syncReading: data.syncReading !== false,
       confirmSystemPaste: data.confirmSystemPaste !== false,
       notifications: Array.isArray(data.notifications)
         ? defaults().notifications.filter((k) => data.notifications.includes(k))

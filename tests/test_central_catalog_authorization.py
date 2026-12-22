@@ -229,3 +229,20 @@ class CatalogAuthorizationTests(CatalogFixture):
         wire.pause_catalog.set()
         self.assertEqual((await action).status_code, 404)
         self.assertFalse(any(m.startswith("turn/") for m, _ in wire.calls))
+
+    async def test_reading_scope_and_reset(self):
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}"
+        prefs = (await self.a.get(base + "/preferences")).json()
+        path = base + f"/threads/{T}/reading?scope={prefs['scope']}&epoch={prefs['epoch']}"
+        self.assertEqual((await self.a.get(path)).json(), dict(revision=0, mark=None))
+        mark = dict(turn="turn", item="reply", width=420, offset=-250, pages=1, block=3, fraction=0.3)
+        body = dict(revision=0, mark=mark)
+        saved = await self.a.patch(path, json=body)
+        self.assertEqual(saved.json(), dict(revision=1, mark=mark))
+        self.assertEqual((await self.a.get(path)).json(), saved.json())
+        self.assertEqual((await self.a.patch(path, json=body)).status_code, 409)
+        self.assertNotEqual((await self.a.get(path + "x")).status_code, 200)
+        self.assertEqual(
+            (await self.a.patch(path, json=dict(revision=1, mark=None))).json(), dict(revision=2, mark=None)
+        )

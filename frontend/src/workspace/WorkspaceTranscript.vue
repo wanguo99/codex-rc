@@ -139,6 +139,10 @@ function tapText(event: MouseEvent) {
       aria-label="会话消息"
       tabindex="0"
       @click="tapText"
+      @wheel.passive="reader.intent"
+      @pointerdown.self="reader.intent"
+      @touchmove.passive="reader.intent"
+      @keydown.self="reader.intent"
       @scroll.passive="reader.scroll"
     >
       <div :ref="bindContent" class="transcript-content">

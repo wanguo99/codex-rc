@@ -12,7 +12,7 @@ import {
 } from '../liveTranscript'
 import type { readingPositions, ReadingMark } from './openSessionHistory'
 import { messageKey } from '../messageSearch'
-import { ApiError } from '../api'
+import { ApiError, READ_CONNECTION_RESTORED } from '../api'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 
@@ -115,7 +115,7 @@ export function useTranscriptReader(
     if (top === undefined) return
     following.value = false
     view.scrollTop = top
-    moved()
+    restored = undefined
     // Record before the browser's scroll event so this jump cannot trigger pagination.
     rememberGeometry(view)
     updateJumps()
@@ -135,6 +135,19 @@ export function useTranscriptReader(
   let liveAdjusting = false
   let liveGeneration = 0
 
+  let browsing = false
+  let manualUntil = 0
+  function intent(e?: Event) {
+    if (e instanceof KeyboardEvent && !/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) return
+    manualUntil = performance.now() + 1200
+  }
+  function followReply() {
+    manualUntil = 0
+    following.value = true
+    moved()
+    if (chat.value) pinTail(chat.value)
+  }
+  const blocks = 'p,li,pre,h1,h2,h3,blockquote'
   let depth = 1
   let archivedAtOpen = false
   let restored: ReadingMark | undefined
@@ -151,8 +164,16 @@ export function useTranscriptReader(
     for (const node of view.querySelectorAll<HTMLElement>('[data-message-key]')) {
       const rect = node.getBoundingClientRect()
       if (rect.bottom <= top || !node.dataset.messageKey) continue
+      const [turn, item] = JSON.parse(node.dataset.messageKey)
+      const parts = Array.from(node.querySelectorAll(blocks))
+      const block = parts.findIndex((p) => p.getBoundingClientRect().bottom > top)
+      const anchor = parts[block]?.getBoundingClientRect() ?? rect
       positions.write(scope, archivedAtOpen, {
-        message: node.dataset.messageKey,
+        turn,
+        item,
+        width: view.clientWidth,
+        block,
+        fraction: Math.min(1, Math.max(0, (top - anchor.top) / Math.max(1, anchor.height))),
         offset: rect.top - top,
         pages: depth,
       })
@@ -160,21 +181,36 @@ export function useTranscriptReader(
     }
   }
   function moved() {
+    if (following.value && !browsing) return
+    browsing = !following.value
     restored = undefined
     window.clearTimeout(saveTimer)
-    saveTimer = window.setTimeout(flushPosition, 200)
+    saveTimer = window.setTimeout(flushPosition, 1000)
     if (following.value) flushPosition()
   }
   function align(view: HTMLElement) {
     if (!restored) return false
-    const node = view.querySelector<HTMLElement>('[data-message-key="' + CSS.escape(restored.message) + '"]')
+    const node = view.querySelector<HTMLElement>(
+      '[data-message-key="' + CSS.escape(messageKey(restored.turn, restored.item)) + '"]',
+    )
     if (!node) return false
-    view.scrollTop += node.getBoundingClientRect().top - view.getBoundingClientRect().top - restored.offset
+    const top = view.getBoundingClientRect().top
+    if (restored.width === view.clientWidth)
+      view.scrollTop += node.getBoundingClientRect().top - top - restored.offset
+    else {
+      const rect = (node.querySelectorAll(blocks)[restored.block] ?? node).getBoundingClientRect()
+      view.scrollTop += rect.top - top + rect.height * restored.fraction
+    }
     return true
   }
+  window.addEventListener('online', positions.retry)
+  window.addEventListener(READ_CONNECTION_RESTORED, positions.retry)
   window.addEventListener('pagehide', flushPosition)
   document.addEventListener('visibilitychange', flushPosition)
   onBeforeUnmount(() => {
+    flushPosition()
+    window.removeEventListener('online', positions.retry)
+    window.removeEventListener(READ_CONNECTION_RESTORED, positions.retry)
     window.removeEventListener('pagehide', flushPosition)
     document.removeEventListener('visibilitychange', flushPosition)
   })
@@ -188,6 +224,8 @@ export function useTranscriptReader(
   function reset() {
     flushPosition()
     restored = undefined
+    browsing = false
+    manualUntil = 0
     depth = 1
     window.clearTimeout(hideTimer)
     cancelAnimationFrame(frame)
@@ -279,7 +317,9 @@ export function useTranscriptReader(
         signal,
       )
       if (!current(ref, signal)) return
-      const mark = kind === 'open' ? positions.read(ref, archivedView) : undefined
+      const mark = kind === 'open' ? await positions.read(ref, archivedView, signal) : undefined
+      if (!current(ref, signal)) return
+      if (kind === 'open') browsing = !!mark
       if (mark) {
         // Only use fresh cursors returned by this authorized read. Allow for new replies.
         let candidate = page
@@ -287,7 +327,7 @@ export function useTranscriptReader(
         const seen = new Set<string>()
         for (let count = 1; ; count++) {
           if (
-            batch.some((turn) => turn.items.some((item) => messageKey(turn.id, item.id) === mark.message))
+            batch.some((turn) => turn.items.some((item) => turn.id === mark.turn && item.id === mark.item))
           ) {
             restored = mark
             depth = count
@@ -381,7 +421,10 @@ export function useTranscriptReader(
     const up = viewport.scrollTop < previousTop
     if (viewport.scrollTop !== previousTop) {
       following.value = atLatest()
-      if (viewport.clientHeight) moved()
+      if (viewport.clientHeight && performance.now() < manualUntil && (up || browsing)) {
+        intent()
+        moved()
+      }
       if (showStart.value || showLatest.value) revealJumps()
     }
     if (!following.value && up && viewport.scrollTop < 40) older()
@@ -419,6 +462,8 @@ export function useTranscriptReader(
     jumpStart,
     jumpLatest,
     load,
+    intent,
+    followReply,
     flushPosition,
     cancelRead,
     reset,

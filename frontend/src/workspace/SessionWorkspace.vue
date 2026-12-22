@@ -500,7 +500,7 @@ const reader = useTranscriptReader(
   forgetForbidden,
   markSeen,
   updating,
-  readingPositions(props.identity, prefs.accountScope, targetRevision),
+  readingPositions(props.identity, prefs.accountScope, targetRevision, () => appearance.value.syncReading),
 )
 const { selected, transcript, chat } = reader
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
@@ -818,6 +818,7 @@ function send(template?: string) {
     { expectedTurnId, textOnly: !attachments.length && !documents.length, message },
   )
   void commands.submit(message, preview)
+  if (commands.sendingMessage.value) reader.followReply()
   if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
 }
 const retryPrompt = ref<{ id: string; origin: HTMLElement } | null>(null)
@@ -851,6 +852,7 @@ function retryMessage() {
     return
   }
   void commands.submit(item.message, attempt(item))
+  if (commands.sendingMessage.value) reader.followReply()
 }
 function composerKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return

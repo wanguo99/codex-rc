@@ -160,6 +160,10 @@ function move(key: StatusField, delta: number) {
         全局前置可在当前页面处理其他会话的请求，输入焦点保持不变。选择会话内后，打开对应会话或从列表进入处理。
       </p>
       <label class="appearance-checkbox">
+        <input v-model="value.syncReading" type="checkbox" role="switch" />
+        跨设备同步阅读进度
+      </label>
+      <label class="appearance-checkbox">
         <input v-model="value.renderAllMessages" type="checkbox" />
         完整渲染已加载消息（辅助阅读）
       </label>

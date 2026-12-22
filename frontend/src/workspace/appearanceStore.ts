@@ -21,6 +21,7 @@ function personal({
   autoInteractionPopup,
   terminalPasteEnter,
   notifications,
+  syncReading,
   confirmSystemPaste,
 }: Appearance): ApiSchema<'PersonalSettings'> {
   return {
@@ -31,6 +32,7 @@ function personal({
     autoInteractionPopup,
     terminalPasteEnter,
     notifications,
+    syncReading,
     confirmSystemPaste,
   }
 }

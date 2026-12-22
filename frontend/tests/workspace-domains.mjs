@@ -4476,6 +4476,7 @@ test('appearance: desktop and phone share settings without sharing window state'
         'notifications',
         'renderAllMessages',
         'statusFields',
+        'syncReading',
         'terminalPasteEnter',
         'theme',
       ])
@@ -5017,11 +5018,17 @@ test('chat: reading position survives a switch, reload and upgraded connection w
         .first()
         .waitFor()
     }
+    const writes = []
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH' && r.url().includes('/reading?')) writes.push(r.postDataJSON().mark)
+    })
     await open()
     await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
     const pane = page.locator('.transcript')
     await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop > 600)
+    assert.deepEqual(writes, [])
     await pane.evaluate((el) => {
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }))
       el.scrollTop = 420
       el.dispatchEvent(new Event('scroll'))
     })
@@ -5036,6 +5043,7 @@ test('chat: reading position survives a switch, reload and upgraded connection w
     await showSessionList()
     await open()
     await check()
+    await page.evaluate(() => history.replaceState({ ...history.state, codexRcReadingPositions: [] }, ''))
     await page.reload()
     await check()
     await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
@@ -5052,6 +5060,28 @@ test('chat: reading position survives a switch, reload and upgraded connection w
     await page.reload()
     await check()
     await page.getByRole('button', { name: '跳到最新消息' }).click()
+    await page.reload()
+    await page.getByText('新增回复', { exact: true }).waitFor()
+    assert.equal(older, 3)
+    assert.equal(writes.length, 2)
+    assert.equal(writes[0].item, 'reply')
+    assert.equal(writes[1], null)
+    added = false
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop > 600)
+    await pane.evaluate((el) => {
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }))
+      el.scrollTop = 420
+      el.dispatchEvent(new Event('scroll'))
+    })
+    await page.waitForFunction(() => history.state?.codexRcReadingPositions?.length)
+    await page.getByLabel('会话消息输入').fill('合成消息')
+    const clear = page.waitForRequest(
+      (r) => r.method() === 'PATCH' && r.url().includes('/reading?') && r.postDataJSON().mark === null,
+    )
+    await page.getByRole('button', { name: '发送', exact: true }).click()
+    await clear
+    added = true
     await page.reload()
     await page.getByText('新增回复', { exact: true }).waitFor()
     assert.equal(older, 3)

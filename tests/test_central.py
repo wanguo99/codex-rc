@@ -372,6 +372,7 @@ class CentralWebTests(unittest.TestCase):
         initial = {"revision": 0, "settings": None}
         self.assertEqual(a.get(path).json(), initial)
         settings = dict(
+            syncReading=True,
             theme="system",
             chatWidth=80,
             statusFields=["quota", "git"],
@@ -385,10 +386,11 @@ class CentralWebTests(unittest.TestCase):
         del legacy["chatWidth"]
         with patch("codex_rc.central.appearance.read", return_value=dict(revision=3, settings=legacy)):
             self.assertEqual(a.get(path).json(), dict(revision=3, settings={**settings, "chatWidth": 90}))
-        body = dict(revision=0, settings=settings)
+        self.assertEqual(second.get(path).json()["revision"], 3)
+        body = dict(revision=3, settings=settings)
         self.assertEqual(a.put(path, json=body).status_code, 403)
         saved = a.put(path, json=body, headers=HEADERS)
-        self.assertEqual(saved.json(), dict(revision=1, settings=settings))
+        self.assertEqual(saved.json(), dict(revision=4, settings=settings))
         self.assertEqual(second.get(path).json(), saved.json())
         self.assertEqual(b.get(path).json(), initial)
         self.assertEqual(second.put(path, json=body, headers=HEADERS).status_code, 409)
@@ -400,13 +402,13 @@ class CentralWebTests(unittest.TestCase):
             dict(statusFields=["git", "git"]),
             dict(confirmSystemPaste="false"),
         ]:
-            bad = dict(revision=1, settings={**settings, **invalid})
+            bad = dict(revision=4, settings={**settings, **invalid})
             self.assertEqual(a.put(path, json=bad, headers=HEADERS).status_code, 422)
-        settings.update(confirmSystemPaste=True, statusFields=[])
+        settings.update(syncReading=False, confirmSystemPaste=True, statusFields=[])
         self.assertEqual(
-            second.put(path, json=dict(revision=1, settings=settings), headers=HEADERS).status_code, 200
+            second.put(path, json=dict(revision=4, settings=settings), headers=HEADERS).status_code, 200
         )
-        self.assertEqual(a.get(path).json(), dict(revision=2, settings=settings))
+        self.assertEqual(a.get(path).json(), dict(revision=5, settings=settings))
 
     def test_prompt_library_account_scope_without_target_connection(self):
         a, b, second = self.client(), self.client(), self.client()

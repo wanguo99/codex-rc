@@ -106,6 +106,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     let queueVersion = 1
     let queueItems = [{ id: 'queue-first', text: '合成原生队列', editable: true, truncated: false }]
     const queueSnapshot = () => queueVersion.toString(16).padStart(32, '0')
+    const reading = new Map()
     const preferences = Object.fromEntries(
       ['east', 'west'].map((target) => [
         target,
@@ -1201,6 +1202,16 @@ export async function withWorkspaceFixture(run, options = {}) {
           assert.equal(body.revision, current.revision)
           current.revision++
           current.items = body.items
+        }
+        json = current
+      } else if (path.endsWith('/reading')) {
+        const current = reading.get(path) ?? { revision: 0, mark: null }
+        if (req.method() === 'PATCH') {
+          const body = req.postDataJSON()
+          assert.equal(body.revision, current.revision)
+          current.mark = body.mark
+          current.revision++
+          reading.set(path, current)
         }
         json = current
       } else if (path.endsWith('/preferences')) {

@@ -204,6 +204,7 @@ export async function request<T>(
       try {
         response = await fetch(path, {
           credentials: 'same-origin',
+          keepalive: method === 'PATCH' && path.includes('/reading?'),
           method,
           signal: controller?.signal ?? signal,
           headers: {
