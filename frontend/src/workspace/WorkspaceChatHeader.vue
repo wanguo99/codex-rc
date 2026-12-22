@@ -15,6 +15,7 @@ defineProps<{
   cold: boolean
   live: boolean
   menuOpen: boolean
+  mobile: boolean
   fullscreen: boolean
   terminal: boolean
 }>()
@@ -94,7 +95,7 @@ defineExpose({
         </svg>
       </button>
       <button
-        v-if="thread"
+        v-if="thread && !mobile"
         class="header-more"
         type="button"
         :aria-label="fullscreen ? '退出全屏' : '窗口内全屏'"

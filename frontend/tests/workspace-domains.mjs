@@ -1855,7 +1855,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
         )
       }
       await page.locator('.chat-avatar .session-header-status').waitFor()
-      for (const name of ['SSH 终端', '窗口内全屏', '当前会话更多操作'])
+      for (const name of ['SSH 终端', '当前会话更多操作'])
         await page.locator('.chat-header').getByLabel(name).waitFor()
       await swipe(input, 230, -150)
       await swipe(transcript, 275, -18)
@@ -2935,13 +2935,9 @@ for (const width of [1280, 375, 390]) {
         )
         assert.deepEqual(
           buttons.map((b) => b.label),
-          ['SSH 终端', '窗口内全屏', '当前会话更多操作'],
+          width > 760 ? ['SSH 终端', '窗口内全屏', '当前会话更多操作'] : ['SSH 终端', '当前会话更多操作'],
         )
-        assert.ok(
-          buttons[0].right <= buttons[1].left &&
-            buttons[1].right <= buttons[2].left &&
-            buttons[2].right <= width,
-        )
+        assert.ok(buttons.every((button, i) => button.right <= (buttons[i + 1]?.left ?? width)))
         assert.equal(buttons[0].icon, 26)
         const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
         await open.click()
@@ -3247,7 +3243,17 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await list.waitFor()
     assert.equal(await page.getByRole('dialog').count(), 0)
     await page.setViewportSize({ width: 320, height: 568 })
-    await enter.click()
+    await enter.waitFor({ state: 'detached' })
+    const blank = page.getByRole('region', { name: '会话消息', exact: true })
+    const tapBlank = () => blank.click({ position: { x: 2, y: 30 } })
+    await tapBlank()
+    await input.waitFor({ state: 'hidden' })
+    assert.equal(await page.getByRole('button', { name: '展开输入区' }).count(), 0)
+    assert.equal(await page.locator('.central-status-footer').isVisible(), false)
+    await tapBlank()
+    await input.waitFor()
+    assert.equal(await input.inputValue(), '未发送的阅读草稿')
+    await tapBlank()
     const menu = await openSessionMenu(page)
     const path = menu.locator('.menu-session-directory')
     assert.equal(await path.textContent(), a.cwd)

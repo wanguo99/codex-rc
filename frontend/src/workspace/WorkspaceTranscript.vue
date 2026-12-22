@@ -44,7 +44,11 @@ const props = defineProps<{
   contentLoader: ContentLoader
   itemLoader: ItemLoader
 }>()
-const emit = defineEmits<{ toggleExecution: []; deliveryAction: [id: string, origin: HTMLElement] }>()
+const emit = defineEmits<{
+  blank: []
+  toggleExecution: []
+  deliveryAction: [id: string, origin: HTMLElement]
+}>()
 function deliveryAction(id: string, origin: HTMLElement) {
   emit('deliveryAction', id, origin)
 }
@@ -112,6 +116,15 @@ const matchedBlock = computed(() => {
       )?.key
     : undefined
 })
+function tapBlank(event: MouseEvent) {
+  if (
+    !event.defaultPrevented &&
+    event.target instanceof Element &&
+    event.target.matches('.transcript, .transcript-content, .message') &&
+    window.getSelection()?.isCollapsed
+  )
+    emit('blank')
+}
 </script>
 
 <template>
@@ -123,6 +136,7 @@ const matchedBlock = computed(() => {
       role="region"
       aria-label="会话消息"
       tabindex="0"
+      @click="tapBlank"
       @scroll.passive="reader.scroll"
     >
       <div :ref="bindContent" class="transcript-content">

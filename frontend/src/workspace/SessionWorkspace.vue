@@ -509,7 +509,7 @@ watch(fullscreen, () => (fullscreenInput.value = true))
 watch(selected, (scope) => {
   if (!scope) exitFullscreen()
 })
-const reading = computed(() => fullscreen.value && !fullscreenInput.value)
+const reading = computed(() => fullscreen.value && (mobile.value || !fullscreenInput.value))
 watch(mobileChat, (visible) => {
   if (!visible) exitFullscreen()
 })
@@ -2659,6 +2659,7 @@ watch(versions, (next) => {
       <WorkspaceChatHeader
         ref="chatHeader"
         :fullscreen="fullscreen"
+        :mobile="mobile"
         @fullscreen="toggleFullscreen"
         :thread="headerThread"
         :terminal="sshTerminalEnabled && !!current && !archived && current.loaded !== false"
@@ -2674,7 +2675,7 @@ watch(versions, (next) => {
         @quick="selectedPending && chooseInteraction(selectedPending, $event)"
         @menu="current && openManagement(current, $event)"
       >
-        <template v-if="fullscreen && !archived && current?.loaded !== false" #mode>
+        <template v-if="!mobile && fullscreen && !archived && current?.loaded !== false" #mode>
           <button
             type="button"
             class="header-more"
@@ -2724,6 +2725,7 @@ watch(versions, (next) => {
           @history="openInspection('history', $event.currentTarget)"
         />
         <WorkspaceTranscript
+          @blank="mobile && toggleFullscreen()"
           :reader="reader"
           :scope="selected"
           :archived="archived"
