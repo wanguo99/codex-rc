@@ -298,6 +298,60 @@ function scheduleResize() {
     resize()
   })
 }
+// Some iOS keyboards can deliver a line break as a replacement, or as
+// backspace followed immediately by a newline. Never repair a selected range.
+const iosKeyboard = /iPhone|iPod|iPad/.test(navigator.userAgent)
+const editWindowMs = 40
+let pendingEdit: { value: string; caret: number; time: number } | undefined
+function clearEdit() {
+  pendingEdit = undefined
+}
+function beforeEdit(event: InputEvent) {
+  if (!iosKeyboard) return
+  const el = area.value!
+  const caret = el.selectionStart
+  if (event.isComposing || composing.value || caret !== el.selectionEnd) {
+    pendingEdit = undefined
+    return
+  }
+  const deleting = event.inputType === 'deleteContentBackward'
+  if (!deleting && !lineBreak(event)) {
+    pendingEdit = undefined
+    return
+  }
+  if (!deleting && pendingEdit && event.timeStamp - pendingEdit.time < editWindowMs) return
+  const snapshot = { value: el.value, caret, time: event.timeStamp }
+  pendingEdit = snapshot
+  window.setTimeout(() => {
+    if (pendingEdit === snapshot) clearEdit()
+  }, editWindowMs)
+}
+function lineBreak(event: InputEvent) {
+  return (
+    event.inputType === 'insertLineBreak' ||
+    event.inputType === 'insertParagraph' ||
+    (event.inputType === 'insertText' && event.data === '\n')
+  )
+}
+function repairBreak(event: Event) {
+  if (!pendingEdit) return
+  const edit = event as InputEvent
+  const { value, caret, time } = pendingEdit
+  const el = area.value!
+  if (edit.inputType === 'deleteContentBackward' && el.selectionStart < caret) return
+  pendingEdit = undefined
+  if (!lineBreak(edit) || edit.isComposing || composing.value || edit.timeStamp - time >= editWindowMs) return
+  const start = el.selectionStart - 1
+  if (
+    start < 0 ||
+    start >= caret ||
+    caret - start > 2 ||
+    el.value !== value.slice(0, start) + '\n' + value.slice(caret)
+  )
+    return
+  if (caret - start === 2 && value.codePointAt(start)! <= 0xffff) return
+  el.setRangeText(value.slice(start, caret), start, start, 'preserve')
+}
 function inputChanged() {
   resetRecall()
   // During IME composition the native value changes before v-model commits.
@@ -578,6 +632,9 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
         :disabled="disabled"
         :placeholder="placeholder"
         title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
+        @beforeinput="beforeEdit"
+        @input.capture="repairBreak"
+        @blur="clearEdit"
         @input="inputChanged"
         @paste="pasteInEditor"
         @compositionstart="composing = true"

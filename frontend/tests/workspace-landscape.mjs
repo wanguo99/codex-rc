@@ -290,6 +290,7 @@ await withWorkspaceFixture(
   async (ctx) => {
     const { page, sessionRow, commandWrites } = ctx
     ctx.updateAttention(false, undefined, false)
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'iPhone' }))
     await loginWorkspace(ctx)
     await sessionRow('项目 A').locator('.thread-row').click()
     const input = page.getByLabel('会话消息输入')
@@ -301,9 +302,33 @@ await withWorkspaceFixture(
     assert.equal(await input.inputValue(), '第一行\n第二行')
     assert.equal(await input.evaluate((el) => document.activeElement === el), true)
     assert.equal(commandWrites.length, 0)
+    for (const mode of ['selected', 'delete', 'replace', 'paired']) {
+      await input.fill('123')
+      await input.evaluate((el, mode) => {
+        const change = (inputType, text, start, end) => {
+          const options = { bubbles: true, inputType, data: text || null }
+          el.dispatchEvent(new InputEvent('beforeinput', options))
+          el.setRangeText(text, start, end, 'end')
+          el.dispatchEvent(new InputEvent('input', options))
+        }
+        el.setSelectionRange(mode === 'selected' ? 2 : 3, 3)
+        if (mode === 'paired' || mode === 'delete') change('deleteContentBackward', '', 2, 3)
+        if (mode !== 'delete') change('insertLineBreak', '\n', 2, mode === 'paired' ? 2 : 3)
+      }, mode)
+      if (mode === 'delete') {
+        assert.equal(await input.inputValue(), '12')
+        await page.waitForTimeout(80)
+        await page.keyboard.insertText('\n')
+      }
+      const expected = ['selected', 'delete'].includes(mode) ? '12\n' : '123\n'
+      assert.equal(await input.inputValue(), expected, mode)
+      assert.equal(await input.evaluate((el) => el.selectionStart), expected.length)
+    }
+    assert.equal(commandWrites.length, 0)
+    await page.keyboard.insertText('456')
     const sent = page.waitForRequest('**/targets/east/threads/shared/messages')
     await input.press('Enter')
-    assert.equal((await sent).postDataJSON().text, '第一行\n第二行')
+    assert.equal((await sent).postDataJSON().text, '123\n456')
   },
   { hasTouch: true, viewport: { width: 375, height: 812 } },
 )
