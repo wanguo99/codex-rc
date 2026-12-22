@@ -853,6 +853,7 @@ function retryMessage() {
   void commands.submit(item.message, attempt(item))
 }
 function composerKey(event: KeyboardEvent) {
+  if (mobile.value) return
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
   if (event.key === 'Enter' && !event.shiftKey && inputReady.value && (draft.value || images.value.length)) {
     event.preventDefault()
@@ -2819,8 +2820,12 @@ watch(versions, (next) => {
             :disabled="false"
             :placeholder="
               (statusThread?.blockingAttention ?? statusThread?.needsAttention)
-                ? '等待交互后发送 · Shift+Enter 换行'
-                : 'Enter 发送 · Shift+Enter 换行'
+                ? mobile
+                  ? '等待交互后发送'
+                  : '等待交互后发送 · Shift+Enter 换行'
+                : mobile
+                  ? '回车换行，点击发送'
+                  : 'Enter 发送 · Shift+Enter 换行'
             "
             :can-send-template="inputReady"
             :message-state="messageInput"
