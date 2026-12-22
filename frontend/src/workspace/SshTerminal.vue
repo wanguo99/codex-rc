@@ -168,6 +168,12 @@ function startHold(event: TouchEvent) {
     selection.modify('extend', 'forward', 'word')
   }, 650)
 }
+function rightClickCopy(event: MouseEvent) {
+  if (compact.value || event.button !== 2 || !term.hasSelection()) return
+  event.preventDefault()
+  event.stopPropagation()
+  void clipboard(true)
+}
 function preserveSelection(event: MouseEvent) {
   if (!compact.value) return
   // A compatibility mouse event after touchend would collapse the new selection.
@@ -693,6 +699,7 @@ onBeforeUnmount(() => {
           @touchend="cancelHold"
           @touchcancel="cancelHold"
           @mousedown.capture="preserveSelection"
+          @contextmenu.capture="rightClickCopy"
           @copy.capture="copyRows"
           @click="tapScreen"
         ></div>
