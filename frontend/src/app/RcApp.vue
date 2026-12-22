@@ -41,6 +41,8 @@ const busy = ref(false)
 const error = ref('')
 const username = ref('')
 const saveName = ref(false)
+const keepLogin = ref(false)
+const offlineCheck = ref(false)
 const names = ref(loginNames())
 const openNames = ref(false)
 function dismissNames(event: Event) {
@@ -103,10 +105,13 @@ async function recheck(cross = false) {
   cover(true)
   try {
     await authSession.restore(lifetime.signal)
+    offlineCheck.value = false
   } catch {
-    lockPage()
+    // A failed transport says nothing about the cookie. Keep private UI covered until verified.
+    offlineCheck.value = !!auth.value?.identity
+    if (!offlineCheck.value) error.value = '暂时无法核验登录'
   } finally {
-    cover(false)
+    cover(offlineCheck.value)
   }
 }
 const account = computed(() => auth.value?.account)
@@ -163,11 +168,13 @@ async function login(event?: SubmitEvent) {
   if (secretField instanceof HTMLInputElement) secretField.value = ''
   resetDocumentTheme()
   await runAuth(async () => {
+    const remember = !!auth.value?.rememberDays && keepLogin.value
     await authSession.login({
       username: name,
       password: value,
-      remember: false,
+      remember,
     })
+    if (!auth.value?.mustChangePassword) keepLogin.value = false
     if (save && auth.value?.authenticated && !auth.value.mustChangePassword && account.value?.name === name) {
       void saveLogin(name, value)
       names.value = loginNames()
@@ -262,6 +269,10 @@ watch(account, (value) => {
   if (!value?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
 })
 function clearScope() {
+  if (offlineCheck.value) {
+    offlineCheck.value = false
+    cover(false)
+  }
   noticeSequence++
   clearOpenSession()
   clearReadingPositions()
@@ -304,6 +315,7 @@ function logout() {
   if (device && !busy.value) beginLogout(device)
 }
 async function passwordChanged() {
+  keepLogin.value = false
   rememberDevice(null)
   notifyLoginChange()
   closeAccount()
@@ -362,7 +374,7 @@ onMounted(async () => {
   window.addEventListener(
     'pageshow',
     (e) => {
-      if (e.persisted) void recheck().finally(() => cover(false))
+      if (e.persisted) void recheck()
     },
     opts,
   )
@@ -370,6 +382,14 @@ onMounted(async () => {
     'visibilitychange',
     () => {
       if (document.visibilityState === 'visible') void recheck()
+    },
+    opts,
+  )
+  window.addEventListener(
+    'online',
+    () => {
+      if (offlineCheck.value) void recheck()
+      else if (!auth.value && !logoutPending.value && !replaced.value) void loadIdentity()
     },
     opts,
   )
@@ -423,6 +443,12 @@ const backdropEvents = backdropDismiss(closeAccount)
 </script>
 
 <template>
+  <Teleport v-if="offlineCheck" to="body">
+    <main class="login-shell" style="position: fixed; inset: 0">
+      <h1>暂时无法核验登录</h1>
+      <button class="primary" @click="recheck()">重新连接</button>
+    </main>
+  </Teleport>
   <main v-if="replaced" class="login-page">
     <section class="login-card">
       <h1>登录已变更</h1>
@@ -535,6 +561,7 @@ const backdropEvents = backdropDismiss(closeAccount)
         v-if="auth?.mustChangePassword"
         :endpoint="adapter.passwordEndpoint"
         :initial="true"
+        :remember="keepLogin && !!auth.rememberDays"
         @changed="passwordChanged"
         @logout="logout"
         @expired="expired"
@@ -606,7 +633,11 @@ const backdropEvents = backdropDismiss(closeAccount)
           </button>
         </div>
         <div class="login-duration">
-          <label><input type="checkbox" v-model="saveName" />记住账号，使用浏览器保存和填充密码</label>
+          <label><input type="checkbox" v-model="saveName" />记住账号，使用浏览器填充密码</label>
+          <label v-if="auth.rememberDays"
+            ><input type="checkbox" v-model="keepLogin" />保持登录
+            {{ auth.rememberDays }} 天（仅限个人设备）</label
+          >
         </div>
         <button class="primary" :disabled="busy">登录</button>
       </form>

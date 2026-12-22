@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { ApiError, request } from './api'
 
-const props = defineProps<{ endpoint: string; initial: boolean }>()
+const props = defineProps<{ endpoint: string; initial: boolean; remember?: boolean }>()
 const emit = defineEmits<{ changed: []; cancel: []; logout: []; expired: [] }>()
 const current = ref(''),
   replacement = ref(''),
@@ -24,7 +24,7 @@ async function submit() {
   const body = {
     currentPassword: current.value,
     newPassword: replacement.value,
-    remember: false,
+    remember: props.remember === true,
   }
   try {
     await request(props.endpoint, body)

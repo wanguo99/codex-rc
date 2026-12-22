@@ -22,6 +22,9 @@ try {
   const context = await browser.newContext({ serviceWorkers: 'block' })
   let name = 'fixture-restored'
   let deploymentUnavailable = false
+  let expectPersistence = false,
+    offline = false,
+    rememberDays = 30
   let pauseIdentity, identityPaused, legacy
   const sockets = new Set()
   const preferences = new Map()
@@ -38,6 +41,7 @@ try {
       return route.fulfill({ json: { authenticated: false, sharedLogin: true } })
     const device = 'device-' + name
     if (suffix === 'auth/session') {
+      if (offline) return route.fulfill({ status: 503 })
       if (pauseIdentity) {
         identityPaused()
         await pauseIdentity.until
@@ -50,13 +54,13 @@ try {
               user: { id: name, username: name, platformRole: 'user' },
               workspace: { id: name + '-workspace', label: name },
             }
-          : { authenticated: false, loginVersion: 'initial' },
+          : { authenticated: false, loginVersion: 'initial', rememberDays },
       })
     }
     if (suffix === 'auth/login') {
       assert.equal(request.headers()['x-rc-login'], 'initial')
       const body = request.postDataJSON()
-      assert.equal(body.remember, false)
+      assert.equal(body.remember, expectPersistence)
       if (body.password !== 'fixture-password')
         return route.fulfill({ status: 401, json: { detail: '用户名或密码不正确。' } })
       assert.ok(!name)
@@ -209,9 +213,22 @@ try {
   assert.equal(await first.getByRole('button', { name: '登录', exact: true }).isEnabled(), true)
   assert.equal(await first.evaluate(() => window.savedName), undefined)
   await first.getByLabel(/记住账号/).check()
+  await first.getByLabel(/保持登录 30 天/).check()
+  expectPersistence = true
   await login(first, 'fixture-alice')
+  expectPersistence = false
   assert.equal(await first.evaluate(() => window.savedName), 'fixture-alice')
 
+  offline = true
+  await first.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await first.getByText('暂时无法核验登录').waitFor()
+  assert.equal(await first.locator('.workspace').isVisible(), false)
+  await first.getByRole('button', { name: '重新连接', exact: true }).click({ trial: true })
+  offline = false
+  await first.evaluate(() => window.dispatchEvent(new Event('online')))
+  await first.locator('.workspace').waitFor()
+  await first.reload()
+  await first.locator('.workspace').waitFor()
   const peer = await context.newPage()
   await peer.goto(origin + '/?account-slot=' + 'b'.repeat(32))
   await peer.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
@@ -221,10 +238,13 @@ try {
   await logout(peer)
   await first.getByRole('heading', { name: '登录工作台' }).waitFor()
   await peer.close()
+  rememberDays = 0
   const second = await context.newPage()
   await second.addInitScript(passwordManager)
   await second.goto(origin)
   await second.getByLabel(/记住账号/).check()
+  assert.equal(await second.getByLabel(/保持登录/).count(), 0)
+  rememberDays = 30
   await login(second, 'fixture-bob', true)
   assert.equal(await second.evaluate(() => window.savedName), 'fixture-bob')
 
