@@ -207,6 +207,35 @@ await withWorkspaceFixture(
     await page.getByRole('button', { name: '预览图片 1' }).waitFor()
     await input.focus()
     await input.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
+    // Standalone mobile windows can resize both viewports together during the IME animation.
+    const strip = page.locator('.central-status-footer')
+    for (const height of [756, 594, 350, 812]) {
+      await page.setViewportSize({ width: 375, height })
+      await page.waitForFunction((h) => document.querySelector('.workspace').offsetHeight === h, height)
+      assert.equal(
+        await strip.isHidden(),
+        height <= 594,
+        'keyboard with matching inner and visual heights: ' + height,
+      )
+      const bottom = await page.locator('.composer').evaluate((el) => el.getBoundingClientRect().bottom)
+      if (height <= 594) assert.ok(Math.abs(bottom - height) < 2, 'hidden footer must leave no gap')
+      assert.equal(await input.inputValue(), draft)
+    }
+    // A zoomed viewport alone should not look like a keyboard.
+    for (const height of [406, 175, 406]) {
+      await page.evaluate((h) => {
+        Object.defineProperties(window.visualViewport, {
+          scale: { value: 2, configurable: true },
+          height: { value: h, configurable: true },
+        })
+        window.visualViewport.dispatchEvent(new Event('resize'))
+      }, height)
+      await page.waitForFunction(() => !document.documentElement.classList.contains('rc-mobile-viewport'))
+      await strip.waitFor({ state: height === 175 ? 'hidden' : 'visible', timeout: 3000 })
+    }
+    await page.evaluate(() => {
+      delete window.visualViewport.scale
+    })
     for (const height of [210, 252, 310, 720]) {
       await page.evaluate((height) => {
         const visual = window.visualViewport
