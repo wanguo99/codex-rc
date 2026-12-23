@@ -2498,19 +2498,18 @@ watch(versions, (next) => {
             {{ environments.length ? '前往连接管理' : '添加 Codex 设备' }}
           </button>
         </div>
-        <div v-for="env in environments" :key="env.target">
+        <template v-for="env in environments" :key="env.target">
           <p
             v-if="
-              env.connection !== 'online' && env.manageable && (!targetFilter || targetFilter === env.target)
+              env.connection !== 'online' &&
+              env.connection !== 'offline' &&
+              env.manageable &&
+              (!targetFilter || targetFilter === env.target)
             "
             class="muted small"
           >
             {{ env.label }} ·
-            {{
-              { offline: '离线', failed: '连接失败', connecting: '正在连接', unknown: '连接状态未知' }[
-                env.connection
-              ]
-            }}
+            {{ { failed: '连接失败', connecting: '正在连接', unknown: '连接状态未知' }[env.connection] }}
           </p>
           <p
             v-else-if="
@@ -2529,7 +2528,7 @@ watch(versions, (next) => {
           >
             {{ env.label }} · 会话暂不可用
           </p>
-        </div>
+        </template>
         <div
           v-if="query && search.trim() === query && (moreMessages || searchStatus)"
           class="catalog-search-info"

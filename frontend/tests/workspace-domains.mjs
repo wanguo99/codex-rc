@@ -1186,7 +1186,7 @@ test('connections: only an empty session list offers setup and reconnect require
     assert.equal(await page.getByText(/运行环境暂不可用|连接暂不可用|前往重连/).count(), 0)
     controls.setTargetConnection('east', 'offline')
     await shortcut.waitFor()
-    await page.locator('.thread-list').getByText('east · 离线', { exact: true }).waitFor({ timeout: 4000 })
+    assert.equal(await page.locator('.thread-list').getByText('east · 离线', { exact: true }).count(), 0)
     assert.equal(await empty.count(), 1)
     assert.equal(reads.length, 0)
     await shortcut.click()
