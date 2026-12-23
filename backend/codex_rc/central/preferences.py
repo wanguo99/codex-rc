@@ -286,15 +286,13 @@ def install_preference_routes(app, connections, require, key):
     async def write(target_id: str, body: PreferenceWrite, request: Request):
         return await run(require(request), target_id, body)
 
-    path = "/api/v2/targets/{target_id}/threads/{thread_id}/reading"
-
-    @app.get(path, response_model=ReadingView)
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/reading", response_model=ReadingView)
     async def get_reading(
         target_id: str, thread_id: ThreadId, request: Request, epoch: str, scope: str, archived: bool = False
     ):
         return await run(require(request), target_id, reading=(thread_id, archived, epoch, scope, None))
 
-    @app.patch(path, response_model=ReadingView)
+    @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/reading", response_model=ReadingView)
     async def save_reading(
         target_id: str,
         thread_id: ThreadId,
