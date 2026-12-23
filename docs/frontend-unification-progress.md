@@ -1380,3 +1380,7 @@ Chromium、WebKit 完整 test:browser 通过，包含前台 503 后联网恢复�
 ## 2026-12-23 执行记录与拖动
 
 `b37c740` 已部署 7002。模拟抢先到达的首帧、排序保存延迟、跨目标同名 ID、冲突回退和打开会话。Chromium、WebKit 工作台至 preferences-commands 阶段通过。触摸拖动使用 Chromium CDP，未测试实体手机。会话列表 25 项、领域 20 项通过。见[部署记录](usr-local-deployment-handoff.md#release-b37c740)。
+
+## 2026-12-23 SSH 终端快捷恢复
+
+`1b95f31` 已部署 7002。当前会话与终端目标和代次匹配时可复制并发送恢复命令。用户点击时复用工作台敏感操作核验一次，未增加启动查询。未压缩 JS/CSS 总预算从 1,748,000 调至 1,750,000 字节。Chromium、WebKit 各 8 项终端模拟测试及 Chromium 身份基线通过。未操作生产会话或实机键盘。见[部署记录](usr-local-deployment-handoff.md#release-1b95f31)。
