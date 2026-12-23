@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import json
 import secrets
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from pathlib import PureWindowsPath
 from time import monotonic
 from typing import Literal
@@ -60,17 +60,40 @@ def startup(cwd, windows):
     # Only base64 and a server nonce cross the login shell parser. No terminal
     # keystrokes are injected. Confirm the directory before accepting input.
     encoded = b64encode(cwd.encode()).decode()
-    marker = "rc" + secrets.token_hex(16)
     if windows:
         path = PureWindowsPath(cwd)
         if not path.is_absolute() or path.drive.startswith(("\\\\?\\", "\\\\.\\")):
             raise Refused("directory")
+    return directory_command(encoded, windows)
+
+
+DIRECTORY_ISSUES = {
+    "empty": "会话未提供工作目录",
+    "invalid": "会话工作目录格式无效或路径过长",
+    "missing": "会话工作目录不存在",
+    "denied": "没有权限进入会话工作目录",
+    "file": "会话路径不是目录",
+    "drive": "工作目录所在的驱动器不可用",
+    "unavailable": "系统无法切换到会话工作目录",
+}
+
+
+def directory_command(encoded, windows, issue=""):
+    marker = "rc" + secrets.token_hex(16)
+    if windows:
         script = (
-            "try {"
+            f"$reason='{issue}';"
+            "if (!$reason) {try {"
             f"$d=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'));"
-            "Set-Location -LiteralPath $d -ErrorAction Stop;"
-            f"[Console]::WriteLine('{marker}')"
-            "} catch {exit 1}"
+            "$item=Get-Item -LiteralPath $d -Force -ErrorAction Stop;"
+            "if (!$item.PSIsContainer) {$reason='file'} else {Set-Location -LiteralPath $d -ErrorAction Stop}"
+            "} catch [System.Management.Automation.DriveNotFoundException] {$reason='drive'}"
+            " catch { $reason=switch ($_.CategoryInfo.Category.ToString()) {"
+            "'PermissionDenied' {'denied'} 'ObjectNotFound' {'missing'} default {'unavailable'} } }}"
+            "if ($reason) {"
+            "$path=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PWD.Path));"
+            f"[Console]::WriteLine('{marker}:'+$reason+':'+$path)"
+            f"}} else {{[Console]::WriteLine('{marker}')}}"
         )
         command = (
             "powershell.exe -NoLogo -NoProfile -NoExit -EncodedCommand "
@@ -80,12 +103,40 @@ def startup(cwd, windows):
         if len(command) > 7600:
             raise Refused("directory")
         return command, marker.encode()
-    command = f"""exec /bin/sh -c 'd=$(printf %s {encoded} | base64 -d) && cd "$d" && printf "%s\\n" {marker} && exec "$SHELL" -i'"""
+    # Classify failed directory changes using C-locale diagnostics. Never echo remote error text into a PTY.
+    command = f"""exec /bin/sh -c '
+reason="{issue}"
+if [ -z "$reason" ]; then
+    d=$(printf %s {encoded} | base64 -d) || exit 1
+    if cd "$d" 2>/dev/null; then
+        printf "%s\\n" {marker}
+        exec "$SHELL" -i
+    fi
+    if [ -d "$d" ] && [ ! -x "$d" ]; then reason=denied
+    elif [ -e "$d" ] && [ ! -d "$d" ]; then reason=file
+    else
+        case "$(LC_ALL=C ls -Ld -- "$d" 2>&1 >/dev/null)" in
+            *"Permission denied") reason=denied ;;
+            *"No such file or directory") reason=missing ;;
+            *"Not a directory") reason=file ;;
+            *) reason=unavailable ;;
+        esac
+    fi
+fi
+path=$(printf %s "$PWD" | base64 | tr -d "\\n")
+printf "%s:%s:%s\\n" {marker} "$reason" "$path"
+exec "$SHELL" -i'"""
     return command, marker.encode()
 
 
 async def start_pty(ssh, body, cwd, windows):
-    command, marker = (None, None) if body.defaultDirectory else startup(cwd, windows)
+    if body.defaultDirectory:
+        command, marker = None, None
+    else:
+        try:
+            command, marker = startup(cwd, windows)
+        except Refused:
+            command, marker = directory_command("", windows, "invalid" if cwd else "empty")
     process = await ssh.create_process(
         command,
         term_type="xterm-256color",
@@ -98,10 +149,21 @@ async def start_pty(ssh, body, cwd, windows):
             line = await process.stdout.readline()
             if not line:
                 break
-            if line.strip() == marker:
-                return process
+            line = line.strip()
+            if line == marker:
+                return process, cwd, None
+            if line.startswith(marker + b":"):
+                try:
+                    _, code, encoded = line.split(b":", 2)
+                    reason = DIRECTORY_ISSUES[code.decode("ascii")]
+                    actual = b64decode(encoded, validate=True).decode("utf-8")
+                except (KeyError, ValueError):
+                    raise Refused("directory") from None
+                if not actual or len(actual) > 4096 or not actual.isprintable():
+                    raise Refused("directory")
+                return process, actual, reason
         raise Refused("directory")
-    return process
+    return process, None, None
 
 
 async def bridge(ws, process, check):
@@ -240,7 +302,7 @@ def install_terminal(app, config, auth, connections):
                 ssh = await open_pinned_ssh(binding, credential)
                 del credential
                 check()
-                process = await start_pty(ssh, body, cwd, binding.windows)
+                process, actual, issue = await start_pty(ssh, body, cwd, binding.windows)
                 check()
                 registry.repo.audit(owner, "terminal.open", "success", target)
                 await ws.send_json(
@@ -250,7 +312,8 @@ def install_terminal(app, config, auth, connections):
                         windows=binding.windows,
                         host=binding.address,
                         port=binding.port,
-                        cwd=None if body.defaultDirectory else cwd,
+                        cwd=actual,
+                        **({"directoryIssue": issue} if issue else {}),
                     )
                 )
             await bridge(ws, process, check)

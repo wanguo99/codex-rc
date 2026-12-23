@@ -166,7 +166,11 @@ def event_contract(version):
             "resize": ["cols", "rows"],
             "close": [],
         },
-        "server": {"ready": ["user", "host", "port", "cwd", "windows"], "error": ["code"], "idle": []},
+        "server": {
+            "ready": ["user", "host", "port", "cwd", "windows", "directoryIssue?"],
+            "error": ["code"],
+            "idle": [],
+        },
         "binary": "PTY bytes after ready only. Input <= 65536 bytes per frame. No resume or replay.",
     }
     return result

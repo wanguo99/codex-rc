@@ -27,6 +27,8 @@ try {
   const pane = p.getByRole('region', { name: 'SSH 终端' })
   await pane.locator('header button:enabled').filter({ hasText: '粘贴' }).waitFor()
   assert.equal(await pane.locator('header').getByText('已连接', { exact: true }).count(), 0)
+  await pane.getByText('起始目录 /fixture', { exact: true }).waitFor()
+  await pane.getByText('会话工作目录不存在', { exact: false }).first().waitFor()
   console.log(engine, 'terminal click to ready (ms)', Math.round(performance.now() - started))
   await pane.locator('textarea').focus()
   await p.keyboard.type('fixture-shell')

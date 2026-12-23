@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from codex_rc.central.terminal import Refused, bridge, startup
+from codex_rc.central.terminal import Refused, bridge, start_pty, startup
 
 
 class TerminalTests(unittest.IsolatedAsyncioTestCase):
@@ -52,6 +52,43 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
             for invalid in (None, "", "relative", "/bad\npath", "/nul\x00"):
                 with self.assertRaises(Refused):
                     startup(invalid, False)
+
+    async def test_fallback_reports_actual_login_directory_and_fixed_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "登录 目录"
+            base.mkdir()
+            file = base / "file"
+            file.touch()
+            denied = base / "private"
+            denied.mkdir(mode=0)
+
+            async def create(command, **options):
+                return await asyncio.create_subprocess_shell(
+                    command,
+                    cwd=base,
+                    env={"SHELL": "/bin/sh", "PATH": os.defpath},
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+
+            ssh = Mock(create_process=create)
+            body = Mock(defaultDirectory=False, cols=80, rows=24)
+            cases = [
+                (None, "未提供"),
+                ("relative", "格式无效"),
+                (str(file), "不是目录"),
+                (str(base / "missing"), "不存在"),
+            ]
+            if os.geteuid():
+                cases.append((str(denied), "没有权限"))
+            for path, expected in cases:
+                with self.subTest(path=path):
+                    proc, actual, reason = await asyncio.wait_for(start_pty(ssh, body, path, False), 3)
+                    output, _ = await asyncio.wait_for(proc.communicate(b"pwd\nexit\n"), 3)
+                    self.assertEqual(output.strip(), os.fsencode(base))
+                    self.assertEqual(actual, str(base))
+                    self.assertIn(expected, reason)
 
     async def test_bridge_drops_pending_bytes_on_revocation(self):
         ws = AsyncMock()

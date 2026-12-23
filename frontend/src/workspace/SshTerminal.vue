@@ -51,7 +51,7 @@ const lifecycle = new AbortController()
 const errors: Record<string, string> = {
   credentials: '没有可用的 SSH 登录凭据，请在连接管理中核对。',
   capacity: '终端连接数或请求频率已达上限。',
-  directory: '无法进入会话工作目录。',
+  directory: '未收到有效的终端起始目录确认。',
   changed: '目标授权或连接已变化。',
   host: 'SSH 主机公钥不匹配。',
   restricted: controlOnlyMessage,
@@ -481,6 +481,9 @@ function connect(defaultDirectory = false) {
       title.value = msg.user + '@' + msg.host + ':' + msg.port
       directory.value = msg.cwd ?? '账号默认目录'
       if (msg.windows) note.value = 'Windows 终端使用 UTF-8，请核对远端 Shell 编码。'
+      if (msg.directoryIssue) {
+        term.writeln(`[RC] ${msg.directoryIssue}，已使用账号默认目录 ${directory.value}`)
+      }
       ready.value = true
       layout()
       if (!compact.value) focus()

@@ -770,7 +770,8 @@
         "host",
         "port",
         "cwd",
-        "windows"
+        "windows",
+        "directoryIssue?"
       ]
     },
     "subprotocols": [
