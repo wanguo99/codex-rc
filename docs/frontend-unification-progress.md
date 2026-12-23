@@ -1372,3 +1372,7 @@ Chromium、WebKit 完整 test:browser 通过，包含前台 503 后联网恢复�
 ## 2026-12-23 个人偏好与手动阅读同步
 
 `99eeba8` 已推送并部署 7002。Central 113 项、前端领域 20 项、身份调用清单、契约兼容、类型和构建检查通过。工作台脚本上限从 505 调至 507 kB，总 JS/CSS 原始预算增加 3500 字节。Chromium 和 WebKit 各通过 5 项阅读与偏好专项、工作台至 preferences-commands 阶段。独立模拟浏览器从 1280px 切到 390px 恢复同一段落，未使用真实手机或生产会话。详见[部署记录](usr-local-deployment-handoff.md#release-99eeba8)。
+
+## 2026-12-23 工作台前台通知
+
+`117130d` 已部署 7002。认证工作台按标签页报告可见性，服务器按设备跳过自动 Web Push 和 Bark。28 项后端、7 项前端领域、Chromium 和 WebKit 各 6 项通知及唤醒测试通过。补齐阅读接口模拟后 Chromium 身份基线通过。未触发生产通知。见[部署记录](usr-local-deployment-handoff.md#release-117130d)。

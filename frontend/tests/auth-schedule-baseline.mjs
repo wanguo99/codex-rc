@@ -284,6 +284,7 @@ async function run(scenario, sample) {
       return reply({ items: records.filter((op) => op.targetId === target) })
     if (/\/operations\/[^/]+$/.test(suffix))
       return reply(records.find((op) => op.operationId === suffix.split('/').at(-1)))
+    if (suffix.endsWith('/reading')) return reply({ revision: 0, mark: null })
     if (suffix.endsWith('/transcript'))
       return reply({
         ...scope,
