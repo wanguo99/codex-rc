@@ -26,25 +26,29 @@ async function attachFile(page) {
   await chooser.setFiles({ name: 'fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('模拟文本') })
 }
 
-async function attachImage(editor, mixed = false) {
-  const { url, handled } = await editor.evaluate((el, includeFiles) => {
-    const canvas = document.createElement('canvas')
-    const url = canvas.toDataURL('image/png')
-    const bytes = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0))
-    const data = new DataTransfer()
-    data.items.add(new File([bytes], 'fixture.png', { type: 'image/png' }))
-    if (includeFiles) {
-      data.items.add(new File(['日志'], '测试.log'))
-      data.items.add(new File(['abc'], 'fixture.txt', { type: 'text/plain' }))
-      data.items.add('file:///fixture.txt', 'text/plain')
-    }
-    // Firefox drops files passed to the synthetic ClipboardEvent constructor.
-    // Supply a real DataTransfer on this event only, leaving the editor's paste handler intact.
-    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
-    Object.defineProperty(event, 'clipboardData', { value: data })
-    el.dispatchEvent(event)
-    return { url, handled: event.defaultPrevented }
-  }, mixed)
+async function attachImage(editor, mixed = false, dimensions) {
+  const { url, handled } = await editor.evaluate(
+    (el, { includeFiles, dimensions }) => {
+      const canvas = document.createElement('canvas')
+      if (dimensions) Object.assign(canvas, dimensions)
+      const url = canvas.toDataURL('image/png')
+      const bytes = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0))
+      const data = new DataTransfer()
+      data.items.add(new File([bytes], 'fixture.png', { type: 'image/png' }))
+      if (includeFiles) {
+        data.items.add(new File(['日志'], '测试.log'))
+        data.items.add(new File(['abc'], 'fixture.txt', { type: 'text/plain' }))
+        data.items.add('file:///fixture.txt', 'text/plain')
+      }
+      // Firefox drops files passed to the synthetic ClipboardEvent constructor.
+      // Supply a real DataTransfer on this event only, leaving the editor's paste handler intact.
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: data })
+      el.dispatchEvent(event)
+      return { url, handled: event.defaultPrevented }
+    },
+    { includeFiles: mixed, dimensions },
+  )
   assert.equal(handled, true, 'The composer must handle the image paste')
   return url
 }
@@ -493,5 +497,50 @@ test('file paste via button keeps named text files and native items-only overflo
     assert.equal(await editor.inputValue(), '')
     assert.equal(await page.locator('.attached-file').count(), 1)
     assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('image viewer fits the viewport, zooms around pointers and resets', async () => {
+  await chat(async ({ page, editor }) => {
+    await page.setViewportSize({ width: 375, height: 740 })
+    await attachImage(editor, false, { width: 600, height: 1600 })
+    await page.locator('.composer .attachment-thumb').click()
+    const viewer = page.getByRole('dialog', { name: '待发送图片预览' })
+    const image = viewer.locator('img')
+    await image.evaluate((img) => img.decode())
+    const initial = await image.boundingBox()
+    assert.ok(Math.abs(initial.x + initial.width / 2 - 187.5) < 2)
+    assert.ok(Math.abs(initial.y + initial.height / 2 - 370) < 2)
+    assert.ok(initial.height <= 740 && initial.height > 500 && initial.width <= 375)
+    assert.ok(Math.abs(initial.width / initial.height - 0.375) < 0.01)
+    const percent = viewer.getByRole('button', { name: '重置缩放' })
+    if (page.context().browser().browserType().name() === 'chromium') {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+      const touch = (type, ys) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: ys.map((y, id) => ({ x: 185, y, id })) })
+      await touch('touchStart', [320, 420])
+      await touch('touchMove', [270, 470])
+      await touch('touchEnd', [])
+      await viewer.getByText('200%', { exact: true }).waitFor()
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      await cdp.detach()
+      await percent.click()
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await image.hover()
+    await page.mouse.wheel(0, -300)
+    await page.waitForFunction(
+      () => document.querySelector('.image-viewer .percent')?.textContent.trim() !== '100%',
+    )
+    const zoomed = await image.boundingBox()
+    await page.mouse.down()
+    await page.mouse.move(640, 300, { steps: 5 })
+    await page.mouse.up()
+    assert.ok((await image.boundingBox()).y < zoomed.y - 50)
+    await percent.click()
+    assert.equal((await percent.innerText()).trim(), '100%')
+    await page.keyboard.press('Escape')
+    await viewer.waitFor({ state: 'hidden' })
   })
 })

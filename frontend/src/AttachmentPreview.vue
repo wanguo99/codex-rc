@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { backdropDismiss } from './backdropDismiss'
+import ImageViewer from './ImageViewer.vue'
 import { nextTick, ref, watch } from 'vue'
 import type { FileAttachment } from './domain/fileAttachments'
 const props = defineProps<{
@@ -9,9 +9,8 @@ const props = defineProps<{
   history?: boolean
 }>()
 const emit = defineEmits<{ remove: [number]; replace: [number]; removeFile: [number] }>()
-const opened = ref<number | null>(null),
-  scale = ref(1),
-  closer = ref<HTMLButtonElement | null>(null)
+const opened = ref<number | null>(null)
+
 let focus: HTMLElement | null = null
 watch(
   () => props.images,
@@ -19,12 +18,9 @@ watch(
     if (opened.value !== null) close()
   },
 )
-async function open(i: number, event: MouseEvent) {
+function open(i: number, event: MouseEvent) {
   focus = event.currentTarget as HTMLElement
   opened.value = i
-  scale.value = 1
-  await nextTick()
-  closer.value?.focus()
 }
 function close() {
   opened.value = null
@@ -36,8 +32,6 @@ function imageType(img: string) {
 function size(img: string) {
   return Math.round(((img.length - img.indexOf(',') - 1) * 3) / 4 / 1024)
 }
-
-const backdropEvents = backdropDismiss(close)
 </script>
 <template>
   <div v-if="images.length" class="attachment-preview">
@@ -71,43 +65,12 @@ const backdropEvents = backdropDismiss(close)
       </button>
     </li>
   </ul>
-  <Teleport to="body">
-    <div v-if="opened !== null && images[opened]" class="modal-scrim" v-on="backdropEvents">
-      <section
-        class="dialog attachment-reader"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="history ? '会话图片预览' : '待发送图片预览'"
-        @keydown.esc.stop.prevent="close"
-      >
-        <header class="dialog-header">
-          <div>
-            <h2>图片预览</h2>
-            <p v-if="!history" class="muted small">仅当前草稿 · 未上传</p>
-          </div>
-          <button ref="closer" class="dialog-close icon-btn" aria-label="关闭图片预览" @click="close">
-            ×
-          </button>
-        </header>
-        <div class="dialog-body">
-          <div class="attachment-controls">
-            <button class="outline" :disabled="scale <= 1" @click="scale = Math.max(1, scale - 0.5)">
-              缩小</button
-            ><button class="outline" :disabled="scale >= 3" @click="scale = Math.min(3, scale + 0.5)">
-              放大</button
-            ><span>{{ Math.round(scale * 100) }}%</span>
-          </div>
-          <div class="attachment-reader-scroll" tabindex="0" role="region" aria-label="图片查看区">
-            <img
-              :src="images[opened]"
-              :alt="history ? '会话图片大图' : '待发送图片大图'"
-              :style="{ width: scale * 100 + '%' }"
-            />
-          </div>
-        </div>
-      </section>
-    </div>
-  </Teleport>
+  <ImageViewer
+    v-if="opened !== null && images[opened]"
+    :src="images[opened]"
+    :history="history"
+    @close="close"
+  />
 </template>
 <style scoped>
 .bubble .attachment-preview {
@@ -166,15 +129,5 @@ const backdropEvents = backdropDismiss(close)
 }
 .attached-file button {
   flex-shrink: 0;
-}
-.attachment-reader-scroll {
-  max-height: 60vh;
-  overflow: auto;
-  margin-top: 8px;
-}
-.attachment-reader-scroll img {
-  display: block;
-  height: auto;
-  max-width: none;
 }
 </style>
