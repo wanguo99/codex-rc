@@ -129,8 +129,8 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         try:
             label = registry.label(body.label)
             credential = await connections.supplied_credential(identity, body.credential)
-        except ConnectionLimit:
-            raise HTTPException(429, "私钥验证次数达到上限，请稍后再试。") from None
+        except ConnectionLimit as exc:
+            raise HTTPException(429, str(exc)) from None
         except ValueError:
             raise HTTPException(422, "请检查 SSH 用户、OpenSSH Ed25519 私钥及解密口令。") from None
         remember = None
@@ -148,8 +148,8 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
             target, catalog_empty = await connections.enroll(
                 identity, binding, label, credential, str(body.credential.operationId), remember=remember
             )
-        except ConnectionLimit:
-            raise HTTPException(429, "验证次数或并发连接达到上限，请稍后重试。") from None
+        except ConnectionLimit as exc:
+            raise HTTPException(429, str(exc)) from None
         except (PermissionError, KeyError):
             raise HTTPException(403, "授权已变化，请重新登录。") from None
         except ValueError:

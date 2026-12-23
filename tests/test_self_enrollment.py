@@ -1370,6 +1370,19 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.wires, [])
         self.assertEqual(self.repo.targets(self.ida), [])
 
+    async def test_shared_capacity_releases_slot_for_another_owner(self):
+        self.runtime.enrolling.update(dict.fromkeys(range(128), (self.ida.user_id, None)))
+        try:
+            blocked = await self.b.post("/api/v2/enroll-ssh", json=self.body())
+            self.assertEqual(blocked.status_code, 429, blocked.text)
+            self.assertIn("128 个 SSH 连接名额", blocked.text)
+            self.runtime.enrolling.pop(0)
+            accepted = await self.b.post("/api/v2/enroll-ssh", json=self.body())
+            self.assertTrue(accepted.is_success, accepted.text)
+            self.assertTrue(self.runtime._at_capacity())
+        finally:
+            self.runtime.enrolling.clear()
+
     async def test_failed_verification_no_registration_and_limit(self):
         self.fail_catalog = True
         for _ in range(4):
@@ -1378,7 +1391,9 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.repo.targets(self.ida), [])
         self.assertEqual(self.runtime.active, {})
         self.assertEqual(self.runtime.enrolling, {})
-        self.assertEqual((await self.a.post("/api/v2/enroll-ssh", json=self.body())).status_code, 429)
+        response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(response.status_code, 429)
+        self.assertRegex(response.text, r"当前账号的新增连接验证次数达到上限，请 [0-9]+ 秒后重试")
 
     async def test_pending_application_becomes_verified_environment(self):
         body = self.body()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -32,6 +33,20 @@ from .schemas import PrivateKeyConnect
 
 class ConnectionLimit(Exception):
     pass
+
+
+def verification_window(now, budgets):
+    # Each list contains only attempts still in the sliding five-minute window.
+    blocked = [(sorted(times)[-limit] + 300, label) for label, times, limit in budgets if len(times) >= limit]
+    if blocked:
+        until, label = max(blocked)
+        raise ConnectionLimit(f"{label}验证次数达到上限，请 {max(1, math.ceil(until - now))} 秒后重试。")
+
+
+def capacity_error():
+    return ConnectionLimit(
+        f"服务器的 {connection_policy.MAX_CONNECTIONS} 个 SSH 连接名额已用完，请先断开闲置连接。"
+    )
 
 
 RECOVERY_OFFSETS = (3.0, 5.0, 15.0, 30.0, 60.0)
@@ -116,8 +131,13 @@ class TargetConnections:
             return temporary_credential(body)
         now = monotonic()
         self.key_attempts = [entry for entry in self.key_attempts if entry[0] > now - 300]
-        if len(self.key_attempts) >= 64 or sum(user == owner.user_id for _, user in self.key_attempts) >= 8:
-            raise ConnectionLimit()
+        verification_window(
+            now,
+            [
+                ("当前账号的私钥", [t for t, user in self.key_attempts if user == owner.user_id], 8),
+                ("服务器的私钥", [t for t, _ in self.key_attempts], 64),
+            ],
+        )
         self.key_attempts.append((now, owner.user_id))
         async with self.key_workers:
             with self.registry.repo.db() as db:
@@ -183,8 +203,8 @@ class TargetConnections:
                 row["lastVerifiedAt"] = None
         return rows
 
-    def _at_capacity(self, owner):
-        return connection_policy.at_capacity(owner, self.active, self.enrolling)
+    def _at_capacity(self):
+        return connection_policy.at_capacity(self.active, self.enrolling)
 
     def restore_after_login(self, owner, directory: Path):
         """One bounded pass after authentication or an owner-bound workspace subscription.
@@ -213,7 +233,7 @@ class TargetConnections:
                 continue
             # Keep login work bounded by the same capacity as interactive
             # connections; never displace an existing transport.
-            if self._at_capacity(owner):
+            if self._at_capacity():
                 break
             if not self.schedule_extended(owner, target):
                 self.restore_target(owner, target, directory)
@@ -355,8 +375,8 @@ class TargetConnections:
                 if candidate_id != entry.candidate_id:
                     raise Conflict("请先断开当前环境连接，再验证新密钥。")
                 return
-            if self._at_capacity(owner):
-                raise ConnectionLimit()
+            if self._at_capacity():
+                raise capacity_error()
             # Recovery IDs are server-generated; Web connect operations are UUIDs.
             if recovery and recovery.generation:
                 current = durable.read(db, owner, target)
@@ -372,13 +392,13 @@ class TargetConnections:
             # Keep the existing user-initiated budget independent of recovery.
             recovering = saved_restore == "recovery"
             limit = len(RECOVERY_OFFSETS) if recovering else 4
+            now = time()
             attempts = db.execute(
-                """SELECT COUNT(*) FROM connection_attempts WHERE target_id=? AND created_at>?
+                """SELECT created_at FROM connection_attempts WHERE target_id=? AND created_at>?
                 AND error_code IS NOT ? AND (operation_id GLOB ?) = ?""",
-                (target, time() - 300, MANUAL_DISCONNECT, RECOVERY_OPERATION_PREFIX + "*", int(recovering)),
-            ).fetchone()[0]
-            if attempts >= limit:
-                raise ConnectionLimit()
+                (target, now - 300, MANUAL_DISCONNECT, RECOVERY_OPERATION_PREFIX + "*", int(recovering)),
+            ).fetchall()
+            verification_window(now, [("此 SSH 连接的", [row[0] for row in attempts], limit)])
             db.execute(
                 "INSERT INTO connection_attempts(target_id,operation_id,created_at) VALUES (?,?,?)",
                 (target, operation, time()),
@@ -463,14 +483,22 @@ class TargetConnections:
         )
         now = monotonic()
         self.enrollment_attempts = [x for x in self.enrollment_attempts if x[0] > now - 300]
-        if (
-            reservation in self.enrolling
-            or self._at_capacity(owner)
-            or sum(user == owner.user_id for _, user, _ in self.enrollment_attempts) >= 4
-            or sum(key == host for _, _, key in self.enrollment_attempts) >= 12
-            or len(self.enrollment_attempts) >= 120
-        ):
-            raise ConnectionLimit()
+        if reservation in self.enrolling:
+            raise ConnectionLimit("此 SSH 连接正在验证，请等待本次验证完成。")
+        if self._at_capacity():
+            raise capacity_error()
+        verification_window(
+            now,
+            [
+                (
+                    "当前账号的新增连接",
+                    [t for t, user, _ in self.enrollment_attempts if user == owner.user_id],
+                    4,
+                ),
+                ("此 SSH 主机的", [t for t, _, key in self.enrollment_attempts if key == host], 12),
+                ("服务器的新增连接", [t for t, _, _ in self.enrollment_attempts], 120),
+            ],
+        )
         self.enrollment_attempts.append((now, owner.user_id, host))
         task = asyncio.current_task()
         self.enrolling[reservation] = (owner.user_id, task)

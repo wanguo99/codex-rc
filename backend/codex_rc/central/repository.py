@@ -17,6 +17,7 @@ from .web_identity import CentralIdentity, authorized_session
 from .. import audit as audit_log
 from ..platform import host
 
+MAX_SSH_TARGETS = 128
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
@@ -747,7 +748,10 @@ class CentralRepository:
             if ident is not None:
                 sql += " AND t.id=?"
                 params.append(ident)
-            rows = [dict(row) for row in conn.execute(sql + " ORDER BY t.label,t.id LIMIT 100", params)]
+            rows = [
+                dict(row)
+                for row in conn.execute(sql + " ORDER BY t.label,t.id LIMIT ?", [*params, MAX_SSH_TARGETS])
+            ]
             if ident is not None and not rows:
                 raise KeyError(ident)
             return rows

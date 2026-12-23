@@ -50,13 +50,11 @@ def connection_phase(owner, error, entry, recovery):
     return ConnectionPhase.FAILED if error else ConnectionPhase.OFFLINE
 
 
-def at_capacity(owner, active, enrolling):
-    return (
-        len(active) + len(enrolling) >= 32
-        or sum(entry.owner.user_id == owner.user_id for entry in active.values())
-        + sum(user == owner.user_id for user, _ in enrolling.values())
-        >= 4
-    )
+MAX_CONNECTIONS = 128
+
+
+def at_capacity(active, enrolling):
+    return len(active) + len(enrolling) >= MAX_CONNECTIONS
 
 
 def require_permitted(registry, entry):

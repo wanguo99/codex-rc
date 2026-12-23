@@ -17,7 +17,7 @@ from .connection_attempts import MANUAL_DISCONNECT, is_verified_loss, latest_att
 from .trusted_hosts import canonical_host_key
 from .ownership import active_inventory, has_policy
 
-from .repository import CentralIdentity, CentralRepository
+from .repository import MAX_SSH_TARGETS, CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCKET
 from .web_identity import authorized_session
 
@@ -402,7 +402,7 @@ class TargetRegistry:
             conn.execute(
                 "SELECT COUNT(*) FROM approved_bindings WHERE user_id=? AND enabled=1", (user_id,)
             ).fetchone()[0]
-            >= 100
+            >= MAX_SSH_TARGETS
         ):
             raise ValueError("Approval capacity reached")
         ident = str(uuid4())
@@ -473,7 +473,7 @@ class TargetRegistry:
                    WHERE g.workspace_id=? AND g.user_id=? AND t.kind='ssh'""",
                 (identity.workspace_id, identity.user_id),
             ).fetchone()[0]
-            >= 100
+            >= MAX_SSH_TARGETS
         ):
             raise ValueError("Target capacity reached")
         target = str(uuid4())
