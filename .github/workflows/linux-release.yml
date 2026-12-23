@@ -37,7 +37,17 @@ jobs:
           assert (Path("docs/releases") / (tag + ".md")).is_file()
           PY
       - name: Build and verify the Linux candidate in the shared builder
-        run: make package OUT="$GITHUB_WORKSPACE/candidate"
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/package.log"
+          if ! make package OUT="$GITHUB_WORKSPACE/candidate" 2>&1 | tee "$log"; then
+            while read -r kind name rest; do
+              if [[ "$kind" =~ ^(FAIL|ERROR):$ && "$name" =~ ^test_[a-zA-Z0-9_]+$ ]]; then
+                echo "::error::Backend test failed: $name"
+              fi
+            done < "$log"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: linux-native-build
