@@ -97,6 +97,14 @@ const renderedItems = computed(() =>
   }),
 )
 const outputView = ref<HTMLElement | null>(null)
+// The first live snapshot may already be present when the lazy panel mounts.
+watch(
+  outputView,
+  (view) => {
+    if (props.inlineOutput && view) view.scrollTop = view.scrollHeight
+  },
+  { flush: 'post' },
+)
 watch(renderedItems, async () => {
   if (!props.inlineOutput) return
   const before = outputView.value

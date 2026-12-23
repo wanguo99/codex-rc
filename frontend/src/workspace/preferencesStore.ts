@@ -80,6 +80,9 @@ export function useScopedPreferences(port: PreferencePort) {
     const write = Symbol()
     writes.set(k, write)
     busy.value[k] = true
+    // Keep the dropped row under the pointer while the revision is confirmed.
+    const priorOrder = current.data.manualOrder
+    current.data.manualOrder = next.manualOrder
     try {
       const result = await port.writePreferences(current, next)
       if (!active || writes.get(k) !== write || records.value[k] !== current) return false
@@ -90,6 +93,7 @@ export function useScopedPreferences(port: PreferencePort) {
       return true
     } catch (e) {
       if (!active || writes.get(k) !== write || records.value[k] !== current) return false
+      current.data.manualOrder = priorOrder
       notices.value[k] =
         e instanceof ApiError && e.status === 409
           ? '其他设备已更新偏好，请重新操作。'

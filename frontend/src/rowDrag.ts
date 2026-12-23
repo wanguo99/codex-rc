@@ -14,12 +14,14 @@ export function rowDrag(
 ) {
   if (!down.isPrimary || down.button !== 0) return
   const el = down.currentTarget as HTMLElement
-  el.removeEventListener('click', blockClick, true)
   const controller = new AbortController()
   const options = { signal: controller.signal }
   const touch = down.pointerType !== 'mouse'
   let active: ReturnType<typeof preview> | undefined
   function block() {
+    el.addEventListener('pointerdown', () => el.removeEventListener('click', blockClick, true), {
+      once: true,
+    })
     el.addEventListener('click', blockClick, { capture: true, once: true })
   }
   function begin(e: PointerEvent) {
@@ -110,15 +112,20 @@ function preview(source: HTMLElement, down: PointerEvent) {
   const boxes = rows.map((row) => row.getBoundingClientRect())
   const motions = new Map<HTMLElement, Animation>()
   let index = from
-  function place(target?: HTMLElement) {
+  function place(target?: HTMLElement, peers?: ReadonlyMap<string, unknown>) {
     const to = target ? rows.indexOf(target) : from
     if (to === index || to < 0) return
     index = to
     const before = rows.map((row) => row.getBoundingClientRect())
     motions.forEach((a) => a.cancel())
-    const order = rows.slice()
-    order.splice(to, 0, ...order.splice(from, 1))
-    order.forEach((row, i) => (row.style.order = String(i)))
+    // Keep other devices and priority tiers in their own slots.
+    const order = rows.filter((row) => !peers || peers.has(row.dataset.sessionKey!))
+    order.splice(order.indexOf(target ?? source), 0, ...order.splice(order.indexOf(source), 1))
+    let n = 0
+    rows.forEach((row, i) => {
+      const placed = !peers || peers.has(row.dataset.sessionKey!) ? order[n++] : row
+      placed.style.order = String(i)
+    })
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const next = rows.map((row) => row.getBoundingClientRect())
     rows.forEach((row, i) => {

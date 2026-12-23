@@ -5223,10 +5223,135 @@ test('session slots: neighbours move successively on drag and reversal', async (
       expected.splice(to, 0, expected.shift())
       assert.deepEqual(order, expected)
     }
-    await page.mouse.up()
-    await page.waitForFunction(
-      (id) => document.querySelectorAll('.thread-list .thread-entry')[2]?.dataset.threadId === id,
-      ids[0],
+    const gate = Promise.withResolvers()
+    await page.route('**/targets/west/preferences', async (route) => {
+      if (route.request().method() === 'PATCH') await gate.promise
+      await route.fallback()
+    })
+    await page.route('**/targets/west/threads/*/transcript?*', (route) => {
+      const threadId = new URL(route.request().url()).pathname.split('/')[6]
+      return route.fulfill({
+        json: {
+          targetId: 'west',
+          epoch: ctx.versions.west.epoch,
+          threadId,
+          nextCursor: null,
+          turns: [
+            {
+              id: 'turn',
+              status: 'completed',
+              items: [{ id: 'reply', type: 'agentMessage', text: '正文 ' + threadId }],
+            },
+          ],
+        },
+      })
+    })
+    const titles = await rows.locator('.session-title-text').allTextContents()
+    const verify = async (i) => {
+      const row = rows.nth(i)
+      const id = await row.getAttribute('data-thread-id')
+      await row.locator('.thread-row').click()
+      await page.getByRole('heading', { name: titles[ids.indexOf(id)], exact: true }).waitFor()
+      await page.getByText('正文 ' + id, { exact: true }).waitFor()
+      assert.equal(await page.locator('.transcript .message.agent').count(), 1)
+    }
+    try {
+      await page.mouse.up()
+      assert.equal(await rows.nth(2).getAttribute('data-thread-id'), ids[0])
+      await verify(2)
+      await verify(0)
+    } finally {
+      gate.resolve()
+    }
+    await page.waitForFunction(() => document.querySelector('.thread-row.row-reorderable'))
+    await verify(1)
+    await verify(2)
+  })
+})
+
+test('chat: first execution panel follows a snapshot arriving before the lazy component', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls, a } = ctx
+    ctx.updateAttention(false, undefined, false)
+    a.status = 'active'
+    a.activeTurnId = 'turn'
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.locator('.transcript .message').first().waitFor()
+    const gate = Promise.withResolvers()
+    await page.route('**/TurnActivity-*.js', async (route) => {
+      await gate.promise
+      await route.continue()
+    })
+    const output = Array.from({ length: 60 }, (_, i) => '合成执行输出 ' + i).join('\n')
+    try {
+      await page.getByRole('switch', { name: '实时执行记录' }).click()
+      for (let i = 0; !controls.liveSelection?.activity && i < 60; i++) await page.waitForTimeout(50)
+      assert.ok(controls.liveSelection?.activity)
+      sendLiveFrame(
+        controls,
+        true,
+        [
+          {
+            id: 'turn',
+            status: 'inProgress',
+            items: [{ id: 'first-stream', type: 'agentMessage', status: 'inProgress', text: '首帧已到达' }],
+          },
+        ],
+        {
+          turnId: 'turn',
+          items: [
+            { id: 'live-command', type: 'commandExecution', text: '合成命令', status: 'inProgress', output },
+          ],
+        },
+      )
+      await page.getByText('首帧已到达', { exact: true }).waitFor({ timeout: 5000 })
+    } finally {
+      gate.resolve()
+    }
+    const panel = page.locator('.activity-scroll')
+    await panel.getByText(/合成执行输出 59/).waitFor({ timeout: 5000 })
+    await panel.getByText('完整合成输出', { exact: true }).waitFor({ timeout: 5000 })
+    const remaining = await panel.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+    assert.ok(remaining <= 2, 'distance from newest output: ' + remaining)
+  })
+})
+
+test('session slots: dragging across another device keeps its slot and opens the correct shared ID', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, b } = ctx
+    page.setDefaultTimeout(5000)
+    ctx.updateAttention(false, undefined, false)
+    b.lastInputAt = 20
+    await loginWorkspace(ctx)
+    const row = (name) => sessionRow(name).locator('.thread-row')
+    const center = async (name) => {
+      const box = await row(name).boundingBox()
+      return [box.x + 60, box.y + box.height / 2]
+    }
+    const start = await center('项目 A')
+    const middle = await center('项目 B')
+    const end = await center('辅助项目')
+    assert.ok(start[1] < middle[1] && middle[1] < end[1])
+    await page.mouse.move(...start)
+    await page.mouse.down()
+    await page.mouse.move(...end, { steps: 8 })
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .querySelector('.sorting-rows')
+          .getAnimations({ subtree: true })
+          .filter((a) => a.effect.getTiming().duration === 190)
+          .map((a) => a.finished),
+      ),
     )
+    assert.deepEqual(await center('项目 B'), middle)
+    await page.mouse.up()
+    assert.deepEqual(await center('项目 B'), middle)
+    for (const name of ['项目 B', '项目 A']) {
+      await row(name).click()
+      await page.getByRole('heading', { name, exact: true }).waitFor()
+      await page.getByText(name + ' 最近消息', { exact: true }).waitFor()
+    }
   })
 })

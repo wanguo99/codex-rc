@@ -1442,7 +1442,7 @@ const statusThread = computed(() => commands.control.value?.thread ?? current.va
 // Both visible status indicators follow the same authorized catalog row.
 // An independent control snapshot remains available for command eligibility,
 // but must not override a newer catalog status in the header.
-const headerThread = computed(() => current.value?.thread ?? statusThread.value)
+const headerThread = computed(() => current.value?.thread)
 const headerStatusTone = computed(() =>
   current.value ? sessionStatusTone(current.value.thread, current.value.loaded) : 'cold',
 )
@@ -2731,6 +2731,7 @@ watch(versions, (next) => {
           @history="openInspection('history', $event.currentTarget)"
         />
         <WorkspaceTranscript
+          :key="rowKey(selected)"
           @read="mobile && toggleFullscreen()"
           :reader="reader"
           :scope="selected"

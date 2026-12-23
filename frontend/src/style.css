@@ -1814,21 +1814,14 @@ pre {
 .thread-entry.session-dragging .thread-row {
   cursor: grabbing;
 }
-.sorting-rows:not(.template-list) {
+.thread-group > div:has(> .thread-entry) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.sorting-rows > .thread-entry {
+.thread-group .thread-entry {
   margin-block: 1px;
 }
 .sorting-rows [data-drag-slot] {
-  background: var(--accent-bg);
-  outline: 1px dashed var(--accent);
-  outline-offset: -2px;
-  border-radius: 9px;
-  box-shadow: none;
-}
-[data-drag-slot] > * {
   opacity: 0;
 }
 body .drag-preview {

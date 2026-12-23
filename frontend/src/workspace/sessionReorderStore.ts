@@ -1,5 +1,5 @@
 import type { DragSlot } from '../rowDrag'
-import { ref, watch, type Ref, type WatchSource } from 'vue'
+import { shallowRef, watch, type Ref, type WatchSource } from 'vue'
 import type { Organization } from '../domain/preferences'
 import { scopeKey, type SessionRef } from '../domain/scope'
 import type { SortMode } from '../sessionSorting'
@@ -23,7 +23,9 @@ type Options = {
 export function useSessionReorder(options: Options) {
   const { batchMode, archived, reorderPeers, list, sort, prefs, currentRow, changePreference, showToast } =
     options
-  const drag = ref<{ source: Row; pointer: number; target?: Row } | null>(null)
+  const drag = shallowRef<{ source: Row; pointer: number; target?: Row; peers: Map<string, Row> } | null>(
+    null,
+  )
   function reorderable(row: Row) {
     return (
       !batchMode.value &&
@@ -46,14 +48,15 @@ export function useSessionReorder(options: Options) {
     const order = siblings.map((candidate) => candidate.threadId)
     order.splice(from, 1)
     order.splice(to, 0, row.threadId)
-    if (
-      await changePreference(row, (data) => {
-        data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
-      })
-    ) {
-      sort.value = 'manual'
-      if (prefs.temporary(row)) showToast('手动排序仅在本次连接中保留。')
-    }
+    const previous = sort.value
+    const saved = changePreference(row, (data) => {
+      const included = new Set(order)
+      data.manualOrder = [...order, ...data.manualOrder.filter((id) => !included.has(id))]
+    })
+    sort.value = 'manual'
+    if (!(await saved)) {
+      if (sort.value === 'manual') sort.value = previous
+    } else if (prefs.temporary(row)) showToast('手动排序仅在本次连接中保留。')
   }
   function move(row: Row, offset: number) {
     const siblings = siblingsOf(row)
@@ -63,16 +66,21 @@ export function useSessionReorder(options: Options) {
   }
   function startDrag(row: Row, event: PointerEvent) {
     if (!event.isPrimary || drag.value || !reorderable(row)) return
-    drag.value = { source: row, pointer: event.pointerId }
+    drag.value = {
+      source: row,
+      pointer: event.pointerId,
+      peers: new Map(siblingsOf(row).map((r) => [rowKey(r), r])),
+    }
   }
   function moveDrag(event: PointerEvent, slot: DragSlot) {
     const state = drag.value
     if (!state || state.pointer !== event.pointerId) return
     const entry = slot.target
-    state.target = siblingsOf(state.source).find(
-      (row) => rowKey(row) !== rowKey(state.source) && rowKey(row) === entry?.dataset.sessionKey,
-    )
-    slot.place(state.target ? entry : undefined)
+    const candidate = state.peers.get(entry?.dataset.sessionKey ?? '')
+    if (candidate || !entry) {
+      state.target = candidate
+      slot.place(entry, state.peers)
+    }
     const bounds = list.value?.getBoundingClientRect()
     if (bounds && event.clientY < bounds.top + 24) list.value?.scrollBy(0, -14)
     else if (bounds && event.clientY > bounds.bottom - 24) list.value?.scrollBy(0, 14)
