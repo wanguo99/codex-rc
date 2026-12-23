@@ -129,7 +129,7 @@ codex resume --remote 'unix://' SESSION_ID
 
 ## 安全与限制
 
-同一站点的浏览器标签页共享登录。换账号请先退出，其他浏览器和设备可独立登录。审批和问答在工作台内实时提醒，还可以在[系统设置中开启通知](docs/user-guide.md#notifications)，使用系统 Web Push 或可选的 Bark 备用通道。升级时请移除旧的 `push_contact` 配置，升级到 schema 24 时需离线迁移并重新登录。
+同一站点的浏览器标签页共享登录。换账号请先退出，其他浏览器和设备可独立登录。审批和问答在工作台内实时提醒，还可以在[系统设置中开启通知](docs/user-guide.md#notifications)，使用系统 Web Push 或可选的 Bark 备用通道。工作台可见时，本设备暂停自动推送。升级时请移除旧的 `push_contact` 配置，升级到 schema 24 时需离线迁移并重新登录。
 
 - 默认仅监听本机；远程访问推荐可信局域网或 VPN，使用可信 HTTPS，限制 SSH 来源并核验主机 Ed25519 公钥。
 - Web 身份和目标 SSH 身份分离，平台管理员权限不会自动授予他人的会话或系统账号权限。

@@ -166,6 +166,18 @@ class Notifications:
         self.queue = asyncio.Queue(maxsize=128)
         self.seen = OrderedDict()
         self.links = OrderedDict()
+        self.visible_tabs = {}
+
+    def visibility(self, tab, owner, visible):
+        # A frozen browser may disappear without a final visibility event.
+        if visible:
+            self.visible_tabs[tab] = (owner.user_id, owner.device_id, monotonic() + 45)
+        else:
+            self.visible_tabs.pop(tab, None)
+
+    def foreground(self, user, device):
+        now = monotonic()
+        return any(u == user and d == device and until > now for u, d, until in self.visible_tabs.values())
 
     def key(self):
         if self.private is None:
@@ -314,6 +326,7 @@ class Notifications:
                     (owner.user_id, time()),
                 )
             ]
+        devices = [d for d in devices if not self.foreground(owner.user_id, d)]
         if not devices:
             return
         settings = account_appearance(self.config.database, owner).settings
@@ -343,7 +356,11 @@ class Notifications:
             self.links[ticket] = (monotonic() + 86400, owner.user_id, device, target, epoch, thread)
             if len(self.links) > 2048:
                 self.links.popitem(last=False)
-            await self.send(owner.user_id, device, data, ticket, kind, valid)
+
+            def deliverable(device=device):
+                return valid() and not self.foreground(owner.user_id, device)
+
+            await self.send(owner.user_id, device, data, ticket, kind, deliverable)
 
     async def run(self):
         while True:

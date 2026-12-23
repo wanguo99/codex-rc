@@ -95,6 +95,7 @@ async function run(scenario, sample) {
     })
     stream.onMessage((raw) => {
       const { type, sequence } = JSON.parse(raw)
+      if (type === 'workbench.visibility') return
       if (type === 'workbench.ping')
         return stream.send(JSON.stringify({ type: 'workbench.pong', schemaVersion: 2, sequence }))
       assert.equal(type, 'transcript.subscribe')

@@ -84,7 +84,8 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   assert.equal(sockets.length, 2)
   const second = sockets[1]
   second.open()
-  assert.deepEqual(second.sent, first.sent)
+  assert.deepEqual(second.sent.slice(0, 1), first.sent)
+  assert.deepEqual(second.sent[1], { type: 'workbench.visibility', visible: true })
   assert.deepEqual(second.sent[0].scope, selected)
   assert.equal(second.sent[0].activity, true)
   first.onmessage({ data: '{"revision":2}' })
@@ -92,7 +93,11 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   first.onclose({ code: 1006 })
   assert.deepEqual(events, ['versions', 'disconnected', 'versions'])
   window.dispatchEvent(new Event('pageshow'))
-  assert.equal(second.sent.length, 1)
+  assert.equal(second.sent.length, 2)
+  document.visibilityState = 'hidden'
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.deepEqual(second.sent.at(-1), { type: 'workbench.visibility', visible: false })
+  document.visibilityState = 'visible'
   window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
   assert.equal(second.sent.at(-1).type, 'workbench.ping')
   second.onclose({ code: 1012, reason: 'untrusted description' })

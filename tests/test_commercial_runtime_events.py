@@ -90,6 +90,36 @@ class RuntimeEvents(CatalogFixture):
         self.root = f"/api/v2/targets/{self.alpha.target}"
         self.wire = self.wires["alpha"]
 
+    async def test_visibility_is_device_bound_and_released(self):
+        service = self.app.state.notifications
+        a, b = Workspace(self, self.a), Workspace(self, self.a)
+        await a.event()
+        await b.event()
+
+        async def report(ws, visible):
+            ws.incoming.put_nowait(
+                {
+                    "type": "websocket.receive",
+                    "text": json.dumps(dict(type="workbench.visibility", visible=visible)),
+                }
+            )
+            ws.ping(1)
+            await ws.event("workbench.pong")
+
+        def present():
+            return service.foreground(self.identity.user_id, self.identity.device_id)
+
+        self.assertFalse(present())
+        await report(a, True)
+        await report(b, True)
+        await report(a, False)
+        self.assertTrue(present())
+        self.assertFalse(service.foreground(self.identity.user_id, "other"))
+        with patch("codex_rc.central.notifications.monotonic", return_value=10**15):
+            self.assertFalse(present())
+        await b.close()
+        self.assertFalse(present())
+
     def peer(self):
         token = "second-workspace-fixture"
         self.app.state.repository.issue(

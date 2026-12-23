@@ -672,6 +672,26 @@
       ],
       "title": "WorkbenchPong",
       "type": "object"
+    },
+    "WorkbenchVisibility": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "workbench.visibility",
+          "title": "Type",
+          "type": "string"
+        },
+        "visible": {
+          "title": "Visible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "visible"
+      ],
+      "title": "WorkbenchVisibility",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -695,7 +715,8 @@
     "discriminator": {
       "mapping": {
         "transcript.subscribe": "#/$defs/TranscriptSubscribe",
-        "workbench.ping": "#/$defs/WorkbenchPing"
+        "workbench.ping": "#/$defs/WorkbenchPing",
+        "workbench.visibility": "#/$defs/WorkbenchVisibility"
       },
       "propertyName": "type"
     },
@@ -705,6 +726,9 @@
       },
       {
         "$ref": "#/$defs/WorkbenchPing"
+      },
+      {
+        "$ref": "#/$defs/WorkbenchVisibility"
       }
     ]
   },
@@ -759,5 +783,6 @@
     "device.<authenticated-device-id>"
   ],
   "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
-  "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes."
+  "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes.",
+  "x-visibility": "workbench.visibility reports this authenticated tab only. A visible tab renews every 20 seconds. Suppress automatic notifications for this device until hidden, disconnected or expired after 45 seconds."
 }

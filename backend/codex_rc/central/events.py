@@ -11,7 +11,7 @@ from anyio import move_on_after
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from ..domain import Conflict
-from ..events import ServiceUpdating, WorkbenchPing, client_message
+from ..events import ServiceUpdating, WorkbenchPing, WorkbenchVisibility, client_message
 from ..monitor import EventHealth, EVENT_STALL_SECONDS
 from .live_transcript import (
     activity_projection,
@@ -137,7 +137,7 @@ class EventServices:
 
 
 def install_catalog_events(
-    app, connections, auth, origins, directory, read_budget, snapshot_budget
+    app, connections, auth, origins, directory, read_budget, snapshot_budget, notifications
 ) -> EventServices:
     """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
     feeds = {}
@@ -369,6 +369,8 @@ def install_catalog_events(
                         break
                     if isinstance(frame, WorkbenchPing):
                         ping = frame
+                    elif isinstance(frame, WorkbenchVisibility):
+                        notifications.visibility(wake, owner, frame.visible)
                     elif subscription is None or frame.subscription > subscription.subscription:
                         subscription = frame
                         previous_state = previous_live = previous_activity = None
@@ -380,6 +382,7 @@ def install_catalog_events(
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
+            notifications.visibility(wake, owner, False)
             health.closed(stream)
             tasks = [task for task in (waiting, incoming) if task is not None]
             feed.listeners.discard(wake)

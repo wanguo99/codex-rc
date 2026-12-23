@@ -208,6 +208,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       socket.onClose(() => liveSockets.delete(socket))
       socket.onMessage((raw) => {
         const value = JSON.parse(raw)
+        if (value.type === 'workbench.visibility') return assert.equal(typeof value.visible, 'boolean')
         if (value.type === 'workbench.ping') {
           assert.deepEqual(Object.keys(value).sort(), ['sequence', 'type'])
           const { sequence } = value

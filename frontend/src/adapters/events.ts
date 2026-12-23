@@ -70,6 +70,7 @@ export function subscribeEvents(
     // Invalidate the old callbacks before close. A suspended socket can deliver
     // queued messages and a late close after its replacement is already usable.
     socket = null
+    clearTimeout(renewal)
     clearTimeout(timer)
     cancelProbe()
     stream.close()
@@ -95,12 +96,23 @@ export function subscribeEvents(
       disconnect(stream, true)
     }
   }
+  let renewal: number | undefined
+  function report(visible = document.visibilityState === 'visible') {
+    clearTimeout(renewal)
+    if (!active || socket?.readyState !== WebSocket.OPEN) return
+    socket.send(JSON.stringify({ type: 'workbench.visibility', visible }))
+    if (visible) renewal = window.setTimeout(report, 20000)
+  }
+  function pageHidden() {
+    report(false)
+  }
   function visibilityChanged() {
+    report()
     if (document.visibilityState === 'visible') foreground()
     else cancelProbe()
   }
   function pageShown(event: PageTransitionEvent) {
-    if (event.persisted) foreground()
+    if (event.persisted) visibilityChanged()
   }
   function connect() {
     if (!active || socket) return
@@ -112,7 +124,10 @@ export function subscribeEvents(
     socket = stream
     timer = window.setTimeout(() => disconnect(stream, false), CONNECT_TIMEOUT_MS)
     stream.onopen = () => {
-      if (active && socket === stream) sendSelection()
+      if (active && socket === stream) {
+        sendSelection()
+        if (document.visibilityState === 'visible') report()
+      }
     }
     stream.onmessage = (event) => {
       if (!active || socket !== stream) return
@@ -151,6 +166,7 @@ export function subscribeEvents(
   connect()
   document.addEventListener('visibilitychange', visibilityChanged)
   window.addEventListener('pageshow', pageShown)
+  window.addEventListener('pagehide', pageHidden)
   window.addEventListener('online', foreground)
   return {
     selectTranscript,
@@ -159,6 +175,8 @@ export function subscribeEvents(
       active = false
       document.removeEventListener('visibilitychange', visibilityChanged)
       window.removeEventListener('pageshow', pageShown)
+      window.removeEventListener('pagehide', pageHidden)
+      clearTimeout(renewal)
       window.removeEventListener('online', foreground)
       clearTimeout(timer)
       cancelProbe()

@@ -589,6 +589,7 @@ def create_central_app(
         config.database.parent,
         services.read_budget,
         services.snapshot_budget,
+        notifications,
     )
     install_control_routes(
         app,

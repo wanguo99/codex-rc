@@ -27,6 +27,11 @@ class TranscriptSubscribe(ClientFrame):
     activity: bool = False
 
 
+class WorkbenchVisibility(ClientFrame):
+    type: Literal["workbench.visibility"]
+    visible: bool
+
+
 class WorkbenchPing(ClientFrame):
     type: Literal["workbench.ping"]
     sequence: Sequence
@@ -43,10 +48,12 @@ class ServiceUpdating(BaseModel):
     schemaVersion: Literal[2]
 
 
-_CLIENT = TypeAdapter(Annotated[TranscriptSubscribe | WorkbenchPing, Field(discriminator="type")])
+_CLIENT = TypeAdapter(
+    Annotated[TranscriptSubscribe | WorkbenchPing | WorkbenchVisibility, Field(discriminator="type")]
+)
 
 
-def client_message(raw: str) -> TranscriptSubscribe | WorkbenchPing:
+def client_message(raw: str) -> TranscriptSubscribe | WorkbenchPing | WorkbenchVisibility:
     """The same bounded, read-only frames are used for validation and export."""
     if not isinstance(raw, str) or len(raw) > 2048:
         raise ValueError("Invalid client frame")
@@ -133,6 +140,7 @@ def event_contract(version):
             "x-path": f"/api/{version}/tabs/{{slot}}/events",
             "x-authentication": "HTTPS Origin, active browser cookie and matching device subprotocol required. Rechecked before delivery. Transcript patches additionally require ownership of the selected target and thread.",
             "x-client-message": client,
+            "x-visibility": "workbench.visibility reports this authenticated tab only. A visible tab renews every 20 seconds. Suppress automatic notifications for this device until hidden, disconnected or expired after 45 seconds.",
             "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
             "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
