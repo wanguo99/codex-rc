@@ -1376,3 +1376,7 @@ Chromium、WebKit 完整 test:browser 通过，包含前台 503 后联网恢复�
 ## 2026-12-23 工作台前台通知
 
 `117130d` 已部署 7002。认证工作台按标签页报告可见性，服务器按设备跳过自动 Web Push 和 Bark。28 项后端、7 项前端领域、Chromium 和 WebKit 各 6 项通知及唤醒测试通过。补齐阅读接口模拟后 Chromium 身份基线通过。未触发生产通知。见[部署记录](usr-local-deployment-handoff.md#release-117130d)。
+
+## 2026-12-23 执行记录与拖动
+
+`b37c740` 已部署 7002。模拟抢先到达的首帧、排序保存延迟、跨目标同名 ID、冲突回退和打开会话。Chromium、WebKit 工作台至 preferences-commands 阶段通过。触摸拖动使用 Chromium CDP，未测试实体手机。会话列表 25 项、领域 20 项通过。见[部署记录](usr-local-deployment-handoff.md#release-b37c740)。
