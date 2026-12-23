@@ -28,7 +28,16 @@ class CatalogControlTests(CatalogFixture):
         state = entry.manager.require(T)
         state.metadata["status"] = {"type": "systemError"}
         wire.calls.clear()
+        guidance = "Native guidance " * 26 + "via https://openai.com/example. Continue.\nNext step."
         for error, expected in [
+            ({"message": guidance}, guidance),
+            (
+                {"message": "Read https://help.openai.com/example?token=private then retry."},
+                "Read https://help.openai.com/example then retry.",
+            ),
+            ({"message": "Retry https://private.invalid/auth and continue."}, "and continue."),
+            ({"message": "Service unavailable\nX-Trace: private\nprivate"}, "Service unavailable"),
+            ({"message": "说明" * 2400}, "说…"),
             (
                 {
                     "message": "unexpected status 403 Forbidden: <html>private</html>, url: https://example.invalid/?token=private",

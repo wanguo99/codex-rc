@@ -4447,7 +4447,8 @@ test('delivery: a live failure remains a single plain-text bubble after the next
     const failure = {
       id: 'turn',
       status: 'failed',
-      failureMessage: 'upstream failed <b>fixture</b>',
+      failureMessage:
+        'upstream failed <b>fixture</b>\n' + '说明'.repeat(170) + ' https://openai.com/example. Continue.',
       items: [],
     }
     sendLiveFrame(controls, true, [failure])

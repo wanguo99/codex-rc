@@ -12,7 +12,7 @@ from typing import Any
 from time import time
 from uuid import uuid4
 
-from .message_limits import MAXIMUM
+from .message_limits import FAILURE_MESSAGE_LIMIT, MAXIMUM
 from .async_questions import AsyncQuestion, parse_replies
 
 MAX_TURNS = 24
@@ -220,25 +220,52 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
     return base
 
 
+_FAILURE_SECRET = re.compile(
+    r"(?i)authorization|bearer|cookie|password|secret|token|api[ _-]?key|sk-|[A-Za-z0-9_=-]{32,}|@|密码|密钥|令牌"
+)
+_FAILURE_URL = re.compile(r"""(?i)https?://[^\s<>"'()\[\]{}，。！？；（）]+""")
+_PUBLIC_HELP = re.compile(
+    r"(?i)https://(?:(?:www\.|help\.|platform\.|developers\.)?openai\.com|chatgpt\.com)"
+    r"(?:/[a-z0-9._~-]*)*"
+)
+
+
+def _failure_link(match: re.Match) -> str:
+    raw = match.group()
+    url = raw.rstrip(".,;:!?。，；：！？")
+    public = re.split(r"[?#]", url, maxsplit=1)[0]
+    if not _PUBLIC_HELP.fullmatch(public) or _FAILURE_SECRET.search(public):
+        public = "（地址已隐藏）"
+    return public + raw[len(url) :]
+
+
 def failure_message(turn: dict) -> str | None:
-    """Project the native failure once, without response bodies or connection secrets."""
+    """Retain native guidance, excluding transport diagnostics and credentials."""
     if turn.get("status") != "failed":
         return None
     fallback = "本轮执行失败。"
     error = turn.get("error")
     message = error.get("message") if isinstance(error, dict) else None
-    if not isinstance(message, str) or not message.strip():
+    if not isinstance(message, str):
         return fallback
-    # Only display a bounded first line. Upstream HTTP failures commonly
-    # append HTML, JSON, URLs and headers to the status line.
-    line = message[:1024].splitlines()[0]
-    line = re.split(r"(?i)<|[\[{]|,?\s*\burl:\s*|https?://", line, maxsplit=1)[0]
-    if re.search(
-        r"(?i)authorization|bearer|cookie|password|secret|token|api[ _-]?key|sk-|[A-Za-z0-9_=-]{32,}|[/\\]|@|密码|密钥|令牌",
-        line,
-    ):
-        return fallback
-    return " ".join(line.split()).rstrip(" :,")[:320] or fallback
+    lines = []
+    # Do not expose the remainder of a response body or a block of HTTP headers.
+    for line in message[: FAILURE_MESSAGE_LIMIT * 2].splitlines():
+        text, *body = re.split(r"(?i)<[!/?a-z]|\{|\[\s*[\"{]|\burl:\s*", line, maxsplit=1)
+        if re.match(
+            r"(?i)^\s*(?:[a-z0-9-]+-[a-z0-9-]+|authorization|cookie|headers?|password|secret|token|api[ _]?key|location|referer|host)\s*:",
+            text,
+        ):
+            break
+        plain = _FAILURE_URL.sub("", text)
+        if not _FAILURE_SECRET.search(plain) and not re.search(r"[/\\]", plain):
+            lines.append(_FAILURE_URL.sub(_failure_link, text).strip())
+        if body:
+            break
+    result = "\n".join(lines).strip().rstrip(" :,")
+    if len(result) > FAILURE_MESSAGE_LIMIT or (len(message) > FAILURE_MESSAGE_LIMIT * 2 and result):
+        return result[: FAILURE_MESSAGE_LIMIT - 1] + "…"
+    return result or fallback
 
 
 def usage_limit_failure(turn: dict) -> bool:

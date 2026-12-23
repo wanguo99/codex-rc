@@ -36,7 +36,7 @@ export function parseLiveTranscript(
       return null
     if (
       turn.failureMessage != null &&
-      (typeof turn.failureMessage !== 'string' || turn.failureMessage.length > 320)
+      (typeof turn.failureMessage !== 'string' || Array.from(turn.failureMessage).length > 4096)
     )
       return null
     if (

@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from .message_limits import FAILURE_MESSAGE_LIMIT
+
 Sequence = Annotated[int, Field(gt=0, lt=2**53)]
 ScopePart = Annotated[str, Field(min_length=1, max_length=512)]
 
@@ -88,7 +90,7 @@ def event_contract(version):
 
     class LiveTurn(BaseModel):
         retryProgress: str | None = Field(default=None, pattern=r"^([0-9]{1,5}/[0-9]{1,5})?$")
-        failureMessage: str | None = Field(default=None, max_length=320)
+        failureMessage: str | None = Field(default=None, max_length=FAILURE_MESSAGE_LIMIT)
         id: str
         status: str
         startedAt: int | None

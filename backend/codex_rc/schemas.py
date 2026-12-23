@@ -3,6 +3,8 @@
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from typing import Any, Literal
 
+from .message_limits import FAILURE_MESSAGE_LIMIT
+
 
 class Preview(BaseModel):
     role: str
@@ -72,7 +74,7 @@ class ItemView(BaseModel):
 
 
 class TurnView(BaseModel):
-    failureMessage: str | None = Field(default=None, max_length=320)
+    failureMessage: str | None = Field(default=None, max_length=FAILURE_MESSAGE_LIMIT)
     model_config = ConfigDict(extra="allow")
     id: str
     items: list[ItemView]

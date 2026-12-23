@@ -5712,7 +5712,7 @@
           "failureMessage": {
             "anyOf": [
               {
-                "maxLength": 320,
+                "maxLength": 4096,
                 "type": "string"
               },
               {

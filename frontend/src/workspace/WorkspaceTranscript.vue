@@ -270,6 +270,7 @@ function tapText(event: MouseEvent) {
 
 <style>
 .turn-failure {
+  white-space: pre-wrap;
   width: fit-content;
   max-width: min(92%, 48rem);
   margin-block: 8px;
