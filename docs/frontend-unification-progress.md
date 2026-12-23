@@ -1388,3 +1388,7 @@ Chromium、WebKit 完整 test:browser 通过，包含前台 503 后联网恢复�
 ## 2026-12-23 多行报错与帮助链接
 
 `24f2889` 已部署 7002。历史与实时错误使用同一投影，保留换行和公开帮助链接，限制 4096 个字符。13 项后端专项、20 项领域测试和 Chromium、WebKit 各 5 项失败轮次模拟测试通过。未读取真实会话。见[部署记录](usr-local-deployment-handoff.md#release-24f2889)。
+
+## 2026-12-23 桌面全屏正文居中
+
+`6ac406e` 已部署 7002。桌面全屏按可用宽度设置居中，移除该模式下的 820px 回复宽度上限。Chromium、WebKit、Firefox 各两项全屏测试通过，覆盖 60%、80%、100% 和退出时的草稿保留。见[部署记录](usr-local-deployment-handoff.md#release-6ac406e)。

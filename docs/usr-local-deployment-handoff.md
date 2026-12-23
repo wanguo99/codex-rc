@@ -1836,3 +1836,14 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 - 单文件 SHA-256 `78dbd66e096ab2ddafaea21316364df2d039995e06700f0acfc2c7ab7c9bd2fb`
 - 内嵌首页 SHA-256 `cc6ee314438580cc9d2bfcfce76df5bc002da8b2e6d167d6a7d213a237310f07`
 - 四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 46 项资源通过，两轮日志检查 clean。
+
+<a id="release-6ac406e"></a>
+
+## 216. 2026-12-23 桌面全屏正文居中
+
+7002 从 `24f288963a7d` 更新到 `6ac406e113b35a0617d39c489eed505deed176e3`，版本 0.0.4，数据库 v24。隔离升级与回退通过。发布器核验私有备份并清理旧程序。必要时用前版签名包按同库发布流程回退。
+
+- 归档 SHA-256 `b781dd0c3fb77cfdfc0365eae2f56cf3a780bf97e930f430b92dd18fd771bf44`
+- 单文件 SHA-256 `cbb026bf205dcbf05f83d087279defaaaa3b047d5587ccc269310fd59b636c2f`
+- 内嵌首页 SHA-256 `c19bc6f63c1ad9b5d5e9c3d326d2c086b559a6422fd302f093cc5e4a26198f1c`
+- 四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 45 项资源通过，两轮日志检查 clean。
