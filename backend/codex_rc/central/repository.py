@@ -20,7 +20,7 @@ from ..platform import host
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -386,6 +386,14 @@ MIGRATIONS = {
         )""",
         "UPDATE devices SET revoked_at=unixepoch() WHERE revoked_at IS NULL",
         "DELETE FROM web_sessions",
+    ),
+    25: (
+        "DROP INDEX binding_endpoint",
+        "DROP INDEX binding_host_socket",
+        """CREATE UNIQUE INDEX binding_endpoint ON approved_bindings
+           (address,port,socket_path,workspace_id,user_id) WHERE enabled=1""",
+        """CREATE UNIQUE INDEX binding_host_socket ON approved_bindings
+           (substr(host_key,1,80),socket_path,workspace_id,user_id) WHERE enabled=1""",
     ),
 }
 

@@ -316,6 +316,28 @@ class TargetRegistry:
     def canonical_key(binding):
         return canonical_host_key(binding.host_public_key)
 
+    def owner_binding(self, conn, binding, user, workspace):
+        # Different owners may independently authenticate the exact same SSH
+        # destination. A conflicting pin, account or alias is not a match.
+        key = self.canonical_key(binding)
+        rows = conn.execute(
+            """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
+            AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
+            (binding.socket_path, binding.address, binding.port, key),
+        )
+        owned = None
+        for row in rows:
+            if (
+                row["address"] != binding.address
+                or row["port"] != binding.port
+                or row["linux_user"] != binding.username
+                or row["host_key"][:80] != key
+            ):
+                raise ValueError("此环境已登记或不可用，请在环境列表核对。")
+            if row["user_id"] == user and row["workspace_id"] == workspace:
+                owned = row
+        return owned
+
     def existing_binding(self, conn, identity, binding, socket_id):
         claimed = self.canonical_claim(conn, socket_id)
         if claimed is not None:
@@ -326,21 +348,8 @@ class TargetRegistry:
             ):
                 raise ValueError("此环境已登记或不可用，请在环境列表核对。")
             return claimed
-        key = self.canonical_key(binding)
-        row = conn.execute(
-            """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
-            AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
-            (binding.socket_path, binding.address, binding.port, key),
-        ).fetchone()
-        if row and (
-            row["user_id"] != identity.user_id
-            or row["workspace_id"] != identity.workspace_id
-            or row["address"] != binding.address
-            or row["port"] != binding.port
-            or row["linux_user"] != binding.username
-            or row["host_key"][:80] != key
-            or row["target_id"] is not None
-        ):
+        row = self.owner_binding(conn, binding, identity.user_id, identity.workspace_id)
+        if row and row["target_id"] is not None:
             raise ValueError("此环境已登记或不可用，请在环境列表核对。")
         return row
 
@@ -384,19 +393,9 @@ class TargetRegistry:
             if claimed["user_id"] != user_id or claimed["workspace_id"] != workspace["id"]:
                 raise ValueError("Socket ownership conflicts with this workspace.")
             return claimed["id"]
-        existing = conn.execute(
-            """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
-            AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
-            (binding.socket_path, binding.address, binding.port, key),
-        ).fetchone()
+        existing = self.owner_binding(conn, binding, user_id, workspace["id"])
         if existing:
-            if (
-                existing["user_id"] == user_id
-                and existing["address"] == binding.address
-                and existing["port"] == binding.port
-                and existing["linux_user"] == binding.username
-                and existing["host_key"][:80] == key
-            ) and self.verified_claim(conn, existing["id"]):
+            if self.verified_claim(conn, existing["id"]):
                 return existing["id"]
             raise ValueError("Destination already has an active binding")
         if (

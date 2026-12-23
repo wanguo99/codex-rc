@@ -14,7 +14,7 @@ from unittest.mock import patch
 import asyncssh
 
 from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import CentralRepository
+from codex_rc.central.repository import SCHEMA_VERSION, CentralRepository
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.vault import CredentialVault, VaultUnavailable, initialize_vault_key, read_vault_key
 
@@ -106,15 +106,20 @@ class RegistryVaultTests(unittest.TestCase):
     def test_exact_reapproval_and_conflicting_source_aliases(self):
         first = self.registry.approve(self.alice.user_id, "one", self.binding)
         self.assertEqual(self.registry.approve(self.alice.user_id, "two", self.binding), first)
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, 24, allow_upgrade=True)
+            self.repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
+        second = self.registry.approve(self.bob.user_id, "independent", self.binding)
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.registry.approve(self.alice.user_id, "same", self.binding), first)
         for conflict in (
-            self.binding,
             replace(self.binding, address="192.0.2.33"),
             replace(self.binding, username="other"),
         ):
             with self.assertRaises(ValueError):
                 self.registry.approve(self.bob.user_id, "conflict", conflict)
         self.registry.revoke(first)
-        self.assertNotEqual(self.registry.approve(self.bob.user_id, "new", self.binding), first)
+        self.assertEqual(self.registry.approve(self.bob.user_id, "new", self.binding), second)
 
     def test_v3_ambiguous_bindings_disabled_on_upgrade(self):
         path = self.root / "v3.db"

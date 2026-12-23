@@ -10,7 +10,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 当前开发和维护部署优先支持 Linux。Linux x64 单文件为主要发行候选，源码仅用于开发和构建，服务部署统一使用可执行文件；Windows 服务端构建已停用，保留 Windows SSH 目标接入。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
 
-> 从旧版本升级前请先检查数据库版本。当前源码使用 schema 24，已有 schema 21、22 或 23 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。直接替换可执行文件无法完成升级。
+> 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。直接替换可执行文件无法完成升级。
 
 [快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
@@ -128,6 +128,8 @@ codex resume --remote 'unix://' SESSION_ID
 | [变更日志](CHANGELOG.md) · [发布验收](docs/release-checklist.md) | 版本与发布状态 |
 
 ## 安全与限制
+
+多个 Web 账号可各自验证并同时绑定同一普通 SSH 账号，分别管理连接和凭据，共享该 SSH 身份可访问的原生会话。
 
 同一站点的浏览器标签页共享登录。换账号请先退出，其他浏览器和设备可独立登录。审批和问答在工作台内实时提醒，还可以在[系统设置中开启通知](docs/user-guide.md#notifications)，使用系统 Web Push 或可选的 Bark 备用通道。工作台可见时，本设备暂停自动推送。升级时请移除旧的 `push_contact` 配置，升级到 schema 24 时需离线迁移并重新登录。
 

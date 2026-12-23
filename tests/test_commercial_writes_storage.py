@@ -33,14 +33,14 @@ class OperationStorageTests(TestCase):
             )
 
     def test_old_storage_requires_explicit_upgrade_and_preserves_operation(self):
-        self.assertEqual(SCHEMA_VERSION, 24)
+        self.assertEqual(SCHEMA_VERSION, 25)
         with self.assertRaisesRegex(ValueError, "explicit"), self.repo.db(write=True) as db:
             self.repo.upgrade(db, SCHEMA_VERSION)
         with self.repo.db(write=True) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 21)
             original = tuple(db.execute("SELECT * FROM central_operations").fetchone())
             self.repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 24)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 25)
             restored = db.execute("SELECT * FROM central_operations").fetchone()
             self.assertEqual(tuple(restored)[: len(original)], original)
             self.assertIsNone(restored["executor_id"])

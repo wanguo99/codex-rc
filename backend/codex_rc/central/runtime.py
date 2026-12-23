@@ -101,7 +101,7 @@ class TargetConnections:
         # At most one delayed recovery per target, tied to its latest attempt.
         self.recovering: dict[str, RecoveryAttempt] = {}
         self.closing = False
-        self.enrolling: dict[tuple[str, str], tuple[str, asyncio.Task]] = {}
+        self.enrolling: dict[tuple[str, ...], tuple[str, asyncio.Task]] = {}
         self.enrollment_attempts: list[tuple[float, str, str]] = []
         self.key_attempts: list[tuple[float, str]] = []
         self.key_workers = asyncio.Semaphore(2)
@@ -456,7 +456,11 @@ class TargetConnections:
         """Verify a deployment-pinned, fixed socket, before persisting its owner binding."""
         socket_id = self.registry.check_enrollment(owner, binding)
         host = self.registry.canonical_key(binding)
-        reservation = ("inventory", socket_id) if socket_id else (host, binding.socket_path)
+        reservation = (
+            ("inventory", socket_id)
+            if socket_id
+            else (owner.workspace_id, owner.user_id, host, binding.socket_path)
+        )
         now = monotonic()
         self.enrollment_attempts = [x for x in self.enrollment_attempts if x[0] > now - 300]
         if (

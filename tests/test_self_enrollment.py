@@ -275,7 +275,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(entry.online)
         self.assertFalse(entry.rpc.closed.is_set())
 
-    async def test_windows_enrollment_uses_pins_and_one_owner_across_aliases(self):
+    async def test_windows_enrollment_uses_pins_and_rejects_conflicting_aliases(self):
         endpoint = "/api/v2/enroll-windows-ssh"
 
         def request(address="192.0.2.40", name="Fixture"):
@@ -1286,6 +1286,41 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(refused.status_code, 404)
         self.assertEqual(len(self.wires), 2)
 
+    async def test_two_owners_enroll_same_ssh_concurrently(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+        for windows in (False, True):
+            endpoint = "/api/v2/enroll-windows-ssh" if windows else "/api/v2/enroll-ssh"
+
+            def body():
+                data = self.body()
+                data["credential"]["remember"] = True
+                if windows:
+                    data["address"] = "192.0.2.40"
+                    data["windowsUser"] = data.pop("linuxUser")
+                return data
+
+            first, second = await asyncio.gather(
+                self.a.post(endpoint, json=body()), self.b.post(endpoint, json=body())
+            )
+            self.assertEqual(first.status_code, 201, first.text)
+            self.assertEqual(second.status_code, 201, second.text)
+            a, b = first.json()["targetId"], second.json()["targetId"]
+            self.assertNotEqual(a, b)
+            self.assertIsNot(self.runtime.active[a].rpc, self.runtime.active[b].rpc)
+            self.assertNotEqual(self.runtime.active[a].manager.epoch, self.runtime.active[b].manager.epoch)
+            self.assertEqual((await self.a.get(f"/api/v2/targets/{b}/credentials")).status_code, 404)
+            with self.repo.db() as db:
+                rows = db.execute(
+                    "SELECT ciphertext FROM target_passwords WHERE target_id IN (?,?)", (a, b)
+                ).fetchall()
+                self.assertEqual(len({row[0] for row in rows}), 2)
+            self.assertEqual((await self.b.get(f"/api/v2/targets/{a}/status")).status_code, 404)
+            self.assertEqual((await self.a.post(f"/api/v2/targets/{b}/disconnect")).status_code, 404)
+            self.assertEqual((await self.a.post(f"/api/v2/targets/{a}/disconnect")).status_code, 200)
+            self.assertTrue(self.runtime.active[b].online)
+            self.assertEqual((await self.b.post(endpoint, json=body())).status_code, 409)
+        self.assertEqual(len(self.wires), 4)
+
     async def test_multiple_devices_and_users(self):
         self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["selfService"])
         first = await self.a.post("/api/v2/enroll-ssh", json=self.body())
@@ -1299,8 +1334,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([method for method, _ in self.wires[0][1].calls], ["initialize", "thread/list"])
         self.assertTrue(self.wires[0][1].calls[1][1]["currentAccountOnly"])
         self.assertEqual((await self.b.get(f"/api/v2/targets/{target}/status")).status_code, 404)
-        # A different Web owner cannot claim the same socket, even with a submitted credential.
-        self.assertEqual((await self.b.post("/api/v2/enroll-ssh", json=self.body())).status_code, 409)
+        self.assertEqual((await self.a.post("/api/v2/enroll-ssh", json=self.body())).status_code, 409)
         self.assertEqual(len(self.wires), 1)
         private = asyncssh.generate_private_key("ssh-ed25519").export_private_key().decode()
         second = await self.a.post(
