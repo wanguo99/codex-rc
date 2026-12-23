@@ -23,6 +23,7 @@ const known = [
   'SshTerminal',
   'NotificationPanel',
   'FlowchartPreview',
+  'ImageViewer',
   'flowchartWorker',
 ]
 const groups = new Map()
@@ -57,11 +58,19 @@ const checks = {
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 },
   notificationsRaw: { actual: groups.get('NotificationPanel').raw, max: 6_000 },
   notifications: { actual: sum(['NotificationPanel']), max: 3_300 },
-  nonTerminalRaw: { actual: jsCssRaw - groups.get('SshTerminal').raw, max: 1_396_000 },
+  // The gesture viewer is fetched only on thumbnail activation. Budget it separately
+  // while keeping the previous aggregate limits for all other modules.
+  imageViewerRaw: { actual: groups.get('ImageViewer').raw, max: 5_000 },
+  imageViewer: { actual: sum(['ImageViewer']), max: 2_800 },
+  nonTerminalRaw: {
+    actual: jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw,
+    max: 1_396_000,
+  },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_750_000 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_755_000 },
+  otherJsCssRaw: { actual: jsCssRaw - groups.get('ImageViewer').raw, max: 1_750_000 },
 }
 async function countBytes(dir) {
   let total = 0
