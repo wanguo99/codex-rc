@@ -3223,6 +3223,13 @@ watch(versions, (next) => {
     v-if="terminal"
     ref="terminalWindow"
     :scope="terminal"
+    :resume-id="
+      !archived && current?.target === terminal.target && current.epoch === terminal.epoch
+        ? current.threadId
+        : undefined
+    "
+    :read-endpoint="(signal) => adapter.readResumeEndpoint(terminal!, signal)"
+    :verify-sensitive="verifyClipboard"
     :confirm-system-paste="appearance.confirmSystemPaste"
     @update:confirm-system-paste="savePersonal({ confirmSystemPaste: $event })"
     :preference-error="syncError"

@@ -5,10 +5,15 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { terminalResumeCommand, type ResumeEndpoint } from '../terminalResume'
+import { copyText } from '../clipboard'
 import type { SessionRef } from '../domain/scope'
 
 const props = defineProps<{
   scope: SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }
+  resumeId?: string
+  readEndpoint: (signal: AbortSignal) => Promise<ResumeEndpoint>
+  verifySensitive: (signal: AbortSignal) => Promise<boolean>
   device: string
   blocked: boolean
   preferenceError?: string
@@ -328,6 +333,7 @@ function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
 }
 function minimize() {
+  inputVersion++
   cancelHold()
   snapshot.value = undefined
   clipboardVersion++
@@ -376,7 +382,39 @@ function fail(code: string) {
   note.value = ''
   close()
 }
+const resuming = ref(false)
+let inputVersion = 0
+async function resumeSession() {
+  const id = props.resumeId
+  if (!id || !ready.value || resuming.value) return
+  const ws = socket
+  const version = inputVersion
+  const valid = () =>
+    socket === ws &&
+    ready.value &&
+    !hidden.value &&
+    !props.blocked &&
+    snapshot.value === undefined &&
+    !preview.value &&
+    props.resumeId === id &&
+    version === inputVersion
+  const signal = AbortSignal.timeout(12000)
+  resuming.value = true
+  try {
+    const command = terminalResumeCommand(id, await props.readEndpoint(signal))
+    if (!valid() || !(await props.verifySensitive(signal)) || !valid()) return
+    const copied = await copyText(command)
+    if (!valid()) return
+    send(new TextEncoder().encode(command + '\r'))
+    if (!copied && ready.value) note.value = '命令已发送，浏览器未允许复制。'
+  } catch {
+    if (valid()) note.value = '无法获取恢复命令，请检查连接后重试。'
+  } finally {
+    resuming.value = false
+  }
+}
 function send(bytes: Uint8Array) {
+  inputVersion++
   const ws = socket
   if (
     snapshot.value !== undefined ||
@@ -653,6 +691,16 @@ onBeforeUnmount(() => {
       <div class="terminal-content" :inert="!!preview">
         <header @pointerdown="drag">
           <strong :title="title">{{ title }}</strong>
+          <button
+            v-if="resumeId && ready && snapshot === undefined"
+            type="button"
+            aria-label="恢复会话"
+            title="在空闲命令行复制并执行当前会话的恢复命令"
+            :disabled="resuming"
+            @click="resumeSession"
+          >
+            {{ compact ? '恢复' : '恢复会话' }}
+          </button>
           <button
             v-if="snapshot === undefined"
             type="button"

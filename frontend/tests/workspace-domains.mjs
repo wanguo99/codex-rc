@@ -2877,6 +2877,23 @@ for (const width of [1280, 375]) {
         const panel = page.getByRole('region', { name: 'SSH 终端' })
         await panel.getByText('paste-ready', { exact: false }).first().waitFor()
         const field = panel.locator(width < 760 ? '.native-input' : '.xterm-helper-textarea')
+        await page.evaluate(() =>
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+              writeText: async (value) => {
+                window.copied = value
+              },
+            },
+          }),
+        )
+        await panel.getByRole('button', { name: '恢复会话' }).click()
+        await page.waitForFunction(() => window.copied)
+        await page.waitForTimeout(100)
+        const command = "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' shared"
+        assert.equal(await page.evaluate(() => window.copied), command)
+        assert.deepEqual(frames.splice(0), [command + '\r'])
+        await page.evaluate(() => delete navigator.clipboard)
         await field.focus()
         if (process.env.PLAYWRIGHT_BROWSER !== 'webkit') {
           await page.evaluate(() => navigator.clipboard.writeText('native'))

@@ -61,7 +61,7 @@ const checks = {
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_748_000 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_750_000 },
 }
 async function countBytes(dir) {
   let total = 0
