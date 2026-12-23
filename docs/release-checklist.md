@@ -143,3 +143,9 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 [发行](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.4) 对应 `1f13c1d`，GitHub [Linux release](https://github.com/wanguo99/codex-rc/actions/runs/51072309416) 构建、归档复验与发布成功。公开下载的 Linux x86_64 包 SHA-256 为 `163fe0dab68b724e837778303e3b37b19aa736801d42a79dbae724c3d52c39e6`。核对签名、归档摘要、标签和在线升级前序 v0.0.3 通过。
 
 [主分支 CI](https://github.com/wanguo99/codex-rc/actions/runs/51072309828) 在 pip-audit 失败。Pillow 13.0.0 命中 [CVE-2026-137940](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9)，当日审计未列修复版本。附件代码未发现受影响的 ImageMath 运算，仍需跟踪上游修复。未禁用检查。更新专项 22 项通过。另一次本机后端全量运行 597 项、跳过 9 项、心跳耗时断言失败 1 项，单独重跑该模块 6 项通过。
+
+### 2026-12-23 同版本重新发布 v0.0.4
+
+经授权将 v0.0.4 从 `1f13c1d` 移到 `b400c7387f8edee78717c45208fd29f7d2f001cb`，替换旧发行 492926813。[发行工作流](https://github.com/wanguo99/codex-rc/actions/runs/51223968215) 成功，[新发行](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.4) 493893170 的四项下载摘要、清单签名及 v0.0.3 基线核对通过。归档 SHA-256 为 `6bf7a7238de40c06e0f233c974e52a3f71885150828be991a68e7beb4b42c4a0`。同版本不自动升级。替换步骤仅用于指定旧发行，完成后从主线移除。
+
+阅读路由使用字面路径后授权清单通过，导出契约无差异。本地后端 599 项，跳过 9 项，未失败。[主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/51223967746) 仍在 pip-audit 失败，本地复核 Pillow 13.0.0 的 CVE-2026-137940，审计未列修复版本。见[维护部署](usr-local-deployment-handoff.md#release-b400c73)。
