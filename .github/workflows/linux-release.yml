@@ -147,5 +147,13 @@ jobs:
           notes="$RUNNER_TEMP/release-notes.md"
           cp "docs/releases/$GITHUB_REF_NAME.md" "$notes"
           printf '\n\n[下载此版本对应源码及构建脚本](https://github.com/wanguo99/codex-rc/archive/%s.tar.gz)\n' "$GITHUB_SHA" >> "$notes"
+          # One-time replacement of the original v0.0.4 release only.
+          if [[ "$GITHUB_REF_NAME" == v0.0.4 ]]; then
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v0.0.4" --jq .sha)" = "$GITHUB_SHA"
+            old="repos/$GITHUB_REPOSITORY/releases/492926813"
+            test "$(gh api "$old" --jq .tag_name)" = v0.0.4
+            gh api --method DELETE "$old"
+          fi
           gh release create "$GITHUB_REF_NAME" dist/codex-rc-linux-amd64.tar.gz dist/SHA256SUMS dist/codex-rc-linux-amd64.json dist/codex-rc-linux-amd64.json.sig \
             --verify-tag --title "Codex RC ${GITHUB_REF_NAME}" --notes-file "$notes" "${channel[@]}"
