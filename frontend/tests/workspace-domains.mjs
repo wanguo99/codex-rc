@@ -3261,6 +3261,32 @@ for (const width of [1280, 375, 390]) {
     )
   })
 }
+test('chat: fullscreen centers desktop replies at the saved content width', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    const reply = page.locator('.transcript .message.agent .bubble').first()
+    await reply.waitFor()
+    for (const percent of [60, 80, 100]) {
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '系统设置' })
+      await dialog.getByRole('slider', { name: '桌面正文宽度' }).fill(String(percent))
+      await dialog.getByRole('button', { name: '保存设置' }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: '窗口内全屏' }).click()
+      await page.locator('.workspace.chat-fullscreen').waitFor()
+      const box = await reply.boundingBox()
+      const available = await page.locator('.chat .transcript').evaluate((el) => el.clientWidth)
+      assert.ok(Math.abs(box.width - (available * percent) / 100) < 2, JSON.stringify(box))
+      assert.ok(Math.abs(box.x + box.width / 2 - 800) < 1, JSON.stringify(box))
+      await page.getByRole('button', { name: '退出全屏' }).click()
+    }
+  })
+})
+
 test('chat: fullscreen preserves drafts and shows the complete working directory on narrow screens', async () => {
   await withWorkspaceFixture(async (ctx) => {
     const { page, sessionRow, a } = ctx
