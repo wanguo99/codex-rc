@@ -2497,18 +2497,6 @@ watch(versions, (next) => {
         <template v-for="env in environments" :key="env.target">
           <p
             v-if="
-              env.connection !== 'online' &&
-              env.connection !== 'offline' &&
-              env.manageable &&
-              (!targetFilter || targetFilter === env.target)
-            "
-            class="muted small"
-          >
-            {{ env.label }} ·
-            {{ { failed: '连接失败', connecting: '正在连接', unknown: '连接状态未知' }[env.connection] }}
-          </p>
-          <p
-            v-else-if="
               env.connection === 'online' &&
               catalog.some((r) => r.kind === 'loading' && r.target === env.target)
             "

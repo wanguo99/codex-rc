@@ -1904,3 +1904,10 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 
 - 单文件 SHA-256 744c2cb8c06fc36b0ee52f16badc73a7acabd8bc96372d1ee31d0912e9c54319
 - 内嵌首页 SHA-256 75238cd3231ab8a30509d988d263158ccd4badf79661eed336a0c3ea2d0e5292
+
+## 224. 2026-12-24 交互浮窗、补充消息与通知
+
+7002 保持 0.0.4 和库 v25，两次切换均完成隔离升级回退演练、生产备份核验、四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 49 项静态资源检查。日志汇总均为 clean。
+
+- df099579799d → a92f83d9ad73。正文点击优先关闭最前方浮窗，审批拒绝选项靠左。最终 Chromium 10 项、WebKit 2 项通过。单文件 SHA-256 `4a8b77e5c2fe4d1afc6c37ff8a39a793868acddccbfdb1d1e0fe81e4ae6b842f`，内嵌首页 SHA-256 `3af0156aa09c2d0c2ff88503330b8cb32487004174a38cff069d21e0d0e8f2fe`。
+- a92f83d9ad73 → e853dc801bda。工作台可见时清理当前安装的系统通知，空闲时聚焦同意本次。运行轮次允许直接输入时可追加消息，不代答交互。后端 65 项、Chromium 17 项和 WebKit 8 项通过。系统通知使用模拟夹具，未实测 iPhone 通知中心，未向真实会话发送消息或审批。单文件 SHA-256 `ab31d13d8357c50df1b212a6dfe3bf17ea9a604b8908f66cad786b3b14f7f8cc`，内嵌首页 SHA-256 `7f2e9814b057464c5fd03ae8355198413a49db42090c5f95e8dfcbc0dce43b5a`。

@@ -1177,10 +1177,7 @@ test('connections: only an empty session list offers setup and reconnect require
     controls.setTargetConnection('west', 'failed')
     await sessionRow('项目 B').waitFor({ state: 'detached' })
     await sessionRow('项目 A').waitFor()
-    await page
-      .locator('.thread-list')
-      .getByText('west · 连接失败', { exact: true })
-      .waitFor({ timeout: 4000 })
+    assert.equal(await page.locator('.thread-list').getByText('west · 连接失败', { exact: true }).count(), 0)
     assert.equal(await empty.count(), 0)
     assert.equal(await shortcut.count(), 0)
     assert.equal(await page.getByText(/运行环境暂不可用|连接暂不可用|前往重连/).count(), 0)
