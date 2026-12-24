@@ -1897,3 +1897,10 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 
 - 单文件 SHA-256 45edc1400d43ada45444f33c57fb023faad60fd6c6e179fed69ba6c532e9e155
 - 内嵌首页 SHA-256 5cec71c413c76ad54184d6aec348a2babc7f6d40f96ff8bbdf9dff7406777f43
+
+## 223. 2026-12-24 登录页焦点顺序与账号下拉箭头
+
+7002 从 65bf18ebc31f 切换至 df099579799d（0.0.4，库 v25）。Chromium、WebKit 登录回归通过，回环登录页 Chromium 隔离上下文使用合成账号名验证 Tab 直接聚焦密码，未提交登录。生产 CSS 作用域标识缩短至四位并保留构建冲突检查。升级回退演练及生产备份核验通过，四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 49 项静态资源检查通过，两轮日志汇总均报告一次工作台读取 409。
+
+- 单文件 SHA-256 744c2cb8c06fc36b0ee52f16badc73a7acabd8bc96372d1ee31d0912e9c54319
+- 内嵌首页 SHA-256 75238cd3231ab8a30509d988d263158ccd4badf79661eed336a0c3ea2d0e5292
