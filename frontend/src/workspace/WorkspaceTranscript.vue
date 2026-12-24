@@ -13,6 +13,7 @@ import type { OutgoingMessage } from './outgoingMessages'
 import type { LiveActivity } from '../liveTranscript'
 import type { useTranscriptReader } from './transcriptStore'
 
+const ReplyNavigation = defineAsyncComponent(() => import('./ReplyNavigation.vue'))
 const TurnActivity = defineAsyncComponent(() => import('../TurnActivity.vue'))
 type ActivityLoader = (
   scope: SessionRef,
@@ -241,24 +242,7 @@ function tapText(event: MouseEvent) {
         />
       </div>
     </div>
-    <div
-      v-if="reader.showStart.value || reader.showLatest.value"
-      class="transcript-jumps"
-      :class="{ idle: reader.jumpsIdle.value }"
-    >
-      <button v-if="reader.showStart.value" type="button" aria-label="跳到回复开头" @click="reader.jumpStart">
-        <span aria-hidden="true">↑</span> 回复开头
-      </button>
-      <button
-        v-if="reader.showLatest.value"
-        class="jump-latest"
-        type="button"
-        aria-label="跳到最新消息"
-        @click="reader.jumpLatest"
-      >
-        <span aria-hidden="true">↓</span> 最新
-      </button>
-    </div>
+    <ReplyNavigation v-if="reader.progress.value !== undefined || reader.showLatest.value" :reader="reader" />
   </div>
   <WorkingIndicator
     v-if="!archived && activeTurnId"
@@ -282,60 +266,5 @@ function tapText(event: MouseEvent) {
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-.transcript-jumps {
-  position: absolute;
-  top: clamp(0px, 100% - 96px, 48px);
-  right: 14px;
-  bottom: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  z-index: 3;
-  pointer-events: none;
-}
-.transcript-jumps.idle:not(:focus-within) {
-  opacity: 0;
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .transcript-jumps.idle:not(:focus-within) {
-    transition:
-      opacity 160ms ease-out,
-      visibility 0s 160ms;
-  }
-}
-.transcript-jumps button {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  pointer-events: auto;
-  border: 1px solid var(--dialog-border);
-  background: color-mix(in srgb, var(--floating-bg) 65%, transparent);
-  opacity: 0.68;
-  color: var(--text);
-  border-radius: 22px;
-  padding: 0 11px;
-  min-height: 40px;
-  font-size: 13px;
-  font-weight: 500;
-}
-.transcript-jumps .jump-latest {
-  margin-top: auto;
-}
-.transcript-jumps button:is(:active, :focus-visible) {
-  opacity: 1;
-  background: var(--floating-bg);
-}
-@media (hover: hover) {
-  .transcript-jumps button:hover {
-    opacity: 1;
-    background: var(--floating-bg);
-  }
-}
-.transcript-jumps span {
-  font-size: 18px;
-  color: var(--chat-link);
 }
 </style>

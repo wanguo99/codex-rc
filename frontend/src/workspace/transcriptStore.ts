@@ -71,54 +71,55 @@ export function useTranscriptReader(
   const error = ref('')
   const busy = ref(false)
   const following = ref(true)
-  const showStart = ref(false)
+  const progress = ref<number>()
+  const showTrack = ref(false)
   const showLatest = ref(false)
   const jumpsIdle = ref(false)
   let hideTimer: number | undefined
   function revealJumps() {
     jumpsIdle.value = false
     window.clearTimeout(hideTimer)
-    hideTimer = window.setTimeout(() => (jumpsIdle.value = true), 3000)
+    hideTimer = window.setTimeout(() => (jumpsIdle.value = true), 2000)
   }
   let frame = 0
 
-  // Only the message crossing the upper edge can have a visible body and
-  // a hidden start. Hit-test there instead of measuring the entire history.
-  function replyStart(view: HTMLElement) {
+  // Probe just inside the 8px inset used when jumping to a reply.
+  // This also keeps the slider mounted at its zero endpoint.
+  function replyRange(view: HTMLElement) {
     const bounds = view.getBoundingClientRect()
     if (!bounds.height || !bounds.width) return
     const reply = document
-      .elementsFromPoint(bounds.left + bounds.width / 2, bounds.top + 1)
+      .elementsFromPoint(bounds.left + bounds.width / 2, bounds.top + 10)
       .find((el) => el.matches('.message.agent') && view.contains(el))
     const rect = reply?.getBoundingClientRect()
-    if (rect && rect.height > view.clientHeight && rect.top < bounds.top - 1)
-      return view.scrollTop + rect.top - bounds.top - 8
+    if (!rect || rect.height <= view.clientHeight) return
+    const offset = bounds.top + 8 - rect.top
+    return { offset: Math.abs(offset) < 1 ? 0 : offset, travel: rect.height - view.clientHeight + 16 }
   }
   function updateJumps() {
     if (frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
       const view = chat.value
-      // Live output also updates geometry. Only a newly available action
-      // or an actual reader scroll should restart the idle delay.
-      const start = !!view && replyStart(view) !== undefined
+      const range = view && replyRange(view)
       const latest = !!view && !following.value && view.scrollHeight - view.clientHeight - view.scrollTop > 1
-      if ((start && !showStart.value) || (latest && !showLatest.value)) revealJumps()
-      showStart.value = start
+      if ((range && progress.value === undefined) || (latest && !showLatest.value)) revealJumps()
+      progress.value = range ? Math.min(100, Math.max(0, (100 * range.offset) / range.travel)) : undefined
+      if (!range) showTrack.value = false
       showLatest.value = latest
     })
   }
-  function jumpStart() {
+  function seek(percent: number) {
     const view = chat.value
     if (!view) return
-    const top = replyStart(view)
-    if (top === undefined) return
-    following.value = false
-    view.scrollTop = top
-    restored = undefined
-    // Record before the browser's scroll event so this jump cannot trigger pagination.
+    const range = replyRange(view)
+    if (!range) return
+    view.scrollTop += (range.travel * percent) / 100 - range.offset
+    following.value = percent === 100 && atLatest()
+    moved()
+    revealJumps()
+    // Prevent seeking to the first line from triggering history pagination.
     rememberGeometry(view)
-    updateJumps()
   }
   function jumpLatest() {
     following.value = true
@@ -230,7 +231,9 @@ export function useTranscriptReader(
     window.clearTimeout(hideTimer)
     cancelAnimationFrame(frame)
     frame = 0
-    showStart.value = showLatest.value = false
+    progress.value = undefined
+    showTrack.value = false
+    showLatest.value = false
     cancelRead()
     lifetime.abort()
     lifetime = new AbortController()
@@ -420,12 +423,13 @@ export function useTranscriptReader(
     }
     const up = viewport.scrollTop < previousTop
     if (viewport.scrollTop !== previousTop) {
+      showTrack.value = true
       following.value = atLatest()
       if (viewport.clientHeight && performance.now() < manualUntil && (up || browsing)) {
         intent()
         moved()
       }
-      if (showStart.value || showLatest.value) revealJumps()
+      if (progress.value !== undefined || showLatest.value) revealJumps()
     }
     if (!following.value && up && viewport.scrollTop < 40) older()
     rememberGeometry(viewport)
@@ -456,10 +460,11 @@ export function useTranscriptReader(
     error,
     busy,
     following,
-    showStart,
+    progress,
+    showTrack,
     showLatest,
     jumpsIdle,
-    jumpStart,
+    seek,
     jumpLatest,
     load,
     intent,

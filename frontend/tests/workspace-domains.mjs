@@ -3514,8 +3514,51 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
           items: [{ id: 'long-reply', type: 'agentMessage', status: 'inProgress', ...patch }],
         },
       ])
+    const slider = page.getByRole('slider', { name: '当前回复阅读进度' })
+    async function scrub() {
+      await scrollUp()
+      await slider.waitFor({ timeout: 3000 })
+      const box = await slider.boundingBox()
+      const x = box.x + box.width / 2
+      const touch =
+        page.viewportSize().width < 500 && page.context().browser().browserType().name() === 'chromium'
+          ? await page.context().newCDPSession(page)
+          : null
+      if (touch) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y: box.y + box.height - 8 }],
+        })
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y: box.y + box.height / 2 }],
+        })
+      } else {
+        await page.mouse.move(x, box.y + box.height - 8)
+        await page.mouse.down()
+        await page.mouse.move(x, box.y + box.height / 2, { steps: 8 })
+      }
+      await page.locator('.reply-track output').waitFor({ timeout: 2000 })
+      assert.ok(Math.abs(Number(await slider.getAttribute('aria-valuenow')) - 50) < 2)
+      const area = await pane.boundingBox()
+      const body = await reply.boundingBox()
+      assert.ok(Math.abs(body.y + body.height / 2 - area.y - area.height / 2) < body.height * 0.02)
+      if (touch) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await touch.detach()
+      } else await page.mouse.up()
+      await slider.press('Home')
+      await start.waitFor({ state: 'detached', timeout: 2000 })
+      await slider.press('End')
+      await start.waitFor({ timeout: 2000 })
+      await slider.press('ArrowUp')
+      await slider.blur()
+      await latest.click({ timeout: 2000 })
+      await latest.waitFor({ state: 'detached' })
+    }
     stream({ text: '长回复首句' }, true)
     await reply.waitFor()
+    assert.equal(await slider.count(), 0)
     assert.equal(await start.count(), 0)
     await scrollUp()
     await latest.waitFor()
@@ -3523,6 +3566,7 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
     await latest.waitFor({ state: 'detached' })
     stream({ delta: '\n\n继续阅读'.repeat(65) })
     await start.waitFor()
+    await scrub()
     await checkJumpPositions()
     // A second scroll renews the delay, even when both actions remain available.
     await page.waitForTimeout(1800)
@@ -3532,6 +3576,7 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
     assert.ok(await latest.isVisible())
     await start.waitFor({ state: 'hidden', timeout: 3000 })
     await latest.waitFor({ state: 'hidden', timeout: 1000 })
+    assert.ok(await slider.isHidden())
     await scrollUp()
     await start.waitFor({ timeout: 2000 })
     await latest.waitFor({ timeout: 2000 })
@@ -3551,6 +3596,7 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
       const el = document.querySelector('.transcript')
       return el.scrollHeight - el.scrollTop - el.clientHeight < 2
     })
+    await scrub()
     await checkJumpPositions()
     await latest.focus()
     await page.waitForTimeout(3300)
