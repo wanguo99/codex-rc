@@ -838,13 +838,8 @@ function retryMessage() {
   const item = retryItem.value
   retryPrompt.value = null
   if (!item?.message) return
-  if (
-    !inputReady.value ||
-    !currentRowScope(item.scope) ||
-    (mobile.value && !mobileChat.value) ||
-    commands.control.value?.thread.activeTurnId !== item.message.expectedTurnId
-  ) {
-    commandError.value = '会话或轮次已变化，未重新发送。'
+  if (!inputReady.value || !currentRowScope(item.scope) || (mobile.value && !mobileChat.value)) {
+    commandError.value = '当前会话暂时无法发送，请稍后重试。'
     return
   }
   if (!item.textOnly && Date.now() - item.startedAtMs > 15 * 60_000) {
@@ -3046,7 +3041,7 @@ watch(versions, (next) => {
       @close="retryPrompt = null"
     >
       <header class="dialog-header"><h2>重新发送消息？</h2></header>
-      <div class="dialog-body">此消息发送失败，是否重新发送？</div>
+      <div class="dialog-body">会话运行中将追加原消息和附件，空闲时开始新一轮。</div>
       <footer class="dialog-footer">
         <button class="outline" @click="retryPrompt = null">取消</button
         ><button class="primary" @click="retryMessage">重新发送</button>

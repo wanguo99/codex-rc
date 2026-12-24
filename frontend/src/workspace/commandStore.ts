@@ -19,7 +19,8 @@ import { useReceiptChecks } from './receiptChecks'
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 export type SubmissionPreview = {
-  submitted: (id: string) => void
+  retry?: boolean
+  submitted: (id: string, turn?: string | null) => void
   refused: () => void
 }
 
@@ -272,12 +273,20 @@ export function useCommands(
       const fresh = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || !writeReady(signal)) throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
-      if (
-        command.kind === 'message' &&
-        command.inputVersion !== undefined &&
-        command.inputVersion !== fresh.inputVersion
-      )
-        throw new Error('该会话已有新输入或新一轮，请核对后再发送。')
+      // A rejected message is a new, explicit send. For a live turn steer
+      // against the same snapshot we just authorized, never a cached turn.
+      if (command.kind === 'message') {
+        if (command.inputVersion && !fresh.inputVersion) throw new Error('无法核对输入版本。')
+        if (t.activeTurnId || preview?.retry) {
+          command = {
+            ...command,
+            expectedTurnId: t.activeTurnId,
+            inputVersion: fresh.inputVersion ?? command.inputVersion,
+          }
+        } else if (command.inputVersion !== undefined && command.inputVersion !== fresh.inputVersion) {
+          throw new Error('该会话已有新输入或新一轮，请核对后再发送。')
+        }
+      }
       const settings = command.kind === 'settings' || command.kind === 'permissions'
       const common =
         (settings ? fresh.settingsPermitted : fresh.permitted) &&
@@ -298,7 +307,7 @@ export function useCommands(
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
         remember(scope, operationId, command.kind)
-        preview?.submitted(operationId)
+        preview?.submitted(operationId, t.activeTurnId)
       })
       if (!active) return
       resolve(scope, result)

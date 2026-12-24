@@ -329,6 +329,7 @@ export async function assertRetryScope(ctx, changed) {
   const { page, controls, a, commandWrites } = ctx
   a.status = 'active'
   a.activeTurnId = 'turn-original'
+  controls.controlStatusOverride = { inputVersion: 'a'.repeat(64) }
   const { input, send } = await open(ctx)
   const text = '相同文本的两次尝试'
   const failed = button(byText(page, text), '发送失败')
@@ -343,22 +344,15 @@ export async function assertRetryScope(ctx, changed) {
   await input.fill('未发送的草稿')
   await failed.first().click()
   if (changed) a.activeTurnId = 'turn-other'
+  controls.controlStatusOverride = { inputVersion: 'b'.repeat(64) }
   await button(page, '重新发送').click()
-  if (changed) {
-    await page
-      .getByText(/会话状态已变化|会话或轮次已变化/)
-      .first()
-      .waitFor()
-    assert.equal(commandWrites.length, 2)
-    assert.equal(await failed.count(), 2)
-  } else {
-    await page.locator('.message.user[data-message-key]').filter({ hasText: text }).waitFor()
-    assert.equal(commandWrites.length, 3)
-    assert.equal(commandWrites.at(-1).body.expectedTurnId, 'turn-original')
-    assert.equal(new Set(commandWrites.map((w) => w.body.operationId)).size, 3)
-    assert.equal(await failed.count(), 1)
-    assert.equal(await byText(page, text).count(), 2)
-  }
+  await page.locator('.message.user[data-message-key]').filter({ hasText: text }).waitFor()
+  assert.equal(commandWrites.length, 3)
+  assert.equal(commandWrites.at(-1).body.expectedTurnId, changed ? 'turn-other' : 'turn-original')
+  assert.equal(commandWrites.at(-1).body.inputVersion, 'b'.repeat(64))
+  assert.equal(new Set(commandWrites.map((w) => w.body.operationId)).size, 3)
+  assert.equal(await failed.count(), 1)
+  assert.equal(await byText(page, text).count(), 2)
   assert.equal(await input.inputValue(), '未发送的草稿')
 }
 

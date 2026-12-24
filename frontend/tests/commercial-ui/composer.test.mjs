@@ -544,3 +544,45 @@ test('image viewer fits the viewport, zooms around pointers and resets', async (
     await viewer.waitFor({ state: 'hidden' })
   })
 })
+
+test('active turn changes append the original image once without a reload', async () => {
+  await chat(async ({ page, editor, send, controls, a, commandWrites }) => {
+    const image = await attachImage(editor)
+    await page.locator('.composer .attachment-thumb').waitFor()
+    controls.rejectNext = true
+    await editor.fill('向当前轮次追加图片')
+    await page.route(
+      '**/targets/east/threads/shared/control',
+      async (route) => {
+        a.status = 'active'
+        a.activeTurnId = 'new-active'
+        controls.controlStatusOverride = { inputVersion: 'c'.repeat(64) }
+        await route.fallback()
+      },
+      { times: 1 },
+    )
+    const sent = page.waitForResponse('**/targets/east/threads/shared/messages')
+    await send.click()
+    await sent
+    assert.equal(commandWrites.length, 1)
+    const body = commandWrites[0].body
+    assert.equal(body.expectedTurnId, 'new-active')
+    assert.equal(body.inputVersion, 'c'.repeat(64))
+    assert.equal(body.text, '向当前轮次追加图片')
+    assert.deepEqual(body.images, [image])
+    await page.getByRole('button', { name: '发送失败' }).click()
+    await page.locator('.attach-button:enabled').waitFor()
+    a.activeTurnId = 'next-turn'
+    controls.controlStatusOverride = { inputVersion: 'd'.repeat(64) }
+    const retried = page.waitForResponse('**/targets/east/threads/shared/messages')
+    await page.getByRole('button', { name: '重新发送', exact: true }).click()
+    await retried
+    assert.equal(commandWrites.length, 2)
+    const retry = commandWrites[1].body
+    assert.notEqual(retry.operationId, body.operationId)
+    assert.equal(retry.expectedTurnId, 'next-turn')
+    assert.equal(retry.inputVersion, 'd'.repeat(64))
+    assert.equal(retry.text, body.text)
+    assert.deepEqual(retry.images, [image])
+  })
+})

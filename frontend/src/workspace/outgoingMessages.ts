@@ -175,11 +175,14 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
   }
   function attempt(item: Preview): SubmissionPreview {
     const scope = item.scope
+    const retry = item.state === 'rejected'
     item.state = 'submitting'
     item.operationId = undefined
     item.reviewed = false
     return {
-      submitted(id) {
+      retry,
+      submitted(id, turn) {
+        if (turn !== undefined) item.expectedTurnId = turn
         // Only the adapter assigns a real operation ID, after all preflight
         // checks. Never journal the temporary UI ID or the message content.
         if (showing(scope)) item.baseline = new Set(messages.value.map(({ key }) => key))
