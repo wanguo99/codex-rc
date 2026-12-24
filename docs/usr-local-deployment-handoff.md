@@ -1890,3 +1890,10 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 
 - 单文件 SHA-256 081b883478a8fd5f0f01c369f4e7e280d672b929e556f1f97e75195163244145
 - 内嵌首页 SHA-256 79ae3cc44d6678351032f7f5fced2344e9f63031d44bac06e561acafaef2148b
+
+## 222. 2026-12-24 会话列表右滑打开侧栏
+
+7002 从 963bbba4d02d 切换至 65bf18ebc31f（0.0.4，库 v25）。移动端会话列表支持右滑打开导航侧栏。Chromium 三项、WebKit 两项手势回归通过，WebKit 跳过 Chromium 专属触摸用例。升级回退演练及生产备份核验通过，四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 49 项静态资源检查通过，两轮日志 clean。
+
+- 单文件 SHA-256 45edc1400d43ada45444f33c57fb023faad60fd6c6e179fed69ba6c532e9e155
+- 内嵌首页 SHA-256 5cec71c413c76ad54184d6aec348a2babc7f6d40f96ff8bbdf9dff7406777f43
