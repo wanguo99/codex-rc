@@ -2579,6 +2579,52 @@ test('lifecycle: historical preview never resumes until an explicit click', asyn
   })
 })
 
+for (const typing of [true, false])
+  test('interactions: approval focus and steering while typing=' + typing, async () => {
+    await withWorkspaceFixture(async (ctx) => {
+      const { page, a, controls, versions, publish, commandWrites, windowWrites } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await ctx.sessionRow('项目 A').click()
+      page.setDefaultTimeout(6000)
+      const input = page.getByLabel('会话消息输入')
+      await input.fill(typing ? '继续补充' : '')
+      await input.focus()
+      const approval = {
+        key: 'steer-approval',
+        title: '审批测试',
+        method: 'item/commandExecution/requestApproval',
+        command: 'echo fixture',
+        cwd: '/fixture/project',
+        reason: '',
+        submitted: false,
+        options: ['accept', 'decline'],
+        contextIncomplete: false,
+      }
+      controls.windowFixtures = { east: [approval], west: [] }
+      Object.assign(a, {
+        status: 'active',
+        activeTurnId: 'fixture-active',
+        flags: ['waitingOnApproval'],
+        needsAttention: true,
+        blockingAttention: true,
+        pendingKeys: [approval.key],
+        pendingCount: 1,
+      })
+      versions.east.revision++
+      publish()
+      const allow = page.getByRole('button', { name: '同意本次', exact: true })
+      await allow.waitFor()
+      assert.ok(await (typing ? input : allow).evaluate((el) => el === document.activeElement))
+      if (typing) {
+        await page.locator('button.send:enabled').click()
+        for (let i = 0; i < 60 && !commandWrites.length; i++) await page.waitForTimeout(50)
+        assert.equal(commandWrites[0]?.body.expectedTurnId, 'fixture-active')
+      }
+      assert.equal(windowWrites.length, 0)
+    })
+  })
+
 test('interactions: mobile transcript tap dismisses approval before fullscreen', async () => {
   await withWorkspaceFixture(
     async (ctx) => {
@@ -4820,6 +4866,11 @@ for (const width of [375, 1280])
           Object.defineProperty(navigator, 'serviceWorker', {
             value: {
               register: async () => {},
+              controller: {
+                postMessage: (message) => {
+                  if (message === 'rc-clear') window.clearCount = (window.clearCount || 0) + 1
+                },
+              },
               getRegistration: async () => ({
                 active: true,
                 pushManager: {
@@ -4844,6 +4895,16 @@ for (const width of [375, 1280])
           await route.fulfill({ json: req.method() === 'POST' ? { channel: 'web' } : state })
         })
         await loginWorkspace(ctx)
+        await page.waitForFunction(() => window.clearCount > 0)
+        await page.evaluate(() => {
+          const count = window.clearCount
+          for (const state of ['hidden', 'visible']) {
+            Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+            document.dispatchEvent(new Event('visibilitychange'))
+            if (window.clearCount !== count + Number(state === 'visible')) throw Error(state)
+          }
+          delete document.visibilityState
+        })
         if (width < 760) await page.getByRole('button', { name: '展开导航侧栏' }).click()
         await page.getByRole('button', { name: '系统设置', exact: true }).click()
         const dialog = page.getByRole('dialog', { name: '系统设置' })
@@ -4919,6 +4980,12 @@ test('notifications: service worker verifies device before display and opens onl
   const waitUntil = (p) => {
     pending = p
   }
+  const closed = []
+  self.registration.getNotifications = async () =>
+    ['Codex RC', 'Other', 'Codex RC'].map((title) => ({ title, close: () => closed.push(title) }))
+  handlers.message({ data: 'rc-clear', waitUntil })
+  await pending
+  assert.deepEqual(closed, ['Codex RC', 'Codex RC'])
   const event = {
     data: { json: () => ({ ticket, device: 'fixture-device', body: '任务已完成' }) },
     waitUntil,

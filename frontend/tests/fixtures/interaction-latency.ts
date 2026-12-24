@@ -57,8 +57,6 @@ createApp({
         responseState: () => response.value,
         automatic: true,
         busy: commands.busy.value,
-        hostClass: 'fixture-host',
-        manualTitle: 'fixture',
       })
   },
 }).mount('#app')

@@ -35,7 +35,7 @@ async def send_message(
     async with s.lock:
         rpc = manager.ensure_connected()
         facts = s.facts()
-        if facts.pending_or_uncertain or not facts.attached:
+        if facts.message_blocked or not facts.attached:
             raise Conflict("请先处理待交互请求。")
         epoch = manager.epoch
         # Codex accepts a new turn after systemError. Keep the same input
@@ -59,12 +59,12 @@ async def send_message(
                 raise Conflict("上一轮已变化。")
         meta = read_thread(await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}), ident)
         facts = s.facts()
-        if epoch != manager.epoch or manager.states.get(ident) is not s or facts.pending_or_uncertain:
+        if epoch != manager.epoch or manager.states.get(ident) is not s or facts.message_blocked:
             raise Conflict("会话状态已变化。")
         native = ThreadFacts.observe(meta)
         if meta.get("id") != ident or not manager.eligible(meta) or not native.can_accept_direct_input:
             raise Conflict("当前会话不接受直接输入。")
-        if native.flags:
+        if native.flags and not (native.status == "active" and expected and native.steer_flags_known):
             raise Conflict("请先处理待交互请求。")
 
         def claim():
@@ -75,7 +75,7 @@ async def send_message(
                 or manager.states.get(ident) is not s
                 or not manager.allowed(ident)
                 or not facts.attached
-                or facts.pending_or_uncertain
+                or facts.message_blocked
                 or facts.active_turn != expected
                 or (recovering and next(reversed(s.turns), None) != boundary)
             ):

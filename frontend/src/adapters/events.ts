@@ -106,7 +106,11 @@ export function subscribeEvents(
   function pageHidden() {
     report(false)
   }
+  function clearNotices() {
+    if (document.visibilityState === 'visible') navigator.serviceWorker?.controller?.postMessage('rc-clear')
+  }
   function visibilityChanged() {
+    clearNotices()
     report()
     if (document.visibilityState === 'visible') foreground()
     else cancelProbe()
@@ -164,6 +168,7 @@ export function subscribeEvents(
     }
   }
   connect()
+  clearNotices()
   document.addEventListener('visibilitychange', visibilityChanged)
   window.addEventListener('pageshow', pageShown)
   window.addEventListener('pagehide', pageHidden)

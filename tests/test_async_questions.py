@@ -249,6 +249,24 @@ class AsyncQuestionSendTests(unittest.IsolatedAsyncioTestCase):
         state.remember_async_item(question())
         return manager, state, next(iter(state.async_pending.values()))
 
+    async def test_message_steers_without_resolving_pending_request(self):
+        for flag in ("waitingOnApproval", "waitingOnUserInput"):
+            manager, state, _ = await self.make_state("active")
+            state.metadata["status"]["activeFlags"] = [flag]
+            state.waiting_children.add("child")
+            manager.rpc.call.return_value = {"thread": state.metadata}
+            claim = Mock()
+            await manager.send_message(THREAD, "additional context", "turn", before_send=claim)
+            manager.rpc.call.await_args.kwargs["before_send"]()
+            claim.assert_called_once()
+            self.assertEqual(manager.rpc.call.await_args.args[0], "turn/steer")
+            self.assertEqual(manager.rpc.call.await_args.args[1]["expectedTurnId"], "turn")
+            self.assertTrue(state.waiting_children)
+            self.assertTrue(state.async_pending)
+            state.pending_uncertain = True
+            with self.assertRaises(Conflict):
+                await manager.send_message(THREAD, "stale", "turn")
+
     async def test_active_steer_and_idle_start_use_native_envelope(self):
         for status in ("active", "idle"):
             manager, state, req = await self.make_state(status)

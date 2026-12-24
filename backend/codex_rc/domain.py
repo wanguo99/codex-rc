@@ -660,6 +660,18 @@ class ThreadFacts:
         return self.pending_or_uncertain or bool(self.flags)
 
     @property
+    def message_blocked(self) -> bool:
+        # Only steer a known running turn. Approval and question responses
+        # still require their own request-specific operations.
+        if self.status == "active" and self.active_turn:
+            return self.pending_uncertain or not self.steer_flags_known
+        return self.blocking_attention
+
+    @property
+    def steer_flags_known(self) -> bool:
+        return all(flag in ("waitingOnApproval", "waitingOnUserInput") for flag in self.flags)
+
+    @property
     def local_activity(self) -> bool:
         return self.pending_or_uncertain or self.async_pending or bool(self.active_turn)
 

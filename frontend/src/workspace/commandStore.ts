@@ -55,9 +55,11 @@ export function requireCurrentInteraction(
 
 function messageReady(control: CommandControl) {
   const t = control.thread
-  if (!t.canSend || (t.blockingAttention ?? t.needsAttention)) return false
+  if (!t.canSend) return false
+  if (t.status === 'active') return !!t.activeTurnId
+  if (t.blockingAttention ?? t.needsAttention) return false
   if (t.status === 'systemError') return t.activeTurnId === null
-  return t.status === 'idle' || (t.status === 'active' && !!t.activeTurnId)
+  return t.status === 'idle'
 }
 
 export function useCommands(

@@ -146,8 +146,6 @@ createApp({
                 responseState,
                 automatic: true,
                 busy: false,
-                hostClass: 'fixture-host',
-                manualTitle: 'fixture',
               }),
         ],
       )

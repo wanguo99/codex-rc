@@ -49,7 +49,6 @@ const props = defineProps<{
   previewQueued?: (scope: SessionRef, request: Pending, answer: Answer) => (() => void) | undefined
   automatic: boolean
   busy: boolean
-  hostClass: string
   layoutKey?: string
   aboveListNavigation?: boolean
 }>()
@@ -871,8 +870,6 @@ defineExpose({ open, clear, dismissFront })
       v-for="entry in front ? [front] : []"
       :key="entry.key"
       :ref="(panel) => panelRef(entry.key, panel)"
-      :host-class="hostClass"
-      panel-class="quick-dialog"
       title="待处理交互"
       :accessible-label="
         windows.length > 1 && entry.request

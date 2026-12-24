@@ -107,6 +107,18 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
+self.addEventListener('message', (event) => {
+  if (event.data !== 'rc-clear' || !self.registration.getNotifications) return
+  event.waitUntil(
+    self.registration
+      .getNotifications()
+      .then((items) => {
+        for (const item of items) if (item.title === 'Codex RC') item.close()
+      })
+      .catch(() => {}),
+  )
+})
+
 self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {

@@ -11,8 +11,6 @@ const props = withDefaults(
   defineProps<{
     title: string
     subtitle: string
-    hostClass?: string
-    panelClass?: string
     disabled?: boolean
     dock?: boolean
     accessibleLabel?: string
@@ -147,7 +145,19 @@ function followInlineReview(event: Event) {
   inlineObserver.observe(card)
 }
 onMounted(() => {
-  if (props.dock) document.addEventListener('focusin', focusOutside)
+  if (!props.dock) return
+  document.addEventListener('focusin', focusOutside)
+  const active = document.activeElement
+  if (
+    !document.hidden &&
+    (active === document.body ||
+      (active instanceof HTMLTextAreaElement &&
+        active.matches('.composer-editor textarea:not([data-composing])') &&
+        !active.value))
+  )
+    element.value
+      ?.querySelector<HTMLElement>('.interaction-banner-buttons .primary:enabled')
+      ?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => {
   inlineObserver?.disconnect()
@@ -160,7 +170,6 @@ defineExpose({ element, focusPreview })
     :is="dock ? 'aside' : 'div'"
     :class="[
       dock ? 'interaction-dock-host' : 'central-inline-interaction',
-      hostClass,
       { 'interaction-expanded': dock && expanded },
     ]"
     :data-tone="dock ? tone : undefined"
@@ -168,8 +177,7 @@ defineExpose({ element, focusPreview })
     <section
       ref="element"
       :class="[
-        dock ? 'dialog interaction-dock' : 'central-interaction-inline',
-        panelClass,
+        dock ? 'dialog interaction-dock quick-dialog' : 'central-interaction-inline',
         { 'interaction-approval': panelMode === 'approval' },
       ]"
       :role="dock ? 'region' : 'group'"
@@ -245,6 +253,7 @@ defineExpose({ element, focusPreview })
             type="button"
             class="primary"
             :disabled="quickDisabled || !canQuickAccept"
+            @keydown.enter="($event.repeat || $event.isComposing) && $event.preventDefault()"
             @click="quickAnswer('accept')"
           >
             同意本次
@@ -293,11 +302,6 @@ defineExpose({ element, focusPreview })
 </template>
 
 <style scoped>
-.central-interaction-dialog .dialog-header,
-.central-interaction-dialog .dialog-footer {
-  flex: none;
-}
-.central-interaction-dialog .dialog-body,
 .central-interaction-content {
   min-height: 0;
   overflow-y: auto;
@@ -370,13 +374,5 @@ defineExpose({ element, focusPreview })
   .central-inline-interaction:has(.request-approval-details[open]) {
     padding-block: 1px;
   }
-}
-.central-interaction-dialog .dialog-body {
-  overflow-wrap: anywhere;
-}
-:global(.workspace.mobile-layout .central-interaction-dialog .dialog-header),
-:global(.workspace.mobile-layout .central-interaction-dialog .dialog-body),
-:global(.workspace.mobile-layout .central-interaction-dialog .dialog-footer) {
-  padding: 8px 10px;
 }
 </style>

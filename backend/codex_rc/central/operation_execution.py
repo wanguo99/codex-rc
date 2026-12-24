@@ -340,7 +340,7 @@ class OperationExecutor:
         def claim():
             current = manager.require(thread)
             facts = current.facts()
-            if not facts.attached or facts.blocking_attention or facts.active_turn != body.expectedTurnId:
+            if not facts.attached or facts.message_blocked or facts.active_turn != body.expectedTurnId:
                 raise Conflict("会话或待交互状态已变化。")
             if images and current.summary().get("model") != model:
                 raise Conflict("模型已变化，请重新核对图片输入能力。")

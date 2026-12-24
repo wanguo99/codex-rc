@@ -2822,7 +2822,7 @@ watch(versions, (next) => {
             :template-library="promptLibrary"
             :disabled="false"
             :placeholder="
-              (statusThread?.blockingAttention ?? statusThread?.needsAttention)
+              !canSend && (statusThread?.blockingAttention ?? statusThread?.needsAttention)
                 ? '等待交互后发送 · Shift+Enter 换行'
                 : 'Enter 发送 · Shift+Enter 换行'
             "
@@ -3148,7 +3148,6 @@ watch(versions, (next) => {
       :preview-queued="previewQueued"
       :automatic="dockInteractions"
       :busy="commandBusy"
-      host-class="central-interaction-dock"
       @denied="interactionDenied"
     />
     <Teleport v-if="activeInteraction && inlineTarget" :to="inlineTarget">

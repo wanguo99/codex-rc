@@ -662,6 +662,7 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
         v-model="draft"
         aria-label="会话消息输入"
         enterkeyhint="send"
+        :data-composing="composing || undefined"
         :aria-invalid="!!draft && !message.valid && !composing"
         rows="1"
         :disabled="disabled"
