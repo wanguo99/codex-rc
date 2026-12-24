@@ -905,6 +905,16 @@
   z-index: 28;
   background: var(--backdrop);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace > .rail.rail-drawer {
+    animation: rail-enter 190ms ease-out;
+  }
+}
+@keyframes rail-enter {
+  from {
+    transform: translateX(-100%);
+  }
+}
 .workspace > .rail.rail-drawer {
   position: absolute;
   inset: 0 auto 0 0;

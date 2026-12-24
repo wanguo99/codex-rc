@@ -94,7 +94,7 @@ import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
-import { chatSwipe, pullRefresh } from './touchNavigation'
+import { chatSwipe, listGestures } from './touchNavigation'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
@@ -1316,13 +1316,12 @@ const {
   distance: pullDistance,
   pending: pullPending,
   threshold: pullThreshold,
-} = pullRefresh(
+} = listGestures(
   () =>
     mobile.value &&
     !mobileChat.value &&
     !drawerOpen.value &&
     !workspaceModalOpen.value &&
-    !scanDisabled.value &&
     !batchBusy.value &&
     !lifecycleBusy.value &&
     !props.connectionsLocked
@@ -1334,6 +1333,8 @@ const {
         ])
       : undefined,
   scan,
+  openDrawer,
+  () => !scanDisabled.value,
 )
 async function scan() {
   if (scanning.value) return

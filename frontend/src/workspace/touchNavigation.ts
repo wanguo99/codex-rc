@@ -117,28 +117,38 @@ export function chatSwipe(
   }
 }
 
-export function pullRefresh(scope: () => string | undefined, refresh: () => Promise<void>) {
+export function listGestures(
+  scope: () => string | undefined,
+  refresh: () => Promise<void>,
+  openDrawer: () => void,
+  canRefresh: () => boolean,
+) {
   const distance = ref(0)
   const pending = ref(false)
   const threshold = 74
   let origin: (NonNullable<ReturnType<typeof start>> & { key: string }) | undefined
+  let horizontal = false
   function cancel() {
     origin = undefined
+    horizontal = false
     distance.value = 0
   }
   function valid(e: TouchEvent) {
-    return (
-      origin &&
-      origin.key === scope() &&
-      (e.currentTarget as HTMLElement).scrollTop <= 0 &&
-      !e.defaultPrevented
-    )
+    return origin && origin.key === scope() && !e.defaultPrevented
+  }
+  function atTop(e: TouchEvent) {
+    return !pending.value && canRefresh() && (e.currentTarget as HTMLElement).scrollTop <= 0
   }
   const events = {
     touchstart(e: TouchEvent) {
       cancel()
       const key = scope()
-      if (!key || pending.value || (e.currentTarget as HTMLElement).scrollTop > 0) return
+      if (
+        !key ||
+        !(e.target instanceof Element) ||
+        e.target.closest('button:not(.thread-row),input,select,a,label')
+      )
+        return
       const point = start(e)
       if (point) origin = { ...point, key }
     },
@@ -147,24 +157,30 @@ export function pullRefresh(scope: () => string | undefined, refresh: () => Prom
       if (!origin) return
       const p = e.touches[0]
       if (!valid(e) || e.touches.length !== 1 || p.identifier !== origin.id) return cancel()
-      const dy = p.clientY - origin.y
-      if (dy < -4 || Math.abs(p.clientX - origin.x) > Math.max(10, dy * 0.7)) return cancel()
-      if (dy < 5) {
-        distance.value = 0
-        return
+      const dx = p.clientX - origin.x,
+        dy = p.clientY - origin.y
+      if (!horizontal && !distance.value) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return
+        if (dx > 1.5 * Math.abs(dy) && origin.x >= 24 && e.timeStamp - origin.time < 350) horizontal = true
+        else if (dy <= 0 || Math.abs(dx) > dy * 0.7) return cancel()
+      }
+      if (!horizontal) {
+        if (!atTop(e) || dy <= 0 || Math.abs(dx) > Math.max(10, dy * 0.7)) return cancel()
+        distance.value = Math.min(dy, 120)
       }
       if (e.cancelable) e.preventDefault()
-      distance.value = Math.min(dy, 120)
     },
     async touchend(e: TouchEvent) {
-      const ready =
-        valid(e) &&
-        !e.touches.length &&
-        e.changedTouches[0]?.identifier === origin?.id &&
-        distance.value >= threshold
+      const p = e.changedTouches[0]
+      if (!origin || !valid(e) || e.touches.length || p?.identifier !== origin.id) return cancel()
+      const dx = p.clientX - origin.x
+      const open =
+        horizontal && dx >= Math.min(90, innerWidth * 0.22) && dx > 1.5 * Math.abs(p.clientY - origin.y)
+      const ready = atTop(e) && distance.value >= threshold
       cancel()
-      if (!ready) return
+      if (!open && !ready) return
       if (e.cancelable) e.preventDefault()
+      if (open) return openDrawer()
       pending.value = true
       try {
         await refresh()

@@ -115,6 +115,14 @@ export default defineConfig({
   ],
   build: {
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
+        },
+      },
+    },
     chunkSizeWarningLimit: 507,
     minify: 'terser',
     terserOptions: { maxWorkers: 2, module: true, compress: { passes: 2 } },
