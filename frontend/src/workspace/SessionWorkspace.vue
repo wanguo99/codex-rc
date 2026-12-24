@@ -2727,7 +2727,7 @@ watch(versions, (next) => {
         />
         <WorkspaceTranscript
           :key="rowKey(selected)"
-          @read="mobile && toggleFullscreen()"
+          @read="interactionDock?.dismissFront() || (mobile && toggleFullscreen())"
           :reader="reader"
           :scope="selected"
           :archived="archived"
@@ -3149,7 +3149,6 @@ watch(versions, (next) => {
       :automatic="dockInteractions"
       :busy="commandBusy"
       host-class="central-interaction-dock"
-      manual-title="待处理交互"
       @denied="interactionDenied"
     />
     <Teleport v-if="activeInteraction && inlineTarget" :to="inlineTarget">

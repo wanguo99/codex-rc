@@ -50,7 +50,6 @@ const props = defineProps<{
   automatic: boolean
   busy: boolean
   hostClass: string
-  manualTitle: string
   layoutKey?: string
   aboveListNavigation?: boolean
 }>()
@@ -148,7 +147,7 @@ function setPanelMode(key: string, mode: typeof panelMode.value) {
 }
 
 function previewTitle(entry: Entry) {
-  const title = questionSummary(entry.request) || (entry.request?.title ?? props.manualTitle)
+  const title = questionSummary(entry.request) || (entry.request?.title ?? '待处理交互')
   if (entry.response === 'unknown') return '结果待核对 · ' + title
   if (entry.request && entry.group.windowErrors.has(entry.request.key)) return '提交未完成 · ' + title
   if (entry.request?.submitted || entry.response) return '已提交，等待确认'
@@ -848,7 +847,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('blur', releaseBounds)
   stopObservingViewport?.()
 })
-defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
+function dismissFront() {
+  if (!front.value) return false
+  close(front.value)
+  return true
+}
+defineExpose({ open, clear, dismissFront })
 </script>
 
 <template>
@@ -869,7 +873,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       :ref="(panel) => panelRef(entry.key, panel)"
       :host-class="hostClass"
       panel-class="quick-dialog"
-      :title="entry.group.automatic ? '待处理交互' : manualTitle"
+      title="待处理交互"
       :accessible-label="
         windows.length > 1 && entry.request
           ? entry.request.title +

@@ -88,9 +88,11 @@ watch(
     if (value) detailsOpen.value = true
   },
 )
+const negative = (value: string) => ['decline', 'cancel'].includes(value)
 const approvalOptions = computed(() =>
   props.request.options
-    .filter((value) => !props.request.contextIncomplete || ['decline', 'cancel'].includes(value))
+    .filter((value) => !props.request.contextIncomplete || negative(value))
+    .sort((a, b) => Number(negative(b)) - Number(negative(a)))
     .map((value) => ({
       value,
       label:

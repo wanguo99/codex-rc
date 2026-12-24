@@ -2579,6 +2579,33 @@ test('lifecycle: historical preview never resumes until an explicit click', asyn
   })
 })
 
+test('interactions: mobile transcript tap dismisses approval before fullscreen', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, interactionWrites } = ctx
+      page.setDefaultTimeout(5000)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').click()
+      const stack = page.locator('.interaction-window-stack')
+      await stack.getByRole('button', { name: '查看详情', exact: true }).click()
+      const choices = stack.locator('.request-approval button.option')
+      await choices.first().waitFor()
+      assert.match(await choices.first().innerText(), /拒绝/)
+      assert.match(await choices.last().innerText(), /允许/)
+      await stack.getByRole('button', { name: '收起交互面板' }).click()
+      const chat = page.locator('.transcript')
+      const tap = () => chat.tap({ position: { x: 3, y: 10 } })
+      await tap()
+      await stack.getByRole('button', { name: '同意本次' }).waitFor({ state: 'hidden' })
+      assert.equal(await page.locator('.workspace.chat-fullscreen').count(), 0)
+      await tap()
+      await page.locator('.workspace.chat-fullscreen').waitFor()
+      assert.equal(interactionWrites.length, 0)
+    },
+    { hasTouch: true, viewport: { width: 390, height: 844 } },
+  )
+})
+
 test('interactions: dismissing a banner is not approval or resolution', async () => {
   await loggedIn(async ({ page, sessionRow, interactionWrites, updateAttention }) => {
     const banner = page.getByRole('region', { name: '待处理交互', exact: true })
