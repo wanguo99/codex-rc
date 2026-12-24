@@ -1911,3 +1911,10 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 
 - df099579799d → a92f83d9ad73。正文点击优先关闭最前方浮窗，审批拒绝选项靠左。最终 Chromium 10 项、WebKit 2 项通过。单文件 SHA-256 `4a8b77e5c2fe4d1afc6c37ff8a39a793868acddccbfdb1d1e0fe81e4ae6b842f`，内嵌首页 SHA-256 `3af0156aa09c2d0c2ff88503330b8cb32487004174a38cff069d21e0d0e8f2fe`。
 - a92f83d9ad73 → e853dc801bda。工作台可见时清理当前安装的系统通知，空闲时聚焦同意本次。运行轮次允许直接输入时可追加消息，不代答交互。后端 65 项、Chromium 17 项和 WebKit 8 项通过。系统通知使用模拟夹具，未实测 iPhone 通知中心，未向真实会话发送消息或审批。单文件 SHA-256 `ab31d13d8357c50df1b212a6dfe3bf17ea9a604b8908f66cad786b3b14f7f8cc`，内嵌首页 SHA-256 `7f2e9814b057464c5fd03ae8355198413a49db42090c5f95e8dfcbc0dce43b5a`。
+
+## 225. 2026-12-24 会话列表连接提示
+
+7002 从 e853dc801bda 切换到 327b2bb0edb2，版本 0.0.4、库 v25。单台 SSH 状态保留在连接管理，全部不可用时显示统一入口。Chromium、WebKit 连接管理测试和 WebKit 工作台静默断线回前台恢复模拟通过，未确认手机短时重连的实际原因。升级回退演练、备份核验和四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS、各 49 项静态资源检查通过，两轮日志汇总 clean。
+
+- 单文件 SHA-256 a6d095758d72606cc1314e95ba97c9fbf4390cd9bde181d50aea424e4b326c86
+- 内嵌首页 SHA-256 6b5f65f1f9182db3e2936201ddbe0221fb5823c83ebfd29dec279e866bc1974c
