@@ -43,10 +43,20 @@ const username = ref('')
 const saveName = ref(false)
 const keepLogin = ref(false)
 const offlineCheck = ref(false)
+const nameField = ref<HTMLInputElement>()
 const names = ref(loginNames())
 const openNames = ref(false)
 function dismissNames(event: Event) {
   if (!(event.target instanceof Element && event.target.closest('.login-names'))) openNames.value = false
+}
+function closeNames() {
+  openNames.value = false
+  nameField.value?.focus()
+}
+function focusNames() {
+  if (!names.value.length) return
+  openNames.value = true
+  void nextTick(() => document.querySelector<HTMLButtonElement>('.login-options button')?.focus())
 }
 function toggleNames() {
   names.value = loginNames()
@@ -575,10 +585,12 @@ const backdropEvents = backdropDismiss(closeAccount)
         @accepted="acceptedTicket"
       />
       <form v-else-if="auth && !auth.authenticated" method="post" @submit.prevent="login">
-        <div class="login-names" @keydown.esc="openNames = false">
+        <div class="login-names" @keydown.esc="closeNames">
           <label for="login-name">用户名</label>
           <input
             id="login-name"
+            ref="nameField"
+            @keydown.down.prevent="focusNames"
             @focus="names = loginNames()"
             @input="openNames = false"
             v-model="username"
@@ -593,11 +605,10 @@ const backdropEvents = backdropDismiss(closeAccount)
             v-if="names.length"
             type="button"
             aria-label="已记住的账号"
+            tabindex="-1"
             :aria-expanded="openNames"
             @click="toggleNames"
-          >
-            ⌄
-          </button>
+          />
           <div v-if="openNames && names.length" class="login-options">
             <div v-for="name in names" :key="name">
               <button type="button" @click="chooseName(name)">
@@ -716,14 +727,35 @@ const backdropEvents = backdropDismiss(closeAccount)
 <style>
 .login-names {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 .login-card .login-names input {
+  grid-area: 2/1;
   padding-right: 46px;
 }
 .login-names > button {
-  position: absolute;
-  right: 0;
-  bottom: 0;
+  grid-area: 2/1;
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  z-index: 1;
+}
+.login-names > button::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.login-names > button:hover,
+.login-names > button[aria-expanded='true'] {
+  color: var(--accent);
+}
+.login-names > button[aria-expanded='true']::before {
+  transform: translateY(2px) rotate(225deg);
 }
 .login-names button {
   min-width: 42px;

@@ -101,7 +101,7 @@ export default defineConfig({
           if (!production) return hash(path)
           const id = Number.parseInt(hash(path + source), 16)
             .toString(36)
-            .slice(-5)
+            .slice(-4)
           const owner = scopeOwners.get(id)
           if (owner && owner !== path) throw new Error('Vue scope collision: ' + owner + ' and ' + path)
           scopeOwners.set(id, path)
