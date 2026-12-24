@@ -318,6 +318,8 @@ export async function runInteractionsSettings(context) {
     await settings.getByRole('tab', { name: '交互', exact: true }).click()
     await settings.getByLabel('待处理交互', { exact: true }).selectOption(String(automatic))
     await settings.getByRole('button', { name: '保存设置', exact: true }).click()
+    await settings.getByRole('button', { name: '已保存', exact: true }).waitFor()
+    await settings.getByRole('button', { name: '关闭设置', exact: true }).click()
     await settings.waitFor({ state: 'detached' })
   }
   await editInteractionMode(false)

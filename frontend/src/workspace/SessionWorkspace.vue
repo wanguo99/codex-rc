@@ -88,7 +88,6 @@ import {
 import ToolRail, { type RailAction } from '../ToolRail.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
 import { useDesktopRail } from './desktopRail'
-import type { Appearance } from '../appearance'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
@@ -206,9 +205,6 @@ function closeSettings(restoreFocus = true) {
   settingsPanel.value = undefined
   if (restoreFocus) restoreRailFocus()
   return true
-}
-async function saveWorkspaceAppearance(value: Appearance) {
-  if ((await savePanel(value)) && settingsPanel.value === 'settings') closeSettings()
 }
 // A phone in landscape is wider than the portrait breakpoint but still has
 // very little vertical space. Do not treat a short mouse-driven desktop or
@@ -3167,7 +3163,7 @@ watch(versions, (next) => {
       :saving="savingSettings"
       :appearance="appearance"
       :mobile="mobile"
-      @save="saveWorkspaceAppearance"
+      :save="savePanel"
       @close="closeSettings()"
     />
     <slot name="connections" :mobile="mobile" :enroll="!!connectionEntry && !environments.length" />

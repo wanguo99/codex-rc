@@ -10,12 +10,13 @@ defineProps<{
   panel: 'settings' | 'version'
   appearance: Appearance
   loading: boolean
+  save: (value: Appearance) => Promise<boolean>
   saving: boolean
   syncError: string
   mobile: boolean
   updates?: ReturnType<typeof useServiceUpdates>
 }>()
-const emit = defineEmits<{ close: []; save: [Appearance] }>()
+const emit = defineEmits<{ close: [] }>()
 </script>
 
 <template>
@@ -29,13 +30,7 @@ const emit = defineEmits<{ close: []; save: [Appearance] }>()
   >
     <p v-if="syncError" role="alert">{{ syncError }}</p>
     <p v-if="loading" role="status">正在读取设置…</p>
-    <AppearancePanel
-      v-else
-      :saving="saving"
-      :updates="updates"
-      :appearance="appearance"
-      @save="emit('save', $event)"
-    />
+    <AppearancePanel v-else :saving="saving" :updates="updates" :appearance="appearance" :save="save" />
   </WorkspacePanel>
   <WorkspacePanel
     v-else

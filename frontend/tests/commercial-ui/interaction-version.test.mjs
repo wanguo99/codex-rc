@@ -294,6 +294,8 @@ test('an inline answer uses the observed version and a before-dispatch rejection
     assert.equal(await preference.inputValue(), 'true')
     await preference.selectOption({ label: '会话内' })
     await button(settings, '保存设置').click()
+    await settings.getByRole('button', { name: '已保存', exact: true }).waitFor()
+    await settings.getByRole('button', { name: '关闭设置', exact: true }).click()
     const inline = page.getByRole('group', { name: '待处理交互', exact: true })
     await inline.getByText('合成审批', { exact: true }).waitFor()
     assert.equal(data.writes.length, 0)

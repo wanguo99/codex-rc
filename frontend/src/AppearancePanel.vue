@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId, nextTick, defineAsyncComponent } from 'vue'
+import { watch, ref, useId, nextTick, defineAsyncComponent } from 'vue'
 import { sshTerminalEnabled } from './adapters/deployment'
 import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
@@ -7,6 +7,7 @@ import ProjectFeedback from './ProjectFeedback.vue'
 import { version } from '../package.json'
 import UpdatePolicy from './UpdatePolicy.vue'
 const props = defineProps<{
+  save: (value: Appearance) => Promise<boolean>
   saving: boolean
   appearance: Appearance
   updates?: ReturnType<typeof useServiceUpdates>
@@ -45,8 +46,21 @@ function navigate(e: KeyboardEvent, i: number) {
   active.value = tabs[index]
   void nextTick(() => document.getElementById(id + active.value)?.focus())
 }
-const emit = defineEmits<{ save: [Appearance] }>()
 const value = ref<Appearance>({ ...props.appearance, statusFields: [...props.appearance.statusFields] })
+const saved = ref(false)
+let edits = 0
+watch(
+  value,
+  () => {
+    edits++
+    saved.value = false
+  },
+  { deep: true, flush: 'sync' },
+)
+async function saveSettings() {
+  const revision = edits
+  saved.value = (await props.save(value.value)) && revision === edits
+}
 const labels: Record<StatusField, string> = {
   model: '模型',
   effort: '推理强度',
@@ -252,7 +266,9 @@ function move(key: StatusField, delta: number) {
     </section>
     <div v-show="active !== '更新与反馈'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
-      <button class="primary" :disabled="saving" @click="emit('save', value)">保存设置</button>
+      <button class="primary" :disabled="saving" @click="saveSettings" aria-live="polite">
+        {{ saving ? '保存中…' : saved ? '已保存' : '保存设置' }}
+      </button>
     </div>
   </div>
 </template>
