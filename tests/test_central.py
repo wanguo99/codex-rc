@@ -382,10 +382,28 @@ class CentralWebTests(unittest.TestCase):
             confirmSystemPaste=False,
             notifications=["approval", "question", "complete", "failure"],
         )
-        legacy = {**settings, "chatMargin": 80}
+        legacy = {**settings, "chatMargin": 80, "statusFields": ["model", "quota", "git"]}
         del legacy["chatWidth"]
         with patch("codex_rc.central.appearance.read", return_value=dict(revision=3, settings=legacy)):
-            self.assertEqual(a.get(path).json(), dict(revision=3, settings={**settings, "chatWidth": 90}))
+            self.assertEqual(
+                a.get(path).json(),
+                dict(
+                    revision=3,
+                    settings={
+                        **settings,
+                        "chatWidth": 90,
+                        "statusFields": [
+                            "model",
+                            "effort",
+                            "quota",
+                            "git",
+                            "permission",
+                            "resetTime",
+                            "resetCountdown",
+                        ],
+                    },
+                ),
+            )
         self.assertEqual(second.get(path).json()["revision"], 3)
         body = dict(revision=3, settings=settings)
         self.assertEqual(a.put(path, json=body).status_code, 403)
@@ -409,6 +427,29 @@ class CentralWebTests(unittest.TestCase):
             second.put(path, json=dict(revision=4, settings=settings), headers=HEADERS).status_code, 200
         )
         self.assertEqual(a.get(path).json(), dict(revision=5, settings=settings))
+        for revision, fields in enumerate(
+            [
+                [
+                    "model",
+                    "effort",
+                    "quota",
+                    "git",
+                    "permission",
+                    "resetTime",
+                    "resetCountdown",
+                    "connection",
+                    "context",
+                ],
+                ["effort", "resetCountdown"],
+                ["model", "resetTime"],
+            ],
+            5,
+        ):
+            settings["statusFields"] = fields
+            self.assertEqual(
+                a.put(path, json=dict(revision=revision, settings=settings), headers=HEADERS).status_code, 200
+            )
+            self.assertEqual(second.get(path).json()["settings"]["statusFields"], fields)
 
     def test_prompt_library_account_scope_without_target_connection(self):
         a, b, second = self.client(), self.client(), self.client()

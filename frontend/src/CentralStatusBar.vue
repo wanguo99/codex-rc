@@ -17,7 +17,7 @@ const props = defineProps<{
   limits: Limits | null
   quotaStale: boolean
   canOpenSettings?: boolean
-  fields?: StatusField[]
+  fields: StatusField[]
   connected?: boolean
 }>()
 const emit = defineEmits<{ settings: [] }>()
@@ -28,28 +28,30 @@ watch(
     quotaOpen.value = false
   },
 )
-const modelText = computed(() =>
-  [props.thread.model ?? '模型未知', props.thread.reasoningEffort].filter(Boolean).join(' · '),
-)
-const fields = computed<StatusField[]>(() => props.fields ?? ['model', 'quota', 'context'])
-const isPrimary = (field: StatusField) => field === 'model' || field === 'quota'
-const primaryFields = computed(() => fields.value.filter(isPrimary))
-const secondaryFields = computed(() => fields.value.filter((field) => !isPrimary(field)))
+const isPrimary = (field: StatusField) => field === 'model' || field === 'effort' || field === 'quota'
+const primaryFields = computed(() => props.fields.filter(isPrimary))
+const secondaryFields = computed(() => {
+  const fields: (StatusField | 'both')[] = props.fields.filter((field) => !isPrimary(field))
+  const i = fields.indexOf('resetTime')
+  if (i >= 0 && fields[i + 1] === 'resetCountdown') fields.splice(i, 2, 'both')
+  return fields
+})
 const quotaText = computed(() => quotaPercentSummary(props.limits))
 </script>
 <template>
-  <StatusStrip class="central-status-footer">
+  <StatusStrip v-if="fields.length" class="central-status-footer">
     <template #primary>
       <template v-for="field in primaryFields" :key="field">
         <button
-          v-if="field === 'model'"
+          v-if="field !== 'quota'"
           class="status-control model-control"
-          :title="modelText"
-          :aria-label="'模型与权限：' + modelText"
+          :aria-label="
+            field === 'model' ? '模型与权限：' + thread.model : '推理强度：' + thread.reasoningEffort
+          "
           :disabled="!canOpenSettings"
           @click="emit('settings')"
         >
-          {{ modelText }} ▾
+          {{ field === 'model' ? (thread.model ?? '模型未知') : (thread.reasoningEffort ?? '默认') }} ▾
         </button>
         <button
           v-else-if="quotaText !== '—'"
@@ -76,17 +78,23 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
         <span v-else-if="field === 'connection' && connected !== undefined" class="status-control">
           {{ connected ? '已连接' : '连接不可用' }}
         </span>
+        <button
+          v-else-if="field === 'permission'"
+          class="status-control permission-control"
+          :aria-label="'权限 ' + (thread.permissionProfile ?? '未知') + '，选择权限模式'"
+          :disabled="!canOpenSettings"
+          :title="'权限 ' + (thread.permissionProfile ?? '未知')"
+          @click="emit('settings')"
+        >
+          权限 {{ thread.permissionProfile ?? '未知' }} ▾
+        </button>
+        <QuotaResetStatus
+          v-else-if="field === 'both' || field === 'resetTime' || field === 'resetCountdown'"
+          :mode="field"
+          :limits="limits"
+          :stale="quotaStale"
+        />
       </template>
-      <button
-        class="status-control permission-control"
-        :aria-label="'权限 ' + (thread.permissionProfile ?? '未知') + '，选择权限模式'"
-        :disabled="!canOpenSettings"
-        :title="'权限 ' + (thread.permissionProfile ?? '未知')"
-        @click="emit('settings')"
-      >
-        权限 {{ thread.permissionProfile ?? '未知' }} ▾
-      </button>
-      <QuotaResetStatus v-if="fields.includes('quota')" :limits="limits" :stale="quotaStale" />
     </template>
   </StatusStrip>
   <CentralQuotaDetails

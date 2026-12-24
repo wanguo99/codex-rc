@@ -2,9 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { quotaResetSummary, type Limits } from './domain/usage'
 
-const props = defineProps<{ limits: Limits | null; stale: boolean }>()
+const props = defineProps<{
+  limits: Limits | null
+  stale: boolean
+  mode: 'resetTime' | 'resetCountdown' | 'both'
+}>()
 const now = ref(new Date())
-const summary = computed(() => quotaResetSummary(props.limits, now.value))
+const summary = computed(() => quotaResetSummary(props.limits, now.value, props.mode))
 function tick() {
   if (!document.hidden) now.value = new Date()
 }

@@ -48,7 +48,11 @@ function navigate(e: KeyboardEvent, i: number) {
 const emit = defineEmits<{ save: [Appearance] }>()
 const value = ref<Appearance>({ ...props.appearance, statusFields: [...props.appearance.statusFields] })
 const labels: Record<StatusField, string> = {
-  model: '模型与推理强度',
+  model: '模型',
+  effort: '推理强度',
+  permission: '权限',
+  resetTime: '重置时间',
+  resetCountdown: '重置倒计时',
   git: 'Git 分支',
   context: '上下文',
   quota: '账户额度',

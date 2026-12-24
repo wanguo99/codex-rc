@@ -3467,6 +3467,10 @@
             "items": {
               "enum": [
                 "model",
+                "effort",
+                "permission",
+                "resetTime",
+                "resetCountdown",
                 "git",
                 "context",
                 "quota",
@@ -3474,7 +3478,7 @@
               ],
               "type": "string"
             },
-            "maxItems": 5,
+            "maxItems": 9,
             "title": "Statusfields",
             "type": "array"
           },

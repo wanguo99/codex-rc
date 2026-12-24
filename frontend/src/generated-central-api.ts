@@ -2735,7 +2735,17 @@ export interface components {
       /** Renderallmessages */
       renderAllMessages: boolean
       /** Statusfields */
-      statusFields: ('model' | 'git' | 'context' | 'quota' | 'connection')[]
+      statusFields: (
+        | 'model'
+        | 'effort'
+        | 'permission'
+        | 'resetTime'
+        | 'resetCountdown'
+        | 'git'
+        | 'context'
+        | 'quota'
+        | 'connection'
+      )[]
       /**
        * Syncreading
        * @default true

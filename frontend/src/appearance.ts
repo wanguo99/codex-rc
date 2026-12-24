@@ -1,6 +1,15 @@
 import { isSortMode, type SortMode } from './sessionSorting'
 import { isThemePreference, PUBLIC_THEME, type ThemePreference } from './documentTheme'
-export type StatusField = 'model' | 'git' | 'context' | 'quota' | 'connection'
+export type StatusField =
+  | 'model'
+  | 'effort'
+  | 'permission'
+  | 'resetTime'
+  | 'resetCountdown'
+  | 'git'
+  | 'context'
+  | 'quota'
+  | 'connection'
 export interface Appearance {
   theme: ThemePreference
   width: number
@@ -16,7 +25,17 @@ export interface Appearance {
   notifications: ('approval' | 'question' | 'complete' | 'failure')[]
   terminalPasteEnter: boolean
 }
-export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
+export const STATUS_FIELDS: StatusField[] = [
+  'model',
+  'effort',
+  'git',
+  'context',
+  'quota',
+  'connection',
+  'permission',
+  'resetTime',
+  'resetCountdown',
+]
 export const LIST_WIDTH = { min: 240, max: 480, default: 348 }
 export const CHAT_WIDTH = { min: 50, max: 100, default: 90 }
 const KEY = 'codex-rc.appearance.v1'

@@ -1,5 +1,6 @@
 """Account preferences independent of SSH targets and device layout."""
 
+import json
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
@@ -15,7 +16,19 @@ from .update_state import read
 class PersonalSettings(StrictBody):
     theme: Literal["system", "light", "dark"]
     chatWidth: int = Field(strict=True, ge=50, le=100)
-    statusFields: list[Literal["model", "git", "context", "quota", "connection"]] = Field(max_length=5)
+    statusFields: list[
+        Literal[
+            "model",
+            "effort",
+            "permission",
+            "resetTime",
+            "resetCountdown",
+            "git",
+            "context",
+            "quota",
+            "connection",
+        ]
+    ] = Field(max_length=9)
     renderAllMessages: StrictBool
     autoInteractionPopup: StrictBool
     terminalPasteEnter: StrictBool
@@ -54,20 +67,32 @@ def _appearance(db, database, identity, change):
     row = db.execute("SELECT data FROM appearance WHERE workspace=? AND user=?", key).fetchone()
 
     def save(view):
-        db.execute("INSERT OR REPLACE INTO appearance VALUES(?,?,?)", (*key, view.model_dump_json()))
+        db.execute(
+            "INSERT OR REPLACE INTO appearance VALUES(?,?,?)",
+            (*key, json.dumps({**view.model_dump(), "statusFieldsVersion": 2})),
+        )
 
     scope = "\0".join((database.name, identity.workspace_id, identity.user_id))
     name = "appearance-" + sha256(scope.encode()).hexdigest() + ".json"
     try:
-        data = None if row else read(database.parent, name)
+        data = json.loads(row[0]) if row else read(database.parent, name)
         if data and isinstance(data.get("settings"), dict) and "chatMargin" in data["settings"]:
             # A pixel margin has no unique percentage without the old viewport.
             data["settings"].pop("chatMargin")
             data["settings"].setdefault("chatWidth", 90)
+        if data is not None and not isinstance(data, dict):
+            raise ValueError("Invalid appearance")
+        version = data.pop("statusFieldsVersion", 1) if data else 1
         current = AppearanceChange.model_validate(data) if data else None
-        if row:
-            current = AppearanceChange.model_validate_json(row[0])
-        elif current:
+        if current and version == 1:
+            # Previously permission was unconditional and two controls were grouped.
+            fields = current.settings.statusFields
+            if "model" in fields:
+                fields.insert(fields.index("model") + 1, "effort")
+            fields.append("permission")
+            if "quota" in fields:
+                fields.extend(["resetTime", "resetCountdown"])
+        if current and not row:
             save(current)
         revision = current.revision if current else 0
         if change is None:

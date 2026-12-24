@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
   grid-column: 1 / -1;
   justify-self: start;
 }
-.status-wrapped:not([data-measuring]) .status-row-secondary:has(.quota-reset-control) {
+.status-strip:not([data-measuring]) .status-row-secondary {
   flex-wrap: wrap;
   row-gap: 0;
 }

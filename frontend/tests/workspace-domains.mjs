@@ -3622,6 +3622,32 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
   })
 })
 
+test('appearance: independent status fields persist without model or quota', async () => {
+  const personal = { revision: 0, settings: null }
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '系统设置' })
+      await dialog.getByRole('tab', { name: '状态', exact: true }).click()
+      for (const name of ['模型', '权限', '重置时间', '账户额度', '上下文', 'Git 分支', '连接状态']) {
+        await dialog.getByRole('checkbox', { name, exact: true }).uncheck()
+      }
+      await dialog.getByRole('button', { name: '保存设置' }).click()
+      await dialog.waitFor({ state: 'detached' })
+      assert.deepEqual(personal.settings.statusFields, ['effort', 'resetCountdown'])
+      await sessionRow('项目 A').click()
+      const strip = page.locator('.central-status-footer')
+      await strip.locator('.quota-reset-control').filter({ hasText: '剩余' }).waitFor()
+      assert.doesNotMatch(await strip.innerText(), /权限|额度|\d+:\d+/)
+      assert.equal(await strip.getByRole('button', { name: /推理强度/ }).count(), 1)
+    },
+    { personal },
+  )
+})
+
 test('chat: quota countdown fits a phone and recalculates on foreground', async () => {
   await withWorkspaceFixture(async (ctx) => {
     const { page, sessionRow, updateAttention } = ctx

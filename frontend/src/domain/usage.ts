@@ -56,7 +56,11 @@ function countdown(ms: number) {
 
 // The status bar summarizes the same first quota group as the percentage.
 // Provider timestamps are Unix seconds; display in the browser's timezone.
-export function quotaResetSummary(limits: Limits | null, now = new Date()) {
+export function quotaResetSummary(
+  limits: Limits | null,
+  now = new Date(),
+  mode: 'resetTime' | 'resetCountdown' | 'both' = 'both',
+) {
   const windows = limits?.available ? (limits.items[0]?.windows ?? []) : []
   const result = windows.map((window) => {
     const minutes = window.durationMinutes
@@ -83,8 +87,12 @@ export function quotaResetSummary(limits: Limits | null, now = new Date()) {
       year === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
     const prefix =
       today && (minutes ?? 0) < 1440 ? '' : (year !== now.getFullYear() ? year + '/' : '') + monthDay + ' '
+    const left = countdown(date.getTime() - now.getTime())
     return {
-      compact: label + ' ' + prefix + time + '（' + countdown(date.getTime() - now.getTime()) + '）',
+      compact:
+        label +
+        ' ' +
+        (mode === 'resetCountdown' ? left : prefix + time + (mode === 'both' ? '（' + left + '）' : '')),
       detail: label + ' ' + year + '/' + monthDay + ' ' + time,
     }
   })

@@ -208,6 +208,8 @@ test('quota reset display preserves separate windows, local dates and unavailabl
     compact: '5h 15:05（剩余4h 35m） · 7d 12/09 (周三) 08:09（剩余2d 21h）',
     detail: '5h 2026/12/06 (周日) 15:05 · 7d 2026/12/09 (周三) 08:09',
   })
+  assert.equal(quotaResetSummary(limits, now, 'resetTime').compact, '5h 15:05 · 7d 12/09 (周三) 08:09')
+  assert.equal(quotaResetSummary(limits, now, 'resetCountdown').compact, '5h 剩余4h 35m · 7d 剩余2d 21h')
   windows[0].resetsAt = seconds(new Date(2027, 0, 2, 1, 2))
   windows[1].resetsAt = seconds(new Date(2026, 11, 6, 11, 30))
   assert.ok(quotaResetSummary(limits, now).compact.endsWith('7d 12/06 (周日) 11:30（剩余1h 00m）'))
