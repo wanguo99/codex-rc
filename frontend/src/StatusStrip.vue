@@ -206,12 +206,6 @@ onBeforeUnmount(() => {
 .status-strip :deep(button.status-control:hover:not(:disabled)) {
   background: var(--accent-bg);
 }
-.status-strip :deep(.context-control) {
-  flex: 0 1 auto;
-}
-.status-strip :deep(.quota-control) {
-  flex: 0 1 auto;
-}
 .status-strip :deep(.quota-reset-control) {
   flex: 0 0 auto;
   white-space: normal;
@@ -219,12 +213,6 @@ onBeforeUnmount(() => {
 }
 .status-strip :deep(.model-control) {
   flex: 0 2 auto;
-}
-.status-strip :deep(.permission-control) {
-  flex: 0 1 auto;
-}
-.status-strip :deep(.status-branch) {
-  flex: 0 10 auto;
 }
 :global(.workspace.mobile-layout .status-strip) {
   gap: 0 6px;

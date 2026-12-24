@@ -15,23 +15,17 @@ const props = defineProps<{
 const NotificationPanel = defineAsyncComponent(() => import('./NotificationPanel.vue'))
 const kinds = { approval: '待审批', question: '待回答', complete: '任务完成', failure: '执行异常' }
 const categories = {
-  主题与布局: ['外观', 'M4 4h16v16H4zM4 10h16M10 10v10'],
-  阅读与交互: [
-    '交互',
-    'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5',
-  ],
-  终端: [
-    '终端',
-    'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3M13 15h4',
-  ],
-  状态栏: ['状态', 'M4 19v-5M10 19V5M16 19V9M22 19V3'],
-  通知: ['通知', 'M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4'],
-  更新与反馈: ['更新', 'M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6'],
+  外观: 'M4 4h16v16H4zM4 10h16M10 10v10',
+  交互: 'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5',
+  终端: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9l3 3-3 3M13 15h4',
+  状态: 'M4 19v-5M10 19V5M16 19V9M22 19V3',
+  通知: 'M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4',
+  更新: 'M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6',
 }
 const tabs = (Object.keys(categories) as (keyof typeof categories)[]).filter(
   (tab) => tab !== '终端' || sshTerminalEnabled,
 )
-const active = ref('主题与布局')
+const active = ref('外观')
 const id = useId()
 function navigate(e: KeyboardEvent, i: number) {
   const count = tabs.length
@@ -48,6 +42,11 @@ function navigate(e: KeyboardEvent, i: number) {
 }
 const value = ref<Appearance>({ ...props.appearance, statusFields: [...props.appearance.statusFields] })
 const saved = ref(false)
+watch(saved, (visible, _, cleanup) => {
+  if (!visible) return
+  const timer = window.setTimeout(() => (saved.value = false), 2500)
+  cleanup(() => clearTimeout(timer))
+})
 let edits = 0
 watch(
   value,
@@ -58,6 +57,7 @@ watch(
   { deep: true, flush: 'sync' },
 )
 async function saveSettings() {
+  saved.value = false
   const revision = edits
   saved.value = (await props.save(value.value)) && revision === edits
 }
@@ -116,16 +116,16 @@ function move(key: StatusField, delta: number) {
           stroke-linejoin="round"
           stroke-linecap="round"
         >
-          <path :d="categories[tab][1]" />
+          <path :d="categories[tab]" />
         </svg>
-        <span>{{ categories[tab][0] }}</span>
+        <span>{{ tab }}</span>
       </button>
     </div>
     <section
-      v-show="active === '主题与布局'"
+      v-show="active === '外观'"
       role="tabpanel"
-      :id="id + 'panel主题与布局'"
-      :aria-labelledby="id + '主题与布局'"
+      :id="id + 'panel外观'"
+      :aria-labelledby="id + '外观'"
       class="appearance-group"
     >
       <label class="appearance-control">
@@ -161,10 +161,10 @@ function move(key: StatusField, delta: number) {
       </div>
     </section>
     <section
-      v-show="active === '阅读与交互'"
+      v-show="active === '交互'"
       role="tabpanel"
-      :id="id + 'panel阅读与交互'"
-      :aria-labelledby="id + '阅读与交互'"
+      :id="id + 'panel交互'"
+      :aria-labelledby="id + '交互'"
       class="appearance-group"
     >
       <label class="appearance-control">
@@ -214,10 +214,10 @@ function move(key: StatusField, delta: number) {
       </p>
     </section>
     <section
-      v-show="active === '状态栏'"
+      v-show="active === '状态'"
       role="tabpanel"
-      :id="id + 'panel状态栏'"
-      :aria-labelledby="id + '状态栏'"
+      :id="id + 'panel状态'"
+      :aria-labelledby="id + '状态'"
       class="appearance-group"
     >
       <div
@@ -252,10 +252,10 @@ function move(key: StatusField, delta: number) {
       >
     </section>
     <section
-      v-show="active === '更新与反馈'"
+      v-show="active === '更新'"
       role="tabpanel"
-      :id="id + 'panel更新与反馈'"
-      :aria-labelledby="id + '更新与反馈'"
+      :id="id + 'panel更新'"
+      :aria-labelledby="id + '更新'"
       class="appearance-group"
     >
       <UpdatePolicy v-if="updates" :updates="updates"><ProjectFeedback /></UpdatePolicy>
@@ -264,11 +264,10 @@ function move(key: StatusField, delta: number) {
         <ProjectFeedback />
       </template>
     </section>
-    <div v-show="active !== '更新与反馈'" class="appearance-actions">
+    <div v-show="active !== '更新'" class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
-      <button class="primary" :disabled="saving" @click="saveSettings" aria-live="polite">
-        {{ saving ? '保存中…' : saved ? '已保存' : '保存设置' }}
-      </button>
+      <span v-if="saved" role="status" class="toast">已保存</span>
+      <button class="primary" :disabled="saving" @click="saveSettings">保存设置</button>
     </div>
   </div>
 </template>
@@ -413,7 +412,13 @@ function move(key: StatusField, delta: number) {
   padding-top: 0;
   border: 0;
 }
+.appearance-actions .toast {
+  position: absolute;
+  bottom: 100%;
+  pointer-events: none;
+}
 .appearance-actions {
+  position: relative;
   grid-column: 2;
   display: flex;
   justify-content: space-between;
