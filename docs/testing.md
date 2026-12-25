@@ -88,6 +88,20 @@ done
 
 后端覆盖双设备审批、消息并发、读请求取消、恢复时钟和长输出读取成本。浏览器覆盖 MD0、A9、NS05、NS07、NS15、MR03、MR06、DA01、DA05、归档执行记录、分块追加、EX15 和输出分段的代表场景。执行记录 EX16 还需在两种引擎下运行下节的完整工作台。运行结果不替代[隔离原生核验](multi-device-coordination-plan.md#initial-capabilities)或 iPhone 真机证据。
 
+## 会话勿扰、置顶与延迟通知
+
+从仓库根目录执行。第一条只需要 Node.js，第二条使用后端测试依赖。最后一条需要先按下节安装浏览器并构建前端。
+
+```bash
+node --test frontend/tests/notification-worker.mjs
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_notifications \
+  test_self_enrollment.EnrollmentTests.test_same_ssh_owners_keep_independent_pins_during_shared_activity \
+  test_self_enrollment.EnrollmentTests.test_same_ssh_mutes_follow_each_owner_across_devices_and_keep_approvals
+node --test --test-name-pattern='^(preferences: pin |appearance: (remote mute |mute ))' frontend/tests/workspace-domains.mjs
+```
+
+用合成账号模拟共用同一台机器和同一 SSH 用户，核对各自的置顶、勿扰和待处理请求。延迟通知分别验证展示前复核与点击已显示的通知。浏览器用例等待目标的实时订阅建立后再发送模拟消息，检查勿扰时正文仍更新且没有交互弹窗。以上测试不连接真实 SSH 目标或推送供应商。
+
 ## 前端
 
 [分题卡片测试](../frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。

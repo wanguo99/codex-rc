@@ -43,9 +43,7 @@ export async function assertStreamingChart({ page, sessionRow, updateAttention, 
   await page.setViewportSize({ width: 375, height: 812 })
   await sessionRow('项目 A').click()
   await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
-  for (let attempt = 0; controls.liveSelection?.scope?.target !== 'east' && attempt < 40; attempt++)
-    await page.waitForTimeout(50)
-  assert.equal(controls.liveSelection?.scope?.target, 'east')
+  await controls.waitForLiveSelection('east', 'shared')
   const stream = (update, status = 'inProgress') =>
     sendLiveFrame(controls, 'text' in update, [
       {

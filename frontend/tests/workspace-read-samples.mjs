@@ -31,9 +31,7 @@ for (let group = 1; group <= 3; group++)
     }
     await sessionRow('项目 A').locator('.thread-row').click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
-    for (let n = 0; n < 100 && controls.liveSelection?.scope?.target !== 'east'; n++)
-      await page.waitForTimeout(20)
-    assert.equal(controls.liveSelection?.scope?.target, 'east')
+    await controls.waitForLiveSelection('east', 'shared')
     for (let i = -5; i < 100; i++) {
       const mark = '[sample-' + i + ']'
       const start = await page.evaluate(() => performance.now())

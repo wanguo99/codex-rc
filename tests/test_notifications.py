@@ -77,7 +77,7 @@ class Notifications(unittest.TestCase):
             usage=SimpleNamespace(account_identity=AsyncMock()),
         )
 
-    def set_muted(self, client, muted, revision):
+    def set_muted(self, client, muted, revision, **options):
         settings = dict(
             theme="dark",
             chatWidth=90,
@@ -87,21 +87,27 @@ class Notifications(unittest.TestCase):
             terminalPasteEnter=True,
             confirmSystemPaste=True,
             mutedSessions=[dict(target=self.target_a, threadId="shared")] if muted else [],
+            **options,
         )
         result = client.put(
             "/api/v2/appearance", json=dict(revision=revision, settings=settings), headers=fixture.HEADERS
         )
         self.assertEqual(result.status_code, 200, result.text)
 
+    def subscribe(self, client, name):
+        endpoint = f"https://web.push.apple.com/fixture-{name}"
+        keys = dict(auth=encode(b"a" * 16), p256dh=public(ec.generate_private_key(ec.SECP256R1())))
+        for body in [dict(subscription=dict(endpoint=endpoint, keys=keys)), dict(barkKey=f"fixture-{name}")]:
+            response = client.put("/api/v2/notifications", json=body, headers=fixture.HEADERS)
+            self.assertEqual(response.status_code, 200, response.text)
+        return endpoint
+
     def test_muting_during_web_push_blocks_bark_and_existing_notice_links(self):
         client = self.client()
         self.login(client, "fixture-alice")
         service = self.app.state.notifications
         path = "/api/v2/notifications"
-        endpoint = "https://web.push.apple.com/fixture"
-        keys = dict(auth=encode(b"a" * 16), p256dh=public(ec.generate_private_key(ec.SECP256R1())))
-        for body in [dict(subscription=dict(endpoint=endpoint, keys=keys)), dict(barkKey="fixture-key")]:
-            self.assertEqual(client.put(path, json=body, headers=fixture.HEADERS).status_code, 200)
+        endpoint = self.subscribe(client, "phone")
         entry = self.entry(client, self.target_a)
 
         def deliver(event):
@@ -129,6 +135,87 @@ class Notifications(unittest.TestCase):
             sent.reset_mock()
             deliver("after")
             sent.assert_not_called()
+
+    def test_delayed_display_rechecks_request_and_settings_without_disabling_clicks(self):
+        client = self.client()
+        self.login(client, "fixture-alice")
+        self.subscribe(client, "phone")
+        service = self.app.state.notifications
+        entry = self.entry(client, self.target_a)
+        state = SimpleNamespace(pending={}, async_pending={})
+        entry.manager.require.return_value = state
+        display = {"X-RC-Notification-Check": "display"}
+
+        def ticket(kind, ident):
+            service.enqueue(entry, "shared", kind, ident)
+            asyncio.run(service.deliver(*service.queue.get_nowait()))
+            return "/api/v2/notifications/open/" + prepare.call_args.args[2]["ticket"]
+
+        with (
+            patch.object(service, "live", return_value=entry),
+            patch("codex_rc.central.notifications.web_request", return_value=({}, b"fixture")) as prepare,
+            patch("codex_rc.central.notifications.post", return_value=201),
+        ):
+            for kind, pending in [("approval", state.pending), ("question", state.async_pending)]:
+                pending["original"] = SimpleNamespace(submitted=False)
+                link = ticket(kind, "original")
+                self.assertEqual(client.get(link, headers=display).status_code, 200)
+                pending["original"].submitted = True
+                self.assertEqual(client.get(link, headers=display).status_code, 404)
+                pending.clear()
+                pending["replacement"] = SimpleNamespace(submitted=False)
+                self.assertEqual(client.get(link, headers=display).status_code, 404)
+                self.assertEqual(client.get(link).json(), {"target": self.target_a, "thread": "shared"})
+
+            link = ticket("complete", "turn")
+            service.visibility("tab", entry.owner, True)
+            self.assertEqual(client.get(link, headers=display).status_code, 404)
+            self.assertEqual(client.get(link).status_code, 200)
+            service.visibility("tab", entry.owner, False)
+            self.assertEqual(client.get(link, headers=display).status_code, 200)
+            self.set_muted(client, False, 0, notifications=["failure"])
+            self.assertEqual(client.get(link, headers=display).status_code, 404)
+            self.assertEqual(client.get(link).status_code, 200)
+            self.set_muted(client, True, 1)
+            self.assertEqual(client.get(link, headers=display).status_code, 404)
+            self.assertEqual(client.get(link).status_code, 404)
+
+    def test_local_web_push_failure_falls_back_and_keeps_other_devices(self):
+        phone, tablet = self.client(), self.client()
+        for name, client in [("phone", phone), ("tablet", tablet)]:
+            self.login(client, "fixture-alice")
+            self.subscribe(client, name)
+        service = self.app.state.notifications
+        entry = self.entry(phone, self.target_a)
+
+        def deliver(ident):
+            service.enqueue(entry, "shared", "complete", ident)
+            asyncio.run(service.deliver(*service.queue.get_nowait()))
+
+        with (
+            patch.object(service, "live", return_value=entry),
+            patch("codex_rc.central.notifications.web_request") as prepare,
+            patch("codex_rc.central.notifications.post", return_value=200) as sent,
+        ):
+            prepare.side_effect = [ValueError("local preparation failed"), ({}, b"fixture")]
+            deliver("local-error")
+            first, second = [call.args[1].endpoint for call in prepare.call_args_list]
+            self.assertNotEqual(first, second)
+            bark, web = sent.call_args_list
+            self.assertEqual(bark.args[0], "https://api.day.app/push")
+            self.assertEqual(json.loads(bark.args[2])["device_key"], first.rsplit("/", 1)[1])
+            self.assertEqual(web.args, (second, {}, b"fixture"))
+            sent.reset_mock()
+            prepare.side_effect = PermissionError()
+            with self.assertRaises(PermissionError):
+                deliver("denied")
+            sent.assert_not_called()
+            prepare.side_effect = None
+            prepare.return_value = ({}, b"fixture")
+            sent.side_effect = ConnectionError("unknown provider result")
+            with self.assertRaises(ConnectionError):
+                deliver("uncertain")
+            sent.assert_called_once()
 
     def test_unmute_does_not_replay_queued_events_or_revive_old_tickets(self):
         alice, bob = self.client(), self.client()

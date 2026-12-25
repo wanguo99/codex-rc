@@ -155,6 +155,14 @@ def post(url, headers, body):
         client.close()
 
 
+def interaction_current(entry, thread, kind, ident):
+    if kind not in ("approval", "question"):
+        return True
+    state = entry.manager.require(thread)
+    request = state.pending.get(ident) or state.async_pending.get(ident)
+    return request is not None and not request.submitted
+
+
 class Notifications:
     def __init__(self, connections, config):
         self.connections = connections
@@ -263,8 +271,18 @@ class Notifications:
     async def send(self, user, device, data, ticket, kind, valid):
         payload = dict(ticket=ticket, body=MESSAGES[kind], device=device)
         if data.get("subscription") and valid() and self.current(user, device, data):
-            sub = PushSubscription.model_validate(data["subscription"])
-            status = await asyncio.to_thread(post, sub.endpoint, *web_request(self.key(), sub, payload))
+            key = self.key()
+            try:
+                sub = PushSubscription.model_validate(data["subscription"])
+                headers, body = web_request(key, sub, payload)
+            except (PermissionError, HTTPException, KeyError):
+                raise
+            except Exception:
+                # Only local preparation failed. No provider has received a request.
+                self.connections.observations["notificationErrors"] += 1
+                status = 0
+            else:
+                status = await asyncio.to_thread(post, sub.endpoint, headers, body)
             if 200 <= status < 300:
                 return "web"
             if status in (404, 410):
@@ -306,7 +324,8 @@ class Notifications:
             target, _, thread, _, _ = key
             if recipient == group and (target, thread) in changed:
                 self.seen[key] = None
-        for ticket, (_, recipient, _, target, _, thread) in list(self.links.items()):
+        for ticket, (_, recipient, _, key) in list(self.links.items()):
+            target, _, thread, _, _ = key
             if recipient == group and (target, thread) in changed:
                 del self.links[ticket]
 
@@ -359,11 +378,7 @@ class Notifications:
                 or self.live(target, epoch, thread) is not entry
             ):
                 return False
-            s = entry.manager.require(thread)
-            if kind in ("approval", "question"):
-                request = s.pending.get(ident) or s.async_pending.get(ident)
-                return request is not None and not request.submitted
-            return True
+            return interaction_current(entry, thread, kind, ident)
 
         if not valid():
             return
@@ -376,7 +391,7 @@ class Notifications:
             if not data:
                 continue
             ticket = secrets.token_urlsafe(24)
-            self.links[ticket] = (monotonic() + 86400, group, device, target, epoch, thread)
+            self.links[ticket] = (monotonic() + 86400, group, device, key)
             if len(self.links) > 2048:
                 self.links.popitem(last=False)
 
@@ -420,20 +435,28 @@ def install_notifications(app, service, require):
     async def open_notification(request: Request, ticket: str):
         owner = require(request)
         try:
-            expires, group, device, target, epoch, thread = service.links[ticket]
+            expires, group, device, key = service.links[ticket]
             if (
                 expires < monotonic()
                 or group != (owner.user_id, owner.workspace_id)
                 or device != owner.device_id
             ):
                 raise KeyError()
+            target, epoch, thread, kind, ident = key
             entry = service.live(target, epoch, thread)
             if (entry.owner.user_id, entry.owner.workspace_id) != group:
                 raise KeyError()
-            # The service worker resolves the ticket immediately before displaying
-            # a Web Push that may have been queued by the provider before mute.
             settings = account_appearance(service.config.database, owner).settings
-            if settings and settings.is_muted(target, thread):
+            # A delayed push must still need attention. An already displayed
+            # notification can still navigate to a resolved interaction.
+            if request.headers.get("X-RC-Notification-Check") == "display":
+                if (
+                    service.foreground(owner.user_id, device)
+                    or (settings and not settings.allows_notification(target, thread, kind))
+                    or not interaction_current(entry, thread, kind, ident)
+                ):
+                    raise KeyError()
+            elif settings and settings.is_muted(target, thread):
                 raise KeyError()
             return {"target": target, "thread": thread}
         except (KeyError, PermissionError):

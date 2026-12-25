@@ -1,3 +1,4 @@
+import './notification-worker.mjs'
 import { assertCreationName } from './workspace/creation-name.mjs'
 import {
   assertDelayedConfirmation,
@@ -3871,10 +3872,11 @@ test('appearance: mute closes manual alerts and keeps live text and native reque
       assert.deepEqual(personal.settings.mutedSessions, [{ target: 'west', threadId: 'shared' }])
       await entry.locator('.thread-row').click()
       await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
-      assert.equal(controls.liveSelection?.scope?.target, 'west')
+      await controls.waitForLiveSelection('west', b.id)
+      // The west history already finalized 'turn'. A new reply must use a fresh turn.
       sendLiveFrame(controls, true, [
         {
-          id: 'turn',
+          id: 'new-while-muted',
           status: 'inProgress',
           items: [{ id: 'reply-while-muted', type: 'agentMessage', text: '勿扰期间的实时正文' }],
         },
@@ -5317,81 +5319,6 @@ test('notifications: click resolves an authorized session link and removes the t
     await page.locator('.chat-header').filter({ hasText: '辅助项目' }).waitFor()
     assert.equal(new URL(page.url()).hash, '')
   })
-})
-
-test('notifications: service worker verifies device before display and opens only this installation', async () => {
-  const { runInNewContext } = await import('node:vm')
-  const { readFile } = await import('node:fs/promises')
-  const handlers = {},
-    shown = [],
-    opened = []
-  let allowed = false
-  const scope = 'https://fixture.invalid/central/'
-  const self = {
-    registration: { scope, showNotification: (title, options) => shown.push({ title, ...options }) },
-    clients: { matchAll: async () => [], openWindow: (url) => opened.push(url) },
-    addEventListener: (name, listener) => {
-      handlers[name] = listener
-    },
-  }
-  const ticket = 'q'.repeat(32)
-  runInNewContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), {
-    URL,
-    self,
-    fetch: async (path, init) => {
-      assert.equal(path, '/api/v2/notifications/open/' + ticket)
-      assert.equal(init.headers['X-RC-Device'], 'fixture-device')
-      return { ok: allowed }
-    },
-  })
-  let pending
-  const waitUntil = (p) => {
-    pending = p
-  }
-  const closed = []
-  self.registration.getNotifications = async () =>
-    ['Codex RC', 'Other', 'Codex RC'].map((title) => ({ title, close: () => closed.push(title) }))
-  handlers.message({ data: 'rc-clear', waitUntil })
-  await pending
-  assert.deepEqual(closed, ['Codex RC', 'Codex RC'])
-  const event = {
-    data: { json: () => ({ ticket, device: 'fixture-device', body: '任务已完成' }) },
-    waitUntil,
-  }
-  handlers.push(event)
-  await pending
-  assert.equal(shown.length, 0)
-  allowed = true
-  handlers.push(event)
-  await pending
-  assert.equal(shown[0].body, '任务已完成')
-  handlers.notificationclick({ notification: { ...shown[0], close() {} }, waitUntil })
-  await pending
-  assert.deepEqual(opened, [scope + '#notice=' + ticket])
-  const calls = []
-  const client = {
-    url: scope + '?app=1',
-    focus: async () => calls.push('focus'),
-    postMessage: ({ type, ticket }) => calls.push(type, ticket),
-  }
-  self.clients.matchAll = async () => [
-    { ...client, url: scope + 'other', focus: async () => calls.push('wrong') },
-    {
-      ...client,
-      focus: async () => {
-        throw new Error('closed')
-      },
-    },
-    client,
-    client,
-  ]
-  handlers.notificationclick({ notification: { ...shown[0], close() {} }, waitUntil })
-  await pending
-  assert.deepEqual(calls, ['focus', 'rc-open-notice', ticket])
-  handlers.notificationclick({ notification: { data: { ticket: '' }, close() {} }, waitUntil })
-  await pending
-  assert.deepEqual(calls, ['focus', 'rc-open-notice', ticket, 'focus'])
-  assert.equal(opened.length, 1)
 })
 
 test('notifications: reuse the running workspace and preserve the active draft', async () => {

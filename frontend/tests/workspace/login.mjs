@@ -23,5 +23,8 @@ export async function loginWorkspace(
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
   assert.equal(await page.locator('.workspace > aside.sessions').count(), 1)
   assert.equal(await page.locator('.workspace > main.chat > .chat-header').count(), 1)
-  assert.equal(await page.locator('.thread-row .avatar-status').count(), expectedRows)
+  // Each target publishes rows after its own initial preferences read.
+  const rows = page.locator('.thread-row .avatar-status')
+  await rows.nth(expectedRows - 1).waitFor({ state: 'attached' })
+  assert.equal(await rows.count(), expectedRows)
 }

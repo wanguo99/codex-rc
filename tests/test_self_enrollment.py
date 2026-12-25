@@ -1423,6 +1423,13 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 ("bob-phone", MESSAGES["approval"]),
             ],
         )
+        display = {"X-RC-Notification-Check": "display"}
+        for body in sent:
+            link = "/api/v2/notifications/open/" + body["url"].split("#notice=")[1]
+            for client, key in devices:
+                status = 200 if key == body["device_key"] else 404
+                self.assertEqual((await client.get(link, headers=display)).status_code, status)
+                self.assertEqual((await client.get(link)).status_code, status)
         interactions = f"/api/v2/targets/{a}/threads/{T}/interactions"
         for client in (self.a, tablet):
             pending = (await client.get(interactions)).json()["pending"]

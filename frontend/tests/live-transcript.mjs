@@ -28,7 +28,7 @@ export async function assertLiveTranscript(page, controls, reads) {
   await page.waitForFunction(() => !!document.querySelector('.transcript .message'))
   // The fixture HTTP history intentionally contains no streamed item. Only
   // the selected authenticated WSS subscription can make it visible.
-  assert.equal(controls.liveSelection?.scope?.target, 'east')
+  await controls.waitForLiveSelection('east', 'shared')
   const streamReply = (...args) => sendLiveFrame(controls, ...args)
   const liveTurn = { id: 'turn', status: 'inProgress', hasActivity: true, items: [] }
   streamReply(true, [
@@ -203,9 +203,7 @@ export async function assertLiveTranscript(page, controls, reads) {
 }
 
 export async function assertLiveMarkdown(page, controls) {
-  for (let attempt = 0; controls.liveSelection?.scope?.target !== 'east' && attempt < 40; attempt++)
-    await page.waitForTimeout(50)
-  assert.equal(controls.liveSelection?.scope?.target, 'east')
+  await controls.waitForLiveSelection('east', 'shared')
 
   await page.evaluate(() => {
     window.fixtureCopiedText = []

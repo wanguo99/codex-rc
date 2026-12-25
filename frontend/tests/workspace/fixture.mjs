@@ -1,5 +1,6 @@
 import { engine, launchFixtureBrowser } from '../fixture-browser.mjs'
 import { createHash } from 'node:crypto'
+import { EventEmitter, once } from 'node:events'
 import assert from 'node:assert/strict'
 import { sessionFilter } from '../session-filter.mjs'
 import { fileURLToPath } from 'node:url'
@@ -189,6 +190,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     }
     let eventSocket
     let liveSelection = null
+    const selections = new EventEmitter()
     function publish() {
       eventSocket?.send(JSON.stringify({ type: 'targets.changed', targets: versions }))
     }
@@ -217,6 +219,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         }
         assert.equal(value.type, 'transcript.subscribe')
         liveSelection = value
+        selections.emit('change')
       })
       if (!options.holdVersions?.()) publish()
     })
@@ -1725,6 +1728,12 @@ export async function withWorkspaceFixture(run, options = {}) {
       },
       get liveSelection() {
         return liveSelection
+      },
+      async waitForLiveSelection(target, threadId) {
+        // HTTP history and the subscribed WebSocket can arrive in either order.
+        const signal = AbortSignal.timeout(5000)
+        while (liveSelection?.scope?.target !== target || liveSelection?.scope?.threadId !== threadId)
+          await once(selections, 'change', { signal })
       },
       set liveSelection(value) {
         liveSelection = value

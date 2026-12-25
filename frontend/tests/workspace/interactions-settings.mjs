@@ -325,8 +325,10 @@ export async function runInteractionsSettings(context) {
   await editInteractionMode(false)
   const inline = page.getByRole('group', { name: '待处理交互', exact: true })
   await inline.getByText('东区独立问答', { exact: true }).waitFor()
-  assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
-  const submitAnswer = remaining.getByRole('button', { name: '提交答案', exact: true })
+  await stack.waitFor({ state: 'detached' })
+  const inlineDraft = inline.getByLabel('说明：其他操作或答案')
+  assert.equal(await inlineDraft.inputValue(), '东区待处理草稿')
+  const submitAnswer = inline.getByRole('button', { name: '提交答案', exact: true })
   await page.route(
     '**/targets/east/threads/shared/interactions/*/responses',
     (route) =>
@@ -342,17 +344,17 @@ export async function runInteractionsSettings(context) {
     { times: 1 },
   )
   await submitAnswer.click()
-  await stack.getByText('本次测试答复未送出。', { exact: true }).waitFor()
+  await inline.getByText('本次测试答复未送出。', { exact: true }).waitFor()
   assert.equal(windowWrites.length, 1)
-  await openInput.click()
-  assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
+  assert.equal(await inlineDraft.inputValue(), '东区待处理草稿')
   const answerResponse = nextResponse()
   await submitAnswer.click()
   await answerResponse
   await inline.getByText('东区独立问答', { exact: true }).waitFor({ state: 'detached' })
-  await remaining.waitFor({ state: 'detached' })
-  assert.equal(windowWrites.length, 2, 'The popup and inline panel share one response')
+  assert.equal(await stack.count(), 0)
+  assert.equal(windowWrites.length, 2, 'Only the successful retry may send the answer')
   assert.equal(windowWrites.at(-1).target, 'east')
+  assert.deepEqual(windowWrites.at(-1).body.answers, { 'shared-q': ['东区待处理草稿'] })
   await editInteractionMode(true)
   controls.windowFixtures.east = []
   a.needsAttention = b.needsAttention = false

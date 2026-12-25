@@ -134,10 +134,14 @@ self.addEventListener('push', (event) => {
       )
         return
       const path = '/api/v2/notifications' + (ticket ? '/open/' + ticket : '')
+      // An approval can finish while a push is waiting at the provider.
+      // A later click on an already delivered notice still opens its session.
+      const headers = { 'X-RC-Device': device }
+      if (ticket) headers['X-RC-Notification-Check'] = 'display'
       const response = await fetch(path, {
         cache: 'no-store',
         credentials: 'same-origin',
-        headers: { 'X-RC-Device': device },
+        headers,
         redirect: 'error',
       })
       if (!response.ok) return
