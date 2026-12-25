@@ -54,7 +54,7 @@ const html = (await stat(join(root, 'index.html'))).size
 // Allow 3 kB for the slider in each aggregate that includes it.
 const sliderAllowance = 3000
 // Per-session popup exceptions, management and notification filtering.
-const routingAllowance = 2500
+const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute indicator.
 const checks = {
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },

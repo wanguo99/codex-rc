@@ -122,11 +122,12 @@ export function listGestures(
   refresh: () => Promise<void>,
   openDrawer: () => void,
   canRefresh: () => boolean,
+  actions: (key: string) => void,
 ) {
   const distance = ref(0)
   const pending = ref(false)
   const threshold = 74
-  let origin: (NonNullable<ReturnType<typeof start>> & { key: string }) | undefined
+  let origin: (NonNullable<ReturnType<typeof start>> & { key: string; row?: string }) | undefined
   let horizontal = false
   function cancel() {
     origin = undefined
@@ -150,7 +151,8 @@ export function listGestures(
       )
         return
       const point = start(e)
-      if (point) origin = { ...point, key }
+      if (point)
+        origin = { ...point, key, row: e.target.closest<HTMLElement>('.thread-entry')?.dataset.sessionKey }
     },
     touchcancel: cancel,
     touchmove(e: TouchEvent) {
@@ -161,7 +163,13 @@ export function listGestures(
         dy = p.clientY - origin.y
       if (!horizontal && !distance.value) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return
-        if (dx > 1.5 * Math.abs(dy) && origin.x >= 24 && e.timeStamp - origin.time < 350) horizontal = true
+        if (
+          (dx > 0 || origin.row) &&
+          Math.abs(dx) > 1.5 * Math.abs(dy) &&
+          origin.x >= 24 &&
+          e.timeStamp - origin.time < 350
+        )
+          horizontal = true
         else if (dy <= 0 || Math.abs(dx) > dy * 0.7) return cancel()
       }
       if (!horizontal) {
@@ -174,13 +182,16 @@ export function listGestures(
       const p = e.changedTouches[0]
       if (!origin || !valid(e) || e.touches.length || p?.identifier !== origin.id) return cancel()
       const dx = p.clientX - origin.x
+      const row = origin.row
       const open =
-        horizontal && dx >= Math.min(90, innerWidth * 0.22) && dx > 1.5 * Math.abs(p.clientY - origin.y)
+        horizontal &&
+        Math.abs(dx) >= Math.min(90, innerWidth * 0.22) &&
+        Math.abs(dx) > 1.5 * Math.abs(p.clientY - origin.y)
       const ready = atTop(e) && distance.value >= threshold
       cancel()
       if (!open && !ready) return
       if (e.cancelable) e.preventDefault()
-      if (open) return openDrawer()
+      if (open) return dx > 0 ? openDrawer() : row && actions(row)
       pending.value = true
       try {
         await refresh()

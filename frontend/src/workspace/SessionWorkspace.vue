@@ -1156,7 +1156,7 @@ async function changePopup(row: SessionRef) {
   const i = popupExceptions.findIndex(matchesPopup(row))
   if (i < 0) popupExceptions.push({ target, threadId })
   else popupExceptions.splice(i, 1)
-  await savePersonal({ popupExceptions })
+  if (!(await savePersonal({ popupExceptions }))) showToast(syncError.value)
 }
 function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   const row = refs.value.find(matchesPopup(scope))
@@ -1342,8 +1342,11 @@ const {
         ])
       : undefined,
   scan,
-  openDrawer,
+  () => (quickActionsRow.value ? (quickActionsRow.value = null) : openDrawer()),
   () => !scanDisabled.value,
+  (key) => {
+    if (!batchMode.value) quickActionsRow.value = key
+  },
 )
 async function scan() {
   if (scanning.value) return
@@ -2614,6 +2617,9 @@ watch(versions, (next) => {
                     ? null
                     : quickActionsRow
               "
+              :muted="archived || !appearanceLoaded ? undefined : !globalPopup(row)"
+              :mute-busy="savingSettings"
+              @mute="changePopup(row)"
               @pin="togglePin(row)"
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :unread="rowIsUnread(row)"

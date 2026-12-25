@@ -16,6 +16,8 @@ const props = defineProps<{
   statusTone: SessionStatusTone
   selected: boolean
   batch?: { checked: boolean; disabled: boolean }
+  muted?: boolean
+  muteBusy?: boolean
   pinned: boolean
   quickActions?: { open: boolean; pin?: QuickAction; rename?: QuickAction; delete?: QuickAction }
   actionsLabel?: string
@@ -38,6 +40,7 @@ const emit = defineEmits<{
   reorder: [number]
   actionsChange: [boolean]
   clockVisible: [boolean]
+  mute: []
   pin: []
   manage: [QuickLifecycleAction, HTMLElement | null]
 }>()
@@ -48,6 +51,7 @@ const metadata = computed(() => (props.device ? `${props.statusText} · ${props.
 const actionCount = computed(
   () =>
     Number(!!props.quickActions?.pin) +
+    Number(props.muted !== undefined) +
     Number(!!props.quickActions?.rename) +
     Number(!!props.quickActions?.delete),
 )
@@ -64,6 +68,10 @@ function closeActions(restore = false) {
   if (!props.quickActions?.open) return
   emit('actionsChange', false)
   if (restore) void nextTick(() => actionsButton.value?.focus({ preventScroll: true }))
+}
+function toggleMute() {
+  closeActions(true)
+  emit('mute')
 }
 function pin() {
   const actions = props.quickActions
@@ -146,7 +154,13 @@ function escapeActions(event: KeyboardEvent) {
       <span class="thread-text"
         ><span class="thread-title session-title-line"
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>
-          <span class="session-title-text" :title="thread.title">{{ thread.title }}</span> </span
+          <span class="session-title-text" :title="thread.title">{{ thread.title }}</span><i
+            v-if="muted"
+            class="bell silent"
+            role="img"
+            aria-label="已勿扰"
+            title="已勿扰"
+          /> </span
         ><span class="thread-meta" :title="metadata">{{ metadata }}</span
         ><span v-if="searchExcerpt" class="thread-preview">消息：{{ searchExcerpt }}</span
         ><span v-else-if="thread.lastMessage?.preview" class="thread-preview"
@@ -208,6 +222,15 @@ function escapeActions(event: KeyboardEvent) {
           {{ pinned ? '取消置顶' : '置顶' }}
         </button>
         <button
+          v-if="muted !== undefined"
+          type="button"
+          class="quick-mute"
+          :disabled="muteBusy"
+          @click="toggleMute"
+        >
+          <i class="bell" :class="{ silent: muted }" aria-hidden="true" />{{ muted ? '取消勿扰' : '勿扰' }}
+        </button>
+        <button
           v-if="quickActions.rename"
           type="button"
           class="quick-rename"
@@ -266,6 +289,40 @@ function escapeActions(event: KeyboardEvent) {
 }
 .quick-pin {
   background: #3365a2;
+}
+.quick-mute {
+  background: #7151a3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-wrap: balance;
+}
+.bell {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.bell::before,
+.silent::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+}
+.bell::before {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+.silent::after {
+  inset: 7px -1px;
+  transform: rotate(45deg);
+}
+.session-title-line .bell {
+  color: var(--muted);
 }
 .quick-rename {
   background: #566579;

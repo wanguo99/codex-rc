@@ -1905,7 +1905,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
           .evaluateAll((nodes) =>
             nodes.every(
               (n) =>
-                n.querySelector('svg') &&
+                (n.querySelector('svg') || n.querySelector('input[role=switch]')) &&
                 n.offsetHeight >= 44 &&
                 getComputedStyle(n).borderTopStyle !== 'none',
             ),
@@ -1946,6 +1946,28 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       await swipe(rows, 90, 160, 0, 'touchcancel')
       await swipe(rows, 90, 80, -130)
       assert.equal(await drawer.count(), 0)
+      const entry = sessionRow('项目 A')
+      await drag(entry.locator('.thread-row'), 230, -150, 4)
+      const mute = entry.getByRole('button', { name: '勿扰', exact: true })
+      await mute.waitFor()
+      await page.setViewportSize({ width: 320, height: 667 })
+      assert.ok(
+        await entry.evaluate((el) => {
+          const row = el.getBoundingClientRect()
+          const buttons = [...el.querySelectorAll('.row-quick-actions button')]
+          return (
+            buttons.length === 4 &&
+            buttons.every((b) => {
+              const r = b.getBoundingClientRect()
+              return r.left >= row.left && r.right <= row.right && b.scrollWidth <= b.clientWidth
+            })
+          )
+        }),
+      )
+      await mute.click()
+      await page.setViewportSize({ width: 375, height: 667 })
+      await entry.getByLabel('已勿扰').waitFor()
+      assert.equal(await entry.locator('.row-quick-actions').count(), 0)
       await drag(sessionRow('项目 A').locator('.thread-row'), 66, 164, 6)
       await drawer.waitFor()
       await page.locator('.rail-scrim').click({ position: { x: 345, y: 220 } })
@@ -3649,6 +3671,15 @@ for (const automatic of [true, false])
           await toggle.waitFor()
         }
         const close = () => menu.getByRole('button', { name: '关闭会话管理' }).click()
+        const entry = sessionRow('项目 B')
+        for (const muted of [!automatic, automatic]) {
+          await entry.locator('.row-more').click()
+          const panel = entry.locator('.row-quick-actions')
+          await panel.getByRole('button', { name: muted ? '取消勿扰' : '勿扰', exact: true }).click()
+          await entry.getByLabel('已勿扰').waitFor({ state: muted ? 'detached' : 'visible', timeout: 3000 })
+          assert.equal(await panel.count(), 0)
+        }
+        assert.deepEqual(personal.settings.popupExceptions, [])
         await sessionRow('项目 B').locator('.thread-row').click()
         await open()
         await toggle.click()
