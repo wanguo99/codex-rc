@@ -19,6 +19,8 @@ function personal({
   statusFields,
   renderAllMessages,
   autoInteractionPopup,
+  popupExceptions,
+  pushFollowsPopup,
   terminalPasteEnter,
   notifications,
   syncReading,
@@ -30,6 +32,8 @@ function personal({
     statusFields,
     renderAllMessages,
     autoInteractionPopup,
+    popupExceptions,
+    pushFollowsPopup,
     terminalPasteEnter,
     notifications,
     syncReading,
@@ -73,6 +77,7 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
   const endpoint = '/api/v2/appearance'
   const syncError = ref('')
   const saving = ref(false)
+  const loaded = ref(false)
   let revision = 0
   let disposed = false
   let pending: Promise<void> | undefined
@@ -90,6 +95,7 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
         if (!disposed) syncError.value = '个人设置同步失败，正在沿用本机设置。'
       })
       .finally(() => {
+        loaded.value = true
         pending = undefined
       })
     return pending
@@ -169,6 +175,7 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     setTheme,
     clearDevice,
     refresh,
+    loaded,
     savePanel,
     savePersonal,
     saving,

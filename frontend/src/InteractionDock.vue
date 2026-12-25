@@ -47,7 +47,7 @@ const props = defineProps<{
     current: () => boolean,
   ) => Promise<CommandRecord>
   previewQueued?: (scope: SessionRef, request: Pending, answer: Answer) => (() => void) | undefined
-  automatic: boolean
+  automatic: (scope: SessionRef) => boolean
   busy: boolean
   layoutKey?: string
   aboveListNavigation?: boolean
@@ -563,7 +563,7 @@ function sync() {
   const byKey = new Map(props.sources.map((source) => [keyOf(source.scope), source]))
   for (const [key, group] of groups) {
     const status = props.status(group.source.scope)
-    if (status === 'gone' || status === 'done' || (!props.automatic && group.automatic)) {
+    if (status === 'gone' || status === 'done' || (group.automatic && !props.automatic(group.source.scope))) {
       remove(group, status === 'done')
       continue
     }
@@ -610,9 +610,10 @@ function sync() {
       if (group.source.environment !== source.environment) group.source.environment = source.environment
     }
   }
-  if (props.automatic && document.visibilityState === 'visible') {
+  if (document.visibilityState === 'visible') {
     const candidates = props.sources.filter(
       (source) =>
+        props.automatic(source.scope) &&
         !groups.has(keyOf(source.scope)) &&
         props.status(source.scope) === 'ready' &&
         source.keys.some((key) => !hidden.has(interactionKey(source.scope, key))),
@@ -807,14 +808,7 @@ watch(
   },
   { flush: 'post' },
 )
-watch(
-  () => props.automatic,
-  () => {
-    hidden.clear()
-    sync()
-  },
-  { flush: 'post' },
-)
+watch(() => props.sources.map((s) => Number(props.automatic(s.scope))).join(''), sync, { flush: 'post' })
 onMounted(() => {
   observer = new ResizeObserver(scheduleBounds)
   observer.observe(document.documentElement)

@@ -53,6 +53,8 @@ const html = (await stat(join(root, 'index.html'))).size
 // The on-demand navigation chunk includes the existing jump controls.
 // Allow 3 kB for the slider in each aggregate that includes it.
 const sliderAllowance = 3000
+// Per-session popup exceptions, management and notification filtering.
+const routingAllowance = 2500
 const checks = {
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
@@ -70,13 +72,16 @@ const checks = {
   imageViewer: { actual: sum(['ImageViewer']), max: 2_800 },
   nonTerminalRaw: {
     actual: jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw,
-    max: 1_396_000 + sliderAllowance,
+    max: 1_396_000 + sliderAllowance + routingAllowance,
   },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance },
-  otherJsCssRaw: { actual: jsCssRaw - groups.get('ImageViewer').raw, max: 1_750_000 + sliderAllowance },
+  jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance + routingAllowance },
+  otherJsCssRaw: {
+    actual: jsCssRaw - groups.get('ImageViewer').raw,
+    max: 1_750_000 + sliderAllowance + routingAllowance,
+  },
 }
 async function countBytes(dir) {
   let total = 0

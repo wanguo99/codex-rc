@@ -112,7 +112,7 @@ import { useSessionPagination } from './sessionPaginationStore'
 import { useSessionReorder } from './sessionReorderStore'
 import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
 import { useSessionManagement } from './sessionManagementStore'
-import { useSessionInteractions } from './sessionInteractionStore'
+import { matchesPopup, useSessionInteractions } from './sessionInteractionStore'
 import { workspaceReadReason } from './readFailure'
 import { useProjectFileUpload } from './projectFileUpload'
 
@@ -163,6 +163,7 @@ defineSlots<{
 const settingsPanel = ref<'settings' | 'version'>()
 const loadingSettings = ref(false)
 const {
+  loaded: appearanceLoaded,
   refresh: refreshAppearance,
   savePanel,
   savePersonal,
@@ -1149,6 +1150,18 @@ const closeSwipe = chatSwipe(
   () => closeManagement(),
 )
 const previewMenu = ref(false)
+async function changePopup(row: SessionRef) {
+  const { target, threadId } = row
+  const popupExceptions = [...(appearance.value.popupExceptions ?? [])]
+  const i = popupExceptions.findIndex(matchesPopup(row))
+  if (i < 0) popupExceptions.push({ target, threadId })
+  else popupExceptions.splice(i, 1)
+  await savePersonal({ popupExceptions })
+}
+function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
+  const row = refs.value.find(matchesPopup(scope))
+  return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
+}
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
 const workspaceModalOpen = computed(
   () =>
@@ -1457,6 +1470,7 @@ const {
   pendingOutsideList,
   interactionDock,
   inlineTarget,
+  globalPopup,
   dockInteractions,
   activeInteraction,
   pendingSources,
@@ -3105,12 +3119,24 @@ watch(versions, (next) => {
       @copy-resume="copyManaged(true)"
       @check="checkPendingManagement"
       @close="closeManagement"
-    />
+    >
+      <label v-if="!archived" class="menu-action">
+        <input
+          type="checkbox"
+          role="switch"
+          :disabled="!appearanceLoaded || savingSettings"
+          :checked="!!appearance.popupExceptions?.some(matchesPopup(menuRow))"
+          @click.prevent="changePopup(menuRow)"
+        />
+        {{ appearance.autoInteractionPopup ? '忽略此会话弹窗' : '允许此会话弹窗' }}
+      </label>
+      <p v-if="syncError" role="alert">{{ syncError }}</p>
+    </SessionManagement>
     <InteractionDock
       :ref="bindInteractionDock"
       :inert="drawerOpen || workspaceModalOpen"
       :above-list-navigation="mobile && !mobileChat"
-      :sources="pendingSources"
+      :sources="appearanceLoaded ? pendingSources : []"
       :layout-key="
         [
           selected ? rowKey(selected) : '',
@@ -3130,7 +3156,7 @@ watch(versions, (next) => {
       :respond="respondInteraction"
       :response-state="responseState"
       :preview-queued="previewQueued"
-      :automatic="dockInteractions"
+      :automatic="globalPopup"
       :busy="commandBusy"
       @denied="interactionDenied"
     />
@@ -3164,6 +3190,7 @@ watch(versions, (next) => {
       :appearance="appearance"
       :mobile="mobile"
       :save="savePanel"
+      :exception-title="exceptionTitle"
       @close="closeSettings()"
     />
     <slot name="connections" :mobile="mobile" :enroll="!!connectionEntry && !environments.length" />

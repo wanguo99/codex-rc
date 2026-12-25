@@ -330,7 +330,7 @@ class Notifications:
         if not devices:
             return
         settings = account_appearance(self.config.database, owner).settings
-        if settings and kind not in settings.notifications:
+        if settings and not settings.allows_notification(target, thread, kind):
             return
 
         def valid():

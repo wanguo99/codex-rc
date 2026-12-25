@@ -20,6 +20,8 @@ export interface Appearance {
   sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
+  popupExceptions: { target: string; threadId: string }[]
+  pushFollowsPopup: boolean
   syncReading: boolean
   confirmSystemPaste: boolean
   notifications: ('approval' | 'question' | 'complete' | 'failure')[]
@@ -52,6 +54,8 @@ export function defaults(): Appearance {
     sessionLayout: 'flat',
     sessionSort: 'recent',
     autoInteractionPopup: true,
+    popupExceptions: [],
+    pushFollowsPopup: false,
     syncReading: true,
     confirmSystemPaste: true,
     notifications: ['approval', 'question', 'complete', 'failure'],
@@ -92,6 +96,13 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
           : isSortMode(data.sessionSort)
             ? data.sessionSort
             : 'recent',
+      popupExceptions: Array.isArray(data.popupExceptions)
+        ? data.popupExceptions.filter(
+            (x: Partial<Appearance['popupExceptions'][number]>) =>
+              typeof x?.target === 'string' && typeof x.threadId === 'string',
+          )
+        : [],
+      pushFollowsPopup: data.pushFollowsPopup === true,
       autoInteractionPopup: data.autoInteractionPopup !== false,
       syncReading: data.syncReading !== false,
       confirmSystemPaste: data.confirmSystemPaste !== false,

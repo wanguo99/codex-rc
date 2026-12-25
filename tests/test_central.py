@@ -378,12 +378,16 @@ class CentralWebTests(unittest.TestCase):
             statusFields=["quota", "git"],
             renderAllMessages=True,
             autoInteractionPopup=False,
+            popupExceptions=[],
+            pushFollowsPopup=False,
             terminalPasteEnter=False,
             confirmSystemPaste=False,
             notifications=["approval", "question", "complete", "failure"],
         )
         legacy = {**settings, "chatMargin": 80, "statusFields": ["model", "quota", "git"]}
         del legacy["chatWidth"]
+        del legacy["popupExceptions"]
+        del legacy["pushFollowsPopup"]
         with patch("codex_rc.central.appearance.read", return_value=dict(revision=3, settings=legacy)):
             self.assertEqual(
                 a.get(path).json(),
@@ -419,14 +423,23 @@ class CentralWebTests(unittest.TestCase):
             dict(chatWidth=101),
             dict(statusFields=["git", "git"]),
             dict(confirmSystemPaste="false"),
+            dict(popupExceptions=[{"target": "invalid"}]),
+            dict(pushFollowsPopup="false"),
         ]:
             bad = dict(revision=4, settings={**settings, **invalid})
             self.assertEqual(a.put(path, json=bad, headers=HEADERS).status_code, 422)
-        settings.update(syncReading=False, confirmSystemPaste=True, statusFields=[])
+        settings.update(
+            syncReading=False,
+            confirmSystemPaste=True,
+            statusFields=[],
+            popupExceptions=[dict(target="target-a", threadId="one")],
+            pushFollowsPopup=True,
+        )
         self.assertEqual(
             second.put(path, json=dict(revision=4, settings=settings), headers=HEADERS).status_code, 200
         )
         self.assertEqual(a.get(path).json(), dict(revision=5, settings=settings))
+        self.assertEqual(b.get(path).json(), initial)
         for revision, fields in enumerate(
             [
                 [

@@ -3,7 +3,7 @@
 import json
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import HTTPException
 from pydantic import Field, StrictBool, field_validator
@@ -11,6 +11,11 @@ from pydantic import Field, StrictBool, field_validator
 from .schemas import StrictBody
 from .personal import personal_db
 from .update_state import read
+
+
+class PopupException(StrictBody):
+    target: Annotated[str, Field(min_length=1, max_length=512)]
+    threadId: Annotated[str, Field(min_length=1, max_length=512)]
 
 
 class PersonalSettings(StrictBody):
@@ -31,12 +36,22 @@ class PersonalSettings(StrictBody):
     ] = Field(max_length=9)
     renderAllMessages: StrictBool
     autoInteractionPopup: StrictBool
+    popupExceptions: list[PopupException] = Field(default_factory=list)
+    pushFollowsPopup: StrictBool = False
     terminalPasteEnter: StrictBool
     syncReading: StrictBool = True
     confirmSystemPaste: StrictBool
     notifications: list[Literal["approval", "question", "complete", "failure"]] = Field(
         default_factory=lambda: ["approval", "question", "complete", "failure"], max_length=4
     )
+
+    def allows_notification(self, target: str, thread: str, kind: str) -> bool:
+        if kind not in self.notifications:
+            return False
+        if not self.pushFollowsPopup:
+            return True
+        exception = any(item.target == target and item.threadId == thread for item in self.popupExceptions)
+        return self.autoInteractionPopup != exception
 
     @field_validator("statusFields")
     @classmethod

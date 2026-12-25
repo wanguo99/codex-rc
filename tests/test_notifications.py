@@ -16,6 +16,31 @@ class Notifications(unittest.TestCase):
     client = fixture.CentralWebTests.client
     login = fixture.CentralWebTests.login
 
+    def test_popup_scope(self):
+        from codex_rc.central.appearance import PersonalSettings
+
+        settings = PersonalSettings(
+            theme="dark",
+            chatWidth=90,
+            statusFields=[],
+            renderAllMessages=False,
+            autoInteractionPopup=True,
+            terminalPasteEnter=True,
+            confirmSystemPaste=True,
+            notifications=["approval", "complete"],
+            popupExceptions=[{"target": "west", "threadId": "shared"}],
+        )
+        allowed = settings.allows_notification
+        self.assertTrue(allowed("west", "shared", "approval"))
+        settings.pushFollowsPopup = True
+        for mode in [True, False]:
+            settings.autoInteractionPopup = mode
+            self.assertEqual(allowed("west", "shared", "approval"), not mode)
+            self.assertEqual(allowed("west", "shared", "complete"), not mode)
+            self.assertEqual(allowed("east", "shared", "approval"), mode)
+            self.assertEqual(allowed("west", "other", "approval"), mode)
+            self.assertFalse(allowed("west", "shared", "failure"))
+
     def test_delivery(self):
         a, b = self.client(), self.client()
         path = "/api/v2/notifications"

@@ -11,6 +11,7 @@ defineProps<{
   appearance: Appearance
   loading: boolean
   save: (value: Appearance) => Promise<boolean>
+  exceptionTitle: (scope: { target: string; threadId: string }) => string
   saving: boolean
   syncError: string
   mobile: boolean
@@ -30,7 +31,14 @@ const emit = defineEmits<{ close: [] }>()
   >
     <p v-if="syncError" role="alert">{{ syncError }}</p>
     <p v-if="loading" role="status">正在读取设置…</p>
-    <AppearancePanel v-else :saving="saving" :updates="updates" :appearance="appearance" :save="save" />
+    <AppearancePanel
+      v-else
+      :saving="saving"
+      :updates="updates"
+      :appearance="appearance"
+      :save="save"
+      :exception-title="exceptionTitle"
+    />
   </WorkspacePanel>
   <WorkspacePanel
     v-else

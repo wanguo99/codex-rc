@@ -8,6 +8,7 @@ import { version } from '../package.json'
 import UpdatePolicy from './UpdatePolicy.vue'
 const props = defineProps<{
   save: (value: Appearance) => Promise<boolean>
+  exceptionTitle: (scope: { target: string; threadId: string }) => string
   saving: boolean
   appearance: Appearance
   updates?: ReturnType<typeof useServiceUpdates>
@@ -174,9 +175,20 @@ function move(key: StatusField, delta: number) {
           <option :value="false">会话内</option>
         </select>
       </label>
-      <p class="muted small">
-        全局前置可在当前页面处理其他会话的请求，输入焦点保持不变。选择会话内后，打开对应会话或从列表进入处理。
-      </p>
+      <p class="muted small">会话「更多」可设置弹窗例外。例外始终与默认方式相反。</p>
+      <details>
+        <summary>管理例外会话（{{ value.popupExceptions.length }}）</summary>
+        <p class="small">{{ value.autoInteractionPopup ? '以下会话仅在会话内显示' : '以下会话全局前置' }}</p>
+        <div class="appearance-control" v-for="(scope, i) in value.popupExceptions" :key="i">
+          <span style="overflow-wrap: anywhere">{{ exceptionTitle(scope) }}</span>
+          <button
+            class="outline"
+            @click="value.popupExceptions = value.popupExceptions.filter((x) => x !== scope)"
+          >
+            移除
+          </button>
+        </div>
+      </details>
       <label class="appearance-checkbox">
         <input v-model="value.syncReading" type="checkbox" role="switch" />
         跨设备同步阅读进度
@@ -246,6 +258,13 @@ function move(key: StatusField, delta: number) {
       class="appearance-group"
     >
       <NotificationPanel />
+      <label class="appearance-checkbox"
+        ><input
+          type="checkbox"
+          role="switch"
+          v-model="value.pushFollowsPopup"
+        />系统推送跟随交互弹窗范围</label
+      >
       <strong>通知类型 · 账号同步</strong>
       <label v-for="(label, kind) in kinds" :key="kind" class="appearance-checkbox"
         ><input v-model="value.notifications" type="checkbox" :value="kind" />{{ label }}</label

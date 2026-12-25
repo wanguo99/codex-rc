@@ -2732,6 +2732,13 @@ export interface components {
       confirmSystemPaste: boolean
       /** Notifications */
       notifications?: ('approval' | 'question' | 'complete' | 'failure')[]
+      /** Popupexceptions */
+      popupExceptions?: components['schemas']['PopupException'][]
+      /**
+       * Pushfollowspopup
+       * @default false
+       */
+      pushFollowsPopup: boolean
       /** Renderallmessages */
       renderAllMessages: boolean
       /** Statusfields */
@@ -2758,6 +2765,13 @@ export interface components {
        * @enum {string}
        */
       theme: 'system' | 'light' | 'dark'
+    }
+    /** PopupException */
+    PopupException: {
+      /** Target */
+      target: string
+      /** Threadid */
+      threadId: string
     }
     /** PreferenceView */
     PreferenceView: {

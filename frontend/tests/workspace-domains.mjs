@@ -3634,6 +3634,62 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
   })
 })
 
+for (const automatic of [true, false])
+  test('appearance: session popup exception, default=' + automatic, async () => {
+    const personal = { revision: 1, settings: { autoInteractionPopup: automatic, popupExceptions: [] } }
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page, sessionRow, updateAttention, interactionWrites } = ctx
+        updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        const menu = page.getByRole('dialog', { name: '会话管理' })
+        const toggle = menu.getByRole('switch', { name: automatic ? '忽略此会话弹窗' : '允许此会话弹窗' })
+        const open = async () => {
+          await page.getByRole('button', { name: '当前会话更多操作' }).click()
+          await toggle.waitFor()
+        }
+        const close = () => menu.getByRole('button', { name: '关闭会话管理' }).click()
+        await sessionRow('项目 B').locator('.thread-row').click()
+        await open()
+        await toggle.click()
+        await menu.locator('input:checked').waitFor({ timeout: 3000 })
+        await close()
+        assert.deepEqual(personal.settings.popupExceptions, [{ target: 'west', threadId: 'shared' }])
+        await sessionRow('项目 A').locator('.thread-row').click()
+        await open()
+        assert.equal(await toggle.isChecked(), false)
+        await close()
+        updateAttention(true)
+        const stack = page.locator('.interaction-window-stack')
+        const approve = stack.getByRole('button', { name: '同意本次', exact: true })
+        if (automatic) {
+          await sessionRow('项目 B').locator('.thread-row').click()
+          await page
+            .getByRole('group', { name: '待处理交互', exact: true })
+            .getByText('合成审批', { exact: true })
+            .waitFor({ timeout: 5000 })
+          assert.equal(await approve.count(), 0)
+        } else await approve.waitFor({ timeout: 5000 })
+        updateAttention(false)
+        await approve.waitFor({ state: 'detached' })
+        await page.getByRole('button', { name: '系统设置', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '系统设置' })
+        await dialog.getByRole('tab', { name: '交互', exact: true }).click()
+        await dialog.getByText(/管理例外会话/).click()
+        await dialog.getByText(/项目 B/).waitFor({ timeout: 3000 })
+        await dialog.getByRole('button', { name: '移除', exact: true }).click()
+        await dialog.getByRole('tab', { name: '通知', exact: true }).click()
+        await dialog.getByRole('switch', { name: '系统推送跟随交互弹窗范围' }).check()
+        await dialog.getByRole('button', { name: '保存设置' }).click()
+        await dialog.getByText('已保存', { exact: true }).waitFor()
+        assert.deepEqual(personal.settings.popupExceptions, [])
+        assert.equal(personal.settings.pushFollowsPopup, true)
+        assert.equal(interactionWrites.length, 0)
+      },
+      { personal },
+    )
+  })
+
 test('appearance: independent status fields persist without model or quota', async () => {
   const personal = { revision: 0, settings: null }
   await withWorkspaceFixture(
@@ -4699,6 +4755,8 @@ test('appearance: desktop and phone share settings without sharing window state'
         'chatWidth',
         'confirmSystemPaste',
         'notifications',
+        'popupExceptions',
+        'pushFollowsPopup',
         'renderAllMessages',
         'statusFields',
         'syncReading',

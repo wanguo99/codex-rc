@@ -131,6 +131,7 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
         </button>
       </div>
     </div>
+    <slot />
     <p v-if="preferences?.notice" class="menu-feedback muted small">{{ preferences.notice }}</p>
     <p v-if="notice" class="menu-feedback muted small" role="status">{{ notice }}</p>
     <p v-if="error" class="menu-feedback error" role="alert">{{ error }}</p>
@@ -175,7 +176,8 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
   margin-top: 8px;
   padding-top: 8px;
 }
-.menu-action {
+.menu-action,
+:slotted(.menu-action) {
   display: flex;
   align-items: center;
   gap: 6px;

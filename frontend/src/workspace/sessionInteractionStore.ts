@@ -20,6 +20,10 @@ import type { useCommands } from './commandStore'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 import { createInteractionSnapshotReads, createSharedSnapshotReads } from './interactionSnapshotReads'
 
+export const matchesPopup =
+  ({ target, threadId }: Pick<SessionRef, 'target' | 'threadId'>) =>
+  (item: Pick<SessionRef, 'target' | 'threadId'>) =>
+    item.target === target && item.threadId === threadId
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }
 const LIVE_PENDING_REFRESH_MS = 900
 type PendingRead = {
@@ -100,8 +104,13 @@ export function useSessionInteractions(options: Options) {
 
   const pendingIdentity = (row: PendingRow, request: string) =>
     JSON.stringify([row.target, row.epoch, row.threadId, request])
-  const dockInteractions = computed(() => appearance.value.autoInteractionPopup)
-  watch(dockInteractions, () => inlinePresented.clear())
+  const globalPopup = (scope: SessionRef) =>
+    appearance.value.autoInteractionPopup !== !!appearance.value.popupExceptions?.some(matchesPopup(scope))
+  const dockInteractions = computed(() => !!selected.value && globalPopup(selected.value))
+  watch(
+    () => appearance.value.autoInteractionPopup,
+    () => inlinePresented.clear(),
+  )
   const activeInteraction = computed(() => {
     if (dockInteractions.value || archived.value || !selected.value) return undefined
     const row = visiblePending.value.find((row) => rowKey(row) === rowKey(selected.value!))
@@ -122,7 +131,7 @@ export function useSessionInteractions(options: Options) {
   const pendingSources = computed(() => visiblePending.value.map(pendingSource))
   function chooseInteraction(row: PendingRow, event?: MouseEvent) {
     for (const key of row.pendingKeys) drafts.get(interactionKey(row, key))?.draft.dismissed?.clear()
-    if (dockInteractions.value)
+    if (globalPopup(row))
       interactionDock.value?.open(pendingSource(row), event?.currentTarget as HTMLElement | null)
     else {
       for (const key of row.pendingKeys) inlinePresented.delete(pendingIdentity(row, key))
@@ -561,6 +570,7 @@ export function useSessionInteractions(options: Options) {
     pendingOutsideList,
     interactionDock,
     inlineTarget,
+    globalPopup,
     dockInteractions,
     activeInteraction,
     pendingSources,

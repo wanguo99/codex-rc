@@ -3459,6 +3459,18 @@
             "title": "Notifications",
             "type": "array"
           },
+          "popupExceptions": {
+            "items": {
+              "$ref": "#/components/schemas/PopupException"
+            },
+            "title": "Popupexceptions",
+            "type": "array"
+          },
+          "pushFollowsPopup": {
+            "default": false,
+            "title": "Pushfollowspopup",
+            "type": "boolean"
+          },
           "renderAllMessages": {
             "title": "Renderallmessages",
             "type": "boolean"
@@ -3511,6 +3523,29 @@
           "confirmSystemPaste"
         ],
         "title": "PersonalSettings",
+        "type": "object"
+      },
+      "PopupException": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Target",
+            "type": "string"
+          },
+          "threadId": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Threadid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "threadId"
+        ],
+        "title": "PopupException",
         "type": "object"
       },
       "PreferenceView": {
