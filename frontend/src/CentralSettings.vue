@@ -16,6 +16,7 @@ const props = defineProps<{
       >
     >
   canChange: boolean
+  muted?: boolean
   mutate?: (path: string, fields: Record<string, unknown>, method?: string) => Promise<void>
   readModels?: (signal: AbortSignal) => Promise<ModelCatalog>
   readProfiles?: (signal: AbortSignal) => Promise<PermissionCatalog>
@@ -193,7 +194,7 @@ const backdropEvents = backdropDismiss(() => !saving.value && emit('close'))
         <p v-if="profiles.find((p) => p.id === selectedProfile)?.description" class="small muted">
           {{ profiles.find((p) => p.id === selectedProfile)?.description }}
         </p>
-        <p v-if="thread.needsAttention || thread.pendingUncertain" class="small muted">
+        <p v-if="!muted && (thread.needsAttention || thread.pendingUncertain)" class="small muted">
           请先处理实际待交互请求，无法通过更改权限跳过审批。
         </p>
         <button class="primary" :disabled="!canProfile" @click="save('profile')">应用权限模式</button>

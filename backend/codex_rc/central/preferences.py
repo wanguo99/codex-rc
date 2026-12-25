@@ -119,6 +119,19 @@ class CentralPreferences:
             "writable": bool(scope and not entry.manager.allowlist),
         }
 
+    async def catalog_pins(self, owner, target, entry):
+        # Avoid a native account probe on connections without saved preferences.
+        with self.repo.db() as db:
+            saved = db.execute(
+                """SELECT 1 FROM central_preferences
+                WHERE target_id=? AND workspace_id=? AND user_id=? LIMIT 1""",
+                (target, owner.workspace_id, owner.user_id),
+            ).fetchone()
+        if not saved:
+            return ()
+        view = await self.read(owner, target, entry, entry.manager.epoch)
+        return tuple(ident for ident in view["data"].pins if entry.manager.allowed(ident))
+
     async def write(self, owner, target, entry, epoch, body):
         if body.connectionEpoch != epoch:
             raise StaleScope("环境连接已变化。")
@@ -253,9 +266,8 @@ class CentralPreferences:
             entry.manager.changed()
 
 
-def install_preference_routes(app, connections, require, key):
-    service = CentralPreferences(connections, key)
-    connections.on_thread_deleted = service.remove_thread
+def install_preference_routes(app, service, require):
+    connections = service.connections
     readers: dict[str, int] = {}
 
     async def run(owner, target, body=None, reading=None):

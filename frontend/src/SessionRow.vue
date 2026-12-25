@@ -17,6 +17,7 @@ const props = defineProps<{
   selected: boolean
   batch?: { checked: boolean; disabled: boolean }
   muted?: boolean
+  hidePreview?: boolean
   muteBusy?: boolean
   pinned: boolean
   quickActions?: { open: boolean; pin?: QuickAction; rename?: QuickAction; delete?: QuickAction }
@@ -120,6 +121,7 @@ function escapeActions(event: KeyboardEvent) {
     @keydown.esc="escapeActions"
     :class="{
       selected,
+      pinned,
       'batch-selecting': !!batch,
       'batch-selected': batch?.checked,
       'session-dragging': dragging,
@@ -163,7 +165,7 @@ function escapeActions(event: KeyboardEvent) {
           /> </span
         ><span class="thread-meta" :title="metadata">{{ metadata }}</span
         ><span v-if="searchExcerpt" class="thread-preview">消息：{{ searchExcerpt }}</span
-        ><span v-else-if="thread.lastMessage?.preview" class="thread-preview"
+        ><span v-else-if="!hidePreview && thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span
         ></span
       >

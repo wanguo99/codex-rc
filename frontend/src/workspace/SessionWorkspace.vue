@@ -112,7 +112,8 @@ import { useSessionPagination } from './sessionPaginationStore'
 import { useSessionReorder } from './sessionReorderStore'
 import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
 import { useSessionManagement } from './sessionManagementStore'
-import { matchesPopup, useSessionInteractions } from './sessionInteractionStore'
+import { matchesSession } from '../appearance'
+import { useSessionInteractions } from './sessionInteractionStore'
 import { workspaceReadReason } from './readFailure'
 import { useProjectFileUpload } from './projectFileUpload'
 
@@ -164,6 +165,7 @@ const settingsPanel = ref<'settings' | 'version'>()
 const loadingSettings = ref(false)
 const {
   loaded: appearanceLoaded,
+  canNotify,
   refresh: refreshAppearance,
   savePanel,
   savePersonal,
@@ -406,6 +408,17 @@ const prefs = useScopedPreferences({
     return result
   },
 })
+// Publish live data immediately, but wait for this account's first ordering
+// before showing a new connection in the list. Failed reads fall back to the catalog.
+const preparingTargets = computed(
+  () =>
+    new Set(
+      catalog.value.flatMap((item) => {
+        if (item.kind === 'loading') return [item.target]
+        return item.kind === 'ready' && prefs.initialRead(item.page) ? [item.page.target] : []
+      }),
+    ),
+)
 const streamIssue = ref<ConnectionIssue | null>(null)
 const updating = () => streamIssue.value === 'update'
 const {
@@ -440,6 +453,7 @@ const {
   submitSearch,
   rowIsUnread,
 } = useSessionList({
+  canNotify,
   searchSource: {
     read: (row, terms, signal) => props.adapter.searchHistory(row, terms, signal),
     current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
@@ -449,7 +463,11 @@ const {
   appearance,
   collapsed,
   environments,
-  refs,
+  refs: computed(() =>
+    preparingTargets.value.size
+      ? refs.value.filter((row) => !preparingTargets.value.has(row.target))
+      : refs.value,
+  ),
   initialArchived: !!rememberedSession?.archived,
   environmentLabels: props.adapter.environmentLabels,
   preference: prefs.data,
@@ -1150,16 +1168,20 @@ const closeSwipe = chatSwipe(
   () => closeManagement(),
 )
 const previewMenu = ref(false)
-async function changePopup(row: SessionRef) {
+async function toggleSessionSetting(row: SessionRef, key: 'mutedSessions' | 'popupExceptions') {
   const { target, threadId } = row
-  const popupExceptions = [...(appearance.value.popupExceptions ?? [])]
-  const i = popupExceptions.findIndex(matchesPopup(row))
-  if (i < 0) popupExceptions.push({ target, threadId })
-  else popupExceptions.splice(i, 1)
-  if (!(await savePersonal({ popupExceptions }))) showToast(syncError.value)
+  const matches = matchesSession(row)
+  const enable = !appearance.value[key].some(matches)
+  // A foreground refresh may still be reading newer settings from another device.
+  const saved = await savePersonal(() => {
+    const sessions = appearance.value[key].filter((item) => !matches(item))
+    if (enable) sessions.push({ target, threadId })
+    return { [key]: sessions }
+  })
+  if (!saved) showToast(syncError.value)
 }
 function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
-  const row = refs.value.find(matchesPopup(scope))
+  const row = refs.value.find(matchesSession(scope))
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
 }
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
@@ -1294,6 +1316,7 @@ const badgeIndex = computed(() => {
   return index
 })
 function rowAttention(row: Row) {
+  if (row.muted) return false
   // An unkeyed warning cannot be matched to a resolved request.
   const { needsAttention, pendingKeys, pendingUncertain } = row.thread
   if (needsAttention && (pendingUncertain || !pendingKeys?.length)) return true
@@ -1451,8 +1474,9 @@ const statusThread = computed(() => commands.control.value?.thread ?? current.va
 // An independent control snapshot remains available for command eligibility,
 // but must not override a newer catalog status in the header.
 const headerThread = computed(() => current.value?.thread)
+const selectedMuted = computed(() => !!selected.value && !canNotify(selected.value))
 const headerStatusTone = computed(() =>
-  current.value ? sessionStatusTone(current.value.thread, current.value.loaded) : 'cold',
+  current.value ? sessionStatusTone(current.value.thread, current.value.loaded, selectedMuted.value) : 'cold',
 )
 const usage = useUsage(async (scope, signal) => {
   if (!identityCurrent(signal)) throw new Error('身份已变化。')
@@ -1496,6 +1520,7 @@ const {
   disconnectPending,
   clearInteractionPresentation,
 } = useSessionInteractions({
+  canNotify,
   pending,
   visibleRows,
   appearance,
@@ -1518,13 +1543,22 @@ const {
   openSession: open,
   schedule,
 })
+const outsideAlerts = computed(() =>
+  pendingOutsideList.value.filter((item) => !preparingTargets.value.has(item.target)),
+)
+const listSections = computed(() => {
+  const sections = groups.value
+  if (!outsideAlerts.value.length) return sections
+  // Off-list requests get one section immediately after the last pinned group.
+  return [...sections.filter((group) => group.pinned), null, ...sections.filter((group) => !group.pinned)]
+})
 const sessionListEmpty = computed(() => {
   if (loading.value || error.value || visibleRows.value.length || pendingOutsideList.value.length)
     return false
   const scoped = catalog.value.filter(
     (item) => !selectedEnvironment.value || resultTarget(item) === selectedEnvironment.value,
   )
-  return scoped.length > 0 && scoped.every((item) => item.kind === 'ready')
+  return scoped.length > 0 && scoped.every((item) => item.kind === 'ready' && !prefs.initialRead(item.page))
 })
 function bindInteractionDock(node: unknown) {
   interactionDock.value = node as typeof interactionDock.value
@@ -2509,10 +2543,7 @@ watch(versions, (next) => {
         </div>
         <template v-for="env in environments" :key="env.target">
           <p
-            v-if="
-              env.connection === 'online' &&
-              catalog.some((r) => r.kind === 'loading' && r.target === env.target)
-            "
+            v-if="env.connection === 'online' && preparingTargets.has(env.target)"
             role="status"
           >
             {{ env.label }} · 正在加载会话…
@@ -2542,27 +2573,35 @@ watch(versions, (next) => {
           </button>
         </div>
         <p v-if="sessionListEmpty && !searchBusy" role="status">没有匹配的会话</p>
-        <section v-if="pendingOutsideList.length" aria-label="待处理交互列表" class="reader-attention">
-          <strong>待处理交互</strong>
-          <button
-            class="outline reader-pending"
-            v-for="item in pendingOutsideList"
-            :key="sessionKey(item.target, item.epoch, item.threadId)"
-            @click="chooseInteraction(item, $event)"
-          >
-            {{ item.title }}<span v-if="adapter.environmentLabels"> · {{ label(item.target) }}</span> ·
-            {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
-          </button>
-        </section>
         <section
-          v-for="group in groups"
-          :key="group.id"
-          class="thread-group"
-          :class="view === 'directory' ? 'folder-section' : 'flat-section'"
+          v-for="group in listSections"
+          :key="group?.id ?? 'pending'"
+          :aria-label="group ? undefined : '待处理交互列表'"
+          :class="
+            group
+              ? ['thread-group', view === 'directory' ? 'folder-section' : 'flat-section']
+              : 'reader-attention'
+          "
         >
+          <template v-if="!group">
+            <strong>待处理交互</strong>
+            <button
+              class="outline reader-pending"
+              v-for="item in outsideAlerts"
+              :key="sessionKey(item.target, item.epoch, item.threadId)"
+              @click="chooseInteraction(item, $event)"
+            >
+              {{ item.title }}<span v-if="adapter.environmentLabels"> · {{ label(item.target) }}</span> ·
+              {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
+            </button>
+          </template>
           <GroupHeader
-            v-if="view === 'directory'"
-            :label="(adapter.environmentLabels ? group.label + ' · ' : '') + (group.cwd || '未知目录')"
+            v-else-if="view === 'directory'"
+            :label="
+              (group.pinned ? '置顶 · ' : '') +
+              (adapter.environmentLabels ? group.label + ' · ' : '') +
+              (group.cwd || '未知目录')
+            "
             :path="group.cwd"
             :count="group.rows.length"
             :pending="group.rows.filter(rowAttention).length"
@@ -2572,7 +2611,7 @@ watch(versions, (next) => {
             @toggle="toggleSection(group)"
           />
           <div
-            v-if="view === 'flat' || !isCollapsed(group)"
+            v-if="group && (view === 'flat' || !isCollapsed(group))"
             :class="{ 'folder-children': view === 'directory' }"
           >
             <SessionRow
@@ -2585,7 +2624,7 @@ watch(versions, (next) => {
               :input-clock="
                 sort === 'recent' || sort === 'oldest' || sort === 'directory' ? inputTime(row) : undefined
               "
-              :status-tone="sessionStatusTone(row.thread, row.loaded)"
+              :status-tone="sessionStatusTone(row.thread, row.loaded, row.muted)"
               :selected="!!selected && rowKey(selected) === rowKey(row)"
               :batch="
                 batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined
@@ -2617,15 +2656,16 @@ watch(versions, (next) => {
                     ? null
                     : quickActionsRow
               "
-              :muted="archived || !appearanceLoaded ? undefined : !globalPopup(row)"
+              :muted="archived || !appearanceLoaded ? undefined : !!row.muted"
+              :hide-preview="row.muted"
               :mute-busy="savingSettings"
-              @mute="changePopup(row)"
+              @mute="toggleSessionSetting(row, 'mutedSessions')"
               @pin="togglePin(row)"
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
               :device="adapter.environmentLabels ? row.label : undefined"
-              :status-text="statusText(row.thread)"
+              :status-text="statusText(row.thread, row.muted)"
               @clock-visible="clockVisible(row, $event)"
               :actions-label="
                 '快捷操作 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title
@@ -2670,7 +2710,7 @@ watch(versions, (next) => {
         :terminal="sshTerminalEnabled && !!current && !archived && current.loaded !== false"
         @terminal="openTerminal"
         :initials="headerThread ? initials(headerThread) : ''"
-        :status="current ? statusText(current.thread) : '正在核对任务状态'"
+        :status="current ? statusText(current.thread, selectedMuted) : '正在核对任务状态'"
         :status-tone="headerStatusTone"
         :quick="!!(dockInteractions && selectedPending)"
         :cold="archived || current?.loaded === false"
@@ -2827,7 +2867,9 @@ watch(versions, (next) => {
             :disabled="false"
             :placeholder="
               !canSend && (statusThread?.blockingAttention ?? statusThread?.needsAttention)
-                ? '等待交互后发送 · Shift+Enter 换行'
+                ? selectedMuted
+                  ? '暂不可发送 · Shift+Enter 换行'
+                  : '等待交互后发送 · Shift+Enter 换行'
                 : 'Enter 发送 · Shift+Enter 换行'
             "
             :can-send-template="inputReady"
@@ -3131,8 +3173,18 @@ watch(versions, (next) => {
           type="checkbox"
           role="switch"
           :disabled="!appearanceLoaded || savingSettings"
-          :checked="!!appearance.popupExceptions?.some(matchesPopup(menuRow))"
-          @click.prevent="changePopup(menuRow)"
+          :checked="appearanceLoaded && !canNotify(menuRow)"
+          @click.prevent="toggleSessionSetting(menuRow, 'mutedSessions')"
+        />
+        会话勿扰
+      </label>
+      <label v-if="!archived" class="menu-action">
+        <input
+          type="checkbox"
+          role="switch"
+          :disabled="!canNotify(menuRow) || savingSettings"
+          :checked="appearance.popupExceptions.some(matchesSession(menuRow))"
+          @click.prevent="toggleSessionSetting(menuRow, 'popupExceptions')"
         />
         {{ appearance.autoInteractionPopup ? '忽略此会话弹窗' : '允许此会话弹窗' }}
       </label>
@@ -3142,7 +3194,7 @@ watch(versions, (next) => {
       :ref="bindInteractionDock"
       :inert="drawerOpen || workspaceModalOpen"
       :above-list-navigation="mobile && !mobileChat"
-      :sources="appearanceLoaded ? pendingSources : []"
+      :sources="pendingSources"
       :layout-key="
         [
           selected ? rowKey(selected) : '',
@@ -3158,6 +3210,7 @@ watch(versions, (next) => {
         ].join(':')
       "
       :status="interactionStatus"
+      :can-notify="canNotify"
       :read="readInteraction"
       :respond="respondInteraction"
       :response-state="responseState"
@@ -3216,6 +3269,7 @@ watch(versions, (next) => {
       :key="rowKey(settingsRef)"
       :thread="statusThread"
       :can-change="commands.canSettings.value"
+      :muted="!canNotify(settingsRef)"
       :read-models="readModels"
       :read-profiles="readProfiles"
       :apply-settings="applySettings"

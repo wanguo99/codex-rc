@@ -329,8 +329,12 @@ class Notifications:
         devices = [d for d in devices if not self.foreground(owner.user_id, d)]
         if not devices:
             return
-        settings = account_appearance(self.config.database, owner).settings
-        if settings and not settings.allows_notification(target, thread, kind):
+
+        def allowed():
+            settings = account_appearance(self.config.database, owner).settings
+            return settings is None or settings.allows_notification(target, thread, kind)
+
+        if not allowed():
             return
 
         def valid():
@@ -358,7 +362,9 @@ class Notifications:
                 self.links.popitem(last=False)
 
             def deliverable(device=device):
-                return valid() and not self.foreground(owner.user_id, device)
+                # The user may mute while account verification, another device
+                # or the primary provider is in flight. Check before each send.
+                return valid() and not self.foreground(owner.user_id, device) and allowed()
 
             await self.send(owner.user_id, device, data, ticket, kind, deliverable)
 
@@ -400,6 +406,11 @@ def install_notifications(app, service, require):
                 raise KeyError()
             entry = service.live(target, epoch, thread)
             if (entry.owner.user_id, entry.owner.workspace_id) != (user, owner.workspace_id):
+                raise KeyError()
+            # The service worker resolves the ticket immediately before displaying
+            # a Web Push that may have been queued by the provider before mute.
+            settings = account_appearance(service.config.database, owner).settings
+            if settings and settings.is_muted(target, thread):
                 raise KeyError()
             return {"target": target, "thread": thread}
         except (KeyError, PermissionError):

@@ -189,6 +189,19 @@ function move(key: StatusField, delta: number) {
           </button>
         </div>
       </details>
+      <details>
+        <summary>管理勿扰会话（{{ value.mutedSessions.length }}）</summary>
+        <p class="small">勿扰期间正常收消息，隐藏未读、交互提醒和系统推送。取消勿扰后可处理待办。</p>
+        <div class="appearance-control" v-for="(scope, i) in value.mutedSessions" :key="i">
+          <span style="overflow-wrap: anywhere">{{ exceptionTitle(scope) }}</span>
+          <button
+            class="outline"
+            @click="value.mutedSessions = value.mutedSessions.filter((x) => x !== scope)"
+          >
+            取消勿扰
+          </button>
+        </div>
+      </details>
       <label class="appearance-checkbox">
         <input v-model="value.syncReading" type="checkbox" role="switch" />
         跨设备同步阅读进度
@@ -258,6 +271,7 @@ function move(key: StatusField, delta: number) {
       class="appearance-group"
     >
       <NotificationPanel />
+      <p class="muted small">勿扰会话始终不推送。</p>
       <label class="appearance-checkbox"
         ><input
           type="checkbox"

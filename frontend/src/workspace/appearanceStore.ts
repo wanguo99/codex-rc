@@ -1,9 +1,12 @@
 import { request, ApiError, type ApiSchema } from '../api'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { defaults, loadAppearance, saveAppearance, type Appearance } from '../appearance'
+import { defaults, loadAppearance, saveAppearance, type Appearance, type SessionScope } from '../appearance'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
+
+type PersonalChange = Partial<ApiSchema<'PersonalSettings'>>
+const sessionId = ({ target, threadId }: SessionScope) => JSON.stringify([target, threadId])
 
 function readFolded(value: unknown): string[] {
   return Array.isArray(value)
@@ -20,6 +23,7 @@ function personal({
   renderAllMessages,
   autoInteractionPopup,
   popupExceptions,
+  mutedSessions,
   pushFollowsPopup,
   terminalPasteEnter,
   notifications,
@@ -33,6 +37,7 @@ function personal({
     renderAllMessages,
     autoInteractionPopup,
     popupExceptions,
+    mutedSessions,
     pushFollowsPopup,
     terminalPasteEnter,
     notifications,
@@ -78,17 +83,24 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
   const syncError = ref('')
   const saving = ref(false)
   const loaded = ref(false)
+  const muted = computed(() => new Set(appearance.value.mutedSessions.map(sessionId)))
+  const canNotify = (scope: SessionScope) =>
+    loaded.value && (!muted.value.size || !muted.value.has(sessionId(scope)))
   let revision = 0
   let disposed = false
   let pending: Promise<void> | undefined
+  let writing: Promise<boolean> | undefined
   function apply(view: ApiSchema<'AppearanceView'>) {
     if (disposed) return
     revision = view.revision
     if (view.settings) appearance.value = { ...appearance.value, ...view.settings }
     syncError.value = ''
   }
-  function refresh() {
-    if (disposed || saving.value) return
+  function refresh(): Promise<void> | undefined {
+    if (disposed) return
+    // Opening Settings during a quick action must not seed the editor with a
+    // pre-save copy that could later overwrite the just-confirmed mute list.
+    if (writing) return writing.then(() => refresh())
     pending ??= request<ApiSchema<'AppearanceView'>>(endpoint)
       .then(apply)
       .catch(() => {
@@ -113,15 +125,19 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
   })
-  async function savePersonal(changes: Partial<ApiSchema<'PersonalSettings'>>) {
-    if (saving.value || disposed) return false
+  function savePersonal(changes: PersonalChange | (() => PersonalChange)) {
+    if (saving.value || disposed) return Promise.resolve(false)
     saving.value = true
+    writing = writePersonal(changes)
+    return writing
+  }
+  async function writePersonal(changes: PersonalChange | (() => PersonalChange)) {
     try {
       await pending
       if (disposed) return false
       const body: ApiSchema<'AppearanceChange'> = {
         revision,
-        settings: { ...personal(appearance.value), ...changes },
+        settings: { ...personal(appearance.value), ...(typeof changes === 'function' ? changes() : changes) },
       }
       apply(await request<ApiSchema<'AppearanceView'>>(endpoint, body, 'PUT'))
       return !disposed
@@ -133,6 +149,7 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
             : '个人设置未确认保存，请重新打开设置核对。'
       return false
     } finally {
+      writing = undefined
       saving.value = false
     }
   }
@@ -176,6 +193,7 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     clearDevice,
     refresh,
     loaded,
+    canNotify,
     savePanel,
     savePersonal,
     saving,

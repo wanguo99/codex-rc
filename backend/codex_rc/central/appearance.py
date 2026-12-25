@@ -37,6 +37,7 @@ class PersonalSettings(StrictBody):
     renderAllMessages: StrictBool
     autoInteractionPopup: StrictBool
     popupExceptions: list[PopupException] = Field(default_factory=list)
+    mutedSessions: list[PopupException] = Field(default_factory=list)
     pushFollowsPopup: StrictBool = False
     terminalPasteEnter: StrictBool
     syncReading: StrictBool = True
@@ -45,8 +46,11 @@ class PersonalSettings(StrictBody):
         default_factory=lambda: ["approval", "question", "complete", "failure"], max_length=4
     )
 
+    def is_muted(self, target: str, thread: str) -> bool:
+        return any(item.target == target and item.threadId == thread for item in self.mutedSessions)
+
     def allows_notification(self, target: str, thread: str, kind: str) -> bool:
-        if kind not in self.notifications:
+        if kind not in self.notifications or self.is_muted(target, thread):
             return False
         if not self.pushFollowsPopup:
             return True
@@ -99,6 +103,12 @@ def _appearance(db, database, identity, change):
             raise ValueError("Invalid appearance")
         version = data.pop("statusFieldsVersion", 1) if data else 1
         current = AppearanceChange.model_validate(data) if data else None
+        if current and "mutedSessions" not in current.settings.model_fields_set:
+            # The old mute shortcut recorded an exception to the global popup
+            # default. With inline as the default, exceptions explicitly allow popups.
+            if current.settings.autoInteractionPopup:
+                current.settings.mutedSessions = current.settings.popupExceptions
+                current.settings.popupExceptions = []
         if current and version == 1:
             # Previously permission was unconditional and two controls were grouped.
             fields = current.settings.statusFields
@@ -114,6 +124,9 @@ def _appearance(db, database, identity, change):
             return AppearanceView(revision=revision, settings=current.settings if current else None)
         if change.revision != revision:
             raise HTTPException(409, "其他设备已修改设置，请重新打开设置。")
+        if current and "mutedSessions" not in change.settings.model_fields_set:
+            # A previous client saving unrelated preferences cannot clear mutes.
+            change.settings.mutedSessions = current.settings.mutedSessions
         saved = AppearanceView(revision=revision + 1, settings=change.settings)
         save(saved)
         return saved

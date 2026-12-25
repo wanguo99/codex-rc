@@ -55,7 +55,8 @@ createApp({
           return result
         },
         responseState: () => response.value,
-        automatic: true,
+        automatic: () => true,
+        canNotify: () => true,
         busy: commands.busy.value,
       })
   },

@@ -1,5 +1,17 @@
 import { isSortMode, type SortMode } from './sessionSorting'
 import { isThemePreference, PUBLIC_THEME, type ThemePreference } from './documentTheme'
+export type SessionScope = { target: string; threadId: string }
+export const matchesSession =
+  ({ target, threadId }: SessionScope) =>
+  (item: SessionScope) =>
+    item.target === target && item.threadId === threadId
+
+function readSessions(value: unknown): SessionScope[] {
+  return Array.isArray(value)
+    ? value.filter((x) => typeof x?.target === 'string' && typeof x.threadId === 'string')
+    : []
+}
+
 export type StatusField =
   | 'model'
   | 'effort'
@@ -20,7 +32,8 @@ export interface Appearance {
   sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
-  popupExceptions: { target: string; threadId: string }[]
+  popupExceptions: SessionScope[]
+  mutedSessions: SessionScope[]
   pushFollowsPopup: boolean
   syncReading: boolean
   confirmSystemPaste: boolean
@@ -55,6 +68,7 @@ export function defaults(): Appearance {
     sessionSort: 'recent',
     autoInteractionPopup: true,
     popupExceptions: [],
+    mutedSessions: [],
     pushFollowsPopup: false,
     syncReading: true,
     confirmSystemPaste: true,
@@ -70,6 +84,7 @@ function layoutPreference(value: unknown, range: typeof LIST_WIDTH): number {
 export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
   try {
     const data = JSON.parse(localStorage.getItem(key) || '{}')
+    const oldMutes = data.mutedSessions === undefined && data.autoInteractionPopup !== false
     return {
       // The previous custom green palette is retired. Apply the reference
       // dark theme once, without changing other saved layout preferences.
@@ -96,12 +111,8 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
           : isSortMode(data.sessionSort)
             ? data.sessionSort
             : 'recent',
-      popupExceptions: Array.isArray(data.popupExceptions)
-        ? data.popupExceptions.filter(
-            (x: Partial<Appearance['popupExceptions'][number]>) =>
-              typeof x?.target === 'string' && typeof x.threadId === 'string',
-          )
-        : [],
+      popupExceptions: oldMutes ? [] : readSessions(data.popupExceptions),
+      mutedSessions: readSessions(oldMutes ? data.popupExceptions : data.mutedSessions),
       pushFollowsPopup: data.pushFollowsPopup === true,
       autoInteractionPopup: data.autoInteractionPopup !== false,
       syncReading: data.syncReading !== false,

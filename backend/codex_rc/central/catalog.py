@@ -13,7 +13,7 @@ from .scoped_cursor import ScopedCursor
 from .directory_tree import CreateDirectoryBody, DirectoryTree, DirectoryTreeBody, DirectoryTreePage
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
-from ..session_scan import InvalidNativeResponse, loaded_page, read_thread
+from ..session_scan import InvalidNativeResponse, catalog_page, loaded_page, read_thread
 from ..workspaces import Workspaces, windows_workspace
 from ..schemas import (
     ActivityPage,
@@ -149,7 +149,7 @@ class TargetScan(ScanResponse):
     epoch: str
 
 
-def install_catalog_routes(app, connections, require, key, read_budget, snapshot_budget):
+def install_catalog_routes(app, connections, require, key, read_budget, snapshot_budget, catalog_pins):
     @asynccontextmanager
     async def read(owner, target, *, snapshot=False):
         with connections.registry.repo.db() as db:
@@ -181,6 +181,14 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
     async def page(owner, target, cursor, search, archived, limit=30):
         async with read(owner, target) as entry:
             manager = entry.manager
+            pins = ()
+            if cursor is None and not archived and not search:
+                # Verify each reader before sharing a projection with another device.
+                try:
+                    async with asyncio.timeout(3):
+                        pins = await catalog_pins(owner, target, entry)
+                except (RpcError, ConnectionError, TimeoutError):
+                    pass
             scope = (
                 owner.workspace_id,
                 owner.user_id,
@@ -191,10 +199,13 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 search,
                 archived,
                 limit,
+                pins,
             )
             task = in_flight.get(scope)
             if task is None:
-                task = asyncio.create_task(project(entry, owner, target, cursor, search, archived, limit))
+                task = asyncio.create_task(
+                    project(entry, owner, target, cursor, search, archived, limit, pins)
+                )
                 in_flight[scope] = task
             # Each reader retains its own authorization, read budget and deadline.
             # When the last reader leaves, stop any remaining native reads.
@@ -210,7 +221,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                         task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
 
-    async def project(entry, owner, target, cursor, search, archived, limit):
+    async def project(entry, owner, target, cursor, search, archived, limit, pins):
         m = entry.manager
         scoped = ScopedCursor(
             key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived, limit)
@@ -232,6 +243,27 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 if row["id"] not in existing:
                     data["threads"].insert(0, row)
                     created.add(row["id"])
+        # New activity on another client can push a cold pin off the first
+        # native page. Supplement that page without advancing its cursor.
+        missing = set(pins).difference(row["id"] for row in data["threads"])
+        supplemented = set()
+        if missing:
+            params = m.saved_params()
+            params.update(
+                includedThreadIds=sorted(missing), limit=100, sortKey="recency_at", useStateDbOnly=True
+            )
+            try:
+                async with asyncio.timeout(3):
+                    rows, _ = catalog_page(await entry.rpc.call("thread/list", params))
+            except (RpcError, ConnectionError, TimeoutError):
+                # A failed supplemental read must not discard the primary page.
+                rows = []
+            for meta in rows:
+                if meta["id"] in missing and m.eligible(meta) and not meta.get("ephemeral"):
+                    missing.remove(meta["id"])
+                    supplemented.add(meta["id"])
+                    passive = dict(meta, status={"type": "notLoaded"}, canAcceptDirectInput=False)
+                    data["threads"].append(ThreadState(meta["id"], passive).summary())
         # Status in the indexed historical catalog alone cannot establish
         # liveness. Intersect the loaded IDs with this owner's returned page.
         eligible = {row["id"] for row in data["threads"]}
@@ -249,6 +281,20 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         complete = not anchor or eligible.issubset(loaded)
         for row in data["threads"]:
             if row["id"] not in loaded:
+                continue
+            # The supplemental batch can include up to 100 active pins. Reuse
+            # already verified live summaries instead of another RPC per pin.
+            if (
+                row["id"] in supplemented
+                and m.synchronized
+                and row["id"] in m.verified
+                and (state := m.states.get(row["id"])) is not None
+                and state.stale_until is None
+                and state.metadata.get("status", {}).get("type") != "notLoaded"
+                and m.eligible(state.metadata)
+                and not state.metadata.get("ephemeral")
+            ):
+                row.update(state.summary())
                 continue
             try:
                 result = await entry.rpc.call("thread/read", {"threadId": row["id"], "includeTurns": False})

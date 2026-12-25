@@ -5,8 +5,9 @@ export type SessionStatusTone = 'waiting' | 'running' | 'idle' | 'cold'
 export function sessionStatusTone(
   thread: Pick<ThreadSummary, 'status' | 'needsAttention' | 'pendingCount'>,
   loaded: boolean | null,
+  muted = false,
 ): SessionStatusTone {
-  if (thread.needsAttention || thread.pendingCount > 0) return 'waiting'
+  if (!muted && (thread.needsAttention || thread.pendingCount > 0)) return 'waiting'
   if (loaded !== true) return 'cold'
   if (thread.status === 'active') return 'running'
   if (thread.status === 'idle') return 'idle'

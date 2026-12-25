@@ -3445,6 +3445,13 @@
             "title": "Confirmsystempaste",
             "type": "boolean"
           },
+          "mutedSessions": {
+            "items": {
+              "$ref": "#/components/schemas/PopupException"
+            },
+            "title": "Mutedsessions",
+            "type": "array"
+          },
           "notifications": {
             "items": {
               "enum": [

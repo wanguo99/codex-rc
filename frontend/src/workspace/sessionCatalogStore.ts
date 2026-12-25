@@ -5,6 +5,7 @@ import type { ThreadSummary } from '../domain/session'
 import { isKnownTime } from '../sessionSorting'
 
 export type SessionRowRef = SessionRef & {
+  muted?: boolean
   indexedHit?: boolean
   thread: ThreadSummary
   label: string

@@ -1321,6 +1321,52 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.b.post(endpoint, json=body())).status_code, 409)
         self.assertEqual(len(self.wires), 4)
 
+    async def test_same_ssh_owners_keep_independent_pins_during_shared_activity(self):
+        from codex_rc.sessions import ThreadState
+        from test_sessions import APPROVAL, OTHER, T, metadata
+
+        async def enroll_and_pin(client, pin):
+            enrolled = await client.post("/api/v2/enroll-ssh", json=self.body())
+            self.assertEqual(enrolled.status_code, 201, enrolled.text)
+            target = enrolled.json()["targetId"]
+            manager = self.runtime.active[target].manager
+            for ident in (T, OTHER):
+                manager.states[ident] = ThreadState(ident, metadata(ident), attached=True)
+                manager.verified.add(ident)
+            path = f"/api/v2/targets/{target}/preferences"
+            initial = (await client.get(path)).json()
+            self.assertEqual(initial["data"]["pins"], [])
+            saved = await client.patch(
+                path,
+                json={
+                    "connectionEpoch": initial["epoch"],
+                    "scope": initial["scope"],
+                    "revision": initial["revision"],
+                    "data": {"pins": [pin]},
+                },
+            )
+            self.assertEqual(saved.status_code, 200, saved.text)
+            return client, path, manager, pin
+
+        owners = await asyncio.gather(enroll_and_pin(self.a, T), enroll_and_pin(self.b, OTHER))
+        self.assertEqual(self.wires[0][1].account_id, self.wires[1][1].account_id)
+        for _, _, manager, _ in owners:
+            params = {"threadId": OTHER, "turnId": "turn"}
+            for n in range(2):
+                item = {"id": f"reply-{n}", "type": "agentMessage", "text": f"Reply {n}"}
+                manager.event(
+                    {"method": "item/completed", "params": {**params, "item": item}}, manager.last_seq + 1
+                )
+            manager.event(
+                {"id": 42, "method": APPROVAL, "params": {**params, "itemId": "command"}},
+                manager.last_seq + 1,
+            )
+            row = manager.states[OTHER].summary()
+            self.assertTrue(row["lastAgentVersion"])
+            self.assertTrue(row["needsAttention"])
+        for client, path, _, pin in owners:
+            self.assertEqual((await client.get(path)).json()["data"]["pins"], [pin])
+
     async def test_multiple_devices_and_users(self):
         self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["selfService"])
         first = await self.a.post("/api/v2/enroll-ssh", json=self.body())

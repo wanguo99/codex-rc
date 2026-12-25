@@ -1,6 +1,6 @@
 import { computed, reactive, ref, watch, type Ref } from 'vue'
 import type InteractionDock from '../InteractionDock.vue'
-import type { Appearance } from '../appearance'
+import { matchesSession, type Appearance } from '../appearance'
 import type { PendingIndexSnapshot, PendingSummary, WorkspaceReadPort } from '../adapters/ports'
 import { ApiError } from '../api'
 import { workspaceReadReason } from './readFailure'
@@ -20,10 +20,6 @@ import type { useCommands } from './commandStore'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 import { createInteractionSnapshotReads, createSharedSnapshotReads } from './interactionSnapshotReads'
 
-export const matchesPopup =
-  ({ target, threadId }: Pick<SessionRef, 'target' | 'threadId'>) =>
-  (item: Pick<SessionRef, 'target' | 'threadId'>) =>
-    item.target === target && item.threadId === threadId
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }
 const LIVE_PENDING_REFRESH_MS = 900
 type PendingRead = {
@@ -39,6 +35,7 @@ type Options = {
   pending: Ref<PendingIndexSnapshot[]>
   visibleRows: Readonly<Ref<Row[]>>
   appearance: Readonly<Ref<Appearance>>
+  canNotify: (scope: SessionRef) => boolean
   archived: Readonly<Ref<boolean>>
   selected: Readonly<Ref<SessionRef | null>>
   environments: Readonly<Ref<EnvironmentSummary[]>>
@@ -65,6 +62,7 @@ export function useSessionInteractions(options: Options) {
     pending,
     visibleRows,
     appearance,
+    canNotify,
     archived,
     selected,
     environments,
@@ -82,7 +80,7 @@ export function useSessionInteractions(options: Options) {
     openSession,
     schedule,
   } = options
-  const visiblePending = computed(() =>
+  const allPending = computed(() =>
     pending.value.flatMap((index) =>
       index.items.map((item) => ({
         ...item,
@@ -93,6 +91,8 @@ export function useSessionInteractions(options: Options) {
       })),
     ),
   )
+  // Keep native requests, response locks and answer drafts alive while silencing their presentation.
+  const visiblePending = computed(() => allPending.value.filter(canNotify))
   const pendingOutsideList = computed(() => {
     const visible = new Set(visibleRows.value.map(rowKey))
     return visiblePending.value.filter((item) => !visible.has(rowKey(item)))
@@ -105,7 +105,8 @@ export function useSessionInteractions(options: Options) {
   const pendingIdentity = (row: PendingRow, request: string) =>
     JSON.stringify([row.target, row.epoch, row.threadId, request])
   const globalPopup = (scope: SessionRef) =>
-    appearance.value.autoInteractionPopup !== !!appearance.value.popupExceptions?.some(matchesPopup(scope))
+    canNotify(scope) &&
+    appearance.value.autoInteractionPopup !== appearance.value.popupExceptions.some(matchesSession(scope))
   const dockInteractions = computed(() => !!selected.value && globalPopup(selected.value))
   watch(
     () => appearance.value.autoInteractionPopup,
@@ -128,8 +129,10 @@ export function useSessionInteractions(options: Options) {
       uncertain: row.pendingUncertain,
     }
   }
-  const pendingSources = computed(() => visiblePending.value.map(pendingSource))
+  // The dock also tracks revisions for answers queued before a session was muted.
+  const pendingSources = computed(() => allPending.value.map(pendingSource))
   function chooseInteraction(row: PendingRow, event?: MouseEvent) {
+    if (!canNotify(row)) return
     for (const key of row.pendingKeys) drafts.get(interactionKey(row, key))?.draft.dismissed?.clear()
     if (globalPopup(row))
       interactionDock.value?.open(pendingSource(row), event?.currentTarget as HTMLElement | null)
@@ -264,7 +267,7 @@ export function useSessionInteractions(options: Options) {
     if (error.status === 401) expire()
     else forgetForbidden(scope)
   }
-  watch(visiblePending, (rows) => {
+  watch(allPending, (rows) => {
     const live = new Set(rows.flatMap((row) => row.pendingKeys.map((key) => pendingIdentity(row, key))))
     for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
   })

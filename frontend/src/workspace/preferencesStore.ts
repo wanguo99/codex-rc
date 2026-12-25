@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref, shallowReactive } from 'vue'
 import { ApiError } from '../api'
 import { scopeKey, type EnvironmentScope as Scope } from '../domain/scope'
 import {
@@ -16,13 +16,17 @@ export function useScopedPreferences(port: PreferencePort) {
   const notices = ref<Record<string, string>>({})
   const busy = ref<Record<string, boolean>>({})
   const writes = new Map<string, symbol>()
-  const reads = new Map<string, AbortController>()
+  const reads = shallowReactive(new Map<string, AbortController>())
   const revisions = new Map<string, number>()
   let active = true
   function data(scope: Scope): Organization {
     return records.value[key(scope)]?.data ?? empty
   }
   const loaded = (scope: Scope) => !!records.value[key(scope)]
+  const initialRead = (scope: Scope) => {
+    const k = key(scope)
+    return !records.value[k] && !notices.value[k] && reads.has(k)
+  }
   const accountScope = (scope: Scope) => records.value[key(scope)]?.scope ?? null
   const editable = (scope: Scope) =>
     !!(records.value[key(scope)]?.writable || records.value[key(scope)]?.temporary)
@@ -32,15 +36,13 @@ export function useScopedPreferences(port: PreferencePort) {
     if (!active || busy.value[k] || reads.has(k) || (!force && revisions.get(k) === revision)) return
     const ctl = new AbortController()
     reads.set(k, ctl)
+    // A preferences outage must not hold back a usable catalog indefinitely
+    // or hide it again on each retry.
+    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(5000)])
     try {
-      const result = await port.readPreferences(scope, ctl.signal)
-      if (
-        !active ||
-        ctl.signal.aborted ||
-        busy.value[k] ||
-        result.target !== scope.target ||
-        result.epoch !== scope.epoch
-      )
+      const result = await port.readPreferences(scope, signal)
+      signal.throwIfAborted()
+      if (!active || busy.value[k] || result.target !== scope.target || result.epoch !== scope.epoch)
         return
       // Unverified Codex account: no persisted IDs, keep only in-memory choices.
       const previous = records.value[k]
@@ -49,7 +51,8 @@ export function useScopedPreferences(port: PreferencePort) {
       notices.value[k] = result.writable || result.temporary ? '' : '当前设备仅同步查看。'
     } catch (e) {
       if (!active || ctl.signal.aborted) return
-      notices.value[k] = e instanceof Error ? e.message : '偏好暂不可用'
+      if (signal.aborted) notices.value[k] = '会话偏好读取超时'
+      else notices.value[k] = e instanceof Error ? e.message : '偏好暂不可用'
     } finally {
       if (reads.get(k) === ctl) reads.delete(k)
     }
@@ -137,5 +140,18 @@ export function useScopedPreferences(port: PreferencePort) {
     active = false
     prune([])
   })
-  return { data, loaded, accountScope, editable, temporary, notices, busy, pull, change, prune, key }
+  return {
+    data,
+    loaded,
+    initialRead,
+    accountScope,
+    editable,
+    temporary,
+    notices,
+    busy,
+    pull,
+    change,
+    prune,
+    key,
+  }
 }

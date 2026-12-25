@@ -276,8 +276,8 @@ test('two-stage session filters expose exactly one active dimension', () => {
 
 test('manual order permutes only the slots of the same target, epoch and priority tier', () => {
   const rows = [
-    { id: 'pending', scope: null, rank: 99 },
     { id: 'west-pin', scope: 'west/pin', rank: 0 },
+    { id: 'pending', scope: null, rank: 99 },
     { id: 'east-a', scope: 'east/epoch1/normal', rank: 1 },
     { id: 'west-a', scope: 'west/epoch1/normal', rank: 0 },
     { id: 'east-b', scope: 'east/epoch1/normal', rank: 0 },
@@ -291,7 +291,7 @@ test('manual order permutes only the slots of the same target, epoch and priorit
   )
   assert.deepEqual(
     sorted.map((row) => row.id),
-    ['pending', 'west-pin', 'east-b', 'west-a', 'east-a', 'east-old', 'west-b'],
+    ['west-pin', 'pending', 'east-b', 'west-a', 'east-a', 'east-old', 'west-b'],
   )
   assert.equal(rows[2].id, 'east-a')
 })
@@ -453,6 +453,8 @@ test('session avatar presence prioritizes pending and requires verified loaded s
   assert.equal(sessionStatusTone(idle, true), 'idle')
   assert.equal(sessionStatusTone(running, true), 'running')
   assert.equal(sessionStatusTone({ ...running, needsAttention: true }, true), 'waiting')
+  assert.equal(sessionStatusTone({ ...running, needsAttention: true }, true, true), 'running')
+  assert.equal(sessionStatusTone({ ...idle, pendingCount: 1 }, true, true), 'idle')
   assert.equal(sessionStatusTone({ ...idle, pendingCount: 1 }, null), 'waiting')
   for (const loaded of [false, null]) {
     assert.equal(sessionStatusTone(idle, loaded), 'cold')

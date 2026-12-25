@@ -6,6 +6,7 @@ import { applyScopedManualOrder } from './manualOrder'
 
 export type CatalogRow = EnvironmentScope & {
   label: string
+  muted?: boolean
   thread: Pick<
     ThreadSummary,
     | 'initialCreatedAt'
@@ -35,8 +36,12 @@ export type Section<T> = {
   cwd: string
   rows: T[]
   attention: boolean
+  pinned: boolean
 }
 const dir = (r: CatalogRow) => directoryPath(r.thread.cwd)
+export const showsAttention = (row: CatalogRow) => !row.muted && row.thread.needsAttention
+export const showsUnread = (row: CatalogRow, pref: CatalogPreference) =>
+  !row.muted && !!row.thread.lastAgentVersion && pref.seen[row.thread.id] !== row.thread.lastAgentVersion
 export const directoryKey = (r: CatalogRow) => JSON.stringify([r.target, dir(r)])
 export const sectionKey = (id: string) => collapseKey(id)
 export function filterRows<T extends CatalogRow>(
@@ -47,13 +52,12 @@ export function filterRows<T extends CatalogRow>(
 ): T[] {
   return rows.filter((r) => {
     if (selectedTarget && r.target !== selectedTarget) return false
-    if (filter === 'attention') return r.thread.needsAttention
+    if (filter === 'attention') return showsAttention(r)
     if (filter === 'archived') return true
     if (filter === 'loaded') return r.loaded === true
     if (filter === 'active') return r.thread.status === filter
     if (filter === 'unloaded') return r.loaded === false
-    if (filter === 'unread')
-      return !!r.thread.lastAgentVersion && pref(r).seen[r.thread.id] !== r.thread.lastAgentVersion
+    if (filter === 'unread') return showsUnread(r, pref(r))
     if (filter === 'error') return isAbnormal(r.thread.status)
     return true
   })
@@ -69,10 +73,10 @@ export function sortRows<T extends CatalogRow>(
     return i < 0 ? Number.MAX_SAFE_INTEGER : i
   }
   const sorted = [...rows].sort((a, b) => {
-    const pending = Number(b.thread.needsAttention) - Number(a.thread.needsAttention)
+    const pending = Number(showsAttention(b)) - Number(showsAttention(a))
     const pinned = Number(pref(b).pins.includes(b.thread.id)) - Number(pref(a).pins.includes(a.thread.id))
+    if (pinned) return pinned
     if (pending) return pending
-    if (!a.thread.needsAttention && pinned) return pinned
     return (
       compareThreads(a, b, mode, (r) => r.thread, time) ||
       compareNames(a.label, b.label) ||
@@ -83,7 +87,7 @@ export function sortRows<T extends CatalogRow>(
     ? applyScopedManualOrder(
         sorted,
         (row) =>
-          row.thread.needsAttention
+          showsAttention(row)
             ? null
             : JSON.stringify([row.target, row.epoch, pref(row).pins.includes(row.thread.id)]),
         rank,
@@ -95,33 +99,34 @@ export function sections<T extends CatalogRow>(
   view: ViewMode,
   mode: SortMode,
   time: (r: T) => number,
+  pref: (r: T) => CatalogPreference,
 ): Section<T>[] {
-  if (view === 'flat')
-    return rows.length
-      ? [
-          {
-            id: 'flat',
-            target: '',
-            label: '',
-            cwd: '',
-            rows,
-            attention: rows.some((r) => r.thread.needsAttention),
-          },
-        ]
-      : []
+  const flat = view === 'flat'
   const grouped = new Map<string, Section<T>>()
   for (const row of rows) {
-    const id = directoryKey(row)
+    // A mixed directory must not bring ordinary rows above another directory's pins.
+    const pinned = pref(row).pins.includes(row.thread.id)
+    const base = flat ? 'flat' : directoryKey(row)
+    const id = pinned ? 'pinned:' + base : base
     let group = grouped.get(id)
     if (!group) {
-      group = { id, target: row.target, label: row.label, cwd: dir(row), rows: [], attention: false }
+      group = {
+        id,
+        target: flat ? '' : row.target,
+        label: flat ? '' : row.label,
+        cwd: flat ? '' : dir(row),
+        rows: [],
+        pinned,
+        attention: false,
+      }
       grouped.set(id, group)
     }
     group.rows.push(row)
-    group.attention ||= row.thread.needsAttention
+    group.attention ||= showsAttention(row)
   }
   return [...grouped.values()].sort(
     (a, b) =>
+      Number(b.pinned) - Number(a.pinned) ||
       Number(b.attention) - Number(a.attention) ||
       compareGroups(
         { path: a.cwd, items: a.rows },

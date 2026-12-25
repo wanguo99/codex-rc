@@ -48,6 +48,7 @@ const props = defineProps<{
   ) => Promise<CommandRecord>
   previewQueued?: (scope: SessionRef, request: Pending, answer: Answer) => (() => void) | undefined
   automatic: (scope: SessionRef) => boolean
+  canNotify: (scope: SessionRef) => boolean
   busy: boolean
   layoutKey?: string
   aboveListNavigation?: boolean
@@ -77,6 +78,9 @@ const submitting = ref<string | null>(null)
 const deferredAnswers = shallowReactive(
   new Map<string, { group: Group; request: Pending; value: Answer; clearPreview?: () => void }>(),
 )
+const visibleDeferred = computed(() =>
+  [...deferredAnswers].filter(([, answer]) => props.canNotify(answer.group.source.scope)),
+)
 let stopped = false
 // Environment revisions also advance for unrelated transcript and quota
 // events. Coalesce unchanged-request refreshes; key changes and reconnects
@@ -89,6 +93,7 @@ type Entry = { group: Group; response?: OperationState } & (
 )
 const windows = computed(() =>
   [...groups.values()].flatMap<Entry>((group) => {
+    if (!props.canNotify(group.source.scope)) return []
     const requests = group.snapshot?.pending
     if (!requests?.length) {
       const key = keyOf(group.source.scope)
@@ -559,11 +564,23 @@ function add(source: RequestSource, automatic: boolean) {
     lastStatus: props.status(source.scope),
   })
 }
+function hasDelivery(group: Group) {
+  if ([...deferredAnswers.values()].some((answer) => answer.group === group)) return true
+  return (
+    !!submitting.value &&
+    group.snapshot?.pending.some(({ key }) => interactionKey(group.source.scope, key) === submitting.value)
+  )
+}
 function sync() {
   const byKey = new Map(props.sources.map((source) => [keyOf(source.scope), source]))
   for (const [key, group] of groups) {
     const status = props.status(group.source.scope)
-    if (status === 'gone' || status === 'done' || (group.automatic && !props.automatic(group.source.scope))) {
+    // A mute closes manual windows as well. Keep an explicitly queued answer
+    // under the normal validation and cancellation rules until it settles.
+    const closeWindow = props.canNotify(group.source.scope)
+      ? group.automatic && !props.automatic(group.source.scope)
+      : !hasDelivery(group)
+    if (status === 'gone' || status === 'done' || closeWindow) {
       remove(group, status === 'done')
       continue
     }
@@ -632,6 +649,7 @@ function sync() {
   pump()
 }
 function open(source: RequestSource, trigger?: HTMLElement | null) {
+  if (!props.canNotify(source.scope)) return
   const key = keyOf(source.scope)
   const group = groups.get(key)
   for (const request of group?.snapshot?.pending ?? [])
@@ -808,7 +826,10 @@ watch(
   },
   { flush: 'post' },
 )
-watch(() => props.sources.map((s) => Number(props.automatic(s.scope))).join(''), sync, { flush: 'post' })
+function popupMode({ scope }: RequestSource) {
+  return props.canNotify(scope) ? Number(props.automatic(scope)) : '-'
+}
+watch(() => props.sources.map(popupMode).join(''), sync, { flush: 'post' })
 onMounted(() => {
   observer = new ResizeObserver(scheduleBounds)
   observer.observe(document.documentElement)
@@ -850,7 +871,7 @@ defineExpose({ open, clear, dismissFront })
 
 <template>
   <div
-    v-if="front || deferredAnswers.size"
+    v-if="front || visibleDeferred.length"
     ref="stack"
     class="interaction-window-stack"
     :class="{
@@ -962,7 +983,7 @@ defineExpose({ open, clear, dismissFront })
         另有 {{ queued }} 项
       </small>
     </button>
-    <div v-for="[id, { group }] in deferredAnswers" :key="id" class="interaction-deferred-answer">
+    <div v-for="[id, { group }] in visibleDeferred" :key="id" class="interaction-deferred-answer">
       <span class="small" role="status" :title="group.source.title">答案将在会话可接收时发送</span>
       <button type="button" class="outline" @click="removeDeferred(id)">取消排队</button>
     </div>

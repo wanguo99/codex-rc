@@ -1,14 +1,17 @@
 """Isolated delivery. No remote notification service is contacted."""
 
+import asyncio
 import json
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 import http_ece
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization
 import test_central as fixture
-from codex_rc.central.notifications import encode, PushSubscription, web_request
+from codex_rc.central.appearance import PersonalSettings
+from codex_rc.central.notifications import encode, public, PushSubscription, web_request
 
 
 class Notifications(unittest.TestCase):
@@ -17,8 +20,6 @@ class Notifications(unittest.TestCase):
     login = fixture.CentralWebTests.login
 
     def test_popup_scope(self):
-        from codex_rc.central.appearance import PersonalSettings
-
         settings = PersonalSettings(
             theme="dark",
             chatWidth=90,
@@ -40,6 +41,89 @@ class Notifications(unittest.TestCase):
             self.assertEqual(allowed("east", "shared", "approval"), mode)
             self.assertEqual(allowed("west", "other", "approval"), mode)
             self.assertFalse(allowed("west", "shared", "failure"))
+
+    def test_session_mute_overrides_all_push_types_and_popup_modes(self):
+        scope = dict(target="west", threadId="shared")
+        for automatic in (True, False):
+            for follow in (True, False):
+                with self.subTest(automatic=automatic, follow=follow):
+                    settings = PersonalSettings(
+                        theme="dark",
+                        chatWidth=90,
+                        statusFields=[],
+                        renderAllMessages=False,
+                        autoInteractionPopup=automatic,
+                        terminalPasteEnter=True,
+                        confirmSystemPaste=True,
+                        popupExceptions=[] if automatic else [scope],
+                        mutedSessions=[scope],
+                        pushFollowsPopup=follow,
+                    )
+                    allowed = settings.allows_notification
+                    kinds = ["approval", "question", "complete", "failure"]
+                    for kind in kinds:
+                        self.assertFalse(allowed("west", "shared", kind))
+                        self.assertEqual(allowed("west", "other", kind), automatic or not follow)
+                        self.assertEqual(allowed("east", "shared", kind), automatic or not follow)
+                    settings.mutedSessions.clear()
+                    for kind in kinds:
+                        self.assertTrue(allowed("west", "shared", kind))
+
+    def test_muting_during_web_push_blocks_bark_and_existing_notice_links(self):
+        client = self.client()
+        self.login(client, "fixture-alice")
+        owner = self.app.state.auth.identity(client.cookies[fixture.COOKIE])
+        service = self.app.state.notifications
+        path = "/api/v2/notifications"
+        endpoint = "https://web.push.apple.com/fixture"
+        keys = dict(auth=encode(b"a" * 16), p256dh=public(ec.generate_private_key(ec.SECP256R1())))
+        for body in [dict(subscription=dict(endpoint=endpoint, keys=keys)), dict(barkKey="fixture-key")]:
+            self.assertEqual(client.put(path, json=body, headers=fixture.HEADERS).status_code, 200)
+        entry = SimpleNamespace(
+            owner=owner,
+            target=self.target_a,
+            manager=SimpleNamespace(epoch="first", require=Mock()),
+            usage=SimpleNamespace(account_identity=AsyncMock()),
+        )
+
+        def deliver(event):
+            service.enqueue(entry, "shared", "complete", event)
+            asyncio.run(service.deliver(*service.queue.get_nowait()))
+
+        def mute_then_fail(url, headers, body):
+            settings = dict(
+                theme="dark",
+                chatWidth=90,
+                statusFields=[],
+                renderAllMessages=False,
+                autoInteractionPopup=True,
+                terminalPasteEnter=True,
+                confirmSystemPaste=True,
+                mutedSessions=[dict(target=self.target_a, threadId="shared")],
+            )
+            result = client.put(
+                "/api/v2/appearance", json=dict(revision=0, settings=settings), headers=fixture.HEADERS
+            )
+            self.assertEqual(result.status_code, 200)
+            return 503
+
+        with (
+            patch.object(service, "live", return_value=entry),
+            patch("codex_rc.central.notifications.web_request", return_value=({}, b"fixture")),
+            patch("codex_rc.central.notifications.post", return_value=201) as sent,
+        ):
+            deliver("before")
+            sent.assert_called_once_with(endpoint, {}, b"fixture")
+            link = path + "/open/" + next(iter(service.links))
+            self.assertEqual(client.get(link).status_code, 200)
+            sent.reset_mock()
+            sent.side_effect = mute_then_fail
+            deliver("during")
+            sent.assert_called_once_with(endpoint, {}, b"fixture")
+            self.assertEqual(client.get(link).status_code, 404)
+            sent.reset_mock()
+            deliver("after")
+            sent.assert_not_called()
 
     def test_delivery(self):
         a, b = self.client(), self.client()

@@ -379,6 +379,7 @@ class CentralWebTests(unittest.TestCase):
             renderAllMessages=True,
             autoInteractionPopup=False,
             popupExceptions=[],
+            mutedSessions=[],
             pushFollowsPopup=False,
             terminalPasteEnter=False,
             confirmSystemPaste=False,
@@ -387,6 +388,7 @@ class CentralWebTests(unittest.TestCase):
         legacy = {**settings, "chatMargin": 80, "statusFields": ["model", "quota", "git"]}
         del legacy["chatWidth"]
         del legacy["popupExceptions"]
+        del legacy["mutedSessions"]
         del legacy["pushFollowsPopup"]
         with patch("codex_rc.central.appearance.read", return_value=dict(revision=3, settings=legacy)):
             self.assertEqual(
@@ -424,6 +426,9 @@ class CentralWebTests(unittest.TestCase):
             dict(statusFields=["git", "git"]),
             dict(confirmSystemPaste="false"),
             dict(popupExceptions=[{"target": "invalid"}]),
+            dict(mutedSessions=[{"threadId": "no-target"}]),
+            dict(mutedSessions=[dict(target="target-a", threadId="")]),
+            dict(mutedSessions=[dict(target="target-a", threadId="one", userId="other")]),
             dict(pushFollowsPopup="false"),
         ]:
             bad = dict(revision=4, settings={**settings, **invalid})
@@ -433,6 +438,7 @@ class CentralWebTests(unittest.TestCase):
             confirmSystemPaste=True,
             statusFields=[],
             popupExceptions=[dict(target="target-a", threadId="one")],
+            mutedSessions=[dict(target="target-b", threadId="one")],
             pushFollowsPopup=True,
         )
         self.assertEqual(
@@ -463,6 +469,45 @@ class CentralWebTests(unittest.TestCase):
                 a.put(path, json=dict(revision=revision, settings=settings), headers=HEADERS).status_code, 200
             )
             self.assertEqual(second.get(path).json()["settings"]["statusFields"], fields)
+
+    def test_legacy_popup_exceptions_migrate_only_explicit_global_exclusions(self):
+        path = "/api/v2/appearance"
+        sessions = [dict(target="west", threadId="shared")]
+        for automatic, username in [(True, "fixture-alice"), (False, "fixture-bob")]:
+            with self.subTest(automatic=automatic):
+                client = self.client()
+                self.login(client, username)
+                legacy = dict(
+                    theme="dark",
+                    chatWidth=90,
+                    statusFields=[],
+                    renderAllMessages=False,
+                    autoInteractionPopup=automatic,
+                    popupExceptions=sessions,
+                    terminalPasteEnter=True,
+                    confirmSystemPaste=True,
+                )
+                with patch(
+                    "codex_rc.central.appearance.read",
+                    return_value=dict(revision=2, settings=legacy, statusFieldsVersion=2),
+                ):
+                    first = client.get(path).json()
+                self.assertEqual(first["revision"], 2)
+                settings = first["settings"]
+                self.assertEqual(settings["mutedSessions"], sessions if automatic else [])
+                self.assertEqual(settings["popupExceptions"], [] if automatic else sessions)
+                self.assertEqual(client.get(path).json(), first)
+
+                # An older tab can still save its theme without dropping another tab's mutes.
+                old = {key: value for key, value in settings.items() if key != "mutedSessions"}
+                old["theme"] = "light"
+                saved = client.put(path, json=dict(revision=2, settings=old), headers=HEADERS)
+                self.assertEqual(saved.json()["settings"], dict(settings, theme="light"))
+                # A modern popup-only exception must not be reinterpreted after reloading.
+                modern = dict(old, autoInteractionPopup=True, popupExceptions=sessions, mutedSessions=[])
+                saved = client.put(path, json=dict(revision=3, settings=modern), headers=HEADERS)
+                self.assertEqual(saved.status_code, 200)
+                self.assertEqual(client.get(path).json(), dict(revision=4, settings=modern))
 
     def test_prompt_library_account_scope_without_target_connection(self):
         a, b, second = self.client(), self.client(), self.client()

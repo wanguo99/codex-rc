@@ -8,7 +8,8 @@ import httpx
 from browser_client import AsyncBrowserClient
 
 from browser_client import COOKIE
-from test_sessions import T
+from codex_rc.domain import ThreadState
+from test_sessions import T, metadata
 
 
 from central_catalog_fixture import CatalogFixture
@@ -114,6 +115,77 @@ class CatalogTests(CatalogFixture):
         manager = self.runtime.active[target].manager
         manager.verified.discard(T)
         self.assertEqual((await self.a.get(base + "/active-threads")).json()["threads"], [])
+
+    async def test_first_page_adds_only_owned_cold_pins_without_loading_them(self):
+        alpha, beta = self.ids
+        base = f"/api/v2/targets/{alpha}"
+        path = base + "/threads"
+        cold = "cold-pin"
+        for server in self.wires.values():
+            # Off the native first page, but discoverable by includedThreadIds on both targets.
+            server.relationships[cold] = metadata(cold, {"type": "notLoaded"})
+            server.unloaded.add(cold)
+        original = (await self.a.get(path)).json()
+        self.assertEqual([row["id"] for row in original["threads"]], [T])
+        prefs = (await self.a.get(base + "/preferences")).json()
+        saved = await self.a.patch(
+            base + "/preferences",
+            json={
+                "connectionEpoch": prefs["epoch"],
+                "scope": prefs["scope"],
+                "revision": prefs["revision"],
+                "data": {"pins": [T, cold]},
+            },
+        )
+        self.assertEqual(saved.status_code, 200, saved.text)
+        wire = self.wires["alpha"]
+        wire.calls.clear()
+        self.assertEqual((await self.b.get(path)).status_code, 404)
+        self.assertEqual(wire.calls, [])
+        page = (await self.a.get(path)).json()
+        self.assertCountEqual([row["id"] for row in page["threads"]], [T, cold])
+        self.assertEqual(page["loadedIds"], [T])
+        self.assertEqual(page["nextCursor"], original["nextCursor"])
+        self.assertTrue(page["nextCursor"])
+        entry = self.runtime.active[alpha]
+        self.assertNotIn(cold, entry.manager.states)
+        extra = [p for m, p in wire.calls if m == "thread/list" and "includedThreadIds" in p]
+        self.assertEqual([p["includedThreadIds"] for p in extra], [[cold]])
+        self.assertTrue(extra[0]["currentAccountOnly"] and extra[0]["useStateDbOnly"])
+        self.assertFalse(extra[0]["archived"])
+        self.assertFalse(any(m == "thread/resume" or p.get("threadId") == cold for m, p in wire.calls))
+
+        # Another client has now loaded the same off-page pin. Reuse the
+        # verified projection without a second per-thread read.
+        wire.unloaded.remove(cold)
+        entry.manager.states[cold] = ThreadState(cold, metadata(cold), attached=True)
+        entry.manager.verified.add(cold)
+        wire.calls.clear()
+        active = (await self.a.get(path)).json()
+        self.assertCountEqual(active["loadedIds"], [T, cold])
+        self.assertTrue(next(row for row in active["threads"] if row["id"] == cold)["attached"])
+        self.assertFalse(any(p.get("threadId") == cold for _, p in wire.calls))
+        wire.unloaded.add(cold)
+        entry.manager.verified.discard(cold)
+        entry.manager.states.pop(cold)
+
+        wire.calls.clear()
+        for params in ({"cursor": page["nextCursor"]}, {"search": "alpha"}, {"archived": True}):
+            result = await self.a.get(path, params=params)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertNotIn(cold, [row["id"] for row in result.json()["threads"]])
+        self.assertFalse(any("includedThreadIds" in p for _, p in wire.calls))
+        peer = (await self.a.get(f"/api/v2/targets/{beta}/threads")).json()
+        self.assertEqual([row["id"] for row in peer["threads"]], [T])
+        entry.manager.allowlist = frozenset({T})
+        restricted = (await self.a.get(path)).json()
+        self.assertEqual([row["id"] for row in restricted["threads"]], [T])
+        self.assertFalse(any(cold in p.get("includedThreadIds", []) for _, p in wire.calls))
+        entry.manager.allowlist = frozenset()
+        wire.account_id = "another-account"
+        entry.usage.cache.clear()
+        changed = (await self.a.get(path)).json()
+        self.assertEqual([row["id"] for row in changed["threads"]], [T])
 
     async def test_message_time_reads_cold_history_without_attachment_and_is_owner_scoped(self):
         target = self.ids[0]

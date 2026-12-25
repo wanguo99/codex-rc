@@ -30,7 +30,6 @@ export function useSessionReorder(options: Options) {
     return (
       !batchMode.value &&
       !archived.value &&
-      !row.thread.needsAttention &&
       prefs.editable(row) &&
       !prefs.busy.value[scopeKey(row)] &&
       siblingsOf(row).length > 1

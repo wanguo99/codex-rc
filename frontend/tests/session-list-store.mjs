@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { effectScope, nextTick, ref } from 'vue'
+import { computed, createSSRApp, effectScope, nextTick, ref } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { createServer } from 'vite'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -17,6 +18,8 @@ const vite = await createServer({
 })
 test.after(() => vite.close())
 const { useSessionCatalog, rowKey } = await vite.ssrLoadModule('/src/workspace/sessionCatalogStore.ts')
+const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
+const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment.ts')
 const { useSessionList } = await vite.ssrLoadModule('/src/workspace/sessionListStore.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/workspace/sessionPaginationStore.ts')
 const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
@@ -27,7 +30,7 @@ const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
 )
 const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/workspace/sessionReorderStore.ts')
-const { defaults } = await vite.ssrLoadModule('/src/appearance.ts')
+const { defaults, loadAppearance, matchesSession } = await vite.ssrLoadModule('/src/appearance.ts')
 const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.ts')
 const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
 const { ApiError, bindCentralDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
@@ -35,7 +38,7 @@ const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
 const { directoryPath, directoryName, legacyDirectoryPath } =
   await vite.ssrLoadModule('/src/sessionGroups.ts')
-const { sections, sectionKey } = await vite.ssrLoadModule('/src/domain/catalog.ts')
+const { sections, sectionKey, directoryKey } = await vite.ssrLoadModule('/src/domain/catalog.ts')
 const { useSessionDrafts } = await vite.ssrLoadModule('/src/workspace/draftsStore.ts')
 
 const east = { target: 'east', epoch: 'first' }
@@ -70,24 +73,29 @@ const quietTimes = {
   identityKey: () => 'first-owner',
   current: (_row, signal) => !signal.aborted,
 }
-function state(t, timeSource = quietTimes) {
+function state(t, timeSource = quietTimes, prefs) {
   const scope = effectScope()
   t.after(() => scope.stop())
   return scope.run(() => {
     const catalog = useSessionCatalog((target) => target)
     const preferences = ref({ east: emptyOrganization(), west: emptyOrganization() })
+    const appearance = ref(defaults())
+    const canNotify = (row) => !appearance.value.mutedSessions.some(matchesSession(row))
     const list = useSessionList({
-      appearance: ref(defaults()),
+      appearance,
+      canNotify,
       collapsed: ref(new Set()),
       environments: ref([east, west].map((scope) => ({ ...scope, label: scope.target }))),
-      refs: catalog.refs,
+      refs: prefs
+        ? computed(() => catalog.refs.value.filter((row) => !prefs.initialRead(row)))
+        : catalog.refs,
       initialArchived: false,
       environmentLabels: true,
-      preference: (row) => preferences.value[row.target],
+      preference: prefs?.data ?? ((row) => preferences.value[row.target]),
       inputTime: catalog.inputTime,
       timeSource,
     })
-    return { ...catalog, ...list, preferences, scope }
+    return { ...catalog, ...list, preferences, scope, appearance, canNotify }
   })
 }
 
@@ -141,6 +149,63 @@ test('list projection isolates equal IDs and preserves attention, loaded and dir
   assert.equal(s.currentRow(e), undefined)
   assert.equal(s.inputTime(s.refs.value[0]), 0)
   await nextTick()
+})
+
+test('legacy popup exclusions migrate once, without muting the inline default or new exceptions', (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const popupExceptions = [{ target: 'west', threadId: 'same' }]
+  const saved = { popupExceptions, autoInteractionPopup: true }
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: () => JSON.stringify(saved) },
+  })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
+  })
+  assert.deepEqual(loadAppearance().mutedSessions, popupExceptions)
+  assert.deepEqual(loadAppearance().popupExceptions, [])
+  saved.autoInteractionPopup = false
+  assert.deepEqual(loadAppearance().mutedSessions, [])
+  assert.deepEqual(loadAppearance().popupExceptions, popupExceptions)
+  saved.autoInteractionPopup = true
+  saved.mutedSessions = []
+  assert.deepEqual(loadAppearance().mutedSessions, [])
+  assert.deepEqual(loadAppearance().popupExceptions, popupExceptions)
+})
+
+test('mute hides unread and pending priority in lists and folders without marking messages read', (t) => {
+  const s = state(t)
+  const pending = { lastAgentVersion: 'new', needsAttention: true, pendingCount: 1 }
+  s.catalog.value = [
+    ready(page(east, [thread('same', 1, pending), thread('other', 20)])),
+    ready(page(west, [thread('same', 2, pending)])),
+  ]
+  const ids = () => s.visibleRows.value.map((r) => r.target + '/' + r.threadId)
+  const selected = { ...east, threadId: 'same' }
+  s.appearance.value.mutedSessions = [{ target: 'east', threadId: 'same' }]
+  assert.deepEqual(ids(), ['west/same', 'east/other', 'east/same'])
+  assert.equal(s.rowIsUnread(s.visibleRows.value[2]), false)
+  assert.equal(s.rowIsUnread(s.visibleRows.value[0]), true)
+  assert.equal(s.currentRow(selected).thread.needsAttention, true)
+  assert.equal(s.preferences.value.east.seen.same, undefined)
+  s.view.value = 'directory'
+  assert.deepEqual(
+    s.groups.value.map((g) => [g.target, g.attention]),
+    [
+      ['west', true],
+      ['east', false],
+    ],
+  )
+  for (const filter of ['attention', 'unread']) {
+    s.filter.value = filter
+    assert.deepEqual(ids(), ['west/same'])
+  }
+  s.appearance.value.mutedSessions = []
+  assert.deepEqual(ids(), ['west/same', 'east/same'])
+  assert.ok(s.visibleRows.value.every(s.rowIsUnread))
+  s.filter.value = 'attention'
+  assert.deepEqual(ids(), ['west/same', 'east/same'])
 })
 
 test('pagination deduplicates in-flight loads, preserves earlier rows, and rejects stale epochs', async (t) => {
@@ -237,6 +302,197 @@ test('pagination deduplicates in-flight loads, preserves earlier rows, and rejec
   )
   assert.equal(p.requestedDepth(east), 1)
   assert.equal(p.requestedDepth(west), 3)
+})
+
+test('pins outrank pending sessions and directories even with manual order or matching IDs', (t) => {
+  const s = state(t)
+  s.preferences.value.east.pins = ['pin-a', 'pin-b']
+  s.preferences.value.east.manualOrder = ['ordinary', 'pin-b', 'waiting', 'pin-a']
+  s.catalog.value = [
+    ready(
+      page(east, [
+        thread('ordinary', 40),
+        thread('waiting', 30, { needsAttention: true }),
+        thread('pin-a', 2),
+        thread('pin-b', 1),
+      ]),
+    ),
+    ready(page(west, [thread('pin-a', 100, { needsAttention: true, cwd: '/earlier' })])),
+  ]
+  const ids = () => s.visibleRows.value.map((row) => row.target + '/' + row.threadId)
+  assert.deepEqual(ids(), ['east/pin-a', 'east/pin-b', 'west/pin-a', 'east/waiting', 'east/ordinary'])
+  s.sort.value = 'manual'
+  assert.deepEqual(ids(), ['east/pin-b', 'east/pin-a', 'west/pin-a', 'east/waiting', 'east/ordinary'])
+  assert.deepEqual(
+    s.reorderPeers.value.get(rowKey(s.visibleRows.value[0])).map((row) => row.threadId),
+    ['pin-b', 'pin-a'],
+  )
+  assert.deepEqual(
+    s.groups.value.map((g) => [g.id, g.pinned, g.attention, g.rows.length]),
+    [
+      ['pinned:flat', true, false, 2],
+      ['flat', false, true, 3],
+    ],
+  )
+  assert.deepEqual(s.groups.value.flatMap((g) => g.rows), s.visibleRows.value)
+  s.view.value = 'directory'
+  assert.deepEqual(
+    s.groups.value.map((g) => [g.target, g.pinned, g.rows.map((row) => row.threadId)]),
+    [
+      ['east', true, ['pin-b', 'pin-a']],
+      ['west', false, ['pin-a']],
+      ['east', false, ['waiting', 'ordinary']],
+    ],
+  )
+  s.preferences.value.east.pins = []
+  assert.equal(s.groups.value[0].target, 'west')
+  assert.equal(ids()[0], 'west/pin-a')
+})
+
+test('mixed directories keep every pin above every ordinary row and fold independently', (t) => {
+  const s = state(t)
+  assert.deepEqual(s.groups.value, [])
+  s.preferences.value.east.pins = ['pin-a', 'pin-b']
+  s.catalog.value = [
+    ready(
+      page(east, [
+        thread('a', 500, { cwd: '/a', needsAttention: true }),
+        thread('pin-a', 10, { cwd: '/a/' }),
+        thread('b', 600, { cwd: '/b' }),
+        thread('pin-b', 1, { cwd: '/b', needsAttention: true }),
+      ]),
+    ),
+  ]
+  const ids = () => s.groups.value.flatMap((g) => g.rows.map((row) => row.threadId))
+  assert.deepEqual(ids(), ['pin-b', 'pin-a', 'a', 'b'])
+  s.view.value = 'directory'
+  assert.deepEqual(ids(), ['pin-b', 'pin-a', 'a', 'b'])
+  const [pinB, pinA, ordinaryA, ordinaryB] = s.groups.value
+  assert.deepEqual(
+    s.groups.value.map((g) => [g.cwd, g.pinned, g.attention]),
+    [
+      ['/b', true, true],
+      ['/a', true, false],
+      ['/a', false, true],
+      ['/b', false, false],
+    ],
+  )
+  assert.equal(ordinaryA.id, directoryKey(ordinaryA.rows[0]))
+  assert.equal(ordinaryB.id, directoryKey(ordinaryB.rows[0]))
+  assert.notEqual(pinA.id, ordinaryA.id)
+  s.toggleSection(ordinaryA)
+  s.toggleSection(pinB)
+  assert.deepEqual(s.groups.value.map(s.isCollapsed), [true, false, true, false])
+  s.currentRow({ ...east, threadId: 'pin-b' }).thread.needsAttention = false
+  assert.deepEqual(ids(), ['pin-a', 'pin-b', 'a', 'b'])
+  assert.deepEqual(s.groups.value.map(s.isCollapsed), [false, true, true, false])
+  s.view.value = 'flat'
+  s.preferences.value.east.pins = ['pin-a', 'pin-b', 'a', 'b']
+  assert.deepEqual(s.groups.value.map((g) => g.id), ['pinned:flat'])
+  s.preferences.value.east.pins = []
+  assert.deepEqual(s.groups.value.map((g) => g.id), ['flat'])
+})
+
+test('RC users sharing an SSH login keep separate pins across updates and reconnects', async (t) => {
+  async function workspace(owner, environment, pin) {
+    let data = { ...emptyOrganization(), pins: [pin] }
+    let revision = 1
+    const port = {
+      async readPreferences(scope) {
+        return { ...scope, scope: owner, revision, data, writable: true, temporary: false }
+      },
+      async writePreferences(current, next) {
+        assert.equal(current.scope, owner)
+        data = next
+        return { ...current, revision: ++revision, data }
+      },
+    }
+    let prefs
+    await renderToString(
+      createSSRApp({
+        setup() {
+          prefs = useScopedPreferences(port)
+          return () => null
+        },
+      }),
+    )
+    t.after(() => prefs.prune([]))
+    const list = state(t, { ...quietTimes, identityKey: () => owner }, prefs)
+    list.view.value = 'directory'
+    list.sort.value = 'message-recent'
+    return { list, prefs, port, environment, pin, revision: () => revision }
+  }
+  const alice = await workspace('alice', east, 'alpha')
+  const bob = await workspace('bob', west, 'beta')
+  const unread = ({ list, environment }) =>
+    list.rowIsUnread(list.currentRow({ ...environment, threadId: 'message' }))
+  for (const [index, pending] of [false, true, false, true].entries()) {
+    if (index === 2) alice.environment = { ...east, epoch: 'reconnected' }
+    const version = 'reply-' + index
+    // Both RC accounts see the exact same native IDs, messages and interaction keys.
+    const rows = [
+      thread('message', 1, { lastAgentVersion: version, lastMessageAt: 100 + index }),
+      thread('request', 2, {
+        lastMessageAt: 2,
+        needsAttention: pending,
+        pendingCount: pending ? 1 : 0,
+        pendingKeys: pending ? ['approval-' + index] : [],
+      }),
+      thread('alpha', 5, { cwd: '/alpha', lastMessageAt: 5 }),
+      thread('beta', 6, { cwd: '/beta', lastMessageAt: 6 }),
+    ]
+    for (const { list, prefs, environment, pin, revision } of [alice, bob]) {
+      const check = () => {
+        const ids = list.visibleRows.value.map((row) => row.threadId)
+        assert.deepEqual(ids.slice(0, 2), [pin, pending ? 'request' : 'message'])
+        assert.equal(list.groups.value[0].cwd, '/' + pin)
+      }
+      const active = page(environment, rows)
+      list.replaceCatalog(environment.target, ready(active))
+      const firstRead = !prefs.loaded(environment)
+      const loading = prefs.pull(environment, revision())
+      assert.equal(prefs.initialRead(environment), firstRead)
+      if (firstRead) assert.deepEqual(list.visibleRows.value, [])
+      else check()
+      await loading
+      assert.equal(prefs.initialRead(environment), false)
+      check()
+      const history = page(environment, [...rows].reverse())
+      list.replaceCatalog(environment.target, ready(mergeActiveCatalog(active, history)))
+      prefs.prune([environment])
+      check()
+    }
+    assert.equal(unread(alice), true)
+    assert.equal(unread(bob), true)
+    await alice.prefs.change(alice.environment, (next) => {
+      next.seen.message = version
+    })
+    assert.equal(unread(alice), false)
+    assert.equal(unread(bob), true)
+  }
+  assert.equal(alice.prefs.loaded(east), false)
+  assert.equal(bob.prefs.loaded(west), true)
+  bob.port.readPreferences = async () => {
+    throw new Error('fixture unavailable')
+  }
+  const refresh = bob.prefs.pull(west, 0, true)
+  assert.equal(bob.prefs.initialRead(west), false)
+  assert.equal(bob.list.visibleRows.value[0].threadId, bob.pin)
+  await refresh
+  assert.equal(bob.prefs.initialRead(west), false)
+  assert.equal(bob.list.visibleRows.value[0].threadId, bob.pin)
+  const retry = { ...west, epoch: 'reconnected' }
+  bob.list.replaceCatalog(retry.target, ready(page(retry, [thread('fresh', 1)])))
+  const first = bob.prefs.pull(retry)
+  assert.equal(bob.prefs.initialRead(retry), true)
+  assert.deepEqual(bob.list.visibleRows.value, [])
+  await first
+  assert.equal(bob.prefs.initialRead(retry), false)
+  assert.equal(bob.list.visibleRows.value[0].threadId, 'fresh')
+  const retryRead = bob.prefs.pull(retry)
+  assert.equal(bob.prefs.initialRead(retry), false)
+  assert.equal(bob.list.visibleRows.value[0].threadId, 'fresh')
+  await retryRead
 })
 
 test('keyboard reorder uses one authorized priority tier and never mutates another target', async (t) => {
@@ -417,6 +673,58 @@ test('management resolves scoped row and revalidates directory reads; no automat
   assert.equal(writes, 0)
 })
 
+test('mute hides dock and inline alerts while keeping requests and answer drafts', async (t) => {
+  const s = state(t)
+  const item = { threadId: 'same', title: 'fixture', pendingKeys: ['question'], pendingCount: 1 }
+  const pending = ref([east, west].map((env) => ({ ...env, revision: 1, complete: true, items: [item] })))
+  const selected = ref({ ...east, threadId: 'same' })
+  const c = s.scope.run(() =>
+    useSessionInteractions({
+      pending,
+      selected,
+      appearance: s.appearance,
+      canNotify: s.canNotify,
+      visibleRows: ref([]),
+      archived: ref(false),
+      environmentLoaded: ref(true),
+      environments: ref([east, west].map((env) => ({ ...env, manageable: true, connection: 'online' }))),
+      versions: ref(null),
+      environmentLabels: () => false,
+      isActive: () => true,
+      writeReady: () => true,
+      openSession: () => assert.fail('muted interaction opened'),
+      commands: { inspectInteractions: async () => false },
+      readInteractions: async () => ({
+        attached: true,
+        permitted: true,
+        pending: [{ key: 'question', contextVersion: 'a'.repeat(64) }],
+      }),
+    }),
+  )
+  const read = () => c.readInteraction(selected.value, new AbortController().signal, () => true)
+  const eastRow = c.visiblePending.value[0]
+  const first = await read()
+  first.drafts.get('question').values.answer = 'draft'
+  assert.equal(c.dockInteractions.value, true)
+  s.appearance.value.mutedSessions = [{ target: 'east', threadId: 'same' }]
+  await nextTick()
+  assert.equal(c.globalPopup(selected.value), false)
+  assert.equal(c.interactionStatus(selected.value), 'ready')
+  assert.equal(c.dockInteractions.value, false)
+  assert.equal(c.activeInteraction.value, undefined)
+  assert.deepEqual(c.visiblePending.value.map((r) => r.target), ['west'])
+  assert.deepEqual(c.pendingOutsideList.value.map((r) => r.target), ['west'])
+  // Existing deliveries still need the authoritative keys for both targets.
+  assert.deepEqual(c.pendingSources.value.map((r) => r.scope.target), ['east', 'west'])
+  s.appearance.value.autoInteractionPopup = false
+  assert.equal(c.activeInteraction.value, undefined)
+  c.chooseInteraction(eastRow)
+  assert.equal(c.hasAnswerDraft(), true)
+  s.appearance.value.mutedSessions = []
+  assert.equal(c.activeInteraction.value.target, 'east')
+  assert.equal((await read()).drafts.get('question').values.answer, 'draft')
+})
+
 test('pending presentation keeps revisions and environments separate; cancellation cannot replace a newer index', async (t) => {
   const scope = effectScope()
   t.after(() => scope.stop())
@@ -439,6 +747,7 @@ test('pending presentation keeps revisions and environments separate; cancellati
       versions,
       visibleRows: ref([]),
       appearance: ref({ ...defaults(), autoInteractionPopup: false }),
+      canNotify: () => true,
       archived: ref(false),
       environmentLoaded: ref(true),
       environments: ref(
@@ -922,7 +1231,11 @@ test('drive directories retain roots, labels, legacy collapse keys and per-targe
     { ...east, thread: thread('three', 1, { cwd: display }), threadId: 'three', label: 'east', loaded: true },
   ]
   assert.deepEqual(
-    sections(rows, 'directory', 'recent', () => 1).map((s) => [s.target, s.cwd, s.rows.length]),
+    sections(rows, 'directory', 'recent', () => 1, emptyOrganization).map((s) => [
+      s.target,
+      s.cwd,
+      s.rows.length,
+    ]),
     [
       ['east', display, 2],
       ['west', display, 1],
@@ -930,22 +1243,27 @@ test('drive directories retain roots, labels, legacy collapse keys and per-targe
   )
   const legacy = sectionKey(JSON.stringify(['east', legacyDirectoryPath(cwd)]))
   const collapsed = ref(new Set([legacy]))
+  const pinned = { ...rows[0], thread: thread('pin', 1, { cwd }), threadId: 'pin' }
+  const preference = { ...emptyOrganization(), pins: ['pin'] }
   const scope = effectScope()
   try {
     const list = scope.run(() =>
       useSessionList({
         appearance: ref({ ...defaults(), sessionLayout: 'directory' }),
+        canNotify: () => true,
         collapsed,
         environments: ref([]),
-        refs: ref(rows),
+        refs: ref([...rows, pinned]),
         initialArchived: false,
         environmentLabels: true,
-        preference: emptyOrganization,
+        preference: () => preference,
         inputTime: () => 1,
         timeSource: quietTimes,
       }),
     )
-    const [first, second] = list.groups.value
+    const [pinGroup, first, second] = list.groups.value
+    assert.equal(pinGroup.pinned, true)
+    assert.equal(list.isCollapsed(pinGroup), false)
     assert.equal(list.isCollapsed(first), true)
     assert.equal(list.isCollapsed(second), false)
     list.toggleSection(first)
@@ -1076,7 +1394,8 @@ test('unseen and folded cold rows participate in both time orders without bypass
   s.preferences.value.east.pins = ['history']
   assert.equal(ids()[0], 'history')
   s.refs.value[3].thread.needsAttention = true
-  assert.deepEqual(ids().slice(0, 2), ['unknown', 'history'])
+  assert.deepEqual(ids().slice(0, 2), ['history', 'unknown'])
+  assert.deepEqual(paths(), ['/other', '/third', '/fixture/project'])
   assert.equal(s.refs.value[2].thread.lastMessageAt, undefined, 'catalog is not overwritten')
   await settled()
   assert.deepEqual(calls, ['history', 'unknown'])
@@ -1338,9 +1657,10 @@ test('empty new sessions use creation time only in recent orders, below attentio
   const ids = () => s.visibleRows.value.map((r) => r.threadId)
   for (const mode of ['recent', 'message-recent']) {
     s.sort.value = mode
-    assert.deepEqual(ids(), ['attention', 'pin', 'second', 'first', 'old', 'unknown'])
+    assert.deepEqual(ids(), ['pin', 'attention', 'second', 'first', 'old', 'unknown'])
     const ordinary = s.visibleRows.value.slice(2)
-    assert.equal(sections(ordinary, 'directory', mode, s.inputTime)[0].cwd, '/fixture/new')
+    const folders = sections(ordinary, 'directory', mode, s.inputTime, emptyOrganization)
+    assert.equal(folders[0].cwd, '/fixture/new')
   }
   s.sort.value = 'message-oldest'
   assert.equal(ids()[2], 'old')

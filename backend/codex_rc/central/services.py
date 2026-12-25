@@ -9,6 +9,7 @@ from .budget import ReadBudget
 from .config import CentralConfig
 from .operation_execution import OperationExecutor
 from .operation_journal import CentralOperations
+from .preferences import CentralPreferences
 from .registry import TargetRegistry
 from .repository import SCHEMA_VERSION, CentralRepository
 from .runtime import TargetConnections
@@ -21,6 +22,7 @@ class CentralServices:
     auth: CentralAuth
     registry: TargetRegistry
     connections: TargetConnections
+    preferences: CentralPreferences
     read_budget: ReadBudget
     snapshot_budget: ReadBudget
     operation_journal: CentralOperations
@@ -34,6 +36,7 @@ class CentralServices:
             self.auth.repo is not self.repository
             or self.registry.repo is not self.repository
             or self.connections.registry is not self.registry
+            or self.preferences.connections is not self.connections
             or self.operation_journal.registry is not self.registry
             or self.operation_executor.connections is not self.connections
             or self.operation_executor.journal is not self.operation_journal
@@ -99,6 +102,8 @@ def build_services(config: CentralConfig, *, require_bootstrap: bool) -> Central
         remote_guard=remote_guard,
     )
     connections = TargetConnections(registry)
+    preferences = CentralPreferences(connections, config.session_key)
+    connections.on_thread_deleted = preferences.remove_thread
 
     journal = CentralOperations(registry, config.session_key)
     connections.on_interaction_resolved = journal.confirmed_interaction
@@ -108,6 +113,7 @@ def build_services(config: CentralConfig, *, require_bootstrap: bool) -> Central
         auth=auth,
         registry=registry,
         connections=connections,
+        preferences=preferences,
         read_budget=ReadBudget(),
         snapshot_budget=ReadBudget(),
         operation_journal=journal,

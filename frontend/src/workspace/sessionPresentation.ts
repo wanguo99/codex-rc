@@ -6,8 +6,8 @@ const project = (cwd: string) =>
     .filter(Boolean)
     .pop() ?? 'Codex'
 export const initials = (t: ThreadSummary) => project(t.cwd).slice(0, 2).toUpperCase()
-export const statusText = (t: ThreadSummary) =>
-  t.needsAttention
+export const statusText = (t: ThreadSummary, muted = false) =>
+  !muted && t.needsAttention
     ? t.blockingAttention === false
       ? '异步提问'
       : '等待交互'

@@ -2730,6 +2730,8 @@ export interface components {
       chatWidth: number
       /** Confirmsystempaste */
       confirmSystemPaste: boolean
+      /** Mutedsessions */
+      mutedSessions?: components['schemas']['PopupException'][]
       /** Notifications */
       notifications?: ('approval' | 'question' | 'complete' | 'failure')[]
       /** Popupexceptions */

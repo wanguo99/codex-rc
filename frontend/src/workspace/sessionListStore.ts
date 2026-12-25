@@ -1,6 +1,15 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { Appearance } from '../appearance'
-import { filterRows, sortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
+import {
+  filterRows,
+  sortRows,
+  sections,
+  sectionKey,
+  showsAttention,
+  showsUnread,
+  type Filter,
+  type Section,
+} from '../domain/catalog'
 import type { CatalogQuery, EnvironmentSummary } from '../domain/environment'
 import type { Organization } from '../domain/preferences'
 import { scopeKey } from '../domain/scope'
@@ -14,6 +23,7 @@ import { useSessionSearch, type SearchSource } from './sessionSearch'
 type Options = {
   searchSource: SearchSource
   appearance: Ref<Appearance>
+  canNotify: (row: Row) => boolean
   collapsed: Ref<Set<string>>
   environments: Ref<EnvironmentSummary[]>
   refs: Readonly<Ref<Row[]>>
@@ -55,7 +65,7 @@ export function useSessionList(options: Options) {
   })
   function sectionFoldKeys(group: Section<Row>) {
     const keys = new Set([sectionKey(group.id)])
-    if (group.target)
+    if (group.target && !group.pinned)
       for (const row of group.rows) {
         const previous = legacyDirectoryPath(row.thread.cwd)
         if (previous !== group.cwd) keys.add(sectionKey(JSON.stringify([group.target, previous])))
@@ -77,9 +87,9 @@ export function useSessionList(options: Options) {
   const selectedEnvironment = computed(() => targetFilter.value || '')
   const candidates = computed(() =>
     filterRows(
-      refs.value.filter(
-        (row) => !directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value,
-      ),
+      refs.value
+        .filter((row) => !directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value)
+        .map((row) => (options.canNotify(row) ? row : { ...row, muted: true })),
       filter.value,
       selectedEnvironment.value,
       preference,
@@ -97,13 +107,13 @@ export function useSessionList(options: Options) {
   watch([search, query, archived, filterSelection], reset, { flush: 'sync' })
   const { timedRows, clockVisible } = useSessionMessageTimes(filteredRows, archived, sort, options.timeSource)
   const visibleRows = computed(() => sortRows(timedRows.value, preference, inputTime, sort.value))
-  const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
+  const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime, preference))
   const reorderPeers = computed(() => {
     const peers = new Map<string, Row[]>()
     for (const group of groups.value) {
       const tiers = new Map<string, Row[]>()
       for (const row of group.rows) {
-        if (row.thread.needsAttention) continue
+        if (showsAttention(row)) continue
         const key = JSON.stringify([scopeKey(row), preference(row).pins.includes(row.threadId)])
         const tier = tiers.get(key) ?? []
         tier.push(row)
@@ -185,7 +195,7 @@ export function useSessionList(options: Options) {
     if (directoryFilter.value && !items.includes(directoryFilter.value)) directoryFilter.value = ''
   })
   function rowIsUnread(row: Row) {
-    return !!row.thread.lastAgentVersion && preference(row).seen[row.threadId] !== row.thread.lastAgentVersion
+    return showsUnread(row, preference(row))
   }
 
   onScopeDispose(() => clearTimeout(searchTimer))

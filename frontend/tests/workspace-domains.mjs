@@ -2296,11 +2296,34 @@ test('chat: header and list status follow the same scoped catalog despite stale 
 })
 
 test('preferences: pin applies only to the chosen target', async () => {
-  await loggedIn(async ({ sessionRow, managePreference, preferences, lifecycleWrites, a }) => {
+  await loggedIn(async ({ page, sessionRow, managePreference, preferences, lifecycleWrites, a }) => {
+    const first = page.locator('.thread-entry').first()
+    await first.getByText('项目 B', { exact: true }).waitFor()
     await managePreference('项目 A', 'east', '置顶会话')
-    await sessionRow('项目 A').getByTitle('已置顶').waitFor()
+    await first.getByText('项目 A', { exact: true }).waitFor()
+    await first.getByTitle('已置顶').waitFor()
+    await sessionRow('项目 B').getByLabel('等待交互').waitFor()
     assert.deepEqual(preferences.east.data.pins, [a.id])
     assert.deepEqual(preferences.west.data.pins, [])
+    await page.mouse.move(0, 0)
+    const colors = await first.evaluate((pin) => {
+      const other = document.querySelector('.thread-entry:not(.pinned):not(.selected)')
+      const root = document.documentElement
+      const previous = root.dataset.theme
+      try {
+        return ['dark', 'light'].map((theme) => {
+          root.dataset.theme = theme
+          return [getComputedStyle(pin).backgroundColor, getComputedStyle(other).backgroundColor]
+        })
+      } finally {
+        if (previous === undefined) delete root.dataset.theme
+        else root.dataset.theme = previous
+      }
+    })
+    for (const [pinned, ordinary] of colors) assert.notEqual(pinned, ordinary)
+    await managePreference('项目 A', 'east', '取消置顶')
+    await first.getByText('项目 B', { exact: true }).waitFor()
+    assert.equal(await page.locator('.thread-entry.pinned').count(), 0)
     assert.equal(lifecycleWrites.length, 0)
   })
 })
@@ -2405,7 +2428,7 @@ for (const mode of ['dock', 'inline']) {
   }
 }
 
-for (const outcome of ['ready', 'edited', 'disconnected']) {
+for (const outcome of ['ready', 'muted', 'edited', 'disconnected']) {
   test(`interactions: front async answer with a same-thread approval (${outcome})`, async () => {
     await loggedIn(async (ctx) => {
       const { page, a, controls, publish, updateAttention, versions, windowWrites, sessionRow } = ctx
@@ -2493,10 +2516,19 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
         windowWrites.map((write) => write.key),
         [approval.key],
       )
+      if (outcome === 'muted') {
+        const entry = sessionRow('项目 A')
+        await entry.locator('.row-more').click()
+        await entry.getByRole('button', { name: '勿扰', exact: true }).click()
+        await entry.getByLabel('已勿扰').waitFor()
+        await stack.waitFor({ state: 'detached' })
+        await queued.waitFor()
+        assert.equal(windowWrites.length, 1)
+      }
       question.responseDisabled = false
       if (outcome === 'edited') question.questions[0].question = '请核对已修改的问题'
       const answered =
-        outcome === 'ready'
+        outcome === 'ready' || outcome === 'muted'
           ? page.waitForResponse((response) => response.url().endsWith('/ordered-question/responses'))
           : undefined
       update()
@@ -3667,7 +3699,10 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
 
 for (const automatic of [true, false])
   test('appearance: session popup exception, default=' + automatic, async () => {
-    const personal = { revision: 1, settings: { autoInteractionPopup: automatic, popupExceptions: [] } }
+    const personal = {
+      revision: 1,
+      settings: { autoInteractionPopup: automatic, popupExceptions: [], mutedSessions: [] },
+    }
     await withWorkspaceFixture(
       async (ctx) => {
         const { page, sessionRow, updateAttention, interactionWrites } = ctx
@@ -3681,20 +3716,23 @@ for (const automatic of [true, false])
         }
         const close = () => menu.getByRole('button', { name: '关闭会话管理' }).click()
         const entry = sessionRow('项目 B')
-        for (const muted of [!automatic, automatic]) {
+        const west = [{ target: 'west', threadId: 'shared' }]
+        for (const muted of [false, true]) {
           await entry.locator('.row-more').click()
           const panel = entry.locator('.row-quick-actions')
           await panel.getByRole('button', { name: muted ? '取消勿扰' : '勿扰', exact: true }).click()
           await entry.getByLabel('已勿扰').waitFor({ state: muted ? 'detached' : 'visible', timeout: 3000 })
           assert.equal(await panel.count(), 0)
+          assert.deepEqual(personal.settings.mutedSessions, muted ? [] : west)
+          assert.deepEqual(personal.settings.popupExceptions, [])
         }
-        assert.deepEqual(personal.settings.popupExceptions, [])
         await sessionRow('项目 B').locator('.thread-row').click()
         await open()
         await toggle.click()
         await menu.locator('input:checked').waitFor({ timeout: 3000 })
         await close()
-        assert.deepEqual(personal.settings.popupExceptions, [{ target: 'west', threadId: 'shared' }])
+        assert.deepEqual(personal.settings.popupExceptions, west)
+        assert.deepEqual(personal.settings.mutedSessions, [])
         await sessionRow('项目 A').locator('.thread-row').click()
         await open()
         assert.equal(await toggle.isChecked(), false)
@@ -3710,6 +3748,18 @@ for (const automatic of [true, false])
             .waitFor({ timeout: 5000 })
           assert.equal(await approve.count(), 0)
         } else await approve.waitFor({ timeout: 5000 })
+        await entry.locator('.row-more').click()
+        await entry.getByRole('button', { name: '勿扰', exact: true }).click()
+        await entry.getByLabel('已勿扰').waitFor()
+        await page.locator('.reader-inline-interaction, .interaction-window-stack').waitFor({
+          state: 'detached',
+        })
+        assert.deepEqual(personal.settings.popupExceptions, west)
+        await entry.locator('.row-more').click()
+        await entry.getByRole('button', { name: '取消勿扰', exact: true }).click()
+        if (automatic)
+          await page.locator('.reader-inline-interaction').getByText('合成审批', { exact: true }).waitFor()
+        else await approve.waitFor({ timeout: 5000 })
         updateAttention(false)
         await approve.waitFor({ state: 'detached' })
         await page.getByRole('button', { name: '系统设置', exact: true }).click()
@@ -3729,6 +3779,62 @@ for (const automatic of [true, false])
       { personal },
     )
   })
+
+test('appearance: mute closes manual alerts and keeps live text and native requests available', async () => {
+  const personal = { revision: 0, settings: null }
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, controls, sessionRow, a, b, menu, interactionWrites, commandWrites } = ctx
+      a.lastAgentVersion = b.lastAgentVersion = 'a'.repeat(24)
+      b.lastMessage = { role: 'agent', preview: '合成列表预览' }
+      await loginWorkspace(ctx)
+      const entry = sessionRow('项目 B')
+      const stack = page.locator('.interaction-window-stack')
+      const approve = stack.getByRole('button', { name: '同意本次', exact: true })
+      await approve.waitFor()
+      const badge = page.locator('.rail-badge')
+      await badge.waitFor()
+      await entry.getByLabel('未读消息').waitFor()
+      await entry.getByText('合成列表预览').waitFor()
+      await entry.getByRole('button', { name: '快捷处理 项目 B' }).click()
+      await entry.locator('.row-more').click()
+      await entry.getByRole('button', { name: '勿扰', exact: true }).click()
+      await entry.getByLabel('已勿扰').waitFor()
+      await stack.waitFor({ state: 'detached' })
+      const hints = entry.locator('.red-dot, .unread-dot, .quick-key, .waiting, .thread-preview')
+      assert.equal(await hints.count(), 0)
+      assert.equal(await badge.count(), 0)
+      await sessionRow('项目 A').getByLabel('未读消息').waitFor()
+      assert.equal(await sessionRow('项目 A').getByLabel('已勿扰').count(), 0)
+      assert.deepEqual(personal.settings.mutedSessions, [{ target: 'west', threadId: 'shared' }])
+      await entry.locator('.thread-row').click()
+      await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+      assert.equal(controls.liveSelection?.scope?.target, 'west')
+      sendLiveFrame(controls, true, [
+        {
+          id: 'turn',
+          status: 'inProgress',
+          items: [{ id: 'reply-while-muted', type: 'agentMessage', text: '勿扰期间的实时正文' }],
+        },
+      ])
+      await page.locator('.transcript').getByText('勿扰期间的实时正文').waitFor()
+      assert.equal(await page.locator('.reader-inline-interaction, .header-interaction-link').count(), 0)
+      assert.equal(await page.locator('.chat-header .waiting, .interaction-window-stack').count(), 0)
+      await page.getByRole('button', { name: '当前会话更多操作' }).click()
+      const mute = menu.getByRole('switch', { name: '会话勿扰', exact: true })
+      assert.ok(await mute.isChecked())
+      await mute.click()
+      await entry.getByLabel('已勿扰').waitFor({ state: 'detached' })
+      await menu.getByRole('button', { name: '关闭会话管理' }).click()
+      await entry.getByLabel('等待交互').waitFor()
+      await approve.waitFor({ timeout: 5000 })
+      assert.deepEqual(personal.settings.mutedSessions, [])
+      assert.equal(interactionWrites.length, 0)
+      assert.equal(commandWrites.length, 0)
+    },
+    { personal },
+  )
+})
 
 test('appearance: independent status fields persist without model or quota', async () => {
   const personal = { revision: 0, settings: null }
@@ -4794,6 +4900,7 @@ test('appearance: desktop and phone share settings without sharing window state'
         'autoInteractionPopup',
         'chatWidth',
         'confirmSystemPaste',
+        'mutedSessions',
         'notifications',
         'popupExceptions',
         'pushFollowsPopup',

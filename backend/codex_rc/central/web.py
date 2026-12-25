@@ -579,7 +579,13 @@ def create_central_app(
     )
     install_connection_routes(app, connections, require, config.database.parent)
     install_catalog_routes(
-        app, connections, require, config.session_key, services.read_budget, services.snapshot_budget
+        app,
+        connections,
+        require,
+        config.session_key,
+        services.read_budget,
+        services.snapshot_budget,
+        services.preferences.catalog_pins,
     )
     events = install_catalog_events(
         app,
@@ -618,7 +624,7 @@ def create_central_app(
     app.state.announce_update = events.announce_update
     app.state.operational_counts = events.operational_counts
     install_project_file_routes(app, connections, require)
-    install_preference_routes(app, connections, require, config.session_key)
+    install_preference_routes(app, services.preferences, require)
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 
