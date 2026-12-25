@@ -1959,7 +1959,16 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
             buttons.length === 4 &&
             buttons.every((b) => {
               const r = b.getBoundingClientRect()
-              return r.left >= row.left && r.right <= row.right && b.scrollWidth <= b.clientWidth
+              const range = document.createRange()
+              range.selectNodeContents(b)
+              const text = range.getBoundingClientRect()
+              return (
+                b.childElementCount === 0 &&
+                Math.abs(text.top + text.height / 2 - r.top - r.height / 2) < 2 &&
+                r.left >= row.left &&
+                r.right <= row.right &&
+                b.scrollWidth <= b.clientWidth
+              )
             })
           )
         }),

@@ -156,7 +156,7 @@ function escapeActions(event: KeyboardEvent) {
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>
           <span class="session-title-text" :title="thread.title">{{ thread.title }}</span><i
             v-if="muted"
-            class="bell silent"
+            class="bell"
             role="img"
             aria-label="已勿扰"
             title="已勿扰"
@@ -228,7 +228,7 @@ function escapeActions(event: KeyboardEvent) {
           :disabled="muteBusy"
           @click="toggleMute"
         >
-          <i class="bell" :class="{ silent: muted }" aria-hidden="true" />{{ muted ? '取消勿扰' : '勿扰' }}
+          {{ muted ? '取消勿扰' : '勿扰' }}
         </button>
         <button
           v-if="quickActions.rename"
@@ -283,6 +283,8 @@ function escapeActions(event: KeyboardEvent) {
   font-size: 12px;
   font-weight: 600;
   white-space: normal;
+  text-align: center;
+  text-wrap: balance;
   overflow-wrap: anywhere;
   line-height: 1.15;
   min-width: 0;
@@ -292,12 +294,6 @@ function escapeActions(event: KeyboardEvent) {
 }
 .quick-mute {
   background: #7151a3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  text-wrap: balance;
 }
 .bell {
   position: relative;
@@ -307,7 +303,7 @@ function escapeActions(event: KeyboardEvent) {
   height: 16px;
 }
 .bell::before,
-.silent::after {
+.bell::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -317,7 +313,7 @@ function escapeActions(event: KeyboardEvent) {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4'/%3E%3C/svg%3E")
     center/contain no-repeat;
 }
-.silent::after {
+.bell::after {
   inset: 7px -1px;
   transform: rotate(45deg);
 }
