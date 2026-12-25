@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
+import { fixtureDeployment } from './fixture-deployment.mjs'
 import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -24,7 +25,7 @@ try {
     await page.route('**/api/**', async (route) => {
       const url = new URL(route.request().url())
       const path = url.pathname
-      if (path === '/api/v2/deployment') return route.fulfill({ json: { apiVersion: 2 } })
+      if (path === '/api/v2/deployment') return route.fulfill({ json: fixtureDeployment() })
       if (path === '/api/v2/auth/session') {
         if (url.searchParams.get('capabilities') === 'browser-login')
           return route.fulfill({ json: { authenticated: false, sharedLogin: true } })

@@ -503,12 +503,14 @@ watch(mobileChat, (visible) => {
 const dialogs = useSessionDialogs(selected, archived, showToast)
 const {
   settingsRef,
+  quotaRef,
   detailRef,
   historySearchRef,
   inspectionOrigin,
   openSessionDialog,
   closeSessionDialog,
   ModelPermissionsDialog,
+  QuotaDetailsDialog,
   HistorySearchPanel,
 } = dialogs
 const {
@@ -519,7 +521,7 @@ const {
   messageIndex,
   closeMessageSearch,
   stepMessage,
-  canLocateMessage,
+  findLoaded,
   locateHistoryMessage,
   searchHistoryPage,
   historyItem,
@@ -1154,6 +1156,7 @@ const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.
 const workspaceModalOpen = computed(
   () =>
     !!(settingsRef.value && statusThread.value) ||
+    !!quotaRef.value ||
     !!uploadOffer.value ||
     creationOpen.value ||
     !!management.value ||
@@ -2917,7 +2920,7 @@ watch(versions, (next) => {
           :can-open-settings="
             !!commands.control.value?.settingsPermitted && commands.control.value.thread.attached
           "
-          @settings="openSessionDialog('settings', $event)"
+          @open="openSessionDialog"
         />
       </template>
       <div v-if="!selected && promptLibrary" class="composer">
@@ -2946,7 +2949,7 @@ watch(versions, (next) => {
       :initial-query="messageQuery"
       :return-to="inspectionOrigin"
       :connected="currentRowScope(historySearchRef)"
-      :can-locate="canLocateMessage"
+      :find-loaded="findLoaded"
       :search-page="searchHistoryPage"
       :read-item="historyItem"
       @close="closeSessionDialog"
@@ -3176,6 +3179,13 @@ watch(versions, (next) => {
       :known="knownOperations"
       :review="reviewHistoryOperation"
       @close="recordContext = null"
+    />
+    <QuotaDetailsDialog
+      v-if="quotaRef"
+      :return-to="inspectionOrigin"
+      :limits="quota.limits"
+      :stale="quota.stale"
+      @close="closeSessionDialog"
     />
     <ModelPermissionsDialog
       v-if="settingsRef && statusThread"

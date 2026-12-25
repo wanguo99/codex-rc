@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { fixtureDeployment } from '../fixture-deployment.mjs'
 import { onNextMessagePreflight } from '../workspace/message-preflight.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
@@ -364,7 +365,7 @@ test('configured limits reach the composer and Escape dismisses the overflow pro
     ctx.updateAttention(false, undefined, false)
     await page.route('**/api/v2/deployment', (route) =>
       route.fulfill({
-        json: { apiVersion: 2, messageLimits: { messageChars: 12, textFileBytes: 5 } },
+        json: fixtureDeployment({ messageLimits: { messageChars: 12, textFileBytes: 5 } }),
       }),
     )
     await loginWorkspace(ctx)

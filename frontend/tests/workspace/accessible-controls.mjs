@@ -185,6 +185,20 @@ async function terminalAndStatus(ctx) {
   await dialog.waitFor({ state: 'detached' })
   assert.ok(await model.evaluate((el) => el === document.activeElement))
   assert.ok(await terminal.evaluate((node) => !node.inert))
+  const quota = page.locator('.session-status-bar').getByRole('button', { name: /额度 75% · 60%/ })
+  await quota.click()
+  const details = page.getByRole('dialog', { name: '账户额度', exact: true })
+  await details.getByText('合成额度', { exact: true }).waitFor()
+  assert.ok(await terminal.evaluate((node) => node.inert), 'Quota dialog must block terminal input')
+  assert.ok(await page.locator('main.chat').evaluate((node) => node.inert))
+  const dismiss = button(details, '关闭额度详情')
+  await dismiss.click({ trial: true })
+  await page.keyboard.press('Tab')
+  assert.ok(await dismiss.evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'detached' })
+  assert.ok(await quota.evaluate((el) => el === document.activeElement))
+  assert.ok(await terminal.evaluate((node) => !node.inert))
   assert.deepEqual(await terminal.boundingBox(), box)
   assert.deepEqual(frames, ['open'])
   assert.equal(ctx.settingsWrites.length, 0)
@@ -200,24 +214,31 @@ async function historySearch(ctx) {
     type: 'agentMessage',
     text,
   }))
+  const partial = { id: 'partial', type: 'agentMessage', text: '长回复开头', truncatedText: true }
+  const full = { ...partial, text: partial.text + '，仅在原文中命中' }
+  let previews = 0
+  await page.route('**/targets/east/threads/shared/items/partial?*', (route) => {
+    previews++
+    return route.fulfill({ json: { text: full.text, nextOffset: null } })
+  })
   await page.route('**/targets/east/threads/shared/transcript?*', (route) =>
     route.fulfill({
       json: {
         targetId: 'east',
         epoch: 'east-epoch',
         threadId: 'shared',
-        turns: [{ id: 'turn', status: 'completed', items }],
+        turns: [{ id: 'turn', status: 'completed', items: [...items, partial] }],
         nextCursor: null,
       },
     }),
   )
   await page.route('**/targets/east/threads/shared/history-search', (route) => {
     const { query } = route.request().postDataJSON()
-    const item = items.find((it) => it.text.includes(query))
+    const item = [...items, full].find((it) => it.text.includes(query))
     return route.fulfill({
       json: {
         matches: [{ turnId: 'turn', itemId: item.id, role: 'assistant', excerpt: item.text }],
-        scanned: 4,
+        scanned: items.length + 1,
         partialCount: 0,
         nextCursor: null,
         limitReached: false,
@@ -259,6 +280,28 @@ async function historySearch(ctx) {
   await check('gamma', '2 / 2', 'gamma last')
   await button(page, '上一个匹配').click()
   await check('gamma', '1 / 2', 'gamma first')
+  // A loaded message ID alone does not mean the matched text is in the chat preview.
+  await button(page, '搜索更早历史').click()
+  await history.getByLabel('历史搜索词').fill('仅在原文')
+  await button(history, '开始搜索').click()
+  await history.getByText(full.text, { exact: true }).waitFor()
+  assert.equal(await button(history, '定位已加载消息').count(), 0)
+  assert.ok(await button(history, '当前聊天页无此匹配').isDisabled())
+  assert.equal(previews, 0)
+  await button(history, '查看原消息').click()
+  await history.locator('.history-search-preview').getByText(full.text, { exact: true }).waitFor()
+  assert.equal(previews, 1)
+  await page.keyboard.press('Escape')
+  await history.waitFor({ state: 'detached' })
+  await check('gamma', '1 / 2', 'gamma first')
+  // The same truncated reply remains locatable when its visible prefix matches.
+  await button(page, '搜索更早历史').click()
+  await history.getByLabel('历史搜索词').fill(partial.text)
+  await button(history, '开始搜索').click()
+  await button(history, '定位已加载消息').click()
+  await history.waitFor({ state: 'detached' })
+  await check(partial.text, '1 / 1', partial.text)
+  assert.equal(previews, 1)
 }
 
 async function delayedSettings(ctx) {
@@ -302,12 +345,17 @@ async function unavailableHistorySearch(ctx) {
   ctx.updateAttention(false, undefined, false)
   await page.route('**/assets/HistorySearchPanel-*.js', (route) => route.abort())
   await page.route('**/assets/ModelPermissionsDialog-*.js', (route) => route.abort())
+  await page.route('**/assets/QuotaDetailsDialog-*.js', (route) => route.abort())
   await loginWorkspace(ctx)
   await sessionRow('项目 A').click()
   const model = button(page, '模型与权限：fixture-model')
   await model.press('Enter')
   await page.getByText('模型与权限设置加载失败，请刷新页面后重试。', { exact: true }).waitFor()
   assert.ok(await model.evaluate((node) => node === document.activeElement && !node.closest('[inert]')))
+  const quota = page.getByRole('button', { name: /额度 75% · 60%/ })
+  await quota.press('Enter')
+  await page.getByText('账户额度加载失败，请刷新页面后重试。', { exact: true }).waitFor()
+  assert.ok(await quota.evaluate((node) => node === document.activeElement && !node.closest('[inert]')))
   await button(await openSessionMenu(page), '查找消息').click()
   const query = page.getByLabel('查找已加载消息')
   await query.fill('最近消息')

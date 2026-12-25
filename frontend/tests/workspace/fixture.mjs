@@ -1,4 +1,5 @@
 import { engine, launchFixtureBrowser } from '../fixture-browser.mjs'
+import { fixtureDeployment } from '../fixture-deployment.mjs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { sessionFilter } from '../session-filter.mjs'
@@ -229,7 +230,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       }
       let json
       if (path === '/api/v2/deployment')
-        json = options.deployment?.() ?? { apiVersion: 2, sshTerminal: !!options.terminal }
+        json = options.deployment?.() ?? fixtureDeployment({ sshTerminal: !!options.terminal })
       else if (path === api + '/auth/session') {
         if (new URL(req.url()).searchParams.get('capabilities') === 'browser-login') {
           return route.fulfill({ json: { authenticated: false, sharedLogin: true } })

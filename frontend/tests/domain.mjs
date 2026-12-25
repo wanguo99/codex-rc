@@ -592,3 +592,80 @@ test('live transcript accepts one nullable text or delta field without coercing 
     assert.equal(frame(bad), null)
   assert.equal(frame({ text: null, delta: 'D' }, true), null)
 })
+
+test('live metadata accepts nullable and empty values but rejects malformed messages, turns and tools', () => {
+  const scope = { target: 'east', epoch: 'first', threadId: 'shared' }
+  const parse = (message = {}, turn = {}, tool = {}) =>
+    parseLiveTranscript(
+      {
+        type: 'transcript.live',
+        schemaVersion: 2,
+        subscription: 7,
+        targetId: scope.target,
+        epoch: scope.epoch,
+        threadId: scope.threadId,
+        reset: true,
+        turns: [
+          {
+            id: 'turn',
+            status: 'inProgress',
+            startedAt: null,
+            completedAt: null,
+            durationMs: null,
+            actualModel: null,
+            hasActivity: false,
+            ...turn,
+            items: [{ id: 'input', type: 'userMessage', text: '[image]', ...message }],
+          },
+        ],
+        activity: { turnId: 'turn', items: [{ id: 'tool', type: 'commandExecution', text: '', ...tool }] },
+      },
+      7,
+      scope,
+    )
+  const nullable = { status: null, startedAtMs: null, completedAtMs: null, truncatedText: null }
+  assert.ok(
+    parse(
+      { ...nullable, imageLines: null, clientId: null },
+      {},
+      {
+        ...nullable,
+        output: null,
+        exitCode: null,
+        durationMs: null,
+        truncatedOutput: null,
+        activityActions: null,
+      },
+    ),
+  )
+  assert.ok(
+    parse(
+      { text: '', imageLines: [], clientId: '', startedAtMs: 0, truncatedText: false },
+      { actualModel: '', startedAt: 0, completedAt: 0, durationMs: 0, retryProgress: '' },
+      { status: '', exitCode: 0, durationMs: 0, output: '', truncatedOutput: false, activityActions: [] },
+    ),
+  )
+  assert.ok(parse({ imageLines: Array.from({ length: 10 }, (_, i) => i) }))
+  for (const imageLines of [{ length: 1 }, '0', [null], [false], ['0'], [-1], [1.5], Array(11).fill(0)])
+    assert.equal(parse({ imageLines }), null)
+  for (const metadata of [
+    { status: {} },
+    { startedAtMs: '0' },
+    { completedAtMs: false },
+    { truncatedText: 1 },
+  ]) {
+    assert.equal(parse(metadata), null)
+    assert.equal(parse({}, {}, metadata), null)
+  }
+  assert.equal(parse({ clientId: [] }), null)
+  for (const turn of [
+    { actualModel: [] },
+    { startedAt: '1' },
+    { completedAt: {} },
+    { durationMs: false },
+    { hasActivity: 0 },
+  ])
+    assert.equal(parse({}, turn), null)
+  for (const tool of [{ exitCode: '0' }, { durationMs: [] }, { truncatedOutput: 'false' }])
+    assert.equal(parse({}, {}, tool), null)
+})

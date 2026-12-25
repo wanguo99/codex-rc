@@ -293,3 +293,37 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
     })
   })
 })
+
+test('transcript: malformed message metadata requests one snapshot only for the current subscription', async (t) => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const initial = controls.liveSelection.subscription
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const frame = (payload) => [
+      { id: 'turn', status: 'inProgress', items: [{ id: 'input-marker', type: 'userMessage', ...payload }] },
+    ]
+    const malformed = frame({ text: '[image]', imageLines: { length: 1 } })
+    sendLiveFrame(controls, true, frame({ text: '消息 A', clientId: null, imageLines: null }))
+    sendLiveFrame(controls, false, malformed, undefined, initial - 1)
+    sendLiveFrame(controls, false, frame({ delta: 'B' }), undefined, initial)
+    await page.getByText('消息 AB', { exact: true }).waitFor({ timeout: 3000 })
+    assert.equal(controls.liveSelection.subscription, initial)
+
+    sendLiveFrame(controls, false, malformed)
+    await t.waitFor(() => assert.equal(controls.liveSelection.subscription, initial + 1), { timeout: 3000 })
+    sendLiveFrame(controls, true, malformed)
+    sendLiveFrame(controls, false, frame({ delta: '忽略' }))
+    sendLiveFrame(controls, true, frame({ text: '重建 A', clientId: '', imageLines: [] }))
+    sendLiveFrame(controls, false, frame({ delta: 'B' }))
+    await page.getByText('重建 AB', { exact: true }).waitFor({ timeout: 3000 })
+    assert.equal(controls.liveSelection.subscription, initial + 1)
+    assert.equal(controls.mostSockets, 1)
+    assert.deepEqual(errors, [])
+    assert.equal(ctx.commandWrites.length, 0)
+  })
+})

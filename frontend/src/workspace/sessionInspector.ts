@@ -18,7 +18,8 @@ export function useSessionInspector(
   const messageSearchOpen = ref(false)
   const query = ref('')
   const messageMatch = shallowRef<MessageMatch | null>(null)
-  const messageMatches = computed(() => findMessages(transcript.value?.turns ?? [], query.value))
+  const findLoaded = (text: string) => findMessages(transcript.value?.turns ?? [], text)
+  const messageMatches = computed(() => findLoaded(query.value))
   const messageQuery = computed({
     get: () => query.value,
     set(text: string) {
@@ -59,17 +60,14 @@ export function useSessionInspector(
     const current = messageIndex.value < 0 && direction < 0 ? 0 : messageIndex.value
     void jumpToMessage(matches[(current + direction + matches.length) % matches.length])
   }
-  function canLocateMessage(turnId: string, itemId: string) {
-    return !!transcript.value?.turns.some(
-      (turn) => turn.id === turnId && turn.items.some((item) => item.id === itemId),
-    )
-  }
   function locateHistoryMessage(turnId: string, itemId: string, searched: string) {
-    if (!canLocateMessage(turnId, itemId)) return
+    const key = messageKey(turnId, itemId)
+    const match = findLoaded(searched).find((item) => item.key === key)
+    if (!match) return
     closeSessionDialog()
     // Keep the explicitly chosen result even when a later message also matches.
     query.value = searched
-    void jumpToMessage({ turnId, itemId, key: messageKey(turnId, itemId) })
+    void jumpToMessage(match)
   }
   function searchHistoryPage(text: string, cursor: string | null, signal: AbortSignal) {
     const scope = historySearchRef.value
@@ -119,7 +117,7 @@ export function useSessionInspector(
     messageIndex,
     closeMessageSearch,
     stepMessage,
-    canLocateMessage,
+    findLoaded,
     locateHistoryMessage,
     searchHistoryPage,
     historyItem,

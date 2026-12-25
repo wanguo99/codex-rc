@@ -27,6 +27,30 @@ export function matchesLiveScope(
   )
 }
 
+const optionalInteger = (value: unknown) => value == null || Number.isSafeInteger(value)
+const optionalText = (value: unknown) => value == null || typeof value === 'string'
+const optionalBoolean = (value: unknown) => value == null || typeof value === 'boolean'
+
+function validItemMetadata(item: Omit<Item, 'text'>) {
+  return (
+    typeof item.id === 'string' &&
+    optionalText(item.status) &&
+    optionalInteger(item.startedAtMs) &&
+    optionalInteger(item.completedAtMs) &&
+    optionalBoolean(item.truncatedText)
+  )
+}
+
+// Image markers are zero-based line numbers, never image content or URLs.
+function validImageLines(lines: unknown) {
+  return (
+    lines == null ||
+    (Array.isArray(lines) &&
+      lines.length <= 10 &&
+      lines.every((line) => Number.isSafeInteger(line) && line >= 0))
+  )
+}
+
 // The wire schema permits explicit null for the unused field.
 function validLiveText({ text, delta }: LiveItem, reset: boolean) {
   if (delta == null) return typeof text === 'string' && text.length <= 60000
@@ -53,8 +77,13 @@ export function parseLiveTranscript(
     if (!turn || typeof turn.id !== 'string' || typeof turn.status !== 'string' || !Array.isArray(turn.items))
       return null
     if (
-      turn.failureMessage != null &&
-      (typeof turn.failureMessage !== 'string' || Array.from(turn.failureMessage).length > 4096)
+      !optionalInteger(turn.startedAt) ||
+      !optionalInteger(turn.completedAt) ||
+      !optionalInteger(turn.durationMs) ||
+      !optionalText(turn.actualModel) ||
+      (turn.hasActivity !== undefined && typeof turn.hasActivity !== 'boolean') ||
+      (turn.failureMessage != null &&
+        (typeof turn.failureMessage !== 'string' || Array.from(turn.failureMessage).length > 4096))
     )
       return null
     if (
@@ -68,8 +97,10 @@ export function parseLiveTranscript(
       turn.items.some(
         (item: LiveItem) =>
           !item ||
-          typeof item.id !== 'string' ||
+          !validItemMetadata(item) ||
           !['agentMessage', 'userMessage'].includes(item.type) ||
+          !optionalText(item.clientId) ||
+          !validImageLines(item.imageLines) ||
           !validLiveText(item, reset),
       )
     )
@@ -84,8 +115,11 @@ export function parseLiveTranscript(
       activity.items.some(
         (item) =>
           !item ||
-          typeof item.id !== 'string' ||
+          !validItemMetadata(item) ||
           !['commandExecution', 'fileChange', 'plan', 'mcpToolCall'].includes(item.type) ||
+          !optionalInteger(item.exitCode) ||
+          !optionalInteger(item.durationMs) ||
+          !optionalBoolean(item.truncatedOutput) ||
           typeof item.text !== 'string' ||
           item.text.length > 6000 ||
           (item.output != null && (typeof item.output !== 'string' || item.output.length > 6000)) ||

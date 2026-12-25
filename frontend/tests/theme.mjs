@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
+import { fixtureDeployment } from './fixture-deployment.mjs'
 import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
 import { assertStartupLayout } from './startup-layout.mjs'
 
@@ -43,7 +44,7 @@ try {
     let linksEnabled = true
     await context.route('**/api/**', (route) => {
       const path = new URL(route.request().url()).pathname
-      if (path === '/api/v2/deployment') return route.fulfill({ json: { apiVersion: 2 } })
+      if (path === '/api/v2/deployment') return route.fulfill({ json: fixtureDeployment() })
       if (path.endsWith('/auth/session'))
         return route.fulfill({
           json: {

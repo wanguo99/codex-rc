@@ -2,7 +2,7 @@ import { computed, shallowRef, watch, type Ref } from 'vue'
 import type { SessionRef } from '../domain/scope'
 
 type SessionDialog = {
-  kind: 'details' | 'history' | 'settings'
+  kind: 'details' | 'history' | 'settings' | 'quota'
   scope: SessionRef
   returnTo: HTMLElement | null
 }
@@ -14,6 +14,7 @@ export function useSessionDialogs(
 ) {
   const sessionDialog = shallowRef<SessionDialog | null>(null)
   const ModelPermissionsDialog = shallowRef<typeof import('../ModelPermissionsDialog.vue').default>()
+  const QuotaDetailsDialog = shallowRef<typeof import('../QuotaDetailsDialog.vue').default>()
   const HistorySearchPanel = shallowRef<typeof import('../HistorySearchPanel.vue').default>()
   let request = 0
 
@@ -45,10 +46,12 @@ export function useSessionDialogs(
       try {
         if (kind === 'settings')
           ModelPermissionsDialog.value ??= (await import('../ModelPermissionsDialog.vue')).default
+        else if (kind === 'quota')
+          QuotaDetailsDialog.value ??= (await import('../QuotaDetailsDialog.vue')).default
         else HistorySearchPanel.value ??= (await import('../HistorySearchPanel.vue')).default
       } catch {
-        if (current())
-          showToast((kind === 'settings' ? '模型与权限设置' : '历史搜索') + '加载失败，请刷新页面后重试。')
+        const label = { settings: '模型与权限设置', quota: '账户额度', history: '历史搜索' }[kind]
+        if (current()) showToast(label + '加载失败，请刷新页面后重试。')
         return
       }
       if (!current()) return
@@ -58,12 +61,14 @@ export function useSessionDialogs(
 
   return {
     settingsRef: scopeFor('settings'),
+    quotaRef: scopeFor('quota'),
     historySearchRef: scopeFor('history'),
     detailRef: scopeFor('details'),
     inspectionOrigin: computed(() => sessionDialog.value?.returnTo),
     openSessionDialog,
     closeSessionDialog,
     ModelPermissionsDialog,
+    QuotaDetailsDialog,
     HistorySearchPanel,
   }
 }

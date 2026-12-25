@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed } from 'vue'
 import StatusStrip from './StatusStrip.vue'
 import QuotaResetStatus from './QuotaResetStatus.vue'
 import { quotaPercentSummary, type Limits } from './domain/usage'
 import type { ThreadSummary } from './domain/session'
 import type { StatusField } from './appearance'
-const QuotaDetailsDialog = defineAsyncComponent(() => import('./QuotaDetailsDialog.vue'))
 const props = defineProps<{
   thread: Pick<ThreadSummary, 'id'> &
     Partial<
@@ -20,19 +19,9 @@ const props = defineProps<{
   fields: StatusField[]
   connected?: boolean
 }>()
-const emit = defineEmits<{ settings: [trigger: HTMLElement] }>()
-function openSettings(event: MouseEvent) {
-  if (event.currentTarget instanceof HTMLElement) emit('settings', event.currentTarget)
-}
+const emit = defineEmits<{ open: [kind: 'settings' | 'quota', trigger: EventTarget | null] }>()
 const model = computed(() => props.thread.model?.trim() || '模型未知')
 const effort = computed(() => props.thread.reasoningEffort?.trim() || '默认')
-const quotaOpen = ref(false)
-watch(
-  () => props.thread.id,
-  () => {
-    quotaOpen.value = false
-  },
-)
 const isPrimary = (field: StatusField) => field === 'model' || field === 'effort' || field === 'quota'
 const primaryFields = computed(() => props.fields.filter(isPrimary))
 const secondaryFields = computed(() => {
@@ -52,7 +41,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
           class="status-control model-control"
           :aria-label="field === 'model' ? '模型与权限：' + model : '推理强度：' + effort"
           :disabled="!canOpenSettings"
-          @click="openSettings"
+          @click="emit('open', 'settings', $event.currentTarget)"
         >
           {{ field === 'model' ? model : effort }} ▾
         </button>
@@ -60,7 +49,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
           v-else-if="quotaText !== '—'"
           class="status-control quota-control"
           :title="'额度 ' + quotaText + (quotaStale ? ' · 上次读取' : '')"
-          @click="quotaOpen = true"
+          @click="emit('open', 'quota', $event.currentTarget)"
         >
           额度 {{ quotaText }}<span v-if="quotaStale"> · 旧</span> ▾
         </button>
@@ -87,7 +76,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
           :aria-label="'权限 ' + (thread.permissionProfile ?? '未知') + '，选择权限模式'"
           :disabled="!canOpenSettings"
           :title="'权限 ' + (thread.permissionProfile ?? '未知')"
-          @click="openSettings"
+          @click="emit('open', 'settings', $event.currentTarget)"
         >
           权限 {{ thread.permissionProfile ?? '未知' }} ▾
         </button>
@@ -100,10 +89,4 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
       </template>
     </template>
   </StatusStrip>
-  <QuotaDetailsDialog
-    v-if="quotaOpen && quotaText !== '—'"
-    :limits="limits"
-    :stale="quotaStale"
-    @close="quotaOpen = false"
-  />
 </template>

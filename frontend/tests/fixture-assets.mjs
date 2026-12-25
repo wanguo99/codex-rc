@@ -1,9 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createFixtureAssetServer } from './workspace/fixture-assets.mjs'
+import { fixtureDeployment } from './fixture-deployment.mjs'
+
+test('the browser fixture serves the complete default deployment from the v2 contract', async () => {
+  const source = await readFile(new URL('../../docs/api-v2.json', import.meta.url), 'utf8')
+  const { DeploymentView, MessageLimits } = JSON.parse(source).components.schemas
+  const defaults = Object.entries(MessageLimits.properties).map(([key, field]) => [key, field.default])
+  const deployment = fixtureDeployment()
+  assert.deepEqual(Object.keys(deployment).sort(), Object.keys(DeploymentView.properties).sort())
+  assert.deepEqual(deployment, {
+    apiVersion: DeploymentView.properties.apiVersion.const,
+    sshTerminal: DeploymentView.properties.sshTerminal.default,
+    messageLimits: Object.fromEntries(defaults),
+  })
+})
 
 test('upload fixture reads raw binary at the receiver without decoding it as UTF-8', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'rc-binary-fixture-'))

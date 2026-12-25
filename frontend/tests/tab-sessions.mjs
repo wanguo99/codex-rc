@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
+import { fixtureDeployment } from './fixture-deployment.mjs'
 import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
 import { assertStartupLayout } from './startup-layout.mjs'
 
@@ -36,7 +37,7 @@ try {
     if (suffix === 'deployment')
       return deploymentUnavailable
         ? route.fulfill({ status: 502 })
-        : route.fulfill({ json: { apiVersion: 2 } })
+        : route.fulfill({ json: fixtureDeployment() })
     if (suffix === 'auth/session' && url.searchParams.has('capabilities'))
       return route.fulfill({ json: { authenticated: false, sharedLogin: true } })
     const device = 'device-' + name

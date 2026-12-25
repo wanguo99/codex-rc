@@ -48,7 +48,7 @@ if [[ $1 == test ]]; then
   npm --prefix frontend run api:generate
   git diff --exit-code frontend/src/generated-api-v2.ts
   npm --prefix frontend audit --omit=dev
-  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency test:accessibility test:operations; do
+  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets test:fixture-assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency test:accessibility test:operations; do
     npm --prefix frontend run "$task"
   done
   PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal

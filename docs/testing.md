@@ -178,6 +178,7 @@ npm run test:fixture-assets
 npm run quality:performance
 ```
 
+- `test:fixture-assets` 对照生成的 v2 契约核对浏览器夹具的部署字段、消息上限和终端默认值，同时验证接收的文件字节和浏览器测试期间的静态资源快照。
 - `quality:types` 使用 Vue TypeScript 的两个未使用项检查选项，模板引用通过命名 `useTemplateRef` 或明确的绑定函数接入原焦点及滚动逻辑，不通过忽略诊断或关闭类型检查消除误报。
 - 工作台 Markdown 只允许显式 HTTP(S) 链接和尖括号链接。生产构建仅对 markdown-it 的 linkify-it 导入提供空构造器，省去禁用的裸网址匹配器。升级解析器或启用自动链接前须重新审查此构建规则。构建后分别以 `PLAYWRIGHT_BROWSER=chromium` 和 `PLAYWRIGHT_BROWSER=webkit` 执行 `node --test --test-name-pattern='chat: streaming Markdown' frontend/tests/workspace-domains.mjs`，核对流式和完成态的链接、图片、危险协议、复制和表格。
 - `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 507,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
@@ -201,7 +202,7 @@ PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:accessibility
 PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
 ```
 
-axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理及桌面和移动聊天的 9 个场景，覆盖浮窗关闭、浅色与深色。另有 7 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖键盘选择、前台面板与审批浮窗的焦点隔离、独立终端避让、历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。容器测试执行 Chromium 无障碍检查、操作回归、共享登录与终端验证和双页回执探针。故障注入及长稳单独执行。
+axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理及桌面和移动聊天的 9 个场景，覆盖浮窗关闭、浅色与深色。另有 7 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖键盘选择、前台面板与审批浮窗的焦点隔离、独立终端与设置、额度弹窗的避让、截断消息的历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。容器测试执行 Chromium 无障碍检查、操作回归、共享登录与终端验证和双页回执探针。故障注入及长稳单独执行。
 
 <a id="history-output-probe"></a>
 

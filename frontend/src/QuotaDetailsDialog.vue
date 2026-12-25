@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { backdropDismiss } from './backdropDismiss'
-import { useDialogFocus } from './dialogFocus'
+import WorkspaceModal from './workspace/WorkspaceModal.vue'
 import type { Limits, QuotaWindow } from './domain/usage'
-defineProps<{ limits: Limits | null; stale: boolean }>()
+defineProps<{ limits: Limits | null; stale: boolean; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()
-const { trap } = useDialogFocus()
 const remaining = (w: QuotaWindow) => Math.max(0, Math.min(100, 100 - w.usedPercent))
 function duration(w: QuotaWindow) {
   const d = w.durationMinutes
@@ -18,49 +16,37 @@ function duration(w: QuotaWindow) {
       ? '主额度'
       : '次额度'
 }
-
-const backdropEvents = backdropDismiss(() => emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" v-on="backdropEvents">
-    <section
-      ref="dialog"
-      class="dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-label="账户额度"
-      @keydown="trap"
-      @keydown.esc.stop="emit('close')"
-    >
-      <header class="dialog-header">
-        <h2>账户额度</h2>
-        <button class="icon-btn dialog-close" aria-label="关闭额度详情" @click="emit('close')">×</button>
-      </header>
-      <div class="dialog-body quota-details">
-        <p v-if="stale" class="muted small">暂时无法更新，显示上次有效额度。</p>
-        <template v-if="limits?.available">
-          <section v-for="limit in limits.items" :key="limit.id" class="quota-detail">
-            <strong>{{ limit.label }}</strong>
-            <div v-for="w in limit.windows" :key="w.kind" class="quota-detail-window">
-              <span>{{ duration(w) }} · 剩余 {{ remaining(w) }}%</span>
-              <progress
-                :value="remaining(w)"
-                max="100"
-                :aria-label="limit.label + ' ' + duration(w) + ' 剩余额度'"
-              />
-              <small class="muted"
-                >重置时间：{{ w.resetsAt ? new Date(w.resetsAt * 1000).toLocaleString() : '未知' }}</small
-              >
-            </div>
-          </section>
-        </template>
-        <p v-else class="muted">账户额度不可用（并非无限额度）。</p>
-        <p v-if="limits?.updatedAt" class="muted small">
-          更新于 {{ new Date(limits.updatedAt * 1000).toLocaleTimeString() }} · 每 30 秒刷新
-        </p>
-      </div>
-    </section>
-  </div>
+  <WorkspaceModal label="账户额度" :return-to="returnTo" @close="emit('close')">
+    <header class="dialog-header">
+      <h2>账户额度</h2>
+      <button class="icon-btn dialog-close" aria-label="关闭额度详情" @click="emit('close')">×</button>
+    </header>
+    <div class="dialog-body quota-details">
+      <p v-if="stale" class="muted small">暂时无法更新，显示上次有效额度。</p>
+      <template v-if="limits?.available">
+        <section v-for="limit in limits.items" :key="limit.id" class="quota-detail">
+          <strong>{{ limit.label }}</strong>
+          <div v-for="w in limit.windows" :key="w.kind" class="quota-detail-window">
+            <span>{{ duration(w) }} · 剩余 {{ remaining(w) }}%</span>
+            <progress
+              :value="remaining(w)"
+              max="100"
+              :aria-label="limit.label + ' ' + duration(w) + ' 剩余额度'"
+            />
+            <small class="muted"
+              >重置时间：{{ w.resetsAt ? new Date(w.resetsAt * 1000).toLocaleString() : '未知' }}</small
+            >
+          </div>
+        </section>
+      </template>
+      <p v-else class="muted">账户额度不可用（并非无限额度）。</p>
+      <p v-if="limits?.updatedAt" class="muted small">
+        更新于 {{ new Date(limits.updatedAt * 1000).toLocaleTimeString() }} · 每 30 秒刷新
+      </p>
+    </div>
+  </WorkspaceModal>
 </template>
 <style scoped>
 .quota-details,
