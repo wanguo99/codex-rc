@@ -31,6 +31,12 @@ class AccountTicketTests(CentralFixture):
         self.login(self.admin, USERNAME, CENTRAL)
         self.browser = self.enterContext(TestClient(self.app, base_url=ORIGIN))
 
+    def test_public_login_routes(self):
+        for path in ("/login", "/central/login"):
+            response = self.browser.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.text, "<html>fixture shell</html>")
+
     def login(self, client, name, password, remember=True):
         response = client.post(
             LOGIN, headers=HEADERS, json=dict(username=name, password=password, remember=remember)

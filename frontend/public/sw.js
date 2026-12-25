@@ -53,7 +53,10 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/')
   )
     return
-  if (event.request.mode === 'navigate' && url.pathname === shellPath) {
+  if (
+    event.request.mode === 'navigate' &&
+    (url.pathname === shellPath || url.pathname === shellPath + 'login')
+  ) {
     event.respondWith(
       (async () => {
         try {
@@ -154,7 +157,11 @@ async function openNotice(ticket) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
   for (const client of windows) {
     const current = new URL(client.url)
-    if (current.origin !== url.origin || current.pathname !== url.pathname || client.frameType === 'nested')
+    if (
+      current.origin !== url.origin ||
+      (current.pathname !== url.pathname && current.pathname !== url.pathname + 'login') ||
+      client.frameType === 'nested'
+    )
       continue
     try {
       await client.focus()

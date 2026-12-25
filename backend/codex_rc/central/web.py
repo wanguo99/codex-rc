@@ -648,6 +648,8 @@ def create_central_app(
             raise HTTPException(404)
         return FileResponse(path)
 
+    @app.get("/login", include_in_schema=False)
+    @app.get("/central/login", include_in_schema=False)
     @app.get("/central/", include_in_schema=False)
     @app.get("/")
     async def index():

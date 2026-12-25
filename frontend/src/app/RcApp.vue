@@ -28,7 +28,6 @@ import {
   bindMutationReadiness,
   resetReadConnection,
 } from '../api'
-import { choosePassword, offerPassword } from './browserPasswords'
 import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } from '../browserLogin'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 import { resetDocumentTheme } from '../documentTheme'
@@ -37,10 +36,39 @@ import { resetDocumentTheme } from '../documentTheme'
 const adapter = new CentralAdapter()
 const authSession = createSessionCoordinator(adapter, bindCentralDevice, clearScope)
 const auth = authSession.state
+// Keep the login and workspace URLs in the same entry scope. Replacing the
+// history entry preserves session anchors without leaving a stale login page.
+watch(auth, (state) => {
+  if (!state) return
+  const url = new URL(location.href)
+  const home = url.pathname.startsWith('/central/') ? '/central/' : '/'
+  const path = state.authenticated ? home : home + 'login'
+  if (url.pathname === path) return
+  url.pathname = path
+  history.replaceState(history.state, '', url)
+})
 bindMutationReadiness(() => !!auth.value?.identity && authSession.canWrite(auth.value.identity))
 const busy = ref(false)
 const error = ref('')
 const username = ref('')
+const password = ref('')
+const passwordVisible = ref(false)
+const passwordField = ref<HTMLInputElement>()
+watch(passwordField, (field) => {
+  if (!field) {
+    password.value = ''
+    passwordVisible.value = false
+  }
+})
+function togglePassword() {
+  syncCredentials()
+  passwordVisible.value = !passwordVisible.value
+}
+function syncCredentials() {
+  // Autofill can update DOM values without firing input events.
+  if (nameField.value) username.value = nameField.value.value
+  if (passwordField.value) password.value = passwordField.value.value
+}
 const keepLogin = ref(false)
 const offlineCheck = ref(false)
 const nameField = ref<HTMLInputElement>()
@@ -145,6 +173,8 @@ async function login(event?: SubmitEvent) {
   const name = String(fields.get('username') ?? '').trim()
   const value = String(fields.get('password') ?? '')
   username.value = name
+  password.value = value
+  passwordVisible.value = false
   resetDocumentTheme()
   await runAuth(async () => {
     const remember = !!auth.value?.rememberDays && keepLogin.value
@@ -153,8 +183,6 @@ async function login(event?: SubmitEvent) {
       password: value,
       remember,
     })
-    if (auth.value?.authenticated && !auth.value.mustChangePassword && account.value?.name === name)
-      void offerPassword(name, value)
     if (!auth.value?.mustChangePassword) keepLogin.value = false
   })
 }
@@ -556,7 +584,9 @@ const backdropEvents = backdropDismiss(closeAccount)
           <input
             id="login-name"
             ref="nameField"
-            :defaultValue="username"
+            v-model="username"
+            type="text"
+            placeholder="请输入用户名"
             name="username"
             autocomplete="username"
             autocapitalize="none"
@@ -569,12 +599,36 @@ const backdropEvents = backdropDismiss(closeAccount)
           <label for="login-password">密码</label>
           <input
             id="login-password"
-            @click="choosePassword"
+            ref="passwordField"
+            v-model="password"
+            placeholder="请输入密码"
             name="password"
-            type="password"
+            :type="passwordVisible ? 'text' : 'password'"
             autocomplete="current-password"
             required
           />
+          <button
+            type="button"
+            class="password-toggle"
+            :aria-label="passwordVisible ? '隐藏密码' : '显示密码'"
+            aria-controls="login-password"
+            @click="togglePassword"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              <path v-if="passwordVisible" d="M3 3L21 21" />
+            </svg>
+          </button>
           <button
             v-if="(auth.accountRecovery || auth.accountTickets) && !ticketForm"
             type="button"
@@ -591,11 +645,11 @@ const backdropEvents = backdropDismiss(closeAccount)
         </div>
         <div v-if="auth.rememberDays" class="login-duration">
           <label
-            ><input type="checkbox" v-model="keepLogin" />保持登录
+            ><input type="checkbox" v-model="keepLogin" @change="syncCredentials" />保持登录
             {{ auth.rememberDays }} 天（仅限个人设备）</label
           >
         </div>
-        <button class="primary" :disabled="busy">登录</button>
+        <button type="submit" class="primary" :disabled="busy">登录</button>
       </form>
       <button v-else class="outline" :disabled="busy" @click="loadIdentity">重新读取登录状态</button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -691,10 +745,24 @@ const backdropEvents = backdropDismiss(closeAccount)
 .login-password-field label {
   grid-area: label;
 }
-.login-password-field input {
+.login-card .login-password-field input {
   grid-area: input;
+  padding-right: 48px;
 }
-.login-password-field button {
+.password-toggle {
+  grid-area: input;
+  justify-self: end;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 42px;
+  color: var(--muted);
+}
+.password-toggle:hover {
+  color: var(--accent);
+}
+.login-password-field .login-text-action {
   grid-area: recovery;
 }
 .login-text-action {
