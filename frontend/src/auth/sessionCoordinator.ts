@@ -146,6 +146,8 @@ export function createSessionCoordinator(
   async function login(input: LoginInput) {
     const previous = state.value?.authenticated === false ? state.value : null
     invalidate()
+    // Keep the anonymous form mounted while the browser waits for the login result.
+    if (previous) state.value = previous
     const started = generation
     try {
       await port.login(input)
@@ -153,7 +155,10 @@ export function createSessionCoordinator(
       if (!disposed && generation === started && previous) publish(previous)
       throw error
     }
-    if (!disposed && generation === started) await restore()
+    if (!disposed && generation === started) {
+      state.value = null
+      await restore()
+    }
   }
 
   function recover() {

@@ -9,7 +9,7 @@ import StartupShell from './StartupShell.vue'
 import ServiceNotice from './ServiceNotice.vue'
 import RecoverySettings from './RecoverySettings.vue'
 import type { AccountSeed } from './accountRecovery'
-import { loginNames, updateNames, saveLogin, fillLogin } from './savedLogins'
+
 import LogoutPending from '../LogoutPending.vue'
 import { useLogout } from '../useLogout'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
@@ -40,36 +40,9 @@ bindMutationReadiness(() => !!auth.value?.identity && authSession.canWrite(auth.
 const busy = ref(false)
 const error = ref('')
 const username = ref('')
-const saveName = ref(false)
 const keepLogin = ref(false)
 const offlineCheck = ref(false)
 const nameField = ref<HTMLInputElement>()
-const names = ref(loginNames())
-const openNames = ref(false)
-function dismissNames(event: Event) {
-  if (!(event.target instanceof Element && event.target.closest('.login-names'))) openNames.value = false
-}
-function closeNames() {
-  openNames.value = false
-  nameField.value?.focus()
-}
-function focusNames() {
-  if (!names.value.length) return
-  openNames.value = true
-  void nextTick(() => document.querySelector<HTMLButtonElement>('.login-options button')?.focus())
-}
-function toggleNames() {
-  names.value = loginNames()
-  openNames.value = !openNames.value
-}
-function chooseName(name: string) {
-  username.value = name
-  openNames.value = false
-  const field = document.querySelector<HTMLInputElement>('#login-password')
-  if (field) {
-    void fillLogin(name, field)
-  }
-}
 const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
@@ -171,11 +144,6 @@ async function login(event?: SubmitEvent) {
   const name = String(fields.get('username') ?? '').trim()
   const value = String(fields.get('password') ?? '')
   username.value = name
-  const save = saveName.value
-  saveName.value = false
-  openNames.value = false
-  const secretField = form.elements.namedItem('password')
-  if (secretField instanceof HTMLInputElement) secretField.value = ''
   resetDocumentTheme()
   await runAuth(async () => {
     const remember = !!auth.value?.rememberDays && keepLogin.value
@@ -185,10 +153,6 @@ async function login(event?: SubmitEvent) {
       remember,
     })
     if (!auth.value?.mustChangePassword) keepLogin.value = false
-    if (save && auth.value?.authenticated && !auth.value.mustChangePassword && account.value?.name === name) {
-      void saveLogin(name, value)
-      names.value = loginNames()
-    }
   })
 }
 function openTicket(seed: AccountSeed) {
@@ -196,7 +160,6 @@ function openTicket(seed: AccountSeed) {
   ticketForm.value = seed
   ticketAccepted.value = false
   error.value = ''
-  openNames.value = false
 }
 function acceptedTicket(name: string) {
   username.value = name
@@ -545,7 +508,7 @@ const backdropEvents = backdropDismiss(closeAccount)
     </template>
   </SessionWorkspace>
   <StartupShell v-else-if="!auth && !error" />
-  <div v-else class="login-shell" @pointerdown="dismissNames" @focusin="dismissNames">
+  <div v-else class="login-shell">
     <section class="login-card">
       <div class="login-brand">
         <div class="brandmark">&gt;_</div>
@@ -584,16 +547,13 @@ const backdropEvents = backdropDismiss(closeAccount)
         @admin-recovery="openTicket({ flow: 'admin-recovery', username: $event })"
         @accepted="acceptedTicket"
       />
-      <form v-else-if="auth && !auth.authenticated" method="post" @submit.prevent="login">
-        <div class="login-names" @keydown.esc="closeNames">
+      <form v-else-if="auth && !auth.authenticated" method="post" autocomplete="on" @submit.prevent="login">
+        <div class="login-username-field">
           <label for="login-name">用户名</label>
           <input
             id="login-name"
             ref="nameField"
-            @keydown.down.prevent="focusNames"
-            @focus="names = loginNames()"
-            @input="openNames = false"
-            v-model="username"
+            :defaultValue="username"
             name="username"
             autocomplete="username"
             autocapitalize="none"
@@ -601,29 +561,6 @@ const backdropEvents = backdropDismiss(closeAccount)
             maxlength="40"
             required
           />
-          <button
-            v-if="names.length"
-            type="button"
-            aria-label="已记住的账号"
-            tabindex="-1"
-            :aria-expanded="openNames"
-            @click="toggleNames"
-          />
-          <div v-if="openNames && names.length" class="login-options">
-            <div v-for="name in names" :key="name">
-              <button type="button" @click="chooseName(name)">
-                <span class="avatar" aria-hidden="true">{{ name[0].toUpperCase() }}</span>{{ name }}
-              </button>
-              <button
-                type="button"
-                :aria-label="'移除账号 ' + name"
-                title="仅从列表移除"
-                @click="names = updateNames(name)"
-              >
-                ×
-              </button>
-            </div>
-          </div>
         </div>
         <div class="login-password-field">
           <label for="login-password">密码</label>
@@ -638,14 +575,18 @@ const backdropEvents = backdropDismiss(closeAccount)
             v-if="(auth.accountRecovery || auth.accountTickets) && !ticketForm"
             type="button"
             class="login-text-action"
-            @click="openTicket({ flow: auth.accountRecovery ? 'recover' : 'admin-recovery', username })"
+            @click="
+              openTicket({
+                flow: auth.accountRecovery ? 'recover' : 'admin-recovery',
+                username: nameField?.value.trim(),
+              })
+            "
           >
             忘记密码
           </button>
         </div>
-        <div class="login-duration">
-          <label><input type="checkbox" v-model="saveName" />记住账号，使用浏览器填充密码</label>
-          <label v-if="auth.rememberDays"
+        <div v-if="auth.rememberDays" class="login-duration">
+          <label
             ><input type="checkbox" v-model="keepLogin" />保持登录
             {{ auth.rememberDays }} 天（仅限个人设备）</label
           >
@@ -659,7 +600,7 @@ const backdropEvents = backdropDismiss(closeAccount)
         <a
           class="login-text-action"
           href="/central/?register=1"
-          @click.exact.prevent="openTicket({ flow: 'register', username })"
+          @click.exact.prevent="openTicket({ flow: 'register', username: nameField?.value.trim() })"
         >
           注册账号
         </a>
@@ -724,76 +665,6 @@ const backdropEvents = backdropDismiss(closeAccount)
   </div>
 </template>
 
-<style>
-.login-names {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.login-card .login-names input {
-  grid-area: 2/1;
-  padding-right: 46px;
-}
-.login-names > button {
-  grid-area: 2/1;
-  justify-self: end;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-  z-index: 1;
-}
-.login-names > button::before {
-  content: '';
-  width: 9px;
-  height: 9px;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-2px) rotate(45deg);
-}
-.login-names > button:hover,
-.login-names > button[aria-expanded='true'] {
-  color: var(--accent);
-}
-.login-names > button[aria-expanded='true']::before {
-  transform: translateY(2px) rotate(225deg);
-}
-.login-names button {
-  min-width: 42px;
-  min-height: 42px;
-  font-size: 20px;
-}
-.login-options {
-  position: absolute;
-  top: 100%;
-  width: 100%;
-  z-index: 2;
-  max-height: min(260px, 40dvh);
-  overflow: auto;
-  background: var(--dialog-bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow-card);
-}
-.login-options div,
-.login-options button:first-child {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.login-options div:hover {
-  background: var(--accent-bg);
-}
-.login-options button:first-child {
-  flex: 1;
-  padding: 6px;
-  text-align: left;
-  overflow-wrap: anywhere;
-  font-size: 15px;
-}
-.login-options button + button {
-  color: var(--danger);
-}
-</style>
 <style scoped>
 .reenter-workspace {
   min-height: 44px;
@@ -801,6 +672,10 @@ const backdropEvents = backdropDismiss(closeAccount)
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 0.22em;
+}
+.login-username-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 .login-password-field {
   display: grid;

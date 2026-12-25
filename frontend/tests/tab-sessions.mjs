@@ -183,41 +183,18 @@ try {
   }
   await logout(legacy)
   await legacy.close()
-  function passwordManager() {
-    class Entry {
-      constructor(data) {
-        Object.assign(this, data)
-      }
-    }
-    Object.defineProperty(window, 'PasswordCredential', { value: Entry })
-    Object.defineProperty(navigator, 'credentials', {
-      value: {
-        store(entry) {
-          window.savedName = entry.password === 'fixture-password' ? entry.id : 'invalid'
-        },
-        get(options) {
-          if (options.mediation === 'required' && options.password)
-            return new Entry({ id: 'fixture-alice', password: 'fixture-password' })
-        },
-      },
-    })
-  }
   const first = await context.newPage()
-  await first.addInitScript(passwordManager)
   await first.goto(origin)
-  await first.getByLabel(/记住账号/).check()
   await first.getByLabel('用户名').fill('fixture-alice')
   await first.getByLabel('密码', { exact: true }).fill('wrong-fixture-password')
   await first.getByRole('button', { name: '登录', exact: true }).click()
   await first.getByText('用户名或密码不正确。', { exact: true }).waitFor()
   assert.equal(await first.getByRole('button', { name: '登录', exact: true }).isEnabled(), true)
-  assert.equal(await first.evaluate(() => window.savedName), undefined)
-  await first.getByLabel(/记住账号/).check()
+  assert.equal(await first.locator('#login-password').inputValue(), 'wrong-fixture-password')
   await first.getByLabel(/保持登录 30 天/).check()
   expectPersistence = true
   await login(first, 'fixture-alice')
   expectPersistence = false
-  assert.equal(await first.evaluate(() => window.savedName), 'fixture-alice')
 
   offline = true
   await first.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -240,19 +217,15 @@ try {
   await peer.close()
   rememberDays = 0
   const second = await context.newPage()
-  await second.addInitScript(passwordManager)
   await second.goto(origin)
-  await second.getByLabel(/记住账号/).check()
   assert.equal(await second.getByLabel(/保持登录/).count(), 0)
   rememberDays = 30
   await login(second, 'fixture-bob', true)
-  assert.equal(await second.evaluate(() => window.savedName), 'fixture-bob')
 
   await logout(second)
   await second.close()
   const chooser = await context.newPage()
   await chooser.setViewportSize({ width: 375, height: 720 })
-  await chooser.addInitScript(passwordManager)
   await chooser.goto(origin)
   const toggle = chooser.getByRole('button', { name: '已记住的账号' })
   const secret = chooser.getByLabel('密码', { exact: true })
@@ -264,41 +237,12 @@ try {
     assert.ok(await secret.evaluate((el) => el === document.activeElement))
     await secret.press('Shift+Tab')
     assert.ok(await username.evaluate((el) => el === document.activeElement))
-    const inputBox = await username.boundingBox()
-    const buttonBox = await toggle.boundingBox()
-    assert.ok(Math.abs(inputBox.y + inputBox.height / 2 - buttonBox.y - buttonBox.height / 2) < 1)
   }
-  await username.press('ArrowDown')
-  await chooser.locator('.login-options button:focus').waitFor()
-  await chooser.keyboard.press('Escape')
-  assert.ok(await username.evaluate((el) => el === document.activeElement))
-  await toggle.click()
-  await chooser.getByRole('button', { name: 'fixture-alice', exact: true }).click()
-  assert.equal(await secret.inputValue(), 'fixture-password')
-  await toggle.click()
-  await chooser.getByRole('button', { name: 'fixture-bob', exact: true }).click()
-  assert.equal(await chooser.getByLabel('用户名').inputValue(), 'fixture-bob')
-  assert.equal(await secret.inputValue(), '')
-  await toggle.click()
-  await chooser.getByRole('button', { name: '移除账号 fixture-bob' }).click()
-  assert.equal(
-    await chooser.evaluate(() => localStorage.getItem('codex-rc.login-names')),
-    JSON.stringify(['fixture-alice']),
-  )
+  assert.equal(await toggle.count(), 0)
+  assert.equal(await username.getAttribute('autocomplete'), 'username')
+  assert.equal(await secret.getAttribute('autocomplete'), 'current-password')
+  assert.equal(await chooser.evaluate(() => localStorage.getItem('codex-rc.login-names')), null)
   await chooser.close()
-  const fallback = await context.newPage()
-  await fallback.addInitScript(() =>
-    Object.defineProperty(window, 'PasswordCredential', { value: undefined }),
-  )
-  await fallback.goto(origin)
-  await fallback.getByRole('button', { name: '已记住的账号' }).click()
-  await fallback.getByRole('button', { name: 'fixture-alice', exact: true }).click()
-  assert.equal(
-    await fallback.evaluate(() => document.activeElement.getAttribute('autocomplete')),
-    'current-password',
-  )
-  assert.equal(await fallback.getByLabel('用户名').inputValue(), 'fixture-alice')
-  await fallback.close()
 
   await first.reload()
   await login(first, 'fixture-alice')
