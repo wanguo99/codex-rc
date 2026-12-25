@@ -311,6 +311,23 @@ class Usage:
         identity = await self.account_identity()
         return ":".join(identity) if identity else None
 
+    def observed_account_scope(self) -> str | None:
+        """Identify derived data for an event without blocking the RPC reader.
+
+        This is evidence for the current connection only. It must never replace
+        a live account check for reading a session or authorizing a command.
+        """
+        recent = max(
+            (
+                hit
+                for key in ("private-account-identity", "operation-account-identity")
+                if (hit := self.cache.get(key)) and hit[0] == self.manager.epoch
+            ),
+            key=lambda hit: hit[1],
+            default=None,
+        )
+        return ":".join(recent[2]) if recent and isinstance(recent[2], tuple) else None
+
     async def account(self):
         async def fetch():
             rpc = self.manager.ensure_connected()

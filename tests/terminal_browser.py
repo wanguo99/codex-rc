@@ -1,4 +1,4 @@
-"""Browser to temporary Central to a pinned loopback SSH echo server. Never run input."""
+"""Browser to temporary Codex RC to a pinned loopback SSH echo server. Never run input."""
 
 import asyncio
 from contextlib import AsyncExitStack

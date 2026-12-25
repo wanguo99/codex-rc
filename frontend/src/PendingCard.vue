@@ -15,7 +15,7 @@ const props = defineProps<{
   index?: number
   total?: number
   sourceSession?: string
-  sourceEnvironment?: string
+  sourceEnvironment: string
   sourceThreadId?: string
 }>()
 const emit = defineEmits<{ answer: [Answer] }>()
@@ -195,12 +195,13 @@ function submitQuestions() {
       :title="
         '来源会话：' +
         sourceSession +
-        (sourceEnvironment ? ' · ' + sourceEnvironment : '') +
+        ' · ' +
+        sourceEnvironment +
         (sourceThreadId ? ' · ID: ' + sourceThreadId : '')
       "
     >
       <span class="request-origin-label">来源会话：</span><span>{{ sourceSession }}</span>
-      <span v-if="sourceEnvironment" class="request-origin-environment"> · {{ sourceEnvironment }}</span>
+      <span class="request-origin-environment"> · {{ sourceEnvironment }}</span>
     </div>
     <div v-show="!collapsed" class="request-content">
       <p v-if="!request.submitted && interactionIssue(request)" class="error" role="status">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import type { SortMode } from '../sessionSorting'
 
 defineProps<{
@@ -31,6 +31,14 @@ const emit = defineEmits<{
 }>()
 const search = ref<HTMLButtonElement | null>(null)
 const create = ref<HTMLButtonElement | null>(null)
+// Narrow mouse and keyboard layouts cannot use touch pull-to-refresh.
+const pointer = matchMedia('(any-pointer: fine), (pointer: none), (hover: hover)')
+const showCompactScan = ref(pointer.matches)
+function updatePointer() {
+  showCompactScan.value = pointer.matches
+}
+pointer.addEventListener('change', updatePointer)
+onBeforeUnmount(() => pointer.removeEventListener('change', updatePointer))
 defineExpose({
   focusSearch: () => search.value?.focus({ preventScroll: true }),
   focusCreate: () => create.value?.focus({ preventScroll: true }),
@@ -120,7 +128,7 @@ defineExpose({
           </button>
           <button
             type="button"
-            v-if="!mobile"
+            v-if="!mobile || showCompactScan"
             class="scan-button"
             :title="scanTitle"
             :aria-label="scanLabel"

@@ -14,6 +14,15 @@ export function rowDrag(
 ) {
   if (!down.isPrimary || down.button !== 0) return
   const el = down.currentTarget as HTMLElement
+  // The pointer may already be gone. Without capture we cannot rely on
+  // receiving its release, so never arm the long press or leave listeners.
+  try {
+    el.setPointerCapture(down.pointerId)
+    if (!el.hasPointerCapture(down.pointerId)) return
+  } catch (error) {
+    if (error instanceof DOMException && ['NotFoundError', 'InvalidStateError'].includes(error.name)) return
+    throw error
+  }
   const controller = new AbortController()
   const options = { signal: controller.signal }
   const touch = down.pointerType !== 'mouse'
@@ -49,7 +58,6 @@ export function rowDrag(
     },
     options,
   )
-  el.setPointerCapture(down.pointerId)
   el.addEventListener(
     'pointermove',
     (e) => {

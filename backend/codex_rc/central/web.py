@@ -1,4 +1,4 @@
-"""Central Web authentication, environment management and scoped Codex APIs."""
+"""Web authentication, environment management and scoped Codex APIs."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from .. import __version__
 from ..domain import Conflict
@@ -54,7 +55,7 @@ from .schemas import (
     TargetView,
     DeploymentView,
     HealthView,
-    CentralDiagnostics,
+    DiagnosticsView,
 )
 
 from .browser_login import browser_key, browser_version, login_response, session_token
@@ -90,13 +91,13 @@ def create_central_app(
             if notices is not None:
                 cleanup.push_async_callback(stop_task, asyncio.create_task(notices.maintain()))
             if operational_metrics:
-                metrics = observe_runtime(config.database, "central", events.operational_counts)
+                metrics = observe_runtime(config.database, events.operational_counts)
                 cleanup.push_async_callback(stop_task, asyncio.create_task(metrics))
             yield
 
     app = FastAPI(
         lifespan=lifespan,
-        title="Codex RC Central",
+        title="Codex RC",
         version=__version__,
         docs_url=None,
         redoc_url=None,
@@ -227,7 +228,7 @@ def create_central_app(
 
     @app.exception_handler(sqlite3.Error)
     async def database_error(request, exc):
-        return error(503, "中心数据服务暂不可用。", request=request)
+        return error(503, "Codex RC 数据服务暂不可用。", request=request)
 
     @app.exception_handler(KeyError)
     async def missing_object(request, exc):
@@ -254,26 +255,24 @@ def create_central_app(
     @app.get("/api/v2/deployment", response_model=DeploymentView)
     async def deployment():
         return {
-            "mode": "central",
             "apiVersion": 2,
-            "stage": "M8-candidate",
             "messageLimits": config.message_limits,
             "sshTerminal": config.ssh_terminal_enabled,
         }
 
     @app.get("/api/v2/health/live", response_model=HealthView)
     async def live():
-        return {"status": "ok", "mode": "central"}
+        return {"status": "ok"}
 
     @app.get("/api/v2/health/ready", response_model=HealthView, responses={503: {"model": HealthView}})
     async def ready():
         status = repo.has_admin()
         return JSONResponse(
-            {"status": "ready" if status else "unavailable", "mode": "central"},
+            {"status": "ready" if status else "unavailable"},
             status_code=200 if status else 503,
         )
 
-    @app.get("/api/v2/diagnostics", response_model=CentralDiagnostics)
+    @app.get("/api/v2/diagnostics", response_model=DiagnosticsView)
     async def diagnostics(request: Request):
         owner = require(request)
         journal = services.operation_journal
@@ -330,7 +329,6 @@ def create_central_app(
                     }
                 )
         return {
-            "mode": "central",
             "targets": targets,
             "activeConnections": sum(t["state"] in {"online", "connecting"} for t in targets),
             "inFlightReads": budget.owners.get(owner.user_id, 0)
@@ -338,19 +336,23 @@ def create_central_app(
             "eventStreams": events.user_watchers.get(owner.user_id, 0),
         }
 
+    appearance_slots = asyncio.Semaphore(4)
+
+    async def appearance(identity, change=None):
+        if appearance_slots.locked():
+            raise HTTPException(429, "个人设置请求过多，请稍后重试。")
+        async with appearance_slots:
+            return await run_in_threadpool(
+                account_appearance, config.database, identity, change, registry=registry
+            )
+
     @app.get("/api/v2/appearance", response_model=AppearanceView)
     async def get_appearance(request: Request):
-        identity = require(request)
-        with repo.db() as conn:
-            registry.require_active(conn, identity)
-            return account_appearance(config.database, identity)
+        return await appearance(require(request))
 
     @app.put("/api/v2/appearance", response_model=AppearanceView)
     async def put_appearance(body: AppearanceChange, request: Request):
-        identity = require(request)
-        with repo.db(write=True) as conn:
-            registry.require_active(conn, identity)
-            return account_appearance(config.database, identity, body)
+        return await appearance(require(request), body)
 
     @app.get("/api/v2/prompts", response_model=PromptLibraryView)
     async def get_prompts(request: Request):

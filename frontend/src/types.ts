@@ -1,4 +1,4 @@
-import type { components } from './generated-central-api'
+import type { components } from './generated-api-v2'
 
 import type { ThreadSummary, Turn, HistoryPage } from './domain/session'
 export * from './domain/session'

@@ -1,4 +1,4 @@
-"""A0 static authorization inventory for the current Central HTTP/WSS contract.
+"""A0 static authorization inventory for the current HTTP/WSS contract.
 
 This guard catches missing/new entry-point authorization during the migration.
 It does not prove runtime authorization; the integration tests remain required.
@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import unittest
 
+from codex_rc.events import EVENT_PATH
 
 ROOT = Path(__file__).resolve().parents[1]
 METHODS = {"get", "post", "put", "patch", "delete"}
@@ -41,11 +42,17 @@ def routes():
                     and decorator.func.value.id == "app"
                     and decorator.func.attr in METHODS | {"websocket"}
                     and decorator.args
-                    and isinstance(decorator.args[0], ast.Constant)
-                    and isinstance(decorator.args[0].value, str)
-                    and decorator.args[0].value.startswith("/api/v2/")
                 ):
-                    key = (decorator.func.attr, decorator.args[0].value)
+                    arg = decorator.args[0]
+                    if isinstance(arg, ast.Name) and arg.id == "EVENT_PATH":
+                        route = EVENT_PATH
+                    elif isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        route = arg.value
+                    else:
+                        raise AssertionError(f"Review dynamic route in {path.name}")
+                    if not route.startswith("/api/v2/"):
+                        continue
+                    key = (decorator.func.attr, route)
                     if key in found:
                         raise AssertionError(f"Duplicate entry point: {key}")
                     found[key] = node

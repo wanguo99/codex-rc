@@ -329,7 +329,7 @@ class Notifications:
         devices = [d for d in devices if not self.foreground(owner.user_id, d)]
         if not devices:
             return
-        settings = account_appearance(self.config.database, owner).settings
+        settings = (await asyncio.to_thread(account_appearance, self.config.database, owner)).settings
         if settings and not settings.allows_notification(target, thread, kind):
             return
 

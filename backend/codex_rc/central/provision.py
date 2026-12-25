@@ -1,4 +1,4 @@
-"""Trusted, offline environment provisioning for the central service operator."""
+"""Trusted, offline environment provisioning for the service operator."""
 
 import argparse
 import json
@@ -84,7 +84,7 @@ def provision(argv):
     registry = TargetRegistry(CentralRepository(database))
     if action == "init-vault":
         CredentialVault(registry, initialize_vault_key(registry, directory))
-        print("Central credential vault initialized.")
+        print("Codex RC credential vault initialized.")
         return 0
     if action == "revoke-target":
         try:

@@ -16,8 +16,7 @@ export async function start() {
   }
   // The public offline shell can install before the deployment API responds.
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    const worker = location.pathname.startsWith('/central/') ? '/central/sw.js' : '/sw.js'
-    void navigator.serviceWorker.register(worker).catch(() => {})
+    void navigator.serviceWorker.register('/sw.js').catch(() => {})
   }
   // Load the public shell while compatibility is checked, but never mount
   // it or start private reads until shared authentication is verified.

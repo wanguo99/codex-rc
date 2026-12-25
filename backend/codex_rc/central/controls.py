@@ -293,6 +293,7 @@ def refusal_response(exc: OperationRefused):
         "capacity": (503, "WRITE_CAPACITY"),
         "duplicate": (409, "OPERATION_ID_CONFLICT"),
         "identity": (409, "NATIVE_IDENTITY_UNAVAILABLE"),
+        "stale": (409, "STALE_SCOPE"),
         "interaction": (409, "INTERACTION_CHANGED"),
     }[exc.reason]
     return WriteError(status, str(exc), code, refused=exc.reason != "duplicate")

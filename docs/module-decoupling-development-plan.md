@@ -147,7 +147,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 2. 收敛 Central 适配器里的操作请求编码与响应归属校验，复用现有 API 契约、操作 ID 和错误码。处理创建动作尚无 Thread ID、删除确认和批量逐项结果。先抽取重复路径，再按实际变更量划分读取、操作和身份接口实现。
 3. 保留命令、交互和生命周期各自的授权及动作确认。按 [操作发送与核对规则](#23-操作发送与核对规则) 处理待确认、终态及未知，明确已核对未知与确认成功的区别。浏览器保存的待核对标识仍需通过服务端授权才能读取结果。
 
-验收覆盖刷新后找回操作、两个环境同 ID、未知结果后主动核对、批量部分成功、相同 ID 不同内容和重复点击。分别用新旧标签页格式核对同一条已有记录，验证回退后的未确认记录仍可核对。对同一操作 ID 统计对应原生写入次数。 [命令模块](../frontend/src/workspace/commandStore.ts) · [生命周期模块](../frontend/src/workspace/lifecycleStore.ts) · [Central 适配器](../frontend/src/adapters/central.ts)
+验收覆盖刷新后找回操作、两个环境同 ID、未知结果后主动核对、批量部分成功、相同 ID 不同内容和重复点击。分别用新旧标签页格式核对同一条已有记录，验证回退后的未确认记录仍可核对。对同一操作 ID 统计对应原生写入次数。 [命令模块](../frontend/src/workspace/commandStore.ts) · [生命周期模块](../frontend/src/workspace/lifecycleStore.ts) · [Central 适配器](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts)
 
 ### R5b 待交互状态共享
 

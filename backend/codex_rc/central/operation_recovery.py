@@ -25,7 +25,7 @@ class Transition:
 
 
 class OperationRecovery:
-    """One execution registry for one Central runtime and its journal."""
+    """One execution registry for one service runtime and its journal."""
 
     def __init__(self, repo):
         self.repo = repo

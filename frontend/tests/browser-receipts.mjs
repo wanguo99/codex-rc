@@ -4,8 +4,8 @@ import { launchFixtureBrowser } from './fixture-browser.mjs'
 
 // The parent owns the temporary listener and injects events only in its in-memory Codex transport.
 const input = createInterface({ input: process.stdin })
-const { origin, password, target } = JSON.parse((await input[Symbol.asyncIterator]().next()).value)
-input.close()
+const lines = input[Symbol.asyncIterator]()
+const { origin, password, target, thread, scenario } = JSON.parse((await lines.next()).value)
 assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
 const browser = await launchFixtureBrowser()
 const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -38,8 +38,88 @@ async function login() {
   await page.getByLabel('会话消息输入').waitFor()
   return page
 }
-try {
-  const [first, second] = await Promise.all([login(), login()])
+async function sendRace(first, second) {
+  const endpoint =
+    origin + '/api/v2/targets/' + encodeURIComponent(target) + '/threads/' + encodeURIComponent(thread)
+  const path = endpoint + '/messages'
+  const editor = first.getByLabel('会话消息输入')
+  const peerEditor = second.getByLabel('会话消息输入')
+  const originalText = 'synthetic first device intent'
+  const draft = 'independent draft during preflight'
+  const posts = []
+  for (const page of sessions) {
+    page.on('request', (request) => {
+      if (request.url() === path && request.method() === 'POST') posts.push(request.postDataJSON())
+    })
+    await page.locator('.attach-button:enabled').waitFor()
+  }
+  async function receipt(response, state) {
+    assert.equal(response.status(), 200)
+    const body = response.request().postDataJSON()
+    const result = await response.json()
+    assert.equal(result.operationId, body.operationId)
+    assert.equal(result.targetId, target)
+    assert.equal(result.threadId, thread)
+    assert.equal(result.action, 'message')
+    assert.equal(result.state, state)
+    assert.equal(body.expectedTurnId, null)
+    assert.match(body.inputVersion, /^[a-f0-9]{64}$/)
+    return body
+  }
+
+  // Delay only A's original request. Both devices and every subsequent
+  // request still use the normal authenticated HTTPS routes.
+  const gate = Promise.withResolvers()
+  await first.route(path, async (route) => ((await gate.promise) ? route.fallback() : route.abort()), {
+    times: 1,
+  })
+  await editor.fill(originalText)
+  try {
+    const [preflight, held] = await Promise.all([
+      first.waitForResponse(endpoint + '/control'),
+      first.waitForRequest(path),
+      button(first, '发送').click(),
+    ])
+    const snapshot = await preflight.json()
+    const stale = held.postDataJSON()
+    assert.equal(snapshot.thread.activeTurnId, null)
+    assert.equal(stale.expectedTurnId, null)
+    assert.equal(stale.text, originalText)
+    assert.equal(stale.inputVersion, snapshot.inputVersion)
+    await editor.fill(draft)
+    await peerEditor.fill('synthetic peer turn')
+    const [reply] = await Promise.all([second.waitForResponse(path), button(second, '发送').click()])
+    const peer = await receipt(reply, 'confirmed')
+    await second.locator('.composer-stop:enabled').waitFor()
+    console.log(JSON.stringify({ stage: 'peer-started', peer: peer.operationId, stale: stale.operationId }))
+    assert.equal((await lines.next()).value, 'peer-idle')
+    const refused = first.waitForResponse(path)
+    gate.resolve(true)
+    const result = await receipt(await refused, 'rejected')
+    assert.deepEqual(result, stale)
+    const failed = button(first, '发送失败')
+    await failed.waitFor()
+    await first.locator('button.send:enabled').waitFor()
+    assert.equal(await editor.inputValue(), draft)
+    assert.equal(posts.length, 2)
+    console.log('stale-rejected')
+    assert.equal((await lines.next()).value, 'allow-retry')
+    await failed.click()
+    await first.getByText(/将用原消息和附件开始新一轮/).waitFor()
+    const [retryReply] = await Promise.all([first.waitForResponse(path), button(first, '重新发送').click()])
+    const retry = await receipt(retryReply, 'confirmed')
+    assert.equal(retry.text, originalText)
+    assert.notEqual(retry.inputVersion, stale.inputVersion)
+    assert.notEqual(retry.operationId, stale.operationId)
+    assert.equal(await editor.inputValue(), draft)
+    assert.deepEqual(posts, [stale, peer, retry])
+    console.log(JSON.stringify({ retry: retry.operationId }))
+  } finally {
+    gate.resolve(false)
+  }
+}
+
+async function verifyReceipts(first, second) {
   const draft = second.getByLabel('会话消息输入')
   await draft.fill('isolated synthetic draft')
   console.log('subscribed')
@@ -192,6 +272,16 @@ try {
   assert.equal(creates, 1)
   assert.equal(answered, 2)
   console.log('update-notified')
+}
+
+try {
+  const [first, second] = await Promise.all([login(), login()])
+  if (scenario === 'send-race') await sendRace(first, second)
+  else {
+    assert.equal(scenario, 'receipts')
+    await verifyReceipts(first, second)
+  }
 } finally {
+  input.close()
   await browser.close()
 }

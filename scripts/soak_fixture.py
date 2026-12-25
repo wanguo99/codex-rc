@@ -1,4 +1,4 @@
-"""Read-only Codex wire and disposable authorized Central environments for load measurements."""
+"""Read-only Codex wire and disposable authorized Codex RC environments for load measurements."""
 
 import asyncio
 import json

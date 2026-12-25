@@ -1,4 +1,4 @@
-"""Synthetic Central identity and static assets for integration tests."""
+"""Synthetic Codex RC identity and static assets for integration tests."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory

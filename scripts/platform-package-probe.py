@@ -3,6 +3,7 @@
 import asyncio
 import json
 import platform
+import re
 import socket
 import sqlite3
 import ssl
@@ -76,15 +77,24 @@ async def check_browser(root, assets):
                     run.result()
                     raise RuntimeError("HTTPS fixture failed to start")
                 await asyncio.sleep(0.01)
-            chunk = next((assets / "assets").glob("CentralTools-*.js"))
+            # The standalone probe uses a clean Vite build without a release
+            # manifest. Check its actual dynamic imports across component renames.
+            chunks = {
+                name
+                for entry in (assets / "assets").glob("*.js")
+                for name in re.findall(r"""import\(["']\./([\w-]+\.js)["']\)""", entry.read_text("utf-8"))
+            }
+            require(bool(chunks), "No bundled async assets found")
             async with httpx.AsyncClient(verify=trust, trust_env=False) as client:
                 page = (await client.get(f"https://{LOOPBACK}:{port}/")).raise_for_status()
                 require(page.content == (assets / "index.html").read_bytes(), "Bundled index mismatch")
-                asset = (
-                    await client.get(f"https://{LOOPBACK}:{port}/assets/{chunk.name}")
-                ).raise_for_status()
-                require(asset.content == chunk.read_bytes(), "Bundled async asset mismatch")
-                require("javascript" in asset.headers["content-type"], "Bundled asset MIME mismatch")
+                for name in sorted(chunks):
+                    asset = (await client.get(f"https://{LOOPBACK}:{port}/assets/{name}")).raise_for_status()
+                    require(
+                        asset.content == (assets / "assets" / name).read_bytes(),
+                        "Bundled async asset mismatch",
+                    )
+                    require("javascript" in asset.headers["content-type"], "Bundled asset MIME mismatch")
             async with connect(f"wss://{LOOPBACK}:{port}/ws", ssl=trust, proxy=None) as websocket:
                 await websocket.send("你好")
                 require(await websocket.recv() == "你好", "WSS round trip failed")

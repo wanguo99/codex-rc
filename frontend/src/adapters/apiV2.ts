@@ -1,6 +1,6 @@
 import { detectReplacement, notifyLoginChange, rememberDevice } from '../browserLogin'
 import type { ContentField } from '../domain/session'
-import { ApiError, getWhenAvailable, request, opaqueId, uploadFile } from '../api'
+import { ApiError, getWhenAvailable, request, opaqueId, uploadFile, type ApiSchema as Schema } from '../api'
 import { validContextVersion } from '../interactionWindows'
 import type { ResumeEndpoint } from '../terminalResume'
 import {
@@ -10,7 +10,7 @@ import {
   normalizeItemContent,
   normalizePendingRequests,
 } from '../types'
-import type { components } from '../generated-central-api'
+import { operationRecord, lifecycleRecord, batchResults, type OperationView } from './operationReceipts'
 import { parseVersions, subscribeEvents } from './events'
 import type {
   InteractionSnapshot,
@@ -26,10 +26,10 @@ import type { Organization, PreferenceSnapshot } from '../domain/preferences'
 import {
   operationSettled,
   sameOperationId,
-  parseOperationState,
   type CommandControl,
   type CommandRecord,
   type SessionCommand,
+  type OperationHistoryItem,
   type OperationHistoryQuery,
 } from '../domain/operation'
 import type { HistoryPage, Answer, SessionTimes } from '../domain/session'
@@ -37,58 +37,19 @@ import {
   lifecycleSubject,
   type DirectoryTreeQuery,
   type LifecycleBatch,
-  type LifecycleBatchResult,
   type LifecycleCommand,
-  type LifecycleRecord,
-  deleteBlockMessage,
   type LifecycleSubject,
 } from '../domain/lifecycle'
-type Schema<T extends keyof components['schemas']> = components['schemas'][T]
+
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
 const getWorkspace = <T>(path: string, signal: AbortSignal, onBusy?: () => void) =>
   getWhenAvailable<T>('/api/v2' + path, signal, onBusy)
 const CATALOG_PAGE_SIZE = 30
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
-type OperationView = Schema<'OperationView'>
 const operationPath = (target: string, id: string) =>
   targetPath(target) + '/operations/' + encodeURIComponent(id)
 const readOperation = (target: string, id: string, signal: AbortSignal) =>
   request<OperationView>('/api/v2' + operationPath(target, id), undefined, 'GET', signal, false)
-
-function operationRecord(
-  value: OperationView,
-  id: string,
-  subject: LifecycleSubject,
-  action?: OperationView['action'],
-): CommandRecord {
-  if (
-    value.targetId !== subject.target ||
-    typeof value.operationId !== 'string' ||
-    !value.operationId ||
-    parseOperationState(value.state) !== value.state ||
-    typeof value.action !== 'string' ||
-    typeof value.reviewed !== 'boolean' ||
-    !sameOperationId(value.operationId, id) ||
-    (action !== undefined && value.action !== action) ||
-    (subject.threadId === null
-      ? !(value.state === 'unknown' && value.threadId === null) &&
-        (value.action !== 'create' ||
-          (value.state === 'confirmed'
-            ? typeof value.threadId !== 'string' || !value.threadId.trim()
-            : value.threadId !== null))
-      : value.threadId !== subject.threadId)
-  )
-    throw new Error('操作记录范围不匹配。')
-  return { id, action: value.action, state: parseOperationState(value.state), reviewed: value.reviewed }
-}
-
-function lifecycleRecord(value: OperationView, id: string, subject: LifecycleSubject): LifecycleRecord {
-  return {
-    ...operationRecord(value, id, subject),
-    resourceId: value.threadId ?? undefined,
-    message: value.state === 'rejected' ? deleteBlockMessage(value.deleteBlock) : undefined,
-  }
-}
 
 async function submitOperation(
   path: string,
@@ -122,12 +83,15 @@ function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot
     },
   }
 }
-const centralPreferences = {
+export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
+  readonly lifecycleBatchLimit = 20
+  readonly passwordEndpoint = '/api/v2/auth/password'
+  readonly promptEndpoint = '/api/v2/prompts' as const
   async readPreferences(scope: EnvironmentScope, signal: AbortSignal) {
     return preferenceSnapshot(
       await get<Schema<'PreferenceView'>>(targetPath(scope.target) + '/preferences', signal),
     )
-  },
+  }
   async writePreferences(current: PreferenceSnapshot, data: Organization) {
     if (!current.writable || !current.scope) throw new Error('偏好暂不可写入。')
     return preferenceSnapshot(
@@ -137,16 +101,7 @@ const centralPreferences = {
         'PATCH',
       ),
     )
-  },
-}
-export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
-  readonly environmentLabels = true
-  readonly archivedHistorySearch = true
-  readonly lifecycleBatchLimit = 20
-  readonly passwordEndpoint = '/api/v2/auth/password'
-  readonly promptEndpoint = '/api/v2/prompts' as const
-  readPreferences = centralPreferences.readPreferences
-  writePreferences = centralPreferences.writePreferences
+  }
   async identity(signal: AbortSignal): Promise<AuthState> {
     // Serialize the initial Set-Cookie across same-origin pages. All later
     // login decisions are independently serialized in the database.
@@ -163,7 +118,6 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       typeof value.deviceId === 'string' &&
       !!value.deviceId
         ? {
-            mode: 'central' as const,
             principalId: value.user.id,
             workspaceId: value.workspace.id,
             deviceId: value.deviceId,
@@ -488,45 +442,12 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       'POST',
       AbortSignal.timeout(100_000),
     )
-    return this.batchResults(batch, result)
+    return batchResults(batch, result)
   }
   async readLifecycleBatch(batch: LifecycleBatch, signal: AbortSignal) {
     const path = '/api/v2' + targetPath(batch.target) + '/batches/' + encodeURIComponent(batch.batchId)
     const result = await request<Schema<'BatchResult'>>(path, undefined, 'GET', signal, false)
-    return this.batchResults(batch, result)
-  }
-  private batchResults(batch: LifecycleBatch, result: Schema<'BatchResult'>): LifecycleBatchResult[] {
-    const { items, batchId } = batch
-    if (
-      result.targetId !== batch.target ||
-      result.epoch !== batch.epoch ||
-      !('batchId' in result) ||
-      typeof result.batchId !== 'string' ||
-      !sameOperationId(result.batchId, batchId) ||
-      !('action' in result) ||
-      result.action !== batch.action ||
-      result.items.length !== items.length ||
-      result.items.some(
-        (item, index) =>
-          item.threadId !== items[index].threadId ||
-          !sameOperationId(item.operationId, items[index].operationId),
-      )
-    )
-      throw new Error('批量操作结果范围不匹配，请核对原操作。')
-    return result.items.map((item, index) => {
-      if (!('reviewed' in item) || typeof item.reviewed !== 'boolean') throw new Error('批量回执不完整。')
-      const state: string = item.state
-      if (state !== 'pending' && state !== 'skipped' && parseOperationState(state) !== state)
-        throw new Error('批量回执状态无法核验。')
-      return {
-        threadId: item.threadId,
-        batchId,
-        id: items[index].operationId,
-        reviewed: item.reviewed,
-        state: state === 'skipped' || state === 'pending' ? state : parseOperationState(state),
-        message: item.state === 'rejected' ? deleteBlockMessage(item.deleteBlock) : undefined,
-      }
-    })
+    return batchResults(batch, result)
   }
   async readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<SessionTimes> {
     const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
@@ -704,14 +625,17 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       operations,
     }
   }
-  async reviewOperation(ref: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord> {
+  async reviewOperation(ref: OperationHistoryItem, signal: AbortSignal): Promise<CommandRecord> {
+    const { id } = ref
     const current = await this.readLifecycleOperation(ref, id, signal)
     if (signal.aborted) throw new Error('操作核对已取消。')
+    if (!ref.action || current.action !== ref.action) throw new Error('操作记录范围不匹配。')
     if (operationSettled(current)) return current
     if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
     const result = await request<OperationView>('/api/v2' + operationPath(ref.target, id) + '/review', {})
     const reviewed = lifecycleRecord(result, id, ref)
-    if (reviewed.state !== 'unknown' || !reviewed.reviewed) throw new Error('操作核对响应不匹配。')
+    if (reviewed.state !== 'unknown' || !reviewed.reviewed || reviewed.action !== ref.action)
+      throw new Error('操作核对响应不匹配。')
     return reviewed
   }
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {

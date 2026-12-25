@@ -1,4 +1,4 @@
-"""Signed, scope-bound catalog cursors shared by Central read routes."""
+"""Signed, scope-bound catalog cursors shared by Codex RC read routes."""
 
 import hashlib
 import hmac

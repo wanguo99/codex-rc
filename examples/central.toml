@@ -1,15 +1,13 @@
-# Codex RC — Central 启动配置模板
+# Codex RC 启动配置模板
 # 复制到私有目录后，取消需要的配置项前面的 #，修改并保存。
-# 默认 Central，无需指定模式，其余选项留注释即可使用默认值。
+# 保留注释的选项使用默认值。
 # 启动：codex-rc -c central.toml
 # 校验：codex-rc -c central.toml --check
-# 环境变量优先于普通 TOML 配置；模式冲突时拒绝启动。
+# 环境变量优先于普通 TOML 配置。
 # 路径支持 ~；相对路径以本文件所在目录为基准。
 
 # ==================== 部署与监听 ====================
-# Central 工作台支持独立 Web 用户、已授权 SSH 环境（含本机 SSH）。
-# mode = "central"
-
+# 工作台支持独立 Web 用户和已授权的 SSH 环境。
 # 本机与远端均通过 SSH；不提供本机 Unix Socket 直连。
 
 # HTTPS 服务端口，默认 6202。仅监听回环 127.0.0.1。
@@ -25,9 +23,9 @@
 # origins = ["https://127.0.0.1:6202", "https://localhost:6202"]
 
 # ==================== 私有目录与认证 ====================
-# 中心模式独立的账号数据库、会话密钥及其他私有数据目录。
+# Web 账号数据库、会话密钥及其他私有数据目录。
 # 默认 ~/.config/codex-rc/central，目录必须是当前用户所有且权限 0700。
-# 单文件首启自动初始化；源码方式需要提前通过 init-central 初始化。
+# Linux 单文件首启自动初始化。源码开发先用 init-admin 初始化管理员，再用 init-vault 创建凭据库。
 # Web 账号与目标 SSH 认证分离。
 # config_dir = "~/.config/codex-rc/central"
 
@@ -67,12 +65,12 @@
 # 管理员开户初始口令策略，manual 允许指定口令，random 要求服务端生成。
 # initial_password_policy = "manual"
 
-# Show self-registration for ordinary accounts on the Central login page.
+# Show self-registration for ordinary accounts on the login page.
 # public_registration = false
 # Full interactive SSH for authorized targets with verified saved credentials.
 # ssh_terminal_enabled = false
 
-# 可选：仅在 Central、ssh_direct_only=true 时启用。
+# 可选：仅在 ssh_direct_only=true 时启用。
 # 三项须同时指定，Web 所有者和固定 Socket 必须经部署者明确授权。
 # self_ssh_owner_user_id = "00000000-0000-4000-8000-000000000001"
 # self_ssh_endpoint = "127.0.0.1"

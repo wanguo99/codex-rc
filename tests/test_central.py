@@ -16,7 +16,6 @@ from codex_rc.central.config import CentralConfig
 from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRATIONS, BASE_SCHEMA_VERSION
 from codex_rc.central.web import create_central_app
 from browser_client import COOKIE
-from codex_rc.mode import resolve_mode
 
 ORIGIN = "https://localhost:6201"
 HEADERS = {"Origin": ORIGIN}
@@ -266,17 +265,6 @@ class ModeAndStorageTests(unittest.TestCase):
             )
             self.assertEqual(restored.digest("fixture-token"), new.digest("fixture-token"))
             self.assertIsNone(restored.identity("fixture-new"))
-
-    def test_explicit_modes(self):
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(resolve_mode(None), "central")
-            self.assertEqual(resolve_mode("central"), "central")
-            self.assertEqual(resolve_mode(None, "central"), "central")
-            for invalid in ("local", "combined", "invalid"):
-                with self.assertRaises(ValueError):
-                    resolve_mode(invalid)
-                with self.assertRaises(ValueError):
-                    resolve_mode(None, invalid)
 
     def test_password_hash(self):
         first, second = hash_password(PASSWORD), hash_password(PASSWORD)
@@ -560,9 +548,14 @@ class CentralWebTests(unittest.TestCase):
             422,
         )
 
-    def test_isolation_and_mode_boundary(self):
+    def test_isolation_and_v2_boundary(self):
         a, b, admin = self.client(), self.client(), self.client()
-        self.assertEqual(a.get("/api/v2/deployment").json()["mode"], "central")
+        marker = a.get("/api/v2/deployment").json()
+        self.assertEqual(set(marker), {"apiVersion", "messageLimits", "sshTerminal"})
+        self.assertEqual(marker["apiVersion"], 2)
+        self.assertIs(marker["sshTerminal"], False)
+        self.assertEqual(a.get("/api/v2/health/live").json(), {"status": "ok"})
+        self.assertEqual(a.get("/api/v2/health/ready").json(), {"status": "ready"})
         self.assertEqual(a.get("/api/deployment").status_code, 404)
         self.assertEqual(a.get("/api/v1/state").status_code, 404)
         self.assertEqual(a.get("/api/v2/targets").status_code, 401)
@@ -571,6 +564,7 @@ class CentralWebTests(unittest.TestCase):
         self.login(a, "fixture-alice")
         self.login(b, "fixture-bob")
         self.login(admin)
+        self.assertNotIn("mode", a.get("/api/v2/diagnostics").json())
         self.assertEqual([x["id"] for x in a.get("/api/v2/targets").json()["items"]], [self.target_a])
         self.assertEqual([x["id"] for x in b.get("/api/v2/targets").json()["items"]], [self.target_b])
         self.assertEqual(admin.get("/api/v2/targets").json()["items"], [])

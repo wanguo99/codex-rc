@@ -1,12 +1,12 @@
 <script lang="ts">
-export type CentralPanel = 'targets' | 'users'
+export type ManagementTab = 'targets' | 'users'
 </script>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import EnvironmentManager from './EnvironmentManager.vue'
 import { ApiError, request } from '../api'
-import type { components } from '../generated-central-api'
+import type { components } from '../generated-api-v2'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
 import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
 import { copyText } from '../clipboard'
@@ -16,7 +16,7 @@ import type { IdentityContext } from '../domain/scope'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
   enroll?: boolean
-  panel: CentralPanel | null
+  panel: ManagementTab | null
   mobile: boolean
   identity: IdentityContext
   identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
@@ -441,16 +441,16 @@ onBeforeUnmount(() => {
         label="用户管理"
         :tabs="userTabs"
         :active="userTab"
-        controls="workspace-central-tools"
+        controls="workspace-management"
         :disabled="locked"
         @select="selectUserTab"
       />
     </template>
     <div
-      id="workspace-central-tools"
-      class="central-tools-body"
+      id="workspace-management"
+      class="management-content"
       :role="panel === 'users' ? 'tabpanel' : undefined"
-      :aria-labelledby="panel === 'users' ? 'workspace-central-tools-tab-' + userTab : undefined"
+      :aria-labelledby="panel === 'users' ? 'workspace-management-tab-' + userTab : undefined"
     >
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>
@@ -471,8 +471,8 @@ onBeforeUnmount(() => {
       <template v-else-if="admin">
         <template v-if="userTab === 'list'">
           <p v-if="!loading && !users.length" class="muted">暂无用户。</p>
-          <div v-if="users.length" class="central-user-table-wrap">
-            <table class="central-user-table">
+          <div v-if="users.length" class="user-table-wrap">
+            <table class="user-table">
               <colgroup>
                 <col class="user-name-column" />
                 <col class="user-role-column" />
@@ -547,7 +547,7 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
           </div>
-          <form v-if="resetUser" class="central-user-form" @submit.prevent="forceTemporaryPassword">
+          <form v-if="resetUser" class="user-form" @submit.prevent="forceTemporaryPassword">
             <h3>重设 {{ resetUser.username }} 的临时密码</h3>
             <label
               >新临时密码<input
@@ -563,7 +563,7 @@ onBeforeUnmount(() => {
             <button type="button" class="outline" :disabled="busy" @click="startReset(null)">取消</button>
           </form>
         </template>
-        <form v-else class="central-user-form" @submit.prevent="createUser">
+        <form v-else class="user-form" @submit.prevent="createUser">
           <label
             >用户角色<select
               v-model="createRole"
@@ -620,7 +620,7 @@ onBeforeUnmount(() => {
             {{ createMode === 'invite' ? '创建邀请' : '创建用户' }}
           </button>
         </form>
-        <div v-if="secret" class="central-user-form">
+        <div v-if="secret" class="user-form">
           <label
             >{{ secretIsLink ? '单次注册链接' : '请私下交给该用户（仅显示一次）' }}
             <input readonly :value="secret" @focus="($event.target as HTMLInputElement).select()" />
@@ -628,7 +628,7 @@ onBeforeUnmount(() => {
           <p v-if="secretExpiry" class="muted small">
             有效至 {{ new Date(secretExpiry * 1000).toLocaleString() }}
           </p>
-          <div class="central-tool-actions">
+          <div class="invite-actions">
             <button v-if="secretIsLink" class="outline" @click="shareLink">分享注册链接</button>
             <button
               class="outline"
@@ -644,7 +644,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <h3 v-if="visibleTickets.length">{{ userTab === 'create' ? '待使用邀请' : '待使用恢复码' }}</h3>
-        <article v-for="ticket in visibleTickets" :key="ticket.id" class="central-tool-row">
+        <article v-for="ticket in visibleTickets" :key="ticket.id" class="ticket-row">
           <div>
             {{ ticket.username || '由受邀者设置用户名' }} ·
             {{ ticket.purpose === 'invite' ? '邀请' : '恢复' }} · 有效至
@@ -658,17 +658,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.central-tools-body,
-.central-user-form {
+.management-content,
+.user-form {
   display: grid;
   gap: 12px;
 }
-.central-tool-actions {
+.invite-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.central-tool-row {
+.ticket-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -680,13 +680,13 @@ onBeforeUnmount(() => {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
-.central-user-table-wrap {
+.user-table-wrap {
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 9px;
   overflow: hidden;
 }
-.central-user-table {
+.user-table {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
@@ -699,25 +699,25 @@ onBeforeUnmount(() => {
 .user-role-column {
   width: 27%;
 }
-.central-user-table th,
-.central-user-table td {
+.user-table th,
+.user-table td {
   padding: 9px 10px;
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
-.central-user-table thead th {
+.user-table thead th {
   font-size: 12px;
   color: var(--muted);
   background: var(--chat-table-bg);
   border-bottom: 1px solid var(--border);
 }
-.central-user-table tbody tr + tr {
+.user-table tbody tr + tr {
   border-top: 1px solid var(--border);
 }
-.central-user-table tbody tr:hover {
+.user-table tbody tr:hover {
   background: var(--accent-bg);
 }
-.central-user-table tbody th {
+.user-table tbody th {
   font-weight: normal;
 }
 .user-state {
@@ -739,19 +739,19 @@ onBeforeUnmount(() => {
   .user-role-column {
     width: 34%;
   }
-  .central-user-table th,
-  .central-user-table td {
+  .user-table th,
+  .user-table td {
     padding: 7px 4px;
   }
 }
-.central-user-form {
+.user-form {
   max-width: 360px;
 }
-.central-user-form label {
+.user-form label {
   display: grid;
   gap: 4px;
 }
-.central-user-form input {
+.user-form input {
   min-width: 0;
   width: 100%;
 }

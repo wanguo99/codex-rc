@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { ApiError, request, opaqueId } from './api'
-import type { components } from './generated-central-api'
+import type { components } from './generated-api-v2'
 import { readSshKeyFile } from './sshKeyFile'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -412,7 +412,7 @@ function rename() {
   })
 }
 function remove() {
-  if (!window.confirm('从工作台移除“' + props.target.label + '”及其中心凭证？')) return
+  if (!window.confirm('从工作台移除“' + props.target.label + '”并删除为它保存的 SSH 凭据？')) return
   return operate(async () => {
     const v = version
     await request(root(), undefined, 'DELETE')

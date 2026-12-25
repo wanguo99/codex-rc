@@ -8,15 +8,15 @@
 
 ## 1. 当前边界与交付目标
 
-7002 是当前部署账号的 HTTPS 共享入口，登录后默认进入 Central，显式绑定的所有者可在工作台内直接往返 Local。独立 Local 和独立 Central 也继续受支持。两种工作台使用用户确认的 Local `6fdc465` 布局。U5b–U7、独立交互弹窗和一次登录已有验收记录，作为回归基线。[界面基准与阶段记录](frontend-unification-progress.md) · [共享入口说明](deployment-reference.md#旧-combined-部署与回退)
+7002 是当前部署账号的 HTTPS 共享入口，登录后默认进入 Central，显式绑定的所有者可在工作台内直接往返 Local。独立 Local 和独立 Central 也继续受支持。两种工作台使用用户确认的 Local `6fdc465` 布局。U5b–U7、独立交互弹窗和一次登录已有验收记录，作为回归基线。[界面基准与阶段记录](frontend-unification-progress.md) · [共享入口说明](https://github.com/wanguo99/codex-rc/blob/3de0629c710c5016c95f3ba212c0bd19cadbc10d/docs/deployment-reference.md#旧-combined-部署与回退)
 
 | 源码现状 | 对工程决策的影响 |
 | --- | --- |
 | Local 检查 Unix Socket 文件属主及连接后的对端 UID。Central 使用固定主机公钥、SSH 用户和已核准的 StreamLocal 路径。已有唯一索引覆盖相同地址/端口/路径及相同主机公钥/路径。[本机传输](../backend/codex_rc/transport.py) · [SSH 传输](../backend/codex_rc/central/ssh_connector.py) · [登记查询](../backend/codex_rc/central/registry.py) | 公司部署还需可信的环境归属资料，尤其是主机别名、主机重装和部署机自己的 Socket。成功的 SSH 登录与只读协议握手只能证明该凭据能访问相应服务。 |
-| 每个 Central 用户有一个个人工作区。管理员开户时在同一事务建立用户与成员关系，目标查询仍需本人授权。共享登录只映射一个指定的 Central 用户 ID。[数据仓库](../backend/codex_rc/central/repository.py) · [共享登录](../backend/codex_rc/combined.py) | 注册和环境授权分开。新用户从空工作区起步，公开注册、部门协作、共享 Daemon 上的逐人会话分配均超出当前个人工作区模型。 |
+| 每个 Central 用户有一个个人工作区。管理员开户时在同一事务建立用户与成员关系，目标查询仍需本人授权。共享登录只映射一个指定的 Central 用户 ID。[数据仓库](../backend/codex_rc/central/repository.py) · [共享登录](https://github.com/wanguo99/codex-rc/blob/3d1598750050e07acfa6ca04cd98ef55c0b220e3/backend/codex_rc/combined.py) | 注册和环境授权分开。新用户从空工作区起步，公开注册、部门协作、共享 Daemon 上的逐人会话分配均超出当前个人工作区模型。 |
 | 活动目录用当前 Codex 账户的历史索引核验已加载 ID。账户变化会清掉会话内存并轮换连接代次。Central 在异步读取前后均检查授权。[会话管理](../backend/codex_rc/sessions.py) · [目录读取](../backend/codex_rc/central/catalog.py) | 已有隔离逻辑继续作为所有 HTTP、WSS、通知和缓存变更的基准。旧代次的完成事件与迟到读取需要持续覆盖。 |
 | Central 偏好包含已核验的 Codex 账户作用域。操作历史按工作区、Web 用户、目标查询。操作收尾与审计各自提交，快速原生确认可能早于 HTTP 收尾。[偏好](../backend/codex_rc/central/preferences.py) · [操作记录](../backend/codex_rc/central/controls.py) | 持久操作需要区分账户归属和临时连接代次。审计应记录数据库实际发生的状态迁移。 |
-| Local 推送启用时，VAPID 私钥和订阅资料以可直接读取的格式保存在私有 SQLite。Central 对两者分别加密。Central 备份加密密钥信封，归档仍包含独立的 SQLite 文件。[Local 推送](../backend/codex_rc/notifications.py) · [Central 推送](../backend/codex_rc/central/notifications.py) · [备份](../backend/codex_rc/central/backup.py) | Local 推送迁移、异地整包加密和密钥轮换需要分别设计和演练。 |
+| Local 推送启用时，VAPID 私钥和订阅资料以可直接读取的格式保存在私有 SQLite。Central 对两者分别加密。Central 备份加密密钥信封，归档仍包含独立的 SQLite 文件。[Local 推送](https://github.com/wanguo99/codex-rc/blob/c72f380870c248ccc3dce4c495dd9c1038c4ca70/backend/codex_rc/notifications.py) · [Central 推送](../backend/codex_rc/central/notifications.py) · [备份](../backend/codex_rc/central/backup.py) | Local 推送迁移、异地整包加密和密钥轮换需要分别设计和演练。 |
 | HTTPS 启动支持 combined，运维 CLI 的模式枚举仅有 local、central。前端分别挂载 LocalWorkspace 和 RcApp。常规 CI 检查生成契约并运行 Chromium。[启动](../backend/codex_rc/__main__.py) · [运维 CLI](../backend/codex_rc/cli.py) · [前端挂载](../frontend/src/startApp.ts) · [CI](../.github/workflows/ci.yml) | 先建立可恢复的单实例部署，再逐条统一前端流程。沿用当前 Local 组件和原有 API 客户端。 |
 
 ## 2. 数据归属和权威来源
@@ -48,7 +48,7 @@
 
 **历史兼容。** 旧库记录的账户字段保持空值，禁止按“当前登录者”回填。正常工作台、分页游标、批量结果和待处理索引都按作用域查询。原 Web 所有者仍可在目标级入口凭已记录的 operationId 核对自己的历史未知结果，只返回最少状态。脱离授权的设备或用户不能查询。旧客户端原路径、字段和幂等响应继续可用，跨账户的历史内容服从新的授权边界。账户作用域变化不释放未决写入的防重放约束。
 
-**状态和审计。** 在 RC 自身数据库内，将条件状态更新、实际生效的状态读取和审计写入放进同一事务。原生确认可早于 HTTP 返回。迟到的 `awaiting_confirmation` 不能使 `confirmed` 回退。重复确认只记一次有效迁移。人工核对单独记操作者和时间，`unknown` 保留原意。状态或身份有变时，已传给上游而结果未确认的操作进入 `unknown`。发送前明确拒绝的操作可标记 `rejected`。仅凭已提交 SQLite 事务不能推断上游已经执行。沿用操作指纹、原生请求 ID 和现有查询接口。[Local 操作](../backend/codex_rc/operations.py) · [Central 操作](../backend/codex_rc/central/controls.py)
+**状态和审计。** 在 RC 自身数据库内，将条件状态更新、实际生效的状态读取和审计写入放进同一事务。原生确认可早于 HTTP 返回。迟到的 `awaiting_confirmation` 不能使 `confirmed` 回退。重复确认只记一次有效迁移。人工核对单独记操作者和时间，`unknown` 保留原意。状态或身份有变时，已传给上游而结果未确认的操作进入 `unknown`。发送前明确拒绝的操作可标记 `rejected`。仅凭已提交 SQLite 事务不能推断上游已经执行。沿用操作指纹、原生请求 ID 和现有查询接口。[Local 操作](https://github.com/wanguo99/codex-rc/blob/7d2e85c685fc93e46bed95a3cefc19db4a98ceea/backend/codex_rc/operations.py) · [Central 操作](../backend/codex_rc/central/controls.py)
 
 **同一所有者从两个入口操作。** 当前 v1 和 v2 各有操作账本。只要部署者确认两个绑定指向同一上游，切换模式前后就需要覆盖同一原生待办。优先复用原生请求的解决事件并重新读取待办，对已确认关联的环境在 combined 进程内串行处理同一在途答复。结果不明时两边均提示核对，重启后通过持久操作标记恢复保护。该协调只限本服务发起的同一原生请求，用户在终端做出的决定仍由 Daemon 仲裁。两端普通消息不能仅因文本相同就合并。
 

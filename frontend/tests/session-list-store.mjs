@@ -27,11 +27,12 @@ const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
 )
 const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/workspace/sessionReorderStore.ts')
-const { defaults } = await vite.ssrLoadModule('/src/appearance.ts')
+const { rowDrag } = await vite.ssrLoadModule('/src/rowDrag.ts')
+const { defaults, loadAppearance, saveAppearance } = await vite.ssrLoadModule('/src/appearance.ts')
 const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.ts')
 const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
-const { ApiError, bindCentralDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
-const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
+const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
 const { directoryPath, directoryName, legacyDirectoryPath } =
   await vite.ssrLoadModule('/src/sessionGroups.ts')
@@ -82,7 +83,6 @@ function state(t, timeSource = quietTimes) {
       environments: ref([east, west].map((scope) => ({ ...scope, label: scope.target }))),
       refs: catalog.refs,
       initialArchived: false,
-      environmentLabels: true,
       preference: (row) => preferences.value[row.target],
       inputTime: catalog.inputTime,
       timeSource,
@@ -90,6 +90,49 @@ function state(t, timeSource = quietTimes) {
     return { ...catalog, ...list, preferences, scope }
   })
 }
+
+test('restoring a saved row never publishes an old selection or another source', async (t) => {
+  const s = state(t)
+  const ref = { ...east, threadId: 'saved' }
+  s.catalog.value = [ready(page(east, [])), ready(page(west, [thread('saved', 10)]))]
+  const current = () => true
+  const loaded = (scope) => page(scope, [thread('saved', 20)])
+  assert.equal(await s.restoreRow(ref, async () => loaded(west), current), undefined)
+  assert.equal(await s.restoreRow(ref, async () => loaded({ ...east, epoch: 'old' }), current), undefined)
+  let selected = true
+  const delayed = Promise.withResolvers()
+  const pending = s.restoreRow(
+    ref,
+    () => delayed.promise,
+    () => selected,
+  )
+  selected = false
+  delayed.resolve(loaded(east))
+  assert.equal(await pending, undefined)
+  assert.equal(s.restoredRow.value, null)
+  assert.equal(await s.restoreRow(ref, async () => page(east, []), current), null)
+  const restored = await s.restoreRow(ref, async () => loaded(east), current)
+  assert.equal(rowKey(restored), rowKey(ref))
+  assert.equal(restored.loaded, true)
+  assert.equal(s.currentRow(ref).thread.lastInputAt, 20)
+  assert.equal(rowKey(await s.restoreRow(ref, () => assert.fail('extra lookup'), current)), rowKey(ref))
+})
+
+test('a live catalog update wins over an earlier restoration query', async (t) => {
+  const s = state(t)
+  const ref = { ...east, threadId: 'saved' }
+  s.catalog.value = [ready(page(east, []))]
+  const delayed = Promise.withResolvers()
+  const lookup = s.restoreRow(
+    ref,
+    () => delayed.promise,
+    () => true,
+  )
+  s.replaceCatalog(east.target, ready(page(east, [thread('saved', 80)])))
+  delayed.resolve(page(east, [thread('saved', 10)]))
+  assert.equal((await lookup).thread.lastInputAt, 80)
+  assert.equal(s.restoredRow.value, null)
+})
 
 test('list projection isolates equal IDs and preserves attention, loaded and directory semantics', async (t) => {
   const s = state(t)
@@ -239,6 +282,48 @@ test('pagination deduplicates in-flight loads, preserves earlier rows, and rejec
   assert.equal(p.requestedDepth(west), 3)
 })
 
+test('saved sort choices survive without a version flag and invalid values use recent input', (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const data = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) },
+  })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
+  })
+  const key = 'fixture-layout'
+  for (const sort of ['manual', 'message-oldest', 'unknown', undefined]) {
+    const expected = sort === 'manual' || sort === 'message-oldest' ? sort : 'recent'
+    data.set(key, JSON.stringify({ sessionSort: sort, sessionLayout: 'directory', sessionLayoutVersion: 2 }))
+    const loaded = loadAppearance(key)
+    assert.equal(loaded.sessionSort, expected)
+    assert.equal(loaded.sessionLayout, 'directory')
+    saveAppearance(loaded, key)
+    assert.equal(loadAppearance(key).sessionSort, expected)
+  }
+})
+
+test('expired touch pointers cannot arm a drag preview or leave document listeners', () => {
+  for (const failure of ['NotFoundError', 'InvalidStateError', null]) {
+    let attempted = false
+    const currentTarget = {
+      setPointerCapture(pointer) {
+        assert.equal(pointer, 41)
+        attempted = true
+        if (failure) throw new DOMException('Pointer is no longer active', failure)
+      },
+      hasPointerCapture: () => false,
+    }
+    const down = { isPrimary: true, pointerType: 'touch', button: 0, pointerId: 41, currentTarget }
+    // No window or document is available here. Starting a timer or installing
+    // a global listener after capture fails would throw.
+    rowDrag(down, assert.fail, assert.fail, assert.fail)
+    assert.equal(attempted, true)
+  }
+})
+
 test('keyboard reorder uses one authorized priority tier and never mutates another target', async (t) => {
   const s = state(t)
   s.catalog.value = [
@@ -380,7 +465,6 @@ test('management resolves scoped row and revalidates directory reads; no automat
           resolveBrowse = resolve
         }),
       createTargets: ref([{ ...east, label: 'east' }]),
-      environmentLabels: () => true,
       applyLifecycleResult() {},
       openLifecycleResult() {},
       sameSelection: () => authorized,
@@ -444,7 +528,6 @@ test('pending presentation keeps revisions and environments separate; cancellati
       environments: ref(
         [east, west].map((env) => ({ ...env, manageable: true, connection: 'online', label: env.target })),
       ),
-      environmentLabels: () => true,
       label: (target) => target,
       commands: {
         async inspectInteractions() {
@@ -608,7 +691,6 @@ test('interaction snapshot reads share a verified scope and discard replies from
 
 test('operation journals read and write legacy records and keep the target and confirmed result', (t) => {
   const identity = {
-    mode: 'central',
     principalId: 'fixture',
     workspaceId: 'space',
     deviceId: 'browser',
@@ -657,18 +739,18 @@ test('operation journals read and write legacy records and keep the target and c
   assert.deepEqual(JSON.parse(data.get(lifecycleKey)), [create])
 })
 
-test('Central retries only short slot waits, within the current login and GET lifetime', async (t) => {
+test('API v2 retries only short slot waits, within the current login and GET lifetime', async (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { setTimeout } })
-  bindCentralDevice('browser')
+  bindSessionDevice('browser')
   bindMutationReadiness(() => true)
   t.after(() => {
-    bindCentralDevice(null)
+    bindSessionDevice(null)
     bindMutationReadiness(null)
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else delete globalThis.window
   })
-  const adapter = new CentralAdapter()
+  const adapter = new ApiV2Adapter()
   const calls = []
   let seconds = null
   t.mock.method(globalThis, 'fetch', async (_path, options) => {
@@ -689,7 +771,7 @@ test('Central retries only short slot waits, within the current login and GET li
     { name: 'AbortError' },
   )
   await assert.rejects(
-    adapter.readPendingIndex(east, new AbortController().signal, () => bindCentralDevice('other-browser')),
+    adapter.readPendingIndex(east, new AbortController().signal, () => bindSessionDevice('other-browser')),
     (e) => e instanceof ApiError && e.status === 409,
   )
   await assert.rejects(
@@ -704,14 +786,14 @@ test('Central retries only short slot waits, within the current login and GET li
   assert.deepEqual(calls, ['GET', 'GET', 'GET', 'GET', 'POST'])
 })
 
-test('Central operation adapters reject a mismatched receipt and do not retry the write', async (t) => {
-  bindCentralDevice('browser')
+test('API v2 operation adapters reject a mismatched receipt and do not retry the write', async (t) => {
+  bindSessionDevice('browser')
   bindMutationReadiness(() => true)
   t.after(() => {
-    bindCentralDevice(null)
+    bindSessionDevice(null)
     bindMutationReadiness(null)
   })
-  const adapter = new CentralAdapter()
+  const adapter = new ApiV2Adapter()
   const session = { ...east, threadId: 'same' }
   let submittedId
   let receipt
@@ -939,7 +1021,6 @@ test('drive directories retain roots, labels, legacy collapse keys and per-targe
         environments: ref([]),
         refs: ref(rows),
         initialArchived: false,
-        environmentLabels: true,
         preference: emptyOrganization,
         inputTime: () => 1,
         timeSource: quietTimes,
@@ -1303,8 +1384,10 @@ test('a late continuation cannot publish or fetch its next cursor after scope lo
   )
 })
 
-test('attachment removal is isolated by connection, thread and attachment kind', () => {
-  const drafts = useSessionDrafts(() => 'account')
+test('attachment removal is isolated by connection, thread and attachment kind', (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const drafts = scope.run(() => useSessionDrafts(() => 'account'))
   const a = { ...east, threadId: 'shared' },
     b = { ...west, threadId: 'shared' }
   for (const { target, epoch, threadId } of [a, b]) {
@@ -1318,6 +1401,14 @@ test('attachment removal is isolated by connection, thread and attachment kind',
   assert.equal(drafts.attachments(a).length, 0)
   assert.equal(drafts.attachments(b).length, 1)
   assert.equal(drafts.fileAttachments(b).length, 1)
+  const original = drafts.freeze(b)
+  assert.equal(original.restore(), true)
+  drafts.updateDraft(a.target, a.epoch, a.threadId, 'unsent')
+  const inFlight = drafts.freeze(a)
+  assert.equal(drafts.hasDraft(), true)
+  scope.stop()
+  assert.equal(drafts.hasDraft(), false)
+  assert.equal(inFlight.restore(), false)
 })
 
 test('empty new sessions use creation time only in recent orders, below attention and pins', (t) => {

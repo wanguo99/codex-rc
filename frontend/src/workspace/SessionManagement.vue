@@ -7,7 +7,7 @@ import type { ThreadSummary } from '../domain/session'
 const props = defineProps<{
   anchor?: HTMLElement | null
   thread: ThreadSummary
-  environment?: string
+  environment: string
   archived: boolean
   actions: { kind: MenuLifecycleAction; enabled: boolean }[]
   busy: boolean

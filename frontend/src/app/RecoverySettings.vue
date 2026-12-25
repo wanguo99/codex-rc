@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { request } from '../api'
 import { copyText } from '../clipboard'
-import type { components } from '../generated-central-api'
+import type { components } from '../generated-api-v2'
 import RecoveryQuestionFields from './RecoveryQuestionFields.vue'
 import { recoveryMethods, type RecoveryMethod, type RecoveryQuestion } from './accountRecovery'
 

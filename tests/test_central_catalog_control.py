@@ -1,4 +1,4 @@
-"""Central control integration regressions using an isolated synthetic App Server fixture."""
+"""Codex RC control integration regressions using an isolated synthetic App Server fixture."""
 
 import json
 from uuid import uuid4
@@ -464,6 +464,7 @@ class CatalogControlTests(CatalogFixture):
             stored = db.execute("SELECT data FROM central_preferences WHERE target_id=?", (alpha,)).fetchone()
             self.assertEqual(json.loads(stored["data"]), body["data"])
         entry.manager.on_thread_deleted(T)
+        await self.runtime.thread_cleanup.drain()
         cleaned = (await self.a.get(paths[0])).json()["data"]
         self.assertEqual(cleaned, {"pins": [], "manualOrder": [], "seen": {}})
         with self.runtime.registry.repo.db() as db:

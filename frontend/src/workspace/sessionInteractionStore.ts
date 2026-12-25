@@ -44,7 +44,6 @@ type Options = {
   environments: Readonly<Ref<EnvironmentSummary[]>>
   environmentLoaded: Readonly<Ref<boolean>>
   versions: Readonly<Ref<EnvironmentVersions | null>>
-  environmentLabels: () => boolean
   label: (target: string) => string
   commands: Pick<ReturnType<typeof useCommands>, 'inspectInteractions' | 'respond'>
   readInteractions: WorkspaceReadPort['readInteractions']
@@ -122,7 +121,7 @@ export function useSessionInteractions(options: Options) {
     return {
       scope: { target: row.target, epoch: row.epoch, threadId: row.threadId },
       title: row.title,
-      environment: options.environmentLabels() ? label(row.target) : undefined,
+      environment: label(row.target),
       keys: row.pendingKeys,
       revision: row.revision,
       uncertain: row.pendingUncertain,

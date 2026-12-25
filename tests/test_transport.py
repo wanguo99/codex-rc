@@ -41,7 +41,6 @@ from codex_rc.central.ssh_connector import (
 )
 from codex_rc.rpc import AppServer
 from codex_rc.domain import ThreadState
-from codex_rc.sessions import SessionManager
 from codex_rc.transport import TransportFailure
 from unix_transport_fixture import LocalUnixTransport
 from test_sessions import APPROVAL, T, metadata
@@ -296,6 +295,17 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         root = Path(self.tmp.name)
         origin = "https://localhost:6201"
         config = CentralConfig(root / "central.db", os.urandom(32), frozenset({origin}), root, root, root)
+        if binding and binding.windows:
+            config = replace(
+                config,
+                ssh_direct_only=True,
+                ssh_hosts={
+                    ("192.0.2.10", 22): asyncssh.generate_private_key("ssh-ed25519")
+                    .export_public_key()
+                    .decode()
+                },
+                windows_ssh_hosts={(binding.address, binding.port): binding.host_public_key},
+            )
         if browser_origin:
             config = replace(
                 config, origins=config.origins | {browser_origin}, frontend=Path("frontend/dist").resolve()
@@ -1168,23 +1178,22 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: not self.ssh_clients and not self.clients)
         self.assertFalse(transport._pumps)
 
-    async def test_manager_stops_on_rejected_host_identity(self):
+    async def test_runtime_stops_on_rejected_host_identity(self):
         wrong = replace(
             self.binding,
             host_public_key=asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode(),
         )
-        attempts = []
-
-        def factory():
-            attempts.append(True)
-            return self.transport(binding=wrong)
-
-        manager = SessionManager(frozenset({T}), transport_factory=factory)
-        await asyncio.wait_for(manager.run(), 3)
-        self.assertEqual(attempts, [True])
-        self.assertFalse(manager.connected)
+        _, runtime, owner, _, target = await self.central_environment(wrong)
+        with patch.object(runtime, "transport_factory", wraps=runtime.transport_factory) as factory:
+            runtime.start(owner, target, str(uuid4()), PasswordAuth(PASSWORD))
+            entry = runtime.active[target]
+            await asyncio.wait_for(entry.task, 3)
+        factory.assert_called_once()
+        self.assertFalse(entry.manager.connected)
         self.assertEqual(self.authentications, [])
-        self.assertIsNone(manager.rpc)
+        self.assertNotIn(target, runtime.active)
+        self.assertNotIn(target, runtime.recovering)
+        self.assertEqual(runtime.status(owner, target)["errorCode"], "ssh_host_identity")
 
     async def test_dual_client_pending_replay_resolved_and_disconnect(self):
         await self.exercise_dual_clients(self.binding)
@@ -1347,10 +1356,25 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         native = AppServer(local, lambda *_: None)
         await native.connect()
         self.assertEqual(await native.call("thread/loaded/list", {}), {"data": [T]})
-        transport = self.transport(KeyAuth(self.client_key), binding)
-        manager = SessionManager(frozenset({T}), transport_factory=lambda: transport, reconnect=False)
-        task = asyncio.create_task(manager.run())
-        self.tasks.append(task)
+        # A Windows target must be remote in the registry. Route its reserved
+        # test address only to this fixture's isolated loopback SSH server.
+        approved = replace(binding, address="192.0.2.40") if binding.windows else binding
+        _, runtime, owner, _, target = await self.central_environment(approved)
+        if binding.windows:
+
+            def loopback_wire(bound, credential, **kwargs):
+                self.assertEqual(bound.address, approved.address)
+                return self.transport(credential, replace(bound, address=binding.address), **kwargs)
+
+            runtime.transport_factory = loopback_wire
+        runtime.start(owner, target, str(uuid4()), KeyAuth(self.client_key))
+        entry = runtime.active[target]
+        self.tasks.append(entry.task)
+        manager = entry.manager
+        manager.allowlist = frozenset({T})
+        await self.until(lambda: entry.online or entry.task.done())
+        self.assertTrue(entry.online, runtime.status(owner, target)["errorCode"])
+        await runtime.scan_loaded(entry, manager.epoch, lambda: True)
         await self.until(
             lambda: manager.synchronized and T in manager.states and bool(manager.states[T].pending)
         )
@@ -1365,8 +1389,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: not manager.states[T].pending)
         for conn in list(self.ssh_clients):
             conn.abort()
-        await asyncio.wait_for(task, 5)
+        await asyncio.wait_for(entry.task, 5)
         self.assertFalse(manager.connected)
+        self.assertNotIn(target, runtime.active)
         self.assertEqual(await native.call("thread/loaded/list", {}), {"data": [T]})
         self.assertFalse(any(method is None or method.startswith("turn/") for method in self.requests))
         self.assertEqual(

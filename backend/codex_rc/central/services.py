@@ -1,4 +1,4 @@
-"""Central composition root. Route handlers receive only the dependencies they use."""
+"""Codex RC composition root. Route handlers receive only the dependencies they use."""
 
 import sys
 from dataclasses import dataclass, fields
@@ -29,7 +29,7 @@ class CentralServices:
     def __post_init__(self):
         for field in fields(self):
             if getattr(self, field.name) is None:
-                raise ValueError(f"Missing Central service: {field.name}")
+                raise ValueError(f"Missing Codex RC service: {field.name}")
         if (
             self.auth.repo is not self.repository
             or self.registry.repo is not self.repository
@@ -38,7 +38,7 @@ class CentralServices:
             or self.operation_executor.connections is not self.connections
             or self.operation_executor.journal is not self.operation_journal
         ):
-            raise ValueError("Inconsistent Central service dependencies.")
+            raise ValueError("Inconsistent Codex RC service dependencies.")
         if self.read_budget is self.snapshot_budget:
             raise ValueError("Snapshot and regular reads need independent budgets.")
 
@@ -53,7 +53,7 @@ def build_services(config: CentralConfig, *, require_bootstrap: bool) -> Central
         repo.upgrade(db, SCHEMA_VERSION)
         configure_audit(db, "created_at", config.audit_policy)
     if require_bootstrap and not repo.has_admin():
-        raise ValueError("Initialize the central administrator using codex-rc init-central first.")
+        raise ValueError("Initialize the administrator using codex-rc init-admin first.")
     auth = CentralAuth(repo, config.session_key, remember_days=config.remember_days)
 
     direct_hosts = None

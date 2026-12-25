@@ -64,7 +64,7 @@ def inspect_restore(directory):
         record = marker(db)
         if not record:
             raise ValueError("Expected a staged recovery with a quarantine checkpoint.")
-    return {"mode": "central", "authorization": record[1]}
+    return {"authorization": record[1]}
 
 
 def compare_history(src, dst, conflicts):
@@ -72,7 +72,7 @@ def compare_history(src, dst, conflicts):
 
     source_version, staged_version = (db.execute("PRAGMA user_version").fetchone()[0] for db in (src, dst))
     if not all(BASE_SCHEMA_VERSION <= v <= SCHEMA_VERSION for v in (source_version, staged_version)):
-        raise ValueError("Unsupported Central recovery schema.")
+        raise ValueError("Unsupported Codex RC recovery schema.")
     # An old snapshot must not re-enable a stopped device or replay an
     # already claimed start. Require the same owner intent and attempt ledger.
     recovery_sql = "SELECT * FROM target_recovery ORDER BY workspace_id,user_id,target_id"
@@ -229,7 +229,7 @@ def reconcile(directory, current_central, *, apply=False):
     if not hmac.compare_digest(
         read_key(central.parent / "session-key"), read_key(current_central.parent / "session-key")
     ):
-        raise ValueError("Current and staged Central identities differ.")
+        raise ValueError("Current and staged Codex RC identities differ.")
     counts = {
         "disabledUsers": 0,
         "departedUsers": 0,
@@ -293,7 +293,7 @@ def recovery_cli(argv):
             parser.error("--inspect only reads the staged checkpoint.")
         result = inspect_restore(directory)
     else:
-        with configuration_environment(args.config, None, data_dir=args.data_dir):
+        with configuration_environment(args.config, data_dir=args.data_dir):
             result = reconcile(directory, central_directory() / "central.sqlite3", apply=args.apply)
     print(json.dumps(result, separators=(",", ":")))
     return 1 if result.get("conflicts") else 0

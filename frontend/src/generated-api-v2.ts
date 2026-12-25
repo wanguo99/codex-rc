@@ -1701,43 +1701,6 @@ export interface components {
       /** Items */
       items: components['schemas']['CatalogGroup'][]
     }
-    /** CentralDiagnostics */
-    CentralDiagnostics: {
-      /** Activeconnections */
-      activeConnections: number
-      /**
-       * Connectionlimit
-       * @default 4
-       */
-      connectionLimit: number
-      /**
-       * Eventstreamlimit
-       * @default 12
-       */
-      eventStreamLimit: number
-      /** Eventstreams */
-      eventStreams: number
-      /** Inflightreads */
-      inFlightReads: number
-      /**
-       * Mode
-       * @default central
-       * @constant
-       */
-      mode: 'central'
-      /**
-       * Readlimit
-       * @default 12
-       */
-      readLimit: number
-      /**
-       * Requestlimitperminute
-       * @default 1800
-       */
-      requestLimitPerMinute: number
-      /** Targets */
-      targets: components['schemas']['TargetDiagnostics'][]
-    }
     /** ChildView */
     ChildView: {
       /** Id */
@@ -2004,22 +1967,46 @@ export interface components {
     DeploymentView: {
       /**
        * Apiversion
-       * @enum {integer}
+       * @constant
        */
-      apiVersion: 1 | 2
+      apiVersion: 2
       messageLimits: components['schemas']['MessageLimits']
-      /**
-       * Mode
-       * @enum {string}
-       */
-      mode: 'local' | 'central'
       /**
        * Sshterminal
        * @default false
        */
       sshTerminal: boolean
-      /** Stage */
-      stage: string
+    }
+    /** DiagnosticsView */
+    DiagnosticsView: {
+      /** Activeconnections */
+      activeConnections: number
+      /**
+       * Connectionlimit
+       * @default 4
+       */
+      connectionLimit: number
+      /**
+       * Eventstreamlimit
+       * @default 12
+       */
+      eventStreamLimit: number
+      /** Eventstreams */
+      eventStreams: number
+      /** Inflightreads */
+      inFlightReads: number
+      /**
+       * Readlimit
+       * @default 12
+       */
+      readLimit: number
+      /**
+       * Requestlimitperminute
+       * @default 1800
+       */
+      requestLimitPerMinute: number
+      /** Targets */
+      targets: components['schemas']['TargetDiagnostics'][]
     }
     /** DirectoryCandidates */
     DirectoryCandidates: {
@@ -2202,11 +2189,6 @@ export interface components {
     }
     /** HealthView */
     HealthView: {
-      /**
-       * Mode
-       * @constant
-       */
-      mode: 'central'
       /** Status */
       status: string
     }
@@ -6969,7 +6951,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CentralDiagnostics']
+          'application/json': components['schemas']['DiagnosticsView']
         }
       }
       /** @description Bad Request */

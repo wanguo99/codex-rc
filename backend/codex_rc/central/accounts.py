@@ -1,4 +1,4 @@
-"""Central account enrollment, password replacement and recovery."""
+"""Codex RC account enrollment, password replacement and recovery."""
 
 from __future__ import annotations
 

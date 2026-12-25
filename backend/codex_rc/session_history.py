@@ -14,9 +14,7 @@ from .attachments import history_images
 from .domain import (
     ACTIVITY_ITEM_TYPES,
     CHAT_ITEM_TYPES,
-    HISTORY_PAGE_SIZE,
     MAX_TEXT,
-    MAX_TURNS,
     SAVED_PAGE_SIZE,
     SAVED_SOURCES,
     TRANSCRIPT_PAGE_BYTES,
@@ -26,7 +24,6 @@ from .domain import (
     budget_item,
     failure_message,
     display_item,
-    display_turn,
     has_activity,
     item_field,
     json_bytes,
@@ -56,67 +53,6 @@ def completed_duration(turn: dict) -> int | None:
 class SessionHistory:
     def __init__(self, manager: SessionManager):
         self.manager = manager
-
-    async def turns_page(self, ident: str, cursor: str | None) -> dict:
-        """Read-only pagination of one authorized live or stored thread."""
-        scope = await self.manager.read_scope(ident)
-        rpc = self.manager.ensure_connected()
-
-        async def page(anchor: str | None, limit: int) -> dict:
-            try:
-                return await rpc.call(
-                    "thread/turns/list",
-                    {
-                        "threadId": ident,
-                        "cursor": anchor,
-                        "limit": limit,
-                        "itemsView": "full",
-                        "sortDirection": "desc",
-                    },
-                )
-            except RpcError as exc:
-                if anchor is not None or not self.manager.confirm_unmaterialized(scope, exc):
-                    raise
-                return {"data": [], "nextCursor": None}
-
-        if cursor is None:
-            # Rebase the first older page on today's newest turns, rather than a possibly stale
-            # cursor from the initial attachment before additional live turns arrived.
-            latest = await page(None, MAX_TURNS)
-            entries = latest.get("data", [])
-            next_cursor = latest.get("nextCursor")
-            if next_cursor:
-                older = await page(next_cursor, HISTORY_PAGE_SIZE)
-                entries = entries + older.get("data", [])
-                next_cursor = older.get("nextCursor")
-        else:
-            older = await page(cursor, HISTORY_PAGE_SIZE)
-            entries, next_cursor = older.get("data", []), older.get("nextCursor")
-        # Keep chronological order and tolerate a repeated anchor item.
-        self.manager.validate_read(scope)
-        normalized = {turn["id"]: display_turn(turn) for turn in reversed(entries)}
-        return {"turns": list(normalized.values()), "nextCursor": next_cursor}
-
-    async def earlier_items(self, ident: str, turn_id: str, anchor: str | None, cursor: str | None):
-        scope = await self.manager.read_scope(ident)
-        rpc = self.manager.ensure_connected()
-        params = {"threadId": ident, "turnId": turn_id, "sortDirection": "desc", "limit": 50}
-        if cursor:
-            params["cursor"] = cursor
-        elif anchor:
-            params["cursor"] = {"type": "item", "itemId": anchor}
-        result = await rpc.call("thread/items/list", params)
-        self.manager.validate_read(scope)
-        items = []
-        for entry in reversed(result.get("data", [])):
-            if entry.get("turnId") != turn_id:
-                continue
-            item = display_item(entry.get("item") or {}, entry)
-            if item:
-                if entry.get("outputDeferred"):
-                    item["truncatedOutput"] = True
-                items.append(budget_item(item, 50))
-        return {"items": items, "nextCursor": result.get("nextCursor")}
 
     async def last_message_time(self, ident: str, *, archived: bool = False) -> dict:
         """Bounded timestamp-only history lookup; never attach or resume a thread."""
@@ -200,14 +136,14 @@ class SessionHistory:
         ident: str,
         cursor: str | None,
         limit: int = TRANSCRIPT_PAGE_SIZE,
-        view: str = "all",
-        turn_id: str | None = None,
         *,
+        turn_id: str | None = None,
         archived: bool = False,
     ) -> dict:
         """A bounded visible-item page across turns, using the official opaque item cursor."""
         scope = await self.manager.read_scope(ident, archived=archived)
         state = scope.state
+        messages = turn_id is None
         entries = []
         seen_items = set()
         seen_cursors = {cursor} if cursor else set()
@@ -216,7 +152,7 @@ class SessionHistory:
         # Upstream also includes items that this UI does not render (e.g. reasoning).
         # Request only the remaining slots per call, so no visible item is lost at a page boundary.
         # Bound calls for histories dominated by unsupported item types.
-        for _ in range(24 if view == "messages" else 12):
+        for _ in range(24 if messages else 12):
             result = await self.manager.read_item_page(
                 scope,
                 {
@@ -224,11 +160,6 @@ class SessionHistory:
                     "cursor": next_cursor,
                     "limit": limit - len(entries),
                     "sortDirection": "desc",
-                    **(
-                        {"deferOutput": {"commandExecution": True, "mcpToolCall": True}}
-                        if view == "messages" and turn_id
-                        else {}
-                    ),
                     **({"turnId": turn_id} if turn_id else {}),
                 },
             )
@@ -244,14 +175,12 @@ class SessionHistory:
                 typ = raw_item.get("type")
                 if typ in ACTIVITY_ITEM_TYPES:
                     activity_turns.add(entry_turn)
-                if view == "messages" and typ not in CHAT_ITEM_TYPES:
-                    continue
-                if view == "activity" and typ not in ACTIVITY_ITEM_TYPES:
+                if typ not in (CHAT_ITEM_TYPES if messages else ACTIVITY_ITEM_TYPES):
                     continue
                 item = display_item(raw_item, entry)
                 if (
                     item is None
-                    or (view == "messages" and not item.get("text"))
+                    or (messages and not item.get("text"))
                     or (entry_turn, item["id"]) in seen_items
                 ):
                     continue
@@ -266,7 +195,7 @@ class SessionHistory:
                 break
             seen_cursors.add(next_cursor)
         timings = {}
-        if view == "messages" and turn_id is None:
+        if messages:
             missing = {
                 ident
                 for ident, _ in entries
@@ -303,7 +232,7 @@ class SessionHistory:
                             if cached
                             else None,
                         }
-                        if view == "messages"
+                        if messages
                         else {}
                     ),
                 },
@@ -311,7 +240,7 @@ class SessionHistory:
             # Live items may contain more recent streaming content than the stored history.
             latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
             turn["items"].append(budget_item(merge_item_timing(item, latest) if latest else item, limit))
-        if view == "messages" and cursor is None and state.turns:
+        if messages and cursor is None and state.turns:
             last = state.turns[next(reversed(state.turns))]
             if last.get("failureMessage") and last["id"] not in turns:
                 turns[last["id"]] = {
@@ -329,7 +258,7 @@ class SessionHistory:
     async def turn_activity(
         self, ident: str, turn_id: str, cursor: str | None, limit: int, *, archived=False
     ) -> dict:
-        page = await self.transcript(ident, cursor, limit, "activity", turn_id, archived=archived)
+        page = await self.transcript(ident, cursor, limit, turn_id=turn_id, archived=archived)
         return {
             "items": [item for turn in page["turns"] for item in turn["items"]],
             "nextCursor": page["nextCursor"],
@@ -390,7 +319,6 @@ class SessionHistory:
         search: str,
         archived: bool = False,
         *,
-        catalog: bool = False,
         catalog_limit: int = 100,
     ) -> dict:
         rpc = self.manager.ensure_connected()
@@ -404,11 +332,7 @@ class SessionHistory:
         if exact_id and not self.manager.allowed(exact_id):
             return {"threads": [], "nextCursor": None}
         params = self.manager.saved_params(cursor, "" if exact_id else search, exact_id)
-        params["archived"] = archived
-        if catalog:
-            # Match the native Agents overview's indexed metadata, without
-            # replaying rollouts or attaching every persisted thread.
-            params.update(sortKey="recency_at", useStateDbOnly=True, limit=catalog_limit)
+        params.update(archived=archived, sortKey="recency_at", useStateDbOnly=True, limit=catalog_limit)
         epoch = self.manager.epoch
         result = await rpc.call("thread/list", params)
         if epoch != self.manager.epoch or self.manager.ensure_connected() is not rpc:
@@ -420,14 +344,8 @@ class SessionHistory:
                 self.manager.eligible(meta)
                 and (exact_id is None or meta["id"] == exact_id)
                 and not meta.get("ephemeral")
-                and (catalog or archived or meta.get("status", {}).get("type") == "notLoaded")
-                and (catalog or meta["id"] not in self.manager.states)
             ):
-                if catalog:
-                    # The live stream, not the catalog, authorizes live actions.
-                    # Cold metadata is deliberately passive even during scan races.
-                    readonly = dict(meta, status={"type": "notLoaded"}, canAcceptDirectInput=False)
-                    threads.append(ThreadState(meta["id"], readonly).summary())
-                else:
-                    threads.append(ThreadState(meta["id"], meta).summary())
+                # Only the verified live stream authorizes live actions.
+                readonly = dict(meta, status={"type": "notLoaded"}, canAcceptDirectInput=False)
+                threads.append(ThreadState(meta["id"], readonly).summary())
         return {"threads": threads, "nextCursor": next_cursor}

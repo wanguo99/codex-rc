@@ -42,7 +42,7 @@
 
 **决策**　以原操作 ID 和已授权范围核对。保留跨账号 404 隐私边界。只有服务端能证明未执行时才允许恢复原稿并另行提交。目录、标题或发生时间相近都不能用来猜测新建结果。对可能产生副作用的操作，采用 [RFC 9110 第 9.2.2 节](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2)关于自动重试的约束。
 
-定位到 [执行前后核验](../backend/codex_rc/central/operation_execution.py)、[回执落库和查询](../backend/codex_rc/central/operation_journal.py)、[前端适配器](../frontend/src/adapters/central.ts)、[命令状态](../frontend/src/workspace/commandStore.ts)、[会话管理状态](../frontend/src/workspace/lifecycleStore.ts)和[工作台夹具](../frontend/tests/workspace/fixture.mjs)。
+定位到 [执行前后核验](../backend/codex_rc/central/operation_execution.py)、[回执落库和查询](../backend/codex_rc/central/operation_journal.py)、[前端适配器](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts)、[命令状态](../frontend/src/workspace/commandStore.ts)、[会话管理状态](../frontend/src/workspace/lifecycleStore.ts)和[工作台夹具](../frontend/tests/workspace/fixture.mjs)。
 
 ### 2. 批量结果和待核对状态缺乏可靠出口
 
@@ -141,7 +141,7 @@
 | 瓶颈 | 证据和限制 | 建议 |
 | --- | --- | --- |
 | 看起来已收起的正文仍会传输 | 存档使用约 100 KiB 合成 Diff，初次交互响应模型序列化为 102,909 字节，未计压缩。浏览器才截短预览 | 服务端按请求生成有限摘要、风险、来源、选项、完整性标记和上下文版本。展开后只取该请求详情。提交时重验权威上下文，保留用户明确选择与快捷操作 |
-| 审批反复读状态 | [适配器](../frontend/src/adapters/central.ts)组合待交互、控制、操作和目标信息，提交前还需重新确认。横幅与内联的等待处理有差异 | 共享请求状态和失效条件。合并同范围的并发读取，减掉无关刷新，后端提交时保留真实授权与请求存活核验 |
+| 审批反复读状态 | [适配器](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts)组合待交互、控制、操作和目标信息，提交前还需重新确认。横幅与内联的等待处理有差异 | 共享请求状态和失效条件。合并同范围的并发读取，减掉无关刷新，后端提交时保留真实授权与请求存活核验 |
 | 已加载越深，普通刷新越重 | 存档的两设备场景中，翻到第二页后空闲 11.4 秒，首页、第二页均重读。窗口内共 20 次 API，含其他读取。按当前常规分支估算，三设备各五页仅目录相关读取可达 22 次 | 分设备和数据类型处理变化。历史深页在未变化时复用，连接恢复、版本缺口或低频兜底时重建快照。滚动和点击共用分页逻辑 |
 | 长回复的解析与全文使用 | 存档 Chromium 追加 500 行三列表格的单次 Markdown 计算中位数为 19.9 ms，模拟 CPU 降速四倍为 79.4 ms。没有计入布局和绘制。手动展开内容还可能随组件卸载丢失 | 合并同一帧的增量，复用稳定段落，最终与权威全文校准。按消息版本共享有大小限制的已展开内容，搜索、复制和导出注明加载范围 |
 
@@ -205,7 +205,7 @@
 | 检查 | 结果与解释 |
 | --- | --- |
 | 后端全量发现 | 315 项，306 通过，9 个要求 Windows 宿主的测试跳过。未由此推断 Windows SSH 真机验收通过 |
-| 契约 | [HTTP v2](api-v2.json) 共 85 条路径、102 个 HTTP 操作。[事件契约](events-v2.json)、HTTP JSON 及[前端生成类型](../frontend/src/generated-central-api.ts)重新生成后哈希一致，HTTP 基线形状检查通过。仍需行为用例 |
+| 契约 | [HTTP v2](api-v2.json) 共 85 条路径、102 个 HTTP 操作。[事件契约](events-v2.json)、HTTP JSON 及[前端生成类型](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/generated-central-api.ts)重新生成后哈希一致，HTTP 基线形状检查通过。仍需行为用例 |
 | 前端 | 类型检查、构建、体积预算、身份调用清单、身份协调器 8 项、领域 19 项、Chromium 工作台独立 31 项、固定性能、交互渲染及延迟专项通过。完整浏览器结果和 WebKit 限制见第二节 |
 | 体积 | 主工作台 JS 原始 496,475 字节，距 500,000 上限余 3,525。工作台组 gzip 180,519 / 190,000 字节，全部 JS 与 CSS 原始 1,174,218 / 1,300,000 字节。新增功能应按使用频率延迟加载，保留总量和首屏预算 |
 | 自动无障碍 | 三引擎各 5 个视图无明确违规。每个引擎累计 29 个待人工判定节点记录，包含颜色对比和名称，存在重复。额外 320 px 目录弹框无横向溢出，根目录按钮约 17 × 33 CSS 像素，需人工检查间距和替代入口 |

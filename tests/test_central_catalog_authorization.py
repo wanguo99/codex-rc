@@ -1,4 +1,4 @@
-"""Central authorization integration regressions using an isolated synthetic App Server fixture."""
+"""Codex RC authorization integration regressions using an isolated synthetic App Server fixture."""
 
 import asyncio
 import json

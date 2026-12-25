@@ -1,4 +1,4 @@
-# Independent FRPC for the unified Central entry only.
+# Dedicated FRPC client for the Codex RC HTTPS endpoint.
 [Unit]
 Description=Codex RC independent FRP client
 After=network-online.target codex-rc.service

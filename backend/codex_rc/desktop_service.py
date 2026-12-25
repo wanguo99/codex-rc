@@ -1,4 +1,4 @@
-"""Run the packaged Central service under the Windows desktop controller."""
+"""Run the packaged Codex RC service under the Windows desktop controller."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,7 +55,7 @@ def run_service(settings, stop, emit):
         "CODEX_RC_PUBLIC_REGISTRATION": "1" if settings.public_registration else "0",
     }
     profile = selected_profile(None, settings.data_dir)
-    with configuration_environment(profile, "central", data_dir=settings.data_dir, overrides=overrides):
+    with configuration_environment(profile, data_dir=settings.data_dir, overrides=overrides):
         with prepared_service(
             interactive=True,
             initial_password=lambda password: emit("password", password),

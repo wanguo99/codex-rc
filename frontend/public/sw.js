@@ -28,7 +28,7 @@ self.addEventListener('install', (event) =>
       const shell = await fetch(shellPath, { cache: 'no-store' })
       if (!(await isShell(shell))) throw new Error('Public application shell unavailable')
       await cache.put(shellPath, shell)
-      await cache.addAll([shellPath + 'manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'])
+      await cache.addAll(['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'])
       await self.skipWaiting()
     })(),
   ),
@@ -151,15 +151,16 @@ self.addEventListener('push', (event) => {
   )
 })
 async function openNotice(ticket) {
-  const url = new URL(self.registration.scope)
+  const url = new URL('/', self.registration.scope)
   const valid = typeof ticket === 'string' && /^[\w-]{32}$/.test(ticket)
   // matchAll returns windows in most-recently-focused order. Keep the existing document alive.
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
   for (const client of windows) {
     const current = new URL(client.url)
+    // WindowClient.url can retain the original bookmark after history.replaceState().
     if (
       current.origin !== url.origin ||
-      (current.pathname !== url.pathname && current.pathname !== url.pathname + 'login') ||
+      !['/', '/login', '/central/', '/central/login'].includes(current.pathname) ||
       client.frameType === 'nested'
     )
       continue

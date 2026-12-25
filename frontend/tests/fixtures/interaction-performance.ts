@@ -144,7 +144,7 @@ createApp({
                 read,
                 respond,
                 responseState,
-                automatic: true,
+                automatic: () => true,
                 busy: false,
               }),
         ],

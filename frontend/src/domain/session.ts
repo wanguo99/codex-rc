@@ -101,22 +101,6 @@ export interface Pending {
   environmentId?: string | null
   grantRoot?: string
 }
-export interface ThreadDetail extends ThreadSummary {
-  turns: Turn[]
-  pending: Pending[]
-  historyCursor: string | null
-  historyTruncated?: boolean
-}
-export interface State {
-  connected: boolean
-  revision: number
-  epoch?: string
-  usageRevision?: number
-  preferencesRevision?: number
-  catalogRevision?: number
-  restricted: boolean
-  threads: ThreadSummary[]
-}
 export interface Answer {
   choice?: string
   answers?: Record<string, string[]>

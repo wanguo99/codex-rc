@@ -1,4 +1,4 @@
-"""Device-bound Central event streams and shared owner/workspace version feeds."""
+"""Device-bound Codex RC event streams and shared owner/workspace version feeds."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from anyio import move_on_after
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from ..domain import Conflict
-from ..events import ServiceUpdating, WorkbenchPing, WorkbenchVisibility, client_message
-from ..monitor import EventHealth, EVENT_STALL_SECONDS
+from ..events import EVENT_PATH, ServiceUpdating, WorkbenchPing, WorkbenchVisibility, client_message
+from ..monitor import EventHealth, EVENT_STALL_SECONDS, RUNTIME_COUNTERS
 from .live_transcript import (
     activity_projection,
     attached_thread,
@@ -169,23 +169,14 @@ def install_catalog_events(
             "degradedTargets": len(entries) - online - connecting,
             "staleScans": sum(e.online and e.manager.scan_health.stale for e in entries),
             "degradedScans": sum(e.online and e.manager.scan_health.degraded for e in entries),
-            **{
-                key: connections.observations[key]
-                for key in (
-                    "scanRecoveries",
-                    "nativeAttachments",
-                    "pendingDuringAttach",
-                    "resolvedRequests",
-                    "transcriptResets",
-                )
-            },
+            **{key: connections.observations[key] for key in RUNTIME_COUNTERS},
             "stalledFeeds": sum(
                 f.task.done() or monotonic() - f.last_tick > EVENT_STALL_SECONDS for f in feeds.values()
             ),
             "inFlightReads": sum(read_budget.owners.values()) + sum(snapshot_budget.owners.values()),
         }
 
-    @app.websocket("/api/v2/events")
+    @app.websocket(EVENT_PATH)
     async def events(ws: WebSocket):
         from .browser_login import session_token
 

@@ -1,11 +1,11 @@
 # Install at /usr/local/codex-rc/config/central.toml with mode 0600.
-# This is a clean deployment template, not an export of the old private file.
-mode = "central"
+# Deployment template. Replace example values with approved settings.
 port = 7002
-config_dir = "../state/central"
+# Keep this absolute path aligned with the managed publisher and updater.
+config_dir = "/usr/local/codex-rc/state/central"
 
-# Initialize a private database and session key first, then provision trusted
-# HTTPS credentials. The allowed Origins and SANs must match actual access.
+# Before the first interactive startup, provision the HTTPS certificate and
+# key below. Match the allowed Origins and SANs to the actual access routes.
 tls_cert = "./tls.crt"
 tls_key = "./tls.key"
 origins = ["https://127.0.0.1:7002", "https://localhost:7002"]
@@ -21,7 +21,7 @@ origins = ["https://127.0.0.1:7002", "https://localhost:7002"]
 public_registration = false
 remember_days = 30
 
-# 可选：仅在 Central、ssh_direct_only=true 时启用。
+# 可选。仅在 ssh_direct_only=true 时启用。
 # 三项须同时指定，Web 所有者和固定 Socket 必须经部署者明确授权。
 # self_ssh_owner_user_id = "00000000-0000-4000-8000-000000000001"
 # self_ssh_endpoint = "127.0.0.1"

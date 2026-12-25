@@ -47,6 +47,31 @@ export function useSessionCatalog(label: (target: string) => string) {
       (fallback && rowKey(fallback) === rowKey(ref) && currentRowScope(ref) ? fallback : undefined)
     )
   }
+  /** A missing row is conclusive only in a response for the still-current
+   * selection. A cancelled lookup must leave the user's new selection alone. */
+  async function restoreRow(
+    scope: SessionRef,
+    read: () => Promise<CatalogPage>,
+    current: () => boolean,
+  ): Promise<SessionRowRef | null | undefined> {
+    const valid = () => current() && currentRowScope(scope)
+    if (!valid()) return
+    const existing = currentRow(scope)
+    if (existing) return existing
+    const page = await read()
+    if (!valid() || scopeKey(page) !== scopeKey(scope)) return
+    // A foreground refresh can have published a more recent row during I/O.
+    const refreshed = currentRow(scope)
+    if (refreshed) return refreshed
+    const thread = page.rows.find((item) => item.id === scope.threadId)
+    if (!thread) return null
+    return (restoredRow.value = {
+      ...scope,
+      thread,
+      label: label(scope.target),
+      loaded: loadedState(page, scope.threadId),
+    })
+  }
   function inputTime(row: SessionRowRef) {
     const { lastInputAt, recencyAt, status } = row.thread
     if (isKnownTime(lastInputAt)) return lastInputAt
@@ -77,6 +102,7 @@ export function useSessionCatalog(label: (target: string) => string) {
     restoredRow,
     currentRowScope,
     currentRow,
+    restoreRow,
     inputTime,
     rememberInputTimes,
   }

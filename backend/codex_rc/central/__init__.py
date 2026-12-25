@@ -1,1 +1,1 @@
-"""Central deployment: independent identities and explicitly scoped targets."""
+"""Web identities, object authorization and SSH targets."""

@@ -1,24 +1,15 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { logoutDevice, logoutKey, logoutRecord } from './browserStorage'
 
-type Attempt = { mode: 'central'; device: string }
 type Phase = 'sending' | 'unknown' | 'active' | 'replaced'
 
-function valid(value: unknown): value is Attempt {
-  if (!value || typeof value !== 'object') return false
-  const { mode, device } = value as Partial<Attempt>
-  return mode === 'central' && typeof device === 'string' && /^[a-zA-Z0-9:_-]{1,128}$/.test(device)
-}
-
-export function useLogout(mode: 'central', lock: () => void, finish: (replaced: boolean) => void) {
-  const key = 'codex-rc.logout.v1.' + mode
-  let saved: Attempt | null = null
+export function useLogout(lock: () => void, finish: (replaced: boolean) => void) {
+  const pending = ref<string | null>(null)
   try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null')
-    if (valid(value) && value.mode === mode) saved = value
+    pending.value = logoutDevice(JSON.parse(sessionStorage.getItem(logoutKey) ?? 'null'))
   } catch {
     /* Private browsing can disable storage. */
   }
-  const pending = ref<Attempt | null>(saved)
   const busy = ref(false)
   const phase = ref<Phase>('unknown')
   const lifetime = new AbortController()
@@ -27,15 +18,14 @@ export function useLogout(mode: 'central', lock: () => void, finish: (replaced: 
     if (lifetime.signal.aborted || !pending.value) return
     pending.value = null
     try {
-      sessionStorage.removeItem(key)
+      sessionStorage.removeItem(logoutKey)
     } catch {
       /* The in-memory lock still applies. */
     }
     finish(replaced)
   }
 
-  async function exchange(attempt: Attempt, write: boolean) {
-    const device = attempt.device
+  async function exchange(device: string, write: boolean) {
     const endpoint = '/api/v2/auth/' + (write ? 'logout' : 'session')
     const response = await fetch(endpoint, {
       method: write ? 'POST' : 'GET',
@@ -56,21 +46,21 @@ export function useLogout(mode: 'central', lock: () => void, finish: (replaced: 
   }
 
   async function verify(write = false) {
-    const attempt = pending.value
-    if (!attempt || busy.value || lifetime.signal.aborted) return
+    const device = pending.value
+    if (!device || busy.value || lifetime.signal.aborted) return
     busy.value = true
     try {
       if (write) {
         phase.value = 'sending'
         try {
-          await exchange(attempt, true)
+          await exchange(device, true)
           complete()
           return
         } catch {
           /* A lost response can follow a committed logout. Only retry the read. */
         }
       }
-      const result = await exchange(attempt, false)
+      const result = await exchange(device, false)
       if (result === 'ended') complete()
       else phase.value = result
     } catch {
@@ -82,10 +72,9 @@ export function useLogout(mode: 'central', lock: () => void, finish: (replaced: 
 
   function begin(device: string) {
     if (pending.value) return
-    const attempt = { mode, device }
-    pending.value = attempt
+    pending.value = device
     try {
-      sessionStorage.setItem(key, JSON.stringify(attempt))
+      sessionStorage.setItem(logoutKey, logoutRecord(device))
     } catch {
       /* Keep this page locked. */
     }

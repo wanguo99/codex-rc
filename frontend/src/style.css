@@ -66,16 +66,10 @@ pre {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 .primary {
-  background: var(--action-bg);
-  color: var(--on-action);
   border-radius: 9px;
   padding: 11px 17px;
-  box-shadow: none;
   font-weight: 650;
   transition: background 0.15s;
-}
-.primary:hover:not(:disabled) {
-  background: var(--action-hover);
 }
 .status-light,
 .red-dot {
@@ -121,17 +115,13 @@ pre {
   justify-content: center;
   flex-direction: column;
   gap: 16px;
-  background: radial-gradient(ellipse at 20% 0%, var(--accent-bg), transparent 55%), var(--surface);
   padding: 22px;
 }
 .login-card {
   max-width: 440px;
   width: 100%;
   padding: 36px;
-  background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: var(--shadow-card);
 }
 .login-brand {
   display: flex;
@@ -141,7 +131,6 @@ pre {
 }
 .login-brand strong {
   font-size: 19px;
-  color: var(--text);
 }
 .login-brand small {
   display: block;
@@ -190,12 +179,9 @@ pre {
   height: 100dvh;
   height: var(--app-height, 100dvh);
   display: grid;
-  grid-template-columns: 64px minmax(240px, 310px) minmax(0, 1fr);
   overflow: hidden;
-  background: var(--panel);
 }
 .rail {
-  background: var(--rail);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -243,17 +229,13 @@ pre {
   border-right: 1px solid var(--border);
   min-height: 0;
   min-width: 0;
-  background: var(--panel);
 }
 .list-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 23px 18px 14px;
 }
 .list-header h2 {
-  font-size: 25px;
-  letter-spacing: -0.04em;
   display: flex;
   gap: 9px;
   align-items: center;
@@ -312,7 +294,6 @@ pre {
 .list-meta {
   display: flex;
   justify-content: space-between;
-  align-items: center;
   padding: 0 19px 9px;
   font-size: 11px;
   color: var(--muted);
@@ -321,7 +302,6 @@ pre {
 .thread-list {
   overflow: auto;
   flex: 1;
-  padding: 0 8px 12px;
 }
 .thread-row {
   width: 100%;
@@ -405,28 +385,21 @@ pre {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13px;
-  font-weight: 650;
 }
 .thread-meta {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: 11px;
 }
 .row-end {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 11px;
   align-self: stretch;
-  padding-top: 3px;
 }
 .time {
   font-size: 10px;
-  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -435,15 +408,11 @@ pre {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
 }
 .chat-header {
-  min-height: 76px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 24px;
-  background: var(--panel);
   border-bottom: 1px solid var(--border);
   flex: none;
 }
@@ -457,17 +426,14 @@ pre {
 }
 .chat-heading h2 {
   line-height: 1.25;
-  font-size: 16px;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
-  font-weight: 700;
 }
 .chat-sub {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--muted);
   font-size: 12px;
   line-height: 1.3;
   margin-top: 1px;
@@ -491,7 +457,6 @@ pre {
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  color: var(--muted);
   white-space: nowrap;
 }
 .outline {
@@ -499,7 +464,6 @@ pre {
   border-radius: 8px;
   font-size: 12px;
   padding: 7px 11px;
-  background: var(--panel);
 }
 .stop {
   color: var(--danger);
@@ -555,7 +519,6 @@ pre {
 .message {
   display: flex;
   flex-direction: column;
-  gap: 7px;
   margin: 0 0 20px;
   align-items: flex-start;
 }
@@ -614,13 +577,11 @@ pre {
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  color: var(--muted);
   font-weight: 650;
 }
 .message-meta span:not(.mini-mark) {
   font-weight: 400;
   font-size: 10px;
-  color: var(--muted);
 }
 .mini-mark {
   display: grid;
@@ -655,7 +616,6 @@ pre {
 .tool-item {
   border-radius: 9px;
   border: 1px solid var(--border);
-  background: var(--panel);
   margin: -8px 0 18px;
   max-width: 100%;
   font-size: 12px;
@@ -676,8 +636,6 @@ pre {
 }
 .tool-type {
   font-size: 11px;
-  color: var(--chat-link);
-  background: var(--surface-soft);
   padding: 3px 5px;
   border-radius: 5px;
   white-space: nowrap;
@@ -690,11 +648,9 @@ pre {
   text-overflow: ellipsis;
   overflow: hidden;
   font-family: monospace;
-  color: var(--muted);
 }
 .tool-state {
   font-size: 10px;
-  color: var(--muted);
 }
 .tool-item pre {
   white-space: pre-wrap;
@@ -702,8 +658,6 @@ pre {
   margin: 0;
   padding: 11px;
   border-top: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--chat-inset-text);
   max-height: 300px;
   overflow: auto;
 }
@@ -752,7 +706,6 @@ pre {
   color: var(--chat-diff-del-text);
 }
 .working {
-  color: var(--muted);
   font-size: 12px;
   display: flex;
   align-items: center;
@@ -766,14 +719,6 @@ pre {
   border-radius: 50%;
   background: var(--status-running);
 }
-.interaction-content {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-bottom: 6px;
-  scroll-padding: 8px;
-}
 .request-card {
   background: var(--panel);
   border: 1px solid var(--danger-border);
@@ -786,7 +731,6 @@ pre {
   gap: 7px;
   align-items: center;
   font-size: 13px;
-  color: var(--text);
 }
 .request-caption {
   margin-left: auto;
@@ -802,7 +746,6 @@ pre {
 }
 .request-code {
   margin: 8px 0;
-  background: var(--surface);
   border-radius: 7px;
   padding: 9px;
   font-size: 12px;
@@ -928,12 +871,10 @@ pre {
 }
 .keycap {
   margin-left: auto;
-  color: var(--chat-link);
   font-size: 11px;
 }
 .option small {
   display: block;
-  color: var(--muted);
   font-size: 11px;
 }
 .question {
@@ -951,9 +892,7 @@ pre {
 }
 .composer {
   flex: none;
-  border-top: 1px solid var(--border);
   padding: 15px max(24px, calc((100% - 880px) / 2));
-  background: var(--panel);
   padding-bottom: max(15px, env(safe-area-inset-bottom));
 }
 .composer textarea {
@@ -1005,7 +944,6 @@ pre {
   padding: 4px 9px;
   line-height: 1.25;
   white-space: nowrap;
-  border-radius: 6px;
 }
 @media (max-width: 760px) {
   .rail {
@@ -1020,17 +958,6 @@ pre {
   .rail-tool {
     width: 34px;
     height: 34px;
-  }
-  .chat-header {
-    padding: 12px 14px;
-    gap: 8px;
-    min-height: 65px;
-  }
-  .chat-heading h2 {
-    font-size: 15px;
-  }
-  .transcript {
-    padding-block: 17px;
   }
   .composer {
     padding: 11px 15px max(12px, env(safe-area-inset-bottom));
@@ -1093,7 +1020,6 @@ pre {
   flex: none;
 }
 .scan-button:hover:not(:disabled) {
-  background: var(--accent-bg);
   border-color: var(--border);
 }
 .scan-button span {
@@ -1109,7 +1035,6 @@ pre {
   }
 }
 .scan-notice {
-  margin: -9px 16px 12px;
   padding: 8px 9px;
   border-radius: 7px;
   font-size: 11px;
@@ -1126,14 +1051,8 @@ pre {
 .workspace {
   grid-template-columns: 64px minmax(276px, 348px) minmax(0, 1fr);
 }
-.sessions {
-  background: var(--panel);
-}
 .list-header {
   padding-bottom: 13px;
-}
-.list-header h2 {
-  font-size: 26px;
 }
 .search {
   margin-bottom: 12px;
@@ -1169,23 +1088,12 @@ pre {
   align-items: stretch;
   margin: 3px 0;
   position: relative;
-  border-radius: 10px;
   border: 1px solid transparent;
-}
-@media (hover: hover) {
-  .thread-entry:hover {
-    background: var(--surface-soft);
-  }
-}
-.thread-entry.selected {
-  background: var(--accent-bg);
-  border-color: var(--border);
 }
 .thread-entry .thread-row {
   min-width: 0;
   width: 100%;
   margin: 0;
-  min-height: 79px;
   padding: 10px 5px 10px 9px;
   border: 0;
   background: none;
@@ -1201,17 +1109,11 @@ pre {
 .thread-entry .thread-row.selected:before {
   content: none;
 }
-.thread-entry .avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-}
 .thread-entry .thread-text {
   gap: 3px;
 }
 .thread-title {
   display: block;
-  font-size: 12px;
   line-height: 1.45;
 }
 .thread-meta {
@@ -1220,7 +1122,6 @@ pre {
 }
 .thread-preview {
   font-size: 11px;
-  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1289,13 +1190,8 @@ pre {
   padding: 0;
   color: inherit;
 }
-
-.chat {
-  background: var(--surface);
-}
 .chat-header {
   padding: 14px 24px;
-  min-height: 73px;
 }
 .transcript-wrap {
   flex: 1;
@@ -1305,7 +1201,6 @@ pre {
   flex-direction: column;
 }
 .transcript {
-  padding-top: 18px;
   padding-bottom: 22px;
   scroll-behavior: auto;
 }
@@ -1366,10 +1261,7 @@ pre {
   margin-bottom: 8px;
 }
 .message.agent .bubble {
-  width: fit-content;
   max-width: min(100%, 820px);
-  padding: 13px 16px;
-  line-height: 1.75;
   white-space: normal;
 }
 .message.user .bubble {
@@ -1377,7 +1269,6 @@ pre {
 }
 .copy-message {
   font-size: 10px;
-  color: var(--muted);
   font-weight: 400;
   opacity: 1;
   padding: 2px 5px;
@@ -1398,11 +1289,9 @@ pre {
   justify-content: flex-end;
   gap: 8px;
   padding: 5px 10px;
-  color: var(--muted);
   font-size: 11px;
 }
 .copy-tool {
-  color: var(--chat-link);
   font-size: 11px;
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -1413,14 +1302,6 @@ pre {
 }
 .diff-view span {
   display: inline;
-}
-.diff-view .diff-add {
-  background: var(--success-bg);
-  color: var(--success);
-}
-.diff-view .diff-delete {
-  background: var(--danger-bg);
-  color: var(--danger);
 }
 .markdown-body {
   white-space: normal;
@@ -1451,7 +1332,6 @@ pre {
   font-weight: 700;
   margin: 1em 0 0.45em;
   line-height: 1.4;
-  color: var(--chat-heading);
 }
 .markdown-body :not(.markdown-block) > :is(h1, h2, h3):first-child,
 .markdown-body > .markdown-block:first-child > :is(h1, h2, h3):first-child {
@@ -1469,19 +1349,14 @@ pre {
   border-left: 3px solid var(--focus);
   margin: 10px 0;
   padding: 4px 10px;
-  background: var(--surface-soft);
-  color: var(--chat-inset-text);
   border-radius: 0 6px 6px 0;
 }
 .markdown-body a {
-  color: var(--chat-link);
   text-decoration: underline;
   text-underline-offset: 2px;
   overflow-wrap: anywhere;
 }
 .markdown-body code:not(pre code) {
-  background: var(--surface-soft);
-  color: var(--chat-inset-text);
   border-radius: 4px;
   padding: 2px 4px;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -1492,22 +1367,17 @@ pre {
   border-radius: 9px;
   margin: 10px 0;
   overflow: hidden;
-  background: var(--chat-code-bg);
-  color: var(--chat-code-text);
 }
 .markdown-body .code-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--chat-code-header);
   padding: 6px 12px;
-  color: var(--chat-code-muted);
   font-family: ui-monospace, monospace;
   font-size: 11px;
 }
 .markdown-body .code-header button {
   font-size: 11px;
-  color: var(--chat-code-text);
   padding: 3px 7px;
   border: 1px solid var(--chat-code-border);
   border-radius: 5px;
@@ -1524,7 +1394,6 @@ pre {
 }
 .markdown-body pre code {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  color: var(--chat-code-text);
   white-space: pre;
 }
 .markdown-body .table-scroll {
@@ -1555,7 +1424,6 @@ pre {
   text-align: left;
 }
 .markdown-body th {
-  background: var(--surface-soft);
   font-weight: 650;
 }
 .markdown-body hr {
@@ -1565,9 +1433,6 @@ pre {
 }
 .draft-count {
   white-space: nowrap;
-}
-.composer {
-  box-shadow: 0 -3px 10px #243a5905;
 }
 .request-files b {
   font-size: 12px;
@@ -1584,8 +1449,6 @@ pre {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--backdrop);
-  backdrop-filter: blur(2px);
   padding: 18px;
 }
 .dialog {
@@ -1593,10 +1456,7 @@ pre {
   flex-direction: column;
   max-height: calc(var(--app-height, 100dvh) - 36px);
   width: min(100%, 620px);
-  background: var(--panel);
-  border-radius: 16px;
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 .dialog-header {
@@ -1606,10 +1466,8 @@ pre {
   gap: 10px;
   padding: 20px 22px;
   border-bottom: 1px solid var(--border);
-  background: var(--panel);
 }
 .dialog-header h2 {
-  font-size: 20px;
   letter-spacing: -0.025em;
   margin: 3px 0;
 }
@@ -1650,7 +1508,6 @@ pre {
   gap: 12px;
   padding: 13px 22px;
   border-top: 1px solid var(--border);
-  background: var(--panel);
 }
 
 .toast {
@@ -1671,28 +1528,12 @@ pre {
   text-overflow: ellipsis;
 }
 @media (max-width: 760px) {
-  .list-header {
-    padding: 16px 13px 12px;
-  }
-  .list-header h2 {
-    font-size: 24px;
-  }
   .search {
     margin-left: 12px;
     margin-right: 12px;
   }
   .list-meta {
     padding: 0 12px 8px;
-  }
-  .thread-entry .thread-row {
-    min-height: 75px;
-  }
-  .thread-entry .avatar {
-    width: 36px;
-    height: 36px;
-  }
-  .thread-title {
-    font-size: 12px;
   }
   .row-tools {
     padding-right: 3px;
@@ -1715,7 +1556,6 @@ pre {
     padding-block: 14px;
   }
   .message.agent .bubble {
-    padding: 10px 12px;
     max-width: 100%;
   }
   .message.user .bubble {
@@ -1730,7 +1570,6 @@ pre {
   }
   .dialog {
     max-height: calc(var(--app-height, 100dvh) - 24px);
-    border-radius: 16px;
   }
   .dialog-header {
     padding: 16px;

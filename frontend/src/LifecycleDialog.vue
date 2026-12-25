@@ -8,7 +8,7 @@ const props = defineProps<{
   thread: ThreadSummary
   action: MenuLifecycleAction
   archived: boolean
-  environment?: string
+  environment: string
   blocked?: boolean
   reviewRequired?: boolean
   perform: (name: string) => Promise<boolean>
@@ -59,7 +59,7 @@ const backdropEvents = backdropDismiss(() => props.action !== 'rename' && !busy.
       <form class="dialog-body lifecycle-form" @submit.prevent="action !== 'delete' && submit()">
         <p>
           <strong>{{ thread.title }}</strong>
-          <span v-if="environment" class="muted"> · {{ environment }}</span>
+          <span class="muted"> · {{ environment }}</span>
         </p>
         <code class="mono">{{ thread.id }}</code><label v-if="action === 'rename'"
           >新名称<input v-model="name" maxlength="120" required

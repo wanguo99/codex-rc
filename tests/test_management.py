@@ -233,9 +233,13 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["items"][0]["windows"][0]["durationMinutes"], 90)
         await self.service.limits()
         self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 1)
+        epoch = self.m.epoch
         self.m.event({"method": "account/updated", "params": {}}, 1)
-        await self.service.limits()
-        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 2)
+        self.assertNotEqual(epoch, self.m.epoch)
+        self.assertFalse(self.m.connected)
+        with self.assertRaises(Conflict):
+            await self.service.limits()
+        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 1)
 
     async def test_quota_events_do_not_shorten_auto_refresh_interval(self):
         with patch("codex_rc.usage.monotonic", return_value=100):

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
+import { revealInteractionOption } from './interactionFocus'
 const props = defineProps<{
   options: { value: string; label: string; description?: string }[]
   label: string
@@ -14,8 +15,21 @@ function confirm(value: string) {
   active.value = value
   emit('confirm', value)
 }
+function select(event: FocusEvent, value: string) {
+  active.value = value
+  const button = event.currentTarget as HTMLElement
+  // The keycap may wrap the option description after selection.
+  void nextTick(() => {
+    if (button.matches(':focus-visible')) revealInteractionOption(button)
+  })
+}
 function keyboard(event: KeyboardEvent) {
-  if (props.disabled || !props.options.length || event.isComposing || event.keyCode === 229) return
+  if (props.disabled || !props.options.length) return
+  if (event.isComposing || event.keyCode === 229) {
+    if (event.key === 'Enter') event.preventDefault()
+    return
+  }
+  const buttons = (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button.option')
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     event.stopPropagation()
@@ -27,14 +41,13 @@ function keyboard(event: KeyboardEvent) {
           : props.options.length - 1
         : (index.value + direction + props.options.length) % props.options.length
     active.value = props.options[next].value
-    ;(event.currentTarget as HTMLElement)
-      .querySelectorAll<HTMLElement>('button.option')
-      [next]?.focus({ preventScroll: true })
+    buttons[next]?.focus({ preventScroll: true })
   } else if (event.key === 'Enter') {
     event.preventDefault()
     event.stopPropagation()
     const value = active.value
-    if (!event.repeat && value !== undefined && index.value >= 0) confirm(value)
+    const button = buttons[index.value]
+    if (!event.repeat && value !== undefined && button && revealInteractionOption(button)) confirm(value)
   }
 }
 </script>
@@ -48,7 +61,7 @@ function keyboard(event: KeyboardEvent) {
       :class="{ chosen: active === option.value }"
       :disabled="disabled"
       :aria-pressed="active === option.value"
-      @focus="active = option.value"
+      @focus="select($event, option.value)"
       @click="confirm(option.value)"
     >
       <span class="option-indicator" aria-hidden="true">{{

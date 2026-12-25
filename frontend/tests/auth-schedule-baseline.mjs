@@ -1,4 +1,4 @@
-// Fixed A0 performance fixture for the actual Central production frontend.
+// Fixed A0 performance fixture for the production frontend.
 // All identities, messages, requests and responses are synthetic; no SSH,
 // network target, account or operation outside this loopback fixture exists.
 import assert from 'node:assert/strict'
@@ -175,7 +175,7 @@ async function run(scenario, sample) {
       if (scenario.slowPending && path.endsWith('/west/pending')) slowPeerCompleted = true
     }
     const reply = (json) => route.fulfill({ json })
-    if (path === '/api/v2/deployment') return reply({ mode: 'central', apiVersion: 2 })
+    if (path === '/api/v2/deployment') return reply({ apiVersion: 2 })
     const match = /^\/api\/v2\/(.*)$/.exec(path)
     assert.ok(match, path)
     const [, suffix] = match

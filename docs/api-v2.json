@@ -514,63 +514,6 @@
         "title": "CatalogView",
         "type": "object"
       },
-      "CentralDiagnostics": {
-        "properties": {
-          "activeConnections": {
-            "title": "Activeconnections",
-            "type": "integer"
-          },
-          "connectionLimit": {
-            "default": 4,
-            "title": "Connectionlimit",
-            "type": "integer"
-          },
-          "eventStreamLimit": {
-            "default": 12,
-            "title": "Eventstreamlimit",
-            "type": "integer"
-          },
-          "eventStreams": {
-            "title": "Eventstreams",
-            "type": "integer"
-          },
-          "inFlightReads": {
-            "title": "Inflightreads",
-            "type": "integer"
-          },
-          "mode": {
-            "const": "central",
-            "default": "central",
-            "title": "Mode",
-            "type": "string"
-          },
-          "readLimit": {
-            "default": 12,
-            "title": "Readlimit",
-            "type": "integer"
-          },
-          "requestLimitPerMinute": {
-            "default": 1800,
-            "title": "Requestlimitperminute",
-            "type": "integer"
-          },
-          "targets": {
-            "items": {
-              "$ref": "#/components/schemas/TargetDiagnostics"
-            },
-            "title": "Targets",
-            "type": "array"
-          }
-        },
-        "required": [
-          "targets",
-          "activeConnections",
-          "inFlightReads",
-          "eventStreams"
-        ],
-        "title": "CentralDiagnostics",
-        "type": "object"
-      },
       "ChildView": {
         "properties": {
           "id": {
@@ -1302,41 +1245,75 @@
       "DeploymentView": {
         "properties": {
           "apiVersion": {
-            "enum": [
-              1,
-              2
-            ],
+            "const": 2,
             "title": "Apiversion",
             "type": "integer"
           },
           "messageLimits": {
             "$ref": "#/components/schemas/MessageLimits"
           },
-          "mode": {
-            "enum": [
-              "local",
-              "central"
-            ],
-            "title": "Mode",
-            "type": "string"
-          },
           "sshTerminal": {
             "default": false,
             "title": "Sshterminal",
             "type": "boolean"
-          },
-          "stage": {
-            "title": "Stage",
-            "type": "string"
           }
         },
         "required": [
-          "mode",
           "apiVersion",
-          "stage",
           "messageLimits"
         ],
         "title": "DeploymentView",
+        "type": "object"
+      },
+      "DiagnosticsView": {
+        "properties": {
+          "activeConnections": {
+            "title": "Activeconnections",
+            "type": "integer"
+          },
+          "connectionLimit": {
+            "default": 4,
+            "title": "Connectionlimit",
+            "type": "integer"
+          },
+          "eventStreamLimit": {
+            "default": 12,
+            "title": "Eventstreamlimit",
+            "type": "integer"
+          },
+          "eventStreams": {
+            "title": "Eventstreams",
+            "type": "integer"
+          },
+          "inFlightReads": {
+            "title": "Inflightreads",
+            "type": "integer"
+          },
+          "readLimit": {
+            "default": 12,
+            "title": "Readlimit",
+            "type": "integer"
+          },
+          "requestLimitPerMinute": {
+            "default": 1800,
+            "title": "Requestlimitperminute",
+            "type": "integer"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TargetDiagnostics"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets",
+          "activeConnections",
+          "inFlightReads",
+          "eventStreams"
+        ],
+        "title": "DiagnosticsView",
         "type": "object"
       },
       "DirectoryCandidates": {
@@ -1918,19 +1895,13 @@
       },
       "HealthView": {
         "properties": {
-          "mode": {
-            "const": "central",
-            "title": "Mode",
-            "type": "string"
-          },
           "status": {
             "title": "Status",
             "type": "string"
           }
         },
         "required": [
-          "status",
-          "mode"
+          "status"
         ],
         "title": "HealthView",
         "type": "object"
@@ -6312,7 +6283,7 @@
     }
   },
   "info": {
-    "title": "Codex RC Central",
+    "title": "Codex RC",
     "version": "0.0.4"
   },
   "openapi": "3.1.0",
@@ -10413,7 +10384,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CentralDiagnostics"
+                  "$ref": "#/components/schemas/DiagnosticsView"
                 }
               }
             },
@@ -22690,6 +22661,8 @@
   "x-error-codes": {
     "AUTH_REQUIRED": "Refresh the authenticated device or sign in.",
     "INVALID_REQUEST": "Correct the request parameters.",
+    "READING_POSITION_CHANGED": "Read the latest revision before saving a newer position.",
+    "READING_SYNC_DISABLED": "Stop reading and writing positions until sync is enabled.",
     "RECENT_AUTH_REQUIRED": "Confirm the current account before retrying the authorized action.",
     "RESULT_UNKNOWN": "Reconcile the same operationId before another mutation.",
     "STALE_SCOPE": "Refresh the authorized target and connection epoch.",

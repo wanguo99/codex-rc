@@ -28,7 +28,7 @@ def active(db, root):
         if len(key) != 32:
             raise ValueError()
     except (ValueError, TypeError, InvalidTag):
-        raise ValueError("Central session digest key authentication failed.") from None
+        raise ValueError("Codex RC session digest key authentication failed.") from None
     return row["version"], key
 
 

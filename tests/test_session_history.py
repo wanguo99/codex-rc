@@ -70,13 +70,13 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             return {"data": records[start:end], "nextCursor": str(end) if end < len(records) else None}
 
         m.rpc.call.side_effect = page
-        messages = await m.history.transcript(T, None, 2, "messages")
+        messages = await m.history.transcript(T, None, 2)
         self.assertEqual([i["id"] for t in messages["turns"] for i in t["items"]], ["user", "reply"])
         self.assertTrue(messages["turns"][0]["hasActivity"])
         self.assertNotIn("fixture output", json.dumps(messages))
         self.assertNotIn("fixture diff", json.dumps(messages))
         self.assertTrue(all("turnId" not in c.args[1] for c in m.rpc.call.call_args_list))
-        older = await m.history.transcript(T, messages["nextCursor"], 2, "messages")
+        older = await m.history.transcript(T, messages["nextCursor"], 2)
         self.assertEqual(older["turns"][0]["items"][0]["id"], "older")
         activity = await m.history.turn_activity(T, "turn", None, 2)
         self.assertEqual([i["id"] for i in activity["items"]], ["command", "diff"])
@@ -96,7 +96,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         m.connected = True
         m.rpc = AsyncMock()
         m.rpc.call.return_value = {"data": list(reversed(chat_entries())), "nextCursor": None}
-        data = await m.history.transcript(T, None, 30, "messages")
+        data = await m.history.transcript(T, None, 30)
         self.assertNotIn("deferOutput", m.rpc.call.call_args.args[1])
         items = {i["id"]: i for i in data["turns"][0]["items"]}
         self.assertEqual(items["prompt"]["startedAtMs"], FIXTURE_TIME)
@@ -117,7 +117,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             "data": [{"turnId": "turn", "item": {"type": "agentMessage", "id": "reply", "text": "Fixture"}}]
         }
         state.absorb_turn({"id": "turn", "status": "inProgress", "startedAt": 1000, "items": []})
-        running = (await m.history.transcript(T, None, view="messages"))["turns"][0]
+        running = (await m.history.transcript(T, None))["turns"][0]
         self.assertEqual(running["status"], "inProgress")
         self.assertIsNone(running["durationMs"])
         state.apply(
@@ -136,7 +136,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             }
         )
         for _ in range(2):
-            done = (await m.history.transcript(T, None, view="messages"))["turns"][0]
+            done = (await m.history.transcript(T, None))["turns"][0]
             self.assertEqual(done["status"], "completed")
             self.assertEqual(done["completedAt"], 1330)
             self.assertEqual(done["durationMs"], 330250)
@@ -158,10 +158,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         async def call(method, params, **kwargs):
             self.assertEqual(params["threadId"], T)
             if method == "thread/items/list":
-                if params.get("turnId"):
-                    self.assertEqual(params["deferOutput"], {"commandExecution": True, "mcpToolCall": True})
-                else:
-                    self.assertNotIn("deferOutput", params)
+                self.assertNotIn("deferOutput", params)
                 if materialized:
                     return {"data": list(reversed(chat_entries())), "nextCursor": None}
                 raise RpcError(-32601, "RPC error", reason="items_list_unavailable")
@@ -169,10 +166,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             raise RpcError(-32600, "RPC error", reason="history_not_materialized")
 
         m.rpc.call.side_effect = call
-        self.assertEqual(
-            await m.history.transcript(T, None, 30, "messages"), {"turns": [], "nextCursor": None}
-        )
-        self.assertEqual(await m.history.turns_page(T, None), {"turns": [], "nextCursor": None})
+        self.assertEqual(await m.history.transcript(T, None, 30), {"turns": [], "nextCursor": None})
         self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": None, "lastInputAt": None})
         from codex_rc.history_search import HistorySearch
 
@@ -182,8 +176,8 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(search["nextCursor"])
         self.assertTrue(state.attached)
         materialized = True
-        self.assertTrue((await m.history.transcript(T, None, 30, "messages"))["turns"])
-        await m.history.transcript(T, None, 30, "messages", "fixture-turn")
+        self.assertTrue((await m.history.transcript(T, None, 30))["turns"])
+        await m.history.turn_activity(T, "fixture-turn", None, 30)
 
     async def test_blank_history_fallback_does_not_hide_other_errors_or_nonempty_history(self):
         from unittest.mock import AsyncMock
@@ -195,16 +189,16 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         unavailable = RpcError(-32601, "RPC error", reason="items_list_unavailable")
         m.rpc.call.side_effect = [RpcError(-32600, "RPC error")]
         with self.assertRaises(RpcError):
-            await m.history.transcript(T, None, 30, "messages")
+            await m.history.transcript(T, None, 30)
         m.rpc.call.side_effect = [unavailable, {"data": [{"id": "previous"}], "nextCursor": None}]
         with self.assertRaises(RpcError):
-            await m.history.transcript(T, None, 30, "messages")
+            await m.history.transcript(T, None, 30)
         m.rpc.call.side_effect = unavailable
         with self.assertRaises(RpcError):
-            await m.history.transcript(T, "older", 30, "messages")
+            await m.history.transcript(T, "older", 30)
         state.put_item("turn", {"id": "item", "type": "agentMessage", "text": "Existing fixture"})
         with self.assertRaises(RpcError):
-            await m.history.transcript(T, None, 30, "messages")
+            await m.history.transcript(T, None, 30)
 
     async def test_transcript_pages_are_bounded_chronological_and_item_anchored(self):
         from unittest.mock import AsyncMock
@@ -227,7 +221,10 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             for i in reversed(range(80))
         ]
 
-        async def page(method, params):
+        async def page(method, params, **kwargs):
+            if method == "thread/turns/list":
+                self.assertEqual(params["itemsView"], "notLoaded")
+                return {"data": []}
             self.assertEqual(method, "thread/items/list")
             self.assertEqual(params["threadId"], T)
             self.assertEqual(params["sortDirection"], "desc")
@@ -276,8 +273,8 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             return {"data": raw[offset:end], "nextCursor": str(end) if end < len(raw) else None}
 
         m.rpc.call.side_effect = page
-        recent = await m.history.transcript(T, None, 30, "messages")
-        older = await m.history.transcript(T, recent["nextCursor"], 30, "messages")
+        recent = await m.history.transcript(T, None, 30)
+        older = await m.history.transcript(T, recent["nextCursor"], 30)
         self.assertLessEqual(json_bytes(recent), TRANSCRIPT_PAGE_BYTES)
         items = older["turns"][0]["items"] + recent["turns"][0]["items"]
         self.assertEqual([item["id"] for item in items], [str(n) for n in range(40)])
@@ -294,7 +291,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Conflict):
             await m.history.transcript(T, "same")
 
-    async def test_history_rebases_first_page_and_keeps_chronological_order(self):
+    async def test_transcript_deduplicates_repeated_anchor_and_keeps_chronological_order(self):
         from unittest.mock import AsyncMock
 
         m = SessionManager(frozenset({T}))
@@ -302,31 +299,37 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         m.connected = True
         m.rpc = AsyncMock()
 
-        def page(ids, cursor):
+        async def page(method, params, **kwargs):
+            if method == "thread/turns/list":
+                self.assertEqual(params["itemsView"], "notLoaded")
+                return {"data": []}
+            self.assertEqual(method, "thread/items/list")
+            ids, cursor = {
+                None: (["c", "b"], "cursor"),
+                "cursor": (["b", "a"], "next"),
+                "next": (["z"], None),
+            }[params["cursor"]]
             return {
                 "data": [
                     {
-                        "id": i,
-                        "status": "completed",
-                        "items": [{"type": "agentMessage", "id": i + "-item", "text": i}],
+                        "turnId": i,
+                        "item": {"type": "agentMessage", "id": i + "-item", "text": i},
                     }
                     for i in ids
                 ],
                 "nextCursor": cursor,
             }
 
-        m.rpc.call.side_effect = [page(["c", "b"], "cursor"), page(["b", "a"], "next"), page(["z"], None)]
-        result = await m.history.turns_page(T, None)
-        self.assertEqual([t["id"] for t in result["turns"]], ["a", "b", "c"])
-        self.assertEqual(result["nextCursor"], "next")
-        result = await m.history.turns_page(T, "next")
-        self.assertEqual([t["id"] for t in result["turns"]], ["z"])
+        m.rpc.call.side_effect = page
+        result = await m.history.transcript(T, None, 4)
+        self.assertEqual([t["id"] for t in result["turns"]], ["z", "a", "b", "c"])
+        self.assertIsNone(result["nextCursor"])
         with self.assertRaises(KeyError):
-            await m.history.turns_page(OTHER, None)
+            await m.history.transcript(OTHER, None)
         self.assertEqual(len(m.states[T].turns), 0)
         self.assertTrue(
             all(
-                call.args[0] == "thread/turns/list" and call.args[1]["threadId"] == T
+                call.args[0] in {"thread/items/list", "thread/turns/list"} and call.args[1]["threadId"] == T
                 for call in m.rpc.call.call_args_list
             )
         )

@@ -64,13 +64,12 @@ class ServiceServer(uvicorn.Server):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="codex-rc")
-    parser.add_argument("--mode", choices=("central",), help="Central deployment.")
     parser.add_argument("-c", "--config", type=Path, help="Read startup settings from a TOML file.")
-    parser.add_argument("--data-dir", type=Path, help="Use this private Central state directory.")
+    parser.add_argument("--data-dir", type=Path, help="Use this private state directory.")
     parser.add_argument("--check", action="store_true", help="Validate settings and TLS without starting.")
     args = parser.parse_args(argv)
     try:
-        with configuration_environment(args.config, args.mode, data_dir=args.data_dir):
+        with configuration_environment(args.config, data_dir=args.data_dir):
             serve(check=args.check)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
@@ -83,7 +82,7 @@ def serve(*, check=False):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     config = CentralConfig.from_env()
     if check:
-        check_tls(config, "central")
+        check_tls(config)
         return
     with instance_locks(config.database):
         serve_https(
@@ -91,10 +90,10 @@ def serve(*, check=False):
         )
 
 
-def check_tls(config, mode):
+def check_tls(config):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(config.tls_cert, config.tls_key)
-    print(f"Codex RC {mode} configuration is valid.")
+    print("Codex RC configuration is valid.")
 
 
 def server_options(config):

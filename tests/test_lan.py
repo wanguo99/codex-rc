@@ -22,9 +22,6 @@ from starlette.websockets import WebSocketDisconnect
 from codex_rc.__main__ import tcp_listeners
 
 LAN = "192.168.100.23"
-LAN_ORIGIN = f"https://{LAN}:6201"
-LOCAL_ORIGIN = "https://127.0.0.1:6201"
-FRP_ORIGIN = "https://rc.fixture.example:6201"
 PASSWORD = "synthetic-lan-fixture-password"
 
 
@@ -33,17 +30,7 @@ class LANConfigTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        token = self.root / "access-token"
-        token.write_text(PASSWORD)
-        token.chmod(0o600)
-        self.env = patch.dict(
-            os.environ,
-            {
-                "CODEX_RC_CONFIG_DIR": str(self.root),
-                "CODEX_RC_ORIGINS": f"{LOCAL_ORIGIN},{FRP_ORIGIN}",
-            },
-            clear=True,
-        )
+        self.env = patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": str(self.root)}, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
         self.certificate([LAN, "127.0.0.1"])
@@ -84,7 +71,6 @@ class LANConfigTests(unittest.TestCase):
         with patch.dict(
             os.environ,
             {
-                "CODEX_RC_CENTRAL_DIR": str(self.root),
                 "CODEX_RC_PORT": "6901",
                 "CODEX_RC_LAN_HOST": LAN,
                 "CODEX_RC_ORIGINS": "https://127.0.0.1:6901",
@@ -144,9 +130,7 @@ class LANConfigTests(unittest.TestCase):
         from codex_rc.central.config import CentralConfig, initialize_private_directory
 
         initialize_private_directory(self.root)
-        with patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": str(self.root), "CODEX_RC_LAN_HOST": LAN}):
-            os.environ.pop("CODEX_RC_PORT", None)
-            os.environ.pop("CODEX_RC_ORIGINS", None)
+        with patch.dict(os.environ, {"CODEX_RC_LAN_HOST": LAN}):
             config = CentralConfig.from_env()
             self.assertEqual(config.port, 6202)
             self.assertEqual(
@@ -180,11 +164,15 @@ class TCPListenerTests(unittest.TestCase):
         script = Path(__file__).resolve().parents[1] / "scripts/init-dev-config.py"
         with tempfile.TemporaryDirectory() as directory:
             args = [sys.executable, str(script), "--config-dir", directory]
-            subprocess.run(
+            initial = subprocess.run(
                 args + ["--public-host", LAN, "--public-host", "rc.fixture.example"],
                 check=True,
                 capture_output=True,
             )
+            self.assertNotIn(b"access token:", initial.stdout.lower())
+            self.assertEqual(set(os.listdir(directory)), {"tls.crt", "tls.key"})
+            token = Path(directory) / "access-token"
+            token.write_bytes(b"untouched")
             path = Path(directory) / "tls.crt"
             before = path.read_bytes()
             san = (
@@ -196,3 +184,10 @@ class TCPListenerTests(unittest.TestCase):
             self.assertIn("rc.fixture.example", san.get_values_for_type(x509.DNSName))
             subprocess.run(args + ["--public-host", "other.fixture.example"], check=True, capture_output=True)
             self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(token.read_bytes(), b"untouched")
+            path.unlink()
+            incomplete = subprocess.run(args, capture_output=True)
+            self.assertNotEqual(incomplete.returncode, 0)
+            self.assertIn(b"Incomplete existing certificate pair", incomplete.stderr)
+            self.assertFalse(path.exists())
+            self.assertEqual(token.read_bytes(), b"untouched")

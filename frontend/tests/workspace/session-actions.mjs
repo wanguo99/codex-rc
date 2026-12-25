@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+import { loggedIn } from './logged-in.mjs'
+import { assertDirectoryCreation } from './directory-browser.mjs'
+
+test('lifecycle: browsing Linux directories clears stale choices across targets and epochs', () =>
+  assertDirectoryCreation({ windows: false }))
+
+test('lifecycle: mobile creation in a new Windows directory without any recent directories', () =>
+  assertDirectoryCreation({ windows: true }))
+
+test('lifecycle: renaming keeps the draft through pointer interactions outside the dialog', async () => {
+  await loggedIn(async ({ page, sessionRow, lifecycleWrites, created, row, versions, publish }) => {
+    const title = '重命名测试会话'
+    created.push({ target: 'west', thread: row('created-1', title) })
+    versions.west.revision++
+    publish()
+    const entry = sessionRow(title)
+    const rename = page.getByRole('dialog', { name: '重命名会话', exact: true })
+    const name = rename.getByLabel('新名称')
+    async function openRename() {
+      await entry.locator('.row-more').click()
+      await entry.locator('.row-quick-actions').getByRole('button', { name: '重命名', exact: true }).click()
+      await rename.waitFor()
+    }
+
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      await openRename()
+      assert.equal(await name.inputValue(), title)
+      const draft = '拖选时保留这段尚未保存的新名称'
+      await name.fill(draft)
+      const input = await name.boundingBox()
+      assert.ok(input)
+      const y = input.y + input.height / 2
+      await page.mouse.move(input.x + Math.min(input.width / 2, 180), y)
+      await page.mouse.down()
+      await page.mouse.move(5, y, { steps: 8 })
+      await page.mouse.up()
+      assert.ok(await rename.isVisible(), 'Releasing a text selection over the backdrop must keep the dialog')
+      await page.mouse.click(5, 5)
+      assert.ok(await rename.isVisible(), 'Clicking the backdrop must keep the dialog')
+      assert.equal(await name.inputValue(), draft)
+      assert.equal(lifecycleWrites.length, 0)
+
+      if (width === 1280) await rename.getByTitle('关闭', { exact: true }).click()
+      else await name.press('Escape')
+      await rename.waitFor({ state: 'detached' })
+    }
+
+    await openRename()
+    assert.equal(await name.inputValue(), title)
+    await name.fill('保存的新名称')
+    await rename.getByRole('button', { name: '重命名会话', exact: true }).click()
+    await rename.waitFor({ state: 'detached' })
+    await sessionRow('保存的新名称').waitFor()
+    assert.deepEqual(
+      lifecycleWrites.map(({ action, body }) => [action, body.name]),
+      [['rename', '保存的新名称']],
+    )
+  })
+})
+
+test('lifecycle: historical preview never resumes until an explicit click', async () => {
+  await loggedIn(async ({ page, sessionRow, lifecycleWrites }) => {
+    await page.getByRole('button', { name: /加载更多会话/ }).click()
+    await sessionRow('历史项目').locator('.thread-row').click()
+    await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
+    const resume = page.getByRole('button', { name: '恢复会话', exact: true })
+    await resume.waitFor()
+    const centered = () =>
+      resume.evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const chat = button.closest('.chat').getBoundingClientRect()
+        return Math.abs(box.x + box.width / 2 - chat.x - chat.width / 2) < 1
+      })
+    assert.ok(await centered())
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await centered())
+    assert.equal(lifecycleWrites.length, 0)
+    await resume.click()
+    await resume.waitFor({ state: 'detached' })
+    assert.equal(lifecycleWrites.length, 1)
+    assert.ok(lifecycleWrites[0].path.endsWith('/targets/west/threads/older-id/resume'))
+  })
+})
+
+for (const typing of [true, false])
+  test('interactions: approval focus and steering while typing=' + typing, async () => {
+    await withWorkspaceFixture(async (ctx) => {
+      const { page, a, controls, versions, publish, commandWrites, windowWrites } = ctx
+      ctx.updateAttention(false, undefined, false)
+      // This case steers a turn the user can already see. Only the approval
+      // arrives while typing. A new turn during preflight must stop the send.
+      Object.assign(a, { status: 'active', activeTurnId: 'fixture-active' })
+      await loginWorkspace(ctx)
+      await ctx.sessionRow('项目 A').click()
+      page.setDefaultTimeout(6000)
+      await page.locator('.composer-stop:enabled').waitFor()
+      const input = page.getByLabel('会话消息输入')
+      await input.fill(typing ? '继续补充' : '')
+      await input.focus()
+      const approval = {
+        key: 'steer-approval',
+        title: '审批测试',
+        method: 'item/commandExecution/requestApproval',
+        command: 'echo fixture',
+        cwd: '/fixture/project',
+        reason: '',
+        submitted: false,
+        options: ['accept', 'decline'],
+        contextIncomplete: false,
+      }
+      controls.windowFixtures = { east: [approval], west: [] }
+      Object.assign(a, {
+        flags: ['waitingOnApproval'],
+        needsAttention: true,
+        blockingAttention: true,
+        pendingKeys: [approval.key],
+        pendingCount: 1,
+      })
+      versions.east.revision++
+      publish()
+      const allow = page.getByRole('button', { name: '同意本次', exact: true })
+      await allow.waitFor()
+      assert.ok(await (typing ? input : allow).evaluate((el) => el === document.activeElement))
+      if (typing) {
+        await Promise.all([
+          page.waitForResponse('**/targets/east/threads/shared/messages'),
+          page.locator('button.send:enabled').click(),
+        ])
+        assert.equal(commandWrites.length, 1)
+        assert.equal(commandWrites[0].body.expectedTurnId, 'fixture-active')
+        assert.equal(commandWrites[0].body.text, '继续补充')
+      }
+      assert.equal(windowWrites.length, 0)
+    })
+  })
+
+test('interactions: mobile transcript tap dismisses approval before fullscreen', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, interactionWrites } = ctx
+      page.setDefaultTimeout(5000)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').click()
+      const stack = page.locator('.interaction-window-stack')
+      await stack.getByRole('button', { name: '查看详情', exact: true }).click()
+      const choices = stack.locator('.request-approval button.option')
+      await choices.first().waitFor()
+      assert.match(await choices.first().innerText(), /拒绝/)
+      assert.match(await choices.last().innerText(), /允许/)
+      await stack.getByRole('button', { name: '收起交互面板' }).click()
+      const chat = page.locator('.transcript')
+      const tap = () => chat.tap({ position: { x: 3, y: 10 } })
+      await tap()
+      await stack.getByRole('button', { name: '同意本次' }).waitFor({ state: 'hidden' })
+      assert.equal(await page.locator('.workspace.chat-fullscreen').count(), 0)
+      await tap()
+      await page.locator('.workspace.chat-fullscreen').waitFor()
+      assert.equal(interactionWrites.length, 0)
+    },
+    { hasTouch: true, viewport: { width: 390, height: 844 } },
+  )
+})
+
+test('interactions: dismissing a banner is not approval or resolution', async () => {
+  await loggedIn(async ({ page, sessionRow, interactionWrites, updateAttention }) => {
+    const banner = page.getByRole('region', { name: '待处理交互', exact: true })
+    await banner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+    await banner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+    await banner.waitFor({ state: 'detached' })
+    await sessionRow('项目 B').locator('.red-dot').waitFor()
+    assert.equal(interactionWrites.length, 0)
+    updateAttention(false)
+    await sessionRow('项目 B').locator('.red-dot').waitFor({ state: 'detached' })
+    assert.equal(interactionWrites.length, 0)
+  })
+})

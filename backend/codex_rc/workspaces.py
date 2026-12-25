@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 import time
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import PurePosixPath, PureWindowsPath
 from collections.abc import Awaitable, Callable
 
 from .sessions import SessionManager, ThreadState, Conflict, UncertainOperation
@@ -25,80 +24,8 @@ def windows_workspace(cwd):
 
 
 class Workspaces:
-    def __init__(self, manager: SessionManager, configured: tuple[Path, ...] = ()):
-        self.manager, self.configured = manager, configured
-
-    async def catalog(self) -> dict:
-        m = self.manager
-        if m.allowlist:
-            return {"items": [], "complete": True}
-        if not m.synchronized:
-            raise Conflict("后台尚未完成同步，请稍后刷新工作目录。")
-        rpc, epoch = m.ensure_connected(), m.epoch
-        result = {}
-
-        def add(cwd):
-            if not isinstance(cwd, (str, Path)):
-                return
-            path = Path(cwd)
-            if not path.is_absolute():
-                return
-            try:
-                resolved = path.resolve(strict=True)
-                if not resolved.is_dir() or resolved.parent == resolved:
-                    return
-            except (OSError, RuntimeError, ValueError):
-                return
-            key = hashlib.sha256(str(resolved).encode()).hexdigest()[:32]
-            result[key] = {"id": key, "name": resolved.name, "cwd": str(resolved)}
-
-        complete = True
-        if self.configured:
-            # Configured roots are an explicit allowlist, not an additive grant.
-            for path in self.configured:
-                add(path)
-        else:
-            for state in list(m.states.values()):
-                if (
-                    state.id in m.verified
-                    and m.eligible(state.metadata)
-                    and not state.metadata.get("ephemeral")
-                ):
-                    add(state.metadata.get("cwd"))
-            # Read the same current-account, non-archived metadata index as the
-            # conversation catalog, including unloaded sessions. No thread resume.
-            cursor, seen = None, set()
-            for _ in range(20):
-                params = m.saved_params(cursor)
-                params.update(sortKey="recency_at", useStateDbOnly=True, limit=100)
-                page = await rpc.call("thread/list", params)
-                if epoch != m.epoch or not m.synchronized:
-                    raise Conflict("账户或连接已变化，请重新选择工作目录。")
-                for meta in page.get("data", []):
-                    if m.eligible(meta) and not meta.get("ephemeral"):
-                        add(meta.get("cwd"))
-                cursor = page.get("nextCursor")
-                if not cursor:
-                    break
-                if cursor in seen:
-                    raise Conflict("工作目录分页异常。")
-                seen.add(cursor)
-            else:
-                complete = False
-        if epoch != m.epoch or not m.synchronized:
-            raise Conflict("账户或连接已变化，请重新选择工作目录。")
-        items = sorted(result.values(), key=lambda item: (item["name"].casefold(), item["cwd"]))
-        return {"items": items[:500], "complete": complete and len(items) <= 500}
-
-    async def start(self, workspace_id: str, *, before_send: Callable[[], None] | None = None) -> str:
-        m = self.manager
-        async with m.scan_lock:
-            selected = next(
-                (item for item in (await self.catalog())["items"] if item["id"] == workspace_id), None
-            )
-            if not selected:
-                raise Conflict("请选择已授权、可用的工作目录。")
-            return await self._start_blank(selected["cwd"], before_send=before_send)
+    def __init__(self, manager: SessionManager):
+        self.manager = manager
 
     async def _verify_catalog_path(self, rpc, cwd, authorize):
         m = self.manager
@@ -184,19 +111,16 @@ class Workspaces:
                 raise Conflict("账户或连接已变化，请重新选择工作目录。")
             return await self._start_blank(cwd, before_send=before_send)
 
-    async def _start_blank(self, cwd: str, *, before_send: Callable[[], None] | None = None) -> str:
+    async def _start_blank(self, cwd: str, *, before_send: Callable[[], None]) -> str:
         m = self.manager
         rpc, epoch = m.ensure_connected(), m.epoch
 
         def claim():
             if m.epoch != epoch or m.rpc is not rpc or not m.synchronized:
                 raise Conflict("账户或连接已变化。")
-            if before_send:
-                before_send()
+            before_send()
 
-        result = await rpc.call(
-            "thread/start", {"cwd": cwd}, **({"before_send": claim} if before_send else {})
-        )
+        result = await rpc.call("thread/start", {"cwd": cwd}, before_send=claim)
         if epoch != m.epoch:
             raise UncertainOperation("创建会话结果未知，请刷新列表。")
         meta = result.get("thread") or {}

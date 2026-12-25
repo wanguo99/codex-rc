@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run built browser clients against a private TLS Central with two in-memory Codex targets.
+"""Run built browser clients against a private TLS server with two in-memory Codex targets.
 
 Run after the frontend build, with PYTHONPATH=backend:tests. No live endpoints, keys or
-test-only Web routes. The child uses stdin solely for this fixture's ephemeral login.
+test-only Web routes. The parent uses stdin for ephemeral login and test synchronization.
 """
 
 import asyncio
@@ -12,6 +12,7 @@ import secrets
 import socket
 import tempfile
 import unittest
+from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -80,22 +81,102 @@ class BrowserProbe(CatalogFixture):
                     self.fail("Test listener did not start")
                 await asyncio.sleep(0.02)
 
-    async def test_two_devices_and_lost_creation_receipt(self):
-        wire = self.wires["alpha"]
-        listing = DirectoryListing(wire.cwd, {wire.cwd: []})
-        wire.open_project_sftp = AsyncMock(return_value=listing)
+    @asynccontextmanager
+    async def browsers(self, scenario):
         child = await asyncio.create_subprocess_exec(
             "node",
-            "tests/central-receipts.mjs",
+            "tests/browser-receipts.mjs",
             cwd=FRONTEND,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
         )
         try:
+            payload = {
+                "origin": self.origin,
+                "password": self.secret,
+                "target": self.ids[0],
+                "thread": T,
+                "scenario": scenario,
+            }
+            child.stdin.write((json.dumps(payload) + "\n").encode())
+            await child.stdin.drain()
+            yield child
+        finally:
+            if child.returncode is None:
+                child.terminate()
+                await child.wait()
+
+    async def test_peer_finishes_turn_after_preflight_before_dispatch(self):
+        wire = self.wires["alpha"]
+        manager = self.runtime.active[self.ids[0]].manager
+
+        def receipts():
+            with self.app.state.repository.db() as db:
+                rows = db.execute(
+                    "SELECT operation_id, state, actor_device, target_id, thread_id, action FROM central_operations"
+                ).fetchall()
+            for row in rows:
+                self.assertEqual(tuple(row)[3:], (self.ids[0], T, "message"))
+            return {row[0]: (row[1], row[2]) for row in rows}
+
+        def assert_starts(*ids):
+            self.assertEqual(
+                [
+                    (target, name, params.get("threadId"), params.get("clientUserMessageId"))
+                    for target, transport in self.wires.items()
+                    for name, params in transport.calls
+                    if name.startswith("turn/") or name in ("thread/start", "thread/delete")
+                ],
+                [("alpha", "turn/start", T, operation_id) for operation_id in ids],
+            )
+
+        async with self.browsers("send-race") as child, asyncio.timeout(55):
+            # Browser A holds the real outbound POST after its last control GET.
+            # Only B may reach the server until its synthetic native turn ends.
+            event = json.loads(await child.stdout.readline())
+            self.assertEqual(event["stage"], "peer-started")
+            peer, stale = event["peer"], event["stale"]
+            self.assertNotEqual(peer, stale)
+            assert_starts(peer)
+            first = receipts()
+            self.assertEqual(set(first), {peer})
+            self.assertEqual(first[peer][0], "confirmed")
+            turn = wire.active_turn
+            self.assertTrue(turn)
+            self.assertEqual(manager.require(T).active_turn, turn)
+            wire.active_turn = None
+            for method, fields in [
+                ("turn/completed", {"turn": {"id": turn, "status": "completed", "items": []}}),
+                ("thread/status/changed", {"status": {"type": "idle"}}),
+            ]:
+                await wire.q.put(json.dumps({"method": method, "params": {"threadId": T, **fields}}))
+            async with asyncio.timeout(5):
+                while manager.require(T).active_turn or manager.require(T).facts().status != "idle":
+                    await asyncio.sleep(0.01)
+            self.assertEqual(manager.require(T).turns[turn]["status"], "completed")
+            child.stdin.write(b"peer-idle\n")
+            await child.stdin.drain()
+            self.assertEqual((await child.stdout.readline()).strip(), b"stale-rejected")
+            assert_starts(peer)
+            after = receipts()
+            self.assertEqual(set(after), {peer, stale})
+            self.assertEqual(after[peer], first[peer])
+            self.assertEqual(after[stale][0], "rejected")
+            self.assertNotEqual(after[stale][1], after[peer][1])
+            child.stdin.write(b"allow-retry\n")
+            await child.stdin.drain()
+            retry = json.loads(await child.stdout.readline())["retry"]
+            self.assertEqual(await child.wait(), 0)
+            self.assertNotIn(retry, after)
+            assert_starts(peer, retry)
+            self.assertEqual(receipts(), {**after, retry: ("confirmed", after[stale][1])})
+
+    async def test_two_devices_and_lost_creation_receipt(self):
+        wire = self.wires["alpha"]
+        listing = DirectoryListing(wire.cwd, {wire.cwd: []})
+        wire.open_project_sftp = AsyncMock(return_value=listing)
+        async with self.browsers("receipts") as child:
             async with asyncio.timeout(85):
-                payload = {"origin": self.origin, "password": self.secret, "target": self.ids[0]}
-                child.stdin.write((json.dumps(payload) + "\n").encode())
-                await child.stdin.drain()
                 self.assertEqual((await child.stdout.readline()).strip(), b"subscribed")
                 manager = self.runtime.active[self.ids[0]].manager
                 self.assertTrue(manager.states[T].attached)
@@ -201,10 +282,6 @@ class BrowserProbe(CatalogFixture):
                 await asyncio.wait_for(self.app.state.announce_update(), 2)
                 self.assertEqual(await child.wait(), 0)
                 self.assertEqual((await child.stdout.read()).strip(), b"update-notified")
-        finally:
-            if child.returncode is None:
-                child.terminate()
-                await child.wait()
         self.assertEqual(len(wire.responses), 2)
         self.assertFalse(self.wires["beta"].responses)
         self.assertEqual([p for name, p in wire.calls if name == "thread/start"], [{"cwd": wire.cwd}])

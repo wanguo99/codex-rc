@@ -13,17 +13,17 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from ..domain import Conflict, StaleScope
+from .operation_capacity import CAPACITY, operation_usage
 from .operation_recovery import OperationRecovery
 from .scoped_cursor import ScopedCursor
 
-CAPACITY = 10_000
 CONNECTION_ACCOUNT_PREFIX = "connection:"
 
 
 class OperationRefused(Exception):
     def __init__(
         self,
-        reason: Literal["conflict", "busy", "capacity", "duplicate", "identity", "interaction"],
+        reason: Literal["conflict", "busy", "capacity", "duplicate", "identity", "interaction", "stale"],
         message: str,
     ):
         super().__init__(message)
@@ -163,13 +163,7 @@ class CentralOperations:
 
     @staticmethod
     def used(db, target):
-        # Each member consumes one place. An admitted member is counted only
-        # by its operation, while skipped and pending IDs remain reserved.
-        return db.execute(
-            """SELECT (SELECT COUNT(*) FROM central_operations WHERE target_id=?)
-                    + (SELECT COUNT(*) FROM central_batch_members WHERE target_id=? AND decision!='admitted')""",
-            (target, target),
-        ).fetchone()[0]
+        return operation_usage(db, target)
 
     def ensure_capacity(self, db, target, count=1):
         if self.used(db, target) + count > CAPACITY:
@@ -239,6 +233,10 @@ class CentralOperations:
             return self.view(row, restricted=not scope.includes(row))
         scope.require_identity()
         if scope.epoch != body.connectionEpoch:
+            # Only a fresh, unreserved ID can be certified as never sent.
+            # A batch member already belongs to a durable reservation.
+            if batch is None:
+                raise OperationRefused("stale", "环境连接已变化，请刷新后重新操作。")
             raise StaleScope("环境连接已变化。")
         if db.execute(
             """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND

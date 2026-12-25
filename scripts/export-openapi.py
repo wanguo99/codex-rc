@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the Central HTTP contract from offline synthetic applications."""
+"""Export the Codex RC HTTP contract from offline synthetic applications."""
 
 import json
 import tempfile

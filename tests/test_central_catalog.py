@@ -1,4 +1,4 @@
-"""Central catalog integration regressions using an isolated synthetic App Server fixture."""
+"""Codex RC catalog integration regressions using an isolated synthetic App Server fixture."""
 
 import asyncio
 from time import time

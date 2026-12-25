@@ -11,8 +11,8 @@
 - [Windows 桌面控制台](windows-desktop.md)说明安装、配置及启停。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。
-- [统一 Central 发布入口](shared-release.md)：多账号签名发布、GitHub 更新配置、完整更新与回退。
-- [Central 用户与环境设计](central-account-environments.md)、[本机 SSH 接入与直连退役](central-local-target.md)。
+- [统一发布入口](shared-release.md)：多账号签名发布、GitHub 更新配置、完整更新与回退。
+- [Web 用户与环境设计](central-account-environments.md)、[本机 SSH 接入与直连退役](central-local-target.md)。
 - [运维手册](central-m7-operations.md)、[运行诊断](operational-monitoring.md)。
 - [项目反馈与旧工单说明](support-tickets.md)。
 - [测试体系与分域执行](testing.md)：独立夹具、浏览器场景、后端分域和回归命令。
@@ -21,9 +21,9 @@
 
 - [浏览器共享登录与会话内 SSH 终端设计及开发计划](browser-login-and-ssh-terminal-plan.md)（设计稿）涵盖认证迁移、独立 SSH 浮窗、Windows 与手机适配、验收矩阵和回退。
 - [Codex RC 工作台体验与多设备协同开发计划](multi-device-coordination-plan.md) 包含[交付顺序](multi-device-coordination-plan.md#delivery)、[首个 PR 的每轮执行记录实施卡](multi-device-coordination-plan.md#turn-activity)、多端一致性与[发布验收门槛](multi-device-coordination-plan.md#quality)。
-- [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
-- Linux 与 Windows 跨平台从 P0 原生单文件打包试验开始，涵盖单 Central 宿主适配、首启、在线备份、跨机接替和旧聊天页升级验收。[跨平台系统抽象方案](os-platform-abstraction-plan.md)
-- [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
+- [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[多环境架构决策（历史）](central-m0-adr.md)。
+- Linux 与 Windows 跨平台从 P0 原生单文件打包试验开始，涵盖单服务宿主适配、首启、在线备份、跨机接替和旧聊天页升级验收。[跨平台系统抽象方案](os-platform-abstraction-plan.md)
+- [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[多环境工作台（历史）](central-m6-workspace.md)。
 - [主题管理与移动浏览器配色适配方案](theme-browser-compatibility-plan.md)：深浅色、跟随系统、首次渲染、Safari 视口边缘取色、实施记录及真机验收。
 - [持久认证上下文与工作台请求调度重构](session-authentication-refactor.md)记录 AUTH-P0 专项，涵盖一次登录、复用 SSH 长连接、请求范围与身份失效、A0–A5 及性能/安全验收。
 - [AUTH-P0 A0 审计与性能基线](auth-p0-a0-audit.md)：现有调用预算、HTTP/WSS 安全门槛、固定合成夹具、实测数据及 A1 迁移条件。
@@ -32,18 +32,19 @@
 - [AUTH-P0 A3 写路径与待交互](auth-p0-a3-write-path.md)：普通写入零额外身份查询、未就绪禁止发送、审批/幂等保护及性能对照。
 - [AUTH-P0 A4 首屏及多目标调度](auth-p0-a4-startup.md)：统一启动壳、目标独立加载、慢设备隔离和性能对照。
 - [AUTH-P0 A5 综合验收及活跃优先分页](auth-p0-a5-final.md)：最终身份入口、历史限量与滚动、回归、协议及发布验收边界。
-- [Central SSH 传输](central-m2-transport.md)、[目标授权与基础数据](central-m3-foundation.md)。
-- API 契约：[Central v2](api-v2.json)；事件契约：[v2](events-v2.json)。旧 v1 契约保留于 Git 历史。
+- [SSH 传输](central-m2-transport.md)、[目标授权与基础数据](central-m3-foundation.md)。
+- API 契约：[HTTP v2](api-v2.json)；事件契约：[v2](events-v2.json)。旧 v1 契约保留于 Git 历史。
 
 ## 开发与验收
 
+- [单一服务实施与验证](single-service-implementation.md)记录当前改动、接口调整、保留的存储格式和发布状态。
 - [单一服务代码审查与清理清单](single-service-code-review.md)（2026-12-26）列出 Local 退役残留、Central 去名边界、前后端一致性、架构及工作台体验问题，附复现步骤和验收建议。
 - [商用交付评估](commercial-readiness-assessment.md)汇总优化前的风险、故障复现、性能基线与证据限制。[目录选择上线前的评估存档](commercial-readiness-review.md)保留早期数据。
 - [商用优化并行开发计划](commercial-optimization-plan.md)列出文件归属、共同约定和验收顺序。首轮 [P0 验证记录](commercial-p0-verification.md)列出已完成工作、升级条件和限制。其余任务见[暂停待办](commercial-optimization-plan.md#paused)。四份任务书分别是 [A 后端写入与操作核对](commercial-plan-a-writes.md)、[B 原生状态与目录读取](commercial-plan-b-runtime.md)、[C 前端工作台与交互](commercial-plan-c-workspace.md)、[D 验证、运维与交付](commercial-plan-d-delivery.md)。
 - [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
 - [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
 - [架构、模块解耦与数据一致性重构计划](architecture-quality-roadmap.md)整理 AQ0–AQ8 的改造范围、测试基线、验收和回退条件。
-- [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。
+- [单一服务架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。
 - [模块解耦与状态管理开发方案](module-decoupling-development-plan.md)涵盖身份与账户、SSH 连接、状态失效、操作复用、分阶段验收和交接。
 - [企业级重构设计](enterprise-refactor-design.md)、[实施与交接](enterprise-refactor-work-plan.md)、[前端实施记录](frontend-unification-progress.md)。
 - [功能矩阵](central-feature-matrix.md)、[数据一致性](data-consistency-audit.md)、[性能验证](enterprise-performance.md)。

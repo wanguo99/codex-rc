@@ -18,7 +18,6 @@ type Options = {
   environments: Ref<EnvironmentSummary[]>
   refs: Readonly<Ref<Row[]>>
   initialArchived: boolean
-  environmentLabels: boolean
   preference: (row: Row) => Organization
   inputTime: (row: Row) => number
   timeSource: SessionTimeSource
@@ -126,18 +125,14 @@ export function useSessionList(options: Options) {
     ].sort(compareDirectories),
   )
   const filterGroups = computed<SessionFilterGroup[]>(() => [
-    ...(options.environmentLabels
-      ? [
-          {
-            kind: 'device' as const,
-            label: '设备',
-            options: [
-              { value: '', label: '全部' },
-              ...environments.value.map((env) => ({ value: env.target, label: env.label })),
-            ],
-          },
-        ]
-      : []),
+    {
+      kind: 'device',
+      label: '设备',
+      options: [
+        { value: '', label: '全部' },
+        ...environments.value.map((env) => ({ value: env.target, label: env.label })),
+      ],
+    },
     {
       kind: 'status',
       label: '状态',

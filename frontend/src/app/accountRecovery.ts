@@ -1,4 +1,4 @@
-import type { components } from '../generated-central-api'
+import type { components } from '../generated-api-v2'
 
 export type RecoveryMethod = components['schemas']['ConfigureRecovery']['method']
 export type RecoveryQuestion = NonNullable<components['schemas']['ConfigureRecovery']['question']>
@@ -18,7 +18,7 @@ export type AccountFlow = 'invite' | 'admin-recovery' | 'register' | 'recover'
 export type AccountSeed = { flow: AccountFlow; username?: string; code?: string }
 
 export function invitationLink(username: string, code: string) {
-  const url = new URL('/central/', location.origin)
+  const url = new URL('/', location.origin)
   url.hash = new URLSearchParams({ account: 'invite', ...(username ? { username } : {}), code }).toString()
   return url.href
 }

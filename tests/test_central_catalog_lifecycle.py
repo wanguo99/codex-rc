@@ -1,4 +1,4 @@
-"""Central lifecycle integration regressions using an isolated synthetic App Server fixture."""
+"""Codex RC lifecycle integration regressions using an isolated synthetic App Server fixture."""
 
 import json
 from uuid import uuid4

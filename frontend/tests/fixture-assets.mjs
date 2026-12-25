@@ -41,7 +41,9 @@ test('workspace static fixture snapshots a single build even if files change lat
     const response = await fetch(server.origin + '/assets/fixture.js')
     assert.equal(response.headers.get('content-type'), 'application/javascript')
     assert.equal(await response.text(), 'first')
-    assert.equal(await (await fetch(server.origin + '/central/')).text(), '<html>fixture</html>')
+    for (const path of ['/', '/login', '/central/', '/central/login'])
+      assert.equal(await (await fetch(server.origin + path)).text(), '<html>fixture</html>')
+    assert.equal((await fetch(server.origin + '/central/assets/fixture.js')).status, 404)
     assert.equal((await fetch(server.origin + '/missing')).status, 404)
   } finally {
     try {

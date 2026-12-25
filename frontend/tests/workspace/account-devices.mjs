@@ -8,7 +8,6 @@ export async function runAccountDevices(context) {
     writes,
     api,
     lifecycleWrites,
-    queueWrites,
     reads,
     promptDialog,
     rail,
@@ -33,7 +32,6 @@ export async function runAccountDevices(context) {
         path !== api + '/prompts' &&
         !path.endsWith('/history-search') &&
         !/\/(messages|interrupt|settings)$/.test(path) &&
-        !/\/queue(?:\/[^/]+)?$/.test(path) &&
         !/\/operations\/[^/]+\/review$/.test(path) &&
         !lifecycleWrites.some((item) => item.path === path) &&
         !/\/interactions\/[^/]+\/responses$/.test(path),
@@ -48,8 +46,7 @@ export async function runAccountDevices(context) {
       api + '/auth/logout',
     ],
   )
-  assert.equal(queueWrites.length, 0)
-  assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
+  assert.ok(![...reads, ...writes].some((path) => /\/queue(?:\/|$)/.test(path)))
   controls.secondAccount = true
   await page.getByLabel('用户名', { exact: true }).fill('fixture')
   await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
@@ -277,7 +274,7 @@ export async function runAccountDevices(context) {
     await platform.getByRole('button', { name: '创建邀请' }).click()
     await platform.locator('input[readonly]').waitFor()
     const inviteLink = new URL(await platform.locator('input[readonly]').inputValue())
-    assert.equal(inviteLink.pathname, '/central/')
+    assert.equal(inviteLink.pathname, '/')
     assert.equal(inviteLink.search, '')
     assert.deepEqual(Object.fromEntries(new URLSearchParams(inviteLink.hash.slice(1))), {
       account: 'invite',

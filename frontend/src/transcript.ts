@@ -1,6 +1,5 @@
 import type { ThreadSummary, Turn } from './types'
 
-export const TRANSCRIPT_PAGE_SIZE = 30
 export const VIRTUALIZE_AFTER = 120
 
 export function exportLoadedTranscript(thread: Pick<ThreadSummary, 'id' | 'title'>, turns: Turn[]) {
@@ -51,20 +50,3 @@ export function transcriptBlocks(turns: Turn[]) {
 }
 
 export const recordCount = (turns: Turn[]) => turns.reduce((count, turn) => count + turn.items.length, 0)
-
-export function splitLatest(turns: Turn[], limit: number): { older: Turn[]; latest: Turn[] } {
-  const older: Turn[] = [],
-    latest: Turn[] = []
-  let remaining = limit
-  for (const turn of [...turns].reverse()) {
-    const split = Math.max(0, turn.items.length - remaining)
-    if (split) older.unshift({ ...turn, items: turn.items.slice(0, split) })
-    if (
-      split < turn.items.length ||
-      (!turn.items.length && (turn.status === 'inProgress' || turn.status === 'failed'))
-    )
-      latest.unshift({ ...turn, items: turn.items.slice(split) })
-    remaining -= turn.items.length - split
-  }
-  return { older, latest }
-}

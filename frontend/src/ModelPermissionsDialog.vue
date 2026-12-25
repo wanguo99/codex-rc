@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { backdropDismiss } from './backdropDismiss'
 import { useDialogFocus } from './dialogFocus'
-const { trap } = useDialogFocus()
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { request } from './api'
 import type { ModelOption, ModelCatalog, PermissionCatalog, SettingsCommand } from './domain/usage'
 import type { ThreadSummary } from './domain/session'
 const props = defineProps<{
   base?: string
+  returnTo?: HTMLElement | null
   thread: Pick<ThreadSummary, 'id' | 'needsAttention'> &
     Partial<
       Pick<
@@ -21,6 +21,7 @@ const props = defineProps<{
   readProfiles?: (signal: AbortSignal) => Promise<PermissionCatalog>
   applySettings?: (command: SettingsCommand) => Promise<void>
 }>()
+const { trap } = useDialogFocus('dialog', () => props.returnTo)
 const emit = defineEmits<{ close: [] }>()
 const model = ref(props.thread.model ?? ''),
   effort = ref(props.thread.reasoningEffort ?? ''),
@@ -123,13 +124,13 @@ const backdropEvents = backdropDismiss(() => !saving.value && emit('close'))
 <template>
   <div class="modal-scrim" v-on="backdropEvents">
     <section
-      class="dialog central-settings"
+      class="dialog model-permissions-dialog"
       ref="dialog"
       @keydown="trap"
       role="dialog"
       aria-modal="true"
       aria-label="模型与权限设置"
-      @keydown.esc="!saving && emit('close')"
+      @keydown.esc.stop.prevent="!saving && emit('close')"
     >
       <header class="dialog-header">
         <h2>模型与权限设置</h2>
@@ -205,19 +206,19 @@ const backdropEvents = backdropDismiss(() => !saving.value && emit('close'))
   </div>
 </template>
 <style scoped>
-.central-settings {
+.model-permissions-dialog {
   width: min(100%, 30rem);
 }
-.central-settings .dialog-body {
+.model-permissions-dialog .dialog-body {
   display: grid;
   gap: 9px;
 }
-.central-settings label {
+.model-permissions-dialog label {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
-.central-settings select {
+.model-permissions-dialog select {
   font-size: 16px;
   width: 100%;
   max-width: 100%;

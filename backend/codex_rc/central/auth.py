@@ -29,7 +29,7 @@ REMEMBER_SECONDS = 30 * 86400
 class CentralAuth:
     def __init__(self, repo: CentralRepository, key: bytes, *, remember_days=30):
         if len(key) != 32:
-            raise ValueError("Central session key must have 32 bytes.")
+            raise ValueError("Codex RC session key must have 32 bytes.")
         self.repo = repo
         self.remember_seconds = remember_days * 86400
         with repo.db() as db:

@@ -1,11 +1,53 @@
-"""Connection admission, visible phase and live owner checks."""
+"""Connection admission, visible phase, recovery and live owner checks."""
 
+from dataclasses import dataclass, replace
 from enum import Enum
 from time import time
 
-from .connection_attempts import MANUAL_DISCONNECT
+from .connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST
 from .repository import CentralIdentity
+from .ssh_connector import ApprovedSSHBinding
 from .vault import CredentialVault
+
+RECOVERY_STABLE_SECONDS = 30.0
+
+
+@dataclass(frozen=True)
+class RecoveryPlan:
+    binding: ApprovedSSHBinding
+    password_revision: str | None
+    key_revision: int | None
+    deadlines: tuple[float, ...]
+    generation: str | None = None
+
+    def next_attempt(self, now: float):
+        deadline, *remaining = self.deadlines
+        return max(0, deadline - now), replace(self, deadlines=tuple(remaining))
+
+
+@dataclass(frozen=True)
+class RecoveryDecision:
+    error: str | None
+    retry: bool
+    plan: RecoveryPlan | None
+    stable: bool
+
+
+def recovery_decision(error, *, retryable, online, verified_since, lost_at, plan):
+    """Classify a loss once, before retiring the connection or checking grants."""
+    stable = bool(verified_since and lost_at - verified_since >= RECOVERY_STABLE_SECONDS)
+    if not retryable:
+        return RecoveryDecision(error, False, None, stable)
+    remaining = bool(plan and (plan.deadlines or plan.generation))
+    if not online:
+        # A failed first verification may only continue an existing round.
+        return RecoveryDecision(error, remaining, plan, stable)
+    if error == VERIFIED_TRANSPORT_LOST:
+        if stable:
+            plan = None
+        elif plan and not remaining:
+            return RecoveryDecision("codex_recovery_exhausted", False, None, stable)
+    return RecoveryDecision(error, True, plan, stable)
 
 
 class ConnectionPhase(Enum):

@@ -145,10 +145,10 @@ async def run():
                 assert set(versions) == {target}
                 assert await ready()
                 assert failed_targets(runtime.registry.repo.path) == 1
+                http.cookies.set(COOKIE, token)
                 status = (
                     await http.get(
                         API + "/diagnostics",
-                        cookies={COOKIE: token},
                         headers={"X-RC-Device": identity.device_id},
                     )
                 ).json()

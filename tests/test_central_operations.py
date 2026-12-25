@@ -12,7 +12,7 @@ from io import StringIO
 
 from fastapi import HTTPException
 
-from codex_rc.cli import main, unit_name
+from codex_rc.cli import main
 from codex_rc.central.auth import CentralAuth
 from codex_rc.central.budget import ReadBudget
 from codex_rc.central.backup import backup_central, inspect_database, stage_restore, verify_backup
@@ -147,7 +147,7 @@ class PrivateBackupTests(unittest.TestCase):
                 portable.main(["backup", "--upgrade-schema"])
         staged = target / "central.sqlite3"
         self.assertEqual(inspect_database(staged), (SCHEMA_VERSION, True))
-        self.assertEqual(inspect_restore(target)["authorization"], "isolated")
+        self.assertEqual(inspect_restore(target), {"authorization": "isolated"})
         with self.assertRaisesRegex(ValueError, "isolated"):
             require_released(staged)
         self.assertIsNone(CentralRepository(staged).identity("synthetic-device"))
@@ -159,7 +159,7 @@ class PrivateBackupTests(unittest.TestCase):
             )
             self.assertFalse(db.execute("SELECT 1 FROM central_batches").fetchone())
         self.assertEqual(reconcile(target, source)["conflicts"], [])
-        self.assertEqual(inspect_restore(target)["authorization"], "isolated")
+        self.assertEqual(inspect_restore(target), {"authorization": "isolated"})
         self.assertEqual(reconcile(target, source, apply=True)["authorization"], "released")
         require_released(staged)
         self.assertEqual(source.read_bytes(), original)
@@ -258,27 +258,24 @@ class PrivateBackupTests(unittest.TestCase):
             backup_central(self.root)
         self.assertEqual(list((self.root / "backups").iterdir()), [])
 
-    def test_cli_requires_explicit_central_and_no_changes_for_dry_run(self):
+    def test_cli_no_changes_for_dry_run(self):
         with patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": str(self.root)}, clear=False):
             with redirect_stdout(StringIO()):
-                self.assertEqual(main(["backup", "--mode", "central", "--dry-run"]), 0)
+                self.assertEqual(main(["backup", "--dry-run"]), 0)
             self.assertFalse((self.root / "backups").exists())
             with redirect_stdout(StringIO()):
-                self.assertEqual(main(["backup", "--mode", "central"]), 0)
+                self.assertEqual(main(["backup"]), 0)
             snapshot = next((self.root / "backups").iterdir())
             with redirect_stdout(StringIO()):
-                self.assertEqual(
-                    main(["verify-backup", "--mode", "central", "--backup-dir", str(snapshot)]), 0
-                )
+                self.assertEqual(main(["verify-backup", "--backup-dir", str(snapshot)]), 0)
 
 
-class DeploymentModeTests(unittest.TestCase):
-    def test_independent_units_directories_and_modes(self):
-        self.assertEqual(unit_name(), "codex-rc.service")
-        with self.assertRaises(ValueError):
-            unit_name("local")
-        with patch.dict(os.environ, {"CODEX_RC_MODE": "local"}):
-            self.assertEqual(main(["doctor", "--mode", "central"]), 1)
+class ServiceTests(unittest.TestCase):
+    def test_unsupported_settings_abort_before_doctor(self):
+        with patch.dict(os.environ, {"CODEX_RC_MODE": "local"}), patch("codex_rc.cli.doctor") as doctor:
+            with redirect_stderr(StringIO()):
+                self.assertEqual(main(["doctor"]), 1)
+            doctor.assert_not_called()
 
     def test_per_user_request_budget_cannot_be_bypassed_by_multiple_devices(self):
         with tempfile.TemporaryDirectory() as tmp:

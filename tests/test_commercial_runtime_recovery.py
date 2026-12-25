@@ -4,7 +4,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from central_catalog_fixture import CatalogFixture
-from codex_rc.central.runtime import RECOVERY_OFFSETS, RECOVERY_STABLE_SECONDS
+from codex_rc.central.connection_policy import RECOVERY_STABLE_SECONDS
+from codex_rc.central.runtime import RECOVERY_OFFSETS
 from codex_rc.central.vault import initialize_vault_key
 from codex_rc.transport import TransportFailure
 from test_commercial_runtime_events import until

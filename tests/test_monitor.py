@@ -62,22 +62,22 @@ class MonitorTests(unittest.TestCase):
         }
 
     def test_private_snapshot_and_instance_lock(self):
-        path = monitor.snapshot_path(self.db, "central")
+        path = monitor.snapshot_path(self.db)
         self.assertIsNone(monitor.lock_owner(self.root))
         with instance_locks(self.db):
             owner = monitor.lock_owner(self.root)
             self.assertEqual(owner, os.getpid())
             monitor.publish_snapshot(path, {**self.metrics, "ignored": "private-fixture"})
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            reading = monitor.runtime_status(self.db, "central", owner)
+            reading = monitor.runtime_status(self.db, owner)
             self.assertEqual(reading["onlineTargets"], 1)
             self.assertNotIn("ignored", reading)
             self.assertNotIn("pid", reading)
             with self.assertRaises(ValueError):
-                monitor.runtime_status(self.db, "central", owner + 1)
+                monitor.runtime_status(self.db, owner + 1)
             with patch.object(monitor.time, "time", return_value=time.time() + 60):
                 with self.assertRaises(ValueError):
-                    monitor.runtime_status(self.db, "central", owner)
+                    monitor.runtime_status(self.db, owner)
         self.assertIsNone(monitor.lock_owner(self.root))
 
     def test_ledger_aggregation_never_writes_and_excludes_reviewed(self):
@@ -127,10 +127,10 @@ class MonitorTests(unittest.TestCase):
             patch.object(monitor, "certificate_seconds", return_value=(100, True)),
         ):
             monitor.publish_snapshot(
-                monitor.snapshot_path(self.db, "central"),
+                monitor.snapshot_path(self.db),
                 {**self.metrics, "stalledFeeds": 1},
             )
-            report = monitor.report(cfg, "central")
+            report = monitor.report(cfg)
         self.assertTrue(report["ready"])
         self.assertEqual(report["instanceLock"], "held")
         self.assertEqual(
@@ -149,7 +149,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_scan_alerts_clear_on_recovery_without_exposing_unlisted_fields(self):
         cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate")
-        path = monitor.snapshot_path(self.db, "central")
+        path = monitor.snapshot_path(self.db)
         counts = dict(
             staleScans=0,
             degradedScans=0,
@@ -158,25 +158,27 @@ class MonitorTests(unittest.TestCase):
             pendingDuringAttach=3,
             resolvedRequests=1,
             transcriptResets=1,
+            threadCleanupRetries=2,
+            threadCleanupFailed=1,
         )
         with instance_locks(self.db), patch("codex_rc.cli.probe", return_value=True):
             for bad in ("staleScans", "degradedScans"):
                 monitor.publish_snapshot(path, {**self.metrics, **counts, bad: 1})
-                self.assertIn("session_scan_degraded", monitor.report(cfg, "central")["alerts"])
+                self.assertIn("session_scan_degraded", monitor.report(cfg)["alerts"])
             monitor.publish_snapshot(path, {**self.metrics, **counts, "targetName": "private-fixture"})
-            report = monitor.report(cfg, "central")
+            report = monitor.report(cfg)
             self.assertNotIn("session_scan_degraded", report["alerts"])
             self.assertLessEqual(counts.items(), report["runtime"].items())
             self.assertNotIn("targetName", report["runtime"])
             monitor.publish_snapshot(path, {**self.metrics, **counts, "staleScans": -1})
-            self.assertIn("runtime_observation_unavailable", monitor.report(cfg, "central")["alerts"])
+            self.assertIn("runtime_observation_unavailable", monitor.report(cfg)["alerts"])
 
     def test_invalid_snapshot_is_unavailable(self):
-        path = monitor.snapshot_path(self.db, "central")
+        path = monitor.snapshot_path(self.db)
         path.write_text("[]")
         path.chmod(0o600)
         cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate")
         with instance_locks(self.db), patch("codex_rc.cli.probe", return_value=True):
-            report = monitor.report(cfg, "central")
+            report = monitor.report(cfg)
         self.assertIn("runtime_observation_unavailable", report["alerts"])
         self.assertIsNone(report["runtime"])

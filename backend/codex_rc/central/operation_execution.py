@@ -149,7 +149,7 @@ class OperationExecutor:
             )
 
     async def _execute(self, executor, owner, target, thread, action, body, request_key, batch, scope):
-        connections, journal = self.connections, self.journal
+        journal = self.journal
         entry = None
 
         def authorize():
@@ -203,8 +203,6 @@ class OperationExecutor:
             if action == "interaction":
                 req = verify()
                 asynchronous = isinstance(req, AsyncQuestion)
-                if connections.interaction_claims:
-                    connections.interaction_claims.claim(target, thread, req, operation)
                 if not asynchronous:
                     journal.recovery.dispatched(target, operation, executor, entry.manager, thread, req)
             sent = True

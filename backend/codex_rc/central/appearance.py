@@ -1,6 +1,7 @@
 """Account preferences independent of SSH targets and device layout."""
 
 import json
+from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
@@ -71,32 +72,54 @@ class AppearanceView(StrictBody):
     settings: PersonalSettings | None
 
 
-def account_appearance(database: Path, identity, change: AppearanceChange | None = None):
-    with personal_db(database) as db:
-        db.execute("BEGIN IMMEDIATE")
-        return _appearance(db, database, identity, change)
+def account_appearance(database: Path, identity, change: AppearanceChange | None = None, *, registry=None):
+    with personal_db(database, timeout=1 if change is not None else 0) as db:
+        if change is not None:
+            db.execute("BEGIN IMMEDIATE")
+        # Never hold the shared repository lock while waiting for a personal writer.
+        # A separate read transaction keeps authorization valid through commit.
+        with registry.repo.inspect(database) if registry else nullcontext() as auth:
+            if registry:
+                registry.require_active(auth, identity)
+            view = read_appearance(db, database, identity, import_legacy=change is None)
+            if change is not None:
+                if change.revision != view.revision:
+                    raise HTTPException(409, "其他设备已修改设置，请重新打开设置。")
+                view = AppearanceView(revision=view.revision + 1, settings=change.settings)
+                _store(db, identity, view)
+            db.commit()
+            return view
 
 
-def _appearance(db, database, identity, change):
+def _store(db, identity, view, *, importing=False):
+    sql = "INSERT OR IGNORE" if importing else "INSERT OR REPLACE"
+    return db.execute(
+        sql + " INTO appearance VALUES(?,?,?)",
+        (
+            identity.workspace_id,
+            identity.user_id,
+            json.dumps({**view.model_dump(), "statusFieldsVersion": 2}),
+        ),
+    ).rowcount
+
+
+def read_appearance(db, database, identity, *, import_legacy=False):
+    """Read inside the caller's transaction, including when checking a reading-position write."""
     key = (identity.workspace_id, identity.user_id)
     row = db.execute("SELECT data FROM appearance WHERE workspace=? AND user=?", key).fetchone()
-
-    def save(view):
-        db.execute(
-            "INSERT OR REPLACE INTO appearance VALUES(?,?,?)",
-            (*key, json.dumps({**view.model_dump(), "statusFieldsVersion": 2})),
-        )
-
-    scope = "\0".join((database.name, identity.workspace_id, identity.user_id))
-    name = "appearance-" + sha256(scope.encode()).hexdigest() + ".json"
     try:
-        data = json.loads(row[0]) if row else read(database.parent, name)
+        if row:
+            data = json.loads(row[0])
+        else:
+            scope = "\0".join((database.name, *key))
+            name = "appearance-" + sha256(scope.encode()).hexdigest() + ".json"
+            data = read(database.parent, name)
+        if not isinstance(data, dict) or (row and not data):
+            raise ValueError("Invalid appearance")
         if data and isinstance(data.get("settings"), dict) and "chatMargin" in data["settings"]:
             # A pixel margin has no unique percentage without the old viewport.
             data["settings"].pop("chatMargin")
             data["settings"].setdefault("chatWidth", 90)
-        if data is not None and not isinstance(data, dict):
-            raise ValueError("Invalid appearance")
         version = data.pop("statusFieldsVersion", 1) if data else 1
         current = AppearanceChange.model_validate(data) if data else None
         if current and version == 1:
@@ -107,15 +130,11 @@ def _appearance(db, database, identity, change):
             fields.append("permission")
             if "quota" in fields:
                 fields.extend(["resetTime", "resetCountdown"])
-        if current and not row:
-            save(current)
-        revision = current.revision if current else 0
-        if change is None:
-            return AppearanceView(revision=revision, settings=current.settings if current else None)
-        if change.revision != revision:
-            raise HTTPException(409, "其他设备已修改设置，请重新打开设置。")
-        saved = AppearanceView(revision=revision + 1, settings=change.settings)
-        save(saved)
-        return saved
+        if current and not row and import_legacy and not _store(db, identity, current, importing=True):
+            # Another device populated this account after our first read.
+            return read_appearance(db, database, identity)
+        return AppearanceView(
+            revision=current.revision if current else 0, settings=current.settings if current else None
+        )
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "个人设置暂时不可用。") from exc

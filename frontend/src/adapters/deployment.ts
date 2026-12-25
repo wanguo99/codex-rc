@@ -6,12 +6,12 @@ export class DeploymentIncompatible extends Error {
 
 export let sshTerminalEnabled = false
 
-type Deployment = { mode: 'central'; messageLimits: unknown }
+type Deployment = { messageLimits: unknown }
 
 async function readMarker(path: string, signal: AbortSignal, credentials: RequestCredentials = 'omit') {
   const response = await fetch(path, { credentials, cache: 'no-store', signal })
   if (response.status === 404) return null
-  if ([502, 503, 504].includes(response.status)) throw new Error('运行模式暂不可用')
+  if ([502, 503, 504].includes(response.status)) throw new Error('Codex RC 服务暂不可用')
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
     throw new DeploymentIncompatible()
   try {
@@ -24,9 +24,14 @@ async function readMarker(path: string, signal: AbortSignal, credentials: Reques
 }
 export async function discoverDeployment(signal: AbortSignal): Promise<Deployment> {
   const marker = await readMarker('/api/v2/deployment', signal, 'same-origin')
-  if (marker?.mode === 'central' && marker.apiVersion === 2) {
+  if (
+    marker?.apiVersion === 2 &&
+    !('mode' in marker) &&
+    !('modes' in marker) &&
+    (marker.sshTerminal === undefined || typeof marker.sshTerminal === 'boolean')
+  ) {
     sshTerminalEnabled = marker.sshTerminal === true
-    return { mode: 'central', messageLimits: marker.messageLimits }
+    return { messageLimits: marker.messageLimits }
   }
   throw new DeploymentIncompatible()
 }

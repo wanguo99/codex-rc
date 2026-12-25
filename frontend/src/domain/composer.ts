@@ -1,4 +1,4 @@
-import type { components } from '../generated-central-api'
+import type { components } from '../generated-api-v2'
 
 export const limits: components['schemas']['MessageLimits'] = {
   messageChars: 64000,

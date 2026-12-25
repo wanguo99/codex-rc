@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Create private access token and a development TLS certificate without printing secrets."""
+"""Create a development TLS certificate and key in the specified private directory."""
 
 import argparse
 import ipaddress
 import os
 from pathlib import Path
 import re
-import secrets
 import subprocess
 
 
@@ -18,16 +17,11 @@ def main():
         default=[],
         help="Browser hostname or IP to include in the certificate SAN; may be repeated.",
     )
-    parser.add_argument("--config-dir", type=Path, default=Path.home() / ".config/codex-rc")
+    parser.add_argument("--config-dir", type=Path, required=True)
     args = parser.parse_args()
     config = args.config_dir.expanduser()
     config.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(config, 0o700)
-    token = config / "access-token"
-    if not token.exists():
-        fd = os.open(token, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(secrets.token_urlsafe(32) + "\n")
     cert, key = config / "tls.crt", config / "tls.key"
     if cert.exists() != key.exists():
         parser.error("Incomplete existing certificate pair; refusing to overwrite.")
@@ -68,7 +62,6 @@ def main():
             stderr=subprocess.DEVNULL,
         )
         os.chmod(key, 0o600)
-    print("Private access token:", token)
     print("Development certificate:", cert)
     subprocess.run(["openssl", "x509", "-in", str(cert), "-noout", "-fingerprint", "-sha256"], check=True)
 

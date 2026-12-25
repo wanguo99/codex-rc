@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
+import {
+  appearanceKeys,
+  historyOwner,
+  operationStorageKey,
+  logoutKey,
+  logoutRecord,
+  logoutDevice,
+} from '../src/browserStorage.ts'
 import { sessionStatusTone } from '../src/domain/sessionStatus.ts'
 import {
   mergeActiveCatalog,
@@ -59,7 +67,6 @@ test('same thread and request IDs stay distinct across environments and epochs',
 
 test('identity key changes across users, workspaces, devices and reauthentication', () => {
   const identity = {
-    mode: 'central',
     principalId: 'synthetic',
     workspaceId: 'workspace',
     deviceId: 'browser',
@@ -73,6 +80,34 @@ test('identity key changes across users, workspaces, devices and reauthenticatio
     { ...identity, generation: 1 },
   ].map(identityKey)
   assert.equal(new Set(keys).size, keys.length)
+})
+
+test('browser v1 keys retain their namespace, field order and device isolation', () => {
+  const identity = { principalId: 'user', workspaceId: 'space', deviceId: 'device' }
+  const another = { ...identity, deviceId: 'replacement' }
+  assert.deepEqual(appearanceKeys(identity), {
+    key: 'codex-rc.workspace.appearance.v1:["central","user","space"]',
+    foldedKey: 'codex-rc.workspace.folded.v1:["central","user","space"]',
+    claimedKey: 'codex-rc.workspace.appearance-migrated.v1:central',
+    layoutKey: 'codex-rc-central-layout-v1',
+  })
+  assert.deepEqual(appearanceKeys(identity), appearanceKeys(another))
+  assert.equal(historyOwner(identity), '["central","device","user","space"]')
+  assert.notEqual(historyOwner(identity), historyOwner(another))
+  for (const [kind, prefix] of [
+    ['command', 'codex-rc.unified.operations.'],
+    ['lifecycle', 'codex-rc.lifecycle.'],
+  ]) {
+    assert.equal(operationStorageKey(identity, kind), prefix + '["central","user","space","device"]')
+    assert.notEqual(operationStorageKey(identity, kind), operationStorageKey(another, kind))
+  }
+  assert.equal(logoutKey, 'codex-rc.logout.v1.central')
+  const saved = { mode: 'central', device: identity.deviceId }
+  assert.equal(logoutRecord(identity.deviceId), JSON.stringify(saved))
+  assert.equal(logoutDevice(saved), identity.deviceId)
+  assert.equal(logoutDevice({ ...saved, mode: 'local' }), null)
+  assert.equal(logoutDevice({ ...saved, device: '' }), null)
+  assert.equal(logoutDevice({ device: identity.deviceId }), null)
 })
 
 test('unknown and unconfirmed operations continue blocking until explicitly resolved or reviewed', () => {
@@ -123,7 +158,7 @@ test('lifecycle subjects retain the target of a duplicate native ID and creation
   assert.equal(lifecyclePermission('delete'), 'delete')
 })
 
-test('deployment discovery accepts Central v2 and refuses retired modes', async (t) => {
+test('deployment discovery accepts API v2 and refuses retired modes', async (t) => {
   const { discoverDeployment, DeploymentIncompatible, supportsSharedLogin } =
     await import('../src/adapters/deployment.ts')
   const calls = []
@@ -138,8 +173,18 @@ test('deployment discovery accepts Central v2 and refuses retired modes', async 
         : Response.json(value)
   })
   const signal = new AbortController().signal
-  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2, messageLimits: { imageCount: 5 } } }
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'central', messageLimits: { imageCount: 5 } })
+  replies = { '/api/v2/deployment': { apiVersion: 2, messageLimits: { imageCount: 5 } } }
+  assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 } })
+  for (const invalid of [
+    { apiVersion: 1 },
+    { apiVersion: '2' },
+    { apiVersion: 2, mode: 'local' },
+    { apiVersion: 2, modes: ['local'] },
+    { apiVersion: 2, sshTerminal: 'true' },
+  ]) {
+    replies = { '/api/v2/deployment': invalid }
+    await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
+  }
   replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1 } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
@@ -507,4 +552,43 @@ test('NS recovery opens only the requested confirmed create receipt', () => {
   ]) {
     assert.equal(confirmedCreation([invalid], expected), undefined)
   }
+})
+
+test('live transcript accepts one nullable text or delta field without coercing malformed input', () => {
+  const scope = { target: 'east', epoch: 'first', threadId: 'shared' }
+  const frame = (payload, reset = false) =>
+    parseLiveTranscript(
+      {
+        type: 'transcript.live',
+        schemaVersion: 2,
+        subscription: 7,
+        targetId: scope.target,
+        epoch: scope.epoch,
+        threadId: scope.threadId,
+        reset,
+        turns: [
+          { id: 'turn', status: 'inProgress', items: [{ id: 'reply', type: 'agentMessage', ...payload }] },
+        ],
+      },
+      7,
+      scope,
+    )
+  const initial = applyLivePatch([], frame({ text: 'A' }, true))
+  const full = applyLivePatch(initial, frame({ text: 'AB', delta: null }))
+  assert.equal(full[0].items[0].text, 'AB')
+  const updated = applyLivePatch(full, frame({ text: null, delta: 'C' }))
+  assert.equal(updated[0].items[0].text, 'ABC')
+  assert.equal(applyLivePatch(updated, frame({ type: 'userMessage', delta: 'D' })), null)
+  assert.equal(
+    applyLivePatch(updated, frame({ text: '新快照', delta: null }, true))[0].items[0].text,
+    '新快照',
+  )
+  for (const bad of [
+    { text: null, delta: null },
+    { text: 'x', delta: 1 },
+    { text: {}, delta: 'x' },
+    { text: 'x', delta: 'y' },
+  ])
+    assert.equal(frame(bad), null)
+  assert.equal(frame({ text: null, delta: 'D' }, true), null)
 })

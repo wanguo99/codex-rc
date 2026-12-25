@@ -1,4 +1,4 @@
-"""Web session facts and authorization shared by Central entry points."""
+"""Web session facts and authorization shared by Codex RC entry points."""
 
 from dataclasses import dataclass
 from time import time

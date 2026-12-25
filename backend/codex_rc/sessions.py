@@ -4,7 +4,6 @@ import asyncio
 from collections import Counter
 from collections.abc import Callable
 import logging
-import random
 from dataclasses import dataclass
 from time import monotonic, time
 from uuid import uuid4
@@ -22,7 +21,6 @@ from .session_scan import (
     valid_id,
     valid_status,
 )
-from .transport import AppServerTransport, TransportFailure
 from .domain import (
     MAX_TURNS,
     approval_item,
@@ -77,16 +75,8 @@ class ReadScope:
 
 
 class SessionManager:
-    def __init__(
-        self,
-        allowlist: frozenset[str] = frozenset(),
-        *,
-        transport_factory: Callable[[], AppServerTransport] | None = None,
-        reconnect: bool = True,
-    ):
+    def __init__(self, allowlist: frozenset[str] = frozenset()):
         self.history = SessionHistory(self)
-        self.transport_factory = transport_factory
-        self.reconnect = reconnect
         self.allowlist = allowlist
         self.states: dict[str, ThreadState] = {}
         self.child_approvals = ChildApprovals()
@@ -94,7 +84,6 @@ class SessionManager:
         self.connected = False
         self.revision = 0
         self.watchers: set[asyncio.Queue] = set()
-        self.task: asyncio.Task | None = None
         self.scan_lock = asyncio.Lock()
         self.scan_wakeup = asyncio.Event()
         self.scan_health = ScanHealth()
@@ -105,13 +94,11 @@ class SessionManager:
         self.synchronized = False
         self.last_seq = 0
         self.last_control_seq = 0
-        self.usage_revision = 0
         self.preferences_revision = 0
         self.catalog_revision = 0
         self.removed_at: dict[str, int] = {}
         self.verified: set[str] = set()
         self.created_here: set[str] = set()
-        self.claim_interaction = None
         self.on_resolved = lambda operation_id: None
         self.on_notice = lambda *args: None
         self.on_thread_deleted = lambda ident: None
@@ -126,6 +113,30 @@ class SessionManager:
     def catalog_changed(self) -> None:
         self.catalog_revision += 1
         self.changed()
+
+    def remove_thread(self, ident: str, *, deleted: bool) -> None:
+        """Publish native removal before scheduling any derived data cleanup."""
+        # The server can acknowledge archive/delete without a notification.
+        # Advance the same native sequence used by scans and in-flight reads.
+        if isinstance(self.rpc, AppServer):
+            self.last_seq = max(self.last_seq, self.rpc.sequence)
+        self.child_approvals.closed(self, ident)
+        self.states.pop(ident, None)
+        self.verified.discard(ident)
+        self.created_here.discard(ident)
+        self.removed_at.pop(ident, None)
+        self.removed_at[ident] = self.last_seq
+        if len(self.removed_at) > 4096:
+            self.removed_at.pop(next(iter(self.removed_at)))
+        self.catalog_changed()
+        if deleted:
+            try:
+                self.on_thread_deleted(ident)
+            except Exception as exc:
+                # A secondary notification cannot invalidate a native success
+                # or terminate the RPC reader and its unrelated waiters.
+                self.observations["threadCleanupFailed"] += 1
+                log.warning("Could not schedule thread preference cleanup (%s)", type(exc).__name__)
 
     def allowed(self, ident: str) -> bool:
         return not self.allowlist or ident in self.allowlist
@@ -143,12 +154,6 @@ class SessionManager:
     def state(self) -> dict:
         return {
             "connected": self.connected and self.synchronized,
-            "revision": self.revision,
-            "epoch": self.epoch,
-            "usageRevision": self.usage_revision,
-            "preferencesRevision": self.preferences_revision,
-            "catalogRevision": self.catalog_revision,
-            "restricted": bool(self.allowlist),
             "threads": sorted(
                 (
                     s.summary()
@@ -331,13 +336,12 @@ class SessionManager:
             self.last_control_seq = max(self.last_control_seq, seq)
         p = msg.get("params") or {}
         if msg["method"] == "account/rateLimits/updated":
-            self.usage_revision += 1
             self.changed()
             return
         if msg["method"] == "account/updated":
             # The native server may announce its account while initializing.
-            # A published Central connection must retire its old identity.
-            if self.synchronized and not self.reconnect:
+            # A published connection must retire its old identity.
+            if self.synchronized:
                 self.invalidate_account(self.epoch)
             else:
                 self._account_changed()
@@ -350,32 +354,16 @@ class SessionManager:
         if msg["method"] == "thread/status/changed" and not valid_status(p.get("status")):
             self.scan_wakeup.set()
             return
-        if msg["method"] in (
-            "thread/started",
-            "thread/name/updated",
-            "thread/archived",
-            "thread/unarchived",
-            "thread/deleted",
-            "thread/closed",
+        if msg["method"] in ("thread/closed", "thread/archived", "thread/deleted") or (
+            msg["method"] == "thread/status/changed" and p.get("status", {}).get("type") == "notLoaded"
         ):
+            self.remove_thread(ident, deleted=msg["method"] == "thread/deleted")
+            return
+        if msg["method"] in ("thread/started", "thread/name/updated", "thread/unarchived"):
             self.catalog_changed()
         if msg["method"] == "thread/started":
             self.scan_wakeup.set()
         s = self.states.get(ident)
-        if msg["method"] in ("thread/closed", "thread/archived", "thread/deleted") or (
-            msg["method"] == "thread/status/changed" and p.get("status", {}).get("type") == "notLoaded"
-        ):
-            self.child_approvals.closed(self, ident)
-            self.states.pop(ident, None)
-            if msg["method"] == "thread/deleted":
-                self.on_thread_deleted(ident)
-            self.verified.discard(ident)
-            self.created_here.discard(ident)
-            self.removed_at[ident] = seq
-            if len(self.removed_at) > 4096:
-                self.removed_at.pop(next(iter(self.removed_at)))
-            self.changed()
-            return
         if s is not None:
             s.event_seq = max(s.event_seq, seq)
         if msg["method"] == "serverRequest/resolved" and "id" not in msg:
@@ -637,94 +625,12 @@ class SessionManager:
         search: str,
         archived: bool = False,
         *,
-        catalog: bool = False,
         catalog_limit: int = 100,
     ) -> dict:
-        return await self.history.saved_threads(
-            cursor, search, archived, catalog=catalog, catalog_limit=catalog_limit
-        )
+        return await self.history.saved_threads(cursor, search, archived, catalog_limit=catalog_limit)
 
     async def resume_saved(self, ident: str, *, before_send: Callable[[], None] | None = None) -> dict:
         return await session_scan.resume_saved(self, ident, before_send=before_send)
-
-    def _new_rpc(self) -> AppServer:
-        def receive(msg: dict, seq: int) -> None:
-            if self.rpc is rpc:
-                self.event(msg, seq)
-
-        rpc = AppServer(self.transport_factory(), receive)
-        return rpc
-
-    async def run(self) -> None:
-        if self.transport_factory is None:
-            raise RuntimeError("An explicit transport is required.")
-        delay = 1.0
-        while True:
-            self.epoch = str(uuid4())
-            self.last_seq = 0
-            self.last_control_seq = 0
-            self.reset_scan()
-            self.synchronized = False
-            self.rpc = None
-            retry = True
-            try:
-                self.rpc = self._new_rpc()
-                await self.rpc.connect()
-                self.connected = True
-                self.changed()
-                while not self.rpc.closed.is_set():
-                    self.scan_wakeup.clear()
-                    try:
-                        await self.scan()
-                    except Conflict:
-                        # Initialization/account updates can invalidate a scan while it is in flight.
-                        # Reconcile on the same connection instead of reconnecting into the same race.
-                        self.synchronized = False
-                        self.changed()
-                        await asyncio.sleep(0.5)
-                        continue
-                    delay = 1.0
-                    closed = asyncio.create_task(self.rpc.closed.wait())
-                    wakeup = asyncio.create_task(self.scan_wakeup.wait())
-                    try:
-                        await asyncio.wait({closed, wakeup}, timeout=5, return_when=asyncio.FIRST_COMPLETED)
-                    finally:
-                        for waiter in (closed, wakeup):
-                            waiter.cancel()
-                        await asyncio.gather(closed, wakeup, return_exceptions=True)
-            except asyncio.CancelledError:
-                raise
-            except TransportFailure as exc:
-                retry = exc.retryable
-                log.warning("App Server transport unavailable (%s)", exc.code)
-            except Exception as exc:
-                log.warning("App Server sync failed (%s); retrying", type(exc).__name__)
-            finally:
-                self.connected = False
-                self.synchronized = False
-                for handle in (self._scan_expiry, self._hint_expiry):
-                    if handle:
-                        handle.cancel()
-                self.on_disconnect()
-                self.child_approvals = ChildApprovals()
-                for s in self.states.values():
-                    s.attached = False
-                    s.attach_retry = 0
-                    s.pending_uncertain = bool(
-                        s.pending_uncertain or s.pending or s.metadata.get("status", {}).get("activeFlags")
-                    )
-                    s.pending.clear()
-                    s.waiting_children.clear()
-                    s.approval_items.clear()
-                    s.event_seq = 0
-                self.changed()
-                if self.rpc is not None:
-                    await self.rpc.close()
-                self.rpc = None
-            if not retry or not self.reconnect:
-                return
-            await asyncio.sleep(delay + random.uniform(0, 0.5))
-            delay = min(30, delay * 2)
 
     def ensure_connected(self) -> AppServer:
         if (

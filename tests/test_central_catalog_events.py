@@ -1,4 +1,4 @@
-"""Central events integration regressions using an isolated synthetic App Server fixture."""
+"""Codex RC events integration regressions using an isolated synthetic App Server fixture."""
 
 import asyncio
 import json
@@ -18,6 +18,18 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogEventTests(CatalogFixture):
+    def test_event_contract_matches_workbench_route(self):
+        from fastapi.routing import APIWebSocketRoute
+        from codex_rc.events import event_contract
+
+        routes = {route.path for route in self.app.routes if isinstance(route, APIWebSocketRoute)}
+        contract = event_contract("v2")
+        browser = self.events_scope(self.a)
+        self.assertIn(browser["path"], routes)
+        self.assertEqual(contract["x-path"], browser["path"])
+        self.assertEqual(self.app.openapi()["x-codex-rc-events"]["path"], browser["path"])
+        self.assertEqual(contract["x-subprotocol"], ["codex-rc-v2", "device.<authenticated-device-id>"])
+
     def events_scope(self, client, *, origin=None, subprotocols=None):
         token = client.cookies.get(COOKIE)
         if subprotocols is None:
@@ -32,12 +44,12 @@ class CatalogEventTests(CatalogFixture):
             "root_path": "",
             "http_version": "1.1",
             "headers": [
-                (b"host", b"localhost:6201"),
+                (b"host", b"localhost:6202"),
                 (b"origin", (origin or self.origin).encode()),
                 (b"cookie", f"{COOKIE}={token}".encode()),
             ],
             "client": ("127.0.0.1", 12345),
-            "server": ("localhost", 6201),
+            "server": ("localhost", 6202),
             "subprotocols": list(subprotocols),
         }
 

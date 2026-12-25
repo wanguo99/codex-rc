@@ -140,12 +140,18 @@ try {
     const sel = getSelection()
     sel.removeAllRanges()
     sel.addRange(range)
-    const data = new DataTransfer()
-    start.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }))
+    // Firefox supplies a separate DataTransfer on the event delivered to the terminal.
+    const event = new ClipboardEvent('copy', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: new DataTransfer(),
+    })
+    start.dispatchEvent(event)
     sel.removeAllRanges()
-    return data.getData('text/plain')
+    return { handled: event.defaultPrevented, text: event.clipboardData?.getData('text/plain') }
   })
-  assert.equal(copied, 'usage: ' + 'arg-'.repeat(25) + '\nerror: missing option')
+  assert.equal(copied.handled, true)
+  assert.equal(copied.text, 'usage: ' + 'arg-'.repeat(25) + '\nerror: missing option')
   await pane.locator('.screen').tap()
   await p.keyboard.insertText('中文')
   await pane.getByText('中文', { exact: false }).first().waitFor()

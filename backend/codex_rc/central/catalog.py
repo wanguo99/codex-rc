@@ -215,9 +215,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         scoped = ScopedCursor(
             key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived, limit)
         )
-        data = await m.saved_threads(
-            scoped.unpack(cursor), search, archived=archived, catalog=True, catalog_limit=limit
-        )
+        data = await m.saved_threads(scoped.unpack(cursor), search, archived=archived, catalog_limit=limit)
         created = set()
         if not archived and cursor is None:
             existing = {row["id"] for row in data["threads"]}
@@ -467,7 +465,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
             )
             result = await read_while_connected(
                 request,
-                m.history.transcript(thread_id, scoped.unpack(cursor), view="messages", archived=archived),
+                m.history.transcript(thread_id, scoped.unpack(cursor), archived=archived),
             )
             return {
                 **result,
@@ -616,7 +614,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         async with read(owner, target_id) as entry:
             m = entry.manager
             scoped = ScopedCursor(key, (owner.workspace_id, owner.user_id, target_id, m.epoch, "directories"))
-            result = await m.saved_threads(scoped.unpack(cursor), "", catalog=True)
+            result = await m.saved_threads(scoped.unpack(cursor), "")
 
             def workspace_path(cwd):
                 return (

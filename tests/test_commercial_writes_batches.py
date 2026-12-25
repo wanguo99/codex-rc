@@ -251,6 +251,21 @@ class BatchTests(WriteFixture):
         self.assertEqual((await self.a.get(self.receipt)).status_code, 404)
         await self.assert_stable(await self.post(), ["confirmed", "confirmed"], 2)
 
+    async def test_stale_batch_refused_only_after_checking_all_ids(self):
+        self.before_dispatch(await self.post(connectionEpoch="previous"), "STALE_SCOPE", 409)
+        self.assertEqual((await self.a.get(self.receipt)).status_code, 404)
+        self.assertFalse(self.calls("thread/archive"))
+
+        # A new batch ID cannot turn a reserved member into a definite refusal.
+        with patch("codex_rc.central.controls.monotonic", side_effect=[0, 46]):
+            self.assertEqual(self.states(await self.post()), ["skipped", "skipped"])
+        for existing in ({}, {"batchId": str(uuid4())}):
+            conflict = await self.post(connectionEpoch="previous", **existing)
+            self.assertEqual(conflict.status_code, 409, conflict.text)
+            self.assertEqual(conflict.json()["phase"], "unverified")
+            self.assertEqual(conflict.json()["nextAction"], "reconcile")
+        self.assertFalse(self.calls("thread/archive"))
+
     async def test_unfinished_manifest_is_never_resumed_on_restart(self):
         # Simulate process loss at the deadline, before final cleanup.
         with (

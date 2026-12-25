@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, opaqueId, request } from './api'
-import type { components } from './generated-central-api'
+import type { components } from './generated-api-v2'
 import { readSshKeyFile } from './sshKeyFile'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -267,7 +267,7 @@ onMounted(refresh)
 <template>
   <div class="enrollment-header">
     <h3>{{ selfService || windowsAvailable ? 'SSH 连接' : '连接登记' }}</h3>
-    <div class="central-actions">
+    <div class="enrollment-actions">
       <slot name="actions" :refresh-enrollment="refresh" :busy="busy" />
       <button
         type="button"
@@ -318,7 +318,7 @@ onMounted(refresh)
           ×
         </button>
       </header>
-      <form id="ssh-enrollment" class="dialog-body central-enroll-form" @submit.prevent="submit">
+      <form id="ssh-enrollment" class="dialog-body enrollment-form" @submit.prevent="submit">
         <fieldset :disabled="busy" class="enrollment-fields">
           <h4>1. 服务器连接信息</h4>
           <p v-if="selfService" class="muted small enrollment-wide">
@@ -483,7 +483,7 @@ onMounted(refresh)
     </WorkspaceModal>
   </Teleport>
   <h3 v-if="pending.length || approvals.length" class="pending-heading">尚未完成的登记</h3>
-  <div v-for="item in pending" :key="item.id" class="central-row">
+  <div v-for="item in pending" :key="item.id" class="enrollment-row">
     <div>
       <strong>{{ item.label }}</strong>
       <p class="muted small">
@@ -505,7 +505,7 @@ onMounted(refresh)
       取消登记
     </button>
   </div>
-  <div v-for="item in approvals" :key="item.id" class="central-row">
+  <div v-for="item in approvals" :key="item.id" class="enrollment-row">
     <div>
       <strong>{{ item.label }}</strong>
       <p class="muted small">{{ item.linuxUser }}@{{ item.address }} · {{ item.port }}</p>
@@ -525,19 +525,19 @@ onMounted(refresh)
   font-size: 17px;
   white-space: nowrap;
 }
-.central-actions {
+.enrollment-actions {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.central-actions button,
-.central-actions :slotted(button) {
+.enrollment-actions button,
+.enrollment-actions :slotted(button) {
   min-height: 36px;
   padding: 5px 9px;
   font-size: 13px;
   white-space: nowrap;
 }
-.central-actions .enrollment-toggle {
+.enrollment-actions .enrollment-toggle {
   display: inline-grid;
   place-items: center;
   min-width: 36px;
@@ -545,7 +545,7 @@ onMounted(refresh)
   font-size: 21px;
   line-height: 1;
 }
-.central-enroll-form > p {
+.enrollment-form > p {
   margin: 0;
 }
 .enrollment-notice,
@@ -558,7 +558,7 @@ onMounted(refresh)
 .enrollment-notice {
   background: var(--surface-soft);
 }
-.central-enroll-form {
+.enrollment-form {
   display: grid;
   gap: 10px;
   overscroll-behavior: contain;
@@ -592,31 +592,31 @@ onMounted(refresh)
   grid-column: 1/-1;
   margin: 0;
 }
-.central-enroll-form label,
+.enrollment-form label,
 .enrollment-field {
   display: grid;
   gap: 5px;
   min-width: 0;
   font-size: 14px;
 }
-.central-enroll-form input,
-.central-enroll-form select,
-.central-enroll-form textarea {
+.enrollment-form input,
+.enrollment-form select,
+.enrollment-form textarea {
   font-size: 16px;
   min-width: 0;
   width: 100%;
 }
-.central-enroll-form input:not([type='checkbox']),
-.central-enroll-form select {
+.enrollment-form input:not([type='checkbox']),
+.enrollment-form select {
   min-height: 38px;
 }
-.central-enroll-form .remember-ssh {
+.enrollment-form .remember-ssh {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
 }
-.central-enroll-form .remember-ssh input {
+.enrollment-form .remember-ssh input {
   width: auto;
   flex: none;
 }
@@ -637,7 +637,7 @@ onMounted(refresh)
 .fingerprint {
   overflow-wrap: anywhere;
 }
-.central-row {
+.enrollment-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -647,26 +647,26 @@ onMounted(refresh)
   border: 1px solid var(--border);
   border-radius: 9px;
 }
-.central-row > div {
+.enrollment-row > div {
   flex: 1 1 160px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.central-row p {
+.enrollment-row p {
   margin: 4px 0 0;
 }
 @media (max-width: 600px) {
-  .central-actions button,
-  .central-actions :slotted(button) {
+  .enrollment-actions button,
+  .enrollment-actions :slotted(button) {
     min-height: 44px;
   }
-  .central-actions .enrollment-toggle {
+  .enrollment-actions .enrollment-toggle {
     min-width: 44px;
   }
   .enrollment-fields {
     grid-template-columns: minmax(0, 1fr);
   }
-  .central-enroll-form {
+  .enrollment-form {
     padding: 12px 14px;
   }
   .enrollment-footer {

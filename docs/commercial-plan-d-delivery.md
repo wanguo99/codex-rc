@@ -66,7 +66,7 @@
 
 **集成负责人，2–3 人日。** D 是生成文件的唯一提交方，业务组保留各自源模型的修改权。
 
-1. 在隔离工作树合入 A、B 通过分域验证的源契约，按[发布清单中的命令](release-checklist.md#复现命令)从源模型导出 [HTTP v2](api-v2.json)、[事件 v2](events-v2.json)并生成 [TypeScript](../frontend/src/generated-central-api.ts)。随后接入 C 的提交，检查基线兼容性和重复生成无差异。对照合成接口、适配器和实际界面，契约冲突交原组修正，禁止手改生成物。
+1. 在隔离工作树合入 A、B 通过分域验证的源契约，按[发布清单中的命令](release-checklist.md#复现命令)从源模型导出 [HTTP v2](api-v2.json)、[事件 v2](events-v2.json)并生成 [TypeScript](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/generated-central-api.ts)。随后接入 C 的提交，检查基线兼容性和重复生成无差异。对照合成接口、适配器和实际界面，契约冲突交原组修正，禁止手改生成物。
 2. 依照[测试指南](testing.md)执行后端全量、格式与类型、前端构建和体积预算、身份清单与固定五场景、交互性能及延迟、三浏览器完整和分域回归、自动无障碍检查。保持启动身份一次、健康普通读写额外身份查询零次。旧标签页须能核对未决操作，缺少必要字段的旧写入应被拒绝。
 3. 固定候选提交、后端源码和包内前端摘要、依赖锁、脚本版本、负载参数、数据库版本和可执行文件摘要。按[单文件验收](release-checklist.md#linux-单文件发行候选)在隔离 Linux x86_64 环境验证解包、内外校验、首启改密、HTTPS/WSS、重启、前序升级与回退。明确 Linux 服务宿主和 Linux、Windows SSH 目标的支持边界。
 

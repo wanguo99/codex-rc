@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { createSessionCoordinator } from '../src/auth/sessionCoordinator.ts'
 
 const identity = (name = 'alice', device = 'device-a') => ({
-  mode: 'central',
   principalId: name,
   workspaceId: 'workspace-' + name,
   deviceId: device,

@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { operationStorageKey } from '../browserStorage'
 import {
   operationSettled,
   previousWins,
@@ -13,6 +14,33 @@ type Entry = WaitingOperation & { done?: boolean }
 const LIMIT = 100
 const sameSubject = (a: SessionLink, b: SessionLink) => a.target === b.target && a.threadId === b.threadId
 
+// Exact-ID lookups can return a manually reviewed receipt without disclosing
+// the old thread. Resolve only a unique pending locator in this device's two
+// journals. Never add the local thread ID to the redacted server response.
+export function restrictedReviewOrigin(
+  item: OperationHistoryItem,
+  result: CommandRecord,
+  pending: readonly WaitingOperation[],
+): SessionLink | undefined {
+  if (
+    item.threadId !== null ||
+    item.state !== 'unknown' ||
+    !item.action ||
+    item.action === 'create' ||
+    result.action !== item.action ||
+    result.state !== 'unknown' ||
+    result.reviewed !== true ||
+    !sameOperationId(item.id, result.id)
+  )
+    return
+  const matches = pending.filter(
+    (entry) => entry.target === item.target && sameOperationId(entry.id, item.id),
+  )
+  const [entry] = matches
+  if (matches.length === 1 && entry.threadId && entry.action === item.action)
+    return { target: entry.target, threadId: entry.threadId }
+}
+
 // Only the fields necessary for an authorized lookup survive reload. Never
 // serialize a SessionRef supplied by a view, which may also contain row data.
 function locator({ target, threadId, id, action, epoch, batchId }: WaitingOperation): WaitingOperation {
@@ -26,9 +54,7 @@ function locator({ target, threadId, id, action, epoch, batchId }: WaitingOperat
 }
 
 export function useOperationJournal(identity: IdentityContext, kind: 'command' | 'lifecycle') {
-  const prefix = kind === 'command' ? 'codex-rc.unified.operations.' : 'codex-rc.lifecycle.'
-  const key =
-    prefix + JSON.stringify([identity.mode, identity.principalId, identity.workspaceId, identity.deviceId])
+  const key = operationStorageKey(identity, kind)
   const waiting = ref<Entry[]>([])
   const recent = ref<OperationHistoryItem[]>([])
   try {
@@ -88,7 +114,9 @@ export function useOperationJournal(identity: IdentityContext, kind: 'command' |
     const previous = recent.value.find(matches(subject, result.id))
     const origin = known(subject, result.id)
     const expected = origin?.action ?? action
-    if (expected && result.action && result.action !== expected) return false
+    // Locally synthesized states can omit the action. A supplied action,
+    // including a malformed empty string, must match the original request.
+    if (expected && result.action !== undefined && result.action !== expected) return false
     if (previous && previousWins(previous, result)) return false
     const item = {
       ...previous,

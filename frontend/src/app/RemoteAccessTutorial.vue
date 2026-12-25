@@ -26,11 +26,11 @@ type = "tcp"
 localIP = "127.0.0.1"
 localPort = 6202
 remotePort = 16202`
-const frpOrigin = `# central.toml（保留已有配置及其他已授权来源）
+const frpOrigin = `# 服务配置（保留其他授权来源）
 origins = ["https://127.0.0.1:6202", "https://localhost:6202", "https://rc.example.com:16202"]
 tls_cert = "/path/to/rc-fullchain.crt"
 tls_key = "/path/to/rc.key"`
-const tailscaleOrigin = `# central.toml（保留其他已授权来源）
+const tailscaleOrigin = `# 服务配置（保留其他授权来源）
 origins = ["https://127.0.0.1:6202", "https://localhost:6202", "https://rc-node.example.ts.net"]`
 const unit = `# ~/.config/systemd/user/frpc.service
 [Unit]
@@ -224,9 +224,9 @@ WantedBy=default.target`
     <section class="tutorial-section">
       <h3><span>03</span> 连接设备与访问验证</h3>
       <p>
-        若 Central 无法通过局域网访问某个 Codex 目标，也可让该目标加入 tailnet，在目标查看 Tailscale IPv4
-        地址，再按 Linux / Windows 教程登记 SSH 连接。保留 SSH 登录认证、已核验的 Ed25519 主机公钥及对应 OS
-        用户授权；访问策略仅允许 Central 连接目标的实际 SSH 端口。
+        若运行 Codex RC 的主机无法通过局域网访问 SSH 目标，可让目标设备加入 tailnet。在目标设备查看 Tailscale
+        IPv4 地址，再按 Linux / Windows 教程登记 SSH 连接。保留 SSH 登录认证、已核验的 Ed25519 主机公钥及对应
+        OS 用户授权。访问策略只允许运行 Codex RC 的主机连接目标设备的实际 SSH 端口。
       </p>
       <TutorialCommand
         label="检查网络及外部 HTTPS（替换域名）"

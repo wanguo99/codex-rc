@@ -3,7 +3,7 @@ import { backdropDismiss } from '../backdropDismiss'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
-import { CentralAdapter } from '../adapters/central'
+import { ApiV2Adapter } from '../adapters/apiV2'
 import AccountTicketForm from './AccountTicketForm.vue'
 import StartupShell from './StartupShell.vue'
 import ServiceNotice from './ServiceNotice.vue'
@@ -16,15 +16,16 @@ import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
 import AccountProfile from '../AccountProfile.vue'
 import type WorkspaceComponent from '../workspace/SessionWorkspace.vue'
-import { clearOpenSession, clearReadingPositions } from '../workspace/openSessionHistory'
+import { clearOpenSession } from '../workspace/openSessionHistory'
+import { clearReadingPositions } from '../workspace/readingPositions'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
-import type { CentralPanel } from './CentralTools.vue'
+import type { ManagementTab } from './ManagementPanel.vue'
 import {
   request,
   type ApiSchema,
   AUTH_EXPIRED,
-  bindCentralDevice,
+  bindSessionDevice,
   bindMutationReadiness,
   resetReadConnection,
 } from '../api'
@@ -32,17 +33,15 @@ import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } fr
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 import { resetDocumentTheme } from '../documentTheme'
 
-// The shell is exclusively the Central workspace.
-const adapter = new CentralAdapter()
-const authSession = createSessionCoordinator(adapter, bindCentralDevice, clearScope)
+const adapter = new ApiV2Adapter()
+const authSession = createSessionCoordinator(adapter, bindSessionDevice, clearScope)
 const auth = authSession.state
 // Keep the login and workspace URLs in the same entry scope. Replacing the
 // history entry preserves session anchors without leaving a stale login page.
 watch(auth, (state) => {
   if (!state) return
   const url = new URL(location.href)
-  const home = url.pathname.startsWith('/central/') ? '/central/' : '/'
-  const path = state.authenticated ? home : home + 'login'
+  const path = state.authenticated ? '/' : '/login'
   if (url.pathname === path) return
   url.pathname = path
   history.replaceState(history.state, '', url)
@@ -76,15 +75,15 @@ const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
-const centralPanel = ref<CentralPanel | 'tutorial' | null>(null)
-const centralToolsLocked = ref(false)
+const managementPanel = ref<ManagementTab | 'tutorial' | null>(null)
+const managementLocked = ref(false)
 const SessionWorkspace = defineAsyncComponent({
   loader: () => import('../workspace/SessionWorkspace.vue'),
   loadingComponent: StartupShell,
   errorComponent: StartupShell,
   delay: 0,
 })
-const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
+const ManagementPanel = defineAsyncComponent(() => import('./ManagementPanel.vue'))
 const TutorialPanel = defineAsyncComponent(() => import('./TutorialPanel.vue'))
 const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
 const notification = ref<SessionLink | null>(null)
@@ -204,40 +203,40 @@ function closeAccountProfile() {
   closeAccount()
   workspace.value?.restoreAccountFocus()
 }
-function closeCentralTools() {
-  if (centralToolsLocked.value) return
-  centralPanel.value = null
+function closeManagementPanel() {
+  if (managementLocked.value) return
+  managementPanel.value = null
   workspace.value?.restoreRailFocus()
 }
 function toggleConnections() {
-  if (centralToolsLocked.value) return
-  if (centralPanel.value === 'targets') closeCentralTools()
-  else centralPanel.value = 'targets'
+  if (managementLocked.value) return
+  if (managementPanel.value === 'targets') closeManagementPanel()
+  else managementPanel.value = 'targets'
 }
 function toggleUsers() {
-  if (!account.value?.platformAdmin || centralToolsLocked.value) return
-  if (centralPanel.value === 'users') closeCentralTools()
+  if (!account.value?.platformAdmin || managementLocked.value) return
+  if (managementPanel.value === 'users') closeManagementPanel()
   else {
     closeAccount()
-    centralPanel.value = 'users'
+    managementPanel.value = 'users'
   }
 }
 function toggleTutorial() {
-  if (centralToolsLocked.value) return
-  if (centralPanel.value === 'tutorial') closeCentralTools()
+  if (managementLocked.value) return
+  if (managementPanel.value === 'tutorial') closeManagementPanel()
   else {
     closeAccount()
-    centralPanel.value = 'tutorial'
+    managementPanel.value = 'tutorial'
   }
 }
 function openProfile() {
-  if (centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
-  centralPanel.value = null
+  if (managementLocked.value || workspace.value?.closeSettings(false) === false) return
+  managementPanel.value = null
   workspace.value?.closeDrawer(false)
   accountPanel.value = 'profile'
 }
 function viewEnvironment(target: string, create = false) {
-  closeCentralTools()
+  closeManagementPanel()
   workspace.value?.showEnvironment(target, create)
 }
 let noticeSequence = 0
@@ -270,7 +269,7 @@ watch([workspace, notification], ([pane, link]) => {
   pane.openNotification(link)
 })
 watch(account, (value) => {
-  if (!value?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
+  if (!value?.platformAdmin && managementPanel.value === 'users') managementPanel.value = null
 })
 function clearScope() {
   if (offlineCheck.value) {
@@ -281,8 +280,8 @@ function clearScope() {
   clearOpenSession()
   clearReadingPositions()
   closeAccount()
-  centralPanel.value = null
-  centralToolsLocked.value = false
+  managementPanel.value = null
+  managementLocked.value = false
   notification.value = null
   resetReadConnection()
 }
@@ -295,7 +294,6 @@ const {
   check,
   acceptNewIdentity,
 } = useLogout(
-  'central',
   () => {
     authSession.invalidate()
     notifyLoginChange()
@@ -482,18 +480,17 @@ const backdropEvents = backdropDismiss(closeAccount)
     :delete-threads="auth.deleteThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
-    :can-manage-connections="true"
     :can-manage-users="!!account?.platformAdmin"
     :manage-updates="auth.manageUpdates"
-    :users-open="centralPanel === 'users'"
-    :tutorial-open="centralPanel === 'tutorial'"
-    :connections-open="!!centralPanel"
-    :connections-locked="centralToolsLocked"
+    :users-open="managementPanel === 'users'"
+    :tutorial-open="managementPanel === 'tutorial'"
+    :connections-open="!!managementPanel"
+    :connections-locked="managementLocked"
     :shell-modal="!!accountPanel"
     @connections="toggleConnections"
     @users="toggleUsers"
     @tutorial="toggleTutorial"
-    @close-connections="closeCentralTools"
+    @close-connections="closeManagementPanel"
   >
     <template #connectionNotice="{ issue }">
       <ServiceNotice :issue="issue" />
@@ -514,11 +511,11 @@ const backdropEvents = backdropDismiss(closeAccount)
       />
     </template>
     <template #connections="{ mobile, enroll }">
-      <TutorialPanel v-if="centralPanel === 'tutorial'" :mobile="mobile" @close="closeCentralTools" />
-      <CentralTools
+      <TutorialPanel v-if="managementPanel === 'tutorial'" :mobile="mobile" @close="closeManagementPanel" />
+      <ManagementPanel
         :enroll="enroll"
         v-else-if="auth?.identity && account"
-        :panel="centralPanel"
+        :panel="managementPanel"
         :mobile="mobile"
         :identity="auth.identity"
         :identity-current="authSession.isCurrent"
@@ -530,8 +527,8 @@ const backdropEvents = backdropDismiss(closeAccount)
         :can-offboard="!!auth.canOffboard"
         :random-password="!!auth.randomInitialPassword"
         :verify-sensitive="authSession.verifySensitive"
-        @locked="centralToolsLocked = $event"
-        @close="closeCentralTools"
+        @locked="managementLocked = $event"
+        @close="closeManagementPanel"
         @view="viewEnvironment"
         @changed="workspace?.refresh()"
         @expired="expired"
@@ -657,7 +654,7 @@ const backdropEvents = backdropDismiss(closeAccount)
         <span>还没有账号？</span>
         <a
           class="login-text-action"
-          href="/central/?register=1"
+          href="/?register=1"
           @click.exact.prevent="openTicket({ flow: 'register', username: nameField?.value.trim() })"
         >
           注册账号
@@ -671,7 +668,6 @@ const backdropEvents = backdropDismiss(closeAccount)
     :role-label="account.roleLabel"
     :workspace="account.workspace"
     :auth-label="accountAuth"
-    mode-label="中心服务"
     :can-change-password="canChangePassword"
     :can-recover="auth?.accountRecovery"
     @close="closeAccountProfile"

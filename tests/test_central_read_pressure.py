@@ -1,4 +1,4 @@
-"""Isolated Central reads under contention, browser disconnects and authorization loss."""
+"""Isolated Codex RC reads under contention, browser disconnects and authorization loss."""
 
 import asyncio
 import json

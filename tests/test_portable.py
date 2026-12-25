@@ -97,4 +97,4 @@ class PortableStartupTests(unittest.TestCase):
         with patch.object(portable, "check_tls"), patch.object(portable.CentralConfig, "from_env") as read:
             read.side_effect = lambda: (central_directory(), os.environ["CODEX_RC_PORT"])
             portable.main(["--check"])
-            portable.check_tls.assert_called_once_with((self.root, "26102"), "central")
+            portable.check_tls.assert_called_once_with((self.root, "26102"))

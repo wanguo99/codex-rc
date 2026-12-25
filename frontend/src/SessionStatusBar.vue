@@ -5,7 +5,7 @@ import QuotaResetStatus from './QuotaResetStatus.vue'
 import { quotaPercentSummary, type Limits } from './domain/usage'
 import type { ThreadSummary } from './domain/session'
 import type { StatusField } from './appearance'
-const CentralQuotaDetails = defineAsyncComponent(() => import('./CentralQuotaDetails.vue'))
+const QuotaDetailsDialog = defineAsyncComponent(() => import('./QuotaDetailsDialog.vue'))
 const props = defineProps<{
   thread: Pick<ThreadSummary, 'id'> &
     Partial<
@@ -20,7 +20,12 @@ const props = defineProps<{
   fields: StatusField[]
   connected?: boolean
 }>()
-const emit = defineEmits<{ settings: [] }>()
+const emit = defineEmits<{ settings: [trigger: HTMLElement] }>()
+function openSettings(event: MouseEvent) {
+  if (event.currentTarget instanceof HTMLElement) emit('settings', event.currentTarget)
+}
+const model = computed(() => props.thread.model?.trim() || '模型未知')
+const effort = computed(() => props.thread.reasoningEffort?.trim() || '默认')
 const quotaOpen = ref(false)
 watch(
   () => props.thread.id,
@@ -39,19 +44,17 @@ const secondaryFields = computed(() => {
 const quotaText = computed(() => quotaPercentSummary(props.limits))
 </script>
 <template>
-  <StatusStrip v-if="fields.length" class="central-status-footer">
+  <StatusStrip v-if="fields.length" class="session-status-bar">
     <template #primary>
       <template v-for="field in primaryFields" :key="field">
         <button
           v-if="field !== 'quota'"
           class="status-control model-control"
-          :aria-label="
-            field === 'model' ? '模型与权限：' + thread.model : '推理强度：' + thread.reasoningEffort
-          "
+          :aria-label="field === 'model' ? '模型与权限：' + model : '推理强度：' + effort"
           :disabled="!canOpenSettings"
-          @click="emit('settings')"
+          @click="openSettings"
         >
-          {{ field === 'model' ? (thread.model ?? '模型未知') : (thread.reasoningEffort ?? '默认') }} ▾
+          {{ field === 'model' ? model : effort }} ▾
         </button>
         <button
           v-else-if="quotaText !== '—'"
@@ -84,7 +87,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
           :aria-label="'权限 ' + (thread.permissionProfile ?? '未知') + '，选择权限模式'"
           :disabled="!canOpenSettings"
           :title="'权限 ' + (thread.permissionProfile ?? '未知')"
-          @click="emit('settings')"
+          @click="openSettings"
         >
           权限 {{ thread.permissionProfile ?? '未知' }} ▾
         </button>
@@ -97,7 +100,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
       </template>
     </template>
   </StatusStrip>
-  <CentralQuotaDetails
+  <QuotaDetailsDialog
     v-if="quotaOpen && quotaText !== '—'"
     :limits="limits"
     :stale="quotaStale"

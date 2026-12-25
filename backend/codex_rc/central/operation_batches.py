@@ -70,9 +70,6 @@ class BatchLedger:
             if not hmac.compare_digest(row["fingerprint"], fingerprint):
                 raise OperationRefused("duplicate", "批次 ID 对应的内容或顺序已变化。")
             return None
-        scope.require_identity()
-        if body.connectionEpoch != scope.epoch:
-            raise StaleScope("环境连接已变化。")
         for ident in (batch, *(str(i.operationId) for i in body.items)):
             self.journal.check_available_id(db, target, ident, owner, scope)
             row = db.execute(
@@ -83,6 +80,10 @@ class BatchLedger:
             if row:
                 scope.require_owner(row, owner)
                 raise OperationRefused("duplicate", "此标识已用于其他操作，请核对原记录。")
+        # The manifest and every member ID are new within this transaction.
+        scope.require_identity()
+        if body.connectionEpoch != scope.epoch:
+            raise OperationRefused("stale", "环境连接已变化，请刷新后重新操作。")
         self.journal.ensure_capacity(db, target, len(body.items))
         now = time()
         db.execute(

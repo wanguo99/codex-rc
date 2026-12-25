@@ -395,6 +395,7 @@ export function useLifecycle(
     submitBatch,
     inspect,
     pendingFor,
+    pendingOperations: journal.pending,
     operationHistory,
     reviewKnown,
     busy,

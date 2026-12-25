@@ -42,8 +42,8 @@ A0 对 OpenAPI v2 的 **80 个路径、97 个 HTTP 方法** 逐项与 Python 路
 
 | 功能/接口组 | 权威校验及返回保护 | 迁移要求 |
 | --- | --- | --- |
-| 登录、改密、确认、注销、公开注册及恢复 | [web.py](../backend/codex_rc/central/web.py)、[accounts.py](../backend/codex_rc/central/accounts.py)、[auth.py](../backend/codex_rc/central/auth.py)、[tab_sessions.py](../backend/codex_rc/central/tab_sessions.py) | Cookie 路径与 tab slot 对应；按真实 Cookie 认证，预期设备绑定，密码确认及过期/撤销不变。注销请求结果未知时同设备核对继续保留。 |
-| 设备、工作区、账号、用户管理、邀请、工单 | web/accounts/[support_tickets.py](../backend/codex_rc/central/support_tickets.py) | 实际角色、工作区、用户/工单归属及近期密码确认；管理员不能读取其他用户设备上的会话。用户列表及密钥/邀请码均不得由旧身份响应覆盖。 |
+| 登录、改密、确认、注销、公开注册及恢复 | [web.py](../backend/codex_rc/central/web.py)、[accounts.py](../backend/codex_rc/central/accounts.py)、[auth.py](../backend/codex_rc/central/auth.py)、[tab_sessions.py](https://github.com/wanguo99/codex-rc/blob/273c4cdc6d0ff1048cb1d9228ecdb73d748352a6/backend/codex_rc/central/tab_sessions.py) | Cookie 路径与 tab slot 对应；按真实 Cookie 认证，预期设备绑定，密码确认及过期/撤销不变。注销请求结果未知时同设备核对继续保留。 |
+| 设备、工作区、账号、用户管理、邀请、工单 | web/accounts/[support_tickets.py](https://github.com/wanguo99/codex-rc/blob/5ff1cda44cc23fb38ee9db8c8974fc2c565e22c3/backend/codex_rc/central/support_tickets.py) | 实际角色、工作区、用户/工单归属及近期密码确认；管理员不能读取其他用户设备上的会话。用户列表及密钥/邀请码均不得由旧身份响应覆盖。 |
 | 目标、登记、连接、凭据、通知 | [environments.py](../backend/codex_rc/central/environments.py)、[connections.py](../backend/codex_rc/central/connections.py)、[registry.py](../backend/codex_rc/central/registry.py)、[notifications.py](../backend/codex_rc/central/notifications.py) | Web 真实身份、本人绑定、连接及凭据版本、固定主机身份、近期认证；保存凭据恢复仍受 SSH-L1 边界。通知及普通 GET 不建立新授权。 |
 | 聚合/目标目录、目录分页、历史、活动和详情、模型/额度 | [catalog.py](../backend/codex_rc/central/catalog.py) | 每次读取经 require、owned、reader；异步读取退出时再次检查实际 Web 设备、entry 及 epoch；聚合结束逐目标+主体再核对。带范围的游标验证，原生目录按当前账户约束。 |
 | 偏好及提示词 | [preferences.py](../backend/codex_rc/central/preferences.py)、web | 偏好从当前连接取得实际账户范围，异步读取后核对连接和授权，事务要求实际取得的版本和 scope；提示词按真实账户及个人工作区。 |

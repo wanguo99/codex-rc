@@ -223,8 +223,6 @@ async def _answer_async_question(
         check()
         if before_send:
             before_send()
-        if manager.claim_interaction:
-            manager.claim_interaction(ident, req, operation_id)
         req.submitted = True
         req.operation_id = operation_id
         claimed = True
@@ -325,8 +323,6 @@ async def answer(
                 raise Conflict("审批内容不完整或选项不可用，请在原终端处理。")
             if before_send:
                 before_send()
-            if manager.claim_interaction:
-                manager.claim_interaction(ident, req, operation_id)
             req.operation_id = operation_id
             req.submitted = True
             committed = True

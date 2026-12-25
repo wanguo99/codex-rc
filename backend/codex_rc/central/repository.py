@@ -1,4 +1,4 @@
-"""Transactional, independent central storage and object-scoped queries."""
+"""Transactional service storage and object-scoped queries."""
 
 from __future__ import annotations
 
@@ -429,7 +429,7 @@ class CentralRepository:
                 conn.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID
                 or not 1 <= version <= SCHEMA_VERSION
             ):
-                raise ValueError("Unsupported Central database.")
+                raise ValueError("Unsupported Codex RC database.")
             yield conn
 
     @contextmanager
@@ -451,7 +451,7 @@ class CentralRepository:
     def migrate(self, *, serving=False):
         with self.db(write=True) as conn:
             if serving and 0 < conn.execute("PRAGMA user_version").fetchone()[0] < BASE_SCHEMA_VERSION:
-                raise ValueError("Older Central storage requires explicit offline recovery.")
+                raise ValueError("Older Codex RC storage requires explicit offline recovery.")
             self.upgrade(conn, min(BASE_SCHEMA_VERSION, SCHEMA_VERSION))
 
     @staticmethod
@@ -460,11 +460,9 @@ class CentralRepository:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         if app_id != APPLICATION_ID and (app_id or version or tables):
-            raise ValueError(
-                "Central storage requires its own database; legacy storage is not imported automatically."
-            )
+            raise ValueError("Codex RC requires its own database. Legacy data is not imported automatically.")
         if not 0 <= version <= SCHEMA_VERSION or not 0 <= target <= SCHEMA_VERSION:
-            raise ValueError("Unsupported central database schema.")
+            raise ValueError("Unsupported database schema.")
         if 0 < version < target and target >= 22 and not allow_upgrade:
             # First-time setup creates a base store before the Web tables. A
             # previously served database must be staged and upgraded offline.
@@ -475,7 +473,7 @@ class CentralRepository:
                 ).fetchone()
             ):
                 raise ValueError(
-                    f"Central schema {target} requires an explicit offline upgrade of a verified backup."
+                    f"Codex RC schema {target} requires an explicit offline upgrade of a verified backup."
                 )
         if app_id == 0:
             conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
@@ -484,7 +482,7 @@ class CentralRepository:
                 conn.execute(statement)
             conn.execute(f"PRAGMA user_version={revision}")
         if conn.execute("PRAGMA foreign_key_check").fetchone():
-            raise ValueError("Central database relation check failed.")
+            raise ValueError("Codex RC database relation check failed.")
 
     @staticmethod
     def user_view(row):
@@ -516,7 +514,7 @@ class CentralRepository:
     def bootstrap_admin(self, username: str, password_hash: str, *, must_change_password=False):
         with self.db(write=True) as conn:
             if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-                raise ValueError("Central account already initialized.")
+                raise ValueError("Codex RC account already initialized.")
             return self.user_view(
                 self.insert_user(
                     conn, username, password_hash, "admin", must_change_password=must_change_password
@@ -549,7 +547,7 @@ class CentralRepository:
             if actor is not None:
                 self.require_admin(conn, actor)
             if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= 1000:
-                raise ValueError("Central user capacity reached.")
+                raise ValueError("Codex RC user capacity reached.")
             user = self.insert_user(
                 conn, username, password_hash, role, must_change_password=must_change_password
             )

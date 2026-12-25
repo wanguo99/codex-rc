@@ -1,4 +1,4 @@
-"""Independent private configuration for the central deployment."""
+"""Private service configuration and SSH enrollment settings."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from ..message_limits import MessageLimits
 from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
 from ..platform import host
+from ..config_file import validate_environment
 from .trusted_hosts import load_system_loopback_key, load_trusted_hosts, parse_endpoint
 
 
@@ -24,9 +25,12 @@ validate_private_dir = host.validate_private_dir
 
 
 def central_directory() -> Path:
-    return (
-        Path(os.environ.get("CODEX_RC_CENTRAL_DIR", host.default_state_directory())).expanduser().absolute()
-    )
+    # Provisioning commands also resolve this path without a startup profile.
+    validate_environment()
+    directory = os.environ.get("CODEX_RC_CENTRAL_DIR")
+    if directory is not None and not directory.strip():
+        raise ValueError("CODEX_RC_CENTRAL_DIR must not be empty.")
+    return Path(directory or host.default_state_directory()).expanduser().absolute()
 
 
 def initialize_private_directory(path: Path) -> bytes:
@@ -35,9 +39,7 @@ def initialize_private_directory(path: Path) -> bytes:
     key = path / "session-key"
     if not key.exists():
         if (path / "central.sqlite3").exists():
-            raise ValueError(
-                "Existing central database has no session key; restore the private configuration."
-            )
+            raise ValueError("Existing database has no session key. Restore the private configuration.")
         with host.create_private_exclusive(key) as stream:
             stream.write(secrets.token_bytes(32))
     return read_key(key)
@@ -47,7 +49,7 @@ def read_key(path: Path) -> bytes:
     with host.open_private_read(path) as stream:
         value = stream.read(33)
     if len(value) != 32:
-        raise ValueError("Central session key is invalid.")
+        raise ValueError("Web session key is invalid.")
     return value
 
 
@@ -56,7 +58,7 @@ def listen_from_env():
     lan_host = parse_lan_host(lan_value) if lan_value else None
     port = int(os.environ.get("CODEX_RC_PORT", "6202"))
     if not 1024 <= port <= 65535:
-        raise ValueError("Central service port must be unprivileged and valid.")
+        raise ValueError("Service port must be unprivileged and valid.")
     return lan_host, port
 
 
@@ -72,7 +74,7 @@ class SelfSSHConfig:
 
     def __post_init__(self):
         if str(UUID(self.owner)) != self.owner or not self.socket.is_absolute():
-            raise ValueError("Self SSH requires an explicit Central user UUID and absolute Socket.")
+            raise ValueError("Self SSH requires an explicit Web user UUID and absolute Socket.")
         address, port = self.endpoint
         if parse_endpoint(f"[{address}]:{port}") != self.endpoint:
             raise ValueError("Invalid Self SSH endpoint.")
@@ -104,7 +106,7 @@ class SelfSSHConfig:
                 "Configure self_ssh_owner_user_id, self_ssh_endpoint and self_ssh_socket together."
             )
         if sys.platform == "win32":
-            raise ValueError("Windows Central currently requires independently verified remote SSH targets.")
+            raise ValueError("The Windows controller requires independently verified remote SSH targets.")
         return cls(owner, parse_endpoint(endpoint), Path(socket))
 
 
@@ -137,7 +139,7 @@ class CentralConfig:
 
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
-            raise ValueError("Invalid Central login policy.")
+            raise ValueError("Invalid Web login policy.")
         if self.self_ssh and not self.ssh_direct_only:
             raise ValueError("Self SSH requires direct pinned SSH.")
         if self.ssh_first_use_networks or self.ssh_auto_first_use_networks:
@@ -157,23 +159,8 @@ class CentralConfig:
     @classmethod
     def from_env(cls) -> CentralConfig:
         host.require_unprivileged()
-        # Retired direct-target configuration must not silently enable or redirect a transport.
-        if any(
-            name in os.environ
-            for name in (
-                "CODEX_RC_LOCAL_ENABLED",
-                "CODEX_RC_LOCAL_OWNER_USER_ID",
-                "CODEX_RC_LOCAL_TARGET_SOCKET",
-                "CODEX_RC_LOCAL_LEGACY_DB",
-                "CODEX_RC_LOCAL_TARGET_ALLOWLIST",
-            )
-        ):
-            raise ValueError("Direct Local targets are retired; configure an SSH environment instead.")
         directory = central_directory()
         validate_private_dir(directory)
-        # The central Web identity is independent of the old local access token.
-        if os.environ.get("CODEX_RC_AUTH_MODE") is not None:
-            raise ValueError("Local CODEX_RC_AUTH_MODE is not applicable to central deployment.")
         lan_host, port = listen_from_env()
         origins = frozenset(
             x.strip().rstrip("/")
@@ -198,11 +185,11 @@ class CentralConfig:
                 or parsed.username
                 or parsed.password
             ):
-                raise ValueError("Central origins must be HTTPS origins without paths or credentials.")
+                raise ValueError("Allowed origins must be HTTPS origins without paths or credentials.")
         cert = Path(os.environ.get("CODEX_RC_TLS_CERT", directory / "tls.crt")).expanduser()
         key = Path(os.environ.get("CODEX_RC_TLS_KEY", directory / "tls.key")).expanduser()
         if not cert.is_file():
-            raise ValueError("Central HTTPS certificate is required.")
+            raise ValueError("HTTPS certificate is required.")
         private_file(key)
         if lan_host:
             require_lan_certificate(cert, lan_host)

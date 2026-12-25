@@ -1,4 +1,4 @@
-"""Exercise real HTTPS cookie races on a private ephemeral Central instance."""
+"""Exercise real HTTPS cookie races on a private ephemeral Codex RC instance."""
 
 import asyncio
 from contextlib import asynccontextmanager

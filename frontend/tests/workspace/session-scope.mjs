@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+import { loggedIn } from './logged-in.mjs'
+import { openSessionMenu } from '../session-inspection.mjs'
+
+test('accessibility: session inspection dialogs contain focus and return it to the opening control', async () => {
+  await loggedIn(async ({ page, sessionRow, interactionWrites }) => {
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const more = page.getByRole('button', { name: '当前会话更多操作', exact: true })
+    const header = page.locator('.chat-header')
+    assert.equal(await header.getByRole('button', { name: /复制|查找|详情/ }).count(), 0)
+    const desktop = await more.boundingBox()
+    const menu = await openSessionMenu(page)
+    const anchored = await menu.boundingBox()
+    assert.ok(
+      anchored.y >= desktop.y + desktop.height &&
+        Math.abs(anchored.x + anchored.width - desktop.x - desktop.width) < 2,
+    )
+    async function checkCopyActions() {
+      const primary = menu.getByRole('group', { name: '查看与复制', exact: true })
+      assert.equal(await primary.getByRole('button').first().innerText(), '复制终端恢复命令')
+      assert.equal(await primary.getByRole('button').nth(1).innerText(), '复制会话 ID')
+    }
+    await checkCopyActions()
+    await menu.getByRole('button', { name: '关闭会话管理', exact: true }).press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    assert.ok(await more.evaluate((node) => node === document.activeElement))
+    await openSessionMenu(page)
+    const details = menu.getByRole('button', { name: '会话详情', exact: true })
+    async function checkDialog(trigger, title, first, last, returnTo = trigger) {
+      await trigger.press('Enter')
+      const dialog = page.getByRole('dialog', { name: title, exact: true })
+      const close = dialog.getByRole('button', { name: first, exact: true })
+      await page.waitForFunction(
+        (label) => document.activeElement?.getAttribute('aria-label') === label,
+        first,
+      )
+      const end = dialog.getByRole(last.role, { name: last.name, exact: true })
+      await close.press('Shift+Tab')
+      assert.ok(await end.evaluate((node) => node === document.activeElement))
+      await end.press('Tab')
+      assert.ok(await close.evaluate((node) => node === document.activeElement))
+      await close.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      assert.ok(await returnTo.evaluate((node) => node === document.activeElement))
+    }
+    await checkDialog(details, '会话详情', '关闭会话详情', { role: 'button', name: '导出已加载消息' }, more)
+    await openSessionMenu(page)
+    await menu.getByRole('button', { name: '查找消息', exact: true }).click()
+    await page.getByRole('textbox', { name: '查找已加载消息', exact: true }).fill('合成')
+    await checkDialog(
+      page.getByRole('button', { name: '搜索更早历史', exact: true }),
+      '搜索会话历史',
+      '关闭历史搜索',
+      { role: 'button', name: '开始搜索' },
+    )
+    await page.getByRole('textbox', { name: '查找已加载消息' }).press('Escape')
+    assert.ok(await more.evaluate((node) => node === document.activeElement))
+    await page.setViewportSize({ width: 320, height: 620 })
+    await openSessionMenu(page)
+    const sheet = await menu.boundingBox()
+    assert.ok(sheet.x >= 12 && sheet.x + sheet.width <= 308 && Math.abs(sheet.y + sheet.height / 2 - 310) < 2)
+    await checkCopyActions()
+    await menu.getByRole('button', { name: '关闭会话管理', exact: true }).click()
+    assert.equal(interactionWrites.length, 0)
+  })
+})
+
+test('chat: measuring the status bar preserves the execution switch and transcript scroll position', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, a, sessionRow, versions, publish } = ctx
+    ctx.updateAttention(false, undefined, false)
+    // Keep the fixed quota resets within their 5h/7d windows so the desktop row has a stable width.
+    const now = 2_000_000_000 - 80 * 60
+    Object.assign(a, { status: 'active', activeTurnId: 'turn', activeTurnStartedAt: now - 90 })
+    await page.setViewportSize({ width: 1680, height: 800 })
+    await loginWorkspace(ctx)
+    await page.clock.setFixedTime(new Date(now * 1000))
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await page.locator('.quota-control').filter({ hasText: '75%' }).waitFor()
+    const transcript = page.locator('.transcript')
+    const fold = page.locator('.status-fold')
+    const position = () =>
+      transcript.evaluate(async (view) => {
+        // Let both the scheduled width measurement and any resulting scroll event run.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const button = view.querySelector('.execution-switch').getBoundingClientRect()
+        const dot = document.querySelector('.working .processing-dot').getBoundingClientRect()
+        return {
+          remaining: view.scrollHeight - view.clientHeight - view.scrollTop,
+          following: view.classList.contains('follow-latest'),
+          gap: dot.top - button.bottom,
+        }
+      })
+    const desktop = await position()
+    assert.equal(await fold.count(), 0)
+    assert.ok(Math.abs(desktop.remaining) <= 1 && desktop.following, JSON.stringify(desktop))
+    a.contextRemainingPercent = 63
+    versions.east.revision++
+    publish()
+    await page.locator('.context-control').filter({ hasText: '63%' }).waitFor()
+    assert.deepEqual(await position(), desktop)
+
+    await page.setViewportSize({ width: 390, height: 800 })
+    await fold.click()
+    await page.locator('.context-control').waitFor()
+    const mobile = await position()
+    assert.ok(Math.abs(mobile.remaining) <= 1 && mobile.following, JSON.stringify(mobile))
+    // Request another measurement without actually changing the available space.
+    const measure = () => page.evaluate(() => window.dispatchEvent(new Event('resize')))
+    await measure()
+    assert.deepEqual(await position(), mobile)
+    await transcript.evaluate((view) => (view.scrollTop -= 150))
+    const history = await position()
+    assert.equal(history.following, false)
+    await measure()
+    assert.deepEqual(await position(), history)
+  })
+})
+
+test('chat: searching loaded messages reveals offscreen blocks and keeps the selected scope', async () => {
+  await loggedIn(async ({ page, sessionRow, commandWrites }) => {
+    const turnId = 'long-loaded-turn'
+    let paginatedTranscriptReads = 0
+    await page.route('**/targets/east/threads/shared/transcript?*', (route) => {
+      if (new URL(route.request().url()).searchParams.has('cursor')) paginatedTranscriptReads++
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          epoch: 'east-epoch',
+          threadId: 'shared',
+          turns: [
+            {
+              id: turnId,
+              status: 'completed',
+              items: Array.from({ length: 150 }, (_, index) => ({
+                id: String(index),
+                type: 'agentMessage',
+                text:
+                  (index === 0 || index === 149 ? '合成唯一标记 ' + index : '合成消息 ' + index) +
+                  '。'.repeat(140),
+              })),
+            },
+          ],
+          nextCursor: null,
+        },
+      })
+    })
+    await page.route('**/targets/east/threads/shared/history-search', (route) =>
+      route.fulfill({
+        json: {
+          matches: [{ turnId, itemId: '0', role: 'assistant', excerpt: '合成历史查找记录' }],
+          scanned: 150,
+          partialCount: 0,
+          nextCursor: null,
+          limitReached: false,
+        },
+      }),
+    )
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const first = page.getByText(/^合成唯一标记 0/)
+    const last = page.getByText(/^合成唯一标记 149/)
+    await last.waitFor()
+    await first.waitFor({ state: 'detached' })
+    const menu = await openSessionMenu(page)
+    await menu.getByRole('button', { name: '查找消息', exact: true }).click()
+    const query = page.getByRole('textbox', { name: '查找已加载消息', exact: true })
+    await query.fill('合成唯一标记')
+    const position = page.locator('.message-search').getByRole('status')
+    await position.getByText('2 / 2', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '下一个匹配' }).click()
+    async function assertVisible(index) {
+      await page.waitForFunction(
+        (key) => {
+          const viewport = document.querySelector('.transcript')
+          const message = Array.from(viewport.querySelectorAll('[data-message-key]')).find(
+            (node) => node.getAttribute('data-message-key') === key,
+          )
+          const box = message?.getBoundingClientRect()
+          const area = viewport.getBoundingClientRect()
+          return (
+            box &&
+            box.bottom > area.top &&
+            box.top < area.bottom &&
+            message.classList.contains('message-match')
+          )
+        },
+        JSON.stringify([turnId, String(index)]),
+      )
+      assert.ok(await page.locator('.turn-placeholder').count())
+    }
+    await assertVisible(0)
+    await position.getByText('1 / 2', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '上一个匹配' }).click()
+    await assertVisible(149)
+    await first.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '搜索更早历史', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '搜索会话历史', exact: true })
+    await dialog.getByRole('button', { name: '开始搜索', exact: true }).click()
+    await dialog.getByRole('button', { name: '定位已加载消息', exact: true }).click()
+    await assertVisible(0)
+    assert.equal(paginatedTranscriptReads, 0)
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await query.count(), 0)
+    assert.equal(await first.count(), 0)
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('chat: same native thread ID is scoped to the selected environment', async () => {
+  await loggedIn(async ({ page, sessionRow, reads, commandWrites }) => {
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await page.getByText('项目 A 最近消息', { exact: true }).count(), 0)
+    assert.ok(reads.some((path) => path.includes('/targets/east/threads/shared/transcript')))
+    assert.ok(reads.some((path) => path.includes('/targets/west/threads/shared/transcript')))
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('chat: header and list status follow the same scoped catalog despite stale control data', async () => {
+  await loggedIn(
+    async ({
+      page,
+      sessionRow,
+      a,
+      versions,
+      publish,
+      controls,
+      updateAttention,
+      commandWrites,
+      showSessionList,
+    }) => {
+      controls.controlStatusOverride = { status: 'idle', needsAttention: false, pendingCount: 0 }
+      const header = page.locator('.session-header-status')
+      async function assertRowMetadata(title, text, device) {
+        const metadata = sessionRow(title).locator('.thread-meta')
+        await metadata.waitFor()
+        assert.equal(await metadata.innerText(), `${text} · ${device}`)
+        assert.equal(await metadata.getAttribute('title'), `${text} · ${device}`)
+      }
+      async function assertStatus(title, tone, dark, light) {
+        const dot = sessionRow(title).locator('.session-avatar-status.' + tone)
+        await dot.waitFor()
+        await page.locator('.session-header-status.' + tone).waitFor()
+        const text = { idle: '空闲', running: '正在执行', waiting: '等待交互', cold: '未加载' }[tone]
+        const device = title === '项目 A' ? 'east' : 'west'
+        await assertRowMetadata(title, text, device)
+        if (tone === 'running') {
+          assert.ok(!(await page.locator('.chat-sub').innerText()).includes(text))
+          await page.locator('.chat-avatar .session-header-status.running').waitFor()
+        } else await page.locator('.chat-sub').getByText(text, { exact: true }).waitFor()
+        const colors = await header.evaluate((el, selector) => {
+          const selectedDot = document.querySelector(selector)
+          const root = document.documentElement
+          const previous = root.dataset.theme
+          try {
+            return ['dark', 'light'].map((theme) => {
+              root.dataset.theme = theme
+              return [getComputedStyle(el).backgroundColor, getComputedStyle(selectedDot).backgroundColor]
+            })
+          } finally {
+            if (previous === undefined) delete root.dataset.theme
+            else root.dataset.theme = previous
+          }
+        }, '.thread-entry.selected .session-avatar-status')
+        assert.deepEqual(colors, [
+          [dark, dark],
+          [light, light],
+        ])
+      }
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      await assertStatus('项目 A', 'idle', 'rgb(86, 255, 173)', 'rgb(36, 135, 84)')
+      a.status = 'active'
+      versions.east.revision++
+      publish()
+      await assertStatus('项目 A', 'running', 'rgb(255, 211, 92)', 'rgb(202, 147, 0)')
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+      await assertStatus('项目 B', 'waiting', 'rgb(255, 96, 116)', 'rgb(211, 50, 62)')
+      updateAttention(false)
+      await assertStatus('项目 B', 'idle', 'rgb(86, 255, 173)', 'rgb(36, 135, 84)')
+      await page.getByRole('button', { name: /加载更多会话/ }).click()
+      await sessionRow('历史项目').locator('.thread-row').click()
+      await assertStatus('历史项目', 'cold', 'rgb(145, 160, 170)', 'rgb(124, 135, 147)')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.locator('.session-header-status.cold').waitFor()
+      await showSessionList()
+      await assertRowMetadata('历史项目', '未加载', 'west')
+      assert.equal(commandWrites.length, 0)
+    },
+  )
+})
+
+test('preferences: pin applies only to the chosen target', async () => {
+  await loggedIn(async ({ sessionRow, managePreference, preferences, lifecycleWrites, a }) => {
+    await managePreference('项目 A', 'east', '置顶会话')
+    await sessionRow('项目 A').getByTitle('已置顶').waitFor()
+    assert.deepEqual(preferences.east.data.pins, [a.id])
+    assert.deepEqual(preferences.west.data.pins, [])
+    assert.equal(lifecycleWrites.length, 0)
+  })
+})

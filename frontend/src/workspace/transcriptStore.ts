@@ -10,7 +10,7 @@ import {
   overlayLiveTurns,
   type LiveTranscript,
 } from '../liveTranscript'
-import type { readingPositions, ReadingMark } from './openSessionHistory'
+import type { readingPositions, ReadingMark } from './readingPositions'
 import { messageKey } from '../messageSearch'
 import { ApiError, READ_CONNECTION_RESTORED } from '../api'
 
@@ -82,6 +82,7 @@ export function useTranscriptReader(
     hideTimer = window.setTimeout(() => (jumpsIdle.value = true), 2000)
   }
   let frame = 0
+  let replyStart: Element | undefined
 
   // Probe just inside the 8px inset used when jumping to a reply.
   // This also keeps the slider mounted at its zero endpoint.
@@ -94,7 +95,7 @@ export function useTranscriptReader(
     const rect = reply?.getBoundingClientRect()
     if (!rect || rect.height <= view.clientHeight) return
     const offset = bounds.top + 8 - rect.top
-    return { offset: Math.abs(offset) < 1 ? 0 : offset, travel: rect.height - view.clientHeight + 16 }
+    return { reply, offset: Math.abs(offset) < 1 ? 0 : offset, travel: rect.height - view.clientHeight + 16 }
   }
   function updateJumps() {
     if (frame) return
@@ -114,9 +115,10 @@ export function useTranscriptReader(
     if (!view) return
     const range = replyRange(view)
     if (!range) return
+    manualUntil = 0
     view.scrollTop += (range.travel * percent) / 100 - range.offset
     following.value = percent === 100 && atLatest()
-    moved()
+    moved(percent === 0 ? range.reply : undefined)
     revealJumps()
     // Prevent seeking to the first line from triggering history pagination.
     rememberGeometry(view)
@@ -138,8 +140,26 @@ export function useTranscriptReader(
 
   let browsing = false
   let manualUntil = 0
+  let movement = 0
+  const pendingRestore = ref<number>()
+  // Account preferences can arrive well after the first page. While waiting,
+  // leave pagination, live updates and navigation available. A reset cancels
+  // this one continuation, even if the same thread is opened again.
+  watch(
+    () =>
+      pendingRestore.value !== undefined && !busy.value && selected.value && positions.ready(selected.value)
+        ? selected.value
+        : null,
+    (scope) => {
+      if (!scope) return
+      const openedAt = pendingRestore.value
+      pendingRestore.value = undefined
+      void load(scope, 'restore', openedAt)
+    },
+  )
   function intent(e?: Event) {
     if (e instanceof KeyboardEvent && !/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) return
+    replyStart = undefined
     manualUntil = performance.now() + 1200
   }
   function followReply() {
@@ -181,7 +201,9 @@ export function useTranscriptReader(
       break
     }
   }
-  function moved() {
+  function moved(start?: Element) {
+    replyStart = start
+    movement++
     if (following.value && !browsing) return
     browsing = !following.value
     restored = undefined
@@ -217,6 +239,7 @@ export function useTranscriptReader(
   })
 
   function cancelRead() {
+    pendingRestore.value = undefined
     request?.abort()
     request = undefined
     busy.value = false
@@ -225,6 +248,7 @@ export function useTranscriptReader(
   function reset() {
     flushPosition()
     restored = undefined
+    replyStart = undefined
     browsing = false
     manualUntil = 0
     depth = 1
@@ -258,6 +282,18 @@ export function useTranscriptReader(
   }
   const atLatest = () =>
     !chat.value || chat.value.scrollHeight - chat.value.clientHeight - chat.value.scrollTop < 40
+  const manualScroll = (viewport: HTMLElement) =>
+    viewport.clientHeight > 0 &&
+    performance.now() < manualUntil &&
+    (viewport.scrollTop < previousTop || browsing)
+  // Switching to a single pane can briefly squeeze the transcript before
+  // the list disappears. WebKit may clamp the old scrollTop to the tail.
+  function keepReplyStart(viewport: HTMLElement) {
+    if (!replyStart || previousWidth === viewport.clientWidth || !viewport.contains(replyStart)) return false
+    viewport.scrollTop += replyStart.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 8
+    rememberGeometry(viewport)
+    return true
+  }
   // Preserve the tail when the viewport narrows or the editor changes height.
   // History pagination and intentionally scrolled-away readers keep their anchor.
   watch(
@@ -265,7 +301,10 @@ export function useTranscriptReader(
     ([viewport, messages], _previous, cleanup) => {
       if (!viewport || !messages) return
       const observer = new ResizeObserver(() => {
-        if (adjusting || liveAdjusting) return
+        if (adjusting || liveAdjusting || keepReplyStart(viewport)) return
+        // Font or toolbar layout can settle in the same frame as a wheel
+        // gesture. Handle the scroll even if resize is delivered first.
+        if (viewport.scrollTop !== previousTop && manualScroll(viewport)) return scroll()
         if (following.value) pinTail(viewport)
         else {
           if (viewport.scrollTop === previousTop) align(viewport)
@@ -294,7 +333,11 @@ export function useTranscriptReader(
     }
     return false
   }
-  async function load(ref: SessionRef, kind: 'open' | 'latest' | 'older' | 'sync') {
+  async function load(
+    ref: SessionRef,
+    kind: 'open' | 'restore' | 'latest' | 'older' | 'sync',
+    openedAt = movement,
+  ) {
     if (!identityCurrent(lifetime.signal)) return
     if (kind === 'open') {
       reset()
@@ -310,19 +353,33 @@ export function useTranscriptReader(
     const signal = AbortSignal.any([ctl.signal, lifetime.signal])
     const archivedView = archived.value
     const automatic = kind === 'sync'
+    const opening = kind === 'open' || kind === 'restore'
     busy.value = true
     if (!automatic) error.value = ''
     if (kind === 'older') following.value = false
     try {
-      let page = await adapter.readTranscript(
-        ref,
-        { archived: archivedView, ...(cursor ? { cursor } : {}) },
-        signal,
-      )
-      if (!current(ref, signal)) return
-      const mark = kind === 'open' ? await positions.read(ref, archivedView, signal) : undefined
-      if (!current(ref, signal)) return
-      if (kind === 'open') browsing = !!mark
+      let page =
+        kind === 'restore'
+          ? history.value
+          : await adapter.readTranscript(
+              ref,
+              { archived: archivedView, ...(cursor ? { cursor } : {}) },
+              signal,
+            )
+      if (!page || !current(ref, signal)) return
+      // A slow account/settings read must not hide an already authorized page.
+      const movedDuringOpen = () => kind === 'restore' && (movement !== openedAt || !following.value)
+      if (kind === 'open' && !positions.ready(ref)) {
+        pendingRestore.value = movement
+        history.value = page
+        await nextTick()
+        if (!current(ref, signal)) return
+        if (chat.value && following.value) pinTail(chat.value)
+        return
+      }
+      const mark = opening ? await positions.read(ref, archivedView, signal) : undefined
+      if (!current(ref, signal) || movedDuringOpen()) return
+      if (opening) browsing = !!mark
       if (mark) {
         // Only use fresh cursors returned by this authorized read. Allow for new replies.
         let candidate = page
@@ -354,10 +411,11 @@ export function useTranscriptReader(
             throw cause
           }
           batch = older.turns
-          if (!current(ref, signal)) return
+          if (!current(ref, signal) || movedDuringOpen()) return
           candidate = { ...older, turns: mergePages(older.turns, candidate.turns) }
         }
       }
+      if (movedDuringOpen()) return
       if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
       if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
       const followTail = !automatic || (following.value && atLatest())
@@ -384,9 +442,9 @@ export function useTranscriptReader(
         error.value = ''
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
-          if (kind === 'open' && align(element)) following.value = false
+          if (opening && align(element)) following.value = false
           else {
-            if (kind === 'open') restored = undefined
+            if (opening) restored = undefined
             element.scrollTop =
               kind === 'older' ? top + element.scrollHeight - height : followTail ? element.scrollHeight : top
           }
@@ -399,7 +457,7 @@ export function useTranscriptReader(
       if (kind !== 'older' && !restored && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
-      if (!handleDenial(e, ref, kind === 'open') && (!automatic || !transcript.value))
+      if (!handleDenial(e, ref, opening) && (!automatic || !transcript.value))
         error.value = (e as Error).message
     } finally {
       if (request === ctl) {
@@ -413,9 +471,11 @@ export function useTranscriptReader(
   }
   function scroll() {
     const viewport = chat.value
-    if (!viewport || adjusting || liveAdjusting) return
+    if (!viewport || adjusting || liveAdjusting || keepReplyStart(viewport)) return
+    const manual = manualScroll(viewport)
     if (
       following.value &&
+      !manual &&
       (viewport.clientWidth !== previousWidth || viewport.clientHeight !== previousHeight)
     ) {
       pinTail(viewport)
@@ -423,9 +483,11 @@ export function useTranscriptReader(
     }
     const up = viewport.scrollTop < previousTop
     if (viewport.scrollTop !== previousTop) {
+      // Search and other programmatic navigation can move without a wheel or key event.
+      replyStart = undefined
       showTrack.value = true
       following.value = atLatest()
-      if (viewport.clientHeight && performance.now() < manualUntil && (up || browsing)) {
+      if (manual) {
         intent()
         moved()
       }

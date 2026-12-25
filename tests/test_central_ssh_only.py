@@ -1,4 +1,4 @@
-"""SSH-only Central: local records are inert and same-account access requires SSH."""
+"""SSH-only Codex RC: local records are inert and same-account access requires SSH."""
 
 import asyncio
 from hashlib import sha256
@@ -129,11 +129,14 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_shared_session_manager_has_no_default_direct_transport(self):
-        from codex_rc.sessions import SessionManager
+        from codex_rc.sessions import Conflict, SessionManager
 
         manager = SessionManager()
-        with self.assertRaisesRegex(RuntimeError, "explicit transport"):
-            await manager.run()
+        self.assertFalse(hasattr(manager, "run"))
+        self.assertFalse(hasattr(manager, "transport_factory"))
+        with self.assertRaises(Conflict):
+            await manager.scan()
+        self.assertIsNone(manager.rpc)
 
     async def test_retired_environment_settings_fail_closed(self):
         with patch.dict(os.environ, {"CODEX_RC_LOCAL_ENABLED": "0"}, clear=True):

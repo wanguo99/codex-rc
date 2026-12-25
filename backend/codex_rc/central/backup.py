@@ -1,4 +1,4 @@
-"""Private central snapshots and restoration rehearsal; never overwrites live state."""
+"""Private snapshots and isolated restore rehearsal. Live state is never overwritten."""
 
 from __future__ import annotations
 
@@ -48,10 +48,10 @@ def inspect_database(path: Path) -> tuple[int, bool]:
     private_file(path)
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
         if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
-            raise ValueError("Not a central database.")
+            raise ValueError("Not a Codex RC database.")
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if not 1 <= version <= SCHEMA_VERSION:
-            raise ValueError("Unsupported central database schema.")
+            raise ValueError("Unsupported database schema.")
         if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
             raise ValueError("Database integrity check failed.")
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
@@ -257,7 +257,7 @@ def backup_central(directory: Path | None = None) -> Path:
 
         def progress(status, remaining, total):
             if monotonic() > deadline:
-                raise TimeoutError("Central snapshot exceeded its time budget.")
+                raise TimeoutError("Codex RC snapshot exceeded its time budget.")
 
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=5)) as src:
             with closing(sqlite3.connect(dest)) as target:

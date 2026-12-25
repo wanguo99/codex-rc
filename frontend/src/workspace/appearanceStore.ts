@@ -1,9 +1,13 @@
 import { request, ApiError, type ApiSchema } from '../api'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { defaults, loadAppearance, saveAppearance, type Appearance } from '../appearance'
+import { appearanceKeys } from '../browserStorage'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
+
+type PersonalPatch = Partial<ApiSchema<'PersonalSettings'>>
+type PersonalEdit = PersonalPatch | ((current: Appearance) => PersonalPatch)
 
 function readFolded(value: unknown): string[] {
   return Array.isArray(value)
@@ -44,23 +48,18 @@ function personal({
 export function useWorkspaceAppearance(identity: IdentityContext, editing: () => boolean) {
   // Identity is verified before the workspace mounts. Keep the layout through a
   // device rotation for the same principal, scoped to this origin and workspace.
-  const scope = JSON.stringify([identity.mode, identity.principalId, identity.workspaceId])
-  const key = 'codex-rc.workspace.appearance.v1:' + scope
-  const foldedKey = 'codex-rc.workspace.folded.v1:' + scope
-  const claimedKey = 'codex-rc.workspace.appearance-migrated.v1:' + identity.mode
+  const { key, foldedKey, claimedKey, layoutKey } = appearanceKeys(identity)
   let initial = defaults()
   let folds: string[] = []
   try {
     if (localStorage.getItem(key)) {
-      initial = loadAppearance(false, key)
+      initial = loadAppearance(key)
       folds = readFolded(JSON.parse(localStorage.getItem(foldedKey) || '[]'))
     } else if (!localStorage.getItem(claimedKey)) {
       initial = loadAppearance()
-      if (identity.mode === 'central') {
-        const layout = JSON.parse(localStorage.getItem('codex-rc-central-layout-v1') || '{}')
-        if (layout.view === 'flat' || layout.view === 'directory') initial.sessionLayout = layout.view
-        if (isSortMode(layout.sort)) initial.sessionSort = layout.sort
-      }
+      const layout = JSON.parse(localStorage.getItem(layoutKey) || '{}')
+      if (layout.view === 'flat' || layout.view === 'directory') initial.sessionLayout = layout.view
+      if (isSortMode(layout.sort)) initial.sessionSort = layout.sort
       localStorage.setItem(claimedKey, '1')
     }
   } catch {
@@ -81,14 +80,18 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
   let revision = 0
   let disposed = false
   let pending: Promise<void> | undefined
+  let writing: Promise<boolean> | undefined
   function apply(view: ApiSchema<'AppearanceView'>) {
     if (disposed) return
     revision = view.revision
     if (view.settings) appearance.value = { ...appearance.value, ...view.settings }
     syncError.value = ''
   }
-  function refresh() {
-    if (disposed || saving.value) return
+  async function refresh() {
+    // A newly opened panel copies the settings after refresh resolves. Never
+    // give it an older snapshot paired with a just-committed revision.
+    while (saving.value) await writing
+    if (disposed) return
     pending ??= request<ApiSchema<'AppearanceView'>>(endpoint)
       .then(apply)
       .catch(() => {
@@ -113,15 +116,20 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
   })
-  async function savePersonal(changes: Partial<ApiSchema<'PersonalSettings'>>) {
-    if (saving.value || disposed) return false
+  function savePersonal(changes: PersonalEdit) {
+    if (saving.value || disposed) return Promise.resolve(false)
     saving.value = true
+    return (writing = commit(changes))
+  }
+  async function commit(changes: PersonalEdit) {
     try {
       await pending
       if (disposed) return false
+      // Derive collection edits from the same snapshot as the revision in the PUT.
+      const patch = typeof changes === 'function' ? changes(appearance.value) : changes
       const body: ApiSchema<'AppearanceChange'> = {
         revision,
-        settings: { ...personal(appearance.value), ...changes },
+        settings: { ...personal(appearance.value), ...patch },
       }
       apply(await request<ApiSchema<'AppearanceView'>>(endpoint, body, 'PUT'))
       return !disposed
@@ -176,6 +184,8 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     clearDevice,
     refresh,
     loaded,
+    readingRevision: () =>
+      !disposed && loaded.value && !syncError.value && appearance.value.syncReading ? revision : undefined,
     savePanel,
     savePersonal,
     saving,

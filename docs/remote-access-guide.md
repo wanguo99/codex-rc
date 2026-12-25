@@ -9,7 +9,7 @@
 | FRP | 有公网服务器和域名，需访问公开 HTTPS 入口 | 公网服务器 frps、Codex RC 主机 frpc |
 | Tailscale | 个人或团队通过私有网络访问，不需要开放公网入口 | Codex RC 主机、访问网页的电脑与手机 |
 
-以下使用默认 RC 端口 6202；替换实际端口、域名、路径及证书，并保留现有授权、数据目录与合法 Origin。
+以下使用默认 RC 端口 6202；替换实际端口、域名、路径及证书，并保留现有授权、数据目录与合法 Origin。工作台入口为 `/`，登录页为 `/login`。配置反向代理时请保留完整的站点根路径、`/api/v2/` 和 WebSocket 连接。旧书签 `/central/` 仍可打开。
 
 ## FRP
 
@@ -125,7 +125,7 @@
    origins = ["https://127.0.0.1:6202", "https://localhost:6202", "https://rc-node.example.ts.net"]
    ```
 
-4. 通过 tailnet 访问控制仅授权所需用户/设备访问 RC HTTPS 443。手机和电脑访问实际 Serve 地址，并登录自己的 Web 账号。如果目标 SSH 设备也需要跨网络访问，可在目标加入 tailnet，核对其数字 IP 和 Ed25519 SSH 主机公钥，按 Linux/Windows 教程登记；仅授权 Central 到目标的实际 SSH 端口。
+4. 通过 tailnet 访问控制仅授权所需用户/设备访问 RC HTTPS 443。手机和电脑访问实际 Serve 地址，并登录自己的 Web 账号。如果目标 SSH 设备也需要跨网络访问，可在目标加入 tailnet，核对其数字 IP 和 Ed25519 SSH 主机公钥，按 Linux/Windows 教程登记；仅授权 Codex RC 主机访问该目标的实际 SSH 端口。
 
 5. 使用 `tailscale status`、RC 主机的 `tailscale serve status` 和访问端的 `curl --fail https://rc-node.example.ts.net/api/v2/health/ready` 核对链路；检查后端证书、访问策略和 Origin，不绕过证书校验。
 

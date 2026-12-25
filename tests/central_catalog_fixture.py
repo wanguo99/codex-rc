@@ -10,13 +10,12 @@ from uuid import uuid4
 
 import asyncssh
 import httpx
-from browser_client import AsyncBrowserClient
+from browser_client import AsyncBrowserClient, login_cookie
 
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.ownership import SocketInventory, activate_inventory
 from codex_rc.central.web import create_central_app
-from browser_client import COOKIE
 from test_sessions import metadata, T
 
 
@@ -338,7 +337,7 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        origin = "https://localhost:6201"
+        origin = "https://localhost:6202"
         await self.setup_catalog(
             CentralConfig(
                 root / "central.db",
@@ -379,7 +378,7 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
                 base_url=self.origin,
                 transport=httpx.ASGITransport(app=app),
                 headers={"origin": self.origin},
-                cookies={COOKIE: token},
+                cookies={login_cookie(app): token},
             )
             self.addAsyncCleanup(web.aclose)
             return web, app.state.auth.identity(token)

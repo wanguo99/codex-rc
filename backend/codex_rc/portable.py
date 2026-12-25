@@ -1,4 +1,4 @@
-"""Single-file Central startup with interactive, restartable initialization."""
+"""Single-file Codex RC startup with interactive, restartable initialization."""
 
 import argparse
 import asyncio
@@ -151,7 +151,7 @@ def _prepare_instance(directory: Path, interactive: bool, *, initial_password=_p
         read_key(path)
     _prepare_tls(directory)
     config = CentralConfig.from_env()
-    check_tls(config, "central")
+    check_tls(config)
     repo = CentralRepository(database)
     with repo.db(write=True) as db:
         repo.upgrade(db, SCHEMA_VERSION)
@@ -280,9 +280,9 @@ def main(argv=None):
             )
         )
         return 0
-    profile = selected_profile(args.config, args.data_dir)
     try:
-        with configuration_environment(profile, "central", data_dir=args.data_dir):
+        profile = selected_profile(args.config, args.data_dir)
+        with configuration_environment(profile, data_dir=args.data_dir):
             if args.probe_service:
                 if args.check:
                     parser.error("Choose either --probe-service or --check.")
@@ -293,7 +293,7 @@ def main(argv=None):
                 report_switch()
                 return 0
             if args.check:
-                check_tls(CentralConfig.from_env(), "central")
+                check_tls(CentralConfig.from_env())
                 return
             interactive = sys.stdin.isatty() and sys.stdout.isatty()
             with prepared_service(interactive=interactive) as (config, listeners):

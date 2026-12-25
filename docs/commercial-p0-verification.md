@@ -27,7 +27,7 @@
 
 ## HTTP v2 的明确变化
 
-[OpenAPI](api-v2.json)和[前端类型](../frontend/src/generated-central-api.ts)来自源模型。[事件契约](events-v2.json)没有变化。兼容检查针对原基线及 `0049715` 各运行一次，通过[契约反例](../tests/test_commercial_contract.py)核实差异范围。
+[OpenAPI](api-v2.json)和[前端类型](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/generated-central-api.ts)来自源模型。[事件契约](events-v2.json)没有变化。兼容检查针对原基线及 `0049715` 各运行一次，通过[契约反例](../tests/test_commercial_contract.py)核实差异范围。
 
 下表路径相对于 `/api/v2/targets/{target_id}`。
 

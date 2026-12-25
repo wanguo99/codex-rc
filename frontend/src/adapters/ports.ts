@@ -6,6 +6,7 @@ import type {
   CommandControl,
   CommandRecord,
   SessionCommand,
+  OperationHistoryItem,
   OperationHistoryQuery,
   OperationHistoryPage,
 } from '../domain/operation'
@@ -124,8 +125,6 @@ export interface IdentityPort {
 }
 
 export interface WorkspaceReadPort {
-  readonly environmentLabels: boolean
-  readonly archivedHistorySearch: boolean
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   scanCatalog(scope: EnvironmentScope): Promise<void>
   readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
@@ -167,7 +166,7 @@ export interface WorkspaceReadPort {
     query: OperationHistoryQuery,
     signal: AbortSignal,
   ): Promise<OperationHistoryPage>
-  reviewOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord>
+  reviewOperation(item: OperationHistoryItem, signal: AbortSignal): Promise<CommandRecord>
   readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>
   readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>

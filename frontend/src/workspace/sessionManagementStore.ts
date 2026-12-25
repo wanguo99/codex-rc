@@ -39,7 +39,6 @@ type Options = {
   browseDirectories: LifecyclePort['browseDirectories']
   createTargets: Readonly<Ref<(EnvironmentScope & { label: string })[]>>
   selectedEnvironment: Readonly<Ref<string>>
-  environmentLabels: () => boolean
   applyLifecycleResult: (scope: SessionRef, action: LifecycleAction) => void
   openLifecycleResult: (scope: EnvironmentScope, result: LifecycleRecord, threadId?: string) => void
   sameSelection: (scope: SessionRef) => boolean
@@ -244,7 +243,6 @@ export function useSessionManagement(options: Options) {
   const directorySource = computed(() => ({
     targets: createTargets.value,
     initialTarget: selectedEnvironment.value || selected.value?.target || '',
-    showTarget: options.environmentLabels(),
     async models(scope: EnvironmentScope, signal: AbortSignal) {
       const result = await options.readCreationModels(scope, signal)
       if (signal.aborted || !lifecycleCurrent(scope) || !identityCurrent(signal))

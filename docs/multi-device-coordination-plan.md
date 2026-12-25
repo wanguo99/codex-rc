@@ -331,7 +331,7 @@ npm --prefix frontend run test:interaction-latency
 
 - **零预取**。折叠时不挂载历史 [TurnActivity](../frontend/src/TurnActivity.vue)，其 connected 监听器会立即读取。不能只用 CSS 隐藏。首次展开复用 [activityLoader](../frontend/src/workspace/sessionInspector.ts) 与 reader.scopedRead，每轮只请求一个活动页，沿用服务端默认 30、上限 50。后续仅用户点击“加载更早执行记录”才传 nextCursor。仅同一次展开、同一作用域和同一游标的活动页可合并在途读取，按 itemId 去重，游标不推进则停止并提供局部重试。
 - **指定输出**。历史面板不传实时 liveItems，不启用 inlineOutput 的 fillOutputs。区分 truncatedText 和 truncatedOutput，后者包含只有延迟标记、没有预览的情况。用户点击“查看完整输出”后仅为该 item 调用 contentLoader，使用字段 output，从 offset 0 开始替换节选，依次使用返回的 nextOffset，禁止重复拼接预览。限制同时读取的条数和驻留体积，超大内容改为用户分段继续；未读完时明确标注节选，复制范围与显示一致。游标倒退、重复、网络失败只影响当前项。
-- **已有契约**。[Central 读取路由](../backend/codex_rc/central/catalog.py) 提供目标线程下的 `turns/{turn_id}/activity` 与 `items/{item_id}?turnId=…&field=output&offset=…`。沿用 [适配器](../frontend/src/adapters/central.ts) 处理标签页认证，不从组件拼 URL。一次浏览器活动页读取可能对应多个原生读取，不将二者混作一个预算。
+- **已有契约**。[Central 读取路由](../backend/codex_rc/central/catalog.py) 提供目标线程下的 `turns/{turn_id}/activity` 与 `items/{item_id}?turnId=…&field=output&offset=…`。沿用 [适配器](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts) 处理标签页认证，不从组件拼 URL。一次浏览器活动页读取可能对应多个原生读取，不将二者混作一个预算。
 - **读取代次与取消**。每次展开分配新读取代次。收起、改选轮次、切换会话、换代、撤权和卸载时先作废旧代次并移除对应在途引用，再尝试取消活动页和指定输出请求。立即重开也必须发起新的活动页请求，不能复用已取消或仍挂起的旧请求。指定输出只在用户再次点击后读取，同代次内仅同一 item、字段和 offset 可合并。
 - **迟到响应**。成功、失败、清理及异步焦点回调均核对作用域、读取代次、turnId 和对应请求身份。即使底层未能取消，也丢弃旧响应，禁止旧回调清除新请求或改变正文、加载状态、错误提示和焦点。区分空记录、离线、未授权和读取失败，不把失败画成空列表。面板正文仅驻留本次浏览器内存。
 - **PR-12 的证据**。[item_content](../backend/codex_rc/session_history.py) 调用 thread/items/read 后按 MAX_TEXT 分段，当前每段最多 30000 字符。前端翻页可能重复读取原生 item。记录浏览器页数、RPC 次数、字节与峰值内存。只有确认瓶颈后才考虑受限缓存，按授权版本、账户、目标、epoch、会话、归档、轮次、条目及字段隔离，限定容量、条目数和寿命，撤权清除，运行中输出不复用陈旧值。

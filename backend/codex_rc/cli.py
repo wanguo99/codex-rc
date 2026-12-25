@@ -1,4 +1,4 @@
-"""Local management of the Codex RC service, never the Codex or FRP daemon."""
+"""Manage the Codex RC service independently of the Codex and FRP daemons."""
 
 from __future__ import annotations
 
@@ -15,42 +15,25 @@ from urllib.error import URLError
 from urllib.request import build_opener, HTTPSHandler, ProxyHandler
 
 from . import __version__
-
-UNIT = "codex-rc.service"
-
-
-def unit_name(mode="central"):
-    if mode != "central":
-        raise ValueError("Only Central deployment is supported.")
-    return UNIT
+from .config_file import configuration_environment
 
 
-def mode_config(mode="central"):
-    from .mode import resolve_mode
-    from .central.config import CentralConfig
-
-    resolve_mode(mode)
-    return CentralConfig.from_env()
-
-
-def probe(endpoint="live", mode="central", cfg=None) -> bool:
+def probe(endpoint, config) -> bool:
     try:
-        cfg = cfg or mode_config(mode)
-        ctx = ssl.create_default_context(cafile=str(cfg.tls_cert))
+        ctx = ssl.create_default_context(cafile=str(config.tls_cert))
         opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ctx))
-        with opener.open(f"https://127.0.0.1:{cfg.port}/api/v2/health/{endpoint}", timeout=3) as response:
+        with opener.open(f"https://127.0.0.1:{config.port}/api/v2/health/{endpoint}", timeout=3) as response:
             return response.status == 200
     except (OSError, ValueError, URLError):
         return False
 
 
-def doctor(mode="central"):
-    unit_name(mode)
+def doctor():
     from .central.backup import inspect_database, verify_vault_key
-    from .central.config import central_directory
+    from .central.config import CentralConfig, central_directory
 
     try:
-        cfg = mode_config(mode)
+        cfg = CentralConfig.from_env()
         version, vault = inspect_database(cfg.database.absolute())
         if vault:
             verify_vault_key(cfg.database, central_directory())
@@ -68,30 +51,30 @@ def doctor(mode="central"):
         print("Database: schema", version)
         print("Vault:", "key available" if vault else "not initialized")
         print("Frontend:", "built" if (cfg.frontend / "index.html").is_file() else "missing")
-        print("Web service:", "live" if probe(mode=mode) else "unavailable")
-        print("Central readiness:", "ready" if probe("ready", mode=mode) else "not ready")
+        print("Web service:", "live" if probe("live", cfg) else "unavailable")
+        print("Service readiness:", "ready" if probe("ready", cfg) else "not ready")
         return 0
     except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
         print("Configuration requires attention:", type(exc).__name__)
         return 1
 
 
-def init_central() -> int:
+def init_admin() -> int:
     from .passwords import initial_password_hash, normalize_username
     from .central.config import central_directory, initialize_private_directory
     from .central.repository import CentralRepository
 
     if not sys.stdin.isatty():
-        raise ValueError("Central administrator initialization requires an interactive terminal.")
+        raise ValueError("Administrator initialization requires an interactive terminal.")
     directory = central_directory()
     initialize_private_directory(directory)
     repo = CentralRepository(directory / "central.sqlite3")
     if repo.has_admin():
-        raise ValueError("Central administrator already exists.")
+        raise ValueError("Administrator already exists.")
     username = normalize_username(input("RC administrator username [admin]: ").strip() or "admin")
     policy = os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual")
     if policy not in {"manual", "random"}:
-        raise ValueError("Invalid Central initial password policy.")
+        raise ValueError("Invalid initial password policy.")
     if policy == "random":
         import secrets
 
@@ -105,18 +88,17 @@ def init_central() -> int:
     repo.bootstrap_admin(username, initial_password_hash(username, password), must_change_password=True)
     if policy == "random":
         print("Initial administrator password (shown once):", password)
-    print("Central account initialized. Configure trusted HTTPS and start with --mode central.")
+    print("Administrator initialized. Configure trusted HTTPS, then start Codex RC with the same settings.")
     return 0
 
 
 def maintain_backup(args):
     from .central.backup import backup_central, stage_restore, verify_backup
-    from .config_file import configuration_environment
 
-    with configuration_environment(args.config, args.mode, data_dir=args.data_dir):
+    with configuration_environment(args.config, data_dir=args.data_dir):
         if args.action == "backup":
             if args.dry_run:
-                print("Would create an encrypted private central backup; no changes made.")
+                print("Would create an encrypted private backup. No changes made.")
             else:
                 print("Private backup verified:", backup_central().name)
             return
@@ -207,7 +189,7 @@ def main(argv=None):
             return 1
     parser = argparse.ArgumentParser(
         prog="codex-rc",
-        description="Maintain Codex RC state; deploy the Linux binary via the systemd template.",
+        description="Maintain Codex RC state. Deploy the Linux binary via the systemd template.",
         epilog="Foreground: codex-rc -c config.toml / codex-rc serve -c config.toml --check.",
     )
     parser.add_argument(
@@ -225,14 +207,13 @@ def main(argv=None):
             "rotate-web-sessions",
             "stage-restore",
             "version",
-            "init-central",
+            "init-admin",
             *provisioning,
         ],
     )
-    parser.add_argument("--mode", choices=("central",), default=None)
-    parser.add_argument("-c", "--config", type=Path, help="TOML file for startup or backup commands.")
+    parser.add_argument("-c", "--config", type=Path, help="TOML file for the service or its maintenance.")
     parser.add_argument(
-        "--data-dir", type=Path, help="Private state directory for startup or backup commands."
+        "--data-dir", type=Path, help="Private state directory for the service or its maintenance."
     )
     parser.add_argument("--check", action="store_true", help="Validate foreground configuration.")
     parser.add_argument("--backup-dir", type=Path)
@@ -244,6 +225,10 @@ def main(argv=None):
         help="Upgrade only a verified stage-restore copy. The restored data remains isolated.",
     )
     parser.add_argument("--dry-run", action="store_true")
+    if any(value == "--mode" or value.startswith("--mode=") for value in argv):
+        parser.error(
+            "--mode has been removed. Check the configuration and state directory before continuing."
+        )
     args = parser.parse_args(argv)
     if args.upgrade_schema and args.action != "stage-restore":
         parser.error("--upgrade-schema is only valid with stage-restore.")
@@ -256,29 +241,23 @@ def main(argv=None):
         return 0
     is_backup = args.action in ("backup", "verify-backup", "stage-restore")
     if args.check or (
-        not is_backup and args.action != "doctor" and (args.config is not None or args.data_dir is not None)
+        not is_backup
+        and args.action not in {"doctor", "init-admin"}
+        and (args.config is not None or args.data_dir is not None)
     ):
-        parser.error("Use --check for startup, and -c/--data-dir for startup or backup commands.")
+        parser.error("Use --check only for startup and specify state settings only for commands using them.")
     try:
-        mode = args.mode or "central"
-        if os.environ.get("CODEX_RC_MODE", mode) != mode and args.action not in {
-            "version",
-            "init-central",
-        }:
-            raise ValueError("CODEX_RC_MODE conflicts with --mode.")
         if is_backup:
             maintain_backup(args)
             return 0
-        if args.action == "init-central":
-            return init_central()
         if args.action == "version":
             print(__version__)
             return 0
-        if args.action == "doctor":
-            from .config_file import configuration_environment
-
-            with configuration_environment(args.config, mode, data_dir=args.data_dir):
-                return doctor(mode)
+        with configuration_environment(args.config, data_dir=args.data_dir):
+            if args.action == "init-admin":
+                return init_admin()
+            if args.action == "doctor":
+                return doctor()
         raise ValueError("Unknown maintenance action")
     except (ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.CalledProcessError) as exc:
         print(

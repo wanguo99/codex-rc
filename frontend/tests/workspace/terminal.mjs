@@ -1,0 +1,492 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+
+for (const scenario of [
+  'control-only hint',
+  'server refusal during cold load',
+  'pagehide during cold load',
+]) {
+  test('terminal: ' + scenario, async () => {
+    const restricted = scenario === 'control-only hint'
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        page.setDefaultTimeout(5000)
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await ctx.sessionRow('项目 A').click()
+        let sockets = 0,
+          chunks = 0,
+          opens = 0,
+          closed = 0,
+          release
+        const held = new Promise((resolve) => {
+          release = resolve
+        })
+        await page.route('**/SshTerminal-*.js', async (route) => {
+          chunks++
+          await held
+          await route.continue()
+        })
+        await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+          sockets++
+          ws.onClose(() => closed++)
+          ws.onMessage((raw) => {
+            if (typeof raw === 'string' && JSON.parse(raw).type === 'open') {
+              opens++
+              ws.send(JSON.stringify({ type: 'error', code: 'restricted' }))
+            }
+          })
+        })
+        const pane = page.getByRole('region', { name: 'SSH 终端' })
+        try {
+          await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
+          if (restricted) {
+            await page.getByText('此连接仅支持 Codex，无法打开 SSH 终端。', { exact: true }).waitFor()
+            assert.deepEqual([sockets, chunks, await pane.count()], [0, 0, 0])
+            return
+          }
+          for (let i = 0; i < 100 && (!sockets || !chunks); i++) await page.waitForTimeout(20)
+          assert.deepEqual([sockets, chunks, opens], [1, 1, 0])
+          if (scenario.startsWith('pagehide')) {
+            await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+            for (let i = 0; i < 100 && !closed; i++) await page.waitForTimeout(20)
+            assert.deepEqual([closed, opens, await pane.count()], [1, 0, 0])
+            return
+          }
+        } finally {
+          release()
+        }
+        await pane
+          .getByRole('status')
+          .filter({ hasText: '此连接仅支持 Codex，无法打开 SSH 终端。' })
+          .waitFor()
+        assert.equal(await pane.getByText(/正在核对|正在连接|连接中/).count(), 0)
+        assert.equal(opens, 1)
+      },
+      { terminal: true, controlOnly: restricted ? 'east' : undefined },
+    )
+  })
+}
+
+for (const width of [1280, 375]) {
+  test('terminal: system paste never sends Ctrl+V before bracketed text ' + width, async () => {
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        page.setDefaultTimeout(5000)
+        const frames = []
+        await page.routeWebSocket('**/api/v2/terminal', (ws) =>
+          ws.onMessage((raw) => {
+            if (typeof raw !== 'string') frames.push(raw.toString())
+            else if (JSON.parse(raw).type === 'open') {
+              ws.send(
+                JSON.stringify({
+                  type: 'ready',
+                  user: 'test',
+                  host: 'host.invalid',
+                  port: 22,
+                  cwd: '/fixture',
+                }),
+              )
+              ws.send(Buffer.from('\x1b[?2004hpaste-ready'))
+            }
+          }),
+        )
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await ctx.sessionRow('项目 A').click()
+        await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
+        const panel = page.getByRole('region', { name: 'SSH 终端' })
+        await panel.getByText('paste-ready', { exact: false }).first().waitFor()
+        const field = panel.locator(width < 760 ? '.native-input' : '.xterm-helper-textarea')
+        await page.evaluate(() =>
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+              writeText: async (value) => {
+                window.copied = value
+              },
+            },
+          }),
+        )
+        await panel.getByRole('button', { name: '恢复会话' }).click()
+        await page.waitForFunction(() => window.copied)
+        await page.waitForTimeout(100)
+        const command = "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' shared"
+        assert.equal(await page.evaluate(() => window.copied), command)
+        assert.deepEqual(frames.splice(0), [command + '\r'])
+        await page.evaluate(() => delete navigator.clipboard)
+        await field.focus()
+        if (process.env.PLAYWRIGHT_BROWSER !== 'webkit') {
+          await page.evaluate(() => navigator.clipboard.writeText('native'))
+          await page.keyboard.press('Control+v')
+        } else {
+          await field.evaluate((el) => {
+            const key = new KeyboardEvent('keydown', {
+              ctrlKey: true,
+              key: 'v',
+              bubbles: true,
+              cancelable: true,
+            })
+            el.dispatchEvent(key)
+            if (key.defaultPrevented) throw new Error('native paste suppressed')
+            const paste = new Event('paste', { cancelable: true, bubbles: true })
+            Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'native' } })
+            el.dispatchEvent(paste)
+          })
+        }
+        const bracket = (text) => '\x1b[200~' + text + '\x1b[201~'
+        await page.waitForTimeout(150)
+        assert.equal(frames.join(''), bracket('native'))
+        if (width < 760) {
+          await page.evaluate(() =>
+            Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => 'mobile' } }),
+          )
+          await panel.getByRole('button', { name: 'Ctrl', exact: true }).tap()
+          await page.keyboard.insertText('v')
+          await page.waitForTimeout(150)
+          assert.equal(frames.join(''), bracket('native') + bracket('mobile'))
+        }
+        await panel.getByRole('button', { name: '断开终端' }).click()
+      },
+      { terminal: true, hasTouch: width < 760, viewport: { width, height: 720 } },
+    )
+  })
+}
+
+for (const width of [1280, 375, 390]) {
+  test('terminal: separate floating shell, paste and preserved draft ' + width, async () => {
+    await withWorkspaceFixture(
+      async (ctx) => {
+        const { page, sessionRow } = ctx
+        page.setDefaultTimeout(6500)
+        await page.setViewportSize({ width, height: 800 })
+        const frames = []
+        const controls = []
+        let opened = 0,
+          closed = 0
+        await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+          opened++
+          ws.onClose(() => closed++)
+          ws.onMessage((raw) => {
+            if (typeof raw !== 'string') {
+              frames.push(raw.toString())
+              return
+            }
+            const frame = JSON.parse(raw)
+            controls.push(frame)
+            if (frame.type === 'open') {
+              assert.equal(frame.targetId, 'east')
+              assert.equal(frame.threadId, 'shared')
+              ws.send(
+                JSON.stringify({
+                  type: 'ready',
+                  user: 'fixture',
+                  host: 'host.invalid',
+                  port: 22,
+                  cwd: '/fixture',
+                }),
+              )
+              ws.send(Buffer.from('fixture-output\r\n'))
+            }
+          })
+        })
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        if (width < 760) {
+          await page.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
+          await page
+            .getByRole('dialog', { name: '导航侧栏' })
+            .getByRole('button', { name: '系统设置' })
+            .click()
+          const settings = page.getByRole('dialog', { name: '系统设置' })
+          await settings.getByRole('tab', { name: '终端', exact: true }).click()
+          const section = settings.getByRole('tabpanel', { name: '终端', exact: true })
+          assert.ok(await section.getByRole('switch', { name: '系统粘贴前提示' }).isChecked())
+          assert.equal(
+            await section.getByRole('switch', { name: '粘贴后自动回车', checked: true }).count(),
+            1,
+          )
+          await settings.getByRole('button', { name: '保存设置' }).click()
+          await settings.getByRole('status').filter({ hasText: '已保存' }).waitFor()
+          await settings.getByRole('button', { name: '关闭设置', exact: true }).click()
+          await settings.waitFor({ state: 'detached' })
+        }
+        await sessionRow('项目 A').click()
+        const input = page.getByLabel('会话消息输入')
+        await input.fill('terminal draft')
+        assert.equal(
+          await page.evaluate(() =>
+            performance.getEntriesByType('resource').some((r) => r.name.includes('SshTerminal')),
+          ),
+          false,
+        )
+        const buttons = await page.locator('.chat-header .header-more').evaluateAll((items) =>
+          items.map((el) => {
+            const box = el.getBoundingClientRect()
+            return {
+              label: el.getAttribute('aria-label'),
+              left: box.left,
+              right: box.right,
+              icon: el.querySelector('svg').getBoundingClientRect().width,
+            }
+          }),
+        )
+        assert.deepEqual(
+          buttons.map((b) => b.label),
+          width > 760 ? ['SSH 终端', '窗口内全屏', '当前会话更多操作'] : ['SSH 终端', '当前会话更多操作'],
+        )
+        assert.ok(buttons.every((button, i) => button.right <= (buttons[i + 1]?.left ?? width)))
+        assert.equal(buttons[0].icon, 26)
+        const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
+        await open.click()
+        const panel = page.getByRole('region', { name: 'SSH 终端' })
+        await panel.getByText('fixture@host.invalid:22').waitFor()
+        const endButtons = panel.locator('header button')
+        assert.equal(await endButtons.last().getAttribute('aria-label'), '收起终端')
+        assert.equal(await endButtons.nth(-2).getAttribute('aria-label'), '断开终端')
+        const expand = panel.getByRole('button', { name: '最大化终端' })
+        if (width >= 760) {
+          const header = page.locator('.chat-header').getByRole('button', { name: '窗口内全屏' })
+          const icon = async (b) => b.locator('svg path').getAttribute('d')
+          assert.equal(await icon(expand), await icon(header))
+          await expand.click()
+          assert.equal(await header.getAttribute('aria-pressed'), 'false')
+          assert.equal(await page.locator('.workspace.chat-fullscreen').count(), 0)
+          const restore = panel.getByRole('button', { name: '还原终端' })
+          assert.equal(await restore.getAttribute('aria-pressed'), 'true')
+          assert.notEqual(await icon(restore), await icon(header))
+          await restore.click()
+          await expand.waitFor()
+          assert.equal(await input.inputValue(), 'terminal draft')
+        } else assert.equal(await expand.count(), 0)
+        const target = panel.locator('textarea.xterm-helper-textarea')
+        await target.focus()
+        await page.keyboard.press('Control+c')
+        const systemPaste = () =>
+          target.evaluate((el) => {
+            const data = new DataTransfer()
+            data.setData('text/plain', 'a\nb\n')
+            const ev = new Event('paste', { bubbles: true, cancelable: true })
+            Object.defineProperty(ev, 'clipboardData', { value: data })
+            el.dispatchEvent(ev)
+          })
+        await systemPaste()
+        const dialog = panel.getByRole('dialog', { name: '确认粘贴' })
+        const skip = dialog.getByRole('checkbox', { name: '不再提示' })
+        const savedPrompt = () =>
+          page.evaluate(() => {
+            const key = Object.keys(localStorage).find((k) =>
+              k.startsWith('codex-rc.workspace.appearance.v1:'),
+            )
+            return JSON.parse(localStorage.getItem(key)).confirmSystemPaste
+          })
+        assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
+        assert.equal(await skip.isChecked(), false)
+        await skip.check()
+        await dialog.getByRole('button', { name: '取消' }).click()
+        assert.equal(await savedPrompt(), true)
+        assert.deepEqual(frames, ['\x03'])
+        await systemPaste()
+        await panel.getByText('确认粘贴', { exact: true }).waitFor()
+        assert.deepEqual(frames, ['\x03'])
+        assert.equal(await panel.getByRole('button', { name: '去掉末尾换行' }).count(), 0)
+        assert.equal(await skip.isChecked(), false)
+        await skip.check()
+        const saved = page.waitForResponse(
+          (r) => r.url().endsWith('/api/v2/appearance') && r.request().method() === 'PUT',
+        )
+        await panel.getByRole('button', { name: '原样发送' }).click()
+        assert.equal((await (await saved).json()).settings.confirmSystemPaste, false)
+        await page.waitForFunction(() => {
+          const key = Object.keys(localStorage).find((k) => k.startsWith('codex-rc.workspace.appearance.v1:'))
+          return JSON.parse(localStorage.getItem(key)).confirmSystemPaste === false
+        })
+        await panel.getByRole('button', { name: '收起终端' }).click()
+        await panel.waitFor({ state: 'hidden' })
+        assert.equal(await page.locator('.terminal-chip').count(), 0)
+        await open.click()
+        await panel.waitFor()
+        assert.equal(opened, 1)
+        assert.equal(frames.join(''), '\x03a\rb\r')
+        assert.equal(await input.inputValue(), 'terminal draft')
+        if (width < 760) {
+          assert.equal((await panel.boundingBox()).width, width)
+          assert.equal(await panel.getByRole('button', { name: '键盘', exact: true }).count(), 0)
+          await panel.locator('.screen').tap()
+          const ime = panel.getByLabel('终端输入', { exact: true })
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          const screen = panel.locator('.screen')
+          await screen.tap()
+          assert.ok(await ime.evaluate((el) => document.activeElement !== el))
+          await screen.tap()
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          const [up, left, down, right] = await Promise.all(
+            ['↑', '←', '↓', '→'].map((name) =>
+              panel.getByRole('button', { name, exact: true }).boundingBox(),
+            ),
+          )
+          assert.ok(up.y + up.height <= down.y && Math.abs(up.x - down.x) < 1)
+          assert.ok(left.y === down.y && right.y === down.y && left.x < down.x && down.x < right.x)
+          assert.equal(frames.join(''), '\x03a\rb\r')
+          await ime.evaluate((el) => {
+            el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
+            el.value = 'pin'
+            el.dispatchEvent(
+              new InputEvent('input', {
+                data: 'pin',
+                isComposing: true,
+                inputType: 'insertCompositionText',
+                bubbles: true,
+              }),
+            )
+          })
+          await page.waitForTimeout(50)
+          assert.equal(frames.join(''), '\x03a\rb\r')
+          await ime.evaluate((el) => {
+            el.value = '拼音'
+            el.dispatchEvent(new CompositionEvent('compositionend', { data: '拼音', bubbles: true }))
+            el.dispatchEvent(
+              new InputEvent('input', { data: '拼音', inputType: 'insertFromComposition', bubbles: true }),
+            )
+          })
+          await page.waitForTimeout(50)
+          await page.keyboard.type('x')
+          await page.keyboard.press('Backspace')
+          await page.keyboard.press('Enter')
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), '\x03a\rb\r拼音x\x7f\r')
+          assert.equal(await ime.inputValue(), '')
+          assert.ok(await ime.evaluate((el) => document.activeElement !== el))
+          for (const kind of ['insertLineBreak', 'insertParagraph']) {
+            await panel.locator('.screen').tap()
+            assert.ok(await ime.evaluate((el) => document.activeElement === el))
+            await ime.evaluate((el, inputType) => {
+              el.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }))
+            }, kind)
+            assert.ok(await ime.evaluate((el) => document.activeElement !== el))
+          }
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), '\x03a\rb\r拼音x\x7f\r\r\r')
+          await panel.getByRole('button', { name: 'Ctrl+C', exact: true }).tap()
+          await page.waitForTimeout(100)
+          assert.equal(frames.at(-1), '\x03')
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          for (const name of ['↑', '←', '↓', '→']) {
+            await panel.getByRole('button', { name, exact: true }).tap()
+          }
+          await page.waitForTimeout(100)
+          assert.equal(frames.slice(-4).join(''), '\x1b[A\x1b[D\x1b[B\x1b[C')
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth))
+          await page.goBack()
+          await panel.waitFor({ state: 'hidden' })
+          assert.equal(await page.locator('.terminal-chip').count(), 0)
+          await open.click()
+          await panel.getByRole('button', { name: 'Ctrl', exact: true }).click()
+          await page.keyboard.press('d')
+          await panel.getByRole('button', { name: 'Esc', exact: true }).click()
+          await page.setViewportSize({ width: 740, height: 340 })
+          await page.waitForTimeout(200)
+          assert.equal((await panel.boundingBox()).height, 340)
+          assert.equal(frames.slice(-2).join(''), '\x04\x1b')
+          assert.equal(opened, 1)
+        }
+        await page.setViewportSize({ width: width === 1280 ? 800 : 320, height: 590 })
+        await page.waitForTimeout(300)
+        assert.ok(controls.some((x) => x.type === 'resize'))
+        const pasteButton = panel.getByRole('button', { name: '粘贴', exact: true })
+        assert.equal(await pasteButton.count(), 1)
+        assert.equal(await panel.getByRole('button', { name: '复制', exact: true }).count(), 0)
+        assert.equal(await panel.locator('.tools button').count(), 0)
+        assert.equal(await endButtons.last().innerText(), '收起')
+        assert.ok(
+          await pasteButton.evaluate((el) => {
+            const nextButton = el.nextElementSibling
+            const bar = el.parentElement
+            return (
+              bar.tagName === 'HEADER' &&
+              bar.scrollWidth <= bar.clientWidth &&
+              !bar.textContent.includes('已连接') &&
+              nextButton?.tagName === 'BUTTON' &&
+              el.getBoundingClientRect().right <= nextButton.getBoundingClientRect().left &&
+              bar.lastElementChild.getBoundingClientRect().right <= window.innerWidth
+            )
+          }),
+        )
+        await page.evaluate(() => {
+          const texts = ['echo fixture', 'first\nsecond\n', 'third\r\n', 'plain', 'run']
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { readText: async () => texts.shift() },
+          })
+        })
+        const before = frames.join('')
+        const pressPaste = () => (width < 760 ? pasteButton.tap() : pasteButton.click())
+        let expected = before
+        async function pasteOnce(text) {
+          await pressPaste()
+          await page.waitForTimeout(100)
+          assert.equal(await panel.getByRole('dialog', { name: '确认粘贴' }).count(), 0)
+          expected += text
+          assert.equal(frames.join(''), expected)
+        }
+        await pasteOnce('echo fixture\r')
+        if (width < 760) assert.equal(await panel.locator('.native-input:focus').count(), 0)
+        await pasteOnce('first\rsecond\r')
+        await pasteOnce('third\r')
+        await systemPaste()
+        await page.waitForTimeout(100)
+        assert.equal(await dialog.count(), 0)
+        expected += 'a\rb\r'
+        assert.equal(frames.join(''), expected)
+        if (width === 1280) {
+          async function toggleEnter(checked) {
+            await panel.getByLabel('收起终端').click()
+            await page.setViewportSize({ width: 1280, height: 800 })
+            await page.getByRole('button', { name: '系统设置', exact: true }).click()
+            const settings = page.getByRole('dialog', { name: '系统设置' })
+            await settings.getByRole('tab', { name: '终端', exact: true }).click()
+            const prompt = settings.getByRole('switch', { name: '系统粘贴前提示' })
+            assert.equal(await prompt.isChecked(), checked)
+            if (!checked) await prompt.check()
+            const submit = settings.getByRole('switch', { name: '粘贴后自动回车' })
+            assert.equal(await submit.isChecked(), !checked)
+            await submit.click()
+            await settings.getByRole('button', { name: '保存设置' }).click()
+            await settings.getByRole('status').filter({ hasText: '已保存' }).waitFor()
+            await settings.getByRole('button', { name: '关闭设置', exact: true }).click()
+            await settings.waitFor({ state: 'detached' })
+            await open.click()
+          }
+          await toggleEnter(false)
+          assert.equal(await savedPrompt(), true)
+          await systemPaste()
+          await dialog.getByRole('button', { name: '取消' }).click()
+          assert.equal(frames.join(''), expected)
+          await pasteOnce('plain')
+          await toggleEnter(true)
+          await pasteOnce('run\r')
+          await target.evaluate((el) => {
+            const e = new Event('paste', { cancelable: true, bubbles: true })
+            Object.defineProperty(e, 'clipboardData', { value: { getData: () => 'system' } })
+            el.dispatchEvent(e)
+          })
+          await page.waitForTimeout(100)
+          assert.equal(frames.join(''), expected + 'system')
+          assert.equal(opened, 1)
+        }
+        await panel.getByRole('button', { name: '断开终端' }).click()
+        await panel.waitFor({ state: 'detached' })
+        for (let i = 0; i < 30 && !closed; i++) await page.waitForTimeout(40)
+        assert.equal(closed, 1)
+        assert.equal(ctx.commandWrites.length, 0)
+      },
+      { terminal: true, hasTouch: width < 760 },
+    )
+  })
+}

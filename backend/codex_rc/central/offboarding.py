@@ -1,4 +1,4 @@
-"""Central account departure and offline administrator succession."""
+"""Codex RC account departure and offline administrator succession."""
 
 import secrets
 import sys

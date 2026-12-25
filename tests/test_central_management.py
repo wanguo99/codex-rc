@@ -1,4 +1,4 @@
-"""Central release management uses only the selected user's configuration and release tree."""
+"""Codex RC release management uses only the selected user's configuration and release tree."""
 
 import os
 from pathlib import Path

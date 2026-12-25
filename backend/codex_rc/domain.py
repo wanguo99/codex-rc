@@ -16,7 +16,6 @@ from .message_limits import FAILURE_MESSAGE_LIMIT, MAXIMUM
 from .async_questions import AsyncQuestion, parse_replies
 
 MAX_TURNS = 24
-HISTORY_PAGE_SIZE = 20
 TRANSCRIPT_PAGE_SIZE = 30
 TRANSCRIPT_MAX_PAGE_SIZE = 50
 TRANSCRIPT_PAGE_BYTES = 256 * 1024
@@ -275,20 +274,6 @@ def usage_limit_failure(turn: dict) -> bool:
         and isinstance(error, dict)
         and error.get("codexErrorInfo") == "usageLimitExceeded"
     )
-
-
-def display_turn(turn: dict) -> dict:
-    items = [shown for item in turn.get("items", []) if (shown := display_item(item)) is not None]
-    return {
-        "id": turn["id"],
-        "status": turn.get("status"),
-        **({"failureMessage": failure_message(turn)} if turn.get("status") == "failed" else {}),
-        "startedAt": turn.get("startedAt"),
-        "completedAt": turn.get("completedAt"),
-        "durationMs": turn.get("durationMs"),
-        "items": items[-250:],
-        "truncatedItems": len(items) > 250,
-    }
 
 
 def has_activity(turn: dict) -> bool:
@@ -718,8 +703,6 @@ class ThreadState:
 
     approval_items: dict[tuple[str, str, str], dict] = field(default_factory=dict)
     buffer: list[tuple[dict, int]] | None = None
-    cursor: str | None = None
-    history_truncated: bool = False
     last_input_at: float | None = None
     initial_created_at: float | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -931,49 +914,6 @@ class ThreadState:
                 self.async_pending.pop(card.key)
         return item_id
 
-    def recent_turns(self, limit: int, messages_only: bool = False) -> list[dict]:
-        """A bounded display-item window; never split a message into visual lines."""
-        turns = []
-        remaining = limit
-        for turn in reversed(list(self.turns.values())):
-            items = turn["items"]
-            if messages_only:
-                items = [i for i in items if i["type"] in CHAT_ITEM_TYPES and i.get("text")]
-            if not items and turn["id"] != self.active_turn and not turn.get("failureMessage"):
-                continue
-            if remaining <= 0:
-                break
-            tail = items[-remaining:]
-            turns.append(
-                {
-                    **turn,
-                    "items": [budget_item(item, limit) for item in tail],
-                    "truncatedItems": len(tail) < len(items) or turn.get("truncatedItems", False),
-                    **(
-                        {
-                            "hasActivity": has_activity(turn),
-                            "cachedActivityCount": sum(
-                                i["type"] in ACTIVITY_ITEM_TYPES for i in turn["items"]
-                            ),
-                        }
-                        if messages_only
-                        else {}
-                    ),
-                }
-            )
-            remaining -= len(tail)
-        return list(reversed(turns))
-
-    def detail(self, item_limit: int | None = None, messages_only: bool = False) -> dict:
-        return self.summary() | {
-            "turns": list(self.turns.values())
-            if item_limit is None and not messages_only
-            else self.recent_turns(item_limit or TRANSCRIPT_PAGE_SIZE, messages_only),
-            "pending": self.public_pending(),
-            "historyCursor": self.cursor,
-            "historyTruncated": self.history_truncated,
-        }
-
     def quota_retry_turn(self) -> str | None:
         facts = self.facts()
         if (
@@ -1075,7 +1015,6 @@ class ThreadState:
                 old = self.turns.pop(removable)
                 count -= len(old["items"])
                 text -= weight(old)
-                self.history_truncated = True
                 continue
             pending_items = {p.params.get("itemId") for p in self.pending.values() if not p.approval_path}
             dropped = False
@@ -1098,7 +1037,6 @@ class ThreadState:
         previous = self.turns.copy()
         self.turns.clear()
         self.quota_failure_turn = None
-        self.history_truncated = False
         self.active_turn = None
         self.retry_progress = None
         # Only reconstruct prompts from the two newest turns after a restart.
@@ -1117,7 +1055,6 @@ class ThreadState:
                     merge_item_timing(old_items.get(i["id"], {}), i) for i in current["items"]
                 ]
         self.rerouted_model = self.turns.get(self.active_turn, {}).get("actualModel")
-        self.cursor = page.get("nextCursor")
 
     def resolve(self, request_id, *, path: tuple[str, ...] = ()) -> Pending | None:
         if type(request_id) in (str, int):

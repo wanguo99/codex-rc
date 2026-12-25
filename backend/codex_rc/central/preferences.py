@@ -8,26 +8,15 @@ import hmac
 import json
 
 from fastapi import HTTPException, Request
-from pydantic import BaseModel, Field, StringConstraints
-from typing import Annotated
+from pydantic import BaseModel, Field
 
 from ..domain import StaleScope, Conflict
 from ..rpc import RpcError
+from .appearance import read_appearance
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
 from .personal import personal_db
-
-ThreadId = Annotated[str, StringConstraints(min_length=1, max_length=128)]
-SeenVersion = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
-
-
-class TargetPreferences(StrictBody):
-    pins: list[ThreadId] = Field(default_factory=list, max_length=100)
-    manualOrder: list[ThreadId] = Field(default_factory=list, max_length=2000)
-    seen: dict[ThreadId, SeenVersion | None] = Field(default_factory=dict, max_length=2000)
-
-    def refs(self):
-        return set(self.pins) | set(self.manualOrder) | set(self.seen)
+from .thread_preferences import TargetPreferences, ThreadId, ThreadPreferenceCleanup
 
 
 class PreferenceWrite(StrictBody):
@@ -61,6 +50,14 @@ class ReadingView(StrictBody):
     mark: ReadingMark | None
 
 
+class ReadingChanged(Conflict):
+    code = "READING_POSITION_CHANGED"
+
+
+class ReadingDisabled(Conflict):
+    code = "READING_SYNC_DISABLED"
+
+
 class CentralPreferences:
     def __init__(self, connections, key):
         self.connections = connections
@@ -71,6 +68,9 @@ class CentralPreferences:
     async def scope(self, owner, target, entry, epoch):
         account = await entry.usage.account_scope()
         self.check(owner, target, entry, epoch)
+        return self.scope_key(owner, target, account)
+
+    def scope_key(self, owner, target, account):
         if not account:
             return None
         return hmac.new(
@@ -85,6 +85,13 @@ class CentralPreferences:
     def check(self, owner, target, entry, epoch):
         if self.connections.reader(owner, target) is not entry or entry.manager.epoch != epoch:
             raise StaleScope("环境或账户已变化。")
+
+    @staticmethod
+    def check_removals(manager, identities, sequence):
+        # A thread/list reply can be older than a notification already handled
+        # by the reader. CAS alone cannot detect a deletion before the first pin.
+        if any(manager.removed_at.get(ident, 0) > sequence for ident in identities):
+            raise StaleScope("会话已变化，请刷新后重试。")
 
     def stored(self, db, owner, target, scope):
         row = db.execute(
@@ -122,6 +129,7 @@ class CentralPreferences:
     async def write(self, owner, target, entry, epoch, body):
         if body.connectionEpoch != epoch:
             raise StaleScope("环境连接已变化。")
+        sequence = entry.manager.last_seq
         scope = await self.scope(owner, target, entry, epoch)
         if not scope or not hmac.compare_digest(scope, body.scope):
             raise StaleScope("账户作用域已变化。")
@@ -162,6 +170,7 @@ class CentralPreferences:
                     for t in page.get("data", [])
                     if t.get("id") in ids and m.eligible(t) and not t.get("ephemeral")
                 )
+        self.check_removals(m, data.refs(), sequence)
         if data.refs() - valid:
             raise Conflict("部分会话不在当前账户的授权目录中。")
         # Recheck the actual account/connection and CAS inside the transaction, not just before upstream reads.
@@ -186,6 +195,7 @@ class CentralPreferences:
         m = entry.manager
         if epoch != expected or (m.allowlist and ident not in m.allowlist):
             raise StaleScope("会话范围已变化。")
+        sequence = m.last_seq
         scope = await self.scope(owner, target, entry, epoch)
         if not scope or scope != account:
             raise StaleScope("账户作用域已变化。")
@@ -196,13 +206,18 @@ class CentralPreferences:
             self.check(owner, target, entry, epoch)
             if not any(t.get("id") == ident and m.eligible(t) for t in page.get("data", [])):
                 raise HTTPException(404, "会话不可用。")
+        self.check_removals(m, (ident,), sequence)
         with self.repo.db() as central:
             self.registry.require_active(central, owner)
             self.registry.owned(central, owner, target)
-            with personal_db(self.repo.path) as db:
+            # Serialize a write with the opt-out, and use a single snapshot on GET.
+            # Never wait on another SQLite writer while holding the repository lock.
+            with personal_db(self.repo.path, timeout=0) as db:
                 key = (target, scope, ident, archived)
-                if change:
-                    db.execute("BEGIN IMMEDIATE")
+                db.execute("BEGIN IMMEDIATE" if change else "BEGIN")
+                settings = read_appearance(db, self.repo.path, owner).settings
+                if settings and not settings.syncReading:
+                    raise ReadingDisabled("已关闭跨设备阅读进度同步。")
                 row = db.execute(
                     "SELECT revision,mark FROM reading WHERE target=? AND scope=? AND thread=? AND archived=?",
                     key,
@@ -214,7 +229,7 @@ class CentralPreferences:
                         mark=ReadingMark.model_validate_json(row[1]) if row and row[1] else None,
                     )
                 if change.revision != revision:
-                    raise Conflict("阅读位置已变更。")
+                    raise ReadingChanged("阅读位置已变更。")
                 if change.mark or (row and row[1]):
                     revision += 1
                     db.execute(
@@ -223,39 +238,10 @@ class CentralPreferences:
                     )
                 return ReadingView(revision=revision, mark=change.mark)
 
-    def remove_thread(self, target, ident):
-        with personal_db(self.repo.path) as personal:
-            personal.execute("DELETE FROM reading WHERE target=? AND thread=?", (target, ident))
-        with self.repo.db(write=True) as db:
-            rows = db.execute("SELECT * FROM central_preferences WHERE target_id=?", (target,)).fetchall()
-            for row in rows:
-                data = TargetPreferences.model_validate_json(row["data"], extra="ignore")
-                if ident not in data.refs():
-                    continue
-                data.pins = [i for i in data.pins if i != ident]
-                data.manualOrder = [i for i in data.manualOrder if i != ident]
-                data.seen.pop(ident, None)
-                db.execute(
-                    """UPDATE central_preferences SET revision=revision+1,data=?
-                            WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?""",
-                    (
-                        data.model_dump_json(),
-                        target,
-                        row["workspace_id"],
-                        row["user_id"],
-                        row["account_scope"],
-                    ),
-                )
-            db.execute("DELETE FROM central_push_mutes WHERE target_id=? AND thread_id=?", (target, ident))
-        entry = self.connections.active.get(target)
-        if entry:
-            entry.manager.preferences_revision += 1
-            entry.manager.changed()
-
 
 def install_preference_routes(app, connections, require, key):
     service = CentralPreferences(connections, key)
-    connections.on_thread_deleted = service.remove_thread
+    connections.thread_cleanup = ThreadPreferenceCleanup(connections, service.scope_key)
     readers: dict[str, int] = {}
 
     async def run(owner, target, body=None, reading=None):

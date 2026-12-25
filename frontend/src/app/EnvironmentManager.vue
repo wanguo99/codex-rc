@@ -2,7 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
-import type { components } from '../generated-central-api'
+import type { components } from '../generated-api-v2'
 
 type Target = components['schemas']['TargetView']
 type View = 'all' | 'online' | 'pending' | 'failed'

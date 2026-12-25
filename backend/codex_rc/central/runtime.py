@@ -7,7 +7,7 @@ import logging
 import math
 import sqlite3
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic, time
 from uuid import uuid4
@@ -23,10 +23,11 @@ from ..history_search import HistorySearch
 from ..transport import TransportFailure
 from .connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST, latest_attempt
 from . import connection_policy, device_recovery as durable
+from .connection_policy import RecoveryDecision, RecoveryPlan
 from .registry import SavedCredentialsUnavailable, SavedRestore, TargetRegistry
 from .vault import CredentialVault, PreparedPassword, VaultUnavailable, read_vault_key
 from .repository import CentralIdentity
-from .ssh_connector import ApprovedSSHBinding, SSHAppServerTransport
+from .ssh_connector import SSHAppServerTransport
 from .ssh_credentials import temporary_credential
 from .schemas import PrivateKeyConnect
 
@@ -50,7 +51,6 @@ def capacity_error():
 
 
 RECOVERY_OFFSETS = (3.0, 5.0, 15.0, 30.0, 60.0)
-RECOVERY_STABLE_SECONDS = 30.0
 RECOVERY_OPERATION_PREFIX = "recovery-"
 SCAN_INTERVAL = 5
 SCAN_BACKOFF = (1, 2, 5, 10, 20)
@@ -62,22 +62,6 @@ class RecoveryAttempt:
     owner: CentralIdentity
     task: asyncio.Task
     epoch: str = field(default_factory=lambda: str(uuid4()))
-
-
-@dataclass(frozen=True)
-class RecoveryPlan:
-    binding: ApprovedSSHBinding
-    password_revision: str | None
-    key_revision: int | None
-    deadlines: tuple[float, ...]
-    generation: str | None = None
-
-    def next_attempt(self, now: float):
-        deadline, *remaining = self.deadlines
-        return max(0, deadline - now), replace(self, deadlines=tuple(remaining))
-
-    def after_loss(self, stable_seconds: float):
-        return None if stable_seconds >= RECOVERY_STABLE_SECONDS else self
 
 
 @dataclass
@@ -122,9 +106,12 @@ class TargetConnections:
         self.key_workers = asyncio.Semaphore(2)
         self.on_interaction_resolved = lambda target, operation: None
         self.on_connection_lost = lambda target: None
-        self.interaction_claims = None
         self.on_notice = lambda *args: None
-        self.on_thread_deleted = lambda target, ident: None
+        self.thread_cleanup = None
+
+    def on_thread_deleted(self, target, ident):
+        if self.thread_cleanup:
+            self.thread_cleanup.enqueue(target, ident)
 
     async def supplied_credential(self, owner, body):
         if not isinstance(body, PrivateKeyConnect):
@@ -295,7 +282,7 @@ class TargetConnections:
         transport = self.transport_factory(binding, credential, authorize_start=authorize_start)
         # The connection manager owns the SSH lifetime. Its native session
         # manager handles account-scoped catalog, events and transcript data.
-        manager = SessionManager(transport_factory=lambda: transport, reconnect=False)
+        manager = SessionManager()
         rpc = AppServer(transport, manager.event)
         manager.rpc = rpc
         return manager, rpc
@@ -320,7 +307,12 @@ class TargetConnections:
                 self.on_connection_lost(target)
 
         def deleted(ident):
-            if self.active.get(target) is entry:
+            if (
+                self.active.get(target) is entry
+                and entry.online
+                and manager.synchronized
+                and not entry.rpc.closed.is_set()
+            ):
                 self.on_thread_deleted(target, ident)
 
         manager.on_disconnect = disconnected
@@ -624,15 +616,12 @@ class TargetConnections:
             return True
         return True
 
-    def schedule_recovery(self, entry, error, plan, lost_at):
+    def schedule_recovery(self, entry, decision: RecoveryDecision, lost_at):
         if self.closing or entry.target in self.recovering:
             return
-        if self.schedule_extended(
-            entry.owner,
-            entry.target,
-            stable=bool(entry.verified_since and lost_at - entry.verified_since >= RECOVERY_STABLE_SECONDS),
-        ):
+        if self.schedule_extended(entry.owner, entry.target, stable=decision.stable):
             return
+        error, plan = decision.error, decision.plan
         try:
             with self.registry.repo.db() as db:
                 if not self.is_latest_failure(db, entry.target, entry.operation, error):
@@ -776,7 +765,6 @@ class TargetConnections:
         error = None
         epoch = entry.manager.epoch
         retryable = False
-        plan = entry.recovery
         try:
             if verification:
                 while not verification.done():
@@ -797,11 +785,6 @@ class TargetConnections:
             elif entry.rpc.closed.is_set():
                 error = VERIFIED_TRANSPORT_LOST
                 retryable = True
-                if plan:
-                    plan = plan.after_loss(monotonic() - entry.verified_since)
-                if plan and not plan.deadlines and not plan.generation:
-                    error = "codex_recovery_exhausted"
-                    retryable = False
         except asyncio.CancelledError:
             raise
         except (KeyError, PermissionError):
@@ -813,16 +796,24 @@ class TargetConnections:
             error = "codex_verification"
         finally:
             lost_at = monotonic()
-            recover = retryable and (entry.online or (plan and (plan.deadlines or plan.generation)))
+            decision = connection_policy.recovery_decision(
+                error,
+                retryable=retryable,
+                online=entry.online,
+                verified_since=entry.verified_since,
+                lost_at=lost_at,
+                plan=entry.recovery,
+            )
             if closed:
                 closed.cancel()
                 await asyncio.gather(closed, return_exceptions=True)
             if verification:
                 verification.cancel()
                 await asyncio.gather(verification, return_exceptions=True)
-            await self._retire(entry, error, recover, plan, lost_at)
+            await self._retire(entry, decision, lost_at)
 
-    async def _retire(self, entry, error, recover, plan, lost_at):
+    async def _retire(self, entry, decision: RecoveryDecision, lost_at):
+        error = decision.error
         cleaned = False
         try:
             entry.online = entry.manager.connected = entry.manager.synchronized = False
@@ -841,15 +832,15 @@ class TargetConnections:
                         "UPDATE connection_attempts SET error_code=? WHERE target_id=? AND operation_id=?",
                         (error, entry.target, entry.operation),
                     )
-                    if not recover and error != "authorization_changed":
+                    if not decision.retry and error != "authorization_changed":
                         durable.update(db, entry.owner, entry.target, "operation_id=NULL,next_at=NULL")
                 self.registry.repo.audit(entry.owner, "target.connect", error, entry.target)
             cleaned = True
         finally:
             if self.active.get(entry.target) is entry:
                 self.active.pop(entry.target, None)
-                if recover and cleaned and entry.task and not entry.task.cancelling():
-                    self.schedule_recovery(entry, error, plan, lost_at)
+                if decision.retry and cleaned and entry.task and not entry.task.cancelling():
+                    self.schedule_recovery(entry, decision, lost_at)
 
     def scan_diagnostics(self, owner, target):
         """Read-only, authorized health for a single active connection generation."""
@@ -979,6 +970,8 @@ class TargetConnections:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         await asyncio.gather(*(self.stop(t) for t in set(self.active) | set(self.recovering)))
+        if self.thread_cleanup:
+            await self.thread_cleanup.drain()
 
     def reader(self, owner, target):
         with self.registry.repo.db() as db:

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import axe from 'axe-core'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
+import { checkAccessibleControls } from './workspace/accessible-controls.mjs'
 
 const results = []
 async function survey(page, name) {
@@ -58,8 +59,16 @@ await withWorkspaceFixture(async (context) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.getByText('项目 A 最近消息', { exact: true }).scrollIntoViewIfNeeded()
   await survey(page, 'desktop-chat-uncovered')
+  await page.locator('.rail-footer .rail-theme-picker select').selectOption('dark')
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await survey(page, 'desktop-chat-dark')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: '返回会话列表', exact: true }).waitFor()
+  await survey(page, 'mobile-chat-dark')
 })
 assert.ok(
   results.every(({ violations }) => violations.length === 0),
   JSON.stringify(results),
 )
+
+await checkAccessibleControls()

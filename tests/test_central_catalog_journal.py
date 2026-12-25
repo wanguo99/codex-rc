@@ -1,4 +1,4 @@
-"""Central journal integration regressions using an isolated synthetic App Server fixture."""
+"""Codex RC journal integration regressions using an isolated synthetic App Server fixture."""
 
 import asyncio
 import json

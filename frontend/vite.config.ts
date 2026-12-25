@@ -125,6 +125,6 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 507,
     minify: 'terser',
-    terserOptions: { maxWorkers: 2, module: true, compress: { passes: 2 } },
+    terserOptions: { maxWorkers: 2, module: true, ecma: 2020, compress: { passes: 3 } },
   },
 })

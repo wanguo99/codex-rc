@@ -14,7 +14,7 @@ def default_state_directory() -> Path:
 
 def require_unprivileged():
     if os.geteuid() == 0:
-        raise ValueError("Central deployment must use an unprivileged user.")
+        raise ValueError("Codex RC must use an unprivileged user.")
 
 
 def ensure_private_directory(path: Path, *, parents=False, exist_ok=False) -> None:
@@ -26,13 +26,13 @@ def validate_private_dir(path: Path) -> None:
     info = path.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
         raise ValueError(
-            "Central configuration directory must be private (0700) and owned by the service user."
+            "Codex RC configuration directory must be private (0700) and owned by the service user."
         )
 
 
 def _validate_private_file(info):
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise ValueError("Central private file must be owned by the service user and mode 0600.")
+        raise ValueError("Codex RC private file must be owned by the service user and mode 0600.")
 
 
 def private_file(path: Path) -> None:

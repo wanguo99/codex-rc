@@ -1,4 +1,4 @@
-"""Central HTTP v2 DTOs. No secret fields in response models."""
+"""HTTP v2 DTOs. No secret fields in response models."""
 
 from typing import Literal, Annotated
 from uuid import UUID
@@ -112,15 +112,12 @@ class TargetList(BaseModel):
 
 class DeploymentView(BaseModel):
     sshTerminal: bool = False
-    mode: Literal["local", "central"]
-    apiVersion: Literal[1, 2]
-    stage: str
+    apiVersion: Literal[2]
     messageLimits: MessageLimits
 
 
 class HealthView(BaseModel):
     status: str
-    mode: Literal["central"]
 
 
 class EnvironmentBody(StrictBody):
@@ -335,8 +332,7 @@ class TargetDiagnostics(BaseModel):
     operations: OperationDiagnostics | None = None
 
 
-class CentralDiagnostics(BaseModel):
-    mode: Literal["central"] = "central"
+class DiagnosticsView(BaseModel):
     targets: list[TargetDiagnostics]
     activeConnections: int
     connectionLimit: int = 4

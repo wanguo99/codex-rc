@@ -82,7 +82,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             else:
                 info = store.generate(identity, target_id, 0)
         except VaultUnavailable:
-            raise HTTPException(503, "专用密钥库不可用，请检查中心服务的 vault-key。") from None
+            raise HTTPException(503, "专用密钥库不可用，请检查 Codex RC 的 vault-key。") from None
         except ValueError:
             raise HTTPException(409, "此环境已有凭证，请刷新。") from None
         repo.audit(
