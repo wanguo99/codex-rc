@@ -42,19 +42,19 @@ A0 对 OpenAPI v2 的 **80 个路径、97 个 HTTP 方法** 逐项与 Python 路
 
 | 功能/接口组 | 权威校验及返回保护 | 迁移要求 |
 | --- | --- | --- |
-| 登录、改密、确认、注销、公开注册及恢复 | [web.py](../backend/codex_rc/central/web.py)、[accounts.py](../backend/codex_rc/central/accounts.py)、[auth.py](../backend/codex_rc/central/auth.py)、[tab_sessions.py](https://github.com/wanguo99/codex-rc/blob/273c4cdc6d0ff1048cb1d9228ecdb73d748352a6/backend/codex_rc/central/tab_sessions.py) | Cookie 路径与 tab slot 对应；按真实 Cookie 认证，预期设备绑定，密码确认及过期/撤销不变。注销请求结果未知时同设备核对继续保留。 |
+| 登录、改密、确认、注销、公开注册及恢复 | [web.py](../backend/codex_rc/server/web.py)、[accounts.py](../backend/codex_rc/server/accounts.py)、[auth.py](../backend/codex_rc/server/auth.py)、[tab_sessions.py](https://github.com/wanguo99/codex-rc/blob/273c4cdc6d0ff1048cb1d9228ecdb73d748352a6/backend/codex_rc/central/tab_sessions.py) | Cookie 路径与 tab slot 对应；按真实 Cookie 认证，预期设备绑定，密码确认及过期/撤销不变。注销请求结果未知时同设备核对继续保留。 |
 | 设备、工作区、账号、用户管理、邀请、工单 | web/accounts/[support_tickets.py](https://github.com/wanguo99/codex-rc/blob/5ff1cda44cc23fb38ee9db8c8974fc2c565e22c3/backend/codex_rc/central/support_tickets.py) | 实际角色、工作区、用户/工单归属及近期密码确认；管理员不能读取其他用户设备上的会话。用户列表及密钥/邀请码均不得由旧身份响应覆盖。 |
-| 目标、登记、连接、凭据、通知 | [environments.py](../backend/codex_rc/central/environments.py)、[connections.py](../backend/codex_rc/central/connections.py)、[registry.py](../backend/codex_rc/central/registry.py)、[notifications.py](../backend/codex_rc/central/notifications.py) | Web 真实身份、本人绑定、连接及凭据版本、固定主机身份、近期认证；保存凭据恢复仍受 SSH-L1 边界。通知及普通 GET 不建立新授权。 |
-| 聚合/目标目录、目录分页、历史、活动和详情、模型/额度 | [catalog.py](../backend/codex_rc/central/catalog.py) | 每次读取经 require、owned、reader；异步读取退出时再次检查实际 Web 设备、entry 及 epoch；聚合结束逐目标+主体再核对。带范围的游标验证，原生目录按当前账户约束。 |
-| 偏好及提示词 | [preferences.py](../backend/codex_rc/central/preferences.py)、web | 偏好从当前连接取得实际账户范围，异步读取后核对连接和授权，事务要求实际取得的版本和 scope；提示词按真实账户及个人工作区。 |
-| Control、interactions、operation history、生命周期与模型权限写入 | [controls.py](../backend/codex_rc/central/controls.py)、[sessions.py](../backend/codex_rc/sessions.py) | require + 目标/当前作用域、操作记录和连接代次；发送前在有效 entry 上再次核权。原生审批、命令状态、完整上下文和生命周期安全比对仍必需。 |
-| 多设备、事件、流式文本 | [events.py](../backend/codex_rc/central/events.py)、[runtime.py](../backend/codex_rc/central/runtime.py) | valid Web device 同一 owner/workspace、当前目标代次、订阅会话；共享目标 transport 不共享浏览器权限。原生文本/版本只能应用到所选范围。 |
+| 目标、登记、连接、凭据、通知 | [environments.py](../backend/codex_rc/server/environments.py)、[connections.py](../backend/codex_rc/server/connections.py)、[registry.py](../backend/codex_rc/server/registry.py)、[notifications.py](../backend/codex_rc/server/notifications.py) | Web 真实身份、本人绑定、连接及凭据版本、固定主机身份、近期认证；保存凭据恢复仍受 SSH-L1 边界。通知及普通 GET 不建立新授权。 |
+| 聚合/目标目录、目录分页、历史、活动和详情、模型/额度 | [catalog.py](../backend/codex_rc/server/catalog.py) | 每次读取经 require、owned、reader；异步读取退出时再次检查实际 Web 设备、entry 及 epoch；聚合结束逐目标+主体再核对。带范围的游标验证，原生目录按当前账户约束。 |
+| 偏好及提示词 | [preferences.py](../backend/codex_rc/server/preferences.py)、web | 偏好从当前连接取得实际账户范围，异步读取后核对连接和授权，事务要求实际取得的版本和 scope；提示词按真实账户及个人工作区。 |
+| Control、interactions、operation history、生命周期与模型权限写入 | [controls.py](../backend/codex_rc/server/controls.py)、[sessions.py](../backend/codex_rc/sessions.py) | require + 目标/当前作用域、操作记录和连接代次；发送前在有效 entry 上再次核权。原生审批、命令状态、完整上下文和生命周期安全比对仍必需。 |
+| 多设备、事件、流式文本 | [events.py](../backend/codex_rc/server/events.py)、[runtime.py](../backend/codex_rc/server/runtime.py) | valid Web device 同一 owner/workspace、当前目标代次、订阅会话；共享目标 transport 不共享浏览器权限。原生文本/版本只能应用到所选范围。 |
 
 返回形状不能统一假设为所有端点都有 epoch。例如 transcript、control、interactions、target page、pending、preferences 带可核对目标/epoch；模型、额度、项目历史搜索、活动/原文等部分返回没有全部目标字段，现有 adapter 另读 pending index 验证代次或使用稳定操作 ID/账户作用域。A2/A3 应逐接口核对，并保留这些**业务范围核对**；不把它们与冗余 auth/session 混淆。API 请求层 `X-RC-Device` 是一致性标识，不是凭证，始终以服务器 Cookie 主体为权威。
 
 ### 2.2 新增运行时反例
 
-原 CatalogTests 新增两项（M6.2 后移至 [CatalogAuthorizationTests](../tests/test_central_catalog_authorization.py)）：
+原 CatalogTests 新增两项（M6.2 后移至 [CatalogAuthorizationTests](../tests/test_catalog_authorization.py)）：
 
 1. 合成已授权账号在没有额外浏览器 auth/session 前置 GET 的情况下直接读取目录、pending、transcript、control、interactions、operation list、偏好及额度；有效同设备成功，设备标识不一致拒绝，另一所有者拒绝。错误设备的合成消息写入在到达原生前被拒绝。
 2. 暂停合成原生消息读取，在同一所有者另一合法 Web 设备仍在线、SSH 连接仍复用时撤销发起浏览器设备。释放迟到读取后原设备不得获得正文，后续请求 401；另一设备继续正常只读访问同一目标。

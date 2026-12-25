@@ -84,7 +84,7 @@ def main():
         ):
             extras += ["--add-data", f"{root / 'scripts' / file}:updater"]
         for file in ("web_identity.py", "update_state.py"):
-            extras += ["--add-data", f"{root / 'backend/codex_rc/central' / file}:updater"]
+            extras += ["--add-data", f"{root / 'backend/codex_rc/server' / file}:updater"]
     # PyInstaller logs its startup banner before parsing command-line flags.
     build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN"}
     sqlite_version = None

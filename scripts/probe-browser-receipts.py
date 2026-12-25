@@ -18,9 +18,9 @@ from unittest.mock import AsyncMock
 
 import uvicorn
 
-from central_catalog_fixture import CatalogFixture
+from catalog_fixture import CatalogFixture
 from codex_rc.async_questions import AsyncQuestion
-from codex_rc.central.config import CentralConfig
+from codex_rc.server.config import ServerConfig
 from codex_rc.passwords import hash_password
 from fixture_tls import certificate
 from test_child_approvals import child_request, child_resolved, spawned
@@ -45,7 +45,7 @@ class BrowserProbe(CatalogFixture):
         self.secret = secrets.token_urlsafe(24)
         self.assertTrue((FRONTEND / "dist/index.html").is_file(), "Build frontend/dist first")
         await self.setup_catalog(
-            CentralConfig(
+            ServerConfig(
                 root / "central.sqlite3",
                 os.urandom(32),
                 frozenset({origin}),
@@ -307,7 +307,7 @@ class BrowserProbe(CatalogFixture):
             ],
         )
         async with asyncio.timeout(5):
-            while self.app.state.central_user_watchers:
+            while self.app.state.user_watchers:
                 await asyncio.sleep(0.02)
 
 

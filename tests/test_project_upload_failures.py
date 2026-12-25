@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncssh
 
-from codex_rc.central.project_files import transfer
+from codex_rc.server.project_files import transfer
 from codex_rc.domain import Conflict
 
 
 class UploadTests(IsolatedAsyncioTestCase):
     def setUp(self):
-        self.enterContext(patch("codex_rc.central.project_files.same_directory", return_value=True))
+        self.enterContext(patch("codex_rc.server.project_files.same_directory", return_value=True))
         self.remote = MagicMock()
         self.remote.write = AsyncMock(return_value=3)
         self.client = AsyncMock()

@@ -88,9 +88,9 @@ npm --prefix frontend run api:generate
 隔离合成负载不连接真实 Codex、SSH、FRP 或公网：
 
 ```bash
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 86400 --result .local/central-24h.json
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 --after-baseline .local/central-24h.json --result .local/central-72h.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 86400 --result .local/asgi-24h.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 259200 --after-baseline .local/asgi-24h.json --result .local/asgi-72h.json
 ```
 
 重启故障为独立 ASGI 应用重建：不重用已关闭的连接运行时，同一合成数据库、签名密钥及客户端凭据，事件流在重启后重新连接。短测必须出现至少一次目标断线和一次运行时重启且无错误。正式 72 小时测试只在完整 24 小时基准通过后开始，固定同一候选源码。

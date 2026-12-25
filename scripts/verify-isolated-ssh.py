@@ -18,7 +18,7 @@ from pathlib import Path
 
 import asyncssh
 
-from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, SSHAppServerTransport
+from codex_rc.server.ssh_connector import ApprovedSSHBinding, KeyAuth, SSHAppServerTransport
 from codex_rc.rpc import AppServer
 from codex_rc.transport import connect_websocket
 

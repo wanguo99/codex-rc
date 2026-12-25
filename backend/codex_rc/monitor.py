@@ -14,7 +14,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from .central.config import private_file, validate_private_dir
+from .server.config import private_file, validate_private_dir
 
 INTERVAL = 15
 STALE_SECONDS = 45
@@ -239,7 +239,7 @@ def report(config, *, backup_dir=None, backup_hours=24, cert_days=30):
 
 
 def monitor_cli(argv):
-    from .central.config import CentralConfig
+    from .server.config import ServerConfig
     from .config_file import configuration_environment
 
     parser = argparse.ArgumentParser(description="Read-only private deployment health report (JSON).")
@@ -256,7 +256,7 @@ def monitor_cli(argv):
             backup_dir=args.backup_dir, backup_hours=args.backup_hours, cert_days=args.certificate_days
         )
         with configuration_environment(args.config, data_dir=args.data_dir):
-            reports = [report(CentralConfig.from_env(), **settings)]
+            reports = [report(ServerConfig.from_env(), **settings)]
     except (OSError, ValueError, sqlite3.Error):
         print(json.dumps({"alerts": ["configuration_unavailable"]}))
         return 1

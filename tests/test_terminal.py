@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from codex_rc.central.terminal import Refused, bridge, start_pty, startup
+from codex_rc.server.terminal import Refused, bridge, start_pty, startup
 
 
 class TerminalTests(unittest.IsolatedAsyncioTestCase):
@@ -114,6 +114,6 @@ class TerminalTests(unittest.IsolatedAsyncioTestCase):
         ws.receive = blocked
         ws.send_bytes = blocked
         process.stdout.read = AsyncMock(return_value=b"x" * 32768)
-        with patch("codex_rc.central.terminal.STALL", 0.02), self.assertRaises(TimeoutError):
+        with patch("codex_rc.server.terminal.STALL", 0.02), self.assertRaises(TimeoutError):
             await bridge(ws, process, Mock())
         process.stdout.read.assert_awaited_once_with(32768)

@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, patch
 
 import uvicorn
 
-from central_catalog_fixture import CatalogFixture
+from catalog_fixture import CatalogFixture
 from codex_rc.__main__ import ServiceServer, _staged_update
 from codex_rc.portable import _prepare_tls
 from test_commercial_runtime_events import Workspace
@@ -206,5 +206,5 @@ class WorkbenchNotice(CatalogFixture):
             retry = Workspace(self, self.a)
             await self.assert_update(retry)
             restore.assert_not_called()
-        self.assertFalse(self.app.state.central_user_watchers)
+        self.assertFalse(self.app.state.user_watchers)
         await asyncio.wait_for(self.app.state.announce_update(), 1)

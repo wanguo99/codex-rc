@@ -4,9 +4,9 @@ import asyncio
 from unittest.mock import patch
 from uuid import uuid4
 
-from codex_rc.central.operation_batches import BatchLedger
-from codex_rc.central.operation_journal import CentralOperations
-from codex_rc.central.repository import CentralRepository
+from codex_rc.server.operation_batches import BatchLedger
+from codex_rc.server.operation_journal import OperationJournal
+from codex_rc.server.repository import StateRepository
 from codex_rc.recovery import compare_history
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import OTHER, T, metadata
@@ -119,9 +119,9 @@ class BatchTests(WriteFixture):
         self.assertNotIn(OTHER, denied.text)
 
     async def test_timeout_before_second_member_stays_skipped_after_restart(self):
-        with patch("codex_rc.central.controls.monotonic", side_effect=[0, 1, 46]):
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 1, 46]):
             first = await self.post()
-        CentralOperations(self.runtime.registry, b"d" * 32)
+        OperationJournal(self.runtime.registry, b"d" * 32)
         await self.assert_stable(first, ["confirmed", "skipped"], 1)
         hidden = self.record_path(self.payload["items"][1])
         self.assertEqual((await self.a.get(hidden)).status_code, 404)
@@ -129,7 +129,7 @@ class BatchTests(WriteFixture):
     async def test_new_account_cannot_probe_batch_or_single_reserved_ids(self):
         standalone = self.body(name="synthetic")
         self.assertEqual((await self.a.post(self.thread + "/rename", json=standalone)).status_code, 200)
-        with patch("codex_rc.central.controls.monotonic", side_effect=[0, 46]):
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 46]):
             self.assertEqual(self.states(await self.post()), ["skipped", "skipped"])
         await self.a.post(self.base + "/disconnect")
         connected = await self.a.post(
@@ -212,7 +212,7 @@ class BatchTests(WriteFixture):
         await self.assert_stable(result, ["confirmed", "confirmed"], 2)
 
     async def test_id_reuse_action_order_and_membership_are_immutable(self):
-        with patch("codex_rc.central.controls.monotonic", side_effect=[0, 1, 46]):
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 1, 46]):
             first = await self.post()
         self.assertEqual(self.states(first), ["confirmed", "skipped"])
         items = self.payload["items"]
@@ -257,7 +257,7 @@ class BatchTests(WriteFixture):
         self.assertFalse(self.calls("thread/archive"))
 
         # A new batch ID cannot turn a reserved member into a definite refusal.
-        with patch("codex_rc.central.controls.monotonic", side_effect=[0, 46]):
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 46]):
             self.assertEqual(self.states(await self.post()), ["skipped", "skipped"])
         for existing in ({}, {"batchId": str(uuid4())}):
             conflict = await self.post(connectionEpoch="previous", **existing)
@@ -270,10 +270,10 @@ class BatchTests(WriteFixture):
         # Simulate process loss at the deadline, before final cleanup.
         with (
             patch.object(BatchLedger, "close", return_value=None),
-            patch("codex_rc.central.controls.monotonic", side_effect=[0, 46]),
+            patch("codex_rc.server.controls.monotonic", side_effect=[0, 46]),
         ):
             self.assertEqual(self.states(await self.post()), ["pending", "pending"])
-        CentralOperations(self.runtime.registry, b"d" * 32)
+        OperationJournal(self.runtime.registry, b"d" * 32)
         await self.assert_stable(await self.a.get(self.receipt), ["skipped", "skipped"], 0)
 
     async def test_failed_second_insert_rolls_back_entire_manifest(self):
@@ -288,9 +288,9 @@ class BatchTests(WriteFixture):
         self.assertFalse(self.calls("thread/archive"))
 
     async def test_recovery_detects_lost_skip_with_no_operation_row(self):
-        with patch("codex_rc.central.controls.monotonic", side_effect=[0, 1, 46]):
+        with patch("codex_rc.server.controls.monotonic", side_effect=[0, 1, 46]):
             self.assertEqual(self.states(await self.post()), ["confirmed", "skipped"])
-        recovered = CentralRepository(self.repo.path.with_name("batch-recovery.sqlite3"))
+        recovered = StateRepository(self.repo.path.with_name("batch-recovery.sqlite3"))
         with self.repo.db() as src, recovered.db() as dst:
             src.backup(dst)
         with self.repo.db() as src, recovered.db(write=True) as dst:

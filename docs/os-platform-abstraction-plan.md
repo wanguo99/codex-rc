@@ -15,10 +15,10 @@
 | 现有位置 | 系统依赖或可复用部分 | 实施任务 |
 | --- | --- | --- |
 | [启动入口](../backend/codex_rc/__main__.py)、[实例锁](../backend/codex_rc/instance.py) | 启动时加载 `fcntl`，按状态目录持有锁，预绑定全部 HTTPS 地址 | 在启动入口装配本机平台实现。保持先获得实例锁、再完成所有监听地址绑定、最后启动应用的顺序 |
-| [Central 配置](../backend/codex_rc/central/config.py)、[数据仓库](../backend/codex_rc/central/repository.py)、[凭据库](../backend/codex_rc/central/vault.py)、[审计](../backend/codex_rc/audit.py) | 默认路径及密钥、SQLite 文件依赖 UID、POSIX mode、`O_NOFOLLOW`。当前 Central 数据库 schema 为 v21 | 接入私有文件和路径接口。账号、加密格式、应用 ID、数据库事务及 schema 沿用当前实现 |
-| [备份](../backend/codex_rc/central/backup.py)、[恢复](../backend/codex_rc/recovery.py)、[凭据轮换](../backend/codex_rc/central/vault_rotation.py) | 私有创建、目录刷新和文件替换依赖 POSIX 文件语义 | 统一受保护文件的创建、持久化和替换，保留完整性、加密和恢复点复核 |
-| [SSH 主机核验](../backend/codex_rc/central/trusted_hosts.py)、[目标登记与授权](../backend/codex_rc/central/registry.py) | 同机检查使用 `pwd`、服务 UID、可信回环公钥及 Socket 归属 | 抽出主机和服务账号证据，保留固定端点、主机公钥和归属判定 |
-| [SSH 连接器](../backend/codex_rc/central/ssh_connector.py)、[连接管理器](../backend/codex_rc/central/runtime.py)、[工作目录校验](../backend/codex_rc/workspaces.py) | 目标端已有 Linux StreamLocal 和 Windows 固定代理。连接管理器仍把远端 Socket 字符串包装成本机 `Path` | 目标地址和远端路径作为绑定数据流转。连接代次、重连、读取与交互流程继续共用 |
+| [Central 配置](../backend/codex_rc/server/config.py)、[数据仓库](../backend/codex_rc/server/repository.py)、[凭据库](../backend/codex_rc/server/vault.py)、[审计](../backend/codex_rc/audit.py) | 默认路径及密钥、SQLite 文件依赖 UID、POSIX mode、`O_NOFOLLOW`。当前 Central 数据库 schema 为 v21 | 接入私有文件和路径接口。账号、加密格式、应用 ID、数据库事务及 schema 沿用当前实现 |
+| [备份](../backend/codex_rc/server/backup.py)、[恢复](../backend/codex_rc/recovery.py)、[凭据轮换](../backend/codex_rc/server/vault_rotation.py) | 私有创建、目录刷新和文件替换依赖 POSIX 文件语义 | 统一受保护文件的创建、持久化和替换，保留完整性、加密和恢复点复核 |
+| [SSH 主机核验](../backend/codex_rc/server/trusted_hosts.py)、[目标登记与授权](../backend/codex_rc/server/registry.py) | 同机检查使用 `pwd`、服务 UID、可信回环公钥及 Socket 归属 | 抽出主机和服务账号证据，保留固定端点、主机公钥和归属判定 |
+| [SSH 连接器](../backend/codex_rc/server/ssh_connector.py)、[连接管理器](../backend/codex_rc/server/runtime.py)、[工作目录校验](../backend/codex_rc/workspaces.py) | 目标端已有 Linux StreamLocal 和 Windows 固定代理。连接管理器仍把远端 Socket 字符串包装成本机 `Path` | 目标地址和远端路径作为绑定数据流转。连接代次、重连、读取与交互流程继续共用 |
 | [运维命令](../backend/codex_rc/cli.py)、[运行监控](../backend/codex_rc/monitor.py)、[证书初始化](../scripts/init-dev-config.py) | systemd、`/proc/locks` 和外部 `openssl` | 将 Linux 托管与发布脚本归入 Linux 运维入口，新增跨平台首启和通用诊断 |
 | [静态资源](../backend/codex_rc/static_assets.py)、[前端目录分组](../frontend/src/sessionGroups.ts)、[终端恢复命令](../frontend/src/terminalResume.ts) | 前端发布依赖源码目录布局。目录分组主要处理 `/`，终端恢复使用 POSIX Shell 引用规则 | 支持包内资源目录，按目标路径类型和实际执行命令的 Shell 处理显示 |
 
@@ -111,7 +111,7 @@ P1 用两个有不同合成账号的私有目录进行回归。环境变量与 T
 1. 先解析目录和配置来源。对交互式全新安装，安全创建或打开私有根，取得实例锁后重新检查目录。区分全新、可验证的未完成初始化、已配置、材料冲突或恢复隔离。非交互进程启动已配置实例。空目录的非交互调用只提示先在终端初始化。
 2. 前台服务在锁内预绑定全部配置地址。首次初始化复用 Central 数据库、管理员和凭据库逻辑，生成随机会话密钥和凭据库密钥，用包内 `cryptography` 生成含回环 IP 和 localhost SAN 的 HTTPS 证书。确认输入和输出均为交互终端后才首次创建管理员。单文件首次建号使用随机一次性密码，哈希提交成功后仅向该控制台显示一次。日志、参数及配置文件均排除明文密码。
 3. 用户在控制台看到访问地址和证书指纹，核验并信任证书，然后登录、强制改密并进入连接管理。默认仅监听 `https://127.0.0.1:6202`。端口被占用时显示占用地址，已打开的本次监听全部释放。LAN 或 FRP 访问沿用显式监听、匹配的证书与 HTTPS Origin。连接首台设备需独立核验 SSH 主机公钥，并以目标账号认证。 [HTTPS 与设备接入](getting-started.md)
-4. 重复启动复用已有账号和密钥。初始化阶段只记录非敏感进度，恢复时核对文件和数据库实况。管理员提交后若在密码显示前中断，通过现有离线管理员恢复流程重新取得访问权。既有库缺少必需密钥、库与密钥不匹配或恢复仍隔离时停止启动。P2 在建库、生成密钥、提交管理员和首次显示前后分别中断，再验证重启及双进程同时首启结果。 [初始化与密钥读取](../backend/codex_rc/central/config.py) · [离线恢复入口](../backend/codex_rc/central/provision.py)
+4. 重复启动复用已有账号和密钥。初始化阶段只记录非敏感进度，恢复时核对文件和数据库实况。管理员提交后若在密码显示前中断，通过现有离线管理员恢复流程重新取得访问权。既有库缺少必需密钥、库与密钥不匹配或恢复仍隔离时停止启动。P2 在建库、生成密钥、提交管理员和首次显示前后分别中断，再验证重启及双进程同时首启结果。 [初始化与密钥读取](../backend/codex_rc/server/config.py) · [离线恢复入口](../backend/codex_rc/server/provision.py)
 
 ### 4.4 操作与锁的兼容矩阵
 
@@ -123,7 +123,7 @@ P1 用两个有不同合成账号的私有目录进行回归。环境变量与 T
 | 在线备份、快照校验、暂存恢复 | 在线备份通过 SQLite Backup API 取一致快照，复核密钥版本后发布。校验只写独立临时目录，暂存只写新建的恢复目录 | 服务处理模拟读写时可备份并校验。密钥变化或存在待完成轮换时拒绝发布，受损快照和已存在的恢复目的地保留原状 |
 | 恢复对账 | 预览只锁暂存目录，对权威库取只读事务。生效时按稳定顺序独占权威、暂存两个目录并核对授权 | 预览后仍隔离。与轮换或任一实例争锁失败时保留原状态，成功对账后才允许接替 |
 
-P4 在服务在线时创建并验证备份。跨系统迁移的最后一次快照安排在源端停写后，以包含切换前最后的账号变更和操作记录。 [在线备份](../backend/codex_rc/central/backup.py#L218) · [源库与暂存库对账](../backend/codex_rc/recovery.py#L185) · [现有在线发布步骤](../scripts/publish-central.py#L404)
+P4 在服务在线时创建并验证备份。跨系统迁移的最后一次快照安排在源端停写后，以包含切换前最后的账号变更和操作记录。 [在线备份](../backend/codex_rc/server/backup.py#L218) · [源库与暂存库对账](../backend/codex_rc/recovery.py#L185) · [现有在线发布步骤](../scripts/publish-central.py#L404)
 
 ### 4.5 跨系统恢复、接替与回退
 
@@ -134,22 +134,22 @@ P4 在服务在线时创建并验证备份。跨系统迁移的最后一次快�
 | ③ 接替权威实例 | 在授权切换窗口停止源 RC，暂停自动拉起和其他源端写入，取得最终快照。可在源主机上以已停写的权威库执行 `reconcile-restore`，指定独立的 `--restore-dir` 先预览，确认后在同一目录执行 `--apply`。无冲突且检查点为 `released` 后，通过受保护通道移交核验过的副本。目标机复核文件完整性、私有权限、主机信任及当前目标归属，再启动唯一写实例。源库不可取得或对账有冲突时，副本继续隔离。 |
 | 回退 | 切换前记录原程序、配置、可读的数据库版本及已验证恢复点。目标接收新写入后，以其为当前权威库。先验证旧程序能否读取**当前库**，确认兼容再切换程序。需要数据恢复时重新执行隔离和对账流程，防止旧备份覆盖新增撤权或操作。 |
 
-P4 的合成夹具在首份快照之后禁用用户、撤销目标授权，再验证对账结果。验收还覆盖旧设备凭证被拒、在途操作不会重放、原宿主回环绑定在新宿主上须重新核验、任一时刻最多一个实例对外接受写入。目录锁只能协调本机进程，跨机接替由停写及托管切换保证。 [快照格式与隔离标记](../backend/codex_rc/central/backup.py#L110) · [恢复运维说明](deployment-reference.md) · [既有回退校验](../scripts/publish-central.py#L435)
+P4 的合成夹具在首份快照之后禁用用户、撤销目标授权，再验证对账结果。验收还覆盖旧设备凭证被拒、在途操作不会重放、原宿主回环绑定在新宿主上须重新核验、任一时刻最多一个实例对外接受写入。目录锁只能协调本机进程，跨机接替由停写及托管切换保证。 [快照格式与隔离标记](../backend/codex_rc/server/backup.py#L110) · [恢复运维说明](deployment-reference.md) · [既有回退校验](../scripts/publish-central.py#L435)
 
 ## 5. 目标与前端适配
 
 ### 5.1 Codex 目标连接
 
-- 以目标授权绑定选择连接器。Linux 目标使用已授权的远端 Unix Socket，Windows 目标使用已核验主机公钥、授权系统账户和固定代理 `cmd.exe /d /c codex app-server proxy`。Windows RC 连接 Linux 目标时，Unix Socket 路径始终按远端 POSIX 路径处理。核对 `TargetConnections._new_session()` 与 `SessionManager.socket` 的构造器和测试调用，清理只起占位作用的本机 `Path` 参数。 [连接管理器](../backend/codex_rc/central/runtime.py#L254) · [目标传输](../backend/codex_rc/central/ssh_connector.py)
+- 以目标授权绑定选择连接器。Linux 目标使用已授权的远端 Unix Socket，Windows 目标使用已核验主机公钥、授权系统账户和固定代理 `cmd.exe /d /c codex app-server proxy`。Windows RC 连接 Linux 目标时，Unix Socket 路径始终按远端 POSIX 路径处理。核对 `TargetConnections._new_session()` 与 `SessionManager.socket` 的构造器和测试调用，清理只起占位作用的本机 `Path` 参数。 [连接管理器](../backend/codex_rc/server/runtime.py#L254) · [目标传输](../backend/codex_rc/server/ssh_connector.py)
 - 保留工作区、Web 用户、目标、连接代次、原始 `threadId`、设备与操作 ID 的隔离。远端文件及目录资格仍由目标 App Server 和既有允许列表核验。Windows 目标当前的工作目录加入规则仅覆盖已授权且可核验的盘符路径。 [目录授权](../backend/codex_rc/workspaces.py)
-- P2 就要能判断目标是否指向 Windows 宿主本机。当前实现依赖回环地址、监听地址和可信回环主机公钥。Windows 实现补充从系统取得的本机网卡地址和可核验的 SSH 主机公钥，结合经独立核验的目标 IP、端口、公钥，把归属判为本机、已核验远端或待核验。回环、本机任一网卡以及使用同一本机公钥的其他端点都按本机处理。证据缺失或矛盾导致归属不明时拒绝本次连接。仅作出站连接的宿主可以通过已核验的远程 SSH 访问目标，本地安装入站 SSH 服务并非前置条件。 [现有地址来源](../backend/codex_rc/central/web.py#L89) · [本机识别](../backend/codex_rc/central/trusted_hosts.py#L107)
-- Windows 首期只放行已核验的远端。目标登记、手动连接、登录后的保存凭据恢复和断链重连都经过同一授权策略，并在拨号前重新核对当前端点、公钥和归属。P2 分别覆盖回环、第二网卡、公钥相同但地址不同、网卡变更、证据不完整，以及真实位于远端的 Linux/Windows 夹具。P6 如开放 Windows 同机 SSH，还需将 Web 所有者、可信端点、Windows 系统账号 SID 和固定代理绑定，并通过 SSH 认证。Linux 同服务账号继续使用其现有的所有者和 Socket 核验。 [目标授权与连接复核](../backend/codex_rc/central/registry.py#L130)
+- P2 就要能判断目标是否指向 Windows 宿主本机。当前实现依赖回环地址、监听地址和可信回环主机公钥。Windows 实现补充从系统取得的本机网卡地址和可核验的 SSH 主机公钥，结合经独立核验的目标 IP、端口、公钥，把归属判为本机、已核验远端或待核验。回环、本机任一网卡以及使用同一本机公钥的其他端点都按本机处理。证据缺失或矛盾导致归属不明时拒绝本次连接。仅作出站连接的宿主可以通过已核验的远程 SSH 访问目标，本地安装入站 SSH 服务并非前置条件。 [现有地址来源](../backend/codex_rc/server/web.py#L89) · [本机识别](../backend/codex_rc/server/trusted_hosts.py#L107)
+- Windows 首期只放行已核验的远端。目标登记、手动连接、登录后的保存凭据恢复和断链重连都经过同一授权策略，并在拨号前重新核对当前端点、公钥和归属。P2 分别覆盖回环、第二网卡、公钥相同但地址不同、网卡变更、证据不完整，以及真实位于远端的 Linux/Windows 夹具。P6 如开放 Windows 同机 SSH，还需将 Web 所有者、可信端点、Windows 系统账号 SID 和固定代理绑定，并通过 SSH 认证。Linux 同服务账号继续使用其现有的所有者和 Socket 核验。 [目标授权与连接复核](../backend/codex_rc/server/registry.py#L130)
 
 ### 5.2 共用工作台
 
 - 使用已有目标 `sshPlatform` 或获授权的目标能力判定目标相关界面。当前接口信息足够时直接复用，确需新增时仅做 v2 的可选字段扩展，同步生成契约和 TypeScript 类型。浏览器能力通过对应 Web API 检测。 [连接表单](../frontend/src/EnvironmentEnrollment.vue) · [HTTP 契约](api-v2.json) · [事件契约](events-v2.json)
-- 目录 API v2 返回 `targetId`、`epoch`、原始路径数组 `paths` 和 `nextCursor`。前端按目标平台展示路径，按目标隔离分组并兼容现有折叠偏好。选目录新建会话时，使用已授权目标、当前代次和原始 `cwd`，交由后端按目标目录和元数据复核。验收同名跨目标目录、反斜杠、盘符根目录展示、中文和空格，并分别检查展示文本和实际请求。 [目录 API](../backend/codex_rc/central/catalog.py#L518) · [前端分组](../frontend/src/domain/catalog.ts) · [远程新建校验](../backend/codex_rc/workspaces.py#L102)
-- 已用合成线程 ID 复现 Windows 绑定的“复制终端恢复命令”失败。绑定返回 `sshPlatform=windows` 和内部标记 `windows-default`，当前适配器只传递 `socketPath`，格式化函数将其当作 Unix 路径并报错。P3 让适配器根据已授权绑定传递“Linux 固定 Socket”或“Windows 默认通道”。Linux 使用原 Socket 路径，Windows 默认通道以 `unix://` 作为待实测的 CLI 地址。根据用户执行命令的 Bash 或 PowerShell 引用参数，保留原始线程 ID。验收从复制按钮到剪贴板的完整流程，用包含空格和引号的合成参数核验两种 Shell 的解析，并在获授权的隔离目标验证指定 CLI 版本能指向原会话。 [绑定字段](../backend/codex_rc/central/registry.py#L59) · [工作台适配器](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts#L252) · [命令格式化](../frontend/src/terminalResume.ts) · [现有终端用法](getting-started.md)
+- 目录 API v2 返回 `targetId`、`epoch`、原始路径数组 `paths` 和 `nextCursor`。前端按目标平台展示路径，按目标隔离分组并兼容现有折叠偏好。选目录新建会话时，使用已授权目标、当前代次和原始 `cwd`，交由后端按目标目录和元数据复核。验收同名跨目标目录、反斜杠、盘符根目录展示、中文和空格，并分别检查展示文本和实际请求。 [目录 API](../backend/codex_rc/server/catalog.py#L518) · [前端分组](../frontend/src/domain/catalog.ts) · [远程新建校验](../backend/codex_rc/workspaces.py#L102)
+- 已用合成线程 ID 复现 Windows 绑定的“复制终端恢复命令”失败。绑定返回 `sshPlatform=windows` 和内部标记 `windows-default`，当前适配器只传递 `socketPath`，格式化函数将其当作 Unix 路径并报错。P3 让适配器根据已授权绑定传递“Linux 固定 Socket”或“Windows 默认通道”。Linux 使用原 Socket 路径，Windows 默认通道以 `unix://` 作为待实测的 CLI 地址。根据用户执行命令的 Bash 或 PowerShell 引用参数，保留原始线程 ID。验收从复制按钮到剪贴板的完整流程，用包含空格和引号的合成参数核验两种 Shell 的解析，并在获授权的隔离目标验证指定 CLI 版本能指向原会话。 [绑定字段](../backend/codex_rc/server/registry.py#L59) · [工作台适配器](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts#L252) · [命令格式化](../frontend/src/terminalResume.ts) · [现有终端用法](getting-started.md)
 - 两种原生包使用同一份前端构建。核验首页、JS 与 CSS 的 MIME 类型、gzip 和 Brotli、缓存、服务工作线程、HTTP 和 WSS 同源。后端文件位置随打包方式变化，通过统一资源入口定位源码目录和包内资源。 [静态资源处理](../backend/codex_rc/static_assets.py)
 
 ## 6. 单文件构建与交付
@@ -166,7 +166,7 @@ P4 的合成夹具在首份快照之后禁用用户、撤销目标授权，再�
 
 ### 6.1 P0 打包可行性试验
 
-在 Linux 和 Windows 原生构建机从同一提交、同一 Vue 资源清单各生成一个最小单文件。试验入口加载实际的 FastAPI/Uvicorn、SQLite、TLS、AsyncSSH 和 WebSocket 库，使用合成数据和隔离 SSH/App Server 夹具。每个平台的干净普通用户环境都要能访问包内首页及一项延迟加载资源，完成 HTTPS/WSS 往返、SQLite 写入后重开、通过 SSH 字节流桥接完成一次模拟握手并退出。Windows 使用打包运行时的实际事件循环和 `socket.socketpair()` 路径。该试验只证明运行库和传输可封装，完整 Central 首启另在 P2 验收。 [传输桥接](../backend/codex_rc/central/ssh_connector.py#L169)
+在 Linux 和 Windows 原生构建机从同一提交、同一 Vue 资源清单各生成一个最小单文件。试验入口加载实际的 FastAPI/Uvicorn、SQLite、TLS、AsyncSSH 和 WebSocket 库，使用合成数据和隔离 SSH/App Server 夹具。每个平台的干净普通用户环境都要能访问包内首页及一项延迟加载资源，完成 HTTPS/WSS 往返、SQLite 写入后重开、通过 SSH 字节流桥接完成一次模拟握手并退出。Windows 使用打包运行时的实际事件循环和 `socket.socketpair()` 路径。该试验只证明运行库和传输可封装，完整 Central 首启另在 P2 验收。 [传输桥接](../backend/codex_rc/server/ssh_connector.py#L169)
 
 记录操作系统、架构、工具链、依赖版本、包大小、冷启动时间及临时空间。Linux 试验加入临时目录挂载为 `noexec` 的场景，记录可用的受保护解包位置或明确的启动限制。Windows 试验覆盖普通用户、中文目录和空格路径。临时解包位置只存放程序资源。 [PyInstaller 解包位置与限制](https://pyinstaller.org/en/stable/usage.html#defining-the-extraction-location)
 
@@ -248,7 +248,7 @@ npm --prefix frontend run test:browser
 
 Linux 入口复用宿主模块的私有文件读写、目录锁、默认目录和 HTTPS 监听。密钥与备份读取校验打开后的文件句柄，SQLite 沿用既有事务、文件名和 v21 格式。备份在服务目录持锁期间仍可创建，验证与暂存恢复各用独立目的地。 [Linux 宿主实现](../backend/codex_rc/platform/linux.py)
 
-启动、只读检查、监控和备份维护支持 `--data-dir`。兼容测试使用两个合成状态目录交叉配置环境变量、TOML 和显式参数。旧式 Linux 目录锁与新入口在目录别名上互斥，运行中的状态库仍可通过原命令创建并验证 v21 快照。 [配置回归](../tests/test_config_file.py) · [备份与目录锁回归](../tests/test_central_operations.py)
+启动、只读检查、监控和备份维护支持 `--data-dir`。兼容测试使用两个合成状态目录交叉配置环境变量、TOML 和显式参数。旧式 Linux 目录锁与新入口在目录别名上互斥，运行中的状态库仍可通过原命令创建并验证 v21 快照。 [配置回归](../tests/test_config_file.py) · [备份与目录锁回归](../tests/test_service_operations.py)
 
 最初候选 `c32552d` 在 `platform/p1` 通过 262 项 Linux 后端测试。同账号 SSH 故障恢复后，合入 `main` 的候选通过 263 项 Linux 后端测试、21 项 Chromium 工作台分域、前端类型检查与生产构建、v2 API 兼容性、Ruff 和差异检查。回归覆盖已保存凭据快捷重连、启动与备份配置兼容、目录别名互斥和端口冲突。
 

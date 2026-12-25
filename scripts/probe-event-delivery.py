@@ -14,11 +14,11 @@ import httpx
 import uvicorn
 from websockets.asyncio.client import connect
 
-from codex_rc.central.config import CentralConfig
-from codex_rc.central.web import create_central_app
+from codex_rc.server.config import ServerConfig
+from codex_rc.server.web import create_app
 from codex_rc.monitor import failed_targets
 from fixture_tls import certificate
-from soak_fixture import central_targets
+from soak_fixture import synthetic_targets
 
 COOKIE = "__Host-rc-login-6202"
 API = "/api/v2"
@@ -32,10 +32,10 @@ async def run():
         listener.listen()
         origin = f"https://127.0.0.1:{listener.getsockname()[1]}"
         cert, key = certificate(root)
-        app = create_central_app(
-            CentralConfig(root / "central.sqlite3", os.urandom(32), frozenset({origin}), cert, key, root)
+        app = create_app(
+            ServerConfig(root / "central.sqlite3", os.urandom(32), frozenset({origin}), cert, key, root)
         )
-        owners, clients, names, wires = await central_targets(app, origin, 2, 1, 30)
+        owners, clients, names, wires = await synthetic_targets(app, origin, 2, 1, 30)
         runtime = app.state.connections
         stack.push_async_callback(runtime.close)
         for client in clients:

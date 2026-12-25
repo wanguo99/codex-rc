@@ -10,7 +10,7 @@ from websockets.asyncio.server import unix_serve
 
 from unix_transport_fixture import LocalUnixTransport
 from codex_rc.async_questions import AsyncQuestion
-from codex_rc.central.runtime import TargetConnections
+from codex_rc.server.runtime import TargetConnections
 from codex_rc.lifecycle import is_busy
 from codex_rc.sessions import QUESTION, PERMISSION, Conflict, Pending, SessionManager, ThreadState
 from codex_rc.rpc import RpcError

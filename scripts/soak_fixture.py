@@ -8,8 +8,8 @@ from uuid import UUID, uuid4
 import asyncssh
 import httpx
 
-from codex_rc.central.ownership import SocketInventory, activate_inventory
-from codex_rc.central.ssh_connector import ApprovedSSHBinding
+from codex_rc.server.ownership import SocketInventory, activate_inventory
+from codex_rc.server.ssh_connector import ApprovedSSHBinding
 
 COOKIE = "__Host-rc-login-6202"
 API = "/api/v2"
@@ -183,7 +183,7 @@ class SyntheticTransports:
         return wire
 
 
-async def central_targets(app, origin, users, threads, seconds, slow_ms=0, observe=None, dispatch=None):
+async def synthetic_targets(app, origin, users, threads, seconds, slow_ms=0, observe=None, dispatch=None):
     repo = app.state.repository
     auth = app.state.auth
     runtime = app.state.connections

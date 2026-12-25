@@ -36,7 +36,7 @@ for engine in chromium firefox webkit; do
 done
 ```
 
-双页探针按临时监听端口设置登录 Cookie，创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文订阅同一线程，验证同一条异步消息的两道题能分别切换。模拟终端按题号回答第二题，核对两页都只收起第二题，第一题和聊天草稿仍保留。模拟终端发送普通文字，核对两页都显示消息并保留第一题和待处理标记。在一页手动关闭卡片，另一页仍显示该题。验证重新打开可以继续编辑原草稿，且没有代发响应。终端按题号回答第一题后，两页同步清除待处理标记。另验证一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_central.py](../tests/test_soak_central.py) 覆盖，[短测](central-m7-operations.md)另行运行。
+双页探针按临时监听端口设置登录 Cookie，创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文订阅同一线程，验证同一条异步消息的两道题能分别切换。模拟终端按题号回答第二题，核对两页都只收起第二题，第一题和聊天草稿仍保留。模拟终端发送普通文字，核对两页都显示消息并保留第一题和待处理标记。在一页手动关闭卡片，另一页仍显示该题。验证重新打开可以继续编辑原草稿，且没有代发响应。终端按题号回答第一题后，两页同步清除待处理标记。另验证一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_harness.py](../tests/test_soak_harness.py) 覆盖，[短测](central-m7-operations.md)另行运行。
 
 另一个双页用例在设备 A 完成发送前核验后暂停其 HTTP 请求。设备 B 先启动并完成一轮，A 放行后只能取得拒绝回执。再次人工点击产生新操作 ID。验证原生端仅收到两次启动，没有误发补充指令。
 
@@ -62,10 +62,10 @@ Linux 单文件的 [`--config-template` 隔离验收](../scripts/portable-bundle
 
 ## 待处理列表与慢读取
 
-在仓库根目录构建前端后，可单独复测[待处理列表的限流与恢复](../frontend/tests/workspace/read-pressure.mjs)和[读取并发、断开与账号核验](../tests/test_central_read_pressure.py)。
+在仓库根目录构建前端后，可单独复测[待处理列表的限流与恢复](../frontend/tests/workspace/read-pressure.mjs)和[读取并发、断开与账号核验](../tests/test_read_pressure.py)。
 
 ```sh
-PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_central_read_pressure test_management
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_read_pressure test_management
 for engine in chromium firefox webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='catalog pressure:' frontend/tests/workspace-domains.mjs
 done
@@ -79,7 +79,7 @@ done
 
 ```bash
 PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -q \
-  test_commercial_writes_interactions test_device_commands test_central_read_pressure \
+  test_commercial_writes_interactions test_device_commands test_read_pressure \
   test_commercial_runtime_recovery test_history_read_budget
 for engine in chromium webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test \
@@ -136,24 +136,24 @@ npm run test:workspace -- --through lifecycle
 
 ## 后端
 
-`tests/central_catalog_fixture.py` 持有隔离双目标、匹配/不同所有者与合成原生协议夹具。下列 47 个目录测试按职责划分。
+`tests/catalog_fixture.py` 持有隔离双目标、匹配/不同所有者与合成原生协议夹具。下列 47 个目录测试按职责划分。
 
 | 文件 | 数量 | 职责 |
 | --- | ---: | --- |
-| `test_central_catalog.py` | 8 | 目录、分页、读取预算、搜索 |
-| `test_central_catalog_authorization.py` | 9 | 所有者/设备授权、连接代次及撤权 |
-| `test_central_catalog_journal.py` | 6 | 操作日志、未知结果及防重 |
-| `test_central_catalog_lifecycle.py` | 9 | 创建、归档、删除及批量生命周期 |
-| `test_central_catalog_control.py` | 9 | 消息控制、设置、偏好 |
-| `test_central_catalog_events.py` | 6 | 待交互、WSS、推送与增量事件 |
+| `test_catalog_queries.py` | 8 | 目录、分页、读取预算、搜索 |
+| `test_catalog_authorization.py` | 9 | 所有者/设备授权、连接代次及撤权 |
+| `test_catalog_journal.py` | 6 | 操作日志、未知结果及防重 |
+| `test_catalog_lifecycle.py` | 9 | 创建、归档、删除及批量生命周期 |
+| `test_catalog_controls.py` | 9 | 消息控制、设置、偏好 |
+| `test_catalog_events.py` | 6 | 待交互、WSS、推送与增量事件 |
 
 自助登记及 SSH-only 套件复用同一 `FakeWire`，不依赖其他测试文件的类或顺序。每个测试仍使用各自临时库与独立原生模拟连接。
 
 在仓库根目录执行：
 
 ```bash
-PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_central_catalog_lifecycle.py' -v
-PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_central_catalog*.py' -v
+PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_catalog_lifecycle.py' -v
+PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_catalog_*.py' -v
 PYTHONPATH=backend .venv/bin/python -B -W error -m unittest discover -b -s tests -v
 ```
 
@@ -198,7 +198,7 @@ npm --prefix frontend run build
 npm --prefix frontend run test:accessibility
 PLAYWRIGHT_BROWSER=firefox npm --prefix frontend run test:accessibility
 PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:accessibility
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
 ```
 
 axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理及桌面和移动聊天的 9 个场景，覆盖浮窗关闭、浅色与深色。另有 7 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖键盘选择、前台面板与审批浮窗的焦点隔离、独立终端避让、历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。容器测试执行 Chromium 无障碍检查、操作回归、共享登录与终端验证和双页回执探针。故障注入及长稳单独执行。
@@ -225,10 +225,10 @@ done
 
 `PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b test_terminal test_transport test_auth_route_gate test_lan test_registry_vault` 覆盖独立回环 SSH PTY、原生模拟服务、设备和目标校验、过期代次、重复握手、撤权、背压、目录及原连接存活。PTY 夹具只回显合成字节，目录启动测试使用本机临时目录及无副作用的 pwd。关闭开关可单独停用终端。
 
-构建后可运行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py --terminal`。默认运行 Chromium、WebKit，容器 CI 只设置 `PLAYWRIGHT_BROWSER=chromium`。先让不同账号并发登录，验证同一身份、刷新、跨页退出和关闭开关时的直连拒绝。再通过临时 HTTPS 页面打开真实 xterm，用独立 WSS 经 Central 连接回环 AsyncSSH 回显 PTY。验证收到合成回显、收起再开无新增认证、服务端退出后终端移除、模拟 App Server 没有收到 turn/start。测试程序不接受外部目标。
+构建后可运行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py --terminal`。默认运行 Chromium、WebKit，容器 CI 只设置 `PLAYWRIGHT_BROWSER=chromium`。先让不同账号并发登录，验证同一身份、刷新、跨页退出和关闭开关时的直连拒绝。再通过临时 HTTPS 页面打开真实 xterm，用独立 WSS 经 Codex RC 连接回环 AsyncSSH 回显 PTY。验证收到合成回显、收起再开无新增认证、服务端退出后终端移除、模拟 App Server 没有收到 turn/start。测试程序不接受外部目标。
 
 
 ### 2026-12-21 原生失败后的续发
 
 - Linux 上的官方 App Server 0.179.0 在临时工作目录、HOME 和 CODEX_HOME 中使用仅监听回环的模拟 Responses 提供方。首轮持续返回 HTTP 403 和 HTML，原生重试结束后，turn/completed 与 thread/turns/list 一致报告 failed，thread/read 返回 systemError。同一线程第二次显式 turn/start 后模拟服务返回成功，thread/read 回到 idle。无真实账号、业务会话或外部模型调用。
-- `tests/test_central_catalog_control.py` 校验错误摘要、无附加错误码、额度提醒、待交互、过期轮次及操作 ID 防重。浏览器用 `delivery: native failure` 与 `delivery: a live failure` 验证历史和实时气泡、纯文本转义、下一轮与禁止自动重发。
+- `tests/test_catalog_controls.py` 校验错误摘要、无附加错误码、额度提醒、待交互、过期轮次及操作 ID 防重。浏览器用 `delivery: native failure` 与 `delivery: a live failure` 验证历史和实时气泡、纯文本转义、下一轮与禁止自动重发。

@@ -7,17 +7,17 @@ import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from codex_rc.central.controls import OperationBody
-from codex_rc.central.operation_execution import OperationExecutor
-from codex_rc.central.operation_journal import CentralOperations
-from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import CentralRepository
+from codex_rc.server.controls import OperationBody
+from codex_rc.server.operation_execution import OperationExecutor
+from codex_rc.server.operation_journal import OperationJournal
+from codex_rc.server.registry import TargetRegistry
+from codex_rc.server.repository import StateRepository
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import T
 
 
 def crash_at(path, key, owner, target, scope, data, point, marker):
-    journal = CentralOperations(TargetRegistry(CentralRepository(path)), key)
+    journal = OperationJournal(TargetRegistry(StateRepository(path)), key)
 
     def stop(stage):
         if point == stage:

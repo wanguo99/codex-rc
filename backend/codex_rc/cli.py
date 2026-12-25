@@ -29,14 +29,14 @@ def probe(endpoint, config) -> bool:
 
 
 def doctor():
-    from .central.backup import inspect_database, verify_vault_key
-    from .central.config import CentralConfig, central_directory
+    from .server.backup import inspect_database, verify_vault_key
+    from .server.config import ServerConfig, state_directory
 
     try:
-        cfg = CentralConfig.from_env()
+        cfg = ServerConfig.from_env()
         version, vault = inspect_database(cfg.database.absolute())
         if vault:
-            verify_vault_key(cfg.database, central_directory())
+            verify_vault_key(cfg.database, state_directory())
         # Loading a TLS context verifies the certificate/private key pair.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cfg.tls_cert, cfg.tls_key)
@@ -61,14 +61,14 @@ def doctor():
 
 def init_admin() -> int:
     from .passwords import initial_password_hash, normalize_username
-    from .central.config import central_directory, initialize_private_directory
-    from .central.repository import CentralRepository
+    from .server.config import state_directory, initialize_private_directory
+    from .server.repository import StateRepository
 
     if not sys.stdin.isatty():
         raise ValueError("Administrator initialization requires an interactive terminal.")
-    directory = central_directory()
+    directory = state_directory()
     initialize_private_directory(directory)
-    repo = CentralRepository(directory / "central.sqlite3")
+    repo = StateRepository(directory / "central.sqlite3")
     if repo.has_admin():
         raise ValueError("Administrator already exists.")
     username = normalize_username(input("RC administrator username [admin]: ").strip() or "admin")
@@ -93,14 +93,14 @@ def init_admin() -> int:
 
 
 def maintain_backup(args):
-    from .central.backup import backup_central, stage_restore, verify_backup
+    from .server.backup import backup_state, stage_restore, verify_backup
 
     with configuration_environment(args.config, data_dir=args.data_dir):
         if args.action == "backup":
             if args.dry_run:
                 print("Would create an encrypted private backup. No changes made.")
             else:
-                print("Private backup verified:", backup_central().name)
+                print("Private backup verified:", backup_state().name)
             return
         if args.backup_dir is None:
             raise ValueError("--backup-dir is required.")
@@ -140,11 +140,11 @@ def main(argv=None):
         return 0
     if argv and argv[0] in {"rotate-vault", "rotate-web-sessions", "key-status"}:
         if argv[0] == "rotate-vault":
-            from .central.vault_rotation import rotation_cli
+            from .server.vault_rotation import rotation_cli
         elif argv[0] == "key-status":
-            from .central.vault_rotation import key_status_cli as rotation_cli
+            from .server.vault_rotation import key_status_cli as rotation_cli
         else:
-            from .central.session_keys import rotation_cli
+            from .server.session_keys import rotation_cli
 
         try:
             return rotation_cli(argv[1:])
@@ -180,7 +180,7 @@ def main(argv=None):
         "activate-socket-owners",
     )
     if argv and argv[0] in provisioning:
-        from .central.provision import provision
+        from .server.provision import provision
 
         try:
             return provision(argv)

@@ -42,7 +42,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 | 角色变更 | 角色实际变更时撤销全部旧设备，重新登录后使用新角色 | 清除该账号签发或收到的票据及自助恢复配置 | 停止原授权下的运行时，保留已明确拥有的环境，重新按新角色判断可用授权 |
 | 离职 | 撤销全部旧设备，置为离职并关闭账号 | 撤销票据、环境申请、相关目标授权及保存凭据 | 停止 RC 运行时，在途记录按现行规则转为未知，保留审计记录与 Codex 会话 |
 
-涉及发送前撤权、发送后迟到及结果核对时，按 [操作发送与核对规则](#23-操作发送与核对规则) 处理。撤销单个设备时，其余设备各自按当前授权复核。 [认证与改密](../backend/codex_rc/central/auth.py) · [账户恢复](../backend/codex_rc/central/accounts.py) · [账号仓储](../backend/codex_rc/central/repository.py) · [离职与角色](../backend/codex_rc/central/offboarding.py) · [有效设备检查](../backend/codex_rc/central/runtime.py#L429)
+涉及发送前撤权、发送后迟到及结果核对时，按 [操作发送与核对规则](#23-操作发送与核对规则) 处理。撤销单个设备时，其余设备各自按当前授权复核。 [认证与改密](../backend/codex_rc/server/auth.py) · [账户恢复](../backend/codex_rc/server/accounts.py) · [账号仓储](../backend/codex_rc/server/repository.py) · [离职与角色](../backend/codex_rc/server/offboarding.py) · [有效设备检查](../backend/codex_rc/server/runtime.py#L429)
 
 ### 2.2 状态失效矩阵
 
@@ -55,7 +55,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 | 目标授权撤销 | 取消目标读取与订阅，清除目标私有缓存 | 关闭该目标待交互，清除其表单与草稿 | 清除该目标在页面上的私有状态，服务端继续按当前目标授权检查 |
 | Web 设备撤销或登录失效 | 清除该页面登录代次内的私有数据及订阅 | 取消该页面在途读取，清除草稿与待交互 | 清除该页面私有视图，不从旧登录写偏好或核对操作；持久记录仍由服务端授权管理 |
 
-缺少目标快照时，先区分临时断网、已确认撤权和连接代次变更。以前端请求发出时所持有的登录代次、目标、连接代次和版本判定迟到结果。新连接上的写入许可由当前服务端核验决定。 [持久偏好作用域](../backend/codex_rc/central/preferences.py#L63) · [操作记录作用域](../backend/codex_rc/central/controls.py#L179) · [浏览器草稿](../frontend/src/workspace/draftsStore.ts)
+缺少目标快照时，先区分临时断网、已确认撤权和连接代次变更。以前端请求发出时所持有的登录代次、目标、连接代次和版本判定迟到结果。新连接上的写入许可由当前服务端核验决定。 [持久偏好作用域](../backend/codex_rc/server/preferences.py#L63) · [操作记录作用域](../backend/codex_rc/server/controls.py#L179) · [浏览器草稿](../frontend/src/workspace/draftsStore.ts)
 
 ### 2.3 操作发送与核对规则
 
@@ -65,7 +65,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 | 可能已送达，响应丢失、超时或重启 | 保留原 ID，继续等待原生确认或转为未知。刷新、重连、RC 重启及版本回退后只核对原记录 |
 | 已有终态，或用户已核对未知结果 | 已确认和已拒绝保留原记录。人工核对未知只标记已核对；用户再次明确发起时使用新 ID 并重新验证 |
 
-同一作用域内，相同操作 ID 和输入返回已有记录；相同 ID 对应不同输入应拒绝。同一个已认领请求的并行作答最多触发一次对应的原生写入。计数以合成 App Server 接收的写入为准，批量操作按每项 ID 断言。读取、原生消息确认与核对记录单独计数。 [操作日志](../backend/codex_rc/central/controls.py#L234) · [操作日志回归](../tests/test_central_catalog_journal.py)
+同一作用域内，相同操作 ID 和输入返回已有记录；相同 ID 对应不同输入应拒绝。同一个已认领请求的并行作答最多触发一次对应的原生写入。计数以合成 App Server 接收的写入为准，批量操作按每项 ID 断言。读取、原生消息确认与核对记录单独计数。 [操作日志](../backend/codex_rc/server/controls.py#L234) · [操作日志回归](../tests/test_catalog_journal.py)
 
 ## 3. 实施阶段
 
@@ -106,7 +106,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 2. 用同一组边界用例校准 HTTP、WSS 与事务判断，包括账号停用、设备撤销、过期、临时密码、近期确认过期和角色变化。保持现有 HTTP 状态码、错误码、Cookie 作用域及登录节流。
 3. 分别复现近期确认更新 `issued_at` 与 SSH 验证、在途写事务、已订阅 WSS 重叠。记录哪些请求应继续、重新核验或拒绝，再决定是否需要拆分稳定会话标识与认证时间。确需改表时将该项移出当前同 schema 子阶段，记录旧数据处理和回退策略。
 
-验收使用两账号、多标签页、多设备和延迟请求。撤销的身份在下一次授权检查后不能获取新私有数据或发起新写入；健康启动 1 次身份查询、普通业务读写额外 0 次。 [HTTP 身份入口](../backend/codex_rc/central/web.py#L253) · [WSS 身份检查](../backend/codex_rc/central/events.py#L114) · [前端协调器](../frontend/src/auth/sessionCoordinator.ts)
+验收使用两账号、多标签页、多设备和延迟请求。撤销的身份在下一次授权检查后不能获取新私有数据或发起新写入；健康启动 1 次身份查询、普通业务读写额外 0 次。 [HTTP 身份入口](../backend/codex_rc/server/web.py#L253) · [WSS 身份检查](../backend/codex_rc/server/events.py#L114) · [前端协调器](../frontend/src/auth/sessionCoordinator.ts)
 
 ### R2b 账户变更、恢复材料与撤销
 
@@ -114,7 +114,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 2. 复用现有仓储事务和 `revoke_devices`。将换密或账户变更、旧会话撤销、相关一次性凭据消费及审计放在对应事务内。异步密码哈希或证明验证完成后，在提交前核对验证时所使用的账号与凭据版本。
 3. 连接清理从已提交的账户变更结果触发，关联该次撤销影响的连接实例、验证尝试和恢复任务。清理前复核归属，保证操作可重复，且旧清理迟到时不会停掉新授权建立的连接。普通改密后新会话签发失败时，保留已成功的换密结果，引导使用新密码登录。清理延迟时后续读写继续按数据库里的撤销状态拒绝。
 
-验收覆盖两个请求同时消费同一邀请或恢复证明、主动改密与管理员重置并发、旧清理迟到且新设备已接入、首次改密前访问私有 API/WSS、单设备撤销与最后设备撤销，以及保留一名已完成改密的有效管理员。 [账户入口](../backend/codex_rc/central/accounts.py) · [登录与改密](../backend/codex_rc/central/auth.py) · [撤销与离职](../backend/codex_rc/central/offboarding.py)
+验收覆盖两个请求同时消费同一邀请或恢复证明、主动改密与管理员重置并发、旧清理迟到且新设备已接入、首次改密前访问私有 API/WSS、单设备撤销与最后设备撤销，以及保留一名已完成改密的有效管理员。 [账户入口](../backend/codex_rc/server/accounts.py) · [登录与改密](../backend/codex_rc/server/auth.py) · [撤销与离职](../backend/codex_rc/server/offboarding.py)
 
 ### R3a 连接运行时组装与授权
 
@@ -122,7 +122,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 2. 统一连接任务的超时、取消和资源回收入口。用尝试 ID 和当前实例判断清理归属，防止旧任务清理同一目标的新运行时。线上与验证中的连接继续各自遵循当前设备或目标所有者的有效设备条件。
 3. 复用 Linux 和 Windows 的上层验证流程；保留各自受限的 SSH 传输适配与错误分类。复用凭据库接口加载已经授权的保存密码或专用密钥。
 
-验收覆盖同目标并发接入、失败后重试、传输取消、主机密钥或授权变化、Windows 验证失败、两台浏览器复用同一个健康连接，以及失败时不遗留任务、已登记项或加密凭据。 [运行时](../backend/codex_rc/central/runtime.py) · [传输](../backend/codex_rc/central/ssh_connector.py) · [凭据](../backend/codex_rc/central/ssh_credentials.py)
+验收覆盖同目标并发接入、失败后重试、传输取消、主机密钥或授权变化、Windows 验证失败、两台浏览器复用同一个健康连接，以及失败时不遗留任务、已登记项或加密凭据。 [运行时](../backend/codex_rc/server/runtime.py) · [传输](../backend/codex_rc/server/ssh_connector.py) · [凭据](../backend/codex_rc/server/ssh_credentials.py)
 
 ### R3b 连接阶段、恢复及状态投影
 
@@ -130,7 +130,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 2. 让手动连接、登录后恢复、WSS 订阅恢复和掉线恢复复用尝试执行。各入口维护允许发起的条件。手动断开的记录要先持久化再取消任务；计划中的恢复启动前重新比较已验证尝试、凭据版本、当前授权和用户操作。
 3. 维持现有恢复与并发限额。Codex 账户切换进入旧代次失效及手动重新验证流程；设备暂时失联与 Web 登录失效分别处理。记录匿名化的连接启动、取消、恢复及失败原因；保留现有运行诊断入口。
 
-验收覆盖已验证掉线仅安排一次恢复、主动断开优先、认证失败及忘记凭据阻止自动恢复、账号切换产生新代次，以及慢目标不影响其他目标。 [连接路由](../backend/codex_rc/central/connections.py) · [恢复入口](../backend/codex_rc/central/runtime.py#L447)
+验收覆盖已验证掉线仅安排一次恢复、主动断开优先、认证失败及忘记凭据阻止自动恢复、账号切换产生新代次，以及慢目标不影响其他目标。 [连接路由](../backend/codex_rc/server/connections.py) · [恢复入口](../backend/codex_rc/server/runtime.py#L447)
 
 ### R4 页面连接及数据失效协调
 
@@ -162,7 +162,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 1. 将 `central/controls.py` 内的操作执行编排从 HTTP 路由提取。路由负责输入、身份和响应映射；执行服务复用现有操作日志，依次处理授权范围、幂等查重、动作分派、原生发送前复核和结果收敛。
 2. 保持目标账户、连接代次、Thread ID、输入指纹的校验；交互请求仍在发送前认领。按 [操作发送与核对规则](#23-操作发送与核对规则) 验证原生写入的发送、拒绝、待确认和未知。动作处理器分别管理新建、恢复、发送、审批、设置、归档和删除条件。
 
-验收覆盖发送前撤权、发送后超时、同 ID 不同请求、进程重启后的操作记录、批量部分结果及账户切换。永久删除所有路径使用合成夹具。 [操作执行服务](../backend/codex_rc/central/operation_execution.py) · [操作日志](../backend/codex_rc/central/operation_journal.py) · [后端操作回归](../tests/test_central_catalog_journal.py)
+验收覆盖发送前撤权、发送后超时、同 ID 不同请求、进程重启后的操作记录、批量部分结果及账户切换。永久删除所有路径使用合成夹具。 [操作执行服务](../backend/codex_rc/server/operation_execution.py) · [操作日志](../backend/codex_rc/server/operation_journal.py) · [后端操作回归](../tests/test_catalog_journal.py)
 
 ### R6b 只读 Codex 会话事实
 
@@ -176,7 +176,7 @@ Central 后端统一管理运行环境。SQLite 保存登记信息、归属、�
 1. 在同一个连接管理器生命周期内整理原生事件应用、目录同步及审批恢复。为附接快照的序号、缓冲事件的重放条件与账户代次定义明确的验收断言。处理断线、关闭、归档和删除时，以当前目标、代次及是否仍存在来判断迟到事件。
 2. 保持只向当前订阅发送正文。复用 [模拟 App Server 的会话与事件测试](testing.md)，验证新快照与后续增量的顺序，以及同一请求被终端解决后页面同步完成。
 
-验收覆盖快照前后事件、附接期间审批、期间终端已处理、重复快照、归档或删除后的迟到通知、重连换号后的旧正文增量。永久删除只用合成夹具。 [会话管理器](../backend/codex_rc/sessions.py#L406) · [事件推送](../backend/codex_rc/central/events.py)
+验收覆盖快照前后事件、附接期间审批、期间终端已处理、重复快照、归档或删除后的迟到通知、重连换号后的旧正文增量。永久删除只用合成夹具。 [会话管理器](../backend/codex_rc/sessions.py#L406) · [事件推送](../backend/codex_rc/server/events.py)
 
 ### R7a 可视区域复用与移动端验收
 

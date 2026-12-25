@@ -15,7 +15,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from codex_rc.central.config import initialize_private_directory
+from codex_rc.server.config import initialize_private_directory
 from codex_rc.__main__ import main as server_main
 from codex_rc.cli import main as cli_main
 from codex_rc.config_file import FIELDS, configuration_environment, read_config_file
@@ -118,12 +118,12 @@ class ConfigFileTests(unittest.TestCase):
             init.assert_called_once()
 
     def test_directory_based_provisioning_refuses_retired_settings_before_writes(self):
-        from codex_rc.central.repository import CentralRepository
+        from codex_rc.server.repository import StateRepository
         from codex_rc.portable import main as portable
 
         state = self.root / "provision"
         initialize_private_directory(state)
-        repository = CentralRepository(state / "central.sqlite3")
+        repository = StateRepository(state / "central.sqlite3")
         repository.bootstrap_admin("fixture-admin", "fixture-hash")
         os.environ["CODEX_RC_CENTRAL_DIR"] = str(state)
         for name, value in (
@@ -264,13 +264,13 @@ class ConfigFileTests(unittest.TestCase):
         path = self.profile('config_dir = "private"')
         with (
             patch("codex_rc.__main__.uvicorn.run") as run,
-            patch("codex_rc.central.web.create_central_app") as central_app,
+            patch("codex_rc.server.web.create_app") as app_factory,
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             self.assertEqual(cli_main(["-c", str(path), "--check"]), 0)
             self.assertIn("Codex RC configuration is valid.", output.getvalue())
             run.assert_not_called()
-            central_app.assert_not_called()
+            app_factory.assert_not_called()
         self.assertFalse((directory / "central.sqlite3").exists())
         self.assertFalse((directory / "remember-sessions.sqlite3").exists())
 

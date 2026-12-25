@@ -56,7 +56,7 @@ PYTHONPATH=backend .venv/bin/python scripts/probe-event-delivery.py
 
 | 告警 | 负责人 | 确认与恢复 |
 | --- | --- | --- |
-| service_unreachable / service_not_ready | 服务运维 | 先核对 systemd 用户服务、监听端口、可信证书与 FRPC 状态；Central 不因单目标断开自动重启。 |
+| service_unreachable / service_not_ready | 服务运维 | 先核对 systemd 用户服务、监听端口、可信证书与 FRPC 状态。Codex RC 不因单目标断开自动重启。 |
 | target_connection_failed / target_degraded | 目标所有者、连接维护者 | 在该所有者的连接管理核对失败目标、授权和凭据、主机指纹、Codex Socket；由所有者重新验证或连接。不要自动尝试不同账号或主机。 |
 | runtime_observation_unavailable / event_delivery_stalled | 服务运维 | 确认可写私有目录、实例锁及采样是否更新，检查服务负载和 WSS 断线，重新运行隔离探针。先核对是否有未决操作，再按已授权恢复流程处理服务。 |
 | session_scan_degraded | 连接维护者 | 有过期或降级扫描。查看当前目标的扫描错误和下次重试时间。所有受影响目标恢复后告警消除，勿因空结果认定没有待办 |

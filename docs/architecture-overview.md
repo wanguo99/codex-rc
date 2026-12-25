@@ -32,9 +32,9 @@ v2 目标路径的 `POST /recovery` 只接受当前所有者，按 `connectionEp
 
 标准后台缺失的两平台判据与首次接入一致。恢复代次在启动前原子写入占用，启动后再检查授权。进程中断只允许重新核验，不重放已占用的启动。稳定至少 30 秒后再次断线可开启新一轮。验证目录与原生身份后才发布，身份变化或不可核验时不得自动恢复。未登录和 API Key 模式只能区分认证模式，无法核实提供方密钥的实际持有者。
 
-[服务组装](../backend/codex_rc/central/services.py)在注册路由前构造仓库、认证、连接、两类读取预算和操作服务，检查共享依赖指向及预算独立性。HTTP 与 WSS 安装器显式接收所需对象，事件安装器返回订阅计数、更新通知和观测入口。既有探针与进程通知使用的 app.state 字段仅引用同一组对象。新业务代码直接声明依赖。
+[服务组装](../backend/codex_rc/server/services.py)在注册路由前构造仓库、认证、连接、两类读取预算和操作服务，检查共享依赖指向及预算独立性。HTTP 与 WSS 安装器显式接收所需对象，事件安装器返回订阅计数、更新通知和观测入口。既有探针与进程通知使用的 app.state 字段仅引用同一组对象。新业务代码直接声明依赖。
 
-[应用生命周期](../backend/codex_rc/central/web.py)按资源启动顺序登记清理。已启用的观测任务先结束，连接关闭后停止恢复任务，最后核对日志并关闭写入器。启动或关闭中途异常时仍执行剩余清理。
+[应用生命周期](../backend/codex_rc/server/web.py)按资源启动顺序登记清理。已启用的观测任务先结束，连接关闭后停止恢复任务，最后核对日志并关闭写入器。启动或关闭中途异常时仍执行剩余清理。
 
 ```mermaid
 flowchart TB
@@ -141,8 +141,8 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 ## 会话读取与展示的职责边界
 
 - `SessionManager` 统一持有连接、状态、请求生命周期及读取授权；`session_history.SessionHistory` 通过该管理器完成只读分页、消息与执行记录投影、时间补齐及分段内容。历史与实时文本共享原生完成耗时计算，不引入新的传输或授权入口。
-- 服务端的 `central/catalog.py` 负责 HTTP 只读视图与游标，`central/events.py` 单独负责设备绑定 WSS、所有者/工作区共享事件源、连接代次及释放。每次投递仍独立验证身份、设备和目标；实时投影模块不持有额外权限。
-- `central/controls.py` 校验 HTTP 输入和 Web 身份，并将操作冲突映射为现有 API 错误。`central/operation_execution.py` 负责账户与连接代次复核、原生动作和发送边界。`central/operation_journal.py` 管理操作防重、结果落库、审计及按账户隔离的结果读取。
+- 服务端的 `server/catalog.py` 负责 HTTP 只读视图与游标，`server/events.py` 单独负责设备绑定 WSS、所有者/工作区共享事件源、连接代次及释放。每次投递仍独立验证身份、设备和目标；实时投影模块不持有额外权限。
+- `server/controls.py` 校验 HTTP 输入和 Web 身份，并将操作冲突映射为现有 API 错误。`server/operation_execution.py` 负责账户与连接代次复核、原生动作和发送边界。`server/operation_journal.py` 管理操作防重、结果落库、审计及按账户隔离的结果读取。
 - 会话摘要和动作校验从 `ThreadFacts` 读取原生状态、附接、任务与待交互事实。异步提问可显示待处理提示，未核验的审批会阻止直接输入。归档范围由获授权的原生目录确认，写操作继续执行各自的实时复核。
 - `SessionManager` 只采纳当前 App Server Socket 的原生事件。附接时，`thread/resume` 和后续补读的会话正文分别建立序号边界。缓冲事件按其所属快照回放，审批请求及终端确认仍即时处理。
 - Web 工作台持有一份 `useTranscriptReader`（选择范围、分页、实时尾部和滚动状态）。`WorkspaceTranscript.vue` 只负责渲染该读取器及当前会话上下文，原 DOM 滚动引用仍归读取器所有；消息、执行记录及工作耗时组件不直接创建网络连接。

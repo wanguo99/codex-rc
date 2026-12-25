@@ -1,10 +1,6 @@
 import unittest
 from codex_rc.sessions import SessionManager, ThreadState, Pending, Conflict
 
-ORIGIN = "https://localhost:6201"
-SECRET = "synthetic-password-only-not-real"
-HEADERS = {"Origin": ORIGIN}
-
 
 class SafetyStateTests(unittest.TestCase):
     def test_incomplete_approval_denies_allow(self):

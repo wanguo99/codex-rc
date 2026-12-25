@@ -5,9 +5,9 @@ import threading
 from contextlib import contextmanager
 from unittest.mock import patch
 
-from central_catalog_fixture import CatalogFixture
-from codex_rc.central import appearance
-from codex_rc.central.personal import personal_db
+from catalog_fixture import CatalogFixture
+from codex_rc.server import appearance
+from codex_rc.server.personal import personal_db
 from test_sessions import T
 
 SETTINGS = dict(

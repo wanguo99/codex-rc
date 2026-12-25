@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import sqlite3
 
-from .central.operation_capacity import CAPACITY, operation_usage
+from .server.operation_capacity import CAPACITY, operation_usage
 from .platform import host
 
 

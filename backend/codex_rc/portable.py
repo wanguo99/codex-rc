@@ -22,12 +22,12 @@ from cryptography.x509.oid import NameOID
 
 from . import __version__
 from .__main__ import check_tls, serve_bound
-from .central.backup import verify_vault_key
-from .central.config import CentralConfig, central_directory, listen_from_env, read_key
-from .central.registry import TargetRegistry
-from .central.repository import SCHEMA_VERSION, CentralRepository
-from .central.vault import CredentialVault
-from .central.web import create_central_app
+from .server.backup import verify_vault_key
+from .server.config import ServerConfig, state_directory, listen_from_env, read_key
+from .server.registry import TargetRegistry
+from .server.repository import SCHEMA_VERSION, StateRepository
+from .server.vault import CredentialVault
+from .server.web import create_app
 from .config_file import configuration_environment
 from .passwords import initial_password_hash
 from .platform import host, write_new_private_file
@@ -106,10 +106,10 @@ def _prepare_tls(directory: Path):
     write_new_private_file(certificate_path, cert.public_bytes(serialization.Encoding.PEM))
 
 
-def _check_installed(config: CentralConfig):
+def _check_installed(config: ServerConfig):
     database = config.database
     require_released(database)
-    with CentralRepository.inspect(database) as db:
+    with StateRepository.inspect(database) as db:
         exists = db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='vault_metadata'"
         ).fetchone()
@@ -126,7 +126,7 @@ def _print_initial_password(password):
 def _prepare_instance(directory: Path, interactive: bool, *, initial_password=_print_initial_password):
     database, marker = directory / "central.sqlite3", directory / ".portable-init"
     if database.exists() and not marker.exists():
-        return _check_installed(CentralConfig.from_env())
+        return _check_installed(ServerConfig.from_env())
     if not interactive:
         raise ValueError("Run the first-time setup in an interactive terminal.")
     require_released(database)
@@ -150,9 +150,9 @@ def _prepare_instance(directory: Path, interactive: bool, *, initial_password=_p
             write_new_private_file(path, secrets.token_bytes(32))
         read_key(path)
     _prepare_tls(directory)
-    config = CentralConfig.from_env()
+    config = ServerConfig.from_env()
     check_tls(config)
-    repo = CentralRepository(database)
+    repo = StateRepository(database)
     with repo.db(write=True) as db:
         repo.upgrade(db, SCHEMA_VERSION)
     CredentialVault(TargetRegistry(repo), read_key(directory / "vault-key"))
@@ -171,7 +171,7 @@ def _prepare_instance(directory: Path, interactive: bool, *, initial_password=_p
 @contextmanager
 def prepared_service(*, interactive, initial_password=_print_initial_password):
     host.require_unprivileged()
-    directory = central_directory()
+    directory = state_directory()
     if not directory.exists() and not interactive:
         raise ValueError("Run the first-time setup in an interactive terminal.")
     host.ensure_private_directory(directory, parents=True, exist_ok=True)
@@ -186,7 +186,7 @@ def prepared_service(*, interactive, initial_password=_print_initial_password):
 def selected_profile(profile, data_dir):
     if profile is not None:
         return profile
-    default_profile = (data_dir or central_directory()).expanduser() / "central.toml"
+    default_profile = (data_dir or state_directory()).expanduser() / "central.toml"
     return default_profile if default_profile.exists() else None
 
 
@@ -289,11 +289,11 @@ def main(argv=None):
                 from .release_journal import report_switch
                 from .release_probe import verify_service
 
-                asyncio.run(verify_service(CentralConfig.from_env()))
+                asyncio.run(verify_service(ServerConfig.from_env()))
                 report_switch()
                 return 0
             if args.check:
-                check_tls(CentralConfig.from_env())
+                check_tls(ServerConfig.from_env())
                 return
             interactive = sys.stdin.isatty() and sys.stdout.isatty()
             with prepared_service(interactive=interactive) as (config, listeners):
@@ -304,7 +304,7 @@ def main(argv=None):
                     and sys.platform.startswith("linux")
                     and os.getenv("CODEX_RC_UPDATE_CHECKS", "1") != "0"
                 ):
-                    from .central.release_notices import ReleaseNotices
+                    from .server.release_notices import ReleaseNotices
 
                     manifest = Path(sys._MEIPASS) / "web/portable-release.json"
                     if manifest.is_file():
@@ -315,7 +315,7 @@ def main(argv=None):
                         )
                 serve_bound(
                     config,
-                    lambda: create_central_app(
+                    lambda: create_app(
                         config, require_bootstrap=True, operational_metrics=True, notices=notices
                     ),
                     listeners,

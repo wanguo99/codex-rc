@@ -5,8 +5,8 @@ from uuid import uuid4
 
 import asyncssh
 
-from codex_rc.central.directory_tree import PAGE_SIZE
-from central_catalog_fixture import CatalogFixture
+from codex_rc.server.directory_tree import PAGE_SIZE
+from catalog_fixture import CatalogFixture
 
 
 class DirectoryListing:

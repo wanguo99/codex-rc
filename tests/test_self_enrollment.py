@@ -17,27 +17,27 @@ import httpx
 from browser_client import PREFIX
 from browser_client import AsyncBrowserClient
 
-from codex_rc.central.config import CentralConfig
-from codex_rc.central.ownership import SocketInventory, activate_inventory
-from codex_rc.central.ssh_connector import KeyAuth, PasswordAuth
-from codex_rc.central.schemas import PrivateKeyConnect
-from codex_rc.central.ssh_credentials import temporary_credential
-from codex_rc.central.vault import initialize_vault_key, CredentialVault, VaultUnavailable
-from codex_rc.central.repository import CentralRepository
-from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.trusted_hosts import (
+from codex_rc.server.config import ServerConfig
+from codex_rc.server.ownership import SocketInventory, activate_inventory
+from codex_rc.server.ssh_connector import KeyAuth, PasswordAuth
+from codex_rc.server.schemas import PrivateKeyConnect
+from codex_rc.server.ssh_credentials import temporary_credential
+from codex_rc.server.vault import initialize_vault_key, CredentialVault, VaultUnavailable
+from codex_rc.server.repository import StateRepository
+from codex_rc.server.registry import TargetRegistry
+from codex_rc.server.trusted_hosts import (
     DirectSSHHosts,
     RemoteOnlySSHHosts,
     canonical_host_key,
     load_trusted_hosts,
     load_user_known_hosts,
 )
-from codex_rc.central.web import create_central_app
+from codex_rc.server.web import create_app
 from browser_client import COOKIE
 from codex_rc.transport import TransportFailure
 from codex_rc.passwords import hash_password
 from codex_rc.platform import host
-from central_catalog_fixture import FakeWire
+from catalog_fixture import FakeWire
 
 
 class TrustedHostsTests(unittest.TestCase):
@@ -120,8 +120,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         )
         self.windows_pins = {("192.0.2.40", 22): self.windows_key, ("192.0.2.41", 22): self.windows_key}
         self.pins = {("192.0.2.10", 22): key, ("192.0.2.11", 2222): second}
-        self.app = create_central_app(
-            CentralConfig(
+        self.app = create_app(
+            ServerConfig(
                 self.root / "central.db",
                 b"d" * 32,
                 frozenset({self.origin}),
@@ -422,8 +422,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         )
         self.runtime.registry.local_guard.loopback_keys.remove(pin)
         with (
-            patch("codex_rc.central.registry.has_policy", return_value=True),
-            patch("codex_rc.central.environments.has_policy", return_value=True),
+            patch("codex_rc.server.registry.has_policy", return_value=True),
+            patch("codex_rc.server.environments.has_policy", return_value=True),
         ):
             self.assertFalse((await self.b.get("/api/v2/enrollment-policy")).json()["windowsAvailable"])
             self.assertEqual(
@@ -788,7 +788,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         failed, failed_wire = await enroll("failed", True)
         changed, changed_wire = await enroll("changed", True)
         healthy_count = len(self.wires)
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.3, 0.5)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.3, 0.5)):
             await cancelled_wire.q.put(None)
             await until(lambda: cancelled in self.runtime.recovering)
             path = f"/api/v2/targets/{cancelled}"
@@ -840,7 +840,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         path = f"/api/v2/targets/{target}"
         previous_epoch = self.runtime.active[target].manager.epoch
         previous = (await self.a.get(path + "/status")).json()
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (10,)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (10,)):
             await self.wires[-1][1].q.put(None)
             async with asyncio.timeout(3):
                 while target not in self.runtime.recovering:
@@ -871,7 +871,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         target = enrolled.json()["targetId"]
         disconnected = await self.a.post(f"/api/v2/targets/{target}/disconnect")
         self.assertEqual(disconnected.json()["state"], "offline")
-        with patch("codex_rc.central.auth.verify_password", return_value=True):
+        with patch("codex_rc.server.auth.verify_password", return_value=True):
             confirmation = await self.a.post("/api/v2/auth/confirm", json={"password": "fixture"})
         self.assertEqual(confirmation.status_code, 200)
         owner = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
@@ -892,7 +892,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(response.status_code, 202, response.text)
         await asyncio.wait_for(asyncio.shield(self.runtime.active[target].task), 5)
-        reopened = TargetRegistry(CentralRepository(self.repo.path))
+        reopened = TargetRegistry(StateRepository(self.repo.path))
         with reopened.repo.db() as db:
             for mode in ("automatic", "recovery"):
                 with self.assertRaises(PermissionError):
@@ -911,7 +911,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
 
         forgotten, forgotten_wire = await enroll("forgotten")
         revoked, revoked_wire = await enroll("revoked")
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.5, 0.7)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.5, 0.7)):
             await forgotten_wire.q.put(None)
             async with asyncio.timeout(3):
                 while forgotten not in self.runtime.recovering:
@@ -968,7 +968,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             return wire
 
         self.runtime.transport_factory = restarting_daemon
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.08, 0.14, 0.22, 0.30)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.08, 0.14, 0.22, 0.30)):
             await original_wire.q.put(None)
             async with asyncio.timeout(4):
                 while len(self.wires) < 6:
@@ -997,7 +997,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(enrolled.status_code, 201, enrolled.text)
         target = enrolled.json()["targetId"]
         path = f"/api/v2/targets/{target}"
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.08, 0.14, 0.22, 0.30)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.08, 0.14, 0.22, 0.30)):
             for count in range(2, 7):
                 await self.wires[-1][1].q.put(None)
                 async with asyncio.timeout(4):
@@ -1039,7 +1039,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(b"synthetic-password", self.repo.path.read_bytes())
         # New repository/vault instances represent a service restart, without
         # retaining the original supplied credential in process memory.
-        reopened = CredentialVault(TargetRegistry(CentralRepository(self.repo.path)), key)
+        reopened = CredentialVault(TargetRegistry(StateRepository(self.repo.path)), key)
         self.assertEqual(
             reopened.load_password(self.ida, target, saved["revision"]).secret, "synthetic-password"
         )
@@ -1218,7 +1218,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             async with asyncio.timeout(3):
                 while not any(method == "thread/list" for method, _ in wire.calls):
                     await asyncio.sleep(0.01)
-            with patch("codex_rc.central.auth.verify_password", return_value=True):
+            with patch("codex_rc.server.auth.verify_password", return_value=True):
                 confirmation = await self.a.post("/api/v2/auth/confirm", json={"password": "fixture"})
             self.assertEqual(confirmation.status_code, 200)
         finally:

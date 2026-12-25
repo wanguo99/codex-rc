@@ -30,7 +30,7 @@ async def verify(engine, serve, cert, key):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
-            client, connections, owner, _, target = await lab.central_environment(
+            client, connections, owner, _, target = await lab.ssh_environment(
                 terminal=True, browser_origin=f"https://127.0.0.1:{port}"
             )
             fixture.initialize_vault_key(connections.registry, Path(lab.tmp.name))

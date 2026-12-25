@@ -9,8 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codex_rc import portable
-from codex_rc.central.config import central_directory
-from codex_rc.central.repository import CentralRepository
+from codex_rc.server.config import state_directory
+from codex_rc.server.repository import StateRepository
 from codex_rc.platform import host
 
 
@@ -68,7 +68,7 @@ class PortableStartupTests(unittest.TestCase):
         self.assertEqual(outputs.getvalue().count("Initial password for admin (shown once)"), 1)
         self.assertEqual((self.root / "session-key").read_bytes(), session_key)
         self.assertFalse((self.root / ".portable-init").exists())
-        with CentralRepository.inspect(self.root / "central.sqlite3") as db:
+        with StateRepository.inspect(self.root / "central.sqlite3") as db:
             users = db.execute("SELECT username, must_change_password FROM users").fetchall()
         self.assertEqual([tuple(user) for user in users], [("admin", 1)])
 
@@ -81,20 +81,20 @@ class PortableStartupTests(unittest.TestCase):
         with patch("builtins.print", side_effect=interrupt):
             with self.assertRaisesRegex(OSError, "before display"):
                 self.prepare()
-        with CentralRepository.inspect(self.root / "central.sqlite3") as db:
+        with StateRepository.inspect(self.root / "central.sqlite3") as db:
             original = db.execute("SELECT id FROM users").fetchall()
         with redirect_stdout(io.StringIO()) as output:
             self.prepare()
         self.assertIn("offline administrator recovery", output.getvalue())
         self.assertNotIn("Initial password for admin", output.getvalue())
-        with CentralRepository.inspect(self.root / "central.sqlite3") as db:
+        with StateRepository.inspect(self.root / "central.sqlite3") as db:
             recovered = db.execute("SELECT id FROM users").fetchall()
         self.assertEqual(original, recovered)
 
     def test_default_toml_is_used_without_explicit_config_path(self):
         host.ensure_private_directory(self.root)
         (self.root / "central.toml").write_text("port = 26102\n", encoding="utf-8")
-        with patch.object(portable, "check_tls"), patch.object(portable.CentralConfig, "from_env") as read:
-            read.side_effect = lambda: (central_directory(), os.environ["CODEX_RC_PORT"])
+        with patch.object(portable, "check_tls"), patch.object(portable.ServerConfig, "from_env") as read:
+            read.side_effect = lambda: (state_directory(), os.environ["CODEX_RC_PORT"])
             portable.main(["--check"])
             portable.check_tls.assert_called_once_with((self.root, "26102"))

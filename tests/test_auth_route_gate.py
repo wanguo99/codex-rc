@@ -30,7 +30,7 @@ SPECIAL = {
 
 def routes():
     found = {}
-    for path in (ROOT / "backend/codex_rc/central").glob("*.py"):
+    for path in (ROOT / "backend/codex_rc/server").glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -96,7 +96,7 @@ class AuthRouteGateTests(unittest.TestCase):
         registry = routes()
         require = next(
             node
-            for node in ast.walk(ast.parse((ROOT / "backend/codex_rc/central/web.py").read_text()))
+            for node in ast.walk(ast.parse((ROOT / "backend/codex_rc/server/web.py").read_text()))
             if isinstance(node, ast.FunctionDef) and node.name == "require"
         )
         for name in (

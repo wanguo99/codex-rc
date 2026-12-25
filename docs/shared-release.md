@@ -80,7 +80,7 @@ config_dir = "/usr/local/codex-rc/state/central"
 
 ## 验证边界
 
-`tests/test_publish_central.py` 使用临时私有目录、合成数据库及模拟服务，测试无远端的本地仓库、源码绑定与版本变化、依赖检查、文档和运行变更分类、互斥、在途操作、固定二进制成功清理、失败回退、迁移失败原单元恢复及异常 schema 门槛。管理员安装后两个账号的 `--check` 仅核对实际入口，不代表实际生产后端切换已验收。完整发布后保持现有[部署交接](usr-local-deployment-handoff.md)记录，CI 与 M7 正式验收要求不改变。
+`tests/test_release_publisher.py` 使用临时私有目录、合成数据库及模拟服务，测试无远端的本地仓库、源码绑定与版本变化、依赖检查、文档和运行变更分类、互斥、在途操作、固定二进制成功清理、失败回退、迁移失败原单元恢复及异常 schema 门槛。管理员安装后两个账号的 `--check` 仅核对实际入口，不代表实际生产后端切换已验收。完整发布后保持现有[部署交接](usr-local-deployment-handoff.md)记录，CI 与 M7 正式验收要求不改变。
 
 ## 二进制发布与 GitHub 更新
 

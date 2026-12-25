@@ -62,10 +62,10 @@ class LANConfigTests(unittest.TestCase):
         )
         path.chmod(0o600)
 
-    def test_central_explicit_port_and_lan(self):
-        from codex_rc.central.config import CentralConfig, initialize_private_directory
-        from codex_rc.central.web import create_central_app
-        from codex_rc.central.auth import hash_password
+    def test_explicit_port_and_lan(self):
+        from codex_rc.server.config import ServerConfig, initialize_private_directory
+        from codex_rc.server.web import create_app
+        from codex_rc.server.auth import hash_password
 
         initialize_private_directory(self.root)
         with patch.dict(
@@ -76,13 +76,13 @@ class LANConfigTests(unittest.TestCase):
                 "CODEX_RC_ORIGINS": "https://127.0.0.1:6901",
             },
         ):
-            config = CentralConfig.from_env()
+            config = ServerConfig.from_env()
             origin = f"https://{LAN}:6901"
             self.assertEqual(config.port, 6901)
             self.assertEqual(config.host, "127.0.0.1")
             self.assertEqual(config.lan_host, LAN)
             self.assertEqual(config.origins, {"https://127.0.0.1:6901", origin})
-            app = create_central_app(config)
+            app = create_app(config)
             app.state.repository.bootstrap_admin("fixture-admin", hash_password(PASSWORD))
             disconnected = Event()
 
@@ -124,14 +124,14 @@ class LANConfigTests(unittest.TestCase):
                     self.assertTrue(disconnected.wait(timeout=5))
             self.certificate(["127.0.0.1"])
             with self.assertRaisesRegex(ValueError, "IP SAN"):
-                CentralConfig.from_env()
+                ServerConfig.from_env()
 
-    def test_central_default_port_is_independent_of_local(self):
-        from codex_rc.central.config import CentralConfig, initialize_private_directory
+    def test_default_port_and_allowed_origins(self):
+        from codex_rc.server.config import ServerConfig, initialize_private_directory
 
         initialize_private_directory(self.root)
         with patch.dict(os.environ, {"CODEX_RC_LAN_HOST": LAN}):
-            config = CentralConfig.from_env()
+            config = ServerConfig.from_env()
             self.assertEqual(config.port, 6202)
             self.assertEqual(
                 config.origins, {"https://127.0.0.1:6202", "https://localhost:6202", f"https://{LAN}:6202"}

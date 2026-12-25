@@ -4,8 +4,8 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 from uuid import uuid4
 
-from codex_rc.central.release_notices import ReleaseNotices
-from codex_rc.central import update_state
+from codex_rc.server.release_notices import ReleaseNotices
+from codex_rc.server import update_state
 
 
 class ReleaseNoticesTests(unittest.IsolatedAsyncioTestCase):
@@ -31,7 +31,7 @@ class ReleaseNoticesTests(unittest.IsolatedAsyncioTestCase):
                         self.assertAlmostEqual(n.next_check - n.checked, seconds, delta=601)
                     self.assertEqual(n.view()["strategy"], "ignore")
 
-    @patch("codex_rc.central.release_notices.__version__", "0.0.3")
+    @patch("codex_rc.server.release_notices.__version__", "0.0.3")
     async def test_bounded_checks_without_install_authority(self):
         with TemporaryDirectory() as tmp:
             directory = Path(tmp) / "updates"

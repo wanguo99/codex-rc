@@ -8,7 +8,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
 from .__main__ import server_options
-from .central.web import create_central_app
+from .server.web import create_app
 from .config_file import configuration_environment
 from .portable import prepared_service, selected_profile
 
@@ -62,7 +62,7 @@ def run_service(settings, stop, emit):
         ) as (config, listeners):
             cert = x509.load_pem_x509_certificate(config.tls_cert.read_bytes())
             emit("certificate", cert.fingerprint(hashes.SHA256()).hex())
-            app = create_central_app(config, require_bootstrap=True)
+            app = create_app(config, require_bootstrap=True)
             server = DesktopServer(
                 uvicorn.Config(app, **server_options(config), log_config=None),
                 stop,

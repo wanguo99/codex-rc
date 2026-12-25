@@ -72,11 +72,11 @@ SNAPSHOT="$SOURCE/backups/$SNAPSHOT_NAME"
 
 ## 4. 合成压力与长稳
 
-`scripts/soak-central.py` 创建独立临时 SQLite、合成 RC 用户和只读协议模拟器，通过 FastAPI ASGI HTTP/WS 访问真实 v2 路由。所有目标故意含相同裸 threadId；每次检查响应归属以及跨用户拒绝。模拟目标断连、代次变化、会话旧代次操作拒绝、设备撤权、运行时重启；不连接实际 SSH/Codex，也不产生真实任务。10 个逻辑浏览器客户端是 HTTP/WS 模拟，不是 10 个真实浏览器进程；交互浏览器回归另行通过 Chromium/Firefox/WebKit。
+`scripts/soak-asgi.py` 创建独立临时 SQLite、合成 RC 用户和只读协议模拟器，通过 FastAPI ASGI HTTP/WS 访问真实 v2 路由。所有目标故意含相同裸 threadId；每次检查响应归属以及跨用户拒绝。模拟目标断连、代次变化、会话旧代次操作拒绝、设备撤权、运行时重启；不连接实际 SSH/Codex，也不产生真实任务。10 个逻辑浏览器客户端是 HTTP/WS 模拟，不是 10 个真实浏览器进程；交互浏览器回归另行通过 Chromium/Firefox/WebKit。
 
 ```sh
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 86400 --result .local/central-24h.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 86400 --result .local/asgi-24h.json
 ```
 
 版本 2 报告按目标、连接代次、控制版本和设备核对注入的通知。精确匹配才计入事件延迟，突发合并单列覆盖，初始帧和重复帧不充当样本。目录及消息按客户端区分有效结果、空页、计划故障与意外错误。P95 取最近秩，空样本为 `null`。业务请求与事件各保留最近 10,000 个样本，资源观测窗口为 4,096，另记全程数量。详见[当前短测](commercial-p0-verification.md#measurement)。

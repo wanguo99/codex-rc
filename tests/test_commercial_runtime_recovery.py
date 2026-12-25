@@ -3,10 +3,10 @@
 from unittest.mock import patch
 from uuid import uuid4
 
-from central_catalog_fixture import CatalogFixture
-from codex_rc.central.connection_policy import RECOVERY_STABLE_SECONDS
-from codex_rc.central.runtime import RECOVERY_OFFSETS
-from codex_rc.central.vault import initialize_vault_key
+from catalog_fixture import CatalogFixture
+from codex_rc.server.connection_policy import RECOVERY_STABLE_SECONDS
+from codex_rc.server.runtime import RECOVERY_OFFSETS
+from codex_rc.server.vault import initialize_vault_key
 from codex_rc.transport import TransportFailure
 from test_commercial_runtime_events import until
 
@@ -57,7 +57,7 @@ class RecoveryTests(CatalogFixture):
     async def test_five_recoveries_and_four_regular_connections_have_independent_limits(self):
         self.assertEqual(RECOVERY_OFFSETS, (3, 5, 15, 30, 60))
         self.assertEqual(RECOVERY_STABLE_SECONDS, 30)
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
             for n in range(1, 6):
                 current = await self.drop_and_wait()
                 self.assertEqual(len(current.recovery.deadlines), 5 - n)
@@ -86,7 +86,7 @@ class RecoveryTests(CatalogFixture):
         self.assertTrue(self.runtime.active[self.ids[1]].online)
 
     async def test_stable_recovery_starts_new_round_and_host_failure_stops_it(self):
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
             first = await self.drop_and_wait()
             self.assertEqual(len(first.recovery.deadlines), 4)
             first.verified_since -= RECOVERY_STABLE_SECONDS
@@ -116,7 +116,7 @@ class RecoveryTests(CatalogFixture):
 
         self.runtime.on_connection_lost = Mock()
         self.runtime.on_thread_deleted = Mock()
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02,)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02,)):
             current = await self.drop_and_wait()
         self.runtime.on_connection_lost.reset_mock()
         self.original.manager.on_disconnect()
@@ -168,7 +168,7 @@ class RecoveryTests(CatalogFixture):
         reply = await self.set_policy("enabled")
         self.assertEqual(reply.status_code, 200, reply.text)
         await self.runtime.stop(self.target)
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.03, 0.1, 0.2, 0.3, 0.4)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.03, 0.1, 0.2, 0.3, 0.4)):
             self.runtime.resume_recovery()
             self.runtime.resume_recovery()
             await until(
@@ -207,7 +207,7 @@ class RecoveryTests(CatalogFixture):
             return wire
 
         self.runtime.transport_factory = probe
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
             await self.drop_and_wait()
             await self.drop_and_wait()
             self.assertEqual(checks, ["start"])
@@ -223,7 +223,7 @@ class RecoveryTests(CatalogFixture):
             return wire
 
         self.runtime.transport_factory = changed
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)):
             await self.wires["alpha"].q.put(None)
             await until(lambda: self.attempts and self.target not in self.runtime.active)
         self.runtime.resume_recovery()
@@ -233,7 +233,7 @@ class RecoveryTests(CatalogFixture):
         )
 
     def test_extended_budget_later_of_backoff_and_rate_limit(self):
-        from codex_rc.central.device_recovery import deadline
+        from codex_rc.server.device_recovery import deadline
 
         offsets = (3, 5, 15, 30, 60)
         self.assertEqual(deadline(60, 5, offsets, [3, 5, 15, 30, 60], lambda *_: 1), 303)
@@ -281,7 +281,7 @@ class RecoveryTests(CatalogFixture):
             return wire
 
         self.runtime.transport_factory = delayed
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.05, 0.10, 0.15, 0.20)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.05, 0.10, 0.15, 0.20)):
             await self.wires["alpha"].q.put(None)
             await asyncio.wait_for(dispatched.wait(), 3)
             await self.runtime.stop(self.target)
@@ -315,7 +315,7 @@ class RecoveryTests(CatalogFixture):
             return wire
 
         self.runtime.transport_factory = delayed
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.01, 0.05, 0.10, 0.15, 0.20)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.01, 0.05, 0.10, 0.15, 0.20)):
             await self.wires["alpha"].q.put(None)
             await asyncio.wait_for(arrived.wait(), 3)
             epoch = self.runtime.active[self.target].manager.epoch
@@ -332,7 +332,7 @@ class RecoveryTests(CatalogFixture):
 
     async def test_extended_rechecks_binding_after_native_identity_read(self):
         from dataclasses import replace
-        from codex_rc.central import device_recovery
+        from codex_rc.server import device_recovery
 
         self.assertEqual((await self.set_policy("enabled")).status_code, 200)
         original = device_recovery.digest
@@ -350,7 +350,7 @@ class RecoveryTests(CatalogFixture):
             return replace(value, port=2222) if changed else value
 
         with (
-            patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)),
+            patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.02, 0.07, 0.12, 0.17, 0.22)),
             patch.object(device_recovery, "digest", change_binding),
             patch.object(self.runtime.registry, "resolve", current),
         ):
@@ -371,7 +371,7 @@ class RecoveryTests(CatalogFixture):
         import time
         from types import SimpleNamespace
 
-        from codex_rc.central.connection_attempts import VERIFIED_TRANSPORT_LOST
+        from codex_rc.server.connection_attempts import VERIFIED_TRANSPORT_LOST
 
         self.assertEqual((await self.set_policy("enabled")).status_code, 200)
         factory = self.runtime.transport_factory
@@ -399,9 +399,9 @@ class RecoveryTests(CatalogFixture):
         clock = SimpleNamespace(**vars(asyncio))
         clock.sleep = advance
         with (
-            patch("codex_rc.central.runtime.asyncio", clock),
-            patch("codex_rc.central.runtime.time", lambda: started + elapsed),
-            patch("codex_rc.central.runtime.monotonic", lambda: 100 + elapsed),
+            patch("codex_rc.server.runtime.asyncio", clock),
+            patch("codex_rc.server.runtime.time", lambda: started + elapsed),
+            patch("codex_rc.server.runtime.monotonic", lambda: 100 + elapsed),
         ):
             await self.drop_and_wait()
             self.assertEqual(ticks[:6], [3, 5, 15, 30, 60, 303])

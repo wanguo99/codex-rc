@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
-from codex_rc.central.ssh_connector import (
+from codex_rc.server.ssh_connector import (
     WINDOWS_PROXY_COMMAND,
     ApprovedSSHBinding,
     PasswordAuth,

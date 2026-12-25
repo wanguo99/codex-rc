@@ -10,9 +10,9 @@
 
 | 基线实现 | 复用并保护 | 本轮检查与改造 |
 | --- | --- | --- |
-| [web.py](../backend/codex_rc/central/web.py) | 已有路由安装器、鉴权和两类读取预算 | 盘点 app.state 的生产者、消费者、初始化顺序及关闭责任 |
-| [runtime.py](../backend/codex_rc/central/runtime.py) | ConnectionPhase、RecoveryPlan、连接尝试与恢复任务 | 集中转换条件，隔离预算、授权、恢复调度和任务监督 |
-| [operation_execution.py](../backend/codex_rc/central/operation_execution.py)、[日志](../backend/codex_rc/central/operation_journal.py)、[恢复](../backend/codex_rc/central/operation_recovery.py) | 已有先登记、指纹去重、执行权、发送前复核和证据核对 | 验证崩溃窗口及权限变化，分离执行结果与回执可见性 |
+| [web.py](../backend/codex_rc/server/web.py) | 已有路由安装器、鉴权和两类读取预算 | 盘点 app.state 的生产者、消费者、初始化顺序及关闭责任 |
+| [runtime.py](../backend/codex_rc/server/runtime.py) | ConnectionPhase、RecoveryPlan、连接尝试与恢复任务 | 集中转换条件，隔离预算、授权、恢复调度和任务监督 |
+| [operation_execution.py](../backend/codex_rc/server/operation_execution.py)、[日志](../backend/codex_rc/server/operation_journal.py)、[恢复](../backend/codex_rc/server/operation_recovery.py) | 已有先登记、指纹去重、执行权、发送前复核和证据核对 | 验证崩溃窗口及权限变化，分离执行结果与回执可见性 |
 | [domain.py](../backend/codex_rc/domain.py)、[sessions.py](../backend/codex_rc/sessions.py) | ThreadFacts、ReadScope、原生事件与快照 | 明确事实有效期、动作规则和实时检查的边界 |
 | [SessionWorkspace.vue](../frontend/src/workspace/SessionWorkspace.vue)、[workspaceSync.ts](../frontend/src/workspace/workspaceSync.ts) | 已有目录、列表、分页、草稿、交互与生命周期 store | 提取 refresh、readTarget、调度及失效协调，保留现有组件和交互 |
 

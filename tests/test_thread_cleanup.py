@@ -7,8 +7,8 @@ import threading
 from unittest.mock import patch
 from uuid import uuid4
 
-from codex_rc.central.personal import personal_db
-from codex_rc.central import thread_preferences
+from codex_rc.server.personal import personal_db
+from codex_rc.server import thread_preferences
 from codex_rc.domain import Conflict
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import T

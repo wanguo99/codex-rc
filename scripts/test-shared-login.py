@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 
 import uvicorn
-from codex_rc.central.config import CentralConfig
-from codex_rc.central.web import create_central_app
+from codex_rc.server.config import ServerConfig
+from codex_rc.server.web import create_app
 from codex_rc.passwords import hash_password
 
 
@@ -66,8 +66,8 @@ async def probe(root):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-        app = create_central_app(
-            CentralConfig(
+        app = create_app(
+            ServerConfig(
                 root / "browser.db",
                 os.urandom(32),
                 frozenset({f"https://127.0.0.1:{port}"}),

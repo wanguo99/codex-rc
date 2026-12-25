@@ -76,18 +76,16 @@ def main(argv=None):
 
 
 def serve(*, check=False):
-    from .central.config import CentralConfig
-    from .central.web import create_central_app
+    from .server.config import ServerConfig
+    from .server.web import create_app
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    config = CentralConfig.from_env()
+    config = ServerConfig.from_env()
     if check:
         check_tls(config)
         return
     with instance_locks(config.database):
-        serve_https(
-            config, lambda: create_central_app(config, require_bootstrap=True, operational_metrics=True)
-        )
+        serve_https(config, lambda: create_app(config, require_bootstrap=True, operational_metrics=True))
 
 
 def check_tls(config):

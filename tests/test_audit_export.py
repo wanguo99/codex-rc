@@ -10,15 +10,15 @@ from time import time
 import unittest
 
 from codex_rc import audit
-from codex_rc.central.operation_journal import CentralOperations
-from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
+from codex_rc.server.operation_journal import OperationJournal
+from codex_rc.server.repository import StateRepository, SCHEMA_VERSION
 from codex_rc.cli import main
 
 
 class AuditExportTests(unittest.TestCase):
     def test_capacity_counts_each_reserved_member_once_per_target(self):
         with TemporaryDirectory() as directory:
-            store = CentralRepository(Path(directory) / "state.db")
+            store = StateRepository(Path(directory) / "state.db")
             with store.db(write=True) as db:
                 store.upgrade(db, SCHEMA_VERSION)
             user = store.bootstrap_admin("fixture-user", "hash")["id"]
@@ -61,22 +61,22 @@ class AuditExportTests(unittest.TestCase):
                     )
 
                 reserve(0, ["admitted"])
-                self.assertEqual(CentralOperations.used(db, target), 8999)
+                self.assertEqual(OperationJournal.used(db, target), 8999)
                 self.assertFalse(near_capacity())
                 reserve(1, ["pending"])
-                self.assertEqual(CentralOperations.used(db, target), 9000)
+                self.assertEqual(OperationJournal.used(db, target), 9000)
                 self.assertTrue(near_capacity())
                 decisions = ["rejected"] + ["skipped"] * 999
                 for start in range(0, len(decisions), 20):
                     reserve(start + 2, decisions[start : start + 20])
-                self.assertEqual(CentralOperations.used(db, target), 10000)
-                self.assertEqual(CentralOperations.used(db, other), 1)
+                self.assertEqual(OperationJournal.used(db, target), 10000)
+                self.assertEqual(OperationJournal.used(db, other), 1)
                 self.assertTrue(near_capacity())
 
     def test_incremental_export_retention_and_private_file_permission(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "state.db"
-            store = CentralRepository(path)
+            store = StateRepository(path)
             user = store.bootstrap_admin("fixture-user", "hash")
             target = store.add_placeholder(user["id"], "fixture-target", "ssh")
             with store.db(write=True) as db:

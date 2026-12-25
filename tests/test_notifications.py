@@ -7,17 +7,17 @@ from unittest.mock import patch
 import http_ece
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization
-import test_central as fixture
-from codex_rc.central.notifications import encode, PushSubscription, web_request
+import test_web_accounts as fixture
+from codex_rc.server.notifications import encode, PushSubscription, web_request
 
 
 class Notifications(unittest.TestCase):
-    setUp = fixture.CentralWebTests.setUp
-    client = fixture.CentralWebTests.client
-    login = fixture.CentralWebTests.login
+    setUp = fixture.WebTests.setUp
+    client = fixture.WebTests.client
+    login = fixture.WebTests.login
 
     def test_popup_scope(self):
-        from codex_rc.central.appearance import PersonalSettings
+        from codex_rc.server.appearance import PersonalSettings
 
         settings = PersonalSettings(
             theme="dark",
@@ -85,7 +85,7 @@ class Notifications(unittest.TestCase):
             json.loads(http_ece.decrypt(body, private_key=private, auth_secret=auth)), {"ticket": "fixture"}
         )
         self.assertEqual(b.put(path, json=dict(subscription=sub), headers=fixture.HEADERS).status_code, 409)
-        with patch("codex_rc.central.notifications.post", return_value=201) as sent:
+        with patch("codex_rc.server.notifications.post", return_value=201) as sent:
             self.assertEqual(
                 a.post(path + "/test", headers=fixture.HEADERS, json={}).json()["channel"], "web"
             )
@@ -96,7 +96,7 @@ class Notifications(unittest.TestCase):
             calls.append(url)
             return 410 if "apple.com" in url else 200
 
-        with patch("codex_rc.central.notifications.post", send):
+        with patch("codex_rc.server.notifications.post", send):
             self.assertEqual(
                 a.post(path + "/test", headers=fixture.HEADERS, json={}).json()["channel"], "bark"
             )

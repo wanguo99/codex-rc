@@ -1,6 +1,6 @@
 import unittest
 
-from codex_rc.central.live_transcript import (
+from codex_rc.server.live_transcript import (
     attached_thread,
     live_patch,
     live_projection,

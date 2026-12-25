@@ -1,9 +1,9 @@
 from types import SimpleNamespace
 from unittest import TestCase
 
-from codex_rc.central.connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST
-from codex_rc.central.connection_policy import RecoveryPlan, at_capacity, connection_phase, recovery_decision
-from codex_rc.central.runtime import RECOVERY_OFFSETS
+from codex_rc.server.connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST
+from codex_rc.server.connection_policy import RecoveryPlan, at_capacity, connection_phase, recovery_decision
+from codex_rc.server.runtime import RECOVERY_OFFSETS
 
 
 class PolicyTests(TestCase):

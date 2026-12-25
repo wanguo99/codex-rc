@@ -10,7 +10,7 @@ from pathlib import Path
 import sqlite3
 from time import time
 
-from .central.config import private_file, read_key, validate_private_dir
+from .server.config import private_file, read_key, validate_private_dir
 from .instance import instance_locks
 
 TABLE = "restore_checkpoint"
@@ -68,7 +68,7 @@ def inspect_restore(directory):
 
 
 def compare_history(src, dst, conflicts):
-    from .central.repository import BASE_SCHEMA_VERSION, SCHEMA_VERSION
+    from .server.repository import BASE_SCHEMA_VERSION, SCHEMA_VERSION
 
     source_version, staged_version = (db.execute("PRAGMA user_version").fetchone()[0] for db in (src, dst))
     if not all(BASE_SCHEMA_VERSION <= v <= SCHEMA_VERSION for v in (source_version, staged_version)):
@@ -220,14 +220,14 @@ def reconcile_targets(src, dst, blocked_users, counts, apply):
                     )
 
 
-def reconcile(directory, current_central, *, apply=False):
-    central = layout(directory)
-    all_files = [central, current_central]
+def reconcile(directory, current_database, *, apply=False):
+    staged_database = layout(directory)
+    all_files = [staged_database, current_database]
     if len({(p.stat().st_dev, p.stat().st_ino) for p in all_files}) != len(all_files):
         raise ValueError("Reconciliation requires distinct source and restored databases.")
     conflicts = []
     if not hmac.compare_digest(
-        read_key(central.parent / "session-key"), read_key(current_central.parent / "session-key")
+        read_key(staged_database.parent / "session-key"), read_key(current_database.parent / "session-key")
     ):
         raise ValueError("Current and staged Codex RC identities differ.")
     counts = {
@@ -238,10 +238,10 @@ def reconcile(directory, current_central, *, apply=False):
         "removedGrants": 0,
     }
     with ExitStack() as stack:
-        lock_paths = all_files if apply else [central]
+        lock_paths = all_files if apply else [staged_database]
         stack.enter_context(instance_locks(*lock_paths))
         status = inspect_restore(directory)
-        src = stack.enter_context(closing(connect(current_central, "rw" if apply else "ro")))
+        src = stack.enter_context(closing(connect(current_database, "rw" if apply else "ro")))
         # Hold the source authorization watermark through publication; never commit source changes.
         src.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
         source_marker = marker(src)
@@ -249,7 +249,7 @@ def reconcile(directory, current_central, *, apply=False):
             raise ValueError("An isolated recovery cannot be the current authority.")
         if src.execute("PRAGMA user_version").fetchone()[0] < 18:
             raise ValueError("Current authorization requires the v18 revocation ledger.")
-        dst = stack.enter_context(closing(connect(central, "rw" if apply else "ro")))
+        dst = stack.enter_context(closing(connect(staged_database, "rw" if apply else "ro")))
         if apply:
             if dst.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
                 raise ValueError("Cannot enable atomic recovery journaling.")
@@ -277,7 +277,7 @@ def reconcile(directory, current_central, *, apply=False):
 
 
 def recovery_cli(argv):
-    from .central.config import central_directory
+    from .server.config import state_directory
     from .config_file import configuration_environment
 
     parser = argparse.ArgumentParser(prog="codex-rc reconcile-restore")
@@ -294,6 +294,6 @@ def recovery_cli(argv):
         result = inspect_restore(directory)
     else:
         with configuration_environment(args.config, data_dir=args.data_dir):
-            result = reconcile(directory, central_directory() / "central.sqlite3", apply=args.apply)
+            result = reconcile(directory, state_directory() / "central.sqlite3", apply=args.apply)
     print(json.dumps(result, separators=(",", ":")))
     return 1 if result.get("conflicts") else 0

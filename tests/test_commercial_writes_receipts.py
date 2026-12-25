@@ -5,7 +5,7 @@ import asyncio
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
-from central_catalog_fixture import CatalogFixture
+from catalog_fixture import CatalogFixture
 from test_directory_tree import DirectoryListing
 from test_sessions import T
 

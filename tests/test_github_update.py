@@ -28,13 +28,13 @@ class UpdateTests(unittest.TestCase):
     def test_worker_accepts_older_login_and_rechecks_revocation_before_switch(self):
         from dataclasses import asdict
         from time import time
-        from codex_rc.central.repository import CentralRepository
+        from codex_rc.server.repository import StateRepository
 
         self.directory.parent.chmod(0o700)
-        repo = CentralRepository(self.directory.parent / "central.sqlite3")
+        repo = StateRepository(self.directory.parent / "central.sqlite3")
         user = repo.bootstrap_admin("fixture-admin", "fixture-hash")
         S["write"](self.directory, "policy.json", dict(self.policy, admins=[user["id"]]))
-        with patch("codex_rc.central.repository.time", return_value=time() - 3600):
+        with patch("codex_rc.server.repository.time", return_value=time() - 3600):
             repo.issue(user["id"], "fixture-hash", "fixture-login", time() + 3600)
         actor = repo.identity("fixture-login")
         job = dict(identity=asdict(actor))
@@ -276,7 +276,7 @@ class UpdateTests(unittest.TestCase):
     def test_manual_check_never_installs_even_with_automatic_policy(self):
         from unittest.mock import Mock
 
-        actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
+        actor = worker["W"]["WebIdentity"]("a", "fixture", "admin", "w", "d", 1)
         S["write"](self.directory, "policy.json", dict(self.policy, policyVersion=2))
         for period, strategy in [("off", "ignore"), ("daily", "auto")]:
             S["write"](
@@ -298,7 +298,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(S["view"](self.directory)["state"], "completed")
 
     def test_manual_check_can_be_followed_immediately_by_install(self):
-        actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
+        actor = worker["W"]["WebIdentity"]("a", "fixture", "admin", "w", "d", 1)
         S["enqueue"](self.directory, actor, "check", None, "check-1")
         status = S["read"](self.directory, "job.json")
         S["write"](self.directory, "job.json", dict(status, state="completed"))
@@ -317,7 +317,7 @@ class UpdateTests(unittest.TestCase):
         from contextlib import nullcontext
         from unittest.mock import Mock
 
-        actor = worker["W"]["CentralIdentity"]("a", "fixture", "admin", "w", "d", 1)
+        actor = worker["W"]["WebIdentity"]("a", "fixture", "admin", "w", "d", 1)
         config = self.root / "config/central.toml"
         config.parent.mkdir()
         config.write_text(f'config_dir = "{self.directory.parent}"')
