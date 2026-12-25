@@ -8,6 +8,7 @@ import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
 import OutputReview from './OutputReview.vue'
 import { copyText } from './clipboard'
+import { observeVisibility } from './observeVisibility'
 const props = defineProps<{
   item: Item
   delivery?: OutgoingMessage
@@ -22,7 +23,10 @@ const props = defineProps<{
   outputError?: string
   loadContent?: (field: ContentField, offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
-const emit = defineEmits<{ deliveryAction: [id: string, origin: HTMLElement] }>()
+const emit = defineEmits<{
+  deliveryAction: [id: string, origin: HTMLElement]
+  expandedText: [key: string, text?: string]
+}>()
 type CopyField = 'text' | 'output'
 const copyFeedback = ref<{ field: CopyField; copied: boolean } | null>(null)
 let copyTimer: number | undefined
@@ -87,13 +91,12 @@ async function readImages() {
 if (props.item.type === 'userMessage')
   watch(imageBox, (box, _, cleanup) => {
     if (!box) return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
+    const observer = observeVisibility(box, (visible) => {
+      if (visible) {
         observer.disconnect()
         void readImages()
       }
     })
-    observer.observe(box)
     cleanup(() => observer.disconnect())
   })
 const shownOutput = computed(() => props.item.output ?? '')
@@ -116,6 +119,7 @@ const diffStats = computed(() => {
 })
 let contentRequest: AbortController | undefined
 onBeforeUnmount(() => {
+  if (extra.value && props.messageAnchor) emit('expandedText', props.messageAnchor)
   imageRead?.abort()
   contentRequest?.abort()
   clearTimeout(copyTimer)
@@ -131,6 +135,7 @@ async function moreText() {
     const r = await props.loadContent('text', offset, ctl.signal)
     if (ctl.signal.aborted) return
     extra.value = { text: (prior?.text ?? '') + r.text, nextOffset: r.nextOffset }
+    if (props.messageAnchor) emit('expandedText', props.messageAnchor, extra.value.text)
   } catch (e) {
     if (!ctl.signal.aborted) contentError.value = (e as Error).message
   } finally {

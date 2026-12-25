@@ -44,6 +44,7 @@ const props = defineProps<{
   activityLoader: ActivityLoader
   contentLoader: ContentLoader
   itemLoader: ItemLoader
+  updateExpandedText: (key: string, text?: string) => void
 }>()
 const emit = defineEmits<{
   read: []
@@ -183,6 +184,7 @@ function tapText(event: MouseEvent) {
                 @delivery-action="deliveryAction"
                 :delivery="placement.echoes.get(messageKey(block.turn.id, item.id))"
                 :message-anchor="messageKey(block.turn.id, item.id)"
+                @expanded-text="updateExpandedText"
                 :match="block.key === matchedBlock && item.id === messageMatch?.itemId"
                 :actual-model="block.turn.actualModel"
                 :load-content="itemLoader(scope, block.turn.id, item.id)"

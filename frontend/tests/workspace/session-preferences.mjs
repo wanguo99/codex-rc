@@ -108,6 +108,87 @@ test('appearance: independent status fields persist without model or quota', asy
   )
 })
 
+test('chat: model defaults stay visible without sending implicit effort or clearing the tier', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, settingsWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    await page.getByRole('button', { name: '推理强度：默认' }).click()
+    const dialog = page.getByRole('dialog', { name: '模型与权限设置' })
+    const effort = dialog.getByRole('combobox', { name: '推理强度' })
+    await effort.locator('option[value="medium"]').waitFor({ state: 'attached' })
+    assert.equal(await effort.evaluate((el) => el.selectedOptions[0]?.text), '默认')
+    assert.equal(await effort.inputValue(), '')
+    assert.equal(settingsWrites.length, 0)
+    await dialog.getByRole('button', { name: '应用模型' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(settingsWrites.length, 1)
+    assert.equal(settingsWrites[0].model, 'fixture-model')
+    assert.ok(!('effort' in settingsWrites[0]))
+    assert.ok(!('serviceTier' in settingsWrites[0]))
+  })
+})
+
+test('chat: missing model choices keep current values readable without inventing settings', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, a, settingsWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    a.model = 'retired-model'
+    a.reasoningEffort = 'low'
+    await page.route('**/threads/shared/models*', (route) =>
+      route.fulfill({
+        json: {
+          available: true,
+          provider: 'fixture',
+          items: [{ model: 'fixture-model', supportedReasoningEfforts: null, serviceTiers: null }],
+        },
+      }),
+    )
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    await page.getByRole('button', { name: '模型与权限：retired-model' }).click()
+    const dialog = page.getByRole('dialog', { name: '模型与权限设置' })
+    const apply = dialog.getByRole('button', { name: '应用模型' })
+    const model = dialog.getByRole('combobox', { name: '模型', exact: true })
+    const effort = dialog.getByRole('combobox', { name: '推理强度' })
+    await model.locator('option[value="fixture-model"]').waitFor({ state: 'attached' })
+    assert.ok(await apply.isDisabled())
+    assert.match(await model.evaluate((el) => el.selectedOptions[0]?.text), /retired-model/)
+    assert.match(await effort.evaluate((el) => el.selectedOptions[0]?.text), /low/)
+    await model.selectOption('fixture-model')
+    assert.ok(await effort.isDisabled())
+    assert.equal(await effort.evaluate((el) => el.selectedOptions[0]?.text), '默认')
+    assert.equal(settingsWrites.length, 0)
+    await apply.click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(settingsWrites.length, 1)
+    assert.equal(settingsWrites[0].model, 'fixture-model')
+    assert.ok(!('effort' in settingsWrites[0]))
+    assert.ok(!('serviceTier' in settingsWrites[0]))
+  })
+})
+
+test('chat: explicitly turning off Fast still clears an active tier', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, a, settingsWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    a.model = 'fixture-next'
+    a.serviceTier = 'fast'
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    await page.getByRole('button', { name: '模型与权限：fixture-next' }).click()
+    const dialog = page.getByRole('dialog', { name: '模型与权限设置' })
+    await dialog.getByRole('switch', { name: 'Fast', checked: true }).click()
+    assert.equal(settingsWrites.length, 0)
+    await dialog.getByRole('button', { name: '应用模型' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(settingsWrites.length, 1)
+    assert.equal(settingsWrites[0].serviceTier, null)
+    assert.ok(!('effort' in settingsWrites[0]))
+  })
+})
+
 test('chat: quota countdown fits a phone and recalculates on foreground', async () => {
   await withWorkspaceFixture(async (ctx) => {
     const { page, sessionRow, updateAttention } = ctx
@@ -130,5 +211,10 @@ test('chat: quota countdown fits a phone and recalculates on foreground', async 
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await reset.filter({ hasText: '（待更新）' }).waitFor()
     assert.match(await reset.innerText(), /7d .*（剩余6d 22h）/)
+    await page.getByRole('button', { name: /额度 75% · 60%/ }).click()
+    const details = page.getByRole('dialog', { name: '账户额度', exact: true })
+    await details.getByText('合成额度').waitFor()
+    assert.match(await details.innerText(), /重置时间：\d{4}\/\d\d\/\d\d [0-2]\d:\d\d:\d\d/)
+    assert.match(await details.innerText(), /更新于 [0-2]\d:\d\d:\d\d · 每 30 秒刷新/)
   })
 })

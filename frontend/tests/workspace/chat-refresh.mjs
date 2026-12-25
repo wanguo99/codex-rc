@@ -22,6 +22,67 @@ test('chat: flowcharts render once per completed fence, keep source and fit the 
 test('chat: historical flowcharts are inert and invalid charts keep their source', () =>
   loggedIn(assertHistoryCharts))
 
+test('chat: batched visibility changes keep the visible history block and diagram rendered', () =>
+  loggedIn(async ({ page, sessionRow, updateAttention, commandWrites }) => {
+    updateAttention(false)
+    await page.evaluate(() => {
+      // A layout change followed by a scroll can queue opposite records together.
+      // Keep the final, native geometry for every block, including offscreen ones.
+      window.IntersectionObserver = class extends IntersectionObserver {
+        constructor(notify, options) {
+          super((entries, observer) => {
+            const entry = entries.at(-1)
+            if (entry?.target.matches('.turn, .code-block')) {
+              entry.target.dataset.batched = String(entry.isIntersecting)
+              return notify(
+                [{ target: entry.target, isIntersecting: !entry.isIntersecting }, entry],
+                observer,
+              )
+            }
+            notify(entries, observer)
+          }, options)
+        }
+      }
+    })
+    const items = Array.from({ length: 120 }, (_, i) => ({
+      type: 'agentMessage',
+      id: 'older-' + i,
+      text: '较早的消息 ' + i,
+    }))
+    await page.route('**/targets/east/threads/shared/transcript?*', (route) =>
+      route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          epoch: 'east-epoch',
+          nextCursor: null,
+          turns: [
+            { id: 'history', status: 'completed', items },
+            {
+              id: 'diagram',
+              status: 'completed',
+              items: [
+                { id: 'flow', type: 'agentMessage', text: '~~~flowchart LR\nA[开始] --> B[完成]\n~~~' },
+              ],
+            },
+            {
+              id: 'latest',
+              status: 'completed',
+              items: [{ id: 'end', type: 'agentMessage', text: '最新消息' }],
+            },
+          ],
+        },
+      }),
+    )
+    await sessionRow('项目 A').click()
+    await page.locator('.turn-placeholder[data-batched="false"]').first().waitFor({ state: 'attached' })
+    const diagram = page.locator('.turn[data-batched="true"] .code-block[data-batched="true"]')
+    const graph = diagram.getByRole('img', { name: 'Mermaid 流程图' })
+    await graph.waitFor({ timeout: 7000 })
+    assert.match(await graph.textContent(), /完成/)
+    assert.equal(commandWrites.length, 0)
+  }))
+
 test('chat: switching targets cancels flowcharts and missing workers leave readable source', () =>
   loggedIn(assertChartCancellation))
 

@@ -22,7 +22,7 @@ const conflict = (code) => Response.json({ code }, { status: 409 })
 function setup(
   t,
   responder,
-  { account = () => 'account', ready = () => true, readingRevision = () => 0 } = {},
+  { account = () => 'account', ready = () => true, readingRevision = () => 0, settingsError } = {},
 ) {
   const events = []
   const history = {
@@ -54,6 +54,7 @@ function setup(
       () => 1,
       readingRevision,
       ready,
+      settingsError,
     ),
   )
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -176,6 +177,26 @@ test('scrolling during the opening GET reuses its revision without a second GET'
     ['PATCH', 4, 3],
   ])
   assert.equal(pending(), false)
+})
+
+test('failed settings restore only a matching tab-local position without a network read', async (t) => {
+  const account = ref('original')
+  const failed = ref(true)
+  const { reader, events } = setup(t, () => Response.json({ revision: 0, mark: null }), {
+    account: () => account.value,
+    settingsError: () => failed.value,
+    readingRevision: () => (failed.value ? undefined : 1),
+  })
+  assert.equal(reader.ready(scope, false), false)
+  reader.write(scope, false, mark(3))
+  assert.equal(reader.ready(scope, false), true)
+  assert.deepEqual(await reader.read(scope, false, new AbortController().signal), mark(3))
+  assert.equal(reader.ready(scope, true), false)
+  account.value = 'replacement'
+  assert.equal(reader.ready(scope, false), false)
+  assert.deepEqual(events, [])
+  failed.value = false
+  assert.equal(reader.ready(scope, false), true)
 })
 
 test('a late settings response cannot rebind a scroll to a different account', async (t) => {

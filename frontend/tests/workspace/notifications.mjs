@@ -33,7 +33,13 @@ for (const width of [375, 1280])
           .waitFor({ timeout: 3000 })
         assert.equal(await card.locator('button.option:enabled').count(), 4)
         assert.equal(windowWrites.length, 0)
-        await card.getByRole('button', { name: '本会话内允许', exact: true }).click()
+        // The card dismisses before submission finishes. Also wait for its exact receipt.
+        const [receipt] = await Promise.all([
+          page.waitForResponse('**/targets/west/threads/shared/interactions/mcp-confirm/responses'),
+          card.getByRole('button', { name: '本会话内允许', exact: true }).click(),
+        ])
+        assert.equal(receipt.ok(), true)
+        assert.equal((await receipt.json()).state, 'confirmed')
         await page.waitForFunction(
           () => !document.querySelector('.request-card button.option:enabled'),
           null,

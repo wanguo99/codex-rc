@@ -10,6 +10,7 @@ import {
   type ObjectDirective,
 } from 'vue'
 import { renderFlowchart, type Flowchart } from './flowchart'
+import { observeVisibility } from './observeVisibility'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
 
 const props = defineProps<{ target: HTMLElement }>()
@@ -34,15 +35,15 @@ async function prepare(block: HTMLElement) {
 onMounted(() => {
   const block = props.target.parentElement
   if (!block) return
-  observer = new IntersectionObserver(
-    ([entry]) => {
-      if (!entry?.isIntersecting || controller.signal.aborted) return
+  observer = observeVisibility(
+    block,
+    (visible) => {
+      if (!visible || controller.signal.aborted) return
       observer?.disconnect()
       void prepare(block)
     },
     { rootMargin: '360px' },
   )
-  observer.observe(block)
 })
 onBeforeUnmount(() => {
   observer?.disconnect()

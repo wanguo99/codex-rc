@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
-import type { Limits, QuotaWindow } from './domain/usage'
+import { quotaTimestamp, type Limits, type QuotaWindow } from './domain/usage'
 defineProps<{ limits: Limits | null; stale: boolean; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()
 const remaining = (w: QuotaWindow) => Math.max(0, Math.min(100, 100 - w.usedPercent))
@@ -35,15 +35,13 @@ function duration(w: QuotaWindow) {
               max="100"
               :aria-label="limit.label + ' ' + duration(w) + ' 剩余额度'"
             />
-            <small class="muted"
-              >重置时间：{{ w.resetsAt ? new Date(w.resetsAt * 1000).toLocaleString() : '未知' }}</small
-            >
+            <small class="muted">重置时间：{{ quotaTimestamp(w.resetsAt) }}</small>
           </div>
         </section>
       </template>
       <p v-else class="muted">账户额度不可用（并非无限额度）。</p>
       <p v-if="limits?.updatedAt" class="muted small">
-        更新于 {{ new Date(limits.updatedAt * 1000).toLocaleTimeString() }} · 每 30 秒刷新
+        更新于 {{ quotaTimestamp(limits.updatedAt, true) }} · 每 30 秒刷新
       </p>
     </div>
   </WorkspaceModal>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { isKnownTime } from './sessionSorting'
+import { observeVisibility } from './observeVisibility'
 const props = defineProps<{ time?: number | null; kind: string }>()
 const emit = defineEmits<{ visible: [boolean] }>()
 const root = ref<HTMLElement | null>(null)
@@ -26,8 +27,7 @@ const label = computed(() => {
 })
 onMounted(() => {
   if (!root.value) return
-  observer = new IntersectionObserver(([entry]) => emit('visible', entry.isIntersecting))
-  observer.observe(root.value)
+  observer = observeVisibility(root.value, (visible) => emit('visible', visible))
 })
 onBeforeUnmount(() => {
   observer?.disconnect()

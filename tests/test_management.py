@@ -95,7 +95,8 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
                             "displayName": "A",
                             "supportedReasoningEfforts": [{"reasoningEffort": "medium"}],
                             "serviceTiers": [],
-                        }
+                        },
+                        {"model": "model-default", "supportedReasoningEfforts": None, "serviceTiers": None},
                     ]
                 }
             if method == "thread/read":
@@ -200,6 +201,17 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Conflict):
             await self.service.change("fixture", {"approvalPolicy": "never"})
         self.assertEqual(sum(x[0] == "thread/settings/update" for x in self.calls), 1)
+
+    async def test_model_without_optional_capabilities_only_forwards_the_model(self):
+        fields = {"model": "model-default"}
+        await self.service.change("fixture", fields)
+        for option in ({"effort": "medium"}, {"serviceTier": "fast"}):
+            with self.assertRaises(Conflict):
+                await self.service.change("fixture", fields | option)
+        self.assertEqual(
+            [params for method, params in self.calls if method == "thread/settings/update"],
+            [{"threadId": "fixture", **fields}],
+        )
 
     async def test_profile_requires_named_allowed_choice_and_no_pending_interaction(self):
         await self.service.change_profile("fixture", "allowed")

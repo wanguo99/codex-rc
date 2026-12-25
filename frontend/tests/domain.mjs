@@ -19,7 +19,7 @@ import { operationBlocked, confirmedCreation } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
-import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
+import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
 import { transcriptBlocks } from '../src/transcript.ts'
 import {
@@ -254,6 +254,8 @@ test('quota reset display preserves separate windows, local dates and unavailabl
     detail: '5h 2026/12/06 (周日) 15:05 · 7d 2026/12/09 (周三) 08:09',
   })
   assert.equal(quotaResetSummary(limits, now, 'resetTime').compact, '5h 15:05 · 7d 12/09 (周三) 08:09')
+  assert.equal(quotaTimestamp(windows[0].resetsAt), '2026/12/06 15:05:00')
+  assert.equal(quotaTimestamp(seconds(new Date(2026, 11, 7, 0, 3, 5)), true), '00:03:05')
   assert.equal(quotaResetSummary(limits, now, 'resetCountdown').compact, '5h 剩余4h 35m · 7d 剩余2d 21h')
   windows[0].resetsAt = seconds(new Date(2027, 0, 2, 1, 2))
   windows[1].resetsAt = seconds(new Date(2026, 11, 6, 11, 30))
@@ -273,6 +275,7 @@ test('quota reset display preserves separate windows, local dates and unavailabl
     assert.ok(quotaResetSummary(limits, now).compact.includes('（' + label + '）'))
   }
   for (const invalid of [0, -1, NaN, Infinity, 1e100, undefined]) {
+    assert.equal(quotaTimestamp(invalid), '未知')
     windows[0].resetsAt = invalid
     assert.equal(quotaResetSummary(limits, now).compact, '5h — · 7d —')
   }

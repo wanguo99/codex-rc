@@ -25,8 +25,10 @@ function select(event: FocusEvent, value: string) {
 }
 function keyboard(event: KeyboardEvent) {
   if (props.disabled || !props.options.length) return
+  // Space activates a focused button, but the group itself is only a navigation stop.
+  const activate = event.key === 'Enter' || (event.key === ' ' && event.target !== event.currentTarget)
   if (event.isComposing || event.keyCode === 229) {
-    if (event.key === 'Enter') event.preventDefault()
+    if (activate) event.preventDefault()
     return
   }
   const buttons = (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button.option')
@@ -42,7 +44,7 @@ function keyboard(event: KeyboardEvent) {
         : (index.value + direction + props.options.length) % props.options.length
     active.value = props.options[next].value
     buttons[next]?.focus({ preventScroll: true })
-  } else if (event.key === 'Enter') {
+  } else if (activate) {
     event.preventDefault()
     event.stopPropagation()
     const value = active.value

@@ -8,7 +8,7 @@
 
 - [快速开始与部署指南](getting-started.md)：Linux 单文件发行候选、源码开发、systemd、HTTPS、Linux / Windows 接入、日常使用。
 - [FRP 与 Tailscale 远程访问指南](remote-access-guide.md)：官方下载安装、HTTPS、配置示例与连接验证。
-- [Windows 桌面控制台](windows-desktop.md)说明安装、配置及启停。
+- [Windows 目标接入](getting-started.md#windows-原生目标)说明如何从 Linux 服务接入 Windows 上的 Codex。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。
 - [统一发布入口](shared-release.md)：多账号签名发布、GitHub 更新配置、完整更新与回退。
@@ -54,6 +54,7 @@
 ## 版本与运维历史
 
 - [CHANGELOG](../CHANGELOG.md)、[版本演进与验证记录](release-history.md)。
+- [Windows 桌面控制台历史候选](windows-desktop.md)保留已停发的 Windows 服务端安装和构建记录。
 - [当前交接与发布记录](frontend-unification-progress.md#当前交接)、[部署交接与目录规划](usr-local-deployment-handoff.md)。
 
 历史开发环境、端口、测试结论只用于追溯，不作为新的默认部署配置。

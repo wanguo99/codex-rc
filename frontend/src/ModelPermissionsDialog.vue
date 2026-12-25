@@ -24,8 +24,9 @@ const props = defineProps<{
 const { trap } = useDialogFocus('dialog', () => props.returnTo)
 const emit = defineEmits<{ close: [] }>()
 const model = ref(props.thread.model ?? ''),
-  effort = ref(props.thread.reasoningEffort ?? ''),
+  effort = ref(props.thread.reasoningEffort?.trim() ?? ''),
   tier = ref(props.thread.serviceTier ?? '')
+const initialTier = tier.value
 const options = ref<ModelOption[]>([]),
   profiles = ref<PermissionCatalog['items']>([])
 const currentProfile = ref<string | null>(null),
@@ -36,6 +37,8 @@ const loading = ref(true),
   profileError = ref('')
 const scope = new AbortController()
 const activeModel = computed(() => options.value.find((m) => m.model === model.value))
+const efforts = computed(() => activeModel.value?.supportedReasoningEfforts ?? [])
+const supportedEffort = computed(() => efforts.value.some((e) => e.reasoningEffort === effort.value))
 const fastTier = computed(() =>
   activeModel.value?.serviceTiers?.find(
     (t) => ['fast', 'priority'].includes(t.id.toLowerCase()) || t.name?.toLowerCase() === 'fast',
@@ -59,10 +62,8 @@ const canProfile = computed(
     profiles.value.some((p) => p.id === selectedProfile.value && p.allowed),
 )
 function chooseModel() {
-  effort.value =
-    activeModel.value?.defaultReasoningEffort ??
-    activeModel.value?.supportedReasoningEfforts?.[0]?.reasoningEffort ??
-    ''
+  effort.value = activeModel.value?.defaultReasoningEffort ?? ''
+  if (!supportedEffort.value) effort.value = ''
   if (fast.value) tier.value = fastTier.value?.id ?? ''
 }
 async function load() {
@@ -91,17 +92,16 @@ async function save(kind: 'model' | 'profile') {
   if (!enabled.value || (kind === 'profile' ? !canProfile.value : !activeModel.value)) return
   saving.value = true
   error.value = ''
-  const selectedTier = fast.value && fastTier.value ? fastTier.value.id : tier.value
+  // Omission preserves the existing tier. Only a change to empty explicitly clears it.
+  const changeTier = tier.value !== initialTier && (!tier.value || tier.value === fastTier.value?.id)
   const command: SettingsCommand =
     kind === 'profile'
       ? { kind: 'permissions', permissions: selectedProfile.value }
       : {
           kind: 'settings',
           model: model.value,
-          ...(effort.value ? { effort: effort.value } : {}),
-          ...(!selectedTier || activeModel.value?.serviceTiers?.some((t) => t.id === selectedTier)
-            ? { serviceTier: selectedTier || null }
-            : {}),
+          ...(effort.value && supportedEffort.value ? { effort: effort.value } : {}),
+          ...(changeTier ? { serviceTier: tier.value || null } : {}),
         }
   try {
     if (props.applySettings) await props.applySettings(command)
@@ -150,18 +150,20 @@ const backdropEvents = backdropDismiss(() => !saving.value && emit('close'))
         <label
           >模型<select v-model="model" :disabled="loading || saving || !options.length" @change="chooseModel">
             <option value="">请选择模型</option>
+            <option v-if="model && !activeModel" :value="model" disabled>
+              {{ model }}{{ loading ? '' : '（目录未提供）' }}
+            </option>
             <option v-for="m in options" :key="m.model" :value="m.model">
               {{ m.displayName || m.model }}
             </option>
           </select></label
         >
         <label
-          >推理强度<select v-model="effort" :disabled="loading || saving || !activeModel">
-            <option
-              v-for="e in activeModel?.supportedReasoningEfforts ?? []"
-              :key="e.reasoningEffort"
-              :value="e.reasoningEffort"
-            >
+          >推理强度<select v-model="effort" :disabled="loading || saving || !efforts.length">
+            <option v-if="!supportedEffort" :value="effort" disabled>
+              {{ effort && !loading ? effort + '（当前值，目录未提供）' : effort || '默认' }}
+            </option>
+            <option v-for="e in efforts" :key="e.reasoningEffort" :value="e.reasoningEffort">
               {{ e.reasoningEffort }}
             </option>
           </select></label
@@ -212,6 +214,11 @@ const backdropEvents = backdropDismiss(() => !saving.value && emit('close'))
 .model-permissions-dialog .dialog-body {
   display: grid;
   gap: 9px;
+}
+.model-permissions-dialog hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 .model-permissions-dialog label {
   display: grid;

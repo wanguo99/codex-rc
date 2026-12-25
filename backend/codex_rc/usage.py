@@ -194,13 +194,13 @@ class Usage:
             model = next((item for item in catalog["items"] if item.get("model") == model_name), None)
             if not model:
                 raise Conflict("模型不在当前可用目录中。")
-            efforts = {item.get("reasoningEffort") for item in model.get("supportedReasoningEfforts", [])}
+            efforts = {item.get("reasoningEffort") for item in model.get("supportedReasoningEfforts") or ()}
             if "effort" in fields and fields["effort"] not in efforts:
                 raise Conflict("该模型不支持所选推理强度。")
             if (
                 "serviceTier" in fields
                 and fields["serviceTier"] is not None
-                and fields["serviceTier"] not in {x.get("id") for x in model.get("serviceTiers", [])}
+                and fields["serviceTier"] not in {x.get("id") for x in model.get("serviceTiers") or ()}
             ):
                 raise Conflict("该模型不支持所选服务档位。")
             if m.epoch != epoch or m.states.get(ident) is not state or state.facts().pending_or_uncertain:

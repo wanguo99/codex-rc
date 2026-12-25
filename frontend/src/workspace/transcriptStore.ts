@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect, type Ref } from 'vue'
 import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
@@ -142,21 +142,23 @@ export function useTranscriptReader(
   let manualUntil = 0
   let movement = 0
   const pendingRestore = ref<number>()
-  // Account preferences can arrive well after the first page. While waiting,
-  // leave pagination, live updates and navigation available. A reset cancels
-  // this one continuation, even if the same thread is opened again.
-  watch(
-    () =>
-      pendingRestore.value !== undefined && !busy.value && selected.value && positions.ready(selected.value)
-        ? selected.value
-        : null,
-    (scope) => {
-      if (!scope) return
-      const openedAt = pendingRestore.value
+  let openingAccount: string | null
+  // Keep the first verified account while settings are missing or unavailable.
+  // The first page remains usable and a new selection cancels the continuation.
+  watchEffect(() => {
+    const scope = selected.value
+    const openedAt = pendingRestore.value
+    if (!scope || openedAt === undefined) return
+    const account = positions.account(scope)
+    openingAccount ??= account
+    if (account !== openingAccount || movement !== openedAt || !following.value) {
       pendingRestore.value = undefined
-      void load(scope, 'restore', openedAt)
-    },
-  )
+      return
+    }
+    if (busy.value || !positions.ready(scope, archivedAtOpen)) return
+    pendingRestore.value = undefined
+    void load(scope, 'restore', openedAt)
+  })
   function intent(e?: Event) {
     if (e instanceof KeyboardEvent && !/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) return
     replyStart = undefined
@@ -342,6 +344,7 @@ export function useTranscriptReader(
     if (kind === 'open') {
       reset()
       archivedAtOpen = archived.value
+      openingAccount = positions.account(ref)
       selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
     } else if (busy.value || !selected.value || key(selected.value) !== key(ref)) return
     // Keep the selection and draft, but never retry an old page against a restarting service.
@@ -368,8 +371,10 @@ export function useTranscriptReader(
             )
       if (!page || !current(ref, signal)) return
       // A slow account/settings read must not hide an already authorized page.
-      const movedDuringOpen = () => kind === 'restore' && (movement !== openedAt || !following.value)
-      if (kind === 'open' && !positions.ready(ref)) {
+      const movedDuringOpen = () =>
+        kind === 'restore' &&
+        (movement !== openedAt || !following.value || positions.account(ref) !== openingAccount)
+      if (kind === 'open' && !positions.ready(ref, archivedView)) {
         pendingRestore.value = movement
         history.value = page
         await nextTick()

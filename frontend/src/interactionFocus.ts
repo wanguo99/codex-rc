@@ -16,7 +16,7 @@ export function revealInteractionOption(button: HTMLElement) {
   if (option.top >= top - 1 && option.top + Math.min(option.height, bottom - top) <= bottom + 1) return true
   if (option.top < top || option.height > bottom - top) viewport.scrollTop += option.top - top
   else viewport.scrollTop += option.bottom - bottom
-  // If an option was scrolled away manually, reveal it before accepting Enter.
+  // If an option was scrolled away manually, reveal it before accepting a keyboard confirmation.
   return false
 }
 

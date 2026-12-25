@@ -41,6 +41,7 @@ export function readingPositions(
   revision: (scope: SessionRef) => number | undefined,
   readingRevision: () => number | undefined,
   ready: (scope: SessionRef) => boolean,
+  settingsError = () => false,
 ) {
   // A reading request can only pause the settings revision under which it
   // started. It must never edit an appearance snapshot or a later PUT.
@@ -155,7 +156,10 @@ export function readingPositions(
   }
   return {
     retry,
-    ready,
+    account,
+    // A failed first settings read can still restore a tab-local bookmark.
+    // Otherwise wait for a confirmed preference before consuming the opening.
+    ready: (s: SessionRef, a: boolean) => ready(s) && (!settingsError() || !!cached(s, a, true)?.mark),
     async read(s: SessionRef, a: boolean, signal: AbortSignal) {
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(1800)])
       const local = cached(s, a, true)

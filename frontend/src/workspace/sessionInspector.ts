@@ -1,5 +1,5 @@
 import type { ContentField } from '../domain/session'
-import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { findMessages, messageKey, type MessageMatch } from '../messageSearch'
@@ -18,7 +18,13 @@ export function useSessionInspector(
   const messageSearchOpen = ref(false)
   const query = ref('')
   const messageMatch = shallowRef<MessageMatch | null>(null)
-  const findLoaded = (text: string) => findMessages(transcript.value?.turns ?? [], text)
+  // Only chat expansions participate. The history dialog reads its own independent preview.
+  const expanded = reactive(new Map<string, string>())
+  function updateExpandedText(key: string, text?: string) {
+    if (text === undefined) expanded.delete(key)
+    else expanded.set(key, text)
+  }
+  const findLoaded = (text: string) => findMessages(transcript.value?.turns ?? [], text, expanded)
   const messageMatches = computed(() => findLoaded(query.value))
   const messageQuery = computed({
     get: () => query.value,
@@ -32,7 +38,10 @@ export function useSessionInspector(
   const messageIndex = computed(() =>
     messageMatches.value.findIndex((match) => match.key === messageMatch.value?.key),
   )
-  watch([selected, archived], closeMessageSearch)
+  watch([selected, archived], () => {
+    expanded.clear()
+    closeMessageSearch()
+  })
   function closeMessageSearch() {
     messageSearchOpen.value = false
     messageMatch.value = null
@@ -118,6 +127,7 @@ export function useSessionInspector(
     closeMessageSearch,
     stepMessage,
     findLoaded,
+    updateExpandedText,
     locateHistoryMessage,
     searchHistoryPage,
     historyItem,

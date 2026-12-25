@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
 import { engine } from '../fixture-browser.mjs'
 import { openSessionMenu } from '../session-inspection.mjs'
 import { withWorkspaceFixture } from './fixture.mjs'
@@ -6,7 +7,14 @@ import { loginWorkspace } from './login.mjs'
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 
-async function keyboardChoices(ctx) {
+async function capture(page, name) {
+  const dir = process.env.CODEX_RC_SCREENSHOT_DIR
+  if (!dir) return
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: resolve(dir, name + '.png'), animations: 'disabled', caret: 'hide' })
+}
+
+async function keyboardChoices(ctx, key = 'Enter') {
   const { page, controls, windowWrites } = ctx
   const options = Array.from({ length: 12 }, (_, index) => ({
     label: '选项 ' + index,
@@ -54,6 +62,7 @@ async function keyboardChoices(ctx) {
   await visible(0)
   await page.keyboard.press('ArrowUp')
   await visible(11)
+  if (key === 'Enter') await capture(page, 'keys')
   if (engine === 'chromium') {
     const viewport = await page.context().newCDPSession(page)
     await viewport.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.25 })
@@ -65,19 +74,24 @@ async function keyboardChoices(ctx) {
   assert.deepEqual(await scroll(), initial)
   const last = choices.last()
   await last.dispatchEvent('keydown', { key: 'ArrowUp', isComposing: true })
-  await last.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
-  await last.dispatchEvent('keydown', { key: 'Enter', repeat: true })
+  const confirm = key === 'Space' ? ' ' : key
+  await last.dispatchEvent('keydown', { key: confirm, isComposing: true })
+  await last.dispatchEvent('keydown', { key: confirm, repeat: true })
   await visible(11)
   await last.evaluate((el) => (el.closest('.dialog-body').scrollTop = 0))
-  await page.keyboard.press('Enter')
+  await page.keyboard.press(key)
   await visible(11)
   assert.equal(windowWrites.length, 0)
   await Promise.all([
     page.waitForResponse('**/interactions/same-request/responses'),
-    page.keyboard.press('Enter'),
+    page.keyboard.press(key),
   ])
   assert.equal(windowWrites.length, 1)
   assert.deepEqual(windowWrites[0].body.answers, { choice: ['选项 11'] })
+}
+
+async function spaceChoices(ctx) {
+  await keyboardChoices(ctx, 'Space')
 }
 
 async function panelApprovalFocus(ctx) {
@@ -170,6 +184,9 @@ async function terminalAndStatus(ctx) {
       .map((node) => node.outerHTML.slice(0, 100)),
   )
   assert.deepEqual(obscured, [])
+  const divider = await dialog.getByRole('separator').boundingBox()
+  assert.ok(divider.width >= (await dialog.locator('select').first().boundingBox()).width - 1)
+  await capture(page, 'terminal')
   const close = button(dialog, '关闭模型与权限设置')
   await close.press('Shift+Tab')
   assert.ok(await button(dialog, '关闭').evaluate((el) => el === document.activeElement))
@@ -193,6 +210,7 @@ async function terminalAndStatus(ctx) {
   assert.ok(await page.locator('main.chat').evaluate((node) => node.inert))
   const dismiss = button(details, '关闭额度详情')
   await dismiss.click({ trial: true })
+  await capture(page, 'quota')
   await page.keyboard.press('Tab')
   assert.ok(await dismiss.evaluate((el) => el === document.activeElement))
   await page.keyboard.press('Escape')
@@ -273,7 +291,10 @@ async function historySearch(ctx) {
     await history.getByLabel('历史搜索词').fill('not executed')
     await locate.click()
     await history.waitFor({ state: 'detached' })
-    if (word === 'beta') await check('beta', '1 / 1', 'beta')
+    if (word === 'beta') {
+      await check('beta', '1 / 1', 'beta')
+      await capture(page, 'search')
+    }
   }
   await check('gamma', '1 / 2', 'gamma first')
   await button(page, '下一个匹配').click()
@@ -287,6 +308,7 @@ async function historySearch(ctx) {
   await history.getByText(full.text, { exact: true }).waitFor()
   assert.equal(await button(history, '定位已加载消息').count(), 0)
   assert.ok(await button(history, '当前聊天页无此匹配').isDisabled())
+  await capture(page, 'search-preview')
   assert.equal(previews, 0)
   await button(history, '查看原消息').click()
   await history.locator('.history-search-preview').getByText(full.text, { exact: true }).waitFor()
@@ -302,6 +324,49 @@ async function historySearch(ctx) {
   await history.waitFor({ state: 'detached' })
   await check(partial.text, '1 / 1', partial.text)
   assert.equal(previews, 1)
+  // Only an expansion in the chat itself changes the loaded search scope.
+  await query.fill('仅在原文')
+  await position.getByText('无匹配', { exact: true }).waitFor()
+  await button(page, '加载完整文本').click()
+  await page.locator('.transcript').getByText(full.text, { exact: true }).waitFor()
+  await button(page, '下一个匹配').click()
+  await check('仅在原文', '1 / 1', full.text)
+  await query.fill('beta')
+  await button(page, '搜索更早历史').click()
+  await history.getByLabel('历史搜索词').fill('仅在原文')
+  await button(history, '开始搜索').click()
+  await button(history, '定位已加载消息').click()
+  await history.waitFor({ state: 'detached' })
+  await check('仅在原文', '1 / 1', full.text)
+  assert.equal(previews, 2)
+  await capture(page, 'search-expanded')
+  // Even the same thread, turn and item IDs on another target must start with its own text.
+  const other = { ...partial, text: '另一目标的开头' }
+  await page.route('**/targets/west/threads/shared/transcript?*', (route) =>
+    route.fulfill({
+      json: {
+        targetId: 'west',
+        epoch: 'west-epoch',
+        threadId: 'shared',
+        turns: [{ id: 'turn', status: 'completed', items: [other] }],
+        nextCursor: null,
+      },
+    }),
+  )
+  for (const [title, text] of [
+    ['项目 B', other.text],
+    ['项目 A', partial.text],
+  ]) {
+    await sessionRow(title).locator('.thread-row').click()
+    await page.locator('.transcript').getByText(text, { exact: true }).waitFor()
+    await button(await openSessionMenu(page), '查找消息').click()
+    await query.fill('仅在原文')
+    await position.getByText('无匹配', { exact: true }).waitFor()
+    assert.equal(await page.locator('.message-match').count(), 0)
+    await query.fill(text)
+    await check(text, '1 / 1', text)
+  }
+  assert.equal(previews, 2)
 }
 
 async function delayedSettings(ctx) {
@@ -376,6 +441,8 @@ async function narrowScan(ctx) {
   await scan.waitFor()
   await page.setViewportSize({ width: 740, height: 900 })
   await page.locator('.workspace.mobile-layout').waitFor()
+  await scan.waitFor()
+  await capture(page, 'narrow')
   const gate = Promise.withResolvers()
   await page.route('**/targets/*/scan', async (route) => {
     await gate.promise
@@ -406,6 +473,7 @@ async function narrowScan(ctx) {
 export async function checkAccessibleControls() {
   for (const [run, options] of [
     [keyboardChoices, { viewport: { width: 844, height: 390 } }],
+    [spaceChoices, { viewport: { width: 844, height: 390 } }],
     [panelApprovalFocus],
     [terminalAndStatus, { terminal: true }],
     [historySearch],

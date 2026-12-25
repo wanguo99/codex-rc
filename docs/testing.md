@@ -19,7 +19,7 @@ CODEX_HOME="$dir" codex app-server generate-json-schema --experimental --out "$d
 .venv/bin/python -B -m unittest discover -s tests -p test_protocol_schema.py
 ```
 
-0.179.0 实验性 schema 通过 24 个客户端方法、4 个服务端请求、13 个通知与 20 组字段检查。普通 schema 缺少 `thread/items/read` 和 `thread/settings/update`，单独以 `--schema "$dir/base"` 运行完整检查应拒绝。分页检查跟随 `data.items.$ref`，旧版或新版定义改名均不放宽条目和时间字段要求。该检查不启用任何协议能力。
+0.179.0 和 0.180.0 的实验性 schema 均通过 24 个客户端方法、4 个服务端请求、13 个通知与 20 组字段检查。普通 schema 缺少 `thread/items/read` 和 `thread/settings/update`，单独以 `--schema "$dir/base"` 运行完整检查应拒绝。分页检查跟随 `data.items.$ref`，旧版或新版定义改名均不放宽条目和时间字段要求。该检查不启用任何协议能力。0.180.0 的 `thread/compact/start`、`thread/fork` 仅核对了声明，未在真实会话执行。
 
 ## 高优先级操作回归
 
@@ -114,6 +114,14 @@ npm run build
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
 | `npm run test:browser` | 标签页、主题、项目反馈、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
+
+要复核[单一服务工作台的界面变化](single-service-implementation.md#界面复验)，先在 `frontend/` 构建，再运行以下命令。测试使用合成会话，只有显式设置目录时才写截图。每次使用新建的临时目录，避免覆盖以前的证据。
+
+```bash
+screenshots=$(mktemp -d)
+CODEX_RC_SCREENSHOT_DIR="$screenshots" PLAYWRIGHT_BROWSER=chromium npm run test:accessibility
+printf '%s\n' "$screenshots"
+```
 
 独立领域测试可选择单个用例，不需要运行前序用例：
 

@@ -474,3 +474,84 @@ test('personal: a late disabled reading receipt cannot undo an explicit re-enabl
     { personal },
   )
 })
+
+for (const scenario of ['untouched', 'scrolled', 'switched', 'changed account', 'disabled']) {
+  test('personal: a successful refresh after a failed appearance read · ' + scenario, async () => {
+    await withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow, preferences, versions, publish } = ctx
+      const reads = []
+      let available = false
+      await page.route('**/api/v2/appearance', (route) =>
+        available
+          ? route.fulfill({ json: { revision: 2, settings: { syncReading: scenario !== 'disabled' } } })
+          : route.fulfill({ status: 429, json: { detail: 'busy' } }),
+      )
+      await page.route('**/targets/east/threads/*/reading?*', (route) => {
+        const request = route.request()
+        reads.push([request.method(), new URL(request.url()).pathname.split('/').at(-2)])
+        return route.fulfill({
+          json: {
+            revision: 5,
+            mark: { turn: 'long', item: 'reply', width: 0, block: 8, pages: 1, offset: 0, fraction: 0 },
+          },
+        })
+      })
+      await longChat(ctx, 'earlier')
+      const error = page.getByText('个人设置同步失败，正在沿用本机设置。', { exact: true })
+      await error.waitFor({ state: 'attached' })
+      await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
+      const older = page.getByRole('button', { name: '加载更早消息' })
+      await older.and(page.locator(':enabled')).waitFor()
+      if (scenario === 'scrolled') {
+        await move(page, 420)
+        await page.waitForFunction(() => history.state?.codexRcReadingPositions?.[0]?.mark)
+      } else if (scenario === 'switched') {
+        await sessionRow('辅助项目').locator('.thread-row').click()
+        await page.locator('.chat-header').filter({ hasText: '辅助项目' }).waitFor()
+        await older.and(page.locator(':enabled')).waitFor()
+      } else if (scenario === 'changed account') {
+        preferences.east.scope = 'c'.repeat(64)
+        versions.east.preferencesRevision = 1
+        publish()
+        await page.waitForFunction(
+          (account) => history.state?.codexRcOpenSession?.account === account,
+          preferences.east.scope,
+        )
+      }
+      assert.deepEqual(reads, [])
+      available = true
+      const refresh = async () => {
+        const response = page.waitForResponse('**/api/v2/appearance')
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await (await response).finished()
+        await error.waitFor({ state: 'detached' })
+        await older.and(page.locator(':enabled')).waitFor()
+      }
+      await refresh()
+      if (scenario === 'untouched') {
+        await page.waitForFunction(
+          () => {
+            const top = document.querySelector('.transcript')?.scrollTop
+            return top > 0 && top < 600
+          },
+          undefined,
+          { timeout: 2500 },
+        )
+        await refresh()
+        assert.deepEqual(reads, [['GET', 'shared']])
+      } else if (scenario === 'switched') {
+        await page.waitForFunction(
+          () => history.state?.codexRcReadingPositions?.[0]?.version === 5,
+          undefined,
+          { timeout: 2500 },
+        )
+        assert.deepEqual(reads, [['GET', 'auxiliary-id']])
+      } else {
+        assert.deepEqual(reads, [])
+        const top = await page.locator('.transcript').evaluate((el) => el.scrollTop)
+        if (scenario === 'scrolled') assert.equal(top, 420)
+        else assert.ok(top > 600)
+      }
+    })
+  })
+}

@@ -487,6 +487,7 @@ const reader = useTranscriptReader(
     targetRevision,
     readingRevision,
     (scope) => appearanceLoaded.value && prefs.loaded(scope),
+    () => !!syncError.value,
   ),
 )
 const { selected, transcript, chat } = reader
@@ -522,6 +523,7 @@ const {
   closeMessageSearch,
   stepMessage,
   findLoaded,
+  updateExpandedText,
   locateHistoryMessage,
   searchHistoryPage,
   historyItem,
@@ -2716,6 +2718,7 @@ watch(versions, (next) => {
           :activity-loader="activityLoader"
           :content-loader="contentLoader"
           :item-loader="itemLoader"
+          :update-expanded-text="updateExpandedText"
           @toggle-execution="toggleExecution"
         />
         <div
