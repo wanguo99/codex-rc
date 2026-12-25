@@ -76,6 +76,12 @@ class AppearanceView(StrictBody):
 
 
 def account_appearance(database: Path, identity, change: AppearanceChange | None = None):
+    view, _ = appearance_with_mute_changes(database, identity, change)
+    return view
+
+
+def appearance_with_mute_changes(database: Path, identity, change: AppearanceChange | None):
+    """Read the old and new mute scopes within the same settings transaction."""
     with personal_db(database) as db:
         db.execute("BEGIN IMMEDIATE")
         return _appearance(db, database, identity, change)
@@ -121,7 +127,7 @@ def _appearance(db, database, identity, change):
             save(current)
         revision = current.revision if current else 0
         if change is None:
-            return AppearanceView(revision=revision, settings=current.settings if current else None)
+            return AppearanceView(revision=revision, settings=current.settings if current else None), set()
         if change.revision != revision:
             raise HTTPException(409, "其他设备已修改设置，请重新打开设置。")
         if current and "mutedSessions" not in change.settings.model_fields_set:
@@ -129,6 +135,8 @@ def _appearance(db, database, identity, change):
             change.settings.mutedSessions = current.settings.mutedSessions
         saved = AppearanceView(revision=revision + 1, settings=change.settings)
         save(saved)
-        return saved
+        before = {(s.target, s.threadId) for s in current.settings.mutedSessions} if current else set()
+        after = {(s.target, s.threadId) for s in change.settings.mutedSessions}
+        return saved, before ^ after
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "个人设置暂时不可用。") from exc

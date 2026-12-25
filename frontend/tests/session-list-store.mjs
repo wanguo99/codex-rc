@@ -17,8 +17,11 @@ const vite = await createServer({
   logLevel: 'silent',
 })
 test.after(() => vite.close())
-const { useSessionCatalog, rowKey } = await vite.ssrLoadModule('/src/workspace/sessionCatalogStore.ts')
+const { useSessionCatalog, rowKey, captureSessionAlerts } =
+  await vite.ssrLoadModule('/src/workspace/sessionCatalogStore.ts')
 const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
+const { useWorkspaceAppearance } = await vite.ssrLoadModule('/src/workspace/appearanceStore.ts')
+const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/workspace/workspaceSync.ts')
 const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment.ts')
 const { useSessionList } = await vite.ssrLoadModule('/src/workspace/sessionListStore.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/workspace/sessionPaginationStore.ts')
@@ -80,10 +83,12 @@ function state(t, timeSource = quietTimes, prefs) {
     const catalog = useSessionCatalog((target) => target)
     const preferences = ref({ east: emptyOrganization(), west: emptyOrganization() })
     const appearance = ref(defaults())
+    const refreshing = ref(false)
     const canNotify = (row) => !appearance.value.mutedSessions.some(matchesSession(row))
     const list = useSessionList({
       appearance,
       canNotify,
+      refreshing,
       collapsed: ref(new Set()),
       environments: ref([east, west].map((scope) => ({ ...scope, label: scope.target }))),
       refs: prefs
@@ -95,7 +100,7 @@ function state(t, timeSource = quietTimes, prefs) {
       inputTime: catalog.inputTime,
       timeSource,
     })
-    return { ...catalog, ...list, preferences, scope, appearance, canNotify }
+    return { ...catalog, ...list, preferences, scope, appearance, canNotify, refreshing }
   })
 }
 
@@ -172,6 +177,151 @@ test('legacy popup exclusions migrate once, without muting the inline default or
   saved.mutedSessions = []
   assert.deepEqual(loadAppearance().mutedSessions, [])
   assert.deepEqual(loadAppearance().popupExceptions, popupExceptions)
+})
+
+async function appearanceFixture(t) {
+  const globals = {
+    window: { setTimeout, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    document: { documentElement: { dataset: {} }, querySelector: () => null },
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+  }
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous)
+      else delete globalThis[key]
+    })
+  }
+  bindCentralDevice('browser')
+  bindMutationReadiness(() => true)
+  t.after(() => {
+    bindCentralDevice(null)
+    bindMutationReadiness(null)
+  })
+  const calls = []
+  t.mock.method(globalThis, 'fetch', (path, options) => {
+    const { promise, resolve } = Promise.withResolvers()
+    calls.push({
+      path,
+      method: options.method,
+      answer: (revision, mutedSessions) => resolve(Response.json({ revision, settings: { mutedSessions } })),
+      busy: () => resolve(Response.json({}, { status: 429, headers: { 'Retry-After': '2' } })),
+    })
+    return promise
+  })
+  let store
+  const rows = ref([])
+  const pending = ref([])
+  await renderToString(
+    createSSRApp({
+      setup() {
+        const identity = { mode: 'central', principalId: 'alice', workspaceId: 'site' }
+        store = useWorkspaceAppearance(identity, () => true, () => captureSessionAlerts(rows, pending))
+        return () => null
+      },
+    }),
+  )
+  return { store, calls, rows, pending }
+}
+
+test('newer mute events supersede an initial read before any approval can appear', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const scope = { target: east.target, threadId: 'same' }
+  let current = true
+  const event = createWorkspaceEventHandler({
+    identityCurrent: () => current,
+    refreshMutes: store.refreshMutes,
+    schedule: assert.fail,
+    resetSelection: assert.fail,
+  })
+  const read = store.refreshMutes()
+  const updates = [2, 3, 2].map((revision) => event({ kind: 'mutes', revision }))
+  assert.equal(calls.length, 1)
+  calls[0].answer(1, [])
+  await new Promise(setImmediate)
+  assert.equal(store.loaded.value, false)
+  assert.equal(store.canNotify(scope), false)
+  calls[1].answer(3, [scope])
+  await Promise.all([read, ...updates])
+  assert.equal(store.loaded.value, true)
+  assert.equal(store.canNotify(scope), false)
+  assert.equal(store.canNotify({ ...scope, target: west.target }), true)
+  await event({ kind: 'mutes', revision: 3 })
+  current = false
+  await event({ kind: 'mutes', revision: 4 })
+  assert.deepEqual(calls.map((c) => c.path), ['/api/v2/appearance', '/api/v2/appearance'])
+})
+
+test('rate limited mute sync holds new alerts and leaves unrelated open approvals untouched', async (t) => {
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  const { store, calls, rows, pending } = await appearanceFixture(t)
+  const scope = { ...east, threadId: 'same' }
+  const other = { ...west, threadId: 'same' }
+  const open = store.refreshMutes()
+  calls[0].answer(1, [])
+  await open
+  rows.value = [scope, other].map((item) => ({ ...item, thread: thread(item.threadId, 1) }))
+  pending.value = [{ ...west, items: [{ threadId: 'same', pendingKeys: ['existing'] }] }]
+  const refresh = store.refreshMutes(2)
+  assert.equal(store.canNotify(other), true)
+  rows.value[0].thread.lastAgentVersion = 'new'
+  assert.equal(store.canNotify(scope), false)
+  assert.equal(store.isMuted(scope), false)
+  pending.value.push({ ...east, items: [{ threadId: 'same', pendingKeys: ['new'] }] })
+  assert.equal(store.canNotify(other), true)
+  calls[1].busy()
+  await refresh
+  assert.equal(store.canNotify(scope), false)
+  assert.equal(store.canNotify(other), true)
+  assert.match(store.syncError.value, /暂缓新提醒/)
+  store.retryMutes()
+  assert.equal(calls.length, 2)
+  now = 2000
+  store.retryMutes()
+  store.retryMutes()
+  calls[2].answer(2, [scope])
+  await new Promise(setImmediate)
+  assert.equal(store.syncError.value, '')
+  assert.equal(store.isMuted(scope), true)
+  assert.equal(store.canNotify(scope), false)
+  assert.equal(store.canNotify(other), true)
+  store.retryMutes()
+  assert.equal(calls.length, 3)
+
+  // A reconnect may have missed an event. No message change is necessary
+  // for a newly arrived approval in the same SSH workspace to be held.
+  const reconnect = store.refreshMutes()
+  pending.value[0].items[0].pendingKeys = ['another']
+  assert.equal(store.canNotify(other), false)
+  calls[3].answer(3, [scope])
+  await reconnect
+  assert.equal(store.canNotify(scope), false)
+  assert.equal(store.canNotify(other), true)
+})
+
+test('an open settings panel cannot undo a remote mute and a local save ignores its own event', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const scope = { target: east.target, threadId: 'same' }
+  const open = store.preparePanel()
+  calls[0].answer(1, [])
+  await open
+  const draft = { ...store.appearance.value, theme: 'dark' }
+  const update = store.refreshMutes(2)
+  calls[1].answer(2, [scope])
+  await update
+  assert.equal(await store.savePanel(draft), false)
+  assert.match(store.syncError.value, /其他设备/)
+  assert.equal(store.canNotify(scope), false)
+  const save = store.savePersonal({ mutedSessions: [] })
+  await new Promise(setImmediate)
+  const echo = store.refreshMutes(3)
+  calls[2].answer(3, [])
+  assert.equal(await save, true)
+  await echo
+  assert.equal(store.canNotify(scope), true)
+  assert.deepEqual(calls.map((c) => c.method), ['GET', 'GET', 'PUT'])
 })
 
 test('mute hides unread and pending priority in lists and folders without marking messages read', (t) => {
@@ -393,6 +543,141 @@ test('mixed directories keep every pin above every ordinary row and fold indepen
   assert.deepEqual(s.groups.value.map((g) => g.id), ['flat'])
 })
 
+test('directory selection survives a pin moving from the live snapshot to history', async (t) => {
+  const s = state(t)
+  const pin = thread('pin', 1, { cwd: '/fixture/pinned' })
+  const incoming = thread('incoming', 2, { needsAttention: true })
+  s.preferences.value.east.pins = [pin.id]
+  s.view.value = 'directory'
+  s.catalog.value = [ready(page(east, [pin, incoming]))]
+  s.directoryFilter.value = pin.cwd
+  await nextTick()
+  s.refreshing.value = true
+  s.catalog.value = [ready(page(east, [incoming]))]
+  await nextTick()
+  assert.equal(s.directoryFilter.value, pin.cwd)
+  const dirs = s.filterGroups.value.find((group) => group.kind === 'directory')
+  assert.ok(dirs.options.some((option) => option.value === pin.cwd))
+  assert.deepEqual(s.visibleRows.value, [])
+  const cold = { ...pin, status: 'notLoaded', attached: false }
+  s.catalog.value = [ready(page(east, [incoming, cold], { loadedIds: [incoming.id] }))]
+  s.refreshing.value = false
+  await nextTick()
+  assert.equal(s.directoryFilter.value, pin.cwd)
+  assert.deepEqual(s.visibleRows.value.map((row) => [row.threadId, row.loaded]), [[pin.id, false]])
+  s.refreshing.value = true
+  s.catalog.value = [ready(page(east, [incoming]))]
+  await nextTick()
+  s.refreshing.value = false
+  await nextTick()
+  assert.equal(s.directoryFilter.value, '')
+})
+
+async function scopedPreferences(t, port) {
+  let prefs
+  await renderToString(
+    createSSRApp({
+      setup() {
+        prefs = useScopedPreferences(port)
+        return () => null
+      },
+    }),
+  )
+  t.after(() => prefs.prune([]))
+  return prefs
+}
+
+test('temporary preferences recover server pins without a revision change or a write', async (t) => {
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  let reads = 0
+  let writes = 0
+  let verified = false
+  const prefs = await scopedPreferences(t, {
+    async readPreferences(scope) {
+      reads++
+      if (reads === 2) throw new Error('fixture unavailable')
+      return {
+        ...scope,
+        scope: verified ? 'account' : null,
+        writable: verified,
+        temporary: !verified,
+        revision: verified ? 5 : 0,
+        data: { ...emptyOrganization(), pins: verified ? ['saved'] : [] },
+      }
+    },
+    async writePreferences() {
+      writes++
+    },
+  })
+  const list = state(t, quietTimes, prefs)
+  const rows = [thread('incoming', 2, { needsAttention: true }), thread('saved', 1)]
+  list.catalog.value = [ready(page(east, rows))]
+  await prefs.pull(east)
+  assert.ok(prefs.temporary(east))
+  assert.equal(list.visibleRows.value[0].threadId, 'incoming')
+  await prefs.change(east, (data) => data.pins.push('incoming'))
+  now = 29_999
+  await prefs.pull(east)
+  assert.equal(reads, 1)
+  now++
+  await prefs.pull(east)
+  assert.equal(reads, 2)
+  assert.equal(prefs.notices.value[scopeKey(east)], 'fixture unavailable')
+  now = 59_999
+  await prefs.pull(east)
+  assert.equal(reads, 2)
+  assert.deepEqual(prefs.data(east).pins, ['incoming'])
+  now++
+  await prefs.pull(east)
+  assert.equal(reads, 3)
+  assert.deepEqual(prefs.data(east).pins, ['incoming'])
+  verified = true
+  now += 30_000
+  const recovering = prefs.pull(east)
+  assert.equal(prefs.initialRead(east), false)
+  await recovering
+  assert.equal(prefs.accountScope(east), 'account')
+  assert.deepEqual(prefs.data(east).pins, ['saved'])
+  assert.equal(list.visibleRows.value[0].threadId, 'saved')
+  now += 600_000
+  await prefs.pull(east)
+  assert.equal(reads, 4)
+  assert.equal(writes, 0)
+})
+
+test('preference retry limits are scoped by target, epoch and revision and allow forced reads', async (t) => {
+  t.mock.method(performance, 'now', () => 100)
+  const calls = []
+  const prefs = await scopedPreferences(t, {
+    async readPreferences(scope) {
+      calls.push(scopeKey(scope))
+      if (calls.length === 1) throw new Error('first read failed')
+      return {
+        ...scope,
+        temporary: true,
+        writable: false,
+        scope: null,
+        revision: 0,
+        data: emptyOrganization(),
+      }
+    },
+  })
+  const reconnected = { ...east, epoch: 'new' }
+  await prefs.pull(east, 1)
+  await prefs.pull(east, 1)
+  assert.equal(calls.length, 1)
+  await prefs.pull(east, 2)
+  await prefs.pull(east, 2)
+  await prefs.pull(east, 2, true)
+  await prefs.pull(west, 2)
+  await prefs.pull(reconnected, 2)
+  prefs.prune([west, reconnected])
+  await prefs.pull(west, 2)
+  await prefs.pull(east, 2)
+  assert.deepEqual(calls, [east, east, east, west, reconnected, east].map(scopeKey))
+})
+
 test('RC users sharing an SSH login keep separate pins across updates and reconnects', async (t) => {
   async function workspace(owner, environment, pin) {
     let data = { ...emptyOrganization(), pins: [pin] }
@@ -407,16 +692,7 @@ test('RC users sharing an SSH login keep separate pins across updates and reconn
         return { ...current, revision: ++revision, data }
       },
     }
-    let prefs
-    await renderToString(
-      createSSRApp({
-        setup() {
-          prefs = useScopedPreferences(port)
-          return () => null
-        },
-      }),
-    )
-    t.after(() => prefs.prune([]))
+    const prefs = await scopedPreferences(t, port)
     const list = state(t, { ...quietTimes, identityKey: () => owner }, prefs)
     list.view.value = 'directory'
     list.sort.value = 'message-recent'

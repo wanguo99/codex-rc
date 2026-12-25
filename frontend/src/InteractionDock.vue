@@ -91,9 +91,15 @@ const stack = ref<HTMLElement | null>(null)
 type Entry = { group: Group; response?: OperationState } & (
   InteractionCard | { key: string; request?: undefined; batch?: undefined }
 )
+function showWindow({ scope }: RequestSource) {
+  return props.canNotify(scope) && props.automatic(scope)
+}
+function isDelivering(id: string) {
+  return deferredAnswers.has(id) || submitting.value === id
+}
 const windows = computed(() =>
   [...groups.values()].flatMap<Entry>((group) => {
-    if (!props.canNotify(group.source.scope)) return []
+    if (!showWindow(group.source)) return []
     const requests = group.snapshot?.pending
     if (!requests?.length) {
       const key = keyOf(group.source.scope)
@@ -105,10 +111,7 @@ const windows = computed(() =>
     return requests.flatMap((request) => {
       const key = interactionKey(group.source.scope, request.key)
       const response = props.responseState(group.source.scope, request.key)
-      return hidden.has(key) ||
-        deferredAnswers.has(key) ||
-        submitting.value === key ||
-        response === 'confirmed'
+      return hidden.has(key) || isDelivering(key) || response === 'confirmed'
         ? []
         : interactionCards(request, group.drafts.get(request.key)).map((card) => ({
             ...card,
@@ -575,12 +578,8 @@ function sync() {
   const byKey = new Map(props.sources.map((source) => [keyOf(source.scope), source]))
   for (const [key, group] of groups) {
     const status = props.status(group.source.scope)
-    // A mute closes manual windows as well. Keep an explicitly queued answer
-    // under the normal validation and cancellation rules until it settles.
-    const closeWindow = props.canNotify(group.source.scope)
-      ? group.automatic && !props.automatic(group.source.scope)
-      : !hasDelivery(group)
-    if (status === 'gone' || status === 'done' || closeWindow) {
+    // Changing presentation must not cancel an explicitly queued or submitting answer.
+    if (status === 'gone' || status === 'done' || (!showWindow(group.source) && !hasDelivery(group))) {
       remove(group, status === 'done')
       continue
     }
@@ -630,7 +629,7 @@ function sync() {
   if (document.visibilityState === 'visible') {
     const candidates = props.sources.filter(
       (source) =>
-        props.automatic(source.scope) &&
+        showWindow(source) &&
         !groups.has(keyOf(source.scope)) &&
         props.status(source.scope) === 'ready' &&
         source.keys.some((key) => !hidden.has(interactionKey(source.scope, key))),
@@ -649,7 +648,7 @@ function sync() {
   pump()
 }
 function open(source: RequestSource, trigger?: HTMLElement | null) {
-  if (!props.canNotify(source.scope)) return
+  if (!showWindow(source)) return
   const key = keyOf(source.scope)
   const group = groups.get(key)
   for (const request of group?.snapshot?.pending ?? [])
@@ -866,7 +865,7 @@ function dismissFront() {
   close(front.value)
   return true
 }
-defineExpose({ open, clear, dismissFront })
+defineExpose({ open, clear, dismissFront, isDelivering })
 </script>
 
 <template>

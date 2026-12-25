@@ -102,8 +102,6 @@ export function useSessionInteractions(options: Options) {
   const inlinePresented = reactive(new Set<string>())
   const inlineTarget = ref<HTMLElement | null>(null)
 
-  const pendingIdentity = (row: PendingRow, request: string) =>
-    JSON.stringify([row.target, row.epoch, row.threadId, request])
   const globalPopup = (scope: SessionRef) =>
     canNotify(scope) &&
     appearance.value.autoInteractionPopup !== appearance.value.popupExceptions.some(matchesSession(scope))
@@ -116,7 +114,10 @@ export function useSessionInteractions(options: Options) {
     if (dockInteractions.value || archived.value || !selected.value) return undefined
     const row = visiblePending.value.find((row) => rowKey(row) === rowKey(selected.value!))
     if (!row) return undefined
-    const hiddenKeys = row.pendingKeys.filter((key) => inlinePresented.has(pendingIdentity(row, key)))
+    const hiddenKeys = row.pendingKeys.filter((key) => {
+      const id = interactionKey(row, key)
+      return inlinePresented.has(id) || interactionDock.value?.isDelivering(id)
+    })
     if (hiddenKeys.length < row.pendingKeys.length) return { ...row, hiddenKeys }
   })
   function pendingSource(row: PendingRow): RequestSource {
@@ -137,7 +138,7 @@ export function useSessionInteractions(options: Options) {
     if (globalPopup(row))
       interactionDock.value?.open(pendingSource(row), event?.currentTarget as HTMLElement | null)
     else {
-      for (const key of row.pendingKeys) inlinePresented.delete(pendingIdentity(row, key))
+      for (const key of row.pendingKeys) inlinePresented.delete(interactionKey(row, key))
       void openSession(row)
     }
   }
@@ -145,10 +146,10 @@ export function useSessionInteractions(options: Options) {
     const row = activeInteraction.value
     if (!row) return
     if (key) {
-      inlinePresented.add(pendingIdentity(row, key))
+      inlinePresented.add(interactionKey(row, key))
       return
     }
-    for (const id of row.pendingKeys) inlinePresented.add(pendingIdentity(row, id))
+    for (const id of row.pendingKeys) inlinePresented.add(interactionKey(row, id))
     schedule()
   }
   function interactionConnected(row: EnvironmentScope) {
@@ -268,7 +269,7 @@ export function useSessionInteractions(options: Options) {
     else forgetForbidden(scope)
   }
   watch(allPending, (rows) => {
-    const live = new Set(rows.flatMap((row) => row.pendingKeys.map((key) => pendingIdentity(row, key))))
+    const live = new Set(rows.flatMap((row) => row.pendingKeys.map((key) => interactionKey(row, key))))
     for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
   })
   const pendingReads = new Map<string, { scope: EnvironmentScope; controller: AbortController }>()

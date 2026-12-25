@@ -293,10 +293,22 @@ class Notifications:
         key = (entry.target, entry.manager.epoch, thread, kind, ident)
         if key in self.seen:
             return
-        self.seen[key] = None
+        self.seen[key] = (entry.owner.user_id, entry.owner.workspace_id)
         if len(self.seen) > 2048:
             self.seen.popitem(last=False)
         self.queue.put_nowait((monotonic(), key))
+
+    def mutes_changed(self, owner, changed):
+        # Keep deduplication keys but retire pending and in-flight deliveries
+        # across either edge of a mute. The native event path stays free of I/O.
+        group = (owner.user_id, owner.workspace_id)
+        for key, recipient in self.seen.items():
+            target, _, thread, _, _ = key
+            if recipient == group and (target, thread) in changed:
+                self.seen[key] = None
+        for ticket, (_, recipient, _, target, _, thread) in list(self.links.items()):
+            if recipient == group and (target, thread) in changed:
+                del self.links[ticket]
 
     def live(self, target, epoch, thread):
         entry = self.connections.active.get(target)
@@ -317,6 +329,9 @@ class Notifications:
         target, epoch, thread, kind, ident = key
         entry = self.live(target, epoch, thread)
         owner = entry.owner
+        group = (owner.user_id, owner.workspace_id)
+        if self.seen.get(key) != group:
+            return
         with self.repo.db() as db:
             devices = [
                 r[0]
@@ -338,7 +353,11 @@ class Notifications:
             return
 
         def valid():
-            if monotonic() - created > 60 or self.live(target, epoch, thread) is not entry:
+            if (
+                self.seen.get(key) != group
+                or monotonic() - created > 60
+                or self.live(target, epoch, thread) is not entry
+            ):
                 return False
             s = entry.manager.require(thread)
             if kind in ("approval", "question"):
@@ -357,7 +376,7 @@ class Notifications:
             if not data:
                 continue
             ticket = secrets.token_urlsafe(24)
-            self.links[ticket] = (monotonic() + 86400, owner.user_id, device, target, epoch, thread)
+            self.links[ticket] = (monotonic() + 86400, group, device, target, epoch, thread)
             if len(self.links) > 2048:
                 self.links.popitem(last=False)
 
@@ -401,11 +420,15 @@ def install_notifications(app, service, require):
     async def open_notification(request: Request, ticket: str):
         owner = require(request)
         try:
-            expires, user, device, target, epoch, thread = service.links[ticket]
-            if expires < monotonic() or (user, device) != (owner.user_id, owner.device_id):
+            expires, group, device, target, epoch, thread = service.links[ticket]
+            if (
+                expires < monotonic()
+                or group != (owner.user_id, owner.workspace_id)
+                or device != owner.device_id
+            ):
                 raise KeyError()
             entry = service.live(target, epoch, thread)
-            if (entry.owner.user_id, entry.owner.workspace_id) != (user, owner.workspace_id):
+            if (entry.owner.user_id, entry.owner.workspace_id) != group:
                 raise KeyError()
             # The service worker resolves the ticket immediately before displaying
             # a Web Push that may have been queued by the provider before mute.

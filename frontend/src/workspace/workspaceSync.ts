@@ -15,6 +15,7 @@ type SyncOptions = {
   identityCurrent: () => boolean
   initialReadInFlight: () => boolean
   resetSelection: () => void
+  refreshMutes: (revision: number) => void
   receiveTranscript: (event: Extract<WorkspaceEvent, { kind: 'transcript' }>) => void
   applyPendingVersions: (versions: EnvironmentVersions, previous: EnvironmentVersions | null) => void
   refreshPending: (scope: EnvironmentScope) => void
@@ -30,6 +31,7 @@ export function createWorkspaceEventHandler(options: SyncOptions) {
   const { versions, catalog } = options
   return (event: WorkspaceEvent) => {
     if (!options.identityCurrent()) return
+    if (event.kind === 'mutes') return options.refreshMutes(event.revision)
     if (event.kind === 'probing') return options.probing()
     if (event.kind === 'responsive') return options.responsive()
     if (event.kind === 'transcript') {

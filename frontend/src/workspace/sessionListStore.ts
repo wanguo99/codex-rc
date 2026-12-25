@@ -24,6 +24,7 @@ type Options = {
   searchSource: SearchSource
   appearance: Ref<Appearance>
   canNotify: (row: Row) => boolean
+  refreshing?: Readonly<Ref<boolean>>
   collapsed: Ref<Set<string>>
   environments: Ref<EnvironmentSummary[]>
   refs: Readonly<Ref<Row[]>>
@@ -125,16 +126,18 @@ export function useSessionList(options: Options) {
     }
     return peers
   })
-  const directories = computed(() =>
-    [
-      ...new Set(
-        refs.value
-          .filter((row) => !selectedEnvironment.value || row.target === selectedEnvironment.value)
-          .map((row) => directoryPath(row.thread.cwd))
-          .filter(Boolean),
-      ),
-    ].sort(compareDirectories),
-  )
+  const directories = computed(() => {
+    const paths = new Set(
+      refs.value
+        .filter((row) => !selectedEnvironment.value || row.target === selectedEnvironment.value)
+        .map((row) => directoryPath(row.thread.cwd))
+        .filter(Boolean),
+    )
+    // A just-unloaded session can disappear between the live and history reads.
+    // Keep the selected option until the full catalog can confirm its removal.
+    if (options.refreshing?.value && directoryFilter.value) paths.add(directoryFilter.value)
+    return [...paths].sort(compareDirectories)
+  })
   const filterGroups = computed<SessionFilterGroup[]>(() => [
     ...(options.environmentLabels
       ? [

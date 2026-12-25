@@ -11,7 +11,7 @@ from anyio import move_on_after
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from ..domain import Conflict
-from ..events import ServiceUpdating, WorkbenchPing, WorkbenchVisibility, client_message
+from ..events import MutesChanged, ServiceUpdating, WorkbenchPing, WorkbenchVisibility, client_message
 from ..monitor import EventHealth, EVENT_STALL_SECONDS
 from .live_transcript import (
     activity_projection,
@@ -19,6 +19,7 @@ from .live_transcript import (
     live_patch,
     live_projection,
 )
+from .web_identity import CentralIdentity
 
 
 async def _notify_update(ws: WebSocket):
@@ -38,6 +39,7 @@ class OwnerEvents:
         self.ready = asyncio.Event()
         self.changed = asyncio.Queue(maxsize=1)
         self.versions = {}
+        self.mute_revision = 0
         self.workbenches = {}
         self.last_tick = monotonic()
         self.task = asyncio.create_task(self.run())
@@ -134,6 +136,7 @@ class EventServices:
     user_watchers: dict[str, int]
     announce_update: Callable[[], Awaitable[None]]
     operational_counts: Callable[[], dict]
+    mutes_changed: Callable[[CentralIdentity, int], None]
 
 
 def install_catalog_events(
@@ -146,6 +149,13 @@ def install_catalog_events(
     health = EventHealth()
     updating = False
     flushed = asyncio.Event()
+
+    def mutes_changed(owner, revision):
+        feed = feeds.get((owner.user_id, owner.workspace_id))
+        if feed and revision > feed.mute_revision:
+            feed.mute_revision = revision
+            for listener in feed.listeners:
+                listener.set()
 
     async def announce_update():
         nonlocal updating
@@ -236,6 +246,7 @@ def install_catalog_events(
             feed.wake()
             incoming = asyncio.create_task(ws.receive())
             previous = None
+            mute_revision = 0
             ping = None
             subscription = None
             previous_live = None
@@ -293,6 +304,11 @@ def install_catalog_events(
                             }
                         )
                     previous = current
+                if feed.mute_revision > mute_revision:
+                    mute_revision = feed.mute_revision
+                    update = MutesChanged(type="mutes.changed", schemaVersion=2, revision=mute_revision)
+                    async with asyncio.timeout(5):
+                        await ws.send_json(update.model_dump())
                 if subscription is not None and subscription.scope is not None and not incoming.done():
                     scope = subscription.scope
                     # This is the only transcript scope on this device-bound
@@ -406,4 +422,4 @@ def install_catalog_events(
             with move_on_after(2, shield=True):
                 await asyncio.gather(*tasks, return_exceptions=True)
 
-    return EventServices(user_watchers, announce_update, observe)
+    return EventServices(user_watchers, announce_update, observe, mutes_changed)

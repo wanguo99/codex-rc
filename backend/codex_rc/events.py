@@ -50,6 +50,12 @@ class ServiceUpdating(BaseModel):
     schemaVersion: Literal[2]
 
 
+class MutesChanged(BaseModel):
+    type: Literal["mutes.changed"]
+    schemaVersion: Literal[2]
+    revision: Sequence
+
+
 _CLIENT = TypeAdapter(
     Annotated[TranscriptSubscribe | WorkbenchPing | WorkbenchVisibility, Field(discriminator="type")]
 )
@@ -131,7 +137,7 @@ def event_contract(version):
 
     if version != "v2":
         raise ValueError("Only Central v2 events are supported.")
-    model = TypeAdapter(TargetChange | LiveTranscript | WorkbenchPong | ServiceUpdating)
+    model = TypeAdapter(TargetChange | LiveTranscript | WorkbenchPong | ServiceUpdating | MutesChanged)
     result = model.json_schema()
     client = _CLIENT.json_schema()
     result["$defs"].update(client.pop("$defs", {}))
@@ -142,6 +148,7 @@ def event_contract(version):
             "x-path": f"/api/{version}/tabs/{{slot}}/events",
             "x-authentication": "HTTPS Origin, active browser cookie and matching device subprotocol required. Rechecked before delivery. Transcript patches additionally require ownership of the selected target and thread.",
             "x-client-message": client,
+            "x-mutes": "mutes.changed carries only the appearance revision for the authenticated user and workspace. Read /api/v2/appearance for the current mute list. No target or transcript subscriptions change.",
             "x-visibility": "workbench.visibility reports this authenticated tab only. A visible tab renews every 20 seconds. Suppress automatic notifications for this device until hidden, disconnected or expired after 45 seconds.",
             "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
             "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",

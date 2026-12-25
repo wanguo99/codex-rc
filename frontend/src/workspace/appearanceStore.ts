@@ -1,8 +1,8 @@
 import { request, ApiError, type ApiSchema } from '../api'
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { defaults, loadAppearance, saveAppearance, type Appearance, type SessionScope } from '../appearance'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
-import type { IdentityContext } from '../domain/scope'
+import type { IdentityContext, SessionRef } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
 
 type PersonalChange = Partial<ApiSchema<'PersonalSettings'>>
@@ -46,7 +46,13 @@ function personal({
   }
 }
 
-export function useWorkspaceAppearance(identity: IdentityContext, editing: () => boolean) {
+type AlertCheck = (scope: SessionRef) => boolean
+
+export function useWorkspaceAppearance(
+  identity: IdentityContext,
+  editing: () => boolean,
+  captureAlerts: () => AlertCheck,
+) {
   // Identity is verified before the workspace mounts. Keep the layout through a
   // device rotation for the same principal, scoped to this origin and workspace.
   const scope = JSON.stringify([identity.mode, identity.principalId, identity.workspaceId])
@@ -84,36 +90,77 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
   const saving = ref(false)
   const loaded = ref(false)
   const muted = computed(() => new Set(appearance.value.mutedSessions.map(sessionId)))
-  const canNotify = (scope: SessionScope) =>
-    loaded.value && (!muted.value.size || !muted.value.has(sessionId(scope)))
+  const isMuted = (scope: SessionScope) => !!muted.value.size && muted.value.has(sessionId(scope))
+  const unchanged = shallowRef<AlertCheck>()
+  const canNotify = (scope: SessionRef) =>
+    loaded.value && !isMuted(scope) && (!unchanged.value || unchanged.value(scope))
   let revision = 0
+  let muteRevision = 0
+  let retryAt = 0
+  let panelRevision = 0
   let disposed = false
   let pending: Promise<void> | undefined
   let writing: Promise<boolean> | undefined
   function apply(view: ApiSchema<'AppearanceView'>) {
-    if (disposed) return
+    if (disposed || view.revision < muteRevision) return
     revision = view.revision
     if (view.settings) appearance.value = { ...appearance.value, ...view.settings }
+    unchanged.value = undefined
+    retryAt = 0
     syncError.value = ''
   }
+  async function readPersonal() {
+    try {
+      while (!disposed) {
+        const requested = muteRevision
+        const view = await request<ApiSchema<'AppearanceView'>>(endpoint)
+        // Do not publish an old list, even for a single render on first load.
+        // Coalesce all mute changes received during this read into one retry.
+        if (view.revision >= muteRevision) {
+          apply(view)
+          return
+        }
+        if (requested === muteRevision) throw new Error('Stale appearance revision')
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.retryAfterMs) retryAt = performance.now() + error.retryAfterMs
+      if (!disposed)
+        syncError.value = unchanged.value
+          ? '正在重新核对勿扰设置，暂缓新提醒。'
+          : '个人设置同步失败，正在沿用本机设置。'
+    } finally {
+      pending = undefined
+      if (!disposed && !unchanged.value) loaded.value = true
+    }
+  }
   function refresh(): Promise<void> | undefined {
-    if (disposed) return
+    if (disposed || (unchanged.value && performance.now() < retryAt)) return
     // Opening Settings during a quick action must not seed the editor with a
     // pre-save copy that could later overwrite the just-confirmed mute list.
     if (writing) return writing.then(() => refresh())
-    pending ??= request<ApiSchema<'AppearanceView'>>(endpoint)
-      .then(apply)
-      .catch(() => {
-        if (!disposed) syncError.value = '个人设置同步失败，正在沿用本机设置。'
-      })
-      .finally(() => {
-        loaded.value = true
-        pending = undefined
-      })
+    pending ??= readPersonal()
     return pending
   }
+  async function preparePanel() {
+    await refresh()
+    panelRevision = revision
+  }
+  async function refreshMutes(next?: number) {
+    // A new settings revision can arrive before our own PUT response, or
+    // while a GET still holds an older snapshot. On reconnect we can also
+    // have missed the event entirely, so verify before allowing new alerts.
+    if (disposed || (next !== undefined && next <= revision)) return
+    if (next !== undefined) muteRevision = Math.max(muteRevision, next)
+    unchanged.value ??= captureAlerts()
+    if (writing) await writing
+    if (disposed || (next !== undefined && next <= revision)) return
+    await refresh()
+  }
+  function retryMutes() {
+    if (unchanged.value && !pending && !writing) void refresh()
+  }
   function foreground() {
-    if (!document.hidden && !editing()) void refresh()
+    if (!document.hidden && (!editing() || unchanged.value)) void refresh()
   }
   onMounted(() => {
     void refresh()
@@ -125,21 +172,28 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
   })
-  function savePersonal(changes: PersonalChange | (() => PersonalChange)) {
+  function savePersonal(changes: PersonalChange | (() => PersonalChange), expected?: number) {
     if (saving.value || disposed) return Promise.resolve(false)
     saving.value = true
-    writing = writePersonal(changes)
+    writing = writePersonal(changes, expected)
     return writing
   }
-  async function writePersonal(changes: PersonalChange | (() => PersonalChange)) {
+  async function writePersonal(changes: PersonalChange | (() => PersonalChange), expected?: number) {
     try {
       await pending
       if (disposed) return false
+      // A remote mute updates the workspace immediately, but an already open
+      // settings editor must never save its old list against the new revision.
+      if (revision < muteRevision || (expected !== undefined && expected !== revision)) {
+        syncError.value = '其他设备已修改设置，请重新打开设置。'
+        return false
+      }
       const body: ApiSchema<'AppearanceChange'> = {
         revision,
         settings: { ...personal(appearance.value), ...(typeof changes === 'function' ? changes() : changes) },
       }
       apply(await request<ApiSchema<'AppearanceView'>>(endpoint, body, 'PUT'))
+      if (expected !== undefined) panelRevision = revision
       return !disposed
     } catch (e) {
       if (!disposed)
@@ -157,7 +211,7 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     void savePersonal({ theme })
   }
   function savePanel(value: Appearance) {
-    return savePersonal(personal(value))
+    return savePersonal(personal(value), panelRevision)
   }
   system.addEventListener('change', systemChanged)
   watch(theme, applyDocumentTheme, { immediate: true, flush: 'sync' })
@@ -191,8 +245,11 @@ export function useWorkspaceAppearance(identity: IdentityContext, editing: () =>
     theme,
     setTheme,
     clearDevice,
-    refresh,
+    preparePanel,
+    refreshMutes,
+    retryMutes,
     loaded,
+    isMuted,
     canNotify,
     savePanel,
     savePersonal,

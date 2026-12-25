@@ -480,6 +480,33 @@
       "title": "LiveTurn",
       "type": "object"
     },
+    "MutesChanged": {
+      "properties": {
+        "revision": {
+          "exclusiveMaximum": 9007199254740992,
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "const": 2,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "type": {
+          "const": "mutes.changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "schemaVersion",
+        "revision"
+      ],
+      "title": "MutesChanged",
+      "type": "object"
+    },
     "ServiceUpdating": {
       "properties": {
         "schemaVersion": {
@@ -707,6 +734,9 @@
     },
     {
       "$ref": "#/$defs/ServiceUpdating"
+    },
+    {
+      "$ref": "#/$defs/MutesChanged"
     }
   ],
   "title": "Codex RC v2 server events",
@@ -738,6 +768,7 @@
     "1013": "Capacity or request rate limit reached"
   },
   "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
+  "x-mutes": "mutes.changed carries only the appearance revision for the authenticated user and workspace. Read /api/v2/appearance for the current mute list. No target or transcript subscriptions change.",
   "x-path": "/api/v2/tabs/{slot}/events",
   "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Missing or mismatched device subprotocols are rejected.",
   "x-ssh-terminal": {

@@ -2428,7 +2428,7 @@ for (const mode of ['dock', 'inline']) {
   }
 }
 
-for (const outcome of ['ready', 'muted', 'edited', 'disconnected']) {
+for (const outcome of ['ready', 'muted', 'muted-inline', 'edited', 'disconnected']) {
   test(`interactions: front async answer with a same-thread approval (${outcome})`, async () => {
     await loggedIn(async (ctx) => {
       const { page, a, controls, publish, updateAttention, versions, windowWrites, sessionRow } = ctx
@@ -2504,10 +2504,40 @@ for (const outcome of ['ready', 'muted', 'edited', 'disconnected']) {
         return
       }
 
+      const entry = sessionRow('项目 A')
+      async function muteWhileQueued() {
+        await entry.locator('.row-more').click()
+        await entry.getByRole('button', { name: '勿扰', exact: true }).click()
+        await entry.getByLabel('已勿扰').waitFor()
+        await stack.waitFor({ state: 'detached' })
+        await queued.waitFor()
+      }
+      let approve = stack.getByRole('button', { name: '同意本次', exact: true })
+      if (outcome === 'muted-inline') {
+        await muteWhileQueued()
+        await page.getByRole('button', { name: '系统设置', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: '系统设置' })
+        await dialog.getByRole('tab', { name: '交互', exact: true }).click()
+        await dialog.getByLabel('待处理交互', { exact: true }).selectOption({ label: '会话内' })
+        await dialog.getByRole('button', { name: '保存设置' }).click()
+        await dialog.getByText('已保存', { exact: true }).waitFor()
+        await dialog.getByRole('button', { name: '关闭设置', exact: true }).click()
+        await entry.locator('.row-more').click()
+        await entry.getByRole('button', { name: '取消勿扰', exact: true }).click()
+        const inline = page.locator('.reader-inline-interaction')
+        approve = inline.getByRole('button', { name: '允许本次', exact: true })
+        await approve.waitFor()
+        await cancel.waitFor()
+        await queued.waitFor()
+        assert.equal(await inline.locator('.request-card').count(), 1)
+        assert.equal(await inline.getByText('请填写本次答复', { exact: true }).count(), 0)
+        assert.equal(await stack.locator('.interaction-banner-main, .request-card').count(), 0)
+        assert.equal(windowWrites.length, 0)
+      }
       const approved = page.waitForResponse((response) =>
         response.url().endsWith('/ordered-approval/responses'),
       )
-      await stack.getByRole('button', { name: '同意本次', exact: true }).click()
+      await approve.click()
       await approved
       await cancel.waitFor()
       await queued.waitFor()
@@ -2517,20 +2547,15 @@ for (const outcome of ['ready', 'muted', 'edited', 'disconnected']) {
         [approval.key],
       )
       if (outcome === 'muted') {
-        const entry = sessionRow('项目 A')
-        await entry.locator('.row-more').click()
-        await entry.getByRole('button', { name: '勿扰', exact: true }).click()
-        await entry.getByLabel('已勿扰').waitFor()
-        await stack.waitFor({ state: 'detached' })
-        await queued.waitFor()
+        await muteWhileQueued()
         assert.equal(windowWrites.length, 1)
       }
       question.responseDisabled = false
       if (outcome === 'edited') question.questions[0].question = '请核对已修改的问题'
       const answered =
-        outcome === 'ready' || outcome === 'muted'
-          ? page.waitForResponse((response) => response.url().endsWith('/ordered-question/responses'))
-          : undefined
+        outcome === 'edited'
+          ? undefined
+          : page.waitForResponse((response) => response.url().endsWith('/ordered-question/responses'))
       update()
       if (answered) {
         await answered
@@ -3779,6 +3804,43 @@ for (const automatic of [true, false])
       { personal },
     )
   })
+
+test('appearance: remote mute changes close popups and survive an old settings dialog', async () => {
+  const personal = { revision: 1, settings: { mutedSessions: [] } }
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, controls, sessionRow, interactionWrites } = ctx
+      await loginWorkspace(ctx)
+      const entry = sessionRow('项目 B')
+      const popup = page.locator('.interaction-window-stack')
+      await popup.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+      const change = (mutedSessions) => {
+        personal.settings.mutedSessions = mutedSessions
+        controls.eventSocket.send(
+          JSON.stringify({ type: 'mutes.changed', schemaVersion: 2, revision: ++personal.revision }),
+        )
+      }
+      const west = [{ target: 'west', threadId: 'shared' }]
+      change(west)
+      await entry.getByLabel('已勿扰').waitFor()
+      await popup.waitFor({ state: 'detached' })
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '系统设置' })
+      const save = dialog.getByRole('button', { name: '保存设置' })
+      await save.waitFor()
+      change([])
+      await entry.locator('.bell').waitFor({ state: 'detached' })
+      await save.click()
+      await dialog.getByText(/其他设备已修改设置/).waitFor()
+      assert.deepEqual(personal.settings.mutedSessions, [])
+      assert.equal(personal.revision, 3)
+      assert.equal(interactionWrites.length, 0)
+      await dialog.getByRole('button', { name: '关闭设置' }).click()
+      await popup.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+    },
+    { personal },
+  )
+})
 
 test('appearance: mute closes manual alerts and keeps live text and native requests available', async () => {
   const personal = { revision: 0, settings: null }

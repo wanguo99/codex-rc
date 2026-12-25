@@ -84,6 +84,7 @@ export type InteractionSnapshot = {
 export type ConnectionIssue = 'update' | 'restart' | 'network'
 export type WorkspaceEvent =
   | { kind: 'versions'; versions: EnvironmentVersions }
+  | { kind: 'mutes'; revision: number }
   | { kind: 'disconnected'; issue: ConnectionIssue }
   | { kind: 'probing' }
   | { kind: 'responsive' }

@@ -139,6 +139,11 @@ export function subscribeEvents(
         const value = JSON.parse(event.data)
         if (value?.type === 'service.updating' && value.schemaVersion === 2)
           return disconnect(stream, false, 'update')
+        if (value?.type === 'mutes.changed') {
+          if (value.schemaVersion === 2 && Number.isSafeInteger(value.revision) && value.revision > 0)
+            listener({ kind: 'mutes', revision: value.revision })
+          return
+        }
         if (value?.type === 'workbench.pong') {
           if (probeTimer !== undefined && value.schemaVersion === 2 && value.sequence === probeSequence) {
             cancelProbe()

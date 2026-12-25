@@ -76,6 +76,21 @@ export async function runCatalogChat(context) {
   await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
   await directoryFilter.selectOption('/fixture/archive')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
+  const scan = page.getByRole('button', { name: '扫描会话', exact: true })
+  const unavailable = page.getByRole('alert').filter({ hasText: 'west · 历史目录暂不可用' })
+  controls.westUnavailable = true
+  try {
+    await scan.click()
+    await unavailable.waitFor()
+    assert.equal(await directoryFilter.inputValue(), '/fixture/archive')
+    assert.ok(await sessionRow('历史项目').isVisible())
+  } finally {
+    controls.westUnavailable = false
+  }
+  await scan.click()
+  await unavailable.waitFor({ state: 'detached' })
+  assert.equal(await directoryFilter.inputValue(), '/fixture/archive')
+  assert.ok(await sessionRow('历史项目').isVisible())
   await directoryFilter.selectOption('')
   await statusFilter.selectOption('unloaded')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })

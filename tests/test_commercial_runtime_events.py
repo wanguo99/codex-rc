@@ -139,6 +139,63 @@ class RuntimeEvents(CatalogFixture):
         self.assertEqual(set((await stream.event())["targets"]), set(self.ids))
         return stream
 
+    async def test_mute_changes_reach_only_the_owners_devices_without_revealing_sessions(self):
+        peer = self.peer()
+        first = await self.subscribe(self.a)
+        second = await self.subscribe(peer)
+        other = Workspace(self, self.b)
+        await other.event()
+        path = "/api/v2/appearance"
+        settings = dict(
+            theme="dark",
+            chatWidth=90,
+            statusFields=[],
+            renderAllMessages=False,
+            autoInteractionPopup=True,
+            terminalPasteEnter=True,
+            confirmSystemPaste=True,
+            mutedSessions=[dict(target=self.alpha.target, threadId=T)],
+        )
+
+        async def save(client, revision, status=200):
+            response = await client.put(path, json=dict(revision=revision, settings=settings))
+            self.assertEqual(response.status_code, status, response.text)
+
+        async def expect_revision(revision):
+            expected = {"type": "mutes.changed", "schemaVersion": 2, "revision": revision}
+            for stream in (first, second):
+                self.assertEqual(await stream.event("mutes.changed"), expected)
+
+        async def expect_no_mute(stream):
+            # The send loop answers probes before publishing invalidations.
+            # Two replies ensure that a full loop has completed since the save.
+            async with asyncio.timeout(4):
+                for sequence in (5, 6):
+                    stream.ping(sequence)
+                    while True:
+                        message = await stream.outgoing.get()
+                        self.assertEqual(message["type"], "websocket.send")
+                        frame = json.loads(message["text"])
+                        self.assertNotEqual(frame["type"], "mutes.changed")
+                        if frame["type"] == "workbench.pong":
+                            self.assertEqual(frame["sequence"], sequence)
+                            break
+
+        await save(self.a, 0)
+        await expect_revision(1)
+        self.assertEqual(
+            (await peer.get(path)).json()["settings"]["mutedSessions"], settings["mutedSessions"]
+        )
+        settings["theme"] = "light"
+        await save(peer, 1)
+        settings["mutedSessions"] = []
+        await save(self.a, 1, 409)
+        # Neither a theme change nor a rejected stale edit should invalidate mutes.
+        await expect_no_mute(first)
+        await save(peer, 2)
+        await expect_revision(3)
+        await expect_no_mute(other)
+
     async def attached(self):
         await until(
             lambda: all(

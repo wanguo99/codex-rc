@@ -101,6 +101,7 @@ import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {
+  captureSessionAlerts,
   resultTarget,
   loadedState,
   useSessionCatalog,
@@ -165,8 +166,11 @@ const settingsPanel = ref<'settings' | 'version'>()
 const loadingSettings = ref(false)
 const {
   loaded: appearanceLoaded,
+  isMuted,
   canNotify,
-  refresh: refreshAppearance,
+  preparePanel,
+  refreshMutes,
+  retryMutes,
   savePanel,
   savePersonal,
   saving: savingSettings,
@@ -176,7 +180,11 @@ const {
   theme: resolvedTheme,
   setTheme,
   clearDevice: clearAppearance,
-} = useWorkspaceAppearance(props.identity, () => settingsPanel.value === 'settings')
+} = useWorkspaceAppearance(
+  props.identity,
+  () => settingsPanel.value === 'settings',
+  () => captureSessionAlerts(refs, pending),
+)
 let connectionEntry: HTMLButtonElement | null = null
 const activePanel = computed(
   () =>
@@ -358,7 +366,7 @@ function navigate(action: RailAction) {
       settingsPanel.value = action
       if (action === 'settings') {
         loadingSettings.value = true
-        void Promise.resolve(refreshAppearance()).finally(() => {
+        void preparePanel().finally(() => {
           loadingSettings.value = false
         })
       }
@@ -419,6 +427,7 @@ const preparingTargets = computed(
       }),
     ),
 )
+const refreshing = ref(false)
 const streamIssue = ref<ConnectionIssue | null>(null)
 const updating = () => streamIssue.value === 'update'
 const {
@@ -454,6 +463,7 @@ const {
   rowIsUnread,
 } = useSessionList({
   canNotify,
+  refreshing: computed(() => refreshing.value || preparingTargets.value.size > 0),
   searchSource: {
     read: (row, terms, signal) => props.adapter.searchHistory(row, terms, signal),
     current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
@@ -495,7 +505,6 @@ let toastTimer = 0
 const toast = ref('')
 const preferenceError = ref('')
 const loading = ref(true)
-const refreshing = ref(false)
 const probing = ref(false)
 const recovering = ref(false)
 function connectionLost() {
@@ -1810,20 +1819,25 @@ async function refresh() {
       let page: CatalogPage | null = null
       let activePage: CatalogPage | null = null
       let lastProjection: CatalogPage | null = null
+      let retainedHistory = false
       let earlySelection: string | null = null
       let depth = 1
       function failedHistory(cause: unknown) {
         pageFailures.push(label(target) + ' · 历史目录暂不可用（' + workspaceReadReason(cause) + '）')
-        // Keep only a same-epoch, authorized projection. The next refresh
-        // rebuilds previously completed pages from a fresh first cursor.
+        // Only a transient failure can reuse passive history from this authorized
+        // epoch and query. New pages win, and the next read starts at page one.
+        const transient =
+          cause instanceof ApiError
+            ? cause.status === 0 || cause.status === 429 || cause.status >= 500
+            : cause instanceof DOMException && cause.name === 'TimeoutError'
         if (
-          cause instanceof ApiError &&
-          cause.status === 429 &&
+          transient &&
           lastProjection &&
-          (!page || completedDepth(lastProjection) > depth)
+          (!page || (scopeKey(page) === scopeKey(lastProjection) && completedDepth(lastProjection) > depth))
         ) {
-          page = lastProjection
+          page = page ? { ...mergeActiveCatalog(lastProjection, page), nextCursor: null } : lastProjection
           depth = completedDepth(lastProjection)
+          retainedHistory = true
         }
       }
       // The loaded projection is independent of the native historical catalog.
@@ -1846,7 +1860,7 @@ async function refresh() {
             throw activity.error
           if (
             activity?.index &&
-            activePage.rows.length &&
+            (activePage.rows.length || currentRowScope(activePage)) &&
             (await props.revalidateRecovery(props.identity, ctl.signal)) &&
             currentRefresh() &&
             scopeValid(activePage)
@@ -1858,7 +1872,10 @@ async function refresh() {
             const passive =
               old?.kind === 'ready' && old.page.epoch === activePage.epoch
                 ? old.page.rows.filter(
-                    (row) => !old.page.loadedIds.includes(row.id) && !activePage!.loadedIds.includes(row.id),
+                    (row) =>
+                      row.status === 'notLoaded' &&
+                      !old.page.loadedIds.includes(row.id) &&
+                      !activePage!.loadedIds.includes(row.id),
                   )
                 : []
             lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
@@ -1927,7 +1944,9 @@ async function refresh() {
         page = mergeActiveCatalog(activePage, page)
       const result = indexRead ? await indexRead : null
       if (!currentRefresh()) return
-      if (result && !currentIndexRead(result, !result.index)) {
+      // A history timeout can expire the shared deadline after the index was
+      // verified. Keep the existing index and still check its authorization.
+      if (result && !currentIndexRead(result, !result.index || retainedHistory)) {
         schedule()
         return
       }
@@ -2109,6 +2128,7 @@ const event = createWorkspaceEventHandler({
   versions,
   catalog,
   selected,
+  refreshMutes,
   identityCurrent,
   initialReadInFlight: () => !environmentLoaded.value && !!refreshScope,
   resetSelection() {
@@ -2144,7 +2164,10 @@ const event = createWorkspaceEventHandler({
   },
   connected() {
     if (probing.value) verifyForeground()
-    if (streamIssue.value) void checkAssets()
+    if (streamIssue.value) {
+      void checkAssets()
+      void refreshMutes()
+    }
     streamIssue.value = null
   },
   disconnected(issue) {
@@ -2215,6 +2238,7 @@ onMounted(() => {
   void refresh()
   interval = window.setInterval(() => {
     if (document.visibilityState !== 'visible' || probing.value) return
+    retryMutes()
     schedule()
     if (quotaRecovery.value) {
       void commands.refresh()
@@ -2656,7 +2680,7 @@ watch(versions, (next) => {
                     ? null
                     : quickActionsRow
               "
-              :muted="archived || !appearanceLoaded ? undefined : !!row.muted"
+              :muted="archived || !appearanceLoaded ? undefined : isMuted(row)"
               :hide-preview="row.muted"
               :mute-busy="savingSettings"
               @mute="toggleSessionSetting(row, 'mutedSessions')"
@@ -3173,7 +3197,7 @@ watch(versions, (next) => {
           type="checkbox"
           role="switch"
           :disabled="!appearanceLoaded || savingSettings"
-          :checked="appearanceLoaded && !canNotify(menuRow)"
+          :checked="appearanceLoaded && isMuted(menuRow)"
           @click.prevent="toggleSessionSetting(menuRow, 'mutedSessions')"
         />
         会话勿扰

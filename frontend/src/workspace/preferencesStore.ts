@@ -9,6 +9,7 @@ import {
 } from '../domain/preferences'
 const empty = emptyOrganization()
 const key = scopeKey
+const ACCOUNT_RETRY_MS = 30_000
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
 export function useScopedPreferences(port: PreferencePort) {
@@ -17,7 +18,7 @@ export function useScopedPreferences(port: PreferencePort) {
   const busy = ref<Record<string, boolean>>({})
   const writes = new Map<string, symbol>()
   const reads = shallowReactive(new Map<string, AbortController>())
-  const revisions = new Map<string, number>()
+  const revisions = new Map<string, { revision: number; retryAt?: number }>()
   let active = true
   function data(scope: Scope): Organization {
     return records.value[key(scope)]?.data ?? empty
@@ -33,7 +34,11 @@ export function useScopedPreferences(port: PreferencePort) {
   const temporary = (scope: Scope) => !!records.value[key(scope)]?.temporary
   async function pull(scope: Scope, revision = 0, force = false) {
     const k = key(scope)
-    if (!active || busy.value[k] || reads.has(k) || (!force && revisions.get(k) === revision)) return
+    if (!active || busy.value[k] || reads.has(k)) return
+    const cached = revisions.get(k)
+    if (!force && cached?.revision === revision) {
+      if (cached.retryAt === undefined || performance.now() < cached.retryAt) return
+    }
     const ctl = new AbortController()
     reads.set(k, ctl)
     // A preferences outage must not hold back a usable catalog indefinitely
@@ -47,10 +52,15 @@ export function useScopedPreferences(port: PreferencePort) {
       // Unverified Codex account: no persisted IDs, keep only in-memory choices.
       const previous = records.value[k]
       records.value[k] = result.temporary && previous?.temporary ? { ...result, data: previous.data } : result
-      revisions.set(k, revision)
+      // Native account verification can recover without a preferences revision.
+      // Retry on a later catalog refresh, never by saving the temporary choices.
+      const retryAt = result.temporary ? performance.now() + ACCOUNT_RETRY_MS : undefined
+      revisions.set(k, { revision, retryAt })
       notices.value[k] = result.writable || result.temporary ? '' : '当前设备仅同步查看。'
     } catch (e) {
       if (!active || ctl.signal.aborted) return
+      if (!loaded(scope) || temporary(scope))
+        revisions.set(k, { revision, retryAt: performance.now() + ACCOUNT_RETRY_MS })
       if (signal.aborted) notices.value[k] = '会话偏好读取超时'
       else notices.value[k] = e instanceof Error ? e.message : '偏好暂不可用'
     } finally {

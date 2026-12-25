@@ -1,4 +1,5 @@
-import { computed, ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
+import type { PendingIndexSnapshot } from '../adapters/ports'
 import type { EnvironmentCatalogResult, CatalogPage } from '../domain/environment'
 import { scopeKey, sessionKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
 import type { ThreadSummary } from '../domain/session'
@@ -12,6 +13,36 @@ export type SessionRowRef = SessionRef & {
   loaded: boolean | null
 }
 export const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
+
+// A mute event carries no session IDs. While its settings read is in flight,
+// allow existing, unchanged alerts to stay open without surfacing new ones.
+export function captureSessionAlerts(
+  rows: Readonly<Ref<SessionRowRef[]>>,
+  pending: Readonly<Ref<PendingIndexSnapshot[]>>,
+) {
+  const alerts = computed(() => {
+    const signatures = new Map<string, string>()
+    for (const row of rows.value) {
+      const { lastAgentVersion, lastMessage, needsAttention, pendingKeys, pendingUncertain } = row.thread
+      signatures.set(
+        rowKey(row),
+        JSON.stringify([lastAgentVersion, lastMessage, needsAttention, pendingKeys, pendingUncertain]),
+      )
+    }
+    for (const index of pending.value)
+      for (const item of index.items) {
+        const key = sessionKey(index.target, index.epoch, item.threadId)
+        const keys = JSON.stringify([item.pendingKeys, item.pendingUncertain])
+        signatures.set(key, (signatures.get(key) ?? '') + keys)
+      }
+    return signatures
+  })
+  const before = alerts.value
+  return (scope: SessionRef) => {
+    const key = rowKey(scope)
+    return before.has(key) && before.get(key) === alerts.value.get(key)
+  }
+}
 
 export const resultTarget = (result: EnvironmentCatalogResult) =>
   result.kind === 'ready' ? result.page.target : result.target

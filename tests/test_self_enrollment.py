@@ -150,8 +150,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.a, self.ida = self.client(self.repo.bootstrap_admin("fixture-alice", "hash"))
         self.b, self.idb = self.client(self.repo.create_user("fixture-bob", "hash"))
 
-    def client(self, user):
-        token = "fixture-" + user["id"]
+    def client(self, user, *, token=None):
+        token = token or "fixture-" + user["id"]
         self.repo.issue(user["id"], "hash", self.app.state.auth.digest(token), time() + 600)
         web = AsyncBrowserClient(
             base_url=self.origin,
@@ -1321,18 +1321,24 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.b.post(endpoint, json=body())).status_code, 409)
         self.assertEqual(len(self.wires), 4)
 
-    async def test_same_ssh_owners_keep_independent_pins_during_shared_activity(self):
+    async def enroll_shared_threads(self, client):
         from codex_rc.sessions import ThreadState
-        from test_sessions import APPROVAL, OTHER, T, metadata
+        from test_sessions import OTHER, T, metadata
+
+        enrolled = await client.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(enrolled.status_code, 201, enrolled.text)
+        target = enrolled.json()["targetId"]
+        manager = self.runtime.active[target].manager
+        for ident in (T, OTHER):
+            manager.states[ident] = ThreadState(ident, metadata(ident), attached=True)
+            manager.verified.add(ident)
+        return target, manager
+
+    async def test_same_ssh_owners_keep_independent_pins_during_shared_activity(self):
+        from test_sessions import APPROVAL, OTHER, T
 
         async def enroll_and_pin(client, pin):
-            enrolled = await client.post("/api/v2/enroll-ssh", json=self.body())
-            self.assertEqual(enrolled.status_code, 201, enrolled.text)
-            target = enrolled.json()["targetId"]
-            manager = self.runtime.active[target].manager
-            for ident in (T, OTHER):
-                manager.states[ident] = ThreadState(ident, metadata(ident), attached=True)
-                manager.verified.add(ident)
+            target, manager = await self.enroll_shared_threads(client)
             path = f"/api/v2/targets/{target}/preferences"
             initial = (await client.get(path)).json()
             self.assertEqual(initial["data"]["pins"], [])
@@ -1366,6 +1372,62 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(row["needsAttention"])
         for client, path, _, pin in owners:
             self.assertEqual((await client.get(path)).json()["data"]["pins"], [pin])
+
+    async def test_same_ssh_mutes_follow_each_owner_across_devices_and_keep_approvals(self):
+        from codex_rc.central.notifications import MESSAGES
+        from test_sessions import APPROVAL, OTHER, T
+
+        (a, first), (b, second) = await asyncio.gather(
+            self.enroll_shared_threads(self.a), self.enroll_shared_threads(self.b)
+        )
+        self.assertEqual(self.wires[0][1].account_id, self.wires[1][1].account_id)
+        tablet, _ = self.client({"id": self.ida.user_id}, token="fixture-tablet")
+        devices = [(self.a, "alice-phone"), (tablet, "alice-tablet"), (self.b, "bob-phone")]
+        for client, key in devices:
+            result = await client.put("/api/v2/notifications", json={"barkKey": key})
+            self.assertEqual(result.status_code, 200, result.text)
+
+        path = "/api/v2/appearance"
+        for client, target, thread in [(tablet, a, T), (self.b, b, OTHER)]:
+            settings = dict(
+                theme="system",
+                chatWidth=90,
+                statusFields=[],
+                renderAllMessages=False,
+                autoInteractionPopup=True,
+                terminalPasteEnter=True,
+                confirmSystemPaste=True,
+                mutedSessions=[{"target": target, "threadId": thread}],
+            )
+            saved = await client.put(path, json={"revision": 0, "settings": settings})
+            self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(
+            (await self.a.get(path)).json()["settings"]["mutedSessions"], [{"target": a, "threadId": T}]
+        )
+
+        for manager in (first, second):
+            approval = {"threadId": T, "command": "printf fixture", "availableDecisions": ["decline"]}
+            manager.event({"id": 42, "method": APPROVAL, "params": approval}, manager.last_seq + 1)
+            done = {"threadId": OTHER, "turn": {"id": "turn", "status": "completed", "items": []}}
+            manager.event({"method": "turn/completed", "params": done}, manager.last_seq + 1)
+        service = self.app.state.notifications
+        with patch("codex_rc.central.notifications.post", return_value=200) as post:
+            while not service.queue.empty():
+                await service.deliver(*service.queue.get_nowait())
+        sent = [json.loads(call.args[2]) for call in post.call_args_list]
+        self.assertCountEqual(
+            [(body["device_key"], body["body"]) for body in sent],
+            [
+                ("alice-phone", MESSAGES["complete"]),
+                ("alice-tablet", MESSAGES["complete"]),
+                ("bob-phone", MESSAGES["approval"]),
+            ],
+        )
+        interactions = f"/api/v2/targets/{a}/threads/{T}/interactions"
+        for client in (self.a, tablet):
+            pending = (await client.get(interactions)).json()["pending"]
+            self.assertEqual(len(pending), 1)
+        self.assertEqual((await self.b.get(interactions)).status_code, 404)
 
     async def test_multiple_devices_and_users(self):
         self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["selfService"])
