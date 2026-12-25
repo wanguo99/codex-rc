@@ -28,6 +28,7 @@ import {
   bindMutationReadiness,
   resetReadConnection,
 } from '../api'
+import { choosePassword, offerPassword } from './browserPasswords'
 import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } from '../browserLogin'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 import { resetDocumentTheme } from '../documentTheme'
@@ -152,6 +153,8 @@ async function login(event?: SubmitEvent) {
       password: value,
       remember,
     })
+    if (auth.value?.authenticated && !auth.value.mustChangePassword && account.value?.name === name)
+      void offerPassword(name, value)
     if (!auth.value?.mustChangePassword) keepLogin.value = false
   })
 }
@@ -566,6 +569,7 @@ const backdropEvents = backdropDismiss(closeAccount)
           <label for="login-password">密码</label>
           <input
             id="login-password"
+            @click="choosePassword"
             name="password"
             type="password"
             autocomplete="current-password"

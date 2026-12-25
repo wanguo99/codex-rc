@@ -184,17 +184,51 @@ try {
   await logout(legacy)
   await legacy.close()
   const first = await context.newPage()
+  await first.addInitScript(() => {
+    class Entry {
+      constructor(data) {
+        Object.assign(this, data)
+      }
+    }
+    window.savedUsers = []
+    Object.defineProperty(window, 'PasswordCredential', { value: Entry })
+    Object.defineProperty(navigator, 'credentials', {
+      value: {
+        store(entry) {
+          window.savedUsers.push(entry.password === 'fixture-password' ? entry.id : 'invalid')
+        },
+        get(options) {
+          if (options.mediation === 'required' && options.password)
+            return new Promise((resolve) => {
+              window.pick = () => resolve(new Entry({ id: 'fixture-alice', password: 'fixture-password' }))
+            })
+        },
+      },
+    })
+  })
   await first.goto(origin)
+  const password = first.locator('#login-password')
+  await password.click()
+  await first.evaluate(() => window.pick())
+  assert.equal(await first.locator('#login-name').inputValue(), 'fixture-alice')
+  assert.equal(await password.inputValue(), 'fixture-password')
+  await password.fill('')
+  await password.click()
+  await password.fill('manual')
+  await first.evaluate(() => window.pick())
+  assert.equal(await password.inputValue(), 'manual')
   await first.getByLabel('用户名').fill('fixture-alice')
   await first.getByLabel('密码', { exact: true }).fill('wrong-fixture-password')
   await first.getByRole('button', { name: '登录', exact: true }).click()
   await first.getByText('用户名或密码不正确。', { exact: true }).waitFor()
   assert.equal(await first.getByRole('button', { name: '登录', exact: true }).isEnabled(), true)
   assert.equal(await first.locator('#login-password').inputValue(), 'wrong-fixture-password')
+  assert.deepEqual(await first.evaluate(() => window.savedUsers), [])
   await first.getByLabel(/保持登录 30 天/).check()
   expectPersistence = true
   await login(first, 'fixture-alice')
   expectPersistence = false
+  assert.deepEqual(await first.evaluate(() => window.savedUsers), ['fixture-alice'])
 
   offline = true
   await first.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
