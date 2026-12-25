@@ -1,6 +1,6 @@
 # 前端统一重构实施记录
 
-> 2026-12-26 源码改动与本地验证见[单一服务实施与验证](single-service-implementation.md)。本轮没有切换 7002。
+> 2026-12-26 [单一服务实施与验证](single-service-implementation.md#验收记录)对应 `86c8b77`。工作台分域在 Chromium 通过 185 项，在 Firefox 和 WebKit 各通过 182 项、跳过 3 项 Chromium 专项。三引擎连续流程与双页回执通过。[界面复验](single-service-implementation.md#界面复验)使用合成数据。7002 未切换。
 
 > 历史设计/验收记录：现行服务仅通过 SSH 管理本机及远端会话；旧独立模式及本机 Unix Socket 直连已退役。当前行为见 [README](../README.md) 和 [本机 SSH 接入](central-local-target.md)。
 

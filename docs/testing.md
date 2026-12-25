@@ -208,9 +208,14 @@ npm --prefix frontend run test:accessibility
 PLAYWRIGHT_BROWSER=firefox npm --prefix frontend run test:accessibility
 PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:accessibility
 PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 300 --fault-interval 30 --restart-every 4 --slow-target-ms 250 --result .local/asgi-slow.json
 ```
 
-axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理及桌面和移动聊天的 9 个场景，覆盖浮窗关闭、浅色与深色。另有 7 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖键盘选择、前台面板与审批浮窗的焦点隔离、独立终端与设置、额度弹窗的避让、截断消息的历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。容器测试执行 Chromium 无障碍检查、操作回归、共享登录与终端验证和双页回执探针。故障注入及长稳单独执行。
+axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理及桌面和移动聊天的 9 个场景，覆盖浮窗关闭、浅色与深色。另有 8 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖方向键与空格选择、前台面板与审批浮窗的焦点隔离、独立终端与设置、额度弹窗的避让、截断消息的历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。
+
+合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。容器测试执行 Chromium 无障碍检查、操作回归、共享登录与终端验证和双页回执探针。故障注入及长稳单独执行。
+
+五分钟慢目标场景每 30 秒注入一次故障，在第 150 秒和第 270 秒重建应用。夹具通过普通连接接口重连，初次连接也占用[每目标五分钟四次的额度](../backend/codex_rc/server/runtime.py)。如果将这组参数中的 `--restart-every` 改成 `2`，同一目标在第 210 秒会发起第五次连接并收到 HTTP 429。保留服务限额和夹具对 HTTP 202 的检查。两组短测的样本分别统计，见[单一服务验收记录](single-service-implementation.md#验收记录)。
 
 <a id="history-output-probe"></a>
 

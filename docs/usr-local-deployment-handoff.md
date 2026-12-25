@@ -1,6 +1,6 @@
 # Codex RC 7002 部署交接与统一目录规划
 
-> 2026-12-26 [单一服务调整](single-service-implementation.md)仅在开发环境验证。统一入口 `codex-rc-release --check` 返回 `Not an authorized release account.`。未读取生产凭据、切换程序或重启 7002。第 235 节是上次部署记录，本轮未复核线上运行版本。
+> 2026-12-26 [单一服务候选 86c8b77](single-service-implementation.md#linux-x86_64-单文件)在隔离环境验证了 Linux 单文件、升级与回退。统一入口 `codex-rc-release --check` 返回 `Not an authorized release account.`。未读取生产凭据、切换程序或重启 7002。[第 235 节](#login-route-be917fc)是上次部署记录，本轮未复核线上运行版本。
 
 > **现行部署（2026-12-10）**：7002 已迁移为固定的 `/usr/local/codex-rc/codex-rc` Linux 单文件；历史源码、静态版本目录和 `current` 链接已经在新服务验证后清理。下文第 1–90 节为当时实际记录，旧路径与程序回退点不再是当前部署方式。数据库快照及私有配置继续保留。见 [第 91 节](#91-linux-单文件统一部署2026-12-10)。
 

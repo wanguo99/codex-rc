@@ -1,6 +1,6 @@
 # Codex RC 优化重构开发工作计划
 
-> 2026-12-26 源码改动与本地验证见[单一服务实施与验证](single-service-implementation.md)。本轮没有切换 7002。
+> 2026-12-26 [单一服务实施与验证](single-service-implementation.md)对应 `86c8b77`。本地已完成后端、三引擎工作台、单文件升级与回退验证。主分支 CI 停在依赖审计，发布账号预检未通过，7002 未切换。见[未完成项及验证边界](single-service-implementation.md#尚未完成的工作)。
 
 > 2026-12-21 [7002 本地签名构建 abec169](usr-local-deployment-handoff.md#managed-abec169)已通过两轮入口验收。GitHub 在线升级测试超时，未完成在线切换。
 
