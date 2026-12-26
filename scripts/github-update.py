@@ -24,7 +24,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 HERE = Path(__file__).resolve().parent
 P = runpy.run_path(str(HERE / "publish-central.py"))
 B = runpy.run_path(str(HERE / "binary-release.py"))
-SUPPORT = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backend/codex_rc/central"
+SUPPORT = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backend/codex_rc/server"
 S = runpy.run_path(str(SUPPORT / "update_state.py"))
 W = runpy.run_path(str(SUPPORT / "web_identity.py"))
 API = S["RELEASE_API"]
@@ -324,7 +324,7 @@ def discover_all(root, publisher, cache, channel, current, work):
 
 
 def authorize(directory, job, channel):
-    actor = W["CentralIdentity"](**job["identity"])
+    actor = W["WebIdentity"](**job["identity"])
     policy = S["policy"](directory)
     require(
         actor.user_id in policy.get("admins", [])

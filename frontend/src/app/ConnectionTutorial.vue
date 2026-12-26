@@ -22,8 +22,8 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
 <template>
   <div class="connection-tutorial">
     <p class="tutorial-intro">
-      Codex RC Central 仅通过 SSH 接入本机及远程设备上同一用户的 Codex 共享后台。无需在目标设备安装 RC
-      客户端或 FRPC。Linux / Windows 教程用于登记 SSH 设备；FRP / Tailscale 教程用于配置跨网络的 Web
+      Codex RC 通过 SSH 连接本机或远程设备上目标账号的 Codex 共享后台。目标设备无需安装 RC 客户端或
+      FRPC。Linux / Windows 教程用于登记 SSH 设备。FRP / Tailscale 教程用于配置跨网络的 Web
       访问。请按实际需求选择，仅操作你获授权的设备。
     </p>
     <WorkspaceTabs
@@ -72,7 +72,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
               command="Get-NetFirewallRule -Name OpenSSH-Server-In-TCP"
             />
             <p>
-              确认服务状态为 Running，并由管理员将 SSH 入站访问限制为 Central 主机或受信任的 VPN 网络。不需要
+              确认服务状态为 Running。请管理员只允许运行 Codex RC 的主机或受信任的 VPN 网络访问 SSH。无需安装
               WSL。
             </p>
           </template>
@@ -83,19 +83,20 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
           />
           <TutorialCommand v-else label="查看设备 IP 和登录用户" command="ipconfig&#10;whoami" />
           <p>
-            选择 Central 能访问的设备 IP。Windows 的
+            选择运行 Codex RC 的主机能访问的设备 IP。Windows 的
             <code>whoami</code> 若显示计算机名与用户名，登记时填写本地用户名部分。
           </p>
           <p class="tutorial-note">
-            应确保 Central 服务器能通过局域网或 VPN 访问设备；不要仅为了接入而关闭防火墙、开放公网 SSH 或允许
-            root 登录。
+            确认运行 Codex RC 的主机能通过局域网或 VPN 访问设备。不要仅为了接入而关闭防火墙、开放公网 SSH
+            或允许 root 登录。
           </p>
         </section>
 
         <section class="tutorial-section">
           <h3><span>02</span> 配置 SSH 身份验证</h3>
           <p>
-            <strong>密码认证：</strong>使用实际运行 Codex 的系统用户密码，前提是设备 SSH 策略允许密码认证。{{
+            <strong>密码认证：</strong>设备允许 SSH 密码认证时，输入运行 Codex 的系统账号密码。Web
+            登录密码仅用于登录 Codex RC。{{
               platform === 'windows'
                 ? 'Windows 本地账号使用账户密码而非 Windows Hello PIN。'
                 : '无需以 root 身份登录。'
@@ -132,7 +133,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
               >微软 Windows SSH 密钥配置文档 ↗</a
             >
           </template>
-          <p>在受信任的 Central 主机验证 SSH 连接（替换示例用户名、地址和端口）：</p>
+          <p>在运行 Codex RC 的主机上验证 SSH 连接。请替换示例用户名、地址和端口。</p>
           <TutorialCommand label="SSH 连接检查" command="ssh -p 22 coder@192.0.2.10" />
           <TutorialCommand
             label="专用密钥连接检查（私钥所在终端）"
@@ -191,8 +192,8 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
           </template>
           <template v-else>
             <p>
-              Windows 原生接入使用该账户的默认后台，无需填写 Socket 路径。可在 Central
-              主机执行以下只读检查，确认非交互 SSH 环境正常：
+              Windows 原生接入使用该账户的默认后台，无需填写 Socket 路径。可在运行 Codex RC
+              的主机上执行以下只读检查，确认非交互 SSH 环境正常。
             </p>
             <TutorialCommand
               label="Windows SSH 后台检查"
@@ -233,7 +234,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
             "
           />
           <p>
-            部署者将已核验的公钥登记到 Central 的
+            部署者将已核验的公钥登记到 Codex RC 的
             <code>{{ platform === 'linux' ? 'ssh_known_hosts' : 'windows_ssh_known_hosts' }}</code>
             可信主机配置。没有授权时请联系部署者，不要跳过主机身份校验。
           </p>
@@ -267,7 +268,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
           <h3>常见问题</h3>
           <dl>
             <dt>SSH 连接失败或超时</dt>
-            <dd>检查地址、端口、SSH 服务、Central 到设备的网络路径、防火墙和账户认证策略。</dd>
+            <dd>检查地址、端口、SSH 服务、防火墙和账户认证策略，确认运行 Codex RC 的主机能访问目标设备。</dd>
             <dt>SSH 已认证，但 Codex 连接失败</dt>
             <dd>
               检查 Codex CLI 的 PATH、同账号共享后台是否已运行{{
@@ -281,7 +282,8 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
             </dd>
             <dt>WSL 环境如何连接？</dt>
             <dd>
-              若 Codex 实际运行在 WSL，按 Linux 教程配置该发行版的 SSH 和共享后台，并确保 Central 可以访问它。
+              若 Codex 运行在 WSL，按 Linux 教程配置该发行版的 SSH 和共享后台，并确认运行 Codex RC
+              的主机能访问它。
             </dd>
           </dl>
           <div class="tutorial-links">

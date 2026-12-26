@@ -1,4 +1,4 @@
-"""Bounded, deployment-owner audit export for Local and Central private stores."""
+"""Bounded, deployment-owner audit export for the private service database."""
 
 import argparse
 from contextlib import closing
@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import sqlite3
 
+from .server.operation_capacity import CAPACITY, operation_usage
 from .platform import host
 
 
@@ -84,9 +85,9 @@ _OUTCOMES = set(
 )
 
 
-def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
-    if mode != "central" or not 0 <= after <= 2**63 - 1 or not 1 <= limit <= 1000:
-        raise ValueError("Invalid audit mode, event sequence or page size.")
+def export_page(db, *, after=0, limit=100, stream=None, last_event=None):
+    if not 0 <= after <= 2**63 - 1 or not 1 <= limit <= 1000:
+        raise ValueError("Invalid audit event sequence or page size.")
     info = db.execute("SELECT * FROM audit_stream WHERE id=1").fetchone()
     if stream is not None and stream != info["stream"] or after > info["high"]:
         raise ValueError("Audit checkpoint belongs to another store or a newer recovery point.")
@@ -105,10 +106,8 @@ def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
     unresolved = db.execute(
         "SELECT COUNT(*) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL"
     ).fetchone()[0]
-    operations_capacity = 10000
-    peak = db.execute(
-        "SELECT COALESCE(MAX(n),0) FROM (SELECT count(*) AS n FROM central_operations GROUP BY target_id)"
-    ).fetchone()[0]
+    peak = operation_usage(db)
+    # Historical dual-entry claims remain visible for audit and recovery.
     shared = db.execute("SELECT COUNT(*) FROM native_interaction_claims").fetchone()[0]
     events = db.execute(
         "SELECT seq,event_key,action,outcome," + fields + " FROM audit WHERE seq>? ORDER BY seq LIMIT ?",
@@ -151,7 +150,7 @@ def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
             "capacity": info["capacity"],
             "auditNearCapacity": count * 10 >= info["capacity"] * 9,
             "unknownOperations": unresolved,
-            "operationNearCapacity": peak * 10 >= operations_capacity * 9,
+            "operationNearCapacity": peak * 10 >= CAPACITY * 9,
             "sharedClaims": shared,
             "sharedNearCapacity": shared >= 18000,
         },
@@ -160,7 +159,6 @@ def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
 
 def audit_cli(argv):
     parser = argparse.ArgumentParser(prog="codex-rc export-audit")
-    parser.add_argument("--mode", choices=["central"], default="central")
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--after", type=int, default=0)
     parser.add_argument("--limit", type=int, default=100)
@@ -179,7 +177,7 @@ def audit_cli(argv):
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
         page = export_page(
-            db, args.mode, after=args.after, limit=args.limit, stream=args.stream, last_event=args.last_event
+            db, after=args.after, limit=args.limit, stream=args.stream, last_event=args.last_event
         )
     print(json.dumps(page, separators=(",", ":")))
     return 0

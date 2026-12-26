@@ -27,26 +27,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument(
-        "--central", action="store_true", help="Build the complete portable Central entry point"
+        "--service", action="store_true", help="Build the complete portable Codex RC entry point"
     )
     parser.add_argument(
-        "--candidate", action="store_true", help="Build Central with the staged portable release assets"
+        "--candidate", action="store_true", help="Build Codex RC with the staged portable release assets"
     )
     parser.add_argument("--desktop", action="store_true", help="Build the windowed Windows controller.")
     parser.add_argument("--source", type=Path, help="Use the declared predecessor checkout.")
     parser.add_argument("--sqlite-library", type=Path, help="Embed a verified Linux libsqlite3.so.0.")
     args = parser.parse_args()
-    if args.desktop and (sys.platform != "win32" or args.central or args.candidate or args.source):
+    if args.desktop and (sys.platform != "win32" or args.service or args.candidate or args.source):
         parser.error("--desktop requires a native Windows build from the current source")
     root = args.source.resolve(strict=True) if args.source else Path(__file__).resolve().parents[1]
     output = args.output.resolve()
     assets = root / "frontend" / "dist"
     if not (assets / "index.html").is_file():
         parser.error("Build frontend/dist before packaging")
-    central = args.central or args.candidate
+    service = args.service or args.candidate
     name, entry = (
         ("codex-rc", "platform-central-entry.py")
-        if central
+        if service
         else ("codex-rc-platform-probe", "platform-package-probe.py")
     )
     if args.candidate:
@@ -84,7 +84,7 @@ def main():
         ):
             extras += ["--add-data", f"{root / 'scripts' / file}:updater"]
         for file in ("web_identity.py", "update_state.py"):
-            extras += ["--add-data", f"{root / 'backend/codex_rc/central' / file}:updater"]
+            extras += ["--add-data", f"{root / 'backend/codex_rc/server' / file}:updater"]
     # PyInstaller logs its startup banner before parsing command-line flags.
     build_environment = os.environ | {"PYI_LOG_LEVEL": "WARN"}
     sqlite_version = None
@@ -141,12 +141,12 @@ def main():
         if sys.platform == "win32":
             environment["TMP"] = temp
         start = perf_counter()
-        command = [executable, "--help"] if central else [executable]
+        command = [executable, "--help"] if service else [executable]
         result = subprocess.run(command, cwd=temp, env=environment, capture_output=True, timeout=70)
         require_clean(result)
-        if central:
+        if service:
             if b"--data-dir" not in result.stdout or b"--check" not in result.stdout:
-                raise RuntimeError("The packaged Central command did not start.")
+                raise RuntimeError("The packaged Codex RC command did not start.")
             maintenance = subprocess.run(
                 [executable, "reconcile-restore", "--inspect", "--restore-dir", Path(temp) / "missing"],
                 cwd=temp,
@@ -156,7 +156,7 @@ def main():
             )
             if maintenance.returncode != 1 or b"Recovery state unavailable." not in maintenance.stderr:
                 raise RuntimeError("The packaged maintenance command did not preserve its failure status.")
-            evidence = {"entry": "central", "help": True, "maintenanceExitStatus": True}
+            evidence = {"entry": "service", "help": True, "maintenanceExitStatus": True}
             if args.candidate:
                 report = subprocess.run(
                     [executable, "--package-info"],

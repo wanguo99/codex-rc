@@ -74,7 +74,7 @@ await withWorkspaceFixture(
     // CSS layout viewport. Keep the single pane and the focused editor visible.
     await page.setViewportSize({ width: 844, height: 390 })
     await composer.focus()
-    const strip = page.locator('.central-status-footer')
+    const strip = page.locator('.session-status-bar')
     assert.ok(await strip.isVisible(), 'focus alone must not hide the status strip')
     await page.evaluate(() => {
       Object.defineProperties(window.visualViewport, {
@@ -208,7 +208,7 @@ await withWorkspaceFixture(
     await input.focus()
     await input.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
     // Standalone mobile windows can resize both viewports together during the IME animation.
-    const strip = page.locator('.central-status-footer')
+    const strip = page.locator('.session-status-bar')
     for (const height of [756, 594, 350, 812]) {
       await page.setViewportSize({ width: 375, height })
       await page.waitForFunction((h) => document.querySelector('.workspace').offsetHeight === h, height)

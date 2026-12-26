@@ -222,6 +222,10 @@ def main():
     for route in retired:
         before["paths"].pop(route, None)
     retired_fields = {
+        "DeploymentView": ("mode", "stage"),
+        "HealthView": ("mode",),
+        "CentralDiagnostics": ("mode",),
+        "DiagnosticsView": ("mode",),
         "SessionView": ("canUseLocal", "supportTickets"),
         "EnrollmentPolicy": ("localAvailable",),
         "TargetPreferences": ("hidden", "tags", "tagAssignments"),
@@ -235,7 +239,13 @@ def main():
     kind = before["components"]["schemas"]["TargetView"]["properties"]["kind"]
     kind.pop("enum", None)
     kind["const"] = "ssh"
+    version = before["components"]["schemas"]["DeploymentView"]["properties"]["apiVersion"]
+    if version.get("enum") == [1, 2]:
+        version.pop("enum")
+        version["const"] = 2
     findings = require_receipts(before, after) + compatible(before, after)
+    if after["components"]["schemas"]["DeploymentView"]["properties"]["apiVersion"].get("const") != 2:
+        findings.append("DeploymentView.apiVersion must be 2")
     for name, fields in retired_fields.items():
         properties = after["components"]["schemas"].get(name, {}).get("properties", {})
         findings.extend(
@@ -248,7 +258,7 @@ def main():
     for message in findings:
         print(message, file=sys.stderr)
     if not findings:
-        print("Central HTTP contract matches the baseline with declared retirements and write changes.")
+        print("HTTP v2 contract matches the baseline with declared retirements and write changes.")
     return int(bool(findings))
 
 

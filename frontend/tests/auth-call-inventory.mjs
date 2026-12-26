@@ -35,7 +35,7 @@ async function scan(directory) {
       await scan(path)
       continue
     }
-    if (!/\.(ts|vue)$/.test(path) || path.endsWith('generated-central-api.ts')) continue
+    if (!/\.(ts|vue)$/.test(path) || path.endsWith('generated-api-v2.ts')) continue
     const source = await readFile(path, 'utf8')
     const parts = path.endsWith('.vue')
       ? (() => {

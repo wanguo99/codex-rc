@@ -28,7 +28,6 @@ export async function runCatalogChat(context) {
     mobileRail,
     profile,
     reads,
-    mode,
     writes,
     promptLibraries,
     controls,
@@ -184,7 +183,7 @@ export async function runCatalogChat(context) {
   assert.match(await worked.innerText(), /^Worked for 5m 30s\s*•\s*(?:[01]\d|2[0-3]):[0-5]\d$/)
   assert.equal(await worked.count(), 1)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
-    await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-desktop.png') })
+    await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'workspace-desktop.png') })
   const status = page.getByRole('group', { name: '会话状态栏', exact: true })
   await status.getByText('fixture-model', { exact: false }).waitFor()
   await status.getByRole('button', { name: /额度 75% · 60%/ }).waitFor()
@@ -236,7 +235,7 @@ export async function runCatalogChat(context) {
     return pane && pane.scrollHeight - pane.clientHeight - pane.scrollTop < 40
   })
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
-    await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-mobile.png') })
+    await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'workspace-mobile.png') })
   await page.getByRole('button', { name: '上一条历史输入', exact: true }).click()
   assert.equal(await composer.inputValue(), '历史输入 A')
   await page.getByRole('button', { name: '下一条历史输入', exact: true }).click()
@@ -244,7 +243,7 @@ export async function runCatalogChat(context) {
   await page.setViewportSize({ width: 320, height: 460 })
   await page.waitForFunction(() => Math.abs(document.querySelector('.unified-reader').clientHeight - 460) < 2)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
-    await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, mode + '-320.png') })
+    await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'workspace-320.png') })
   const editorBounds = await composer.boundingBox()
   assert.ok(
     editorBounds &&

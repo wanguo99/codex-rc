@@ -6,10 +6,7 @@ type Phase = 'restoring' | 'ready' | 'restricted' | 'signed-out' | 'degraded'
 type Flight = { generation: number; controller: AbortController; result: Promise<AuthState | null> }
 
 const sameBinding = (a: IdentityContext, b: IdentityContext) =>
-  a.mode === b.mode &&
-  a.principalId === b.principalId &&
-  a.workspaceId === b.workspaceId &&
-  a.deviceId === b.deviceId
+  a.principalId === b.principalId && a.workspaceId === b.workspaceId && a.deviceId === b.deviceId
 
 // A caller owns its wait, not the shared network read. Invalidation, rather
 // than a cancelled view, owns cancellation of the generation's transport.

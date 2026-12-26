@@ -1,6 +1,10 @@
 # 前端统一重构实施记录
 
-> 历史设计/验收记录：现行 Central 仅通过 SSH 管理本机及远端会话；旧独立模式及本机 Unix Socket 直连已退役。当前行为见 [README](../README.md) 和 [本机 SSH 接入](central-local-target.md)。
+> 2026-12-26 聊天页先显示最新轮，收到 `prefetchOlder` 后再自动补一页。Chromium 预取专项 10 项通过。详见[历史加载机制](architecture-overview.md#按轮次和数据量读取历史)。
+
+> 2026-12-26 [单一服务实施与验证](single-service-implementation.md#验收记录)对应 `86c8b77`。工作台分域在 Chromium 通过 185 项，在 Firefox 和 WebKit 各通过 182 项、跳过 3 项 Chromium 专项。三引擎连续流程与双页回执通过。[界面复验](single-service-implementation.md#界面复验)使用合成数据。7002 未切换。
+
+> 历史设计/验收记录：现行服务仅通过 SSH 管理本机及远端会话；旧独立模式及本机 Unix Socket 直连已退役。当前行为见 [README](../README.md) 和 [本机 SSH 接入](central-local-target.md)。
 
 实施依据为 [v1.2 方案](frontend-unification-plan.md)。各阶段记录实际测试与上线状态。旧端口、两套登录和模式切换的记录对应当时的发布。[当前交接](#当前交接)汇总现在的部署。永久删除验收使用合成夹具。
 
@@ -395,6 +399,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 [企业重构方案](enterprise-refactor-design.md)和[工作计划](enterprise-refactor-work-plan.md)以共享登录发布为基线。两个用户、两个 Codex Socket 的隔离基线已经完成。后续服务切换、专项验收和回退记录见[企业重构交接](enterprise-refactor-work-plan.md#交接记录)。
 
 ## 当前交接
+
+- **2026-12-26 单一服务调整**。工作台采用根路径登录与通知，统一操作回执匹配和弹窗焦点。新旧标签页、跨设备发送、阅读及键盘行为已在隔离夹具验证。契约差异、保留格式和部署限制见[单一服务实施与验证](single-service-implementation.md)。后续上线前应重新核实已安装程序和授权发布账号。
 
 - **2026-12-20 额度恢复**。7002 已上线 `c2839fc`，后续更新以该单文件为前序。已接入会话的最近一轮因额度耗尽失败时，核验额度后恢复手动发送。见[部署交接第 153 节](usr-local-deployment-handoff.md#quota-recovery-deploy)。
 

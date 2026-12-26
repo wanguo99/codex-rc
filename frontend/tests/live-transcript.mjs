@@ -234,7 +234,13 @@ export async function assertLiveMarkdown(page, controls) {
     '```bash',
     commandText,
   ].join('\n')
-  const remainder = '\n```\n\n```json\n{"fixture":true}\n```\n\n    indented fixture\n'
+  const remainder = [
+    '\n```',
+    '```json\n{"fixture":true}\n```',
+    '```javascript\nconst message = "hello"\n```',
+    '```typescript\ninterface Task { title: string }\n```',
+    '    indented fixture\n',
+  ].join('\n\n')
   const turn = (update, status = 'inProgress') => ({
     id: 'turn',
     status,
@@ -334,6 +340,11 @@ export async function assertLiveMarkdown(page, controls) {
   ])
   sendLiveFrame(controls, false, [turn({ text: first + remainder }, 'completed')])
   await json.locator('code.language-json .hljs-attr').waitFor()
+  await message.locator('code.language-javascript .hljs-string').waitFor()
+  await message
+    .locator('code.language-typescript .hljs-keyword')
+    .filter({ hasText: /^interface$/ })
+    .waitFor()
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 })
     await message.locator('[data-math-formula="inline"] .katex-html .msupsub').waitFor()

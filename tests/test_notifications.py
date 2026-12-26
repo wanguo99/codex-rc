@@ -9,15 +9,15 @@ from unittest.mock import AsyncMock, Mock, patch
 import http_ece
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization
-import test_central as fixture
-from codex_rc.central.appearance import PersonalSettings
-from codex_rc.central.notifications import encode, public, PushSubscription, web_request
+import test_web_accounts as fixture
+from codex_rc.server.appearance import PersonalSettings
+from codex_rc.server.notifications import encode, public, PushSubscription, web_request
 
 
 class Notifications(unittest.TestCase):
-    setUp = fixture.CentralWebTests.setUp
-    client = fixture.CentralWebTests.client
-    login = fixture.CentralWebTests.login
+    setUp = fixture.WebTests.setUp
+    client = fixture.WebTests.client
+    login = fixture.WebTests.login
 
     def test_popup_scope(self):
         settings = PersonalSettings(
@@ -120,8 +120,8 @@ class Notifications(unittest.TestCase):
 
         with (
             patch.object(service, "live", return_value=entry),
-            patch("codex_rc.central.notifications.web_request", return_value=({}, b"fixture")),
-            patch("codex_rc.central.notifications.post", return_value=201) as sent,
+            patch("codex_rc.server.notifications.web_request", return_value=({}, b"fixture")),
+            patch("codex_rc.server.notifications.post", return_value=201) as sent,
         ):
             deliver("before")
             sent.assert_called_once_with(endpoint, {}, b"fixture")
@@ -153,8 +153,8 @@ class Notifications(unittest.TestCase):
 
         with (
             patch.object(service, "live", return_value=entry),
-            patch("codex_rc.central.notifications.web_request", return_value=({}, b"fixture")) as prepare,
-            patch("codex_rc.central.notifications.post", return_value=201),
+            patch("codex_rc.server.notifications.web_request", return_value=({}, b"fixture")) as prepare,
+            patch("codex_rc.server.notifications.post", return_value=201),
         ):
             for kind, pending in [("approval", state.pending), ("question", state.async_pending)]:
                 pending["original"] = SimpleNamespace(submitted=False)
@@ -194,8 +194,8 @@ class Notifications(unittest.TestCase):
 
         with (
             patch.object(service, "live", return_value=entry),
-            patch("codex_rc.central.notifications.web_request") as prepare,
-            patch("codex_rc.central.notifications.post", return_value=200) as sent,
+            patch("codex_rc.server.notifications.web_request") as prepare,
+            patch("codex_rc.server.notifications.post", return_value=200) as sent,
         ):
             prepare.side_effect = [ValueError("local preparation failed"), ({}, b"fixture")]
             deliver("local-error")
@@ -241,7 +241,7 @@ class Notifications(unittest.TestCase):
 
         with (
             patch.object(service, "live", side_effect=lambda target, *_: targets[target]),
-            patch("codex_rc.central.notifications.post", return_value=200) as sent,
+            patch("codex_rc.server.notifications.post", return_value=200) as sent,
         ):
             entry = targets[self.target_a]
             for recipient in targets.values():
@@ -317,7 +317,7 @@ class Notifications(unittest.TestCase):
             json.loads(http_ece.decrypt(body, private_key=private, auth_secret=auth)), {"ticket": "fixture"}
         )
         self.assertEqual(b.put(path, json=dict(subscription=sub), headers=fixture.HEADERS).status_code, 409)
-        with patch("codex_rc.central.notifications.post", return_value=201) as sent:
+        with patch("codex_rc.server.notifications.post", return_value=201) as sent:
             self.assertEqual(
                 a.post(path + "/test", headers=fixture.HEADERS, json={}).json()["channel"], "web"
             )
@@ -328,7 +328,7 @@ class Notifications(unittest.TestCase):
             calls.append(url)
             return 410 if "apple.com" in url else 200
 
-        with patch("codex_rc.central.notifications.post", send):
+        with patch("codex_rc.server.notifications.post", send):
             self.assertEqual(
                 a.post(path + "/test", headers=fixture.HEADERS, json={}).json()["channel"], "bark"
             )

@@ -194,13 +194,13 @@ class Usage:
             model = next((item for item in catalog["items"] if item.get("model") == model_name), None)
             if not model:
                 raise Conflict("模型不在当前可用目录中。")
-            efforts = {item.get("reasoningEffort") for item in model.get("supportedReasoningEfforts", [])}
+            efforts = {item.get("reasoningEffort") for item in model.get("supportedReasoningEfforts") or ()}
             if "effort" in fields and fields["effort"] not in efforts:
                 raise Conflict("该模型不支持所选推理强度。")
             if (
                 "serviceTier" in fields
                 and fields["serviceTier"] is not None
-                and fields["serviceTier"] not in {x.get("id") for x in model.get("serviceTiers", [])}
+                and fields["serviceTier"] not in {x.get("id") for x in model.get("serviceTiers") or ()}
             ):
                 raise Conflict("该模型不支持所选服务档位。")
             if m.epoch != epoch or m.states.get(ident) is not state or state.facts().pending_or_uncertain:
@@ -310,6 +310,23 @@ class Usage:
     async def account_scope(self):
         identity = await self.account_identity()
         return ":".join(identity) if identity else None
+
+    def observed_account_scope(self) -> str | None:
+        """Identify derived data for an event without blocking the RPC reader.
+
+        This is evidence for the current connection only. It must never replace
+        a live account check for reading a session or authorizing a command.
+        """
+        recent = max(
+            (
+                hit
+                for key in ("private-account-identity", "operation-account-identity")
+                if (hit := self.cache.get(key)) and hit[0] == self.manager.epoch
+            ),
+            key=lambda hit: hit[1],
+            default=None,
+        )
+        return ":".join(recent[2]) if recent and isinstance(recent[2], tuple) else None
 
     async def account(self):
         async def fetch():

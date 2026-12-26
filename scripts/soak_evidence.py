@@ -1,4 +1,4 @@
-"""Evidence for the isolated Central exercise. Never serialize identities or payloads."""
+"""Evidence for the isolated Codex RC exercise. Never serialize identities or payloads."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Codex RC Central (portable Linux)
+Description=Codex RC (portable Linux)
 After=network-online.target
 
 [Service]

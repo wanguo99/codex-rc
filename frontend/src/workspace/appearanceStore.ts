@@ -1,11 +1,14 @@
 import { request, ApiError, type ApiSchema } from '../api'
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { defaults, loadAppearance, saveAppearance, type Appearance, type SessionScope } from '../appearance'
+import { appearanceKeys } from '../browserStorage'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext, SessionRef } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
 
-type PersonalChange = Partial<ApiSchema<'PersonalSettings'>>
+type PersonalPatch = Partial<ApiSchema<'PersonalSettings'>>
+type PersonalEdit = PersonalPatch | ((current: Appearance) => PersonalPatch)
+
 const sessionId = ({ target, threadId }: SessionScope) => JSON.stringify([target, threadId])
 
 function readFolded(value: unknown): string[] {
@@ -55,23 +58,18 @@ export function useWorkspaceAppearance(
 ) {
   // Identity is verified before the workspace mounts. Keep the layout through a
   // device rotation for the same principal, scoped to this origin and workspace.
-  const scope = JSON.stringify([identity.mode, identity.principalId, identity.workspaceId])
-  const key = 'codex-rc.workspace.appearance.v1:' + scope
-  const foldedKey = 'codex-rc.workspace.folded.v1:' + scope
-  const claimedKey = 'codex-rc.workspace.appearance-migrated.v1:' + identity.mode
+  const { key, foldedKey, claimedKey, layoutKey } = appearanceKeys(identity)
   let initial = defaults()
   let folds: string[] = []
   try {
     if (localStorage.getItem(key)) {
-      initial = loadAppearance(false, key)
+      initial = loadAppearance(key)
       folds = readFolded(JSON.parse(localStorage.getItem(foldedKey) || '[]'))
     } else if (!localStorage.getItem(claimedKey)) {
       initial = loadAppearance()
-      if (identity.mode === 'central') {
-        const layout = JSON.parse(localStorage.getItem('codex-rc-central-layout-v1') || '{}')
-        if (layout.view === 'flat' || layout.view === 'directory') initial.sessionLayout = layout.view
-        if (isSortMode(layout.sort)) initial.sessionSort = layout.sort
-      }
+      const layout = JSON.parse(localStorage.getItem(layoutKey) || '{}')
+      if (layout.view === 'flat' || layout.view === 'directory') initial.sessionLayout = layout.view
+      if (isSortMode(layout.sort)) initial.sessionSort = layout.sort
       localStorage.setItem(claimedKey, '1')
     }
   } catch {
@@ -172,13 +170,13 @@ export function useWorkspaceAppearance(
     window.removeEventListener('focus', foreground)
     document.removeEventListener('visibilitychange', foreground)
   })
-  function savePersonal(changes: PersonalChange | (() => PersonalChange), expected?: number) {
+  function savePersonal(changes: PersonalEdit, expected?: number) {
     if (saving.value || disposed) return Promise.resolve(false)
     saving.value = true
     writing = writePersonal(changes, expected)
     return writing
   }
-  async function writePersonal(changes: PersonalChange | (() => PersonalChange), expected?: number) {
+  async function writePersonal(changes: PersonalEdit, expected?: number) {
     try {
       await pending
       if (disposed) return false
@@ -188,9 +186,11 @@ export function useWorkspaceAppearance(
         syncError.value = '其他设备已修改设置，请重新打开设置。'
         return false
       }
+      // Derive collection edits from the same snapshot as the revision in the PUT.
+      const patch = typeof changes === 'function' ? changes(appearance.value) : changes
       const body: ApiSchema<'AppearanceChange'> = {
         revision,
-        settings: { ...personal(appearance.value), ...(typeof changes === 'function' ? changes() : changes) },
+        settings: { ...personal(appearance.value), ...patch },
       }
       apply(await request<ApiSchema<'AppearanceView'>>(endpoint, body, 'PUT'))
       if (expected !== undefined) panelRevision = revision
@@ -251,6 +251,8 @@ export function useWorkspaceAppearance(
     loaded,
     isMuted,
     canNotify,
+    readingRevision: () =>
+      !disposed && loaded.value && !syncError.value && appearance.value.syncReading ? revision : undefined,
     savePanel,
     savePersonal,
     saving,

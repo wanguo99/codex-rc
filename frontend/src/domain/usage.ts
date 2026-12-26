@@ -45,6 +45,20 @@ export function quotaPercentSummary(limits: Limits | null) {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+function quotaDate(seconds?: number | null) {
+  const date = typeof seconds === 'number' && seconds > 0 ? new Date(seconds * 1000) : null
+  return date && Number.isFinite(date.getTime()) ? date : null
+}
+
+export function quotaTimestamp(seconds?: number | null, timeOnly = false) {
+  const date = quotaDate(seconds)
+  if (!date) return '未知'
+  const time = pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds())
+  return timeOnly
+    ? time
+    : date.getFullYear() + '/' + pad(date.getMonth() + 1) + '/' + pad(date.getDate()) + ' ' + time
+}
+
 function countdown(ms: number) {
   if (ms <= 0) return '待更新'
   const minutes = Math.floor(ms / 60000)
@@ -74,9 +88,8 @@ export function quotaResetSummary(
         : window.kind === 'primary'
           ? '主'
           : '次'
-    const seconds = window.resetsAt
-    const date = typeof seconds === 'number' && seconds > 0 ? new Date(seconds * 1000) : null
-    if (!date || !Number.isFinite(date.getTime())) {
+    const date = quotaDate(window.resetsAt)
+    if (!date) {
       return { compact: label + ' —', detail: label + ' 未知' }
     }
     const year = date.getFullYear()

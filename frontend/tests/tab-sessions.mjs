@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
+import { fixtureDeployment } from './fixture-deployment.mjs'
 import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
 import { assertStartupLayout } from './startup-layout.mjs'
 
@@ -36,7 +37,7 @@ try {
     if (suffix === 'deployment')
       return deploymentUnavailable
         ? route.fulfill({ status: 502 })
-        : route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
+        : route.fulfill({ json: fixtureDeployment() })
     if (suffix === 'auth/session' && url.searchParams.has('capabilities'))
       return route.fulfill({ json: { authenticated: false, sharedLogin: true } })
     const device = 'device-' + name
@@ -228,11 +229,13 @@ try {
   await peer.close()
   rememberDays = 0
   const second = await context.newPage()
+  // An existing login bookmark opens the same workspace and is canonicalized.
   await second.goto(origin + '/central/login')
+  await second.waitForURL(origin + '/login')
   assert.equal(await second.getByLabel(/保持登录/).count(), 0)
   rememberDays = 30
   await login(second, 'fixture-bob', true)
-  assert.equal(new URL(second.url()).pathname, '/central/')
+  assert.equal(new URL(second.url()).pathname, '/')
 
   await logout(second)
   await second.close()

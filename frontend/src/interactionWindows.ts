@@ -6,7 +6,7 @@ export type RequestScopeStatus = 'ready' | 'waiting' | 'done' | 'gone'
 export type RequestSource = {
   scope: SessionRef
   title: string
-  environment?: string
+  environment: string
   keys: readonly string[]
   revision: number
   uncertain?: boolean

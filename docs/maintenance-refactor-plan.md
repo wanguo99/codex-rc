@@ -1,4 +1,6 @@
-# Central-only 架构精简与重构开发计划
+# 单一服务架构精简与重构开发计划
+
+> 2026-12-26 起请先看[单一服务实施与验证](single-service-implementation.md)。当前只提供一个工作台，所有设备均经 SSH 接入。以下各阶段的旧名称、命令、统计与发布编号保留原始含义。
 
 - 文档日期：2026-12-07
 - 范围：最终只保留 Central（本机及远端 Linux / Windows 原生 SSH）。独立 Local、combined 和 Central 本机 Unix Socket 直连彻底退役，不新增兼容层或迁移功能；旧版本保留在 Git 历史。仅现有 Central 授权与数据继续使用。
@@ -7,7 +9,7 @@
 
 [文档索引](index.md) · [原共享前端重构方案](frontend-unification-plan.md) · [实施交接](enterprise-refactor-work-plan.md) · [发布验收清单](release-checklist.md)
 
-> 2026-12-12 的后续优化请从[商用交付评估](commercial-readiness-assessment.md)和[并行开发计划](commercial-optimization-plan.md)开始。下文保留各历史阶段的范围与验收记录，四组新任务尚未实施。
+> 2026-12-12 的后续优化请从[商用交付评估](commercial-readiness-assessment.md)和[并行开发计划](commercial-optimization-plan.md)开始。下文保留各历史阶段的范围与验收记录，当日尚未实施的任务以各组后续记录为准。
 
 > **2026-12-07 的优先专项为 AUTH-P0。** 所有者要求先完成 SSH 长连接专项 SSH-L1，再重构前端重复身份核验，采用一次 Web 登录、已授权 SSH 长连接、持续会话管理的体验。完整设计、SSH-L1 与 A0–A5 任务、性能与安全验收见 [持久认证上下文与工作台请求调度重构方案](session-authentication-refactor.md)。SSH-L1 已验证发布（`09fb4ea`），A0–A5 工程重构及隔离验收已完成（[A5 报告](auth-p0-a5-final.md)）；下一接手点其余 M6 工程治理，随后 M7 正式候选专项。本文早期实施记录保持原历史含义。
 

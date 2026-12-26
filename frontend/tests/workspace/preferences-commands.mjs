@@ -20,7 +20,6 @@ export async function runPreferencesCommands(context) {
     assertPresence,
     commandRecords,
     legacyOperation,
-    queueWrites,
     reads,
     controls,
   } = context
@@ -162,9 +161,7 @@ export async function runPreferencesCommands(context) {
   await failed.getByRole('status', { name: '发送失败' }).waitFor()
   assert.equal(await failed.count(), 1)
   assert.equal(await page.locator('.composer .queue-button').count(), 0)
-  assert.equal(queueWrites.length, 0)
-  assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
-  assert.equal(controls.queueItems.length, 1, 'The existing native queue must remain untouched')
+  assert.ok(![...reads, ...writes].some((path) => /\/queue(?:\/|$)/.test(path)))
   await page.getByLabel('会话消息输入').fill('独立上传草稿')
   const projectBody = Buffer.alloc(256 * 1024, 0xa5)
   // WebKit may omit a File-backed XHR body at interception. Check the bytes

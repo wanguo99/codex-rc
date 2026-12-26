@@ -7,10 +7,14 @@ PREFIX = "/api/v2"
 COOKIE = "__Host-rc-login-6202"
 
 
+def login_cookie(app):
+    return f"__Host-rc-login-{app.state.cookie_port}"
+
+
 def bind(client, app, kwargs):
     if any(k.lower() == "x-rc-device" for k in kwargs.get("headers") or {}):
         return
-    token = client.cookies.get(f"__Host-rc-login-{app.state.cookie_port}")
+    token = client.cookies.get(login_cookie(app))
     if token:
         identity = app.state.auth.identity(token)
         if identity:

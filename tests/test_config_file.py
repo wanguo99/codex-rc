@@ -15,10 +15,10 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from codex_rc.central.config import initialize_private_directory
+from codex_rc.server.config import initialize_private_directory
 from codex_rc.__main__ import main as server_main
 from codex_rc.cli import main as cli_main
-from codex_rc.config_file import CENTRAL, COMMON, configuration_environment, read_config_file
+from codex_rc.config_file import FIELDS, configuration_environment, read_config_file
 
 
 class ConfigFileTests(unittest.TestCase):
@@ -36,10 +36,9 @@ class ConfigFileTests(unittest.TestCase):
         self.file.write_text(content, encoding="utf-8")
         return self.file
 
-    def test_central_uses_only_central_settings(self):
+    def test_state_directory_is_relative_to_config(self):
         path = self.profile('mode = "central"\nconfig_dir = "central-private"')
-        mode, values = read_config_file(path)
-        self.assertEqual(mode, "central")
+        values = read_config_file(path)
         self.assertEqual(
             values,
             {
@@ -49,7 +48,7 @@ class ConfigFileTests(unittest.TestCase):
 
     def test_auto_ssh_scope_is_separate_from_linux_only(self):
         path = self.profile('ssh_auto_first_use_networks = ["10.254.0.20/32"]')
-        _, values = read_config_file(path)
+        values = read_config_file(path)
         self.assertEqual(values, {"CODEX_RC_SSH_AUTO_FIRST_USE_NETWORKS": "10.254.0.20/32"})
 
     def test_environment_override_and_cleanup(self):
@@ -57,8 +56,7 @@ class ConfigFileTests(unittest.TestCase):
         os.environ["CODEX_RC_PORT"] = "7202"
         before = dict(os.environ)
         with self.assertRaisesRegex(RuntimeError, "fixture"):
-            with configuration_environment(path, None) as mode:
-                self.assertEqual(mode, "central")
+            with configuration_environment(path):
                 self.assertEqual(os.environ["CODEX_RC_PORT"], "7202")
                 self.assertEqual(os.environ["CODEX_RC_ORIGINS"], "https://localhost:6202")
                 raise RuntimeError("fixture")
@@ -81,22 +79,88 @@ class ConfigFileTests(unittest.TestCase):
             self.assertEqual(seen, [str(first), str(second)])
             self.assertFalse(first.exists() or second.exists())
 
-    def test_explicit_mode_must_match_file_and_environment(self):
-        path = self.profile('mode = "central"')
-        self.assertEqual(read_config_file(path, "central")[0], "central")
-        with self.assertRaisesRegex(ValueError, "Conflicting"):
-            read_config_file(path, "local")
-        with patch.dict(os.environ, {"CODEX_RC_MODE": "local"}):
-            with self.assertRaises(ValueError):
-                read_config_file(path)
+    def test_installed_profile_may_assert_the_v2_service_but_never_select_another_store(self):
+        path = self.profile('mode = "central"\nconfig_dir = "first"')
+        with patch.dict(os.environ, {"CODEX_RC_MODE": "central"}):
+            with configuration_environment(path):
+                self.assertEqual(os.environ["CODEX_RC_CENTRAL_DIR"], str(path.parent / "first"))
+        for value in ("local", "combined", "invalid", ""):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    read_config_file(self.profile(f'mode = "{value}"'))
+                with patch.dict(os.environ, {"CODEX_RC_MODE": value}), self.assertRaises(ValueError):
+                    with configuration_environment(None):
+                        self.fail("Unexpected startup")
 
-    def test_only_central_default_and_explicit_modes(self):
-        with configuration_environment(None, None) as mode:
-            self.assertEqual(mode, "central")
-        for mode in ("local", "combined"):
-            with self.assertRaises(ValueError):
-                with configuration_environment(None, mode):
-                    pass
+    def test_retired_settings_fail_before_portable_initialization(self):
+        from codex_rc.portable import main as portable
+
+        state = self.root / "must-remain-absent"
+        for name, value in (
+            ("CODEX_RC_MODE", "local"),
+            ("CODEX_RC_CONFIG_DIR", str(self.root / "retired")),
+            ("CODEX_RC_AUTH_MODE", "token"),
+            ("CODEX_RC_LOCAL_ENABLED", "0"),
+        ):
+            with self.subTest(name=name), patch.dict(os.environ, {name: value}):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                    portable(["--data-dir", str(state)])
+                self.assertNotEqual(error.exception.code, 0)
+                self.assertFalse(state.exists())
+
+    def test_init_admin_honors_profile_and_conflict_guard(self):
+        path = self.profile('config_dir = "private"')
+        with patch("codex_rc.cli.init_admin") as init:
+            init.side_effect = lambda: os.environ["CODEX_RC_CENTRAL_DIR"]
+            self.assertEqual(cli_main(["init-admin", "-c", str(path)]), str(path.parent / "private"))
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cli_main(["init-admin", "-c", str(path), "--data-dir", str(self.root)]), 1)
+            init.assert_called_once()
+
+    def test_directory_based_provisioning_refuses_retired_settings_before_writes(self):
+        from codex_rc.server.repository import StateRepository
+        from codex_rc.portable import main as portable
+
+        state = self.root / "provision"
+        initialize_private_directory(state)
+        repository = StateRepository(state / "central.sqlite3")
+        repository.bootstrap_admin("fixture-admin", "fixture-hash")
+        os.environ["CODEX_RC_CENTRAL_DIR"] = str(state)
+        for name, value in (
+            ("CODEX_RC_MODE", "local"),
+            ("CODEX_RC_MODE", "combined"),
+            ("CODEX_RC_CONFIG_DIR", str(self.root / "retired")),
+            ("CODEX_RC_LOCAL_ENABLED", "0"),
+        ):
+            for entry in (cli_main, portable):
+                with (
+                    self.subTest(name=name, value=value, entry=entry),
+                    patch.dict(os.environ, {name: value}),
+                    contextlib.redirect_stderr(io.StringIO()),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    self.assertEqual(entry(["init-vault"]), 1)
+                    self.assertFalse((state / "vault-key").exists())
+                    self.assertEqual(entry(["check-socket-owners"]), 1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli_main(["init-vault"]), 0)
+        self.assertTrue((state / "vault-key").is_file())
+
+    def test_portable_default_profile_rejects_retired_or_empty_state_before_setup(self):
+        from codex_rc.portable import main as portable
+
+        for name, value in (("CODEX_RC_MODE", "local"), ("CODEX_RC_CENTRAL_DIR", "")):
+            with (
+                self.subTest(name=name),
+                patch.dict(os.environ, {name: value}),
+                patch("codex_rc.portable.prepared_service") as prepare,
+                contextlib.redirect_stderr(io.StringIO()) as err,
+                self.assertRaises(SystemExit) as failure,
+            ):
+                portable([])
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn(name, err.getvalue())
+            prepare.assert_not_called()
 
     def test_invalid_files_rejected_before_start(self):
         cases = (
@@ -131,14 +195,13 @@ class ConfigFileTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             read_config_file(self.root / "nonexistent.toml")
 
-    def test_cli_dispatches_config_mode_and_rejects_management_flags(self):
+    def test_cli_dispatches_config_and_rejects_management_flags(self):
         path = self.profile('mode = "central"')
         with patch("codex_rc.__main__.serve") as serve:
             for args in (
                 ["-c", str(path)],
                 ["--config", str(path)],
                 ["serve", "-c", str(path)],
-                ["--mode", "central", "-c", str(path)],
             ):
                 self.assertEqual(cli_main(args), 0)
                 serve.assert_called_with(check=False)
@@ -148,19 +211,32 @@ class ConfigFileTests(unittest.TestCase):
             cli_main(["restart", "-c", str(path)])
         self.assertEqual(error.exception.code, 2)
 
-    def test_invalid_config_never_runs_server(self):
+    def test_removed_options_never_run_the_server(self):
+        from codex_rc.portable import main as portable
+
         with patch("codex_rc.__main__.serve") as serve:
-            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
-                server_main(["-c", str(self.profile('mode = "central"')), "--mode", "local"])
-            self.assertEqual(error.exception.code, 2)
+            for entry, action in (
+                (cli_main, []),
+                (server_main, []),
+                (portable, []),
+                (cli_main, ["monitor"]),
+                (cli_main, ["backup"]),
+                (cli_main, ["export-audit", "--database", "missing"]),
+            ):
+                for value in ("local", "combined", "central"):
+                    with self.subTest(entry=entry, action=action, value=value):
+                        with (
+                            contextlib.redirect_stderr(io.StringIO()) as output,
+                            self.assertRaises(SystemExit) as error,
+                        ):
+                            entry([*action, "--mode", value])
+                        self.assertEqual(error.exception.code, 2)
+                        self.assertIn("--mode", output.getvalue())
             serve.assert_not_called()
 
     def test_check_real_private_configuration_without_starting_or_writing_state(self):
         directory = self.file.parent / "private"
         initialize_private_directory(directory)
-        token = directory / "access-token"
-        token.write_text("synthetic-config-test-token-only")
-        token.chmod(0o600)
         private = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "config test")])
         now = datetime.now(timezone.utc)
@@ -185,20 +261,18 @@ class ConfigFileTests(unittest.TestCase):
         )
         key_file.chmod(0o600)
 
-        for mode in ("central",):
-            with self.subTest(mode=mode):
-                path = self.profile(f'mode = "{mode}"\nconfig_dir = "private"')
-                with (
-                    patch("codex_rc.__main__.uvicorn.run") as run,
-                    patch("codex_rc.central.web.create_central_app") as central_app,
-                    contextlib.redirect_stdout(io.StringIO()) as output,
-                ):
-                    self.assertEqual(cli_main(["-c", str(path), "--check"]), 0)
-                    self.assertIn(f"Codex RC {mode} configuration is valid.", output.getvalue())
-                    run.assert_not_called()
-                    central_app.assert_not_called()
-                self.assertFalse((directory / "central.sqlite3").exists())
-                self.assertFalse((directory / "remember-sessions.sqlite3").exists())
+        path = self.profile('config_dir = "private"')
+        with (
+            patch("codex_rc.__main__.uvicorn.run") as run,
+            patch("codex_rc.server.web.create_app") as app_factory,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(cli_main(["-c", str(path), "--check"]), 0)
+            self.assertIn("Codex RC configuration is valid.", output.getvalue())
+            run.assert_not_called()
+            app_factory.assert_not_called()
+        self.assertFalse((directory / "central.sqlite3").exists())
+        self.assertFalse((directory / "remember-sessions.sqlite3").exists())
 
         key_file.chmod(0o644)
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -208,7 +282,7 @@ class ConfigFileTests(unittest.TestCase):
         from codex_rc.message_limits import MessageLimits
 
         path = self.profile('mode = "central"\nmax_image_count = 4\nmax_text_file_bytes = 2000')
-        with configuration_environment(path, None):
+        with configuration_environment(path):
             self.assertEqual(MessageLimits.from_env().image_count, 4)
             self.assertEqual(MessageLimits.from_env().text_file_bytes, 2000)
         for invalid in (
@@ -222,13 +296,20 @@ class ConfigFileTests(unittest.TestCase):
 
     def test_templates_document_every_supported_field_and_default_to_comments(self):
         examples = Path(__file__).resolve().parents[1] / "examples"
-        for mode, specific in (("central", CENTRAL),):
-            with self.subTest(mode=mode):
-                text = (examples / f"{mode}.toml").read_text()
-                self.assertEqual(tomllib.loads(text), {})
-                keys = re.findall(r"^# ([a-z_]+) = ", text, re.MULTILINE)
-                self.assertEqual(sorted(keys), sorted({"mode"} | COMMON.keys() | specific.keys()))
-                # Uncommenting the explicit mode is sufficient to parse a
-                # profile using the defaults, without accessing private state.
-                profile = self.profile(text.replace(f'# mode = "{mode}"', f'mode = "{mode}"'))
-                self.assertEqual(read_config_file(profile), (mode, {}))
+        text = (examples / "central.toml").read_text()
+        self.assertEqual(tomllib.loads(text), {})
+        keys = re.findall(r"^# ([a-z_]+) = ", text, re.MULTILINE)
+        self.assertEqual(sorted(keys), sorted(FIELDS))
+        self.assertEqual(read_config_file(self.profile(text)), {})
+
+    def test_managed_template_matches_the_publisher_state_directory(self):
+        templates = Path(__file__).resolve().parents[1] / "examples/usr-local"
+        service = (templates / "codex-rc.service").read_text()
+        root = Path(re.search(r"^WorkingDirectory=(.+)$", service, re.MULTILINE)[1])
+        expected = root / "state/central"
+        profile = templates / "central.toml"
+        # Publishers run from the deployment root. The service reads paths relative to its TOML.
+        configured = Path(tomllib.loads(profile.read_text())["config_dir"])
+        self.assertTrue(configured.is_absolute())
+        self.assertEqual(configured, expected)
+        self.assertEqual(Path(read_config_file(profile)["CODEX_RC_CENTRAL_DIR"]), expected)

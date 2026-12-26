@@ -8,8 +8,8 @@ from unittest.mock import patch
 import httpx
 from browser_client import AsyncBrowserClient
 
-import test_central_catalog_events
-from central_catalog_fixture import CatalogFixture
+import test_catalog_events
+from catalog_fixture import CatalogFixture
 from browser_client import COOKIE
 from codex_rc.domain import Conflict
 from codex_rc.rpc import RpcError
@@ -48,9 +48,7 @@ class Workspace:
         token = client.cookies.get(COOKIE)
         identity = fixture.app.state.auth.identity(token)
         protocols = ["codex-rc-v2", "device." + identity.device_id]
-        scope = test_central_catalog_events.CatalogEventTests.events_scope(
-            fixture, client, subprotocols=protocols
-        )
+        scope = test_catalog_events.CatalogEventTests.events_scope(fixture, client, subprotocols=protocols)
         self.incoming.put_nowait({"type": "websocket.connect"})
         self.task = asyncio.create_task(fixture.app(scope, self.incoming.get, self.outgoing.put))
         fixture.addAsyncCleanup(self.close)
@@ -115,7 +113,7 @@ class RuntimeEvents(CatalogFixture):
         await report(a, False)
         self.assertTrue(present())
         self.assertFalse(service.foreground(self.identity.user_id, "other"))
-        with patch("codex_rc.central.notifications.monotonic", return_value=10**15):
+        with patch("codex_rc.server.notifications.monotonic", return_value=10**15):
             self.assertFalse(present())
         await b.close()
         self.assertFalse(present())
@@ -138,6 +136,28 @@ class RuntimeEvents(CatalogFixture):
         stream = Workspace(self, client)
         self.assertEqual(set((await stream.event())["targets"]), set(self.ids))
         return stream
+
+    async def test_pin_change_updates_only_its_target_on_both_owner_devices(self):
+        peer = self.peer()
+        streams = [await self.subscribe(client) for client in (self.a, peer)]
+        path = self.root + "/preferences"
+        current = (await self.a.get(path)).json()
+        saved = await self.a.patch(
+            path,
+            json=dict(
+                connectionEpoch=current["epoch"],
+                scope=current["scope"],
+                revision=current["revision"],
+                data={"pins": [T]},
+            ),
+        )
+        self.assertEqual(saved.status_code, 200, saved.text)
+        for stream in streams:
+            updated = await stream.event(
+                accept=lambda msg: msg["targets"][self.alpha.target]["preferencesRevision"] == 1
+            )
+            self.assertEqual(updated["targets"][self.beta.target]["preferencesRevision"], 0)
+        self.assertEqual((await peer.get(path)).json()["data"]["pins"], [T])
 
     async def test_mute_changes_reach_only_the_owners_devices_without_revealing_sessions(self):
         peer = self.peer()
@@ -573,7 +593,7 @@ class RuntimeEvents(CatalogFixture):
 
         with (
             patch.object(self.runtime, "scan_loaded", abort),
-            patch("codex_rc.central.runtime.SCAN_BACKOFF", (0.05, 0.10)),
+            patch("codex_rc.server.runtime.SCAN_BACKOFF", (0.05, 0.10)),
         ):
             await self.subscribe(self.a)
             await until(lambda: m.scan_health.degraded and self.alpha.scan_task is None)
@@ -617,7 +637,7 @@ class RuntimeEvents(CatalogFixture):
         with (
             patch.object(m.rpc, "call", slow),
             patch("codex_rc.sessions.SCAN_TIMEOUT", 0.15),
-            patch("codex_rc.central.runtime.SCAN_BACKOFF", (0.12, 0.15)),
+            patch("codex_rc.server.runtime.SCAN_BACKOFF", (0.12, 0.15)),
         ):
             await self.subscribe(self.a)
             await until(lambda: m.scan_health.failures == 1)

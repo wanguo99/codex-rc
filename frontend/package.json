@@ -11,7 +11,7 @@
     "quality:types": "vue-tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "quality:budget": "node scripts/check-build-budget.mjs",
     "quality:performance": "node tests/local-performance-budget.mjs",
-    "test:session-list": "node --test tests/session-list-store.mjs",
+    "test:session-list": "node --test tests/session-list-store.mjs tests/reading-positions.mjs",
     "test:domain": "node --experimental-strip-types --test tests/domain.mjs",
     "test:auth-coordinator": "node --experimental-strip-types --test tests/auth-coordinator.mjs",
     "test:auth-inventory": "node tests/auth-call-inventory.mjs",
@@ -19,6 +19,7 @@
     "test:interaction-performance": "node tests/interaction-performance.mjs",
     "test:interaction-latency": "node tests/interaction-latency.mjs",
     "test:assets": "node --test tests/retained-assets.mjs",
+    "test:operations": "node --test --test-concurrency=1 tests/commercial-ui/*.test.mjs",
     "test:workspace": "node tests/workspace-read.mjs",
     "test:landscape": "node tests/workspace-landscape.mjs",
     "test:fixture-assets": "node --test tests/fixture-assets.mjs",
@@ -29,7 +30,7 @@
     "test:browser": "node tests/tab-sessions.mjs && node tests/theme.mjs && node tests/feedback.mjs && node tests/logout.mjs && node tests/workspace-read.mjs && node tests/workspace-platform.mjs && node tests/workspace-landscape.mjs",
     "format:check": "prettier --check src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
     "format": "prettier --write src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
-    "api:generate": "openapi-typescript ../docs/api-v2.json -o src/generated-central-api.ts && prettier --write src/generated-central-api.ts",
+    "api:generate": "openapi-typescript ../docs/api-v2.json -o src/generated-api-v2.ts && prettier --write src/generated-api-v2.ts",
     "test:accessibility": "node tests/workspace-accessibility.mjs"
   },
   "dependencies": {

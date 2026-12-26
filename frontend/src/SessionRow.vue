@@ -24,7 +24,7 @@ const props = defineProps<{
   actionsLabel?: string
   unread: boolean
   initials: string
-  device?: string
+  device: string
   statusText: string
   scopedKey?: string
   reorderable: boolean
@@ -48,7 +48,7 @@ const emit = defineEmits<{
 
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
-const metadata = computed(() => (props.device ? `${props.statusText} · ${props.device}` : props.statusText))
+const metadata = computed(() => `${props.statusText} · ${props.device}`)
 const actionCount = computed(
   () =>
     Number(!!props.quickActions?.pin) +

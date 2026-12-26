@@ -1,4 +1,4 @@
-"""Exercise portable Central startup and upgrades in isolated ordinary-account state."""
+"""Exercise portable Codex RC startup and upgrades in isolated ordinary-account state."""
 
 import argparse
 import asyncio
@@ -59,7 +59,7 @@ def await_readiness(proc, client):
             pass
         sleep(0.15)
     raise RuntimeError(
-        f"The packaged Central HTTPS listener did not become ready (exit={proc.poll()}, HTTP={status})."
+        f"The packaged Codex RC HTTPS listener did not become ready (exit={proc.poll()}, HTTP={status})."
     )
 
 
@@ -367,6 +367,13 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
             await_readiness(proc, client)
             API, COOKIE = fixture_protocol(client)
+            if config_template is not None:
+                assert API == "/api/v2"
+                declaration = client.get(API + "/deployment").json()
+                assert declaration["apiVersion"] == 2
+                assert set(declaration) == {"apiVersion", "messageLimits", "sshTerminal"}
+                assert client.get(API + "/health/live").json() == {"status": "ok"}
+                assert client.get(API + "/health/ready").json() == {"status": "ready"}
             assert client.get(API + "/targets").status_code == 401
             page = client.get("/")
             assert page.is_success and "Codex RC" in page.text
@@ -389,6 +396,11 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             assert client.get(API + "/targets").is_success
             verify_events(client, url, tls)
             if startup_args:
+                diagnostics = client.get(API + "/diagnostics")
+                assert diagnostics.is_success and "mode" not in diagnostics.json()
+                assert client.get("/login").content == page.content
+                worker = client.get("/sw.js")
+                assert worker.is_success and client.get("/central/sw.js").content == worker.content
                 candidate_command(
                     [executable, *startup_args, "--probe-service"],
                     cwd=root,
@@ -420,6 +432,14 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         check_service_log(read())
 
     if startup_args:
+        obsolete = subprocess.run(
+            [executable, *startup_args, "--mode", "central", "--check"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            timeout=70,
+        )
+        assert obsolete.returncode == 2 and b"--mode" in obsolete.stderr
         candidate_command(
             [executable, *startup_args, "--check"],
             cwd=root,

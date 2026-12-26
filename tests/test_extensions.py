@@ -1,6 +1,5 @@
 import base64
 import io
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -9,6 +8,7 @@ from codex_rc.attachments import image_inputs
 from codex_rc.sessions import SessionManager, Conflict
 from codex_rc.rpc import RpcError
 from codex_rc.workspaces import Workspaces
+from test_sessions import metadata
 
 
 class ImageTests(unittest.TestCase):
@@ -28,94 +28,103 @@ class ImageTests(unittest.TestCase):
 
 
 class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
-    async def test_create_uses_catalog_cwd_only(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp)
-            m = SessionManager()
-            m.connected = m.synchronized = True
-            m.rpc = AsyncMock()
-            m.rpc.call.return_value = {
-                "thread": {
-                    "id": "created",
-                    "source": "cli",
-                    "cwd": str(path.resolve()),
-                    "status": {"type": "idle"},
-                }
-            }
-            service = Workspaces(m, (path,))
-            selected = (await service.catalog())["items"][0]
-            ident = await service.start(selected["id"])
-            self.assertEqual(ident, "created")
-            self.assertTrue(m.states[ident].attached)
-            self.assertIn(ident, m.created_here)
-            m.rpc.call.assert_awaited_once_with("thread/start", {"cwd": str(path.resolve())})
-            # Creating a thread does not materialize its history; opening it
-            # must succeed without issuing a first message on the user's behalf.
-            m.rpc.call.side_effect = [
-                RpcError(-32601, "RPC error", reason="items_list_unavailable"),
-                RpcError(-32600, "RPC error", reason="history_not_materialized"),
-            ]
-            self.assertEqual(
-                await m.history.transcript(ident, None, 30, "messages"),
-                {"turns": [], "nextCursor": None},
-            )
-            self.assertEqual(
-                [call.args[0] for call in m.rpc.call.await_args_list],
-                ["thread/start", "thread/items/list", "thread/turns/list"],
-            )
-            with self.assertRaises(Conflict):
-                await service.start("unknown-catalog-id")
-            m.allowlist = frozenset({"fixture"})
-            self.assertEqual((await service.catalog())["items"], [])
+    async def test_create_uses_current_account_cwd_and_native_verification(self):
+        cwd = "/fixture/remote-only"
+        m = SessionManager()
+        m.connected = m.synchronized = True
+        m.rpc = AsyncMock()
+        authorized = []
 
-    async def test_catalog_includes_saved_pages_and_refreshes_on_change(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            live, saved, later = (root / name for name in ("live", "saved", "later"))
-            for path in (live, saved, later):
-                path.mkdir()
-            m = SessionManager()
-            m.connected = m.synchronized = True
-            m.rpc = AsyncMock()
-            from codex_rc.sessions import ThreadState
-
-            m.states["live"] = ThreadState("live", {"id": "live", "cwd": str(live), "source": "cli"})
-            m.verified.add("live")
-            extra = []
-
-            async def call(method, params):
-                self.assertEqual(method, "thread/list")
+        async def call(method, params, *, before_send=None):
+            if method == "thread/list":
                 self.assertTrue(params["currentAccountOnly"])
                 self.assertFalse(params["archived"])
                 self.assertTrue(params["useStateDbOnly"])
-                if params["cursor"] is None:
-                    return {
-                        "data": [
-                            {"id": "saved", "cwd": str(saved), "source": "cli"},
-                            {"id": "child", "cwd": str(later), "parentThreadId": "saved"},
-                            {"id": "gone", "cwd": str(root / "missing")},
-                        ],
-                        "nextCursor": "next",
-                    }
-                return {"data": extra, "nextCursor": None}
+                self.assertEqual(params["cwd"], cwd)
+                return {"data": [dict(metadata("saved"), cwd=cwd)]}
+            if method == "fs/getMetadata":
+                self.assertEqual(params, {"path": cwd})
+                return {"isDirectory": True, "isFile": False, "isSymlink": False}
+            self.assertEqual(method, "thread/start")
+            self.assertEqual(params, {"cwd": cwd})
+            before_send()
+            return {"thread": dict(metadata("created"), cwd=cwd)}
 
-            m.rpc.call.side_effect = call
-            service = Workspaces(m)
-            first = await service.catalog()
-            self.assertTrue(first["complete"])
-            self.assertEqual({x["cwd"] for x in first["items"]}, {str(live), str(saved)})
-            extra.append({"id": "new", "cwd": str(later), "source": "cli"})
-            second = await service.catalog()
-            self.assertEqual({x["cwd"] for x in second["items"]}, {str(live), str(saved), str(later)})
+        m.rpc.call.side_effect = call
+        service = Workspaces(m)
+        ident = await service.start_remote(
+            cwd, authorize=lambda: None, before_send=lambda: authorized.append(True)
+        )
+        self.assertEqual(authorized, [True])
+        self.assertEqual(ident, "created")
+        self.assertTrue(m.states[ident].attached)
+        self.assertIn(ident, m.created_here)
+        # A blank thread may not yet have a persisted history.
+        m.rpc.call.side_effect = [
+            RpcError(-32600, "RPC error", reason="history_not_materialized"),
+            RpcError(-32601, "RPC error", reason="items_list_unavailable"),
+            RpcError(-32600, "RPC error", reason="history_not_materialized"),
+        ]
+        self.assertEqual(await m.history.transcript(ident, None), {"turns": [], "nextCursor": None})
+        self.assertEqual(
+            await m.history.last_message_time(ident), {"lastMessageAt": None, "lastInputAt": None}
+        )
+        self.assertEqual(
+            [call.args[0] for call in m.rpc.call.await_args_list],
+            [
+                "thread/list",
+                "fs/getMetadata",
+                "thread/start",
+                "thread/turns/list",
+                "thread/items/list",
+                "thread/turns/list",
+            ],
+        )
+        for call in m.rpc.call.await_args_list[3::2]:
+            params = call.args[1]
             self.assertEqual(
-                {x["cwd"] for x in (await Workspaces(m, (live,)).catalog())["items"]}, {str(live)}
+                (params["threadId"], params["limit"], params["itemsView"]), (ident, 1, "notLoaded")
             )
-            awaitable_id = next(x["id"] for x in second["items"] if x["cwd"] == str(later))
-            extra.clear()
-            with self.assertRaises(Conflict):
-                await service.start(awaitable_id)
-            self.assertEqual(set(m.states), {"live"})
-            self.assertTrue(all(c.args[0] == "thread/list" for c in m.rpc.call.await_args_list))
+        m.allowlist = frozenset({"fixture"})
+        with self.assertRaises(Conflict):
+            await service.start_remote(cwd, authorize=lambda: None, before_send=self.fail)
+        self.assertEqual(m.rpc.call.await_count, 6)
+
+    async def test_catalog_pages_filter_children_and_revalidate_a_disappeared_directory(self):
+        m = SessionManager()
+        m.connected = m.synchronized = True
+        m.rpc = AsyncMock()
+        extra = []
+
+        async def call(method, params):
+            self.assertEqual(method, "thread/list")
+            self.assertTrue(params["currentAccountOnly"])
+            self.assertFalse(params["archived"])
+            self.assertTrue(params["useStateDbOnly"])
+            if "cwd" in params or params.get("cursor") == "next":
+                return {"data": extra, "nextCursor": None}
+            return {
+                "data": [
+                    dict(metadata("saved"), cwd="/fixture/saved"),
+                    dict(metadata("child"), cwd="/fixture/child", parentThreadId="saved"),
+                    dict(metadata("temporary"), cwd="/fixture/temp", ephemeral=True),
+                ],
+                "nextCursor": "next",
+            }
+
+        m.rpc.call.side_effect = call
+        first = await m.saved_threads(None, "")
+        self.assertEqual([row["cwd"] for row in first["threads"]], ["/fixture/saved"])
+        extra.append(dict(metadata("new"), cwd="/fixture/later"))
+        second = await m.saved_threads(first["nextCursor"], "")
+        self.assertEqual([row["cwd"] for row in second["threads"]], ["/fixture/later"])
+        extra.clear()
+        with self.assertRaises(Conflict):
+            await Workspaces(m).start_remote(
+                second["threads"][0]["cwd"], authorize=lambda: None, before_send=self.fail
+            )
+        self.assertFalse(m.states)
+        self.assertTrue(all(c.args[0] == "thread/list" for c in m.rpc.call.await_args_list))
 
 
 class ReleaseTests(unittest.TestCase):
@@ -129,8 +138,8 @@ class ReleaseTests(unittest.TestCase):
 
 
 class CacheBudgetTests(unittest.TestCase):
-    def test_history_budget_keeps_newest_and_marks_truncation(self):
-        from codex_rc.domain import ThreadState, MAX_THREAD_TEXT
+    def test_history_budget_keeps_newest_and_evicts_oldest(self):
+        from codex_rc.domain import ThreadState, MAX_THREAD_BYTES, json_bytes
 
         state = ThreadState("fixture", {"id": "fixture"})
         for turn in range(24):
@@ -141,14 +150,10 @@ class CacheBudgetTests(unittest.TestCase):
                     "items": [{"id": str(i), "type": "agentMessage", "text": "x" * 30000} for i in range(8)],
                 }
             )
-        self.assertTrue(state.detail()["historyTruncated"])
+        self.assertNotIn("turn-0", state.turns)
         self.assertIn("turn-23", state.turns)
-        total = sum(
-            len(item.get("text", "")) + len(item.get("output", ""))
-            for turn in state.turns.values()
-            for item in turn["items"]
-        )
-        self.assertLessEqual(total, MAX_THREAD_TEXT)
+        self.assertEqual(MAX_THREAD_BYTES, 2 * 1024 * 1024)
+        self.assertLessEqual(json_bytes(state.turns), MAX_THREAD_BYTES)
 
 
 class ContextUsageTests(unittest.TestCase):

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
-from central_catalog_fixture import CatalogFixture
+from catalog_fixture import CatalogFixture
 from codex_rc.domain import Conflict, PERMISSION, QUESTION
 from codex_rc.sessions import SessionManager
 from test_commercial_runtime_events import approval, resolved, until

@@ -46,12 +46,13 @@ if [[ $1 == test ]]; then
   python scripts/check-api-compat.py
   git diff --exit-code docs/api-v2.json docs/events-v2.json
   npm --prefix frontend run api:generate
-  git diff --exit-code frontend/src/generated-central-api.ts
+  git diff --exit-code frontend/src/generated-api-v2.ts
   npm --prefix frontend audit --omit=dev
-  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency; do
+  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets test:fixture-assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency test:accessibility test:operations; do
     npm --prefix frontend run "$task"
   done
   PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal
+  PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/probe-browser-receipts.py
   npm --prefix frontend run test:workspace:domains 2>&1 | tee "$out/workspace-domains.tap" || { touch "$out/workspace.failed"; exit 1; }
   npm --prefix frontend run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
   exit 0
@@ -60,7 +61,7 @@ VITE_CODEX_RC_BUILD="$sha" npm --prefix frontend run build
 npm --prefix frontend run quality:budget
 python scripts/check-api-compat.py
 if [[ $1 == build ]]; then
-  python scripts/build-platform-probe.py /work/native --central --sqlite-library "$sqlite"
+  python scripts/build-platform-probe.py /work/native --service --sqlite-library "$sqlite"
   cp /work/native/{codex-rc,evidence.json} "$out/"
   exit 0
 fi
@@ -73,7 +74,7 @@ node frontend/scripts/prepare-portable-release.mjs "$prior" frontend/dist "$base
 if [[ $1 == package ]]; then
   node frontend/tests/portable-upgrade.mjs "$prior" frontend/dist
   PYTHONPATH="/work/test-client:$PYTHONPATH" python -B -W error -m unittest discover -b -s tests -q
-  PYTHONPATH=/work/previous/backend python scripts/build-platform-probe.py /work/baseline --source /work/previous --central --sqlite-library "$sqlite"
+  PYTHONPATH=/work/previous/backend python scripts/build-platform-probe.py /work/baseline --source /work/previous --service --sqlite-library "$sqlite"
   mkdir "$out/baseline-bin"
   cp /work/baseline/codex-rc "$out/baseline-bin/"
 fi

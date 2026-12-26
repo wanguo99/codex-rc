@@ -1,0 +1,74 @@
+import { computed, shallowRef, watch, type Ref } from 'vue'
+import type { SessionRef } from '../domain/scope'
+
+type SessionDialog = {
+  kind: 'details' | 'history' | 'settings' | 'quota'
+  scope: SessionRef
+  returnTo: HTMLElement | null
+}
+
+export function useSessionDialogs(
+  selected: Readonly<Ref<SessionRef | null>>,
+  archived: Readonly<Ref<boolean>>,
+  showToast: (message: string) => void,
+) {
+  const sessionDialog = shallowRef<SessionDialog | null>(null)
+  const ModelPermissionsDialog = shallowRef<typeof import('../ModelPermissionsDialog.vue').default>()
+  const QuotaDetailsDialog = shallowRef<typeof import('../QuotaDetailsDialog.vue').default>()
+  const HistorySearchPanel = shallowRef<typeof import('../HistorySearchPanel.vue').default>()
+  let request = 0
+
+  function closeSessionDialog() {
+    request++
+    sessionDialog.value = null
+  }
+  watch([selected, archived], closeSessionDialog)
+
+  const scopeFor = (kind: SessionDialog['kind']) =>
+    computed(() => (sessionDialog.value?.kind === kind ? sessionDialog.value.scope : null))
+
+  async function openSessionDialog(kind: SessionDialog['kind'], origin: EventTarget | null) {
+    const scope = selected.value
+    if (!scope) return
+    const returnTo = origin instanceof HTMLElement ? origin : null
+    const id = ++request
+    // Details open synchronously from a closing menu. Lazy panels must not steal focus
+    // if a newer dialog has already opened and closed while the chunk was in flight.
+    if (kind !== 'details') {
+      if (!returnTo) return
+      const focus = document.activeElement
+      const current = () =>
+        id === request &&
+        selected.value === scope &&
+        returnTo.isConnected &&
+        !returnTo.closest('[inert]') &&
+        document.activeElement === focus
+      try {
+        if (kind === 'settings')
+          ModelPermissionsDialog.value ??= (await import('../ModelPermissionsDialog.vue')).default
+        else if (kind === 'quota')
+          QuotaDetailsDialog.value ??= (await import('../QuotaDetailsDialog.vue')).default
+        else HistorySearchPanel.value ??= (await import('../HistorySearchPanel.vue')).default
+      } catch {
+        const label = { settings: '模型与权限设置', quota: '账户额度', history: '历史搜索' }[kind]
+        if (current()) showToast(label + '加载失败，请刷新页面后重试。')
+        return
+      }
+      if (!current()) return
+    }
+    sessionDialog.value = { kind, scope, returnTo }
+  }
+
+  return {
+    settingsRef: scopeFor('settings'),
+    quotaRef: scopeFor('quota'),
+    historySearchRef: scopeFor('history'),
+    detailRef: scopeFor('details'),
+    inspectionOrigin: computed(() => sessionDialog.value?.returnTo),
+    openSessionDialog,
+    closeSessionDialog,
+    ModelPermissionsDialog,
+    QuotaDetailsDialog,
+    HistorySearchPanel,
+  }
+}

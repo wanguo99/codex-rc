@@ -16,6 +16,10 @@ assert.ok(settingsChunk, 'The candidate must retain the old lazy-loaded menu')
 const asset = '/assets/' + settingsChunk.name
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 
+// Use the previous release's actual deployment schema until the asset switch.
+const previousSpec = JSON.parse(await readFile(join(previous, '../../docs/api-v2.json'), 'utf8'))
+const oldMarker = 'mode' in previousSpec.components.schemas.DeploymentView.properties
+let switched = false
 await withWorkspaceFixture(
   async (context) => {
     const { page, assetServer, sessionRow, controls, versions, publish, commandWrites, interactionWrites } =
@@ -29,6 +33,7 @@ await withWorkspaceFixture(
     assert.equal(await page.evaluate(async (path) => Boolean(await caches.match(path)), asset), false)
 
     await assetServer.switchBuild(candidate)
+    switched = true
     const socket = controls.eventSocket
     assert.ok(socket)
     await socket.close({ code: 1001 })
@@ -72,10 +77,17 @@ await withWorkspaceFixture(
     try {
       await fresh.goto(assetServer.origin, { waitUntil: 'domcontentloaded' })
       assert.equal(await fresh.locator('meta[name=codex-rc-build]').getAttribute('content'), report.commit)
+      await fresh.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
+      const worker = await fresh.evaluate(async () => (await navigator.serviceWorker.ready).scope)
+      assert.equal(worker, assetServer.origin + '/')
     } finally {
       await fresh.close()
     }
   },
-  { assets: previous, serviceWorkers: true },
+  {
+    assets: previous,
+    serviceWorkers: true,
+    deployment: () => (!switched && oldMarker ? { mode: 'central', apiVersion: 2 } : undefined),
+  },
 )
 console.log('PASS immutable lazy asset, Service Worker, reconnect, scoped draft and new-version tab')

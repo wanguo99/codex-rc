@@ -8,7 +8,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 > **项目状态：0.0.4 正式版。** 展开侧栏可在左上角 Codex RC 名称下查看版本号。基础共享后台接入及部分真实设备场景已验证。下载和详细验收范围见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 与[发布验收清单](docs/release-checklist.md)。
 
-当前开发和维护部署优先支持 Linux。Linux x64 单文件为主要发行候选，源码仅用于开发和构建，服务部署统一使用可执行文件；Windows 服务端构建已停用，保留 Windows SSH 目标接入。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
+服务部署使用 Linux x64 单文件，源码用于开发和构建。Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。直接替换可执行文件无法完成升级。
 
@@ -18,23 +18,24 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 ## 功能特性
 
-- **统一会话工作台**：实时发现已加载会话、浏览历史、手动恢复、新建会话及查看消息时间；独立加载授权设备、优先展示活跃会话和恢复此前打开的会话；历史默认每目标 30 条，滚动继续加载，保留原始 Thread ID。
+- **统一会话工作台**：实时发现已加载会话、浏览历史、手动恢复、新建会话及查看消息时间；独立加载授权设备、优先展示活跃会话和恢复此前打开的会话；历史目录默认每目标 30 条，滚动继续加载，保留原始 Thread ID。
+- **分轮读取聊天记录**。先显示最新一轮，数据量允许时再补前两轮。大轮次按页读取，超限的历史响应与实时订阅、审批分开处理。
 - **[自动重连与更新提示](docs/user-guide.md#foreground-reconnect)**。切回原标签页后，工作台按需重连并重新核验当前会话。服务更新时工作台显示横幅，重连后检测前端构建变化，有新资源时等待草稿处理完毕、工作台空闲后自动刷新。页面仍在时保留输入草稿，未加载的历史会话仍由你手动恢复。
 - **新建会话**可选择常用目录，或通过 SFTP [浏览和新建项目目录](docs/user-guide.md#workspace-picker)。确认工作目录后可填写会话名，再创建空白会话。
-- **提交结果可核对**。发送、新建会话或批量操作遇到回包丢失时，工作台按原 ID 查询结果。审批内容变更后，旧选择失效。[查看操作与草稿说明](docs/user-guide.md#receipts)
-- **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。所有 Web 账号共享单进程 128 个 SSH 环境连接名额，验证中的连接也占用名额。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。同一账号的各页面共享目标的 SSH 连接，手动断开前会提示影响范围，断开后须手动重连。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。短暂断线时默认最多尝试五次。可在连接详情[关闭自动连接或明确开启扩展恢复](docs/user-guide.md#ssh-reconnect)，后者允许有效登录期间跨 Central 重启等待设备并在确认标准后台缺失时尝试一次启动。
+- **提交结果可核对**。发送、新建会话或批量操作遇到回包丢失时，工作台按原 ID 查询结果。其他设备改变当前轮次时，工作台保留未发内容，等待你核对后重新发送。审批内容变更后，旧选择失效。[查看操作与草稿说明](docs/user-guide.md#receipts)
+- **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。所有 Web 账号共享单进程 128 个 SSH 环境连接名额，验证中的连接也占用名额。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。同一账号的各页面共享目标的 SSH 连接，手动断开前会提示影响范围，断开后须手动重连。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。短暂断线时默认最多尝试五次。可在连接详情[关闭自动连接或明确开启扩展恢复](docs/user-guide.md#ssh-reconnect)，后者允许有效登录期间在服务重启后继续等待设备并在确认标准后台缺失时尝试一次启动。
 - **个人部署**可启用[Linux 和 Windows 内网设备的首次 SSH 指纹确认](docs/deployment-reference.md#私有网段内首次连接-linux)。共享后台明确处于未登录或 API Key 模式时，会话操作仍可使用，由目标 Codex 配置决定模型能力。
 - **人工交互**支持审批摘要、按需查看详情、原生权限选项和键盘确认。已核验的[子代理审批](docs/user-guide.md#child-approvals)显示在所属主会话，审批始终由人确认。Codex 一次提出多个问题时，[每题都有独立卡片](docs/user-guide.md#question-cards)，异步问题可按任意顺序答复。普通聊天消息和补充指令不会关闭问题。可[手动关闭提示并保留待办](docs/user-guide.md#interaction-close)。[待处理列表暂时读不到时](docs/user-guide.md#pending-refresh)，保留红点和草稿，核实状态后再允许提交。
 - **聊天体验**支持[消息即时显示、失败后手动重发与跨设备输入核对](docs/user-guide.md#message-delivery)、流式 Markdown、[Mermaid 流程图预览和缩放](docs/user-guide.md#flowcharts)、表格自动折行与分块复制、消息分页、长回复开头与最新消息跳转、已加载消息查找定位、轮末开关实时查看命令、输出和 Diff、[图片粘贴、自动压缩与历史预览](docs/user-guide.md#message-attachments)、UTF-8 文本附件、[超限确认与 SFTP 批量上传](docs/user-guide.md#message-attachments)、历史输入、常用提示词、任务计时、耗时记录、24 小时制完成时间及显式停止。
 - **会话整理**支持搜索、筛选、目录视图、活跃视图、置顶、重命名和受保护的批量管理。置顶会话以暖色底标记，优先于普通会话的新消息和待处理交互。[会话勿扰](docs/user-guide.md#session-mute)在同一 RC 账号的在线设备间同步，保留实时消息，关闭该会话的消息提示、交互提醒和系统推送。不同 RC 账号共用同一 SSH 用户时，置顶和勿扰设置各自独立。已列出的活跃与历史会话可一起按[最后输入或最后消息时间排序](docs/user-guide.md#session-time-order)。
 - **运行信息**：模型、推理强度、Fast、命名权限模式及上下文、账号额度、重置时间和倒计时。上一轮因额度用完而失败时，工作台会在[核实额度恢复后重新允许发送](docs/user-guide.md#quota-recovery)。可用能力取决于目标 Codex 版本。
 - **托管更新**支持一键检查 GitHub 和[已登记的本地签名包](docs/shared-release.md#本地签名包作为托管更新源)，自动选择当前可安装的最高版本。优先使用公开订阅和发布包直链，无需 GitHub Token。已有托管部署需同步更新独立升级组件。
-- **账号与反馈**：Central 独立 Web 账号、[多账号选择与密码自动填充](docs/getting-started.md#记住账号与填充密码)、角色管理、个人连接隔离。通过「系统设置 → 更新」查看版本并前往 GitHub 提交问题。托管部署可由服务所有者启用[本地签名包](docs/shared-release.md#本地签名包作为托管更新源)，与 GitHub 共用更新进度和失败回退流程。
+- **账号与反馈**：独立 Web 账号、[多账号选择与密码自动填充](docs/getting-started.md#记住账号与填充密码)、角色管理、个人连接隔离。通过「系统设置 → 更新」查看版本并前往 GitHub 提交问题。托管部署可由服务所有者启用[本地签名包](docs/shared-release.md#本地签名包作为托管更新源)，与 GitHub 共用更新进度和失败回退流程。
 - **响应式界面**：同一账号和工作区的个人设置在手机和电脑间共享，窗口状态由各设备分别保留。深色、浅色和跟随系统主题，刷新已登录的工作台时从首屏沿用该标签页的主题。桌面侧栏与会话列表并排，鼠标移入时展开，可用底部按钮固定并在刷新后恢复。侧栏底部的头像打开账户菜单，手机点击会话列表左上角的三横线按钮打开导航抽屉，横竖屏进入会话均使用单独聊天窗口，返回列表即可切换会话。桌面可拖动列表与聊天区之间的分隔线调整列表宽度，并在「系统设置 → 外观」按百分比调整桌面正文宽度。同站点的标签页共享一个登录，通过统一身份协调器核验设备绑定和恢复。正常读写复用同一页面身份上下文，每个 API 仍由服务端授权，未核验状态禁止普通写入。
 
 ## 部署方式
 
-Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web 账户管理明确授权的 SSH 连接。**所有会话都通过 SSH 接入，包括运行 RC 的本机**，不再提供代理直接连接本机 Unix Socket 的方式：
+Codex RC 在 Linux 上运行。每个 Web 账号管理自己的授权环境。**所有会话都通过 SSH 接入，包括运行 Codex RC 的本机。**
 
 | 连接 | 接入方式 |
 | --- | --- |
@@ -42,7 +43,7 @@ Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web �
 | 远程 Linux | 经核验的 SSH 用户及固定 Socket |
 | Windows 原生 | 经核验的 SSH 用户及官方 Codex 代理 |
 
-默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local、combined 以及 Central 本机 Unix Socket 直连均已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
+默认地址为 `https://127.0.0.1:6202/`，登录页为 `/login`。启动时无需选择模式。服务进程不会直接打开本机 Codex Socket。当前源码的 [v2 接口与升级说明](docs/single-service-implementation.md)列出了部署探测、启动命令和已有数据的处理方式。
 
 Linux x64 发行候选将前端、Python 运行时和依赖打入单一可执行文件 `codex-rc`，随[离线使用说明](examples/linux/README.md)、公开配置模板、systemd 用户服务模板和校验清单提供 `codex-rc-linux-amd64.tar.gz`。通过独立 Linux 候选构建交付，不依赖 Windows 打包成功。详见[单文件候选说明](docs/getting-started.md#单文件候选)。
 
@@ -50,7 +51,7 @@ Linux x64 发行候选将前端、Python 运行时和依赖打入单一可执行
 
 ```mermaid
 flowchart LR
-    Client["桌面 / 手机浏览器"] <-->|"HTTPS / WSS"| RC["Codex RC · Central"]
+    Client["桌面 / 手机浏览器"] <-->|"HTTPS / WSS"| RC["Codex RC"]
     RC -->|"SSH · 固定控制 Socket"| Linux["Linux · Codex App Server"]
     RC -->|"SSH · 官方 Codex 代理"| Windows["Windows · Codex App Server"]
     LinuxTUI["Linux Codex CLI"] <--> Linux
@@ -66,7 +67,7 @@ flowchart LR
 ### 环境要求
 
 - RC 服务端：Linux x86_64。单文件候选无需另装 Python、Node.js 或 npm；源码开发需要 Python 3.11+、Node.js 20.19+ / 22.12+、Git、OpenSSL。Linux 本地与 CI 共用 [Ubuntu 22.04 构建容器](docs/shared-release.md#container-builder)，发行候选在 Ubuntu 24.04 复验。运行单文件无需 Docker。
-- 目标设备：兼容的 Codex CLI 和已运行的共享 App Server；Central 远程设备还需可达的 SSH 服务。
+- 目标设备：兼容的 Codex CLI、共享 App Server 和可从服务主机访问的 SSH 服务。
 - 基础联调以已有 0.173.0 协议验证为基线；不保证所有 Codex 版本和实验性接口兼容。
 
 ### 1. 下载并启动
@@ -103,7 +104,7 @@ codex app-server daemon version
 codex app-server daemon start
 ```
 
-本机也须启用 SSH 服务并通过相同登记流程；同服务 Linux 账号须由部署者明确授予同账号 SSH 权限。Central 中打开 **侧栏 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再点击「添加 Codex 设备」。Windows 和非默认端口可在「高级设置」中选择。用户只能访问经授权的设备及账号，不能添加任意未核验目标。独立「使用教程」还包含 [FRP 与 Tailscale 远程访问配置](docs/remote-access-guide.md)。
+本机也须启用 SSH 服务并通过相同登记流程；同服务 Linux 账号须由部署者明确授予同账号 SSH 权限。在工作台打开 **侧栏 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再点击「添加 Codex 设备」。Windows 和非默认端口可在「高级设置」中选择。用户只能访问经授权的设备及账号，不能添加任意未核验目标。独立「使用教程」还包含 [FRP 与 Tailscale 远程访问配置](docs/remote-access-guide.md)。
 
 终端可通过共享后台继续使用会话：
 
@@ -118,7 +119,7 @@ codex resume --remote 'unix://' SESSION_ID
 
 | 文档 | 说明 |
 | --- | --- |
-| [快速开始与部署指南](docs/getting-started.md) | 安装、模式选择、Linux/Windows 接入、HTTPS 和用户服务 |
+| [快速开始与部署指南](docs/getting-started.md) | 安装、首次登录、Linux/Windows 接入、HTTPS 和用户服务 |
 | [用户功能手册](docs/user-guide.md) | 会话、交互、账号、布局及功能限制 |
 | [配置与运维参考](docs/deployment-reference.md) | 完整配置、凭据、迁移、备份及回退 |
 | [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。Linux 单文件内置发行公钥和版本检测，默认每天提示。托管服务可由获授权管理员选择手动或自动升级 |
@@ -131,7 +132,7 @@ codex resume --remote 'unix://' SESSION_ID
 
 多个 Web 账号可各自验证并同时绑定同一普通 SSH 账号，分别管理连接和凭据，共享该 SSH 身份可访问的原生会话。
 
-同一站点的浏览器标签页共享登录。换账号请先退出，其他浏览器和设备可独立登录。审批和问答在工作台内实时提醒，还可以在[系统设置中开启通知](docs/user-guide.md#notifications)，使用系统 Web Push 或可选的 Bark 备用通道。工作台可见时，本设备暂停自动推送。浏览器展示 Web Push 前会再次核对勿扰设置和交互是否仍待处理。升级时请移除旧的 `push_contact` 配置，升级到 schema 24 时需离线迁移并重新登录。
+同一站点的浏览器标签页共享登录。换账号请先退出，其他浏览器和设备可独立登录。审批和问答在工作台内实时提醒，还可以在[系统设置中开启通知](docs/user-guide.md#notifications)，使用系统 Web Push 或可选的 Bark 备用通道。工作台可见时，本设备暂停自动推送。浏览器展示 Web Push 前会再次核对勿扰设置和交互是否仍待处理。升级时请移除旧的 `push_contact` 配置。schema 21 至 24 的部署需要[离线升级到 25](docs/central-m7-operations.md#offline-schema-23)，恢复后须重新登录。
 
 - 默认仅监听本机；远程访问推荐可信局域网或 VPN，使用可信 HTTPS，限制 SSH 来源并核验主机 Ed25519 公钥。
 - Web 身份和目标 SSH 身份分离，平台管理员权限不会自动授予他人的会话或系统账号权限。

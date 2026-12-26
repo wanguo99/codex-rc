@@ -12,13 +12,13 @@
 
 | 层 | 源码位置 | 已实现与问题 |
 | --- | --- | --- |
-| 启动/标签页 | [main.ts](../frontend/src/main.ts)、[startApp.ts](../frontend/src/startApp.ts)、[deployment.ts](../frontend/src/adapters/deployment.ts)、[tabSessions.ts](../frontend/src/tabSessions.ts) | Central-only 仍串行检测部署、标签页能力、动态导入、身份读取。新标签页隔离不能因优化而取消 |
+| 启动/标签页 | [main.ts](../frontend/src/main.ts)、[startApp.ts](../frontend/src/startApp.ts)、[deployment.ts](../frontend/src/adapters/deployment.ts)、[tabSessions.ts](https://github.com/wanguo99/codex-rc/blob/273c4cdc6d0ff1048cb1d9228ecdb73d748352a6/frontend/src/tabSessions.ts) | Central-only 仍串行检测部署、标签页能力、动态导入、身份读取。新标签页隔离不能因优化而取消 |
 | 根应用 | [RcApp.vue](../frontend/src/app/RcApp.vue) | 登录前读取 identity，工作台已挂载后管理页另有 verifyCentral；身份恢复和业务身份核对混在一起 |
-| 业务编排 | [SessionWorkspace.vue](../frontend/src/workspace/SessionWorkspace.vue)、[commandStore.ts](../frontend/src/workspace/commandStore.ts)、[transcriptStore.ts](../frontend/src/workspace/transcriptStore.ts)、[lifecycleStore.ts](../frontend/src/workspace/lifecycleStore.ts)、[CentralTools.vue](../frontend/src/app/CentralTools.vue) | 多处分散的 verified/verify 在业务请求前、后调用 adapter.identity，造成相同作用域的重复 HTTP 请求 |
-| HTTP 适配 | [CentralAdapter](../frontend/src/adapters/central.ts)、[api.ts](../frontend/src/api.ts) | `GET /api/v2/auth/session` 获取身份并绑定设备；正常业务请求已经带作用域 Cookie 和 `X-RC-Device`，客户端已有 scopeGeneration 和迟到响应保护 |
-| 后端授权 | [web.py](../backend/codex_rc/central/web.py)、[auth.py](../backend/codex_rc/central/auth.py)、[registry.py](../backend/codex_rc/central/registry.py) | 每次业务请求已有身份、角色、设备、工作区、对象授权等校验；近期密码确认是独立机制 |
-| 实时与设备 | [events.py](../backend/codex_rc/central/events.py)、[runtime.py](../backend/codex_rc/central/runtime.py)、[SSH 连接](../backend/codex_rc/central/ssh_connector.py) | WSS 握手有 Cookie、Origin 与设备绑定；发送前重新核权。已验证设备维持 SSH 和原生协议连接，自动恢复仅限已授权的保存凭据 |
-| 原生写入 | [controls.py](../backend/codex_rc/central/controls.py)、[sessions.py](../backend/codex_rc/sessions.py) | 写入前核对连接代次、会话和原生状态，审批包含完整上下文和请求键，操作 ID 与确认记录防重。不得被性能化改造绕过 |
+| 业务编排 | [SessionWorkspace.vue](../frontend/src/workspace/SessionWorkspace.vue)、[commandStore.ts](../frontend/src/workspace/commandStore.ts)、[transcriptStore.ts](../frontend/src/workspace/transcriptStore.ts)、[lifecycleStore.ts](../frontend/src/workspace/lifecycleStore.ts)、[CentralTools.vue](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/app/CentralTools.vue) | 多处分散的 verified/verify 在业务请求前、后调用 adapter.identity，造成相同作用域的重复 HTTP 请求 |
+| HTTP 适配 | [CentralAdapter](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts)、[api.ts](../frontend/src/api.ts) | `GET /api/v2/auth/session` 获取身份并绑定设备；正常业务请求已经带作用域 Cookie 和 `X-RC-Device`，客户端已有 scopeGeneration 和迟到响应保护 |
+| 后端授权 | [web.py](../backend/codex_rc/server/web.py)、[auth.py](../backend/codex_rc/server/auth.py)、[registry.py](../backend/codex_rc/server/registry.py) | 每次业务请求已有身份、角色、设备、工作区、对象授权等校验；近期密码确认是独立机制 |
+| 实时与设备 | [events.py](../backend/codex_rc/server/events.py)、[runtime.py](../backend/codex_rc/server/runtime.py)、[SSH 连接](../backend/codex_rc/server/ssh_connector.py) | WSS 握手有 Cookie、Origin 与设备绑定；发送前重新核权。已验证设备维持 SSH 和原生协议连接，自动恢复仅限已授权的保存凭据 |
+| 原生写入 | [controls.py](../backend/codex_rc/server/controls.py)、[sessions.py](../backend/codex_rc/sessions.py) | 写入前核对连接代次、会话和原生状态，审批包含完整上下文和请求键，操作 ID 与确认记录防重。不得被性能化改造绕过 |
 
 静态盘点中，`SessionWorkspace` 约 22 处、`lifecycleStore` 6 处、`CentralTools` 5 处、`commandStore` 和 `RcApp` 各 3 处、`transcriptStore` 2 处身份相关调用/引用（包括定义及不同调用形态，不等同于每次操作的实际请求数）。这些调用必须逐个分类，不能简单全局替换为 always-true。
 

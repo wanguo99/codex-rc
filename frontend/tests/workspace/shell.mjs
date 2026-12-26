@@ -173,7 +173,8 @@ export async function runShell(context) {
   await footerToggle.click()
   await openAccountMenu()
   await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
-  await profile.getByText('中心服务', { exact: true }).waitFor()
+  await profile.waitFor()
+  assert.deepEqual(await profile.locator('dt').allTextContents(), ['登录账号', '身份', '登录方式', '工作区'])
   await profile.getByRole('button', { name: '修改密码', exact: true }).click()
   const changePassword = page.getByRole('dialog', { name: '修改密码', exact: true })
   await changePassword.getByRole('button', { name: '取消', exact: true }).click()
@@ -286,8 +287,13 @@ export async function runShell(context) {
   await appearance.getByRole('status').filter({ hasText: '已保存' }).waitFor()
   await appearance.getByRole('button', { name: '关闭设置', exact: true }).click()
   await inlineRequest.waitFor({ state: 'detached' })
+  // The same request was dismissed in the session list. Changing the global
+  // preference must not reopen it or submit an answer.
+  assert.equal(await initialBanner.count(), 0)
+  await page.getByRole('button', { name: '查看待处理交互', exact: true }).click()
   await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
   await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+  assert.equal(interactionWrites.length, 0)
   await editAppearance()
   await appearance.getByLabel('主题', { exact: true }).selectOption('light')
   assert.equal(await appearance.getByRole('tab').count(), 5)
@@ -329,6 +335,7 @@ export async function runShell(context) {
   assert.ok((await tutorial.innerText()).includes('sudo apt install openssh-server'))
   assert.ok((await tutorial.innerText()).includes('codex app-server daemon start'))
   assert.ok((await tutorial.innerText()).includes('ssh_known_hosts'))
+  assert.ok((await tutorial.innerText()).includes('运行 Codex RC 的主机'))
   const installCommand = tutorial.locator('.tutorial-command').filter({ hasText: 'Ubuntu / Debian' })
   assert.equal(
     await installCommand.locator('pre').textContent(),
@@ -359,6 +366,7 @@ export async function runShell(context) {
   assert.ok((await tutorial.innerText()).includes('OpenSSH.Server~~~~0.0.1.0'))
   assert.ok((await tutorial.innerText()).includes('windows_ssh_known_hosts'))
   assert.ok((await tutorial.innerText()).includes('cmd.exe /d /c codex --version'))
+  assert.ok((await tutorial.innerText()).includes('Web 登录密码'))
   await platformTabs.getByRole('tab', { name: 'Windows 平台' }).press('ArrowRight')
   await tutorial.getByRole('heading', { name: /下载与安装 FRP/ }).waitFor()
   const frpText = await tutorial.innerText()
@@ -377,6 +385,7 @@ export async function runShell(context) {
   await platformTabs.getByRole('tab', { name: 'FRP', exact: true }).press('ArrowRight')
   await tutorial.getByRole('heading', { name: /下载与安装 Tailscale/ }).waitFor()
   const tailscaleText = await tutorial.innerText()
+  assert.ok(tailscaleText.includes('运行 Codex RC 的主机'))
   for (const snippet of [
     'sudo tailscale up',
     'sudo tailscale serve --bg https://127.0.0.1:6202',

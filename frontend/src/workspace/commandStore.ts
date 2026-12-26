@@ -19,10 +19,10 @@ import { useReceiptChecks } from './receiptChecks'
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 export type SubmissionPreview = {
-  retry?: boolean
   submitted: (id: string, turn?: string | null) => void
-  refused: () => void
+  refused: (inputChanged?: boolean) => void
 }
+class MessageInputChanged extends Error {}
 
 export function requireCurrentInteraction(
   displayed: Pending,
@@ -275,20 +275,20 @@ export function useCommands(
       const fresh = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || !writeReady(signal)) throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
-      // A rejected message is a new, explicit send. For a live turn steer
-      // against the same snapshot we just authorized, never a cached turn.
-      if (command.kind === 'message') {
-        if (command.inputVersion && !fresh.inputVersion) throw new Error('无法核对输入版本。')
-        if (t.activeTurnId || preview?.retry) {
-          command = {
-            ...command,
-            expectedTurnId: t.activeTurnId,
-            inputVersion: fresh.inputVersion ?? command.inputVersion,
-          }
-        } else if (command.inputVersion !== undefined && command.inputVersion !== fresh.inputVersion) {
-          throw new Error('该会话已有新输入或新一轮，请核对后再发送。')
-        }
-      }
+      // A fresh read can veto the user's intent, never retarget it. The input
+      // version also detects a whole turn between two apparently idle snapshots.
+      if (
+        command.kind === 'message' &&
+        fresh.permitted &&
+        t.attached &&
+        (command.expectedTurnId !== t.activeTurnId ||
+          command.inputVersion !== (fresh.inputVersion ?? undefined))
+      )
+        throw new MessageInputChanged(
+          command.inputVersion && !fresh.inputVersion
+            ? '无法核对输入版本，请刷新后再发送。'
+            : '该会话已有新输入或新一轮，请核对后再发送。',
+        )
       const settings = command.kind === 'settings' || command.kind === 'permissions'
       const common =
         (settings ? fresh.settingsPermitted : fresh.permitted) &&
@@ -319,7 +319,7 @@ export function useCommands(
         error.value = result.state === 'rejected' ? '操作未执行。' : '操作结果待核对。'
     } catch (e) {
       if (!active) return
-      if (!id) preview?.refused()
+      if (!id) preview?.refused(e instanceof MessageInputChanged)
       else {
         resolve(scope, { id, state: definitelyNotSent(e) ? 'rejected' : 'unknown' })
         checkLater(scope, id, e)
@@ -455,6 +455,7 @@ export function useCommands(
     sendingMessage,
     checking,
     pending,
+    pendingOperations: journal.pending,
     records,
     blocked,
     canSend,

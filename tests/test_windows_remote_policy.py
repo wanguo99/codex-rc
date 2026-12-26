@@ -5,9 +5,9 @@ from unittest.mock import Mock, patch
 
 import asyncssh
 
-from codex_rc.central.config import SelfSSHConfig
-from codex_rc.central.ssh_connector import ApprovedSSHBinding, WINDOWS_DEFAULT_SOCKET
-from codex_rc.central.trusted_hosts import RemoteOnlySSHHosts, canonical_host_key
+from codex_rc.server.config import SelfSSHConfig
+from codex_rc.server.ssh_connector import ApprovedSSHBinding, WINDOWS_DEFAULT_SOCKET
+from codex_rc.server.trusted_hosts import RemoteOnlySSHHosts, canonical_host_key
 
 
 class WindowsRemotePolicyTests(unittest.TestCase):
@@ -70,8 +70,8 @@ class WindowsRemotePolicyTests(unittest.TestCase):
         }
         with (
             patch.dict(os.environ, configuration, clear=True),
-            patch("codex_rc.central.config.sys.platform", "win32"),
-            patch("codex_rc.central.config.Path", side_effect=AssertionError("unexpected path inspection")),
+            patch("codex_rc.server.config.sys.platform", "win32"),
+            patch("codex_rc.server.config.Path", side_effect=AssertionError("unexpected path inspection")),
             self.assertRaisesRegex(ValueError, "independently verified remote SSH targets"),
         ):
             SelfSSHConfig.from_env()

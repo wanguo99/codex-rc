@@ -13,13 +13,13 @@ from unittest.mock import patch
 
 import asyncssh
 
-from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import SCHEMA_VERSION, CentralRepository
-from codex_rc.central.ssh_connector import ApprovedSSHBinding
-from codex_rc.central.vault import CredentialVault, VaultUnavailable, initialize_vault_key, read_vault_key
+from codex_rc.server.registry import TargetRegistry
+from codex_rc.server.repository import SCHEMA_VERSION, StateRepository
+from codex_rc.server.ssh_connector import ApprovedSSHBinding
+from codex_rc.server.vault import CredentialVault, VaultUnavailable, initialize_vault_key, read_vault_key
 
 # Synthetic hash values suffice for repository-level authenticated identities;
-# Web Argon2 and session cookies are separately covered by test_central.py.
+# Web Argon2 and session cookies are separately covered by test_web_accounts.py.
 HASH = "fixture-hash-only"
 
 
@@ -28,7 +28,7 @@ class RegistryVaultTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.repo = CentralRepository(self.root / "central.db")
+        self.repo = StateRepository(self.root / "central.db")
         self.registry = TargetRegistry(self.repo)
         admin = self.repo.bootstrap_admin("fixture-admin", HASH)
         alice = self.repo.create_user("fixture-alice", HASH)
@@ -58,9 +58,9 @@ class RegistryVaultTests(unittest.TestCase):
     def test_provisioning_uses_standard_environment_defaults(self):
         from contextlib import redirect_stdout
         from io import StringIO
-        from codex_rc.central.provision import provision
+        from codex_rc.server.provision import provision
 
-        repo = CentralRepository(self.root / "central.sqlite3")
+        repo = StateRepository(self.root / "central.sqlite3")
         user = repo.bootstrap_admin("fixture-owner", HASH)
         repo.issue(user["id"], HASH, "fixture-defaults-session", time() + 600)
         identity = repo.identity("fixture-defaults-session")
@@ -91,13 +91,13 @@ class RegistryVaultTests(unittest.TestCase):
 
     def test_v2_upgrade_preserves_users_sessions_and_targets(self):
         path = self.root / "v2.db"
-        with patch("codex_rc.central.repository.SCHEMA_VERSION", 2):
-            old = CentralRepository(path)
+        with patch("codex_rc.server.repository.SCHEMA_VERSION", 2):
+            old = StateRepository(path)
         user = old.bootstrap_admin("fixture-old", HASH)
         old.issue(user["id"], HASH, "old-fixture-session", time() + 600)
         ident = old.identity("old-fixture-session")
         target = old.add_placeholder(user["id"], "old fixture target")
-        reopened = CentralRepository(path)
+        reopened = StateRepository(path)
         self.assertEqual(reopened.identity("old-fixture-session"), ident)
         self.assertEqual(reopened.targets(ident, target)[0]["label"], "old fixture target")
         self.assertEqual(TargetRegistry(reopened).available(ident), [])
@@ -123,8 +123,8 @@ class RegistryVaultTests(unittest.TestCase):
 
     def test_v3_ambiguous_bindings_disabled_on_upgrade(self):
         path = self.root / "v3.db"
-        with patch("codex_rc.central.repository.SCHEMA_VERSION", 3):
-            old = CentralRepository(path)
+        with patch("codex_rc.server.repository.SCHEMA_VERSION", 3):
+            old = StateRepository(path)
         alice = old.bootstrap_admin("fixture-user", HASH)
         bob = old.create_user("fixture-other", HASH)
         key = self.binding.host_public_key.strip()
@@ -152,7 +152,7 @@ class RegistryVaultTests(unittest.TestCase):
                         target,
                     ),
                 )
-        reopened = CentralRepository(path)
+        reopened = StateRepository(path)
         with reopened.db() as conn:
             self.assertEqual(
                 conn.execute("SELECT COUNT(*) FROM approved_bindings WHERE enabled=1").fetchone()[0], 0
@@ -222,7 +222,7 @@ class RegistryVaultTests(unittest.TestCase):
         self.assertNotIn(b"OPENSSH PRIVATE KEY", self.repo.path.read_bytes())
         # Secret can survive restart, but no key material is sent in metadata.
         restarted = CredentialVault(
-            TargetRegistry(CentralRepository(self.repo.path)), read_vault_key(self.root)
+            TargetRegistry(StateRepository(self.repo.path)), read_vault_key(self.root)
         )
         self.assertEqual(restarted.metadata(self.alice, target), first)
         for who in (self.bob, self.admin):
@@ -242,8 +242,8 @@ class RegistryVaultTests(unittest.TestCase):
         self.assertEqual(restarted.metadata(self.alice, target), second)
 
     def test_master_rotation_batches_expiry_and_restart_after_file_switch(self):
-        from codex_rc.central.vault_rotation import rotate_vault
-        from codex_rc.central.vault import vault_available
+        from codex_rc.server.vault_rotation import rotate_vault
+        from codex_rc.server.vault import vault_available
         from codex_rc.instance import instance_locks
 
         _, target = self.link(self.alice)
@@ -321,7 +321,7 @@ class RegistryVaultTests(unittest.TestCase):
         )
 
     def test_master_rotation_rejects_wrong_object_before_cutover(self):
-        from codex_rc.central.vault_rotation import rotate_vault
+        from codex_rc.server.vault_rotation import rotate_vault
 
         _, target = self.link(self.alice)
         vault = self.vault()

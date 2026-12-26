@@ -1,4 +1,4 @@
-"""Windowed entry point for the Windows Central candidate."""
+"""Windowed entry point for the Windows Codex RC candidate."""
 
 from codex_rc.desktop import main
 

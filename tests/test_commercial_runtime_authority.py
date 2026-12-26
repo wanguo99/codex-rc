@@ -4,7 +4,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, Mock, patch
 
-from central_catalog_fixture import CatalogFixture
+from catalog_fixture import CatalogFixture
 from codex_rc.domain import Conflict
 from test_commercial_runtime_events import Workspace, until
 from test_sessions import T
@@ -106,8 +106,8 @@ class RuntimeAuthority(CatalogFixture):
     async def test_approval_scope_requires_fresh_attachment(self):
         from dataclasses import replace
 
-        from codex_rc.central.interaction_claims import context_version
-        from codex_rc.central.operation_journal import OperationScope
+        from codex_rc.server.interaction_claims import context_version
+        from codex_rc.server.operation_journal import OperationScope
 
         req = await self.file_request()
         scope = OperationScope("fixture", self.manager.epoch)

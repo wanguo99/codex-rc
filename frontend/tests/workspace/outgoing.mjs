@@ -346,6 +346,13 @@ export async function assertRetryScope(ctx, changed) {
   if (changed) a.activeTurnId = 'turn-other'
   controls.controlStatusOverride = { inputVersion: 'b'.repeat(64) }
   await button(page, '重新发送').click()
+  await page.getByText(/该会话已有新输入/).waitFor()
+  await page.locator('.attach-button:enabled').waitFor()
+  assert.equal(commandWrites.length, 2)
+  assert.equal(await failed.count(), 2)
+  assert.equal(await input.inputValue(), '未发送的草稿')
+  await failed.first().click()
+  await button(page, '重新发送').click()
   await page.locator('.message.user[data-message-key]').filter({ hasText: text }).waitFor()
   assert.equal(commandWrites.length, 3)
   assert.equal(commandWrites.at(-1).body.expectedTurnId, changed ? 'turn-other' : 'turn-original')

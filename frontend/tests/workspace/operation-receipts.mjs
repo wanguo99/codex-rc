@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { onNextMessagePreflight } from './message-preflight.mjs'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+import { loggedIn } from './logged-in.mjs'
+import { assertCreationName } from './creation-name.mjs'
+import { assertRetryScope, assertRetryPreflight } from './outgoing.mjs'
+
+for (const outcome of ['confirmed', 'blank', 'rejected', 'unknown', 'model-rejected']) {
+  test('NS07 named creation · ' + outcome, () => assertCreationName(outcome))
+}
+
+for (const reason of ['revoked', 'offline', 'epoch'])
+  for (const width of [375, 1280])
+    test(`MR06 retry preflight ${reason} at ${width}`, () =>
+      withWorkspaceFixture((ctx) => assertRetryPreflight(ctx, reason), { viewport: { width, height: 800 } }))
+
+for (const changed of [false, true])
+  test('MR03 MR06 identical failed messages and changed turn ' + changed, () =>
+    withWorkspaceFixture((ctx) => assertRetryScope(ctx, changed)),
+  )
+
+test('A9: a fast turn between idle snapshots cannot silently start another turn', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, sessionRow, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64) }
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    const input = page.getByLabel('会话消息输入')
+    await input.fill('在旧的空闲画面输入')
+    const send = page.locator('button.send:enabled')
+    await send.waitFor()
+    // Change the boundary only after the click has captured its snapshot.
+    await onNextMessagePreflight(page, async (route) => {
+      controls.controlStatusOverride = { inputVersion: 'b'.repeat(64) }
+      await route.fallback()
+    })
+    await send.click()
+    await page.getByText(/该会话已有新输入/).waitFor()
+    assert.equal(commandWrites.length, 0)
+    assert.equal(await input.inputValue(), '在旧的空闲画面输入')
+    assert.equal(await page.getByRole('button', { name: '发送失败' }).count(), 0)
+    await send.click()
+    await page.locator('.message.user[data-message-key]').filter({ hasText: '在旧的空闲画面输入' }).waitFor()
+    assert.equal(commandWrites.length, 1)
+    assert.equal(commandWrites[0].body.inputVersion, 'b'.repeat(64))
+    assert.equal(commandWrites[0].body.expectedTurnId, null)
+  }))
+
+test('connections: DB02 opt-in and disable share the current owner policy revision', async () => {
+  await loggedIn(async ({ page, commandWrites }) => {
+    page.setDefaultTimeout(6000)
+    const status = {
+      targetId: 'east',
+      connectionEpoch: 'epoch',
+      state: 'online',
+      binding: { linuxUser: 'fixture', address: '192.0.2.42', port: 22 },
+      recoveryPolicy: 'legacy',
+      recoveryRevision: 0,
+    }
+    await page.route('**/targets/east/status', (route) => route.fulfill({ json: status }))
+    const writes = []
+    await page.route('**/targets/east/recovery', (route) => {
+      const body = route.request().postDataJSON()
+      writes.push(body)
+      status.recoveryPolicy = body.policy
+      status.recoveryRevision++
+      return route.fulfill({ json: status })
+    })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    await page
+      .locator('.environment-card')
+      .filter({ hasText: 'east' })
+      .getByRole('button', { name: '详情', exact: true })
+      .click()
+    const policy = page.getByLabel('设备上线后自动恢复')
+    assert.equal(await policy.inputValue(), 'legacy')
+    assert.equal(writes.length, 0)
+    for (const [i, value] of ['enabled', 'disabled'].entries()) {
+      if (i) await page.setViewportSize({ width: 375, height: 740 })
+      await policy.selectOption(value)
+      await page.waitForFunction(
+        (v) => document.querySelector('select.recovery-policy')?.value === v,
+        value,
+        { timeout: 4000 },
+      )
+      assert.deepEqual(writes[i], { policy: value, expectedRevision: i, connectionEpoch: 'epoch' })
+    }
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+for (const width of [390, 1280])
+  for (const outcome of ['refresh-before', 'refresh-confirmed', 'refresh-unknown'])
+    test('NS15 ' + outcome + ' ' + width, () => assertCreationName(outcome, width))

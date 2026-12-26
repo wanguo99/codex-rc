@@ -19,7 +19,7 @@
 | 行时间与排序 | **仍存在**。[排序](../frontend/src/sessionSorting.ts) 支持输入和消息时间，默认最近输入，[SessionRow](../frontend/src/SessionRow.vue) 固定给时钟传 lastMessageAt | PR-07，共用时间解析 |
 | 手机、桌面、主题 | **待验证**当前构建的业务流程。视觉密度属于设计判断。已有 iPhone 主题与横屏键盘专项记录 | PR-08、09 逐主题核对，实际可用宽度优先 |
 | 项目导航、全局交互与快捷工具 | **有意保留**平铺、目录、批量、搜索、待处理、手机独立聊天页及原有操作步数 | 不增加第三套导航。不隐藏粘贴、剪切、附件、提示词、输入历史上下键、模型、额度和快捷键提示 |
-| 关页推送 | **已移除**。[事件服务](../backend/codex_rc/central/events.py) 最后一个监听器退出后会清理对应聚合任务 | 保留页内提醒。只有确有离页漏审批需求时，单独评估后台扫描、主动订阅、最少内容、重鉴权、去重和撤权 |
+| 关页推送 | **已移除**。[事件服务](../backend/codex_rc/server/events.py) 最后一个监听器退出后会清理对应聚合任务 | 保留页内提醒。只有确有离页漏审批需求时，单独评估后台扫描、主动订阅、最少内容、重鉴权、去重和撤权 |
 
 ## 1. 要解决的问题
 
@@ -41,13 +41,13 @@
 
 | 现有实现 | 可以复用的能力 | 需要补齐的部分 |
 | --- | --- | --- |
-| [事件源](../backend/codex_rc/central/events.py)、[会话事件](../backend/codex_rc/sessions.py)、[工作台同步](../frontend/src/workspace/workspaceSync.ts) | `OwnerEvents` 按用户和工作区汇集在线目标，`targets.changed` 携带 epoch 与多个版本，控制版本推进会触发待处理刷新 | 控制事件还包含非交互变更。请求键不变的内容修订、补全和提交状态需要有可验证的刷新路径 |
-| [待处理索引](../backend/codex_rc/central/catalog.py)、[交互详情](../backend/codex_rc/central/controls.py) | `GET /api/v2/targets/{target}/pending` 返回完整性和请求键。对应 `/threads/{thread}/interactions` 返回授权详情和设备专属版本 | 索引不完整、目标离线、请求消失要分别处理。索引的 `last_seq` 和事件的 `last_control_seq` 有不同推进条件，不能要求两者相等 |
-| [签名与核验](../backend/codex_rc/central/interaction_claims.py)、[身份绑定](../backend/codex_rc/central/web_identity.py) | 签名含用户、工作区、设备、角色、目标、原生账户、连接代次、会话、轮次、请求和展示内容 | 同一题目的两端签名可以不同。签名用于本端写入校验，不能作为跨端内容哈希、顺序号或缓存键 |
-| [操作日志](../backend/codex_rc/central/operation_journal.py)、[分派](../backend/codex_rc/central/operation_execution.py)、[会话命令](../backend/codex_rc/session_commands.py) | 已有操作 ID 与指纹、同线程未决写入互斥、会话锁、分派前复核。未核对的 unknown 会阻挡后续冲突写入 | 正常竞争、内容刷新、结果未知和权限失败应分开呈现。现有保护不等于对两个独立发言意图进行去重 |
+| [事件源](../backend/codex_rc/server/events.py)、[会话事件](../backend/codex_rc/sessions.py)、[工作台同步](../frontend/src/workspace/workspaceSync.ts) | `OwnerEvents` 按用户和工作区汇集在线目标，`targets.changed` 携带 epoch 与多个版本，控制版本推进会触发待处理刷新 | 控制事件还包含非交互变更。请求键不变的内容修订、补全和提交状态需要有可验证的刷新路径 |
+| [待处理索引](../backend/codex_rc/server/catalog.py)、[交互详情](../backend/codex_rc/server/controls.py) | `GET /api/v2/targets/{target}/pending` 返回完整性和请求键。对应 `/threads/{thread}/interactions` 返回授权详情和设备专属版本 | 索引不完整、目标离线、请求消失要分别处理。索引的 `last_seq` 和事件的 `last_control_seq` 有不同推进条件，不能要求两者相等 |
+| [签名与核验](../backend/codex_rc/server/interaction_claims.py)、[身份绑定](../backend/codex_rc/server/web_identity.py) | 签名含用户、工作区、设备、角色、目标、原生账户、连接代次、会话、轮次、请求和展示内容 | 同一题目的两端签名可以不同。签名用于本端写入校验，不能作为跨端内容哈希、顺序号或缓存键 |
+| [操作日志](../backend/codex_rc/server/operation_journal.py)、[分派](../backend/codex_rc/server/operation_execution.py)、[会话命令](../backend/codex_rc/session_commands.py) | 已有操作 ID 与指纹、同线程未决写入互斥、会话锁、分派前复核。未核对的 unknown 会阻挡后续冲突写入 | 正常竞争、内容刷新、结果未知和权限失败应分开呈现。现有保护不等于对两个独立发言意图进行去重 |
 | [事件适配器](../frontend/src/adapters/events.ts)、[工作台](../frontend/src/workspace/SessionWorkspace.vue) | 已监听可见性、页面缓存恢复，使用带序号的 ping/pong 和重连 | pong 只说明链路可用。当前 responsive 回调有条件刷新操作，未覆盖所有恢复后的详情核对 |
 | [浮窗](../frontend/src/InteractionDock.vue)、[会话内交互](../frontend/src/workspace/InteractionCenter.vue)、[共享读取](../frontend/src/workspace/interactionSnapshotReads.ts) | 两种界面已支持自动刷新、约 3 秒的详情复核节奏及同页在途读取合并 | 3 秒不是跨端延迟保证。新变化要能提前刷新，后台页、多个窗口不能各自放大请求 |
-| [连接管理](../frontend/src/EnvironmentConnection.vue)、[连接运行时](../backend/codex_rc/central/runtime.py) | 活跃连接与恢复任务按目标管理，手动断开会停止目标连接及恢复任务 | 当前断开直接发请求。用户需要区分退出本页和对所有页面断开 SSH |
+| [连接管理](../frontend/src/EnvironmentConnection.vue)、[连接运行时](../backend/codex_rc/server/runtime.py) | 活跃连接与恢复任务按目标管理，手动断开会停止目标连接及恢复任务 | 当前断开直接发请求。用户需要区分退出本页和对所有页面断开 SSH |
 
 已有两设备审批测试验证不同设备的签名不能互换，两个并发请求只生成一份原生审批响应。它没有证明手机休眠、独立 CLI 竞争或所有异步问题都满足同样的时序。当前运行时默认不挂载 `SharedInteractionClaims`，设计不依赖该类提供全局互斥。
 
@@ -143,7 +143,7 @@ MD1 保留现有周期复核兜底，先对比事件到达与兜底命中的比�
 
 ### 5.2 降低重复请求
 
-[认证限流](../backend/codex_rc/central/auth.py) 当前对适用请求分别按登录设备 600 次和用户 1800 次的分钟窗口控制。[读取预算](../backend/codex_rc/central/budget.py) 另设目标 4、所有者 12、全局 32 的并发门槛。两者覆盖的端点需按实际调用核对。多开页面可能叠加负载，不能仅凭一次 429 判定原因，也不靠调大上限解决。
+[认证限流](../backend/codex_rc/server/auth.py) 当前对适用请求分别按登录设备 600 次和用户 1800 次的分钟窗口控制。[读取预算](../backend/codex_rc/server/budget.py) 另设目标 4、所有者 12、全局 32 的并发门槛。两者覆盖的端点需按实际调用核对。多开页面可能叠加负载，不能仅凭一次 429 判定原因，也不靠调大上限解决。
 
 - **浏览器**按登录、目标、epoch、会话和读取类型合并同版本请求，复用现有读取器。一个组件取消不能影响还在等待的组件。恢复和显式交互优先，历史列表与非可见详情延后；限制每页后台并发并给写入前核对留余量。
 - **后端**先测量目录合并覆盖范围，再针对重复原生读取做在途共享。限定同用户、工作区、原生账号、授权绑定版本、目标、连接代次、会话、查询参数与一致的读取版本。任务完成即移除，失败不缓存，最后一个消费者离开才允许取消共享任务。
@@ -158,7 +158,7 @@ MD1 保留现有周期复核兜底，先对比事件到达与兜底命中的比�
 2. 确认时重新核对目标和连接代次，若已重连就刷新后重新确认。现有断开请求发送空对象，若要消除确认与实际断开之间的竞态，新增预期 epoch 条件并在服务端目标生命周期互斥区内比较和停止对应实例。保留原有手动断开标记及取消恢复行为。其他页面同步离线，禁止后台自动抵消这次手动断开。
 3. 首版无须统计在线人数。后续如显示“其他在线页面”，按认证 WSS、相同所有者及目标访问权限统计，区分查看本目标与仅在线。过期连接及时剔除，页面数不能解释为物理设备数、终端数或原生活跃引用。
 4. 在账号菜单增加可选“网页登录”管理，按当前用户列出本次登录、粗略浏览器类型、最近活动和过期时间。采用短期不透明引用，禁止返回 Cookie、令牌或内部设备密钥。不恢复可信设备、长期凭证、登录审批和名额限制。退出其他登录要求近期身份核验，对象必须属于当前用户。
-5. 复用 [登录撤销逻辑](../backend/codex_rc/central/repository.py)。撤销后关闭对应 WSS、拒绝后续 HTTP、终止该登录未分派的动作。已发出的操作按日志核对，不能撤销既有原生副作用。还有合法所有者登录时不主动停止共享连接，最后一个登录退出遵循现有生命周期。管理员权限不允许查看其他用户的工作台。
+5. 复用 [登录撤销逻辑](../backend/codex_rc/server/repository.py)。撤销后关闭对应 WSS、拒绝后续 HTTP、终止该登录未分派的动作。已发出的操作按日志核对，不能撤销既有原生副作用。还有合法所有者登录时不主动停止共享连接，最后一个登录退出遵循现有生命周期。管理员权限不允许查看其他用户的工作台。
 
 <a id="delivery"></a>
 
@@ -331,7 +331,7 @@ npm --prefix frontend run test:interaction-latency
 
 - **零预取**。折叠时不挂载历史 [TurnActivity](../frontend/src/TurnActivity.vue)，其 connected 监听器会立即读取。不能只用 CSS 隐藏。首次展开复用 [activityLoader](../frontend/src/workspace/sessionInspector.ts) 与 reader.scopedRead，每轮只请求一个活动页，沿用服务端默认 30、上限 50。后续仅用户点击“加载更早执行记录”才传 nextCursor。仅同一次展开、同一作用域和同一游标的活动页可合并在途读取，按 itemId 去重，游标不推进则停止并提供局部重试。
 - **指定输出**。历史面板不传实时 liveItems，不启用 inlineOutput 的 fillOutputs。区分 truncatedText 和 truncatedOutput，后者包含只有延迟标记、没有预览的情况。用户点击“查看完整输出”后仅为该 item 调用 contentLoader，使用字段 output，从 offset 0 开始替换节选，依次使用返回的 nextOffset，禁止重复拼接预览。限制同时读取的条数和驻留体积，超大内容改为用户分段继续；未读完时明确标注节选，复制范围与显示一致。游标倒退、重复、网络失败只影响当前项。
-- **已有契约**。[Central 读取路由](../backend/codex_rc/central/catalog.py) 提供目标线程下的 `turns/{turn_id}/activity` 与 `items/{item_id}?turnId=…&field=output&offset=…`。沿用 [适配器](../frontend/src/adapters/central.ts) 处理标签页认证，不从组件拼 URL。一次浏览器活动页读取可能对应多个原生读取，不将二者混作一个预算。
+- **已有契约**。[Central 读取路由](../backend/codex_rc/server/catalog.py) 提供目标线程下的 `turns/{turn_id}/activity` 与 `items/{item_id}?turnId=…&field=output&offset=…`。沿用 [适配器](https://github.com/wanguo99/codex-rc/blob/fff3c09825e0d61ad4d934d10a178037b105a3cd/frontend/src/adapters/central.ts) 处理标签页认证，不从组件拼 URL。一次浏览器活动页读取可能对应多个原生读取，不将二者混作一个预算。
 - **读取代次与取消**。每次展开分配新读取代次。收起、改选轮次、切换会话、换代、撤权和卸载时先作废旧代次并移除对应在途引用，再尝试取消活动页和指定输出请求。立即重开也必须发起新的活动页请求，不能复用已取消或仍挂起的旧请求。指定输出只在用户再次点击后读取，同代次内仅同一 item、字段和 offset 可合并。
 - **迟到响应**。成功、失败、清理及异步焦点回调均核对作用域、读取代次、turnId 和对应请求身份。即使底层未能取消，也丢弃旧响应，禁止旧回调清除新请求或改变正文、加载状态、错误提示和焦点。区分空记录、离线、未授权和读取失败，不把失败画成空列表。面板正文仅驻留本次浏览器内存。
 - **PR-12 的证据**。[item_content](../backend/codex_rc/session_history.py) 调用 thread/items/read 后按 MAX_TEXT 分段，当前每段最多 30000 字符。前端翻页可能重复读取原生 item。记录浏览器页数、RPC 次数、字节与峰值内存。只有确认瓶颈后才考虑受限缓存，按授权版本、账户、目标、epoch、会话、归档、轮次、条目及字段隔离，限定容量、条目数和寿命，撤权清除，运行中输出不复用陈旧值。
@@ -396,9 +396,9 @@ done
 | 现有实现 | 本专项的边界 |
 | --- | --- |
 | [WorkspaceDialog](../frontend/src/WorkspaceDialog.vue) 已有设备选择、常用目录搜索与分页、浏览切换、目标变化重置和创建核对。[DirectoryBrowser](../frontend/src/workspace/DirectoryBrowser.vue) 进入目录后即上报路径与选择令牌 | 复用目录组件，将上报结果暂存在选择器内。新增独立确认、取消和可选名称，避免导航覆盖主表单 |
-| [目录树](../backend/codex_rc/central/directory_tree.py) 使用 SSH/SFTP 和分用途签名。[Workspaces.start_remote](../backend/codex_rc/workspaces.py) 区分目录来源，检查路径及 fs/getMetadata，_start_blank 目前只向 thread/start 发送 cwd | 保留目录授权、Linux 与 Windows 路径规则、写入前复核及空白创建。返回的 model、reasoningEffort、activePermissionProfile 只能说明返回值，不能证明同名字段可写 |
+| [目录树](../backend/codex_rc/server/directory_tree.py) 使用 SSH/SFTP 和分用途签名。[Workspaces.start_remote](../backend/codex_rc/workspaces.py) 区分目录来源，检查路径及 fs/getMetadata，_start_blank 目前只向 thread/start 发送 cwd | 保留目录授权、Linux 与 Windows 路径规则、写入前复核及空白创建。返回的 model、reasoningEffort、activePermissionProfile 只能说明返回值，不能证明同名字段可写 |
 | [创建协调](../frontend/src/workspace/sessionManagementStore.ts) 复用 [生命周期日志](../frontend/src/workspace/lifecycleStore.ts)。openLifecycleResult 可在目录收录前打开新线程。现有目录核对分支会查找已确认记录 | 追加改名或设置前必须按本次 create 的 operationId 精确关联，不能取同目标第一条 confirmed 记录。复用 [原生改名](../backend/codex_rc/lifecycle.py) 的 thread/name/set |
-| [Central 目录接口](../backend/codex_rc/central/catalog.py) 中模型和命名权限查询均要求 threadId。[设置服务](../backend/codex_rc/usage.py) 已读取 model/list、permissionProfile/list，按模型校验强度，按目录校验命名权限。[写入接口](../backend/codex_rc/central/controls.py) 禁止权限与其他设置混发 | PR-13 沿用 CreateBody。PR-14 需补创建前的授权能力读取与显式覆盖契约，不能借其他会话的模型或权限列表。保留当前[普通发送](../backend/codex_rc/session_commands.py)行为，不注入 effort |
+| [Central 目录接口](../backend/codex_rc/server/catalog.py) 中模型和命名权限查询均要求 threadId。[设置服务](../backend/codex_rc/usage.py) 已读取 model/list、permissionProfile/list，按模型校验强度，按目录校验命名权限。[写入接口](../backend/codex_rc/server/controls.py) 禁止权限与其他设置混发 | PR-13 沿用 CreateBody。PR-14 需补创建前的授权能力读取与显式覆盖契约，不能借其他会话的模型或权限列表。保留当前[普通发送](../backend/codex_rc/session_commands.py)行为，不注入 effort |
 
 ### PR-13 · 工作目录选择器与会话名
 
@@ -513,9 +513,9 @@ PR 合并执行相关 Chromium、WebKit 合成测试及后端契约回归。NS12
 
 **入口与表单**。[工作台](../frontend/src/workspace/SessionWorkspace.vue) 无连接空状态和连接管理的“添加 Codex 设备”直接打开同一个[登记表单](../frontend/src/EnvironmentEnrollment.vue)。普通用户只填 SSH 地址、用户名及现有认证方式所需凭据。端口默认 22，平台选择、端口、名称及原本获准的特殊路径放进高级设置。保留密码加密保存的显式勾选，默认不保存；上传私钥仍仅本次验证使用。失败重试保留同一目标的非敏感字段；切目标、改身份、撤权或退出时作废旧确认、清除敏感输入并取消请求。按身份、目标和本次尝试代次丢弃迟到的进度、错误和成功回包。
 
-**识别与信任**。[environments.py](../backend/codex_rc/central/environments.py) 当前将 Linux 和 Windows 分开登记。优先使用已核验的目标配置；Linux 仅在现有首次信任策略允许时展示地址、端口、指纹供本人确认，确认前不向目标发送凭据。原生 Windows 仍要求预先核验的 Ed25519 主机配置，不将 Linux 首次确认当成 Windows 授权。平台证据不足时引导到高级设置选择并核验，选项本身不授予信任。指纹变化、身份冲突立即停止，禁止按认证失败猜平台或轮流试命令。
+**识别与信任**。[environments.py](../backend/codex_rc/server/environments.py) 当前将 Linux 和 Windows 分开登记。优先使用已核验的目标配置；Linux 仅在现有首次信任策略允许时展示地址、端口、指纹供本人确认，确认前不向目标发送凭据。原生 Windows 仍要求预先核验的 Ed25519 主机配置，不将 Linux 首次确认当成 Windows 授权。平台证据不足时引导到高级设置选择并核验，选项本身不授予信任。指纹变化、身份冲突立即停止，禁止按认证失败猜平台或轮流试命令。
 
-**一个阶段、一个下一步**。复用 [TargetConnections.enroll 与 verify_catalog](../backend/codex_rc/central/runtime.py) 和 [SSH 连接器](../backend/codex_rc/central/ssh_connector.py)。后端按实际检查结果提供阶段和去敏原因码。若现有同步登记只返回最终结果，等待时显示“正在连接设备”，不得用前端定时器假造中间进度。确需中间状态时优先复用授权事件，契约变动同步更新 v2 类型及测试。
+**一个阶段、一个下一步**。复用 [TargetConnections.enroll 与 verify_catalog](../backend/codex_rc/server/runtime.py) 和 [SSH 连接器](../backend/codex_rc/server/ssh_connector.py)。后端按实际检查结果提供阶段和去敏原因码。若现有同步登记只返回最终结果，等待时显示“正在连接设备”，不得用前端定时器假造中间进度。确需中间状态时优先复用授权事件，契约变动同步更新 v2 类型及测试。
 
 | 检查 | 页面与行为 |
 | --- | --- |
@@ -540,7 +540,7 @@ DB03、DB05、DB06 补测（2026-12-20）。目录和原生账号核验后再次
 
 > 2026-12-20 DB02、DB03 部分完成。复用连接尝试表跨设备、登录及进程保存手动断开，失败重连不解除，明确连接验证成功后解除。无数据库迁移。此阶段不启用延长退避、开机调度或恢复期启动。
 
-**当前边界**。登录或认证工作台订阅触发 `restore_after_login()`。已验证连接丢失后的 `schedule_recovery()` 由 Central 在内存中调度，[active_owner()](../backend/codex_rc/central/connection_policy.py) 要求同所有者、同工作区仍有有效 Web 登录。关闭页面与登录失效不同。现有恢复传入 `authorize_start=None`，不会启动目标后台；内存任务也无法跨 Central 重启。[require_saved_restore()](../backend/codex_rc/central/registry.py) 对最近失败与当前登录创建时间作比较，不能代替跨登录的持久断开意图。
+**当前边界**。登录或认证工作台订阅触发 `restore_after_login()`。已验证连接丢失后的 `schedule_recovery()` 由 Central 在内存中调度，[active_owner()](../backend/codex_rc/server/connection_policy.py) 要求同所有者、同工作区仍有有效 Web 登录。关闭页面与登录失效不同。现有恢复传入 `authorize_start=None`，不会启动目标后台；内存任务也无法跨 Central 重启。[require_saved_restore()](../backend/codex_rc/server/registry.py) 对最近失败与当前登录创建时间作比较，不能代替跨登录的持久断开意图。
 
 1. **用户意图**。在[连接详情](../frontend/src/EnvironmentConnection.vue)单独提供“设备上线后自动恢复”，说明依赖有效登录和已验证的保存凭据，可能在标准后台缺失时启动 Codex。旧目标不自动开启扩展恢复，未选择者维持现有短时策略。显式关闭自动恢复须取消所有自动尝试。区分沿用旧策略、明确启用、明确关闭；另存手动断开标记，仅用户明确重新连接才解除，不因登录、刷新或重启清除。
 2. **Central 负责调度**。按所有者、工作区和目标持久记录策略、断开意图、最近有效绑定与凭据版本引用、恢复代次、退避进度及下次允许时间，不复制凭据或登录令牌。先核对现有记录是否足够，若需迁移，补旧库升级及回退测试。关页后有效登录仍在即可继续；Central 启动时仅恢复明确启用且此前应在线的有效目标，错过的尝试不集中补发。无有效登录暂停，重新认证后重新核验；撤权取消，禁止构造后台身份。普通 GET 不触发连接。

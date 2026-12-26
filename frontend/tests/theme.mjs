@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
+import { fixtureDeployment } from './fixture-deployment.mjs'
 import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
 import { assertStartupLayout } from './startup-layout.mjs'
 
@@ -43,7 +44,7 @@ try {
     let linksEnabled = true
     await context.route('**/api/**', (route) => {
       const path = new URL(route.request().url()).pathname
-      if (path === '/api/v2/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
+      if (path === '/api/v2/deployment') return route.fulfill({ json: fixtureDeployment() })
       if (path.endsWith('/auth/session'))
         return route.fulfill({
           json: {
@@ -216,7 +217,7 @@ try {
       const signup = await register.boundingBox()
       assert.ok(password && label && forgot && login && signup)
       assert.equal(await recover.getAttribute('type'), 'button')
-      assert.equal(await register.getAttribute('href'), '/central/?register=1')
+      assert.equal(await register.getAttribute('href'), '/?register=1')
       assert.ok(label.x < forgot.x && Math.abs(forgot.x + forgot.width - password.x - password.width) < 2)
       assert.ok(forgot.y <= password.y && forgot.y + forgot.height <= password.y + 1)
       assert.ok(signup.y >= login.y + login.height && signup.width < login.width / 2)

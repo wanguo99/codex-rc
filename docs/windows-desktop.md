@@ -1,6 +1,8 @@
 # Windows 桌面控制台
 
-Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装。安装后在开始菜单打开 **Codex RC**。候选安装包的构建及安装测试见 [Windows 桌面候选工作流](https://github.com/wanguo99/codex-rc/blob/91c824d/.github/workflows/windows-desktop.yml)。
+> **历史候选说明**（2026-12-26 核对）。Windows 服务端构建已停用。请按[快速开始](getting-started.md)部署 Linux 单文件。需要管理 Windows 上的 Codex 会话时，请看 [Windows 原生目标](getting-started.md#windows-原生目标)。
+
+以下内容保留旧版 Windows x64 候选的操作和验收记录。当时的每用户安装程序为 `codex-rc-setup-x64.exe`，安装后可从开始菜单打开 **Codex RC**。见 [Windows 桌面候选工作流](https://github.com/wanguo99/codex-rc/blob/91c824d/.github/workflows/windows-desktop.yml)。
 
 ## 配置和启停
 

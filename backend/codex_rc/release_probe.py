@@ -9,7 +9,7 @@ from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from .central.config import CentralConfig
+from .server.config import ServerConfig
 
 
 def require(condition, message):
@@ -17,7 +17,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-async def verify_service(config: CentralConfig):
+async def verify_service(config: ServerConfig):
     dist = config.frontend
     context = ssl.create_default_context(cafile=str(config.tls_cert))
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=context))

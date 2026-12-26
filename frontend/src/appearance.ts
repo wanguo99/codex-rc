@@ -81,7 +81,7 @@ function layoutPreference(value: unknown, range: typeof LIST_WIDTH): number {
     ? Math.max(range.min, Math.min(range.max, Math.round(value)))
     : range.default
 }
-export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
+export function loadAppearance(key = KEY): Appearance {
   try {
     const data = JSON.parse(localStorage.getItem(key) || '{}')
     const oldMutes = data.mutedSessions === undefined && data.autoInteractionPopup !== false
@@ -105,12 +105,7 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
         data.sessionLayoutVersion === LAYOUT_VERSION && data.sessionLayout === 'directory'
           ? 'directory'
           : 'flat',
-      sessionSort:
-        data.sessionSortVersion !== 2 && hasManualOrder
-          ? 'manual'
-          : isSortMode(data.sessionSort)
-            ? data.sessionSort
-            : 'recent',
+      sessionSort: isSortMode(data.sessionSort) ? data.sessionSort : 'recent',
       popupExceptions: oldMutes ? [] : readSessions(data.popupExceptions),
       mutedSessions: readSessions(oldMutes ? data.popupExceptions : data.mutedSessions),
       pushFollowsPopup: data.pushFollowsPopup === true,
@@ -133,7 +128,6 @@ export function saveAppearance(value: Appearance, key = KEY) {
       JSON.stringify({
         ...value,
         sessionLayoutVersion: LAYOUT_VERSION,
-        sessionSortVersion: 2,
         themePaletteVersion: PALETTE_VERSION,
       }),
     )

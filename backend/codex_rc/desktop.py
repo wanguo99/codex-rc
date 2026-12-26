@@ -1,4 +1,4 @@
-"""Windows control window for the Central HTTPS service."""
+"""Windows control window for the Codex RC HTTPS service."""
 
 import json
 import sqlite3

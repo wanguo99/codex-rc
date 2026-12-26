@@ -34,5 +34,5 @@ await withWorkspaceFixture(async (context) => {
     if (name === through) break
   }
 })
-if (!args.length || through === phases.at(-1)[0]) console.log('PASS shared reader: central (' + engine + ')')
+if (!args.length || through === phases.at(-1)[0]) console.log('PASS shared reader (' + engine + ')')
 else console.log('PASS workspace through ' + through + ' (' + engine + ')')

@@ -13,14 +13,14 @@ from unittest.mock import patch
 
 import asyncssh
 
-from codex_rc.central.ownership import SocketInventory, activate_inventory, active_inventory
-from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import BASE_SCHEMA_VERSION, CentralRepository
-from codex_rc.central.ssh_connector import ApprovedSSHBinding
+from codex_rc.server.ownership import SocketInventory, activate_inventory, active_inventory
+from codex_rc.server.registry import TargetRegistry
+from codex_rc.server.repository import BASE_SCHEMA_VERSION, StateRepository
+from codex_rc.server.ssh_connector import ApprovedSSHBinding
 from codex_rc.cli import main
 from codex_rc.instance import instance_locks
-from codex_rc.central.backup import backup_central, stage_restore
-from codex_rc.central.config import initialize_private_directory
+from codex_rc.server.backup import backup_state, stage_restore
+from codex_rc.server.config import initialize_private_directory
 
 
 class OwnershipTests(unittest.TestCase):
@@ -28,8 +28,8 @@ class OwnershipTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        with patch("codex_rc.central.repository.SCHEMA_VERSION", 11):
-            self.repo = CentralRepository(self.root / "central.sqlite3")
+        with patch("codex_rc.server.repository.SCHEMA_VERSION", 11):
+            self.repo = StateRepository(self.root / "central.sqlite3")
         self.registry = TargetRegistry(self.repo)
         self.key, self.key2 = [
             asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode().strip()
@@ -124,7 +124,7 @@ class OwnershipTests(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 12)
 
         def approve(endpoint):
-            return TargetRegistry(CentralRepository(self.repo.path)).approve(self.a, "owned", endpoint)
+            return TargetRegistry(StateRepository(self.repo.path)).approve(self.a, "owned", endpoint)
 
         with ThreadPoolExecutor(2) as pool:
             original, other = pool.map(approve, (binding, alias))
@@ -156,15 +156,15 @@ class OwnershipTests(unittest.TestCase):
         initialize_private_directory(self.root)
         activate_inventory(self.repo, SocketInventory(self.config, self.pins))
         binding_id = self.registry.approve(self.a, "fixture", self.binding("alice", "/fixture/a"))
-        with patch("codex_rc.central.repository.SCHEMA_VERSION", 11), self.assertRaises(ValueError):
-            CentralRepository(self.repo.path)
-        snapshot = backup_central(self.root)
+        with patch("codex_rc.server.repository.SCHEMA_VERSION", 11), self.assertRaises(ValueError):
+            StateRepository(self.repo.path)
+        snapshot = backup_state(self.root)
         recovery = self.root / "rehearsal"
         with self.assertRaisesRegex(ValueError, "revocation ledger"):
             stage_restore(snapshot, recovery, self.root / "backup-key", upgrade_schema=True)
         self.assertFalse(recovery.exists())
         stage_restore(snapshot, recovery, self.root / "backup-key")
-        restored = TargetRegistry(CentralRepository(recovery / "central.sqlite3"))
+        restored = TargetRegistry(StateRepository(recovery / "central.sqlite3"))
         self.assertEqual(
             restored.approve(self.a, "fixture alias", self.binding("alice", "/aliases/a", alias=True)),
             binding_id,

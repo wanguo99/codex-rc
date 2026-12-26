@@ -7,11 +7,11 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from browser_client import BrowserClient as TestClient
 
-from codex_rc.central.web import create_central_app
+from codex_rc.server.web import create_app
 
 COOKIE = "__Host-rc-login-7002"
 from codex_rc.passwords import needs_upgrade
-from central_fixture import CentralFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
+from web_account_fixture import WebAccountFixture, HEADERS, ORIGIN, USERNAME, FIXTURE_PASSWORD
 
 TICKETS = "/api/v2/admin/account-tickets"
 USE = "/api/v2/auth/account-tickets/consume"
@@ -23,12 +23,12 @@ RECOVER = "/api/v2/auth/recover"
 QUESTION = {"question": "imaginary-place", "answer": "synthetic memorable answer for testing"}
 
 
-class AccountTicketTests(CentralFixture):
+class AccountTicketTests(WebAccountFixture):
     def setUp(self):
         super().setUp()
-        self.app = create_central_app(self.central)
+        self.app = create_app(self.config)
         self.admin = self.enterContext(TestClient(self.app, base_url=ORIGIN))
-        self.login(self.admin, USERNAME, CENTRAL)
+        self.login(self.admin, USERNAME, FIXTURE_PASSWORD)
         self.browser = self.enterContext(TestClient(self.app, base_url=ORIGIN))
 
     def test_public_login_routes(self):
@@ -258,7 +258,7 @@ class AccountTicketTests(CentralFixture):
             salt=os.urandom(16), length=32, iterations=1, lanes=1, memory_cost=8192
         ).derive_phc_encoded(NEW.encode())
         self.repository.create_user(name, encoded)
-        app = create_central_app(replace(self.central, remember_days=0, initial_password_policy="random"))
+        app = create_app(replace(self.config, remember_days=0, initial_password_policy="random"))
         with TestClient(app, base_url=ORIGIN) as client:
             self.assertEqual(client.get("/api/v2/auth/session").json()["rememberDays"], 0)
             cookie = self.login(client, name, NEW).headers["set-cookie"]
@@ -276,7 +276,7 @@ class AccountTicketTests(CentralFixture):
                 last_seen = db.execute("SELECT last_seen FROM devices WHERE id=?", (device,)).fetchone()[0]
                 self.assertGreater(last_seen, time() - 20)
             self.assertEqual(client.post("/api/v2/auth/logout", headers=HEADERS).status_code, 200)
-            self.login(client, USERNAME, CENTRAL)
+            self.login(client, USERNAME, FIXTURE_PASSWORD)
             self.assertEqual(
                 client.post(
                     "/api/v2/admin/users",
@@ -301,7 +301,7 @@ class AccountTicketTests(CentralFixture):
         data = {"username": "fixture-public", "password": NEW}
         self.assertNotIn("publicRegistration", self.browser.get("/api/v2/auth/session").json())
         self.assertEqual(self.browser.post(REGISTER, headers=HEADERS, json=data).status_code, 404)
-        app = create_central_app(replace(self.central, public_registration=True))
+        app = create_app(replace(self.config, public_registration=True))
         client = self.enterContext(TestClient(app, base_url=ORIGIN))
         self.assertTrue(client.get("/api/v2/auth/session").json()["publicRegistration"])
         self.assertEqual(client.post(REGISTER, json=data).status_code, 403)
@@ -392,14 +392,14 @@ class AccountTicketTests(CentralFixture):
         )
 
     def test_password_change_and_revocation_commit_if_new_session_cannot_be_issued(self):
-        self.login(self.browser, USERNAME, CENTRAL)
+        self.login(self.browser, USERNAME, FIXTURE_PASSWORD)
         repo = self.app.state.repository
         identity = self.app.state.auth.identity(self.browser.cookies.get(COOKIE))
         with patch.object(repo, "issue", side_effect=ValueError("fixture session capacity")):
             changed = self.browser.post(
                 "/api/v2/auth/password",
                 headers=HEADERS,
-                json={"currentPassword": CENTRAL, "newPassword": NEW},
+                json={"currentPassword": FIXTURE_PASSWORD, "newPassword": NEW},
             )
         self.assertEqual(changed.status_code, 409, changed.text)
         self.assertIn("密码已更新", changed.json()["detail"])

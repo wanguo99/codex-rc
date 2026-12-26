@@ -6,7 +6,7 @@ import { createFrameScheduler, observeViewport, viewportBounds } from '../viewpo
 
 const props = defineProps<{
   title: string
-  environment?: string
+  environment: string
   cwd?: string
   anchor?: HTMLElement | null
   busy?: boolean
@@ -68,7 +68,7 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
         <div class="menu-heading">
           <h2>会话管理</h2>
           <p class="menu-session-title" :title="title">{{ title }}</p>
-          <p v-if="environment" class="menu-session-context" :title="environment">{{ environment }}</p>
+          <p class="menu-session-context" :title="environment">{{ environment }}</p>
           <p v-if="cwd" class="menu-session-directory" dir="auto">{{ cwd }}</p>
         </div>
         <button

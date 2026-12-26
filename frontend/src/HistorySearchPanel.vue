@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import MessageTimestamp from './MessageTimestamp.vue'
+import { messageKey, type MessageMatch } from './messageSearch'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
 import type { HistorySearchPage, ItemContentPage } from './domain/session'
 type Match = HistorySearchPage['matches'][number]
@@ -9,7 +10,7 @@ const props = defineProps<{
   initialQuery: string
   returnTo?: HTMLElement | null
   connected: boolean
-  canLocate?: (turnId: string, itemId: string) => boolean
+  findLoaded: (query: string) => MessageMatch[]
   searchPage: (query: string, cursor: string | null, signal: AbortSignal) => Promise<HistorySearchPage>
   readItem: (turnId: string, itemId: string, offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
@@ -24,6 +25,9 @@ const query = ref(props.initialQuery),
   error = ref(''),
   complete = ref(false)
 const preview = ref<{ target: Match; text: string; next: number | null } | null>(null)
+// History can match text beyond the loaded preview. Scan the chat once for the executed query.
+const loaded = computed(() => new Set(props.findLoaded(searched.value).map((match) => match.key)))
+const canLocate = (item: Match) => loaded.value.has(messageKey(item.turnId, item.itemId))
 let controller: AbortController | null = null,
   previewController: AbortController | null = null
 function closePreview() {
@@ -60,9 +64,9 @@ async function search(continueSearch = false) {
     const page = await props.searchPage(searched.value, requestedCursor, current.signal)
     if (current.signal.aborted) return
     if (requestedCursor && page.nextCursor === requestedCursor) throw new Error('历史搜索分页未推进。')
-    const seen = new Set(matches.value.map((m) => JSON.stringify([m.turnId, m.itemId])))
+    const seen = new Set(matches.value.map((m) => messageKey(m.turnId, m.itemId)))
     for (const item of page.matches) {
-      const key = JSON.stringify([item.turnId, item.itemId])
+      const key = messageKey(item.turnId, item.itemId)
       if (!seen.has(key)) {
         seen.add(key)
         matches.value.push(item)
@@ -138,7 +142,7 @@ async function read(match: Match, more = false) {
       </p>
       <p v-if="error" class="error">{{ error }}</p>
       <div class="history-search-results">
-        <article v-for="item in matches" :key="JSON.stringify([item.turnId, item.itemId])">
+        <article v-for="item in matches" :key="messageKey(item.turnId, item.itemId)">
           <div class="muted small">
             {{ item.role === 'user' ? '你' : 'Codex' }}
             <MessageTimestamp :started-at-ms="item.startedAtMs" :completed-at-ms="item.completedAtMs" />
@@ -147,10 +151,10 @@ async function read(match: Match, more = false) {
           <button class="outline" @click="read(item)">查看原消息</button>
           <button
             class="outline"
-            :disabled="canLocate && !canLocate(item.turnId, item.itemId)"
+            :disabled="!canLocate(item)"
             @click="emit('locate', item.turnId, item.itemId, searched)"
           >
-            {{ canLocate && !canLocate(item.turnId, item.itemId) ? '未加载到聊天区' : '定位已加载消息' }}
+            {{ canLocate(item) ? '定位已加载消息' : '当前聊天页无此匹配' }}
           </button>
         </article>
       </div>

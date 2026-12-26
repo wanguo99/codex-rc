@@ -57,7 +57,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fa
 
 ## AQ1 组装与资源回收
 
-新增 [CentralServices](../backend/codex_rc/central/services.py) 和 [生命周期契约](../tests/test_central_services.py)。组装阶段检查依赖缺失、对象错配和预算混用。旧 app.state 引用保留给现有隔离夹具、运维探针与更新通知，目录、操作和 WSS 安装器不再通过 app.state 互相传递服务。
+新增 [CentralServices](../backend/codex_rc/server/services.py) 和 [生命周期契约](../tests/test_service_graph.py)。组装阶段检查依赖缺失、对象错配和预算混用。旧 app.state 引用保留给现有隔离夹具、运维探针与更新通知，目录、操作和 WSS 安装器不再通过 app.state 互相传递服务。
 
 故障注入在旧实现复现监测任务创建失败后恢复任务仍运行、连接清理异常后日志写入器未关闭。新实现按启动顺序登记异步清理，专项 4 项通过。首轮全量发现两处旧测试从路由模块间接导入日志类，改用日志模块后原有 6 项日志专项通过。
 
@@ -80,7 +80,7 @@ AQ1 单文件已通过隔离首启、HTTPS/WSS、改密和重启。7002 发布�
 
 ## AQ3 连接状态与任务归属
 
-[连接策略](../backend/codex_rc/central/connection_policy.py)集中计算准入、公开状态和当前主体有效性。TargetConnections 仍在同一事件循环同步占位，监督任务通过 _retire 统一回收扫描和传输。恢复计划保存绝对截止点，延迟不会叠加。
+[连接策略](../backend/codex_rc/server/connection_policy.py)集中计算准入、公开状态和当前主体有效性。TargetConnections 仍在同一事件循环同步占位，监督任务通过 _retire 统一回收扫描和传输。恢复计划保存绝对截止点，延迟不会叠加。
 
 | 事件与条件 | 资源动作 | 公开状态 |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ AQ1 单文件已通过隔离首启、HTTPS/WSS、改密和重启。7002 发布�
 
 AQ3 单文件隔离首启、HTTPS/WSS、改密和重启通过。发布器仍绑定 2526408，四入口旧版本通过，未切换。
 
-[操作执行器](../backend/codex_rc/central/operation_execution.py)保留 scope、_dispatch 与 journal 执行权，提取当前实例授权及 RPC 失败分类。身份解析不替代最后发送检查。以下检查均在同一操作 ID 下进行。
+[操作执行器](../backend/codex_rc/server/operation_execution.py)保留 scope、_dispatch 与 journal 执行权，提取当前实例授权及 RPC 失败分类。身份解析不替代最后发送检查。以下检查均在同一操作 ID 下进行。
 
 | 动作 | 特有前提及结果 |
 | --- | --- |

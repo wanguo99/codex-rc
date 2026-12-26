@@ -289,10 +289,15 @@ test('an inline answer uses the observed version and a before-dispatch rejection
     await button(page.getByLabel('工作台工具', { exact: true }), '系统设置').click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
     await settings.getByRole('tab', { name: '交互', exact: true }).click()
-    const preference = settings.getByLabel('待处理交互', { exact: true })
-    assert.deepEqual(await preference.locator('option').allTextContents(), ['全局前置（默认）', '会话内'])
-    assert.equal(await preference.inputValue(), 'true')
-    await preference.selectOption({ label: '会话内' })
+    const preference = settings.getByRole('combobox', { name: '待处理交互', exact: true })
+    assert.deepEqual(
+      await preference.evaluate((el) => Array.from(el.options, (o) => [o.value, o.text, o.selected])),
+      [
+        ['true', '全局前置（默认）', true],
+        ['false', '会话内', false],
+      ],
+    )
+    await preference.selectOption('false')
     await button(settings, '保存设置').click()
     await settings.getByRole('status').filter({ hasText: '已保存' }).waitFor()
     await settings.getByRole('button', { name: '关闭设置', exact: true }).click()

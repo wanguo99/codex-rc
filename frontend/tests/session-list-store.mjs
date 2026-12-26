@@ -17,8 +17,9 @@ const vite = await createServer({
   logLevel: 'silent',
 })
 test.after(() => vite.close())
-const { useSessionCatalog, rowKey, captureSessionAlerts } =
-  await vite.ssrLoadModule('/src/workspace/sessionCatalogStore.ts')
+const { useSessionCatalog, rowKey, captureSessionAlerts } = await vite.ssrLoadModule(
+  '/src/workspace/sessionCatalogStore.ts',
+)
 const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
 const { useWorkspaceAppearance } = await vite.ssrLoadModule('/src/workspace/appearanceStore.ts')
 const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/workspace/workspaceSync.ts')
@@ -33,11 +34,13 @@ const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
 )
 const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/workspace/sessionReorderStore.ts')
-const { defaults, loadAppearance, matchesSession } = await vite.ssrLoadModule('/src/appearance.ts')
+const { rowDrag } = await vite.ssrLoadModule('/src/rowDrag.ts')
+const { defaults, loadAppearance, matchesSession, saveAppearance } =
+  await vite.ssrLoadModule('/src/appearance.ts')
 const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.ts')
 const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
-const { ApiError, bindCentralDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
-const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
+const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
 const { directoryPath, directoryName, legacyDirectoryPath } =
   await vite.ssrLoadModule('/src/sessionGroups.ts')
@@ -95,7 +98,6 @@ function state(t, timeSource = quietTimes, prefs) {
         ? computed(() => catalog.refs.value.filter((row) => !prefs.initialRead(row)))
         : catalog.refs,
       initialArchived: false,
-      environmentLabels: true,
       preference: prefs?.data ?? ((row) => preferences.value[row.target]),
       inputTime: catalog.inputTime,
       timeSource,
@@ -103,6 +105,49 @@ function state(t, timeSource = quietTimes, prefs) {
     return { ...catalog, ...list, preferences, scope, appearance, canNotify, refreshing }
   })
 }
+
+test('restoring a saved row never publishes an old selection or another source', async (t) => {
+  const s = state(t)
+  const ref = { ...east, threadId: 'saved' }
+  s.catalog.value = [ready(page(east, [])), ready(page(west, [thread('saved', 10)]))]
+  const current = () => true
+  const loaded = (scope) => page(scope, [thread('saved', 20)])
+  assert.equal(await s.restoreRow(ref, async () => loaded(west), current), undefined)
+  assert.equal(await s.restoreRow(ref, async () => loaded({ ...east, epoch: 'old' }), current), undefined)
+  let selected = true
+  const delayed = Promise.withResolvers()
+  const pending = s.restoreRow(
+    ref,
+    () => delayed.promise,
+    () => selected,
+  )
+  selected = false
+  delayed.resolve(loaded(east))
+  assert.equal(await pending, undefined)
+  assert.equal(s.restoredRow.value, null)
+  assert.equal(await s.restoreRow(ref, async () => page(east, []), current), null)
+  const restored = await s.restoreRow(ref, async () => loaded(east), current)
+  assert.equal(rowKey(restored), rowKey(ref))
+  assert.equal(restored.loaded, true)
+  assert.equal(s.currentRow(ref).thread.lastInputAt, 20)
+  assert.equal(rowKey(await s.restoreRow(ref, () => assert.fail('extra lookup'), current)), rowKey(ref))
+})
+
+test('a live catalog update wins over an earlier restoration query', async (t) => {
+  const s = state(t)
+  const ref = { ...east, threadId: 'saved' }
+  s.catalog.value = [ready(page(east, []))]
+  const delayed = Promise.withResolvers()
+  const lookup = s.restoreRow(
+    ref,
+    () => delayed.promise,
+    () => true,
+  )
+  s.replaceCatalog(east.target, ready(page(east, [thread('saved', 80)])))
+  delayed.resolve(page(east, [thread('saved', 10)]))
+  assert.equal((await lookup).thread.lastInputAt, 80)
+  assert.equal(s.restoredRow.value, null)
+})
 
 test('list projection isolates equal IDs and preserves attention, loaded and directory semantics', async (t) => {
   const s = state(t)
@@ -193,10 +238,10 @@ async function appearanceFixture(t) {
       else delete globalThis[key]
     })
   }
-  bindCentralDevice('browser')
+  bindSessionDevice('browser')
   bindMutationReadiness(() => true)
   t.after(() => {
-    bindCentralDevice(null)
+    bindSessionDevice(null)
     bindMutationReadiness(null)
   })
   const calls = []
@@ -205,7 +250,9 @@ async function appearanceFixture(t) {
     calls.push({
       path,
       method: options.method,
-      answer: (revision, mutedSessions) => resolve(Response.json({ revision, settings: { mutedSessions } })),
+      body: options.body && JSON.parse(options.body),
+      answer: (revision, mutedSessions, otherSettings = {}) =>
+        resolve(Response.json({ revision, settings: { ...otherSettings, mutedSessions } })),
       busy: () => resolve(Response.json({}, { status: 429, headers: { 'Retry-After': '2' } })),
     })
     return promise
@@ -216,8 +263,12 @@ async function appearanceFixture(t) {
   await renderToString(
     createSSRApp({
       setup() {
-        const identity = { mode: 'central', principalId: 'alice', workspaceId: 'site' }
-        store = useWorkspaceAppearance(identity, () => true, () => captureSessionAlerts(rows, pending))
+        const identity = { principalId: 'alice', workspaceId: 'site', deviceId: 'browser', generation: 1 }
+        store = useWorkspaceAppearance(
+          identity,
+          () => true,
+          () => captureSessionAlerts(rows, pending),
+        )
         return () => null
       },
     }),
@@ -250,7 +301,10 @@ test('newer mute events supersede an initial read before any approval can appear
   await event({ kind: 'mutes', revision: 3 })
   current = false
   await event({ kind: 'mutes', revision: 4 })
-  assert.deepEqual(calls.map((c) => c.path), ['/api/v2/appearance', '/api/v2/appearance'])
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ['/api/v2/appearance', '/api/v2/appearance'],
+  )
 })
 
 test('rate limited mute sync holds new alerts and leaves unrelated open approvals untouched', async (t) => {
@@ -321,7 +375,49 @@ test('an open settings panel cannot undo a remote mute and a local save ignores 
   assert.equal(await save, true)
   await echo
   assert.equal(store.canNotify(scope), true)
-  assert.deepEqual(calls.map((c) => c.method), ['GET', 'GET', 'PUT'])
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['GET', 'GET', 'PUT'],
+  )
+})
+
+test('settings opened during a mute save keep both targets and independent popup exceptions', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const here = { target: 'east', threadId: 'same' }
+  const other = { target: 'west', threadId: 'same' }
+  const first = store.refreshMutes()
+  calls[0].answer(1, [])
+  await first
+  const remote = store.refreshMutes(2)
+  const save = store.savePersonal((current) => ({ mutedSessions: [...current.mutedSessions, here] }))
+  calls[1].answer(2, [other], { popupExceptions: [here] })
+  await remote
+  await t.waitFor(() => assert.equal(calls.length, 3))
+  const put = calls[2].body
+  assert.equal(put.revision, 2)
+  assert.deepEqual(put.settings.mutedSessions, [other, here])
+  assert.deepEqual(put.settings.popupExceptions, [here])
+  const opened = store.preparePanel()
+  assert.equal(calls.length, 3)
+  calls[2].answer(3, [other, here], put.settings)
+  assert.equal(await save, true)
+  await t.waitFor(() => assert.equal(calls.length, 4))
+  calls[3].answer(3, [other, here], put.settings)
+  await opened
+  assert.equal(store.readingRevision(), 3)
+  const panel = store.savePanel({ ...store.appearance.value, chatWidth: 67 })
+  await t.waitFor(() => assert.equal(calls.length, 5))
+  const body = calls[4].body
+  assert.deepEqual(body, { revision: 3, settings: { ...put.settings, chatWidth: 67 } })
+  calls[4].answer(4, body.settings.mutedSessions, body.settings)
+  assert.equal(await panel, true)
+  assert.equal(store.readingRevision(), 4)
+  assert.equal(store.canNotify(here), false)
+  assert.equal(store.canNotify(other), false)
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['GET', 'GET', 'PUT', 'GET', 'PUT'],
+  )
 })
 
 test('mute hides unread and pending priority in lists and folders without marking messages read', (t) => {
@@ -484,7 +580,10 @@ test('pins outrank pending sessions and directories even with manual order or ma
       ['flat', false, true, 3],
     ],
   )
-  assert.deepEqual(s.groups.value.flatMap((g) => g.rows), s.visibleRows.value)
+  assert.deepEqual(
+    s.groups.value.flatMap((g) => g.rows),
+    s.visibleRows.value,
+  )
   s.view.value = 'directory'
   assert.deepEqual(
     s.groups.value.map((g) => [g.target, g.pinned, g.rows.map((row) => row.threadId)]),
@@ -538,9 +637,15 @@ test('mixed directories keep every pin above every ordinary row and fold indepen
   assert.deepEqual(s.groups.value.map(s.isCollapsed), [false, true, true, false])
   s.view.value = 'flat'
   s.preferences.value.east.pins = ['pin-a', 'pin-b', 'a', 'b']
-  assert.deepEqual(s.groups.value.map((g) => g.id), ['pinned:flat'])
+  assert.deepEqual(
+    s.groups.value.map((g) => g.id),
+    ['pinned:flat'],
+  )
   s.preferences.value.east.pins = []
-  assert.deepEqual(s.groups.value.map((g) => g.id), ['flat'])
+  assert.deepEqual(
+    s.groups.value.map((g) => g.id),
+    ['flat'],
+  )
 })
 
 test('directory selection survives a pin moving from the live snapshot to history', async (t) => {
@@ -564,7 +669,10 @@ test('directory selection survives a pin moving from the live snapshot to histor
   s.refreshing.value = false
   await nextTick()
   assert.equal(s.directoryFilter.value, pin.cwd)
-  assert.deepEqual(s.visibleRows.value.map((row) => [row.threadId, row.loaded]), [[pin.id, false]])
+  assert.deepEqual(
+    s.visibleRows.value.map((row) => [row.threadId, row.loaded]),
+    [[pin.id, false]],
+  )
   s.refreshing.value = true
   s.catalog.value = [ready(page(east, [incoming]))]
   await nextTick()
@@ -586,6 +694,50 @@ async function scopedPreferences(t, port) {
   t.after(() => prefs.prune([]))
   return prefs
 }
+
+test('a slow first preference read lets the list open, then restores pins and the reading account', async (t) => {
+  const delayed = Promise.withResolvers()
+  const signals = []
+  const prefs = await scopedPreferences(t, {
+    readPreferences(scope, signal) {
+      assert.deepEqual(scope, east)
+      signals.push(signal)
+      return delayed.promise
+    },
+    writePreferences: assert.fail,
+  })
+  const list = state(t, quietTimes, prefs)
+  list.view.value = 'directory'
+  const pending = thread('waiting', 10, { needsAttention: true, pendingCount: 1 })
+  const same = thread('same', 1)
+  list.catalog.value = [ready(page(west, [pending])), ready(page(east, [same]))]
+  const order = () => list.visibleRows.value.map((row) => row.threadId)
+  const loading = prefs.pull(east, 1)
+  assert.equal(prefs.initialRead(east), true)
+  assert.deepEqual(order(), ['waiting'])
+  await t.waitFor(() => assert.deepEqual(order(), ['waiting', 'same']), { timeout: 2000 })
+  assert.equal(prefs.initialRead(east), false)
+  assert.equal(prefs.loaded(east), false)
+  assert.equal(prefs.accountScope(east), null)
+  assert.equal(signals[0].aborted, false)
+  await prefs.pull(east, 1)
+  assert.equal(signals.length, 1)
+  delayed.resolve({
+    ...east,
+    scope: 'late-account',
+    writable: true,
+    temporary: false,
+    revision: 1,
+    data: { ...emptyOrganization(), pins: ['same'] },
+  })
+  await loading
+  assert.equal(prefs.accountScope(east), 'late-account')
+  assert.deepEqual(order(), ['same', 'waiting'])
+  assert.deepEqual(
+    list.groups.value.map((group) => group.pinned),
+    [true, false],
+  )
+})
 
 test('temporary preferences recover server pins without a revision change or a write', async (t) => {
   let now = 0
@@ -771,6 +923,48 @@ test('RC users sharing an SSH login keep separate pins across updates and reconn
   await retryRead
 })
 
+test('saved sort choices survive without a version flag and invalid values use recent input', (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const data = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) },
+  })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
+  })
+  const key = 'fixture-layout'
+  for (const sort of ['manual', 'message-oldest', 'unknown', undefined]) {
+    const expected = sort === 'manual' || sort === 'message-oldest' ? sort : 'recent'
+    data.set(key, JSON.stringify({ sessionSort: sort, sessionLayout: 'directory', sessionLayoutVersion: 2 }))
+    const loaded = loadAppearance(key)
+    assert.equal(loaded.sessionSort, expected)
+    assert.equal(loaded.sessionLayout, 'directory')
+    saveAppearance(loaded, key)
+    assert.equal(loadAppearance(key).sessionSort, expected)
+  }
+})
+
+test('expired touch pointers cannot arm a drag preview or leave document listeners', () => {
+  for (const failure of ['NotFoundError', 'InvalidStateError', null]) {
+    let attempted = false
+    const currentTarget = {
+      setPointerCapture(pointer) {
+        assert.equal(pointer, 41)
+        attempted = true
+        if (failure) throw new DOMException('Pointer is no longer active', failure)
+      },
+      hasPointerCapture: () => false,
+    }
+    const down = { isPrimary: true, pointerType: 'touch', button: 0, pointerId: 41, currentTarget }
+    // No window or document is available here. Starting a timer or installing
+    // a global listener after capture fails would throw.
+    rowDrag(down, assert.fail, assert.fail, assert.fail)
+    assert.equal(attempted, true)
+  }
+})
+
 test('keyboard reorder uses one authorized priority tier and never mutates another target', async (t) => {
   const s = state(t)
   s.catalog.value = [
@@ -912,7 +1106,6 @@ test('management resolves scoped row and revalidates directory reads; no automat
           resolveBrowse = resolve
         }),
       createTargets: ref([{ ...east, label: 'east' }]),
-      environmentLabels: () => true,
       applyLifecycleResult() {},
       openLifecycleResult() {},
       sameSelection: () => authorized,
@@ -965,7 +1158,7 @@ test('mute hides dock and inline alerts while keeping requests and answer drafts
       environmentLoaded: ref(true),
       environments: ref([east, west].map((env) => ({ ...env, manageable: true, connection: 'online' }))),
       versions: ref(null),
-      environmentLabels: () => false,
+      label: (target) => target,
       isActive: () => true,
       writeReady: () => true,
       openSession: () => assert.fail('muted interaction opened'),
@@ -988,10 +1181,19 @@ test('mute hides dock and inline alerts while keeping requests and answer drafts
   assert.equal(c.interactionStatus(selected.value), 'ready')
   assert.equal(c.dockInteractions.value, false)
   assert.equal(c.activeInteraction.value, undefined)
-  assert.deepEqual(c.visiblePending.value.map((r) => r.target), ['west'])
-  assert.deepEqual(c.pendingOutsideList.value.map((r) => r.target), ['west'])
+  assert.deepEqual(
+    c.visiblePending.value.map((r) => r.target),
+    ['west'],
+  )
+  assert.deepEqual(
+    c.pendingOutsideList.value.map((r) => r.target),
+    ['west'],
+  )
   // Existing deliveries still need the authoritative keys for both targets.
-  assert.deepEqual(c.pendingSources.value.map((r) => r.scope.target), ['east', 'west'])
+  assert.deepEqual(
+    c.pendingSources.value.map((r) => r.scope.target),
+    ['east', 'west'],
+  )
   s.appearance.value.autoInteractionPopup = false
   assert.equal(c.activeInteraction.value, undefined)
   c.chooseInteraction(eastRow)
@@ -1029,7 +1231,6 @@ test('pending presentation keeps revisions and environments separate; cancellati
       environments: ref(
         [east, west].map((env) => ({ ...env, manageable: true, connection: 'online', label: env.target })),
       ),
-      environmentLabels: () => true,
       label: (target) => target,
       commands: {
         async inspectInteractions() {
@@ -1193,7 +1394,6 @@ test('interaction snapshot reads share a verified scope and discard replies from
 
 test('operation journals read and write legacy records and keep the target and confirmed result', (t) => {
   const identity = {
-    mode: 'central',
     principalId: 'fixture',
     workspaceId: 'space',
     deviceId: 'browser',
@@ -1242,18 +1442,18 @@ test('operation journals read and write legacy records and keep the target and c
   assert.deepEqual(JSON.parse(data.get(lifecycleKey)), [create])
 })
 
-test('Central retries only short slot waits, within the current login and GET lifetime', async (t) => {
+test('API v2 retries only short slot waits, within the current login and GET lifetime', async (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { setTimeout } })
-  bindCentralDevice('browser')
+  bindSessionDevice('browser')
   bindMutationReadiness(() => true)
   t.after(() => {
-    bindCentralDevice(null)
+    bindSessionDevice(null)
     bindMutationReadiness(null)
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else delete globalThis.window
   })
-  const adapter = new CentralAdapter()
+  const adapter = new ApiV2Adapter()
   const calls = []
   let seconds = null
   t.mock.method(globalThis, 'fetch', async (_path, options) => {
@@ -1274,7 +1474,7 @@ test('Central retries only short slot waits, within the current login and GET li
     { name: 'AbortError' },
   )
   await assert.rejects(
-    adapter.readPendingIndex(east, new AbortController().signal, () => bindCentralDevice('other-browser')),
+    adapter.readPendingIndex(east, new AbortController().signal, () => bindSessionDevice('other-browser')),
     (e) => e instanceof ApiError && e.status === 409,
   )
   await assert.rejects(
@@ -1289,14 +1489,14 @@ test('Central retries only short slot waits, within the current login and GET li
   assert.deepEqual(calls, ['GET', 'GET', 'GET', 'GET', 'POST'])
 })
 
-test('Central operation adapters reject a mismatched receipt and do not retry the write', async (t) => {
-  bindCentralDevice('browser')
+test('API v2 operation adapters reject a mismatched receipt and do not retry the write', async (t) => {
+  bindSessionDevice('browser')
   bindMutationReadiness(() => true)
   t.after(() => {
-    bindCentralDevice(null)
+    bindSessionDevice(null)
     bindMutationReadiness(null)
   })
-  const adapter = new CentralAdapter()
+  const adapter = new ApiV2Adapter()
   const session = { ...east, threadId: 'same' }
   let submittedId
   let receipt
@@ -1531,7 +1731,6 @@ test('drive directories retain roots, labels, legacy collapse keys and per-targe
         environments: ref([]),
         refs: ref([...rows, pinned]),
         initialArchived: false,
-        environmentLabels: true,
         preference: () => preference,
         inputTime: () => 1,
         timeSource: quietTimes,
@@ -1898,8 +2097,10 @@ test('a late continuation cannot publish or fetch its next cursor after scope lo
   )
 })
 
-test('attachment removal is isolated by connection, thread and attachment kind', () => {
-  const drafts = useSessionDrafts(() => 'account')
+test('attachment removal is isolated by connection, thread and attachment kind', (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const drafts = scope.run(() => useSessionDrafts(() => 'account'))
   const a = { ...east, threadId: 'shared' },
     b = { ...west, threadId: 'shared' }
   for (const { target, epoch, threadId } of [a, b]) {
@@ -1913,6 +2114,14 @@ test('attachment removal is isolated by connection, thread and attachment kind',
   assert.equal(drafts.attachments(a).length, 0)
   assert.equal(drafts.attachments(b).length, 1)
   assert.equal(drafts.fileAttachments(b).length, 1)
+  const original = drafts.freeze(b)
+  assert.equal(original.restore(), true)
+  drafts.updateDraft(a.target, a.epoch, a.threadId, 'unsent')
+  const inFlight = drafts.freeze(a)
+  assert.equal(drafts.hasDraft(), true)
+  scope.stop()
+  assert.equal(drafts.hasDraft(), false)
+  assert.equal(inFlight.restore(), false)
 })
 
 test('empty new sessions use creation time only in recent orders, below attention and pins', (t) => {

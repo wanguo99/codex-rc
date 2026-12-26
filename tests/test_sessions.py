@@ -10,6 +10,7 @@ from websockets.asyncio.server import unix_serve
 
 from unix_transport_fixture import LocalUnixTransport
 from codex_rc.async_questions import AsyncQuestion
+from codex_rc.server.runtime import TargetConnections
 from codex_rc.lifecycle import is_busy
 from codex_rc.sessions import QUESTION, PERMISSION, Conflict, Pending, SessionManager, ThreadState
 from codex_rc.rpc import RpcError
@@ -32,11 +33,51 @@ def metadata(ident=T, status=None):
     }
 
 
+def history_pages(case, entries, *, timing=None):
+    """Synthetic newest-first history with distinct turn and per-turn item cursors."""
+    by_turn = {}
+    for entry in entries:
+        by_turn.setdefault(entry["turnId"], []).append(entry)
+    turns = list(by_turn)
+    positions = [None, *("before:" + key for key in turns[:-1])]
+
+    async def read(method, params, **kwargs):
+        case.assertEqual(params["threadId"], T)
+        case.assertEqual(params["sortDirection"], "desc")
+        cursor = params.get("cursor")
+        if method == "thread/turns/list":
+            case.assertEqual(params["itemsView"], "notLoaded")
+            case.assertEqual(params["limit"], 1)
+            index = positions.index(cursor)
+            key = turns[index]
+            turn = {"id": key, "status": "completed", "items": [], "itemsView": "notLoaded"}
+            return {
+                "data": [turn | (timing or {})],
+                "nextCursor": positions[index + 1] if index + 1 < len(turns) else None,
+            }
+        case.assertEqual(method, "thread/items/list")
+        case.assertTrue(params["deferImages"])
+        case.assertIn(params["limit"], range(1, 17))
+        key = params["turnId"]
+        rows = by_turn[key]
+        offset = 0
+        if cursor is not None:
+            prefix, value = cursor.rsplit(":", 1)
+            case.assertEqual(prefix, "items:" + key)
+            offset = int(value)
+        end = offset + params["limit"]
+        return {"data": rows[offset:end], "nextCursor": f"items:{key}:{end}" if end < len(rows) else None}
+
+    return read
+
+
 class StateTests(unittest.TestCase):
     def test_only_current_socket_events_can_retire_a_session(self):
-        manager = SessionManager(transport_factory=object)
-        previous = manager.rpc = manager._new_rpc()
-        current = manager.rpc = manager._new_rpc()
+        # The runtime creates an independent native session per transport.
+        runtime = TargetConnections(None, lambda *args, **kwargs: object())
+        old_manager, previous = runtime._new_session(None, None)
+        manager, current = runtime._new_session(None, None)
+        self.assertIsNot(old_manager, manager)
         state = manager.states[T] = ThreadState(T, metadata(), attached=True)
         manager.verified.add(T)
         archive = {"method": "thread/archived", "params": {"threadId": T}}
@@ -220,59 +261,6 @@ class StateTests(unittest.TestCase):
             }
         )
         self.assertEqual(s.turns["fixture-turn"]["items"][0]["startedAtMs"], FIXTURE_TIME + 1000)
-
-    def test_message_view_omits_activity_payload_without_losing_interactions(self):
-        s = ThreadState(T, metadata())
-        s.absorb_turn(
-            {
-                "id": "turn",
-                "status": "inProgress",
-                "items": [
-                    {"type": "agentMessage", "id": "message", "text": "Fixture reply"},
-                    {
-                        "type": "commandExecution",
-                        "id": "command",
-                        "command": "fixture command",
-                        "aggregatedOutput": "fixture output",
-                    },
-                    {
-                        "type": "fileChange",
-                        "id": "change",
-                        "changes": [{"path": "fixture.py", "diff": "fixture diff"}],
-                    },
-                ],
-            }
-        )
-        s.pending["request"] = Pending(
-            "request", 1, APPROVAL, {"turnId": "turn", "command": "pending fixture"}
-        )
-        data = s.detail(30, True)
-        self.assertEqual([i["id"] for i in data["turns"][0]["items"]], ["message"])
-        self.assertTrue(data["turns"][0]["hasActivity"])
-        self.assertEqual(len(data["pending"]), 1)
-        self.assertNotIn("fixture output", json.dumps(data))
-        self.assertNotIn("fixture diff", json.dumps(data))
-        self.assertEqual(len(s.turns["turn"]["items"]), 3)
-
-    def test_recent_detail_counts_items_across_turns_without_mutating_cache(self):
-        s = ThreadState(T, metadata())
-        for n in range(3):
-            s.absorb_turn(
-                {
-                    "id": str(n),
-                    "status": "completed",
-                    "items": [
-                        {"type": "agentMessage", "id": f"{n}-{i}", "text": "fixture"} for i in range(20)
-                    ],
-                }
-            )
-        s.pending["request"] = Pending("request", 1, APPROVAL, {"turnId": "0"})
-        d = s.detail(30)
-        self.assertEqual([t["id"] for t in d["turns"]], ["1", "2"])
-        self.assertEqual([len(t["items"]) for t in d["turns"]], [10, 20])
-        self.assertEqual(d["turns"][0]["items"][0]["id"], "1-10")
-        self.assertEqual(len(d["pending"]), 1)
-        self.assertEqual(sum(len(t["items"]) for t in s.detail()["turns"]), 60)
 
     def test_pending_kept_until_resolved_and_scoped(self):
         m = SessionManager(frozenset({T}))
@@ -593,12 +581,18 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.ws = None
         self.account_notice = False
         self.server = await unix_serve(self.handle, path=str(self.socket))
-        self.m = SessionManager(frozenset({T}), transport_factory=lambda: LocalUnixTransport(self.socket))
-        self.task = asyncio.create_task(self.m.run())
+        runtime = TargetConnections(None, lambda *args, **kwargs: LocalUnixTransport(self.socket))
+        self.m, self.rpc = runtime._new_session(None, None)
+        self.m.allowlist = frozenset({T})
+        initial_epoch = self.m.epoch
+        await runtime.verify_catalog(self.rpc, self.m, lambda: None)
+        self.assertNotEqual(initial_epoch, self.m.epoch)
+        self.m.connected = self.m.synchronized = True
+        await self.m.scan()
 
     async def asyncTearDown(self):
-        self.task.cancel()
-        await asyncio.gather(self.task, return_exceptions=True)
+        self.m.reset_scan()
+        await self.rpc.close()
         self.server.close()
         await self.server.wait_closed()
         self.tmp.cleanup()
@@ -627,11 +621,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.requests.append((method, params))
             result = {}
             if method == "thread/loaded/list":
+                result = {"data": [T, OTHER]}
+            elif method == "thread/list":
                 if not self.account_notice:
                     self.account_notice = True
                     await self.transmit({"method": "account/updated", "params": {}})
-                result = {"data": [T, OTHER]}
-            elif method == "thread/list":
                 result = {"data": [metadata(i) for i in params.get("includedThreadIds", [])]}
             elif method == "thread/read":
                 result = {"thread": metadata(params["threadId"])}
@@ -669,6 +663,10 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(p.get("threadId") != OTHER for _, p in self.requests))
         resume = next(p for method, p in self.requests if method == "thread/resume")
         self.assertEqual(set(resume), {"threadId", "excludeTurns", "initialTurnsPage"})
+        self.assertTrue(resume["excludeTurns"])
+        self.assertEqual(
+            resume["initialTurnsPage"], {"limit": 1, "itemsView": "notLoaded", "sortDirection": "desc"}
+        )
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
@@ -807,6 +805,9 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
             if method == "thread/resume":
                 return {"thread": metadata()}, 1
             self.assertEqual(method, "thread/turns/list")
+            self.assertEqual(
+                params, {"threadId": T, "limit": 1, "itemsView": "notLoaded", "sortDirection": "desc"}
+            )
             manager.event(
                 {"method": "thread/name/updated", "params": {"threadId": T, "name": "Fixture name"}}, 2
             )
@@ -955,6 +956,87 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         m.connected = True
         return m
 
+    async def test_message_view_omits_activity_payload_without_losing_interactions(self):
+        m = self.manager()
+        s = m.states[T] = ThreadState(T, metadata())
+        s.absorb_turn(
+            {
+                "id": "turn",
+                "status": "inProgress",
+                "items": [
+                    {"type": "agentMessage", "id": "message", "text": "Fixture reply"},
+                    {
+                        "type": "commandExecution",
+                        "id": "command",
+                        "command": "fixture command",
+                        "aggregatedOutput": "fixture output",
+                    },
+                    {
+                        "type": "fileChange",
+                        "id": "change",
+                        "changes": [{"path": "fixture.py", "diff": "fixture diff"}],
+                    },
+                ],
+            }
+        )
+        s.pending["request"] = Pending(
+            "request", 1, APPROVAL, {"turnId": "turn", "command": "pending fixture"}
+        )
+        m.rpc.call.side_effect = history_pages(
+            self, [{"turnId": "turn", "item": item} for item in reversed(s.turns["turn"]["items"])]
+        )
+        data = await m.history.transcript(T, None)
+        self.assertEqual([i["id"] for i in data["turns"][0]["items"]], ["message"])
+        self.assertTrue(data["turns"][0]["hasActivity"])
+        self.assertEqual(len(s.public_pending()), 1)
+        self.assertNotIn("fixture output", json.dumps(data))
+        self.assertNotIn("fixture diff", json.dumps(data))
+        self.assertEqual(len(s.turns["turn"]["items"]), 3)
+
+    async def test_transcript_counts_items_across_turns_without_mutating_cache(self):
+        m = self.manager()
+        s = m.states[T] = ThreadState(T, metadata())
+        for n in range(3):
+            s.absorb_turn(
+                {
+                    "id": str(n),
+                    "status": "completed",
+                    "items": [
+                        {"type": "agentMessage", "id": f"{n}-{i}", "text": "fixture"} for i in range(20)
+                    ],
+                }
+            )
+        s.pending["request"] = Pending("request", 1, APPROVAL, {"turnId": "0"})
+        entries = [
+            {"turnId": turn["id"], "item": item}
+            for turn in reversed(s.turns.values())
+            for item in reversed(turn["items"])
+        ]
+        m.rpc.call.side_effect = history_pages(self, entries)
+        d = await m.history.transcript(T, None)
+        self.assertTrue(d["nextCursor"])
+        self.assertTrue(d["prefetchOlder"])
+        self.assertEqual([t["id"] for t in d["turns"]], ["2"])
+        self.assertEqual([len(t["items"]) for t in d["turns"]], [20])
+        self.assertEqual(
+            [(c.args[0], c.args[1]["limit"]) for c in m.rpc.call.call_args_list],
+            [("thread/turns/list", 1), ("thread/items/list", 4), ("thread/items/list", 16)],
+        )
+        older = await m.history.transcript(T, d["nextCursor"])
+        self.assertTrue(older["nextCursor"])
+        self.assertEqual([t["id"] for t in older["turns"]], ["0", "1"])
+        self.assertEqual([len(t["items"]) for t in older["turns"]], [10, 20])
+        self.assertEqual(older["turns"][0]["items"][0]["id"], "0-10")
+        tail = await m.history.transcript(T, older["nextCursor"])
+        self.assertIsNone(tail["nextCursor"])
+        self.assertEqual([t["id"] for t in tail["turns"]], ["0"])
+        self.assertEqual(
+            [i["id"] for page in (tail, older, d) for turn in page["turns"] for i in turn["items"]],
+            [f"{n}-{i}" for n in range(3) for i in range(20)],
+        )
+        self.assertEqual(len(s.public_pending()), 1)
+        self.assertEqual(sum(len(t["items"]) for t in s.turns.values()), 60)
+
     async def test_latest_message_time_cold_read_is_bounded_and_scoped(self):
         m = self.manager(frozenset({T}))
         calls = []
@@ -967,6 +1049,8 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
                 return {"data": [metadata(T, {"type": "notLoaded"})]}
             self.assertEqual(method, "thread/items/list")
             self.assertNotIn("deferOutput", params)
+            self.assertTrue(params["deferImages"])
+            self.assertEqual(params["limit"], 16 if params.get("cursor") else 4)
             if not params.get("cursor"):
                 return {
                     "data": [
@@ -1017,8 +1101,9 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
             if method == "thread/list":
                 return {"data": [meta]}
             self.assertEqual(method, "thread/items/list")
-            self.assertEqual((params["limit"], params["sortDirection"]), (20, "desc"))
             cursor = int(params.get("cursor", 0))
+            self.assertEqual((params["limit"], params["sortDirection"]), (16 if cursor else 4, "desc"))
+            self.assertTrue(params["deferImages"])
             cursors.append(cursor)
             return {"data": pages[cursor], "nextCursor": str(cursor + 1)}
 
@@ -1050,13 +1135,13 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
 
         original.call.side_effect = replace
         with self.assertRaises(Conflict):
-            await manager.saved_threads(None, "", catalog=True)
+            await manager.saved_threads(None, "")
         original.call.assert_awaited_once()
         self.assertEqual(original.call.call_args.args[0], "thread/list")
         manager.rpc.call.assert_not_called()
         self.assertFalse(manager.states)
 
-    async def test_saved_list_only_current_account_inactive_roots_and_search(self):
+    async def test_saved_list_only_current_account_passive_roots_and_search(self):
         m = self.manager()
         saved = metadata("saved", {"type": "notLoaded"})
         child = metadata("child", {"type": "notLoaded"}) | {"parentThreadId": "saved"}
@@ -1066,7 +1151,8 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
             "nextCursor": "next",
         }
         result = await m.saved_threads("page1", "example")
-        self.assertEqual([t["id"] for t in result["threads"]], ["saved"])
+        self.assertEqual([t["id"] for t in result["threads"]], ["saved", "active"])
+        self.assertTrue(all(t["status"] == "notLoaded" and not t["canSend"] for t in result["threads"]))
         self.assertEqual(result["nextCursor"], "next")
         method, params = m.rpc.call.call_args.args
         self.assertEqual(method, "thread/list")
@@ -1131,7 +1217,7 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
             raise AssertionError(method)
 
         m.rpc.call.side_effect = rpc
-        directory = await m.saved_threads(None, "", catalog=True)
+        directory = await m.saved_threads(None, "")
         self.assertEqual({row["id"] for row in directory["threads"]}, {T, OTHER})
         cold = next(row for row in directory["threads"] if row["id"] == OTHER)
         self.assertEqual(cold["recencyAt"], 123)
@@ -1144,7 +1230,7 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         scope = await m.read_scope(OTHER)
         self.assertFalse(scope.live)
         self.assertFalse(scope.state.summary()["canSend"])
-        page = await m.history.transcript(OTHER, None, view="messages")
+        page = await m.history.transcript(OTHER, None)
         self.assertEqual(page["turns"][0]["items"][0]["text"], "Fixture")
         self.assertEqual(page["turns"][0]["durationMs"], 330000)
         self.assertEqual(page["turns"][0]["completedAt"], 1330)
@@ -1204,6 +1290,10 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         method, params = m.rpc.request.call_args.args
         self.assertEqual(method, "thread/resume")
         self.assertEqual(set(params), {"threadId", "excludeTurns", "initialTurnsPage"})
+        self.assertTrue(params["excludeTurns"])
+        self.assertEqual(
+            params["initialTurnsPage"], {"limit": 1, "itemsView": "notLoaded", "sortDirection": "desc"}
+        )
         self.assertEqual(len(m.state()["threads"]), 1)
         await m.resume_saved(T)
         m.rpc.request.assert_awaited_once()

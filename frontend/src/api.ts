@@ -1,5 +1,5 @@
 import { reserveRead } from './workspace/readSlots'
-import type { components } from './generated-central-api'
+import type { components } from './generated-api-v2'
 import { connectionText } from './connectionText'
 export type ApiSchema<T extends keyof components['schemas']> = components['schemas'][T]
 
@@ -26,7 +26,7 @@ export class ApiError extends Error {
 }
 
 let scopeGeneration = 0
-let centralDevice: string | null = null
+let sessionDevice: string | null = null
 let mutationReady: (() => boolean) | null = null
 export function bindMutationReadiness(handler: typeof mutationReady) {
   mutationReady = handler
@@ -48,9 +48,9 @@ function retryAfter(response: Response) {
   const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
   return Number.isFinite(ms) && ms > 0 ? ms : undefined
 }
-export function bindCentralDevice(id: string | null, invalidate = false) {
-  if (invalidate || centralDevice !== id) scopeGeneration++
-  centralDevice = id
+export function bindSessionDevice(id: string | null, invalidate = false) {
+  if (invalidate || sessionDevice !== id) scopeGeneration++
+  sessionDevice = id
 }
 export const AUTH_EXPIRED = 'codex-rc:auth-expired'
 export const READ_CONNECTION_LOST = 'codex-rc:read-connection-lost'
@@ -145,7 +145,7 @@ export async function request<T>(
         '/api/v2/auth/recover',
         '/api/v2/auth/account-tickets/consume',
       ].includes(path))
-  const expectedDevice = publicRequest ? null : centralDevice
+  const expectedDevice = publicRequest ? null : sessionDevice
   // Do not let a stale component run a private request in the gap between
   // invalidation and unmount. In particular, never send it with a new cookie
   // but without its verified device binding.
@@ -309,7 +309,7 @@ export async function uploadFile<T>(
   progress: (sent: number) => void,
 ): Promise<T> {
   const started = scopeGeneration
-  const expectedDevice = centralDevice
+  const expectedDevice = sessionDevice
   if (!expectedDevice || !path.startsWith('/api/v2/')) throw new ApiError('登录会话已变化。', 409)
   if (!mutationReady?.()) throw new ApiError('连接状态待核对，请恢复后重新操作。', 403)
   if (signal.aborted) throw signal.reason

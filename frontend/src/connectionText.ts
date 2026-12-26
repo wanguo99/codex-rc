@@ -1,4 +1,4 @@
-// Display terminology for connection diagnostics returned by Central.
+// Display terminology for connection diagnostics returned by the server.
 const connectionMessages = new Map([
   ['环境读取请求过多，请稍候。', '连接读取请求过多，请稍候。'],
   ['暂时无法读取此环境的 Codex 数据。', '暂时无法读取此连接的 Codex 数据。'],

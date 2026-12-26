@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
+import {
+  appearanceKeys,
+  historyOwner,
+  operationStorageKey,
+  logoutKey,
+  logoutRecord,
+  logoutDevice,
+} from '../src/browserStorage.ts'
 import { sessionStatusTone } from '../src/domain/sessionStatus.ts'
 import {
   mergeActiveCatalog,
@@ -11,7 +19,7 @@ import { operationBlocked, confirmedCreation } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
-import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
+import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
 import { transcriptBlocks } from '../src/transcript.ts'
 import {
@@ -59,7 +67,6 @@ test('same thread and request IDs stay distinct across environments and epochs',
 
 test('identity key changes across users, workspaces, devices and reauthentication', () => {
   const identity = {
-    mode: 'central',
     principalId: 'synthetic',
     workspaceId: 'workspace',
     deviceId: 'browser',
@@ -73,6 +80,34 @@ test('identity key changes across users, workspaces, devices and reauthenticatio
     { ...identity, generation: 1 },
   ].map(identityKey)
   assert.equal(new Set(keys).size, keys.length)
+})
+
+test('browser v1 keys retain their namespace, field order and device isolation', () => {
+  const identity = { principalId: 'user', workspaceId: 'space', deviceId: 'device' }
+  const another = { ...identity, deviceId: 'replacement' }
+  assert.deepEqual(appearanceKeys(identity), {
+    key: 'codex-rc.workspace.appearance.v1:["central","user","space"]',
+    foldedKey: 'codex-rc.workspace.folded.v1:["central","user","space"]',
+    claimedKey: 'codex-rc.workspace.appearance-migrated.v1:central',
+    layoutKey: 'codex-rc-central-layout-v1',
+  })
+  assert.deepEqual(appearanceKeys(identity), appearanceKeys(another))
+  assert.equal(historyOwner(identity), '["central","device","user","space"]')
+  assert.notEqual(historyOwner(identity), historyOwner(another))
+  for (const [kind, prefix] of [
+    ['command', 'codex-rc.unified.operations.'],
+    ['lifecycle', 'codex-rc.lifecycle.'],
+  ]) {
+    assert.equal(operationStorageKey(identity, kind), prefix + '["central","user","space","device"]')
+    assert.notEqual(operationStorageKey(identity, kind), operationStorageKey(another, kind))
+  }
+  assert.equal(logoutKey, 'codex-rc.logout.v1.central')
+  const saved = { mode: 'central', device: identity.deviceId }
+  assert.equal(logoutRecord(identity.deviceId), JSON.stringify(saved))
+  assert.equal(logoutDevice(saved), identity.deviceId)
+  assert.equal(logoutDevice({ ...saved, mode: 'local' }), null)
+  assert.equal(logoutDevice({ ...saved, device: '' }), null)
+  assert.equal(logoutDevice({ device: identity.deviceId }), null)
 })
 
 test('unknown and unconfirmed operations continue blocking until explicitly resolved or reviewed', () => {
@@ -123,7 +158,7 @@ test('lifecycle subjects retain the target of a duplicate native ID and creation
   assert.equal(lifecyclePermission('delete'), 'delete')
 })
 
-test('deployment discovery accepts Central v2 and refuses retired modes', async (t) => {
+test('deployment discovery accepts API v2 and refuses retired modes', async (t) => {
   const { discoverDeployment, DeploymentIncompatible, supportsSharedLogin } =
     await import('../src/adapters/deployment.ts')
   const calls = []
@@ -138,8 +173,18 @@ test('deployment discovery accepts Central v2 and refuses retired modes', async 
         : Response.json(value)
   })
   const signal = new AbortController().signal
-  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2, messageLimits: { imageCount: 5 } } }
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'central', messageLimits: { imageCount: 5 } })
+  replies = { '/api/v2/deployment': { apiVersion: 2, messageLimits: { imageCount: 5 } } }
+  assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 } })
+  for (const invalid of [
+    { apiVersion: 1 },
+    { apiVersion: '2' },
+    { apiVersion: 2, mode: 'local' },
+    { apiVersion: 2, modes: ['local'] },
+    { apiVersion: 2, sshTerminal: 'true' },
+  ]) {
+    replies = { '/api/v2/deployment': invalid }
+    await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
+  }
   replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1 } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
@@ -209,6 +254,8 @@ test('quota reset display preserves separate windows, local dates and unavailabl
     detail: '5h 2026/12/06 (周日) 15:05 · 7d 2026/12/09 (周三) 08:09',
   })
   assert.equal(quotaResetSummary(limits, now, 'resetTime').compact, '5h 15:05 · 7d 12/09 (周三) 08:09')
+  assert.equal(quotaTimestamp(windows[0].resetsAt), '2026/12/06 15:05:00')
+  assert.equal(quotaTimestamp(seconds(new Date(2026, 11, 7, 0, 3, 5)), true), '00:03:05')
   assert.equal(quotaResetSummary(limits, now, 'resetCountdown').compact, '5h 剩余4h 35m · 7d 剩余2d 21h')
   windows[0].resetsAt = seconds(new Date(2027, 0, 2, 1, 2))
   windows[1].resetsAt = seconds(new Date(2026, 11, 6, 11, 30))
@@ -228,6 +275,7 @@ test('quota reset display preserves separate windows, local dates and unavailabl
     assert.ok(quotaResetSummary(limits, now).compact.includes('（' + label + '）'))
   }
   for (const invalid of [0, -1, NaN, Infinity, 1e100, undefined]) {
+    assert.equal(quotaTimestamp(invalid), '未知')
     windows[0].resetsAt = invalid
     assert.equal(quotaResetSummary(limits, now).compact, '5h — · 7d —')
   }
@@ -509,4 +557,120 @@ test('NS recovery opens only the requested confirmed create receipt', () => {
   ]) {
     assert.equal(confirmedCreation([invalid], expected), undefined)
   }
+})
+
+test('live transcript accepts one nullable text or delta field without coercing malformed input', () => {
+  const scope = { target: 'east', epoch: 'first', threadId: 'shared' }
+  const frame = (payload, reset = false) =>
+    parseLiveTranscript(
+      {
+        type: 'transcript.live',
+        schemaVersion: 2,
+        subscription: 7,
+        targetId: scope.target,
+        epoch: scope.epoch,
+        threadId: scope.threadId,
+        reset,
+        turns: [
+          { id: 'turn', status: 'inProgress', items: [{ id: 'reply', type: 'agentMessage', ...payload }] },
+        ],
+      },
+      7,
+      scope,
+    )
+  const initial = applyLivePatch([], frame({ text: 'A' }, true))
+  const full = applyLivePatch(initial, frame({ text: 'AB', delta: null }))
+  assert.equal(full[0].items[0].text, 'AB')
+  const updated = applyLivePatch(full, frame({ text: null, delta: 'C' }))
+  assert.equal(updated[0].items[0].text, 'ABC')
+  assert.equal(applyLivePatch(updated, frame({ type: 'userMessage', delta: 'D' })), null)
+  assert.equal(
+    applyLivePatch(updated, frame({ text: '新快照', delta: null }, true))[0].items[0].text,
+    '新快照',
+  )
+  for (const bad of [
+    { text: null, delta: null },
+    { text: 'x', delta: 1 },
+    { text: {}, delta: 'x' },
+    { text: 'x', delta: 'y' },
+  ])
+    assert.equal(frame(bad), null)
+  assert.equal(frame({ text: null, delta: 'D' }, true), null)
+})
+
+test('live metadata accepts nullable and empty values but rejects malformed messages, turns and tools', () => {
+  const scope = { target: 'east', epoch: 'first', threadId: 'shared' }
+  const parse = (message = {}, turn = {}, tool = {}) =>
+    parseLiveTranscript(
+      {
+        type: 'transcript.live',
+        schemaVersion: 2,
+        subscription: 7,
+        targetId: scope.target,
+        epoch: scope.epoch,
+        threadId: scope.threadId,
+        reset: true,
+        turns: [
+          {
+            id: 'turn',
+            status: 'inProgress',
+            startedAt: null,
+            completedAt: null,
+            durationMs: null,
+            actualModel: null,
+            hasActivity: false,
+            ...turn,
+            items: [{ id: 'input', type: 'userMessage', text: '[image]', ...message }],
+          },
+        ],
+        activity: { turnId: 'turn', items: [{ id: 'tool', type: 'commandExecution', text: '', ...tool }] },
+      },
+      7,
+      scope,
+    )
+  const nullable = { status: null, startedAtMs: null, completedAtMs: null, truncatedText: null }
+  assert.ok(
+    parse(
+      { ...nullable, imageLines: null, clientId: null },
+      {},
+      {
+        ...nullable,
+        output: null,
+        exitCode: null,
+        durationMs: null,
+        truncatedOutput: null,
+        activityActions: null,
+      },
+    ),
+  )
+  assert.ok(
+    parse(
+      { text: '', imageLines: [], clientId: '', startedAtMs: 0, truncatedText: false },
+      { actualModel: '', startedAt: 0, completedAt: 0, durationMs: 0, retryProgress: '' },
+      { status: '', exitCode: 0, durationMs: 0, output: '', truncatedOutput: false, activityActions: [] },
+    ),
+  )
+  assert.ok(parse({ imageLines: Array.from({ length: 10 }, (_, i) => i) }))
+  for (const imageLines of [{ length: 1 }, '0', [null], [false], ['0'], [-1], [1.5], Array(11).fill(0)])
+    assert.equal(parse({ imageLines }), null)
+  for (const metadata of [
+    { status: {} },
+    { startedAtMs: '0' },
+    { completedAtMs: false },
+    { truncatedText: 1 },
+  ]) {
+    assert.equal(parse(metadata), null)
+    assert.equal(parse({}, {}, metadata), null)
+  }
+  assert.equal(parse({ clientId: [] }), null)
+  for (const turn of [
+    { actualModel: [] },
+    { startedAt: '1' },
+    { completedAt: {} },
+    { durationMs: false },
+    { hasActivity: 0 },
+  ])
+    assert.equal(parse({}, turn), null)
+  for (const tool of [{ exitCode: '0' }, { durationMs: [] }, { truncatedOutput: 'false' }])
+    assert.equal(parse({}, {}, tool), null)
 })

@@ -1,6 +1,8 @@
-"""Security and scope declarations shared by the two generated OpenAPI descriptions."""
+"""Security and scope declarations for the v2 OpenAPI document."""
 
 from fastapi import HTTPException
+
+from .events import EVENT_PATH
 
 
 class SessionRequired(HTTPException):
@@ -10,20 +12,11 @@ class SessionRequired(HTTPException):
         super().__init__(401, detail)
 
 
-class UnknownReplay(HTTPException):
-    code = "RESULT_UNKNOWN"
-
-    def __init__(self):
-        super().__init__(409, "操作结果未知，请按原操作 ID 核对。")
-
-
 PUBLIC = {
     "/deployment",
     "/health/live",
     "/health/ready",
     "/auth/login",
-    "/auth/pair",
-    "/auth/ssh",
     "/auth/account-tickets/consume",
     "/auth/register",
     "/auth/recover",
@@ -47,20 +40,22 @@ def declare_contract(app, version):
     original = app.openapi
     prefix = "/api/" + version
     if version != "v2":
-        raise ValueError("Only Central v2 is supported.")
+        raise ValueError("Only API v2 is supported.")
 
     def schema():
         spec = original()
         if "x-codex-rc-events" in spec:
             return spec
         spec["x-codex-rc-events"] = {
-            "path": prefix + "/events",
+            "path": EVENT_PATH,
             "contract": "events-" + version + ".json",
         }
         spec["x-error-codes"] = {
             "AUTH_REQUIRED": "Refresh the authenticated device or sign in.",
             "RESULT_UNKNOWN": "Reconcile the same operationId before another mutation.",
             "STALE_SCOPE": "Refresh the authorized target and connection epoch.",
+            "READING_POSITION_CHANGED": "Read the latest revision before saving a newer position.",
+            "READING_SYNC_DISABLED": "Stop reading and writing positions until sync is enabled.",
             "TARGET_READ_UNAVAILABLE": "Retry this target while retaining the other targets.",
             "RECENT_AUTH_REQUIRED": "Confirm the current account before retrying the authorized action.",
             "INVALID_REQUEST": "Correct the request parameters.",

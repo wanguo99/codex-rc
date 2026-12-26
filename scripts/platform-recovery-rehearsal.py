@@ -16,15 +16,15 @@ from unittest.mock import patch
 import asyncssh
 
 from codex_rc import portable
-from codex_rc.central.backup import backup_central, inspect_database, stage_restore, verify_backup
-from codex_rc.central.config import initialize_private_directory
-from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
-from codex_rc.central.session_keys import rotate
-from codex_rc.central.ssh_connector import ApprovedSSHBinding
-from codex_rc.central.trusted_hosts import RemoteOnlySSHHosts, canonical_host_key
-from codex_rc.central.vault import CredentialVault, initialize_vault_key, read_vault_key
-from codex_rc.central.vault_rotation import rotate_vault
+from codex_rc.server.backup import backup_state, inspect_database, stage_restore, verify_backup
+from codex_rc.server.config import initialize_private_directory
+from codex_rc.server.registry import TargetRegistry
+from codex_rc.server.repository import StateRepository, SCHEMA_VERSION
+from codex_rc.server.session_keys import rotate
+from codex_rc.server.ssh_connector import ApprovedSSHBinding
+from codex_rc.server.trusted_hosts import RemoteOnlySSHHosts, canonical_host_key
+from codex_rc.server.vault import CredentialVault, initialize_vault_key, read_vault_key
+from codex_rc.server.vault_rotation import rotate_vault
 from codex_rc.instance import instance_locks
 from codex_rc.platform import host, write_new_private_file
 from codex_rc.recovery import inspect_restore, reconcile, require_released
@@ -104,14 +104,14 @@ def check_restartable_rotation(database):
     with blocked, refused(OSError):
         rotate_vault(database, 1)
     with refused(ValueError):
-        backup_central(database.parent)
+        backup_state(database.parent)
     assert rotate_vault(database, 1) == {"version": 2, "remaining": 0, "complete": True}
 
 
 def make_source(root):
     source = root / "source"
     initialize_private_directory(source)
-    repo = CentralRepository(source / "central.sqlite3")
+    repo = StateRepository(source / "central.sqlite3")
     with repo.db(write=True) as conn:
         repo.upgrade(conn, SCHEMA_VERSION)
     admin = repo.bootstrap_admin("fixture-admin", HASH)["id"]
@@ -133,11 +133,11 @@ def make_source(root):
             conn.execute("UPDATE targets SET label='Uncommitted label' WHERE id=?", (local,))
             # Both online backups may need to publish the first recovery key.
             with ThreadPoolExecutor(max_workers=2) as executor:
-                initial, sibling = tuple(executor.map(backup_central, (source, source)))
+                initial, sibling = tuple(executor.map(backup_state, (source, source)))
             assert initial != sibling
         assert verify_backup(initial, recovery_key) == SCHEMA_VERSION
         assert verify_backup(sibling, recovery_key) == SCHEMA_VERSION
-        with CentralRepository.inspect(initial / repo.path.name) as conn:
+        with StateRepository.inspect(initial / repo.path.name) as conn:
             assert (
                 conn.execute("SELECT label FROM targets WHERE id=?", (local,)).fetchone()[0]
                 == "Fixture loopback"
@@ -146,7 +146,7 @@ def make_source(root):
     # Mutations between the online snapshot and the final read-only handover.
     registry.revoke(approval)
     repo.set_enabled(member, False)
-    final = backup_central(source)
+    final = backup_state(source)
     assert verify_backup(final, recovery_key) == SCHEMA_VERSION
     return {
         "fixture": "codex-rc-maintenance-v1",
@@ -194,7 +194,7 @@ def consume_source(root, payload, allow_same_host):
             reconcile(isolated, source_db, apply=True)
 
     # A real terminal resolution after the original snapshot causes a conflict.
-    source = CentralRepository(source_db)
+    source = StateRepository(source_db)
     with source.db(write=True) as conn:
         conn.execute("UPDATE central_operations SET state='confirmed'")
     report = reconcile(isolated, source_db, apply=True)
@@ -206,7 +206,7 @@ def consume_source(root, payload, allow_same_host):
 
     with instance_locks(database):
         require_released(database)
-        dest = CentralRepository(database)
+        dest = StateRepository(database)
         assert dest.identity(OLD_DIGEST) is None
         dest.issue(payload["admin"], HASH, LIVE_DIGEST, time() + 600)
         user = dest.identity(LIVE_DIGEST)
@@ -236,7 +236,7 @@ def consume_source(root, payload, allow_same_host):
     stage_restore(initial, fallback, recovery)
     dest.set_enabled(payload["laterMember"], False)
     assert reconcile(fallback, database, apply=True)["authorization"] == "released"
-    with CentralRepository.inspect(fallback / database.name) as conn:
+    with StateRepository.inspect(fallback / database.name) as conn:
         assert conn.execute("SELECT state FROM central_operations").fetchone()[0] == "unknown"
         assert (
             conn.execute("SELECT enabled FROM users WHERE id=?", (payload["laterMember"],)).fetchone()[0] == 0

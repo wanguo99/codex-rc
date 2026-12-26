@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { observeVisibility } from './observeVisibility'
 
 const props = defineProps<{
   root: HTMLElement | null
@@ -68,10 +69,10 @@ watch(
     measure()
     // Only evict blocks after their actual rendered height is measured. Never
     // use estimated placeholder sizes for a long turn or the first open.
-    intersection = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry) return
-        intersects = entry.isIntersecting
+    intersection = observeVisibility(
+      el,
+      (visible) => {
+        intersects = visible
         evaluate()
       },
       { root, rootMargin: '1000px 0px' },
@@ -84,7 +85,6 @@ watch(
         evaluate()
       }
     })
-    intersection.observe(el)
     resize.observe(el)
   },
   { flush: 'post' },

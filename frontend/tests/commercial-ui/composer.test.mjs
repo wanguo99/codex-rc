@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { fixtureDeployment } from '../fixture-deployment.mjs'
+import { onNextMessagePreflight } from '../workspace/message-preflight.mjs'
 import { withWorkspaceFixture } from '../workspace/fixture.mjs'
 import { loginWorkspace } from '../workspace/login.mjs'
 
-async function chat(run) {
+async function chat(run, beforeLogin) {
   await withWorkspaceFixture(async (ctx) => {
     const { page, sessionRow, updateAttention } = ctx
     page.setDefaultTimeout(6000)
     updateAttention(false, undefined, false)
+    beforeLogin?.(ctx)
     await loginWorkspace(ctx)
     await sessionRow('项目 A').click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
@@ -61,25 +64,20 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
       const image = await attachImage(editor)
       await page.locator('.attachment-thumb').waitFor()
       await editor.fill('第一条')
-      const control = '**/targets/east/threads/shared/control'
-      await page.route(
-        control,
-        async (route) => {
-          await new Promise((resolve) => setTimeout(resolve, 650))
-          if (outcome === 'preflight') {
-            return route.fulfill({
-              json: {
-                targetId: 'east',
-                threadId: 'shared',
-                epoch: 'east-epoch',
-                thread: { ...a, canSend: false },
-              },
-            })
-          }
-          return route.fallback()
-        },
-        { times: 1 },
-      )
+      await onNextMessagePreflight(page, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 650))
+        if (outcome === 'preflight') {
+          return route.fulfill({
+            json: {
+              targetId: 'east',
+              threadId: 'shared',
+              epoch: 'east-epoch',
+              thread: { ...a, canSend: false },
+            },
+          })
+        }
+        return route.fallback()
+      })
       if (outcome === 'rejected' || outcome === 'unknown') {
         await page.route('**/targets/east/threads/shared/messages', (route) => {
           commandWrites.push({ body: route.request().postDataJSON() })
@@ -367,7 +365,7 @@ test('configured limits reach the composer and Escape dismisses the overflow pro
     ctx.updateAttention(false, undefined, false)
     await page.route('**/api/v2/deployment', (route) =>
       route.fulfill({
-        json: { mode: 'central', apiVersion: 2, messageLimits: { messageChars: 12, textFileBytes: 5 } },
+        json: fixtureDeployment({ messageLimits: { messageChars: 12, textFileBytes: 5 } }),
       }),
     )
     await loginWorkspace(ctx)
@@ -545,35 +543,52 @@ test('image viewer fits the viewport, zooms around pointers and resets', async (
   })
 })
 
-test('active turn changes append the original image once without a reload', async () => {
+test('idle to active restores the draft, and a replacement turn stops a confirmed retry', async () => {
   await chat(async ({ page, editor, send, controls, a, commandWrites }) => {
+    await attachFile(page)
+    await page.locator('.composer .attached-file').waitFor()
     const image = await attachImage(editor)
     await page.locator('.composer .attachment-thumb').waitFor()
     controls.rejectNext = true
     await editor.fill('向当前轮次追加图片')
-    await page.route(
-      '**/targets/east/threads/shared/control',
-      async (route) => {
-        a.status = 'active'
-        a.activeTurnId = 'new-active'
-        controls.controlStatusOverride = { inputVersion: 'c'.repeat(64) }
-        await route.fallback()
-      },
-      { times: 1 },
-    )
-    const sent = page.waitForResponse('**/targets/east/threads/shared/messages')
+    await onNextMessagePreflight(page, async (route) => {
+      a.status = 'active'
+      a.activeTurnId = 'new-active'
+      controls.controlStatusOverride = { inputVersion: 'c'.repeat(64) }
+      await route.fallback()
+    })
     await send.click()
-    await sent
+    await page.getByText(/该会话已有新输入/).waitFor()
+    await page.locator('.composer-stop:enabled').waitFor()
+    assert.equal(commandWrites.length, 0)
+    assert.equal(await editor.inputValue(), '向当前轮次追加图片')
+    assert.equal(await page.locator('.composer .attachment-thumb').count(), 1)
+    assert.equal(await page.locator('.composer .attached-file').count(), 1)
+    assert.equal(await page.locator('.message.user').filter({ hasText: '向当前轮次追加图片' }).count(), 0)
+
+    // The user has now seen the active turn and explicitly asks to steer it.
+    await send.click()
+    const failed = page.getByRole('button', { name: '发送失败' })
+    await failed.waitFor()
+    await page.locator('.attach-button:enabled').waitFor()
     assert.equal(commandWrites.length, 1)
     const body = commandWrites[0].body
     assert.equal(body.expectedTurnId, 'new-active')
     assert.equal(body.inputVersion, 'c'.repeat(64))
     assert.equal(body.text, '向当前轮次追加图片')
     assert.deepEqual(body.images, [image])
-    await page.getByRole('button', { name: '发送失败' }).click()
-    await page.locator('.attach-button:enabled').waitFor()
+    assert.deepEqual(body.files, [{ name: 'fixture.txt', content: '模拟文本' }])
+    await editor.fill('另一条未发送的草稿')
+    await failed.click()
+    await page.getByText(/将原消息和附件追加到当前轮次/).waitFor()
     a.activeTurnId = 'next-turn'
     controls.controlStatusOverride = { inputVersion: 'd'.repeat(64) }
+    await page.getByRole('button', { name: '重新发送', exact: true }).click()
+    await page.getByText(/该会话已有新输入/).waitFor()
+    await page.locator('.attach-button:enabled').waitFor()
+    assert.equal(commandWrites.length, 1)
+    assert.equal(await editor.inputValue(), '另一条未发送的草稿')
+    await failed.click()
     const retried = page.waitForResponse('**/targets/east/threads/shared/messages')
     await page.getByRole('button', { name: '重新发送', exact: true }).click()
     await retried
@@ -584,5 +599,94 @@ test('active turn changes append the original image once without a reload', asyn
     assert.equal(retry.inputVersion, 'd'.repeat(64))
     assert.equal(retry.text, body.text)
     assert.deepEqual(retry.images, [image])
+    assert.deepEqual(retry.files, body.files)
+    assert.equal(await editor.inputValue(), '另一条未发送的草稿')
+  })
+})
+
+for (const [change, nextTurn, version] of [
+  ['replacement', 'other-active', 'a'],
+  ['finished', null, 'b'],
+  ['another input', 'current-active', 'b'],
+  ['version unavailable', 'current-active', null],
+]) {
+  test('an active send requires the same turn and input boundary · ' + change, async () => {
+    await chat(
+      async ({ page, editor, send, controls, a, commandWrites }) => {
+        const text = '确认后再发送'
+        await page.locator('.composer-stop:enabled').waitFor()
+        await editor.fill(text)
+        await onNextMessagePreflight(page, async (route) => {
+          if (!version)
+            return route.fulfill({
+              json: {
+                targetId: 'east',
+                epoch: 'east-epoch',
+                attachmentPending: false,
+                thread: a,
+                inputVersion: null,
+              },
+            })
+          a.status = nextTurn ? 'active' : 'idle'
+          a.activeTurnId = nextTurn
+          controls.controlStatusOverride = { inputVersion: version.repeat(64) }
+          return route.fallback()
+        })
+        await editor.press('Enter')
+        await page.getByText(version ? /该会话已有新输入/ : /无法核对输入版本/).waitFor()
+        await page.locator('button.send:enabled').waitFor()
+        assert.equal(commandWrites.length, 0)
+        assert.equal(await editor.inputValue(), text)
+        assert.equal(await page.locator('.message.user').filter({ hasText: text }).count(), 0)
+        assert.equal(await page.locator('.composer-stop:enabled').count(), nextTurn ? 1 : 0)
+        await Promise.all([page.waitForResponse('**/targets/east/threads/shared/messages'), send.click()])
+        assert.equal(commandWrites.length, 1)
+        const { body } = commandWrites[0]
+        assert.equal(body.text, text)
+        assert.equal(body.expectedTurnId, nextTurn)
+        assert.equal(body.inputVersion, (version ?? 'a').repeat(64))
+      },
+      ({ a, controls }) => {
+        a.status = 'active'
+        a.activeTurnId = 'current-active'
+        controls.controlStatusOverride = { inputVersion: 'a'.repeat(64) }
+      },
+    )
+  })
+}
+
+test('a changed preflight never replaces edits made while checking the first draft', async () => {
+  await chat(async ({ page, editor, send, a, commandWrites }) => {
+    const image = await attachImage(editor)
+    await page.locator('.composer .attachment-thumb').waitFor()
+    await editor.fill('第一条有附件')
+    const gate = Promise.withResolvers()
+    await onNextMessagePreflight(page, async (route) => {
+      await gate.promise
+      a.status = 'active'
+      a.activeTurnId = 'replacement'
+      await route.fallback()
+    })
+    try {
+      await Promise.all([page.locator('button.send[aria-busy=true]').waitFor(), send.click()])
+      await editor.fill('正在编辑的下一条')
+    } finally {
+      gate.resolve()
+    }
+    const bubble = page.locator('.message.user').filter({ hasText: '第一条有附件' })
+    await bubble.getByRole('status', { name: '发送失败' }).waitFor()
+    await page.locator('.composer-stop:enabled').waitFor()
+    assert.equal(commandWrites.length, 0)
+    assert.equal(await editor.inputValue(), '正在编辑的下一条')
+    assert.equal(await page.locator('.composer .attachment-thumb').count(), 0)
+    await bubble.getByRole('button', { name: '发送失败' }).click()
+    const sent = page.waitForResponse('**/targets/east/threads/shared/messages')
+    await page.getByRole('button', { name: '重新发送', exact: true }).click()
+    await sent
+    assert.equal(commandWrites.length, 1)
+    assert.equal(commandWrites[0].body.text, '第一条有附件')
+    assert.equal(commandWrites[0].body.expectedTurnId, 'replacement')
+    assert.deepEqual(commandWrites[0].body.images, [image])
+    assert.equal(await editor.inputValue(), '正在编辑的下一条')
   })
 })

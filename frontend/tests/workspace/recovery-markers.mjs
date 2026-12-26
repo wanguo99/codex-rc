@@ -3,7 +3,6 @@ import { assertAccountConnection } from './connection-status.mjs'
 
 export async function runRecoveryMarkers(context) {
   const {
-    state,
     versions,
     publish,
     page,
@@ -23,7 +22,6 @@ export async function runRecoveryMarkers(context) {
     controls,
   } = context
   controls.interruptRead = true
-  state.revision++
   versions.west.revision++
   publish()
   const recovery = page.getByText('正在恢复连接…', { exact: true })
@@ -176,6 +174,7 @@ export async function runRecoveryMarkers(context) {
   await quickToggle.click()
   await quickActions.getByRole('button', { name: '置顶', exact: true }).click()
   await quickEntry.getByTitle('已置顶').waitFor()
+  assert.equal(await page.locator('.drag-preview, [data-drag-slot]').count(), 0)
   await quickToggle.click()
   await quickActions.getByRole('button', { name: '取消置顶', exact: true }).click()
   await quickEntry.getByTitle('已置顶').waitFor({ state: 'detached' })

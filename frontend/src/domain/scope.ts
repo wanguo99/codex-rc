@@ -1,12 +1,10 @@
 // These keys are confined to the authenticated workspace instance. The native
-// IDs are preserved separately for the Central HTTP adapter.
-export type DeploymentMode = 'central'
+// IDs are preserved separately for the HTTP adapter.
 export type EnvironmentRef = { target: string }
 export type EnvironmentScope = EnvironmentRef & { epoch: string }
 export type SessionRef = EnvironmentScope & { threadId: string }
 export type SessionLink = EnvironmentRef & { threadId: string | null }
 export type IdentityContext = Readonly<{
-  mode: DeploymentMode
   principalId: string
   deviceId: string
   workspaceId: string | null
@@ -23,12 +21,6 @@ export const sessionKey = (target: string, epoch: string, thread: string) =>
 export const interactionKey = (ref: SessionRef, requestKey: string) =>
   JSON.stringify([ref.target, ref.epoch, ref.threadId, requestKey])
 export const identityKey = (identity: IdentityContext) =>
-  JSON.stringify([
-    identity.mode,
-    identity.principalId,
-    identity.deviceId,
-    identity.workspaceId,
-    identity.generation,
-  ])
+  JSON.stringify([identity.principalId, identity.deviceId, identity.workspaceId, identity.generation])
 export const currentScope = (scope: EnvironmentScope, versions: EnvironmentVersions) =>
   versions[scope.target]?.epoch === scope.epoch

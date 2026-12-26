@@ -1,16 +1,17 @@
-# Central-only 候选发布验收清单
+# Codex RC 候选发布验收清单
 
 公开下载以 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 中通过工作流的对应提交为准。初次发行及撤下记录保留在下文，旧双模式候选的证据见 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md)。
 
 ## 代码及功能验收
 
-- Central 单运行入口、API v2、配置严格校验；旧 Local/combined/v1、本机 Unix Socket 直连及队列接口不再提供。
+- 验证 Linux 单文件首次交互初始化、已有实例使用原目录启动和源码 `init-admin -c <配置文件> --data-dir <私有目录>`。启动与维护命令应拒绝旧模式参数，不允许选择其他状态库。核对[旧配置校验规则](deployment-reference.md#toml-启动配置)。
+- 工作台 `/`、登录页 `/login`、允许公开注册时的 `/?register=1` 与旧书签 `/central/` 均应可用。核对 v2 部署响应仅含 `apiVersion`（值为 `2`）、`messageLimits`、`sshTerminal`，健康和诊断响应不含 `mode`。确认旧 v1、本机 Unix Socket 直连及原生队列接口已关闭。
 - 会话目录、聊天、消息、模型与权限、人工交互、图片、排序、偏好、账号与设备保留跨目标和跨账号隔离。确认普通用户可访问反馈链接，无权管理更新。诊断复制不向外发送数据。
 - 永久删除仅合成或模拟；不得自动审批、重复提交未知操作或改变原生后台。
 - 隔离安装、备份恢复、撤权、未知操作保护、版本回退。
 - 三浏览器合成回归、类型和构建检查、依赖/安全复核。
 
-代码及模拟验证的实测记录见 [Central-only 开发计划](maintenance-refactor-plan.md)。
+代码及模拟验证的实测记录见 [维护重构计划](maintenance-refactor-plan.md)。
 
 ## Linux 单文件发行候选
 
@@ -58,7 +59,9 @@ GitHub 于北京时间 15:54 发布 Linux x86_64 归档和 `SHA256SUMS`。从公
 
 ## 复现命令
 
-`db33abcca7e3` 复现的事件探针、短测与 WebKit 上传失败已完成[隔离复测](commercial-p0-verification.md)。跨至 schema 23 须[显式升级副本](central-m7-operations.md#offline-schema-23)。P0 记录不包含正式候选冻结、真机复核或完整长稳。
+`db33abcca7e3` 复现的事件探针、短测与 WebKit 上传失败已完成[隔离复测](commercial-p0-verification.md)。P0 记录不包含正式候选冻结、真机复核或完整长稳。
+
+当前完整服务使用 schema 25。从 schema 21 至 24 升级时，须在独立目录[验证备份并显式升级副本](central-m7-operations.md#offline-schema-23)。保留旧程序及对应数据库，核对撤权记录和未决操作后再决定是否切换。
 
 ```bash
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
@@ -66,7 +69,12 @@ PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 .venv/bin/ruff format --check backend tests scripts
 npm --prefix frontend run test:domain
 npm --prefix frontend run test:session-list
+npm --prefix frontend run test:auth-coordinator
+npm --prefix frontend run test:auth-inventory
+npm --prefix frontend run test:assets
+npm --prefix frontend run format:check
 npm --prefix frontend run build
+npm --prefix frontend run quality:budget
 npm --prefix frontend run test:workspace:domains
 npm --prefix frontend run test:accessibility
 npm --prefix frontend run test:browser
@@ -80,9 +88,9 @@ npm --prefix frontend run api:generate
 隔离合成负载不连接真实 Codex、SSH、FRP 或公网：
 
 ```bash
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 86400 --result .local/central-24h.json
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 --after-baseline .local/central-24h.json --result .local/central-72h.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 86400 --result .local/asgi-24h.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 259200 --after-baseline .local/asgi-24h.json --result .local/asgi-72h.json
 ```
 
 重启故障为独立 ASGI 应用重建：不重用已关闭的连接运行时，同一合成数据库、签名密钥及客户端凭据，事件流在重启后重新连接。短测必须出现至少一次目标断线和一次运行时重启且无错误。正式 72 小时测试只在完整 24 小时基准通过后开始，固定同一候选源码。
@@ -114,7 +122,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 
 ## Linux 终端和网页同步复验（2026-12-20）
 
-在独立目录新建一个测试会话。第一条纯文本由原生 CLI 代理发送，收到文本增量。用已打开的 CLI 界面和隔离 Central 网页分别确认第一轮回复。网页使用 390×844 移动视口、临时 HTTPS、独立账号和数据库，经核验主机公钥的 SSH 通道仅接入该测试会话。
+在独立目录新建一个测试会话。第一条纯文本由原生 CLI 代理发送，收到文本增量。用已打开的 CLI 界面和隔离的 Codex RC 网页分别确认第一轮回复。网页使用 390×844 移动视口、临时 HTTPS、独立账号和数据库，经核验主机公钥的 SSH 通道仅接入该测试会话。
 
 第二条纯文本从网页提交一次，SSH 客户端收到轮次开始、回复增量和完成事件，网页与已打开的 CLI 均显示预期回复，无需刷新。断开后通过 CLI 代理只读复核，历史恰有两轮，均已完成，顺序和回复匹配。首次测试代理退出等待超时，复核时先关闭 WebSocket 再等待子进程，正常退出。未操作业务会话、真实审批或共享后台生命周期。首轮验证的是网页接入时读取历史，第二轮验证的是网页发出后终端实时同步。
 

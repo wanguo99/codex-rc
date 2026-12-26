@@ -6,7 +6,6 @@ const props = defineProps<{
   name: string
   roleLabel: string
   authLabel: string
-  modeLabel: string
   workspace?: string
   canChangePassword: boolean
   canRecover?: boolean
@@ -59,10 +58,6 @@ const backdropEvents = backdropDismiss(() => emit('close'))
           <div>
             <dt>登录方式</dt>
             <dd>{{ authLabel }}</dd>
-          </div>
-          <div>
-            <dt>运行模式</dt>
-            <dd>{{ modeLabel }}</dd>
           </div>
           <div v-if="workspace">
             <dt>工作区</dt>

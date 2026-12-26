@@ -14,7 +14,6 @@ const props = defineProps<{
   scoped: {
     targets: (EnvironmentScope & { label: string })[]
     initialTarget: string
-    showTarget: boolean
     models: LifecyclePort['readCreationModels']
     read: LifecyclePort['readDirectories']
     mkdir: LifecyclePort['createDirectory']
@@ -290,7 +289,7 @@ const backdropEvents = backdropDismiss(dismiss)
       </header>
       <div class="dialog-body workspace-picker">
         <template v-if="!picking"
-          ><label v-if="scoped.showTarget" class="connection">
+          ><label class="connection">
             设备
             <select v-model="targetId" :disabled="busy" aria-label="新建会话连接">
               <option value="">选择连接</option>

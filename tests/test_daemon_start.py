@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 
 import asyncssh
 
-from codex_rc.central.ssh_connector import (
+from codex_rc.server.ssh_connector import (
     ApprovedSSHBinding,
     LINUX_DAEMON_START_COMMAND,
     LINUX_DEFAULT_SOCKET_SUFFIX,

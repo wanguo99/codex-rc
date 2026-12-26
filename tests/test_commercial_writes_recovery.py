@@ -241,7 +241,7 @@ class RecoveryTests(WriteFixture):
         self.age(body, 31 * 86400)
         await self.a.post(path, json=self.body(cwd=self.wire.cwd))
         for offset in (31 * 86400, -31 * 86400):
-            with patch("codex_rc.central.operation_journal.time", return_value=time() + offset):
+            with patch("codex_rc.server.operation_journal.time", return_value=time() + offset):
                 result = (await self.a.post(path, json=body)).json()
                 self.assertEqual(result["threadId"], first["threadId"])
                 self.assertEqual(len(self.calls("thread/start")), 2)

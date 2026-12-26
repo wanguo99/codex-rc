@@ -170,7 +170,7 @@ class ArtifactTests(unittest.TestCase):
         config.mkdir()
         (config / "central.toml").write_text(f'config_dir = "{directory.parent}"')
         shutil.copy(self.public, config / "github-public.pem")
-        actor = worker["W"]["CentralIdentity"]("alice", "alice", "admin", "workspace", "device", time())
+        actor = worker["W"]["WebIdentity"]("alice", "alice", "admin", "workspace", "device", time())
         policy = dict(admins=["alice", "bob"], channel="stable")
         if local:
             (config / "binary-source").write_text(str(self.root))

@@ -1,0 +1,371 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+import { loggedIn } from './logged-in.mjs'
+
+test('layout: pending approvals leave mobile navigation and the visible composer usable', async () => {
+  await loggedIn(async ({ page, sessionRow, interactionWrites, commandWrites }) => {
+    const stack = page.locator('.interaction-window-stack')
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await stack.locator('.interaction-banner-title').getByText('项目 B · west', { exact: true }).waitFor()
+      await page.waitForFunction(() => {
+        const footer = document.querySelector('.session-view-tabs')
+        const dock = document.querySelector('.interaction-window-stack')
+        return dock && footer && dock.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top
+      })
+      for (const label of ['活跃会话', '目录列表', '全部会话']) {
+        const tab = page.getByRole('button', { name: label, exact: true })
+        await tab.click()
+        assert.equal(await tab.getAttribute('aria-pressed'), 'true')
+      }
+    }
+    await page.setViewportSize({ width: 844, height: 390 })
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const composer = page.getByRole('textbox', { name: '会话消息输入', exact: true })
+    await composer.fill('横屏未发送草稿')
+    await page.evaluate(() => {
+      const viewport = window.visualViewport
+      Object.defineProperties(viewport, {
+        height: { value: 225, configurable: true },
+        offsetTop: { value: 12, configurable: true },
+      })
+      viewport.dispatchEvent(new Event('resize'))
+    })
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('.workspace').getBoundingClientRect()
+      return Math.abs(rect.height - 225) < 2 && Math.abs(rect.top - 12) < 2
+    })
+    assert.equal(await composer.inputValue(), '横屏未发送草稿')
+    assert.ok(
+      await composer.evaluate((node) => {
+        const rect = node.getBoundingClientRect()
+        return node === document.activeElement && rect.top >= 12 && rect.bottom <= 237
+      }),
+    )
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, 'scale', { value: 1.3, configurable: true })
+      window.visualViewport.dispatchEvent(new Event('resize'))
+    })
+    await page.waitForFunction(() => !document.documentElement.classList.contains('rc-mobile-viewport'))
+    assert.equal(await composer.inputValue(), '横屏未发送草稿')
+    assert.equal(interactionWrites.length, 0)
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('layout: long approval details scroll independently of every decision button', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, b, controls, sessionRow, windowWrites } = ctx
+      const approval = {
+        key: 'same-request',
+        method: 'item/fileChange/requestApproval',
+        title: '文件修改审批',
+        submitted: false,
+        reason: '请核对修改范围。',
+        fileChanges: 'src/fixture.ts\n'.repeat(75),
+        diff: '+changed line\n'.repeat(900) + '+last line',
+        options: ['accept', 'acceptForSession', 'decline', 'cancel'],
+      }
+      const pending = [approval, { ...approval, key: 'next' }, { ...approval, key: 'last' }]
+      controls.windowFixtures = { west: pending, east: [] }
+      b.pendingKeys = pending.map((item) => item.key)
+      b.pendingCount = pending.length
+      await loginWorkspace(ctx)
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.locator('.composer textarea').waitFor()
+
+      const details = page.locator('.request-approval-details[open]')
+      async function verifyLayout(width, height) {
+        await page.setViewportSize({ width, height })
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        )
+        // Playwright's click() scrolls offscreen controls into view, so check
+        // the hit targets directly before interacting with any of them.
+        await page.waitForFunction(
+          () => {
+            const review = document.querySelector('.request-approval-details[open]')
+            if (!review || review.clientHeight < 32 || review.scrollHeight <= review.clientHeight)
+              return false
+            const buttons = review.closest('.request-card').querySelectorAll('button.option')
+            const stack = review.closest('.interaction-window-stack')
+            const editor = document.querySelector('.composer textarea')
+            if (stack && stack.getBoundingClientRect().bottom > editor.getBoundingClientRect().top)
+              return false
+            return (
+              buttons.length === 4 &&
+              [...buttons].every((button) => {
+                const { left, width, top, bottom } = button.getBoundingClientRect()
+                return [top + 2, bottom - 2].every((y) =>
+                  button.contains(document.elementFromPoint(left + width / 2, y)),
+                )
+              })
+            )
+          },
+          null,
+          { timeout: 4000 },
+        )
+        const positions = await details.evaluate(async (review) => {
+          const card = review.closest('.request-card')
+          const actions = card.querySelector('.option-list')
+          review.scrollTop = 0
+          const before = actions.getBoundingClientRect().top
+          review.scrollTop = review.scrollHeight
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          return {
+            before,
+            after: actions.getBoundingClientRect().top,
+            scrolled: review.scrollTop > 0,
+            endVisible:
+              review.querySelector('[aria-label="Diff完整内容"]').getBoundingClientRect().bottom <=
+              review.getBoundingClientRect().bottom + 1,
+          }
+        })
+        assert.equal(positions.scrolled, true)
+        assert.equal(positions.endVisible, true)
+        assert.equal(positions.after, positions.before)
+      }
+
+      const sizes = [
+        [1280, 800],
+        [390, 720],
+        [320, 568],
+        [844, 390],
+        [667, 320],
+        [844, 300],
+      ]
+      const stack = page.locator('.interaction-window-stack')
+      await stack.getByRole('button', { name: '查看详情', exact: true }).click()
+      assert.equal(await details.getByLabel('Diff完整内容').textContent(), approval.diff)
+      for (const [width, height] of sizes) await verifyLayout(width, height)
+      await stack.getByRole('button', { name: '收起交互面板' }).click()
+      await stack.locator('.interaction-stack-preview').first().waitFor()
+
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.getByLabel('工作台工具', { exact: true }).getByRole('button', { name: '系统设置' }).click()
+      const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+      await settings.getByRole('tab', { name: '交互', exact: true }).click()
+      await settings.getByLabel('待处理交互', { exact: true }).selectOption('false')
+      await settings.getByRole('button', { name: '保存设置' }).click()
+      await settings.getByRole('status').filter({ hasText: '已保存' }).waitFor()
+      await settings.getByRole('button', { name: '关闭设置', exact: true }).click()
+      const inline = page.getByRole('group', { name: '待处理交互', exact: true })
+      const second = inline.locator('.request-card').nth(1)
+      await second.locator('summary').click()
+      for (const [width, height] of sizes) await verifyLayout(width, height)
+      await verifyLayout(390, 720)
+      await details.locator('summary').click()
+      await inline.locator('.request-full-body').waitFor({ state: 'detached' })
+      await second.locator('summary').click()
+      await details.waitFor()
+      await second.getByRole('button', { name: '折叠请求' }).click()
+      await inline.locator('.request-full-body').waitFor({ state: 'detached' })
+      await page.setViewportSize({ width: 844, height: 390 })
+      await second.getByRole('button', { name: '展开请求' }).click()
+      await second.getByText('查看详情', { exact: true }).waitFor()
+      await page.setViewportSize({ width: 320, height: 720 })
+      const close = (panel) => panel.getByRole('button', { name: '关闭待处理交互', exact: true })
+      assert.equal(await close(second).innerText(), '关闭')
+      assert.ok(
+        await close(second).evaluate((button) => {
+          const heading = button.closest('.request-heading')
+          const rect = button.getBoundingClientRect()
+          return Math.abs(heading.getBoundingClientRect().right - rect.right) < 1 && rect.right <= innerWidth
+        }),
+      )
+      await close(second).click()
+      assert.equal(await inline.locator('.request-card').count(), 2)
+      await close(inline).first().click()
+      await close(inline).click()
+      await inline.waitFor({ state: 'detached' })
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await sessionRow('项目 B').locator('.red-dot.big').waitFor()
+      await page.getByRole('button', { name: '快捷处理 项目 B', exact: true }).click()
+      await inline.locator('.request-card').nth(2).waitFor()
+      assert.equal(windowWrites.length, 0)
+    },
+    { hasTouch: true },
+  )
+})
+
+test('chat: mobile swipes open only the current menu or return to the list', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow } = ctx
+      page.setDefaultTimeout(5000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').locator('.thread-row').click()
+      const input = page.getByLabel('会话消息输入', { exact: true })
+      await input.fill('手势草稿')
+      const transcript = page.locator('.chat .transcript')
+      const menu = page.getByRole('dialog', { name: '会话管理' })
+      const list = page.getByRole('complementary', { name: '会话列表' })
+      async function swipe(target, x, dx, dy = 0, kind = 'touchend') {
+        await target.evaluate(
+          (el, { x, dx, dy, kind }) => {
+            const touch = (type, cx, cy) => {
+              const e = new Event(type, { bubbles: true, cancelable: true })
+              const points = [{ identifier: 7, clientX: cx, clientY: cy }]
+              Object.defineProperties(e, {
+                touches: { value: type === 'touchend' ? [] : points },
+                changedTouches: { value: points },
+              })
+              el.dispatchEvent(e)
+            }
+            touch('touchstart', x, 200)
+            touch('touchmove', x + dx / 2, 200 + dy / 2)
+            if (kind !== 'hold') touch(kind, x + dx, 200 + dy)
+          },
+          { x, dx, dy, kind },
+        )
+      }
+      await page.locator('.chat-avatar .session-header-status').waitFor()
+      for (const name of ['SSH 终端', '当前会话更多操作'])
+        await page.locator('.chat-header').getByLabel(name).waitFor()
+      await swipe(input, 230, -150)
+      await swipe(transcript, 275, -18)
+      await swipe(transcript, 275, -110, 145)
+      await swipe(transcript, 371, -140)
+      await swipe(transcript, 275, -140, 0, 'touchcancel')
+      const settled = () => page.locator('.workspace[data-swipe]').waitFor({ state: 'detached' })
+      await settled()
+      for (const dx of [-180, 180]) {
+        await swipe(transcript, 180, dx, 0, 'hold')
+        const pane = page.locator(dx < 0 ? '.session-menu-dialog' : '.chat')
+        await pane.waitFor()
+        const rect = await pane.boundingBox()
+        assert.ok(dx < 0 ? rect.x > 250 && rect.x < 355 : Math.abs(rect.x - 90) < 2, JSON.stringify(rect))
+        if (dx < 0) assert.equal(await menu.count(), 0)
+        else assert.ok(await page.locator('.sessions').isVisible())
+        await transcript.dispatchEvent('touchcancel')
+        await settled()
+      }
+      assert.equal(await menu.count(), 0)
+      assert.equal(await input.inputValue(), '手势草稿')
+      const cdp =
+        page.context().browser().browserType().name() === 'chromium'
+          ? await page.context().newCDPSession(page)
+          : null
+      async function drag(target, x, dx, dy = 0) {
+        if (!cdp) return swipe(target, x, dx, dy)
+        const rect = await target.boundingBox()
+        for (let i = 0; i <= 6; i++)
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: i ? 'touchMove' : 'touchStart',
+            touchPoints: [{ x: x + (dx * i) / 6, y: rect.y + 50 + (dy * i) / 6 }],
+          })
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await drag(transcript, 275, -170, 9)
+      await menu.waitFor()
+      await menu.getByText('项目 A', { exact: true }).waitFor()
+      const rect = await menu.boundingBox()
+      assert.ok(rect.width <= 345 && rect.height < 490 && Math.abs(rect.y + rect.height / 2 - 333.5) < 3)
+      assert.ok(
+        await menu
+          .locator('.menu-action')
+          .evaluateAll((nodes) =>
+            nodes.every(
+              (n) =>
+                (n.querySelector('svg') || n.querySelector('input[role=switch]')) &&
+                n.offsetHeight >= 44 &&
+                getComputedStyle(n).borderTopStyle !== 'none',
+            ),
+          ),
+      )
+      for (const name of ['查看操作记录', '归档', '快捷动作'])
+        assert.equal(await menu.getByRole('button', { name, exact: true }).count(), 0)
+      if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT })
+      await swipe(menu, 90, 160, 0, 'hold')
+      assert.ok((await menu.boundingBox()).x > rect.x + 65)
+      await menu.dispatchEvent('touchcancel')
+      await settled()
+      await swipe(menu, 90, 24)
+      await settled()
+      await swipe(menu, 90, 15, 130)
+      assert.ok(Math.abs((await menu.boundingBox()).x - rect.x) < 1)
+      await drag(menu, 90, 170)
+      await menu.waitFor({ state: 'detached' })
+      assert.equal(await input.inputValue(), '手势草稿')
+      assert.ok(await transcript.isVisible())
+      await drag(transcript, 70, 165)
+      await settled()
+      await list.waitFor()
+      const rows = page.locator('.thread-list')
+      if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT + '.list.png' })
+      // Touch-only layouts retain the pull gesture and the original compact header.
+      assert.equal(
+        await page.locator('.list-header .scan-button,.list-header .list-search-toggle').count(),
+        0,
+      )
+      const search = page.getByPlaceholder('搜索', { exact: true })
+      await search.fill('项目 A')
+      await search.press('Enter')
+      await sessionRow('项目 B').waitFor({ state: 'hidden' })
+      await search.press('Escape')
+      await sessionRow('项目 B').waitFor()
+      const drawer = page.getByRole('dialog', { name: '导航侧栏' })
+      await swipe(rows, 90, 30)
+      await swipe(rows, 90, 160, 0, 'touchcancel')
+      await swipe(rows, 90, 80, -130)
+      assert.equal(await drawer.count(), 0)
+      const entry = sessionRow('项目 A')
+      await drag(entry.locator('.thread-row'), 230, -150, 4)
+      const mute = entry.getByRole('button', { name: '勿扰', exact: true })
+      await mute.waitFor()
+      await page.setViewportSize({ width: 320, height: 667 })
+      assert.ok(
+        await entry.evaluate((el) => {
+          const row = el.getBoundingClientRect()
+          const buttons = [...el.querySelectorAll('.row-quick-actions button')]
+          return (
+            buttons.length === 4 &&
+            buttons.every((b) => {
+              const r = b.getBoundingClientRect()
+              const range = document.createRange()
+              range.selectNodeContents(b)
+              const text = range.getBoundingClientRect()
+              return (
+                b.childElementCount === 0 &&
+                Math.abs(text.top + text.height / 2 - r.top - r.height / 2) < 2 &&
+                r.left >= row.left &&
+                r.right <= row.right &&
+                b.scrollWidth <= b.clientWidth
+              )
+            })
+          )
+        }),
+      )
+      await mute.click()
+      await page.setViewportSize({ width: 375, height: 667 })
+      await entry.getByLabel('已勿扰').waitFor()
+      assert.equal(await entry.locator('.row-quick-actions').count(), 0)
+      await drag(sessionRow('项目 A').locator('.thread-row'), 66, 164, 6)
+      await drawer.waitFor()
+      await page.locator('.rail-scrim').click({ position: { x: 345, y: 220 } })
+      await drawer.waitFor({ state: 'hidden' })
+      await list.waitFor()
+      await swipe(rows, 180, 1, 32)
+      await swipe(rows, 180, 1, 210, 'touchcancel')
+      assert.equal(ctx.scanWrites.length, 0)
+      await drag(rows, 180, 1, 205)
+      const notice = page.locator('.list-heading').getByText('扫描完成', { exact: true })
+      await notice.waitFor()
+      const started = Date.now()
+      await notice.waitFor({ state: 'detached', timeout: 4100 })
+      assert.ok(Date.now() - started >= 2700)
+      assert.equal(ctx.scanWrites.length, 2)
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await input.waitFor()
+      assert.equal(await input.inputValue(), '手势草稿')
+      assert.equal(ctx.commandWrites.length, 0)
+      assert.equal(ctx.interactionWrites.length, 0)
+      assert.equal(ctx.lifecycleWrites.length, 0)
+    },
+    { terminal: true, hasTouch: true, viewport: { width: 375, height: 667 } },
+  )
+})

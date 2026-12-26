@@ -1,6 +1,6 @@
 import type { EnvironmentVersions, SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
-import { parseLiveTranscript } from '../liveTranscript'
+import { matchesLiveScope, parseLiveTranscript } from '../liveTranscript'
 import type { ConnectionIssue, WorkspaceEvent } from './ports'
 
 const PROBE_TIMEOUT_MS = 2000
@@ -41,6 +41,7 @@ export function subscribeEvents(
   let selected: SessionRef | null = null
   let activity = false
   let subscription = 0
+  let awaitingReset = false
   const key = (scope: SessionRef | null) =>
     scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : ''
   function sendSelection() {
@@ -56,6 +57,8 @@ export function subscribeEvents(
   }
   function selectTranscript(scope: SessionRef | null, includeActivity: boolean, force = false) {
     if (!force && key(scope) === key(selected) && includeActivity === activity) return
+    if (force && awaitingReset && key(scope) === key(selected) && includeActivity === activity) return
+    awaitingReset = force
     selected = scope ? { target: scope.target, epoch: scope.epoch, threadId: scope.threadId } : null
     activity = includeActivity
     subscription++
@@ -151,9 +154,18 @@ export function subscribeEvents(
           }
           return
         }
-        const live = parseLiveTranscript(value, subscription, selected)
-        if (live) listener({ kind: 'transcript', ...live })
-        else {
+        if (value?.type === 'transcript.live') {
+          const live = parseLiveTranscript(value, subscription, selected)
+          if (!live) {
+            // A dropped delta invalidates its tail. Request one fresh snapshot
+            // on this socket and ignore any further patches until it arrives.
+            if (matchesLiveScope(value, subscription, selected)) selectTranscript(selected, activity, true)
+            return
+          }
+          if (awaitingReset && !live.reset) return
+          awaitingReset = false
+          listener({ kind: 'transcript', ...live })
+        } else {
           const versions = parse(value)
           if (versions) {
             clearTimeout(timer)

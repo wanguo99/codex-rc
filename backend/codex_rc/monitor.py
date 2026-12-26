@@ -14,11 +14,20 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from .central.config import private_file, validate_private_dir
+from .server.config import private_file, validate_private_dir
 
 INTERVAL = 15
 STALE_SECONDS = 45
 EVENT_STALL_SECONDS = 10
+RUNTIME_COUNTERS = (
+    "scanRecoveries",
+    "nativeAttachments",
+    "pendingDuringAttach",
+    "resolvedRequests",
+    "transcriptResets",
+    "threadCleanupRetries",
+    "threadCleanupFailed",
+)
 LOG = logging.getLogger(__name__)
 
 
@@ -49,8 +58,9 @@ class EventHealth:
         }
 
 
-def snapshot_path(database, mode):
-    return database.parent / f"operational-{mode}.json"
+def snapshot_path(database):
+    # Kept stable for existing monitoring jobs across an executable upgrade.
+    return database.parent / "operational-central.json"
 
 
 def publish_snapshot(path, counts):
@@ -65,8 +75,8 @@ def publish_snapshot(path, counts):
         Path(name).unlink(missing_ok=True)
 
 
-async def observe_runtime(database, mode, collect):
-    path = snapshot_path(database, mode)
+async def observe_runtime(database, collect):
+    path = snapshot_path(database)
     while True:
         try:
             await asyncio.to_thread(publish_snapshot, path, collect())
@@ -147,8 +157,8 @@ def lock_owner(directory):
     return None
 
 
-def runtime_status(database, mode, owner):
-    path = snapshot_path(database, mode)
+def runtime_status(database, owner):
+    path = snapshot_path(database)
     private_file(path)
     if path.stat().st_size > 4096:
         raise ValueError("Invalid observation.")
@@ -168,11 +178,7 @@ def runtime_status(database, mode, owner):
         "inFlightReads",
         "staleScans",
         "degradedScans",
-        "scanRecoveries",
-        "nativeAttachments",
-        "pendingDuringAttach",
-        "resolvedRequests",
-        "transcriptResets",
+        *RUNTIME_COUNTERS,
     )
     result = {name: raw[name] for name in fields if name in raw}
     if any(type(value) is not int or value < 0 for value in result.values()):
@@ -182,12 +188,12 @@ def runtime_status(database, mode, owner):
     return {"ageSeconds": int(age), **result}
 
 
-def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30):
+def report(config, *, backup_dir=None, backup_hours=24, cert_days=30):
     from .cli import probe
 
     database = config.database
     alerts = []
-    data = {"mode": mode, "alerts": alerts}
+    data = {"alerts": alerts}
 
     def check(name, fn):
         try:
@@ -197,8 +203,8 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30):
             return None
         return value
 
-    data["live"] = probe("live", mode, config)
-    data["ready"] = probe("ready", mode, config)
+    data["live"] = probe("live", config)
+    data["ready"] = probe("ready", config)
     if not data["live"]:
         alerts.append("service_unreachable")
     elif not data["ready"]:
@@ -207,7 +213,7 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30):
     data["instanceLock"] = "held" if owner else "not_observed"
     if bool(owner) != data["live"]:
         alerts.append("instance_lock_mismatch")
-    data["runtime"] = check("runtime_observation", lambda: runtime_status(database, mode, owner))
+    data["runtime"] = check("runtime_observation", lambda: runtime_status(database, owner))
     if runtime := data["runtime"]:
         if runtime["degradedTargets"]:
             alerts.append("target_degraded")
@@ -233,13 +239,12 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30):
 
 
 def monitor_cli(argv):
-    from .cli import mode_config
+    from .server.config import ServerConfig
     from .config_file import configuration_environment
 
     parser = argparse.ArgumentParser(description="Read-only private deployment health report (JSON).")
     parser.add_argument("-c", "--config", type=Path)
     parser.add_argument("--data-dir", type=Path)
-    parser.add_argument("--mode", choices=("central",))
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--backup-hours", type=int, default=24)
     parser.add_argument("--certificate-days", type=int, default=30)
@@ -250,8 +255,8 @@ def monitor_cli(argv):
         settings = dict(
             backup_dir=args.backup_dir, backup_hours=args.backup_hours, cert_days=args.certificate_days
         )
-        with configuration_environment(args.config, args.mode, data_dir=args.data_dir) as mode:
-            reports = [report(mode_config(mode), mode, **settings)]
+        with configuration_environment(args.config, data_dir=args.data_dir):
+            reports = [report(ServerConfig.from_env(), **settings)]
     except (OSError, ValueError, sqlite3.Error):
         print(json.dumps({"alerts": ["configuration_unavailable"]}))
         return 1

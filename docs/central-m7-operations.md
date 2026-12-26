@@ -1,38 +1,38 @@
-# M7 安全、容量及 Central 运维
+# 安全、容量与运维
 
 ## 1. 安全边界与诊断
 
-本阶段不改变 SSH 出站目标审批、固定主机身份、受限 StreamLocal 通道、Web 身份和对象授权。平台管理员仍然不能读取其他用户的会话；不存在任意 JSON-RPC 或 Shell 转发。安全复核使用本仓库合成测试与隔离 App Server，未对真实用户会话发送指令或进行永久删除。
+本阶段不改变 SSH 出站目标审批、固定主机身份、受限 StreamLocal 通道、Web 身份和对象授权。平台管理员仍然不能读取其他用户的会话；不提供通用 JSON-RPC 转发。独立交互终端默认关闭，启用后仅授权用户可主动打开其目标账号的 SSH Shell。安全复核使用本仓库合成测试与隔离 App Server，未对真实用户会话发送指令或进行永久删除。
 
 - 连接：不设单个 Web 账号的在线连接数上限，每账号可登记 128 个 SSH 目标，全进程共用 128 个在线名额（含正在登记的连接）。新增连接验证每账号每 5 分钟最多 4 次，限流时显示预计等待秒数；SSH-L1 后健康连接在有效授权及本人有效 Web 登录期间保持，不再按业务闲置释放；链路丢失仅按[授权恢复条件](session-authentication-refactor.md#32-目标连接状态独立)重新验证。
 - 目录、消息、控制和交互详情共用一组并发限额。仅从已同步状态生成的 `pending` 与 `active-threads` 共用另一组，历史读取排队时仍可核对待处理请求和活跃会话。两组各自最多同时读取每目标 4 个、每用户 12 个、每进程 32 个。两组都核对登录身份、目标访问权和连接代次，取消及异常均归还配额。`inFlightReads` 为两组在相应范围内的合计。
 - 读取并发已满时返回 HTTP 429 和 `Retry-After: 1`。工作台对指定的只读 GET 最多追加两次尝试。浏览器离开时，服务端收到 HTTP 断开通知便释放对应的目标目录、消息、消息时间或执行详情读取。共享目录页仍有其他读者时继续读取，取消读取不会中断原生任务。详见[读取异常诊断](operational-monitoring.md#workspace-read-pressure)。
 - 交互详情、操作记录和写入所需的实时原生账号核验与模型、额度的缓存查询分开执行。每个连接最多并行 4 项实时核验，每次仍查询原生账号。连接代次改变或较旧的核验与更新的账号证据冲突时拒绝使用旧结果。交互详情的核验超时返回 503，不提供请求正文和可提交的版本。已撤权的请求仍会被拒绝。
 - Web 请求：每浏览器设备每分钟 600 次，同一 RC 用户总计每分钟 1800 次。WebSocket：每设备 4、每用户 12、进程 64，慢客户端超时关闭；事件只发布本用户的连接版本快照。
-- `GET /api/v2/diagnostics` 必须登录且已设置新密码，仅提供请求用户拥有的目标 ID、在线状态及读取/连接/事件预算，不返回 SSH 地址、Socket、其他用户、会话内容或密钥。中心 live/ready 不依赖某个目标在线。
+- `GET /api/v2/diagnostics` 必须登录且已设置新密码，仅提供请求用户拥有的目标 ID、在线状态及读取/连接/事件预算，不返回 SSH 地址、Socket、其他用户、会话内容或密钥。服务 live/ready 不依赖某个目标在线。
 - RPC 发送/断线竞态释放孤立响应 Future，不改变写入未知状态的语义。不存在断线自动重复写入或自动审批。
 - 日志及审计使用动作、结果和内部对象标识；日志不应开启底层 SSH 密钥或 App Server 消息正文调试。
 - 凭证库错误密钥及撤销拒绝访问；专用目标 SSH 私钥采用已有候选验证、确认后替换的轮换流程。失败不破坏旧凭证。
 
-依赖检查：本次锁定版本的 `npm audit` 与 `pip-audit -r requirements.lock --no-deps` 均没有返回已知漏洞，`pip check` 通过。依赖数据库不是完整安全保证；独立第三方复核仍是正式发布门槛，不以开发者自查代替。
+历史 M7 验收时的 `npm audit` 与 `pip-audit -r requirements.lock --no-deps` 均没有返回已知漏洞，`pip check` 通过。依赖数据库不是完整安全保证；独立第三方复核仍是正式发布门槛，不以开发者自查代替。
 
-## 2. Central 安装
+## 2. 安装
 
 Linux 部署统一使用单文件 `codex-rc`。使用[安装指南](getting-started.md#单文件候选)完成首次启动和 systemd 用户服务，默认端口 6202。源码构建交付相同的可执行文件；已退役旧 `install/update/rollback` 源码部署命令。维护部署使用[统一发布入口](shared-release.md)，只在验证通过后清理旧程序。不修改 Codex Daemon、sshd 或 FRPC，也不并行启动争用端口或数据库的实例。
 
 ## 3. 私有备份与恢复
 
 ```sh
-codex-rc backup --mode central
-codex-rc verify-backup --mode central --backup-dir <私有快照目录>
-codex-rc stage-restore --mode central --backup-dir <私有快照目录> --dry-run
+codex-rc backup
+codex-rc verify-backup --backup-dir <私有快照目录>
+codex-rc stage-restore --backup-dir <私有快照目录> --dry-run
 ```
 
-备份在 central 私有目录下建立 0700 的 backups，在线 SQLite backup API 生成一致性快照，限时完成。快照内只有 0600 的数据库、manifest 与 AES-GCM 加密的 key-envelope；恢复密钥 backup-key（首次显式备份生成）单独保留于私有配置根目录，**不放入快照包**。请将恢复密钥另行保存在可信离线密钥保管处；没有它就不能恢复快照。不得上传到仓库、网盘公开链接或日志。数据库本身包含密码哈希、加密后的凭证及环境元数据，同样属私密数据。
+备份在服务私有目录下建立权限为 0700 的 `backups`，在线 SQLite backup API 生成一致性快照，限时完成。快照内只有 0600 的数据库、manifest 与 AES-GCM 加密的 key-envelope；恢复密钥 backup-key（首次显式备份生成）单独保留于私有配置根目录，**不放入快照包**。请将恢复密钥另行保存在可信离线密钥保管处；没有它就不能恢复快照。不得上传到仓库、网盘公开链接或日志。数据库本身包含密码哈希、加密后的凭证及环境元数据，同样属私密数据。
 
 `verify-backup` 验证摘要、schema、SQLite quick_check、外键和 Vault key marker，并在临时隔离目录实际恢复和迁移；完成后删除临时副本，绝不覆盖活动库。可通过 `--recovery-key` 明确指定另一份私有恢复密钥。备份后会自动执行此演练，失败不发布快照。
 
-如获授权恢复，可用 `stage-restore --mode central --backup-dir <快照> --restore-dir <尚不存在的私有目录>` 准备新目录。恢复工具不启动服务、不会写入旧配置，撤销恢复副本的所有已有 Web 登录与通知授权，取消未完成密钥候选，将未确认的操作标记为 unknown。随后必须人工核对快照后发生的用户/目标授权撤销、安装 TLS 配置并确认切换及回退方案。不能把阶段恢复误当成完整迁移。TLS 证书/密钥、服务环境文件以及恢复密钥需由操作者独立保管。实际生产恢复和公网切换未执行。
+如获授权恢复，可用 `stage-restore --backup-dir <快照> --restore-dir <尚不存在的私有目录>` 准备新目录。恢复工具不启动服务、不会写入旧配置，撤销恢复副本的所有已有 Web 登录与通知授权，取消未完成密钥候选，将未确认的操作标记为 unknown。随后必须人工核对快照后发生的用户/目标授权撤销、安装 TLS 配置并确认切换及回退方案。不能把阶段恢复误当成完整迁移。TLS 证书/密钥、服务环境文件以及恢复密钥需由操作者独立保管。实际生产恢复和公网切换未执行。
 
 <a id="offline-schema-22"></a>
 <a id="offline-schema-23"></a>
@@ -68,15 +68,15 @@ SNAPSHOT="$SOURCE/backups/$SNAPSHOT_NAME"
 ```
 
 5. 独立安装 TLS 和服务配置，确认新版只使用新目录。运行配置检查，再验证 HTTPS、登录、WSS 与旧凭据失效。恢复时撤销旧浏览器设备和 Web 登录，清除未完成的候选凭据、账户票据、自助恢复码和辅助问题。账号密码、已验证的 SSH 绑定和已保存的加密凭据单独核对。用户重新登录后，曾启用自助找回的账号需前往「用户资料 → 找回设置」重新设置。原未确认操作转为 `unknown`，按原 ID 核对，禁止自动重放。
-6. 仅当新副本尚未接收需保留的业务写入时，可停下新版 RC，让旧程序使用原库和原配置回退。若已有新写入，先停写并保全两份数据，人工核对差异。禁止把旧程序指向版本 23，禁止用新副本覆盖原库。
+6. 仅当新副本尚未接收需保留的业务写入时，可停下新版 RC，让旧程序使用原库和原配置回退。若已有新写入，先停写并保全两份数据，人工核对差异。禁止把旧程序指向升级后的库，禁止用新副本覆盖原库。
 
 ## 4. 合成压力与长稳
 
-`scripts/soak-central.py` 创建独立临时 SQLite、合成 RC 用户和只读协议模拟器，通过 FastAPI ASGI HTTP/WS 访问真实 v2 路由。所有目标故意含相同裸 threadId；每次检查响应归属以及跨用户拒绝。模拟目标断连、代次变化、会话旧代次操作拒绝、设备撤权、运行时重启；不连接实际 SSH/Codex，也不产生真实任务。10 个逻辑浏览器客户端是 HTTP/WS 模拟，不是 10 个真实浏览器进程；交互浏览器回归另行通过 Chromium/Firefox/WebKit。
+`scripts/soak-asgi.py` 创建独立临时 SQLite、合成 RC 用户和只读协议模拟器，通过 FastAPI ASGI HTTP/WS 访问真实 v2 路由。所有目标故意含相同裸 threadId；每次检查响应归属以及跨用户拒绝。模拟目标断连、代次变化、会话旧代次操作拒绝、设备撤权、运行时重启；不连接实际 SSH/Codex，也不产生真实任务。10 个逻辑浏览器客户端是 HTTP/WS 模拟，不是 10 个真实浏览器进程；交互浏览器回归另行通过 Chromium/Firefox/WebKit。
 
 ```sh
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 86400 --result .local/central-24h.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 86400 --result .local/asgi-24h.json
 ```
 
 版本 2 报告按目标、连接代次、控制版本和设备核对注入的通知。精确匹配才计入事件延迟，突发合并单列覆盖，初始帧和重复帧不充当样本。目录及消息按客户端区分有效结果、空页、计划故障与意外错误。P95 取最近秩，空样本为 `null`。业务请求与事件各保留最近 10,000 个样本，资源观测窗口为 4,096，另记全程数量。详见[当前短测](commercial-p0-verification.md#measurement)。

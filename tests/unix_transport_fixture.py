@@ -1,4 +1,4 @@
-"""Owned Unix wire for isolated protocol tests; not a Central target transport."""
+"""Owned Unix wire for isolated protocol tests; not a Codex RC target transport."""
 
 import asyncio
 import os

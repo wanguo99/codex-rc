@@ -169,7 +169,7 @@ defineExpose({ element, focusPreview })
   <component
     :is="dock ? 'aside' : 'div'"
     :class="[
-      dock ? 'interaction-dock-host' : 'central-inline-interaction',
+      dock ? 'interaction-dock-host' : 'inline-interaction',
       { 'interaction-expanded': dock && expanded },
     ]"
     :data-tone="dock ? tone : undefined"
@@ -177,7 +177,7 @@ defineExpose({ element, focusPreview })
     <section
       ref="element"
       :class="[
-        dock ? 'dialog interaction-dock quick-dialog' : 'central-interaction-inline',
+        dock ? 'dialog interaction-dock quick-dialog' : 'inline-interaction-panel',
         { 'interaction-approval': panelMode === 'approval' },
       ]"
       :role="dock ? 'region' : 'group'"
@@ -288,7 +288,7 @@ defineExpose({ element, focusPreview })
       <div
         v-show="!dock || expanded"
         :id="contentId"
-        :class="dock ? 'dialog-body' : 'central-interaction-content'"
+        :class="dock ? 'dialog-body' : 'inline-interaction-body'"
         @toggle.capture="followInlineReview"
       >
         <p v-if="dock && expanded && disabled" class="muted small" role="status">正在提交…</p>
@@ -302,12 +302,12 @@ defineExpose({ element, focusPreview })
 </template>
 
 <style scoped>
-.central-interaction-content {
+.inline-interaction-body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.central-inline-interaction {
+.inline-interaction {
   min-width: 0;
   min-height: 0;
   max-height: min(42dvh, 320px);
@@ -316,62 +316,62 @@ defineExpose({ element, focusPreview })
   border: 1px solid var(--border);
   border-radius: 8px;
 }
-.central-inline-interaction:has(.request-approval-details[open]),
-.central-interaction-inline:has(.request-approval-details[open]),
-.central-interaction-content:has(.request-approval:only-of-type) {
+.inline-interaction:has(.request-approval-details[open]),
+.inline-interaction-panel:has(.request-approval-details[open]),
+.inline-interaction-body:has(.request-approval:only-of-type) {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-.central-inline-interaction:has(.request-approval-details[open]) {
+.inline-interaction:has(.request-approval-details[open]) {
   max-height: min(46dvh, 300px);
 }
 /* With multiple requests the list scrolls between cards. Each expanded
    approval fits the actual height remaining after the composer and status. */
-.central-inline-interaction:has(.request-card ~ .request-card):has(.request-approval-details[open]) {
+.inline-interaction:has(.request-card ~ .request-card):has(.request-approval-details[open]) {
   container-type: size;
   height: 46dvh;
 }
-.central-interaction-content :deep(.request-approval) {
+.inline-interaction-body :deep(.request-approval) {
   padding: 4px 8px;
 }
-.central-interaction-content :deep(.request-heading) {
+.inline-interaction-body :deep(.request-heading) {
   flex-wrap: nowrap;
 }
-.central-interaction-content :deep(.request-heading strong) {
+.inline-interaction-body :deep(.request-heading strong) {
   flex: 1;
   overflow-wrap: anywhere;
 }
-.central-interaction-content :deep(.request-heading button) {
+.inline-interaction-body :deep(.request-heading button) {
   flex: none;
 }
 @media (max-width: 389px) {
-  .central-interaction-content :deep(.request-card:not(.submitted) .request-caption) {
+  .inline-interaction-body :deep(.request-card:not(.submitted) .request-caption) {
     display: none;
   }
 }
-.central-interaction-content :deep(.request-approval:not(:only-of-type):has(details[open])) {
+.inline-interaction-body :deep(.request-approval:not(:only-of-type):has(details[open])) {
   max-height: 100cqh;
 }
-.central-interaction-content :deep(.request-approval:last-child) {
+.inline-interaction-body :deep(.request-approval:last-child) {
   margin-bottom: 0;
 }
-.central-interaction-content :deep(.request-approval .request-origin) {
+.inline-interaction-body :deep(.request-approval .request-origin) {
   display: none;
 }
 @media (max-height: 400px) {
-  .central-interaction-content :deep(.request-approval:has(details[open]) .request-heading) {
+  .inline-interaction-body :deep(.request-approval:has(details[open]) .request-heading) {
     display: none;
   }
-  .central-interaction-content :deep(.request-approval-details[open] summary::before) {
+  .inline-interaction-body :deep(.request-approval-details[open] summary::before) {
     content: attr(data-title) ' · ';
   }
-  .central-interaction-content :deep(.request-approval-details summary) {
+  .inline-interaction-body :deep(.request-approval-details summary) {
     position: static;
     padding-block: 2px;
   }
-  .central-interaction-content :deep(.request-approval),
-  .central-inline-interaction:has(.request-approval-details[open]) {
+  .inline-interaction-body :deep(.request-approval),
+  .inline-interaction:has(.request-approval-details[open]) {
     padding-block: 1px;
   }
 }

@@ -1,0 +1,241 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+import { loggedIn } from './logged-in.mjs'
+import { assertImmediateSend, assertFailedSend, assertAnswerDelivery } from './outgoing.mjs'
+
+for (const quotaRecovery of [null, 'waiting', 'unavailable', 'ready'])
+  test('delivery: native failure permits only a manual next turn · ' + quotaRecovery, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, commandWrites, sessionRow } = ctx
+        ctx.updateAttention(false, undefined, false)
+        controls.controlStatusOverride = { status: 'systemError', quotaRecovery }
+        await loginWorkspace(ctx)
+        const failureMessage = quotaRecovery ? 'Usage limit exceeded' : 'unexpected status 403 Forbidden'
+        await page.route('**/threads/shared/transcript*', (route) =>
+          route.fulfill({
+            json: {
+              targetId: 'east',
+              epoch: 'east-epoch',
+              threadId: 'shared',
+              nextCursor: null,
+              turns: [
+                {
+                  id: 'failed-turn',
+                  status: 'failed',
+                  failureMessage,
+                  items: [{ type: 'userMessage', id: 'original', text: '原始输入' }],
+                },
+              ],
+            },
+          }),
+        )
+        await sessionRow('项目 A').locator('.thread-row').click()
+        const bubble = page.locator('.turn-failure')
+        await bubble.waitFor()
+        assert.equal(await bubble.innerText(), failureMessage)
+        const input = page.getByLabel('会话消息输入')
+        await input.fill('手动继续')
+        assert.equal(commandWrites.length, 0)
+        const write = page.waitForRequest('**/targets/east/threads/shared/messages')
+        await page.locator('button.send').click()
+        const body = (await write).postDataJSON()
+        assert.equal(body.expectedTurnId, null)
+        assert.equal(body.text, '手动继续')
+      },
+      { viewport: { width: quotaRecovery ? 1280 : 375, height: 800 } },
+    ),
+  )
+
+test('delivery: instant mobile preview and early native echo', () =>
+  withWorkspaceFixture(assertImmediateSend, { hasTouch: true }))
+test('delivery: long messages, refusal, recovery and a lost receipt', () =>
+  withWorkspaceFixture(assertFailedSend))
+for (const mode of ['dock', 'inline', 'rejected', 'secret'])
+  test('delivery: async answer · ' + mode, () =>
+    withWorkspaceFixture((ctx) => assertAnswerDelivery(ctx, mode)),
+  )
+
+test('chat: confirmed messages and late replies synchronize without reloading the catalog', async () => {
+  await loggedIn(async ({ page, sessionRow, commandWrites }) => {
+    const prompt = '模拟延迟保存的新消息'
+    let showEcho = false
+    let continueReply = false
+    let readsAfterSend = 0
+    let releaseCatalog
+    const delayedCatalog = new Promise((resolve) => (releaseCatalog = resolve))
+    await page.route('**/targets/east/threads/shared/transcript?*', (route) => {
+      const operation = commandWrites[0]?.body.operationId
+      if (operation) readsAfterSend++
+      const items = Array.from({ length: 12 }, (_, i) => ({
+        id: 'prior-' + i,
+        type: 'agentMessage',
+        text: '已有历史 ' + i + '。'.repeat(400),
+      }))
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          epoch: 'east-epoch',
+          turns: [
+            {
+              id: 'fixture-active',
+              status: operation ? 'inProgress' : 'completed',
+              items: [
+                ...items,
+                ...(showEcho
+                  ? [{ id: 'native-input', type: 'userMessage', text: prompt, clientId: null }]
+                  : []),
+                {
+                  id: 'anchor',
+                  type: 'agentMessage',
+                  text: showEcho
+                    ? '合成输出已补齐'
+                    : continueReply
+                      ? '合成输出仍在继续'
+                      : operation
+                        ? '合成输出已开始'
+                        : '此前输出',
+                },
+              ],
+            },
+          ],
+          nextCursor: null,
+        },
+      })
+    })
+    await page.route('**/targets/east/threads?*', async (route) => {
+      if (commandWrites.length) {
+        await delayedCatalog
+        await route.abort('aborted').catch(() => {})
+      } else await route.fallback()
+    })
+    try {
+      await sessionRow('项目 A').click()
+      const transcript = page.getByRole('region', { name: '会话消息', exact: true })
+      await transcript.getByText('此前输出', { exact: true }).waitFor()
+      const composer = page.getByLabel('会话消息输入')
+      await composer.fill(prompt)
+      await Promise.all([
+        page.waitForRequest(
+          (request) => commandWrites.length > 0 && new URL(request.url()).pathname.endsWith('/east/threads'),
+          { timeout: 10000 },
+        ),
+        page.getByRole('button', { name: '发送', exact: true }).click(),
+        transcript.getByText('合成输出已开始', { exact: true }).waitFor({ timeout: 10000 }),
+      ])
+      assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
+      await page.locator('.composer-stop').waitFor()
+      await page.clock.setFixedTime(new Date(Date.now() + 45_000))
+      await transcript.evaluate((node) => (node.scrollTop = 100))
+      await page.locator('.transcript:not(.follow-latest)').waitFor()
+      const scrollTop = await transcript.evaluate((node) => node.scrollTop)
+
+      continueReply = true
+      await transcript.getByText('合成输出仍在继续', { exact: true }).waitFor({ timeout: 6000 })
+      assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
+      assert.equal(await page.getByText(/历史尚未同步/).count(), 0)
+      showEcho = true
+      await transcript.getByText('合成输出已补齐', { exact: true }).waitFor({ timeout: 6000 })
+      await transcript.locator('[data-message-key]').getByText(prompt, { exact: true }).waitFor()
+      assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
+      assert.ok(
+        (await transcript.innerText()).indexOf(prompt) <
+          (await transcript.innerText()).indexOf('合成输出已补齐'),
+      )
+      assert.ok(Math.abs((await transcript.evaluate((node) => node.scrollTop)) - scrollTop) < 3)
+      assert.ok(readsAfterSend >= 3 && readsAfterSend <= 5)
+      assert.equal(commandWrites.length, 1)
+      assert.equal(await page.getByText(/历史尚未同步/).count(), 0)
+    } finally {
+      releaseCatalog()
+    }
+  })
+})
+
+test('chat: stop confirmation stays in the viewport and applies only to the original turn', async () => {
+  await loggedIn(async ({ page, sessionRow, a, versions, publish, commandWrites }) => {
+    a.status = 'active'
+    a.activeTurnId = 'initial-turn'
+    await page.locator('.rail-footer .rail-theme-picker select').selectOption('system')
+    await sessionRow('项目 A').click()
+    const stop = page.getByRole('button', { name: '■ 停止', exact: true })
+    const dialog = page.getByRole('dialog', { name: '停止当前任务？', exact: true })
+    const cancel = dialog.getByRole('button', { name: '取消', exact: true })
+    const confirm = dialog.getByRole('button', { name: '确认停止', exact: true })
+    const height = 800
+    for (const width of [1280, 850, 390, 320]) {
+      await page.setViewportSize({ width, height })
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme })
+        await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, colorScheme)
+        await stop.waitFor()
+        const paste = page.locator('.composer-bottom .paste-button')
+        const palette = (locator) =>
+          locator.evaluate((button) => {
+            const style = getComputedStyle(button)
+            return [
+              style.backgroundColor,
+              style.color,
+              style.borderTopColor,
+              style.fontWeight,
+              style.textDecorationLine,
+            ]
+          })
+        await page.mouse.move(0, 0)
+        const secondary = await palette(paste)
+        assert.deepEqual(await palette(stop), secondary)
+        assert.notEqual(secondary[0], (await palette(page.locator('.composer-send-group .send')))[0])
+        await paste.hover()
+        const hover = await palette(paste)
+        await stop.hover()
+        assert.deepEqual(await palette(stop), hover)
+      }
+      await stop.click()
+      await dialog.getByText(/项目 A/).waitFor()
+      const bounds = await dialog.boundingBox()
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width)
+      assert.ok(bounds.y > 0 && bounds.y + bounds.height <= height)
+      if (width > 760) {
+        assert.ok(Math.abs(bounds.y + bounds.height / 2 - height / 2) < 2)
+      } else {
+        assert.ok(height - bounds.y - bounds.height < 24)
+      }
+      await dialog.locator('button:focus').filter({ hasText: '取消' }).waitFor()
+      await page.keyboard.press('Shift+Tab')
+      assert.ok(await confirm.evaluate((button) => button === document.activeElement))
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      await page.locator('.composer-stop:focus').waitFor()
+      assert.equal(commandWrites.length, 0)
+    }
+
+    await stop.press('Escape')
+    await cancel.click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(commandWrites.length, 0)
+    await stop.click()
+    await dialog.waitFor()
+
+    const replacementRead = page.waitForResponse(async (response) => {
+      if (!new URL(response.url()).pathname.endsWith('/east/threads/shared/control') || !response.ok())
+        return false
+      return (await response.json()).thread?.activeTurnId === 'replacement-turn'
+    })
+    a.activeTurnId = 'replacement-turn'
+    await confirm.click()
+    await replacementRead
+    await dialog.waitFor({ state: 'detached' })
+    await page.locator('.composer-stop:enabled').waitFor()
+    assert.equal(commandWrites.length, 0)
+
+    await stop.click()
+    await dialog.waitFor()
+    versions.east.epoch = 'replacement-connection'
+    publish()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(commandWrites.length, 0)
+  })
+})

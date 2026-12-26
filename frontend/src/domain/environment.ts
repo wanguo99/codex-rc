@@ -6,7 +6,6 @@ export type EnvironmentSummary = EnvironmentRef & {
   manageable: boolean
   configRevision?: number
   terminalRestricted?: boolean
-  creationRestricted?: boolean
   connection: 'offline' | 'connecting' | 'online' | 'failed' | 'unknown'
 }
 export type DeviceConnectionState = 'online' | 'offline' | 'failed'

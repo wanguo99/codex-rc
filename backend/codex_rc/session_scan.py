@@ -315,13 +315,16 @@ async def refresh(manager: SessionManager, verify, timeout, fresh_seconds) -> di
 
     # Only this scan's current-account, loaded and individually read roots
     # may be attached. Recheck after waiting for the RPC send lock as well.
+    history_seconds = min(4.0, timeout / 4)
     for state in candidates:
         current()
         if manager.states.get(state.id) is not state or state.id not in manager.verified:
             continue
 
         try:
-            await manager.attach(state, before_send=verify)
+            started = monotonic()
+            await manager.attach(state, before_send=verify, history_seconds=min(2.0, history_seconds))
+            history_seconds -= monotonic() - started
         except (InvalidNativeResponse, Conflict):
             current()
             if manager.states.get(state.id) is state:

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from .message_limits import FAILURE_MESSAGE_LIMIT
 
+EVENT_PATH = "/api/v2/events"
 Sequence = Annotated[int, Field(gt=0, lt=2**53)]
 ScopePart = Annotated[str, Field(min_length=1, max_length=512)]
 
@@ -136,7 +137,7 @@ def event_contract(version):
         activity: LiveActivity | None = None
 
     if version != "v2":
-        raise ValueError("Only Central v2 events are supported.")
+        raise ValueError("Only v2 events are supported.")
     model = TypeAdapter(TargetChange | LiveTranscript | WorkbenchPong | ServiceUpdating | MutesChanged)
     result = model.json_schema()
     client = _CLIENT.json_schema()
@@ -145,7 +146,7 @@ def event_contract(version):
         {
             "title": "Codex RC " + version + " server events",
             "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "x-path": f"/api/{version}/tabs/{{slot}}/events",
+            "x-path": EVENT_PATH,
             "x-authentication": "HTTPS Origin, active browser cookie and matching device subprotocol required. Rechecked before delivery. Transcript patches additionally require ownership of the selected target and thread.",
             "x-client-message": client,
             "x-mutes": "mutes.changed carries only the appearance revision for the authenticated user and workspace. Read /api/v2/appearance for the current mute list. No target or transcript subscriptions change.",

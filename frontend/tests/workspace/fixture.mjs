@@ -1,4 +1,5 @@
 import { engine, launchFixtureBrowser } from '../fixture-browser.mjs'
+import { fixtureDeployment } from '../fixture-deployment.mjs'
 import { createHash } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import assert from 'node:assert/strict'
@@ -14,7 +15,6 @@ export async function withWorkspaceFixture(run, options = {}) {
   let browser
   try {
     browser = await launchFixtureBrowser()
-    const mode = 'central'
     const browserContext = await browser.newContext({
       serviceWorkers: options.serviceWorkers ? 'allow' : 'block',
       ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
@@ -24,15 +24,12 @@ export async function withWorkspaceFixture(run, options = {}) {
     })
     const page = await browserContext.newPage()
     const legacyOperation = '00000000-0000-4000-8000-000000000078'
-    await page.addInitScript(
-      ({ mode, legacyOperation }) => {
-        localStorage.setItem(
-          'codex-rc.appearance.v1',
-          JSON.stringify({ theme: 'light', themePaletteVersion: 2, width: 372 }),
-        )
-      },
-      { mode, legacyOperation },
-    )
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'codex-rc.appearance.v1',
+        JSON.stringify({ theme: 'light', themePaletteVersion: 2, width: 372 }),
+      )
+    })
     let authenticated = false
     let expireOnRead = ''
     let interruptRead = false
@@ -43,7 +40,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     let secondAccount = false
     let enrolledTarget
     let enrolledWindows
-    let centralUserCreated = false
+    let userCreated = false
     let newUserRole = 'user'
     let roleRequests = 0
     let rejectRoleChange = false
@@ -103,10 +100,6 @@ export async function withWorkspaceFixture(run, options = {}) {
     let windowFixtures = null
     let incompletePending = false
     const windowWrites = []
-    const queueWrites = []
-    let queueVersion = 1
-    let queueItems = [{ id: 'queue-first', text: '合成原生队列', editable: true, truncated: false }]
-    const queueSnapshot = () => queueVersion.toString(16).padStart(32, '0')
     const reading = new Map()
     const preferences = Object.fromEntries(
       ['east', 'west'].map((target) => [
@@ -155,13 +148,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       status: 'notLoaded',
       attached: false,
     }
-    const state = {
-      connected: true,
-      revision: 1,
-      epoch: 'local-epoch',
-      restricted: false,
-      threads: [a, b, a2],
-    }
     const targets = ['east', 'west'].map((id) => ({
       id,
       label: id,
@@ -177,7 +163,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       east: { epoch: 'east-epoch', revision: 1 },
       west: { epoch: 'west-epoch', revision: 1 },
     }
-    const epochOf = (target) => (target === 'local' ? state.epoch : versions[target].epoch)
     const generatedRows = (target, archived = false) =>
       created
         .filter((item) => item.target === target && !!item.archived === archived)
@@ -199,7 +184,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       b.blockingAttention = active
       b.pendingCount = active ? 1 : 0
       b.pendingKeys = active ? [key] : []
-      state.revision++
       versions.west.revision++
       if (notify) publish()
     }
@@ -249,7 +233,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       }
       let json
       if (path === '/api/v2/deployment')
-        json = { mode, apiVersion: 2, stage: 'fixture', sshTerminal: !!options.terminal }
+        json = options.deployment?.() ?? fixtureDeployment({ sshTerminal: !!options.terminal })
       else if (path === api + '/auth/session') {
         if (new URL(req.url()).searchParams.get('capabilities') === 'browser-login') {
           return route.fulfill({ json: { authenticated: false, sharedLogin: true } })
@@ -591,7 +575,7 @@ export async function withWorkspaceFixture(run, options = {}) {
               password: 'synthetic-new-user',
               platformRole: 'user',
             })
-            centralUserCreated = true
+            userCreated = true
             json = {
               id: 'new-user',
               username: body.username,
@@ -604,7 +588,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           json = {
             items: [
               { id: 'other-user', username: 'fixture', platformRole: 'admin', enabled: true, createdAt: 1 },
-              ...(centralUserCreated
+              ...(userCreated
                 ? [
                     {
                       id: 'new-user',
@@ -632,18 +616,13 @@ export async function withWorkspaceFixture(run, options = {}) {
                 : []),
             ],
           }
-      } else if (path === api + '/workspaces') {
-        json = {
-          items: [{ id: 'allowed-dir', name: 'local-project', cwd: '/fixture/local-project' }],
-          complete: true,
-        }
       } else if (path.endsWith('/directories')) {
         const target = path.split('/')[4]
         const cursor = url.searchParams.get('cursor')
         if (cursor) assert.equal(cursor, target + '-next')
         json = {
           targetId: target,
-          epoch: epochOf(target),
+          epoch: versions[target].epoch,
           paths: [
             target === 'west' && windowsDirectory
               ? cursor
@@ -668,7 +647,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         const target = path.split('/')[4]
         const body = req.postDataJSON()
         assert.equal(target, 'west')
-        assert.equal(body.connectionEpoch, epochOf(target))
+        assert.equal(body.connectionEpoch, versions[target].epoch)
         assert.equal(body.confirmed, true)
         assert.match(body.batchId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)
         assert.ok(!batches.has(body.batchId), 'Never resend a batch to reconcile it')
@@ -698,7 +677,13 @@ export async function withWorkspaceFixture(run, options = {}) {
           return { threadId, operationId, state, reviewed: false, deleteBlock: null }
         })
         versions.west.revision++
-        json = { targetId: target, epoch: epochOf(target), batchId: body.batchId, action: body.action, items }
+        json = {
+          targetId: target,
+          epoch: versions[target].epoch,
+          batchId: body.batchId,
+          action: body.action,
+          items,
+        }
         batches.set(body.batchId, json)
       } else if (/\/batches\/[^/]+$/.test(path) && req.method() === 'GET') {
         json = batches.get(path.split('/').at(-1))
@@ -719,7 +704,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         const action =
           req.method() === 'DELETE' ? 'delete' : req.method() === 'PATCH' ? 'rename' : path.split('/').at(-1)
         const body = req.postDataJSON()
-        assert.equal(body.connectionEpoch, epochOf(target))
+        assert.equal(body.connectionEpoch, versions[target].epoch)
         assert.ok(body.operationId)
         lifecycleWrites.push({ path, body, action, target })
         if (id === 'delete-blocked' && action === 'delete') {
@@ -784,7 +769,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         }
         assert.deepEqual(body, {
           ...expectedDirectory,
-          connectionEpoch: epochOf(target),
+          connectionEpoch: versions[target].epoch,
           operationId: body.operationId,
         })
         assert.ok(body.operationId)
@@ -815,7 +800,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         assert.ok(thread)
         assert.equal(target, thread === a2 ? 'east' : 'west')
         const body = req.postDataJSON()
-        assert.deepEqual(body, { connectionEpoch: epochOf(target), operationId: body.operationId })
+        assert.deepEqual(body, { connectionEpoch: versions[target].epoch, operationId: body.operationId })
         lifecycleWrites.push({ path, body })
         thread.status = 'idle'
         thread.attached = true
@@ -1074,50 +1059,6 @@ export async function withWorkspaceFixture(run, options = {}) {
           return
         }
         json = op
-      } else if (/\/queue(?:\/[^/]+)?$/.test(path)) {
-        const target = path.split('/')[4]
-        const id = path.split('/')[6]
-        assert.equal(target, 'east')
-        assert.equal(id, a.id)
-        if (req.method() === 'GET') {
-          json = { available: true, items: queueItems, snapshot: queueSnapshot() }
-        } else {
-          const body = req.postDataJSON()
-          assert.equal(body.connectionEpoch, versions.east.epoch)
-          assert.equal(body.expectedSnapshot, queueSnapshot())
-          assert.ok(body.operationId)
-          let action
-          if (path.endsWith('/reorder')) {
-            action = 'queue_reorder'
-            queueItems = body.order.map((itemId) => queueItems.find((item) => item.id === itemId))
-          } else if (path.endsWith('/start')) {
-            action = 'queue_start'
-            queueItems = queueItems.filter((item) => item.id !== body.itemId)
-          } else if (req.method() === 'PATCH') {
-            action = 'queue_update'
-            queueItems.find((item) => item.id === path.split('/').at(-1)).text = body.text
-          } else if (req.method() === 'DELETE') {
-            action = 'queue_delete'
-            queueItems = queueItems.filter((item) => item.id !== path.split('/').at(-1))
-          } else {
-            action = 'queue_add'
-            queueItems.push({ id: 'queue-second', text: body.text, editable: true, truncated: false })
-          }
-          queueVersion++
-          const op = {
-            targetId: target,
-            threadId: id,
-            operationId: body.operationId,
-            action,
-            state: 'confirmed',
-            reviewed: false,
-            updatedAt: 1,
-            accepted: true,
-          }
-          commandRecords.push(op)
-          queueWrites.push({ action, body })
-          json = op
-        }
       } else if (req.method() === 'POST' && /\/(messages|interrupt)$/.test(path)) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]
@@ -1384,7 +1325,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         assert.equal(target, 'west')
         json = {
           targetId: target,
-          epoch: epochOf(target),
+          epoch: versions[target].epoch,
           threadId: older.id,
           thread: older,
           children: {
@@ -1471,7 +1412,9 @@ export async function withWorkspaceFixture(run, options = {}) {
             },
           ],
           nextCursor: earlier ? null : 'older-messages',
-          ...(target ? { targetId: target, epoch: versions[target].epoch, threadId: id } : {}),
+          targetId: target,
+          epoch: versions[target].epoch,
+          threadId: id,
         }
       } else {
         await route.fulfill({ status: 404, json: { detail: 'Fixture endpoint unavailable' } })
@@ -1714,12 +1657,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       set incompletePending(value) {
         incompletePending = value
       },
-      get queueItems() {
-        return queueItems
-      },
-      set queueItems(value) {
-        queueItems = value
-      },
       get eventSocket() {
         return eventSocket
       },
@@ -1762,14 +1699,12 @@ export async function withWorkspaceFixture(run, options = {}) {
       interactionWrites,
       settingsWrites,
       windowWrites,
-      queueWrites,
       preferences,
       reads,
       row,
       a,
       a2,
       b,
-      state,
       versions,
       surfaceCreated,
       publish,
@@ -1784,7 +1719,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       statusFilter,
       directoryFilter,
       assertCompactFilters,
-      mode,
       origin,
       controls,
     })

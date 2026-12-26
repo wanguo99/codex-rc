@@ -358,14 +358,9 @@ class Lifecycle:
                 if epoch != m.epoch:
                     raise UncertainOperation("账户或连接已变化，请核对结果。")
                 if action in {"archive", "delete"}:
-                    m.child_approvals.closed(m, ident)
-                    m.states.pop(ident, None)
-                    if action == "delete":
-                        m.on_thread_deleted(ident)
-                    m.verified.discard(ident)
-                    m.created_here.discard(ident)
-                    m.removed_at[ident] = m.last_seq
-                elif (
+                    m.remove_thread(ident, deleted=action == "delete")
+                    return
+                if (
                     action == "rename"
                     and state is not None
                     and m.states.get(ident) is state

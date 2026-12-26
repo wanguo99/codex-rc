@@ -68,7 +68,11 @@ export async function createFixtureAssetServer(root) {
       }
       return
     }
-    const name = path === '/' || path === '/central/' ? '/index.html' : path.replace(/^\/central\//, '/')
+    const name = ['/', '/login', '/central/', '/central/login'].includes(path)
+      ? '/index.html'
+      : path === '/central/sw.js'
+        ? '/sw.js'
+        : path
     let body = files.get(name)
     if (!body) return response.writeHead(404).end()
     const ext = name.slice(name.lastIndexOf('.'))

@@ -8,7 +8,7 @@
 
 ### Linux x86_64（推荐）
 
-公开归档及校验清单见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases)。开发候选也可从 [Linux release 工作流](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 成功运行的构建中下载 `codex-rc-linux-amd64` 制品。工作流在 Ubuntu 22.04 打包，在 Ubuntu 24.04 复验，覆盖声明起点 `ab8f5199dc56` 的升级回退、配置启动和归档校验。手动运行生成候选，经授权的版本标签触发公开发行。
+公开归档及校验清单见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases)。开发候选也可从 [Linux release 工作流](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 成功运行的构建中下载 `codex-rc-linux-amd64` 制品。工作流在 Ubuntu 22.04 打包，在 Ubuntu 24.04 复验，验证从指定前序版本升级和回退、配置启动及归档校验。前序版本按[当次构建配置](release-checklist.md)核对。手动运行生成候选，经授权的版本标签触发公开发行。
 
 Actions 候选 ZIP 解压后包含 `codex-rc-linux-amd64.tar.gz` 和外层 `SHA256SUMS`。先校验外层，再在新目录内解包并校验内部文件：
 
@@ -38,7 +38,9 @@ chmod 600 codex-rc.toml
 ./codex-rc -c codex-rc.toml
 ```
 
-初始状态生成在 `~/.config/codex-rc/central`，默认仅监听回环 HTTPS 6202。控制台一次显示初始管理员密码和证书指纹；核对证书后访问 `https://127.0.0.1:6202`，首次登录强制改密。需要指定其他状态目录时编辑 `config_dir`，使用可信 LAN/公网证书时按配置参考填写。可执行文件运行时会向可执行且可写的临时目录解包依赖，不应把解包目录当作持久数据目录。目标设备仍需要兼容 Codex CLI 与 SSH 服务。
+首次在空的默认目录启动单文件时，程序会在 `~/.config/codex-rc/central` 初始化 `central.sqlite3`、密钥、证书和管理员账号。控制台只显示一次随机初始密码，同时输出证书指纹。核对指纹后访问 `https://127.0.0.1:6202/login`，用 `admin` 登录并更改密码。首次启动无需单独运行源码初始化命令。
+
+默认仅监听回环 HTTPS 6202。若要使用其他状态目录，请在首次启动前设置 `config_dir` 或传入 `--data-dir`。使用可信 LAN 或公网证书时按[配置参考](deployment-reference.md#toml-启动配置)填写。程序运行时会将依赖解包到可写且允许执行的临时目录，持久数据保存在状态目录。目标设备仍需要兼容的 Codex CLI 与 SSH 服务。
 
 #### systemd 用户服务
 
@@ -60,17 +62,17 @@ systemctl --user status codex-rc.service
 
 #### 单文件升级与回退
 
-**先核对 schema。** 旧库为 21 或 22、新程序为 23 时，先按[离线副本升级流程](central-m7-operations.md#offline-schema-23)验证和核对授权。旧登录会失效。以下原地替换流程仅适用于相同 schema。
+**先核对数据库版本。** 在原程序支持时，用 `codex-rc doctor -c <配置文件>` 核对实际数据库版本，用新版 `--package-info` 中的 `schemaVersion` 查看目标版本。当前完整服务使用 schema 25。旧库为 21 至 24 时，请按[离线副本升级流程](central-m7-operations.md#offline-schema-23)验证备份、演练升级、核对撤权记录与未确认操作，再切换到独立副本并重新登录。其他版本先核对适用的恢复流程。以下原地替换步骤仅适用于相同 schema。
 
-保留状态目录和真实 TOML；先验证私有备份，确保没有 RC 在途写入，核对新版 `--package-info` 中声明的旧版本。保留上一可执行文件，在独立位置验证新文件和相同配置的 `--check`；在安排好的维护窗口只停止 RC 用户服务，替换程序并启动，验证 HTTPS 就绪、登录、WSS 及旧标签页。失败时按[运维手册](central-m7-operations.md)回退程序和适用的数据库检查点，不能盲目对新库启动旧程序。 验证全部成功后清理旧可执行文件，仅保留当前程序及独立的数据库备份；不要保留多套开发构建目录。操作不停止 SSH 或目标 Codex 后台。现有维护部署使用统一发布入口完成源码构建与固定二进制切换；迁移需要明确授权，不自动转移其他部署。
+保留状态目录和真实 TOML，先验证私有备份，确保没有 RC 在途写入，核对新版 `--package-info` 中声明的旧构建。保留上一可执行文件，在独立位置验证新文件和相同配置的 `--check`；在安排好的维护窗口只停止 RC 用户服务，替换程序并启动，验证 HTTPS 就绪、登录、WSS 及旧标签页。失败时按[运维手册](central-m7-operations.md)回退程序和适用的数据库检查点，不能盲目对新库启动旧程序。验证全部成功后清理旧可执行文件，仅保留当前程序及独立的数据库备份；不要保留多套开发构建目录。操作不停止 SSH 或目标 Codex 后台。现有维护部署使用统一发布入口完成源码构建与固定二进制切换；迁移需要明确授权，不自动转移其他部署。
 
 ### Windows 候选（历史跨平台）
 
-此前通过的 [P5 跨平台候选](os-platform-abstraction-plan.md#77-p5-单文件候选与旧标签页) 保留 `codex-rc-portable-candidate`，其中包含 Linux 与 Windows 原生可执行文件。Windows 使用 `Get-FileHash .\codex-rc-windows-amd64.exe -Algorithm SHA256` 校验后运行，默认状态目录为 `%LOCALAPPDATA%\codex-rc\central`。Linux 新候选无需等待 Windows；Windows 11 真机验收仍需另行完成。
+已停用 Windows 服务端构建。旧版 `codex-rc-portable-candidate` 的测试范围和限制见 [P5 跨平台候选记录](os-platform-abstraction-plan.md#77-p5-单文件候选与旧标签页)。当前 Linux 服务仍可[连接 Windows 目标](#windows-原生目标)。
 
 ## 1. 构建
 
-只运行 Central。可在无 sudo 的普通 Linux 用户下运行服务，所有连接（含本机）均通过受信任的 SSH 接入 Codex。本机 Unix Socket 直连及独立 Local/combined 已退役，不提供自动迁移或兼容服务。
+以下源码流程供 Linux 开发与验证使用。正式部署使用上面的 Linux 单文件。Codex RC 可由普通用户运行，无需 sudo。所有目标（含本机）都通过已核验的 SSH 接入。旧版的本机直连配置会被拒绝，旧数据不会自动迁入。
 
 服务端需要 Python 3.11+、Node.js 20.19+ / 22.12+、OpenSSL 和 Git。源码构建后由同一后端托管前端，不需要额外 Node.js Web 服务。
 
@@ -85,22 +87,22 @@ npm --prefix frontend run build
 
 目标机必须运行支持所用 App Server 接口的 Codex CLI；从 [Codex 官方仓库](https://github.com/openai/codex) 获取安装方式。
 
-## 2. 初始化并启动 Central
+## 2. 从源码初始化并启动 Codex RC
 
-以非 root 的专用服务账号执行。以下仅用于**新安装**：
+以非 root 的专用服务账号执行。以下命令仅适用于**全新开发环境**，会在同一个私有目录下创建开发用 TLS 证书、配置、管理员账号及凭据库。
 
 ```bash
 umask 077
 export CODEX_RC_CENTRAL_DIR="$HOME/.config/codex-rc/central"
-scripts/codex-rc init-central
-scripts/codex-rc init-vault
 .venv/bin/python scripts/init-dev-config.py --config-dir "$CODEX_RC_CENTRAL_DIR"
 cp -n examples/central.toml "$CODEX_RC_CENTRAL_DIR/central.toml"
+scripts/codex-rc init-admin -c "$CODEX_RC_CENTRAL_DIR/central.toml" --data-dir "$CODEX_RC_CENTRAL_DIR"
+scripts/codex-rc init-vault
 ```
 
-初始化会提示设置 Web 管理员和初始密码。凭据库用于保护目标 SSH 密码和专用凭据。默认配置目录须由服务账号所有、权限为 0700。
+`init-admin` 提示设置 Web 管理员和初始密码。`-c` 指定 TOML，`--data-dir` 指定状态目录。显式指定目录时，如果 `CODEX_RC_CENTRAL_DIR` 或配置中的 `config_dir` 另有设置，应当指向同一目录。`init-vault` 使用上面导出的目录，生成保护 SSH 凭据的密钥。私有目录须由服务账号所有，权限为 `0700`。
 
-打开 `$CODEX_RC_CENTRAL_DIR/central.toml`，按实际需求启用配置项（mode 可省略）；模板中相对路径以该配置文件所在目录为基准。
+打开 `$CODEX_RC_CENTRAL_DIR/central.toml`，按需启用配置项。模板中相对路径以配置文件所在目录为准。新配置无需设置运行模式。已有配置的[兼容规则](deployment-reference.md#toml-启动配置)不改变现有数据位置。
 
 ```bash
 scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml" --check
@@ -111,7 +113,7 @@ scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 ### 记住账号与填充密码
 
-登录页使用独立地址 `/login` 或 `/central/login`。登录成功后返回对应工作台。点击密码框右侧的眼睛可查看或隐藏密码。下次使用相同站点登录时，点击用户名或密码框，从浏览器或系统密码管理器选择账号，确认填充后点击登录。保存、切换和删除凭据均由密码管理器处理，是否显示建议取决于浏览器设置和站点安全环境。
+登录页为 `/login`，登录成功后进入工作台 `/`。启用公开注册时，从登录页点击「注册账号」或访问 `/?register=1`。旧书签 `/central/` 仍可打开。点击密码框右侧的眼睛可查看或隐藏密码。下次使用相同站点登录时，点击用户名或密码框，从浏览器或系统密码管理器选择账号，确认填充后点击登录。保存、切换和删除凭据均由密码管理器处理，是否显示建议取决于浏览器设置和站点安全环境。
 
 在个人设备上勾选「保持登录」后，登录凭据按服务端配置保留，默认 30 天，期限从登录时起算。未勾选时使用会话 Cookie，最长 8 小时。记住账号和保持登录可分别选择。同一站点、同一浏览器配置内的新标签页共享有效登录。网络中断后，联网刷新即可重新核验登录。退出、撤销、到期或清除网站数据后需要重新登录。
 
@@ -121,7 +123,7 @@ scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 ## 4. 连接目标设备
 
-以下说明适用于 Central。在 Web 工作台的 **侧栏 → 使用教程** 中也可查看并复制分平台命令。
+也可在 Web 工作台的 **侧栏 → 使用教程** 中查看并复制分平台命令。
 
 ### Linux 目标
 
@@ -173,7 +175,7 @@ Get-Service sshd
 Get-NetFirewallRule -Name OpenSSH-Server-In-TCP
 ```
 
-限制防火墙允许的 SSH 来源为 Central 主机或可信 VPN，并确认实际 SSH 端口。以运行 Codex 的实际 Windows 本地账号打开**非管理员 PowerShell**：
+限制防火墙允许的 SSH 来源为 运行 Codex RC 的主机或可信 VPN，并确认实际 SSH 端口。以运行 Codex 的实际 Windows 本地账号打开**非管理员 PowerShell**：
 
 ```powershell
 codex --version
@@ -183,13 +185,13 @@ codex app-server daemon start
 codex app-server daemon version
 ```
 
-Windows 接入使用固定的官方代理命令及该账号默认控制 Socket，无需手动填路径。 代理连接失败时，RC 检查同一 Windows 账号的 CLI 和后台状态。确认标准用户目录的默认 Socket 缺失且授权仍有效时，RC 通过同一 SSH 连接运行一次 `cmd.exe /d /c codex app-server daemon start`，然后重新连接代理并验证目录。自动启动要求普通权限的 SSH 会话允许启动脱离终端的子进程。自定义 CODEX_HOME、残留 Socket 或路径权限不明时，可在目标机用上述命令核对。 [官方后台生命周期说明](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-daemon/README.md)若 Codex 实际运行在 WSL，则按 Linux 教程准备 WSL 中的 SSH、共享后台以及 Central 到该环境的可信网络路由。
+Windows 接入使用固定的官方代理命令及该账号默认控制 Socket，无需手动填路径。代理连接失败时，RC 检查同一 Windows 账号的 CLI 和后台状态。确认标准用户目录的默认 Socket 缺失且授权仍有效时，RC 通过同一 SSH 连接运行一次 `cmd.exe /d /c codex app-server daemon start`，然后重新连接代理并验证目录。自动启动要求普通权限的 SSH 会话允许启动脱离终端的子进程。自定义 CODEX_HOME、残留 Socket 或路径权限不明时，可在目标机用上述命令核对。 [官方后台生命周期说明](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-daemon/README.md)。若 Codex 实际运行在 WSL，则按 Linux 教程准备 WSL 中的 SSH、共享后台，并确认运行 Codex RC 的主机能通过可信网络访问该环境。
 
 参考：[Windows OpenSSH 官方安装说明](https://learn.microsoft.com/windows-server/administration/openssh/openssh_install_firstuse) · [Windows SSH 密钥配置](https://learn.microsoft.com/windows-server/administration/openssh/openssh_keymanagement)。
 
 ### SSH 认证与主机核验
 
-Central 必须能通过 LAN / VPN 访问目标的 SSH 地址。密码认证使用实际系统用户的密码（Windows 不使用 Hello PIN），密钥认证使用受限的专用 Ed25519 密钥；只把公钥授权到目标账户。保持目标机原有安全策略。
+运行 Codex RC 的主机必须能通过 LAN 或 VPN 访问目标的 SSH 地址。Web 密码用于登录工作台。SSH 密码认证使用实际系统账号的密码（Windows 不使用 Hello PIN），密钥认证使用受限的专用 Ed25519 密钥；只把公钥授权到目标账户。保持目标机原有安全策略。
 
 由连接所有者在目标设备上读取主机公钥和指纹，向部署者提供公钥而非私钥：
 
@@ -205,16 +207,15 @@ Get-Content "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"
 ssh-keygen -lf "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"
 ```
 
-部署者通过独立可信渠道核验后，在 Central 私有配置中维护精确数字 IP、SSH 端口和 Ed25519 主机公钥。known_hosts 每行采用 OpenSSH 格式，非 22 端口使用 `[IP]:port`。禁止未经核验的扫描结果、通配符和任意目标连接。按需加入 TOML：
+部署者通过独立可信渠道核验后，在 Codex RC 私有配置中维护精确数字 IP、SSH 端口和 Ed25519 主机公钥。known_hosts 每行采用 OpenSSH 格式，非 22 端口使用 `[IP]:port`。禁止未经核验的扫描结果、通配符和任意目标连接。按需在 TOML 中指定可信主机文件。
 
 ```toml
-mode = "central"
 # 以下文件必须由部署者准备并设置私有权限
 # ssh_known_hosts = "./ssh-known-hosts"
 # windows_ssh_known_hosts = "./windows-ssh-known-hosts"
 ```
 
-加载已核验的新配置后，在 **连接管理 → 连接 → 添加连接** 中执行：
+加载已核验的新配置后，在 **连接管理 → 添加 Codex 设备** 中登记目标。
 
 1. 选择 Linux 或 Windows 原生（仅在部署已启用时显示）。
 2. 填写实际数字 IP、SSH 端口和运行 Codex 的系统用户。
@@ -237,7 +238,7 @@ codex resume --remote 'unix://' SESSION_ID
 
 ## 6. 局域网、HTTPS 与长期运行
 
-默认监听回环，不开放远程 HTTP。需要 LAN 访问时，在Central TOML 中配置具体的私有 IPv4 地址，设置匹配域名或 IP SAN 的可信 TLS 证书、私有密钥及精确 Origin：
+默认监听回环，不开放远程 HTTP。需要 LAN 访问时，在 TOML 中配置具体的私有 IPv4 地址，设置匹配域名或 IP SAN 的可信 TLS 证书、私有密钥和精确的 Origin。
 
 ```toml
 # 示例 IP，替换为实际可信 LAN 地址
@@ -247,7 +248,7 @@ codex resume --remote 'unix://' SESSION_ID
 # tls_key = "./tls.key"
 ```
 
-例中的端口为 Central 默认值。真实部署应使用客户端认可的可信证书。通过 VPN 或经授权的 HTTPS FRP TCP 映射访问；FRP 自身传输加密不能替代浏览器端的 HTTPS。详见侧栏「使用教程」及 [FRP 与 Tailscale 下载、安装与配置](remote-access-guide.md)。
+示例使用默认端口 6202。真实部署应使用客户端认可的可信证书。通过 VPN 或经授权的 HTTPS FRP TCP 映射访问；FRP 自身传输加密不能替代浏览器端的 HTTPS。详见侧栏「使用教程」及 [FRP 与 Tailscale 下载、安装与配置](remote-access-guide.md)。
 
 对于 systemd 用户服务，先完成私有配置、首次交互初始化与端口核对，使用[单文件安装模板](#单文件候选)。从源码部署也须经 Linux 候选构建生成可执行文件，不再提供 Python 源码安装、静态热发布或旧版本目录式回退。已有维护部署按[统一发布入口](shared-release.md)处理。
 
@@ -255,7 +256,7 @@ codex resume --remote 'unix://' SESSION_ID
 
 | 现象 | 核对事项 |
 | --- | --- |
-| 无法连接 | Central 至目标的网络可达性、实际 SSH 端口、SSH 服务和已核验主机公钥 |
+| 无法连接 | 运行 Codex RC 的主机到目标设备的网络可达性、实际 SSH 端口、SSH 服务和已核验主机公钥 |
 | SSH 可登录但 Codex 失败 | 实际系统账号、CLI PATH、共享后台是否正常；Linux 检查 Socket 路径与归属，Windows 检查非交互 CMD 入口 |
 | 会话列表为空 | 同一共享后台与 Codex 当前账号，已加载和历史范围、目标授权 |
 | 额度不显示 | 共享后台的账户及模型提供方登录状态，而非仅检查独立 CLI 登录 |

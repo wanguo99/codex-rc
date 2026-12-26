@@ -2,7 +2,7 @@
 
 [快速开始](getting-started.md) · [部署配置](deployment-reference.md)
 
-Central 的所有会话均通过 SSH 接入。运行 RC 的本机也是正常 SSH 目标；不再提供「本机（Local）」标签、直接连接 Unix Socket 的接口或旧直连配置。历史目标、操作记录及原先的授权数据不自动删除或转换；原 Codex 会话及共享后台不受影响。
+本机和远程会话均通过已核验的 SSH 连接接入。在「连接管理」中添加运行 Codex RC 的主机，需要和其他目标一样完成主机身份校验、SSH 认证及对象授权。旧版进程直连 Unix Socket 的入口已移除。历史目标、操作记录和授权数据保留，原有 Codex 会话及共享后台不受影响。
 
 ## 本机 SSH 连接
 
@@ -27,6 +27,6 @@ Central 的所有会话均通过 SSH 接入。运行 RC 的本机也是正常 SS
 
 ## 已有版本升级
 
-备份配置与 Central 数据，移除 `local_enabled`、`local_owner_user_id`、`local_socket`、`local_session_db`、`local_thread_allowlist` 及相应环境变量。保留现有 SSH 配置、自助登记和同账号授权。新版拒绝旧直连选项、隐藏旧本机目标，原记录只留作历史审计及旧版回退。若此前仅使用直连，在获得 SSH 授权后重新登记同一运行环境；不自动迁移凭据或会话偏好。原始 Thread ID 不变。
+先备份配置和私有状态目录，移除 `local_enabled`、`local_owner_user_id`、`local_socket`、`local_session_db`、`local_thread_allowlist` 及相应环境变量。已有实例继续使用原 `CODEX_RC_CENTRAL_DIR` 或 TOML `config_dir` 指定的目录，保留现有 SSH 配置、自助登记和同账号授权。新版拒绝旧直连选项、隐藏旧本机目标，原记录只留作历史审计及旧版回退。若此前仅使用直连，在获得 SSH 授权后重新登记同一运行环境；不自动迁移凭据或会话偏好。原始 Thread ID 不变。
 
 旧直连实现和说明可在退役前的 [Git 历史](https://github.com/wanguo99/codex-rc/blob/63c1fb5/docs/central-local-target.md) 查询。

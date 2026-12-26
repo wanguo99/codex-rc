@@ -1,0 +1,148 @@
+"""Account-wide reading preferences and device isolation with synthetic targets."""
+
+import asyncio
+import json
+import threading
+from contextlib import contextmanager
+from unittest.mock import patch
+
+from catalog_fixture import CatalogFixture
+from codex_rc.server import appearance
+from codex_rc.server.personal import personal_db
+from test_sessions import T
+
+SETTINGS = dict(
+    theme="system",
+    chatWidth=90,
+    statusFields=["model"],
+    renderAllMessages=False,
+    autoInteractionPopup=True,
+    terminalPasteEnter=True,
+    confirmSystemPaste=True,
+)
+APPEARANCE = "/api/v2/appearance"
+
+
+class PersonalSyncTests(CatalogFixture):
+    async def setting(self, revision, enabled):
+        body = dict(revision=revision, settings=dict(SETTINGS, syncReading=enabled))
+        result = await self.a.put(APPEARANCE, json=body)
+        self.assertEqual(result.status_code, 200, result.text)
+
+    async def test_reading_disabled_rejects_stale_tabs_and_preserves_progress(self):
+        base = f"/api/v2/targets/{self.ids[0]}"
+        prefs = (await self.a.get(base + "/preferences")).json()
+        path = base + f"/threads/{T}/reading?scope={prefs['scope']}&epoch={prefs['epoch']}"
+        mark = dict(turn="turn", item="reply", width=420, offset=-250, pages=1, block=3, fraction=0.3)
+        saved = await self.a.patch(path, json=dict(revision=0, mark=mark))
+        self.assertEqual(saved.json(), dict(revision=1, mark=mark))
+        conflict = await self.a.patch(path, json=dict(revision=0, mark=None))
+        self.assertEqual(conflict.json()["code"], "READING_POSITION_CHANGED")
+        await self.setting(0, False)
+        for result in (await self.a.get(path), await self.a.patch(path, json=dict(revision=1, mark=None))):
+            self.assertEqual(result.status_code, 409)
+            self.assertEqual(result.json()["code"], "READING_SYNC_DISABLED")
+            self.assertNotIn("mark", result.json())
+        self.assertEqual((await self.a.get(path + "invalid")).json()["code"], "STALE_SCOPE")
+        await self.setting(1, True)
+        self.assertEqual((await self.a.get(path)).json(), saved.json())
+
+    async def test_read_appearance_while_personal_database_has_writer(self):
+        await self.setting(0, True)
+        with personal_db(self.app.state.repository.path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            view = await self.a.get(APPEARANCE)
+            self.assertEqual(view.status_code, 200, view.text)
+            self.assertEqual(view.json()["revision"], 1)
+
+    async def test_stored_legacy_popup_settings_migrate_without_taking_a_write_lock(self):
+        scope = self.identity.workspace_id, self.identity.user_id
+        path = self.app.state.repository.path
+        sessions = [{"target": self.ids[0], "threadId": T}]
+        for automatic in (True, False):
+            legacy = dict(SETTINGS, autoInteractionPopup=automatic, popupExceptions=sessions)
+            data = json.dumps(dict(revision=4, statusFieldsVersion=2, settings=legacy))
+            with personal_db(path) as db:
+                db.execute("INSERT OR REPLACE INTO appearance VALUES(?,?,?)", (*scope, data))
+            with personal_db(path) as blocker, patch.object(appearance, "read", side_effect=AssertionError):
+                blocker.execute("BEGIN IMMEDIATE")
+                view = (await self.a.get(APPEARANCE)).json()
+            settings = view["settings"]
+            self.assertEqual(view["revision"], 4)
+            self.assertEqual(settings["mutedSessions"], sessions if automatic else [])
+            self.assertEqual(settings["popupExceptions"], [] if automatic else sessions)
+            # A client without the new field still persists the converted list on its next save.
+            settings.pop("mutedSessions")
+            saved = await self.a.put(APPEARANCE, json=dict(revision=4, settings=settings))
+            self.assertEqual(saved.status_code, 200, saved.text)
+            with personal_db(path) as db:
+                row = db.execute("SELECT data FROM appearance WHERE workspace=? AND user=?", scope).fetchone()
+            self.assertEqual(json.loads(row[0])["settings"]["mutedSessions"], sessions if automatic else [])
+
+    async def test_appearance_does_not_run_sqlite_on_the_event_loop(self):
+        workers = set()
+        original = appearance.personal_db
+
+        def observe(*args, **kwargs):
+            workers.add(threading.get_ident())
+            return original(*args, **kwargs)
+
+        with patch.object(appearance, "personal_db", observe):
+            await self.setting(0, True)
+            self.assertEqual((await self.a.get(APPEARANCE)).status_code, 200)
+        self.assertTrue(workers)
+        self.assertNotIn(threading.get_ident(), workers)
+
+    async def test_pending_writer_does_not_delay_another_user_and_rechecks_login(self):
+        await self.setting(0, True)
+        repo = self.app.state.repository
+        waiting = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        @contextmanager
+        def observe(*args, **kwargs):
+            with personal_db(*args, **kwargs) as db:
+
+                def trace(sql):
+                    if sql == "BEGIN IMMEDIATE":
+                        loop.call_soon_threadsafe(waiting.set)
+
+                db.set_trace_callback(trace)
+                yield db
+
+        with patch.object(appearance, "personal_db", observe), personal_db(repo.path) as blocker:
+            blocker.execute("BEGIN IMMEDIATE")
+            change = dict(revision=1, settings=dict(SETTINGS, syncReading=False))
+            task = asyncio.create_task(self.a.put(APPEARANCE, json=change))
+            await asyncio.wait_for(waiting.wait(), timeout=2)
+            other = await self.b.get(APPEARANCE)
+            self.assertEqual(other.json(), {"revision": 0, "settings": None})
+            self.assertFalse(task.done())
+            with repo.db(write=True) as auth:
+                auth.execute("DELETE FROM web_sessions WHERE user_id=?", (self.identity.user_id,))
+        self.assertEqual((await task).status_code, 403)
+        view = appearance.account_appearance(repo.path, self.identity)
+        self.assertEqual(view.revision, 1)
+        self.assertTrue(view.settings.syncReading)
+
+    async def test_malformed_appearance_never_defaults_to_reading_enabled(self):
+        await self.setting(0, False)
+        base = f"/api/v2/targets/{self.ids[0]}"
+        prefs = (await self.a.get(base + "/preferences")).json()
+        path = base + f"/threads/{T}/reading?scope={prefs['scope']}&epoch={prefs['epoch']}"
+        for value in ("null", "{}", "[1]", "{"):
+            with self.subTest(value=value):
+                with personal_db(self.app.state.repository.path) as db:
+                    db.execute("UPDATE appearance SET data=?", (value,))
+                self.assertEqual((await self.a.get(APPEARANCE)).status_code, 503)
+                self.assertEqual((await self.a.get(path)).status_code, 503)
+
+    async def test_concurrent_appearance_cas_commits_once(self):
+        async def save(theme):
+            data = dict(revision=0, settings=dict(SETTINGS, theme=theme))
+            return await self.a.put(APPEARANCE, json=data)
+
+        responses = await asyncio.gather(save("dark"), save("light"))
+        self.assertEqual(sorted(r.status_code for r in responses), [200, 409])
+        view = (await self.a.get(APPEARANCE)).json()
+        self.assertEqual(view, next(r.json() for r in responses if r.status_code == 200))

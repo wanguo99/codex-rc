@@ -19,7 +19,6 @@ export async function runLifecycle(context) {
     preferences,
     row,
     created,
-    state,
     commandRecords,
     controls,
   } = context
@@ -220,7 +219,6 @@ export async function runLifecycle(context) {
     const thread = row('batch-' + id, title)
     created.push({ target: fixtureTarget, thread })
   }
-  state.revision++
   versions.west.revision++
   publish()
   await page.locator('.thread-entry .thread-row').filter({ hasText: '批量成功' }).waitFor()

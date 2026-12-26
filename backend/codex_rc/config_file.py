@@ -9,11 +9,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .message_limits import ENV_KEYS, MAXIMUM
-from .mode import resolve_mode
 
 # Only the supported settings are mapped into the existing configuration
 # loader. Passwords, tokens and private keys themselves are never accepted.
-COMMON = {
+FIELDS = {
     "audit_retention_days": ("CODEX_RC_AUDIT_DAYS", "days"),
     "audit_capacity": ("CODEX_RC_AUDIT_CAPACITY", "capacity"),
     "port": ("CODEX_RC_PORT", "port"),
@@ -22,8 +21,6 @@ COMMON = {
     "tls_cert": ("CODEX_RC_TLS_CERT", "path"),
     "tls_key": ("CODEX_RC_TLS_KEY", "path"),
     "hsts_seconds": ("CODEX_RC_HSTS_SECONDS", "hsts"),
-}
-CENTRAL = {
     **{"max_" + key: (var, key) for key, var in ENV_KEYS.items()},
     "remember_days": ("CODEX_RC_REMEMBER_DAYS", "remember_days"),
     "initial_password_policy": ("CODEX_RC_INITIAL_PASSWORD_POLICY", "string"),
@@ -72,25 +69,39 @@ def _encode(key: str, value, kind: str, directory: Path) -> str:
         if type(value) is not int or not low <= value <= high:
             raise ValueError(f"Configuration field {key} must be an integer between {low} and {high}.")
         return str(value)
-    if kind in {"list", "paths"}:
-        delimiter = "," if kind == "list" else os.pathsep
+    if kind == "list":
         if not isinstance(value, list) or any(
-            not _string(item) or not item.strip() or delimiter in item for item in value
+            not _string(item) or not item.strip() or "," in item for item in value
         ):
             raise ValueError(f"Configuration field {key} must be an array of nonempty strings.")
-        if kind == "paths":
-            value = [_path(item, directory) for item in value]
-            if any(delimiter in item for item in value):
-                raise ValueError(f"Configuration field {key} contains an unsupported path separator.")
-        return delimiter.join(value)
+        return ",".join(value)
     if not _string(value):
         raise ValueError(f"Configuration field {key} must be a single-line string.")
-    if kind == "auth" and value not in {"password", "ssh", "token"}:
-        raise ValueError("Configuration field auth_mode must be password, ssh or token.")
     return _path(value, directory) if kind == "path" else value
 
 
-def read_config_file(path: Path, explicit_mode: str | None = None):
+def validate_environment():
+    """Reject retired settings before startup can create a private directory or key."""
+    # Existing v2 service units may still assert this value. It never selects a store.
+    if os.environ.get("CODEX_RC_MODE") not in (None, "central"):
+        raise ValueError("Unsupported CODEX_RC_MODE. Remove the old deployment settings before startup.")
+    for name in ("CODEX_RC_CONFIG_DIR", "CODEX_RC_AUTH_MODE"):
+        if name in os.environ:
+            raise ValueError(f"{name} is retired. Check the service configuration before startup.")
+    if any(
+        name in os.environ
+        for name in (
+            "CODEX_RC_LOCAL_ENABLED",
+            "CODEX_RC_LOCAL_OWNER_USER_ID",
+            "CODEX_RC_LOCAL_TARGET_SOCKET",
+            "CODEX_RC_LOCAL_LEGACY_DB",
+            "CODEX_RC_LOCAL_TARGET_ALLOWLIST",
+        )
+    ):
+        raise ValueError("Direct Local targets are retired. Configure an SSH environment instead.")
+
+
+def read_config_file(path: Path) -> dict[str, str]:
     """Parse a single profile without changing the environment or accessing state."""
     path = path.expanduser().absolute()
     try:
@@ -101,51 +112,42 @@ def read_config_file(path: Path, explicit_mode: str | None = None):
     except UnicodeDecodeError:
         raise ValueError("Configuration file must be UTF-8 TOML.") from None
 
-    configured_mode = data.pop("mode", None)
-    if configured_mode not in (None, "central"):
-        raise ValueError("Only Central configuration is supported.")
-    if explicit_mode is not None and configured_mode is not None and explicit_mode != configured_mode:
-        raise ValueError("Conflicting deployment mode configuration.")
-    environment_mode = os.environ.get("CODEX_RC_MODE")
-    mode = resolve_mode(explicit_mode or configured_mode, environment_mode)
-    fields = COMMON | CENTRAL
-    if any(key not in fields for key in data):
-        raise ValueError(f"Unknown or unsupported configuration field for {mode} mode.")
-    values = {
+    # The old v2 declaration is inert. Never discard a conflicting profile.
+    if data.pop("mode", None) not in (None, "central"):
+        raise ValueError("Unsupported deployment mode in the configuration file.")
+    if any(key not in FIELDS for key in data):
+        raise ValueError("Unknown or unsupported configuration field.")
+    return {
         env_key: _encode(key, data[key], kind, path.parent)
-        for key, (env_key, kind) in fields.items()
+        for key, (env_key, kind) in FIELDS.items()
         if key in data
     }
-    return mode, values
 
 
 @contextmanager
 def configuration_environment(
     path: Path | None,
-    explicit_mode: str | None,
     *,
     data_dir: Path | None = None,
     overrides: Mapping[str, str] | None = None,
 ):
     """Resolve one profile while preserving the existing environment precedence."""
-    if path is None:
-        mode, values = resolve_mode(explicit_mode), {}
-    else:
-        mode, values = read_config_file(path, explicit_mode)
+    validate_environment()
+    values = read_config_file(path) if path is not None else {}
     if data_dir is not None:
-        state_key = CENTRAL["config_dir"][0]
+        state_key = FIELDS["config_dir"][0]
         data_dir = data_dir.expanduser().absolute()
         chosen = data_dir.resolve()
         for value in (os.environ.get(state_key), values.get(state_key)):
             if value is not None and Path(value).expanduser().resolve() != chosen:
-                raise ValueError("--data-dir conflicts with the configured Central state directory.")
+                raise ValueError("--data-dir conflicts with the configured state directory.")
         values[state_key] = str(data_dir)
     added = {key: value for key, value in values.items() if key not in os.environ}
     previous = {key: os.environ.get(key) for key in overrides or ()}
     os.environ.update(added)
     os.environ.update(overrides or {})
     try:
-        yield mode
+        yield
     finally:
         for key, value in previous.items():
             if value is None:

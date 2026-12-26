@@ -4,7 +4,7 @@ import FullscreenIcon from './FullscreenIcon.vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { terminalResumeCommand, type ResumeEndpoint } from '../terminalResume'
 import { copyText } from '../clipboard'
 import type { SessionRef } from '../domain/scope'
@@ -384,6 +384,19 @@ function fail(code: string) {
 }
 const resuming = ref(false)
 let inputVersion = 0
+watch(
+  () => props.blocked,
+  (blocked) => {
+    if (!blocked) return
+    // A pending clipboard read or resume must not deliver input after the dialog closes.
+    inputVersion++
+    clipboardVersion++
+    cancelHold()
+    resetKeyboard()
+    modifier.value = ''
+    term.blur()
+  },
+)
 async function resumeSession() {
   const id = props.resumeId
   if (!id || !ready.value || resuming.value) return
@@ -851,6 +864,10 @@ onBeforeUnmount(() => {
   min-height: min(220px, 100dvh);
   max-width: 100vw;
   max-height: 100dvh;
+}
+.ssh-terminal[inert] {
+  /* Keep the live terminal below the workspace panels, drawer and modal scrims. */
+  z-index: 24;
 }
 .ssh-terminal.maximized {
   inset: 0;

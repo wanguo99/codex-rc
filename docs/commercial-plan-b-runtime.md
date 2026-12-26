@@ -8,7 +8,7 @@
 
 ## 独立开工与边界
 
-从共同基线的独立工作区开始。直接复用 [CatalogFixture](../tests/central_catalog_fixture.py)、[合成目录](../tests/test_directory_tree.py)、[事件](../tests/test_central_catalog_events.py)及[连接测试](../tests/test_transport.py)。在 B 自有测试中替换单次合成回包，使用临时状态库和模拟时钟。开工无需前端、写入接口或发布工具先行改造。
+从共同基线的独立工作区开始。直接复用 [CatalogFixture](../tests/catalog_fixture.py)、[合成目录](../tests/test_directory_tree.py)、[事件](../tests/test_catalog_events.py)及[连接测试](../tests/test_transport.py)。在 B 自有测试中替换单次合成回包，使用临时状态库和模拟时钟。开工无需前端、写入接口或发布工具先行改造。
 
 | 归属 | 允许修改或交接的范围 |
 | --- | --- |
@@ -23,7 +23,7 @@
 
 2026-12-12，分支 `commercial/runtime` 从 `0049715c89033919787f8a08e7950b8c5e3d08db` 开始，代码与测试提交 `1e716da1b8e8d6565b7fd962a391bae45d975385`。该基线是本组独立回退点。若集成后需要撤回，须同时核对 A 的诊断装配和审批版本、C 的待办读取、D 的私有计数和生成契约。本组未修改共享夹具、生成物、部署或真实会话。
 
-新增读取模块 [session_scan.py](../backend/codex_rc/session_scan.py)，修改 [sessions.py](../backend/codex_rc/sessions.py)、[domain.py](../backend/codex_rc/domain.py) 及 Central 的 [runtime.py](../backend/codex_rc/central/runtime.py)、[events.py](../backend/codex_rc/central/events.py)、[catalog.py](../backend/codex_rc/central/catalog.py)。用隔离的 Codex CLI 0.175.0 生成 JSON Schema，核对 `thread/loaded/list`、`thread/list`、`thread/read` 的关键字段和 `serverRequest/resolved` 的线程、请求 ID 类型。没有连接真实后台。
+新增读取模块 [session_scan.py](../backend/codex_rc/session_scan.py)，修改 [sessions.py](../backend/codex_rc/sessions.py)、[domain.py](../backend/codex_rc/domain.py) 及 Central 的 [runtime.py](../backend/codex_rc/server/runtime.py)、[events.py](../backend/codex_rc/server/events.py)、[catalog.py](../backend/codex_rc/server/catalog.py)。用隔离的 Codex CLI 0.175.0 生成 JSON Schema，核对 `thread/loaded/list`、`thread/list`、`thread/read` 的关键字段和 `serverRequest/resolved` 的线程、请求 ID 类型。没有连接真实后台。
 
 ### 故障与可用范围
 

@@ -46,17 +46,6 @@ class ThreadSummary(BaseModel):
     canSend: bool
 
 
-class StateResponse(BaseModel):
-    connected: bool
-    epoch: str
-    revision: int
-    usageRevision: int = 0
-    preferencesRevision: int = 0
-    catalogRevision: int = 0
-    restricted: bool
-    threads: list[ThreadSummary]
-
-
 class CommandActivity(BaseModel):
     type: Literal["read", "search", "listFiles"]
     text: str = Field(max_length=100)
@@ -83,13 +72,6 @@ class TurnView(BaseModel):
     completedAt: int | None = None
     durationMs: int | None = None
     cachedActivityCount: int | None = None
-
-
-class ThreadDetail(ThreadSummary):
-    turns: list[TurnView]
-    pending: list[dict[str, Any]]
-    historyCursor: str | None = None
-    historyTruncated: bool = False
 
 
 class TranscriptPage(BaseModel):
@@ -138,29 +120,6 @@ class SavedPage(BaseModel):
     nextCursor: str | None = None
 
 
-class OperationResponse(BaseModel):
-    accepted: bool
-    operationId: str
-    state: str
-    updatedAt: float | None = None
-    resourceId: str | None = None
-
-
-class WorkspaceView(BaseModel):
-    id: str
-    name: str
-    cwd: str
-
-
-class WorkspaceCatalog(BaseModel):
-    items: list[WorkspaceView]
-    complete: bool
-
-
-class ResumeResponse(OperationResponse):
-    thread: ThreadSummary
-
-
 class AcceptedResponse(BaseModel):
     accepted: bool
 
@@ -174,51 +133,6 @@ class PasswordChangeBody(BaseModel):
     currentPassword: SecretStr = Field(min_length=1, max_length=512)
     newPassword: SecretStr = Field(min_length=12, max_length=256)
     remember: bool = True
-
-
-class SessionResponse(AuthResponse):
-    username: str | None = None
-    authMode: Literal["token", "password", "ssh"] = "token"
-    mustChangePassword: bool = False
-    authMethod: str | None = None
-    linuxUid: int | None = None
-    linuxUser: str | None = None
-    deviceId: str | None = None
-    role: str | None = None
-    permissions: list[str] | None = None
-
-
-class PairingResponse(BaseModel):
-    code: str
-    expiresIn: int
-
-
-class OperationStatus(BaseModel):
-    operationId: str
-    state: str
-    updatedAt: float
-    resourceId: str | None = None
-
-
-class HealthResponse(BaseModel):
-    status: str
-
-
-class DiagnosticsResponse(BaseModel):
-    version: str
-    connected: bool
-    synchronized: bool
-    epoch: str
-    revision: int
-    threads: int
-
-
-class CapabilitiesResponse(BaseModel):
-    version: str
-    protocolTarget: str
-    advancedLifecycle: dict[str, bool]
-    permissions: list[str]
-    connected: bool
 
 
 class ScanResponse(BaseModel):
@@ -258,11 +172,6 @@ class ItemContentResponse(BaseModel):
     text: str
     nextOffset: int | None
     totalLength: int
-
-
-class InteractionsResponse(BaseModel):
-    pending: list[dict[str, Any]]
-    needsAttention: bool
 
 
 class PermissionProfileView(BaseModel):

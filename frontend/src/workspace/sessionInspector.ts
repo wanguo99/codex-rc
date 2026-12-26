@@ -1,8 +1,9 @@
 import type { ContentField } from '../domain/session'
-import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { findMessages, messageKey, type MessageMatch } from '../messageSearch'
+import type { useSessionDialogs } from './sessionDialogs'
 import type { useTranscriptReader } from './transcriptStore'
 
 // Message inspection uses the workbench's single reader and scopedRead guard.
@@ -11,32 +12,41 @@ export function useSessionInspector(
   adapter: WorkspaceReadPort,
   reader: ReturnType<typeof useTranscriptReader>,
   archived: Readonly<Ref<boolean>>,
+  { detailRef, historySearchRef, closeSessionDialog }: ReturnType<typeof useSessionDialogs>,
 ) {
   const { selected, transcript, chat } = reader
-  const detailRef = ref<SessionRef | null>(null)
-  const historySearchRef = ref<SessionRef | null>(null)
   const messageSearchOpen = ref(false)
-  const messageQuery = ref('')
+  const query = ref('')
   const messageMatch = shallowRef<MessageMatch | null>(null)
-  const messageMatches = computed(() => findMessages(transcript.value?.turns ?? [], messageQuery.value))
+  // Only chat expansions participate. The history dialog reads its own independent preview.
+  const expanded = reactive(new Map<string, string>())
+  function updateExpandedText(key: string, text?: string) {
+    if (text === undefined) expanded.delete(key)
+    else expanded.set(key, text)
+  }
+  const findLoaded = (text: string) => findMessages(transcript.value?.turns ?? [], text, expanded)
+  const messageMatches = computed(() => findLoaded(query.value))
+  const messageQuery = computed({
+    get: () => query.value,
+    set(text: string) {
+      query.value = text
+      messageMatch.value = null
+      const latest = messageMatches.value.at(-1)
+      if (latest) void jumpToMessage(latest)
+    },
+  })
   const messageIndex = computed(() =>
     messageMatches.value.findIndex((match) => match.key === messageMatch.value?.key),
   )
-  const canSearchHistory = computed(() => !archived.value || adapter.archivedHistorySearch)
   watch([selected, archived], () => {
-    detailRef.value = historySearchRef.value = null
+    expanded.clear()
     closeMessageSearch()
   })
   function closeMessageSearch() {
     messageSearchOpen.value = false
     messageMatch.value = null
-    messageQuery.value = ''
+    query.value = ''
   }
-  watch(messageQuery, () => {
-    messageMatch.value = null
-    const latest = messageMatches.value.at(-1)
-    if (latest) void jumpToMessage(latest)
-  })
   async function jumpToMessage(match: MessageMatch) {
     const scope = selected.value
     if (!scope) return
@@ -55,18 +65,18 @@ export function useSessionInspector(
   }
   function stepMessage(direction: number) {
     const matches = messageMatches.value
-    if (matches.length)
-      void jumpToMessage(matches[(messageIndex.value + direction + matches.length) % matches.length])
+    if (!matches.length) return
+    const current = messageIndex.value < 0 && direction < 0 ? 0 : messageIndex.value
+    void jumpToMessage(matches[(current + direction + matches.length) % matches.length])
   }
-  function canLocateMessage(turnId: string, itemId: string) {
-    return !!transcript.value?.turns.some(
-      (turn) => turn.id === turnId && turn.items.some((item) => item.id === itemId),
-    )
-  }
-  function locateHistoryMessage(turnId: string, itemId: string) {
-    if (!canLocateMessage(turnId, itemId)) return
-    historySearchRef.value = null
-    void jumpToMessage({ turnId, itemId, key: messageKey(turnId, itemId) })
+  function locateHistoryMessage(turnId: string, itemId: string, searched: string) {
+    const key = messageKey(turnId, itemId)
+    const match = findLoaded(searched).find((item) => item.key === key)
+    if (!match) return
+    closeSessionDialog()
+    // Keep the explicitly chosen result even when a later message also matches.
+    query.value = searched
+    void jumpToMessage(match)
   }
   function searchHistoryPage(text: string, cursor: string | null, signal: AbortSignal) {
     const scope = historySearchRef.value
@@ -109,17 +119,15 @@ export function useSessionInspector(
     return (field: ContentField, offset: number, signal: AbortSignal) => load(item, field, offset, signal)
   }
   return {
-    detailRef,
-    historySearchRef,
     messageSearchOpen,
     messageQuery,
     messageMatch,
     messageMatches,
     messageIndex,
-    canSearchHistory,
     closeMessageSearch,
     stepMessage,
-    canLocateMessage,
+    findLoaded,
+    updateExpandedText,
     locateHistoryMessage,
     searchHistoryPage,
     historyItem,

@@ -19,7 +19,7 @@ CODEX_HOME="$dir" codex app-server generate-json-schema --experimental --out "$d
 .venv/bin/python -B -m unittest discover -s tests -p test_protocol_schema.py
 ```
 
-0.179.0 实验性 schema 通过 24 个客户端方法、4 个服务端请求、13 个通知与 20 组字段检查。普通 schema 缺少 `thread/items/read` 和 `thread/settings/update`，单独以 `--schema "$dir/base"` 运行完整检查应拒绝。分页检查跟随 `data.items.$ref`，旧版或新版定义改名均不放宽条目和时间字段要求。该检查不启用任何协议能力。
+截至 `d3a47be`，0.180.0 的实验性 schema 通过 24 个客户端方法、4 个服务端请求、13 个通知与 21 组字段检查，覆盖分轮读取所需的初始页、轮次视图和延迟加载字段。0.179.0 曾通过此前的 20 组字段检查，此次未用新规则复测。普通 schema 缺少 `thread/items/read` 和 `thread/settings/update`，单独以 `--schema "$dir/base"` 运行完整检查应拒绝。分页检查跟随 `data.items.$ref`，旧版或新版定义改名均不放宽条目和时间字段要求。该检查不启用任何协议能力。0.180.0 的 `thread/compact/start`、`thread/fork` 仅核对了声明，未在真实会话执行。
 
 ## 高优先级操作回归
 
@@ -36,7 +36,9 @@ for engine in chromium firefox webkit; do
 done
 ```
 
-双页探针创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文订阅同一线程，验证同一条异步消息的两道题能分别切换。模拟终端按题号回答第二题，核对两页都只收起第二题，第一题和聊天草稿仍保留。模拟终端发送普通文字，核对两页都显示消息并保留第一题和待处理标记。在一页手动关闭卡片，另一页仍显示该题。验证重新打开可以继续编辑原草稿，且没有代发响应。终端按题号回答第一题后，两页同步清除待处理标记。另验证一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_central.py](../tests/test_soak_central.py) 覆盖，[短测](central-m7-operations.md)另行运行。
+双页探针按临时监听端口设置登录 Cookie，创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文订阅同一线程，验证同一条异步消息的两道题能分别切换。模拟终端按题号回答第二题，核对两页都只收起第二题，第一题和聊天草稿仍保留。模拟终端发送普通文字，核对两页都显示消息并保留第一题和待处理标记。在一页手动关闭卡片，另一页仍显示该题。验证重新打开可以继续编辑原草稿，且没有代发响应。终端按题号回答第一题后，两页同步清除待处理标记。另验证一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_harness.py](../tests/test_soak_harness.py) 覆盖，[短测](central-m7-operations.md)另行运行。
+
+另一个双页用例在设备 A 完成发送前核验后暂停其 HTTP 请求。设备 B 先启动并完成一轮，A 放行后只能取得拒绝回执。再次人工点击产生新操作 ID。验证原生端仅收到两次启动，没有误发补充指令。
 
 ## 子代理审批
 
@@ -60,10 +62,10 @@ Linux 单文件的 [`--config-template` 隔离验收](../scripts/portable-bundle
 
 ## 待处理列表与慢读取
 
-在仓库根目录构建前端后，可单独复测[待处理列表的限流与恢复](../frontend/tests/workspace/read-pressure.mjs)和[读取并发、断开与账号核验](../tests/test_central_read_pressure.py)。
+在仓库根目录构建前端后，可单独复测[待处理列表的限流与恢复](../frontend/tests/workspace/read-pressure.mjs)和[读取并发、断开与账号核验](../tests/test_read_pressure.py)。
 
 ```sh
-PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_central_read_pressure test_management
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_read_pressure test_management
 for engine in chromium firefox webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='catalog pressure:' frontend/tests/workspace-domains.mjs
 done
@@ -77,7 +79,7 @@ done
 
 ```bash
 PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -q \
-  test_commercial_writes_interactions test_device_commands test_central_read_pressure \
+  test_commercial_writes_interactions test_device_commands test_read_pressure \
   test_commercial_runtime_recovery test_history_read_budget
 for engine in chromium webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test \
@@ -97,7 +99,7 @@ node --test frontend/tests/notification-worker.mjs
 PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_notifications \
   test_self_enrollment.EnrollmentTests.test_same_ssh_owners_keep_independent_pins_during_shared_activity \
   test_self_enrollment.EnrollmentTests.test_same_ssh_mutes_follow_each_owner_across_devices_and_keep_approvals
-node --test --test-name-pattern='^(preferences: pin |appearance: (remote mute |mute ))' frontend/tests/workspace-domains.mjs
+node --test --test-name-pattern='^(personal:|preferences: pin |appearance: (session popup |remote mute |mute ))' frontend/tests/workspace-domains.mjs
 ```
 
 用合成账号模拟共用同一台机器和同一 SSH 用户，核对各自的置顶、勿扰和待处理请求。延迟通知分别验证展示前复核与点击已显示的通知。浏览器用例等待目标的实时订阅建立后再发送模拟消息，检查勿扰时正文仍更新且没有交互弹窗。以上测试不连接真实 SSH 目标或推送供应商。
@@ -118,12 +120,22 @@ npm run build
 | 入口 | 范围 |
 | --- | --- |
 | `npm run test:domain` | 无浏览器的领域纯函数 |
-| `npm run test:session-list` | 会话控制模块、分页、排序、批量及交互状态 |
+| `npm run test:session-list` | 会话控制模块、分页、排序、批量、交互状态及跨设备阅读冲突 |
+| `npm run test:operations` | 操作记录、人工核对、消息投递与审批异常 |
+| `npm run test:accessibility` | axe 自动检查和聚焦、遮挡、搜索、窄屏交互专项 |
 | `npm run test:auth-coordinator` / `test:auth-inventory` | 身份恢复与调用预算 |
 | `npm run test:workspace:domains` | 按用例隔离浏览器、合成账号与服务的独立功能验证 |
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
 | `npm run test:browser` | 标签页、主题、项目反馈、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
+
+要复核[单一服务工作台的界面变化](single-service-implementation.md#界面复验)，先在 `frontend/` 构建，再运行以下命令。测试使用合成会话，只有显式设置目录时才写截图。每次使用新建的临时目录，避免覆盖以前的证据。
+
+```bash
+screenshots=$(mktemp -d)
+CODEX_RC_SCREENSHOT_DIR="$screenshots" PLAYWRIGHT_BROWSER=chromium npm run test:accessibility
+printf '%s\n' "$screenshots"
+```
 
 独立领域测试可选择单个用例，不需要运行前序用例：
 
@@ -134,7 +146,7 @@ PLAYWRIGHT_BROWSER=firefox npm run test:workspace:domains
 PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 ```
 
-用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。`db33abcca7e3` 上共 31 项，覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
+用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。入口按顺序导入 26 个测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
 
 完整工作台有状态流程拆为 `tests/workspace/` 下的九个阶段：`session-list` → `shell` → `catalog-chat` → `preferences-commands` → `interactions-settings` → `lifecycle` → `recovery-markers` → `account-devices` → `registration`。各场景接收显式公共上下文；模拟状态通过同一夹具管理。原完整流程、操作次数、安全及未知结果核对断言继续按原顺序执行；如需定位阶段，可通过以下命令运行指定阶段及必要的前序阶段：
 
@@ -146,24 +158,24 @@ npm run test:workspace -- --through lifecycle
 
 ## 后端
 
-`tests/central_catalog_fixture.py` 持有隔离双目标、匹配/不同所有者与合成原生协议夹具。原 33 个综合测试按职责拆分为：
+`tests/catalog_fixture.py` 持有隔离双目标、匹配/不同所有者与合成原生协议夹具。下列 47 个目录测试按职责划分。
 
 | 文件 | 数量 | 职责 |
 | --- | ---: | --- |
-| `test_central_catalog.py` | 7 | 目录、分页、读取预算、搜索 |
-| `test_central_catalog_authorization.py` | 6 | 所有者/设备授权、连接代次及撤权 |
-| `test_central_catalog_journal.py` | 6 | 操作日志、未知结果及防重 |
-| `test_central_catalog_lifecycle.py` | 6 | 创建、归档、删除及批量生命周期 |
-| `test_central_catalog_control.py` | 3 | 消息控制、设置、偏好 |
-| `test_central_catalog_events.py` | 5 | 待交互、WSS、推送与增量事件 |
+| `test_catalog_queries.py` | 8 | 目录、分页、读取预算、搜索 |
+| `test_catalog_authorization.py` | 9 | 所有者/设备授权、连接代次及撤权 |
+| `test_catalog_journal.py` | 6 | 操作日志、未知结果及防重 |
+| `test_catalog_lifecycle.py` | 9 | 创建、归档、删除及批量生命周期 |
+| `test_catalog_controls.py` | 9 | 消息控制、设置、偏好 |
+| `test_catalog_events.py` | 6 | 待交互、WSS、推送与增量事件 |
 
 自助登记及 SSH-only 套件复用同一 `FakeWire`，不依赖其他测试文件的类或顺序。每个测试仍使用各自临时库与独立原生模拟连接。
 
 在仓库根目录执行：
 
 ```bash
-PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_central_catalog_lifecycle.py' -v
-PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_central_catalog*.py' -v
+PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_catalog_lifecycle.py' -v
+PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_catalog_*.py' -v
 PYTHONPATH=backend .venv/bin/python -B -W error -m unittest discover -b -s tests -v
 ```
 
@@ -177,7 +189,7 @@ Linux 单文件冒烟还会核对新候选首次运行和重启的服务日志�
 
 ## 本地工程质量检查（M6.3）
 
-本轮按所有者要求暂不改 CI；以下命令均是本地显式执行入口，现有 CI 配置保持原样。
+本地质量检查可在 `frontend` 目录运行。容器验证入口见 [container-job.sh](../scripts/container-job.sh)。交互性能和延迟夹具与产品组件共用 TypeScript 检查。
 
 ```bash
 cd frontend
@@ -188,10 +200,12 @@ npm run test:fixture-assets
 npm run quality:performance
 ```
 
+- `test:fixture-assets` 对照生成的 v2 契约核对浏览器夹具的部署字段、消息上限和终端默认值，同时验证接收的文件字节和浏览器测试期间的静态资源快照。
 - `quality:types` 使用 Vue TypeScript 的两个未使用项检查选项，模板引用通过命名 `useTemplateRef` 或明确的绑定函数接入原焦点及滚动逻辑，不通过忽略诊断或关闭类型检查消除误报。
 - 工作台 Markdown 只允许显式 HTTP(S) 链接和尖括号链接。生产构建仅对 markdown-it 的 linkify-it 导入提供空构造器，省去禁用的裸网址匹配器。升级解析器或启用自动链接前须重新审查此构建规则。构建后分别以 `PLAYWRIGHT_BROWSER=chromium` 和 `PLAYWRIGHT_BROWSER=webkit` 执行 `node --test --test-name-pattern='chat: streaming Markdown' frontend/tests/workspace-domains.mjs`，核对流式和完成态的链接、图片、危险协议、复制和表格。
-- `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 500,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
-- 浏览器页面的全部 JS/CSS 仍限制在 1,300,000 B 内，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,370,000 B。各独立资源和总量同时检查。
+- 生产构建在确认 highlight.js 中的 JavaScript 语法工厂与 TypeScript 依赖的工厂源码一致后复用这段代码，两种语言仍分别注册。升级依赖后如遇到构建校验失败，需重新核对两份语法实现。上述流式 Markdown 测试同时验证 JavaScript 字符串和 TypeScript 接口关键字高亮。
+- `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 507,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
+- 浏览器页面的 JS/CSS 原始大小上限为 1,660,000 B，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,762,000 B。剔除独立终端和图片查看器后的上限为 1,403,000 B。详细分组以[预算脚本](../frontend/scripts/check-build-budget.mjs)为准。
 - 构建后在 `frontend` 运行 `node --test --test-name-pattern=flowcharts tests/workspace-domains.mjs` 可单独验证流程图。覆盖普通消息和未闭合代码块零绘图资源、增量完成、主题切换、源文复制、横竖屏适应、历史消息、非法内容、外部资源、切换目标取消以及绘图线程不可用。
 - `quality:performance` 执行固定五场景各三次，保留原强制身份、请求顺序、授权、原生写入及分页断言，再核对每个样本请求预算：启动最多 24、发送最多 10、审批打开最多 20、确认最多 22、普通跨目标读取最多 16；健康启动身份一次，普通读写额外零次。报告中位和最大耗时，不将主机调度/公网页面等待时间作为固定硬阈值。交互几何与延迟仍用既有两个专项，保留 12 次无关 revision 变化最多 2 次详情读取的门槛。
 - 工作台模拟静态服务启动时冻结当前 public dist，测试中的 reload 不受后续本地构建覆盖影响；仍建议先构建完再开始验证。新增独立测试冻结文件与后续变更，以及会话目录刷新中断显式续页时同范围保留一页深度，以及按钮点击恰好与刷新事件重叠时只在健康刷新后完成该次请求。错误或撤权、查询改变及连接代次改变仍丢弃旧读取；不自动重放操作，不唤醒历史会话。
@@ -208,10 +222,15 @@ npm --prefix frontend run build
 npm --prefix frontend run test:accessibility
 PLAYWRIGHT_BROWSER=firefox npm --prefix frontend run test:accessibility
 PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:accessibility
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/asgi-smoke.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 300 --fault-interval 30 --restart-every 4 --slow-target-ms 250 --result .local/asgi-slow.json
 ```
 
-axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理、桌面聊天及移动视口聊天。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。此本地入口未接入 CI，按所有者要求暂缓流水线变更。
+axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理及桌面和移动聊天的 9 个场景，覆盖浮窗关闭、浅色与深色。另有 8 项[实际控件检查](../frontend/tests/workspace/accessible-controls.mjs)，覆盖方向键与空格选择、前台面板与审批浮窗的焦点隔离、独立终端与设置、额度弹窗的避让、截断消息的历史搜索、弹窗延迟加载、加载失败和窄屏手动扫描。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。
+
+合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。容器测试执行 Chromium 无障碍检查、操作回归、共享登录与终端验证和双页回执探针。故障注入及长稳单独执行。
+
+五分钟慢目标场景每 30 秒注入一次故障，在第 150 秒和第 270 秒重建应用。夹具通过普通连接接口重连，初次连接也占用[每目标五分钟四次的额度](../backend/codex_rc/server/runtime.py)。如果将这组参数中的 `--restart-every` 改成 `2`，同一目标在第 210 秒会发起第五次连接并收到 HTTP 429。保留服务限额和夹具对 HTTP 202 的检查。两组短测的样本分别统计，见[单一服务验收记录](single-service-implementation.md#验收记录)。
 
 <a id="history-output-probe"></a>
 
@@ -235,10 +254,10 @@ done
 
 `PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b test_terminal test_transport test_auth_route_gate test_lan test_registry_vault` 覆盖独立回环 SSH PTY、原生模拟服务、设备和目标校验、过期代次、重复握手、撤权、背压、目录及原连接存活。PTY 夹具只回显合成字节，目录启动测试使用本机临时目录及无副作用的 pwd。关闭开关可单独停用终端。
 
-构建后可运行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py --terminal`。默认运行 Chromium、WebKit，容器 CI 只设置 `PLAYWRIGHT_BROWSER=chromium`。先让不同账号并发登录，验证同一身份、刷新、跨页退出和关闭开关时的直连拒绝。再通过临时 HTTPS 页面打开真实 xterm，用独立 WSS 经 Central 连接回环 AsyncSSH 回显 PTY。验证收到合成回显、收起再开无新增认证、服务端退出后终端移除、模拟 App Server 没有收到 turn/start。测试程序不接受外部目标。
+构建后可运行 `PYTHONPATH=backend .venv/bin/python -B -W error scripts/test-shared-login.py --terminal`。默认运行 Chromium、WebKit，容器 CI 只设置 `PLAYWRIGHT_BROWSER=chromium`。先让不同账号并发登录，验证同一身份、刷新、跨页退出和关闭开关时的直连拒绝。再通过临时 HTTPS 页面打开真实 xterm，用独立 WSS 经 Codex RC 连接回环 AsyncSSH 回显 PTY。验证收到合成回显、收起再开无新增认证、服务端退出后终端移除、模拟 App Server 没有收到 turn/start。测试程序不接受外部目标。
 
 
 ### 2026-12-21 原生失败后的续发
 
 - Linux 上的官方 App Server 0.179.0 在临时工作目录、HOME 和 CODEX_HOME 中使用仅监听回环的模拟 Responses 提供方。首轮持续返回 HTTP 403 和 HTML，原生重试结束后，turn/completed 与 thread/turns/list 一致报告 failed，thread/read 返回 systemError。同一线程第二次显式 turn/start 后模拟服务返回成功，thread/read 回到 idle。无真实账号、业务会话或外部模型调用。
-- `tests/test_central_catalog_control.py` 校验错误摘要、无附加错误码、额度提醒、待交互、过期轮次及操作 ID 防重。浏览器用 `delivery: native failure` 与 `delivery: a live failure` 验证历史和实时气泡、纯文本转义、下一轮与禁止自动重发。
+- `tests/test_catalog_controls.py` 校验错误摘要、无附加错误码、额度提醒、待交互、过期轮次及操作 ID 防重。浏览器用 `delivery: native failure` 与 `delivery: a live failure` 验证历史和实时气泡、纯文本转义、下一轮与禁止自动重发。

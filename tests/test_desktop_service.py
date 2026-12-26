@@ -40,7 +40,7 @@ class DesktopServiceTests(unittest.TestCase):
                 received.append(event)
             opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl._create_unverified_context()))
             with opener.open(f"{settings.url}/api/v2/health/ready", timeout=5) as response:
-                self.assertEqual(json.load(response), {"mode": "central", "status": "ready"})
+                self.assertEqual(json.load(response), {"status": "ready"})
             with opener.open(f"{settings.url}/api/v2/auth/session", timeout=5) as response:
                 self.assertEqual(
                     json.load(response).get("publicRegistration", False), settings.public_registration

@@ -26,12 +26,12 @@
 
 | 现状 | 设计落点 |
 | --- | --- |
-| [tabSessions.ts](../frontend/src/tabSessions.ts) 生成 32 位十六进制槽位，用查询参数及 history.state 确认页面。新链接创建新槽位 | 去掉账号路由选择，保留标签页独立的 UI 状态和操作 ID |
+| [tabSessions.ts](https://github.com/wanguo99/codex-rc/blob/273c4cdc6d0ff1048cb1d9228ecdb73d748352a6/frontend/src/tabSessions.ts) 生成 32 位十六进制槽位，用查询参数及 history.state 确认页面。新链接创建新槽位 | 去掉账号路由选择，保留标签页独立的 UI 状态和操作 ID |
 | [启动](../frontend/src/startApp.ts)、[部署探测](../frontend/src/adapters/deployment.ts) 检查 tabSessions 能力。[请求](../frontend/src/api.ts)、[事件](../frontend/src/adapters/events.ts) 和上传使用槽位路径 | 统一路径、明确新旧能力握手，覆盖 fetch、XHR、下载、WSS 和启动请求 |
-| [TabSessionRouting](../backend/codex_rc/central/tab_sessions.py) 改写 HTTP/WSS 路径，Cookie 名和 Path 均带槽位。[web.py](../backend/codex_rc/central/web.py) 拒绝无槽位登录和退出，部分身份检查允许缺省设备头 | 同步调整路由、中间件、身份提取和所有受保护端点，禁用旧入口 |
-| [repository.py](../backend/codex_rc/central/repository.py) 现有 Web 会话关联设备及用户，登录时可轮换已证明的同用户会话 | 在登录事务里增加浏览器唯一性，保留用户、工作区、设备、会话的现有权限模型 |
+| [TabSessionRouting](https://github.com/wanguo99/codex-rc/blob/273c4cdc6d0ff1048cb1d9228ecdb73d748352a6/backend/codex_rc/central/tab_sessions.py) 改写 HTTP/WSS 路径，Cookie 名和 Path 均带槽位。[web.py](../backend/codex_rc/server/web.py) 拒绝无槽位登录和退出，部分身份检查允许缺省设备头 | 同步调整路由、中间件、身份提取和所有受保护端点，禁用旧入口 |
+| [repository.py](../backend/codex_rc/server/repository.py) 现有 Web 会话关联设备及用户，登录时可轮换已证明的同用户会话 | 在登录事务里增加浏览器唯一性，保留用户、工作区、设备、会话的现有权限模型 |
 | [身份协调器](../frontend/src/auth/sessionCoordinator.ts) 已有身份快照、代次、合并读取及替换阻断。[退出逻辑](../frontend/src/useLogout.ts) 按槽位保存未知结果 | 复用协调器，移除槽位依赖，扩展跨页失效与退出核对 |
-| [目标登记](../backend/codex_rc/central/registry.py)、[凭据库](../backend/codex_rc/central/vault.py)、[SSH 连接](../backend/codex_rc/central/ssh_connector.py) 已实现授权、主机密钥固定及 SSH 认证 | 仅提取可共用的验证与拨号步骤。终端拥有独立连接，禁止借用 App Server 传输对象 |
+| [目标登记](../backend/codex_rc/server/registry.py)、[凭据库](../backend/codex_rc/server/vault.py)、[SSH 连接](../backend/codex_rc/server/ssh_connector.py) 已实现授权、主机密钥固定及 SSH 认证 | 仅提取可共用的验证与拨号步骤。终端拥有独立连接，禁止借用 App Server 传输对象 |
 | [会话标题](../frontend/src/workspace/WorkspaceChatHeader.vue)、[工作台](../frontend/src/workspace/SessionWorkspace.vue) | 标题只发打开意图，工作台根部承载唯一终端实例，不挂在随线程重建的正文组件内 |
 
 开发前复读 [AUTH-P0](session-authentication-refactor.md)、[身份预算](auth-p0-a0-audit.md)、[SSH 传输](central-m2-transport.md)、[本机 SSH](central-local-target.md)、[架构](architecture-overview.md)、[测试](testing.md)和[发布清单](release-checklist.md)。历史设计与当前代码冲突时先核对实现。
@@ -276,7 +276,7 @@ Linux 优先验证目标支持的固定启动方式，使交互 Shell 在已核�
 
 ### 9.2 各阶段执行清单
 
-后端使用独立临时库和合成用户。复用 [tab_client.py](../tests/tab_client.py)、[授权门禁](../tests/test_auth_route_gate.py)、[传输夹具](../tests/test_transport.py)及[凭据库用例](../tests/test_registry_vault.py)。浏览器使用[标签页测试](../frontend/tests/tab-sessions.mjs)、[身份基线](../frontend/tests/auth-schedule-baseline.mjs)与工作台夹具。A 新增真实隔离 HTTPS 服务的多页面测试，不能只靠路由模拟 Cookie。B 除浏览器模拟流外，至少一次完整贯通浏览器、隔离 Central、回环 SSH PTY 和模拟 App Server。只在临时账号及目录使用无副作用的输出、目录、尺寸与前台中断测试。不得借用业务凭据。
+后端使用独立临时库和合成用户。复用 [tab_client.py](https://github.com/wanguo99/codex-rc/blob/273c4cdc6d0ff1048cb1d9228ecdb73d748352a6/tests/tab_client.py)、[授权门禁](../tests/test_auth_route_gate.py)、[传输夹具](../tests/test_transport.py)及[凭据库用例](../tests/test_registry_vault.py)。浏览器使用[标签页测试](../frontend/tests/tab-sessions.mjs)、[身份基线](../frontend/tests/auth-schedule-baseline.mjs)与工作台夹具。A 新增真实隔离 HTTPS 服务的多页面测试，不能只靠路由模拟 Cookie。B 除浏览器模拟流外，至少一次完整贯通浏览器、隔离 Central、回环 SSH PTY 和模拟 App Server。只在临时账号及目录使用无副作用的输出、目录、尺寸与前台中断测试。不得借用业务凭据。
 
 以下为仓库根目录的**计划命令**，本设计提交没有执行功能验收。每阶段按涉及范围选取，联合验收全部执行。新增终端专项应接入实际测试入口和 CI，未接入前不能把现有测试通过视为终端通过。
 

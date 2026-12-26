@@ -86,7 +86,7 @@ def main():
     updates.mkdir(mode=0o700, exist_ok=True)
     if updates.is_symlink() or updates.stat().st_uid != os.geteuid() or updates.stat().st_mode & 0o077:
         cli.error("Unsafe updates directory")
-    support = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backend/codex_rc/central"
+    support = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backend/codex_rc/server"
     shared = runpy.run_path(str(support / "update_state.py"))
     with shared["locked"](updates), publisher["release_lock"](root):
         publisher["assert_no_transaction"](root)

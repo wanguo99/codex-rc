@@ -73,6 +73,27 @@ function omitBareUrlMatcher(): Plugin {
   }
 }
 
+// highlight.js embeds its complete JavaScript factory in the TypeScript
+// module. Share the code, but still create a separate grammar for each language.
+function shareJavaScriptGrammar(): Plugin {
+  const languages = '/highlight.js/es/languages/'
+  return {
+    name: 'codex-rc-share-javascript-grammar',
+    apply: 'build',
+    enforce: 'pre',
+    async transform(source, id) {
+      if (id.endsWith(languages + 'javascript.js'))
+        return "export { javascript as default } from './typescript.js'"
+      if (!id.endsWith(languages + 'typescript.js')) return
+      const js = await readFile(id.replace(/typescript\.js$/, 'javascript.js'), 'utf8')
+      const factory = js.replace(/export \{ javascript as default \};\s*$/, '')
+      if (factory === js || !source.startsWith(factory))
+        this.error('Review the shared JavaScript grammar after updating highlight.js')
+      return source + '\nexport { javascript }'
+    },
+  }
+}
+
 // All supported browsers use WOFF2. Remove only duplicate formats for
 // the very same face before Vite collects the URLs as immutable assets.
 function mathFonts(): Plugin {
@@ -112,6 +133,7 @@ export default defineConfig({
     mathFonts(),
     themeBootstrap(),
     omitBareUrlMatcher(),
+    shareJavaScriptGrammar(),
   ],
   build: {
     sourcemap: false,
@@ -125,6 +147,6 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 507,
     minify: 'terser',
-    terserOptions: { maxWorkers: 2, module: true, compress: { passes: 2 } },
+    terserOptions: { maxWorkers: 2, module: true, ecma: 2020, compress: { passes: 3 } },
   },
 })

@@ -13,12 +13,14 @@ const vite = await createServer({
   logLevel: 'silent',
 })
 test.after(() => vite.close())
-const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
+const { useOperationJournal, restrictedReviewOrigin } = await vite.ssrLoadModule(
+  '/src/workspace/operationJournal.ts',
+)
 const { useReceiptChecks } = await vite.ssrLoadModule('/src/workspace/receiptChecks.ts')
 const { useLifecycle } = await vite.ssrLoadModule('/src/workspace/lifecycleStore.ts')
-const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { subscribeEvents } = await vite.ssrLoadModule('/src/adapters/events.ts')
-const { ApiError, definitelyNotSent, bindCentralDevice } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiError, definitelyNotSent, bindSessionDevice } = await vite.ssrLoadModule('/src/api.ts')
 const { composerText } = await vite.ssrLoadModule('/src/domain/composer.ts')
 const { sameOperationId } = await vite.ssrLoadModule('/src/domain/operation.ts')
 
@@ -142,7 +144,7 @@ test('a copied tab cannot reuse another identity, device or workspace journal', 
     getItem: (key) => values.get(key),
     setItem: (key, value) => values.set(key, value),
   })
-  const identity = { mode: 'central', principalId: 'u', workspaceId: 'w', deviceId: 'd', generation: 1 }
+  const identity = { principalId: 'u', workspaceId: 'w', deviceId: 'd', generation: 1 }
   const entry = {
     target: 'west',
     threadId: 'shared',
@@ -162,6 +164,7 @@ test('a copied tab cannot reuse another identity, device or workspace journal', 
   assert.equal(sameOperationId(id, entry.id), true)
   assert.equal(sameOperationId(id + '-', entry.id), false)
   assert.equal(restored.record(entry, { id, action: 'message', state: 'confirmed' }), false)
+  assert.equal(restored.record(entry, { id, action: '', state: 'rejected' }), false)
   assert.equal(restored.pendingFor(entry).length, 1)
   restored.record(entry, { id, state: 'unknown', reviewed: true })
   restored.record(entry, { id, state: 'submitting' })
@@ -171,6 +174,60 @@ test('a copied tab cannot reuse another identity, device or workspace journal', 
   restored.record(entry, { id, state: 'confirmed' })
   restored.record(entry, { id, state: 'unknown' })
   assert.equal(restored.recordedFor(entry)[0].state, 'confirmed')
+})
+
+test('a redacted review requires a unique pending target, action and operation in the device journal', (t) => {
+  const values = new Map()
+  replaceGlobal(t, 'sessionStorage', {
+    getItem: (key) => values.get(key),
+    setItem: (key, value) => values.set(key, value),
+  })
+  const identity = { principalId: 'u', workspaceId: 'w', deviceId: 'd', generation: 1 }
+  for (const [kind, action] of [
+    ['command', 'message'],
+    ['command', 'interaction'],
+    ['lifecycle', 'archive'],
+  ]) {
+    const journal = useOperationJournal(identity, kind)
+    const entry = { target: 'east', threadId: 'shared', epoch: 'old', id: crypto.randomUUID(), action }
+    const other = { ...entry, target: 'west' }
+    journal.remember([entry, other])
+    const item = { ...entry, threadId: null, state: 'unknown', reviewed: false }
+    const result = {
+      id: entry.id.replaceAll('-', '').toUpperCase(),
+      action,
+      state: 'unknown',
+      reviewed: true,
+    }
+    const pending = journal.pending.value
+    const match = (row, response = result, entries = pending) =>
+      restrictedReviewOrigin(row, response, entries)
+    for (const change of [
+      { id: crypto.randomUUID() },
+      { action: 'interrupt' },
+      { action: undefined },
+      { reviewed: false },
+      { state: 'confirmed' },
+      { state: 'rejected' },
+    ])
+      assert.equal(match(item, { ...result, ...change }), undefined)
+    assert.equal(match({ ...item, target: 'missing' }), undefined)
+    assert.equal(match({ ...item, threadId: 'shared' }), undefined)
+    assert.equal(match({ ...item, action: 'interrupt' }, { ...result, action: 'interrupt' }), undefined)
+    assert.equal(match(item, result, [{ ...entry, action: undefined }]), undefined)
+    assert.equal(match(item, result, [...pending, { ...entry, threadId: 'other' }]), undefined)
+    const otherDevice = useOperationJournal({ ...identity, deviceId: 'another' }, kind)
+    assert.equal(match(item, result, otherDevice.pending.value), undefined)
+    const origin = match(item)
+    assert.deepEqual(origin, { target: 'east', threadId: 'shared' })
+    assert.equal(journal.record(origin, result), true)
+    assert.equal(item.threadId, null)
+    assert.equal(journal.recordedFor(origin)[0].state, 'unknown')
+    assert.equal(journal.recordedFor(origin)[0].reviewed, true)
+    assert.equal(journal.pendingFor(origin).length, 0)
+    assert.equal(journal.pendingFor(other).length, 1)
+    journal.discard(other, other.id)
+  }
 })
 
 test('exact batch reads reject reordered members, wrong scopes and unverifiable outcomes', async (t) => {
@@ -190,15 +247,19 @@ test('exact batch reads reject reordered members, wrong scopes and unverifiable 
     requests.push({ url, method: init.method })
     return Response.json({ ...result, ...override })
   })
-  bindCentralDevice('fixture')
-  t.after(() => bindCentralDevice(null))
-  const adapter = new CentralAdapter()
+  bindSessionDevice('fixture')
+  t.after(() => bindSessionDevice(null))
+  const adapter = new ApiV2Adapter()
   const read = () => adapter.readLifecycleBatch(batch, AbortSignal.timeout(3000))
   for (override of [
     { targetId: 'other' },
     { epoch: 'other' },
     { action: 'delete' },
     { batchId: crypto.randomUUID() },
+    { items: null },
+    { items: [null, items[1]] },
+    { items: [{ ...items[0], operationId: undefined }, items[1]] },
+    { items: [{ ...items[0], reviewed: null }, items[1]] },
     { items: [...items].reverse() },
     { items: items.slice(1) },
     { items: [{ ...items[0], state: 'unsupported', reviewed: true }, items[1]] },
@@ -207,7 +268,7 @@ test('exact batch reads reject reordered members, wrong scopes and unverifiable 
     await assert.rejects(read)
   override = {}
   assert.equal((await read())[0].state, 'pending')
-  assert.equal(requests.length, 9)
+  assert.equal(requests.length, 13)
   assert.ok(requests.every((r) => r.method === 'GET' && r.url.endsWith('/batches/' + batch.batchId)))
 })
 
@@ -315,4 +376,50 @@ test('after reconnection only a manual verified read may recover an old batch', 
     ['read', entry.batchId, 'original'],
   ])
   assert.equal(lifecycle.pendingFor(entry).length, 0)
+})
+
+test('receipt reconciliation stops if a response outlives the identity or target grant', async () => {
+  const { useOperationHistory } = await vite.ssrLoadModule('/src/workspace/operationHistory.ts')
+  for (const action of ['load', 'review']) {
+    for (const invalidated of ['identity', 'target']) {
+      let identity = true
+      let granted = true
+      const applied = []
+      const response = Promise.withResolvers()
+      const entry = {
+        id: crypto.randomUUID(),
+        target: 'east',
+        threadId: 'shared',
+        action: 'message',
+        state: 'unknown',
+        reviewed: false,
+      }
+      const journal = {
+        operationHistory: () => [],
+        pendingOperations: { value: [entry] },
+        reviewKnown: () => applied.push('receipt'),
+      }
+      const { loadOperationHistory, reviewHistoryOperation } = useOperationHistory({
+        adapter: { readOperationHistory: () => response.promise, reviewOperation: () => response.promise },
+        commands: { ...journal, records: { value: [] }, refresh: () => applied.push('refresh') },
+        lifecycle: journal,
+        selected: { value: null },
+        authorizedOperationTarget: (target) => target === 'east' && granted,
+        identityCurrent: () => identity,
+        writeReady: () => identity,
+        schedule: () => applied.push('schedule'),
+      })
+      const signal = new AbortController().signal
+      const pending =
+        action === 'load'
+          ? loadOperationHistory('east', { operationId: entry.id }, signal)
+          : reviewHistoryOperation(entry, signal)
+      if (invalidated === 'identity') identity = false
+      else granted = false
+      const result = { ...entry, reviewed: true }
+      response.resolve(action === 'load' ? { items: [result], nextCursor: null } : result)
+      await assert.rejects(pending, /连接或登录身份已变化/)
+      assert.deepEqual(applied, [])
+    }
+  }
 })

@@ -95,7 +95,8 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
                             "displayName": "A",
                             "supportedReasoningEfforts": [{"reasoningEffort": "medium"}],
                             "serviceTiers": [],
-                        }
+                        },
+                        {"model": "model-default", "supportedReasoningEfforts": None, "serviceTiers": None},
                     ]
                 }
             if method == "thread/read":
@@ -201,6 +202,17 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
             await self.service.change("fixture", {"approvalPolicy": "never"})
         self.assertEqual(sum(x[0] == "thread/settings/update" for x in self.calls), 1)
 
+    async def test_model_without_optional_capabilities_only_forwards_the_model(self):
+        fields = {"model": "model-default"}
+        await self.service.change("fixture", fields)
+        for option in ({"effort": "medium"}, {"serviceTier": "fast"}):
+            with self.assertRaises(Conflict):
+                await self.service.change("fixture", fields | option)
+        self.assertEqual(
+            [params for method, params in self.calls if method == "thread/settings/update"],
+            [{"threadId": "fixture", **fields}],
+        )
+
     async def test_profile_requires_named_allowed_choice_and_no_pending_interaction(self):
         await self.service.change_profile("fixture", "allowed")
         self.assertEqual(
@@ -233,9 +245,13 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["items"][0]["windows"][0]["durationMinutes"], 90)
         await self.service.limits()
         self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 1)
+        epoch = self.m.epoch
         self.m.event({"method": "account/updated", "params": {}}, 1)
-        await self.service.limits()
-        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 2)
+        self.assertNotEqual(epoch, self.m.epoch)
+        self.assertFalse(self.m.connected)
+        with self.assertRaises(Conflict):
+            await self.service.limits()
+        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 1)
 
     async def test_quota_events_do_not_shorten_auto_refresh_interval(self):
         with patch("codex_rc.usage.monotonic", return_value=100):

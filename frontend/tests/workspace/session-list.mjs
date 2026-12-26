@@ -71,7 +71,16 @@ export async function runSessionList(context) {
     await row.locator('.list-quick-controls').waitFor()
     assert.equal(await page.locator('.list-quick-controls').count(), 1)
     if (mobile) {
-      assert.equal(await row.locator('.scan-button,.list-search-toggle').count(), 0)
+      // The desktop fixture is narrowed without adding a touch screen.
+      assert.equal(await row.locator('.list-search-toggle').count(), 0)
+      const scan = await row.getByRole('button', { name: '扫描会话', exact: true }).boundingBox()
+      const create = await row.locator('.list-create-toggle').boundingBox()
+      assert.ok(
+        scan &&
+          create &&
+          create.x + create.width <= scan.x &&
+          scan.x + scan.width <= page.viewportSize().width,
+      )
       const sort = await page.locator('.session-sort').boundingBox()
       const search = await page.getByPlaceholder('搜索', { exact: true }).boundingBox()
       assert.ok(

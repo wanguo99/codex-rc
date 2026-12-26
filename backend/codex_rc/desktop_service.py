@@ -1,4 +1,4 @@
-"""Run the packaged Central service under the Windows desktop controller."""
+"""Run the packaged Codex RC service under the Windows desktop controller."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,7 +8,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
 from .__main__ import server_options
-from .central.web import create_central_app
+from .server.web import create_app
 from .config_file import configuration_environment
 from .portable import prepared_service, selected_profile
 
@@ -55,14 +55,14 @@ def run_service(settings, stop, emit):
         "CODEX_RC_PUBLIC_REGISTRATION": "1" if settings.public_registration else "0",
     }
     profile = selected_profile(None, settings.data_dir)
-    with configuration_environment(profile, "central", data_dir=settings.data_dir, overrides=overrides):
+    with configuration_environment(profile, data_dir=settings.data_dir, overrides=overrides):
         with prepared_service(
             interactive=True,
             initial_password=lambda password: emit("password", password),
         ) as (config, listeners):
             cert = x509.load_pem_x509_certificate(config.tls_cert.read_bytes())
             emit("certificate", cert.fingerprint(hashes.SHA256()).hex())
-            app = create_central_app(config, require_bootstrap=True)
+            app = create_app(config, require_bootstrap=True)
             server = DesktopServer(
                 uvicorn.Config(app, **server_options(config), log_config=None),
                 stop,

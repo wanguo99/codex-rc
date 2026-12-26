@@ -5,7 +5,7 @@ import asyncio
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
-from central_catalog_fixture import CatalogFixture
+from catalog_fixture import CatalogFixture
 from test_directory_tree import DirectoryListing
 from test_sessions import T
 
@@ -43,6 +43,49 @@ class WriteFixture(CatalogFixture):
 
 
 class ReceiptTests(WriteFixture):
+    async def test_stale_epoch_refuses_only_an_unregistered_message(self):
+        await self.attach()
+        path = self.thread + "/messages"
+        body = self.body(text="synthetic input", expectedTurnId=None)
+        stale = {**body, "connectionEpoch": "previous"}
+        self.before_dispatch(await self.a.post(path, json=stale), "STALE_SCOPE", 409)
+        self.assertFalse(self.calls("turn/start"))
+        self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
+        with self.repo.db() as db:
+            self.assertIsNone(
+                db.execute(
+                    "SELECT 1 FROM central_operations WHERE target_id=? AND operation_id=?",
+                    (self.target, body["operationId"]),
+                ).fetchone()
+            )
+
+        # A new, explicit send is now possible. Once dispatched its ID stays
+        # reserved even when its native reply was lost and the next epoch is stale.
+        call = self.entry.rpc.call
+
+        async def lose_native_reply(method, *args, **kwargs):
+            result = await call(method, *args, **kwargs)
+            if method == "turn/start":
+                raise ConnectionResetError("synthetic lost reply")
+            return result
+
+        with patch.object(self.entry.rpc, "call", lose_native_reply):
+            result = await self.a.post(path, json=body)
+        self.assertTrue(self.wire.active_turn)
+        self.assertEqual(result.json()["state"], "unknown", result.text)
+        with patch.object(self.entry.usage, "account_identity", side_effect=TimeoutError()):
+            hidden = await self.a.post(path, json=stale)
+        self.assertEqual(hidden.status_code, 404, hidden.text)
+        self.assertEqual(hidden.json()["phase"], "unverified")
+        self.assertEqual(hidden.json()["nextAction"], "reconcile")
+        conflict = await self.a.post(path, json=stale)
+        self.assertEqual(conflict.status_code, 409, conflict.text)
+        self.assertEqual(conflict.json()["code"], "OPERATION_ID_CONFLICT")
+        self.assertEqual(conflict.json()["phase"], "unverified")
+        self.assertEqual(conflict.json()["nextAction"], "reconcile")
+        self.assertEqual((await self.a.post(path, json=body)).json(), result.json())
+        self.assertEqual(len(self.calls("turn/start")), 1)
+
     async def post_then_lose_visibility(self, path, body):
         identity = await self.entry.usage.account_identity()
         with patch.object(

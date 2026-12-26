@@ -1,7 +1,7 @@
 import type { Item, Turn } from './domain/session'
 import type { SessionRef } from './domain/scope'
 
-export type LiveItem = Omit<Item, 'text'> & { text?: string; delta?: string }
+export type LiveItem = Omit<Item, 'text'> & { text?: string | null; delta?: string | null }
 export type LiveTurn = Omit<Turn, 'items'> & { items: LiveItem[] }
 export type LiveActivity = { turnId: string; items: Item[] }
 export type LiveTranscript = {
@@ -11,32 +11,79 @@ export type LiveTranscript = {
   activity?: LiveActivity | null
 }
 
-export function parseLiveTranscript(
+export function matchesLiveScope(
   value: unknown,
   subscription: number,
   scope: SessionRef | null,
-): LiveTranscript | null {
-  if (!scope || !value || typeof value !== 'object') return null
+): value is Record<string, unknown> {
+  if (!scope || !value || typeof value !== 'object') return false
   const event = value as Record<string, unknown>
+  return (
+    event.type === 'transcript.live' &&
+    event.subscription === subscription &&
+    event.targetId === scope.target &&
+    event.epoch === scope.epoch &&
+    event.threadId === scope.threadId
+  )
+}
+
+const optionalInteger = (value: unknown) => value == null || Number.isSafeInteger(value)
+const optionalText = (value: unknown) => value == null || typeof value === 'string'
+const optionalBoolean = (value: unknown) => value == null || typeof value === 'boolean'
+
+function validItemMetadata(item: Omit<Item, 'text'>) {
+  return (
+    typeof item.id === 'string' &&
+    optionalText(item.status) &&
+    optionalInteger(item.startedAtMs) &&
+    optionalInteger(item.completedAtMs) &&
+    optionalBoolean(item.truncatedText)
+  )
+}
+
+// Image markers are zero-based line numbers, never image content or URLs.
+function validImageLines(lines: unknown) {
+  return (
+    lines == null ||
+    (Array.isArray(lines) &&
+      lines.length <= 10 &&
+      lines.every((line) => Number.isSafeInteger(line) && line >= 0))
+  )
+}
+
+// The wire schema permits explicit null for the unused field.
+function validLiveText({ text, delta }: LiveItem, reset: boolean) {
+  if (delta == null) return typeof text === 'string' && text.length <= 60000
+  return !reset && text == null && typeof delta === 'string' && delta.length <= 60000
+}
+
+export function parseLiveTranscript(
+  event: unknown,
+  subscription: number,
+  scope: SessionRef | null,
+): LiveTranscript | null {
   if (
-    event.type !== 'transcript.live' ||
+    !scope ||
+    !matchesLiveScope(event, subscription, scope) ||
     event.schemaVersion !== 2 ||
-    event.subscription !== subscription ||
-    event.targetId !== scope.target ||
-    event.epoch !== scope.epoch ||
-    event.threadId !== scope.threadId ||
     typeof event.reset !== 'boolean' ||
     !Array.isArray(event.turns) ||
     event.turns.length > 2
   )
     return null
+  const reset = event.reset
   let count = 0
   for (const turn of event.turns) {
     if (!turn || typeof turn.id !== 'string' || typeof turn.status !== 'string' || !Array.isArray(turn.items))
       return null
     if (
-      turn.failureMessage != null &&
-      (typeof turn.failureMessage !== 'string' || Array.from(turn.failureMessage).length > 4096)
+      !optionalInteger(turn.startedAt) ||
+      !optionalInteger(turn.completedAt) ||
+      !optionalInteger(turn.durationMs) ||
+      !optionalText(turn.actualModel) ||
+      (turn.hasActivity !== undefined && typeof turn.hasActivity !== 'boolean') ||
+      (turn.failureMessage != null &&
+        (typeof turn.failureMessage !== 'string' || Array.from(turn.failureMessage).length > 4096))
     )
       return null
     if (
@@ -50,12 +97,11 @@ export function parseLiveTranscript(
       turn.items.some(
         (item: LiveItem) =>
           !item ||
-          typeof item.id !== 'string' ||
+          !validItemMetadata(item) ||
           !['agentMessage', 'userMessage'].includes(item.type) ||
-          (typeof item.text !== 'string' && typeof item.delta !== 'string') ||
-          (typeof item.delta === 'string' && (event.reset || item.text !== undefined)) ||
-          (item.text?.length ?? 0) > 60000 ||
-          (item.delta?.length ?? 0) > 60000,
+          !optionalText(item.clientId) ||
+          !validImageLines(item.imageLines) ||
+          !validLiveText(item, reset),
       )
     )
       return null
@@ -69,8 +115,11 @@ export function parseLiveTranscript(
       activity.items.some(
         (item) =>
           !item ||
-          typeof item.id !== 'string' ||
+          !validItemMetadata(item) ||
           !['commandExecution', 'fileChange', 'plan', 'mcpToolCall'].includes(item.type) ||
+          !optionalInteger(item.exitCode) ||
+          !optionalInteger(item.durationMs) ||
+          !optionalBoolean(item.truncatedOutput) ||
           typeof item.text !== 'string' ||
           item.text.length > 6000 ||
           (item.output != null && (typeof item.output !== 'string' || item.output.length > 6000)) ||
@@ -87,7 +136,7 @@ export function parseLiveTranscript(
       ))
   )
     return null
-  return { scope, reset: event.reset, turns: event.turns as LiveTurn[], activity }
+  return { scope, reset, turns: event.turns as LiveTurn[], activity }
 }
 
 /** Apply an ordered scoped patch to its own rolling tail, not to persisted history. */
@@ -101,9 +150,12 @@ export function applyLivePatch(
     const items = new Map((old?.items ?? []).map((item) => [item.id, item]))
     for (const item of patch.items) {
       const { delta, ...metadata } = item
-      const prior = items.get(item.id)
-      if (delta !== undefined && (!prior || typeof prior.text !== 'string')) return null
-      const text = delta !== undefined ? prior!.text! + delta : metadata.text
+      let text = metadata.text
+      if (delta != null) {
+        const prior = items.get(item.id)
+        if (!prior || prior.type !== item.type || typeof prior.text !== 'string') return null
+        text = prior.text + delta
+      }
       if (typeof text !== 'string' || text.length > 60000) return null
       items.set(item.id, { ...metadata, text })
     }

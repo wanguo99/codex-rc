@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import {
   currentScope,
   sessionKey,
@@ -57,7 +57,17 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   function freeze(row: SessionRef) {
     const snapshot = content(read(row) ?? empty())
     update(row, empty())
-    return snapshot
+    const cleared = read(row)
+    return {
+      ...snapshot,
+      restore() {
+        // A new edit, an account change or pruning the old connection retires
+        // this slot. Leave that input alone and keep the original in its bubble.
+        if (!cleared || read(row) !== cleared || cleared.account !== accountScope(row)) return false
+        update(row, snapshot)
+        return true
+      },
+    }
   }
   function observeAccount(scope: EnvironmentScope, account: string | null) {
     const { target, epoch } = scope
@@ -112,7 +122,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     drafts.value.clear()
     saved.value = {}
   }
-  onBeforeUnmount(clear)
+  onScopeDispose(clear)
   return {
     hasDraft: () => Object.keys(saved.value).length > 0 || [...drafts.value.values()].some(hasInput),
     draft,

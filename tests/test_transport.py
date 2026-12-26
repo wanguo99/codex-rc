@@ -14,18 +14,17 @@ from uuid import uuid4
 from urllib.parse import quote
 
 import httpx
-from browser_client import AsyncBrowserClient
+from browser_client import AsyncBrowserClient, login_cookie
 from unittest.mock import patch, Mock
 
 import asyncssh
 from websockets.asyncio.server import unix_serve
 from websockets.exceptions import ConnectionClosed
 
-from codex_rc.central.config import CentralConfig
-from codex_rc.central.web import create_central_app
-from browser_client import COOKIE
-from codex_rc.central.vault import initialize_vault_key
-from codex_rc.central.ssh_connector import (
+from codex_rc.server.config import ServerConfig
+from codex_rc.server.web import create_app
+from codex_rc.server.vault import initialize_vault_key
+from codex_rc.server.ssh_connector import (
     ApprovedSSHBinding,
     KeyAuth,
     LINUX_DAEMON_START_COMMAND,
@@ -41,12 +40,12 @@ from codex_rc.central.ssh_connector import (
 )
 from codex_rc.rpc import AppServer
 from codex_rc.domain import ThreadState
-from codex_rc.sessions import SessionManager
 from codex_rc.transport import TransportFailure
 from unix_transport_fixture import LocalUnixTransport
 from test_sessions import APPROVAL, T, metadata
 
 PASSWORD = "synthetic-ssh-fixture-only"
+ORIGIN = "https://localhost:6202"
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
@@ -292,15 +291,25 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         finally:
             self.clients.discard(ws)
 
-    async def central_environment(self, binding=None, *, terminal=False, browser_origin=None):
+    async def ssh_environment(self, binding=None, *, terminal=False, browser_origin=None):
         root = Path(self.tmp.name)
-        origin = "https://localhost:6201"
-        config = CentralConfig(root / "central.db", os.urandom(32), frozenset({origin}), root, root, root)
+        config = ServerConfig(root / "central.db", os.urandom(32), frozenset({ORIGIN}), root, root, root)
+        if binding and binding.windows:
+            config = replace(
+                config,
+                ssh_direct_only=True,
+                ssh_hosts={
+                    ("192.0.2.10", 22): asyncssh.generate_private_key("ssh-ed25519")
+                    .export_public_key()
+                    .decode()
+                },
+                windows_ssh_hosts={(binding.address, binding.port): binding.host_public_key},
+            )
         if browser_origin:
             config = replace(
                 config, origins=config.origins | {browser_origin}, frontend=Path("frontend/dist").resolve()
             )
-        app = create_central_app(replace(config, ssh_terminal_enabled=terminal))
+        app = create_app(replace(config, ssh_terminal_enabled=terminal))
         connections = app.state.connections
         self.addAsyncCleanup(connections.close)
         repo = app.state.repository
@@ -312,9 +321,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         approval = registry.approve(user["id"], "fixture", binding or self.binding)
         client = AsyncBrowserClient(
             transport=httpx.ASGITransport(app=app),
-            base_url=origin,
-            headers={"Origin": origin},
-            cookies={COOKIE: token},
+            base_url=ORIGIN,
+            headers={"Origin": ORIGIN},
+            cookies={login_cookie(app): token},
         )
         self.addAsyncCleanup(client.aclose)
         target = registry.claim(owner, approval)
@@ -331,7 +340,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         return entry
 
     async def test_notification_events_are_scoped_and_never_replay_operations(self):
-        client, connections, owner, approval, target = await self.central_environment()
+        client, connections, owner, approval, target = await self.ssh_environment()
         entry = await self.connect_sftp_target(client, connections, owner, target)
         service = client._transport.app.state.notifications
         path = "/api/v2/notifications"
@@ -347,7 +356,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             calls.append(json.loads(body))
             return 200
 
-        with patch("codex_rc.central.notifications.post", post):
+        with patch("codex_rc.server.notifications.post", post):
 
             def event(method, params, **extra):
                 manager.event(
@@ -389,7 +398,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("turn/start", self.requests)
 
     async def test_terminal_separate_pty_ownership_and_shutdown(self):
-        client, connections, owner, approval, target = await self.central_environment(terminal=True)
+        client, connections, owner, approval, target = await self.ssh_environment(terminal=True)
         initialize_vault_key(connections.registry, Path(self.tmp.name))
         response = await client.post(
             f"/api/v2/targets/{target}/connect",
@@ -412,7 +421,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             defaultDirectory=True,
         )
 
-        async def open_ws(body, origin="https://localhost:6201", device=owner.device_id):
+        async def open_ws(body, origin=ORIGIN, device=owner.device_id):
             incoming, outgoing = asyncio.Queue(), asyncio.Queue()
             scope = {
                 "type": "websocket",
@@ -420,9 +429,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 "path": "/api/v2/terminal",
                 "query_string": b"",
                 "headers": [
-                    (b"host", b"localhost:6201"),
+                    (b"host", client.base_url.netloc),
                     (b"origin", origin.encode()),
-                    (b"cookie", f"{COOKIE}=fixture-owner-cookie".encode()),
+                    (b"cookie", f"{login_cookie(app)}=fixture-owner-cookie".encode()),
                 ],
                 "subprotocols": ["codex-rc-terminal-v1", "device." + device],
             }
@@ -506,7 +515,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_history_output_concurrent_offsets_and_fresh_reread(self):
         from codex_rc.domain import MAX_TEXT
 
-        client, connections, owner, approval, target = await self.central_environment()
+        client, connections, owner, approval, target = await self.ssh_environment()
         await self.connect_sftp_target(client, connections, owner, target)
         path = f"/api/v2/targets/{target}/threads/{T}/items/cmd"
 
@@ -529,7 +538,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_history_output_budget_across_ssh_and_revocation(self):
         from codex_rc.domain import MAX_TEXT
 
-        client, connections, owner, approval, target = await self.central_environment()
+        client, connections, owner, approval, target = await self.ssh_environment()
         await self.connect_sftp_target(client, connections, owner, target)
         path = f"/api/v2/targets/{target}/threads/{T}/items/cmd"
         self.command_output = "示例🙂x" * (MAX_TEXT + 1)
@@ -571,7 +580,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             (project / name).mkdir()
         (project / "file.txt").write_text("fixture")
         (project / "linked").symlink_to(empty.name, target_is_directory=True)
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         base = f"/api/v2/targets/{target}"
         entry = await self.connect_sftp_target(client, connections, owner, target)
         epoch = entry.manager.epoch
@@ -620,7 +629,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_mkdir_is_exclusive_scoped_and_does_not_start_a_session(self):
         project = self.file_root / "project"
         project.mkdir()
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         base = f"/api/v2/targets/{target}"
         entry = await self.connect_sftp_target(client, connections, owner, target)
         epoch = entry.manager.epoch
@@ -655,7 +664,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_sftp_directory_tokens_recheck_scope_and_reject_replaced_directory(self):
         project = self.file_root / "project"
         project.mkdir()
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         base = f"/api/v2/targets/{target}"
         tree = base + "/directory-tree"
         entry = await self.connect_sftp_target(client, connections, owner, target)
@@ -706,7 +715,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         (self.file_root / "outside").mkdir()
         (project / "existing.bin").symlink_to("../outside/protected.bin")
         (self.file_root / "outside" / "protected.bin").write_bytes(b"protected")
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         target_path = f"/api/v2/targets/{target}"
         entry = await self.connect_sftp_target(client, connections, owner, target)
         await entry.manager.scan()
@@ -776,7 +785,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("turn/start", self.requests)
 
     async def test_owner_api_connect_duplicate_disconnect_and_key(self):
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         path = "/api/v2/targets/" + target
         body = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
         self.assertEqual((await client.get(path + "/status")).json()["state"], "offline")
@@ -812,7 +821,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(PASSWORD.encode(), connections.registry.repo.path.read_bytes())
 
     async def test_verified_ssh_survives_idle_and_other_valid_owner_device(self):
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         path = "/api/v2/targets/" + target
         body = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
         self.assertEqual((await client.post(path + "/connect", json=body)).status_code, 202)
@@ -820,7 +829,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         original = connections.active[target]
         # Advance only the runtime's inactivity clock, not the Web expiry
         # clock or SSH server. No HTTP heartbeat is needed to maintain SSH.
-        with patch("codex_rc.central.runtime.monotonic", return_value=monotonic() + 3600):
+        with patch("codex_rc.server.runtime.monotonic", return_value=monotonic() + 3600):
             await asyncio.sleep(1.1)
             self.assertIs(connections.active.get(target), original)
             self.assertEqual((await client.get(path + "/status")).json()["state"], "online")
@@ -837,7 +846,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(connections.recovering)
 
     async def test_explicit_reconnect_uses_only_verified_saved_credentials_without_recent_web_password(self):
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         repo = connections.registry.repo
         root = Path(self.tmp.name)
         initialize_vault_key(connections.registry, root)
@@ -883,14 +892,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.authentications), 2)
 
     async def test_verified_ssh_loss_reconnects_once_with_saved_credential_and_new_epoch(self):
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         initialize_vault_key(connections.registry, Path(self.tmp.name))
         path = "/api/v2/targets/" + target
         body = dict(method="password", operationId=str(uuid4()), password=PASSWORD, remember=True)
         self.assertEqual((await client.post(path + "/connect", json=body)).status_code, 202)
         await self.until(lambda: connections.active[target].online)
         original = connections.active[target]
-        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.05, 0.2)):
+        with patch("codex_rc.server.runtime.RECOVERY_OFFSETS", (0.05, 0.2)):
             for conn in list(self.ssh_clients):
                 conn.abort()
             await self.until(
@@ -909,7 +918,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(connections.recovering)
 
     async def test_environment_rename_revision_and_public_metadata(self):
-        client, connections, _, _, target = await self.central_environment()
+        client, connections, _, _, target = await self.ssh_environment()
         path = "/api/v2/targets/" + target
         update = {"expectedRevision": 1, "label": "new name"}
         renamed = await client.patch(path, json=update)
@@ -929,7 +938,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.authentications)
 
     async def test_staged_key_rotation_promotes_only_after_verified_catalog(self):
-        client, connections, owner, _, target = await self.central_environment()
+        client, connections, owner, _, target = await self.ssh_environment()
         path = "/api/v2/targets/" + target
         initialize_vault_key(connections.registry, Path(self.tmp.name))
         old = (await client.post(path + "/credentials")).json()
@@ -974,7 +983,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await client.post(path + "/disconnect")
 
     async def test_owner_api_wrong_password_and_revocation_during_channel_open(self):
-        client, connections, owner, approval, target = await self.central_environment()
+        client, connections, owner, approval, target = await self.ssh_environment()
         path = "/api/v2/targets/" + target
         await client.post(
             path + "/connect", json=dict(method="password", operationId=str(uuid4()), password="incorrect")
@@ -997,7 +1006,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.binding,
             host_public_key=asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode(),
         )
-        client, connections, owner, _, target = await self.central_environment(binding)
+        client, connections, owner, _, target = await self.ssh_environment(binding)
         path = "/api/v2/targets/" + target
         body = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
         await client.post(path + "/connect", json=body)
@@ -1136,9 +1145,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 replace(self.binding, socket_path=invalid)
 
     async def test_local_peer_validation_and_cancelled_connection(self):
-        with patch("codex_rc.central.config.os.geteuid", return_value=0):
+        with patch("codex_rc.server.config.os.geteuid", return_value=0):
             with self.assertRaises(ValueError):
-                CentralConfig.from_env()
+                ServerConfig.from_env()
         regular = self.path.with_name("regular")
         regular.write_text("fixture")
         local = LocalUnixTransport(regular)
@@ -1168,23 +1177,22 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: not self.ssh_clients and not self.clients)
         self.assertFalse(transport._pumps)
 
-    async def test_manager_stops_on_rejected_host_identity(self):
+    async def test_runtime_stops_on_rejected_host_identity(self):
         wrong = replace(
             self.binding,
             host_public_key=asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode(),
         )
-        attempts = []
-
-        def factory():
-            attempts.append(True)
-            return self.transport(binding=wrong)
-
-        manager = SessionManager(frozenset({T}), transport_factory=factory)
-        await asyncio.wait_for(manager.run(), 3)
-        self.assertEqual(attempts, [True])
-        self.assertFalse(manager.connected)
+        _, runtime, owner, _, target = await self.ssh_environment(wrong)
+        with patch.object(runtime, "transport_factory", wraps=runtime.transport_factory) as factory:
+            runtime.start(owner, target, str(uuid4()), PasswordAuth(PASSWORD))
+            entry = runtime.active[target]
+            await asyncio.wait_for(entry.task, 3)
+        factory.assert_called_once()
+        self.assertFalse(entry.manager.connected)
         self.assertEqual(self.authentications, [])
-        self.assertIsNone(manager.rpc)
+        self.assertNotIn(target, runtime.active)
+        self.assertNotIn(target, runtime.recovering)
+        self.assertEqual(runtime.status(owner, target)["errorCode"], "ssh_host_identity")
 
     async def test_dual_client_pending_replay_resolved_and_disconnect(self):
         await self.exercise_dual_clients(self.binding)
@@ -1347,10 +1355,25 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         native = AppServer(local, lambda *_: None)
         await native.connect()
         self.assertEqual(await native.call("thread/loaded/list", {}), {"data": [T]})
-        transport = self.transport(KeyAuth(self.client_key), binding)
-        manager = SessionManager(frozenset({T}), transport_factory=lambda: transport, reconnect=False)
-        task = asyncio.create_task(manager.run())
-        self.tasks.append(task)
+        # A Windows target must be remote in the registry. Route its reserved
+        # test address only to this fixture's isolated loopback SSH server.
+        approved = replace(binding, address="192.0.2.40") if binding.windows else binding
+        _, runtime, owner, _, target = await self.ssh_environment(approved)
+        if binding.windows:
+
+            def loopback_wire(bound, credential, **kwargs):
+                self.assertEqual(bound.address, approved.address)
+                return self.transport(credential, replace(bound, address=binding.address), **kwargs)
+
+            runtime.transport_factory = loopback_wire
+        runtime.start(owner, target, str(uuid4()), KeyAuth(self.client_key))
+        entry = runtime.active[target]
+        self.tasks.append(entry.task)
+        manager = entry.manager
+        manager.allowlist = frozenset({T})
+        await self.until(lambda: entry.online or entry.task.done())
+        self.assertTrue(entry.online, runtime.status(owner, target)["errorCode"])
+        await runtime.scan_loaded(entry, manager.epoch, lambda: True)
         await self.until(
             lambda: manager.synchronized and T in manager.states and bool(manager.states[T].pending)
         )
@@ -1365,8 +1388,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await self.until(lambda: not manager.states[T].pending)
         for conn in list(self.ssh_clients):
             conn.abort()
-        await asyncio.wait_for(task, 5)
+        await asyncio.wait_for(entry.task, 5)
         self.assertFalse(manager.connected)
+        self.assertNotIn(target, runtime.active)
         self.assertEqual(await native.call("thread/loaded/list", {}), {"data": [T]})
         self.assertFalse(any(method is None or method.startswith("turn/") for method in self.requests))
         self.assertEqual(

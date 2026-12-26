@@ -133,6 +133,8 @@ test('message receipt must match the original action, target, ID and thread', as
     await check.waitFor()
     for (override of [
       { action: 'interrupt' },
+      { action: '', state: 'rejected' },
+      { action: null, state: 'rejected' },
       { threadId: 'other' },
       { targetId: 'west' },
       { operationId: '0'.repeat(32) },
@@ -140,6 +142,8 @@ test('message receipt must match the original action, target, ID and thread', as
       await Promise.all([page.waitForResponse('**/targets/east/operations/*'), check.click()])
       await page.locator('.composer').getByText(record.operationId, { exact: true }).waitFor()
       assert.equal(await editor.inputValue(), '')
+      assert.equal(await button(page, '发送失败').count(), 0)
+      assert.equal(posts.length, 1)
     }
     override = {}
     await check.click()
@@ -147,6 +151,225 @@ test('message receipt must match the original action, target, ID and thread', as
     assert.equal(posts.length, 1)
   })
 })
+
+for (const [code, phase, released] of [
+  ['STALE_SCOPE', 'before_dispatch', true],
+  ['STALE_SCOPE', 'unverified', false],
+  ['OPERATION_ID_CONFLICT', 'before_dispatch', false],
+]) {
+  test('a 409 only releases the composer on a definite refusal · ' + code + ' ' + phase, async () => {
+    await withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow, commandWrites } = ctx
+      await login(ctx)
+      await sessionRow('项目 A').click()
+      const editor = page.getByLabel('会话消息输入')
+      const send = button(page, '发送')
+      const path = '**/targets/east/threads/shared/messages'
+      const reads = []
+      await page.route('**/targets/east/operations/*', (route) => {
+        reads.push(new URL(route.request().url()).pathname.split('/').at(-1))
+        return hidden(route)
+      })
+      await page.route(
+        path,
+        (route) => {
+          commandWrites.push({ body: route.request().postDataJSON() })
+          return route.fulfill({
+            status: 409,
+            json: {
+              detail: '当前操作无法继续。',
+              code,
+              phase,
+              nextAction: phase === 'before_dispatch' ? 'correct' : 'reconcile',
+            },
+          })
+        },
+        { times: 1 },
+      )
+      await editor.fill('核对旧代次')
+      await send.click()
+      if (released) {
+        await page.getByRole('status', { name: '发送失败' }).waitFor()
+        assert.equal(commandWrites.length, 1)
+        await editor.fill('重新决定发送的下一条')
+        await Promise.all([page.waitForResponse(path), send.click()])
+        assert.equal(commandWrites.length, 2)
+        assert.equal(commandWrites[1].body.text, '重新决定发送的下一条')
+        assert.notEqual(commandWrites[0].body.operationId, commandWrites[1].body.operationId)
+        await page.locator('.composer-stop:enabled').waitFor()
+        await page.reload()
+        await sessionRow('项目 A').click()
+        await editor.fill('刷新后仍能继续输入')
+        await page.locator('button.send:enabled').waitFor()
+        assert.equal(commandWrites.length, 2)
+        assert.deepEqual(reads, [])
+      } else {
+        await page.getByRole('status', { name: '发送结果待核对' }).waitFor()
+        assert.equal(await button(page, '发送失败').count(), 0)
+        const check = button(page, '核对操作')
+        await Promise.all([page.waitForResponse('**/targets/east/operations/*'), check.click()])
+        await page.reload()
+        await check.waitFor()
+        await editor.fill('结果仍然未知')
+        assert.equal(await send.isEnabled(), false)
+        assert.equal(commandWrites.length, 1)
+        assert.ok(reads.length > 0 && reads.every((id) => id === commandWrites[0].body.operationId))
+      }
+    })
+  })
+}
+
+test('a rejected receipt after preflight requires explicit retry against the newly visible turn', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls, commandWrites, a } = ctx
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64) }
+    await login(ctx)
+    await sessionRow('项目 A').click()
+    const editor = page.getByLabel('会话消息输入')
+    const path = '**/targets/east/threads/shared/messages'
+    await page.route(
+      path,
+      (route) => {
+        const body = route.request().postDataJSON()
+        commandWrites.push({ body })
+        // A peer starts a turn after the last control read. The server returns
+        // a valid operation receipt over HTTP 200, but rejected the write.
+        Object.assign(a, { status: 'active', activeTurnId: 'peer-turn' })
+        controls.controlStatusOverride = { inputVersion: 'b'.repeat(64) }
+        return route.fulfill({
+          json: {
+            targetId: 'east',
+            threadId: 'shared',
+            operationId: body.operationId,
+            action: 'message',
+            state: 'rejected',
+            reviewed: false,
+          },
+        })
+      },
+      { times: 1 },
+    )
+    await editor.fill('原空闲轮次的消息')
+    await button(page, '发送').click()
+    const failed = button(page, '发送失败')
+    await failed.waitFor()
+    await page.locator('.composer-stop:enabled').waitFor()
+    assert.equal(commandWrites.length, 1)
+    const original = commandWrites[0].body
+    assert.equal(original.expectedTurnId, null)
+    assert.equal(original.inputVersion, 'a'.repeat(64))
+    await editor.fill('独立草稿')
+    await failed.click()
+    await page.getByText(/将原消息和附件追加到当前轮次/).waitFor()
+    await Promise.all([page.waitForResponse(path), button(page, '重新发送').click()])
+    assert.equal(commandWrites.length, 2)
+    const retry = commandWrites[1].body
+    assert.notEqual(retry.operationId, original.operationId)
+    assert.equal(retry.text, original.text)
+    assert.equal(retry.expectedTurnId, 'peer-turn')
+    assert.equal(retry.inputVersion, 'b'.repeat(64))
+    assert.equal(await editor.inputValue(), '独立草稿')
+  })
+})
+
+test('a lost reply after dispatch stays locked until a matching receipt, without another POST', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow } = ctx
+    await login(ctx)
+    await sessionRow('项目 A').click()
+    const editor = page.getByLabel('会话消息输入')
+    const posts = []
+    const reads = []
+    let available = false
+    await page.route('**/targets/east/threads/shared/messages', (route) => {
+      posts.push(route.request().postDataJSON())
+      return route.abort('failed')
+    })
+    const lookup = '**/targets/east/operations/*'
+    await page.route(lookup, (route) => {
+      const request = route.request()
+      const id = new URL(request.url()).pathname.split('/').at(-1)
+      reads.push({ id, method: request.method() })
+      if (!available) return hidden(route)
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          operationId: posts[0].operationId,
+          action: 'message',
+          state: 'confirmed',
+          reviewed: false,
+        },
+      })
+    })
+    await editor.fill('服务端已接收，客户端未收到响应')
+    await button(page, '发送').click()
+    const unknown = button(page, '发送结果待核对')
+    await unknown.waitFor()
+    await Promise.all([page.waitForResponse(lookup), unknown.click()])
+    assert.equal(await button(page, '重新发送').count(), 0)
+    assert.equal(posts.length, 1)
+    await page.reload()
+    const check = button(page, '核对操作')
+    await check.waitFor()
+    await editor.fill('尚未发送的独立草稿')
+    await editor.press('Enter')
+    const draft = await editor.inputValue()
+    assert.equal(draft.trim(), '尚未发送的独立草稿')
+    assert.equal(await button(page, '发送').isEnabled(), false)
+    available = true
+    await Promise.all([page.waitForResponse(lookup), check.click()])
+    await page.locator('button.send:enabled').waitFor()
+    assert.equal(await editor.inputValue(), draft)
+    assert.equal(posts.length, 1)
+    assert.ok(
+      reads.length >= 2 && reads.every(({ id, method }) => id === posts[0].operationId && method === 'GET'),
+    )
+  })
+})
+
+for (const reviewed of [false, true]) {
+  test('an exact redacted receipt clears only the manually reviewed operation · ' + reviewed, async () => {
+    await withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow, controls, commandRecords, commandWrites, versions } = ctx
+      await login(ctx)
+      await sessionRow('项目 A').click()
+      const editor = page.getByLabel('会话消息输入')
+      controls.loseNext = true
+      await editor.fill('仅查询原操作')
+      await button(page, '发送').click()
+      await button(page, '核对操作').waitFor()
+      const op = commandRecords.at(-1)
+      assert.equal(op.state, 'unknown')
+      // After reconnection an accountless receipt is only visible by exact ID.
+      Object.assign(op, { threadId: null, lookupOnly: true, reviewed })
+      versions.east.epoch = 'replacement'
+      await page.reload()
+      await sessionRow('项目 A').click()
+      await button(page, '核对上次操作').click()
+      const panel = page.getByRole('dialog', { name: '会话操作记录' })
+      const row = panel.locator('.operation-history-item').filter({ hasText: op.operationId })
+      await panel.getByLabel('操作 ID', { exact: true }).fill(op.operationId)
+      await button(panel, '按 ID 查询').click()
+      if (!reviewed) {
+        await row.getByText('结果未知', { exact: true }).waitFor()
+        page.once('dialog', (dialog) => dialog.accept())
+        await button(row, '已在原终端核对').click()
+      }
+      await row.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
+      assert.doesNotMatch(await row.innerText(), /shared/)
+      assert.equal(op.state, 'unknown')
+      assert.equal(op.reviewed, true)
+      await button(panel, '关闭操作记录').click()
+      await button(page, '核对操作').waitFor({ state: 'detached' })
+      await page.reload()
+      await sessionRow('项目 A').click()
+      await editor.fill('新草稿')
+      await page.locator('button.send:enabled').waitFor()
+      assert.equal(commandWrites.length, 1)
+    })
+  })
+}
 
 for (const outcome of ['partial', 'rejected', 'ambiguous']) {
   test('one batch ID survives a missing receipt · ' + outcome, async () => {

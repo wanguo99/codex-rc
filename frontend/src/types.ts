@@ -1,4 +1,4 @@
-import type { components } from './generated-central-api'
+import type { components } from './generated-api-v2'
 
 import type { ThreadSummary, Turn, HistoryPage } from './domain/session'
 export * from './domain/session'
@@ -17,6 +17,7 @@ export function normalizeHistoryPage(wire: components['schemas']['TargetTranscri
   )
     throw new Error('会话消息格式不兼容。')
   return {
+    prefetchOlder: wire.prefetchOlder === true,
     turns: wire.turns.map((turn) => ({
       ...turn,
       status: typeof turn.status === 'string' ? turn.status : 'unknown',

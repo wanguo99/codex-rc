@@ -56,7 +56,8 @@ FIELDS = {
     "AgentMessageDeltaNotification": {"threadId", "turnId", "itemId", "delta"},
     "ThreadStatusChangedNotification": {"threadId", "status"},
     "ServerRequestResolvedNotification": {"threadId", "requestId"},
-    "ThreadTurnsListParams": {"threadId", "limit", "cursor", "sortDirection"},
+    "ThreadResumeParams": {"threadId", "excludeTurns", "initialTurnsPage"},
+    "ThreadTurnsListParams": {"threadId", "limit", "cursor", "sortDirection", "itemsView"},
     "ThreadSettingsUpdateParams": {"threadId", "model", "effort", "serviceTier", "permissions"},
     "PermissionProfileListParams": {"cwd", "limit", "cursor"},
     "ThreadDeleteParams": {"threadId"},
@@ -88,17 +89,71 @@ def declared(path):
     return {m for x in schema["oneOf"] for m in x.get("properties", {}).get("method", {}).get("enum", [])}
 
 
-def verify_item_page(schema):
+def definition(schema, field):
+    """Resolve only the CLI's local references, never an unrelated definition."""
+    ref = field.get("$ref")
+    if isinstance(ref, str) and ref.startswith("#/definitions/"):
+        return schema.get("definitions", {}).get(ref.removeprefix("#/definitions/"), {})
+    return {}
+
+
+def optional_definition(schema, field):
+    choices = [choice for choice in field.get("anyOf", [field]) if choice.get("type") != "null"]
+    return definition(schema, choices[0]) if len(choices) == 1 else {}
+
+
+def verify_history_params(schema, method):
+    fields = schema.get("properties", {})
+    if method == "thread/resume":
+        if fields.get("excludeTurns", {}).get("type") != "boolean":
+            raise SystemExit("Incompatible thread/resume excludeTurns")
+        fields = optional_definition(schema, fields.get("initialTurnsPage", {})).get("properties", {})
+    if method in {"thread/items/list", "thread/items/read"}:
+        if fields.get("deferImages", {}).get("type") != "boolean":
+            raise SystemExit(f"Incompatible {method} deferImages")
+        if method == "thread/items/read":
+            return
+    else:
+        view = optional_definition(schema, fields.get("itemsView", {}))
+        if not any("notLoaded" in option.get("enum", []) for option in view.get("oneOf", [view])):
+            raise SystemExit(f"Incompatible {method} metadata-only itemsView")
+    direction = optional_definition(schema, fields.get("sortDirection", {}))
+    if "desc" not in direction.get("enum", []):
+        raise SystemExit(f"Incompatible {method} sortDirection")
+    limit = fields.get("limit", {})
+    if (
+        limit.get("type") not in ("integer", ["integer", "null"], ["null", "integer"])
+        or limit.get("minimum", 0) > 1
+        or limit.get("maximum", 100)
+        < {"thread/resume": 1, "thread/turns/list": 2, "thread/items/list": 16}[method]
+    ):
+        raise SystemExit(f"Incompatible {method} limit")
+
+
+def verify_item_page(schema, method="thread/items/list"):
     # Follow the actual response shape. A schema may also contain an unrelated
     # legacy definition with all the expected fields.
     data = schema.get("properties", {}).get("data", {})
-    ref = data.get("items", {}).get("$ref")
-    prefix = "#/definitions/"
-    if data.get("type") != "array" or not isinstance(ref, str) or not ref.startswith(prefix):
-        raise SystemExit("Incompatible thread/items/list data reference")
-    entry = schema.get("definitions", {}).get(ref.removeprefix(prefix), {})
+    entry = definition(schema, data.get("items", {}))
+    if data.get("type") != "array" or not entry:
+        raise SystemExit(f"Incompatible {method} data reference")
     if not {"turnId", "item", "startedAtMs", "completedAtMs"} <= entry.get("properties", {}).keys():
-        raise SystemExit("Incompatible thread/items/list entry fields")
+        raise SystemExit(f"Incompatible {method} entry fields")
+
+
+def verify_turn_page(schema, method):
+    page = schema
+    if method == "thread/resume":
+        page = optional_definition(schema, schema.get("properties", {}).get("initialTurnsPage", {}))
+    fields = page.get("properties", {})
+    data = fields.get("data", {})
+    turn = definition(schema, data.get("items", {}))
+    if (
+        fields.get("nextCursor", {}).get("type") not in (["string", "null"], ["null", "string"])
+        or data.get("type") != "array"
+        or not {"id", "status", "items"} <= turn.get("properties", {}).keys()
+    ):
+        raise SystemExit(f"Incompatible {method} turn page")
 
 
 def main():
@@ -122,7 +177,18 @@ def main():
     ]
     if not {"parentThreadId", "attachedToThreadId", "forkedFromId", "status"} <= thread.keys():
         raise SystemExit("Incompatible thread relationship metadata")
-    verify_item_page(json.loads((args.schema / "v2/ThreadItemsListResponse.json").read_text()))
+    for method, name in [
+        ("thread/resume", "ThreadResume"),
+        ("thread/turns/list", "ThreadTurnsList"),
+        ("thread/items/list", "ThreadItemsList"),
+        ("thread/items/read", "ThreadItemsRead"),
+    ]:
+        verify_history_params(json.loads((args.schema / "v2" / f"{name}Params.json").read_text()), method)
+        response = json.loads((args.schema / "v2" / f"{name}Response.json").read_text())
+        if method.startswith("thread/items/"):
+            verify_item_page(response, method)
+        else:
+            verify_turn_page(response, method)
     item_list = json.loads((args.schema / "v2/ThreadItemsListParams.json").read_text())
     deferral = item_list["definitions"]["ThreadItemOutputDeferral"]["properties"]
     if {"$ref": "#/definitions/ThreadItemOutputDeferral"} not in item_list["properties"]["deferOutput"].get(

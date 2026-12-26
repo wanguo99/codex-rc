@@ -1,10 +1,14 @@
 # Codex RC 7002 部署交接与统一目录规划
 
+> 2026-12-26 [历史分轮读取修复](architecture-overview.md#按轮次和数据量读取历史)在隔离环境验证。当前账号的统一发布入口只读预检返回 `Not an authorized release account.`。由维护者切换获授权账号发布，尚无本次线上切换和验收结果。
+
+> 2026-12-26 [单一服务候选 86c8b77](single-service-implementation.md#linux-x86_64-单文件)在隔离环境验证了 Linux 单文件、升级与回退。统一入口 `codex-rc-release --check` 返回 `Not an authorized release account.`。未读取生产凭据、切换程序或重启 7002。[第 235 节](#login-route-be917fc)是上次部署记录，本轮未复核线上运行版本。
+
 > **现行部署（2026-12-10）**：7002 已迁移为固定的 `/usr/local/codex-rc/codex-rc` Linux 单文件；历史源码、静态版本目录和 `current` 链接已经在新服务验证后清理。下文第 1–90 节为当时实际记录，旧路径与程序回退点不再是当前部署方式。数据库快照及私有配置继续保留。见 [第 91 节](#91-linux-单文件统一部署2026-12-10)。
 
-本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
+本记录用于将独立的 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 180 节，终端直接粘贴](#release-9d587e1)。此前见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署记录见[第 235 节](#login-route-be917fc)。此前见[第 180 节，终端直接粘贴](#release-9d587e1)。此前见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1982,9 +1986,31 @@ Chromium、WebKit 各 8 项专项和完整浏览器回归通过，覆盖菜单�
 - 单文件 SHA-256 4233154de551542c55a141653b3552f8034b2ffa0d2cee29847fb79da4b5b966
 - 内嵌首页 SHA-256 0eb0b726481214fd64a8d19283075f34189af8d8805d82aa7847eff57002e238
 
+<a id="login-route-be917fc"></a>
+
 ## 235. 2026-12-25 独立登录地址与标准表单
 
 7002 从 abcb4f7ce66a 切换到 be917fc5d078，版本 0.0.4、库 v25。移除主动凭据调用，支持密码显隐。隔离 Chromium 使用模拟服务及合成账号，原生保存和双字段回填通过，未使用用户的 Chrome 配置。三引擎登录回归、10 项后端测试、15 组身份基线、升级回退和备份验证通过。四入口两轮就绪、匿名 HTTP/WSS 和各 50 项资源通过。回环 HTTPS 的 /login、/central/login、/ 均与内嵌首页摘要一致。两轮日志汇总均为 other 1，原因未核实。
 
 - 单文件 SHA-256 e0e69f2ca57200f80aff30e762cb146294c034a0258388222db2fb90e4d9e9f5
 - 内嵌首页 SHA-256 abfec13478c16c0609dfde25bcffcf7e33f5bb745b8779ece72a505b43071d32
+
+<a id="release-d3a47be"></a>
+
+## 236. 2026-12-26 单一服务和历史分轮读取
+
+7002 从 be917fc5d078 切换到 d3a47be82dd5，版本 0.0.4、库 v25。隔离容器构建保留 35 个前版资源。117 项后端专项、68 项前端领域及列表测试、身份调用预算、体积与契约检查、首次运行、升级及回退演练通过。统一发布器验证配置和备份，四个 HTTPS 入口两轮就绪、未登录 HTTP/WSS 和各 53 项资源通过。回环 /、/login 和 /central/login 的页面摘要均与构建一致。两轮日志汇总各显示 other 2，未取得原文，原因未核实。本次未操作真实会话，未复核远端依赖审计。
+
+- 单文件 SHA-256 fcc1eddac571439b1b7852849c06c203c64e5635bdb1a221554f805050d94798
+- 内嵌首页 SHA-256 97fea80b541f464b73fa1887311be24a4cc58af6fcb881b315ebb09e487f2934
+
+### d3a47be 独立复核
+
+2026-12-26，使用同一应用提交的独立构建和一次性测试环境验证[历史分轮读取](architecture-overview.md#按轮次和数据量读取历史)。
+
+- **原生连接**。Codex 0.180.0 使用回环模拟提供方和隔离 SSH。旧实现一次读取 5 轮约 35.5 MB 的合成内容，触发 WebSocket 1009。新实现可以逐轮读完。大、小会话并存 133.5 秒，27 次扫描各会话只订阅一次，未重新认证 SSH。单条 34 MB 超限时，正文返回 409，主通道和另一客户端仍可用。此为短测，未取得实际用户连接的关闭码。
+- **未加载历史**。5 轮大记录全部翻完后会话仍未加载。随后手动恢复只派发一次 `thread/resume`，模型请求数未增长。另一个 6 轮小会话按 1、2、2、1 轮返回。
+- **本地验收**。主机和离线 Linux 容器各运行后端 678 项，均通过 669 项、跳过 9 项。Chromium 工作台分域 195 项通过，自动补读专项在 Chromium、Firefox、WebKit 各通过 10 项。双浏览器回执、类型、构建体积、OpenAPI 兼容检查通过。独立包内外摘要、首次启动、HTTPS/WSS、升级、重启与回退通过。候选包的分发声明清单仍缺 `http_ece` 1.2.1 的文本，未做正式发行。
+- **线上复核**。回环 HTTPS 的 `/` 与 `/login` 均包含 `d3a47be` 完整构建标记，SHA-256 与上方内嵌首页一致。就绪接口返回 200，未认证目标列表返回 401。独立打包的单文件哈希与发布账号的产物不同，线上程序摘要以上方发布记录为准。
+- **用户复测**。更新后原受影响账号在会话列表和此前的大历史会话中均保持在线，未再出现连接成功后很快掉线的现象。此项来自用户的短时反馈，长期稳定性仍需观察。
+- **远端检查**。[应用提交的 CI](https://github.com/wanguo99/codex-rc/actions/runs/51892841353) 在 `scripts/container-job.sh` 第 41 行的 `pip-audit` 退出，退出码为 1。匿名日志接口返回 403，公开注释无法确认失败原因。本地离线构建未替代这项审计。

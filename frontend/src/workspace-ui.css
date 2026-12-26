@@ -1,5 +1,4 @@
-/* Shared workspace presentation for Local and Central.
-   Geometry and behavior stay with the existing components. */
+/* Workspace presentation. Geometry and behavior stay with the components. */
 
 .workspace {
   position: relative;
@@ -255,12 +254,6 @@
   border-radius: var(--radius);
 }
 
-.dialog-header,
-.dialog-footer {
-  background: var(--panel);
-  border-color: var(--border);
-}
-
 .dialog-header h2 {
   font-size: 18px;
   font-weight: 650;
@@ -296,7 +289,7 @@
   border-radius: 9px;
 }
 
-.central-status-footer {
+.session-status-bar {
   color: var(--muted);
 }
 
@@ -344,14 +337,6 @@ select:focus-visible,
 }
 
 /* Batch mode is part of the existing list, not a second session catalog. */
-.batch-result {
-  display: grid;
-  gap: 3px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
 .group-toolbar .batch-mode-active {
   background: var(--accent-bg);
   color: var(--chat-link);

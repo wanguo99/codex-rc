@@ -115,7 +115,7 @@ def default_state_directory() -> Path:
 def require_unprivileged():
     administrators = win32security.ConvertStringSidToSid(_ADMINISTRATORS)
     if win32security.CheckTokenMembership(None, administrators) or _service_sid() == _SYSTEM:
-        raise ValueError("Central must run under an ordinary Windows user token.")
+        raise ValueError("Codex RC must run under an ordinary Windows user token.")
 
 
 def _service_sid() -> str:
@@ -129,11 +129,11 @@ def _local_path(path: Path) -> Path:
     if len(path.drive) != 2 or any(
         part in {"..", "."} or os.path.isreserved(part) for part in path.parts[1:]
     ):
-        raise ValueError("Central state requires a normal path on a local NTFS volume.")
+        raise ValueError("Codex RC state requires a normal path on a local NTFS volume.")
     if win32file.GetDriveType(path.anchor) != win32con.DRIVE_FIXED:
-        raise ValueError("Central state requires a local fixed NTFS volume.")
+        raise ValueError("Codex RC state requires a local fixed NTFS volume.")
     if win32api.GetVolumeInformation(path.anchor)[4].upper() != "NTFS":
-        raise ValueError("Central state requires an NTFS volume.")
+        raise ValueError("Codex RC state requires an NTFS volume.")
     return path
 
 
@@ -157,30 +157,30 @@ def _open_handle(path, access=win32con.READ_CONTROL, *, creation=win32con.OPEN_E
             raise FileNotFoundError(str(path)) from exc
         if exc.winerror in (winerror.ERROR_FILE_EXISTS, winerror.ERROR_ALREADY_EXISTS):
             raise FileExistsError(str(path)) from exc
-        raise OSError(f"Cannot open Central state object ({exc.winerror}).") from exc
+        raise OSError(f"Cannot open Codex RC state object ({exc.winerror}).") from exc
     with closing(handle):
         yield handle
 
 
 def _validate_handle(handle, user: str, *, directory: bool, private: bool):
     if win32file.GetFileType(handle) != win32con.FILE_TYPE_DISK:
-        raise ValueError("Central state requires regular files and directories.")
+        raise ValueError("Codex RC state requires regular files and directories.")
     info = win32file.GetFileInformationByHandle(handle)
     flags, links = info[0], info[7]
     if (
         flags & win32con.FILE_ATTRIBUTE_REPARSE_POINT
         or bool(flags & win32con.FILE_ATTRIBUTE_DIRECTORY) != directory
     ):
-        raise ValueError("Central state must not use reparse points or unexpected file types.")
+        raise ValueError("Codex RC state must not use reparse points or unexpected file types.")
     if not directory and links != 1:
-        raise ValueError("Central state must not use hard links.")
+        raise ValueError("Codex RC state must not use hard links.")
     descriptor = win32security.GetSecurityInfo(handle, win32security.SE_FILE_OBJECT, _SECURITY)
     owner = descriptor.GetSecurityDescriptorOwner()
     dacl = descriptor.GetSecurityDescriptorDacl()
     trusted = {user, _SYSTEM} if private else {user, _SYSTEM, _ADMINISTRATORS, _TRUSTED_INSTALLER}
     owner_sid = win32security.ConvertSidToStringSid(owner)
     if dacl is None or (owner_sid != user if private else owner_sid not in trusted):
-        raise ValueError("Central state has an unexpected owner or unrestricted permissions.")
+        raise ValueError("Codex RC state has an unexpected owner or unrestricted permissions.")
     # OWNER RIGHTS applies only to the verified owner, including Python's private temporary directories.
     trusted.add(_OWNER_RIGHTS)
     for index in range(dacl.GetAceCount()):
@@ -195,7 +195,7 @@ def _validate_handle(handle, user: str, *, directory: bool, private: bool):
             unsafe = _REPLACE_RIGHTS if directory else _REPLACE_RIGHTS | _WRITE_RIGHTS
             if win32security.ConvertSidToStringSid(sid) in trusted or (not private and not mask & unsafe):
                 continue
-        raise ValueError("Central state permissions allow access or replacement by another user.")
+        raise ValueError("Codex RC state permissions allow access or replacement by another user.")
     return info[4], info[8], info[9]
 
 
@@ -229,9 +229,11 @@ def _parent_handles(path: Path, user: str, *, create=False, private_parent=False
             except FileNotFoundError:
                 raise
             except OSError as exc:
-                raise OSError(f"Cannot inspect Central state ancestor at depth {level}: {exc}") from exc
+                raise OSError(f"Cannot inspect Codex RC state ancestor at depth {level}: {exc}") from exc
             except ValueError as exc:
-                raise ValueError(f"Central state ancestor at depth {level} failed validation: {exc}") from exc
+                raise ValueError(
+                    f"Codex RC state ancestor at depth {level} failed validation: {exc}"
+                ) from exc
         yield
 
 
@@ -240,7 +242,7 @@ def _create_directory(path: Path, user: str, *, exist_ok=True) -> None:
         win32file.CreateDirectory(str(path), _security_attributes(user, directory=True))
     except pywintypes.error as exc:
         if exc.winerror != winerror.ERROR_ALREADY_EXISTS:
-            raise OSError(f"Cannot create private Central directory ({exc.winerror}).") from exc
+            raise OSError(f"Cannot create private Codex RC directory ({exc.winerror}).") from exc
         if not exist_ok:
             raise FileExistsError(str(path)) from exc
 
@@ -307,7 +309,7 @@ def _publish(staged: Path, destination: Path, flags=0) -> None:
     except pywintypes.error as exc:
         if exc.winerror in (winerror.ERROR_ALREADY_EXISTS, winerror.ERROR_FILE_EXISTS):
             raise FileExistsError(str(destination)) from exc
-        raise OSError(f"Cannot publish Central state ({exc.winerror}).") from exc
+        raise OSError(f"Cannot publish Codex RC state ({exc.winerror}).") from exc
 
 
 def publish_new_private_file(staged: Path, destination: Path) -> None:
@@ -356,7 +358,7 @@ def lock_state_directories(*directories: Path):
                     raise ValueError(
                         "Another Codex RC instance is using this private state directory."
                     ) from None
-                raise OSError(f"Cannot lock the Central directory ({exc.winerror}).") from exc
+                raise OSError(f"Cannot lock the Codex RC directory ({exc.winerror}).") from exc
         yield
 
 

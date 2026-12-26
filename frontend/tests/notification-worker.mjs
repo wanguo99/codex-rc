@@ -9,7 +9,7 @@ test('notifications: verify device before display and open only this installatio
     opened = []
   let allowed = false
   const checks = []
-  const scope = 'https://fixture.invalid/central/'
+  const scope = 'https://fixture.invalid/'
   const self = {
     registration: { scope, showNotification: (title, options) => shown.push({ title, ...options }) },
     clients: { matchAll: async () => [], openWindow: (url) => opened.push(url) },
@@ -66,6 +66,11 @@ test('notifications: verify device before display and open only this installatio
   handlers.notificationclick({ notification: { ...shown[0], close() {} }, waitUntil })
   await pending
   assert.deepEqual(opened, [scope + '#notice=' + ticket])
+  // A notification from a previously installed worker also opens the root workspace.
+  self.registration.scope = scope + 'central/'
+  handlers.notificationclick({ notification: { ...shown[0], close() {} }, waitUntil })
+  await pending
+  assert.equal(opened.pop(), scope + '#notice=' + ticket)
   const calls = []
   const client = {
     url: scope + '?app=1',
@@ -74,6 +79,9 @@ test('notifications: verify device before display and open only this installatio
   }
   self.clients.matchAll = async () => [
     { ...client, url: scope + 'other', focus: async () => calls.push('wrong') },
+    { ...client, url: scope + 'central/other', focus: async () => calls.push('wrong') },
+    { ...client, url: 'https://other.invalid/central/', focus: async () => calls.push('wrong') },
+    { ...client, url: scope + 'central/', frameType: 'nested', focus: async () => calls.push('wrong') },
     {
       ...client,
       focus: async () => {

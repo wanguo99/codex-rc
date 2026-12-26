@@ -11,6 +11,7 @@ from uuid import uuid4
 from . import __version__
 
 from websockets.asyncio.client import ClientConnection
+from websockets.exceptions import ConnectionClosed
 
 from .transport import AppServerTransport
 
@@ -66,6 +67,8 @@ class RpcError(Exception):
 class AppServer:
     """One bidirectional connection; RPC responses and server requests are distinct."""
 
+    history_only = False
+
     def __init__(self, transport: AppServerTransport, event: Callable[[dict, int], None]):
         self.transport = transport
         self.event = event
@@ -98,7 +101,10 @@ class AppServer:
                 "initialize",
                 {
                     "clientInfo": {"name": "codex-rc", "title": "Codex RC", "version": __version__},
-                    "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
+                    "capabilities": {
+                        "experimentalApi": True,
+                        **({"requiredHumanApproval": True} if not self.history_only else {}),
+                    },
                 },
             )
             await self.send({"method": "initialized"})
@@ -107,6 +113,7 @@ class AppServer:
             raise
 
     async def _read(self) -> None:
+        oversized = False
         try:
             assert self.ws is not None
             async for raw in self.ws:
@@ -144,12 +151,21 @@ class AppServer:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            log.warning("App Server connection ended (%s)", type(exc).__name__)
+            oversized = isinstance(exc, ConnectionClosed) and any(
+                frame and frame.code == 1009 for frame in (exc.sent, exc.rcvd)
+            )
+            if not self.history_only or not oversized:
+                log.warning("App Server connection ended (%s)", type(exc).__name__)
         finally:
             self.closed.set()
             for f in self.waiters.values():
                 if not f.done():
-                    f.set_exception(ConnectionResetError("App Server disconnected"))
+                    if oversized and self.history_only:
+                        f.set_exception(
+                            RpcError(-1, "History response too large", reason="history_too_large")
+                        )
+                    else:
+                        f.set_exception(ConnectionResetError("App Server disconnected"))
 
     async def send(self, msg: dict, *, before_send: Callable[[], None] | None = None) -> None:
         if self.ws is None or self.closed.is_set():

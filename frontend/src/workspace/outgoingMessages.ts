@@ -170,17 +170,20 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     return item
   }
 
-  function previewMessage(scope: SessionRef, text: string, options: PreviewOptions): SubmissionPreview {
-    return attempt(addPreview(scope, text, options, 'submitting'))
+  function previewMessage(
+    scope: SessionRef,
+    text: string,
+    options: PreviewOptions,
+    restoreDraft?: () => boolean,
+  ): SubmissionPreview {
+    return attempt(addPreview(scope, text, options, 'submitting'), restoreDraft)
   }
-  function attempt(item: Preview): SubmissionPreview {
+  function attempt(item: Preview, restoreDraft?: () => boolean): SubmissionPreview {
     const scope = item.scope
-    const retry = item.state === 'rejected'
     item.state = 'submitting'
     item.operationId = undefined
     item.reviewed = false
     return {
-      retry,
       submitted(id, turn) {
         if (turn !== undefined) item.expectedTurnId = turn
         // Only the adapter assigns a real operation ID, after all preflight
@@ -188,7 +191,11 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
         if (showing(scope)) item.baseline = new Set(messages.value.map(({ key }) => key))
         item.operationId = id
       },
-      refused: () => reject(item),
+      refused(inputChanged) {
+        if (inputChanged && restoreDraft?.())
+          outgoing.value = outgoing.value.filter((entry) => entry !== item)
+        else reject(item)
+      },
     }
   }
 

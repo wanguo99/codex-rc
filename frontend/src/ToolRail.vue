@@ -11,11 +11,8 @@ const props = defineProps<{
   pinned: boolean
   mobile: boolean
   attentionCount: number
-  canManageConnections?: boolean
   updateAvailable?: boolean
   canManageUsers?: boolean
-  restricted: boolean
-  preferenceNotice: string
   activePanel?: Exclude<RailAction, 'sessions'>
   theme: ResolvedTheme
   themePreference: ThemePreference
@@ -79,9 +76,7 @@ function selected(id: (typeof primary)[number]['id']) {
     </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
-        v-for="item in primary.filter(
-          ({ id }) => (id !== 'connections' || canManageConnections) && (id !== 'users' || canManageUsers),
-        )"
+        v-for="item in primary.filter(({ id }) => id !== 'users' || canManageUsers)"
         :key="item.id"
         type="button"
         class="rail-tool"
@@ -173,8 +168,6 @@ function selected(id: (typeof primary)[number]['id']) {
       </button>
     </nav>
     <div class="rail-spacer"></div>
-    <p v-if="expanded && restricted" class="rail-notice">测试范围</p>
-    <p v-if="expanded && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
     <div class="rail-footer">
       <label
         class="rail-tool rail-theme-picker"
@@ -429,12 +422,6 @@ function selected(id: (typeof primary)[number]['id']) {
 }
 .rail-repository:hover {
   color: var(--rail-active-text);
-}
-.rail-notice {
-  padding: 0 10px;
-  color: var(--rail-text);
-  font-size: 11px;
-  overflow-wrap: anywhere;
 }
 .tool-rail.rail-wide {
   align-items: stretch;

@@ -40,23 +40,19 @@ import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
 import { fitViewport, workspaceViewport } from './workspaceViewport'
 import { observeViewport } from '../viewport'
-import {
-  clearReadingPositions,
-  readingPositions,
-  clearOpenSession,
-  readOpenSession,
-  saveOpenSession,
-} from './openSessionHistory'
+import { clearReadingPositions, readingPositions } from './readingPositions'
+import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
-import CentralStatusBar from '../CentralStatusBar.vue'
+import SessionStatusBar from '../SessionStatusBar.vue'
 import type { SettingsCommand } from '../domain/usage'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
+import { useOperationHistory } from './operationHistory'
 import { useAssetRefresh } from './assetRefresh'
 import { useSessionDrafts } from './draftsStore'
 import { useOutgoingMessages } from './outgoingMessages'
@@ -77,14 +73,9 @@ import LifecycleDialog from '../LifecycleDialog.vue'
 import SessionManagement from './SessionManagement.vue'
 import { useChatFullscreen } from './chatFullscreen'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
-import HistorySearchPanel from '../HistorySearchPanel.vue'
+import { useSessionDialogs } from './sessionDialogs'
 import { useSessionInspector } from './sessionInspector'
-import {
-  operationSettled,
-  type CommandRecord,
-  type OperationHistoryItem,
-  type OperationHistoryQuery,
-} from '../domain/operation'
+import { operationSettled } from '../domain/operation'
 import ToolRail, { type RailAction } from '../ToolRail.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
 import { useDesktopRail } from './desktopRail'
@@ -103,7 +94,6 @@ import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {
   captureSessionAlerts,
   resultTarget,
-  loadedState,
   useSessionCatalog,
   rowKey,
   type SessionRowRef as Row,
@@ -120,7 +110,6 @@ import { useProjectFileUpload } from './projectFileUpload'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
-const CentralSettings = defineAsyncComponent(() => import('../CentralSettings.vue'))
 const SettingsDialog = defineAsyncComponent(() => import('../SettingsDialog.vue'))
 
 const props = defineProps<{
@@ -133,7 +122,6 @@ const props = defineProps<{
   manageThreads: boolean
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
-  canManageConnections?: boolean
   manageUpdates?: boolean
   canManageUsers?: boolean
   tutorialOpen?: boolean
@@ -171,6 +159,7 @@ const {
   preparePanel,
   refreshMutes,
   retryMutes,
+  readingRevision,
   savePanel,
   savePersonal,
   saving: savingSettings,
@@ -343,8 +332,8 @@ function navigate(action: RailAction) {
     return
   }
   if (settingsPanel.value) closeSettings(false)
-  const centralTool = action === 'connections' || action === 'users' || action === 'tutorial'
-  if (props.connectionsOpen && !centralTool) emit('closeConnections')
+  const opensManagement = action === 'connections' || action === 'users' || action === 'tutorial'
+  if (props.connectionsOpen && !opensManagement) emit('closeConnections')
   closeDrawer(action === 'sessions')
   switch (action) {
     case 'sessions':
@@ -385,6 +374,7 @@ const {
   refs,
   replaceCatalog,
   restoredRow,
+  restoreRow,
   currentRowScope,
   currentRow,
   rememberInputTimes,
@@ -479,7 +469,6 @@ const {
       : refs.value,
   ),
   initialArchived: !!rememberedSession?.archived,
-  environmentLabels: props.adapter.environmentLabels,
   preference: prefs.data,
   inputTime,
   timeSource: {
@@ -524,7 +513,14 @@ const reader = useTranscriptReader(
   forgetForbidden,
   markSeen,
   updating,
-  readingPositions(props.identity, prefs.accountScope, targetRevision, () => appearance.value.syncReading),
+  readingPositions(
+    props.identity,
+    prefs.accountScope,
+    targetRevision,
+    readingRevision,
+    (scope) => appearanceLoaded.value && prefs.loaded(scope),
+    () => !!syncError.value,
+  ),
 )
 const { selected, transcript, chat } = reader
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
@@ -537,18 +533,29 @@ const reading = computed(() => fullscreen.value && (mobile.value || !fullscreenI
 watch(mobileChat, (visible) => {
   if (!visible) exitFullscreen()
 })
+const dialogs = useSessionDialogs(selected, archived, showToast)
 const {
+  settingsRef,
+  quotaRef,
   detailRef,
   historySearchRef,
+  inspectionOrigin,
+  openSessionDialog,
+  closeSessionDialog,
+  ModelPermissionsDialog,
+  QuotaDetailsDialog,
+  HistorySearchPanel,
+} = dialogs
+const {
   messageSearchOpen,
   messageQuery,
   messageMatch,
   messageMatches,
   messageIndex,
-  canSearchHistory,
   closeMessageSearch,
   stepMessage,
-  canLocateMessage,
+  findLoaded,
+  updateExpandedText,
   locateHistoryMessage,
   searchHistoryPage,
   historyItem,
@@ -557,7 +564,7 @@ const {
   activityLoader,
   contentLoader,
   itemLoader,
-} = useSessionInspector(props.adapter, reader, archived)
+} = useSessionInspector(props.adapter, reader, archived, dialogs)
 const drafts = useSessionDrafts(prefs.accountScope)
 const { outgoing, visibleOutgoing, attempt, previewMessage, previewAnswer, previewQueued, updateMessage } =
   useOutgoingMessages(reader, archived)
@@ -741,7 +748,6 @@ function addAttachments(event: Event) {
 function pasteFiles(files: Blob[]) {
   if (selected.value) void attach(files, { scope: selected.value, replace: null })
 }
-const settingsRef = ref<SessionRef | null>(null)
 function readModels(signal: AbortSignal) {
   const scope = settingsRef.value
   if (!scope || !sameSelection(scope)) throw new Error('会话已切换。')
@@ -758,7 +764,6 @@ async function applySettings(command: SettingsCommand) {
     throw new Error(commandError.value || '设置操作未确认，请核对。')
 }
 watch([selected, archived], () => {
-  settingsRef.value = null
   recordContext.value = null
   picking.value = null
   fileError.value = ''
@@ -774,43 +779,9 @@ function openCreationRecords(target?: string) {
   creationOpen.value = false
   recordContext.value = { target }
 }
-function knownOperations(target: string, threadId?: string): OperationHistoryItem[] {
-  const items = [
-    ...commands.operationHistory(target, threadId),
-    ...lifecycle.operationHistory(target, threadId),
-  ]
-  const scope = selected.value
-  if (scope?.target === target && (!threadId || threadId === scope.threadId))
-    items.unshift(...commandRecords.value.map((record) => ({ ...record, target, threadId: scope.threadId })))
-  return items
-}
 const operationTargets = computed(() => environments.value.filter((env) => env.manageable))
 const authorizedOperationTarget = (id: string) =>
   active && operationTargets.value.some((env) => env.target === id)
-function applyReceipt(item: OperationHistoryItem, result: CommandRecord) {
-  lifecycle.reviewKnown(item, result)
-  if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, result)
-}
-async function loadOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
-  if (!authorizedOperationTarget(target) || !identityCurrent(signal))
-    throw new Error('连接或登录身份已变化。')
-  const page = await props.adapter.readOperationHistory(target, query, signal)
-  if (!identityCurrent(signal) || !authorizedOperationTarget(target))
-    throw new Error('连接或登录身份已变化。')
-  for (const item of page.items) if (operationSettled(item)) applyReceipt(item, item)
-  return page
-}
-async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
-  if (!authorizedOperationTarget(item.target) || !writeReady(signal))
-    throw new Error('连接或登录身份已变化。')
-  const result = await props.adapter.reviewOperation(item, item.id, signal)
-  if (!identityCurrent(signal) || !authorizedOperationTarget(item.target))
-    throw new Error('连接或登录身份已变化。')
-  applyReceipt(item, result)
-  void commands.refresh(true)
-  schedule()
-  return result
-}
 const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
 const messageInput = computed(() => composerText(draft.value, images.value.length ? 'image' : 'message'))
 const inputReady = computed(
@@ -840,17 +811,31 @@ function send(template?: string) {
       .filter(Boolean)
       .join('\n'),
     { expectedTurnId, textOnly: !attachments.length && !documents.length, message },
+    original?.restore,
   )
   void commands.submit(message, preview)
   if (commands.sendingMessage.value) reader.followReply()
   if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
 }
-const retryPrompt = ref<{ id: string; origin: HTMLElement } | null>(null)
+const retryPrompt = ref<{
+  id: string
+  origin: HTMLElement
+  expectedTurnId: string | null
+  inputVersion?: string
+} | null>(null)
 function deliveryAction(id: string, origin: HTMLElement) {
   const item = visibleOutgoing.value.find((entry) => entry.id === id)
   if (!item?.message) return
   if (item.state === 'unknown' && item.operationId) void commands.checkMessage(item.scope, item.operationId)
-  else if (item.state === 'rejected') retryPrompt.value = { id, origin }
+  else if (item.state === 'rejected') {
+    const control = commands.control.value
+    retryPrompt.value = {
+      id,
+      origin,
+      expectedTurnId: control ? control.thread.activeTurnId : item.message.expectedTurnId,
+      inputVersion: control ? (control.inputVersion ?? undefined) : item.message.inputVersion,
+    }
+  }
 }
 const retryItem = computed(() =>
   visibleOutgoing.value.find((item) => item.id === retryPrompt.value?.id && item.state === 'rejected'),
@@ -860,8 +845,9 @@ watch(retryItem, (item) => {
 })
 function retryMessage() {
   const item = retryItem.value
+  const prompt = retryPrompt.value
   retryPrompt.value = null
-  if (!item?.message) return
+  if (!item?.message || !prompt) return
   if (!inputReady.value || !currentRowScope(item.scope) || (mobile.value && !mobileChat.value)) {
     commandError.value = '当前会话暂时无法发送，请稍后重试。'
     return
@@ -870,7 +856,8 @@ function retryMessage() {
     commandError.value = '附件已过期，请重新选择。'
     return
   }
-  void commands.submit(item.message, attempt(item))
+  const { expectedTurnId, inputVersion } = prompt
+  void commands.submit({ ...item.message, expectedTurnId, inputVersion }, attempt(item))
   if (commands.sendingMessage.value) reader.followReply()
 }
 function composerKey(event: KeyboardEvent) {
@@ -1031,6 +1018,16 @@ const lifecycle = useLifecycle(
     return current?.kind === 'ready' ? { target, epoch: current.page.epoch } : undefined
   },
 )
+const { knownOperations, loadOperationHistory, reviewHistoryOperation } = useOperationHistory({
+  adapter: props.adapter,
+  commands,
+  lifecycle,
+  selected,
+  authorizedOperationTarget,
+  identityCurrent,
+  writeReady,
+  schedule,
+})
 const { busy: lifecycleBusy } = lifecycle
 const createTargets = computed(() =>
   catalog.value.flatMap((item) => {
@@ -1038,9 +1035,7 @@ const createTargets = computed(() =>
     const { target, epoch } = item.page
     if (versions.value && versions.value[target]?.epoch !== epoch) return []
     const env = environments.value.find((candidate) => candidate.target === target)
-    return env?.manageable && env.connection === 'online' && !env.creationRestricted
-      ? [{ target, epoch, label: env.label }]
-      : []
+    return env?.manageable && env.connection === 'online' ? [{ target, epoch, label: env.label }] : []
   }),
 )
 function lifecycleScopeAvailable(scope: EnvironmentScope) {
@@ -1146,7 +1141,6 @@ const {
   browseDirectories: (scope, query, signal) => props.adapter.browseDirectories(scope, query, signal),
   createTargets,
   selectedEnvironment,
-  environmentLabels: () => props.adapter.environmentLabels,
   applyLifecycleResult,
   openLifecycleResult,
   sameSelection,
@@ -1180,11 +1174,13 @@ const previewMenu = ref(false)
 async function toggleSessionSetting(row: SessionRef, key: 'mutedSessions' | 'popupExceptions') {
   const { target, threadId } = row
   const matches = matchesSession(row)
-  const enable = !appearance.value[key].some(matches)
-  // A foreground refresh may still be reading newer settings from another device.
-  const saved = await savePersonal(() => {
-    const sessions = appearance.value[key].filter((item) => !matches(item))
-    if (enable) sessions.push({ target, threadId })
+  const enabled = key === 'mutedSessions' ? !isMuted(row) : !globalPopup(row)
+  // Keep the requested effect even if another device changes the default
+  // popup mode while a foreground settings read is in flight.
+  const saved = await savePersonal((current) => {
+    const sessions = current[key].filter((item) => !matches(item))
+    const include = key === 'mutedSessions' ? enabled : current.autoInteractionPopup !== enabled
+    if (include) sessions.push({ target, threadId })
     return { [key]: sessions }
   })
   if (!saved) showToast(syncError.value)
@@ -1196,6 +1192,8 @@ function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
 const workspaceModalOpen = computed(
   () =>
+    !!(settingsRef.value && statusThread.value) ||
+    !!quotaRef.value ||
     !!uploadOffer.value ||
     creationOpen.value ||
     !!management.value ||
@@ -1214,18 +1212,12 @@ function dismissMessageSearch() {
   closeMessageSearch()
   void nextTick(() => chatHeader.value?.menuButton()?.focus({ preventScroll: true }))
 }
-let inspectionOrigin: HTMLElement | null = null
-function openInspection(kind: 'details' | 'history', origin: EventTarget | null) {
-  inspectionOrigin = origin instanceof HTMLElement ? origin : null
-  if (kind === 'details') detailRef.value = selected.value
-  else historySearchRef.value = selected.value
-}
 function inspectManagedSession(kind: 'search' | 'details') {
   if (!current.value || !managedRow.value || rowKey(current.value) !== rowKey(managedRow.value)) return
   const anchor = managementAnchor.value
   closeManagement(false)
   if (kind === 'search') openMessageSearch()
-  else openInspection('details', anchor)
+  else void openSessionDialog('details', anchor)
 }
 function pinManagedSession() {
   const row = managedRow.value
@@ -1381,7 +1373,7 @@ const {
   },
 )
 async function scan() {
-  if (scanning.value) return
+  if (scanDisabled.value) return
   if (archived.value) {
     await refresh()
     return
@@ -1538,7 +1530,6 @@ const {
   environments,
   environmentLoaded,
   versions,
-  environmentLabels: () => props.adapter.environmentLabels,
   label,
   commands,
   readInteractions: (scope, signal) => props.adapter.readInteractions(scope, signal),
@@ -1681,46 +1672,34 @@ watch(selected, (scope) => {
 async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) {
   const locator = rememberedSession
   if (!locator || locator.target !== scope.target || !currentRowScope(scope)) return
-  if (scope.epoch !== locator.epoch) {
-    if (!prefs.loaded(scope)) return
-    if (
-      !locator.account ||
-      prefs.accountScope(scope) !== locator.account ||
-      !Number.isSafeInteger(locator.revision) ||
-      locator.revision !== targetRevision(scope)
-    ) {
-      dismissOpenSession()
-      return
-    }
-  }
+  const current = () => rememberedSession === locator && identityCurrent(signal) && currentRowScope(scope)
+  const matches = () =>
+    scope.epoch === locator.epoch ||
+    (locator.account &&
+      prefs.accountScope(scope) === locator.account &&
+      Number.isSafeInteger(locator.revision) &&
+      locator.revision === targetRevision(scope))
+  if (scope.epoch !== locator.epoch && !prefs.loaded(scope)) return
+  if (!matches()) return dismissOpenSession()
   const saved = { ...locator, epoch: scope.epoch }
   try {
-    let row = currentRow(saved)
-    if (!row) {
-      const page = await props.adapter.readCatalogPage(
-        saved,
-        { search: saved.threadId, archived: saved.archived },
-        null,
-        signal,
-      )
-      if (rememberedSession !== locator || !identityCurrent(signal)) return
-      if (!currentRowScope(saved)) return
-      const thread = page.rows.find((entry) => entry.id === saved.threadId)
-      if (thread) {
-        row = {
-          ...saved,
-          thread,
-          label: label(saved.target),
-          loaded: loadedState(page, saved.threadId),
-        }
-        restoredRow.value = row
-      }
-    }
-    if (rememberedSession !== locator || !identityCurrent(signal) || !currentRowScope(saved)) return
+    const row = await restoreRow(
+      saved,
+      () =>
+        props.adapter.readCatalogPage(
+          saved,
+          { search: saved.threadId, archived: saved.archived },
+          null,
+          signal,
+        ),
+      () => current() && !!matches(),
+    )
+    if (!current()) return
+    if (!matches() || row === null) return dismissOpenSession()
     if (row) {
       void open(row)
       if (saved.fullscreen) fullscreen.value = true
-    } else dismissOpenSession()
+    }
   } catch (e) {
     if (!active || signal.aborted || rememberedSession !== locator) return
     if (e instanceof ApiError && [403, 404].includes(e.status)) dismissOpenSession()
@@ -1983,7 +1962,7 @@ async function refresh() {
       const notification = requestedNotification
       if (notification?.target === target && !requested.archived && !requested.search) {
         requestedNotification = null
-        if (props.adapter.environmentLabels) targetFilter.value = target
+        targetFilter.value = target
         const row = refs.value.find(
           (entry) =>
             entry.target === target && entry.threadId === notification.threadId && entry.loaded === true,
@@ -2351,13 +2330,10 @@ watch(versions, (next) => {
         :style="drawerOpen ? railViewportStyle : undefined"
         :mobile="mobile"
         :attention-count="visiblePending.length"
-        :can-manage-connections="canManageConnections"
         :can-manage-users="canManageUsers"
         :update-available="
           !!serviceUpdates.status.value?.latest && serviceUpdates.status.value.strategy !== 'ignore'
         "
-        :restricted="false"
-        :preference-notice="''"
         :active-panel="activePanel"
         :theme="resolvedTheme"
         :theme-preference="appearance.theme"
@@ -2557,19 +2533,16 @@ watch(versions, (next) => {
         <p v-if="syncError && !settingsPanel" class="error" role="alert">{{ syncError }}</p>
         <p v-if="preferenceError" class="error" role="alert">{{ preferenceError }}</p>
         <p v-for="item in preferenceNotices" :key="item.key" class="muted" role="status">
-          {{ adapter.environmentLabels ? item.label + ' · ' : '' }}{{ item.notice }}
+          {{ item.label }} · {{ item.notice }}
         </p>
         <div v-if="environmentLoaded && !onlineEnvironments.length" class="connections-empty">
           <p class="muted" role="status">暂无连接可用，请前往连接管理配置。</p>
-          <button v-if="canManageConnections" type="button" class="outline" @click="configureConnections">
+          <button type="button" class="outline" @click="configureConnections">
             {{ environments.length ? '前往连接管理' : '添加 Codex 设备' }}
           </button>
         </div>
         <template v-for="env in environments" :key="env.target">
-          <p
-            v-if="env.connection === 'online' && preparingTargets.has(env.target)"
-            role="status"
-          >
+          <p v-if="env.connection === 'online' && preparingTargets.has(env.target)" role="status">
             {{ env.label }} · 正在加载会话…
           </p>
           <p
@@ -2615,17 +2588,15 @@ watch(versions, (next) => {
               :key="sessionKey(item.target, item.epoch, item.threadId)"
               @click="chooseInteraction(item, $event)"
             >
-              {{ item.title }}<span v-if="adapter.environmentLabels"> · {{ label(item.target) }}</span> ·
-              {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
+              {{ item.title }}<span> · {{ label(item.target) }}</span> · {{ item.pendingCount }} 条待处理<span
+                v-if="!item.complete"
+                >（待核对）</span
+              >
             </button>
           </template>
           <GroupHeader
             v-else-if="view === 'directory'"
-            :label="
-              (group.pinned ? '置顶 · ' : '') +
-              (adapter.environmentLabels ? group.label + ' · ' : '') +
-              (group.cwd || '未知目录')
-            "
+            :label="(group.pinned ? '置顶 · ' : '') + group.label + ' · ' + (group.cwd || '未知目录')"
             :path="group.cwd"
             :count="group.rows.length"
             :pending="group.rows.filter(rowAttention).length"
@@ -2688,12 +2659,10 @@ watch(versions, (next) => {
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
-              :device="adapter.environmentLabels ? row.label : undefined"
+              :device="row.label"
               :status-text="statusText(row.thread, row.muted)"
               @clock-visible="clockVisible(row, $event)"
-              :actions-label="
-                '快捷操作 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title
-              "
+              :actions-label="'快捷操作 ' + row.label + ' · ' + row.thread.title"
               :reorderable="reorderable(row)"
               :dragging="!!drag && rowKey(drag.source) === rowKey(row)"
               @select="open(row)"
@@ -2715,7 +2684,7 @@ watch(versions, (next) => {
           :aria-busy="paginating.has(page.target)"
           @click="loadMore(page)"
         >
-          加载更多会话<span v-if="adapter.environmentLabels"> · {{ label(page.target) }}</span>
+          加载更多会话<span> · {{ label(page.target) }}</span>
         </button>
       </div>
       <WorkspaceSessionTabs
@@ -2768,7 +2737,7 @@ watch(versions, (next) => {
             </svg>
           </button>
         </template>
-        <template v-if="current && adapter.environmentLabels" #source>
+        <template v-if="current" #source>
           <span v-if="headerStatusTone !== 'running'" class="divider">·</span
           ><span class="chat-device" :title="current.label">{{ current.label }}</span>
         </template>
@@ -2788,10 +2757,9 @@ watch(versions, (next) => {
           v-model="messageQuery"
           :count="messageMatches.length"
           :index="messageIndex"
-          :history-available="canSearchHistory"
           @step="stepMessage"
           @close="dismissMessageSearch"
-          @history="openInspection('history', $event.currentTarget)"
+          @history="openSessionDialog('history', $event.currentTarget)"
         />
         <WorkspaceTranscript
           :key="rowKey(selected)"
@@ -2811,6 +2779,7 @@ watch(versions, (next) => {
           :activity-loader="activityLoader"
           :content-loader="contentLoader"
           :item-loader="itemLoader"
+          :update-expanded-text="updateExpandedText"
           @toggle-execution="toggleExecution"
         />
         <div
@@ -3006,7 +2975,7 @@ watch(versions, (next) => {
           ref="inlineTarget"
           class="reader-inline-interaction"
         />
-        <CentralStatusBar
+        <SessionStatusBar
           v-if="selected && !archived && statusThread"
           :key="rowKey(selected)"
           :thread="statusThread"
@@ -3017,7 +2986,7 @@ watch(versions, (next) => {
           :can-open-settings="
             !!commands.control.value?.settingsPermitted && commands.control.value.thread.attached
           "
-          @settings="settingsRef = selected"
+          @open="openSessionDialog"
         />
       </template>
       <div v-if="!selected && promptLibrary" class="composer">
@@ -3046,10 +3015,10 @@ watch(versions, (next) => {
       :initial-query="messageQuery"
       :return-to="inspectionOrigin"
       :connected="currentRowScope(historySearchRef)"
-      :can-locate="canLocateMessage"
+      :find-loaded="findLoaded"
       :search-page="searchHistoryPage"
       :read-item="historyItem"
-      @close="historySearchRef = null"
+      @close="closeSessionDialog"
       @locate="locateHistoryMessage"
     />
     <WorkspaceModal v-if="uploadOffer" label="附件超限" @close="uploadOffer = null">
@@ -3077,17 +3046,15 @@ watch(versions, (next) => {
       v-if="detailRef && statusThread"
       label="会话详情"
       :return-to="inspectionOrigin"
-      @close="detailRef = null"
+      @close="closeSessionDialog"
     >
       <header class="dialog-header">
         <h2>会话详情</h2>
-        <button class="dialog-close icon-btn" aria-label="关闭会话详情" @click="detailRef = null">×</button>
+        <button class="dialog-close icon-btn" aria-label="关闭会话详情" @click="closeSessionDialog">×</button>
       </header>
       <div class="dialog-body">
         <strong>{{ statusThread.title }}</strong>
-        <p class="muted small">
-          {{ adapter.environmentLabels ? label(detailRef.target) + ' · ' : '' }}{{ statusThread.cwd }}
-        </p>
+        <p class="muted small">{{ label(detailRef.target) }} · {{ statusThread.cwd }}</p>
         <ThreadDetails
           :thread="statusThread"
           :connected="currentRowScope(detailRef)"
@@ -3112,7 +3079,10 @@ watch(versions, (next) => {
       @close="retryPrompt = null"
     >
       <header class="dialog-header"><h2>重新发送消息？</h2></header>
-      <div class="dialog-body">会话运行中将追加原消息和附件，空闲时开始新一轮。</div>
+      <div class="dialog-body">
+        {{ retryPrompt.expectedTurnId ? '将原消息和附件追加到当前轮次。' : '将用原消息和附件开始新一轮。' }}
+        会话有新输入或轮次变化时将停止重发。
+      </div>
       <footer class="dialog-footer">
         <button class="outline" @click="retryPrompt = null">取消</button
         ><button class="primary" @click="retryMessage">重新发送</button>
@@ -3147,7 +3117,7 @@ watch(versions, (next) => {
       :thread="managedRow.thread"
       :action="managementAction"
       :archived="archived"
-      :environment="adapter.environmentLabels ? managedRow.label : undefined"
+      :environment="managedRow.label"
       :blocked="
         !!managementPending.length ||
         !managementActions.some((action) => action.kind === managementAction && action.enabled)
@@ -3166,7 +3136,7 @@ watch(versions, (next) => {
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
       :thread="menuRow.thread"
-      :environment="adapter.environmentLabels ? menuRow.label : undefined"
+      :environment="menuRow.label"
       :archived="archived"
       :actions="previewMenu ? actionsFor(menuRow) : managementActions"
       :busy="lifecycleBusy || managementCopying"
@@ -3216,7 +3186,7 @@ watch(versions, (next) => {
     </SessionManagement>
     <InteractionDock
       :ref="bindInteractionDock"
-      :inert="drawerOpen || workspaceModalOpen"
+      :inert="drawerOpen || workspaceModalOpen || !!activePanel"
       :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
@@ -3248,7 +3218,7 @@ watch(versions, (next) => {
         :key="rowKey(activeInteraction)"
         :scope="activeInteraction"
         :title="activeInteraction.title"
-        :environment="adapter.environmentLabels ? label(activeInteraction.target) : ''"
+        :environment="label(activeInteraction.target)"
         :revision="versions?.[activeInteraction.target]?.revision ?? 0"
         :pending-keys="activeInteraction.pendingKeys"
         :hidden-keys="activeInteraction.hiddenKeys"
@@ -3280,7 +3250,6 @@ watch(versions, (next) => {
     <OperationHistoryPanel
       v-if="recordContext"
       :targets="operationTargets"
-      :show-target="adapter.environmentLabels"
       :initial-target="recordContext.target"
       :initial-thread="recordContext.threadId"
       :load-page="loadOperationHistory"
@@ -3288,16 +3257,24 @@ watch(versions, (next) => {
       :review="reviewHistoryOperation"
       @close="recordContext = null"
     />
-    <CentralSettings
+    <QuotaDetailsDialog
+      v-if="quotaRef"
+      :return-to="inspectionOrigin"
+      :limits="quota.limits"
+      :stale="quota.stale"
+      @close="closeSessionDialog"
+    />
+    <ModelPermissionsDialog
       v-if="settingsRef && statusThread"
       :key="rowKey(settingsRef)"
+      :return-to="inspectionOrigin"
       :thread="statusThread"
       :can-change="commands.canSettings.value"
       :muted="!canNotify(settingsRef)"
       :read-models="readModels"
       :read-profiles="readProfiles"
       :apply-settings="applySettings"
-      @close="settingsRef = null"
+      @close="closeSessionDialog"
     />
   </WorkspaceFrame>
   <Teleport to="body">
@@ -3323,7 +3300,9 @@ watch(versions, (next) => {
     :preference-error="syncError"
     :terminal-paste-enter="appearance.terminalPasteEnter"
     :device="identity.deviceId"
-    :blocked="workspaceModalOpen"
+    :blocked="
+      workspaceModalOpen || !!shellModal || !!activePanel || drawerOpen || serviceUpdates.progressOpen.value
+    "
     @close="terminal = null"
   />
 </template>

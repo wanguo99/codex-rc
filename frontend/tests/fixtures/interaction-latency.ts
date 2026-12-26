@@ -1,5 +1,5 @@
 import { createApp, h, ref } from 'vue'
-import { CentralAdapter } from '../../src/adapters/central'
+import { ApiV2Adapter } from '../../src/adapters/apiV2'
 import { type SessionRef } from '../../src/domain/scope'
 import type { OperationState } from '../../src/domain/operation'
 import InteractionDock from '../../src/InteractionDock.vue'
@@ -9,14 +9,14 @@ import '../../src/style.css'
 import '../../src/theme.css'
 import '../../src/workspace-ui.css'
 import { createSessionCoordinator } from '../../src/auth/sessionCoordinator'
-import { ApiError, bindCentralDevice, bindMutationReadiness, request } from '../../src/api'
+import { ApiError, bindSessionDevice, bindMutationReadiness, request } from '../../src/api'
 
-const adapter = new CentralAdapter()
-const auth = createSessionCoordinator(adapter, bindCentralDevice)
+const adapter = new ApiV2Adapter()
+const auth = createSessionCoordinator(adapter, bindSessionDevice)
 const identity = (await auth.restore(AbortSignal.timeout(10000)))!.identity!
 const scope = { target: 'fixture', epoch: 'epoch', threadId: 'thread' }
 const sources = ref<RequestSource[]>([])
-const source = { scope, title: 'fixture', keys: ['request'], revision: 1 }
+const source = { scope, title: 'fixture', environment: 'east', keys: ['request'], revision: 1 }
 const selected = ref<SessionRef | null>(null)
 const archived = ref(false)
 const writeReady = (signal?: AbortSignal) => auth.canWrite(identity, signal)

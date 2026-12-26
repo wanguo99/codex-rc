@@ -13,7 +13,6 @@ import type {
 
 const props = defineProps<{
   targets: { target: string; label: string }[]
-  showTarget: boolean
   initialTarget: string
   initialThread?: string
   loadPage: (
@@ -72,7 +71,8 @@ const key = (item: OperationHistoryItem) =>
 const history = computed(() => {
   if (!allowed.value) return []
   const knownItems = new Map(props.known(target.value, threadId.value).map((item) => [key(item), item]))
-  const items = props.showTarget ? new Map<string, OperationHistoryItem>() : new Map(knownItems)
+  // Local receipts may refine a returned row, never expand the server's result set.
+  const items = new Map<string, OperationHistoryItem>()
   for (const item of rows.value) {
     const known = knownItems.get(key(item))
     const preserve = known && item.action === known.action && previousWins(known, item)
@@ -188,7 +188,7 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
       </header>
       <div class="dialog-body">
         <div class="history-controls">
-          <select v-if="showTarget" v-model="target" aria-label="操作记录连接" :disabled="busy">
+          <select v-model="target" aria-label="操作记录连接" :disabled="busy">
             <option value="">选择连接</option>
             <option v-for="item in targets" :key="item.target" :value="item.target">{{ item.label }}</option>
           </select>
@@ -203,11 +203,7 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
             刷新操作记录
           </button>
         </div>
-        <form
-          v-if="showTarget && allowed"
-          class="history-controls"
-          @submit.prevent="lookupId = enteredId.trim()"
-        >
+        <form v-if="allowed" class="history-controls" @submit.prevent="lookupId = enteredId.trim()">
           <input
             v-model="enteredId"
             aria-label="操作 ID"

@@ -10,6 +10,7 @@ import {
 const empty = emptyOrganization()
 const key = scopeKey
 const ACCOUNT_RETRY_MS = 30_000
+const INITIAL_ORDER_WAIT_MS = 250
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
 export function useScopedPreferences(port: PreferencePort) {
@@ -17,16 +18,18 @@ export function useScopedPreferences(port: PreferencePort) {
   const notices = ref<Record<string, string>>({})
   const busy = ref<Record<string, boolean>>({})
   const writes = new Map<string, symbol>()
-  const reads = shallowReactive(new Map<string, AbortController>())
+  const reads = new Map<string, AbortController>()
+  const ordering = shallowReactive(new Map<string, ReturnType<typeof setTimeout>>())
   const revisions = new Map<string, { revision: number; retryAt?: number }>()
   let active = true
   function data(scope: Scope): Organization {
     return records.value[key(scope)]?.data ?? empty
   }
   const loaded = (scope: Scope) => !!records.value[key(scope)]
-  const initialRead = (scope: Scope) => {
-    const k = key(scope)
-    return !records.value[k] && !notices.value[k] && reads.has(k)
+  const initialRead = (scope: Scope) => ordering.has(key(scope))
+  function reveal(k: string) {
+    clearTimeout(ordering.get(k))
+    ordering.delete(k)
   }
   const accountScope = (scope: Scope) => records.value[key(scope)]?.scope ?? null
   const editable = (scope: Scope) =>
@@ -41,14 +44,18 @@ export function useScopedPreferences(port: PreferencePort) {
     }
     const ctl = new AbortController()
     reads.set(k, ctl)
-    // A preferences outage must not hold back a usable catalog indefinitely
-    // or hide it again on each retry.
+    // Give fast responses a chance to pin rows before first paint. A slow
+    // account lookup must not block opening history or lose a late reading mark.
+    if (!loaded(scope) && !notices.value[k])
+      ordering.set(
+        k,
+        setTimeout(() => ordering.delete(k), INITIAL_ORDER_WAIT_MS),
+      )
     const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(5000)])
     try {
       const result = await port.readPreferences(scope, signal)
       signal.throwIfAborted()
-      if (!active || busy.value[k] || result.target !== scope.target || result.epoch !== scope.epoch)
-        return
+      if (!active || busy.value[k] || result.target !== scope.target || result.epoch !== scope.epoch) return
       // Unverified Codex account: no persisted IDs, keep only in-memory choices.
       const previous = records.value[k]
       records.value[k] = result.temporary && previous?.temporary ? { ...result, data: previous.data } : result
@@ -64,7 +71,10 @@ export function useScopedPreferences(port: PreferencePort) {
       if (signal.aborted) notices.value[k] = '会话偏好读取超时'
       else notices.value[k] = e instanceof Error ? e.message : '偏好暂不可用'
     } finally {
-      if (reads.get(k) === ctl) reads.delete(k)
+      if (reads.get(k) === ctl) {
+        reads.delete(k)
+        reveal(k)
+      }
     }
   }
   async function change(scope: Scope, apply: (next: Organization) => void) {
@@ -139,6 +149,7 @@ export function useScopedPreferences(port: PreferencePort) {
       if (valid.has(k)) continue
       reads.get(k)?.abort()
       reads.delete(k)
+      reveal(k)
       revisions.delete(k)
       writes.delete(k)
       delete records.value[k]

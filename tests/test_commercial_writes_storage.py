@@ -6,9 +6,9 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from codex_rc.central.config import CentralConfig
-from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
-from codex_rc.central.web import create_central_app
+from codex_rc.server.config import ServerConfig
+from codex_rc.server.repository import StateRepository, SCHEMA_VERSION
+from codex_rc.server.web import create_app
 from codex_rc.recovery import compare_history
 
 
@@ -17,7 +17,7 @@ class OperationStorageTests(TestCase):
         root = TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.path = Path(root.name) / "central.sqlite3"
-        self.repo = CentralRepository(self.path)
+        self.repo = StateRepository(self.path)
         with self.repo.db(write=True) as db:
             self.repo.upgrade(db, 21)
         owner = self.repo.bootstrap_admin("synthetic-owner", "fixture")
@@ -64,7 +64,7 @@ class OperationStorageTests(TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM central_operations").fetchone()[0], 1)
 
     def test_new_schema_is_compared_with_a_staged_old_snapshot(self):
-        other = CentralRepository(self.path.with_name("staged.sqlite3"))
+        other = StateRepository(self.path.with_name("staged.sqlite3"))
         with self.repo.db() as src, other.db() as dst:
             src.backup(dst)
         with other.db(write=True) as db:
@@ -83,7 +83,7 @@ class OperationStorageTests(TestCase):
             self.repo.upgrade(db, 22, allow_upgrade=True)
         with self.assertRaisesRegex(ValueError, "explicit"), self.repo.db(write=True) as db:
             self.repo.upgrade(db, 23)
-        staged = CentralRepository(self.path.with_name("candidate.sqlite3"))
+        staged = StateRepository(self.path.with_name("candidate.sqlite3"))
         with self.repo.db() as src, staged.db() as dst:
             src.backup(dst)
         with staged.db(write=True) as db:
@@ -95,7 +95,7 @@ class OperationStorageTests(TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM central_operations").fetchone()[0], 1)
 
     def test_restore_rejects_an_earlier_device_policy_or_disconnect(self):
-        staged = CentralRepository(self.path.with_name("stale.sqlite3"))
+        staged = StateRepository(self.path.with_name("stale.sqlite3"))
         with self.repo.db(write=True) as db:
             self.repo.upgrade(db, 23, allow_upgrade=True)
         with self.repo.db() as src, staged.db() as dst:
@@ -133,10 +133,10 @@ class OperationStorageTests(TestCase):
     def test_web_start_cannot_mutate_a_pre_base_schema(self):
         root = self.path.parent
         path = root / "pre-base.sqlite3"
-        with patch("codex_rc.central.repository.SCHEMA_VERSION", 17):
-            CentralRepository(path)
-        config = CentralConfig(path, b"d" * 32, frozenset({"https://localhost"}), root, root, root)
+        with patch("codex_rc.server.repository.SCHEMA_VERSION", 17):
+            StateRepository(path)
+        config = ServerConfig(path, b"d" * 32, frozenset({"https://localhost"}), root, root, root)
         with self.assertRaisesRegex(ValueError, "explicit"):
-            create_central_app(config)
-        with CentralRepository.inspect(path) as db:
+            create_app(config)
+        with StateRepository.inspect(path) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 17)
