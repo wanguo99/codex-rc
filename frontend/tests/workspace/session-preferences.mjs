@@ -324,3 +324,26 @@ test('chat: quota countdown fits a phone and recalculates on foreground', async 
     assert.match(await details.innerText(), /更新于 [0-2]\d:\d\d:\d\d · 每 30 秒刷新/)
   })
 })
+
+test('preferences: transient read contention recovers without repeating a mutation', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, preferenceWrites } = ctx
+    let reads = 0
+    await page.route('**/targets/east/preferences', (route) => {
+      if (route.request().method() !== 'GET' || ++reads > 1) return route.fallback()
+      return route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': '1' },
+        json: { detail: '偏好同步请求过多。' },
+      })
+    })
+    const recovered = page.waitForResponse(
+      (response) => response.url().endsWith('/targets/east/preferences') && response.status() === 200,
+      { timeout: 8000 },
+    )
+    await loginWorkspace(ctx)
+    await recovered
+    assert.equal(reads, 2)
+    assert.equal(await page.getByText(/偏好同步请求过多/).count(), 0)
+    assert.equal(preferenceWrites.length, 0)
+  }))

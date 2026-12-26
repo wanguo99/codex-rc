@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { backdropDismiss } from './backdropDismiss'
-import { onMounted, ref } from 'vue'
-import type { MenuLifecycleAction } from './domain/lifecycle'
+import { defineAsyncComponent, onMounted, ref } from 'vue'
+import type { DeleteDiagnostics, MenuLifecycleAction } from './domain/lifecycle'
 import type { ThreadSummary } from './types'
 import { useDialogFocus } from './dialogFocus'
 const props = defineProps<{
@@ -11,8 +11,11 @@ const props = defineProps<{
   environment: string
   blocked?: boolean
   reviewRequired?: boolean
-  perform: (name: string) => Promise<boolean>
+  inspect: (signal: AbortSignal) => Promise<DeleteDiagnostics>
+  perform: (name: string, savedSideChatIds?: string[]) => Promise<boolean>
 }>()
+const DeleteCheck = defineAsyncComponent(() => import('./DeleteCheck.vue'))
+const inspecting = ref(false)
 const emit = defineEmits<{ close: []; done: []; records: [] }>()
 const { trap } = useDialogFocus()
 const labels = { rename: '重命名会话', unarchive: '恢复归档', delete: '永久删除会话' }
@@ -23,12 +26,12 @@ const cancelButton = ref<HTMLButtonElement | null>(null)
 onMounted(() => {
   if (props.action === 'delete') cancelButton.value?.focus({ preventScroll: true })
 })
-async function submit() {
+async function submit(savedSideChatIds?: string[]) {
   if (busy.value || props.blocked || props.reviewRequired) return
   busy.value = true
   error.value = ''
   try {
-    if (!(await props.perform(name.value))) return
+    if (!(await props.perform(name.value, savedSideChatIds))) return
     emit('done')
   } catch (e) {
     error.value = (e as Error).message
@@ -78,10 +81,29 @@ const backdropEvents = backdropDismiss(() => props.action !== 'rename' && !busy.
             核对上次操作
           </button>
         </div>
+        <DeleteCheck
+          v-if="action === 'delete' && inspecting && !reviewRequired"
+          :inspect="inspect"
+          :busy="busy"
+          :blocked="blocked"
+          :thread-id="thread.id"
+          @checking="error = ''"
+          @confirm="submit"
+        />
         <div class="lifecycle-actions">
+          <button
+            v-if="action === 'delete' && !inspecting && !reviewRequired"
+            type="button"
+            class="outline"
+            :disabled="busy || blocked"
+            @click="inspecting = true"
+          >
+            检查占用
+          </button>
           <button ref="cancelButton" type="button" class="outline" :disabled="busy" @click="emit('close')">
             取消</button
           ><button
+            v-if="!inspecting"
             :type="action === 'delete' ? 'button' : 'submit'"
             :class="action === 'delete' ? 'danger-button' : 'primary'"
             :disabled="busy || blocked || reviewRequired || (action === 'rename' && !name.trim())"
@@ -115,10 +137,11 @@ const backdropEvents = backdropDismiss(() => props.action !== 'rename' && !busy.
 }
 .lifecycle-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: flex-end;
 }
-.danger-button {
+.lifecycle-form :deep(.danger-button) {
   border: 0;
   border-radius: 8px;
   background: var(--danger-solid);
@@ -126,7 +149,7 @@ const backdropEvents = backdropDismiss(() => props.action !== 'rename' && !busy.
   padding: 10px 15px;
   font-weight: 600;
 }
-.danger-button:disabled {
+.lifecycle-form :deep(.danger-button:disabled) {
   opacity: 0.45;
 }
 </style>

@@ -3,6 +3,7 @@
 import asyncio
 from time import time
 from uuid import uuid4
+from unittest.mock import patch
 
 import httpx
 from browser_client import AsyncBrowserClient
@@ -16,6 +17,17 @@ from catalog_fixture import CatalogFixture
 
 
 class CatalogTests(CatalogFixture):
+    async def test_history_timeout_is_distinct_from_ssh_disconnect(self):
+        target = self.ids[0]
+        manager = self.runtime.active[target].manager
+        path = f"/api/v2/targets/{target}/threads/{T}/transcript"
+        with patch.object(manager.history, "transcript", side_effect=TimeoutError):
+            response = await self.a.get(path)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["code"], "TARGET_READ_UNAVAILABLE")
+        self.assertIn("历史消息读取超时", response.json()["detail"])
+        self.assertEqual((await self.a.get(path)).status_code, 200)
+
     async def test_diagnostics_are_owned_and_release_read_budget(self):
         owner = await self.a.get("/api/v2/diagnostics")
         self.assertEqual(owner.status_code, 200)

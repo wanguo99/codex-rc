@@ -89,7 +89,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   readonly promptEndpoint = '/api/v2/prompts' as const
   async readPreferences(scope: EnvironmentScope, signal: AbortSignal) {
     return preferenceSnapshot(
-      await get<Schema<'PreferenceView'>>(targetPath(scope.target) + '/preferences', signal),
+      await getWorkspace<Schema<'PreferenceView'>>(targetPath(scope.target) + '/preferences', signal),
     )
   }
   async writePreferences(current: PreferenceSnapshot, data: Organization) {
@@ -384,6 +384,20 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       nextCursor: result.nextCursor,
     }
   }
+  async readDeleteDiagnostics(ref: SessionRef, archived: boolean, signal: AbortSignal) {
+    const query = new URLSearchParams({ archived: String(archived), epoch: ref.epoch })
+    const result = await get<Schema<'DeleteDiagnosticsView'>>(
+      targetPath(ref.target) +
+        '/threads/' +
+        encodeURIComponent(ref.threadId) +
+        '/delete-diagnostics?' +
+        query,
+      signal,
+    )
+    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
+      throw new Error('会话或连接已变化。')
+    return result
+  }
   async readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal) {
     const query = subject.threadId === null ? '' : '?' + new URLSearchParams({ threadId: subject.threadId })
     const result = await get<Schema<'OperationList'>>(
@@ -441,7 +455,11 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
         : kind === 'rename'
           ? { name: command.name.trim(), archived: command.archived }
           : kind === 'delete'
-            ? { confirmId: command.confirmId, archived: command.archived }
+            ? {
+                confirmId: command.confirmId,
+                archived: command.archived,
+                savedSideChatIds: command.savedSideChatIds,
+              }
             : {}
     const { id, value } = await submitOperation(
       path,
@@ -536,7 +554,8 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       ...(query.field === 'images' ? { images: 'true' } : { field: query.field }),
       offset: String(query.offset),
     })
-    const page = await get<Schema<'ItemContentResponse'>>(
+    const read = query.field === 'images' ? getWorkspace : get
+    const page = await read<Schema<'ItemContentResponse'>>(
       path + '/items/' + encodeURIComponent(itemId) + '?' + params,
       signal,
     )

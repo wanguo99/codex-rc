@@ -28,7 +28,21 @@ export type LifecycleCommand =
   | { kind: 'resume'; scope: SessionRef }
   | { kind: 'rename'; scope: SessionRef; archived: boolean; name: string }
   | { kind: 'archive' | 'unarchive'; scope: SessionRef }
-  | { kind: 'delete'; scope: SessionRef; archived: boolean; confirmId: string }
+  | { kind: 'delete'; scope: SessionRef; archived: boolean; confirmId: string; savedSideChatIds?: string[] }
+
+export type DeleteDiagnostics = {
+  reason: 'active_references' | 'attached_dependency' | 'occupied_elsewhere' | 'unverifiable' | null
+  activeReferenceCount: number | null
+  truncated: boolean
+  items: {
+    threadId: string
+    title: string | null
+    relation: 'self' | 'attached' | 'fork' | 'descendant'
+    status: 'idle' | 'active' | 'notLoaded'
+    persistent: boolean
+    canInclude: boolean
+  }[]
+}
 
 export type LifecycleSubject = { target: string; threadId: string | null }
 export type LifecycleRecord = CommandRecord & { resourceId?: string; message?: string }

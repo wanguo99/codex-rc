@@ -179,3 +179,109 @@ test('interactions: dismissing a banner is not approval or resolution', async ()
     assert.equal(interactionWrites.length, 0)
   })
 })
+
+test('lifecycle: delete diagnostics only include verified unloaded side chats after explicit review', async () => {
+  await loggedIn(async ({ page, sessionRow, lifecycleWrites, created, row, versions, publish }) => {
+    const title = '占用诊断测试'
+    const threadId = 'delete-blocked'
+    const { epoch } = versions.west
+    created.push({ target: 'west', thread: row(threadId, title) })
+    versions.west.revision++
+    publish()
+    const side = {
+      threadId: 'side-1',
+      title: '合成侧聊',
+      relation: 'attached',
+      status: 'notLoaded',
+      persistent: true,
+      canInclude: true,
+    }
+    const saved = [side, { ...side, threadId: 'side-2', title: null }]
+    let checks = 0
+    let response = {
+      targetId: 'west',
+      epoch,
+      threadId,
+      reason: 'active_references',
+      activeReferenceCount: 2,
+      truncated: false,
+      items: [
+        { ...side, status: 'idle', canInclude: false },
+        { ...side, threadId: 'fork-1', relation: 'fork', status: 'active', canInclude: false, title: null },
+      ],
+    }
+    await page.route('**/targets/west/threads/delete-blocked/delete-diagnostics?*', (route) => {
+      const query = new URL(route.request().url()).searchParams
+      assert.equal(route.request().method(), 'GET')
+      assert.equal(query.get('epoch'), epoch)
+      assert.equal(query.get('archived'), 'false')
+      checks++
+      return route.fulfill({ json: response })
+    })
+    await page.setViewportSize({ width: 360, height: 720 })
+    const entry = sessionRow(title)
+    await entry.locator('.row-more').click()
+    await entry.locator('.quick-delete').click()
+    const dialog = page.getByRole('dialog', { name: '永久删除会话' })
+    const button = (name) => dialog.getByRole('button', { name, exact: true })
+    const boxes = dialog.getByRole('checkbox')
+    await button('确认删除').waitFor()
+    assert.equal(checks, 0)
+    await button('检查占用').click()
+    await dialog.getByText(/已核验活跃引用：2/).waitFor()
+    await dialog.getByText('合成侧聊', { exact: true }).waitFor()
+    await dialog.getByText('side-1', { exact: true }).waitFor()
+    await dialog.getByText('附属会话 · 已加载 · 空闲', { exact: true }).waitFor()
+    await dialog.getByText('分支会话 · 运行中', { exact: true }).waitFor()
+    await dialog.getByText(/在原终端退出/).waitFor()
+    assert.equal(await boxes.count(), 0)
+    assert.equal(await button('确认删除').count(), 0)
+    response = {
+      ...response,
+      epoch: 'stale',
+      items: saved,
+      reason: 'attached_dependency',
+      activeReferenceCount: 0,
+    }
+    await button('复查占用').click()
+    await dialog.getByText(/检查失败/).waitFor()
+    assert.equal(await boxes.count(), 0)
+    response = { ...response, epoch, truncated: true }
+    await button('复查占用').click()
+    await dialog.getByText(/仅显示部分/).waitFor()
+    assert.equal(await boxes.count(), 0)
+    response = { ...response, truncated: false, items: [side, { ...saved[1], canInclude: false }] }
+    await button('复查占用').click()
+    await dialog.getByText('附属会话 · 未加载', { exact: true }).waitFor()
+    assert.equal(await boxes.count(), 0)
+    response = { ...response, items: saved }
+    await button('复查占用').click()
+    const review = button('核对删除范围')
+    await boxes.first().check()
+    assert.equal(await dialog.getByText('终端侧聊 · 未加载', { exact: true }).count(), 2)
+    assert.equal(await review.isDisabled(), true)
+    await boxes.last().check()
+    await review.click()
+    const confirm = button('确认删除主会话及 2 个侧聊')
+    await confirm.waitFor()
+    await button('返回选择').click()
+    await button('复查占用').click()
+    await boxes.first().waitFor()
+    assert.equal(await boxes.first().isChecked(), false)
+    assert.equal(await review.isDisabled(), true)
+    await boxes.last().check()
+    await boxes.first().check()
+    await review.click()
+    await confirm.waitFor()
+    assert.equal(checks, 6)
+    assert.equal(lifecycleWrites.length, 0)
+    assert.ok(await dialog.locator('form').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await confirm.click()
+    // The synthetic server rejects a race after the check. No automatic retry or retained consent.
+    await dialog.getByText(/已核验活跃引用：2/).waitFor()
+    assert.equal(await confirm.count(), 0)
+    assert.equal(lifecycleWrites.length, 1)
+    assert.equal(lifecycleWrites[0].body.confirmId, threadId)
+    assert.deepEqual(lifecycleWrites[0].body.savedSideChatIds, ['side-1', 'side-2'])
+  })
+})

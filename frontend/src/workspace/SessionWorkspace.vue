@@ -568,8 +568,16 @@ const {
   itemLoader,
 } = useSessionInspector(props.adapter, reader, archived, dialogs)
 const drafts = useSessionDrafts(prefs.accountScope)
-const { outgoing, visibleOutgoing, attempt, previewMessage, previewAnswer, previewQueued, updateMessage } =
-  useOutgoingMessages(reader, archived)
+const {
+  outgoing,
+  visibleOutgoing,
+  visibleBubbles,
+  attempt,
+  previewMessage,
+  previewAnswer,
+  previewQueued,
+  updateMessage,
+} = useOutgoingMessages(reader, archived)
 let active = true
 const commands = useCommands(
   props.adapter,
@@ -1230,6 +1238,20 @@ function openProgress(row: Row, anchor: HTMLElement | null) {
   quickProgress.value = !!management.value
 }
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
+async function inspectDeletion(signal: AbortSignal) {
+  const row = managedRow.value
+  const current = () =>
+    row &&
+    props.deleteThreads &&
+    identityCurrent(signal) &&
+    lifecycleScopeAvailable(row) &&
+    managedRow.value &&
+    rowKey(managedRow.value) === rowKey(row)
+  if (!row || !current()) throw new Error('会话或连接已变化。')
+  const result = await props.adapter.readDeleteDiagnostics(row, archived.value, signal)
+  if (!current()) throw new Error('会话或连接已变化。')
+  return result
+}
 const workspaceModalOpen = computed(
   () =>
     !!(settingsRef.value && statusThread.value) ||
@@ -2811,7 +2833,7 @@ function openTerminal() {
           :live-activity="liveActivity"
           :render-all-messages="appearance.renderAllMessages"
           :message-match="messageMatch"
-          :outgoing="visibleOutgoing"
+          :outgoing="visibleBubbles"
           @delivery-action="deliveryAction"
           :active-turn-id="statusThread?.activeTurnId"
           :active-turn-started-at="statusThread?.activeTurnStartedAt"
@@ -3153,6 +3175,8 @@ function openTerminal() {
     />
     <LifecycleDialog
       v-if="managedRow && managementAction"
+      :key="rowKey(managedRow)"
+      :inspect="inspectDeletion"
       :thread="managedRow.thread"
       :action="managementAction"
       :archived="archived"

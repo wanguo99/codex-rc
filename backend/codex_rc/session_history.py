@@ -316,40 +316,58 @@ class SessionHistory:
             "nextCursor": page["nextCursor"],
         }
 
+    async def _stored_item(self, scope: ReadScope, turn_id: str, item_id: str, *, preview: bool):
+        rpc = self.manager.ensure_connected()
+        params = {"threadId": scope.state.id, "turnId": turn_id, "itemIds": [item_id]}
+        guard = (
+            {"before_send": lambda: self.manager.validate_read(scope)} if isinstance(rpc, AppServer) else {}
+        )
+        # A live userMessage can precede its persisted row. Retry only an
+        # empty page for that exact live image, never errors or mismatched IDs.
+        for delay in (0, 0.15, 0.4):
+            if delay:
+                await asyncio.sleep(delay)
+                self.manager.validate_read(scope)
+                if self.manager.ensure_connected() is not rpc:
+                    raise Conflict("账户或连接已变化。")
+            result = await rpc.call("thread/items/read", params, **guard)
+            self.manager.validate_read(scope)
+            for entry in result.get("data", []):
+                item = entry.get("item") or {}
+                if entry.get("turnId") == turn_id and item.get("id") == item_id:
+                    return item
+            if result.get("data") != [] or not preview or not scope.live:
+                break
+            turn = scope.state.turns.get(turn_id, {})
+            if not any(
+                item.get("id") == item_id and item.get("type") == "userMessage" and item.get("imageLines")
+                for item in turn.get("items", [])
+            ):
+                break
+        raise KeyError(item_id)
+
     async def item_content(
         self, ident: str, turn_id: str, item_id: str, field: str, offset: int, *, archived=False
     ):
         scope = await self.manager.read_scope(ident, archived=archived)
-        rpc = self.manager.ensure_connected()
-        result = await rpc.call(
-            "thread/items/read",
-            {"threadId": ident, "turnId": turn_id, "itemIds": [item_id]},
-            **(
-                {"before_send": lambda: self.manager.validate_read(scope)}
-                if isinstance(rpc, AppServer)
-                else {}
-            ),
-        )
-        self.manager.validate_read(scope)
-        for entry in result.get("data", []):
-            item = entry.get("item") or {}
-            if entry.get("turnId") == turn_id and item.get("id") == item_id:
-                if field == "images":
-                    if offset or item.get("type") != "userMessage":
-                        raise KeyError(item_id)
-                    images = await asyncio.to_thread(history_images, item)
-                    self.manager.validate_read(scope)
-                    return {"images": images, "text": "", "nextOffset": None, "totalLength": 0}
-                text = item_field(item, field)
-                if text is None:
-                    raise KeyError(item_id)
-                end = min(len(text), offset + MAX_TEXT)
-                return {
-                    "text": text[offset:end],
-                    "nextOffset": end if end < len(text) else None,
-                    "totalLength": len(text),
-                }
-        raise KeyError(item_id)
+        if field == "images" and offset:
+            raise KeyError(item_id)
+        item = await self._stored_item(scope, turn_id, item_id, preview=field == "images")
+        if field == "images":
+            if item.get("type") != "userMessage":
+                raise KeyError(item_id)
+            images = await asyncio.to_thread(history_images, item)
+            self.manager.validate_read(scope)
+            return {"images": images, "text": "", "nextOffset": None, "totalLength": 0}
+        text = item_field(item, field)
+        if text is None:
+            raise KeyError(item_id)
+        end = min(len(text), offset + MAX_TEXT)
+        return {
+            "text": text[offset:end],
+            "nextOffset": end if end < len(text) else None,
+            "totalLength": len(text),
+        }
 
     def saved_params(self, cursor: str | None = None, search: str = "", ident: str | None = None) -> dict:
         """Restrict persisted history at the server, not just in the browser."""

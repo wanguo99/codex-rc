@@ -243,3 +243,65 @@ test('chat: stop confirmation stays in the viewport and applies only to the orig
     assert.equal(commandWrites.length, 0)
   })
 })
+
+test('delivery: keep the exact sent image during read failure, drop it on session switch, retry a busy image GET', async () => {
+  await loggedIn(async ({ page, sessionRow, commandWrites, updateAttention }) => {
+    updateAttention(false)
+    page.setDefaultTimeout(10000)
+    const open = (title) => sessionRow(title).locator('.thread-row').click()
+    await open('项目 A')
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '添加附件', exact: true }).click()
+    await (
+      await picker
+    ).setFiles({
+      name: 'fixture.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
+        'base64',
+      ),
+    })
+    await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor()
+    await page.getByLabel('会话消息输入').fill('合成新发图片')
+    const path = '**/targets/east/threads/shared/items/sent-*'
+    let reads = 0
+    await page.route(path, (route) => {
+      const url = new URL(route.request().url())
+      assert.equal(url.searchParams.get('images'), 'true')
+      assert.equal(url.searchParams.get('turnId'), 'turn')
+      reads++
+      if (reads === 1) return route.fulfill({ status: 503, json: { code: 'TARGET_READ_UNAVAILABLE' } })
+      if (reads === 2)
+        return route.fulfill({ json: { images: [null], text: '', nextOffset: null, totalLength: 0 } })
+      if (reads === 3)
+        return route.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { detail: 'busy' } })
+      return route.fallback()
+    })
+    const failed = page.waitForResponse(path)
+    await page.locator('button.send').click()
+    assert.equal((await failed).status(), 503)
+    const native = page.locator('.message.user[data-message-key]').filter({ hasText: '合成新发图片' })
+    await native.waitFor()
+    const image = native.getByRole('img', { name: '会话图片' })
+    const retry = native.getByRole('button', { name: '图片暂不可用 · 重试' })
+    await image.waitFor()
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    assert.equal(await image.getAttribute('src'), commandWrites[0].body.images[0])
+    assert.equal(await retry.count(), 0)
+    assert.equal(await native.count(), 1)
+    await open('辅助项目')
+    await page.getByRole('heading', { name: '辅助项目', exact: true }).waitFor()
+    await open('项目 A')
+    await retry.waitFor()
+    assert.equal(await image.count(), 0)
+    await retry.click()
+    await image.waitFor()
+    assert.match(await image.getAttribute('src'), /^data:image\/jpeg;base64,/)
+    assert.equal(reads, 4)
+    assert.equal(commandWrites.length, 1)
+  })
+})

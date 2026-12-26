@@ -37,6 +37,7 @@ export function useTranscriptReader(
   const liveReady = ref(false)
   const historyIssue = ref(false)
   const historyRead = ref(false)
+  const retryHistory = shallowRef<() => void>()
   const transcript = computed<HistoryPage | null>(() => {
     if (!history.value) return null
     return pages.value.reduce((left, right) => ({
@@ -286,6 +287,7 @@ export function useTranscriptReader(
     pages.value = []
     historyIssue.value = false
     historyRead.value = false
+    retryHistory.value = undefined
     liveGeneration++
     liveAdjusting = false
     clearLive()
@@ -386,7 +388,7 @@ export function useTranscriptReader(
     const automatic = kind === 'sync' || kind === 'gap'
     let opening = kind === 'open' || kind === 'restore'
     busy.value = true
-    if (!automatic) error.value = ''
+    if (!automatic && kind !== 'restore') error.value = ''
     if (kind === 'older') following.value = false
     const read = async (cursor?: string, prefetch = false) => {
       const result = await adapter.readTranscript(ref, { archived: archivedView, cursor, prefetch }, signal)
@@ -499,7 +501,11 @@ export function useTranscriptReader(
           }
           pages.value = joined
         }
-        error.value = ''
+        // Restoring a bookmark from memory hasn't repaired an earlier failed prefetch.
+        if (kind !== 'restore' || !historyIssue.value) {
+          error.value = ''
+          retryHistory.value = undefined
+        }
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
           if (opening && align(element)) following.value = false
@@ -522,8 +528,20 @@ export function useTranscriptReader(
     } catch (e) {
       if (!current(ref, signal)) return
       historyIssue.value = true
-      if (!handleDenial(e, ref, opening) && (kind !== 'sync' || !transcript.value))
-        error.value = (e as Error).message
+      if (!handleDenial(e, ref, opening) && (kind !== 'sync' || !transcript.value)) {
+        retryHistory.value = undefined
+        if (e instanceof ApiError && (e.status === 429 || e.code === 'TARGET_READ_UNAVAILABLE')) {
+          const older = !!cursor && pages.value[segment]?.nextCursor === cursor
+          const issue = older ? '更早记录暂未加载' : '历史消息暂未同步'
+          error.value = issue + (e.requestId ? '（请求 ID：' + e.requestId + '）' : '')
+          retryHistory.value = () => {
+            if (!current(ref, signal)) return
+            if (older && pages.value[segment]?.nextCursor === cursor)
+              void load(ref, 'older', movement, segment)
+            else void load(ref, 'gap')
+          }
+        } else error.value = (e as Error).message
+      }
     } finally {
       if (request === ctl) {
         request = undefined
@@ -586,6 +604,7 @@ export function useTranscriptReader(
     liveReady,
     historyIssue,
     historyRead,
+    retryHistory,
     fillGap(index: number) {
       if (!selected.value) return
       const cursorIndex = pages.value.findIndex((p, i) => i >= index && p.nextCursor)

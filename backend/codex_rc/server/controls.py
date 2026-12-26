@@ -138,6 +138,36 @@ class DeleteBody(OperationBody):
     confirmId: str = Field(min_length=1, max_length=128)
     archived: bool = False
 
+    savedSideChatIds: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        default_factory=list, max_length=20
+    )
+
+    @model_validator(mode="after")
+    def distinct_side_chats(self):
+        ids = self.savedSideChatIds
+        if len(ids) != len(set(ids)) or self.confirmId in ids:
+            raise ValueError("侧聊确认列表无效。")
+        return self
+
+
+class DeleteReferenceView(BaseModel):
+    threadId: str
+    title: str | None
+    relation: Literal["self", "attached", "fork", "descendant"]
+    status: Literal["idle", "active", "notLoaded"]
+    persistent: bool
+    canInclude: bool
+
+
+class DeleteDiagnosticsView(BaseModel):
+    targetId: str
+    threadId: str
+    epoch: str
+    reason: Literal["active_references", "attached_dependency", "occupied_elsewhere", "unverifiable"] | None
+    activeReferenceCount: int | None = Field(ge=0)
+    truncated: bool
+    items: list[DeleteReferenceView]
+
 
 class GoalBody(OperationBody):
     change: Literal["create", "edit", "pause", "resume", "clear"]
@@ -424,6 +454,50 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
     @write_endpoint
     async def unarchive(target_id: str, thread_id: str, body: OperationBody, request: Request):
         return await execute(require(request), target_id, thread_id, "unarchive", body)
+
+    @app.get(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/delete-diagnostics",
+        response_model=DeleteDiagnosticsView,
+    )
+    async def delete_diagnostics(
+        target_id: str,
+        thread_id: str,
+        request: Request,
+        epoch: str = Query(min_length=1, max_length=128),
+        archived: bool = False,
+    ):
+        owner = require(request)
+        with connections.registry.repo.db() as db:
+            connections.registry.require_active(db, owner)
+            connections.registry.owned(db, owner, target_id)
+        if not 1 <= len(thread_id) <= 128:
+            raise HTTPException(422, "会话 ID 无效。")
+        budget.acquire(owner.user_id, target_id)
+        try:
+            entry = connections.reader(owner, target_id)
+            if entry.manager.epoch != epoch:
+                raise StaleScope("运行环境连接已变化。")
+            async with asyncio.timeout(25):
+                scope = await operation_scope(owner, target_id, reconcile=False, report_unavailable=True)
+                if not scope.account or scope.epoch != epoch:
+                    raise StaleScope("无法核验当前账号。")
+                result = await Lifecycle(entry.manager).delete_diagnostics(thread_id, archived)
+                verified = await operation_scope(owner, target_id, reconcile=False, report_unavailable=True)
+                if (
+                    verified != scope
+                    or connections.reader(owner, target_id) is not entry
+                    or entry.manager.epoch != epoch
+                ):
+                    raise StaleScope("运行环境连接已变化。")
+                return {"targetId": target_id, "threadId": thread_id, "epoch": epoch, **result}
+        except StaleScope:
+            raise
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (ConnectionError, TimeoutError, RpcError):
+            raise TargetReadUnavailable() from None
+        finally:
+            budget.release(owner.user_id, target_id)
 
     @app.delete("/api/v2/targets/{target_id}/threads/{thread_id}", response_model=OperationView)
     @write_endpoint

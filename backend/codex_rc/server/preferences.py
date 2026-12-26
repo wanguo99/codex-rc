@@ -6,6 +6,8 @@ import asyncio
 import hashlib
 import hmac
 import json
+from collections import Counter
+from contextlib import asynccontextmanager
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
@@ -252,19 +254,80 @@ class PreferenceService:
                 return ReadingView(revision=revision, mark=change.mark)
 
 
+class PreferenceSlots:
+    """Bound short mobile bursts without reserving a global slot for a busy target."""
+
+    WAIT_SECONDS = 0.75
+    MAX_WAITING = 32
+    PER_USER_WAITING = 8
+    PER_TARGET_WAITING = 4
+
+    def __init__(self):
+        self.active: Counter[str] = Counter()
+        self.waiting: dict[asyncio.Future, tuple[str, str]] = {}
+
+    def _available(self, target):
+        return self.active[target] < 2 and self.active.total() < 16
+
+    def _release(self, target):
+        self.active[target] -= 1
+        if not self.active[target]:
+            del self.active[target]
+        # Reserve before waking. New arrivals cannot bypass an eligible earlier
+        # request; a saturated target cannot stall requests to other targets.
+        for waiter, (_, queued) in tuple(self.waiting.items()):
+            if not waiter.done() and self._available(queued):
+                del self.waiting[waiter]
+                self.active[queued] += 1
+                waiter.set_result(None)
+                break
+
+    @asynccontextmanager
+    async def acquire(self, user, target, *, readonly):
+        def busy():
+            return HTTPException(
+                429, "偏好同步请求过多。", headers={"Retry-After": "1"} if readonly else None
+            )
+
+        waiter = None
+        if self._available(target):
+            self.active[target] += 1
+        else:
+            if (
+                len(self.waiting) >= self.MAX_WAITING
+                or sum(uid == user for uid, _ in self.waiting.values()) >= self.PER_USER_WAITING
+                or sum(key == target for _, key in self.waiting.values()) >= self.PER_TARGET_WAITING
+            ):
+                raise busy()
+            waiter = asyncio.get_running_loop().create_future()
+            self.waiting[waiter] = (user, target)
+        try:
+            if waiter is not None:
+                try:
+                    async with asyncio.timeout(self.WAIT_SECONDS):
+                        await waiter
+                except TimeoutError:
+                    raise busy() from None
+            yield waiter is not None
+        finally:
+            # Cancellation may race a reservation, before await resumes.
+            if waiter is None or self.waiting.pop(waiter, None) is None:
+                self._release(target)
+
+
 def install_preference_routes(app, service: PreferenceService, require):
     connections = service.connections
     connections.thread_cleanup = ThreadPreferenceCleanup(connections, service.scope_key)
-    readers: dict[str, int] = {}
+    slots = PreferenceSlots()
 
     async def run(owner, target, body=None, reading=None):
-        if readers.get(target, 0) >= 2 or sum(readers.values()) >= 16:
-            raise HTTPException(429, "偏好同步请求过多。")
         entry = connections.reader(owner, target)
         epoch = entry.manager.epoch
-        readers[target] = readers.get(target, 0) + 1
+        readonly = body is None and (reading is None or reading[-1] is None)
         try:
-            async with asyncio.timeout(20):
+            async with asyncio.timeout(20), slots.acquire(owner.user_id, target, readonly=readonly) as waited:
+                if waited:
+                    service.check(owner, target, entry, epoch)
                 if reading:
                     return await service.reading(owner, target, entry, epoch, *reading)
                 if body is None:
@@ -272,10 +335,6 @@ def install_preference_routes(app, service: PreferenceService, require):
                 return await service.write(owner, target, entry, epoch, body)
         except (RpcError, ConnectionError, TimeoutError):
             raise TargetReadUnavailable() from None
-        finally:
-            readers[target] -= 1
-            if not readers[target]:
-                del readers[target]
 
     @app.get("/api/v2/targets/{target_id}/preferences", response_model=PreferenceView)
     async def read(target_id: str, request: Request):

@@ -36,8 +36,8 @@ from ..schemas import (
 
 
 class TargetReadUnavailable(HTTPException):
-    def __init__(self):
-        super().__init__(503, "暂时无法读取此环境的 Codex 数据。")
+    def __init__(self, detail="暂时无法读取此环境的 Codex 数据。"):
+        super().__init__(503, detail)
 
 
 async def read_while_connected(request: Request, operation):
@@ -163,7 +163,7 @@ class TargetScan(ScanResponse):
 
 def install_catalog_routes(app, connections, require, key, read_budget, snapshot_budget, catalog_pins):
     @asynccontextmanager
-    async def read(owner, target, *, snapshot=False):
+    async def read(owner, target, *, snapshot=False, resource=None):
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target)
@@ -185,6 +185,13 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         except (ConnectionError, TimeoutError, RpcError) as exc:
             if isinstance(exc, RpcError) and exc.reason == "history_too_large":
                 raise HTTPException(409, "单条历史内容超过读取上限，请在原终端查看。") from None
+            if resource:
+                failure = (
+                    "读取超时"
+                    if isinstance(exc, TimeoutError)
+                    else ("暂时无法从 Codex 获取" if isinstance(exc, RpcError) else "读取连接暂时不可用")
+                )
+                raise TargetReadUnavailable(f"{resource}{failure}，请稍后重试。") from None
             raise TargetReadUnavailable() from None
         finally:
             budget.release(owner.user_id, target)
@@ -517,7 +524,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         cursor: str | None = Query(None, max_length=4200),
     ):
         owner = require(request)
-        async with read(owner, target_id) as entry:
+        async with read(owner, target_id, resource="历史消息") as entry:
             m = entry.manager
             scoped = ScopedCursor(
                 key,
@@ -588,7 +595,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
             False, description="Read bounded image previews instead of text at offset zero."
         ),
     ):
-        async with read(require(request), target_id) as entry:
+        async with read(require(request), target_id, resource="图片预览" if images else "消息详情") as entry:
             return await read_while_connected(
                 request,
                 entry.manager.history.item_content(

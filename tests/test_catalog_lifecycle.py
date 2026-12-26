@@ -221,6 +221,23 @@ class CatalogLifecycleTests(CatalogFixture):
         wire.archived.add(attached)
         wire.unloaded.add(attached)
 
+        diagnostics = base + "/threads/" + T + "/delete-diagnostics"
+        self.assertEqual((await self.b.get(diagnostics, params={"epoch": epoch})).status_code, 404)
+        self.assertEqual((await self.a.get(diagnostics, params={"epoch": "obsolete"})).status_code, 409)
+        check = await self.a.get(diagnostics, params={"epoch": epoch})
+        self.assertEqual(check.status_code, 200, check.text)
+        report = check.json()
+        self.assertEqual(report["activeReferenceCount"], 2)
+        self.assertEqual(report["reason"], "active_references")
+        by_id = {i["threadId"]: i for i in report["items"]}
+        self.assertEqual(by_id[child]["relation"], "descendant")
+        self.assertEqual(by_id[fork]["status"], "idle")
+        self.assertNotIn(unrelated, by_id)
+        self.assertFalse(any(i["canInclude"] for i in report["items"]))
+        self.assertFalse(
+            any(m in {"thread/resume", "thread/delete", "turn/interrupt"} for m, _ in wire.calls)
+        )
+
         def attempt():
             return {"connectionEpoch": epoch, "operationId": str(uuid4()), "confirmId": T}
 

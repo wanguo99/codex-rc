@@ -128,13 +128,17 @@ class OperationJournal:
         return result
 
     def fingerprint(self, owner, target, thread, action, body, request_key=None):
+        intent = body.intent() if action in {"settings", "permissions"} else body.model_dump(mode="json")
+        # Preserve existing single-thread receipts and distinguish confirmed side chat sets.
+        if action == "delete" and not intent.get("savedSideChatIds"):
+            intent.pop("savedSideChatIds", None)
         fingerprint_fields = [
             owner.workspace_id,
             owner.user_id,
             target,
             thread,
             action,
-            body.intent() if action in {"settings", "permissions"} else body.model_dump(mode="json"),
+            intent,
         ]
         if request_key is not None:
             fingerprint_fields.append(request_key)

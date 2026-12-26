@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 import { sameOperationId, type CommandRecord, type OperationState } from '../domain/operation'
 import type { SessionRef } from '../domain/scope'
 import type { Answer, Pending } from '../domain/session'
@@ -19,6 +19,7 @@ export type OutgoingMessage = {
   reviewed?: boolean
   before?: string
   provisionalEcho?: string
+  releaseImages?: () => void
 }
 
 type Preview = OutgoingMessage & {
@@ -54,6 +55,19 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
   const showing = (scope: SessionRef) =>
     !!selected.value && !archived.value && rowKey(selected.value) === rowKey(scope)
   const visibleOutgoing = computed(() => outgoing.value.filter((item) => showing(item.scope)))
+  // Hand the sender's images to the matching native bubble until the lazy
+  // thumbnail read succeeds. Keep at most one upload budget in this view.
+  const sent = shallowRef<OutgoingMessage[]>([])
+  watch(
+    [() => selected.value && rowKey(selected.value), archived],
+    () => {
+      sent.value = []
+    },
+    { flush: 'sync' },
+  )
+  const visibleBubbles = computed(() =>
+    sent.value.length ? [...visibleOutgoing.value, ...sent.value] : visibleOutgoing.value,
+  )
   const messages = computed(() =>
     (transcript.value?.turns ?? []).flatMap((turn) =>
       turn.items
@@ -63,6 +77,16 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
   )
 
   function reconcile() {
+    if (sent.value.length)
+      sent.value = sent.value.filter((image) =>
+        messages.value.some(
+          ({ key, item }) =>
+            key === image.provisionalEcho &&
+            item.clientId &&
+            sameOperationId(item.clientId, image.id) &&
+            item.imageLines?.length === image.images?.length,
+        ),
+      )
     const candidates = visibleOutgoing.value
     if (!candidates.length) return
     const claimed = new Set<string>()
@@ -98,6 +122,23 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
       }
       // An earlier failed message must not jump past a later successful send.
       for (const prior of earlier) prior.before ??= match.key
+      if (exact && preview.images?.length && exact.item.imageLines?.length === preview.images.length) {
+        const images = preview.images
+        const row: OutgoingMessage = {
+          id,
+          type: 'userMessage',
+          state: 'confirmed',
+          text: '',
+          startedAtMs: preview.startedAtMs,
+          provisionalEcho: exact.key,
+          images,
+          releaseImages() {
+            sent.value = sent.value.filter((entry) => entry.id !== id)
+          },
+        }
+        let remaining = 10
+        sent.value = [row, ...sent.value].filter((entry) => (remaining -= entry.images!.length) >= 0)
+      }
       reflected.add(preview.id)
     }
     if (!reflected.size) return
@@ -216,5 +257,14 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
       outgoing.value = outgoing.value.filter((item) => item !== preview)
     }
   }
-  return { outgoing, visibleOutgoing, attempt, previewMessage, previewAnswer, previewQueued, updateMessage }
+  return {
+    outgoing,
+    visibleOutgoing,
+    visibleBubbles,
+    attempt,
+    previewMessage,
+    previewAnswer,
+    previewQueued,
+    updateMessage,
+  }
 }

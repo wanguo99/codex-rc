@@ -179,7 +179,7 @@ export function useSessionManagement(options: Options) {
       managementCopying.value = false
     }
   }
-  async function manageSession(name: string) {
+  async function manageSession(name: string, savedSideChatIds?: string[]) {
     const entry = management.value
     const kind = managementAction.value
     if (!entry || !kind) return false
@@ -190,7 +190,7 @@ export function useSessionManagement(options: Options) {
       kind === 'rename'
         ? { kind, scope, name, archived: entry.archived }
         : kind === 'delete'
-          ? { kind, scope, archived: entry.archived, confirmId: scope.threadId }
+          ? { kind, scope, archived: entry.archived, confirmId: scope.threadId, savedSideChatIds }
           : { kind, scope }
     try {
       const result = await lifecycle.submit(command, current, eligible)

@@ -30,6 +30,7 @@ import type {
   LifecycleBatch,
   LifecycleBatchResult,
   LifecycleCommand,
+  DeleteDiagnostics,
   LifecyclePermissions,
   LifecycleRecord,
   LifecycleSubject,
@@ -110,6 +111,7 @@ export interface LifecyclePort {
     query: DirectoryTreeQuery,
     signal: AbortSignal,
   ): Promise<DirectoryTreePage>
+  readDeleteDiagnostics(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<DeleteDiagnostics>
   readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal): Promise<LifecycleRecord[]>
   readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<LifecycleRecord>
   submitLifecycle(command: LifecycleCommand, onId: (id: string) => void): Promise<LifecycleRecord>

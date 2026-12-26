@@ -50,11 +50,20 @@ class ReadFailureLog:
         if request.method != "GET" or status not in (409, 429, 503):
             return
         view = getattr(request.scope.get("endpoint"), "__name__", "")
+        if (
+            view == "read"
+            and getattr(request.scope.get("route"), "path", "") == "/api/v2/targets/{target_id}/preferences"
+        ):
+            view = "preferences"
         if view not in (
+            "preferences",
             "pending_index",
             "active_threads",
             "threads",
             "transcript",
+            "item",
+            "get_reading",
+            "delete_diagnostics",
             "message_time",
             "control",
             "limits",

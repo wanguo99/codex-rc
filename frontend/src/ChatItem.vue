@@ -76,29 +76,39 @@ let imageRead: AbortController | undefined
 async function readImages() {
   if (!props.loadContent) return
   failed.value = false
-  imageRead = new AbortController()
+  imageRead?.abort()
+  const request = (imageRead = new AbortController())
   try {
-    const result = await props.loadContent('images', 0, imageRead.signal)
-    if (imageRead.signal.aborted) return
+    const result = await props.loadContent('images', 0, request.signal)
+    if (request.signal.aborted) return
     previews.value = (result.images ?? []).filter(
       (img): img is string => !!img?.startsWith('data:image/jpeg;base64,'),
     )
     failed.value = previews.value.length !== props.item.imageLines?.length
+    if (!failed.value) props.delivery?.releaseImages?.()
   } catch {
-    failed.value = true
+    if (!request.signal.aborted) failed.value = true
   }
 }
 if (props.item.type === 'userMessage')
-  watch(imageBox, (box, _, cleanup) => {
-    if (!box) return
-    const observer = observeVisibility(box, (visible) => {
-      if (visible) {
+  watch(
+    [imageBox, () => props.item.clientId, () => props.item.imageLines?.join(',')],
+    ([box], _, cleanup) => {
+      failed.value = false
+      previews.value = []
+      if (!box) return
+      const observer = observeVisibility(box, (visible) => {
+        if (visible) {
+          observer.disconnect()
+          void readImages()
+        }
+      })
+      cleanup(() => {
         observer.disconnect()
-        void readImages()
-      }
-    })
-    cleanup(() => observer.disconnect())
-  })
+        imageRead?.abort()
+      })
+    },
+  )
 const shownOutput = computed(() => props.item.output ?? '')
 const diffLines = computed(() => shownOutput.value.split('\n'))
 const diffStats = computed(() => {
@@ -211,20 +221,23 @@ function copyLabel(field: CopyField, label: string) {
         }}</span>
       </span>
       <div class="bubble">
-        {{ userText }}<AttachmentPreview v-if="local?.length" :images="local" :files="[]" disabled history />
-        <div v-else-if="item.imageLines?.length" ref="imageBox">
-          <AttachmentPreview v-if="previews.length" :images="previews" :files="[]" disabled history /><button
-            v-if="failed"
-            class="outline"
-            @click="readImages"
-          >
+        <template v-if="userText">{{ userText }}</template>
+        <div v-if="item.imageLines?.length" ref="imageBox">
+          <AttachmentPreview
+            v-if="local?.length || previews.length"
+            :images="local?.length ? local : previews"
+            :files="[]"
+            disabled
+            history
+          /><button v-if="failed && !local?.length" type="button" class="outline" @click="readImages">
             图片暂不可用 · 重试</button
           ><span
-            v-else-if="!previews.length"
+            v-else-if="!previews.length && !local?.length"
             style="display: grid; place-items: center; width: 140px; height: 110px"
             >加载图片…</span
           >
         </div>
+        <AttachmentPreview v-else-if="local?.length" :images="local" :files="[]" disabled history />
       </div>
     </div>
   </div>

@@ -148,7 +148,18 @@ function tapText(event: MouseEvent) {
       @scroll.passive="reader.scroll"
     >
       <div :ref="bindContent" class="transcript-content">
-        <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
+        <div v-if="transcriptError" :class="reader.retryHistory.value ? 'muted small' : 'error'" role="alert">
+          {{ transcriptError }}
+          <button
+            v-if="reader.retryHistory.value"
+            type="button"
+            class="outline"
+            :disabled="transcriptBusy"
+            @click="reader.retryHistory.value()"
+          >
+            重试读取
+          </button>
+        </div>
         <button
           v-if="transcript?.nextCursor"
           class="outline"

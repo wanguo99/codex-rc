@@ -142,6 +142,7 @@ export default defineConfig({
         onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (id.endsWith('/src/transcript.ts')) return 'transcript'
+          if (id.endsWith('/src/workspace/transcriptStore.ts')) return 'transcriptStore'
           if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
         },
       },

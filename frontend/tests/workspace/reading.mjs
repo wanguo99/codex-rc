@@ -391,7 +391,7 @@ async function withOpeningHistory(scenario, check) {
           return route.fulfill({
             status: scenario,
             headers: { 'retry-after': '1' },
-            json: { detail: '合成补读失败' },
+            json: { detail: '合成补读失败', code: 'TARGET_READ_UNAVAILABLE' },
           })
       }
       return route.fulfill({
@@ -486,8 +486,10 @@ for (const status of [429, 503]) {
       assert.deepEqual(cursors, [firstOlder])
       assert.equal(await latest.isVisible(), true)
       assert.equal(await received.count(), 0)
-      await activateOlder(button)
+      await page.getByText(/更早记录暂未加载/).waitFor()
+      await page.getByRole('button', { name: '重试读取' }).click()
       await received.waitFor()
+      assert.equal(await page.getByText(/更早记录暂未加载/).count(), 0)
       assert.deepEqual(cursors, [firstOlder, firstOlder])
     }),
   )

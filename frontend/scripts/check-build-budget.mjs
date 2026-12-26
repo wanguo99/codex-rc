@@ -22,6 +22,7 @@ const known = [
   'mathRenderer',
   'SshTerminal',
   'TaskProgress',
+  'DeleteCheck',
   'NotificationPanel',
   'FlowchartPreview',
   'ImageViewer',
@@ -61,8 +62,12 @@ const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute ind
 const progressAllowance = 10_000
 const terminalControls = 6_000
 const timelineAndDiagnostics = 6_000
-const additions = progressAllowance + terminalControls + timelineAndDiagnostics
+// On-demand delete inspection, scoped image handoff and history recovery.
+const deletionAndRecovery = 11_000
+const additions = progressAllowance + terminalControls + timelineAndDiagnostics + deletionAndRecovery
 const checks = {
+  deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
+  deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance },
   taskProgress: { actual: sum(['TaskProgress']), max: 4500 },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
@@ -81,7 +86,13 @@ const checks = {
   imageViewer: { actual: sum(['ImageViewer']), max: 2_800 },
   nonTerminalRaw: {
     actual: jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw,
-    max: 1_396_000 + sliderAllowance + routingAllowance + progressAllowance + timelineAndDiagnostics,
+    max:
+      1_396_000 +
+      sliderAllowance +
+      routingAllowance +
+      progressAllowance +
+      timelineAndDiagnostics +
+      deletionAndRecovery,
   },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },

@@ -381,6 +381,7 @@ class OperationExecutor:
                 action,
                 archived=action == "unarchive" or getattr(body, "archived", False),
                 name=getattr(body, "name", None),
+                saved_side_chat_ids=tuple(getattr(body, "savedSideChatIds", ())),
                 before_send=before_send,
             )
             return None
