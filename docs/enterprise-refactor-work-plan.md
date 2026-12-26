@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-26 7002 已切换到 `d3a47be`，包含下述单一服务和历史分轮读取改动。见[上线验证](usr-local-deployment-handoff.md#release-d3a47be)。
+
 > 2026-12-26 [历史分轮读取](architecture-overview.md#按轮次和数据量读取历史)已在隔离的 Codex 0.180.0 与回环 SSH 上复核。5 轮共约 35.5 MB 的合成会话可完整翻页，单项 34 MB 超限后主连接仍在线。生产账号的实际关闭码尚未取得。
 
 > 2026-12-26 [单一服务实施与验证](single-service-implementation.md)对应 `86c8b77`。本地已完成后端、三引擎工作台、单文件升级与回退验证。主分支 CI 停在依赖审计，发布账号预检未通过，7002 未切换。见[未完成项及验证边界](single-service-implementation.md#尚未完成的工作)。
