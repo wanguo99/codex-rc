@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+- [ ] **待办 · Pillow 安全更新（2026-12-26）**。CI 的 `pip-audit` 报告 Pillow 13.0.0 命中 [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)。待官方修复版 13.1.0 或更高兼容版本可用后，同步更新 [requirements.txt](../requirements.txt) 和 [requirements.lock](../requirements.lock)，核对 CPython 3.13 Linux x86-64 wheel 链接与 SHA-256。保留完整审计，确认 [CI 依赖检查](../scripts/container-job.sh#L41)、图片上传与历史预览回归、Linux 单文件构建通过后再勾选。
+
 > 2026-12-26 7002 已切换到 `d3a47be`，包含下述单一服务和历史分轮读取改动。见[上线验证](usr-local-deployment-handoff.md#release-d3a47be)。
 
 > 2026-12-26 [历史分轮读取](architecture-overview.md#按轮次和数据量读取历史)已在隔离的 Codex 0.180.0 与回环 SSH 上复核。5 轮共约 35.5 MB 的合成会话可完整翻页，单项 34 MB 超限后主连接仍在线。生产账号的实际关闭码尚未取得。
