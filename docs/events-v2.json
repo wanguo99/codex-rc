@@ -359,6 +359,20 @@
           ],
           "default": null
         },
+        "baseSeq": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 9007199254740992,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseseq"
+        },
         "collaboration": {
           "anyOf": [
             {
@@ -378,10 +392,55 @@
           "title": "Reset",
           "type": "boolean"
         },
+        "resetReason": {
+          "anyOf": [
+            {
+              "enum": [
+                "initial",
+                "window",
+                "gap",
+                "reattach"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resetreason"
+        },
         "schemaVersion": {
           "const": 2,
           "title": "Schemaversion",
           "type": "integer"
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 9007199254740992,
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seq"
+        },
+        "streamId": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Streamid"
         },
         "subscription": {
           "title": "Subscription",
@@ -590,6 +649,11 @@
           "title": "Targets",
           "type": "object"
         },
+        "transcriptRecoveryV1": {
+          "default": false,
+          "title": "Transcriptrecoveryv1",
+          "type": "boolean"
+        },
         "type": {
           "const": "targets.changed",
           "title": "Type",
@@ -684,6 +748,11 @@
           "exclusiveMinimum": 0,
           "title": "Subscription",
           "type": "integer"
+        },
+        "transcriptRecoveryV1": {
+          "default": false,
+          "title": "Transcriptrecoveryv1",
+          "type": "boolean"
         },
         "type": {
           "const": "transcript.subscribe",
@@ -877,6 +946,7 @@
     "device.<authenticated-device-id>"
   ],
   "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
+  "x-transcript-recovery": "Only after targets.changed advertises transcriptRecoveryV1:true may a client opt in with transcriptRecoveryV1:true on transcript.subscribe. Each subscription starts a distinct streamId at seq 1 with a bounded reset. Resets carry resetReason and no baseSeq. Text patches depend on baseSeq and advance seq by one. Metadata-only updates keep seq equal to baseSeq. A missing predecessor requires a fresh subscription. Delivery order never establishes native history continuity. There is no cross-connection replay.",
   "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes.",
   "x-visibility": "workbench.visibility reports this authenticated tab only. A visible tab renews every 20 seconds. Suppress automatic notifications for this device until hidden, disconnected or expired after 45 seconds."
 }

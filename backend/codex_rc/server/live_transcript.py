@@ -1,5 +1,7 @@
 """Bounded, selected-thread chat and execution projections over WebSocket."""
 
+from uuid import uuid4
+
 from ..session_history import completed_duration
 from ..domain import (
     ACTIVITY_ITEM_TYPES,
@@ -11,6 +13,33 @@ from ..domain import (
     has_activity,
     json_bytes,
 )
+
+
+class TranscriptStream:
+    """Version a single socket's bounded text projection without retaining frames."""
+
+    def __init__(self):
+        self.stream_id = uuid4().hex
+        self.seq = 0
+
+    def advance(self, previous, patch):
+        base = self.seq
+        if patch is not None:
+            self.seq += 1
+        version = {"streamId": self.stream_id, "seq": self.seq}
+        if not patch or not patch["reset"]:
+            # Activity and collaboration changes do not advance the text version.
+            return {**version, "baseSeq": base}
+        if previous is None:
+            reason = "reattach" if base else "initial"
+        else:
+            # A shared turn alone does not connect distinct slices of a large turn.
+            def keys(turns):
+                return {(turn["id"], item["id"]) for turn in turns for item in turn["items"]}
+
+            before, after = keys(previous), keys(patch["turns"])
+            reason = "gap" if before and after and before.isdisjoint(after) else "window"
+        return {**version, "resetReason": reason}
 
 
 def attached_thread(manager, thread_id):

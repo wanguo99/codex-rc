@@ -21,6 +21,7 @@ from ..events import (
 )
 from ..monitor import EventHealth, EVENT_STALL_SECONDS, RUNTIME_COUNTERS
 from .live_transcript import (
+    TranscriptStream,
     activity_projection,
     attached_thread,
     live_patch,
@@ -247,6 +248,7 @@ def install_catalog_events(
             mute_revision = 0
             ping = None
             subscription = None
+            transcript_stream = None
             previous_live = None
             previous_state = None
             previous_activity = None
@@ -300,6 +302,7 @@ def install_catalog_events(
                                 "type": "targets.changed",
                                 "targets": current,
                                 "schemaVersion": 2,
+                                "transcriptRecoveryV1": True,
                             }
                         )
                     previous = current
@@ -354,6 +357,8 @@ def install_catalog_events(
                             updates["activity"] = activity
                             previous_activity = activity
                     if patch is not None or updates:
+                        if transcript_stream is not None:
+                            updates.update(transcript_stream.advance(previous_live, patch))
                         async with asyncio.timeout(5):
                             await ws.send_json(
                                 {
@@ -398,6 +403,9 @@ def install_catalog_events(
                         notifications.visibility(wake, owner, frame.visible)
                     elif subscription is None or frame.subscription > subscription.subscription:
                         subscription = frame
+                        transcript_stream = (
+                            TranscriptStream() if frame.scope and frame.transcriptRecoveryV1 else None
+                        )
                         previous_state = previous_live = previous_activity = None
                     incoming = asyncio.create_task(ws.receive())
         except PermissionError:

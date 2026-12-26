@@ -19,7 +19,7 @@ import { messageKey } from '../messageSearch'
 import { ApiError, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
-type ReadKind = 'open' | 'rebind' | 'recover' | 'restore' | 'latest' | 'older' | 'sync' | 'gap'
+type ReadKind = 'open' | 'rebind' | 'recover' | 'restore' | 'latest' | 'older' | 'sync' | 'gap' | 'bridge'
 
 /** One reader owns the scroll position, cursor and cancellation for its selected session. */
 export function useTranscriptReader(
@@ -66,16 +66,33 @@ export function useTranscriptReader(
       nextCursor: left.nextCursor,
     }))
   })
+  function gapKey(page: HistoryPage) {
+    const first = page.turns.find((turn) => turn.items.length)
+    return first && messageKey(first.id, first.items[0]!.id)
+  }
   const gaps = computed(() => {
     const rows = new Map<string, number>()
     pages.value.forEach((page, index) => {
       if (!index) return
-      const first = page.turns.find((turn) => turn.items.length)
-      if (first) rows.set(messageKey(first.id, first.items[0]!.id), index)
+      const name = gapKey(page)
+      if (name) rows.set(name, index)
     })
     return rows
   })
+  let recoveringLive = false
+  let pendingBridge: string | undefined
+  function bridgeIfNeeded() {
+    if (!pendingBridge || busy.value || !visible() || document.visibilityState !== 'visible') return
+    const scope = selected.value
+    const tail = pages.value.at(-1)
+    const expected = pendingBridge
+    pendingBridge = undefined
+    if (!scope || pages.value.length < 2 || !tail || tail.nextCursor || gapKey(tail) !== expected) return
+    if (!retryHistory.value) void load(scope, 'bridge')
+  }
   function clearLive() {
+    recoveringLive = !!history.value
+    pendingBridge = undefined
     liveBase = []
     liveReady.value = false
   }
@@ -83,9 +100,26 @@ export function useTranscriptReader(
     if (!current(event.scope, lifetime.signal) || archived.value) return true
     const updated = applyLivePatch(liveBase, event)
     if (!updated) return false
+    if (event.reset) {
+      recoveringLive =
+        !!event.resetReason &&
+        (recoveringLive ||
+          event.resetReason === 'gap' ||
+          event.resetReason === 'reattach' ||
+          (event.resetReason === 'initial' && liveReady.value))
+    }
     liveReady.value = true
     liveBase = updated
-    if (updated.length) pages.value = retainLive(pages.value, updated, event.reset)
+    if (updated.length) pages.value = retainLive(pages.value, updated, event.reset || recoveringLive)
+    // Empty reattachment snapshots can precede the first real text patch.
+    // Sequence continuity alone cannot prove that native history is complete.
+    if (recoveringLive && updated.some((turn) => turn.items.length)) {
+      recoveringLive = false
+      if (pages.value.length > 1) {
+        pendingBridge = gapKey(pages.value.at(-1)!)
+        void nextTick(bridgeIfNeeded)
+      }
+    }
     const viewport = chat.value
     const follow = following.value
     const top = viewport?.scrollTop ?? 0
@@ -280,6 +314,7 @@ export function useTranscriptReader(
     if (!current(scope, signal)) return
     inputVerified.value = true
     controlCurrent = true
+    bridgeIfNeeded()
     if (!awaitingVerification) return
     awaitingVerification = false
     const saved = cache.take(scope, binding(scope))
@@ -406,6 +441,7 @@ export function useTranscriptReader(
   })
 
   function cancelRead() {
+    pendingBridge = undefined
     queued = undefined
     window.clearTimeout(retryTimer)
     pendingRestore.value = undefined
@@ -532,6 +568,7 @@ export function useTranscriptReader(
     if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
     let cursor = kind === 'older' ? pages.value[segment]?.nextCursor : undefined
     if (kind === 'older' && !cursor) return
+    if (kind === 'gap' || kind === 'latest') pendingBridge = undefined
     if (busy.value) {
       // Keep the last explicit navigation; never queue polling behind pagination.
       if (kind === 'older' || kind === 'latest' || kind === 'gap') {
@@ -547,14 +584,15 @@ export function useTranscriptReader(
     const ctl = (request = new AbortController())
     const signal = AbortSignal.any([ctl.signal, lifetime.signal])
     const archivedView = archived.value
-    const automatic = kind === 'sync' || kind === 'gap'
+    const bridging = kind === 'bridge' || kind === 'gap'
+    const automatic = kind === 'sync' || bridging
     const first = kind === 'open' || kind === 'recover'
     let opening = first || kind === 'restore'
     busy.value = true
     if (!automatic && kind !== 'restore' && !retryHistory.value) error.value = ''
     if (kind === 'older') following.value = false
     let waitedForSlot = false
-    const read = async (cursor?: string, singleAttempt = kind === 'recover' && !cursor) => {
+    const read = async (cursor?: string, singleAttempt = bridging || (kind === 'recover' && !cursor)) => {
       const result = await adapter.readTranscript(
         ref,
         {
@@ -588,9 +626,10 @@ export function useTranscriptReader(
       if (first && !returning && (next || awaitingVerification || !positions.ready(ref, archivedView))) {
         pendingRestore.value = movement
         initial = reconcileOpen(pages.value, page)
-      } else if (refresh && next && (following.value || kind === 'gap') && startBase === liveBase) {
+      } else if (refresh && next && (following.value || bridging)) {
         const joined = reconcileTail(pages.value, page, liveBase.length > 0)
         if (
+          (startBase === liveBase || (bridging && joined.length === pages.value.length)) &&
           joined.length > 1 &&
           joined.at(-1)?.nextCursor === next &&
           (joined.length > pages.value.length || !pages.value.at(-1)?.nextCursor)
@@ -602,7 +641,9 @@ export function useTranscriptReader(
         await nextTick()
         if (!current(ref, signal)) return
         if (chat.value && following.value) pinTail(chat.value)
-        if (!next) return
+        // The tail read and this single continuation share one two-request
+        // recovery budget. Never retry either through the HTTP adapter.
+        if (!next || queued || !visible() || document.visibilityState !== 'visible') return
         opening = false
         cursor = next
         if (cursorIndex(cursor) < 0) return
@@ -737,6 +778,7 @@ export function useTranscriptReader(
         const next = queued
         queued = undefined
         next?.()
+        bridgeIfNeeded()
       }
     }
   }

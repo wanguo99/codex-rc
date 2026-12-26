@@ -357,6 +357,180 @@ function historyTurn(id, text) {
   }
 }
 
+async function withRecovery(t, check) {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { controls, page, sessionRow, versions } = ctx
+      page.setDefaultTimeout(6500)
+      ctx.updateAttention(false, undefined, false)
+      const requests = []
+      const turns = Array.from({ length: 14 }, (_, i) => historyTurn('segment-' + i, '断线记录 ' + i))
+      const state = { latest: 3, failure: 0 }
+      await page.route('**/targets/east/threads/shared/transcript*', (route) => {
+        const cursor = new URL(route.request().url()).searchParams.get('cursor')
+        requests.push(cursor)
+        if (state.failure)
+          return route.fulfill({
+            status: state.failure,
+            headers: { 'Retry-After': '1' },
+            json: { detail: '合成读取失败', code: 'HTTP_' + state.failure },
+          })
+        const end = cursor ? Number(cursor) : state.latest + 1
+        const start = Math.max(0, end - (cursor ? 2 : 1))
+        return route.fulfill({
+          json: {
+            targetId: 'east',
+            threadId: 'shared',
+            epoch: versions.east.epoch,
+            turns: turns.slice(start, end),
+            nextCursor: start ? String(start) : null,
+            prefetchOlder: !cursor && state.latest > 3,
+          },
+        })
+      })
+      const advertise = (supported = true) => {
+        controls.eventSocket.send(
+          JSON.stringify({
+            type: 'targets.changed',
+            schemaVersion: 2,
+            targets: versions,
+            ...(supported && { transcriptRecoveryV1: true }),
+          }),
+        )
+      }
+      const reconnect = async (supported = true) => {
+        const first = controls.eventSocket
+        controls.liveSelection = null
+        await first.close({ code: 1001 })
+        await t.waitFor(() => assert.ok(controls.eventSocket !== first), { timeout: 6500 })
+        advertise(supported)
+        await controls.waitForLiveSelection('east', 'shared')
+        assert.equal(controls.liveSelection.transcriptRecoveryV1, supported ? true : undefined)
+      }
+      const send = (generation, data, selection = controls.liveSelection) => {
+        const { scope, subscription } = selection
+        controls.eventSocket.send(
+          JSON.stringify({
+            type: 'transcript.live',
+            schemaVersion: 2,
+            subscription,
+            targetId: scope.target,
+            epoch: scope.epoch,
+            threadId: scope.threadId,
+            streamId: generation.repeat(32),
+            reset: true,
+            resetReason: 'initial',
+            seq: 1,
+            ...data,
+          }),
+        )
+      }
+      await loginWorkspace(ctx)
+      await t.waitFor(() => assert.ok(controls.eventSocket))
+      advertise()
+      await sessionRow('项目 A').locator('.thread-row').click()
+      const pane = page.locator('.transcript')
+      const row = (i) => pane.getByText('断线记录 ' + i, { exact: true })
+      await row(3).waitFor()
+      await controls.waitForLiveSelection('east', 'shared')
+      assert.equal(controls.liveSelection.transcriptRecoveryV1, true)
+      const editor = page.getByLabel('会话消息输入')
+      await editor.fill('未发送草稿')
+      send('a', { turns: [turns[3]] })
+      await check({ ...ctx, state, requests, turns, send, reconnect, pane, row })
+      assert.equal(await editor.inputValue(), '未发送草稿')
+      assert.equal(ctx.commandWrites.length, 0)
+      assert.equal(ctx.lifecycleWrites.length, 0)
+      assert.equal(ctx.interactionWrites.length, 0)
+    },
+    { holdVersions: () => true, viewport: { width: 390, height: 844 } },
+  )
+}
+
+test('recovery: duplicates, generation changes and missing predecessors require at most one reset', (t) =>
+  withRecovery(t, async ({ controls, pane, requests, send, turns, reconnect }) => {
+    const initial = controls.liveSelection
+    const row = turns[3]
+    const patch = (seq, text, baseSeq = seq - 1) => ({
+      reset: false,
+      resetReason: undefined,
+      seq,
+      baseSeq,
+      turns: [
+        {
+          ...row,
+          status: 'inProgress',
+          items: [{ id: row.items[0].id, type: 'agentMessage', delta: text }],
+        },
+      ],
+    })
+    send('a', patch(2, 'A'))
+    send('a', patch(2, 'A'))
+    send('a', { turns: [row] })
+    send('a', { ...patch(2, '', 2), turns: [], activity: null })
+    send('a', patch(3, 'B'))
+    await pane.getByText('断线记录 3AB', { exact: true }).waitFor()
+    assert.equal(controls.liveSelection, initial)
+    send('a', patch(5, '越序'), initial)
+    send('a', patch(6, '越序'), initial)
+    await t.waitFor(() => assert.equal(controls.liveSelection.subscription, initial.subscription + 1))
+    send('a', patch(4, '旧消息'), initial)
+    send('b', { turns: [historyTurn(row.id, '断线记录 3ABC')] })
+    send('b', patch(2, 'D'))
+    await pane.getByText('断线记录 3ABCD', { exact: true }).waitFor()
+    assert.equal(requests.length, 1)
+    await reconnect(false)
+    sendLiveFrame(controls, true, [historyTurn(row.id, '断线记录 3ABCDE')])
+    await pane.getByText('断线记录 3ABCDE', { exact: true }).waitFor()
+    assert.equal(requests.length, 1)
+  }))
+
+test('recovery: a two-turn disconnected window bridges at most two HTTP pages and keeps manual cursors', (t) =>
+  withRecovery(t, async ({ requests, row, state, reconnect, send, turns, pane }) => {
+    const original = await row(3).elementHandle()
+    state.latest = 9
+    await reconnect()
+    send('b', { turns: turns.slice(8, 10) })
+    await row(9).waitFor()
+    await row(7).waitFor()
+    assert.deepEqual(requests, [null, null, '9'])
+    const gap = pane.getByRole('button', { name: /加载中间记录/ })
+    await gap.click()
+    await row(5).waitFor()
+    await gap.click()
+    await gap.waitFor({ state: 'detached' })
+    await row(4).waitFor()
+    await activateOlder(pane.getByRole('button', { name: '加载更早消息' }))
+    await row(1).waitFor()
+    assert.deepEqual(requests, [null, null, '9', '7', '5', '3'])
+    assert.ok(await original.evaluate((el) => el.isConnected))
+    for (let i = 1; i <= 9; i++) assert.equal(await row(i).count(), 1)
+  }))
+
+test('recovery: overlapping resumes skip HTTP and a throttled gap stays manual without disrupting live text', (t) =>
+  withRecovery(t, async ({ requests, row, state, send, turns, pane }) => {
+    send('a', { seq: 2, resetReason: 'reattach', turns: turns.slice(3, 5) })
+    await row(4).waitFor()
+    assert.deepEqual(requests, [null])
+    state.latest = 6
+    state.failure = 429
+    // A skipped reset may hide the server's overlap with its previous send.
+    send('a', { seq: 4, resetReason: 'window', turns: [turns[6]] })
+    const retry = pane.getByRole('button', { name: '重试读取' })
+    await retry.waitFor()
+    send('a', { seq: 5, resetReason: 'window', turns: turns.slice(6, 8) })
+    await row(7).waitFor()
+    await row(3).waitFor()
+    await pane.page().waitForTimeout(1350)
+    assert.deepEqual(requests, [null, null])
+    state.failure = 0
+    await retry.click()
+    await row(5).waitFor()
+    await retry.waitFor({ state: 'detached' })
+    assert.deepEqual(requests, [null, null, null, '6'])
+    assert.equal(await pane.getByRole('button', { name: /加载中间记录/ }).count(), 0)
+  }))
+
 // Hold the continuation open so the first paint, scroll and cancellation can
 // be checked against a real in-flight request, without a fixed network delay.
 async function withOpeningHistory(scenario, check) {

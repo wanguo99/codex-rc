@@ -1,6 +1,7 @@
 import unittest
 
 from codex_rc.server.live_transcript import (
+    TranscriptStream,
     attached_thread,
     live_patch,
     live_projection,
@@ -10,6 +11,39 @@ from codex_rc.sessions import SessionManager, ThreadState
 
 
 class LiveTranscriptTests(unittest.TestCase):
+    def test_body_sequence_tracks_window_replacement_and_not_activity_only_changes(self):
+        stream = TranscriptStream()
+        other = TranscriptStream()
+        self.assertNotEqual(stream.stream_id, other.stream_id)
+
+        def window(*items):
+            return [{"id": "turn", "items": [{"id": name, "text": name} for name in items]}]
+
+        before = window("a", "b")
+        after = window("b", "c")
+        latest = window("x", "y")
+        expected = {"streamId": stream.stream_id, "seq": 1}
+        self.assertEqual(
+            stream.advance(None, live_patch(None, before)), {**expected, "resetReason": "initial"}
+        )
+        self.assertEqual(stream.advance(before, None), {**expected, "baseSeq": 1})
+        self.assertEqual(
+            stream.advance(before, live_patch(before, after)),
+            {**expected, "seq": 2, "resetReason": "window"},
+        )
+        self.assertEqual(
+            stream.advance(after, live_patch(after, latest)),
+            {**expected, "seq": 3, "resetReason": "gap"},
+        )
+        self.assertEqual(
+            stream.advance(None, live_patch(None, latest)),
+            {**expected, "seq": 4, "resetReason": "reattach"},
+        )
+        self.assertEqual(
+            stream.advance(latest, live_patch(latest, window("x", "y", "z"))),
+            {**expected, "seq": 5, "baseSeq": 4},
+        )
+
     def test_native_retry_is_scoped_transient_and_clears_in_live_patches(self):
         manager = SessionManager(frozenset({"fixture"}))
         state = manager.states["fixture"] = ThreadState(

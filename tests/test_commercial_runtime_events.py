@@ -70,12 +70,14 @@ class Workspace:
                     if frame["type"] == event_type and accept(frame):
                         return frame
 
-    def subscribe(self, entry, sequence, *, epoch=None, thread=T):
+    def subscribe(self, entry, sequence, *, epoch=None, thread=T, recovery=False):
         payload = {
             "type": "transcript.subscribe",
             "subscription": sequence,
             "scope": {"target": entry.target, "epoch": epoch or entry.manager.epoch, "threadId": thread},
         }
+        if recovery:
+            payload["transcriptRecoveryV1"] = True
         self.incoming.put_nowait({"type": "websocket.receive", "text": json.dumps(payload)})
 
     def ping(self, sequence):
@@ -856,12 +858,15 @@ class RuntimeEvents(CatalogFixture):
     async def test_stale_selection_is_reset_and_rechecked_before_stream_resumes(self):
         stream = await self.subscribe(self.a)
         await self.attached()
-        stream.subscribe(self.alpha, 1)
-        self.assertTrue((await stream.event("transcript.live"))["reset"])
+        stream.subscribe(self.alpha, 1, recovery=True)
+        first = await stream.event("transcript.live")
+        self.assertTrue(first["reset"])
+        self.assertEqual(first["resetReason"], "initial")
         m = self.alpha.manager
         m.scan_failed("rpc_error")
         lost = await stream.event("transcript.live")
         self.assertTrue(lost["reset"])
+        self.assertEqual(lost["resetReason"], "reattach")
         self.assertEqual(lost["turns"], [])
         self.assertNotIn("collaboration", lost)
         await self.wire.q.put(
@@ -881,12 +886,50 @@ class RuntimeEvents(CatalogFixture):
         await m.scan()
         resumed = await stream.event("transcript.live")
         self.assertTrue(resumed["reset"])
+        self.assertEqual(resumed["resetReason"], "reattach")
+        self.assertEqual(first["streamId"], resumed["streamId"])
+        self.assertEqual([frame["seq"] for frame in (first, lost, resumed)], [1, 2, 3])
         self.assertIn("fixture-resumed", json.dumps(resumed))
         await self.runtime.stop(self.alpha.target)
         self.assertIsNone(self.alpha.scan_task)
         self.assertFalse(m.states or m.verified)
         self.assertIsNone(self.runtime.scan_diagnostics(self.identity, self.alpha.target))
         self.assertTrue(self.beta.online)
+
+    async def test_transcript_recovery_opt_in_is_per_socket_and_per_selection(self):
+        current = await self.subscribe(self.a)
+        legacy = await self.subscribe(self.peer())
+        await self.attached()
+        legacy.subscribe(self.alpha, 1)
+        current.subscribe(self.alpha, 1, recovery=True)
+        old = await legacy.event("transcript.live")
+        first = await current.event("transcript.live")
+        self.assertEqual(first["turns"], old["turns"])
+        self.assertNotIn("streamId", old)
+        self.assertNotIn("seq", old)
+        self.assertEqual(first["seq"], 1)
+        self.assertNotIn("baseSeq", first)
+        self.assertRegex(first["streamId"], "^[0-9a-f]{32}$")
+        await self.wire.q.put(
+            json.dumps(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {"threadId": T, "turnId": "turn", "itemId": "reply", "delta": "live"},
+                }
+            )
+        )
+        patch = await current.event("transcript.live")
+        self.assertEqual(patch["turns"], (await legacy.event("transcript.live"))["turns"])
+        self.assertEqual(patch["streamId"], first["streamId"])
+        self.assertEqual((patch["baseSeq"], patch["seq"]), (1, 2))
+        self.assertNotIn("resetReason", patch)
+        current.subscribe(self.alpha, 2, recovery=True)
+        second = await current.event("transcript.live")
+        self.assertNotEqual(second["streamId"], first["streamId"])
+        self.assertEqual(second["seq"], 1)
+        self.assertIn("live", json.dumps(second["turns"]))
+        current.subscribe(self.alpha, 3)
+        self.assertNotIn("streamId", await current.event("transcript.live"))
 
     async def test_reordered_selection_cannot_reactivate_previous_target(self):
         stream = await self.subscribe(self.a)
