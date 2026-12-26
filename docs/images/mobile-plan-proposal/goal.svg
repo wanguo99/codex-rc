@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="375" height="616" viewBox="0 0 375 616" role="img" aria-labelledby="title description">
+  <title id="title">按已确认计划创建目标的弹窗设计示意</title>
+  <desc id="description">目标尚未创建。可核对计划、编辑目标和完成条件。确认后将退出 Plan 模式并创建任务目标，也可返回继续讨论。示意图不可操作。</desc>
+  <style>
+    text {font: 14px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #102731}
+    .title {font-size: 19px; font-weight:700}
+    .label {font-weight: 650}
+    .minor {font-size: 12px; fill: #45616e}
+    .accent {fill: #076975; font-weight: 650}
+    .center {text-anchor: middle}
+    .caution {font-size:13px;fill:#7a4706}
+  </style>
+  <rect width="375" height="616" rx="18" fill="#e2edf2"/>
+  <text x="20" y="29" class="minor">02  /  确认开工</text>
+  <text x="355" y="29" class="minor" text-anchor="end">设计示意 · 不可操作</text>
+  <rect x="12" y="44" width="351" height="553" rx="15" fill="#f9fcfe" stroke="#afc9d5"/>
+  <path d="M27 44H348Q363 44 363 59V124H12V59Q12 44 27 44" fill="#d2e6ef"/>
+  <text x="29" y="77" class="title">任务目标</text>
+  <text x="29" y="104" class="minor">历史消息修复</text>
+  <g fill="none" stroke="#93b2c1"><rect x="229" y="62" width="62" height="44" rx="10"/><rect x="301" y="62" width="44" height="44" rx="10"/></g>
+  <text x="260" y="89" class="label center">刷新</text>
+  <path d="M316 77l14 14m0-14-14 14" stroke="#436675" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="28" y="155" class="label">准备创建目标</text>
+  <text x="346" y="155" class="minor" text-anchor="end">暂无原生目标</text>
+  <rect x="27" y="172" width="321" height="164" rx="10" fill="#e6f0f5"/>
+  <text x="41" y="199" class="accent">采用工作计划 · 第 2 版</text>
+  <text x="334" y="199" class="minor" text-anchor="end">查看全文  ›</text>
+  <text x="41" y="229">优先保持连接，修复长对话历史读取。</text>
+  <path d="M41 247h293" stroke="#b9ced7"/>
+  <text x="41" y="271" class="label">完成条件</text>
+  <text x="41" y="295" class="minor">历史故障不影响实时消息，切回后草稿和位置</text>
+  <text x="41" y="315" class="minor">保留，隔离环境升级与回退验证通过。</text>
+  <text x="28" y="367" class="accent">查看并编辑目标全文  ›</text>
+  <rect x="27" y="385" width="321" height="63" rx="10" fill="#fff1d7"/>
+  <text x="41" y="410" class="caution">确认后退出 Plan 模式并创建目标。</text>
+  <text x="41" y="431" class="caution">Codex 可能立即开始开发并消耗额度。</text>
+  <rect x="27" y="465" width="321" height="48" rx="10" fill="#37e9f1"/>
+  <text x="187.5" y="494" class="center label">按计划创建目标并开始</text>
+  <text x="187.5" y="544" class="center accent">返回继续讨论</text>
+  <text x="187.5" y="578" class="center minor">返回将保留 Plan 模式和原有输入草稿。</text>
+</svg>

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="375" height="616" viewBox="0 0 375 616" role="img" aria-labelledby="title description">
+  <title id="title">工作计划弹窗设计示意</title>
+  <desc id="description">在原生 Plan 模式中，通过第二次讨论补充手机切换测试。底部可选择回到对话继续讨论，或者进入目标设置。这两项操作均不启动开发。示意图不可操作。</desc>
+  <style>
+    text {font: 14px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #102731}
+    .title {font-size: 19px; font-weight:700}
+    .label {font-weight: 650}
+    .minor {font-size: 12px; fill: #45616e}
+    .accent {fill: #076975; font-weight: 650}
+    .center {text-anchor: middle}
+    .small {font-size:12px}
+  </style>
+  <rect width="375" height="616" rx="18" fill="#e2edf2"/>
+  <text x="20" y="29" class="minor">01  /  Plan 模式 · 讨论中</text>
+  <text x="355" y="29" class="minor" text-anchor="end">设计示意 · 不可操作</text>
+  <rect x="12" y="44" width="351" height="553" rx="15" fill="#f9fcfe" stroke="#afc9d5"/>
+  <path d="M27 44H348Q363 44 363 59V124H12V59Q12 44 27 44" fill="#d2e6ef"/>
+  <text x="29" y="77" class="title">工作计划</text>
+  <text x="29" y="104" class="minor">历史消息修复</text>
+  <g fill="none" stroke="#93b2c1"><rect x="229" y="62" width="62" height="44" rx="10"/><rect x="301" y="62" width="44" height="44" rx="10"/></g>
+  <text x="260" y="89" class="label center">刷新</text>
+  <path d="M316 77l14 14m0-14-14 14" stroke="#436675" stroke-width="2.2" stroke-linecap="round"/>
+  <text x="28" y="155" class="label">方案草案 · 第 2 版</text>
+  <text x="346" y="155" class="minor" text-anchor="end">还未开始开发</text>
+  <text x="28" y="185">优先保持连接，修复长对话切回时的历史读取。</text>
+  <rect x="27" y="203" width="321" height="58" rx="10" fill="#e6f0f5"/>
+  <circle cx="51" cy="232" r="13" fill="#c8dfea"/>
+  <text x="51" y="237" class="center label">1</text>
+  <text x="75" y="226" class="label">隔离历史读取故障</text>
+  <text x="75" y="247" class="minor">历史读取失败时仍能收到实时消息</text>
+  <rect x="27" y="269" width="321" height="58" rx="10" fill="#ddf6f3" stroke="#69bdb5"/>
+  <circle cx="51" cy="298" r="13" fill="#b2e9e3"/>
+  <text x="51" y="303" class="center label">2</text>
+  <text x="75" y="292" class="label">验证手机切换会话</text>
+  <text x="330" y="292" text-anchor="end" class="accent small">本次新增</text>
+  <text x="75" y="313" class="minor">切回原对话后保留阅读位置和草稿</text>
+  <rect x="27" y="335" width="321" height="58" rx="10" fill="#e6f0f5"/>
+  <circle cx="51" cy="364" r="13" fill="#c8dfea"/>
+  <text x="51" y="369" class="center label">3</text>
+  <text x="75" y="358" class="label">验证升级和回退</text>
+  <text x="75" y="379" class="minor">在隔离环境核对重连和历史加载</text>
+  <text x="28" y="426" class="minor">在对话中提出修改，Codex 给出新方案后这里会更新。</text>
+  <rect x="27" y="443" width="321" height="48" rx="10" fill="#37e9f1"/>
+  <text x="187.5" y="472" class="center label">继续讨论</text>
+  <rect x="27" y="503" width="321" height="48" rx="10" stroke="#9bbecb" fill="#eff7fa"/>
+  <text x="187.5" y="532" class="center label">设置任务目标  ›</text>
+  <text x="187.5" y="578" class="center minor">下一步可检查启动内容，进入设置不会执行。</text>
+</svg>

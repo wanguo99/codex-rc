@@ -21,6 +21,8 @@
 
 - [手机远程会话管理需求确认](mobile-session-decisions.md)涵盖对话、持久终端、子智能体、任务目标、工作计划和连接诊断。
 
+- [从讨论到开发的手机工作流](mobile-plan-goal-flow.md)介绍原生 Plan 模式、方案修订、Goal 启动与执行进度的设计，附手机示意图、Gateway 对照和隔离验证结果。
+
 - [消息时间线与阅读体验开发设计](conversation-timeline-design.md)涵盖 Gateway 源码分析、已实现的发送回显、历史补读和切换缓存，以及后续恢复方案与分阶段验收。
 
 - [浏览器共享登录与会话内 SSH 终端设计及开发计划](browser-login-and-ssh-terminal-plan.md)（设计稿）涵盖认证迁移、独立 SSH 浮窗、Windows 与手机适配、验收矩阵和回退。
