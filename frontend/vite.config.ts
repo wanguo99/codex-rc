@@ -94,6 +94,35 @@ function shareJavaScriptGrammar(): Plugin {
   }
 }
 
+// KaTeX stores each glyph as [depth, height, italic, skew, width].
+// Keep every original number and array, but omit trailing zero arguments.
+function compactMetrics(): Plugin {
+  return {
+    name: 'codex-rc-compact-metrics',
+    enforce: 'pre',
+    apply: 'build',
+    transform(source, id) {
+      if (!id.endsWith('/katex/dist/katex.mjs')) return
+      const declaration = /var fontMetricsData = (\{[\s\S]*?\n\});/
+      const literal = source.match(declaration)?.[1]
+      if (!literal || source.includes('rcGlyph')) this.error('Review KaTeX metrics after updating KaTeX')
+      const table = literal.replace(/\[[^\]]+\]/g, (glyph) => {
+        const values = JSON.parse(glyph)
+        if (values.length !== 5 || !values.every(Number.isFinite)) this.error('Unexpected KaTeX glyph')
+        const [depth, height, italic, skew, width] = glyph
+          .slice(1, -1)
+          .split(',')
+          .map((v) => v.trim())
+        const args = [width, height, depth, italic, skew]
+        while (args.length > 1 && args.at(-1) === '0') args.pop()
+        return 'rcGlyph(' + args.join(',') + ')'
+      })
+      const factory = 'function rcGlyph(w,h=0,d=0,i=0,s=0){return [d,h,i,s,w]}'
+      return source.replace(declaration, factory + 'var fontMetricsData = ' + table + ';')
+    },
+  }
+}
+
 // All supported browsers use WOFF2. Remove only duplicate formats for
 // the very same face before Vite collects the URLs as immutable assets.
 function mathFonts(): Plugin {
@@ -130,6 +159,7 @@ export default defineConfig({
         },
       },
     }),
+    compactMetrics(),
     mathFonts(),
     themeBootstrap(),
     omitBareUrlMatcher(),
@@ -142,7 +172,7 @@ export default defineConfig({
         onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (id.endsWith('/src/transcript.ts')) return 'transcript'
-          if (id.endsWith('/src/workspace/transcriptStore.ts')) return 'transcriptStore'
+          if (/\/src\/workspace\/(transcriptStore|timelineCache)\.ts$/.test(id)) return 'transcriptStore'
           if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
         },
       },

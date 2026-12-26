@@ -126,6 +126,8 @@ npm run build
 | `npm run test:auth-coordinator` / `test:auth-inventory` | 身份恢复与调用预算 |
 | `npm run test:workspace:domains` | 按用例隔离浏览器、合成账号与服务的独立功能验证 |
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
+| `npm run test:timeline` | 模拟桌面和手机发送、回显节点复用、上翻定位及连续切换。默认每端发送 100 次，另验一次结果未知 |
+| `npm run test:assets` | 静态资源保留，核对生产构建的 KaTeX 字形表、公式 HTML 和 MathML 输出 |
 | `npm run test:browser` | 标签页、主题、项目反馈、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
 
@@ -142,11 +144,12 @@ printf '%s\n' "$screenshots"
 ```bash
 node --test --test-name-pattern='lifecycle:' tests/workspace-domains.mjs
 node --test --test-name-pattern='interactions:' tests/workspace-domains.mjs
+node --test --test-concurrency=1 tests/workspace/{history-availability,echo-identity,timeline-cache,reading}.mjs
 PLAYWRIGHT_BROWSER=firefox npm run test:workspace:domains
 PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 ```
 
-用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。入口按顺序导入 26 个测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
+用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。入口按顺序导入测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
 
 完整工作台有状态流程拆为 `tests/workspace/` 下的九个阶段：`session-list` → `shell` → `catalog-chat` → `preferences-commands` → `interactions-settings` → `lifecycle` → `recovery-markers` → `account-devices` → `registration`。各场景接收显式公共上下文；模拟状态通过同一夹具管理。原完整流程、操作次数、安全及未知结果核对断言继续按原顺序执行；如需定位阶段，可通过以下命令运行指定阶段及必要的前序阶段：
 

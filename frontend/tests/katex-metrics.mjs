@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import katex from 'katex'
+import { build, normalizePath } from 'vite'
+import config from '../vite.config.ts'
+
+test('production KaTeX keeps every glyph and renders identical HTML and MathML', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'rc-math-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const entry = fileURLToPath(import.meta.resolve('katex'))
+  const source = await readFile(entry, 'utf8')
+  const original = JSON.parse(source.match(/var fontMetricsData = (\{[\s\S]*?\n\});/)[1])
+  const plugin = config.plugins.find((item) => item.name === 'codex-rc-compact-metrics')
+  assert.ok(plugin)
+  // Build the installed package only. Expose its private table in this temporary
+  // test bundle so the assertion exercises the actual factory after minification.
+  await build({
+    configFile: false,
+    cacheDir: join(root, 'cache'),
+    publicDir: false,
+    logLevel: 'silent',
+    plugins: [
+      plugin,
+      {
+        name: 'inspect-glyph-table',
+        transform(code, id) {
+          if (id !== normalizePath(entry)) return
+          assert.match(code, /function rcGlyph\(/)
+          return code + '\nexport { fontMetricsData }'
+        },
+      },
+    ],
+    build: {
+      outDir: join(root, 'out'),
+      minify: config.build.minify,
+      terserOptions: config.build.terserOptions,
+      rollupOptions: {
+        input: entry,
+        preserveEntrySignatures: 'strict',
+        output: { entryFileNames: 'metrics.mjs' },
+      },
+    },
+  })
+  const compact = await import(pathToFileURL(join(root, 'out', 'metrics.mjs')))
+  assert.deepEqual(compact.fontMetricsData, original)
+  const glyphs = Object.values(compact.fontMetricsData).flatMap(Object.values)
+  assert.ok(glyphs.length > 0)
+  assert.equal(new Set(glyphs).size, glyphs.length)
+  for (const displayMode of [false, true]) {
+    const options = {
+      displayMode,
+      throwOnError: true,
+      trust: false,
+      strict: 'error',
+      maxSize: 10,
+      maxExpand: 500,
+      output: 'htmlAndMathml',
+    }
+    for (const formula of [
+      'E=mc^2',
+      String.raw`\int_0^1 x^2\,\mathrm{d}x`,
+      String.raw`\frac{\sqrt{2}}{\alpha}`,
+      String.raw`\sum_{i=1}^n a_i`,
+      String.raw`\mathbb{R}^n`,
+      String.raw`\left(\begin{matrix}1 & 2 \\ 3 & 4\end{matrix}\right)`,
+      String.raw`\uparrow \downarrow`,
+      String.raw`\LaTeX`,
+    ])
+      assert.equal(compact.renderToString(formula, options), katex.renderToString(formula, options))
+  }
+})
