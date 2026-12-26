@@ -17,6 +17,15 @@ const props = defineProps<{
 }>()
 const change = defineModel<Change>('change')
 const goal = computed(() => props.data.goal)
+const usage = computed(() => {
+  const { tokensUsed, tokenBudget, timeUsedSeconds } = goal.value ?? {}
+  const rows = [
+    ['已用 Token', tokensUsed?.toLocaleString()],
+    ['Token 预算', tokenBudget?.toLocaleString()],
+    ['累计用时', timeUsedSeconds == null ? null : formatDuration(timeUsedSeconds)],
+  ] as const
+  return rows.filter(([, value]) => value != null)
+})
 const emit = defineEmits<{ confirm: [objective?: string] }>()
 const objective = defineModel<string>('objective', { required: true })
 const content = computed(() => goalContent(objective.value, props.data.attachmentSupported))
@@ -27,7 +36,7 @@ const longGoal = computed(() => {
   const text = goal.value?.objective ?? ''
   return text.length > 100 || text.split('\n').length > 4
 })
-const example = '修复登录页在手机上的排版。屏幕宽度为 320 像素时，输入框和登录按钮都要完整可见。'
+const example = '修复手机登录页。在 320 像素宽的屏幕上，输入框和登录按钮都要完整可见。'
 const statuses: Record<string, string> = {
   active: '已激活',
   paused: '已暂停',
@@ -127,7 +136,7 @@ function stage(action: Change) {
       <template v-if="!change && !goal">
         <section class="task-card">
           <strong>希望 Codex 达成什么结果？</strong>
-          <p>设定一个跨轮次的目标。激活后，Codex 可以在会话空闲时自动继续，直到完成或遇到阻碍。</p>
+          <p>目标跨轮次生效。会话空闲时，Codex 可自动继续，直到完成或遇到阻碍。</p>
         </section>
         <template v-if="!planMode">
           <strong>示例 · 写清结果和验收条件</strong>
@@ -144,25 +153,15 @@ function stage(action: Change) {
         </button>
       </template>
       <template v-if="!change && goal">
-        <template v-if="goal.tokensUsed != null || goal.tokenBudget != null || goal.timeUsedSeconds != null">
-          <dl>
-            <div v-if="goal.tokensUsed != null">
-              <dt>已用 Token</dt>
-              <dd>{{ goal.tokensUsed.toLocaleString() }}</dd>
-            </div>
-            <div v-if="goal.tokenBudget != null">
-              <dt>Token 预算</dt>
-              <dd>{{ goal.tokenBudget.toLocaleString() }}</dd>
-            </div>
-            <div v-if="goal.timeUsedSeconds != null">
-              <dt>累计用时</dt>
-              <dd>{{ formatDuration(goal.timeUsedSeconds) }}</dd>
-            </div>
-          </dl>
-          <small v-if="goal.tokensUsed != null || goal.tokenBudget != null" class="muted"
-            >Token 仅反映用量，完成状态由 Codex 报告。</small
-          >
-        </template>
+        <dl v-if="usage.length">
+          <div v-for="[label, value] in usage" :key="label">
+            <dt>{{ label }}</dt>
+            <dd>{{ value }}</dd>
+          </div>
+        </dl>
+        <small v-if="goal.tokensUsed != null || goal.tokenBudget != null" class="muted"
+          >Token 仅反映用量，完成状态由 Codex 报告。</small
+        >
         <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
         <div v-if="canChange" class="task-line">
           <button
@@ -282,11 +281,5 @@ textarea {
 .task-line .stop {
   color: var(--danger);
   border-color: var(--danger-border);
-}
-.clipped {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
 }
 </style>

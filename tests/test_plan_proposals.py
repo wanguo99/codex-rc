@@ -180,6 +180,28 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(self.state.last_plan["turnId"], "b")
         self.assertIsNone(self.plans.proposal)
 
+    def test_hydration_moves_steps_only_when_the_latest_turn_changes(self):
+        self.start("a")
+        self.state.apply(event("turn/plan/updated", turnId="a", plan=steps("completed")))
+        original = self.state.summary()["planRevision"]
+        self.state.hydrate({"data": [turn("a"), turn("older")]})
+        self.assertEqual(self.state.summary()["planRevision"], original)
+        self.assertIsNone(self.state.last_plan)
+        self.state.hydrate({"data": [turn("b", status="inProgress"), turn("a")]})
+        self.assertIsNone(self.state.task_plan)
+        self.assertEqual(self.state.last_plan, {"turnId": "a", "steps": steps("completed")})
+        archived = self.state.summary()["planRevision"]
+        self.assertNotEqual(archived, original)
+        for turn_id, thread_id in [("a", T), ("b", OTHER)]:
+            self.state.apply(event("turn/plan/updated", threadId=thread_id, turnId=turn_id, plan=[]))
+        self.assertEqual(self.state.summary()["planRevision"], archived)
+        self.state.apply(event("turn/plan/updated", turnId="b", plan=steps("pending")))
+        self.assertEqual(self.state.task_plan, {"turnId": "b", "steps": steps("pending")})
+        self.state.apply(event("turn/plan/updated", turnId="b", plan=[]))
+        self.assertIsNone(self.state.task_plan)
+        self.assertEqual(self.state.last_plan, {"turnId": "a", "steps": steps("completed")})
+        self.assertEqual(self.state.summary()["planRevision"], archived)
+
     def test_adopted_plan_is_frozen_and_bound_to_the_observed_native_goal(self):
         self.state.hydrate({"data": [turn("a", plan("adopted"))]})
         goal = {"threadId": T, "createdAt": 10, "objective": "Test adoption", "status": "active"}
@@ -238,6 +260,104 @@ class HistoryProposalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.state.proposals.proposal["text"], "final")
         self.assertEqual(self.state.task_plan["steps"], steps("pending"))
         self.manager.rpc.call.assert_not_awaited()
+
+    async def test_attachment_keeps_only_steps_before_the_latest_turn_finished(self):
+        self.state.attached = False
+        final = steps("completed") + [{"step": "Separate stage", "status": "pending"}]
+
+        async def request(method, params):
+            self.assertEqual(method, "thread/resume")
+            self.manager.event(event("turn/started", turn=turn("a", status="inProgress")), 1)
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=steps("inProgress")), 2)
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=final), 3)
+            self.manager.event(event("turn/plan/updated", turnId="older", plan=steps("completed")), 4)
+            self.manager.event(event("turn/plan/updated", turnId="a", threadId=OTHER, plan=[]), 5)
+            self.manager.event(event("turn/completed", turn=turn("a")), 6)
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=[]), 7)
+            page = {"data": [turn("a", plan("proposal"))], "nextCursor": "previous"}
+            return {"thread": metadata(), "initialTurnsPage": page}, 8
+
+        async def older(method, params):
+            self.assertEqual(method, "thread/turns/list")
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=steps("pending")), 9)
+            return {"data": [turn("older", plan("older"))], "nextCursor": None}
+
+        self.manager.rpc.request.side_effect = request
+        self.manager.rpc.call.side_effect = older
+        await self.manager.attach(self.state)
+        self.assertTrue(self.state.attached)
+        self.assertIsNone(self.state.active_turn)
+        self.assertEqual(self.state.task_plan, {"turnId": "a", "steps": final})
+        self.assertIsNone(self.state.last_plan)
+        self.assertEqual(self.manager.rpc.call.await_count, 1)
+        self.manager.event(event("turn/plan/updated", turnId="a", plan=[]), 10)
+        self.assertEqual(self.state.task_plan["steps"], final)
+        self.manager.event(event("turn/started", turn=turn("b", status="inProgress")), 11)
+        self.assertIsNone(self.state.task_plan)
+        self.assertEqual(self.state.last_plan, {"turnId": "a", "steps": final})
+
+    async def test_buffered_clear_does_not_revive_completed_steps_or_older_turns(self):
+        self.state.attached = False
+
+        async def request(method, params):
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=steps("completed")), 1)
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=[]), 2)
+            self.manager.event(event("turn/plan/updated", turnId="older", plan=steps("completed")), 3)
+            self.manager.event(event("turn/completed", turn=turn("a")), 4)
+            return {"thread": metadata(), "initialTurnsPage": {"data": [turn("a")]}}, 5
+
+        self.manager.rpc.request.side_effect = request
+        await self.manager.attach(self.state, history_seconds=0)
+        self.assertTrue(self.state.attached)
+        self.assertIsNone(self.state.task_plan)
+        self.assertIsNone(self.state.last_plan)
+        self.assertIsNone(self.state.summary()["planRevision"])
+
+    async def test_already_finished_head_rejects_late_steps_even_before_the_snapshot(self):
+        self.state.attached = False
+        self.state.apply(event("turn/started", turn=turn("a", status="inProgress")))
+        self.state.apply(event("turn/plan/updated", turnId="a", plan=steps("inProgress")))
+        self.state.apply(event("turn/completed", turn=turn("a", status="interrupted")))
+        revision = self.state.proposals.plan_revision
+
+        async def request(method, params):
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=steps("completed")), 1)
+            page = {"data": [turn("a", status="interrupted")]}
+            return {"thread": metadata(), "initialTurnsPage": page}, 2
+
+        self.manager.rpc.request.side_effect = request
+        await self.manager.attach(self.state, history_seconds=0)
+        self.assertTrue(self.state.attached)
+        self.assertIsNone(self.state.active_turn)
+        self.assertEqual(self.state.task_plan, {"turnId": "a", "steps": steps("inProgress")})
+        self.assertEqual(self.state.proposals.plan_revision, revision)
+
+    async def test_revoked_thread_does_not_publish_buffered_steps(self):
+        self.state.attached = False
+
+        async def request(method, params):
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=steps("completed")), 1)
+            self.manager.allowlist = frozenset({OTHER})
+            return {"thread": metadata(), "initialTurnsPage": {"data": [turn("a")]}}, 2
+
+        self.manager.rpc.request.side_effect = request
+        await self.manager.attach(self.state, history_seconds=0)
+        self.assertFalse(self.state.attached)
+        self.assertIsNone(self.state.task_plan)
+
+    async def test_buffered_steps_do_not_cross_account_change(self):
+        self.state.attached = False
+
+        async def request(method, params):
+            self.manager.event(event("turn/plan/updated", turnId="a", plan=steps("completed")), 1)
+            self.manager.event({"method": "account/updated", "params": {}}, 2)
+            return {"thread": metadata(), "initialTurnsPage": {"data": [turn("a")]}}, 3
+
+        self.manager.rpc.request.side_effect = request
+        await self.manager.attach(self.state, history_seconds=0)
+        self.assertFalse(self.state.attached)
+        self.assertIsNone(self.state.task_plan)
+        self.assertNotIn(T, self.manager.states)
 
     async def test_only_contiguous_authorized_history_pages_restore_a_missing_plan(self):
         self.manager.rpc.call.side_effect = history_pages(

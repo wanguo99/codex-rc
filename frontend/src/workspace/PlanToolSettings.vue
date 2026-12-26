@@ -137,7 +137,7 @@ async function submit(review = false) {
               <code>update_plan</code> {{ snapshot.effective ? '已开启' : '已关闭'
               }}{{ snapshot.enabled === null ? '（继承）' : '' }}
             </p>
-            <p class="muted">开启后可在普通模式上报步骤。仅新建或卸载后恢复的会话读取新设置。</p>
+            <p class="muted">开启后可在普通模式上报进度。仅新建或卸载后恢复的会话读取新设置。</p>
             <template v-if="confirming">
               <p>确认修改目标机的 <code>config.toml</code>？同账号的其他客户端也会受影响。</p>
               <div class="tool-actions">

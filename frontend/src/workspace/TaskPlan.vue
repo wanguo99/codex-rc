@@ -6,16 +6,26 @@ import type { PlanProposal, SessionDetails, ThreadSummary } from '../domain/sess
 
 const props = defineProps<{ data: SessionDetails; thread: ThreadSummary; busy: boolean }>()
 const emit = defineEmits<{ goal: [proposal?: PlanProposal]; discuss: [] }>()
-const steps = computed(() => props.data.plan?.steps ?? [])
+// A turn change can arrive before its detail read. Do not credit the old
+// list's completion count to the new turn, even briefly.
+const steps = computed(() => {
+  const { plan } = props.data
+  const id = props.thread.activeTurnId
+  return plan && (!id || id === plan.turnId) ? plan.steps : []
+})
+const active = computed(() =>
+  props.thread.status === 'active' && props.thread.activeTurnId
+    ? steps.value.findIndex((step) => step.status === 'inProgress')
+    : -1,
+)
 const lists = computed(() =>
   [
-    { label: '全部步骤', previous: false, items: steps.value },
-    { label: '上次步骤', previous: true, items: props.data.lastPlan?.steps ?? [] },
+    { label: '全部阶段', current: active.value, items: steps.value },
+    { label: '上次阶段', items: props.data.lastPlan?.steps ?? [] },
   ].filter((list) => list.items.length),
 )
 const done = computed(() => steps.value.filter((step) => step.status === 'completed').length)
-const current = computed(() => steps.value.find((step) => step.status === 'inProgress'))
-const statuses: Record<string, string> = { completed: '已完成', inProgress: '进行中', pending: '待开始' }
+const statuses: Record<string, string> = { completed: '已完成', inProgress: '上次进行中', pending: '待开始' }
 const pending = computed(() => props.data.proposalPending || props.thread.proposalPending)
 const proposal = computed(() => {
   const { proposal, adoptedProposal } = props.data
@@ -29,38 +39,42 @@ const canPreview = computed(
     !!proposal.value.revision &&
     proposal.value.revision === props.thread.proposalRevision,
 )
-const example = '请按刚才的讨论列出实施计划、验收条件和待确认事项，等我确认后再实施。'
+const example = '请按阶段列出计划和验收条件，等我确认后再实施。'
 const notice = ref('')
 async function copyExample() {
-  notice.value = (await copyText(example)) ? '已复制，可回到对话粘贴。' : '复制失败，请长按示例复制。'
+  notice.value = (await copyText(example)) ? '已复制，请回到对话粘贴。' : '请长按示例复制。'
 }
 </script>
 
 <template>
-  <section v-if="steps.length" class="task-card">
+  <div v-if="steps.length" class="task-card" role="status">
     <div class="task-line">
-      <strong>{{ current ? '当前步骤' : done === steps.length ? '全部步骤已完成' : '等待下一步' }}</strong>
+      <strong>{{
+        active >= 0 ? '当前阶段 ' + (active + 1) : done === steps.length ? '全部阶段已完成' : '阶段进度'
+      }}</strong>
       <span class="task-status">已完成 {{ done }} / {{ steps.length }}</span>
     </div>
-    <p v-if="current" class="task-text">{{ current.step }}</p>
-    <progress aria-label="已完成步骤" :value="done" :max="steps.length" />
-  </section>
-  <p v-else-if="data.adoptedProposal || data.lastPlan?.steps.length" class="muted">尚未收到本轮执行步骤。</p>
-  <slot />
-  <details v-for="list in lists" :key="list.label" :open="!list.previous">
+    <p v-if="active >= 0" class="task-text clipped">{{ steps[active].step }}</p>
+    <progress aria-label="已完成阶段" :value="done" :max="steps.length" />
+  </div>
+  <p v-else-if="data.adoptedProposal || data.lastPlan?.steps.length" class="muted">尚未收到本轮阶段进度。</p>
+  <details v-for="list in lists" :key="list.label" :open="list.current != null">
     <summary tabindex="0">{{ list.label }}</summary>
-    <ol>
+    <ol :aria-label="list.current == null ? list.label : '本轮阶段'">
       <li
         v-for="(step, index) in list.items"
         :key="index"
-        :aria-current="!list.previous && step.status === 'inProgress' ? 'step' : undefined"
+        :class="{ done: step.status === 'completed' }"
+        :aria-current="index === list.current ? 'step' : undefined"
       >
-        <span class="step-index">{{ step.status === 'completed' ? '✓' : index + 1 }}</span>
-        <span class="task-text">{{ step.step }}</span>
-        <small>{{ statuses[step.status] ?? step.status }}</small>
+        <span aria-hidden="true">{{ step.status === 'completed' ? '✓' : '' }}</span>
+        <strong>阶段 {{ index + 1 }}</strong>
+        <small>{{ index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
+        <p class="task-text" dir="auto">{{ step.step }}</p>
       </li>
     </ol>
   </details>
+  <slot />
   <p v-if="pending" role="status">Codex 正在整理新方案…</p>
   <TaskProposal
     v-if="proposal"
@@ -73,19 +87,12 @@ async function copyExample() {
   <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
   <template v-if="!lists.length && !proposal && !data.adoptedProposal && !pending">
     <section class="task-card">
-      <strong>当前记录中暂无完整方案</strong>
-      <p>
-        {{
-          thread.collaborationMode === 'plan'
-            ? '回到对话讨论方案。'
-            : '可在输入框右上角开启 Plan 模式讨论方案。'
-        }}
-        收到方案后，在这里核对并设置目标。
-      </p>
+      <strong>还没有方案</strong>
+      <p>用 Plan 模式讨论方案，再到这里设置目标。</p>
     </section>
-    <p class="task-sample" dir="auto">{{ example }}</p>
+    <p class="task-sample">{{ example }}</p>
     <button type="button" class="primary" @click="copyExample">复制计划示例</button>
-    <p class="muted" role="status">{{ notice || '只复制，保留草稿。' }}</p>
+    <p class="muted" role="status">{{ notice || '复制会保留草稿。' }}</p>
   </template>
   <p v-if="canPreview" class="muted">下一步可编辑目标，确认后才开工。</p>
   <div class="task-line plan-actions">
@@ -101,45 +108,65 @@ async function copyExample() {
   </div>
 </template>
 <style scoped>
-.task-card .task-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-}
 progress {
   width: 100%;
   height: 10px;
-  accent-color: var(--chat-link);
+  accent-color: var(--success);
 }
 ol {
   margin: 0;
   padding: 0;
 }
 li {
+  --stage: var(--muted);
+  --tint: var(--surface-soft);
+  position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 10px;
-  padding: 10px 0;
-  border-top: 1px solid var(--border);
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 0 2px 16px;
+  color: var(--stage);
 }
-.step-index {
-  line-height: 24px;
+li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 25px auto 2px 11px;
+  border-left: 2px solid var(--border);
+}
+li span {
+  height: 20px;
+  border: 2px solid;
   border-radius: 50%;
   text-align: center;
-  background: var(--surface-soft);
+  line-height: 16px;
+  font-weight: bold;
+}
+li p {
+  grid-column: 2 / 4;
+  color: var(--text);
 }
 small {
-  color: var(--muted);
+  background: var(--tint);
+  padding: 2px 9px;
+  border-radius: 12px;
+  font-size: 13px;
 }
-[aria-current='step'],
-[aria-current='step'] small {
-  color: var(--chat-link);
+.done {
+  --stage: var(--success);
+  --tint: var(--success-bg);
+}
+[aria-current] {
+  --stage: var(--chat-link);
   font-weight: 650;
 }
-[aria-current='step'] .step-index {
-  background: var(--chat-link);
+[aria-current] span {
+  box-shadow: inset 0 0 0 3px var(--dialog-bg);
+}
+.done span,
+[aria-current] span {
+  background: var(--stage);
+  border-color: var(--stage);
   color: var(--dialog-bg);
 }
 </style>

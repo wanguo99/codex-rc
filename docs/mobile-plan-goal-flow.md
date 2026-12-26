@@ -24,8 +24,8 @@
 | ![输入框右上方切换 Plan 且保留输入内容](images/mobile-plan-flow/composer.png) | ![上方是常用交互，下方是可折叠的会话管理](images/mobile-plan-flow/menu.png) |
 | **3 · 核对最新方案** | **4 · 编辑目标并确认开工** |
 | ![继续讨论或从方案设置任务目标](images/mobile-plan-flow/proposal.png) | ![编辑验收条件并明确确认创建目标](images/mobile-plan-flow/confirm.png) |
-| **5 · 查看和暂停目标** | **6 · 跟踪执行步骤** |
-| ![目标已激活，可以编辑、暂停、清除](images/mobile-plan-flow/goal.png) | ![三步完成一步，第二步进行中，可以展开开工时的方案](images/mobile-plan-flow/steps.png) |
+| **5 · 查看和暂停目标** | **6 · 跟踪阶段进度** |
+| ![目标已激活，可以编辑、暂停、清除](images/mobile-plan-flow/goal.png) | ![共三个阶段，第一阶段已完成，第二阶段进行中，第三阶段待开始](images/mobile-plan-flow/steps.png) |
 
 ### 置顶会话
 
@@ -74,11 +74,11 @@
 | 继续讨论 | 在原输入框直接提需求、回答问题、附上文档 | 新提案更新到「工作计划」。取消勾选只退出 Plan，不创建目标或启动开发 |
 | 收到方案 | **继续讨论** 或 **设置任务目标** | 前者回到输入框，后者打开目标预览。两者都不发送消息、不启动开发 |
 | 确认开工 | 编辑并核对目标 → **按计划创建目标并开始** | 退出 Plan，核验普通模式后创建原生 Goal。无需再点一次「实施」 |
-| 正在开发 | 工作计划查看当前步骤，任务目标查看或暂停目标 | 有原生步骤才显示完成数。没有步骤也能查看采用的方案和 Goal 状态 |
+| 正在开发 | 工作计划查看当前阶段，任务目标查看或暂停目标 | 有原生步骤才显示完成数。没有步骤也能查看采用的方案和 Goal 状态 |
 
 ### 工作计划
 
-首次勾选 Plan 模式时提示会影响这条会话的其他客户端。已有普通聊天内容可继续使用。空状态提供可以复制的示例「请按刚才的讨论列出实施计划、验收条件和待确认事项，等我确认后再实施。」复制会保留原草稿，用户自行发送。
+首次勾选 Plan 模式时提示会影响这条会话的其他客户端。已有普通聊天内容可继续使用。空状态提供可以复制的示例「请按阶段列出计划和验收条件，等我确认后再实施。」复制会保留原草稿，用户自行发送。
 
 同一账号下，手机和电脑在 RC 中打开同一环境、同一会话时，双方都可以切换。即使没有新消息，另一端也会收到模式变化并核对当前会话。关闭后首次开启的提示会一并消失。切换不会触发聊天记录重载。设备短时离线或页面被系统挂起时，恢复连接或回到前台后再核对。
 
@@ -92,7 +92,7 @@
 
 主按钮明确提示退出 Plan 和可能立即消耗额度。只有完整提案已核对、没有现存目标、会话空闲且具备原生能力时才可使用。返回继续讨论不会更改模式。原生目标已经存在时保留查看、编辑、暂停、恢复和清除。即使目标已完成也不自动替换。
 
-开工后，工作计划优先显示当前步骤，下面可展开「开工时的方案」。目标和方案可互相查看。步骤只统计明确上报的状态，Token 和时间单独展示。目标暂停或清除后，当前轮仍可能继续。此后修订提案不会悄悄改写已生效的目标。
+开工后，工作计划优先显示当前阶段，下面可展开「开工时的方案」。目标和方案可互相查看。步骤只统计明确上报的状态，Token 和时间单独展示。目标暂停或清除后，当前轮仍可能继续。此后修订提案不会悄悄改写已生效的目标。
 
 ## 接入原生能力
 
@@ -110,10 +110,22 @@
 | 展示 | 数据来源 | 规则 |
 | --- | --- | --- |
 | 讨论方案 | `item/plan/delta` 和 `item/completed` 中类型为 `plan` 的最终项 | 按会话、轮次、原生条目标识合并。最终正文校正增量。只在完整内容改变时更新版本。未经核验的聊天文字或截断项不能作为启动依据 |
-| 执行步骤 | `turn/plan/updated` 中的步骤和状态 | 沿用[步骤校验](../backend/codex_rc/domain.py)。同轮最新快照替换旧快照。新轮开始时将上一份标记为「上次步骤」，避免混入本轮。无数据时显示「尚未收到执行步骤」 |
+| 执行步骤 | `turn/plan/updated` 中的步骤和状态 | 沿用[步骤校验](../backend/codex_rc/domain.py)。同轮最新快照替换旧快照。新轮开始时把上一份移到「上次阶段」，没有本轮数据时不显示本轮完成数 |
 | 任务目标 | `thread/goal/get`、已核验的目标写入结果和原生通知 | 以原生状态为准，区分激活、暂停、受阻、额度受限、预算受限和完成。步骤全勾选也不自动结束目标 |
 
 0.180.0 的 [Plan 模式拒绝调用 `update_plan`](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/tools/handlers/plan.rs#L86-L96)。普通模式下该工具的[开关解析](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/config/mod.rs#L3008-L3014)和[工具注册](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/tools/spec_plan.rs#L1610-L1618)也独立于 Plan 模式。即使启用，是否上报步骤仍取决于执行时的实际调用。缺少步骤事件本身不能证明工具未开启。
+
+### 按阶段跟踪进度
+
+在会话右上角点「…」→「工作计划」。进度条按已完成阶段数计算，所有阶段权重相同。比如三个阶段完成一个，顶部显示「已完成 1 / 3」。点击「全部阶段」可收起清单。进度刷新时，留在弹窗中就能看到变化。
+
+| 七阶段项目 · 进行中 | 三阶段项目 · 全部完成 |
+| --- | --- |
+| ![七个阶段已有两个完成，当前阶段带有实心圆点和状态文字](images/mobile-plan-flow/stages-dark.png) | ![三个阶段都打勾，顶部进度条显示已完成 3 / 3](images/mobile-plan-flow/stages-complete.png) |
+
+- **已完成**显示绿色勾，**进行中**高亮当前阶段，**待开始**显示空心圆。阶段编号始终可见。完成项由 Codex 上报，用户无需手动勾选。
+- [本轮清单](../frontend/src/workspace/TaskPlan.vue)对应 Codex 最近一次完整上报。每个原生步骤按顺序显示为一个阶段，名称来自原文，没有额外的分组或固定编号。若 Codex 调整顺序或删减条目，界面随之变化。讨论方案中的 Markdown 标题不会直接产生阶段。
+- 轮次结束本身不会补勾。若仍有未完成项，保留最后一次进度，原先正在执行的条目标成「上次进行中」。新一轮开始后，「上次阶段」默认折叠。只保留上一份清单，未接入时错过的事件无法从普通聊天记录重建。
 
 ### 更新正在执行的计划
 
@@ -121,9 +133,9 @@
 
 | 执行中补充指令 | 确认修改账号设置 |
 | --- | --- |
-| ![原生步骤、进度和更新工作计划按钮](images/mobile-plan-flow/update-plan.png) | ![展示配置范围，开启前需要用户再次确认](images/mobile-plan-flow/plan-tool.png) |
+| ![阶段清单下方的更新工作计划按钮与消息发送结果](images/mobile-plan-flow/update-plan.png) | ![展示配置范围，开启前需要用户再次确认](images/mobile-plan-flow/plan-tool.png) |
 
-- 已经在开发时，点「更新工作计划」。[快捷操作](../frontend/src/workspace/PlanActions.vue)请 Codex 核对已确认的方案和当前进度，保留 Goal，创建或更新执行清单，并在完成每个阶段时同步。运行中走 `turn/steer`，空闲时走 `turn/start` 并仅要求核对进度。若工具不可用，提示词要求在聊天里说明并列出进度。刷新按钮只查已有数据。
+- 已经在开发时，点「更新工作计划」。[快捷操作](../frontend/src/workspace/PlanActions.vue)请 Codex 核对已确认的方案和当前进度，保留 Goal，每个阶段列一项，保留已完成项，每完成一个阶段重新上报完整清单。运行中走 `turn/steer`，空闲时走 `turn/start` 并仅要求核对进度。若工具不可用，提示词要求在聊天里说明并列出进度。刷新按钮只查已有数据。
 - 发送前重新核对输入版本、模式和实际轮次，用户关闭弹窗会取消尚未提交的请求。新建会话若有可核验的初始设置版本，即使原生响应还没有模式名称，也可以发送这条普通消息。消息不会修改模式。明确在 Plan 模式、缺少必要的状态依据、待交互或无法发送时禁用。
 - 在「工作计划」或已连接设备的「连接详情」展开[计划工具设置](user-guide.md#计划工具设置)。仅在用户二次确认后调用 [App Server 配置接口](https://developers.openai.com/codex/app-server/) 修改目标系统账号的 `tools.update_plan.enabled`。关闭写入 `false`，不会删除这项配置。其他客户端使用同一账号配置时也会受影响。设置操作不发消息，不切换模式，不创建目标。
 - [0.180.0 的运行时配置刷新](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/config/runtime_refresh.rs#L154-L231)不会为已加载实例重算此开关。正在运行的会话可继续执行，已卸载的历史会话由用户明确恢复后再使用新配置。界面显示账号层的值，不推断某个活动轮次拿到了哪些工具。
@@ -178,6 +190,7 @@
 
 按 [Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2) 源码核对，未运行其服务。RC 借鉴了主动写入所选模式、同步原生状态以及分开展示方案与步骤的做法。为支持 Goal 持续跟踪，开工动作采用一次明确的原生目标创建。
 
+- [执行步骤](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/items/planning/TurnPlanItem.vue#L17-L47)按原生顺序显示状态图标。RC 也按原生状态标记完成，在手机上另加阶段编号和文字，方便快速定位。
 - [模式选择](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/composables/composer/useComposerTurnSubmit.ts#L153-L165)复用当前模型、推理强度并保存会话设置。Gateway 的注释明确提到，只保存在页面的标志可能和恢复后的会话状态不一致。
 - [方案正文](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/items/planning/PlanItem.vue#L15-L24)与[执行步骤](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/items/planning/TurnPlanItem.vue#L17-L52)分开渲染。Gateway 将同一轮的[计划更新合并到同一条记录](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/shared/thread-history/canonical-events.ts#L39-L46)，从已载入历史[倒序找最近一份计划](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/utils/thread-plan.ts#L6-L27)。
 - [继续讨论与开始实施](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/items/planning/PlanImplementationActions.vue#L46-L86)的效果不同。继续讨论会隐藏该项确认提示。实施会先保存默认协作模式，再发送一条普通指令。[目标写入](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/server/utils/gateway/runtime/thread-goals.ts#L12-L31)是独立操作。在所核对的路径中，没有发现把任意文档直接导入已有会话计划，或自动绑定 Plan 和 Goal 的功能。
@@ -210,6 +223,8 @@
 | 再次开启，确认原会话已卸载，按原 ID 恢复 | 恢复后的请求带有该工具 |
 | 使用同一操作 ID 重复提交 | 返回原回执，开关本身没有发起模型请求。其他配置值保持不变 |
 | 已有执行轮，另一客户端同时接入 | 先发出合成任务，再追加更新请求。只启动一轮，两端各收到一次步骤更新，RC 显示已完成、进行中、待开始三种状态 |
+
+另用隔离的原生后台和回环模型连续上报三份清单，同一轮和同一份三阶段计划，两个原生客户端各收到三次更新。逐次读取 RC 详情，完成数从 1 增至 2、3，三次修订标记各不相同。整轮结束后仍有三项已完成。浏览器模拟回归另行验证未收到最后一次完成上报时保留 2 / 3。
 
 ### 两个浏览器同步开关
 

@@ -524,11 +524,15 @@ async function submit(objective?: string) {
   text-align: left;
   flex-wrap: nowrap;
 }
-.agent-name {
+.agent-name,
+.progress-body :deep(.clipped) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: var(--lines, 4);
   overflow: hidden;
+}
+.agent-name {
+  --lines: 2;
 }
 .agent-row > :last-child {
   flex: none;

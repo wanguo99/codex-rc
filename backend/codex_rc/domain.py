@@ -987,6 +987,40 @@ class ThreadState:
             return self.quota_failure_turn
         return None
 
+    def _advance_plan(self, turn_id: str | None) -> None:
+        if self.task_plan and self.task_plan["turnId"] != turn_id:
+            self.last_plan = self.task_plan
+            self.task_plan = None
+            self.proposals.steps_changed(None, self.last_plan)
+
+    def observe_steps(self, params: dict, *, expected_turn: str | None) -> None:
+        """Each native update replaces the full checklist. An empty list clears it."""
+        steps = params.get("plan")
+        if (
+            not expected_turn
+            or params.get("turnId") != expected_turn
+            or params.get("threadId") != self.id
+            or not isinstance(steps, list)
+            or len(steps) > 100
+            or not all(
+                isinstance(row, dict)
+                and isinstance(row.get("step"), str)
+                and 0 < len(row["step"]) <= 1000
+                and row.get("status") in ("pending", "inProgress", "completed")
+                for row in steps
+            )
+        ):
+            return
+        self.task_plan = (
+            {
+                "turnId": expected_turn,
+                "steps": [{"step": row["step"], "status": row["status"]} for row in steps],
+            }
+            if steps
+            else None
+        )
+        self.proposals.steps_changed(self.task_plan, self.last_plan)
+
     def absorb_turn(self, turn: dict, *, discover_async: bool = True, history: bool = False) -> None:
         ident = turn.get("id")
         if not ident:
@@ -1008,10 +1042,8 @@ class ThreadState:
         elif "status" in turn:
             existing.pop("failureMessage", None)
         if turn.get("status") == "inProgress":
-            if not history and self.task_plan and self.task_plan["turnId"] != ident:
-                self.last_plan = self.task_plan
-                self.task_plan = None
-                self.proposals.steps_changed(None, self.last_plan)
+            if not history:
+                self._advance_plan(ident)
             if self.active_turn != ident:
                 self.retry_progress = None
             self.active_turn = ident
@@ -1145,6 +1177,9 @@ class ThreadState:
         # Older history still supplies native answer receipts; live unanswered
         # prompts remain available across turns without reviving stale surveys.
         data = page.get("data", [])
+        # Attachment pages are newest first. Only that turn may retain the
+        # current checklist, independent of the older turns hydrated below.
+        self._advance_plan(data[0].get("id") if data else None)
         self.proposals.hydrate(data)
         for index, turn in enumerate(reversed(data)):
             self.absorb_turn(turn, discover_async=index >= len(data) - 2, history=True)
@@ -1245,30 +1280,7 @@ class ThreadState:
                 self.collaboration.activity()
                 self.proposals.observe_goal(None if method == "thread/goal/cleared" else p.get("goal"))
         elif method == "turn/plan/updated":
-            steps = p.get("plan")
-            if (
-                self.active_turn
-                and p.get("turnId") == self.active_turn
-                and p.get("threadId") == self.id
-                and isinstance(steps, list)
-                and len(steps) <= 100
-                and all(
-                    isinstance(row, dict)
-                    and isinstance(row.get("step"), str)
-                    and 0 < len(row["step"]) <= 1000
-                    and row.get("status") in ("pending", "inProgress", "completed")
-                    for row in steps
-                )
-            ):
-                self.task_plan = (
-                    {
-                        "turnId": self.active_turn,
-                        "steps": [{"step": row["step"], "status": row["status"]} for row in steps],
-                    }
-                    if steps
-                    else None
-                )
-                self.proposals.steps_changed(self.task_plan, self.last_plan)
+            self.observe_steps(p, expected_turn=self.active_turn)
         elif method in ("turn/started", "turn/completed"):
             if p.get("threadId", self.id) != self.id:
                 return

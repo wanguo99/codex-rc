@@ -437,6 +437,8 @@ class SessionManager:
                 self.rpc is rpc
                 and self.epoch == epoch
                 and self.states.get(s.id) is s
+                and self.allowed(s.id)
+                and (not isinstance(rpc, AppServer) or s.id in self.verified)
                 and s.stale_until is None
                 and s.buffer is buffered
             )
@@ -493,11 +495,7 @@ class SessionManager:
             # A manual restore's before_send claims a write exactly once. The
             # optional history reads must never claim or replay that operation.
             def check_history():
-                if (
-                    not current()
-                    or not self.allowed(s.id)
-                    or (isinstance(rpc, AppServer) and s.id not in self.verified)
-                ):
+                if not current():
                     raise Conflict("会话状态已变化。")
                 if before_send and not strict:
                     before_send()
@@ -539,6 +537,14 @@ class SessionManager:
                     pass
             if not current():
                 return
+            # Step notifications are absent from turn history. The head can
+            # have finished while we were attaching, before the snapshot.
+            head = turns[0] if turns else {}
+            step_turn = head.get("id")
+            terminal = ("completed", "failed", "interrupted")
+            already_finished = s.turns.get(step_turn, {}).get("status") in terminal
+            if already_finished or head.get("status") not in ("inProgress", *terminal):
+                step_turn = None
             s.hydrate({"data": turns})
             s.reconcile_file_changes(buffered, turns_sequence, turns)
             s.pending_uncertain = False
@@ -553,10 +559,20 @@ class SessionManager:
             }
             for msg, seq in buffered:
                 sequence = resume_sequence if msg["method"] in RESUME_METADATA_EVENTS else turns_sequence
-                # Turn history has no step events. A completed Plan item also
-                # supersedes a partial item in an in-progress turn snapshot.
-                if seq > sequence or msg["method"] == "turn/plan/updated":
+                if seq > sequence:
                     s.apply(msg)
+                elif msg["method"] == "turn/completed":
+                    # Ignore any late step updates after this terminal event.
+                    params = msg.get("params") or {}
+                    turn = params.get("turn")
+                    if (
+                        params.get("threadId") == s.id
+                        and isinstance(turn, dict)
+                        and turn.get("id") == step_turn
+                    ):
+                        step_turn = None
+                elif msg["method"] == "turn/plan/updated":
+                    s.observe_steps(msg.get("params") or {}, expected_turn=step_turn)
                 elif msg["method"] in {
                     "item/started",
                     "item/completed",

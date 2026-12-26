@@ -163,10 +163,15 @@ test('task progress: narrow menu groups, editable full proposal, no writes when 
     { ...mobile, viewport: { width: 320, height: 568 } },
   ))
 
-test('task progress: current steps, prior steps, adopted plan and an incoming revision stay distinct', () =>
+test('task progress: current stages, prior stages, adopted plan and an incoming revision stay distinct', () =>
   withWorkspaceFixture(async (ctx) => {
     const { page, a } = ctx
-    Object.assign(a, discussion, { proposalPending: true, proposalRevision: null })
+    Object.assign(a, discussion, {
+      proposalPending: true,
+      proposalRevision: null,
+      status: 'active',
+      activeTurnId: 'now',
+    })
     const adopted = { ...proposal, revision: 'a'.repeat(64), text: '最初采用的方案' }
     const details = {
       proposal,
@@ -184,16 +189,28 @@ test('task progress: current steps, prior steps, adopted plan and an incoming re
     await plan.getByText('开工时的方案').click()
     await plan.getByText(adopted.text).waitFor()
     assert.ok(await plan.getByText('上轮执行项').isHidden())
-    await plan.getByText('上次步骤').click()
-    await plan.getByText('上轮执行项').waitFor()
+    await plan.getByText('上次阶段', { exact: true }).click()
+    const previous = plan.locator('li').filter({ hasText: '上轮执行项' })
+    await previous.waitFor()
+    assert.match(await previous.innerText(), /上次进行中/)
+    assert.equal(await previous.getAttribute('aria-current'), null)
     assert.equal(await plan.locator('[aria-current=step]').count(), 1)
+    assert.match(await plan.locator('[aria-current=step]').innerText(), /当前执行项/)
     await plan.getByText('已完成 0 / 1').waitFor()
     details.proposalPending = false
     details.proposal = { ...proposal, text: '更新后的完整方案', revision: 'e'.repeat(64) }
-    Object.assign(a, { proposalPending: false, proposalRevision: details.proposal.revision })
+    // A newer turn may be visible before its own stage list arrives.
+    Object.assign(a, {
+      activeTurnId: 'next',
+      proposalPending: false,
+      proposalRevision: details.proposal.revision,
+    })
     ctx.versions.east.revision++
     ctx.publish()
     await button(plan, '设置任务目标').waitFor({ timeout: 15000 })
+    assert.equal(await plan.locator('[aria-current=step]').count(), 0)
+    assert.equal(await plan.getByRole('progressbar').count(), 0)
+    assert.equal(await plan.getByText('当前执行项').count(), 0)
     assert.equal(await plan.getByText('合成方案').count(), 0)
     assert.equal(await plan.getByText('更新后的完整方案').count(), 1)
     await close(page, plan, '工作计划')
@@ -201,6 +218,60 @@ test('task progress: current steps, prior steps, adopted plan and an incoming re
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }, mobile))
+
+test('task progress: live stages require native completion even after a turn ends on a narrow phone', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a } = ctx
+      const steps = [
+        { step: '核对输入', status: 'completed' },
+        { step: '验证窄屏下的长名称 ' + 'example'.repeat(24), status: 'inProgress' },
+        { step: '复核结果', status: 'pending' },
+      ]
+      Object.assign(a, { status: 'active', activeTurnId: 'work', planRevision: 'a'.repeat(64) })
+      const { calls, requests } = await setup(ctx, () => ({ plan: { turnId: 'work', steps } }))
+      const panel = await open(page, '工作计划')
+      const rows = panel.locator('ol[aria-label="本轮阶段"] > li')
+      function update(patch) {
+        Object.assign(a, patch)
+        ctx.versions.east.revision++
+        ctx.publish()
+      }
+      async function verify(done, running) {
+        await panel.getByText(`已完成 ${done} / 3`, { exact: true }).waitFor({ timeout: 15000 })
+        assert.equal(await rows.count(), 3)
+        for (let index = 0; index < steps.length; index++) {
+          const row = rows.nth(index)
+          const text = await row.innerText()
+          assert.ok(text.includes('阶段 ' + (index + 1)))
+          assert.ok(text.includes(steps[index].step))
+          assert.equal(text.includes('✓'), index < done)
+          const status = index < done ? '已完成' : index > done ? '待开始' : running ? '进行中' : '上次进行中'
+          assert.ok(text.includes(status))
+          assert.equal(await row.getAttribute('aria-current'), running && index === done ? 'step' : null)
+        }
+        assert.equal(await panel.getByText('全部阶段已完成', { exact: true }).count(), done === 3 ? 1 : 0)
+        await fits(panel)
+      }
+      await verify(1, true)
+      steps[1].status = 'completed'
+      steps[2].status = 'inProgress'
+      update({ planRevision: 'b'.repeat(64) })
+      await verify(2, true)
+      // Ending the turn is not a native completion event for its last stage.
+      update({ status: 'idle', activeTurnId: null })
+      await rows.last().getByText('上次进行中').waitFor({ timeout: 15000 })
+      await verify(2, false)
+      steps[2].status = 'completed'
+      update({ planRevision: 'c'.repeat(64) })
+      await verify(3, false)
+      await close(page, panel, '工作计划')
+      assert.ok(requests.length >= 3 && requests.every((section) => section === 'plan'))
+      assert.deepEqual(calls, [])
+      noOtherWrites(ctx)
+    },
+    { ...mobile, viewport: { width: 320, height: 568 } },
+  ))
 
 test('task progress: incomplete or stale proposals cannot start, no replacement of an existing goal', () =>
   withWorkspaceFixture(async (ctx) => {
@@ -274,7 +345,8 @@ test('task progress: goal revisions refresh an open goal and preserve edits unti
 
 test('task progress: separate mobile dialogs isolate the scoped child, plan and explicit goal controls', () =>
   withWorkspaceFixture(async (ctx) => {
-    const { page } = ctx
+    const { page, a } = ctx
+    Object.assign(a, { status: 'active', activeTurnId: 'test' })
     const { scope, calls, requests } = await setup(
       ctx,
       (writes) => ({
@@ -348,7 +420,7 @@ test('task progress: separate mobile dialogs isolate the scoped child, plan and 
     assert.equal(await current.count(), 1)
     assert.match(await current.innerText(), /验证并发/)
     assert.doesNotMatch(await plan.innerText(), /合成检查员|检查发送操作/)
-    const toggle = plan.getByText('全部步骤', { exact: true })
+    const toggle = plan.getByText('全部阶段', { exact: true })
     await toggle.click()
     await current.waitFor({ state: 'hidden' })
     await toggle.click()
@@ -358,6 +430,8 @@ test('task progress: separate mobile dialogs isolate the scoped child, plan and 
 
     const goal = await open(page, '任务目标')
     await goal.getByText('检查发送操作', { exact: true }).waitFor()
+    assert.deepEqual(await goal.locator('dt').allTextContents(), ['已用 Token', 'Token 预算', '累计用时'])
+    assert.deepEqual(await goal.locator('dd').allTextContents(), ['90', '100', '4s'])
     assert.doesNotMatch(await goal.innerText(), /合成检查员|验证并发/)
     assert.deepEqual(requests, ['children', 'plan', 'goal'])
     await button(goal, '暂停目标').click()

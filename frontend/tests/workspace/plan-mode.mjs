@@ -482,8 +482,16 @@ for (const [scenario, active, mode] of [
       assert.equal(body.expectedTurnId, expectedTurnId)
       assert.notEqual(body.followCurrent, true)
       assert.equal(body.inputVersion, inputVersion)
-      for (const keyword of ['update_plan', 'pending', 'in_progress', 'completed'])
+      for (const keyword of [
+        'update_plan',
+        'pending',
+        'in_progress',
+        'completed',
+        '每个阶段一项',
+        '完整清单',
+      ])
         assert.ok(body.text.includes(keyword), keyword)
+      if (active) assert.ok(body.text.includes('每完成一个阶段就更新完整清单'))
       assert.ok(!body.text.includes(draft) && !body.text.includes(file.buffer.toString()))
       assert.ok(!('images' in body) && !('files' in body))
       // Confirmation of the message alone must not synthesize an updated plan.
