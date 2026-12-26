@@ -105,6 +105,7 @@ class SessionManager:
         self.on_resolved = lambda operation_id: None
         self.on_notice = lambda *args: None
         self.on_thread_deleted = lambda ident: None
+        self.on_plan = lambda state: None
         self.on_disconnect = lambda: None
 
     def changed(self) -> None:
@@ -183,6 +184,22 @@ class SessionManager:
 
     def allowed(self, ident: str) -> bool:
         return not self.allowlist or ident in self.allowlist
+
+    def _notify_plan(self, state, previous):
+        if (
+            previous == state.plan_updates
+            or not state.attached
+            or state.stale_until is not None
+            or state.id not in self.verified
+            or not self.allowed(state.id)
+            or state.metadata.get("ephemeral")
+            or not self.eligible(state.metadata)
+        ):
+            return
+        try:
+            self.on_plan(state)
+        except Exception as exc:
+            log.warning("Could not schedule plan history update (%s)", type(exc).__name__)
 
     def eligible(self, meta: dict) -> bool:
         source = meta.get("source")
@@ -437,7 +454,10 @@ class SessionManager:
             s.buffer.append((msg, seq))
         else:
             before = len(s.pending)
+            plan_updates = s.plan_updates
             s.apply(msg)
+            if msg["method"] == "turn/plan/updated":
+                self._notify_plan(s, plan_updates)
             if s.plan_release_until and (
                 s.facts().local_activity or s.metadata.get("status", {}).get("type") == "active"
             ):
@@ -484,6 +504,7 @@ class SessionManager:
         ):
             return
         s.attach_retry = monotonic() + 5
+        plan_updates = s.plan_updates
         buffered = s.buffer = []
 
         def current():
@@ -664,6 +685,7 @@ class SessionManager:
             if s.buffer is buffered:
                 s.buffer = None
             if changed:
+                self._notify_plan(s, plan_updates)
                 self.changed()
 
     def reset_scan(self):

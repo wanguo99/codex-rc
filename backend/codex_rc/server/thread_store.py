@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from ..domain import StaleScope
 from .personal import personal_db, thread_deleted
+from .plan_history import PlanHistory
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class ThreadMemory:
     terminals: dict = field(default_factory=dict)
     plans: dict = field(default_factory=dict)
     deleted: set = field(default_factory=set)
+    binding: str = ""
 
     def discard(self, ident):
         self.deleted.add(ident)
@@ -110,6 +112,7 @@ class ThreadStore:
         self.path = service.repo.path
         self.key = service.key
         self.scope_key = service.scope_key
+        self.plans = PlanHistory(self)
 
     def scope(self, entry):
         """Callers separately authorize the current browser and native thread."""
@@ -119,19 +122,24 @@ class ThreadStore:
             row = registry.owned(db, owner, target)
             revision = db.execute("SELECT config_revision FROM targets WHERE id=?", (target,)).fetchone()[0]
         binding = [row[name] for name in ("id", "address", "port", "linux_user", "socket_path", "host_key")]
+        entry.thread_memory.binding = hmac.digest(
+            self.key,
+            json.dumps(
+                ["thread-binding-v1", target, owner.workspace_id, owner.user_id, revision, binding]
+            ).encode(),
+            "sha256",
+        ).hex()
+        return self.observed_scope(entry)
+
+    def observed_scope(self, entry):
+        owner, target = entry.owner, entry.target
         return ThreadScope(
             target,
             entry.manager.epoch,
             owner.workspace_id,
             owner.user_id,
             self.scope_key(owner, target, entry.usage.observed_account_scope()),
-            hmac.digest(
-                self.key,
-                json.dumps(
-                    ["thread-binding-v1", target, owner.workspace_id, owner.user_id, revision, binding]
-                ).encode(),
-                "sha256",
-            ).hex(),
+            entry.thread_memory.binding,
         )
 
     def _memory(self, scope):

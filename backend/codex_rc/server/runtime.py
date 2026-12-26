@@ -342,6 +342,19 @@ class TargetConnections:
         manager.on_disconnect = disconnected
         manager.on_notice = lambda *args: self.on_notice(entry, *args)
         manager.on_thread_deleted = deleted
+        if self.thread_store:
+            self.thread_store.scope(entry)
+
+            def plan(state):
+                if (
+                    self.active.get(target) is entry
+                    and entry.online
+                    and manager.synchronized
+                    and not entry.rpc.closed.is_set()
+                ):
+                    self.thread_store.plans.observe(entry, state)
+
+            manager.on_plan = plan
         if entry.online:
             manager.connected = manager.synchronized = True
         self.active[target] = entry
@@ -1001,6 +1014,8 @@ class TargetConnections:
         await asyncio.gather(*(self.stop(t) for t in set(self.active) | set(self.recovering)))
         if self.thread_cleanup:
             await self.thread_cleanup.drain()
+        if self.thread_store:
+            await self.thread_store.plans.drain()
 
     def reader(self, owner, target):
         with self.registry.repo.db() as db:

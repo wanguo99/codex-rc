@@ -737,6 +737,7 @@ class ThreadState:
     settings: dict = field(default_factory=dict)
     collaboration: Collaboration = field(default_factory=Collaboration, init=False)
     goal_seq: int = field(default=0, init=False)
+    turn_start_seq: int = field(default=0, init=False)
     token_usage: dict | None = None
     rerouted_model: str | None = None
     attach_note: str = ""
@@ -745,6 +746,9 @@ class ThreadState:
     retry_progress: str | None = None
     task_plan: dict | None = None
     last_plan: dict | None = field(default=None, init=False, repr=False)
+    plan_confirmed_at: int | None = field(default=None, init=False)
+    last_plan_confirmed_at: int | None = field(default=None, init=False)
+    plan_updates: int = field(default=0, init=False)
     proposals: PlanProposals = field(init=False, repr=False, compare=False)
     turns: dict[str, dict] = field(default_factory=dict)
     _usage: _HistoryUsage = field(default_factory=_HistoryUsage, init=False, repr=False, compare=False)
@@ -1012,6 +1016,7 @@ class ThreadState:
         if self.task_plan and self.task_plan["turnId"] != turn_id:
             self.last_plan = self.task_plan
             self.task_plan = None
+            self.last_plan_confirmed_at, self.plan_confirmed_at = self.plan_confirmed_at, None
             self.proposals.steps_changed(None, self.last_plan)
 
     def observe_steps(self, params: dict, *, expected_turn: str | None) -> None:
@@ -1040,6 +1045,8 @@ class ThreadState:
             if steps
             else None
         )
+        self.plan_confirmed_at = int(time() * 1000) if steps else None
+        self.plan_updates += 1
         self.proposals.steps_changed(self.task_plan, self.last_plan)
 
     def absorb_turn(self, turn: dict, *, discover_async: bool = True, history: bool = False) -> None:
@@ -1311,6 +1318,7 @@ class ThreadState:
             turn = p.get("turn", {})
             self.absorb_turn(turn)
             if method == "turn/started":
+                self.turn_start_seq += 1
                 self.collaboration.activity()
                 self.rerouted_model = None
                 self.metadata["status"] = {"type": "active", "activeFlags": []}
