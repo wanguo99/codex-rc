@@ -55,6 +55,20 @@ export const recordCount = (turns: Turn[]) => turns.reduce((count, turn) => coun
 // keyed block before and after it acquires a native turn and message anchor.
 // Normal history still uses measured blocks, with one activity footer per turn.
 type Block = ReturnType<typeof transcriptBlocks>[number]
+
+// Per-reader only. Paging and live patches share immutable history turns,
+// so a delta needs to rebuild just its changed blocks and their signatures.
+export function createTranscriptBlocks() {
+  const projected = new WeakMap<Turn, Block[]>()
+  return (turns: Turn[]) =>
+    turns.flatMap((turn) => {
+      const prior = projected.get(turn)
+      if (prior) return prior
+      const next = transcriptBlocks([turn])
+      projected.set(turn, next)
+      return next
+    })
+}
 type Delivery = import('./workspace/outgoingMessages').OutgoingMessage
 type DisplayBlock =
   | (Block & { renderKey?: string; delivery?: never })
