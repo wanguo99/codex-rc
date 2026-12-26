@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from pydantic import Field, StrictBool, field_validator
 
 from .schemas import StrictBody
-from .personal import personal_db
+from .personal import personal_db, thread_deleted
 from .update_state import read
 
 
@@ -78,7 +78,9 @@ def account_appearance(database: Path, identity, change: AppearanceChange | None
     return view
 
 
-def appearance_with_mute_changes(database: Path, identity, change: AppearanceChange | None, *, registry=None):
+def appearance_with_mute_changes(
+    database: Path, identity, change: AppearanceChange | None, *, registry=None, mute_owners=None
+):
     """Compute affected sessions inside the same transaction as the settings write."""
     with personal_db(database, timeout=1 if change is not None else 0) as db:
         if change is not None:
@@ -102,10 +104,57 @@ def appearance_with_mute_changes(database: Path, identity, change: AppearanceCha
                 )
                 after = {(s.target, s.threadId) for s in change.settings.mutedSessions}
                 changed = before ^ after
+                for target, thread in changed:
+                    key = (identity.workspace_id, identity.user_id, target, thread)
+                    db.execute(
+                        "DELETE FROM thread_mute_owners WHERE workspace=? AND user=? AND target=? AND thread=?",
+                        key,
+                    )
+                    # A legacy/offline mute has no verified native-account
+                    # provenance. Never guess its owner during deferred cleanup.
+                    scope = (mute_owners or {}).get((target, thread))
+                    if scope and (target, thread) in after:
+                        if thread_deleted(db, target, scope, thread):
+                            raise HTTPException(409, "该会话已删除，请刷新。")
+                        db.execute("INSERT INTO thread_mute_owners VALUES(?,?,?,?,?)", (*key, scope))
                 view = AppearanceView(revision=view.revision + 1, settings=change.settings)
                 _store(db, identity, view)
             db.commit()
             return view, changed
+
+
+def remove_deleted_mutes(db, path, owner, target, scope, threads):
+    """Drop only associations confirmed at the moment a mute was added."""
+    prefix = (owner.workspace_id, owner.user_id, target, scope)
+    ids = threads.intersection(
+        row[0]
+        for row in db.execute(
+            "SELECT thread FROM thread_mute_owners WHERE workspace=? AND user=? AND target=? AND scope=?",
+            prefix,
+        )
+    )
+    if not ids:
+        return None
+    view = read_appearance(db, path, owner)
+    db.executemany(
+        "DELETE FROM thread_mute_owners WHERE workspace=? AND user=? AND target=? AND scope=? AND thread=?",
+        ((*prefix, ident) for ident in ids),
+    )
+    if not view.settings:
+        return None
+    changed = {
+        (item.target, item.threadId)
+        for item in view.settings.mutedSessions
+        if item.target == target and item.threadId in ids
+    }
+    if not changed:
+        return None
+    view.settings.mutedSessions = [
+        item for item in view.settings.mutedSessions if (item.target, item.threadId) not in changed
+    ]
+    view.revision += 1
+    _store(db, owner, view)
+    return changed, view.revision
 
 
 def _store(db, identity, view, *, importing=False):

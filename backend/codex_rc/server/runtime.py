@@ -31,6 +31,7 @@ from .repository import WebIdentity
 from .ssh_connector import SSHAppServerTransport
 from .ssh_credentials import temporary_credential
 from .schemas import PrivateKeyConnect
+from .thread_store import ThreadMemory
 
 
 class ConnectionLimit(Exception):
@@ -87,6 +88,7 @@ class ActiveConnection:
     verified_since: float = 0.0
     automatic: bool = False
     terminal_restricted: bool = False
+    thread_memory: ThreadMemory = field(default_factory=ThreadMemory, init=False, repr=False)
 
     def __post_init__(self):
         self.usage = Usage(self.manager)
@@ -112,8 +114,11 @@ class TargetConnections:
         self.on_connection_lost = lambda target: None
         self.on_notice = lambda *args: None
         self.thread_cleanup = None
+        self.thread_store = None
 
     def on_thread_deleted(self, target, ident):
+        if entry := self.active.get(target):
+            entry.thread_memory.discard(ident)
         if self.thread_cleanup:
             self.thread_cleanup.enqueue(target, ident)
 

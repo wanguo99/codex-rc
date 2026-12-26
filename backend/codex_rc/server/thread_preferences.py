@@ -10,6 +10,7 @@ from typing import Annotated, NamedTuple
 
 from pydantic import Field, StringConstraints, ValidationError
 
+from .appearance import remove_deleted_mutes
 from .personal import personal_db
 from .schemas import StrictBody
 
@@ -34,6 +35,54 @@ class CleanupScope(NamedTuple):
     user: str
     account: str
 
+    @property
+    def workspace_id(self):
+        return self.workspace
+
+    @property
+    def user_id(self):
+        return self.user
+
+
+def _remember(path, keys):
+    """Commit the intent before touching either store. No native calls on recovery."""
+    with personal_db(path, timeout=0.2) as db:
+        db.executemany(
+            """INSERT INTO thread_deletions VALUES(?,?,?,?,?,?,1)
+               ON CONFLICT(target,scope,thread) DO UPDATE SET pending=1,epoch=excluded.epoch""",
+            ((s.target, s.account, ident, s.workspace, s.user, s.epoch) for s, ident in keys),
+        )
+
+
+def _unfinished(path, limit):
+    with personal_db(path, timeout=0.2) as db:
+        rows = db.execute(
+            """SELECT target,epoch,workspace,user,scope,thread FROM thread_deletions
+               WHERE pending=1 ORDER BY rowid LIMIT ?""",
+            (limit,),
+        )
+        return {(CleanupScope(*row[:5]), row[5]) for row in rows}
+
+
+def _finish(path, keys):
+    batches = {}
+    for scope, ident in keys:
+        batches.setdefault(scope, set()).add(ident)
+    events = []
+    with personal_db(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        for scope, ids in batches.items():
+            changed = remove_deleted_mutes(db, path, scope, scope.target, scope.account, ids)
+            if changed:
+                events.append((scope, *changed))
+        # Keep a content-free tombstone. A delayed terminal probe or reading
+        # mark must not resurrect a permanently deleted native thread.
+        db.executemany(
+            "UPDATE thread_deletions SET pending=0 WHERE target=? AND scope=? AND thread=? AND epoch=?",
+            ((s.target, s.account, ident, s.epoch) for s, ident in keys),
+        )
+    return events
+
 
 def remove_thread_preferences(path, keys):
     """Run only idempotent storage work here. Each store can commit independently."""
@@ -41,10 +90,11 @@ def remove_thread_preferences(path, keys):
     for scope, ident in keys:
         batches.setdefault(scope, set()).add(ident)
     with personal_db(path) as personal:
-        personal.executemany(
-            "DELETE FROM reading WHERE target=? AND scope=? AND thread=?",
-            ((scope.target, scope.account, ident) for scope, ident in keys),
-        )
+        for table in ("reading", "thread_terminals", "thread_plans"):
+            personal.executemany(
+                f"DELETE FROM {table} WHERE target=? AND scope=? AND thread=?",
+                ((scope.target, scope.account, ident) for scope, ident in keys),
+            )
 
     # As with the operation writer, don't hold the repository's process lock
     # while SQLite waits for a competing writer. Never create a missing store.
@@ -95,7 +145,10 @@ class ThreadPreferenceCleanup:
         self.connections = connections
         self.scope_key = scope_key
         self.pending: set[tuple[CleanupScope, str]] = set()
+        self.deferred: set[tuple[CleanupScope, str]] = set()
         self.worker: asyncio.Task | None = None
+        self.mutes_changed = lambda owner, changed, revision: None
+        self.path = connections.registry.repo.path
 
     def current_scope(self, entry):
         if not entry or not entry.online or not entry.manager.synchronized:
@@ -104,6 +157,39 @@ class ThreadPreferenceCleanup:
         account = self.scope_key(owner, entry.target, entry.usage.observed_account_scope())
         if account:
             return CleanupScope(entry.target, entry.manager.epoch, owner.workspace_id, owner.user_id, account)
+
+    def mute_owners(self, owner, settings):
+        evidence = {}
+        for item in settings.mutedSessions:
+            entry = self.connections.active.get(item.target)
+            scope = self.current_scope(entry)
+            if (
+                scope
+                and (scope.workspace, scope.user) == (owner.workspace_id, owner.user_id)
+                and entry.manager.allowed(item.threadId)
+                and item.threadId in entry.manager.verified
+                and item.threadId in entry.manager.states
+                and not entry.rpc.closed.is_set()
+            ):
+                evidence[item.target, item.threadId] = scope.account
+        return evidence
+
+    async def recover(self):
+        await self.flush_deferred()
+        room = 1024 - len(self.pending)
+        if room > 0:
+            found = await asyncio.to_thread(_unfinished, self.path, room)
+            self.pending.update(list(found)[: 1024 - len(self.pending)])
+        if self.pending and self.worker is None:
+            self.worker = asyncio.create_task(self.run())
+
+    async def maintain(self):
+        while True:
+            try:
+                await self.recover()
+            except Exception as exc:
+                log.warning("Could not inspect pending thread cleanup (%s)", type(exc).__name__)
+            await asyncio.sleep(60)
 
     def enqueue(self, target, ident):
         # Capture the verified owner and account now. A later retry can run
@@ -117,6 +203,8 @@ class ThreadPreferenceCleanup:
         if len(self.pending) >= 1024:
             self.connections.observations["threadCleanupFailed"] += 1
             log.warning("Thread preference cleanup queue full")
+            if len(self.deferred) < 1024:
+                self.deferred.add(key)
             return
         self.pending.add(key)
         if self.worker is None:
@@ -126,28 +214,38 @@ class ThreadPreferenceCleanup:
         try:
             while self.pending:
                 keys = self.pending.copy()
+                remembered = False
                 for delay in (0, 0.15, 0.5):
                     if delay:
                         self.connections.observations["threadCleanupRetries"] += 1
                         await asyncio.sleep(delay)
                     try:
-                        changed, invalid = await asyncio.to_thread(
-                            remove_thread_preferences, self.connections.registry.repo.path, keys
-                        )
+                        if not remembered:
+                            spill = self.deferred.copy()
+                            await asyncio.to_thread(_remember, self.path, keys | spill)
+                            self.deferred.difference_update(spill)
+                            remembered = True
+                        changed, invalid = await asyncio.to_thread(remove_thread_preferences, self.path, keys)
+                        muted = await asyncio.to_thread(_finish, self.path, keys)
                     except Exception as exc:
                         log.warning("Thread preference cleanup failed (%s)", type(exc).__name__)
                         continue
                     if invalid:
                         self.connections.observations["threadCleanupFailed"] += invalid
                         log.warning("Skipped malformed thread preferences")
+                    for owner, sessions, revision in muted:
+                        self.mutes_changed(owner, sessions, revision)
                     for scope in changed:
                         entry = self.connections.active.get(scope.target)
-                        if self.current_scope(entry) == scope:
+                        current = self.current_scope(entry)
+                        if current and current._replace(epoch=scope.epoch) == scope:
                             entry.manager.preferences_revision += 1
                             entry.manager.changed()
                     break
                 else:
                     self.connections.observations["threadCleanupFailed"] += len(keys)
+                    if not remembered:
+                        self.deferred.update(keys)
                 self.pending.difference_update(keys)
         finally:
             self.worker = None
@@ -155,3 +253,14 @@ class ThreadPreferenceCleanup:
     async def drain(self):
         if self.worker:
             await asyncio.shield(self.worker)
+        await self.flush_deferred()
+
+    async def flush_deferred(self):
+        if self.deferred:
+            spill = self.deferred.copy()
+            try:
+                await asyncio.to_thread(_remember, self.path, spill)
+            except Exception as exc:
+                log.warning("Could not journal deferred thread cleanup (%s)", type(exc).__name__)
+            else:
+                self.deferred.difference_update(spill)

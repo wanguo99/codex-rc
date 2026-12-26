@@ -34,6 +34,34 @@ def personal_db(database, *, timeout=1):
             db.execute("""CREATE TABLE IF NOT EXISTS reading(
                 target TEXT, scope TEXT, thread TEXT, archived INTEGER,
                 revision INTEGER NOT NULL, mark TEXT, PRIMARY KEY(target,scope,thread,archived))""")
+            # Scope is the owner's verified account digest. Binding additionally
+            # pins derived state to this SSH destination and configuration.
+            db.execute("""CREATE TABLE IF NOT EXISTS thread_terminals(
+                target TEXT, binding TEXT, thread TEXT, scope TEXT, slot INTEGER,
+                instance TEXT NOT NULL, state TEXT NOT NULL, confirmed_at INTEGER NOT NULL,
+                PRIMARY KEY(target,binding,thread,scope,slot))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS thread_plans(
+                target TEXT, binding TEXT, thread TEXT, scope TEXT,
+                confirmed_at INTEGER NOT NULL, nonce BLOB NOT NULL, ciphertext BLOB NOT NULL,
+                PRIMARY KEY(target,binding,thread,scope))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS thread_mute_owners(
+                workspace TEXT, user TEXT, target TEXT, thread TEXT, scope TEXT NOT NULL,
+                PRIMARY KEY(workspace,user,target,thread))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS thread_deletions(
+                target TEXT, scope TEXT, thread TEXT, workspace TEXT NOT NULL, user TEXT NOT NULL,
+                epoch TEXT NOT NULL, pending INTEGER NOT NULL, PRIMARY KEY(target,scope,thread))""")
+            db.execute("""CREATE INDEX IF NOT EXISTS thread_deletions_pending
+                ON thread_deletions(pending) WHERE pending=1""")
             yield db
     except sqlite3.Error as exc:
         raise HTTPException(503, "个人数据暂时不可用。") from exc
+
+
+def thread_deleted(db, target, scope, thread):
+    return (
+        db.execute(
+            "SELECT 1 FROM thread_deletions WHERE target=? AND scope=? AND thread=?",
+            (target, scope, thread),
+        ).fetchone()
+        is not None
+    )
