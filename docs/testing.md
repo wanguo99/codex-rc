@@ -19,7 +19,7 @@ CODEX_HOME="$dir" codex app-server generate-json-schema --experimental --out "$d
 .venv/bin/python -B -m unittest discover -s tests -p test_protocol_schema.py
 ```
 
-0.179.0 和 0.180.0 的实验性 schema 均通过 24 个客户端方法、4 个服务端请求、13 个通知与 20 组字段检查。普通 schema 缺少 `thread/items/read` 和 `thread/settings/update`，单独以 `--schema "$dir/base"` 运行完整检查应拒绝。分页检查跟随 `data.items.$ref`，旧版或新版定义改名均不放宽条目和时间字段要求。该检查不启用任何协议能力。0.180.0 的 `thread/compact/start`、`thread/fork` 仅核对了声明，未在真实会话执行。
+截至 `d3a47be`，0.180.0 的实验性 schema 通过 24 个客户端方法、4 个服务端请求、13 个通知与 21 组字段检查，覆盖分轮读取所需的初始页、轮次视图和延迟加载字段。0.179.0 曾通过此前的 20 组字段检查，此次未用新规则复测。普通 schema 缺少 `thread/items/read` 和 `thread/settings/update`，单独以 `--schema "$dir/base"` 运行完整检查应拒绝。分页检查跟随 `data.items.$ref`，旧版或新版定义改名均不放宽条目和时间字段要求。该检查不启用任何协议能力。0.180.0 的 `thread/compact/start`、`thread/fork` 仅核对了声明，未在真实会话执行。
 
 ## 高优先级操作回归
 
