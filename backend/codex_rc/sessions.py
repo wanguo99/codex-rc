@@ -12,8 +12,8 @@ from .rpc import AppServer, RpcError
 from . import session_commands, session_scan
 from .child_approvals import ChildApprovals
 from .session_history import SessionHistory
+from .history_loading import FIRST_TURN, item_page, warm_attachment
 from .session_scan import (
-    InvalidNativeResponse,
     ScanHealth,
     page_data,
     read_thread,
@@ -22,7 +22,6 @@ from .session_scan import (
     valid_status,
 )
 from .domain import (
-    MAX_TURNS,
     approval_item,
     CHAT_ITEM_TYPES,
     APPROVALS,
@@ -227,11 +226,14 @@ class SessionManager:
     def validate_read(self, scope: ReadScope) -> None:
         if (
             scope.epoch != self.epoch
+            or not self.allowed(scope.state.id)
             or scope.removed_at != self.removed_at.get(scope.state.id, 0)
             or (
                 scope.live
                 and (
-                    self.states.get(scope.state.id) is not scope.state or scope.state.stale_until is not None
+                    self.states.get(scope.state.id) is not scope.state
+                    or scope.state.stale_until is not None
+                    or (isinstance(self.rpc, AppServer) and scope.state.id not in self.verified)
                 )
             )
         ):
@@ -270,7 +272,7 @@ class SessionManager:
         """A loaded empty thread has no saved item history until its first message."""
         rpc = self.ensure_connected()
         try:
-            return await rpc.call("thread/items/list", params)
+            return await item_page(rpc, params, lambda: self.validate_read(scope))
         except RpcError as exc:
             self.validate_read(scope)
             if (
@@ -409,7 +411,12 @@ class SessionManager:
         self.changed()
 
     async def attach(
-        self, s: ThreadState, *, strict: bool = False, before_send: Callable[[], None] | None = None
+        self,
+        s: ThreadState,
+        *,
+        strict: bool = False,
+        before_send: Callable[[], None] | None = None,
+        history_seconds: float = 2,
     ) -> None:
         rpc, epoch = self.rpc, self.epoch
         if (
@@ -445,7 +452,7 @@ class SessionManager:
                 {
                     "threadId": s.id,
                     "excludeTurns": True,
-                    "initialTurnsPage": {"limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
+                    "initialTurnsPage": dict(FIRST_TURN),
                 },
                 **({"before_send": authorize} if isinstance(rpc, AppServer) or before_send else {}),
             )
@@ -470,7 +477,7 @@ class SessionManager:
                 try:
                     page, turns_sequence = await rpc.request(
                         "thread/turns/list",
-                        {"threadId": s.id, "limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
+                        {"threadId": s.id, **FIRST_TURN},
                     )
                 except RpcError as exc:
                     if exc.reason != "history_not_materialized" or not self.empty_live_thread(s):
@@ -479,20 +486,29 @@ class SessionManager:
                     page = {"data": [], "nextCursor": None}
             if not current():
                 return
-            turns, _ = page_data(page)
-            if any(
-                not isinstance(turn, dict)
-                or not valid_id(turn.get("id"))
-                or not isinstance(turn.get("items", []), list)
-                or not all(isinstance(item, dict) for item in turn.get("items", []))
-                for turn in turns
-            ):
-                raise InvalidNativeResponse()
+
+            # A manual restore's before_send claims a write exactly once. The
+            # optional history reads must never claim or replay that operation.
+            def check_history():
+                if (
+                    not current()
+                    or not self.allowed(s.id)
+                    or (isinstance(rpc, AppServer) and s.id not in self.verified)
+                ):
+                    raise Conflict("会话状态已变化。")
+                if before_send and not strict:
+                    before_send()
+
+            turns, partial = await warm_attachment(rpc, s.id, page, check_history, seconds=history_seconds)
+            if not current():
+                return
+            if partial:
+                self.observations["partialHistory"] += 1
             # Turn snapshots can omit per-item timestamps. Read only the latest
             # message and latest user item (which may be a steer) for exact times.
             newest = [
                 (turn["id"], item)
-                for turn in turns
+                for turn in page["data"]
                 for item in reversed(turn.get("items", []))
                 if item.get("type") in CHAT_ITEM_TYPES and item.get("id") and item_field(item, "text")
             ]
@@ -507,29 +523,53 @@ class SessionManager:
             for turn_id, items in latest_by_turn.items():
                 try:
                     timing = await rpc.call(
-                        "thread/items/read", {"threadId": s.id, "turnId": turn_id, "itemIds": list(items)}
+                        "thread/items/read",
+                        {"threadId": s.id, "turnId": turn_id, "itemIds": list(items)},
+                        **({"before_send": check_history} if isinstance(rpc, AppServer) else {}),
                     )
                     for entry in timing.get("data", []):
                         ident = (entry.get("item") or {}).get("id")
                         if entry.get("turnId") == turn_id and ident in items:
                             items[ident].update(item_timing(entry))
-                except RpcError:
+                except (RpcError, ConnectionError, TimeoutError):
                     # Older versions may not supply individual message timing.
                     pass
             if not current():
                 return
-            s.hydrate(page)
+            s.hydrate({"data": turns})
             s.reconcile_file_changes(buffered, turns_sequence, turns)
             s.pending_uncertain = False
             s.attached = True
             self.observations["nativeAttachments"] += 1
             s.attach_note = ""
-            # A fallback turns page supersedes earlier turn events, but it
-            # carries no thread metadata. Approvals are handled live in event().
+            # A metadata page doesn't supersede item events missing from its
+            # separate history read. Approval requests were handled live.
+            covered = {
+                turn["id"]: {item["id"] for item in turn.get("items", []) if valid_id(item.get("id"))}
+                for turn in turns
+            }
             for msg, seq in buffered:
                 sequence = resume_sequence if msg["method"] in RESUME_METADATA_EVENTS else turns_sequence
                 if seq > sequence:
                     s.apply(msg)
+                elif msg["method"] in {
+                    "item/started",
+                    "item/completed",
+                    "item/agentMessage/delta",
+                    "item/plan/delta",
+                    "item/commandExecution/outputDelta",
+                }:
+                    params = msg.get("params") or {}
+                    item = params.get("item") or {}
+                    item_id = params.get("itemId") or item.get("id")
+                    known = covered.get(params.get("turnId"))
+                    if (
+                        known is not None
+                        and valid_id(item_id)
+                        and item_id not in known
+                        and item.get("type") != "fileChange"
+                    ):
+                        s.apply(msg)
         except RpcError:
             # New threads may not have a persisted rollout yet. Keep discovery and retry without changing them.
             if current():

@@ -3296,6 +3296,11 @@ export interface components {
       epoch: string
       /** Nextcursor */
       nextCursor?: string | null
+      /**
+       * Prefetcholder
+       * @default false
+       */
+      prefetchOlder: boolean
       /** Targetid */
       targetId: string
       /** Threadid */

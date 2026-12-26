@@ -230,7 +230,7 @@ class FakeWire:
                     }
                 ]
             }
-            if params.get("limit") == 20 and not params.get("cursor"):
+            if not params.get("turnId") and not params.get("cursor"):
                 data["nextCursor"] = "search-fixture-cursor"
         elif method == "thread/items/read":
             data = {"data": [{"turnId": "turn", "item": self.history_item}]}

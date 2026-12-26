@@ -19,7 +19,7 @@ from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import InvalidHandshake
 
 from ..domain import Conflict
-from ..transport import TransportFailure, connect_websocket
+from ..transport import AppServerTransport, TransportFailure, connect_websocket
 
 # The library INFO/debug records include remote identities and paths. The RC
 # logger exposes only the fixed error categories from TransportFailure.
@@ -225,7 +225,102 @@ async def open_pinned_ssh(binding: ApprovedSSHBinding, credential: PasswordAuth 
     return await asyncssh.connect(binding.address, port=binding.port, username=binding.username, **options)
 
 
-class SSHAppServerTransport:
+class _AppServerBridge:
+    """One SSH channel bridged to a private WebSocket without a listening port."""
+
+    def __init__(self):
+        self._channel: asyncssh.SSHWriter | None = None
+        self._local: asyncio.StreamWriter | None = None
+        self._websocket: ClientConnection | None = None
+        self._pumps: list[asyncio.Task] = []
+
+    async def _bridge(self, remote, channel):
+        # Adapt the authenticated stream to websockets without a listening port.
+        self._channel = channel
+        ws_sock, bridge_sock = socket.socketpair()
+        try:
+            local, self._local = await asyncio.open_connection(sock=bridge_sock)
+            self._pumps = [
+                asyncio.create_task(self._pipe(local, channel)),
+                asyncio.create_task(self._pipe(remote, self._local)),
+            ]
+            self._websocket = await connect_websocket(ws_sock)
+        except BaseException:
+            ws_sock.close()
+            if self._local is None:
+                bridge_sock.close()
+            else:
+                self._local.close()
+                self._local = None
+            channel.close()
+            self._channel = None
+            for task in self._pumps:
+                task.cancel()
+            await asyncio.gather(*self._pumps, return_exceptions=True)
+            self._pumps.clear()
+            raise
+        return self._websocket
+
+    @staticmethod
+    async def _windows_stream(ssh):
+        process = await ssh.create_process(
+            WINDOWS_PROXY_COMMAND, encoding=None, request_pty=False, stderr=asyncssh.DEVNULL
+        )
+        return process.stdout, process.stdin
+
+    async def _windows_proxy(self, ssh):
+        async with asyncio.timeout(5):
+            return await self._bridge(*await self._windows_stream(ssh))
+
+    async def _pipe(self, reader, writer) -> None:
+        try:
+            while data := await reader.read(65536):
+                writer.write(data)
+                await writer.drain()
+            if writer.can_write_eof():
+                writer.write_eof()
+            else:
+                writer.close()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Do not log SSH errors, which can include target paths or identity.
+            writer.close()
+            if self._local:
+                self._local.close()
+            if self._channel:
+                self._channel.close()
+
+    async def _close_bridge(self, *, ssh: asyncssh.SSHClientConnection | None = None) -> None:
+        ws, self._websocket = self._websocket, None
+        channel, self._channel = self._channel, None
+        local, self._local = self._local, None
+        pumps, self._pumps = self._pumps, []
+        try:
+            if ws:
+                await ws.close()
+        finally:
+            if channel:
+                channel.close()
+            if local:
+                local.close()
+            if ssh:
+                ssh.close()
+            for task in pumps:
+                task.cancel()
+            await asyncio.gather(*pumps, return_exceptions=True)
+            try:
+                async with asyncio.timeout(2):
+                    await asyncio.gather(
+                        *(writer.wait_closed() for writer in (channel, local, ssh) if writer is not None),
+                        return_exceptions=True,
+                    )
+            except TimeoutError:
+                if ssh:
+                    ssh.abort()
+
+
+class SSHAppServerTransport(_AppServerBridge):
     """Single-use connection to precisely one approved App Server socket."""
 
     def __init__(
@@ -235,15 +330,27 @@ class SSHAppServerTransport:
         *,
         authorize_start: Callable[[], None] | None = None,
     ):
+        super().__init__()
         self.binding = binding
         self.progress = None
         self._authorize_start = authorize_start
         self._credential: PasswordAuth | KeyAuth | None = credential
         self._ssh: asyncssh.SSHClientConnection | None = None
-        self._channel: asyncssh.SSHWriter | None = None
-        self._local: asyncio.StreamWriter | None = None
-        self._websocket: ClientConnection | None = None
-        self._pumps: list[asyncio.Task] = []
+        self._history: _HistoryTransport | None = None
+
+    def _history_ssh(self) -> asyncssh.SSHClientConnection:
+        ws, ssh = self._websocket, self._ssh
+        if ws is None or ws.close_code is not None or ssh is None or ssh.is_closed():
+            raise TransportFailure("ssh_connection")
+        return ssh
+
+    def history_transport(self) -> AppServerTransport:
+        """Reserve one history channel without authenticating or starting a daemon."""
+        self._history_ssh()
+        if self._history is not None:
+            raise TransportFailure("history_channel_busy")
+        self._history = _HistoryTransport(self)
+        return self._history
 
     async def connect(self) -> ClientConnection:
         credential, self._credential = self._credential, None
@@ -288,40 +395,6 @@ class SSHAppServerTransport:
         except BaseException:
             await self.close()
             raise
-
-    async def _bridge(self, remote, channel):
-        # Adapt the authenticated stream to websockets without a listening port.
-        self._channel = channel
-        ws_sock, bridge_sock = socket.socketpair()
-        try:
-            local, self._local = await asyncio.open_connection(sock=bridge_sock)
-            self._pumps = [
-                asyncio.create_task(self._pipe(local, channel)),
-                asyncio.create_task(self._pipe(remote, self._local)),
-            ]
-            self._websocket = await connect_websocket(ws_sock)
-        except BaseException:
-            ws_sock.close()
-            if self._local is None:
-                bridge_sock.close()
-            else:
-                self._local.close()
-                self._local = None
-            channel.close()
-            self._channel = None
-            for task in self._pumps:
-                task.cancel()
-            await asyncio.gather(*self._pumps, return_exceptions=True)
-            self._pumps.clear()
-            raise
-        return self._websocket
-
-    async def _windows_proxy(self, ssh):
-        async with asyncio.timeout(5):
-            process = await ssh.create_process(
-                WINDOWS_PROXY_COMMAND, encoding=None, request_pty=False, stderr=asyncssh.DEVNULL
-            )
-            return await self._bridge(process.stdout, process.stdin)
 
     async def _connect_windows(self, ssh):
         try:
@@ -436,52 +509,99 @@ class SSHAppServerTransport:
             return "ssh_windows_proxy_handshake"
         return generic
 
-    async def _pipe(self, reader, writer) -> None:
-        try:
-            while data := await reader.read(65536):
-                writer.write(data)
-                await writer.drain()
-            if writer.can_write_eof():
-                writer.write_eof()
-            else:
-                writer.close()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            # Do not log SSH errors, which can include target paths or identity.
-            writer.close()
-            if self._local:
-                self._local.close()
-            if self._channel:
-                self._channel.close()
-
     async def close(self) -> None:
         self._credential = None
         self._authorize_start = None
-        ws, self._websocket = self._websocket, None
         ssh, self._ssh = self._ssh, None
-        channel, self._channel = self._channel, None
-        local, self._local = self._local, None
-        pumps, self._pumps = self._pumps, []
         try:
-            if ws:
-                await ws.close()
+            if self._history is not None:
+                await self._history.close()
         finally:
-            if channel:
+            await self._close_bridge(ssh=ssh)
+
+
+class _HistoryTransport(_AppServerBridge):
+    """Single-use channel to the parent's endpoint, without any recovery commands."""
+
+    def __init__(self, owner: SSHAppServerTransport):
+        super().__init__()
+        self._owner = owner
+        self._opening: asyncio.Task[ClientConnection] | None = None
+        self._closing = asyncio.Lock()
+        self._closed = False
+
+    async def _open(self, ssh: asyncssh.SSHClientConnection, binding: ApprovedSSHBinding) -> ClientConnection:
+        if self._closed:
+            raise TransportFailure("ssh_connection")
+        stage = "ssh_windows_proxy_unavailable" if binding.windows else "ssh_socket_unavailable"
+        try:
+            if binding.windows:
+                remote, channel = await self._windows_stream(ssh)
+            else:
+                remote, channel = await ssh.open_unix_connection(binding.socket_path, encoding=None)
+            if self._closed:
                 channel.close()
-            if local:
-                local.close()
-            if ssh:
-                ssh.close()
-            for task in pumps:
-                task.cancel()
-            await asyncio.gather(*pumps, return_exceptions=True)
+                raise TransportFailure("ssh_connection")
+            stage = "codex_handshake"
+            return await self._bridge(remote, channel)
+        except (InvalidHandshake, OSError, asyncssh.Error):
+            raise TransportFailure(stage) from None
+
+    async def connect(self) -> ClientConnection:
+        if self._closed:
+            raise TransportFailure("ssh_connection")
+        if self._opening is not None or self._websocket is not None:
+            raise TransportFailure("history_channel_busy")
+        owner = self._owner
+        try:
+            # Parent shutdown can cancel this handshake without cancelling the RPC caller.
+            ssh = owner._history_ssh()
+            self._opening = asyncio.create_task(self._open(ssh, owner.binding))
+            async with asyncio.timeout(5):
+                ws = await asyncio.shield(self._opening)
+            self._opening = None
+            if self._closed or owner._history_ssh() is not ssh:
+                raise TransportFailure("ssh_connection")
+            return ws
+        except TimeoutError:
+            await self.close()
+            raise TransportFailure("codex_handshake") from None
+        except asyncio.CancelledError:
+            await self.close()
+            if asyncio.current_task().cancelling():
+                raise
+            raise TransportFailure("ssh_connection") from None
+        except BaseException:
+            await self.close()
+            raise
+
+    def _release(self, task=None):
+        if task is not None and not task.cancelled():
+            task.exception()
+        self._opening = None
+        if self._owner._history is self:
+            self._owner._history = None
+
+    async def close(self) -> None:
+        async with self._closing:
+            if self._owner._history is not self:
+                return
+            opening = self._opening
+            pending = opening is not None and not opening.done()
+            # SSH channel-open cannot be withdrawn. Keep the slot until a late
+            # confirmation supplies the writer to close, or the parent shuts down.
+            if pending and self._channel is None and self._owner._ssh is not None:
+                if not self._closed:
+                    self._closed = True
+                    opening.add_done_callback(self._release)
+                return
+            self._closed = True
             try:
-                async with asyncio.timeout(2):
-                    await asyncio.gather(
-                        *(writer.wait_closed() for writer in (channel, local, ssh) if writer is not None),
-                        return_exceptions=True,
-                    )
-            except TimeoutError:
-                if ssh:
-                    ssh.abort()
+                if pending:
+                    opening.cancel()
+                    await asyncio.gather(opening, return_exceptions=True)
+            finally:
+                try:
+                    await self._close_bridge()
+                finally:
+                    self._release()

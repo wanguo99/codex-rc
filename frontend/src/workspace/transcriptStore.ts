@@ -320,7 +320,13 @@ export function useTranscriptReader(
     { flush: 'post' },
   )
   function current(ref: SessionRef, signal: AbortSignal) {
-    return identityCurrent(signal) && !!selected.value && key(selected.value) === key(ref)
+    return (
+      identityCurrent(signal) &&
+      !!selected.value &&
+      key(selected.value) === key(ref) &&
+      archived.value === archivedAtOpen &&
+      (!openingAccount || positions.account(ref) === openingAccount)
+    )
   }
   function handleDenial(error: unknown, ref: SessionRef, opening = false) {
     if (!(error instanceof ApiError)) return false
@@ -350,37 +356,36 @@ export function useTranscriptReader(
     // Keep the selection and draft, but never retry an old page against a restarting service.
     if (updating()) return
     if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
-    const cursor = kind === 'older' ? history.value?.nextCursor : undefined
+    let cursor = kind === 'older' ? history.value?.nextCursor : undefined
     if (kind === 'older' && !cursor) return
     const ctl = (request = new AbortController())
     const signal = AbortSignal.any([ctl.signal, lifetime.signal])
     const archivedView = archived.value
     const automatic = kind === 'sync'
-    const opening = kind === 'open' || kind === 'restore'
+    let opening = kind === 'open' || kind === 'restore'
     busy.value = true
     if (!automatic) error.value = ''
     if (kind === 'older') following.value = false
+    const read = (cursor?: string, prefetch = false) =>
+      adapter.readTranscript(ref, { archived: archivedView, cursor, prefetch }, signal)
     try {
-      let page =
-        kind === 'restore'
-          ? history.value
-          : await adapter.readTranscript(
-              ref,
-              { archived: archivedView, ...(cursor ? { cursor } : {}) },
-              signal,
-            )
+      let page = kind === 'restore' ? history.value : await read(cursor ?? undefined)
       if (!page || !current(ref, signal)) return
-      // A slow account/settings read must not hide an already authorized page.
-      const movedDuringOpen = () =>
-        kind === 'restore' &&
-        (movement !== openedAt || !following.value || positions.account(ref) !== openingAccount)
-      if (kind === 'open' && !positions.ready(ref, archivedView)) {
+      const movedDuringOpen = () => kind === 'restore' && (movement !== openedAt || !following.value)
+      // Paint the newest turn before one optional continuation. Serialize it with
+      // manual pagination and resume bookmark lookup against the merged page.
+      const next = page.prefetchOlder && page.nextCursor
+      if (kind === 'open' && (next || !positions.ready(ref, archivedView))) {
         pendingRestore.value = movement
         history.value = page
         await nextTick()
         if (!current(ref, signal)) return
         if (chat.value && following.value) pinTail(chat.value)
-        return
+        if (!next) return
+        opening = false
+        cursor = next
+        page = await read(cursor, true)
+        if (!current(ref, signal)) return
       }
       const mark = opening ? await positions.read(ref, archivedView, signal) : undefined
       if (!current(ref, signal) || movedDuringOpen()) return
@@ -390,7 +395,7 @@ export function useTranscriptReader(
         let candidate = page
         let batch = page.turns
         const seen = new Set<string>()
-        for (let count = 1; ; count++) {
+        for (let count = depth; ; count++) {
           if (
             batch.some((turn) => turn.items.some((item) => turn.id === mark.turn && item.id === mark.item))
           ) {
@@ -400,11 +405,12 @@ export function useTranscriptReader(
             break
           }
           const next = candidate.nextCursor
-          if (!next || seen.has(next) || count >= Math.min(mark.pages + 2, 32)) break
+          // When a prefetch failed, keep that cursor for an explicit retry.
+          if (!next || page.prefetchOlder || seen.has(next) || count >= Math.min(mark.pages + 2, 32)) break
           seen.add(next)
           let older: HistoryPage
           try {
-            older = await adapter.readTranscript(ref, { archived: archivedView, cursor: next }, signal)
+            older = await read(next)
           } catch (cause) {
             if (!current(ref, signal)) return
             // Keep the authorized first page on a transient history failure. Never retry or mask denial.
@@ -439,9 +445,9 @@ export function useTranscriptReader(
       adjusting = true
       if (element) element.style.overflowAnchor = 'none'
       try {
-        if (kind === 'older' && history.value) {
+        if (cursor && previous) {
           depth++
-          history.value = { ...page, turns: mergePages(page.turns, history.value.turns) }
+          history.value = { nextCursor: page.nextCursor, turns: mergePages(page.turns, previous.turns) }
         } else if (previous && merged) history.value = { ...previous, turns: merged }
         else history.value = page
         error.value = ''
@@ -451,7 +457,11 @@ export function useTranscriptReader(
           else {
             if (opening) restored = undefined
             element.scrollTop =
-              kind === 'older' ? top + element.scrollHeight - height : followTail ? element.scrollHeight : top
+              cursor && !following.value
+                ? top + element.scrollHeight - height
+                : followTail
+                  ? element.scrollHeight
+                  : top
           }
           rememberGeometry(element)
         }
@@ -459,7 +469,7 @@ export function useTranscriptReader(
         if (element) element.style.overflowAnchor = priorAnchor
         adjusting = false
       }
-      if (kind !== 'older' && !restored && current(ref, signal) && atLatest()) onSeen(ref)
+      if (!cursor && !restored && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
       if (!handleDenial(e, ref, opening) && (!automatic || !transcript.value))

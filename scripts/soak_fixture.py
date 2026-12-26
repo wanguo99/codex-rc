@@ -15,10 +15,120 @@ COOKIE = "__Host-rc-login-6202"
 API = "/api/v2"
 
 
-class SyntheticWire:
+class _Channel:
+    """Each simulated WebSocket owns its response queue and receive sequence."""
+
+    def __init__(self):
+        self.queue = asyncio.Queue()
+        self.closed = False
+        self.received = 0
+
+    async def connect(self):
+        if self.closed:
+            raise ConnectionError("Synthetic link is closed")
+        return self
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        msg = await self.queue.get()
+        if msg is None:
+            raise StopAsyncIteration
+        self.received += 1
+        return msg
+
+    async def close(self):
+        if not self.closed:
+            self.closed = True
+            await self.queue.put(None)
+
+    async def send(self, raw):
+        if self.closed:
+            raise ConnectionError("Synthetic link is closed")
+        msg = json.loads(raw)
+        if "id" not in msg:
+            if msg.get("method") != "initialized":
+                raise AssertionError("Unexpected synthetic notification")
+            return
+        method = msg.get("method")
+        params = msg.get("params") or {}
+        result = await self.request(method, params)
+        await asyncio.sleep(0.001)
+        await self.queue.put(json.dumps({"id": msg["id"], "result": result}))
+
+
+class _HistoryChannel(_Channel):
+    """A second channel cannot enumerate threads, attach or issue commands."""
+
+    def __init__(self, parent):
+        super().__init__()
+        self.parent = parent
+
+    async def close(self):
+        if self.parent.history is self:
+            self.parent.history = None
+        await super().close()
+
+    async def request(self, method, params):
+        if method == "initialize":
+            if params.get("capabilities") != {"experimentalApi": True}:
+                raise AssertionError("History channel must not claim human approval")
+            return {}
+        if method in {"account/read", "accountSession/list"}:
+            return await self.parent.request(method, params)
+        if method not in {"thread/items/list", "thread/items/read"}:
+            raise AssertionError(f"Unsupported synthetic history method: {method}")
+        if params.get("threadId") not in self.parent.index:
+            raise AssertionError("Unknown synthetic thread")
+        turn = params.get("turnId")
+        if turn is not None and not any(row["id"] == turn for row in self.parent.turns):
+            raise AssertionError("Unknown synthetic turn")
+        if method == "thread/items/list":
+            keys = {"threadId", "turnId", "cursor", "limit", "sortDirection", "deferImages", "deferOutput"}
+            cursor = params.get("cursor")
+            limit = params.get("limit")
+            defer = params.get("deferOutput")
+            if (
+                params.keys() - keys
+                or params.get("sortDirection") != "desc"
+                or params.get("deferImages") is not True
+                or type(limit) is not int
+                or not 1 <= limit <= 16
+                or (cursor is not None and (not isinstance(cursor, str) or not cursor))
+                or ("turnId" in params and not turn)
+                or (
+                    "deferOutput" in params
+                    and (
+                        not turn
+                        or not isinstance(defer, dict)
+                        or defer.keys() != {"commandExecution", "mcpToolCall"}
+                        or any(value is not True for value in defer.values())
+                    )
+                )
+            ):
+                raise AssertionError("Invalid synthetic item page")
+        elif (
+            params.keys() - {"threadId", "turnId", "itemIds", "deferImages"}
+            or not turn
+            or params.get("itemIds") != ["synthetic-message"]
+            or type(params.get("deferImages", False)) is not bool
+        ):
+            raise AssertionError("Invalid synthetic item read")
+        item = {
+            "turnId": "synthetic-turn",
+            "startedAtMs": 1000,
+            "item": {"id": "synthetic-message", "type": "agentMessage", "text": self.parent.name},
+        }
+        data = [item] if turn in (None, item["turnId"]) else []
+        return {"data": data, **({"nextCursor": None} if method == "thread/items/list" else {})}
+
+
+class SyntheticWire(_Channel):
     """Read-only protocol simulator; any unexpected mutation fails the harness."""
 
     def __init__(self, name, count, catalog_delay=0):
+        super().__init__()
         self.catalog_delay = catalog_delay
         self.name = name
         self.rows = [
@@ -34,22 +144,31 @@ class SyntheticWire:
             for i in range(count)
         ]
         self.index = {row["id"]: row for row in self.rows}
-        self.queue = asyncio.Queue()
-        self.closed = False
-        self.received = 0
+        self.turns = [
+            {
+                "id": "synthetic-turn",
+                "status": "completed",
+                "startedAt": 1,
+                "completedAt": 2,
+                "durationMs": 1000,
+                "itemsView": "notLoaded",
+                "items": [],
+            }
+        ]
+        self.history = None
 
-    async def connect(self):
-        return self
+    def history_transport(self):
+        if self.closed:
+            raise ConnectionError("Synthetic link is closed")
+        if self.history is not None:
+            raise AssertionError("Only one synthetic history channel is allowed")
+        self.history = _HistoryChannel(self)
+        return self.history
 
-    def __aiter__(self):
-        return self
-
-    async def __anext__(self):
-        msg = await self.queue.get()
-        if msg is None:
-            raise StopAsyncIteration
-        self.received += 1
-        return msg
+    async def close(self):
+        await super().close()
+        if self.history is not None:
+            await self.history.close()
 
     def notify_usage(self):
         """Enqueue a native event, returning its ordered wire position including pending replies."""
@@ -65,20 +184,26 @@ class SyntheticWire:
         )
         return self.received + self.queue.qsize()
 
-    async def close(self):
-        if not self.closed:
-            self.closed = True
-            await self.queue.put(None)
+    def turn_page(self, page, *, initial=False):
+        cursor = page.get("cursor")
+        limit = page.get("limit")
+        if (
+            page.keys() - {"limit", "itemsView", "sortDirection", "cursor"}
+            or page.get("itemsView") != "notLoaded"
+            or page.get("sortDirection") != "desc"
+            or type(limit) is not int
+            or (initial and ("cursor" in page or limit != 1))
+            or (not initial and limit not in {1, 2, 100})
+            or (cursor is not None and (not isinstance(cursor, str) or not cursor.isdecimal()))
+        ):
+            raise AssertionError("Invalid synthetic turn metadata page")
+        start = int(cursor or 0)
+        end = start + limit
+        return {"data": self.turns[start:end], "nextCursor": str(end) if end < len(self.turns) else None}
 
-    async def send(self, raw):
-        msg = json.loads(raw)
-        if "id" not in msg:
-            if msg.get("method") != "initialized":
-                raise AssertionError("Unexpected synthetic notification")
-            return
-        method = msg.get("method")
-        params = msg.get("params") or {}
-        result = {}
+    async def request(self, method, params):
+        if method == "initialize":
+            return {}
         if method == "thread/list":
             if self.catalog_delay:
                 await asyncio.sleep(self.catalog_delay)
@@ -103,48 +228,24 @@ class SyntheticWire:
         elif method == "thread/resume":
             # A device-bound WSS subscribes to already-loaded threads. Never
             # accept a history restore, a settings override, or a new turn.
-            page = params.get("initialTurnsPage", {})
             if (
                 set(params) != {"threadId", "initialTurnsPage", "excludeTurns"}
                 or params["threadId"] not in self.index
                 or params["excludeTurns"] is not True
-                or set(page) != {"limit", "itemsView", "sortDirection"}
-                or page["itemsView"] != "full"
-                or page["sortDirection"] != "desc"
+                or not isinstance(params["initialTurnsPage"], dict)
             ):
                 raise AssertionError("Unsafe synthetic subscription")
             result = {
                 "thread": self.index[params["threadId"]],
-                "initialTurnsPage": {"data": [], "nextCursor": None},
+                "initialTurnsPage": self.turn_page(params["initialTurnsPage"], initial=True),
             }
         elif method == "thread/turns/list":
-            assert params["itemsView"] == "notLoaded"
-            result = {
-                "data": [
-                    {
-                        "id": "synthetic-turn",
-                        "status": "completed",
-                        "startedAt": 1,
-                        "completedAt": 2,
-                        "durationMs": 1000,
-                        "items": [],
-                    }
-                ]
-            }
-        elif method == "thread/items/list":
-            ident = params["threadId"]
-            assert ident in self.index
-            result = {
-                "data": [
-                    {
-                        "turnId": "synthetic-turn",
-                        "startedAtMs": 1000,
-                        "item": {"id": "synthetic-message", "type": "agentMessage", "text": self.name},
-                    }
-                ],
-                "nextCursor": None,
-            }
+            if params.get("threadId") not in self.index:
+                raise AssertionError("Unknown synthetic thread")
+            result = self.turn_page({k: v for k, v in params.items() if k != "threadId"})
         elif method == "account/read":
+            if params.keys() != {"refreshToken"} or params["refreshToken"] is not False:
+                raise AssertionError("Unexpected synthetic account refresh")
             result = {"account": {"type": "chatgpt"}, "userId": self.name}
         elif method == "accountSession/list":
             assert params == {"refreshWorkspaceMetadata": False}
@@ -161,10 +262,9 @@ class SyntheticWire:
             }
         elif method == "account/rateLimits/read":
             result = {"rateLimits": {"limitId": "synthetic", "primary": {"usedPercent": 12}}}
-        elif method != "initialize":
+        else:
             raise AssertionError(f"Unsupported synthetic method: {method}")
-        await asyncio.sleep(0.001)
-        await self.queue.put(json.dumps({"id": msg["id"], "result": result}))
+        return result
 
 
 class SyntheticTransports:

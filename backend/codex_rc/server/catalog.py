@@ -116,6 +116,7 @@ class TargetMessageTime(MessageTimeResponse):
 
 
 class TargetTranscript(TranscriptPage):
+    prefetchOlder: bool = False
     targetId: str
     threadId: str
     epoch: str
@@ -170,7 +171,9 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
             raise
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
-        except (ConnectionError, TimeoutError, RpcError):
+        except (ConnectionError, TimeoutError, RpcError) as exc:
+            if isinstance(exc, RpcError) and exc.reason == "history_too_large":
+                raise HTTPException(409, "单条历史内容超过读取上限，请在原终端查看。") from None
             raise TargetReadUnavailable() from None
         finally:
             budget.release(owner.user_id, target)

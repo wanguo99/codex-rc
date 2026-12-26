@@ -106,6 +106,7 @@ export interface Answer {
   answers?: Record<string, string[]>
 }
 export interface HistoryPage {
+  prefetchOlder?: boolean
   turns: Turn[]
   nextCursor: string | null
 }

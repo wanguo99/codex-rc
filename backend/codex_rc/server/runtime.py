@@ -20,7 +20,8 @@ from ..session_scan import InvalidNativeResponse, catalog_page
 from ..sessions import SessionManager
 from ..usage import Usage
 from ..history_search import HistorySearch
-from ..transport import TransportFailure
+from ..transport import HistoryTransportFactory, TransportFailure
+from .history_channel import TargetAppServer
 from .connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST, latest_attempt
 from . import connection_policy, device_recovery as durable
 from .connection_policy import RecoveryDecision, RecoveryPlan
@@ -283,7 +284,8 @@ class TargetConnections:
         # The connection manager owns the SSH lifetime. Its native session
         # manager handles account-scoped catalog, events and transcript data.
         manager = SessionManager()
-        rpc = AppServer(transport, manager.event)
+        client = TargetAppServer if isinstance(transport, HistoryTransportFactory) else AppServer
+        rpc = client(transport, manager.event)
         manager.rpc = rpc
         return manager, rpc
 

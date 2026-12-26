@@ -36,18 +36,108 @@ class SyntheticTransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_simulator_can_attach_only_to_an_existing_synthetic_thread(self):
         factory = SyntheticTransports(threads=1, slow_ms=0)
         wire = factory(SimpleNamespace(username="synthetic-target-0-0"), object())
+        wire.turns.extend({**wire.turns[0], "id": turn} for turn in ("older", "oldest"))
+        page = {"limit": 1, "itemsView": "notLoaded", "sortDirection": "desc"}
         params = {
             "threadId": wire.rows[0]["id"],
             "excludeTurns": True,
-            "initialTurnsPage": {"limit": 2, "itemsView": "full", "sortDirection": "desc"},
+            "initialTurnsPage": page,
         }
         await wire.send(json.dumps({"method": "thread/resume", "id": 1, "params": params}))
         response = json.loads(await anext(wire))
         self.assertEqual(response["result"]["thread"]["id"], params["threadId"])
-        for change in ({"cwd": "/fixture"}, {"threadId": "not-loaded"}, {"excludeTurns": False}):
+        first = response["result"]["initialTurnsPage"]
+        self.assertEqual(first["data"], wire.turns[:1])
+        self.assertEqual(first["data"][0]["items"], [])
+        self.assertEqual(first["data"][0]["itemsView"], "notLoaded")
+        for change in (
+            {"cwd": "/fixture"},
+            {"threadId": "not-loaded"},
+            {"excludeTurns": False},
+            {"initialTurnsPage": page | {"itemsView": "full"}},
+            {"initialTurnsPage": page | {"limit": 24}},
+            {"initialTurnsPage": page | {"limit": True}},
+            {"initialTurnsPage": page | {"sortDirection": "asc"}},
+        ):
             with self.assertRaises(AssertionError):
                 await wire.send(json.dumps({"method": "thread/resume", "id": 2, "params": params | change}))
+        fallback = dict(page, threadId=params["threadId"], cursor=None)
+        await wire.send(json.dumps({"method": "thread/turns/list", "id": 3, "params": fallback}))
+        self.assertEqual(json.loads(await anext(wire))["result"], first)
+        earlier = dict(fallback, cursor=first["nextCursor"], limit=2)
+        await wire.send(json.dumps({"method": "thread/turns/list", "id": 4, "params": earlier}))
+        self.assertEqual(
+            json.loads(await anext(wire))["result"], {"data": wire.turns[1:], "nextCursor": None}
+        )
+        for change in ({"limit": 24}, {"itemsView": "full"}, {"cursor": ""}):
+            with self.assertRaises(AssertionError):
+                await wire.send(
+                    json.dumps({"method": "thread/turns/list", "id": 5, "params": earlier | change})
+                )
         await wire.close()
+
+    async def test_history_channel_is_read_only_and_independent_of_event_sequence(self):
+        wire = SyntheticTransports(1, 0)(SimpleNamespace(username="synthetic-target-0-0"), object())
+        await wire.connect()
+        history = await wire.history_transport().connect()
+        with self.assertRaises(AssertionError):
+            wire.history_transport()
+
+        async def read(method, **params):
+            await history.send(json.dumps({"id": 1, "method": method, "params": params}))
+            return json.loads(await anext(history))["result"]
+
+        await read("initialize", capabilities={"experimentalApi": True})
+        await history.send(json.dumps({"method": "initialized"}))
+        self.assertEqual((await read("account/read", refreshToken=False))["userId"], wire.name)
+        sessions = await read("accountSession/list", refreshWorkspaceMetadata=False)
+        self.assertEqual(sessions["sessions"][0]["userId"], wire.name)
+        page = dict(threadId=wire.rows[0]["id"], limit=4, sortDirection="desc", deferImages=True)
+        single = dict(page, turnId="synthetic-turn")
+        defer = {"commandExecution": True, "mcpToolCall": True}
+        items = await read("thread/items/list", **single, deferOutput=defer)
+        self.assertEqual(items["data"][0]["item"]["text"], wire.name)
+        self.assertEqual(await read("thread/items/list", **page), items)
+        self.assertEqual(await read("thread/items/list", **single), items)
+        identity = dict(threadId=page["threadId"], turnId=single["turnId"], itemIds=["synthetic-message"])
+        for options in ({}, {"deferImages": True}):
+            entry = await read("thread/items/read", **identity, **options)
+            self.assertEqual(entry["data"], items["data"])
+        for params in (
+            page | {"deferOutput": defer},
+            single | {"deferOutput": True},
+            single | {"deferOutput": {"commandExecution": True}},
+            single | {"threadId": "foreign"},
+            single | {"turnId": "foreign"},
+            single | {"deferImages": False},
+            single | {"limit": 17},
+            single | {"cursor": ""},
+        ):
+            with self.assertRaises(AssertionError):
+                await read("thread/items/list", **params)
+        for method, params in (
+            ("initialize", {"capabilities": {"experimentalApi": True, "requiredHumanApproval": True}}),
+            ("account/read", {"refreshToken": True}),
+            ("accountSession/list", {"refreshWorkspaceMetadata": True}),
+            ("thread/items/read", identity | {"itemIds": ["foreign"]}),
+            ("thread/list", {}),
+            ("thread/resume", {}),
+            ("thread/turns/list", {}),
+            ("turn/start", {}),
+        ):
+            with self.assertRaises(AssertionError):
+                await read(method, **params)
+        with self.assertRaises(AssertionError):
+            await wire.send(json.dumps({"method": "thread/items/list", "id": 1, "params": page}))
+        self.assertEqual(wire.notify_usage(), 1)
+        self.assertEqual(json.loads(await anext(wire))["method"], "account/rateLimits/updated")
+        await history.close()
+        self.assertFalse(wire.closed)
+        replacement = wire.history_transport()
+        await wire.close()
+        self.assertTrue(replacement.closed)
+        with self.assertRaises(ConnectionError):
+            wire.history_transport()
 
 
 class DeliveryTests(unittest.IsolatedAsyncioTestCase):

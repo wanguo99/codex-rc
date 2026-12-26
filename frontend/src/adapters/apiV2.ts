@@ -461,7 +461,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   }
   async readTranscript(
     ref: SessionRef,
-    query: { archived: boolean; cursor?: string },
+    query: { archived: boolean; cursor?: string; prefetch?: boolean },
     signal: AbortSignal,
   ): Promise<HistoryPage> {
     const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
@@ -469,7 +469,10 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       archived: String(query.archived),
       ...(query.cursor ? { cursor: query.cursor } : {}),
     })
-    const page = await getWorkspace<Schema<'TargetTranscript'>>(path + '/transcript?' + params, signal)
+    const url = '/api/v2' + path + '/transcript?' + params
+    const page = query.prefetch
+      ? await request<Schema<'TargetTranscript'>>(url, undefined, 'GET', signal, false)
+      : await getWhenAvailable<Schema<'TargetTranscript'>>(url, signal)
     if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== ref.threadId)
       throw new Error('会话连接已变化。')
     return normalizeHistoryPage(page)

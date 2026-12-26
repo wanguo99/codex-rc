@@ -13,6 +13,7 @@ import time
 import unicodedata
 
 from .domain import CHAT_ITEM_TYPES, Conflict, item_field, item_timing
+from .history_loading import HistoryBudget
 
 
 class HistorySearch:
@@ -52,19 +53,30 @@ class HistorySearch:
         mode = "keywords:" if keywords else ""
         digest = hashlib.sha256((mode + str(archived) + "\0" + needle).encode()).hexdigest()
         upstream, pages = self.decode(cursor, ident, epoch, digest) if cursor else (None, 0)
-        # One bounded upstream page per explicit user action. No background search.
+        # Up to 20 native items per explicit search, in small adaptive batches.
+        entries = []
+        next_cursor = upstream
+        seen_cursors = {upstream} if upstream else set()
+        budget = HistoryBudget()
         try:
             async with asyncio.timeout(8):
-                result = await m.read_item_page(
-                    scope,
-                    {"threadId": ident, "cursor": upstream, "limit": 20, "sortDirection": "desc"},
-                )
+                for _ in range(2):
+                    limit = min(budget.batch, 20 - len(entries))
+                    result = await m.read_item_page(
+                        scope,
+                        {"threadId": ident, "cursor": next_cursor, "limit": limit, "sortDirection": "desc"},
+                    )
+                    m.validate_read(scope)
+                    budget.consume(result)
+                    entries.extend(result["data"])
+                    next_cursor = result.get("nextCursor")
+                    if next_cursor in seen_cursors:
+                        raise Conflict("历史搜索游标未推进。")
+                    if not next_cursor or budget.remaining <= 0 or len(result["data"]) < limit:
+                        break
+                    seen_cursors.add(next_cursor)
         except TimeoutError as exc:
             raise Conflict("历史搜索超时，请稍后继续。") from exc
-        m.validate_read(scope)
-        entries = result.get("data", [])
-        if len(entries) > 20:
-            raise Conflict("历史搜索分页异常。")
         found, seen = [], set()
         partial = 0
         terms = sorted(set(needle.split()), key=len, reverse=True) if keywords else [needle]
@@ -103,9 +115,6 @@ class HistorySearch:
                     }
                     | item_timing(item, entry)
                 )
-        next_cursor = result.get("nextCursor")
-        if next_cursor is not None and (not isinstance(next_cursor, str) or next_cursor == upstream):
-            raise Conflict("历史搜索游标未推进。")
         at_limit = bool(next_cursor and pages + 1 >= 100)
         return {
             "matches": found,

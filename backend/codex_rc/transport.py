@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import socket
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from websockets.asyncio.client import ClientConnection, connect
 
@@ -21,6 +21,13 @@ class AppServerTransport(Protocol):
     async def connect(self) -> ClientConnection: ...
 
     async def close(self) -> None: ...
+
+
+@runtime_checkable
+class HistoryTransportFactory(Protocol):
+    """Optional second channel on an already authenticated connection."""
+
+    def history_transport(self) -> AppServerTransport: ...
 
 
 async def connect_websocket(sock: socket.socket) -> ClientConnection:

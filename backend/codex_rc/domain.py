@@ -15,7 +15,6 @@ from uuid import uuid4
 from .message_limits import FAILURE_MESSAGE_LIMIT, MAXIMUM
 from .async_questions import AsyncQuestion, parse_replies
 
-MAX_TURNS = 24
 TRANSCRIPT_PAGE_SIZE = 30
 TRANSCRIPT_MAX_PAGE_SIZE = 50
 TRANSCRIPT_PAGE_BYTES = 256 * 1024
@@ -24,8 +23,9 @@ ACTIVITY_ITEM_TYPES = frozenset({"commandExecution", "fileChange", "plan", "mcpT
 SAVED_PAGE_SIZE = 40
 SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
 MAX_TEXT = 30000
-MAX_THREAD_TEXT = 2_000_000
+MAX_THREAD_BYTES = 2 * 1024 * 1024
 MAX_THREAD_ITEMS = 1000
+MAX_TURN_ITEMS = 250
 APPROVAL_CONTEXT_BYTES = 256 * 1024
 APPROVAL_CWD_LIMIT = 4096
 APPROVAL_RECENT_ITEMS = 4
@@ -105,7 +105,10 @@ def budget_item(item: dict, limit: int) -> dict:
     Reserve space for turn metadata, JSON separators and optional API fields.
     The complete content remains available by the existing scoped item endpoint.
     """
-    budget = (TRANSCRIPT_PAGE_BYTES - 48 * 1024) // max(1, limit)
+    return _fit_item(item, (TRANSCRIPT_PAGE_BYTES - 48 * 1024) // max(1, limit))
+
+
+def _fit_item(item: dict, budget: int) -> dict:
     if json_bytes(item) <= budget:
         return item
     result = dict(item)
@@ -201,7 +204,9 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
         base["truncatedText"] = True
     if output is not None:
         base["output"] = output[:MAX_TEXT]
-    if output is not None and len(output) > MAX_TEXT:
+    if (output is not None and len(output) > MAX_TEXT) or (
+        typ == "commandExecution" and item.get("outputDeferred") is True
+    ):
         base["truncatedOutput"] = True
     if base.get("truncatedText") or base.get("truncatedOutput"):
         base["truncated"] = True
@@ -680,6 +685,36 @@ class ThreadFacts:
 
 
 @dataclass
+class _HistoryUsage:
+    """Compact JSON size of the display cache. Keep only counters, never another copy of the text."""
+
+    costs: dict[str, tuple[int, int]] = field(default_factory=dict)
+    size: int = 2  # {}
+    count: int = 0
+
+    def update(self, turn: dict, growth: int | None = None) -> None:
+        key = turn["id"]
+        previous, count = self.costs.get(key, (0, 0))
+        # Each entry includes the key and colon. Only adjacent entries need a comma.
+        size = (
+            previous + growth if previous and growth is not None else json_bytes(key) + 1 + json_bytes(turn)
+        )
+        items = len(turn["items"])
+        self.size += size - previous + int(not previous and bool(self.costs))
+        self.count += items - count
+        self.costs[key] = size, items
+
+    def remove(self, key: str) -> None:
+        size, count = self.costs.pop(key)
+        self.size -= size + int(bool(self.costs))
+        self.count -= count
+
+    @property
+    def over(self) -> bool:
+        return self.size > MAX_THREAD_BYTES or self.count > MAX_THREAD_ITEMS
+
+
+@dataclass
 class ThreadState:
     id: str
     metadata: dict
@@ -696,6 +731,7 @@ class ThreadState:
     active_turn: str | None = None
     retry_progress: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
+    _usage: _HistoryUsage = field(default_factory=_HistoryUsage, init=False, repr=False, compare=False)
     pending: dict[str, Pending] = field(default_factory=dict)
     waiting_children: set[str] = field(default_factory=set)
     async_pending: dict[str, AsyncQuestion] = field(default_factory=dict)
@@ -706,6 +742,10 @@ class ThreadState:
     last_input_at: float | None = None
     initial_created_at: float | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def __post_init__(self) -> None:
+        if self.turns:
+            self.prune()
 
     def update_metadata(self, meta: dict) -> None:
         self.metadata = meta
@@ -737,7 +777,7 @@ class ThreadState:
         last_message_at = None
         last_agent_version = None
         activity_at = m.get("updatedAt") or 0
-        for turn in reversed(list(self.turns.values())):
+        for turn in reversed(self.turns.values()):
             activity_at = max(activity_at, turn.get("completedAt") or 0, turn.get("startedAt") or 0)
             for item in reversed(turn["items"]):
                 if item["type"] not in ("userMessage", "agentMessage") or not item.get("text"):
@@ -937,6 +977,8 @@ class ThreadState:
         for k in ("status", "startedAt", "completedAt", "durationMs"):
             if k in turn:
                 existing[k] = turn[k]
+        if turn.get("truncatedItems") is True:
+            existing["truncatedItems"] = True
         if turn.get("status") == "failed":
             existing["failureMessage"] = failure_message(turn)
         elif "status" in turn:
@@ -966,7 +1008,7 @@ class ThreadState:
             for item in existing["items"]:
                 if item.get("type") == "agentMessage" and item.get("status") in (None, "inProgress"):
                     item["status"] = turn["status"]
-        self.prune()
+        self.prune(existing)
 
     def observe_input(self, turn: dict, item: dict) -> None:
         """Track user input independently of message preview, activity, and cache eviction."""
@@ -989,53 +1031,85 @@ class ThreadState:
                 items[i] = merge_item_timing(old, item)
                 self.observe_input(turn, items[i])
                 if prune:
-                    self.prune()
+                    self.prune(turn, json_bytes(items[i]) - json_bytes(old))
                 return
         items.append(item)
         self.observe_input(turn, item)
-        if len(items) > 250:
-            turn["truncatedItems"] = True
-            del items[: len(items) - 250]
+        growth = json_bytes(item) + int(len(items) > 1) if prune else None
+        if len(items) > MAX_TURN_ITEMS:
+            self._drop_old_item(turn, self._protected_items(turn_id))
+            growth = None
         if prune:
-            self.prune()
+            self.prune(turn, growth)
 
-    def prune(self) -> None:
-        def weight(turn):
-            return sum(len(i.get("text") or "") + len(i.get("output") or "") for i in turn["items"])
-
-        count = sum(len(t["items"]) for t in self.turns.values())
-        text = sum(weight(t) for t in self.turns.values())
-        protected = {p.params.get("turnId") for p in self.pending.values() if not p.approval_path} | {
-            self.active_turn
+    def _protected_items(self, turn_id: str) -> set[str]:
+        return {
+            p.params["itemId"]
+            for p in self.pending.values()
+            if not p.approval_path
+            and p.params.get("turnId") == turn_id
+            and isinstance(p.params.get("itemId"), str)
         }
-        while len(self.turns) > MAX_TURNS or count > MAX_THREAD_ITEMS or text > MAX_THREAD_TEXT:
-            removable = next((key for key in self.turns if key not in protected), None)
-            # Keep at least the newest turn; if it is huge, trim its oldest displayed items.
-            if removable is not None and len(self.turns) > 1:
-                old = self.turns.pop(removable)
-                count -= len(old["items"])
-                text -= weight(old)
-                continue
-            pending_items = {p.params.get("itemId") for p in self.pending.values() if not p.approval_path}
-            dropped = False
+
+    @staticmethod
+    def _drop_old_item(turn: dict, protected: set[str]) -> dict | None:
+        for i, item in enumerate(turn["items"][:-1]):
+            if item["id"] not in protected:
+                turn["truncatedItems"] = True
+                return turn["items"].pop(i)
+        return None
+
+    def prune(self, changed: dict | None = None, growth: int | None = None) -> None:
+        if changed is None:
+            self._usage = _HistoryUsage()
             for turn in self.turns.values():
-                index = next(
-                    (i for i, item in enumerate(turn["items"][:-1]) if item["id"] not in pending_items), None
-                )
-                if index is not None:
-                    old = turn["items"].pop(index)
-                    text -= len(old.get("text") or "") + len(old.get("output") or "")
-                    count -= 1
-                    turn["truncatedItems"] = True
-                    dropped = True
+                self._usage.update(turn)
+        else:
+            self._usage.update(changed, growth)
+        if not self._usage.over or not self.turns:
+            return
+        protected = {self.active_turn, next(reversed(self.turns))}
+        protected.update(
+            p.params["turnId"]
+            for p in self.pending.values()
+            if not p.approval_path and isinstance(p.params.get("turnId"), str)
+        )
+        for key in list(self.turns):
+            if key not in protected:
+                del self.turns[key]
+                self._usage.remove(key)
+                if not self._usage.over:
+                    return
+        # Leave the newest item of each protected turn, and exact pending item anchors.
+        for key, turn in self.turns.items():
+            waiting = self._protected_items(key)
+            while self._usage.over:
+                flagged = turn.get("truncatedItems")
+                old = self._drop_old_item(turn, waiting)
+                if old is None:
                     break
-            if not dropped:
-                # A pathological number of protected requests must not silently discard decisions.
-                break
+                # A non-final array entry includes its comma.
+                self._usage.update(turn, -json_bytes(old) - 1 if flagged else None)
+            if not self._usage.over:
+                return
+        # Even protected items can have huge outputs. Shorten only the display copy;
+        # the decision and its separately validated context must stay intact.
+        for turn in self.turns.values():
+            for i, item in enumerate(turn["items"]):
+                excess = self._usage.size - MAX_THREAD_BYTES
+                if excess <= 0:
+                    return
+                size = json_bytes(item)
+                minimum = json_bytes({**item, "text": "", "output": ""}) + 128
+                if size > minimum:
+                    preview = _fit_item(item, max(minimum, size - excess))
+                    turn["items"][i] = preview
+                    self._usage.update(turn, json_bytes(preview) - size)
 
     def hydrate(self, page: dict) -> None:
         previous = self.turns.copy()
         self.turns.clear()
+        self._usage = _HistoryUsage()
         self.quota_failure_turn = None
         self.active_turn = None
         self.retry_progress = None
@@ -1047,13 +1121,14 @@ class ThreadState:
             self.absorb_turn(turn, discover_async=index >= len(data) - 2)
             current = self.turns.get(turn.get("id"))
             old = previous.get(turn.get("id"), {})
-            if current is not None:
+            if current is not None and old:
                 if old.get("actualModel"):
                     current["actualModel"] = old["actualModel"]
                 old_items = {i["id"]: i for i in old.get("items", [])}
                 current["items"] = [
                     merge_item_timing(old_items.get(i["id"], {}), i) for i in current["items"]
                 ]
+                self.prune(current)
         self.rerouted_model = self.turns.get(self.active_turn, {}).get("actualModel")
 
     def resolve(self, request_id, *, path: tuple[str, ...] = ()) -> Pending | None:
@@ -1175,7 +1250,7 @@ class ThreadState:
             item = next(
                 (x for x in turn["items"] if x["id"] == ident),
                 {"id": ident, "type": typ, "text": "", "status": "inProgress"},
-            )
+            ).copy()
             if (
                 item.get("completedAtMs") is not None
                 or item.get("status") == "completed"
@@ -1184,16 +1259,19 @@ class ThreadState:
                 return
             if typ == "agentMessage":
                 item["status"] = "inProgress"
-            combined = str(item.get(field_name, "")) + str(p.get("delta") or "")
-            item[field_name] = trim(combined)
+            # Appending beyond an omitted section would misrepresent the prefix as contiguous.
+            truncated = "truncated" + field_name.title()
+            if not item.get(truncated):
+                combined = str(item.get(field_name, "")) + str(p.get("delta") or "")
+                item[field_name] = trim(combined)
+                if len(combined) > MAX_TEXT:
+                    item[truncated] = True
+                    item["truncated"] = True
             if typ == "agentMessage":
                 item["contentVersion"] = hashlib.blake2s(
                     (str(item.get("contentVersion") or ident) + "\0" + str(p.get("delta") or "")).encode(),
                     digest_size=12,
                 ).hexdigest()
-            if len(combined) > MAX_TEXT:
-                item["truncated" + field_name.title()] = True
-                item["truncated"] = True
             self.put_item(turn_id, item)
         elif method == "thread/settings/updated":
             settings = p.get("threadSettings") or {}
@@ -1213,6 +1291,7 @@ class ThreadState:
             model = p.get("toModel")
             if turn is not None and isinstance(model, str) and model:
                 turn["actualModel"] = model
+                self.prune(turn)
             if p.get("turnId") == self.active_turn:
                 self.rerouted_model = model
         elif method == "thread/name/updated":

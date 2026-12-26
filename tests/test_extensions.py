@@ -61,18 +61,34 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(ident, m.created_here)
         # A blank thread may not yet have a persisted history.
         m.rpc.call.side_effect = [
+            RpcError(-32600, "RPC error", reason="history_not_materialized"),
             RpcError(-32601, "RPC error", reason="items_list_unavailable"),
             RpcError(-32600, "RPC error", reason="history_not_materialized"),
         ]
         self.assertEqual(await m.history.transcript(ident, None), {"turns": [], "nextCursor": None})
         self.assertEqual(
-            [call.args[0] for call in m.rpc.call.await_args_list],
-            ["thread/list", "fs/getMetadata", "thread/start", "thread/items/list", "thread/turns/list"],
+            await m.history.last_message_time(ident), {"lastMessageAt": None, "lastInputAt": None}
         )
+        self.assertEqual(
+            [call.args[0] for call in m.rpc.call.await_args_list],
+            [
+                "thread/list",
+                "fs/getMetadata",
+                "thread/start",
+                "thread/turns/list",
+                "thread/items/list",
+                "thread/turns/list",
+            ],
+        )
+        for call in m.rpc.call.await_args_list[3::2]:
+            params = call.args[1]
+            self.assertEqual(
+                (params["threadId"], params["limit"], params["itemsView"]), (ident, 1, "notLoaded")
+            )
         m.allowlist = frozenset({"fixture"})
         with self.assertRaises(Conflict):
             await service.start_remote(cwd, authorize=lambda: None, before_send=self.fail)
-        self.assertEqual(m.rpc.call.await_count, 5)
+        self.assertEqual(m.rpc.call.await_count, 6)
 
     async def test_catalog_pages_filter_children_and_revalidate_a_disappeared_directory(self):
         m = SessionManager()
@@ -123,7 +139,7 @@ class ReleaseTests(unittest.TestCase):
 
 class CacheBudgetTests(unittest.TestCase):
     def test_history_budget_keeps_newest_and_evicts_oldest(self):
-        from codex_rc.domain import ThreadState, MAX_THREAD_TEXT
+        from codex_rc.domain import ThreadState, MAX_THREAD_BYTES, json_bytes
 
         state = ThreadState("fixture", {"id": "fixture"})
         for turn in range(24):
@@ -136,12 +152,8 @@ class CacheBudgetTests(unittest.TestCase):
             )
         self.assertNotIn("turn-0", state.turns)
         self.assertIn("turn-23", state.turns)
-        total = sum(
-            len(item.get("text", "")) + len(item.get("output", ""))
-            for turn in state.turns.values()
-            for item in turn["items"]
-        )
-        self.assertLessEqual(total, MAX_THREAD_TEXT)
+        self.assertEqual(MAX_THREAD_BYTES, 2 * 1024 * 1024)
+        self.assertLessEqual(json_bytes(state.turns), MAX_THREAD_BYTES)
 
 
 class ContextUsageTests(unittest.TestCase):

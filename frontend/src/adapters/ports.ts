@@ -138,7 +138,7 @@ export interface WorkspaceReadPort {
   readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<SessionTimes>
   readTranscript(
     ref: SessionRef,
-    query: { archived: boolean; cursor?: string },
+    query: { archived: boolean; cursor?: string; prefetch?: boolean },
     signal: AbortSignal,
   ): Promise<HistoryPage>
   searchHistory(

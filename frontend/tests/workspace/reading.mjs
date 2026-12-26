@@ -327,3 +327,197 @@ test('transcript: malformed message metadata requests one snapshot only for the 
     assert.equal(ctx.commandWrites.length, 0)
   })
 })
+
+const firstOlder = 'opaque/+first=?'
+const oldest = 'opaque-last'
+// Scrolling a button into view can independently trigger top-edge loading.
+async function activateOlder(button) {
+  await button.evaluate((el) => el.focus({ preventScroll: true }))
+  await button.press('Enter')
+}
+
+function historyTurn(id, text) {
+  return {
+    id,
+    status: 'completed',
+    items: [{ id: id + '-reply', type: 'agentMessage', text }],
+  }
+}
+
+// Hold the continuation open so the first paint, scroll and cancellation can
+// be checked against a real in-flight request, without a fixed network delay.
+async function withOpeningHistory(scenario, check) {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, versions } = ctx
+    page.setDefaultTimeout(6000)
+    ctx.updateAttention(false, undefined, false)
+    const archived = scenario === 'archived'
+    const targetId = archived ? 'west' : 'east'
+    const threadId = archived ? 'created-1' : 'shared'
+    const title = archived ? '归档阅读夹具' : '项目 A'
+    if (archived)
+      ctx.created.push({
+        target: targetId,
+        archived,
+        thread: { ...ctx.row(threadId, title), attached: false, status: 'notLoaded' },
+      })
+    const path = '**/targets/' + targetId + '/threads/' + threadId
+    const scope = { targetId, threadId, epoch: versions[targetId].epoch }
+    const cursors = []
+    const gate = Promise.withResolvers()
+    const newest = historyTurn('new', '最新一轮\n\n' + '当前回复正文。\n\n'.repeat(50))
+    const prior = [historyTurn('early', '较早一轮'), historyTurn('previous', '前一轮')]
+    const button = page.getByRole('button', { name: '加载更早消息' })
+    const pane = page.locator('.transcript')
+    const latest = pane.getByText('最新一轮', { exact: true })
+    const received = pane.getByText('前一轮', { exact: true })
+    await page.route(path + '/transcript*', async (route) => {
+      const params = new URL(route.request().url()).searchParams
+      assert.equal(params.get('archived'), String(archived))
+      const cursor = params.get('cursor')
+      if (!cursor)
+        return route.fulfill({
+          json: {
+            ...scope,
+            turns: [newest],
+            nextCursor: scenario === 'no cursor' ? null : firstOlder,
+            prefetchOlder: scenario !== 'no flag',
+          },
+        })
+      cursors.push(cursor)
+      if (cursors.length === 1) {
+        await gate.promise
+        if (typeof scenario === 'number')
+          return route.fulfill({
+            status: scenario,
+            headers: { 'retry-after': '1' },
+            json: { detail: '合成补读失败' },
+          })
+      }
+      return route.fulfill({
+        json: {
+          ...scope,
+          turns: cursor === firstOlder ? prior : [historyTurn('last', '最早一轮')],
+          nextCursor: cursor === firstOlder ? oldest : null,
+          // A malformed repeated hint on a continuation cannot start a loop.
+          prefetchOlder: true,
+        },
+      })
+    })
+    if (scenario === 'bookmark' || scenario === 503) {
+      await page.route(path + '/reading?*', (route) =>
+        route.fulfill({
+          json: {
+            revision: 3,
+            mark: {
+              turn: 'previous',
+              item: 'previous-reply',
+              width: 0,
+              block: 0,
+              pages: 2,
+              offset: 0,
+              fraction: 0,
+            },
+          },
+        }),
+      )
+    }
+    try {
+      await loginWorkspace(ctx)
+      if (archived) await ctx.statusFilter.selectOption('archived')
+      await sessionRow(title).locator('.thread-row').click()
+      await latest.waitFor()
+      if (!scenario.startsWith?.('no ')) {
+        await button.and(page.locator(':disabled')).waitFor()
+        await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop > 300)
+      }
+      await check({ ...ctx, pane, latest, received, button, cursors, release: gate.resolve })
+      assert.deepEqual(ctx.lifecycleWrites, [])
+      assert.deepEqual(ctx.commandWrites, [])
+    } finally {
+      gate.resolve()
+    }
+  })
+}
+
+for (const scenario of ['tail', 'scrolled', 'bookmark', 'archived']) {
+  test('transcript: prefetch one earlier page after first paint · ' + scenario, () =>
+    withOpeningHistory(scenario, async ({ page, pane, latest, received, button, cursors, release }) => {
+      const tailDistance = () => pane.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+      assert.equal(await received.count(), 0)
+      await pane.evaluate(() => document.fonts.ready)
+      if (scenario === 'scrolled') {
+        await pane.evaluate((el) => {
+          el.dispatchEvent(new WheelEvent('wheel', { deltaY: -250 }))
+          el.scrollTop -= 250
+          el.dispatchEvent(new Event('scroll'))
+        })
+        assert.ok((await tailDistance()) > 200)
+      }
+      const offset = () => latest.evaluate((el) => el.getBoundingClientRect().top)
+      const before = await offset()
+      release()
+      await received.waitFor()
+      await button.and(page.locator(':enabled')).waitFor()
+      assert.deepEqual(cursors, [firstOlder])
+      if (scenario === 'scrolled') assert.ok(Math.abs((await offset()) - before) < 3)
+      else if (scenario === 'bookmark') {
+        await page.waitForFunction(() => {
+          const view = document.querySelector('.transcript')
+          const block = view.querySelector('[data-message-key*="previous"] p')
+          return block && Math.abs(block.getBoundingClientRect().top - view.getBoundingClientRect().top) < 3
+        })
+      } else assert.ok(Math.abs(await tailDistance()) < 2)
+      await activateOlder(button)
+      await pane.getByText('最早一轮', { exact: true }).waitFor()
+      assert.deepEqual(cursors, [firstOlder, oldest])
+      assert.equal(await pane.locator('.message.agent').count(), 4)
+    }),
+  )
+}
+
+for (const status of [429, 503]) {
+  test('transcript: prefetch failures wait for manual pagination · ' + status, () =>
+    withOpeningHistory(status, async ({ page, button, latest, received, cursors, release }) => {
+      release()
+      await button.and(page.locator(':enabled')).waitFor()
+      if (status === 503)
+        await page.waitForFunction(() => history.state?.codexRcReadingPositions?.[0]?.version === 3)
+      assert.deepEqual(cursors, [firstOlder])
+      assert.equal(await latest.isVisible(), true)
+      assert.equal(await received.count(), 0)
+      await activateOlder(button)
+      await received.waitFor()
+      assert.deepEqual(cursors, [firstOlder, firstOlder])
+    }),
+  )
+}
+
+for (const scenario of ['no cursor', 'no flag']) {
+  test('transcript: prefetch needs an explicit hint and a cursor · ' + scenario, () =>
+    withOpeningHistory(scenario, async ({ page, button, cursors, release }) => {
+      release()
+      if (scenario === 'no flag') await button.and(page.locator(':enabled')).waitFor()
+      else assert.equal(await button.count(), 0)
+      assert.deepEqual(cursors, [])
+    }),
+  )
+}
+
+test('transcript: prefetch authorization denial clears the selected page', () =>
+  withOpeningHistory(403, async ({ latest, received, release }) => {
+    release()
+    await latest.waitFor({ state: 'detached' })
+    assert.equal(await received.count(), 0)
+  }))
+
+test('transcript: prefetch is cancelled on a switch to another target with the same thread ID', () =>
+  withOpeningHistory('switch', async ({ page, sessionRow, latest, received, release }) => {
+    await sessionRow('项目 B').locator('.thread-row').click()
+    const replacement = page.getByText('项目 B 最近消息', { exact: true })
+    await replacement.waitFor()
+    release()
+    await latest.waitFor({ state: 'detached' })
+    assert.equal(await received.count(), 0)
+    assert.equal(await replacement.isVisible(), true)
+  }))

@@ -7,6 +7,7 @@ module owns pagination, timing projection and bounded item content reads.
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -30,8 +31,9 @@ from .domain import (
     merge_item_timing,
     message_time,
 )
-from .rpc import RpcError
-from .session_scan import catalog_page
+from .rpc import AppServer, RpcError
+from .session_scan import catalog_page, valid_id
+from .history_loading import DEFER_OUTPUT, FIRST_TURN, OLDER_TURNS, HistoryBudget, turn_page
 
 if TYPE_CHECKING:
     from .sessions import ReadScope, SessionManager
@@ -68,12 +70,14 @@ class SessionHistory:
         indexed = (scope.state.metadata.get("recencyAt") or 0) > 0
         cursor = None
         seen = set()
+        budget = HistoryBudget()
         for _ in range(3):
-            params = {"threadId": ident, "sortDirection": "desc", "limit": 20}
+            params = {"threadId": ident, "sortDirection": "desc", "limit": budget.batch}
             if cursor:
                 params["cursor"] = cursor
             result = await self.manager.read_item_page(scope, params)
             self.manager.validate_read(scope)
+            budget.consume(result)
             for entry in result.get("data", []):
                 item = entry.get("item") or {}
                 kind = item.get("type")
@@ -88,48 +92,49 @@ class SessionHistory:
             if indexed and "lastMessageAt" in times:
                 break
             cursor = result.get("nextCursor")
-            if not cursor or cursor in seen:
+            if budget.remaining <= 0 or not cursor or cursor in seen:
                 break
             seen.add(cursor)
         return {"lastMessageAt": times.get("lastMessageAt"), "lastInputAt": times.get("lastInputAt")}
 
-    async def read_turn_timings(self, scope: ReadScope, turn_ids: set[str]) -> dict[str, dict]:
-        """Fetch only native turn metadata for visible messages, without loading activity."""
+    @staticmethod
+    def _position(cursor):
+        # Only the signed, scope-checked inner position reaches this code.
+        # Keep the turn cursor and an optional unfinished item stream separate.
+        if not cursor:
+            return None, None, None
+        try:
+            position = json.loads(cursor)
+            if not isinstance(position, list) or len(position) != 3:
+                raise ValueError
+            older, turn_id, items = position
+            if older is not None and (not isinstance(older, str) or not older):
+                raise ValueError
+            if items is not None:
+                if not valid_id(turn_id) or not isinstance(items, str) or not items:
+                    raise ValueError
+            elif turn_id is not None or older is None:
+                raise ValueError
+            return older, turn_id, items
+        except (TypeError, ValueError, RecursionError):
+            raise Conflict("历史分页位置已失效，请重新打开会话。") from None
+
+    async def _next_turn(self, scope: ReadScope, cursor: str | None):
         rpc = self.manager.ensure_connected()
-        found = {}
-        cursor = None
-        seen = set()
-        # Metadata-only requests are bounded even for very old histories. Never
-        # manufacture a completion time from an item or the browser clock.
-        for _ in range(3):
-            try:
-                page = await rpc.call(
-                    "thread/turns/list",
-                    {
-                        "threadId": scope.state.id,
-                        "cursor": cursor,
-                        "limit": 100,
-                        "itemsView": "notLoaded",
-                        "sortDirection": "desc",
-                    },
-                    timeout=3,
-                )
-            except (RpcError, TimeoutError):
-                self.manager.validate_read(scope)
-                break
-            self.manager.validate_read(scope)
-            for turn in page.get("data", [])[:100]:
-                if turn.get("id") in turn_ids:
-                    found[turn["id"]] = {
-                        key: turn.get(key) for key in ("status", "startedAt", "completedAt", "durationMs")
-                    }
-                    if message := failure_message(turn):
-                        found[turn["id"]]["failureMessage"] = message
-            cursor = page.get("nextCursor")
-            if turn_ids <= found.keys() or not cursor or cursor in seen:
-                break
-            seen.add(cursor)
-        return found
+        self.manager.validate_read(scope)
+        try:
+            page = await rpc.call(
+                "thread/turns/list", {**FIRST_TURN, "threadId": scope.state.id, "cursor": cursor}
+            )
+        except RpcError as exc:
+            if cursor is None and self.manager.confirm_unmaterialized(scope, exc):
+                return None, None
+            raise
+        self.manager.validate_read(scope)
+        turns, older = turn_page(page)
+        if len(turns) > 1 or (older and (older == cursor or not turns)):
+            raise Conflict("历史轮次分页异常，请重新打开会话。")
+        return (turns[0] if turns else None), older
 
     async def transcript(
         self,
@@ -140,69 +145,96 @@ class SessionHistory:
         turn_id: str | None = None,
         archived: bool = False,
     ) -> dict:
-        """A bounded visible-item page across turns, using the official opaque item cursor."""
+        """Read the newest turn first, then at most two preceding turns in order."""
         scope = await self.manager.read_scope(ident, archived=archived)
         state = scope.state
         messages = turn_id is None
         entries = []
         seen_items = set()
-        seen_cursors = {cursor} if cursor else set()
         activity_turns = set()
-        next_cursor = cursor
-        # Upstream also includes items that this UI does not render (e.g. reasoning).
-        # Request only the remaining slots per call, so no visible item is lost at a page boundary.
-        # Bound calls for histories dominated by unsupported item types.
-        for _ in range(24 if messages else 12):
-            result = await self.manager.read_item_page(
-                scope,
-                {
-                    "threadId": ident,
-                    "cursor": next_cursor,
-                    "limit": limit - len(entries),
-                    "sortDirection": "desc",
-                    **({"turnId": turn_id} if turn_id else {}),
-                },
-            )
-            self.manager.validate_read(scope)
-            raw = result.get("data", [])
-            if len(raw) > limit - len(entries):
-                raise Conflict("后台返回的历史分页大小异常。")
-            for entry in raw:
-                entry_turn = entry.get("turnId")
-                if not entry_turn or (turn_id and entry_turn != turn_id):
-                    continue
-                raw_item = entry.get("item") or {}
-                typ = raw_item.get("type")
-                if typ in ACTIVITY_ITEM_TYPES:
-                    activity_turns.add(entry_turn)
-                if typ not in (CHAT_ITEM_TYPES if messages else ACTIVITY_ITEM_TYPES):
-                    continue
-                item = display_item(raw_item, entry)
-                if (
-                    item is None
-                    or (messages and not item.get("text"))
-                    or (entry_turn, item["id"]) in seen_items
-                ):
-                    continue
-                seen_items.add((entry_turn, item["id"]))
-                if entry.get("outputDeferred"):
-                    item["truncatedOutput"] = True
-                entries.append((entry_turn, item))
-            next_cursor = result.get("nextCursor")
-            if next_cursor in seen_cursors:
-                raise Conflict("历史记录分页游标未推进，请重新打开会话。")
-            if len(entries) >= limit or not next_cursor:
-                break
-            seen_cursors.add(next_cursor)
         timings = {}
-        if messages:
-            missing = {
-                ident
-                for ident, _ in entries
-                if ident != state.active_turn and completed_duration(state.turns.get(ident, {})) is None
-            }
-            if missing:
-                timings = await self.read_turn_timings(scope, missing)
+        budget = HistoryBudget()
+        older, current, position = self._position(cursor) if messages else (None, turn_id, cursor)
+        # Bound sparse/hidden native items even if they carry almost no bytes.
+        calls = 24 if messages else 12
+        for _ in range(OLDER_TURNS if messages and cursor and not current else 1):
+            if messages:
+                # The signed position for a partial turn points to the start of
+                # its metadata page. Do not put failure text in URLs. Recheck
+                # the ID before reusing a native item cursor, including when a
+                # new turn appeared at the head since the previous request.
+                for _ in range(1 + OLDER_TURNS):
+                    start = older
+                    turn, older = await self._next_turn(scope, start)
+                    if not current or (turn and turn["id"] == current) or not older:
+                        break
+                if current and (not turn or turn["id"] != current):
+                    raise Conflict("历史轮次已变化，请重新打开会话。")
+                if not turn:
+                    break
+                current = turn["id"]
+                if current in timings:
+                    raise Conflict("历史记录分页游标未推进，请重新打开会话。")
+                timings[current] = {
+                    key: turn.get(key) for key in ("status", "startedAt", "completedAt", "durationMs")
+                }
+                if message := failure_message(turn):
+                    timings[current]["failureMessage"] = message
+                budget.remaining -= json_bytes(turn)
+            seen_cursors = {position} if position else set()
+            # Do not split a native page, including one which crosses the byte target.
+            # Resume a partially read turn before requesting an older turn.
+            while True:
+                calls -= 1
+                result = await self.manager.read_item_page(
+                    scope,
+                    {
+                        "threadId": ident,
+                        "cursor": position,
+                        "limit": min(budget.batch, limit - len(entries)),
+                        "sortDirection": "desc",
+                        "turnId": current,
+                        **({"deferOutput": DEFER_OUTPUT} if messages else {}),
+                    },
+                )
+                self.manager.validate_read(scope)
+                budget.consume(result)
+                for entry in result["data"]:
+                    if entry.get("turnId") != current:
+                        raise Conflict("历史记录所属轮次不匹配，请重新打开会话。")
+                    raw_item = entry["item"]
+                    typ = raw_item.get("type")
+                    if typ in ACTIVITY_ITEM_TYPES:
+                        activity_turns.add(current)
+                    if typ not in (CHAT_ITEM_TYPES if messages else ACTIVITY_ITEM_TYPES):
+                        continue
+                    item = display_item(raw_item, entry)
+                    if (
+                        item is None
+                        or (messages and not item.get("text"))
+                        or (current, item["id"]) in seen_items
+                    ):
+                        continue
+                    seen_items.add((current, item["id"]))
+                    if entry.get("outputDeferred"):
+                        item["truncatedOutput"] = True
+                    entries.append((current, item))
+                position = result.get("nextCursor")
+                if position in seen_cursors:
+                    raise Conflict("历史记录分页游标未推进，请重新打开会话。")
+                if not position:
+                    current = None
+                    break
+                if len(entries) >= limit or budget.remaining <= 0 or not calls:
+                    break
+                seen_cursors.add(position)
+            if current or not older or len(entries) >= limit or budget.remaining <= 0 or not calls:
+                break
+        next_cursor = position
+        if messages and (position or older):
+            next_cursor = json.dumps([start if position else older, current, position], separators=(",", ":"))
+            if next_cursor == cursor:
+                raise Conflict("历史记录分页游标未推进，请重新打开会话。")
         self.manager.validate_read(scope)
         turns = {}
         for entry_turn, item in reversed(entries):
@@ -239,7 +271,13 @@ class SessionHistory:
             )
             # Live items may contain more recent streaming content than the stored history.
             latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
-            turn["items"].append(budget_item(merge_item_timing(item, latest) if latest else item, limit))
+            if latest:
+                if latest.get("truncatedOutput") and not latest.get("output") and item.get("output"):
+                    # A deferred live command has no output to supersede the explicit activity read.
+                    item = merge_item_timing(latest, item)
+                else:
+                    item = merge_item_timing(item, latest)
+            turn["items"].append(budget_item(item, limit))
         if messages and cursor is None and state.turns:
             last = state.turns[next(reversed(state.turns))]
             if last.get("failureMessage") and last["id"] not in turns:
@@ -251,6 +289,8 @@ class SessionHistory:
                     "hasActivity": has_activity(last),
                 }
         page = {"turns": list(turns.values()), "nextCursor": next_cursor}
+        if messages and cursor is None and older and not position and budget.remaining > 0 and calls:
+            page["prefetchOlder"] = True
         if json_bytes(page) > TRANSCRIPT_PAGE_BYTES:
             raise Conflict("历史记录超出响应预算，请降低页大小。")
         return page
@@ -270,7 +310,13 @@ class SessionHistory:
         scope = await self.manager.read_scope(ident, archived=archived)
         rpc = self.manager.ensure_connected()
         result = await rpc.call(
-            "thread/items/read", {"threadId": ident, "turnId": turn_id, "itemIds": [item_id]}
+            "thread/items/read",
+            {"threadId": ident, "turnId": turn_id, "itemIds": [item_id]},
+            **(
+                {"before_send": lambda: self.manager.validate_read(scope)}
+                if isinstance(rpc, AppServer)
+                else {}
+            ),
         )
         self.manager.validate_read(scope)
         for entry in result.get("data", []):
