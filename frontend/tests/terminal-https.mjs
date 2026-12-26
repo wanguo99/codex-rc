@@ -166,11 +166,19 @@ try {
   await pane.locator('.screen').tap()
   await p.keyboard.insertText('中文')
   await pane.getByText('中文', { exact: false }).first().waitFor()
-  await p.keyboard.press('Enter')
+  await pane.getByRole('button', { name: '回车', exact: true }).tap()
   assert.equal(await pane.locator('.native-input:focus').count(), 0)
   await pane.getByRole('button', { name: '粘贴', exact: true }).tap()
   assert.equal(await pane.getByRole('dialog', { name: '确认粘贴' }).count(), 0)
   await pane.locator('.screen').getByText('paste-fixture', { exact: false }).first().waitFor()
+  // The isolated SSH fixture only echoes bytes. It never runs the command.
+  const clipboard = await p.evaluate(() => window.copied)
+  await pane.getByRole('button', { name: '恢复会话', exact: true }).tap()
+  await p.waitForFunction(() => {
+    const output = document.querySelector('.ssh-terminal .xterm-rows')?.textContent
+    return output?.includes('codex resume --remote') && output.includes('test-thread')
+  })
+  assert.equal(await p.evaluate(() => window.copied), clipboard)
   const result = await p.evaluate(async () => {
     const user = await (await fetch('/api/v2/auth/session')).json()
     return (await fetch('/api/v2/auth/logout', { method: 'POST', headers: { 'X-RC-Device': user.deviceId } }))

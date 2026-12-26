@@ -176,12 +176,9 @@ function composerKey(event: KeyboardEvent) {
     if (event.key === 'Escape' && (browsing || historyLoading.value)) {
       restoreDraft()
       handled = true
-    } else if (event.key === 'ArrowDown') handled = nextInput()
-    else if (
-      event.key === 'ArrowUp' &&
-      (browsing || !draft.value.slice(0, input.selectionStart).includes('\n'))
-    )
-      handled = previousInput()
+    } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && singleLine(input)) {
+      handled = event.key === 'ArrowUp' ? previousInput() : nextInput()
+    }
     if (handled) {
       event.preventDefault()
       event.stopPropagation()
@@ -221,6 +218,14 @@ let ruler: HTMLTextAreaElement | undefined
 let resizeObserver: ResizeObserver | undefined
 let resizeFrame = 0
 let measuredWidth = 0
+let fitsOneLine = false
+function singleLine(input: HTMLTextAreaElement) {
+  if (!input.value) return true
+  if (input.value.includes('\n')) return false
+  // An arrow may arrive before the next resize frame, including after recall.
+  if (resizeFrame || input.getBoundingClientRect().width !== measuredWidth) resize()
+  return fitsOneLine
+}
 const textMetrics = [
   'font-family',
   'font-size',
@@ -288,7 +293,11 @@ function resize() {
   for (const property of textMetrics) probe.style.setProperty(property, style.getPropertyValue(property))
   probe.wrap = el.wrap
   probe.value = el.value
-  const height = probe.scrollHeight + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+  // Use the unclamped content height so soft wraps count even in a short viewport.
+  const contentHeight = probe.scrollHeight
+  const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+  fitsOneLine = contentHeight <= Math.ceil(parseFloat(style.lineHeight) + padding)
+  const height = contentHeight + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
   probe.value = ''
   const next = Math.min(160, Math.max(34, Math.ceil(height))) + 'px'
   // CSS continues to apply narrower mode-specific / visual viewport caps.
@@ -670,7 +679,7 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
         rows="1"
         :disabled="disabled"
         :placeholder="placeholder"
-        title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
+        title="多行时用 ↑/↓ 移动光标，单行时翻阅最近 10 条历史输入，Esc 恢复草稿"
         @beforeinput="beforeEdit"
         @input.capture="repairBreak"
         @blur="clearEdit"

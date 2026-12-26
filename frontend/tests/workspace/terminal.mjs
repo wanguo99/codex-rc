@@ -3,6 +3,44 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 
+const resumeCommand = "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' shared\r"
+
+async function assertPtyKey(panel, frames, name, expected, touch) {
+  const button = panel.getByRole('button', { name, exact: true })
+  const offset = frames.length
+  if (touch) await button.tap()
+  else await button.click()
+  for (let i = 0; i < 100 && frames.length === offset; i++) await panel.page().waitForTimeout(20)
+  assert.deepEqual(frames.splice(offset), [expected], name + ' must send one PTY frame')
+}
+
+async function assertDirectInput(panel, frames, touch) {
+  const page = panel.page()
+  await page.evaluate(() => {
+    window.clipboardCalls = []
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        readText: async () => {
+          window.clipboardCalls.push('read')
+          return 'unrelated'
+        },
+        writeText: async () => window.clipboardCalls.push('write'),
+      },
+    })
+  })
+  try {
+    await assertPtyKey(panel, frames, '恢复会话', resumeCommand, touch)
+    assert.deepEqual(await page.evaluate(() => window.clipboardCalls), [])
+    if (touch) await panel.getByLabel('终端输入', { exact: true }).focus()
+    await assertPtyKey(panel, frames, '回车', '\r', touch)
+    assert.equal(await panel.locator('.native-input:focus').count(), 0)
+    assert.deepEqual(await page.evaluate(() => window.clipboardCalls), [])
+  } finally {
+    await page.evaluate(() => delete navigator.clipboard)
+  }
+}
+
 for (const scenario of [
   'control-only hint',
   'server refusal during cold load',
@@ -102,24 +140,28 @@ for (const width of [1280, 375]) {
         const panel = page.getByRole('region', { name: 'SSH 终端' })
         await panel.getByText('paste-ready', { exact: false }).first().waitFor()
         const field = panel.locator(width < 760 ? '.native-input' : '.xterm-helper-textarea')
-        await page.evaluate(() =>
-          Object.defineProperty(navigator, 'clipboard', {
-            configurable: true,
-            value: {
-              writeText: async (value) => {
-                window.copied = value
-              },
-            },
-          }),
-        )
-        await panel.getByRole('button', { name: '恢复会话' }).click()
-        await page.waitForFunction(() => window.copied)
-        await page.waitForTimeout(100)
-        const command = "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' shared"
-        assert.equal(await page.evaluate(() => window.copied), command)
-        assert.deepEqual(frames.splice(0), [command + '\r'])
-        await page.evaluate(() => delete navigator.clipboard)
+        await assertDirectInput(panel, frames, width < 760)
         await field.focus()
+        // Starting an IME edit while the endpoint is checked must retire the
+        // pending command even before the first character reaches the PTY.
+        const endpoint = '**/targets/east/status'
+        await page.route(
+          endpoint,
+          async (route) => {
+            await field.dispatchEvent('compositionstart')
+            await route.fallback()
+          },
+          { times: 1 },
+        )
+        const [checked] = await Promise.all([
+          page.waitForResponse(endpoint),
+          panel.getByRole('button', { name: '恢复会话' }).click(),
+        ])
+        assert.equal(checked.status(), 200)
+        await panel.getByRole('button', { name: '恢复会话', disabled: false }).waitFor()
+        await field.dispatchEvent('compositionend')
+        assert.deepEqual(frames, [])
+        assert.ok(await field.evaluate((el) => document.activeElement === el))
         if (process.env.PLAYWRIGHT_BROWSER !== 'webkit') {
           await page.evaluate(() => navigator.clipboard.writeText('native'))
           await page.keyboard.press('Control+v')
@@ -152,7 +194,12 @@ for (const width of [1280, 375]) {
         }
         await panel.getByRole('button', { name: '断开终端' }).click()
       },
-      { terminal: true, hasTouch: width < 760, viewport: { width, height: 720 } },
+      {
+        terminal: true,
+        hasTouch: width < 760,
+        viewport: { width, height: 720 },
+        personal: { revision: 1, settings: { terminalPasteEnter: false } },
+      },
     )
   })
 }
@@ -245,6 +292,9 @@ for (const width of [1280, 375, 390]) {
         await open.click()
         const panel = page.getByRole('region', { name: 'SSH 终端' })
         await panel.getByText('fixture@host.invalid:22').waitFor()
+        await assertDirectInput(panel, frames, width < 760)
+        const enter = panel.getByRole('button', { name: '回车', exact: true })
+        assert.equal(await enter.evaluate((el) => el.parentElement.className), width < 760 ? 'aux' : 'tools')
         const endButtons = panel.locator('header button')
         assert.equal(await endButtons.last().getAttribute('aria-label'), '收起终端')
         assert.equal(await endButtons.nth(-2).getAttribute('aria-label'), '断开终端')
@@ -305,8 +355,11 @@ for (const width of [1280, 375, 390]) {
           const key = Object.keys(localStorage).find((k) => k.startsWith('codex-rc.workspace.appearance.v1:'))
           return JSON.parse(localStorage.getItem(key)).confirmSystemPaste === false
         })
+        const staleEnter = await enter.elementHandle()
         await panel.getByRole('button', { name: '收起终端' }).click()
         await panel.waitFor({ state: 'hidden' })
+        // The PTY is still alive. A late click on its hidden toolbar must be inert.
+        await staleEnter.evaluate((el) => el.click())
         assert.equal(await page.locator('.terminal-chip').count(), 0)
         await open.click()
         await panel.waitFor()
@@ -324,13 +377,14 @@ for (const width of [1280, 375, 390]) {
           assert.ok(await ime.evaluate((el) => document.activeElement !== el))
           await screen.tap()
           assert.ok(await ime.evaluate((el) => document.activeElement === el))
-          const [up, left, down, right] = await Promise.all(
-            ['↑', '←', '↓', '→'].map((name) =>
+          const [up, left, down, right, submit] = await Promise.all(
+            ['↑', '←', '↓', '→', '回车'].map((name) =>
               panel.getByRole('button', { name, exact: true }).boundingBox(),
             ),
           )
           assert.ok(up.y + up.height <= down.y && Math.abs(up.x - down.x) < 1)
           assert.ok(left.y === down.y && right.y === down.y && left.x < down.x && down.x < right.x)
+          assert.ok(submit.y === up.y && up.x + up.width <= submit.x && submit.x + submit.width <= width)
           assert.equal(frames.join(''), '\x03a\rb\r')
           await ime.evaluate((el) => {
             el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
@@ -345,7 +399,9 @@ for (const width of [1280, 375, 390]) {
               }),
             )
           })
-          await page.waitForTimeout(50)
+          await enter.tap()
+          await panel.getByRole('button', { name: '恢复会话' }).tap()
+          assert.ok(await ime.evaluate((el) => document.activeElement === el))
           assert.equal(frames.join(''), '\x03a\rb\r')
           await ime.evaluate((el) => {
             el.value = '拼音'
@@ -382,6 +438,12 @@ for (const width of [1280, 375, 390]) {
           await page.waitForTimeout(100)
           assert.equal(frames.slice(-4).join(''), '\x1b[A\x1b[D\x1b[B\x1b[C')
           assert.ok(await ime.evaluate((el) => document.activeElement === el))
+          const alt = panel.getByRole('button', { name: 'Alt', exact: true })
+          await alt.tap()
+          assert.equal(await alt.getAttribute('aria-pressed'), 'true')
+          await assertPtyKey(panel, frames, '回车', '\r', true)
+          assert.equal(await alt.getAttribute('aria-pressed'), 'false')
+          assert.ok(await ime.evaluate((el) => document.activeElement !== el))
           assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth))
           await page.goBack()
           await panel.waitFor({ state: 'hidden' })
@@ -398,6 +460,17 @@ for (const width of [1280, 375, 390]) {
         }
         await page.setViewportSize({ width: width === 1280 ? 800 : 320, height: 590 })
         await page.waitForTimeout(300)
+        assert.ok(
+          await enter.evaluate((el) => {
+            const b = el.getBoundingClientRect()
+            return (
+              b.left >= 0 &&
+              b.right <= innerWidth &&
+              b.bottom <= innerHeight &&
+              el.scrollWidth <= el.clientWidth
+            )
+          }),
+        )
         assert.ok(controls.some((x) => x.type === 'resize'))
         const pasteButton = panel.getByRole('button', { name: '粘贴', exact: true })
         assert.equal(await pasteButton.count(), 1)
@@ -595,6 +668,8 @@ test('terminal: manual reconnect keeps the exact instance and never replays PTY 
       await page.waitForTimeout(150)
       assert.deepEqual(input, ['\x1b'])
       await socket.close()
+      await panel.getByRole('button', { name: '回车', disabled: true }).waitFor()
+      assert.equal(await panel.getByRole('button', { name: '恢复会话' }).count(), 0)
       await panel.getByRole('button', { name: '接回终端' }).click()
       await panel.getByRole('button', { name: '添加终端' }).waitFor()
       assert.deepEqual(opened, [

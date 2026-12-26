@@ -5,6 +5,23 @@ import { resolve } from 'node:path'
 import { assertStatusTextAlignment } from '../status-geometry.mjs'
 import { assertStableLongDraft } from '../composer-geometry.mjs'
 
+async function assertMultilineArrows(composer, text) {
+  const caret = () => composer.evaluate((el) => el.selectionStart)
+  await composer.fill(text)
+  await composer.evaluate((el) => el.setSelectionRange(0, 0))
+  await composer.press('ArrowUp')
+  assert.equal(await composer.inputValue(), text, 'Up on the first line must leave the draft intact')
+  await composer.press('ArrowDown')
+  const secondLine = await caret()
+  assert.ok(secondLine > 0 && secondLine < text.length, 'Down must move to the next visual line')
+  await composer.press('ArrowUp')
+  assert.equal(await composer.inputValue(), text)
+  assert.ok((await caret()) < secondLine, 'Up must move back within the draft')
+  await composer.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
+  await composer.press('ArrowDown')
+  assert.equal(await composer.inputValue(), text, 'Down on the last line must leave the draft intact')
+}
+
 export async function runCatalogChat(context) {
   await assertHistoryActivity()
   const {
@@ -225,6 +242,9 @@ export async function runCatalogChat(context) {
   )
   assert.equal(await latest.count(), 1)
   const composer = page.getByLabel('会话消息输入')
+  const multiline = '第一行草稿\n第二行草稿\n第三行草稿'
+  await assertMultilineArrows(composer, multiline)
+  await assertMultilineArrows(composer, '自动折行的长消息'.repeat(48))
   await composer.fill('测试草稿 A')
   await composer.press('Home')
   await composer.press('ArrowUp')
@@ -239,10 +259,13 @@ export async function runCatalogChat(context) {
   })
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'workspace-mobile.png') })
-  await page.getByRole('button', { name: '上一条历史输入', exact: true }).click()
-  assert.equal(await composer.inputValue(), '历史输入 A')
-  await page.getByRole('button', { name: '下一条历史输入', exact: true }).click()
-  assert.equal(await composer.inputValue(), '测试草稿 A')
+  for (const text of [multiline, '测试草稿 A']) {
+    await composer.fill(text)
+    await page.getByRole('button', { name: '上一条历史输入', exact: true }).click()
+    assert.equal(await composer.inputValue(), '历史输入 A')
+    await page.getByRole('button', { name: '下一条历史输入', exact: true }).click()
+    assert.equal(await composer.inputValue(), text)
+  }
   await page.setViewportSize({ width: 320, height: 460 })
   await page.waitForFunction(() => Math.abs(document.querySelector('.unified-reader').clientHeight - 460) < 2)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)

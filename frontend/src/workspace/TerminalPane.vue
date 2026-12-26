@@ -6,7 +6,6 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { terminalResumeCommand, type ResumeEndpoint } from '../terminalResume'
-import { copyText } from '../clipboard'
 import type { SessionRef } from '../domain/scope'
 
 const props = defineProps<{
@@ -85,7 +84,7 @@ const placement = computed(() =>
   compact.value ? viewport.value : maximized.value ? undefined : position.value,
 )
 const modifier = ref('')
-const auxiliary = ['Ctrl+C', 'Esc', '↑', 'Tab', 'Ctrl', 'Alt', '←', '↓', '→']
+const auxiliary = ['Ctrl+C', 'Esc', '↑', '回车', 'Tab', 'Ctrl', 'Alt', '←', '↓', '→']
 const keys: Record<string, string> = {
   'Ctrl+C': '\x03',
   Esc: '\x1b',
@@ -107,7 +106,17 @@ function input(data: string) {
   send(new TextEncoder().encode(data))
   if (data === '\r') keyboard.value?.blur()
 }
+function virtualEnter() {
+  // Never submit a partial IME candidate or open the soft keyboard just to close it.
+  if (composing || commitTimer !== undefined) return
+  clipboardVersion++
+  modifier.value = ''
+  flushKeyboard()
+  input('\r')
+  if (!compact.value) focus()
+}
 function shortcut(key: string) {
+  if (key === '回车') return virtualEnter()
   focus()
   if (key === 'Ctrl+C') modifier.value = ''
   if (keys[key]) input(keys[key])
@@ -241,9 +250,16 @@ function flushKeyboard() {
   if (/[\r\n\x00-\x1f\x7f\u2028\u2029]/.test(text)) paste(text)
   else input(text)
 }
+function beginComposition() {
+  // Retire a pending resume before the first committed character reaches send().
+  inputVersion++
+  clipboardVersion++
+  composing = true
+}
 function commitComposition() {
   if (!composing) return
   composing = false
+  if (!compact.value) return // xterm commits desktop input itself.
   // WebKit and Chromium deliver the final input on different sides of compositionend.
   commitTimer = window.setTimeout(() => {
     commitTimer = undefined
@@ -433,7 +449,9 @@ watch(
 )
 async function resumeSession() {
   const id = props.resumeId
-  if (!id || !ready.value || resuming.value) return
+  if (!id || !ready.value || resuming.value || composing || commitTimer !== undefined) return
+  clipboardVersion++
+  modifier.value = ''
   const ws = socket
   const version = inputVersion
   const valid = () =>
@@ -450,10 +468,9 @@ async function resumeSession() {
   try {
     const command = terminalResumeCommand(id, await props.readEndpoint(signal))
     if (!valid() || !(await props.verifySensitive(signal)) || !valid()) return
-    const copied = await copyText(command)
-    if (!valid()) return
     send(new TextEncoder().encode(command + '\r'))
-    if (!copied && ready.value) note.value = '命令已发送，浏览器未允许复制。'
+    keyboard.value?.blur()
+    if (!compact.value) focus()
   } catch {
     if (valid()) note.value = '无法获取恢复命令，请检查连接后重试。'
   } finally {
@@ -603,6 +620,7 @@ function confirmPaste(mode: 'cancel' | 'send') {
 }
 // Freeze the rendered buffer only. Preserve hard line breaks, not xterm's soft wraps.
 function selectOutput() {
+  inputVersion++
   clipboardVersion++
   resetKeyboard()
   term.blur()
@@ -743,6 +761,8 @@ onBeforeUnmount(() => {
       @focusout="modifier = ''"
       :style="placement"
       :inert="blocked"
+      @compositionstart.capture="beginComposition"
+      @compositionend.capture="commitComposition"
       @keydown.capture="preserveSystemPaste"
       @keydown.stop
       @keyup.stop
@@ -755,8 +775,10 @@ onBeforeUnmount(() => {
             v-if="resumeId && ready && snapshot === undefined"
             type="button"
             aria-label="恢复会话"
-            title="在空闲命令行复制并执行当前会话的恢复命令"
+            title="在空闲命令行直接执行当前会话的恢复命令"
             :disabled="resuming"
+            @pointerdown.prevent
+            @mousedown.prevent
             @click="resumeSession"
           >
             {{ compact ? '恢复' : '恢复会话' }}
@@ -805,6 +827,16 @@ onBeforeUnmount(() => {
                 ? '连接未建立'
                 : '正在连接 SSH…'
           }}</span>
+          <button
+            v-if="!compact"
+            type="button"
+            :disabled="!ready"
+            @pointerdown.prevent
+            @mousedown.prevent
+            @click="virtualEnter"
+          >
+            回车
+          </button>
         </div>
         <textarea
           v-if="snapshot !== undefined"
@@ -820,6 +852,7 @@ onBeforeUnmount(() => {
           v-show="snapshot === undefined"
           ref="host"
           class="screen"
+          @focusout="resetKeyboard"
           @touchstart.passive="startHold"
           @touchmove.passive="cancelHold"
           @touchend="cancelHold"
@@ -841,8 +874,6 @@ onBeforeUnmount(() => {
           :spellcheck="false"
           :disabled="!ready"
           tabindex="-1"
-          @compositionstart="composing = true"
-          @compositionend="commitComposition"
           @input="nativeInput"
           @beforeinput="beforeInput"
           @keydown="nativeKey"
@@ -852,9 +883,9 @@ onBeforeUnmount(() => {
           <button
             v-for="key in auxiliary"
             :key="key"
-            :class="{ up: key === '↑' }"
+            :class="{ wide: key === 'Ctrl+C' || key === 'Esc' }"
             type="button"
-            :aria-pressed="modifier === key"
+            :aria-pressed="key === 'Ctrl' || key === 'Alt' ? modifier === key : undefined"
             :disabled="!ready"
             @pointerdown.prevent
             @mousedown.prevent
@@ -1152,14 +1183,8 @@ header span {
   font-size: 13px;
   white-space: nowrap;
 }
-.aux button:first-child {
+.aux button.wide {
   grid-column: span 2;
-}
-.aux button.up {
-  grid-column: 5;
-}
-.aux button:nth-child(4) {
-  grid-column: 1;
 }
 .aux button[aria-pressed='true'] {
   background: #8de4c2;

@@ -164,6 +164,38 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
   })
 }
 
+test('composer arrows follow reflow and edit a recalled multiline message until Escape', async () => {
+  await chat(async ({ page, editor, commandWrites }) => {
+    const lines = '第一行\n第二行\n第三行'
+    await editor.fill(lines)
+    await Promise.all([page.waitForRequest('**/targets/east/threads/shared/messages'), editor.press('Enter')])
+    await page.locator('button.send[aria-busy=false]').waitFor()
+
+    const draft = '这段文字在手机上折行，在宽屏上只占一行。'.repeat(2)
+    await page.setViewportSize({ width: 360, height: 760 })
+    await editor.fill(draft)
+    await editor.evaluate((el) => el.setSelectionRange(0, 0))
+    await editor.press('ArrowUp')
+    assert.equal(await editor.inputValue(), draft)
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.waitForFunction(() => {
+      const input = document.querySelector('.composer-editor textarea')
+      return input.clientHeight < 2 * parseFloat(getComputedStyle(input).lineHeight)
+    })
+    await editor.press('ArrowUp')
+    assert.equal(await editor.inputValue(), lines)
+    await editor.evaluate((el) => el.setSelectionRange(1, 1))
+    await editor.press('ArrowDown')
+    assert.equal(await editor.inputValue(), lines)
+    assert.equal(await editor.evaluate((el) => el.selectionStart), 5)
+    await editor.press('ArrowUp')
+    assert.equal(await editor.evaluate((el) => el.selectionStart), 1)
+    await editor.press('Escape')
+    assert.equal(await editor.inputValue(), draft)
+    assert.equal(commandWrites.length, 1)
+  })
+})
+
 test('composer and prompt library use trimmed Unicode code points, IME, paste and mobile recall', async () => {
   await chat(async ({ page, editor, send, commandWrites, promptLibraries }) => {
     const count = page.locator('.composer .draft-count')
