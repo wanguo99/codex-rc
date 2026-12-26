@@ -15,6 +15,7 @@ from .attachments import history_images
 from .domain import (
     ACTIVITY_ITEM_TYPES,
     CHAT_ITEM_TYPES,
+    TRANSCRIPT_ITEM_TYPES,
     MAX_TEXT,
     SAVED_PAGE_SIZE,
     SAVED_SOURCES,
@@ -23,6 +24,7 @@ from .domain import (
     Conflict,
     ThreadState,
     budget_item,
+    transcript_item,
     failure_message,
     display_item,
     has_activity,
@@ -231,7 +233,7 @@ class SessionHistory:
                         proposal = (current, raw_item)
                     if typ in ACTIVITY_ITEM_TYPES:
                         activity_turns.add(current)
-                    if typ not in (CHAT_ITEM_TYPES if messages else ACTIVITY_ITEM_TYPES):
+                    if typ not in (TRANSCRIPT_ITEM_TYPES if messages else ACTIVITY_ITEM_TYPES):
                         continue
                     item = display_item(raw_item, entry)
                     if (
@@ -302,7 +304,7 @@ class SessionHistory:
                     item = merge_item_timing(latest, item)
                 else:
                     item = merge_item_timing(item, latest)
-            turn["items"].append(budget_item(item, limit))
+            turn["items"].append(budget_item(transcript_item(item), limit))
         if messages and cursor is None and state.turns:
             last = state.turns[next(reversed(state.turns))]
             if last.get("failureMessage") and last["id"] not in turns:
