@@ -594,6 +594,7 @@ def create_app(
         services.read_budget,
         services.snapshot_budget,
         services.preferences.catalog_pins,
+        services.operation_executor,
     )
     events = install_catalog_events(
         app,

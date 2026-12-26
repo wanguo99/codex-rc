@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
+import type { usePlanMode } from './planMode'
+import { goalFields } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type {
   GoalChange,
@@ -26,12 +28,7 @@ export type TaskContext = {
   changeGoal: ReturnType<typeof useCommands>['changeGoal']
   reviewGoal: (scope: SessionRef, result: CommandRecord) => void
   planStartAllowed: boolean
-  startPlan: (
-    proposalRevision: string,
-    objective: string,
-    onGoalId: (id: string) => void,
-    signal: AbortSignal,
-  ) => Promise<CommandRecord>
+  startPlan: ReturnType<typeof usePlanMode>['startPlan']
 }
 const props = defineProps<
   TaskContext & {
@@ -56,7 +53,8 @@ const error = ref('')
 const change = ref<GoalChange['change']>()
 const review = ref('')
 // Keep the exact proposal the user saw and their edits while a receipt is outstanding.
-const draft = ref<{ source: PlanProposal; objective: string }>()
+const draft = ref<PlanProposal>()
+const objective = ref('')
 const savedDraft = ref('')
 const goalRevision = ref(0)
 const goalStale = computed(
@@ -68,11 +66,7 @@ const goalStale = computed(
 const startBlocked = computed(() => {
   const { thread } = props
   if (goalStale.value) return '目标已变化，已保留草稿。请刷新核对。'
-  if (
-    thread.proposalPending ||
-    !draft.value?.source.revision ||
-    thread.proposalRevision !== draft.value.source.revision
-  )
+  if (thread.proposalPending || !draft.value?.revision || thread.proposalRevision !== draft.value.revision)
     return '方案正在更新或已变化，请返回工作计划核对。'
   if (!thread.collaborationMode) return '当前模式待核对，暂时无法开始。'
   if (thread.pendingCount || thread.needsAttention) return '请先处理会话中的待交互请求。'
@@ -124,8 +118,8 @@ async function read(cursor: string | null = null) {
       if (!valid(signal)) return
       data.value = result
       if (draft.value && result.goal) {
-        if (draft.value.objective !== draft.value.source.text) savedDraft.value = draft.value.objective
-        draft.value = undefined
+        if (objective.value !== draft.value.text) savedDraft.value = objective.value
+        resetEditor()
         error.value = '已有任务目标，请核对当前目标。'
       }
     } else {
@@ -143,7 +137,7 @@ async function read(cursor: string | null = null) {
         history.value = undefined
         data.value = undefined
         if (!temporaryTranscriptFailure(e)) {
-          draft.value = undefined
+          resetEditor()
           savedDraft.value = ''
         }
       }
@@ -182,17 +176,22 @@ watch(
       data.value = undefined
       history.value = undefined
       child.value = undefined
-      draft.value = undefined
+      resetEditor()
       savedDraft.value = ''
-      change.value = undefined
       if (!writing.value) busy.value = false
     } else if (!writing.value && !review.value) void read()
   },
 )
+function resetEditor() {
+  draft.value = undefined
+  change.value = undefined
+  objective.value = ''
+}
 function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
   if (busy.value || review.value || change.value || !props.thread.attached) return
   if (proposal && (proposal.truncated || !proposal.revision || !proposal.text.trim())) return
-  draft.value = proposal ? { source: proposal, objective: proposal.text } : undefined
+  draft.value = proposal
+  objective.value = proposal?.text ?? ''
   data.value = undefined
   section.value = next
   void read()
@@ -216,13 +215,30 @@ async function receive(result: CommandRecord) {
   props.reviewGoal(props.scope, result)
   if (!operationSettled(result)) return
   review.value = ''
-  change.value = undefined
-  if (result.state === 'confirmed') draft.value = undefined
+  const keepEdit = result.state === 'rejected' && (change.value === 'create' || change.value === 'edit')
+  const prior = data.value?.goal
+  if (!keepEdit && !(result.state === 'rejected' && draft.value)) resetEditor()
   await read()
-  if (valid(lifetime.signal) && result.state === 'rejected' && !error.value) {
+  if (!valid(lifetime.signal) || result.state !== 'rejected') return
+  const current = data.value?.goal
+  // Preserve the edit across receipt checks, without rebasing it onto a
+  // replacement goal or an attachment whose contents cannot be verified.
+  if (
+    keepEdit &&
+    (!data.value?.hasGoals ||
+      current?.attachment === 'unavailable' ||
+      current?.updatedAt !== prior?.updatedAt ||
+      current?.revision !== prior?.revision)
+  ) {
+    savedDraft.value = objective.value
+    resetEditor()
+  }
+  if (!error.value) {
     error.value = draft.value
       ? (leavingPlan ? '已退出 Plan，' : '') + '目标创建失败，已保留草稿。请核对当前模式和目标。'
-      : '目标操作未执行，请核对当前目标和后台能力。'
+      : keepEdit
+        ? '目标未保存，已保留草稿。请核对当前目标和连接。'
+        : '目标操作未执行，请核对当前目标和后台能力。'
   }
 }
 async function checkResult() {
@@ -244,6 +260,13 @@ async function manualGoal(
   onId: (id: string) => void,
 ) {
   const { signal } = lifetime
+  const fields =
+    action === 'create' || action === 'edit'
+      ? goalFields(objective ?? '', data.value?.attachmentSupported)
+      : {}
+  const goal = data.value?.goal
+  if (goal?.attachment === 'unavailable' && (action === 'edit' || action === 'resume'))
+    throw new Error('目标附件暂时无法读取，请刷新重试。')
   const control = await props.adapter.readCommandControl(props.scope, signal)
   if (!valid(signal) || !props.writable(signal) || !props.thread.attached) return
   const pending = control.operations.find((op) => op.action === 'goal' && !operationSettled(op))
@@ -258,14 +281,13 @@ async function manualGoal(
     (props.thread.collaborationMode === 'plan' || control.thread.collaborationMode === 'plan')
   )
     throw new Error('请先退出 Plan 模式，再手动创建或恢复目标。')
-  const goal = data.value?.goal
   return props.changeGoal(
     props.scope,
     {
       change: action,
       ...(goal?.updatedAt != null ? { expectedUpdatedAt: goal.updatedAt } : {}),
       ...(goal?.revision ? { expectedRevision: goal.revision } : {}),
-      ...(objective ? { objective } : {}),
+      ...fields,
     },
     onId,
     signal,
@@ -276,7 +298,7 @@ async function submit(objective?: string) {
   const action = change.value
   if (busy.value || review.value || goalStale.value || !props.writable(signal) || !props.thread.attached)
     return
-  const revision = draft.value?.source.revision
+  const revision = draft.value?.revision
   if (draft.value && (startBlocked.value || data.value?.goal || !data.value?.hasGoals || !objective)) return
   leavingPlan = !!revision && props.thread.collaborationMode === 'plan'
   writing.value = leavingPlan ? '正在退出 Plan 并核对模式…' : revision ? '正在核对方案和模式…' : '正在处理…'
@@ -290,7 +312,8 @@ async function submit(objective?: string) {
   }
   try {
     let result: CommandRecord | undefined
-    if (revision && objective) result = await props.startPlan(revision, objective, onId, signal)
+    if (revision && objective)
+      result = await props.startPlan(revision, objective, onId, signal, data.value?.attachmentSupported)
     else if (action) result = await manualGoal(action, objective, onId)
     if (!result || !valid(signal)) return
     if (!operationSettled(result)) review.value = submittedId || result.id
@@ -399,11 +422,10 @@ async function submit(objective?: string) {
         <template v-else>
           <TaskGoal
             v-model:change="change"
-            v-model:draft="draft"
-            :goal="data.goal"
-            :adopted-proposal="data.adoptedProposal"
+            v-model:objective="objective"
+            :draft="draft"
+            :data="data"
             :stale="goalStale"
-            :supported="data.hasGoals"
             :writable="writable()"
             :busy="busy"
             :start-blocked="startBlocked"

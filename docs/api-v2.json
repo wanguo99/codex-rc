@@ -2036,7 +2036,7 @@
           "objective": {
             "anyOf": [
               {
-                "maxLength": 4000,
+                "maxLength": 30000,
                 "minLength": 1,
                 "type": "string"
               },
@@ -2050,6 +2050,18 @@
             "format": "uuid",
             "title": "Operationid",
             "type": "string"
+          },
+          "useAttachment": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仅目标超过 4000 字符时必须明确传 true，确认在目标机保存完整目标附件。",
+            "title": "Useattachment"
           }
         },
         "required": [
@@ -2062,6 +2074,11 @@
       },
       "GoalResponse": {
         "properties": {
+          "attachmentSupported": {
+            "default": false,
+            "title": "Attachmentsupported",
+            "type": "boolean"
+          },
           "goal": {
             "anyOf": [
               {
@@ -2081,6 +2098,21 @@
       },
       "GoalView": {
         "properties": {
+          "attachment": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachment"
+          },
           "objective": {
             "title": "Objective",
             "type": "string"

@@ -13,6 +13,7 @@ from typing import Annotated
 
 from ..message_limits import MAXIMUM
 from ..domain import StaleScope, Conflict, ThreadState
+from ..goal_files import DIRECT_LIMIT, FILE_LIMIT, is_reference
 from ..rpc import RpcError
 from ..lifecycle import Lifecycle
 from ..schemas import ThreadSummary
@@ -186,8 +187,14 @@ class GoalBody(OperationBody):
         None, pattern=r"^[0-9a-f]{32}$", exclude_if=lambda value: value is None
     )
     objective: (
-        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] | None
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=FILE_LIMIT)] | None
     ) = None
+    useAttachment: bool | None = Field(
+        None,
+        strict=True,
+        exclude_if=lambda value: value is None,
+        description="仅目标超过 4000 字符时必须明确传 true，确认在目标机保存完整目标附件。",
+    )
 
     @model_validator(mode="after")
     def validate_change(self):
@@ -205,6 +212,13 @@ class GoalBody(OperationBody):
             self.change == "create"
         ) != (self.expectedUpdatedAt is None):
             raise ValueError("目标操作参数不匹配。")
+        if self.objective and ("\0" in self.objective or is_reference(self.objective)):
+            raise ValueError("请填写目标正文。")
+        if self.objective and len(self.objective) > DIRECT_LIMIT:
+            if self.useAttachment is not True:
+                raise ValueError("请确认在目标机保存完整目标附件。")
+        elif "useAttachment" in self.model_fields_set:
+            raise ValueError("此目标操作不需要附件。")
         return self
 
 

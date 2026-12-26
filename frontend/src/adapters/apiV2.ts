@@ -47,6 +47,16 @@ const getWorkspace = <T>(path: string, signal: AbortSignal, onBusy?: () => void)
   getWhenAvailable<T>('/api/v2' + path, signal, onBusy)
 const CATALOG_PAGE_SIZE = 30
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
+const threadPath = (ref: SessionRef) =>
+  targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+function checkThread(
+  ref: SessionRef,
+  value: { targetId: string; epoch: string; threadId: string },
+  message = '会话连接已变化。',
+) {
+  if (value.targetId !== ref.target || value.epoch !== ref.epoch || value.threadId !== ref.threadId)
+    throw new Error(message)
+}
 const operationPath = (target: string, id: string) =>
   targetPath(target) + '/operations/' + encodeURIComponent(id)
 const readOperation = (target: string, id: string, signal: AbortSignal) =>
@@ -274,7 +284,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     signal: AbortSignal,
   ) {
     const result = await request<Schema<'HistorySearchPage'>>(
-      '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/history-search',
+      '/api/v2' + threadPath(ref) + '/history-search',
       { query: query.text, cursor: query.cursor, archived: query.archived, keywords: query.keywords },
       'POST',
       signal,
@@ -283,12 +293,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return result
   }
   async readChildTranscript(ref: SessionRef, child: string, cursor: string | null, signal: AbortSignal) {
-    const path =
-      targetPath(ref.target) +
-      '/threads/' +
-      encodeURIComponent(ref.threadId) +
-      '/children/' +
-      encodeURIComponent(child)
+    const path = threadPath(ref) + '/children/' + encodeURIComponent(child)
     const params = new URLSearchParams({ epoch: ref.epoch, ...(cursor ? { cursor } : {}) })
     const page = await get<Schema<'TargetTranscript'>>(path + '/transcript?' + params, signal)
     if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== child)
@@ -300,39 +305,25 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     change: import('../domain/session').GoalChange,
     onId: (id: string) => void,
   ) {
-    const path = '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/goal'
+    const path = '/api/v2' + threadPath(ref) + '/goal'
     const { id, value } = await submitOperation(path, ref, change, onId, 'PATCH')
     return operationRecord(value, id, ref, 'goal')
   }
   async readCollaboration(ref: SessionRef, signal: AbortSignal) {
     const result = await get<Schema<'TargetCollaboration'>>(
-      targetPath(ref.target) +
-        '/threads/' +
-        encodeURIComponent(ref.threadId) +
-        '/collaboration?' +
-        new URLSearchParams({ epoch: ref.epoch }),
+      threadPath(ref) + '/collaboration?' + new URLSearchParams({ epoch: ref.epoch }),
       signal,
     )
-    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
-      throw new Error('会话连接已变化。')
+    checkThread(ref, result)
     return result
   }
   async readSessionDetails(ref: SessionRef, signal: AbortSignal, section?: TaskSection) {
     const result = await get<Schema<'TargetDetails'>>(
-      targetPath(ref.target) +
-        '/threads/' +
-        encodeURIComponent(ref.threadId) +
-        '/details' +
-        (section ? '?section=' + section : ''),
+      threadPath(ref) + '/details' + (section ? '?section=' + section : ''),
       signal,
     )
-    if (
-      result.targetId !== ref.target ||
-      result.epoch !== ref.epoch ||
-      result.threadId !== ref.threadId ||
-      result.thread.id !== ref.threadId
-    )
-      throw new Error('会话连接已变化。')
+    checkThread(ref, result)
+    if (result.thread.id !== ref.threadId) throw new Error('会话连接已变化。')
     return {
       children: result.children?.items ?? [],
       moreChildren: result.children?.more,
@@ -343,6 +334,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       proposal: result.proposal,
       proposalPending: result.proposalPending,
       adoptedProposal: result.adoptedProposal,
+      attachmentSupported: result.goal?.attachmentSupported === true,
       goal: result.goal?.goal ?? null,
       unavailable: section ? section !== 'plan' && !result[section] : !result.children || !result.goal,
     }
@@ -409,15 +401,10 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   async readDeleteDiagnostics(ref: SessionRef, archived: boolean, signal: AbortSignal) {
     const query = new URLSearchParams({ archived: String(archived), epoch: ref.epoch })
     const result = await get<Schema<'DeleteDiagnosticsView'>>(
-      targetPath(ref.target) +
-        '/threads/' +
-        encodeURIComponent(ref.threadId) +
-        '/delete-diagnostics?' +
-        query,
+      threadPath(ref) + '/delete-diagnostics?' + query,
       signal,
     )
-    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
-      throw new Error('会话或连接已变化。')
+    checkThread(ref, result, '会话或连接已变化。')
     return result
   }
   async readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal) {
@@ -516,17 +503,16 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return batchResults(batch, result)
   }
   async readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<SessionTimes> {
-    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const path = threadPath(ref)
     const result = await get<Schema<'TargetMessageTime'>>(
       path + '/message-time?' + new URLSearchParams({ archived: String(archived) }),
       signal,
     )
-    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
-      throw new Error('会话连接已变化。')
+    checkThread(ref, result)
     return { lastMessageAt: result.lastMessageAt ?? null, lastInputAt: result.lastInputAt ?? null }
   }
   async readTranscript(ref: SessionRef, query: TranscriptQuery, signal: AbortSignal): Promise<HistoryPage> {
-    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const path = threadPath(ref)
     const params = new URLSearchParams({
       archived: String(query.archived),
       ...(query.cursor ? { cursor: query.cursor } : {}),
@@ -535,8 +521,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     const page = query.singleAttempt
       ? await request<Schema<'TargetTranscript'>>(url, undefined, 'GET', signal, false)
       : await getWhenAvailable<Schema<'TargetTranscript'>>(url, signal, query.onBusy)
-    if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== ref.threadId)
-      throw new Error('会话连接已变化。')
+    checkThread(ref, page)
     return normalizeHistoryPage(page)
   }
   async readActivity(
@@ -545,7 +530,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     query: { archived: boolean; cursor?: string },
     signal: AbortSignal,
   ) {
-    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const path = threadPath(ref)
     const params = new URLSearchParams({
       limit: '30',
       archived: String(query.archived),
@@ -565,7 +550,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     query: { archived: boolean; field: ContentField; offset: number },
     signal: AbortSignal,
   ) {
-    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const path = threadPath(ref)
     const params = new URLSearchParams({
       turnId,
       archived: String(query.archived),
@@ -584,12 +569,8 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     // Keep the two target-budgeted reads sequential, but fetch the independent
     // operation journal and environment authorization concurrently.
     const read = async () => {
-      const result = await getWorkspace<Schema<'InteractionView'>>(
-        targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
-        signal,
-      )
-      if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
-        throw new Error('交互请求归属已变化。')
+      const result = await getWorkspace<Schema<'InteractionView'>>(threadPath(ref) + '/interactions', signal)
+      checkThread(ref, result, '交互请求归属已变化。')
       await this.readThreadControl(ref, signal)
       return result
     }
@@ -619,13 +600,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   ): Promise<CommandRecord> {
     if (!validContextVersion(answer.contextVersion)) throw new Error('请求版本无效，请刷新后核对。')
     const { id, value } = await submitOperation(
-      '/api/v2' +
-        targetPath(ref.target) +
-        '/threads/' +
-        encodeURIComponent(ref.threadId) +
-        '/interactions/' +
-        encodeURIComponent(key) +
-        '/responses',
+      '/api/v2' + threadPath(ref) + '/interactions/' + encodeURIComponent(key) + '/responses',
       ref,
       answer,
       onId,
@@ -633,11 +608,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return operationRecord(value, id, ref, 'interaction')
   }
   private async readThreadControl(ref: SessionRef, signal: AbortSignal) {
-    const base = targetPath(ref.target)
-    const value = await getWorkspace<Schema<'ControlView'>>(
-      base + '/threads/' + encodeURIComponent(ref.threadId) + '/control',
-      signal,
-    )
+    const value = await getWorkspace<Schema<'ControlView'>>(threadPath(ref) + '/control', signal)
     if (value.targetId !== ref.target || value.epoch !== ref.epoch || value.thread.id !== ref.threadId)
       throw new Error('会话连接已变化。')
     return {
@@ -663,7 +634,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     signal: AbortSignal,
     progress: (sent: number) => void,
   ) {
-    const base = '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const base = '/api/v2' + threadPath(ref)
     const query = new URLSearchParams({ connectionEpoch: ref.epoch })
     const receipt = await uploadFile<Schema<'ProjectFileReceipt'>>(
       base + '/project-files?' + query,
@@ -716,7 +687,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     command: SessionCommand,
     onId: (id: string) => void,
   ): Promise<CommandRecord> {
-    const base = '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const base = '/api/v2' + threadPath(ref)
     const { kind, ...body } = command
     const path = base + (kind === 'message' ? '/messages' : kind === 'interrupt' ? '/interrupt' : '/settings')
     const method = kind === 'settings' || kind === 'permissions' ? 'PATCH' : 'POST'
@@ -724,16 +695,13 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return operationRecord(value, id, ref, kind)
   }
   async readModels(ref: SessionRef, signal: AbortSignal) {
-    const result = await get<Schema<'ModelsResponse'>>(
-      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/models',
-      signal,
-    )
+    const result = await get<Schema<'ModelsResponse'>>(threadPath(ref) + '/models', signal)
     await this.readPendingIndex(ref, signal)
     return result
   }
   async readProfiles(ref: SessionRef, signal: AbortSignal) {
     const result = await get<Schema<'PermissionProfilesResponse'>>(
-      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/permission-profiles',
+      threadPath(ref) + '/permission-profiles',
       signal,
     )
     await this.readPendingIndex(ref, signal)

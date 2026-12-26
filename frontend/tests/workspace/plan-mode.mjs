@@ -55,7 +55,12 @@ async function mount(ctx, options = {}) {
       json: {
         ...scope,
         thread: a,
-        ...(section === 'plan' ? plan : { goal: { goal }, adoptedProposal: plan.adoptedProposal }),
+        ...(section === 'plan'
+          ? plan
+          : {
+              goal: { goal, attachmentSupported: options.attachmentSupported },
+              adoptedProposal: plan.adoptedProposal,
+            }),
       },
     })
   })
@@ -75,12 +80,13 @@ async function mount(ctx, options = {}) {
         if (options.onGoal) await options.onGoal(body)
         goal = {
           objective: body.objective,
+          attachment: body.useAttachment ? 'file' : null,
           updatedAt: 1,
           status: 'active',
           tokensUsed: 328,
           timeUsedSeconds: 12,
         }
-        plan.adoptedProposal = proposal
+        plan.adoptedProposal = plan.proposal
       }
       const op = { ...scope, operationId: body.operationId, action, state, reviewed: false, updatedAt: 1 }
       ctx.commandRecords.push(op)
@@ -571,6 +577,74 @@ test('Plan: explicit toggle, preview, one confirmed goal and live execution step
     assert.equal(await toggle.isChecked(), false)
     assert.equal(await input.inputValue(), draft)
     assert.deepEqual(commandWrites, [])
+  }, viewport))
+
+for (const attachmentSupported of [false, true]) {
+  test(
+    'Plan: a long objective is validated before switching modes, attachment support ' + attachmentSupported,
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        const { target, plan, preview, writes, start, input } = await mount(ctx, {
+          thread: { collaborationMode: 'plan' },
+          attachmentSupported,
+        })
+        const long = '😀'.repeat(4000) + '尾'
+        plan.proposal = { ...proposal, text: long }
+        const field = await preview()
+        assert.equal(await field.inputValue(), long)
+        if (attachmentSupported) {
+          await target.getByText(/全文将保存到目标设备的 Codex 附件目录/).waitFor()
+          assert.ok(await start.isEnabled())
+          await field.fill('字'.repeat(30001))
+          await target.getByText(/上限为 30000/).waitFor()
+        } else {
+          await target.getByText(/不支持保存目标附件/).waitFor()
+        }
+        assert.ok(await start.isDisabled())
+        await start.evaluate((el) => el.click())
+        assert.deepEqual(writes, [])
+        const objective = attachmentSupported ? long : '缩短后直接提交'
+        await field.fill(objective)
+        await start.tap()
+        await target.getByText('已激活', { exact: true }).waitFor()
+        assert.equal(writes.length, 2)
+        assert.equal(writes[0].collaborationMode, 'default')
+        assert.ok(!('objective' in writes[0]) && !('useAttachment' in writes[0]))
+        assert.equal(writes[1].objective, objective)
+        assert.equal(writes[1].expectedProposalRevision, proposal.revision)
+        assert.equal(writes[1].expectedSwitchRevision, initial)
+        assert.equal(writes[1].useAttachment, attachmentSupported ? true : undefined)
+        assert.equal(await input.inputValue(), draft)
+        assert.deepEqual(ctx.commandWrites, [])
+      }, viewport),
+  )
+}
+
+test('Plan: attachment rejection after leaving discussion preserves the complete draft', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const options = {
+      thread: { collaborationMode: 'plan' },
+      attachmentSupported: true,
+      goal: 'rejected',
+    }
+    const { target, preview, writes, start } = await mount(ctx, options)
+    const field = await preview()
+    const objective = '合成任务'.repeat(1200) + '保留末尾'
+    await field.fill(objective)
+    await start.tap()
+    await target.getByText(/已退出 Plan，目标创建失败，已保留草稿/).waitFor()
+    assert.equal(await field.inputValue(), objective)
+    assert.equal(writes.length, 2)
+    assert.equal(writes[1].useAttachment, true)
+    options.goal = 'confirmed'
+    await start.tap()
+    await target.getByText('已激活', { exact: true }).waitFor()
+    assert.equal(writes.length, 3)
+    assert.equal(writes[2].objective, objective)
+    assert.equal(writes[2].useAttachment, true)
+    assert.notEqual(writes[1].operationId, writes[2].operationId)
+    assert.ok(!('expectedSwitchRevision' in writes[2]))
+    assert.deepEqual(ctx.commandWrites, [])
   }, viewport))
 
 test('Plan: unknown initial mode is explicit, leaving does not start, unsupported modes do not write', () =>

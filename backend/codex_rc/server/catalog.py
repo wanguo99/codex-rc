@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from .schemas import StrictBody
 from .scoped_cursor import ScopedCursor
 from .directory_tree import CreateDirectoryBody, DirectoryTree, DirectoryTreeBody, DirectoryTreePage
+from .goal_attachments import present_goal
 from .history_channel import HistoryIdentityUnavailable
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
@@ -212,7 +213,9 @@ class TargetScan(ScanResponse):
     epoch: str
 
 
-def install_catalog_routes(app, connections, require, key, read_budget, snapshot_budget, catalog_pins):
+def install_catalog_routes(
+    app, connections, require, key, read_budget, snapshot_budget, catalog_pins, executor
+):
     @asynccontextmanager
     async def read(owner, target, *, snapshot=False, resource=None):
         with connections.registry.repo.db() as db:
@@ -848,7 +851,8 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         archived: bool = False,
         section: Literal["children", "goal", "plan"] | None = None,
     ):
-        async with read(require(request), target_id) as entry:
+        owner = require(request)
+        async with read(owner, target_id) as entry:
             m = entry.manager
             scope = await m.read_scope(thread_id, archived=archived)
             children, goal, adopted = None, None, None
@@ -861,7 +865,8 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                         pass
                 if section in (None, "goal"):
                     try:
-                        goal = await service.goal(thread_id, include_proposal=True)
+                        native = await service.goal(thread_id, include_proposal=True)
+                        goal = await present_goal(executor, owner, target_id, entry, scope, native)
                         adopted = goal.pop("adoptedProposal", None)
                     except (RpcError, GoalChanged):
                         # Unavailable is distinct from a verified empty goal.

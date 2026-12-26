@@ -165,6 +165,7 @@ class GoalView(BaseModel):
     updatedAt: int | None = None
     revision: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     objective: str
+    attachment: Literal["file", "unavailable"] | None = None
     status: str | None = None
     tokenBudget: int | None = None
     tokensUsed: int | None = None
@@ -173,6 +174,7 @@ class GoalView(BaseModel):
 
 class GoalResponse(BaseModel):
     goal: GoalView | None
+    attachmentSupported: bool = False
 
 
 class ItemContentResponse(BaseModel):

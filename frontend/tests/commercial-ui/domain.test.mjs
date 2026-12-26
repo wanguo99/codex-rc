@@ -21,7 +21,7 @@ const { useLifecycle } = await vite.ssrLoadModule('/src/workspace/lifecycleStore
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { subscribeEvents } = await vite.ssrLoadModule('/src/adapters/events.ts')
 const { ApiError, definitelyNotSent, bindSessionDevice } = await vite.ssrLoadModule('/src/api.ts')
-const { composerText } = await vite.ssrLoadModule('/src/domain/composer.ts')
+const { composerText, goalContent, goalFields } = await vite.ssrLoadModule('/src/domain/composer.ts')
 const { sameOperationId } = await vite.ssrLoadModule('/src/domain/operation.ts')
 
 function replaceGlobal(t, name, value) {
@@ -315,7 +315,7 @@ test('receipt checks are serial, visibility-aware, bounded and honor Retry-After
   assert.equal(timers.length, 0)
 })
 
-test('message and prompt Unicode boundaries follow the server validators', () => {
+test('message, prompt and goal Unicode boundaries follow the server validators', () => {
   assert.equal(composerText('\u0085\u3000\r\n').valid, false)
   assert.equal(composerText('\ufeff').length, 1)
   assert.equal(composerText('\u001c').length, 1)
@@ -323,6 +323,25 @@ test('message and prompt Unicode boundaries follow the server validators', () =>
   assert.equal(composerText('😀'.repeat(64000)).valid, true)
   assert.equal(composerText('e\u0301'.repeat(32001)).excess, 2)
   assert.equal(composerText('  ' + '😀'.repeat(2001) + '  ', 'prompt').excess, 1)
+  assert.equal(composerText('\u0085' + '😀'.repeat(4000) + '\u3000', 'goal').valid, true)
+  assert.equal(composerText('字'.repeat(3999) + '👍🏽', 'goal').excess, 1)
+  assert.equal(composerText('\u0085\n\u3000', 'goal').valid, false)
+})
+
+test('only confirmed long goals on supported targets use an attachment', () => {
+  const direct = '😀'.repeat(4000)
+  const long = direct + '末'
+  const maximum = '👍🏽'.repeat(15000)
+  assert.deepEqual(goalFields(' \u0085' + direct + '\u3000', true), { objective: direct })
+  assert.deepEqual(goalFields(long, true), { objective: long, useAttachment: true })
+  assert.deepEqual(goalFields(maximum, true), { objective: maximum, useAttachment: true })
+  assert.equal(goalContent(maximum + '末', true).excess, 1)
+  assert.throws(() => goalFields(maximum + '末', true), /30000/)
+  assert.throws(() => goalFields('\n\u3000', true), /非空/)
+  for (const unsupported of [undefined, false, 'true']) {
+    assert.equal(goalContent(long, unsupported).useAttachment, false)
+    assert.throws(() => goalFields(long, unsupported), /4000/)
+  }
 })
 
 test('after reconnection only a manual verified read may recover an old batch', async (t) => {

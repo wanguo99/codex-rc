@@ -10,6 +10,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from collections.abc import Awaitable, Callable
 
 from .collaboration import require_mode, verify_native_idle
+from .goal_files import DIRECT_LIMIT, GoalFileError, is_reference
 from .session_scan import catalog_page, spawn_parent
 from .sessions import ReadScope, SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
@@ -255,18 +256,31 @@ class Workspaces:
             raise Conflict("无法核对任务目标。")
         if goal.get("threadId") != ident:
             raise Conflict("目标会话不匹配。")
-        updated = goal.get("updatedAt") if len(goal["objective"]) <= 4000 else None
+        objective = goal["objective"]
+        oversized = len(objective) > DIRECT_LIMIT
+        # Detect a malformed native reference before clipping could remove its suffix.
+        hidden = oversized and is_reference(objective)
+        updated = None if oversized else goal.get("updatedAt")
         return {
             **({"adoptedProposal": s.proposals.for_goal(goal)} if include_proposal else {}),
             "goal": {
                 k: goal[k] for k in ("status", "tokenBudget", "tokensUsed", "timeUsedSeconds") if k in goal
             }
             | {
-                "objective": goal["objective"][:4000],
+                "objective": "" if hidden else objective[:DIRECT_LIMIT],
+                **({"attachment": "unavailable"} if hidden else {}),
                 "updatedAt": updated,
                 "revision": _goal_revision(goal) if updated is not None else None,
             },
         }
+
+    async def verify_goal(self, ident: str, expected: dict | None):
+        """Revalidate the native value after file I/O even if a notice was missed."""
+        current = (await self.goal(ident))["goal"]
+        if (expected is None) != (current is None) or (
+            current and any(current[k] != expected[k] for k in ("updatedAt", "revision", "objective"))
+        ):
+            raise GoalChanged("任务目标已变化，请刷新核对。")
 
     async def change_goal(
         self,
@@ -279,6 +293,9 @@ class Workspaces:
         expected_mode_revision: str | None = None,
         expected_proposal_revision: str | None = None,
         expected_switch_revision: str | None = None,
+        attachments,
+        attachment_operation: str | None,
+        before_file,
         before_send,
     ):
         m = self.manager
@@ -327,15 +344,43 @@ class Workspaces:
                 check()
             current = (await self.goal(ident))["goal"]
             check()
+            attached_goal = current is not None and is_reference(current["objective"])
             if (
                 (current is None) != (action == "create")
                 or (current and (expected is None or current.get("updatedAt") != expected))
+                # Native timestamps have second precision. An old client must
+                # never mutate a file-backed goal using the timestamp alone.
+                or (current and (attached_goal or attachment_operation) and not expected_revision)
                 or (
                     expected_revision is not None
                     and (not current or current["revision"] != expected_revision)
                 )
             ):
                 raise Conflict("任务目标已变化，请刷新。")
+
+            def guard_file():
+                check()
+                before_file()
+
+            verify_file = attached_goal and action in {"edit", "resume"}
+            if verify_file or attachment_operation:
+                try:
+                    if verify_file:
+                        await attachments.read(current["objective"], before_send=guard_file)
+                    if attachment_operation:
+                        objective = await attachments.save(
+                            attachment_operation, objective, before_send=guard_file
+                        )
+                except GoalFileError:
+                    raise Conflict("无法核验任务目标附件。") from None
+                # File operations span several round trips. Recheck even when
+                # a second client changed the goal without a notification.
+                check()
+                if from_plan:
+                    await verify_native_idle(m, state)
+                    check()
+                await self.verify_goal(ident, current)
+                check()
             params = {"threadId": ident, "origin": "user"}
             if action in {"create", "edit"}:
                 params["objective"] = objective
@@ -358,7 +403,7 @@ class Workspaces:
                 confirmed = isinstance(result, dict) and result.get("cleared") is True
             else:
                 confirmed = isinstance(goal, dict) and goal.get("threadId") == ident
-                if confirmed and from_plan:
+                if confirmed and (from_plan or attachment_operation or (attached_goal and action == "edit")):
                     # A settings or goal notification can precede the response.
                     # A subsequent clear/edit must not resurrect this proposal.
                     confirmed = goal.get("objective") == objective and (

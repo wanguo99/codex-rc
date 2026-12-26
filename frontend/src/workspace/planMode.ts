@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { goalFields } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type { useCommands } from './commandStore'
 
@@ -79,7 +80,9 @@ export function usePlanMode(
     objective: string,
     onGoalId: (id: string) => void,
     lifetime: AbortSignal,
+    attachmentSupported = false,
   ) {
+    const fields = goalFields(objective, attachmentSupported)
     const signal = AbortSignal.any([lifetime, selection.signal])
     const scope = selected.value
     const before = commands.control.value
@@ -135,7 +138,7 @@ export function usePlanMode(
         scope,
         {
           change: 'create',
-          objective,
+          ...fields,
           expectedModeRevision: thread.modeRevision,
           expectedProposalRevision: proposalRevision,
           ...(leaving ? { expectedSwitchRevision: original.modeRevision } : {}),

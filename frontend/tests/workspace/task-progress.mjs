@@ -434,6 +434,13 @@ test('task progress: empty plan copies an example without sending, goal creation
     const example = button(goal, '填入示例')
     await example.click()
     assert.ok((await input.inputValue()).trim().length > 0)
+    const full = '😀'.repeat(4000)
+    await input.fill('  ' + full + '\u3000')
+    await goal.getByText('4000 / 4000', { exact: true }).waitFor()
+    assert.ok(await button(goal, '确认创建目标').isEnabled())
+    await input.fill(full + '末')
+    assert.ok((await input.inputValue()).endsWith('末'), 'Pasted objectives must not be silently clipped')
+    assert.ok(await button(goal, '确认创建目标').isDisabled())
     await input.fill('  核对历史消息  ')
     if (await example.isVisible()) assert.ok(await example.isDisabled())
     assert.equal(await input.inputValue(), '  核对历史消息  ')
@@ -444,6 +451,7 @@ test('task progress: empty plan copies an example without sending, goal creation
     assert.equal(calls.length, 1)
     assert.equal(calls[0].change, 'create')
     assert.equal(calls[0].objective, '核对历史消息')
+    assert.ok(!('useAttachment' in calls[0]))
     assert.equal(calls[0].expectedUpdatedAt, undefined)
     assert.equal(calls[0].expectedRevision, undefined)
     await button(goal, '编辑目标').click()
@@ -456,11 +464,148 @@ test('task progress: empty plan copies an example without sending, goal creation
     assert.equal(calls[1].change, 'edit')
     assert.equal(calls[1].expectedUpdatedAt, 11)
     assert.equal(calls[1].objective, '核对最近两轮历史消息')
+    assert.ok(!('useAttachment' in calls[1]))
     await button(goal, '编辑目标').click()
     await input.fill('放弃修改')
     await close(page, goal, '任务目标')
     assert.equal(calls.length, 2)
     assert.deepEqual(requests, ['plan', 'goal', 'goal', 'goal'])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: a confirmed attachment keeps the full editable goal and short edits stay inline', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      const { calls } = await setup(ctx, (writes) => {
+        const last = writes.at(-1)
+        return {
+          goal: {
+            attachmentSupported: true,
+            goal: last
+              ? {
+                  objective: last.objective,
+                  status: 'active',
+                  updatedAt: writes.length,
+                  attachment: last.useAttachment ? 'file' : null,
+                }
+              : null,
+          },
+        }
+      })
+      const panel = await open(page, '任务目标')
+      await button(panel, '创建目标').tap()
+      const input = panel.getByLabel('目标内容')
+      const create = button(panel, '确认创建目标')
+      const long = '😀'.repeat(4000) + '末'
+      const maximum = '第一步\n' + '正文'.repeat(14996) + '验收完成'
+      await input.fill(maximum + '尾')
+      await panel.getByText('30001 / 30000').waitFor()
+      assert.ok(await create.isDisabled())
+      assert.equal(await input.inputValue(), maximum + '尾')
+      await input.fill(long)
+      await panel.getByText(/确认后，全文将保存到目标设备的 Codex 附件目录/).waitFor()
+      assert.equal(await input.getAttribute('aria-invalid'), 'false')
+      await fits(panel)
+      assert.deepEqual(calls, [])
+      await create.tap()
+      await panel.getByText('预期结果 · 附件全文').waitFor()
+      assert.equal(calls.length, 1)
+      assert.equal(calls[0].useAttachment, true)
+      assert.equal(calls[0].objective, long)
+      await button(panel, '编辑目标').tap()
+      assert.equal(await input.inputValue(), long)
+      const edit = button(panel, '确认编辑目标')
+      assert.ok(await edit.isDisabled())
+      await input.fill(maximum)
+      await panel.getByText('30000 / 30000').waitFor()
+      assert.equal(calls.length, 1)
+      await edit.tap()
+      await button(panel, '编辑目标').tap()
+      assert.equal(calls[1].expectedUpdatedAt, 1)
+      assert.equal(calls[1].useAttachment, true)
+      assert.equal(calls[1].objective, maximum)
+      assert.equal(await input.inputValue(), maximum)
+      await input.fill('字'.repeat(4000))
+      assert.equal(await panel.getByText(/目标设备的 Codex 附件目录/).count(), 0)
+      await edit.tap()
+      await button(panel, '编辑目标').waitFor()
+      assert.equal(calls.length, 3)
+      assert.ok(!('useAttachment' in calls[2]))
+      assert.equal(calls[2].objective, '字'.repeat(4000))
+      await close(page, panel, '任务目标')
+      noOtherWrites(ctx)
+    },
+    { ...mobile, viewport: { width: 320, height: 568 } },
+  ))
+
+test('task progress: an unreadable attachment permits pause and clear only', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { calls } = await setup(ctx, (writes) => ({
+      goal: {
+        attachmentSupported: true,
+        goal:
+          writes.length === 2
+            ? null
+            : {
+                attachment: 'unavailable',
+                objective: 'unverified-reference',
+                status: writes.length ? 'paused' : 'active',
+                updatedAt: 5 + writes.length,
+              },
+      },
+    }))
+    const panel = await open(page, '任务目标')
+    for (const action of ['暂停目标', '清除目标']) {
+      await panel.getByText(/目标附件暂时无法读取/).waitFor()
+      assert.doesNotMatch(await panel.innerText(), /unverified-reference/)
+      assert.equal(await panel.getByRole('button', { name: /编辑目标|恢复目标/ }).count(), 0)
+      await button(panel, action).tap()
+      await button(panel, '确认' + action).tap()
+      await panel.getByText(action === '暂停目标' ? '已暂停' : '创建目标', { exact: true }).waitFor()
+    }
+    assert.deepEqual(
+      calls.map((x) => x.change),
+      ['pause', 'clear'],
+    )
+    for (const x of calls) assert.ok(!('objective' in x) && !('useAttachment' in x))
+    await close(page, panel, '任务目标')
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: a rejected attachment receipt restores the original edit without replay', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { scope, calls } = await setup(ctx, () => ({ goal: { goal: null, attachmentSupported: true } }))
+    const record = (state) => ({
+      ...scope,
+      action: 'goal',
+      state,
+      operationId: calls[0].operationId,
+      reviewed: false,
+      updatedAt: 4,
+    })
+    await page.route(base + '/goal', (route) => {
+      calls.push(route.request().postDataJSON())
+      return route.fulfill({ json: record('unknown') })
+    })
+    await page.route('**/targets/east/operations/*', (route) => route.fulfill({ json: record('rejected') }))
+    const panel = await open(page, '任务目标')
+    await button(panel, '创建目标').tap()
+    const original = '  ' + '合成目标'.repeat(1001) + '原稿  '
+    const field = panel.getByLabel('目标内容')
+    await field.fill(original)
+    await button(panel, '确认创建目标').tap()
+    await panel.getByText(/结果待核对/).waitFor()
+    assert.equal(await field.count(), 0)
+    await button(panel, '核对结果').tap()
+    await panel.getByText(/目标未保存，已保留草稿/).waitFor()
+    assert.equal(await field.inputValue(), original)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].objective, original.trim())
+    assert.equal(calls[0].useAttachment, true)
+    await close(page, panel, '任务目标')
     noOtherWrites(ctx)
   }, mobile))
 

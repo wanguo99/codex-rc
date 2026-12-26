@@ -149,6 +149,7 @@ export type GoalChange = {
   expectedSwitchRevision?: string
   expectedProposalRevision?: string
   objective?: string
+  useAttachment?: true
 }
 export type TaskSection = 'children' | 'goal' | 'plan'
 export type PlanProposal = {
@@ -166,10 +167,12 @@ export type SessionDetails = {
   proposalPending?: boolean
   moreChildren?: boolean
   hasGoals?: boolean
+  attachmentSupported?: boolean
   hasChildren?: boolean
   children: { id: string; title: string; role?: string | null; status?: string | null }[]
   goal: {
     objective: string
+    attachment?: 'file' | 'unavailable' | null
     updatedAt?: number | null
     revision?: string | null
     timeUsedSeconds?: number | null

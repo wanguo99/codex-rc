@@ -2310,13 +2310,25 @@ export interface components {
        * Format: uuid
        */
       operationId: string
+      /**
+       * Useattachment
+       * @description 仅目标超过 4000 字符时必须明确传 true，确认在目标机保存完整目标附件。
+       */
+      useAttachment?: boolean | null
     }
     /** GoalResponse */
     GoalResponse: {
+      /**
+       * Attachmentsupported
+       * @default false
+       */
+      attachmentSupported: boolean
       goal: components['schemas']['GoalView'] | null
     }
     /** GoalView */
     GoalView: {
+      /** Attachment */
+      attachment?: ('file' | 'unavailable') | null
       /** Objective */
       objective: string
       /** Revision */

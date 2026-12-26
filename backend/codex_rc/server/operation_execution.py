@@ -18,6 +18,7 @@ from ..lifecycle import DeleteBlocked, Lifecycle
 from ..rpc import RpcError
 from ..workspaces import Workspaces
 from .directory_tree import DirectoryTree
+from .goal_attachments import GoalAttachments
 from .interaction_claims import InteractionChanged, verify_interaction
 from .operation_journal import CONNECTION_ACCOUNT_PREFIX, OperationRefused, OperationScope
 
@@ -279,12 +280,15 @@ class OperationExecutor:
                 raise StaleScope("环境或账号已变化。")
             authorize()
 
-        def before_send():
-            nonlocal sent, asynchronous
+        def prepare():
             if sent or asyncio.current_task().cancelling():
                 raise Conflict("此操作已结束。")
             journal.ensure_executing(target, operation, executor)
             authorize()
+
+        def before_send():
+            nonlocal sent, asynchronous
+            prepare()
             if action == "message" and body.inputVersion is not None:
                 manager = entry.manager
                 if not hmac.compare_digest(
@@ -318,6 +322,8 @@ class OperationExecutor:
                         request_key,
                         authorize,
                         before_send,
+                        scope,
+                        prepare,
                     )
                 authorize()
                 if action == "message":
@@ -362,7 +368,19 @@ class OperationExecutor:
         return receipt
 
     async def _dispatch(
-        self, owner, target, entry, thread, action, body, operation, request_key, authorize, before_send
+        self,
+        owner,
+        target,
+        entry,
+        thread,
+        action,
+        body,
+        operation,
+        request_key,
+        authorize,
+        before_send,
+        scope,
+        prepare,
     ):
         manager = entry.manager
         if action == "resume":
@@ -407,6 +425,9 @@ class OperationExecutor:
                 expected_mode_revision=body.expectedModeRevision,
                 expected_proposal_revision=body.expectedProposalRevision,
                 expected_switch_revision=body.expectedSwitchRevision,
+                attachments=GoalAttachments(self.journal, owner, target, thread, scope, entry.rpc),
+                attachment_operation=operation if body.useAttachment else None,
+                before_file=prepare,
                 before_send=before_send,
             )
         elif action == "settings" and body.collaborationMode:

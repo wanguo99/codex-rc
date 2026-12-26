@@ -92,6 +92,7 @@ class AppServer:
         self.closed = asyncio.Event()
         self.sequence = 0
         self.send_lock = asyncio.Lock()
+        self.codex_home: str | None = None
         self._dispatch_checks: dict[asyncio.Task, Callable[[], Awaitable[None]]] = {}
 
     @contextmanager
@@ -107,11 +108,12 @@ class AppServer:
             del self._dispatch_checks[task]
 
     async def connect(self) -> None:
+        self.codex_home = None
         self.ws = await self.transport.connect()
         self.closed.clear()
         self.reader = asyncio.create_task(self._read())
         try:
-            await self.call(
+            initialized = await self.call(
                 "initialize",
                 {
                     "clientInfo": {"name": "codex-rc", "title": "Codex RC", "version": __version__},
@@ -122,6 +124,8 @@ class AppServer:
                 },
             )
             await self.send({"method": "initialized"})
+            if isinstance(initialized, dict) and isinstance(initialized.get("codexHome"), str):
+                self.codex_home = initialized["codexHome"]
         except BaseException:
             await self.close()
             raise

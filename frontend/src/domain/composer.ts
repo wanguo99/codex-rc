@@ -16,12 +16,14 @@ export function configureLimits(value: unknown) {
   }
 }
 export const PROMPT_LIMIT = 2000
+export const GOAL_LIMIT = 4000
+export const GOAL_ATTACHMENT_LIMIT = 30000
 
 // Pydantic's message validator strips Unicode White_Space. Python str.strip()
 // also strips four ASCII separators in prompt templates. Neither strips a BOM.
-export function composerText(value: string, kind: 'message' | 'prompt' | 'image' = 'message') {
+export function composerText(value: string, kind: 'message' | 'prompt' | 'image' | 'goal' = 'message') {
   const space = kind !== 'prompt' ? /\p{White_Space}/u : /[\p{White_Space}\u001c-\u001f]/u
-  const limit = kind === 'prompt' ? PROMPT_LIMIT : limits.messageChars
+  const limit = kind === 'prompt' ? PROMPT_LIMIT : kind === 'goal' ? GOAL_LIMIT : limits.messageChars
   let start = 0,
     end = value.length
   while (start < end && space.test(value[start])) start++
@@ -36,4 +38,26 @@ export function composerText(value: string, kind: 'message' | 'prompt' | 'image'
       ? '请输入非空内容。'
       : ''
   return { text, length, limit, excess, error, valid: !error }
+}
+
+export function goalContent(value: string, attachmentSupported = false) {
+  const direct = composerText(value, 'goal')
+  if (!direct.excess) return { ...direct, useAttachment: false }
+  const limit = attachmentSupported === true ? GOAL_ATTACHMENT_LIMIT : GOAL_LIMIT
+  const excess = Math.max(0, direct.length - limit)
+  const error =
+    attachmentSupported !== true
+      ? `当前连接不支持保存目标附件。请精简至 ${GOAL_LIMIT} 个字符以内。`
+      : excess
+        ? `目标附件上限为 ${limit} 个字符，请再精简 ${excess} 个字符。`
+        : ''
+  return { ...direct, limit, excess, error, valid: !error, useAttachment: !error }
+}
+
+// Recheck at confirmation, before a Plan switch or a goal write. A short
+// objective must keep the existing wire format even on capable targets.
+export function goalFields(value: string, attachmentSupported = false) {
+  const { text, error, useAttachment } = goalContent(value, attachmentSupported)
+  if (error) throw new Error(error)
+  return useAttachment ? { objective: text, useAttachment: true as const } : { objective: text }
 }

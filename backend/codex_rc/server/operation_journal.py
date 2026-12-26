@@ -13,6 +13,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from ..domain import Conflict, StaleScope
+from .goal_attachments import file_fingerprint
 from .operation_capacity import CAPACITY, operation_usage
 from .operation_recovery import OperationRecovery
 from .scoped_cursor import ScopedCursor
@@ -142,7 +143,7 @@ class OperationJournal:
         ]
         if request_key is not None:
             fingerprint_fields.append(request_key)
-        return hmac.new(
+        digest = hmac.new(
             self.key,
             json.dumps(
                 fingerprint_fields,
@@ -151,6 +152,9 @@ class OperationJournal:
             ).encode(),
             hashlib.sha256,
         ).hexdigest()
+        if action == "goal" and intent.get("useAttachment") is True:
+            return file_fingerprint(self.key, digest, intent["objective"])
+        return digest
 
     @staticmethod
     def check_available_id(db, target, operation, owner, scope):
