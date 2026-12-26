@@ -131,6 +131,8 @@ npm run build
 | `npm run test:workspace:domains` | 按用例隔离浏览器、合成账号与服务的独立功能验证 |
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
 | `npm run test:timeline` | 模拟桌面和手机发送、回显节点复用、上翻定位及连续切换。默认每端发送 100 次，另验一次结果未知 |
+| `RC_TIMELINE_HEAP=1 npm run test:timeline` | Chromium 对同一批 20 个会话做三轮切换，每轮回收垃圾后采样 JS 堆、DOM、监听器和订阅。短测用于识别明显回退 |
+| `RC_TIMELINE_FULL_HISTORY=1 node --test tests/workspace/history-window.mjs` | 合成 220 页、超过 35 MiB 的历史，验证收起后重读、阅读锚点、选择保护与切回原会话 |
 | `npm run test:assets` | 静态资源保留，核对生产构建的 KaTeX 字形表、公式 HTML 和 MathML 输出 |
 | `npm run test:browser` | 标签页、主题、项目反馈、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
