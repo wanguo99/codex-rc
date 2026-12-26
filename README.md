@@ -125,6 +125,7 @@ codex resume --remote 'unix://' SESSION_ID
 | [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。Linux 单文件内置发行公钥和版本检测，默认每天提示。托管服务可由获授权管理员选择手动或自动升级 |
 | [架构与协议参考](docs/architecture-overview.md) | App Server、API 及事件契约 |
 | [项目反馈](docs/support-tickets.md) | 提交问题与隐私说明 |
+| [消息时间线设计草案](docs/conversation-timeline-design.md) | 发送回显、历史分页与断线恢复的改进计划 |
 | [完整文档索引](docs/index.md) | 开发计划、架构设计、验证及维护记录 |
 | [变更日志](CHANGELOG.md) · [发布验收](docs/release-checklist.md) | 版本与发布状态 |
 

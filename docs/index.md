@@ -19,6 +19,8 @@
 
 ## 架构与接口
 
+- [消息时间线与阅读体验开发设计](conversation-timeline-design.md)（待评审）涵盖 Gateway 源码分析、发送回显、历史分页、实时恢复和分阶段验收。
+
 - [浏览器共享登录与会话内 SSH 终端设计及开发计划](browser-login-and-ssh-terminal-plan.md)（设计稿）涵盖认证迁移、独立 SSH 浮窗、Windows 与手机适配、验收矩阵和回退。
 - [Codex RC 工作台体验与多设备协同开发计划](multi-device-coordination-plan.md) 包含[交付顺序](multi-device-coordination-plan.md#delivery)、[首个 PR 的每轮执行记录实施卡](multi-device-coordination-plan.md#turn-activity)、多端一致性与[发布验收门槛](multi-device-coordination-plan.md#quality)。
 - [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[多环境架构决策（历史）](central-m0-adr.md)。
