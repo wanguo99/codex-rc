@@ -8,7 +8,7 @@
 | Windows x64 | `x86_64-pc-windows-gnu`，本机可用 MSVC 工具链构建 | 仅限启动 RC 的当前账号和指定 Web 所有者 |
 | macOS Apple Silicon | `aarch64-apple-darwin` | 可连接多个普通账号，RC 进程账号需要指定 Web 所有者 |
 
-三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。Linux 上已运行隔离测试。Windows 和 macOS 已交叉编译，原生实机验收仍待完成。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
+三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。Linux 上已运行隔离测试。Windows 和 macOS 已交叉编译，原生实机验收仍待完成。当前 Mac 试用包的最低系统标记为 macOS 13.0。两端试用包均未做开发者签名或公证。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
 
 ## 首次启动
 
@@ -83,6 +83,8 @@ self_ssh_socket = "windows-default"
 - **Linux** 使用 `ssh_known_hosts` 和实际的控制 Socket 绝对路径。普通账号使用 `/home/<login>/.codex/app-server-control/app-server-control.sock`。SSH 服务须允许打开指定的 StreamLocal 通道。
 
 本机均使用回环地址。RC 在 SSH 认证后再核验实际 UID 或 SID。管理员角色不会授予其他用户目标的访问权。首版登录名限 1 到 64 个 ASCII 字符，以字母或下划线开头，后续可用字母、数字、点、下划线和短横线。暂不支持域名、域账号写法及带空格的登录名。
+
+如果 Linux 端的 SSH 认证成功但固定 Socket 通道仍被拒绝，请让服务管理员核对目标账号的有效转发策略。经隔离测试，OpenSSH 10.0p2 在开放 StreamLocal 的同时配置 `AllowTcpForwarding no` 或 `PermitOpen none` 时，仍可能拒绝指定路径。可参考 OpenSSH 的[通道请求检查](https://github.com/openssh/openssh-portable/blob/V_10_0_P2/serverloop.c#L413-L450)和[路径权限检查](https://github.com/openssh/openssh-portable/blob/V_10_0_P2/channels.c#L4606-L4642)。RC 不会替用户修改 sshd 配置或绕过 SSH 访问本机 Socket。
 
 ### 凭据、会话与恢复
 

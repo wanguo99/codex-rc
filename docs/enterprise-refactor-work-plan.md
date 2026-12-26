@@ -2,7 +2,17 @@
 
 ## 2026-12-27 独立 Rust CLI 开发分支
 
-`feature/rust-rc-server` 从 `e35b29d` 开始，范围见 [Rust 命令行服务试用指南](rust-rc-server.md)。Linux x64、Windows x64 和 Apple Silicon Mac 复用 Web 工作台，所有目标经核验 SSH。Windows 本机只允许启动账号，Mac 允许独立认证的多个普通用户。使用全新隔离目录，未接管 Python 数据、修改版本号或替换 7002。
+功能提交 `af50497` 基于 `e35b29d`。下表是本地试用包中可执行文件的 SHA-256，用于区分同一产品版本下的各次构建。未创建发布标签或上传安装包。
+
+| 目标 | 可执行文件 SHA-256 | 验证范围 |
+| --- | --- | --- |
+| Linux x64 | `016a05882279bbc45e68219a314f05e83236be2143cc8a5d472fb5ea0b887597` | 从提交归档在无网络容器构建，17 项单元测试通过。解包后在源码外首次启动、登录改密、doctor 和重启通过 |
+| Windows x64 | `d7d2a4a071d9db1656155e175142bfc30b1a17a74cddba56d69a0503524602f0` | MinGW 交叉构建，核对 PE32+、系统 DLL 导入和内嵌工作台首页 |
+| macOS arm64 | `28e415bee15f2a2213ced8f20377ca1eeaf94c8a56be8cd0c92bc2e06526997e` | Zig 交叉链接，核对 Mach-O arm64、系统库和内嵌首页。最低系统标记为 13.0，未使用 Xcode SDK |
+
+三份试用包均已校验内外清单。Linux 交付程序另在一次性 Debian 13 断网容器中接入 OpenSSH 10.0p2 和官方 Codex 0.180.0 前台测试进程。使用临时密钥、指定的 Web 所有者和固定控制 Socket，验证 UID、StreamLocal、SFTP、原生目录检查及空会话创建。容器无额外权限，RC 和 sshd 以普通用户运行。这个单独的真实 SSH 专项只涉及合成账号，未连接现有 SSH 服务。
+
+`feature/rust-rc-server` 的范围见 [Rust 命令行服务试用指南](rust-rc-server.md)。Linux x64、Windows x64 和 Apple Silicon Mac 复用 Web 工作台，所有目标经核验 SSH。Windows 本机只允许启动账号，Mac 允许独立认证的多个普通用户。使用全新隔离目录，未接管 Python 数据、修改版本号或替换 7002。
 
 本地 Rust 测试、三目标 Clippy、schema 生成校验、v2 契约与前端构建通过。Python 回归运行 887 项，其中 9 项跳过。独立夹具校验了 40 个 HTTP 操作的成功响应，以及 Rust 测试库的账号口令、SSH 密码密文和恢复摘要与 Python 参考实现的一致性。断线时切换原生账号会在自动读取新目录前停止恢复。
 
