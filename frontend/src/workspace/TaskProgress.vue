@@ -45,6 +45,7 @@ type Agent = SessionDetails['children'][number]
 const section = defineModel<TaskSection>('section', { required: true })
 const readable = computed(() => props.thread.attached || section.value === 'plan')
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
+const compactPlan = ref(false)
 const heading = ref<HTMLElement>()
 const body = ref<HTMLElement>()
 const data = ref<SessionDetails>()
@@ -373,6 +374,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 <template>
   <component
     :is="section === 'plan' ? PlanWindow : WorkspaceModal"
+    :class="{ 'compact-plan': section === 'plan' && compactPlan }"
     :label="label"
     :return-to="returnTo"
     @close="emit('close')"
@@ -382,6 +384,15 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         <h2 ref="heading" tabindex="-1">{{ label }}</h2>
         <p class="muted" dir="auto">{{ child?.title ?? thread.title }}</p>
       </div>
+      <button
+        v-if="section === 'plan'"
+        class="outline plan-size"
+        type="button"
+        :aria-label="compactPlan ? '放大工作计划' : '缩小工作计划'"
+        @click="compactPlan = !compactPlan"
+      >
+        {{ compactPlan ? '放大' : '缩小' }}
+      </button>
       <button
         v-if="readable && !change && !review"
         class="outline"
@@ -518,6 +529,12 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 </template>
 
 <style scoped>
+.plan-size {
+  display: none;
+}
+.mobile-layout .plan-size {
+  display: inline-flex;
+}
 .task-title {
   min-width: 0;
   flex: 1;

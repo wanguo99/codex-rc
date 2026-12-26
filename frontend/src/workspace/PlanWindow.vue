@@ -119,4 +119,28 @@ function moveByKey(event: KeyboardEvent) {
   padding: 12px;
   overscroll-behavior: contain;
 }
+/* Keep the chat toolbar reachable and use the rest of the safe area for reading. */
+.mobile-layout .plan-layer:not(.compact-plan) .plan-window {
+  --w: 100%;
+  --h: max(min(100%, 160px), calc(100% - 52px));
+}
+.mobile-layout .plan-window :deep(.dialog-header) {
+  padding: 4px 8px;
+  gap: 5px;
+}
+.mobile-layout .plan-window :deep(.dialog-header h2) {
+  margin: 0;
+  font-size: 16px;
+}
+.mobile-layout .plan-window :deep(.dialog-header .outline) {
+  padding-inline: 8px;
+}
+.mobile-layout .plan-window :deep(.dialog-body) {
+  padding: 8px;
+  gap: 8px;
+}
+.mobile-layout .plan-window :deep(.task-card) {
+  padding: 8px;
+  gap: 4px;
+}
 </style>

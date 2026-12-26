@@ -180,7 +180,11 @@ test('plan window: narrow touchscreen drag stays in bounds and back to list dism
       await toggle.tap()
       await plan.getByRole('heading', { name: '合成方案' }).waitFor()
       await fits(plan)
+      const expanded = await plan.boundingBox()
+      assert.ok(expanded.width >= 300 && expanded.height >= 490)
+      await button(plan, '缩小工作计划').tap()
       const initial = await plan.boundingBox()
+      assert.ok(initial.height < expanded.height - 100)
       const { x, y } = await plan.locator('.task-title').boundingBox()
       if (page.context().browser().browserType().name() === 'chromium') {
         const client = await page.context().newCDPSession(page)
