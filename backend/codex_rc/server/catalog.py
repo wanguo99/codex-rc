@@ -5,15 +5,18 @@ from __future__ import annotations
 import asyncio
 from pathlib import PurePosixPath
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from .schemas import StrictBody
 from .scoped_cursor import ScopedCursor
 from .directory_tree import CreateDirectoryBody, DirectoryTree, DirectoryTreeBody, DirectoryTreePage
+from .history_channel import HistoryIdentityUnavailable
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..session_scan import InvalidNativeResponse, catalog_page, loaded_page, read_thread
+from ..transport import TransportFailure
 from ..workspaces import Workspaces, windows_workspace
 from ..schemas import (
     ActivityPage,
@@ -35,16 +38,30 @@ from ..schemas import (
 )
 
 
+_READ_CHANNEL_FAILURES = {
+    "ssh_socket_unavailable": "读取通道无法打开 Codex 控制套接字",
+    "ssh_windows_proxy_unavailable": "读取通道无法打开 Codex 代理",
+    "codex_handshake": "读取通道与 Codex 握手未完成",
+    "history_channel_busy": "读取通道仍在释放",
+}
+
+
 class TargetReadUnavailable(HTTPException):
     def __init__(self, *, failure=None, resource=None):
         # Never pass native error text, arguments or target identifiers into the log.
         if isinstance(failure, TimeoutError):
             self.category, message = "timeout", "读取超时"
+        elif isinstance(failure, RpcError) and failure.reason == "items_list_unavailable":
+            self.category, message = "items_list_unavailable", "暂不支持按条分页读取"
         elif isinstance(failure, RpcError):
             self.category, message = "rpc", "暂时无法从 Codex 获取"
         elif isinstance(failure, InvalidNativeResponse):
             # An invalid page is a ConnectionError even if the SSH link is healthy.
             self.category, message = "invalid_response", "返回格式异常"
+        elif isinstance(failure, HistoryIdentityUnavailable):
+            self.category, message = "history_identity", "读取时未能核实 Codex 账号"
+        elif isinstance(failure, TransportFailure) and failure.code in _READ_CHANNEL_FAILURES:
+            self.category, message = failure.code, _READ_CHANNEL_FAILURES[failure.code]
         elif isinstance(failure, ConnectionError):
             self.category, message = "transport", "读取连接暂时不可用"
         else:
@@ -763,10 +780,10 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         cursor: str | None = Query(None, max_length=4200),
     ):
         owner = require(request)
-        async with read(owner, target_id) as entry:
+        async with read(owner, target_id, resource="子智能体历史消息") as entry:
             m = entry.manager
             if epoch != m.epoch:
-                raise StaleScope("连接已变化，请重新打开任务进度。")
+                raise StaleScope("连接已变化，请重新打开「子智能体」。")
             scoped = ScopedCursor(
                 key, (owner.workspace_id, owner.user_id, target_id, epoch, "child", thread_id, child_id)
             )
@@ -782,21 +799,29 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
             }
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/details", response_model=TargetDetails)
-    async def details(target_id: str, thread_id: str, request: Request, archived: bool = False):
+    async def details(
+        target_id: str,
+        thread_id: str,
+        request: Request,
+        archived: bool = False,
+        section: Literal["children", "goal", "plan"] | None = None,
+    ):
         async with read(require(request), target_id) as entry:
             m = entry.manager
             scope = await m.read_scope(thread_id, archived=archived)
             children, goal = None, None
             if scope.live and scope.state.attached:
                 service = Workspaces(m)
-                try:
-                    children = await service.children(thread_id)
-                except RpcError:
-                    pass
-                try:
-                    goal = await service.goal(thread_id)
-                except RpcError:
-                    pass
+                if section in (None, "children"):
+                    try:
+                        children = await service.children(thread_id)
+                    except RpcError:
+                        pass
+                if section in (None, "goal"):
+                    try:
+                        goal = await service.goal(thread_id)
+                    except RpcError:
+                        pass
             m.validate_read(scope)
             return {
                 "targetId": target_id,
@@ -805,7 +830,9 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 "thread": scope.state.summary(),
                 "children": children,
                 "goal": goal,
-                "plan": scope.state.task_plan if scope.live and scope.state.attached else None,
+                "plan": scope.state.task_plan
+                if section in (None, "plan") and scope.live and scope.state.attached
+                else None,
             }
 
     @app.get("/api/v2/targets/{target_id}/account", response_model=AccountResponse)

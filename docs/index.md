@@ -19,7 +19,7 @@
 
 ## 架构与接口
 
-- [手机远程会话管理需求确认](mobile-session-decisions.md)（首批实现待部署验证）涵盖对话、持久终端、任务进度弹窗和连接诊断。
+- [手机远程会话管理需求确认](mobile-session-decisions.md)涵盖对话、持久终端、子智能体、任务目标、工作计划和连接诊断。
 
 - [消息时间线与阅读体验开发设计](conversation-timeline-design.md)涵盖 Gateway 源码分析、已实现的发送回显、历史补读和切换缓存，以及后续恢复方案与分阶段验收。
 

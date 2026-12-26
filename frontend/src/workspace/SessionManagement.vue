@@ -4,7 +4,7 @@ import type { WorkspaceAdapter } from '../adapters/ports'
 import { sessionKey, type SessionRef } from '../domain/scope'
 import SessionMenuFrame from './SessionMenuFrame.vue'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
-import type { ThreadSummary } from '../domain/session'
+import type { TaskSection, ThreadSummary } from '../domain/session'
 
 const TaskProgress = defineAsyncComponent(() => import('./TaskProgress.vue'))
 const props = defineProps<{
@@ -27,7 +27,25 @@ const props = defineProps<{
   canInspect: boolean
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
 }>()
-const viewingProgress = ref(false)
+const viewingProgress = ref<TaskSection>()
+const tools = {
+  search: ['查找消息', 'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0'],
+  details: ['会话详情', 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 11v5m0-8h.01'],
+  children: [
+    '子智能体',
+    'M3 20a6 6 0 0 1 12 0M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M16 5a3 3 0 0 1 0 6M17 14q4 1 4 6',
+  ],
+  goal: ['任务目标', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 12l8-8'],
+  plan: ['工作计划', 'm3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20h18'],
+}
+const visibleTools = computed(() => [
+  ...(props.canInspect ? (['search', 'details'] as const) : []),
+  ...(props.progress ? (['children', 'goal', 'plan'] as const) : []),
+])
+function openTool(tool: keyof typeof tools) {
+  if (tool === 'search' || tool === 'details') emit('inspect', tool)
+  else viewingProgress.value = tool
+}
 const emit = defineEmits<{
   close: []
   copyId: []
@@ -56,6 +74,8 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
     v-if="viewingProgress && progress"
     :key="sessionKey(progress.scope.target, progress.scope.epoch, progress.scope.threadId)"
     v-bind="progress"
+    :section="viewingProgress"
+    :label="tools[viewingProgress][0]"
     :thread="thread"
     :return-to="anchor"
     @close="emit('close')"
@@ -94,42 +114,15 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
           >复制会话 ID
         </button>
         <button
-          v-if="canInspect"
+          v-for="tool in visibleTools"
+          :key="tool"
           type="button"
           class="menu-action"
           :disabled="busy"
-          @click="emit('inspect', 'search')"
+          @click="openTool(tool)"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="10.5" cy="10.5" r="6.5" />
-            <path d="m15 15 5 5" stroke-linecap="round" />
-          </svg>
-          查找消息
-        </button>
-        <button
-          v-if="canInspect"
-          type="button"
-          class="menu-action"
-          :disabled="busy"
-          @click="emit('inspect', 'details')"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <circle cx="12" cy="12" r="8" />
-            <path d="M12 11v5m0-8h.01" stroke-linecap="round" />
-          </svg>
-          会话详情
-        </button>
-        <button
-          v-if="progress"
-          type="button"
-          class="menu-action"
-          :disabled="busy"
-          @click="viewingProgress = true"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20h18" />
-          </svg>
-          任务进度
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tools[tool][1]" /></svg>
+          {{ tools[tool][0] }}
         </button>
       </div>
 
@@ -222,6 +215,9 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
   font-size: 13px;
   text-align: left;
   overflow-wrap: anywhere;
+}
+:slotted(.menu-action) {
+  margin-top: 6px;
 }
 .menu-action svg {
   flex: none;

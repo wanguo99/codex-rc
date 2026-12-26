@@ -9,8 +9,10 @@ from unittest.mock import Mock, patch
 from websockets.exceptions import ConnectionClosed
 
 import test_transport as fixture
+from codex_rc.domain import ThreadState
 from codex_rc.server.history_channel import TargetAppServer
 from codex_rc.server.ssh_connector import WINDOWS_DEFAULT_SOCKET, WINDOWS_PROXY_COMMAND
+from codex_rc.sessions import SessionManager
 from codex_rc.transport import HistoryTransportFactory, TransportFailure, connect_websocket
 
 
@@ -38,6 +40,76 @@ class HistoryTransportTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(5):
             await ws.send(json.dumps({"id": "fixture", "method": method, "params": params or {}}))
             return json.loads(await ws.recv())["result"]["data"]
+
+    async def test_workspace_routing_ready_preserves_both_streams_across_history_pages(self):
+        notice = json.dumps(
+            {
+                "method": "account/updated",
+                "params": {"authMode": "chatgpt", "planType": "plus", "reason": "workspaceRoutingReady"},
+            }
+        )
+        identities, turn_reads, item_reads = [], [], []
+
+        async def handle(ws):
+            async for raw in ws:
+                request = json.loads(raw)
+                if "id" not in request:
+                    continue
+                method, params = request["method"], request.get("params", {})
+                result = {}
+                if method == "account/read":
+                    identities.append((ws, params["refreshToken"]))
+                    result = {
+                        "account": {"type": "chatgpt"},
+                        "userId": "synthetic-native-user",
+                        "workspaceRouting": {"chatgptAccountId": "synthetic-account"},
+                    }
+                elif method == "thread/turns/list":
+                    turn_reads.append(ws)
+                    await ws.send(notice)
+                    turn = {"id": "turn", "status": "completed", "itemsView": "notLoaded", "items": []}
+                    result = {"data": [turn], "nextCursor": None}
+                elif method == "thread/items/list":
+                    cursor = params.get("cursor")
+                    item_reads.append((ws, cursor))
+                    await ws.send(notice)
+                    label = "older" if cursor else "latest"
+                    item = {"id": label, "type": "agentMessage", "text": label}
+                    result = {
+                        "data": [{"turnId": "turn", "item": item}],
+                        "nextCursor": None if cursor else "older",
+                    }
+                elif method == "thread/loaded/list":
+                    result = {"data": [fixture.T]}
+                await ws.send(json.dumps({"id": request["id"], "result": result}))
+
+        manager = SessionManager()
+        rpc = manager.rpc = TargetAppServer(self.lab.transport(), manager.event)
+        self.addAsyncCleanup(rpc.close)
+        with patch.object(self.lab.daemon, "handler", handle):
+            await rpc.connect()
+            manager.connected = manager.synchronized = True
+            manager.verified.add(fixture.T)
+            manager.states[fixture.T] = ThreadState(fixture.T, fixture.metadata(fixture.T), attached=True)
+            epoch = manager.epoch
+            first = await manager.history.transcript(fixture.T, None, limit=1)
+            self.assertTrue(first["nextCursor"])
+            second = await manager.history.transcript(fixture.T, first["nextCursor"], limit=1)
+            self.assertIsNone(second["nextCursor"])
+            self.assertEqual([p["turns"][0]["items"][0]["id"] for p in (first, second)], ["latest", "older"])
+            self.assertEqual(manager.epoch, epoch)
+            self.assertTrue(manager.synchronized)
+            self.assertEqual(
+                await manager.ensure_connected().call("thread/loaded/list", {}), {"data": [fixture.T]}
+            )
+
+        primary, history = turn_reads[0], item_reads[0][0]
+        self.assertIsNot(primary, history)
+        self.assertEqual(identities, [(primary, False), (history, False)])
+        self.assertEqual(turn_reads, [primary, primary])
+        self.assertEqual(item_reads, [(history, None), (history, "older")])
+        self.assertEqual(self.lab.authentications, [("fixture", "password")])
+        self.assertEqual(self.lab.opened, [str(self.lab.path)] * 2)
 
     async def exercise(self, *, windows=False):
         await self.start(windows=windows)

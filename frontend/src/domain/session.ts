@@ -138,8 +138,10 @@ export type HistorySearchPage = {
 export type GoalChange = {
   change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
   expectedUpdatedAt?: number
+  expectedRevision?: string
   objective?: string
 }
+export type TaskSection = 'children' | 'goal' | 'plan'
 export type SessionDetails = {
   plan?: { turnId: string; steps: { step: string; status: string }[] } | null
   moreChildren?: boolean
@@ -149,6 +151,7 @@ export type SessionDetails = {
   goal: {
     objective: string
     updatedAt?: number | null
+    revision?: string | null
     timeUsedSeconds?: number | null
     status?: string | null
     tokensUsed?: number | null

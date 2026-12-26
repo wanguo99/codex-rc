@@ -1,5 +1,5 @@
 import { detectReplacement, notifyLoginChange, rememberDevice } from '../browserLogin'
-import type { ContentField } from '../domain/session'
+import type { ContentField, TaskSection } from '../domain/session'
 import { ApiError, getWhenAvailable, request, opaqueId, uploadFile, type ApiSchema as Schema } from '../api'
 import { validContextVersion } from '../interactionWindows'
 import type { ResumeEndpoint } from '../terminalResume'
@@ -304,9 +304,13 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     const { id, value } = await submitOperation(path, ref, change, onId, 'PATCH')
     return operationRecord(value, id, ref, 'goal')
   }
-  async readSessionDetails(ref: SessionRef, signal: AbortSignal) {
+  async readSessionDetails(ref: SessionRef, signal: AbortSignal, section?: TaskSection) {
     const result = await get<Schema<'TargetDetails'>>(
-      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/details',
+      targetPath(ref.target) +
+        '/threads/' +
+        encodeURIComponent(ref.threadId) +
+        '/details' +
+        (section ? '?section=' + section : ''),
       signal,
     )
     if (
@@ -323,7 +327,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       hasChildren: !!result.children,
       plan: result.plan,
       goal: result.goal?.goal ?? null,
-      unavailable: !result.children || !result.goal,
+      unavailable: section ? section !== 'plan' && !result[section] : !result.children || !result.goal,
     }
   }
   async readCreationModels(scope: EnvironmentScope, signal: AbortSignal) {

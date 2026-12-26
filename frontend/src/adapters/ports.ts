@@ -21,6 +21,7 @@ import type {
   Answer,
   HistorySearchPage,
   SessionDetails,
+  TaskSection,
   SessionTimes,
 } from '../domain/session'
 import type {
@@ -158,7 +159,7 @@ export interface WorkspaceReadPort {
     cursor: string | null,
     signal: AbortSignal,
   ): Promise<HistoryPage>
-  readSessionDetails(ref: SessionRef, signal: AbortSignal): Promise<SessionDetails>
+  readSessionDetails(ref: SessionRef, signal: AbortSignal, section?: TaskSection): Promise<SessionDetails>
   readActivity(
     ref: SessionRef,
     turnId: string,

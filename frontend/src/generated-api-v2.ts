@@ -2276,6 +2276,8 @@ export interface components {
       change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
       /** Connectionepoch */
       connectionEpoch: string
+      /** Expectedrevision */
+      expectedRevision?: string | null
       /** Expectedupdatedat */
       expectedUpdatedAt?: number | null
       /** Objective */
@@ -2294,6 +2296,8 @@ export interface components {
     GoalView: {
       /** Objective */
       objective: string
+      /** Revision */
+      revision?: string | null
       /** Status */
       status?: string | null
       /** Timeusedseconds */
@@ -13665,6 +13669,7 @@ export interface operations {
     parameters: {
       query?: {
         archived?: boolean
+        section?: ('children' | 'goal' | 'plan') | null
       }
       header: {
         /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */

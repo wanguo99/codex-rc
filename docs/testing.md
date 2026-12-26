@@ -144,7 +144,7 @@ printf '%s\n' "$screenshots"
 ```bash
 node --test --test-name-pattern='lifecycle:' tests/workspace-domains.mjs
 node --test --test-name-pattern='interactions:' tests/workspace-domains.mjs
-node --test --test-concurrency=1 tests/workspace/{history-availability,echo-identity,timeline-cache,reading}.mjs
+node --test --test-concurrency=1 tests/workspace/{history-availability,task-progress,echo-identity,timeline-cache,reading}.mjs
 PLAYWRIGHT_BROWSER=firefox npm run test:workspace:domains
 PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 ```
@@ -208,7 +208,7 @@ npm run quality:performance
 - 工作台 Markdown 只允许显式 HTTP(S) 链接和尖括号链接。生产构建仅对 markdown-it 的 linkify-it 导入提供空构造器，省去禁用的裸网址匹配器。升级解析器或启用自动链接前须重新审查此构建规则。构建后分别以 `PLAYWRIGHT_BROWSER=chromium` 和 `PLAYWRIGHT_BROWSER=webkit` 执行 `node --test --test-name-pattern='chat: streaming Markdown' frontend/tests/workspace-domains.mjs`，核对流式和完成态的链接、图片、危险协议、复制和表格。
 - 生产构建在确认 highlight.js 中的 JavaScript 语法工厂与 TypeScript 依赖的工厂源码一致后复用这段代码，两种语言仍分别注册。升级依赖后如遇到构建校验失败，需重新核对两份语法实现。上述流式 Markdown 测试同时验证 JavaScript 字符串和 TypeScript 接口关键字高亮。
 - `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 507,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
-- 浏览器页面的 JS/CSS 原始大小上限为 1,660,000 B，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,795,000 B。剔除独立终端和图片查看器后的上限为 1,430,000 B。本次新增预算分给按需加载的任务进度（10,000 B）、终端控制（6,000 B）、时间线和连接诊断（6,000 B）、占用检查及图片与历史恢复（11,000 B）。占用检查单独按需加载，原始上限 5,500 B，gzip 上限 2,900 B。详细分组以[预算脚本](../frontend/scripts/check-build-budget.mjs)为准。
+- 浏览器页面的 JS/CSS 原始大小上限为 1,660,000 B，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,804,000 B。剔除独立终端和图片查看器后的上限为 1,439,000 B。子智能体、任务目标、工作计划共用一个按需加载模块，原始上限 19,000 B，压缩传输上限 7,500 B。另校验剔除该模块、终端和图片查看器后的原始大小不超过 1,421,321 B，保持拆分前其他模块的可用空间。终端控制、时间线和连接诊断、占用检查及图片与历史恢复的预算保持原值。占用检查单独按需加载，原始上限 5,500 B，gzip 上限 2,900 B。详细分组以[预算脚本](../frontend/scripts/check-build-budget.mjs)为准。
 - 构建后在 `frontend` 运行 `node --test --test-name-pattern=flowcharts tests/workspace-domains.mjs` 可单独验证流程图。覆盖普通消息和未闭合代码块零绘图资源、增量完成、主题切换、源文复制、横竖屏适应、历史消息、非法内容、外部资源、切换目标取消以及绘图线程不可用。
 - `quality:performance` 执行固定五场景各三次，保留原强制身份、请求顺序、授权、原生写入及分页断言，再核对每个样本请求预算：启动最多 24、发送最多 10、审批打开最多 20、确认最多 22、普通跨目标读取最多 16；健康启动身份一次，普通读写额外零次。报告中位和最大耗时，不将主机调度/公网页面等待时间作为固定硬阈值。交互几何与延迟仍用既有两个专项，保留 12 次无关 revision 变化最多 2 次详情读取的门槛。
 - 工作台模拟静态服务启动时冻结当前 public dist，测试中的 reload 不受后续本地构建覆盖影响；仍建议先构建完再开始验证。新增独立测试冻结文件与后续变更，以及会话目录刷新中断显式续页时同范围保留一页深度，以及按钮点击恰好与刷新事件重叠时只在健康刷新后完成该次请求。错误或撤权、查询改变及连接代次改变仍丢弃旧读取；不自动重放操作，不唤醒历史会话。

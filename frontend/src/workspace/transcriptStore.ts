@@ -16,7 +16,7 @@ import {
 import type { readingPositions, ReadingMark } from './readingPositions'
 import { createTimelineCache, type TimelineBinding } from './timelineCache'
 import { messageKey } from '../messageSearch'
-import { ApiError, READ_CONNECTION_RESTORED } from '../api'
+import { ApiError, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type ReadKind = 'open' | 'rebind' | 'recover' | 'restore' | 'latest' | 'older' | 'sync' | 'gap'
@@ -636,11 +636,7 @@ export function useTranscriptReader(
           } catch (cause) {
             if (!current(ref, signal)) return
             // Keep the authorized first page on a transient history failure. Never retry or mask denial.
-            if (
-              cause instanceof ApiError &&
-              (cause.status === 429 || cause.status >= 500 || cause.status === 0)
-            )
-              break
+            if (temporaryTranscriptFailure(cause)) break
             throw cause
           }
           batch = older.turns
@@ -705,9 +701,9 @@ export function useTranscriptReader(
       if (cursor && cursorIndex(cursor) < 0) return
       if (kind !== 'sync' || !transcript.value) {
         clearFailure()
-        if (e instanceof ApiError && (e.status === 429 || e.code === 'TARGET_READ_UNAVAILABLE')) {
+        if (temporaryTranscriptFailure(e)) {
           const recover = first && !historyRead.value
-          const retryOnce = recover && kind === 'open' && e.status === 503 && !archivedView && !waitedForSlot
+          const retryOnce = recover && kind === 'open' && e.status !== 429 && !archivedView && !waitedForSlot
           failedCursor = cursor ?? undefined
           historyDetail.value = e.message
           error.value = cursor

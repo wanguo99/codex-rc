@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from time import monotonic, time
 from uuid import uuid4
 
-from .rpc import AppServer, RpcError
+from .rpc import AppServer, RpcError, is_workspace_routing_ready
 from . import session_commands, session_scan
 from .child_approvals import ChildApprovals
 from .session_history import SessionHistory
@@ -330,6 +330,8 @@ class SessionManager:
         if seq <= self.last_seq:
             return
         self.last_seq = seq
+        if is_workspace_routing_ready(msg):
+            return
         if msg["method"] not in (
             "item/agentMessage/delta",
             "item/plan/delta",

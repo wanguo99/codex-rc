@@ -19,6 +19,10 @@ from extension_fixtures import FIXTURE_TIME, chat_entries
 T = "test-thread"
 OTHER = "other-thread"
 APPROVAL = "item/commandExecution/requestApproval"
+ROUTING_READY = {
+    "method": "account/updated",
+    "params": {"authMode": "chatgpt", "planType": "plus", "reason": "workspaceRoutingReady"},
+}
 
 
 def metadata(ident=T, status=None):
@@ -72,6 +76,57 @@ def history_pages(case, entries, *, timing=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_routing_ready_preserves_connection_during_and_after_initialization(self):
+        manager = SessionManager()
+        manager.connected = True
+        epoch = manager.epoch
+        control = manager.last_control_seq
+        manager.event(ROUTING_READY, 1)
+        self.assertEqual(manager.last_seq, 1)
+        self.assertEqual(manager.last_control_seq, control)
+        self.assertTrue(manager.connected)
+        self.assertFalse(manager.synchronized)
+        self.assertEqual(manager.epoch, epoch)
+        manager.synchronized = True
+        state = manager.states[T] = ThreadState(T, metadata(), attached=True)
+        manager.verified.add(T)
+        manager.event(ROUTING_READY, 2)
+        manager.event(
+            ROUTING_READY | {"params": ROUTING_READY["params"] | {"authMode": "chatgptAuthTokens"}}, 3
+        )
+        self.assertEqual(manager.last_seq, 3)
+        self.assertEqual(manager.last_control_seq, control)
+        self.assertTrue(manager.connected)
+        self.assertTrue(manager.synchronized)
+        self.assertEqual(manager.epoch, epoch)
+        self.assertIs(manager.states[T], state)
+        self.assertIn(T, manager.verified)
+
+    def test_account_update_retires_connection_even_when_followed_by_routing_ready(self):
+        for update in (
+            {"params": {"authMode": "apikey", "planType": None, "reason": None}},
+            {"params": {"authMode": "chatgpt", "planType": "plus", "reason": "unknown"}},
+            {"params": {"authMode": "chatgpt", "planType": "plus", "reason": "futureReason"}},
+            {"params": {"authMode": "chatgpt", "planType": "plus"}},
+            {"params": {"authMode": None, "planType": None, "reason": "workspaceRoutingReady"}},
+            {"params": {"authMode": "apikey", "planType": None, "reason": "workspaceRoutingReady"}},
+            ROUTING_READY | {"id": 77},
+            {},
+        ):
+            with self.subTest(update=update):
+                manager = SessionManager()
+                manager.connected = manager.synchronized = True
+                epoch = manager.epoch
+                manager.event({"method": "account/updated"} | update, 1)
+                self.assertFalse(manager.connected)
+                self.assertFalse(manager.synchronized)
+                self.assertNotEqual(manager.epoch, epoch)
+                retired = manager.epoch
+                manager.event(ROUTING_READY, 2)
+                self.assertFalse(manager.connected)
+                self.assertFalse(manager.synchronized)
+                self.assertEqual(manager.epoch, retired)
+
     def test_only_current_socket_events_can_retire_a_session(self):
         # The runtime creates an independent native session per transport.
         runtime = TargetConnections(None, lambda *args, **kwargs: object())

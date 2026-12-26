@@ -226,3 +226,107 @@ test('history: permission denial during the one automatic retry clears the live 
     },
     true,
   ))
+
+for (const failure of ['JSON 500', 'gateway HTML 502', '30s timeout']) {
+  test('history: local recovery budget and manual retry after ' + failure, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, sessionRow } = ctx
+        page.setDefaultTimeout(6000)
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        const timeout = failure === '30s timeout'
+        if (timeout) await page.clock.install()
+        await page.evaluate(() => {
+          window.historyDisconnects = 0
+          window.addEventListener('codex-rc:read-connection-lost', () => window.historyDisconnects++)
+        })
+        const first = Promise.withResolvers()
+        const calls = []
+        let manual = false
+        await page.route(path, async (route) => {
+          const request = route.request()
+          assert.equal(request.method(), 'GET')
+          const count = calls.push(new URL(request.url()).searchParams.get('cursor'))
+          if (count === 1) await first.promise
+          if (count === 1 && timeout) return route.abort()
+          if (manual)
+            return route.fulfill({
+              json: {
+                targetId: 'east',
+                threadId: 'shared',
+                epoch: ctx.versions.east.epoch,
+                turns: [recent],
+                nextCursor: null,
+              },
+            })
+          if (failure === 'JSON 500')
+            return route.fulfill({
+              status: 500,
+              json: { code: 'HTTP_500', detail: '合成历史读取异常', requestId: trace(count) },
+            })
+          return route.fulfill({
+            status: 502,
+            contentType: 'text/html',
+            body: '<html>synthetic gateway response</html>',
+          })
+        })
+        try {
+          const started = page.waitForRequest(path)
+          await sessionRow('项目 A').locator('.thread-row').click()
+          await started
+          await controls.waitForLiveSelection('east', 'shared')
+          sendLiveFrame(controls, true, [liveTurn])
+          const pane = page.locator('.transcript')
+          const live = pane.getByText(reply.text, { exact: true })
+          const original = await live.elementHandle()
+          const input = page.getByLabel('会话消息输入')
+          const draft = '未发送的历史恢复草稿'
+          await input.fill(draft)
+          const retained = async () => {
+            assert.ok(await original.evaluate((el) => el.isConnected))
+            assert.equal(await live.count(), 1)
+            assert.equal(await input.inputValue(), draft)
+            assert.equal(controls.liveSelection.scope.target, 'east')
+            assert.equal(await page.evaluate(() => window.historyDisconnects), 0)
+          }
+          const warning = pane.getByRole('alert')
+          const retry = warning.getByRole('button', { name: '重试读取', exact: true })
+          const second = page.waitForRequest(path)
+          if (timeout) {
+            // Hold the first fetch beyond the server's 25s deadline. It must still be
+            // eligible to receive a classified response until the client's 30s timer.
+            await page.clock.fastForward(25500)
+            assert.equal(await warning.count(), 0)
+            assert.deepEqual(calls, [null])
+            await page.clock.fastForward(4600)
+          } else first.resolve()
+          await second
+          await retry.waitFor()
+          await page.waitForTimeout(waitWindow)
+          assert.deepEqual(calls, [null, null])
+          await retained()
+          if (failure === 'JSON 500') {
+            const details = warning.locator('details')
+            await details.locator('summary').click()
+            assert.ok((await details.innerText()).includes(trace(2)))
+          }
+          assert.doesNotMatch(await warning.textContent(), /synthetic gateway response/)
+          manual = true
+          await retry.click()
+          await pane.getByText(recent.items[0].text, { exact: true }).waitFor()
+          await warning.waitFor({ state: 'detached' })
+          await retained()
+          assert.deepEqual(calls, [null, null, null])
+          assert.equal(
+            ctx.commandWrites.length + ctx.lifecycleWrites.length + ctx.interactionWrites.length,
+            0,
+          )
+        } finally {
+          first.resolve()
+        }
+      },
+      { assets: process.env.CODEX_RC_HISTORY_ASSETS || undefined },
+    ),
+  )
+}

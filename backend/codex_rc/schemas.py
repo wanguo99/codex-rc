@@ -157,6 +157,7 @@ class ChildrenResponse(BaseModel):
 
 class GoalView(BaseModel):
     updatedAt: int | None = None
+    revision: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     objective: str
     status: str | None = None
     tokenBudget: int | None = None

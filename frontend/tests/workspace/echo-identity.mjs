@@ -232,13 +232,32 @@ test('echo: a changed environment at preflight cannot receive the old preview', 
     await sessionRow('项目 A').locator('.thread-row').click()
     await page.locator('.attach-button:enabled').waitFor()
     const input = page.getByLabel('会话消息输入')
+    // Background reads while Playwright waits for an actionable button must
+    // still see the old environment. Arm the change synchronously on click.
+    await page.evaluate(() => {
+      document.addEventListener(
+        'click',
+        (event) => {
+          if (event.target.closest('button.send')) window.echoSendClicked = true
+        },
+        true,
+      )
+    })
+    const east = targets.find((target) => target.id === 'east')
+    const revision = east.configRevision
+    await page.route('**/api/v2/targets', async (route) => {
+      if (east.configRevision === revision && (await page.evaluate(() => window.echoSendClicked)))
+        east.configRevision = revision + 1
+      await route.fallback()
+    })
     await input.fill('环境切换前的输入')
-    targets.find((target) => target.id === 'east').configRevision++
-    const checked = page.waitForResponse(base + 'control')
-    const refreshed = page.waitForResponse('**/api/v2/targets')
-    await page.locator('button.send').click()
-    await Promise.all([checked, refreshed])
+    await Promise.all([
+      page.waitForResponse(base + 'control'),
+      page.waitForResponse('**/api/v2/targets'),
+      page.locator('button.send').click(),
+    ])
     await page.getByText(/连接或会话状态已变化，请重新操作/).waitFor()
+    assert.equal(east.configRevision, revision + 1)
     await page.locator('.attach-button:enabled').waitFor()
     assert.equal(commandWrites.length, 0)
     assert.equal(await page.getByText('环境切换前的输入', { exact: true }).count(), 0)

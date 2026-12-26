@@ -2,13 +2,18 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
-import type { GoalChange, HistoryPage, SessionDetails, ThreadSummary } from '../domain/session'
-import { operationBlocked } from '../domain/operation'
+import type { GoalChange, HistoryPage, SessionDetails, TaskSection, ThreadSummary } from '../domain/session'
+import { definitelyNotSent, temporaryTranscriptFailure } from '../api'
+import { operationBlocked, operationSettled, type CommandRecord } from '../domain/operation'
 import { mergePages } from '../liveTranscript'
+import TaskGoal from './TaskGoal.vue'
+import TaskPlan from './TaskPlan.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 
 const props = defineProps<{
   adapter: WorkspaceAdapter
+  section: TaskSection
+  label: string
   thread: ThreadSummary
   scope: SessionRef
   current: (signal?: AbortSignal) => boolean
@@ -22,32 +27,16 @@ const history = ref<HistoryPage>()
 const busy = ref(false)
 const error = ref('')
 const change = ref<GoalChange['change']>()
-const objective = ref('')
 const review = ref('')
-const goal = computed(() => data.value?.goal)
-const steps = computed(() => data.value?.plan?.steps ?? [])
+const activeAgents = computed(
+  () => data.value?.children.filter((agent) => agent.status === 'active').length ?? 0,
+)
 const statuses: Record<string, string> = {
   active: '进行中',
   idle: '空闲',
   notLoaded: '未加载',
-  paused: '已暂停',
-  blocked: '受阻',
-  complete: '已完成',
-  completed: '已完成',
-  pending: '待开始',
-  inProgress: '进行中',
   systemError: '异常',
-  usageLimited: '用量受限',
-  budgetLimited: '预算受限',
 }
-const labels = {
-  create: '创建目标',
-  edit: '编辑目标',
-  pause: '暂停目标',
-  resume: '恢复目标',
-  clear: '清除目标',
-}
-const editing = computed(() => change.value === 'create' || change.value === 'edit')
 const lifetime = new AbortController()
 let request: AbortController | undefined
 onBeforeUnmount(() => {
@@ -67,7 +56,7 @@ async function read(cursor: string | null = null) {
   try {
     if (!valid(signal)) return
     if (!agent) {
-      const result = await props.adapter.readSessionDetails(props.scope, signal)
+      const result = await props.adapter.readSessionDetails(props.scope, signal, props.section)
       if (valid(signal)) data.value = result
     } else {
       const result = await props.adapter.readChildTranscript(props.scope, agent.id, cursor, signal)
@@ -78,8 +67,12 @@ async function read(cursor: string | null = null) {
     }
   } catch (e) {
     if (valid(signal)) {
-      history.value = undefined
-      data.value = undefined
+      // Only retain pages for the same scoped child on a temporary read failure.
+      // A changed scope, access denial or malformed reply must clear the view.
+      if (!agent || !temporaryTranscriptFailure(e)) {
+        history.value = undefined
+        data.value = undefined
+      }
       error.value = (e as Error).message
     }
   } finally {
@@ -97,41 +90,62 @@ function show(agent?: SessionDetails['children'][number]) {
   error.value = ''
   if (agent || !data.value) void read()
 }
-function stage(action: GoalChange['change']) {
-  objective.value = goal.value?.objective ?? ''
-  change.value = action
-  error.value = ''
+async function receive(result: CommandRecord) {
+  if (!valid(lifetime.signal)) return
+  if (result.action !== 'goal') throw new Error('操作记录范围不匹配。')
+  if (!operationSettled(result)) return
+  review.value = ''
+  change.value = undefined
+  await read()
+  if (result.state === 'rejected') error.value = '目标操作未执行，请核对当前目标和后台能力。'
 }
-async function submit() {
+async function checkResult() {
   const { signal } = lifetime
-  const action = change.value
-  if (!action || busy.value || review.value || !props.writable(signal)) return
+  if (busy.value || !review.value || !valid(signal)) return
   busy.value = true
   error.value = ''
   try {
+    await receive(await props.adapter.readCommand(props.scope, review.value, signal))
+  } catch (e) {
+    if (valid(signal)) error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+async function submit(objective?: string) {
+  const { signal } = lifetime
+  const action = change.value
+  if (!action || busy.value || review.value || !props.writable(signal) || !props.thread.attached) return
+  busy.value = true
+  error.value = ''
+  let submittedId = ''
+  try {
     const control = await props.adapter.readCommandControl(props.scope, signal)
-    if (!valid(signal) || !props.writable(signal)) return
+    if (!valid(signal) || !props.writable(signal) || !props.thread.attached) return
+    const pending = control.operations.find((op) => op.action === 'goal' && !operationSettled(op))
+    if (pending) {
+      review.value = pending.id
+      return
+    }
     if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
       throw new Error('目标暂不可修改，请核对操作记录。')
+    const goal = data.value?.goal
     const result = await props.adapter.changeGoal(
       props.scope,
       {
         change: action,
-        ...(goal.value?.updatedAt != null ? { expectedUpdatedAt: goal.value.updatedAt } : {}),
-        ...(editing.value ? { objective: objective.value.trim() } : {}),
+        ...(goal?.updatedAt != null ? { expectedUpdatedAt: goal.updatedAt } : {}),
+        ...(goal?.revision ? { expectedRevision: goal.revision } : {}),
+        ...(objective ? { objective } : {}),
       },
       (id) => {
-        review.value = id
+        submittedId = id
       },
     )
-    if (!valid(signal)) return
-    if (result.state === 'confirmed' || result.state === 'rejected') {
-      review.value = ''
-      change.value = undefined
-      await read()
-      if (result.state === 'rejected') error.value = '目标操作未执行，请核对当前目标和后台能力。'
-    }
+    if (!operationSettled(result)) review.value = submittedId
+    await receive(result)
   } catch (e) {
+    if (!definitelyNotSent(e)) review.value = submittedId
     if (valid(signal) && !review.value) error.value = (e as Error).message
   } finally {
     busy.value = false
@@ -139,26 +153,39 @@ async function submit() {
 }
 </script>
 <template>
-  <WorkspaceModal label="任务进度" :return-to="returnTo" @close="emit('close')">
+  <WorkspaceModal :label="label" :return-to="returnTo" @close="emit('close')">
     <header class="dialog-header">
-      <h2>任务进度</h2>
-      <button class="dialog-close icon-btn" type="button" aria-label="关闭任务进度" @click="emit('close')">
+      <div class="task-title">
+        <h2>{{ label }}</h2>
+        <p class="muted" dir="auto">{{ child?.title ?? thread.title }}</p>
+      </div>
+      <button
+        v-if="thread.attached && !change && !review"
+        class="outline"
+        type="button"
+        :disabled="busy"
+        @click="read()"
+      >
+        刷新
+      </button>
+      <button class="dialog-close icon-btn" type="button" :aria-label="'关闭' + label" @click="emit('close')">
         ×
       </button>
     </header>
     <div class="dialog-body progress-body">
-      <div class="progress-actions">
-        <button v-if="child" class="outline" @click="show()">返回任务进度</button>
-        <strong>{{ child?.title ?? thread.title }}</strong>
-        <button v-if="thread.attached && !change" class="outline" :disabled="busy" @click="read()">
-          刷新
-        </button>
-      </div>
-      <p v-if="!thread.attached" class="muted">接入会话后可查看任务进度。</p>
+      <p v-if="!thread.attached" class="muted">接入会话后可查看{{ label }}。</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-if="busy" role="status">正在处理…</p>
-      <template v-if="thread.attached && child">
-        <p class="muted">子智能体对话 · 只读</p>
+      <template v-if="thread.attached && review">
+        <p v-if="!busy" role="status">结果待核对。请查询原操作或前往操作记录，勿重复提交。</p>
+        <code>{{ review }}</code>
+        <button type="button" class="outline" :disabled="busy" @click="checkResult">核对结果</button>
+      </template>
+      <template v-else-if="thread.attached && child">
+        <div class="task-line">
+          <button class="outline" type="button" @click="show()">返回子智能体</button>
+          <span class="muted">只读对话</span>
+        </div>
         <button v-if="history?.nextCursor" class="outline" :disabled="busy" @click="read(history.nextCursor)">
           加载更早消息
         </button>
@@ -166,103 +193,86 @@ async function submit() {
         <section v-for="turn in history?.turns" :key="turn.id">
           <article v-for="item in turn.items" :key="item.id">
             <strong>{{ item.type === 'userMessage' ? '用户' : child.title }}</strong>
-            <p class="progress-text">{{ item.text }}</p>
+            <p class="task-text">{{ item.text }}</p>
             <small v-if="item.truncatedText">内容已截断</small>
           </article>
           <p v-if="turn.failureMessage" class="error">{{ turn.failureMessage }}</p>
         </section>
       </template>
       <template v-else-if="thread.attached && data">
-        <details open>
-          <summary>子智能体 · {{ data.children.length }}{{ data.moreChildren ? '+' : '' }}</summary>
+        <template v-if="section === 'children'">
           <p v-if="!data.hasChildren">当前后台无法提供子智能体信息。</p>
-          <p v-else-if="!data.children.length">暂无可见子智能体</p>
-          <button
-            v-for="agent in data.children"
-            :key="agent.id"
-            class="outline agent-row"
-            :disabled="busy || !!change"
-            @click="show(agent)"
-          >
-            <span>{{ agent.title }} · {{ agent.role || 'Agent' }}</span>
-            <span>{{ statuses[agent.status ?? ''] ?? agent.status ?? '未知' }} ›</span>
-          </button>
-          <small v-if="data.moreChildren">仅展示首批可核验的子智能体。</small>
-        </details>
-        <details open>
-          <summary>任务目标 {{ goal?.status ? '· ' + (statuses[goal.status] ?? goal.status) : '' }}</summary>
-          <template v-if="goal">
-            <p class="progress-text">{{ goal.objective }}</p>
-            <p v-if="goal.tokensUsed != null">
-              已用 {{ goal.tokensUsed.toLocaleString() }} Token<span v-if="goal.tokenBudget != null"
-                >，预算 {{ goal.tokenBudget.toLocaleString() }}</span
+          <p v-else-if="!data.children.length">
+            还没有可见的子智能体。Codex 分派任务后，可以在这里查看状态和只读对话。
+          </p>
+          <template v-else>
+            <div class="task-line">
+              <strong
+                >{{ data.children.length }}{{ data.moreChildren ? '+' : '' }} 个子智能体 ·
+                {{ activeAgents }} 个进行中</strong
               >
-            </p>
-            <p v-if="goal.timeUsedSeconds != null">耗时 {{ goal.timeUsedSeconds.toLocaleString() }} 秒</p>
-          </template>
-          <p v-else>{{ data.hasGoals ? '未设置任务目标' : '当前后台无法提供目标信息。' }}</p>
-          <p v-if="review && !busy" role="status">结果待核对，请查看操作记录，勿重复提交。{{ review }}</p>
-          <form v-else-if="change" @submit.prevent="submit">
-            <textarea
-              v-if="editing"
-              v-model="objective"
-              aria-label="目标内容"
-              required
-              maxlength="4000"
-              rows="4"
-            />
-            <p v-else>确认{{ labels[change] }}？</p>
-            <div class="progress-actions">
-              <button type="button" class="outline" :disabled="busy" @click="change = undefined">取消</button>
-              <button type="submit" :disabled="busy || (editing && !objective.trim())">
-                确认{{ labels[change] }}
-              </button>
+              <span class="muted">点开查看只读对话</span>
             </div>
-          </form>
-          <div v-else-if="writable() && data.hasGoals && !busy" class="progress-actions">
-            <button v-if="!goal" class="outline" @click="stage('create')">创建目标</button>
-            <template v-else-if="goal.updatedAt != null">
-              <button class="outline" @click="stage('edit')">编辑目标</button>
-              <button v-if="goal.status === 'active'" class="outline" @click="stage('pause')">
-                暂停目标
-              </button>
-              <button v-if="goal.status === 'paused'" class="outline" @click="stage('resume')">
-                恢复目标
-              </button>
-              <button class="outline" @click="stage('clear')">清除目标</button>
-            </template>
-          </div>
-        </details>
-        <details open>
-          <summary>
-            执行计划
-            <span v-if="steps.length"
-              >· 已完成 {{ steps.filter((s) => s.status === 'completed').length }} / {{ steps.length }}</span
+            <button
+              v-for="agent in data.children"
+              :key="agent.id"
+              type="button"
+              class="outline agent-row"
+              :disabled="busy"
+              @click="show(agent)"
             >
-          </summary>
-          <p v-if="!steps.length">暂未收到结构化计划。</p>
-          <ol v-else>
-            <li
-              v-for="(step, index) in steps"
-              :key="index"
-              :aria-current="step.status === 'inProgress' ? 'step' : undefined"
-            >
-              {{ statuses[step.status] ?? step.status }} · {{ step.step }}
-            </li>
-          </ol>
-        </details>
+              <span class="agent-name" :title="agent.title"
+                >{{ agent.title }}<small v-if="agent.role" class="muted"> · {{ agent.role }}</small></span
+              >
+              <span>{{ statuses[agent.status ?? ''] ?? agent.status ?? '未知' }} ›</span>
+            </button>
+            <small v-if="data.moreChildren">仅展示首批可核验的子智能体。</small>
+          </template>
+        </template>
+        <TaskPlan v-else-if="section === 'plan'" :plan="data.plan" />
+        <TaskGoal
+          v-else
+          v-model:change="change"
+          :goal="data.goal"
+          :supported="data.hasGoals"
+          :writable="writable()"
+          :busy="busy"
+          @confirm="submit"
+        />
       </template>
     </div>
   </WorkspaceModal>
 </template>
+
 <style scoped>
+.task-title {
+  min-width: 0;
+  flex: 1;
+}
+.task-title p {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dialog-header button,
+.progress-body :deep(button) {
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 14px;
+}
+.dialog-header .dialog-close {
+  font-size: 22px;
+}
 .progress-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   overflow-wrap: anywhere;
   align-content: start;
+  font-size: 14px;
 }
-.progress-actions,
+.progress-body :deep(.task-line),
 .agent-row {
   display: flex;
   align-items: center;
@@ -270,21 +280,38 @@ async function submit() {
   gap: 8px;
   flex-wrap: wrap;
 }
-.agent-row,
-textarea {
-  width: 100%;
-  margin-block: 4px;
+.progress-body :deep(.task-card) {
+  display: grid;
+  gap: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
 }
-summary {
-  cursor: pointer;
+.progress-body :deep(.task-status) {
   font-weight: 600;
-  min-height: 36px;
+  color: var(--chat-link);
 }
-.progress-text {
+.progress-body :deep(.task-sample) {
+  border-left: 3px solid var(--chat-link);
+  padding: 4px 12px;
+  user-select: text;
+}
+.agent-row {
+  width: 100%;
+  text-align: left;
+  flex-wrap: nowrap;
+}
+.agent-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.agent-row > :last-child {
+  flex: none;
+}
+.progress-body :deep(.task-text) {
   white-space: pre-wrap;
-}
-[aria-current='step'] {
-  font-weight: 700;
-  color: var(--accent);
 }
 </style>

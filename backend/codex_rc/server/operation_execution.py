@@ -394,7 +394,12 @@ class OperationExecutor:
             return await self._message(entry, thread, body, operation, authorize, before_send)
         elif action == "goal":
             await Workspaces(manager).change_goal(
-                thread, body.change, body.expectedUpdatedAt, body.objective, before_send=before_send
+                thread,
+                body.change,
+                body.expectedUpdatedAt,
+                body.objective,
+                expected_revision=body.expectedRevision,
+                before_send=before_send,
             )
         elif action == "settings":
             await entry.usage.change(thread, body.intent()["settings"], before_send=before_send)

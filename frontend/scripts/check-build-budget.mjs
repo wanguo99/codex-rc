@@ -59,7 +59,10 @@ const sliderAllowance = 3000
 const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute indicator.
 // Split out the lazy task dialog and the persistent terminal controls. Keep
 // the page, compressed workspace, individual chunk and clean-dist caps fixed.
-const progressAllowance = 10_000
+// The three task views and their controls share a single on-demand chunk.
+// Exclude its original 8,679 B below so other code cannot borrow the increase.
+const progressAllowance = 19_000
+const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
 const terminalControls = 6_000
 const timelineAndDiagnostics = 6_000
 // On-demand delete inspection, scoped image handoff and history recovery.
@@ -69,7 +72,11 @@ const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance },
-  taskProgress: { actual: sum(['TaskProgress']), max: 4500 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 7500 },
+  nonTerminalWithoutTasksRaw: {
+    actual: nonTerminal - groups.get('TaskProgress').raw,
+    max: 1_430_000 - 8679,
+  },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
   bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
@@ -85,7 +92,7 @@ const checks = {
   imageViewerRaw: { actual: groups.get('ImageViewer').raw, max: 5_000 },
   imageViewer: { actual: sum(['ImageViewer']), max: 2_800 },
   nonTerminalRaw: {
-    actual: jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw,
+    actual: nonTerminal,
     max:
       1_396_000 +
       sliderAllowance +

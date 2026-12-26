@@ -11,7 +11,9 @@ from browser_client import AsyncBrowserClient
 from browser_client import COOKIE
 from codex_rc.domain import ThreadState
 from codex_rc.rpc import RpcError
+from codex_rc.server.history_channel import HistoryIdentityUnavailable
 from codex_rc.session_scan import InvalidNativeResponse
+from codex_rc.transport import TransportFailure
 from test_sessions import T, metadata
 
 
@@ -26,7 +28,25 @@ class CatalogTests(CatalogFixture):
         for failure, reason, detail in (
             (TimeoutError("private"), "timeout", "历史消息读取超时"),
             (ConnectionError("private"), "transport", "历史消息读取连接暂时不可用"),
+            (HistoryIdentityUnavailable("private"), "history_identity", "历史消息读取时未能核实 Codex 账号"),
+            (
+                TransportFailure("ssh_socket_unavailable"),
+                "ssh_socket_unavailable",
+                "无法打开 Codex 控制套接字",
+            ),
+            (
+                TransportFailure("ssh_windows_proxy_unavailable"),
+                "ssh_windows_proxy_unavailable",
+                "无法打开 Codex 代理",
+            ),
+            (TransportFailure("codex_handshake"), "codex_handshake", "与 Codex 握手未完成"),
+            (TransportFailure("history_channel_busy"), "history_channel_busy", "通道仍在释放"),
             (InvalidNativeResponse("private"), "invalid_response", "历史消息返回格式异常"),
+            (
+                RpcError(-32601, "private", reason="items_list_unavailable"),
+                "items_list_unavailable",
+                "暂不支持按条分页读取",
+            ),
             (RpcError(-32000, "private"), "rpc", "历史消息暂时无法从 Codex 获取"),
         ):
             with self.assertLogs("codex_rc.server.budget", "WARNING") as logs:
@@ -43,6 +63,25 @@ class CatalogTests(CatalogFixture):
             self.assertEqual(result.json()["code"], "TARGET_READ_UNAVAILABLE")
             self.assertIn(detail, result.json()["detail"])
         self.assertEqual((await self.a.get(path)).status_code, 200)
+
+    async def test_history_diagnostics_sample_the_first_retry_and_bound_repeated_failures(self):
+        target = self.ids[0]
+        manager = self.runtime.active[target].manager
+        path = f"/api/v2/targets/{target}/threads/{T}/transcript"
+        with (
+            self.assertLogs("codex_rc.server.budget", "WARNING") as logs,
+            patch.object(manager.history, "transcript", side_effect=TransportFailure("private")),
+            patch("codex_rc.server.budget.monotonic", side_effect=[0, 1, 2, 3, 30]),
+        ):
+            results = [await self.a.get(path) for _ in range(5)]
+        self.assertTrue(all(result.status_code == 503 for result in results))
+        self.assertEqual(len(logs.output), 3)
+        for record, index in zip(logs.output, (0, 1, 4), strict=True):
+            self.assertIn(results[index].json()["requestId"], record)
+            self.assertIn("reason=transport", record)
+            self.assertNotIn("private", record)
+            self.assertNotIn("private", results[index].text)
+        self.assertIn("suppressed=2", logs.output[-1])
 
     async def test_diagnostics_are_owned_and_release_read_budget(self):
         owner = await self.a.get("/api/v2/diagnostics")

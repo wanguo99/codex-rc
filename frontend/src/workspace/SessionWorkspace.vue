@@ -3276,7 +3276,7 @@ function openTerminal() {
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
       :progress="
-        !previewMenu && !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
+        !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
           ? { scope: menuRow, adapter: props.adapter, current: identityCurrent, writable: writeReady }
           : undefined
       "

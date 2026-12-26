@@ -1,8 +1,10 @@
 """Isolated task progress, per-child authorisation and explicit Goal changes."""
 
+from unittest.mock import patch
 from uuid import uuid4
 
 from catalog_fixture import CatalogFixture
+from codex_rc.server.controls import GoalBody
 from test_child_approvals import spawned
 from test_sessions import T, OTHER
 
@@ -18,6 +20,64 @@ class TaskProgressTests(CatalogFixture):
     def body(self, **values):
         return {"connectionEpoch": self.manager.epoch, "operationId": str(uuid4()), **values}
 
+    async def test_details_sections_only_read_requested_data_and_keep_legacy_response(self):
+        self.wire.relationships[OTHER] = spawned()
+        state = self.manager.require(T)
+        state.active_turn = "current"
+        steps = [{"step": "Check tests", "status": "inProgress"}]
+        state.apply(
+            {"method": "turn/plan/updated", "params": {"threadId": T, "turnId": "current", "plan": steps}}
+        )
+        path = self.base + "/details"
+        self.wire.calls.clear()
+        response = await self.a.get(path)
+        self.assertEqual(response.status_code, 200, response.text)
+        legacy = response.json()
+        self.assertEqual([method for method, _ in self.wire.calls], ["thread/list", "thread/goal/get"])
+        self.assertEqual(legacy["children"]["items"][0]["id"], OTHER)
+        self.assertEqual(legacy["goal"]["goal"]["objective"], "fixture goal")
+        self.assertEqual(legacy["plan"], {"turnId": "current", "steps": steps})
+        calls = {"children": ["thread/list"], "goal": ["thread/goal/get"], "plan": []}
+        for section, expected in calls.items():
+            with self.subTest(section=section):
+                self.wire.calls.clear()
+                response = await self.a.get(path, params={"section": section})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual([method for method, _ in self.wire.calls], expected)
+                self.assertEqual(response.json(), legacy | {key: None for key in calls if key != section})
+
+    async def test_details_sections_enforce_authorization_attachment_and_enum(self):
+        path = self.base + "/details"
+        self.wire.calls.clear()
+        for invalid in ("", "all", "PLAN"):
+            self.assertEqual((await self.a.get(path, params={"section": invalid})).status_code, 422)
+        self.manager.require(T).attached = False
+        for section in ("children", "goal", "plan"):
+            query = {"section": section}
+            self.assertEqual((await self.b.get(path, params=query)).status_code, 404)
+            response = await self.a.get(path, params=query)
+            self.assertEqual(response.status_code, 200, response.text)
+            for key in ("children", "goal", "plan"):
+                self.assertIsNone(response.json()[key])
+        self.manager.allowlist = frozenset({OTHER})
+        for section in ("children", "goal", "plan"):
+            self.assertEqual((await self.a.get(path, params={"section": section})).status_code, 404)
+        self.assertEqual(self.wire.calls, [])
+
+    async def test_details_revalidates_thread_permission_after_native_read(self):
+        call = self.manager.rpc.call
+
+        async def revoke_after_read(method, params, **kwargs):
+            result = await call(method, params, **kwargs)
+            if method == "thread/goal/get":
+                self.manager.allowlist = frozenset({OTHER})
+            return result
+
+        with patch.object(self.manager.rpc, "call", revoke_after_read):
+            response = await self.a.get(self.base + "/details", params={"section": "goal"})
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertNotIn("fixture goal", response.text)
+
     async def test_child_page_is_read_only_and_rechecks_parent_account_epoch_and_allowlist(self):
         self.wire.relationships[OTHER] = spawned()
         path = self.base + f"/children/{OTHER}/transcript"
@@ -31,7 +91,9 @@ class TaskProgressTests(CatalogFixture):
         self.assertFalse(any(m in ("turn/start", "thread/resume") for m, _ in self.wire.calls))
         self.wire.calls.clear()
         self.assertEqual((await self.b.get(path, params=query)).status_code, 404)
-        self.assertEqual((await self.a.get(path, params={"epoch": "old"})).status_code, 409)
+        stale = await self.a.get(path, params={"epoch": "old"})
+        self.assertEqual(stale.status_code, 409)
+        self.assertIn("重新打开「子智能体」", stale.text)
         self.manager.allowlist = frozenset({T})
         self.assertEqual((await self.a.get(path, params=query)).status_code, 404)
         self.manager.allowlist = frozenset()
@@ -58,6 +120,68 @@ class TaskProgressTests(CatalogFixture):
             }
         )
         self.assertIsNone(state.task_plan)
+
+    async def read_goal(self):
+        response = await self.a.get(self.base + "/details", params={"section": "goal"})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["goal"]["goal"]
+
+    async def test_goal_revision_rejects_same_second_changes_without_native_mutation(self):
+        original = self.wire.goal.copy()
+        goal = await self.read_goal()
+        self.assertRegex(goal["revision"], r"^[0-9a-f]{64}$")
+        for changed, action in [
+            ({"objective": "another device edited this"}, {"change": "edit", "objective": "stale"}),
+            ({"status": "paused"}, {"change": "clear"}),
+            ({"tokenBudget": 5000}, {"change": "pause"}),
+            ({"createdAt": 1}, {"change": "clear"}),
+        ]:
+            with self.subTest(changed=changed):
+                self.wire.goal = {**original, **changed}
+                body = self.body(
+                    **action, expectedUpdatedAt=goal["updatedAt"], expectedRevision=goal["revision"]
+                )
+                self.wire.calls.clear()
+                response = await self.a.patch(self.base + "/goal", json=body)
+                self.assertEqual(response.json()["state"], "rejected")
+                self.assertEqual(
+                    [m for m, _ in self.wire.calls if m.startswith("thread/goal/")], ["thread/goal/get"]
+                )
+
+    async def test_goal_revision_ignores_counters_and_never_reaches_native_params(self):
+        goal = await self.read_goal()
+        self.wire.goal.update(tokensUsed=123, timeUsedSeconds=10)
+        self.assertEqual((await self.read_goal())["revision"], goal["revision"])
+        body = self.body(
+            change="edit", objective="updated", expectedUpdatedAt=1, expectedRevision=goal["revision"]
+        )
+        self.wire.calls.clear()
+        path = self.base + "/goal"
+        reply = await self.a.patch(path, json=body)
+        self.assertEqual(reply.json()["state"], "confirmed")
+        self.assertEqual((await self.a.patch(path, json=body)).json(), reply.json())
+        different = await self.a.patch(path, json={**body, "expectedRevision": "f" * 64})
+        self.assertEqual(different.status_code, 409)
+        self.assertEqual(
+            [(m, p) for m, p in self.wire.calls if m.startswith("thread/goal/")],
+            [
+                ("thread/goal/get", {"threadId": T}),
+                ("thread/goal/set", {"threadId": T, "objective": "updated", "origin": "user"}),
+            ],
+        )
+
+    async def test_goal_revision_validation_and_legacy_fingerprint(self):
+        pause = self.body(change="pause", expectedUpdatedAt=1)
+        # Exact JSON intent used by the journal before expectedRevision existed.
+        self.assertEqual(GoalBody(**pause).model_dump(mode="json"), {**pause, "objective": None})
+        for invalid in [
+            {**pause, "expectedRevision": "a" * 63},
+            {**pause, "expectedRevision": "A" * 64},
+            self.body(change="create", objective="new", expectedRevision="a" * 64),
+        ]:
+            response = await self.a.patch(self.base + "/goal", json=invalid)
+            self.assertEqual(response.status_code, 422, response.text)
+        self.assertFalse(any(m.startswith("thread/goal/") for m, _ in self.wire.calls))
 
     async def test_goal_changes_are_current_authorized_explicit_and_not_replayed(self):
         path = self.base + "/goal"

@@ -9,13 +9,17 @@ from websockets.frames import Close
 
 from codex_rc.history_loading import DEFER_OUTPUT, item_page
 from codex_rc.rpc import RpcError
-from codex_rc.server.history_channel import TargetAppServer
+from codex_rc.server.history_channel import HistoryIdentityUnavailable, TargetAppServer
 
 
 ACCOUNT = {
     "account": {"type": "chatgpt"},
     "userId": "fixture-user",
     "workspaceRouting": {"chatgptAccountId": "fixture-workspace"},
+}
+ROUTING_READY = {
+    "method": "account/updated",
+    "params": {"authMode": "chatgpt", "planType": "plus", "reason": "workspaceRoutingReady"},
 }
 PAGE = {
     "threadId": "fixture-thread",
@@ -39,6 +43,7 @@ class Wire:
         self.sent = []
         self.incoming = asyncio.Queue()
         self.closed = False
+        self.identity_events = ()
 
     async def connect(self):
         return self
@@ -80,6 +85,8 @@ class Wire:
             return
         if method == "account/read":
             assert message["params"] == {"refreshToken": False}
+            for event in self.identity_events:
+                self.incoming.put_nowait(event)
             self.reply(message, self.account)
         elif method == "accountSession/list":
             assert message["params"] == {"refreshWorkspaceMetadata": False}
@@ -102,12 +109,14 @@ class Primary(Wire):
     def __init__(self):
         super().__init__(asyncio.Queue(), ACCOUNT)
         self.history_account = ACCOUNT
+        self.history_identity_events = ()
         self.children = []
 
     def history_transport(self):
         if self.closed or any(not channel.closed for channel in self.children):
             raise AssertionError("History opened without a live parent or before previous channel closed")
         channel = Wire(self.requests, self.history_account)
+        channel.identity_events = self.history_identity_events
         self.children.append(channel)
         return channel
 
@@ -189,7 +198,7 @@ class HistoryChannelTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(primary=primary, secondary=secondary):
                 self.primary.account, self.primary.history_account = primary, secondary
-                with self.assertRaises(ConnectionError):
+                with self.assertRaises(HistoryIdentityUnavailable):
                     await self.page()
                 self.assertTrue(self.primary.children[-1].closed)
                 await self.assert_live()
@@ -201,6 +210,62 @@ class HistoryChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("accountSession/list", [msg["method"] for msg in child.sent])
         child.reply(request)
         self.assertEqual(await task, RESULT)
+
+    async def test_routing_ready_during_item_read_keeps_reply_and_channel(self):
+        task = self.page()
+        child, request = await self.request()
+        child.incoming.put_nowait(ROUTING_READY)
+        child.reply(request)
+        self.assertEqual(await task, RESULT)
+        second = self.page(cursor="older")
+        reused, request = await self.request()
+        self.assertIs(reused, child)
+        reused.incoming.put_nowait(
+            ROUTING_READY | {"params": ROUTING_READY["params"] | {"authMode": "chatgptAuthTokens"}}
+        )
+        reused.reply(request)
+        self.assertEqual(await second, RESULT)
+        self.assertFalse(child.closed)
+        self.assertEqual(self.events, [])
+        await self.assert_live()
+
+    async def test_routing_ready_during_identity_read_still_requires_same_owner(self):
+        self.primary.history_identity_events = (ROUTING_READY,)
+        self.primary.history_account = ACCOUNT | {"userId": "other-user"}
+        with self.assertRaises(ConnectionError):
+            await self.page()
+        self.assertTrue(self.primary.children[-1].closed)
+        await self.assert_live()
+        self.primary.history_account = ACCOUNT
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(item_page(self.rpc, PAGE, lambda: None))
+            child, request = await self.request()
+            child.reply(request)
+        self.assertEqual(task.result(), RESULT)
+        self.assertEqual(sum(msg["method"] == "account/read" for msg in self.primary.sent), 2)
+        self.assertEqual(sum(msg["method"] == "account/read" for msg in child.sent), 1)
+        await self.assert_live()
+
+    async def test_routing_ready_cannot_clear_previous_account_invalidation(self):
+        for update in (
+            {"params": {"authMode": "apikey", "planType": None, "reason": None}},
+            {"params": {"authMode": "chatgpt", "planType": "plus", "reason": "unknown"}},
+            {"params": {"authMode": "chatgpt", "planType": "plus", "reason": "futureReason"}},
+            {"params": {"authMode": "chatgpt", "planType": "plus"}},
+            {"params": {"authMode": None, "planType": None, "reason": "workspaceRoutingReady"}},
+            {"params": {"authMode": "apikey", "planType": None, "reason": "workspaceRoutingReady"}},
+            ROUTING_READY | {"id": 77},
+        ):
+            with self.subTest(update=update):
+                task = self.page()
+                child, request = await self.request()
+                child.incoming.put_nowait({"method": "account/updated"} | update)
+                child.incoming.put_nowait(ROUTING_READY)
+                child.reply(request)
+                with self.assertRaises(HistoryIdentityUnavailable):
+                    await task
+                self.assertTrue(child.closed)
+                await self.assert_live()
 
     async def test_account_change_during_read_discards_reply_and_rechecks_next_channel(self):
         task = self.page()

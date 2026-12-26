@@ -6,12 +6,16 @@ import asyncio
 
 from websockets.exceptions import ConnectionClosed
 
-from ..rpc import AppServer, RpcError
+from ..rpc import AppServer, RpcError, is_workspace_routing_ready
 from ..transport import HistoryChannelRetiring
 from ..usage import Usage
 
 ITEM_READS = frozenset({"thread/items/list", "thread/items/read"})
 HISTORY_METHODS = ITEM_READS | {"initialize", "initialized", "account/read", "accountSession/list"}
+
+
+class HistoryIdentityUnavailable(ConnectionError):
+    """Matching native identities could not be established or retained."""
 
 
 class _HistoryClient(AppServer):
@@ -24,7 +28,7 @@ class _HistoryClient(AppServer):
         self.account_changed = False
 
     def observe(self, message, sequence):
-        if message["method"] == "account/updated":
+        if message["method"] == "account/updated" and not is_workspace_routing_ready(message):
             self.account_changed = True
 
     async def send(self, msg, *, before_send=None):
@@ -72,7 +76,7 @@ class TargetAppServer(AppServer):
             primary = await Usage.read_identity(self, fresh=True, allow_accountless=True)
             secondary = await Usage.read_identity(client, fresh=True, allow_accountless=True)
             if primary is None or primary != secondary or client.account_changed:
-                raise ConnectionError("History account unavailable")
+                raise HistoryIdentityUnavailable
         return client
 
     async def call(self, method, params, timeout=20, *, before_send=None):
@@ -85,12 +89,9 @@ class TargetAppServer(AppServer):
                 client = await self._open_history()
 
                 def current():
-                    if (
-                        self.closed.is_set()
-                        or self._history is not client
-                        or client.closed.is_set()
-                        or client.account_changed
-                    ):
+                    if client.account_changed:
+                        raise HistoryIdentityUnavailable
+                    if self.closed.is_set() or self._history is not client or client.closed.is_set():
                         raise ConnectionResetError("History connection changed")
 
                 def authorize():

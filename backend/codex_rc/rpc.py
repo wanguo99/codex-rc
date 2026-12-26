@@ -18,6 +18,18 @@ from .transport import AppServerTransport
 log = logging.getLogger(__name__)
 
 
+def is_workspace_routing_ready(message: dict) -> bool:
+    """Codex 0.180 can finish same-owner routing discovery after initialize."""
+    params = message.get("params")
+    return (
+        message.get("method") == "account/updated"
+        and "id" not in message
+        and isinstance(params, dict)
+        and params.get("reason") == "workspaceRoutingReady"
+        and params.get("authMode") in ("chatgpt", "chatgptAuthTokens")
+    )
+
+
 class RpcError(Exception):
     def __init__(self, code: int, message: str, *, reason: str | None = None):
         super().__init__(message)

@@ -1973,6 +1973,18 @@
             "title": "Connectionepoch",
             "type": "string"
           },
+          "expectedRevision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedrevision"
+          },
           "expectedUpdatedAt": {
             "anyOf": [
               {
@@ -2036,6 +2048,18 @@
           "objective": {
             "title": "Objective",
             "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           },
           "status": {
             "anyOf": [
@@ -19357,6 +19381,27 @@
               "default": false,
               "title": "Archived",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "children",
+                    "goal",
+                    "plan"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Section"
             }
           },
           {

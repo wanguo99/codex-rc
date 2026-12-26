@@ -57,6 +57,9 @@ export const READ_CONNECTION_LOST = 'codex-rc:read-connection-lost'
 export const READ_CONNECTION_RESTORED = 'codex-rc:read-connection-restored'
 let readConnectionLost = false
 export const isTransientReadError = (error: unknown) => error instanceof ApiError && error.transientRead
+export function temporaryTranscriptFailure(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.transientRead || error.status === 429 || error.status >= 500)
+}
 export function reportReadConnectionLoss() {
   if (readConnectionLost) return
   readConnectionLost = true
@@ -154,6 +157,10 @@ export async function request<T>(
     method === 'GET' ||
     (method === 'POST' &&
       /^\/api\/v2\/targets\/[^/]+\/(?:directory-tree|threads\/[^/]+\/history-search)$/.test(path))
+  // Transcript views own their retry and error UI. Leave room for the
+  // server's 25 s deadline and its diagnostic response on a slow link.
+  const transcript = method === 'GET' && /\/transcript(?:\?|$)/.test(path)
+  if (transcript) retryReads = false
   // Safe reads may be retried; every mutation still makes exactly one attempt.
   // An individual read without a cancellation owner has a bounded retry window.
   const began = Date.now()
@@ -196,7 +203,10 @@ export async function request<T>(
     const abort = () => controller?.abort(signal?.reason)
     if (controller) signal?.addEventListener('abort', abort, { once: true })
     const timeout = controller
-      ? window.setTimeout(() => controller.abort(), /\/(state|auth\/session)$/.test(path) ? 12000 : 25000)
+      ? window.setTimeout(
+          () => controller.abort(),
+          transcript ? 30000 : /\/(state|auth\/session)$/.test(path) ? 12000 : 25000,
+        )
       : undefined
     const connectionError = (status: number) => new ApiError('网络连接异常。', status, undefined, true)
     try {

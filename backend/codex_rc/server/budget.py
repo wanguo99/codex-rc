@@ -61,6 +61,7 @@ class ReadFailureLog:
             "active_threads",
             "threads",
             "transcript",
+            "child_transcript",
             "item",
             "get_reading",
             "delete_diagnostics",
@@ -74,11 +75,18 @@ class ReadFailureLog:
             limit = "request_rate"
         key = view, status, limit, reason
         now = monotonic()
-        previous, skipped = self.samples.get(key, (None, 0))
+        # The selected transcript can automatically retry its first 503 once.
+        # Capture both request IDs while still bounding repeated failures.
+        samples = 2 if view == "transcript" and status == 503 else 1
+        previous, count = self.samples.get(key, (None, 0))
         if previous is not None and now - previous < 30:
-            self.samples[key] = previous, skipped + 1
-            return
-        self.samples[key] = now, 0
+            self.samples[key] = previous, count + 1
+            if count >= samples:
+                return
+            skipped = 0
+        else:
+            self.samples[key] = now, 1
+            skipped = max(0, count - samples)
         log.warning(
             "Workspace read failed view=%s status=%d limit=%s request_id=%s suppressed=%d reason=%s",
             view,

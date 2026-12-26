@@ -172,12 +172,18 @@ class DeleteDiagnosticsView(BaseModel):
 class GoalBody(OperationBody):
     change: Literal["create", "edit", "pause", "resume", "clear"]
     expectedUpdatedAt: int | None = Field(None, ge=0, strict=True)
+    # Keep operation fingerprints unchanged for clients predating goal revisions.
+    expectedRevision: str | None = Field(
+        None, pattern=r"^[0-9a-f]{64}$", exclude_if=lambda value: value is None
+    )
     objective: (
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] | None
     ) = None
 
     @model_validator(mode="after")
     def validate_change(self):
+        if self.change == "create" and "expectedRevision" in self.model_fields_set:
+            raise ValueError("创建目标时不能指定已有版本。")
         if (self.change in ("create", "edit")) != (self.objective is not None) or (
             self.change == "create"
         ) != (self.expectedUpdatedAt is None):

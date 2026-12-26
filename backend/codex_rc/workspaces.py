@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import time
 from pathlib import PurePosixPath, PureWindowsPath
@@ -10,6 +12,14 @@ from collections.abc import Awaitable, Callable
 from .session_scan import catalog_page, spawn_parent
 from .sessions import ReadScope, SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
+
+
+def _goal_revision(goal: dict) -> str:
+    # Native updatedAt has second precision. Bind edits to the observed goal,
+    # excluding counters that may advance without changing the user's intent.
+    fields = ("threadId", "createdAt", "objective", "status", "tokenBudget")
+    payload = json.dumps([goal.get(key) for key in fields], separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def windows_workspace(cwd):
@@ -235,18 +245,27 @@ class Workspaces:
             raise Conflict("无法核对任务目标。")
         if goal.get("threadId") != ident:
             raise Conflict("目标会话不匹配。")
+        updated = goal.get("updatedAt") if len(goal["objective"]) <= 4000 else None
         return {
             "goal": {
                 k: goal[k] for k in ("status", "tokenBudget", "tokensUsed", "timeUsedSeconds") if k in goal
             }
             | {
                 "objective": goal["objective"][:4000],
-                "updatedAt": goal.get("updatedAt") if len(goal["objective"]) <= 4000 else None,
+                "updatedAt": updated,
+                "revision": _goal_revision(goal) if updated is not None else None,
             }
         }
 
     async def change_goal(
-        self, ident: str, action: str, expected: int | None, objective: str | None, *, before_send
+        self,
+        ident: str,
+        action: str,
+        expected: int | None,
+        objective: str | None,
+        *,
+        expected_revision: str | None = None,
+        before_send,
     ):
         m = self.manager
         state = m.require(ident)
@@ -267,8 +286,13 @@ class Workspaces:
             check()
             current = (await self.goal(ident))["goal"]
             check()
-            if (current is None) != (action == "create") or (
-                current and (expected is None or current.get("updatedAt") != expected)
+            if (
+                (current is None) != (action == "create")
+                or (current and (expected is None or current.get("updatedAt") != expected))
+                or (
+                    expected_revision is not None
+                    and (not current or current["revision"] != expected_revision)
+                )
             ):
                 raise Conflict("任务目标已变化，请刷新。")
             params = {"threadId": ident, "origin": "user"}
