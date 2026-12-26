@@ -198,5 +198,10 @@ class TerminalInventory:
                 # can then queue one additional read while the cooldown is active.
                 slots = await self.refresh()
                 inspect.clear()
+                current = next((s for s in slots or [] if s["instance"] == managed.instance), None)
+                if current:
+                    # Measure the next change against the state the user just
+                    # saw, even for a short task between two regular polls.
+                    last, saved_at = current["state"], current["confirmedAt"]
                 await send(dict(type="inventory", slots=slots))
                 await asyncio.sleep(1)

@@ -93,6 +93,30 @@ class TerminalStatusTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(Refused, "changed"):
             await self.inventory.refresh()
 
+    async def test_missing_initial_observation_recovers_without_replacing_another_instance(self):
+        self.store.save_terminal.side_effect = [False, True]
+        self.assertTrue(await self.inventory.record(self.managed, "idle", 12))
+        self.assertEqual(
+            [call.kwargs["expected_instance"] for call in self.store.save_terminal.await_args_list],
+            [self.managed.instance, None],
+        )
+
+    async def test_poll_reports_return_to_idle_after_manual_probe_observed_a_short_task(self):
+        inspect = Mock()
+        inspect.wait = AsyncMock(side_effect=[True, TimeoutError(), asyncio.CancelledError()])
+        send = AsyncMock()
+        with (
+            patch.object(self.inventory, "scan", return_value=[slot(1, "idle", 10)]),
+            patch.object(self.inventory, "refresh", return_value=[slot(1, "active", 14)]),
+            patch.object(Managed, "status", return_value="idle"),
+            patch("codex_rc.server.terminal_status.timestamp", return_value=18),
+            patch("codex_rc.server.terminal_status.asyncio.sleep"),
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await self.inventory.observe(self.managed, None, inspect, send)
+        self.assertEqual(send.await_count, 3)
+        send.assert_awaited_with(dict(type="status", state="idle", confirmedAt=18))
+
     async def test_pty_eof_only_reports_end_after_verification_and_never_kills(self):
         process = Mock()
         process.stdout.read = AsyncMock(return_value=b"")
