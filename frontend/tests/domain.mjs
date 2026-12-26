@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
+import {
+  scopeKey,
+  sessionKey,
+  sessionRefKey,
+  interactionKey,
+  identityKey,
+  currentScope,
+} from '../src/domain/scope.ts'
 import {
   appearanceKeys,
   historyOwner,
@@ -62,7 +69,8 @@ test('same thread and request IDs stay distinct across environments and epochs',
   const west = { ...east, target: 'west' }
   const reconnected = { ...east, epoch: 'second' }
   const refs = [east, west, reconnected]
-  assert.equal(new Set(refs.map((r) => sessionKey(r.target, r.epoch, r.threadId))).size, 3)
+  assert.equal(new Set(refs.map(sessionRefKey)).size, 3)
+  for (const r of refs) assert.equal(sessionRefKey(r), sessionKey(r.target, r.epoch, r.threadId))
   assert.equal(new Set(refs.map((r) => interactionKey(r, 'same-request'))).size, 3)
   assert.notEqual(scopeKey(east), scopeKey(west))
   const versions = { east: { epoch: 'second', revision: 1 }, west: { epoch: 'first', revision: 3 } }

@@ -13,12 +13,11 @@ import {
   type CommandRecord,
   type SessionCommand,
 } from '../domain/operation'
-import { sessionKey, type IdentityContext, type SessionRef } from '../domain/scope'
+import { sessionRefKey as key, type IdentityContext, type SessionRef } from '../domain/scope'
 import { useOperationJournal } from './operationJournal'
 import { useReceiptChecks } from './receiptChecks'
 import { acceptsPlanUpdate } from './planMode'
 
-const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration }
 

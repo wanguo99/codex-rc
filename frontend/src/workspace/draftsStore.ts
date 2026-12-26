@@ -1,7 +1,7 @@
 import { onScopeDispose, ref } from 'vue'
 import {
   currentScope,
-  sessionKey,
+  sessionRefKey as keyOf,
   type SessionRef,
   type EnvironmentScope,
   type EnvironmentVersions,
@@ -14,7 +14,6 @@ type Draft = Content & {
 }
 type Recovery = { text: string; account: string; originEpoch: string }
 const recoveryKey = (target: string, thread: string) => JSON.stringify([target, thread])
-const keyOf = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
 const empty = (): Content => ({ text: '', images: [], files: [] })
 const hasInput = (entry: Content) => !!(entry.text || entry.images.length || entry.files.length)
 const content = ({ text, images, files }: Content): Content => ({

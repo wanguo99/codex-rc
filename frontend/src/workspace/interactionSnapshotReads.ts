@@ -1,4 +1,4 @@
-import { sessionKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
+import { sessionRefKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
 import type { RequestWindowSnapshot } from '../interactionWindows'
 
 type ReadSnapshot<S, T> = (scope: S, signal: AbortSignal, current: () => boolean) => Promise<T>
@@ -14,12 +14,7 @@ export function createInteractionSnapshotReads(
   versionFor: (scope: SessionRef) => string | null,
   load: ReadSnapshot<SessionRef, RequestWindowSnapshot>,
 ) {
-  return createSharedSnapshotReads(
-    (scope) => sessionKey(scope.target, scope.epoch, scope.threadId),
-    versionFor,
-    load,
-    15000,
-  )
+  return createSharedSnapshotReads(sessionRefKey, versionFor, load, 15000)
 }
 
 // Each caller owns its wait. The shared GET is abandoned only when the last

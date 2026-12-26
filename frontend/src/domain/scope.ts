@@ -18,6 +18,7 @@ export type EnvironmentVersions = Record<
 export const scopeKey = (scope: EnvironmentScope) => JSON.stringify([scope.target, scope.epoch])
 export const sessionKey = (target: string, epoch: string, thread: string) =>
   JSON.stringify([target, epoch, thread])
+export const sessionRefKey = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 export const interactionKey = (ref: SessionRef, requestKey: string) =>
   JSON.stringify([ref.target, ref.epoch, ref.threadId, requestKey])
 export const identityKey = (identity: IdentityContext) =>

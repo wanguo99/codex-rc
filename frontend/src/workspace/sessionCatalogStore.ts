@@ -1,7 +1,13 @@
 import { computed, ref, type Ref } from 'vue'
 import type { PendingIndexSnapshot } from '../adapters/ports'
 import type { EnvironmentCatalogResult, CatalogPage } from '../domain/environment'
-import { scopeKey, sessionKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
+import {
+  scopeKey,
+  sessionKey,
+  sessionRefKey as rowKey,
+  type EnvironmentScope,
+  type SessionRef,
+} from '../domain/scope'
 import type { ThreadSummary } from '../domain/session'
 import { isKnownTime } from '../sessionSorting'
 
@@ -12,7 +18,7 @@ export type SessionRowRef = SessionRef & {
   label: string
   loaded: boolean | null
 }
-export const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
+export { rowKey }
 
 // A mute event carries no session IDs. While its settings read is in flight,
 // allow existing, unchanged alerts to stay open without surfacing new ones.

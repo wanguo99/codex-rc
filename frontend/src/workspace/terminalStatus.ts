@@ -1,5 +1,10 @@
 import { onBeforeUnmount, shallowReactive, shallowRef, watch, type Ref } from 'vue'
-import { currentScope, sessionKey, type EnvironmentVersions, type SessionRef } from '../domain/scope'
+import {
+  currentScope,
+  sessionRefKey as key,
+  type EnvironmentVersions,
+  type SessionRef,
+} from '../domain/scope'
 import type { TerminalSlot } from '../domain/session'
 import { inspectTerminal } from './terminalSocket'
 
@@ -76,7 +81,6 @@ type Report = { scope: SessionRef; slots: TerminalSlot[]; failedAt?: number }
 // A live pane may be newer than an in-flight page. Keep only scoped metadata in memory.
 export function useTerminalReports(versions: Ref<EnvironmentVersions | null>) {
   const observations = shallowReactive(new Map<string, Report>())
-  const key = (s: SessionRef) => sessionKey(s.target, s.epoch, s.threadId)
   const pending = shallowRef<{ scope: SessionRef; controller: AbortController }>()
   function cancel() {
     pending.value?.controller.abort()

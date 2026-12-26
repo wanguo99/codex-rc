@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
-import { currentScope, sessionKey, type EnvironmentVersions, type SessionRef } from '../domain/scope'
+import {
+  currentScope,
+  sessionRefKey as key,
+  type EnvironmentVersions,
+  type SessionRef,
+} from '../domain/scope'
 import type { TerminalSlot } from '../domain/session'
 import type { ResumeEndpoint } from '../terminalResume'
 import TerminalPane from './TerminalPane.vue'
@@ -37,7 +42,6 @@ const emit = defineEmits<{
 }>()
 const confirmSystemPaste = defineModel<boolean>('confirmSystemPaste', { required: true })
 const page = crypto.randomUUID()
-const key = (s: SessionRef) => sessionKey(s.target, s.epoch, s.threadId)
 const panes = ref<Pane[]>([])
 const panels = new Map<string, InstanceType<typeof TerminalPane>>()
 const available = shallowReactive(new Map<string, Record<number, string>>())

@@ -1,7 +1,7 @@
 import { computed, shallowRef, nextTick, onBeforeUnmount, ref, watch, watchEffect, type Ref } from 'vue'
 import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
-import { sessionKey } from '../domain/scope'
+import { sessionRefKey as key } from '../domain/scope'
 import type { HistoryPage, Turn } from '../domain/session'
 import {
   applyLivePatch,
@@ -19,7 +19,6 @@ import { useHistoryWindow } from './historyWindow'
 import { messageKey } from '../messageSearch'
 import { ApiError, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 
-const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type ReadKind = 'open' | 'rebind' | 'recover' | 'restore' | 'latest' | 'older' | 'sync' | 'gap' | 'bridge'
 
 /** One reader owns the scroll position, cursor and cancellation for its selected session. */
@@ -261,10 +260,13 @@ export function useTranscriptReader(
     if (!view?.contains(node)) return
     const bounds = view.getBoundingClientRect()
     const rect = node.getBoundingClientRect()
+    // Preserve any pending user scroll. Centering a search match or keeping
+    // an activity button in place must not write a cross-device bookmark.
+    flushPosition()
     manualUntil = 0
     following.value = false
     view.scrollTop += rect.top - (offset ?? bounds.top + (bounds.height - rect.height) / 2)
-    moved()
+    invalidateAnchor()
     rememberGeometry(view)
     revealJumps()
   }
@@ -459,13 +461,16 @@ export function useTranscriptReader(
     }
     return null
   }
-  function moved(start?: Element) {
+  function invalidateAnchor(start?: Element) {
     aligned = undefined
+    restored = undefined
     replyStart = start
     movement++
+  }
+  function moved(start?: Element) {
+    invalidateAnchor(start)
     if (following.value && !browsing) return
     browsing = !following.value
-    restored = undefined
     window.clearTimeout(saveTimer)
     saveTimer = window.setTimeout(flushPosition, 1000)
     if (following.value) flushPosition()

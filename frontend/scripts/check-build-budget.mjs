@@ -20,6 +20,8 @@ const known = [
   'RcApp',
   'SessionWorkspace',
   'composerStatus',
+  'transcriptStore',
+  'terminalControls',
   'mathRenderer',
   'SshTerminal',
   'TaskProgress',
@@ -63,19 +65,25 @@ const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute ind
 // Isolate the mode/clock row and the on-demand proposal/goal dialogs. Count
 // both initial chunks together against the existing compressed workspace cap.
 const composerAllowance = 8_000
-const progressAllowance = 28_000
+// The explicit create-only / start choice, receipts and dated checklist.
+const progressAllowance = 28_000 + 4_800
 // The existing menu, command journal, API adapter and their guards stay in
 // the workspace. Bound their growth separately from the task components.
 // Keep the release review lazy, outside the shared target setting and the
 // initial workspace. Only the waiting status and manual restore need both.
-const planControls = 8_700
+const planControls = 8_700 + 350
 const planRelease = 5_000
 const planIntegration = 5_000 + 1_800 + 1_600 // guards, receipts, live wait and scoped history lookup
 const planGrowth =
   composerAllowance + progressAllowance - 19_000 + planIntegration + planControls + planRelease
 const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
 const mobileRailSwipe = 650 // Reuse the chat gesture handler, including the drawer and backdrop transitions.
-const terminalControls = 6_000
+// Keep the read-only list controller separate from the lazy terminal emulator.
+const terminalInventory = 2_800
+const terminalControls = 6_000 + terminalInventory
+const terminalList = 6_700
+// Ordered WSS recovery, a bounded history window and reloadable page metadata.
+const recoveryWindow = 11_800
 const timelineAndDiagnostics = 6_000
 // On-demand delete inspection, scoped image handoff and history recovery.
 const deletionAndRecovery = 11_000
@@ -86,15 +94,17 @@ const additions =
   composerAllowance +
   planIntegration +
   terminalControls +
+  terminalList +
+  recoveryWindow +
   timelineAndDiagnostics +
   deletionAndRecovery
 const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance },
-  taskProgress: { actual: sum(['TaskProgress']), max: 10_500 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 11_900 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls },
-  planControls: { actual: sum(['planControls']), max: 4_250 },
+  planControls: { actual: sum(['planControls']), max: 4_400 },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
   planRelease: { actual: sum(['PlanRelease']), max: 2_500 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
@@ -105,13 +115,23 @@ const checks = {
       groups.get('composerStatus').raw -
       groups.get('planControls').raw -
       groups.get('PlanRelease').raw,
-    max: 1_430_000 - 8679 + planIntegration + mobileRailSwipe,
+    max: 1_430_000 - 8679 + planIntegration + mobileRailSwipe + terminalList + recoveryWindow,
   },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
   bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
   loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
   workspace: { actual: sum(['SessionWorkspace', 'composerStatus']), max: 190_000 },
+  // Both controllers load with the workspace. Keep the aggregate visible when
+  // code moves between the independently budgeted chunks.
+  workspaceWithControllers: {
+    actual: sum(['SessionWorkspace', 'composerStatus', 'transcriptStore', 'terminalControls']),
+    max: 200_000,
+  },
+  transcriptStoreRaw: { actual: groups.get('transcriptStore').raw, max: 21_500 },
+  transcriptStore: { actual: sum(['transcriptStore']), max: 8_700 },
+  terminalListRaw: { actual: groups.get('terminalControls').raw, max: terminalList },
+  terminalList: { actual: sum(['terminalControls']), max: 3_100 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
   terminal: { actual: sum(['SshTerminal']), max: 95_000 },
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 + terminalControls },
@@ -133,10 +153,15 @@ const checks = {
       planRelease +
       composerAllowance +
       planIntegration +
+      terminalList +
+      recoveryWindow +
       timelineAndDiagnostics +
       deletionAndRecovery,
   },
-  pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 + planGrowth },
+  pageJsCssRaw: {
+    actual: jsCssRaw - groups.get('flowchartWorker').raw,
+    max: 1_660_000 + planGrowth + terminalList + recoveryWindow + terminalInventory,
+  },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
   jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance + routingAllowance + additions },

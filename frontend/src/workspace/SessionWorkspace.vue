@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  provide,
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
@@ -12,8 +11,8 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
-import { conversationHealth } from '../connectionHealth'
-import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
+import { useTranscriptSync } from './transcriptSync'
+import { useTerminalWorkspace } from './terminalWorkspace'
 import { sshTerminalEnabled } from '../adapters/deployment'
 import UpdateProgress from './UpdateProgress.vue'
 import { useServiceUpdates } from './serviceUpdates'
@@ -660,62 +659,18 @@ const sendingBubble = computed(
     sendingMessage.value ||
     (commandBusy.value && visibleOutgoing.value.some((item) => item.state === 'submitting')),
 )
-const liveHistoryScope = computed(() => {
-  const scope = selected.value
-  return scope && !archived.value && (!mobile.value || mobileChat.value) && currentRowScope(scope)
-    ? scope
-    : null
-})
-provide(conversationHealth, (target, epoch) => {
-  const scope = liveHistoryScope.value
-  if (!scope || scope.target !== target || scope.epoch !== epoch) return
-  return {
-    live: streamIssue.value
-      ? '已中断，等待重连'
-      : probing.value
-        ? '核验中'
-        : reader.liveReady.value
-          ? '已收到实时快照'
-          : '等待快照',
-    history: reader.historyIssue.value
-      ? '读取失败，请返回对话重试'
-      : reader.busy.value
-        ? '读取中'
-        : reader.historyRead.value
-          ? '最近读取成功'
-          : '未读取',
-  }
-})
-const awaitingMessageId = computed(() =>
-  liveHistoryScope.value
-    ? visibleOutgoing.value.filter((item) => item.state === 'confirmed').at(-1)?.id
-    : undefined,
-)
-// The live stream usually reconciles the bubble before the first read. When
-// storage lags, retry only the selected history, then use the regular refresh.
-const historyRetryDelays = [700, 1800, 4500, 8000]
-watch(awaitingMessageId, (id, _previous, cleanup) => {
-  if (!id) return
-  let timer: number
-  let attempt = 0
-  let cancelled = false
-  function queue() {
-    if (cancelled || awaitingMessageId.value !== id || attempt >= historyRetryDelays.length) return
-    timer = window.setTimeout(
-      async () => {
-        const scope = liveHistoryScope.value
-        if (!scope || cancelled || awaitingMessageId.value !== id) return
-        if (document.visibilityState === 'visible') await reader.load(scope, 'sync')
-        if (!reader.liveReady.value) queue()
-      },
-      reader.liveReady.value ? 2000 : historyRetryDelays[attempt++],
-    )
-  }
-  cleanup(() => {
-    cancelled = true
-    clearTimeout(timer)
-  })
-  queue()
+const transcriptSync = useTranscriptSync({
+  scope() {
+    const scope = selected.value
+    return scope && !archived.value && (!mobile.value || mobileChat.value) && currentRowScope(scope)
+      ? scope
+      : null
+  },
+  reader,
+  visibleOutgoing,
+  streamIssue,
+  probing,
+  versions,
 })
 function clearDeviceData() {
   reader.flushPosition()
@@ -773,6 +728,11 @@ function invalidateAttachmentReads() {
 // Retire the input together with the draft, never the operation journal.
 const inputAccounts = new Map<string, string | null>()
 function discardInputs(target: string) {
+  forgetTerminalTarget(target)
+  // An account can change before the next directory projection. Do not offer a
+  // stale terminal instance during that interval, even if the epoch survives.
+  for (const row of refs.value) if (row.target === target) delete row.thread.terminalSlots
+  if (restoredRow.value?.target === target) delete restoredRow.value.thread.terminalSlots
   drafts.forgetTarget(target)
   outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
   if (selected.value?.target === target) {
@@ -1619,7 +1579,8 @@ const {
 })
 function clearDeniedTarget(target: string, manageable: Set<string>) {
   manageable.delete(target)
-  outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
+  inputAccounts.delete(target)
+  discardInputs(target)
   drafts.prune({}, manageable)
   denyPendingTarget(target)
   replaceCatalog(target, { kind: 'unavailable', target })
@@ -1787,12 +1748,31 @@ function report(e: unknown) {
   if (e instanceof ApiError && e.status === 401) expire()
   else error.value = (e as Error).message
 }
+const {
+  SshTerminal,
+  terminal,
+  terminalWindow,
+  terminalLabel,
+  refreshTerminal,
+  openTerminal,
+  forgetTerminal,
+  forgetTerminalTarget,
+  reportTerminal,
+  rememberTerminal,
+} = useTerminalWorkspace({
+  current,
+  versions,
+  environments,
+  archived,
+  workspaceModalOpen,
+  device: () => props.identity.deviceId,
+  valid: (row) => writeReady() && !!currentRow(row),
+  showToast,
+})
 function forgetForbidden(scope: SessionRef) {
   if (sameSelection(scope)) waitingKey = unloadedKey = ''
   reader.forget(scope)
-  if (terminalWindow.value) terminalWindow.value.closeScope(scope)
-  else if (terminal.value && rowKey(terminal.value) === rowKey(scope)) terminal.value = null
-  delete terminalStates.value[rowKey(scope)]
+  forgetTerminal(scope)
   if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
   const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
   catalog.value = catalog.value.map((result) => {
@@ -2340,7 +2320,6 @@ function verifyForeground() {
     if (interactionConnected({ target, epoch })) queuePendingRefresh({ target, epoch })
   }
 }
-let interruptedRead: SessionRef | null = null
 const event = createWorkspaceEventHandler({
   versions,
   catalog,
@@ -2391,26 +2370,14 @@ const event = createWorkspaceEventHandler({
       void refreshMutes()
     }
     streamIssue.value = null
-    const scope = interruptedRead
-    interruptedRead = null
-    if (
-      scope &&
-      scope === liveHistoryScope.value &&
-      versions.value?.[scope.target]?.epoch === scope.epoch &&
-      document.visibilityState === 'visible'
-    )
-      void reader.load(scope, 'gap')
+    transcriptSync.connected()
   },
   disconnected(issue) {
     // A retry may fail before the replacement server has opened its listener.
     if (!streamIssue.value || issue === 'update') streamIssue.value = issue
-    if (issue === 'update') {
-      if (reader.busy.value) interruptedRead = liveHistoryScope.value
-      reader.cancelRead()
-    }
+    transcriptSync.disconnected(issue === 'update')
     disconnectPending(probing.value)
     liveActivity.value = null
-    reader.clearLive()
     emit('degraded')
     usage.disconnected()
   },
@@ -2474,8 +2441,7 @@ onMounted(() => {
   interval = window.setInterval(() => {
     if (document.visibilityState !== 'visible' || probing.value) return
     retryMutes()
-    const scope = liveHistoryScope.value
-    if (scope && (!reader.liveReady.value || awaitingMessageId.value)) void reader.load(scope, 'sync')
+    transcriptSync.poll()
     schedule()
     if (quotaRecovery.value) {
       void commands.refresh()
@@ -2506,49 +2472,6 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   clearInterval(interval)
 })
-const SshTerminal = defineAsyncComponent({
-  loader: () => import('./SshTerminal.vue'),
-  onError(_, __, fail) {
-    terminal.value = null
-    showToast('终端加载失败，请刷新页面后重试。')
-    fail()
-  },
-})
-const terminal = ref<(SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }) | null>(
-  null,
-)
-watch(
-  terminal,
-  (scope, _, cleanup) => {
-    if (!scope) return
-    function cancelOpening() {
-      if (!terminalWindow.value) terminal.value = null
-    }
-    window.addEventListener('pagehide', cancelOpening)
-    cleanup(() => {
-      window.removeEventListener('pagehide', cancelOpening)
-      scope.pending.cancel()
-    })
-  },
-  { flush: 'sync' },
-)
-const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
-const terminalStates = ref<Record<string, string>>({})
-function openTerminal() {
-  const row = current.value
-  if (!row || !sshTerminalEnabled || archived.value || row.loaded === false || workspaceModalOpen.value)
-    return
-  const env = environments.value.find((item) => item.target === row.target)
-  if (env?.terminalRestricted) return showToast(controlOnlyMessage)
-  if (terminal.value && rowKey(terminal.value) === rowKey(row)) return terminalWindow.value?.show()
-  terminal.value = {
-    target: row.target,
-    threadId: row.threadId,
-    epoch: row.epoch,
-    label: env?.label || 'SSH 终端',
-    pending: prepareTerminal(props.identity.deviceId),
-  }
-}
 </script>
 <template>
   <WorkspaceFrame
@@ -2869,7 +2792,8 @@ function openTerminal() {
               v-for="row in group.rows"
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
-              :terminal-state="terminalStates[rowKey(row)]"
+              :terminal-state="terminalLabel(row)"
+              @refresh-terminal="refreshTerminal(row)"
               :thread="row.thread"
               :search-excerpt="scans.get(rowKey(row))?.excerpt"
               :attention="rowAttention(row)"
@@ -3414,7 +3338,7 @@ function openTerminal() {
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
       :progress="
-        !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
+        !archived && lifecycleScopeAvailable(menuRow)
           ? {
               scope: menuRow,
               adapter: props.adapter,
@@ -3578,7 +3502,8 @@ function openTerminal() {
     ref="terminalWindow"
     :scope="terminal"
     :versions="versions"
-    @status="(scope, state) => (terminalStates[rowKey(scope)] = state)"
+    @status="reportTerminal"
+    @inventory="rememberTerminal"
     :resume-id="
       !archived &&
       current?.target === terminal.target &&

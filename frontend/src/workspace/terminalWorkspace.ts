@@ -1,0 +1,139 @@
+import { defineAsyncComponent, ref, shallowReactive, watch, type Ref } from 'vue'
+import { sshTerminalEnabled } from '../adapters/deployment'
+import type { EnvironmentSummary } from '../domain/environment'
+import {
+  currentScope,
+  sessionRefKey as rowKey,
+  type EnvironmentVersions,
+  type SessionRef,
+} from '../domain/scope'
+import type { TerminalSlot } from '../domain/session'
+import type { SessionRowRef as Row } from './sessionCatalogStore'
+import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
+import { describeTerminals, useTerminalReports } from './terminalStatus'
+
+type Options = {
+  current: Readonly<Ref<Row | undefined>>
+  environments: Readonly<Ref<EnvironmentSummary[]>>
+  versions: Ref<EnvironmentVersions | null>
+  archived: Readonly<Ref<boolean>>
+  workspaceModalOpen: Readonly<Ref<boolean>>
+  device: () => string
+  valid: (row: Row) => boolean
+  showToast: (text: string) => void
+}
+
+/** The workbench owns the authorization signals. Terminal windows, pending
+ * connections and observation lifetimes stay together in this controller. */
+export function useTerminalWorkspace(options: Options) {
+  const { current, environments, versions, archived, workspaceModalOpen, showToast } = options
+  const terminalReports = useTerminalReports(versions)
+  const SshTerminal = defineAsyncComponent({
+    loader: () => import('./SshTerminal.vue'),
+    onError(_, __, fail) {
+      terminal.value = null
+      showToast('终端加载失败，请刷新页面后重试。')
+      fail()
+    },
+  })
+  const terminal = ref<
+    | (SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal>; slots: TerminalSlot[] })
+    | null
+  >(null)
+  watch(
+    terminal,
+    (scope, _, cleanup) => {
+      if (!scope) return
+      function cancelOpening() {
+        if (!terminalWindow.value) terminal.value = null
+      }
+      window.addEventListener('pagehide', cancelOpening)
+      cleanup(() => {
+        window.removeEventListener('pagehide', cancelOpening)
+        scope.pending.cancel()
+      })
+    },
+    { flush: 'sync' },
+  )
+  const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
+  const states = shallowReactive(new Map<string, { scope: SessionRef; label: string }>())
+  function reportTerminal(scope: SessionRef, label: string) {
+    if (versions.value && !currentScope(scope, versions.value)) return
+    if (!label) states.delete(rowKey(scope))
+    else
+      states.set(rowKey(scope), {
+        scope: { target: scope.target, epoch: scope.epoch, threadId: scope.threadId },
+        label,
+      })
+  }
+  watch(versions, (next) => {
+    if (next) for (const [key, item] of states) if (!currentScope(item.scope, next)) states.delete(key)
+  })
+  function forgetTerminal(scope: SessionRef) {
+    if (terminalWindow.value) terminalWindow.value.closeScope(scope)
+    else if (terminal.value && rowKey(terminal.value) === rowKey(scope)) terminal.value = null
+    states.delete(rowKey(scope))
+    terminalReports.forget(scope)
+  }
+  function forgetTerminalTarget(target: string) {
+    if (terminalWindow.value) terminalWindow.value.closeTarget(target)
+    else if (terminal.value?.target === target) terminal.value = null
+    for (const [key, item] of states) if (item.scope.target === target) states.delete(key)
+    terminalReports.forgetTarget(target)
+  }
+  function terminalLabel(row: Row) {
+    if (!sshTerminalEnabled || archived.value) return
+    const local = terminalReports.failed(row) ? '状态未知' : states.get(rowKey(row))?.label
+    const slots = terminalReports.read(row)
+    const text = describeTerminals(slots, local) || (local && '终端' + local)
+    const pending = terminalReports.pending.value
+    if (text)
+      return { text, refreshable: !!slots.length, busy: !!pending && rowKey(pending.scope) === rowKey(row) }
+  }
+  async function refreshTerminal(row: Row) {
+    const valid = () =>
+      sshTerminalEnabled &&
+      !archived.value &&
+      options.valid(row) &&
+      !workspaceModalOpen.value &&
+      environments.value.some((env) => env.target === row.target && !env.terminalRestricted)
+    const result = await terminalReports.refresh(row, options.device(), valid)
+    if (result === false) {
+      showToast('终端状态未知，已保留上次记录。')
+    }
+  }
+  function openTerminal() {
+    const row = current.value
+    if (!row || !sshTerminalEnabled || archived.value || row.loaded === false || workspaceModalOpen.value)
+      return
+    const env = environments.value.find((item) => item.target === row.target)
+    if (env?.terminalRestricted) return showToast(controlOnlyMessage)
+    if (
+      terminal.value &&
+      rowKey(terminal.value) === rowKey(row) &&
+      (!terminalWindow.value || terminalWindow.value.hasScope(row))
+    )
+      return terminalWindow.value?.show()
+    terminal.value = {
+      target: row.target,
+      threadId: row.threadId,
+      epoch: row.epoch,
+      label: env?.label || 'SSH 终端',
+      slots: terminalReports.read(row),
+      pending: prepareTerminal(options.device()),
+    }
+  }
+
+  return {
+    SshTerminal,
+    terminal,
+    terminalWindow,
+    terminalLabel,
+    refreshTerminal,
+    openTerminal,
+    forgetTerminal,
+    forgetTerminalTarget,
+    reportTerminal,
+    rememberTerminal: terminalReports.remember,
+  }
+}
