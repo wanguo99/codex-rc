@@ -1,5 +1,7 @@
 # 前端统一重构实施记录
 
+> 2026-12-26 发送新消息后的[历史衔接](architecture-overview.md#按轮次和数据量读取历史)修复见 `896f2a8`，目录请求断言见 `246f975`。模拟最新页只有新一轮的场景，修复前旧消息节点被移除，修复后原节点保留，向上翻页连续且无重复。Chromium 阅读、发送和刷新 35 项，WebKit 阅读和发送 27 项，Firefox 新增回归用例均通过。未对真实会话发消息。
+
 > 2026-12-26 聊天页先显示最新轮，收到 `prefetchOlder` 后再自动补一页。Chromium 预取专项 10 项通过。详见[历史加载机制](architecture-overview.md#按轮次和数据量读取历史)。
 
 > 2026-12-26 [单一服务实施与验证](single-service-implementation.md#验收记录)对应 `86c8b77`。工作台分域在 Chromium 通过 185 项，在 Firefox 和 WebKit 各通过 182 项、跳过 3 项 Chromium 专项。三引擎连续流程与双页回执通过。[界面复验](single-service-implementation.md#界面复验)使用合成数据。7002 未切换。

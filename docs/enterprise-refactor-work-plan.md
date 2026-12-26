@@ -1,5 +1,7 @@
 # Codex RC 优化重构开发工作计划
 
+> 2026-12-26 发送消息后历史短暂消失的修复已推送（`896f2a8`，测试补充 `246f975`）。见[前端验证记录](frontend-unification-progress.md)。离线单文件构建（`896f2a8`）通过，从 `d3a47be` 升级及回退、HTTPS/WSS 和归档校验通过，后端 678 项中跳过 9 项，其余通过。声明复核仍缺 `http_ece==1.2.1` 文本。当前账号未通过 7002 发布权限预检，本次未操作线上服务。
+
 - [ ] **待办 · Pillow 安全更新（2026-12-26）**。CI 的 `pip-audit` 报告 Pillow 13.0.0 命中 [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)。待官方修复版 13.1.0 或更高兼容版本可用后，同步更新 [requirements.txt](../requirements.txt) 和 [requirements.lock](../requirements.lock)，核对 CPython 3.13 Linux x86-64 wheel 链接与 SHA-256。保留完整审计，确认 [CI 依赖检查](../scripts/container-job.sh#L41)、图片上传与历史预览回归、Linux 单文件构建通过后再勾选。
 
 > 2026-12-26 7002 已切换到 `d3a47be`，包含下述单一服务和历史分轮读取改动。见[上线验证](usr-local-deployment-handoff.md#release-d3a47be)。
