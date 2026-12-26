@@ -12,8 +12,12 @@ const button = (root, name) => root.getByRole('button', { name, exact: true })
 const banner = (page) => page.getByRole('region', { name: '待处理交互', exact: true })
 const sessions = []
 let answered = 0
-async function login() {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block' })
+async function login(mobile = false) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    serviceWorkers: 'block',
+    ...(mobile && { viewport: { width: 390, height: 844 }, hasTouch: true }),
+  })
   const page = await context.newPage()
   page.setDefaultTimeout(12000)
   sessions.push(page)
@@ -38,6 +42,52 @@ async function login() {
   await page.getByLabel('会话消息输入').waitFor()
   return page
 }
+async function planSync(desktop, mobile) {
+  const base = origin + '/api/v2/targets/' + target + '/threads/' + thread
+  const editor = (page) => page.getByLabel('会话消息输入')
+  const mode = (checked) =>
+    '.plan-mode' + (checked ? '.active input:checked:enabled' : ':not(.active) input:not(:checked):enabled')
+  const gate = Promise.withResolvers()
+  const writes = []
+  const histories = []
+  try {
+    for (const page of [desktop, mobile]) {
+      await page.locator(mode(false)).waitFor()
+      await editor(page).fill(page === mobile ? 'phone draft' : 'desktop draft')
+      // Both clients must converge even when catalog reads are slow.
+      await page.route(
+        (url) => url.pathname.endsWith('/threads'),
+        async (route) => {
+          await gate.promise
+          await route.fallback()
+        },
+      )
+      page.on('request', (req) => {
+        if (req.url() === base + '/settings') writes.push(req.postDataJSON().collaborationMode)
+        if (req.url().startsWith(base + '/transcript?')) histories.push(req.method())
+      })
+    }
+    for (const page of [mobile, desktop]) {
+      const checkbox = page.getByRole('checkbox', { name: 'Plan 模式' })
+      const [reply] = await Promise.all([
+        page.waitForResponse(base + '/settings'),
+        page === mobile ? checkbox.tap() : checkbox.click(),
+      ])
+      assert.equal((await reply.json()).state, 'confirmed')
+      await Promise.all(
+        sessions.map((session) => session.locator(mode(page === mobile)).waitFor({ timeout: 3000 })),
+      )
+      await mobile.locator('.mode-note').waitFor({ state: page === mobile ? 'visible' : 'detached' })
+      assert.equal(await editor(mobile).inputValue(), 'phone draft')
+      assert.equal(await editor(desktop).inputValue(), 'desktop draft')
+    }
+    assert.deepEqual(writes, ['plan', 'default'])
+    assert.deepEqual(histories, [])
+  } finally {
+    gate.resolve()
+  }
+}
+
 async function sendRace(first, second) {
   const endpoint =
     origin + '/api/v2/targets/' + encodeURIComponent(target) + '/threads/' + encodeURIComponent(thread)
@@ -275,8 +325,9 @@ async function verifyReceipts(first, second) {
 }
 
 try {
-  const [first, second] = await Promise.all([login(), login()])
-  if (scenario === 'send-race') await sendRace(first, second)
+  const [first, second] = await Promise.all([login(), login(scenario === 'plan-sync')])
+  if (scenario === 'plan-sync') await planSync(first, second)
+  else if (scenario === 'send-race') await sendRace(first, second)
   else {
     assert.equal(scenario, 'receipts')
     await verifyReceipts(first, second)

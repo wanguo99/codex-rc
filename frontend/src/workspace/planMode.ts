@@ -2,6 +2,8 @@ import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { SessionRef } from '../domain/scope'
 import type { useCommands } from './commandStore'
 
+const introduction = '这条会话的其他客户端也会切到 Plan。直接发消息讨论，确认方案后再开始开发。'
+
 // Only settings and the explicit goal write mutate the thread. The intervening
 // control refresh must confirm the very same account, selection and proposal.
 export function usePlanMode(
@@ -15,6 +17,12 @@ export function usePlanMode(
   let hinted = false
   let selection = new AbortController()
   onBeforeUnmount(() => selection.abort())
+  watch(
+    () => commands.control.value?.thread.collaborationMode,
+    (mode) => {
+      if (mode !== 'plan' && notice.value === introduction) notice.value = ''
+    },
+  )
   watch(
     selected,
     () => {
@@ -60,7 +68,7 @@ export function usePlanMode(
         notice.value = '模式已变化，请核对当前状态后再发消息。'
       } else if (mode === 'plan' && !hinted) {
         hinted = true
-        notice.value = '这条会话的其他客户端也会切到 Plan。直接发消息讨论，确认方案后再开始开发。'
+        notice.value = introduction
       }
     } finally {
       changing.value = false

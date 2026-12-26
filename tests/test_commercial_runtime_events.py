@@ -4,6 +4,7 @@ import asyncio
 import json
 from time import time
 from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 from browser_client import AsyncBrowserClient
@@ -13,6 +14,7 @@ from catalog_fixture import CatalogFixture
 from browser_client import COOKIE
 from codex_rc.domain import Conflict
 from codex_rc.rpc import RpcError
+from plan_fixture import install_plan_wire, native_settings
 from test_sessions import APPROVAL, T
 
 
@@ -68,11 +70,11 @@ class Workspace:
                     if frame["type"] == event_type and accept(frame):
                         return frame
 
-    def subscribe(self, entry, sequence):
+    def subscribe(self, entry, sequence, *, epoch=None, thread=T):
         payload = {
             "type": "transcript.subscribe",
             "subscription": sequence,
-            "scope": {"target": entry.target, "epoch": entry.manager.epoch, "threadId": T},
+            "scope": {"target": entry.target, "epoch": epoch or entry.manager.epoch, "threadId": thread},
         }
         self.incoming.put_nowait({"type": "websocket.receive", "text": json.dumps(payload)})
 
@@ -306,6 +308,143 @@ class RuntimeEvents(CatalogFixture):
         for wire in self.wires.values():
             self.assertFalse(wire.responses)
             self.assertFalse(any(method.startswith("turn/") for method, _ in wire.calls))
+
+    async def test_plan_toggle_flows_both_ways_without_reloading_the_selected_chat(self):
+        native = install_plan_wire(self, self.wire)
+        devices = (self.a, self.peer())
+        streams = [await self.subscribe(client) for client in devices]
+        await self.attached()
+        manager = self.alpha.manager
+        state = manager.require(T)
+        revision = state.collaboration.revision
+        self.assertTrue(revision)
+        state.put_item("old", {"type": "agentMessage", "id": "reply", "text": "Earlier answer"})
+        for stream in streams:
+            stream.subscribe(self.alpha, 1)
+            first = await stream.event("transcript.live")
+            self.assertTrue(first["reset"])
+            self.assertEqual(first["turns"][0]["items"][0]["text"], "Earlier answer")
+            self.assertEqual(first["collaboration"], {"mode": "default", "revision": revision})
+        self.wire.calls.clear()
+        for client, mode in zip(devices, ("plan", "default"), strict=True):
+            reply = await client.patch(
+                self.root + f"/threads/{T}/settings",
+                json={
+                    "connectionEpoch": manager.epoch,
+                    "operationId": str(uuid4()),
+                    "collaborationMode": mode,
+                    "expectedModeRevision": revision,
+                },
+            )
+            self.assertEqual(reply.status_code, 200, reply.text)
+            self.assertEqual(reply.json()["state"], "confirmed", reply.text)
+            self.assertEqual(native.mode, mode)
+            self.assertNotEqual(state.collaboration.revision, revision)
+            for stream in streams:
+                frame = await stream.event("transcript.live")
+                self.assertEqual(
+                    frame,
+                    {
+                        "type": "transcript.live",
+                        "schemaVersion": 2,
+                        "subscription": 1,
+                        "targetId": self.alpha.target,
+                        "threadId": T,
+                        "epoch": manager.epoch,
+                        "reset": False,
+                        "turns": [],
+                        "collaboration": {"mode": mode, "revision": state.collaboration.revision},
+                    },
+                )
+            # Device two submits the version it actually received, without a
+            # separate catalog read or a new native attachment.
+            revision = frame["collaboration"]["revision"]
+        calls = [method for method, _ in self.wire.calls]
+        self.assertEqual(calls.count("thread/settings/update"), 2)
+        self.assertFalse(
+            set(calls) & {"thread/resume", "thread/turns/list", "thread/items/list", "turn/start"}
+        )
+
+        # Native settings changes invalidate a previous write proof even if the
+        # selected mode itself did not change.
+        settings = {**native_settings("default"), "serviceTier": "priority"}
+        await self.wire.q.put(
+            json.dumps(
+                {"method": "thread/settings/updated", "params": {"threadId": T, "threadSettings": settings}}
+            )
+        )
+        for stream in streams:
+            change = await stream.event("transcript.live")
+            self.assertFalse(change["reset"])
+            self.assertEqual(change["turns"], [])
+            self.assertEqual(change["collaboration"]["mode"], "default")
+            self.assertNotEqual(change["collaboration"]["revision"], revision)
+
+        await self.wire.q.put(
+            json.dumps(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {"threadId": T, "turnId": "new", "itemId": "new-reply", "delta": "New answer"},
+                }
+            )
+        )
+        for stream in streams:
+            text = await stream.event("transcript.live")
+            self.assertEqual(text["turns"][0]["items"][0]["text"], "New answer")
+            self.assertNotIn("collaboration", text)
+
+    async def test_plan_mode_is_private_to_the_authorized_selection_and_connection(self):
+        install_plan_wire(self, self.wire)
+        install_plan_wire(self, self.wires["beta"])
+        stream = await self.subscribe(self.a)
+        outsider = Workspace(self, self.b)
+        self.assertEqual((await outsider.event())["targets"], {})
+        await self.attached()
+        alpha = self.alpha.manager.require(T)
+        beta = self.beta.manager.require(T)
+        self.assertNotEqual(alpha.collaboration.revision, beta.collaboration.revision)
+
+        for socket, seq, scope in (
+            (outsider, 1, {}),
+            (stream, 1, {"epoch": "previous-connection"}),
+            (stream, 2, {"thread": "not-attached"}),
+        ):
+            socket.subscribe(self.alpha, seq, **scope)
+            frame = await socket.event("transcript.live")
+            self.assertTrue(frame["reset"])
+            self.assertEqual(frame["turns"], [])
+            self.assertNotIn("collaboration", frame)
+
+        # Both authorized targets deliberately use the same raw thread ID.
+        stream.subscribe(self.beta, 3)
+        same_id = await stream.event("transcript.live")
+        self.assertEqual(
+            same_id["collaboration"], {"mode": "default", "revision": beta.collaboration.revision}
+        )
+        await self.wire.q.put(
+            json.dumps(
+                {
+                    "method": "thread/settings/updated",
+                    "params": {"threadId": T, "threadSettings": native_settings("plan")},
+                }
+            )
+        )
+        await until(lambda: alpha.collaboration.mode == "plan")
+        invalidation = await stream.event(
+            accept=lambda frame: (
+                frame["targets"][self.alpha.target]["revision"] == self.alpha.manager.last_control_seq
+            )
+        )
+        self.assertNotIn(alpha.collaboration.revision, json.dumps(invalidation))
+        self.assertNotIn("collaboration", json.dumps(invalidation))
+        stream.subscribe(self.alpha, 4)
+        selected = await stream.event("transcript.live")
+        self.assertTrue(selected["reset"])
+        self.assertEqual(selected["subscription"], 4)
+        self.assertEqual(
+            selected["collaboration"], {"mode": "plan", "revision": alpha.collaboration.revision}
+        )
+        self.assertEqual(beta.collaboration.mode, "default")
 
     async def test_optional_private_counts_separate_replay_recovery_and_resolution(self):
         m = self.alpha.manager
@@ -716,6 +855,7 @@ class RuntimeEvents(CatalogFixture):
         lost = await stream.event("transcript.live")
         self.assertTrue(lost["reset"])
         self.assertEqual(lost["turns"], [])
+        self.assertNotIn("collaboration", lost)
         await self.wire.q.put(
             json.dumps(
                 {

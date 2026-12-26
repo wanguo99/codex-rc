@@ -23,6 +23,7 @@ from codex_rc.async_questions import AsyncQuestion
 from codex_rc.server.config import ServerConfig
 from codex_rc.passwords import hash_password
 from fixture_tls import certificate
+from plan_fixture import install_plan_wire
 from test_child_approvals import child_request, child_resolved, spawned
 from test_directory_tree import DirectoryListing
 from test_sessions import OTHER, T
@@ -105,6 +106,34 @@ class BrowserProbe(CatalogFixture):
             if child.returncode is None:
                 child.terminate()
                 await child.wait()
+
+    async def test_plan_mode_between_mobile_and_desktop(self):
+        wire = self.wires["alpha"]
+        native = install_plan_wire(self, wire)
+        async with self.browsers("plan-sync") as child, asyncio.timeout(55):
+            self.assertEqual(await child.wait(), 0)
+        self.assertEqual(native.mode, "default")
+        self.assertEqual(
+            [
+                (name, params["threadId"], params["collaborationMode"]["mode"])
+                for name, transport in self.wires.items()
+                for method, params in transport.calls
+                if method == "thread/settings/update"
+            ],
+            [("alpha", T, "plan"), ("alpha", T, "default")],
+        )
+        self.assertFalse(
+            any(
+                method.startswith("turn/") or method == "thread/goal/set"
+                for transport in self.wires.values()
+                for method, _ in transport.calls
+            )
+        )
+        with self.app.state.repository.db() as db:
+            rows = db.execute("SELECT actor_device, state FROM central_operations").fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(len({row[0] for row in rows}), 2)
+        self.assertEqual({row[1] for row in rows}, {"confirmed"})
 
     async def test_peer_finishes_turn_after_preflight_before_dispatch(self):
         wire = self.wires["alpha"]

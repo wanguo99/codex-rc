@@ -250,6 +250,7 @@ def install_catalog_events(
             previous_live = None
             previous_state = None
             previous_activity = None
+            previous_collaboration = None
             await feed.ready.wait()
             while True:
                 current_identity = auth.identity(token)
@@ -336,13 +337,23 @@ def install_catalog_events(
                         previous_state = state
                     projection = live_projection(state)
                     patch = live_patch(previous_live, projection)
-                    activity_patch = {}
+                    # Only the authorized selection sees mode changes. These
+                    # can arrive while idle, without a new turn or text delta.
+                    updates = {}
+                    if state is not None:
+                        collaboration = {
+                            "mode": state.collaboration.mode,
+                            "revision": state.collaboration.verified_revision(state),
+                        }
+                        if previous_live is None or collaboration != previous_collaboration:
+                            updates["collaboration"] = collaboration
+                            previous_collaboration = collaboration
                     if subscription.activity:
                         activity = activity_projection(state)
                         if previous_live is None or activity != previous_activity:
-                            activity_patch["activity"] = activity
+                            updates["activity"] = activity
                             previous_activity = activity
-                    if patch is not None or activity_patch:
+                    if patch is not None or updates:
                         async with asyncio.timeout(5):
                             await ws.send_json(
                                 {
@@ -353,7 +364,7 @@ def install_catalog_events(
                                     "epoch": scope.epoch,
                                     "threadId": scope.threadId,
                                     **(patch or {"reset": False, "turns": []}),
-                                    **activity_patch,
+                                    **updates,
                                 }
                             )
                         previous_live = projection

@@ -4,11 +4,13 @@ import type { SessionRef } from './domain/scope'
 export type LiveItem = Omit<Item, 'text'> & { text?: string | null; delta?: string | null }
 export type LiveTurn = Omit<Turn, 'items'> & { items: LiveItem[] }
 export type LiveActivity = { turnId: string; items: Item[] }
+export type LiveCollaboration = { mode: 'plan' | 'default' | null; revision: string | null }
 export type LiveTranscript = {
   scope: SessionRef
   reset: boolean
   turns: LiveTurn[]
   activity?: LiveActivity | null
+  collaboration?: LiveCollaboration
 }
 
 export function matchesLiveScope(
@@ -136,7 +138,15 @@ export function parseLiveTranscript(
       ))
   )
     return null
-  return { scope, reset, turns: event.turns as LiveTurn[], activity }
+  // An invalid optional hint must not interrupt the ordered text stream.
+  const hint = event.collaboration as LiveCollaboration | undefined
+  const collaboration =
+    hint &&
+    (hint.mode === null || hint.mode === 'plan' || hint.mode === 'default') &&
+    (hint.revision === null || (typeof hint.revision === 'string' && /^[a-f0-9]{32}$/.test(hint.revision)))
+      ? { mode: hint.mode, revision: hint.revision }
+      : undefined
+  return { scope, reset, turns: event.turns as LiveTurn[], activity, collaboration }
 }
 
 /** Apply an ordered scoped patch to its own rolling tail, not to persisted history. */

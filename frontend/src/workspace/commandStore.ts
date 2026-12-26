@@ -3,6 +3,7 @@ import { ApiError, definitelyNotSent } from '../api'
 import type { Answer, GoalChange, Pending } from '../domain/session'
 import { InteractionChanged, interactionIssue, validContextVersion } from '../interactionWindows'
 import type { CommandPort } from '../adapters/ports'
+import type { LiveCollaboration } from '../liveTranscript'
 import {
   operationBlocked,
   operationKey,
@@ -18,6 +19,13 @@ import { useReceiptChecks } from './receiptChecks'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
+type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration }
+
+function modeDiffers(control: CommandControl | null, hint: LiveCollaboration) {
+  const thread = control?.thread
+  return (thread?.collaborationMode ?? null) !== hint.mode || (thread?.modeRevision ?? null) !== hint.revision
+}
+
 export type SubmissionPreview = {
   submitted: (id: string, turn?: string | null) => void
   refused: (inputChanged?: boolean) => void
@@ -96,7 +104,7 @@ export function useCommands(
   const checks = useReceiptChecks()
   let active = true
   let refusal = false
-  let read: AbortController | undefined
+  let read: ControlRead | undefined
   function remember(scope: SessionRef, id: string, action: string) {
     journal.remember([{ ...scope, id, action }])
     journal.record(scope, { id, state: 'submitting' })
@@ -230,11 +238,19 @@ export function useCommands(
       if (same(scope)) error.value = (e as Error).message
     }
   }
-  async function refresh(force = false) {
+  function syncMode(scope: SessionRef, hint: LiveCollaboration) {
+    if (!same(scope)) return
+    // A first load or a local write may already be verifying this exact
+    // change. Check its response before publishing instead of cancelling it.
+    if (read) read.modeHint = hint
+    if ((!read || control.value) && modeDiffers(control.value, hint)) void refresh(!!read)
+  }
+  async function refresh(force = false): Promise<CommandControl | undefined> {
     const scope = selected.value
     if (!scope || archived.value || busy.value || (read && !force)) return
-    read?.abort()
-    const ctl = (read = new AbortController())
+    read?.controller.abort()
+    const ctl = new AbortController()
+    const request: ControlRead = (read = { controller: ctl })
     const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(15000)])
     checking.value = true
     const entries = force ? [...pending.value] : []
@@ -251,7 +267,8 @@ export function useCommands(
           }
         }),
       )
-      if (!same(scope) || !identityCurrent(signal)) return
+      if (!same(scope) || signal.aborted || !identityCurrent(signal)) return
+      if (request.modeHint && modeDiffers(value, request.modeHint)) return refresh(true)
       for (const record of [...value.operations, ...records]) reviewKnown(scope, record)
       control.value = value
       if (!blocked.value && !refusal) error.value = ''
@@ -262,7 +279,7 @@ export function useCommands(
         error.value = (e as Error).message
       }
     } finally {
-      if (read === ctl) {
+      if (read === request) {
         read = undefined
         checking.value = false
       }
@@ -275,7 +292,7 @@ export function useCommands(
       preview?.refused()
       return
     }
-    read?.abort()
+    read?.controller.abort()
     read = undefined
     checking.value = false
     submission.value = { kind: command.kind, scope }
@@ -285,6 +302,7 @@ export function useCommands(
     const timeout = AbortSignal.timeout(15000)
     const signal = lifetime ? AbortSignal.any([lifetime, timeout]) : timeout
     const revision = control.value?.targetRevision
+    const mode = control.value?.thread.collaborationMode ?? null
     const modeChange = command.kind === 'settings' && 'collaborationMode' in command ? command : undefined
     let id: string | undefined
     let confirmed = false
@@ -294,6 +312,10 @@ export function useCommands(
       if (!same(scope) || !writeReady(signal) || fresh.targetRevision !== revision)
         throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
+      // A peer may have ended the discussion. Never adopt another turn's
+      // input version across a mode change, even if steering is supported.
+      if (command.kind === 'message' && mode !== (t.collaborationMode ?? null))
+        throw new MessageInputChanged('Plan 模式已变化，请核对后再发送。')
       // Only an ordinary send may follow a running turn at preflight. A
       // stale idle view must never silently start a new turn after a fast reply.
       if (
@@ -473,7 +495,7 @@ export function useCommands(
   ) {
     if (!active || !writeReady() || busy.value || journal.exceedsLimit() || !stillCurrent())
       throw new Error('请先核对当前操作。')
-    read?.abort()
+    read?.controller.abort()
     read = undefined
     checking.value = false
     submission.value = { kind: 'interaction', scope }
@@ -537,7 +559,7 @@ export function useCommands(
     }
   }
   watch([selected, archived], () => {
-    read?.abort()
+    read?.controller.abort()
     read = undefined
     checking.value = false
     control.value = null
@@ -555,7 +577,7 @@ export function useCommands(
   }
   onBeforeUnmount(() => {
     active = false
-    read?.abort()
+    read?.controller.abort()
   })
   return {
     control,
@@ -571,6 +593,7 @@ export function useCommands(
     canInterrupt,
     canSettings,
     refresh,
+    syncMode,
     operationHistory: journal.operationHistory,
     reviewKnown,
     checkMessage,

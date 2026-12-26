@@ -125,6 +125,10 @@ def event_contract(version):
         turnId: str
         items: list[LiveActivityItem] = Field(max_length=8)
 
+    class LiveCollaboration(BaseModel):
+        mode: Literal["plan", "default"] | None
+        revision: str | None = Field(pattern=r"^[0-9a-f]{32}$")
+
     class LiveTranscript(BaseModel):
         type: Literal["transcript.live"]
         schemaVersion: Literal[2]
@@ -135,6 +139,7 @@ def event_contract(version):
         reset: bool
         turns: list[LiveTurn] = Field(max_length=2)
         activity: LiveActivity | None = None
+        collaboration: LiveCollaboration | None = None
 
     if version != "v2":
         raise ValueError("Only v2 events are supported.")
@@ -154,6 +159,7 @@ def event_contract(version):
             "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
             "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
+            "x-collaboration": "The selected attached thread reports its collaboration mode and opaque revision on subscription and on change. A mode-only patch has reset=false and no turns. Missing or null collaboration provides no update. Recheck the selected control on a mismatch. A notification never authorizes a write.",
             "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes.",
             "x-reconnect": (
                 "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Missing or mismatched device subprotocols are rejected."

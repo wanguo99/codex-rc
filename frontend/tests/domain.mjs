@@ -410,6 +410,40 @@ test('completed turn retains native duration through transcript updates and pagi
   assert.notEqual(transcriptBlocks([turn])[0].signature, transcriptBlocks([done])[0].signature)
 })
 
+test('live collaboration validates mode and revision independently of chat text', () => {
+  const scope = { target: 'east', epoch: 'current', threadId: 'shared' }
+  const frame = {
+    type: 'transcript.live',
+    schemaVersion: 2,
+    subscription: 7,
+    targetId: scope.target,
+    epoch: scope.epoch,
+    threadId: scope.threadId,
+    reset: false,
+    turns: [{ id: 'a', status: 'inProgress', items: [{ id: 'b', type: 'agentMessage', delta: 'text' }] }],
+  }
+  const parse = (collaboration) => parseLiveTranscript({ ...frame, collaboration }, 7, scope)
+  const revision = 'a1'.repeat(16)
+  for (const mode of ['default', 'plan', null]) {
+    for (const value of [revision, null]) {
+      const hint = { mode, revision: value }
+      assert.deepEqual(parse(hint).collaboration, hint)
+    }
+  }
+  for (const invalid of [
+    null,
+    undefined,
+    { mode: 'plan' },
+    { mode: 'other', revision },
+    { mode: 'default', revision: 'bad' },
+    { mode: 'plan', revision: [revision] },
+  ]) {
+    const parsed = parse(invalid)
+    assert.equal(parsed.collaboration, undefined)
+    assert.deepEqual(parsed.turns, frame.turns)
+  }
+})
+
 test('selected live transcript appends only native suffixes and preserves older history', () => {
   const scope = { target: 'east', epoch: 'first', threadId: 'shared' }
   const turn = {

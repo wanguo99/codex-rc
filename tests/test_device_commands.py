@@ -7,6 +7,7 @@ from unittest.mock import patch
 import httpx
 
 from browser_client import COOKIE, AsyncBrowserClient
+from plan_fixture import native_settings
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import T
 
@@ -129,6 +130,45 @@ class DeviceCommands(WriteFixture):
             followCurrent=True,
         )
 
+    def observe_mode(self, mode):
+        self.entry.manager.require(T).apply(
+            {
+                "method": "thread/settings/updated",
+                "params": {"threadId": T, "threadSettings": native_settings(mode)},
+            }
+        )
+
+    async def test_plan_switch_after_message_preflight_rejects_at_dispatch(self):
+        self.observe_mode("plan")
+        message = await self.ordered_message(self.a, "discuss only")
+        rpc = self.entry.rpc
+        send = rpc.send
+
+        async def changed_before_send(frame, *, before_send=None):
+            if frame.get("method") == "turn/start":
+                self.observe_mode("default")
+            await send(frame, before_send=before_send)
+
+        with patch.object(rpc, "send", changed_before_send):
+            result = await self.a.post(self.path, json=message)
+        self.assertEqual(result.json()["state"], "rejected", result.text)
+        self.assertEqual(self.entry.manager.require(T).collaboration.mode, "default")
+        self.assertFalse(self.calls("turn/start"))
+        self.assertEqual((await self.a.post(self.path, json=message)).json(), result.json())
+        fresh = await self.ordered_message(self.a, "execute after review")
+        self.assertNotEqual(fresh["inputVersion"], message["inputVersion"])
+        self.assertEqual((await self.a.post(self.path, json=fresh)).json()["state"], "confirmed")
+        self.assertEqual(len(self.calls("turn/start")), 1)
+
+    async def test_same_mode_settings_notice_does_not_invalidate_message_input(self):
+        self.observe_mode("default")
+        state = self.entry.manager.require(T)
+        old = state.collaboration.revision
+        message = await self.ordered_message(self.a, "review")
+        self.observe_mode("default")
+        self.assertNotEqual(state.collaboration.revision, old)
+        self.assertEqual((await self.a.post(self.path, json=message)).json()["state"], "confirmed")
+
     async def overlapping_messages(self, left, right, *, after_first=None):
         entered, release = asyncio.Event(), asyncio.Event()
         executor = self.app.state.operation_executor
@@ -160,9 +200,12 @@ class DeviceCommands(WriteFixture):
         return results
 
     async def test_ordered_messages_follow_the_predecessor_and_preserve_original_receipt(self):
+        self.observe_mode("plan")
         left = await self.ordered_message(self.a, "first")
         right = await self.ordered_message(self.peer, "next")
-        first, second = await self.overlapping_messages(left, right)
+        first, second = await self.overlapping_messages(
+            left, right, after_first=lambda: self.observe_mode("plan")
+        )
         self.assertEqual(first.json()["state"], "confirmed", first.text)
         self.assertEqual(second.json()["state"], "confirmed", second.text)
         replay = await self.peer.post(self.path, json=right)
@@ -175,6 +218,32 @@ class DeviceCommands(WriteFixture):
         self.assertEqual(steer["expectedTurnId"], self.wire.active_turn)
         changed = await self.peer.post(self.path, json={**right, "followCurrent": False})
         self.assertEqual(changed.status_code, 409)
+
+    async def assert_queued_mode_change_rejected(self, *, completed):
+        self.observe_mode("plan")
+        first = await self.ordered_message(self.a, "outline")
+        second = await self.ordered_message(self.peer, "discussion only")
+
+        def changed_while_waiting():
+            if completed:
+                state = self.entry.manager.require(T)
+                state.absorb_turn({"id": self.wire.active_turn, "status": "completed", "items": []})
+                self.wire.active_turn = None
+                state.metadata["status"] = {"type": "idle"}
+            self.observe_mode("default")
+
+        accepted, refused = await self.overlapping_messages(first, second, after_first=changed_while_waiting)
+        self.assertEqual(accepted.json()["state"], "confirmed", accepted.text)
+        self.assertEqual(refused.json()["state"], "rejected", refused.text)
+        self.assertEqual((await self.peer.post(self.path, json=second)).json(), refused.json())
+        self.assertEqual(len(self.calls("turn/start")), 1)
+        self.assertFalse(self.calls("turn/steer"))
+
+    async def test_queued_plan_message_cannot_steer_in_default_mode(self):
+        await self.assert_queued_mode_change_rejected(completed=False)
+
+    async def test_queued_plan_message_cannot_start_a_default_turn(self):
+        await self.assert_queued_mode_change_rejected(completed=True)
 
     async def test_ordered_message_starts_after_predecessor_finishes(self):
         left = await self.ordered_message(self.a, "first")

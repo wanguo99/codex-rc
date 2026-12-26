@@ -880,7 +880,7 @@
                 "type": "null"
               }
             ],
-            "description": "Opaque version of the last observed input boundary for an attached thread.",
+            "description": "Opaque version of the input boundary and collaboration mode observed for an attached thread.",
             "title": "Inputversion"
           },
           "quotaRecovery": {
@@ -2880,7 +2880,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional device-bound control snapshot captured when composing a send. Omission preserves the original checks.",
+            "description": "Optional device-bound input snapshot including the observed collaboration mode. Omission preserves the original checks.",
             "title": "Inputversion"
           },
           "operationId": {

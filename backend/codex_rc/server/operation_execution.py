@@ -80,15 +80,17 @@ class OperationExecutor:
         self.message_lanes = {}
 
     def input_version(self, owner, target, manager, state):
-        # Output deltas and unrelated directory revisions do not change intent.
+        # Bind discussion versus execution. The settings revision can advance
+        # during a turn without a mode change and must not block a normal steer.
         # The epoch retires on account changes. Native account checks still run
         # independently before dispatch.
         payload = [
-            "central-input-v1",
+            "codex-rc-input-v2",
             *owner.binding,
             target,
             manager.epoch,
             state.id,
+            state.collaboration.mode,
             manager.removed_at.get(state.id, 0),
             next(reversed(state.turns), None),
             state.active_turn,
@@ -177,10 +179,11 @@ class OperationExecutor:
                 try:
                     dispatch = body
                     if entered and lane.accepted_turn:
-                        manager, state = entered
+                        manager, state, entered_mode = entered
                         if (
                             manager.epoch == body.connectionEpoch
                             and manager.states.get(thread) is state
+                            and state.collaboration.mode == entered_mode
                             and next(reversed(state.turns), None) == lane.accepted_turn
                             and state.active_turn in (lane.accepted_turn, None)
                             and state.facts().status in ("active", "idle")
@@ -215,7 +218,9 @@ class OperationExecutor:
             and state.active_turn == body.expectedTurnId
             and hmac.compare_digest(body.inputVersion, self.input_version(owner, target, manager, state))
         ):
-            return manager, state
+            # A queued message may adopt its predecessor's turn, never a
+            # different mode that another client selected while it waited.
+            return manager, state, state.collaboration.mode
         return None
 
     async def _execute(

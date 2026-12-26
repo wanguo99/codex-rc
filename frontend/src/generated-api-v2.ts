@@ -1894,7 +1894,7 @@ export interface components {
       epoch: string
       /**
        * Inputversion
-       * @description Opaque version of the last observed input boundary for an attached thread.
+       * @description Opaque version of the input boundary and collaboration mode observed for an attached thread.
        */
       inputVersion?: string | null
       /** Quotarecovery */
@@ -2571,7 +2571,7 @@ export interface components {
       images?: string[]
       /**
        * Inputversion
-       * @description Optional device-bound control snapshot captured when composing a send. Omission preserves the original checks.
+       * @description Optional device-bound input snapshot including the observed collaboration mode. Omission preserves the original checks.
        */
       inputVersion?: string | null
       /**

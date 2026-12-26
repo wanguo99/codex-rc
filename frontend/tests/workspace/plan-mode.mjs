@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
+import { onNextMessagePreflight } from './message-preflight.mjs'
+import { sendLiveFrame } from '../live-transcript.mjs'
 
 const base = '**/targets/east/threads/shared'
 const viewport = { viewport: { width: 375, height: 812 }, hasTouch: true }
@@ -101,6 +103,331 @@ async function mount(ctx, options = {}) {
   }
   return { input, toggle, writes, start, target, planDialog, plan, update, preview }
 }
+
+function liveMode({ controls }, mode, revision, patch = {}) {
+  const { scope, subscription } = controls.liveSelection
+  controls.eventSocket.send(
+    JSON.stringify({
+      type: 'transcript.live',
+      schemaVersion: 2,
+      targetId: scope.target,
+      epoch: scope.epoch,
+      threadId: scope.threadId,
+      subscription,
+      reset: false,
+      turns: [],
+      collaboration: { mode, revision },
+      ...patch,
+    }),
+  )
+}
+
+function otherDevice(ctx, mode, revision) {
+  const { controls, versions } = ctx
+  const { target } = controls.liveSelection.scope
+  Object.assign(target === 'east' ? ctx.a : ctx.b, { collaborationMode: mode, modeRevision: revision })
+  // A native settings notification advances only the control sequence.
+  // The server sends the version map before a metadata-only live frame.
+  versions[target].revision += 3
+  controls.eventSocket.send(JSON.stringify({ type: 'targets.changed', schemaVersion: 2, targets: versions }))
+  liveMode(ctx, mode, revision)
+}
+
+async function openPeerSession(ctx) {
+  for (const version of Object.values(ctx.versions))
+    Object.assign(version, { catalogRevision: 7, preferencesRevision: 0 })
+  const mounted = await mount(ctx, { thread: { proposalRevision: null } })
+  await ctx.controls.waitForLiveSelection('east', 'shared')
+  await ctx.page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+  await ctx.page.locator('.plan-mode input:enabled:not(:checked):not(:indeterminate)').waitFor()
+  liveMode(ctx, 'default', initial, { reset: true })
+  return mounted
+}
+
+async function delayDirectory(page) {
+  const release = Promise.withResolvers()
+  await page.route('**/targets/*/threads?*', async (route) => {
+    await release.promise
+    await route.fallback()
+  })
+  return release.resolve
+}
+
+// A subsequent ordinary frame proves the previous ones have been processed
+// without relying on an arbitrary sleep. Omitted collaboration must be inert.
+async function marker({ controls, page }, text) {
+  sendLiveFrame(controls, false, [
+    {
+      id: 'turn',
+      status: 'completed',
+      items: [{ id: 'marker-' + text, type: 'agentMessage', text }],
+    },
+  ])
+  await page.getByText(text, { exact: true }).waitFor()
+}
+
+async function nextModeSnapshot(page) {
+  const response = await page.waitForResponse(base + '/control')
+  return (await response.json()).thread
+}
+
+test('Plan: another device toggles both ways without turns, catalog updates or draft replacement', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, reads, controls } = ctx
+    const { input, toggle, writes } = await openPeerSession(ctx)
+    const subscription = controls.liveSelection.subscription
+    const history = () => reads.filter((path) => path.includes('/transcript')).length
+    const before = history()
+    const release = await delayDirectory(page)
+    try {
+      otherDevice(ctx, 'plan', 'b'.repeat(32))
+      await page.locator('.plan-mode input:checked:enabled').waitFor()
+      otherDevice(ctx, 'default', 'c'.repeat(32))
+      await page.locator('.plan-mode input:enabled:not(:checked):not(:indeterminate)').waitFor()
+      assert.equal(await toggle.isChecked(), false)
+      assert.equal(await input.inputValue(), draft)
+      assert.equal(controls.liveSelection.subscription, subscription)
+      assert.equal(history(), before)
+      assert.deepEqual(writes, [])
+      assert.deepEqual(ctx.commandWrites, [])
+    } finally {
+      release()
+    }
+  }, viewport))
+
+for (const { scenario, active, nextDraft, versionChanged } of [
+  { scenario: 'idle with the same input version' },
+  { scenario: 'idle with a new input version', versionChanged: true },
+  { scenario: 'active', active: true, versionChanged: true },
+  {
+    scenario: 'active with new draft',
+    active: true,
+    versionChanged: true,
+    nextDraft: '下一条还在编辑的草稿',
+  },
+])
+  test('Plan: message preflight blocks a silent switch to Default while ' + scenario, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, controls, a } = ctx
+      controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+      const { input, writes } = await mount(ctx, {
+        thread: { collaborationMode: 'plan', proposalRevision: null },
+      })
+      await page.locator('.plan-mode input:checked:enabled').waitFor()
+      const release = Promise.withResolvers()
+      // The peer has already left Plan, but the socket has not delivered the
+      // change. Only the send preflight sees it, even on a steerable turn.
+      await onNextMessagePreflight(page, async (route) => {
+        Object.assign(a, { collaborationMode: 'default', modeRevision: '2'.repeat(32) })
+        if (active) Object.assign(a, { status: 'active', activeTurnId: 'from-peer' })
+        if (versionChanged)
+          controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
+        await release.promise
+        await route.fallback()
+      })
+      const sending = page.locator('button.send[aria-busy=true]')
+      try {
+        await page.locator('button.send:enabled').tap()
+        await sending.waitFor()
+        assert.equal(await input.inputValue(), '')
+        if (nextDraft) await input.fill(nextDraft)
+      } finally {
+        release.resolve()
+      }
+      await sending.waitFor({ state: 'detached' })
+      assert.deepEqual(
+        ctx.writes.filter((path) => path.endsWith('/messages')),
+        [],
+      )
+      assert.deepEqual(writes, [])
+      await page.getByText('Plan 模式已变化，请核对后再发送。', { exact: true }).waitFor()
+      await page.locator('.plan-mode input:not(:checked):not(:indeterminate)').waitFor()
+      assert.equal(await input.inputValue(), nextDraft || draft)
+      const preview = page.locator('.message.user').filter({ hasText: draft })
+      if (nextDraft) await button(preview, '发送失败').waitFor()
+      else assert.equal(await preview.count(), 0)
+    }, viewport),
+  )
+
+test('Plan: message preflight may follow a peer turn if only the settings revision changed', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, a, commandWrites } = ctx
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+    await mount(ctx, { thread: { collaborationMode: 'plan', proposalRevision: null } })
+    await page.locator('.plan-mode input:checked:enabled').waitFor()
+    await onNextMessagePreflight(page, async (route) => {
+      Object.assign(a, { modeRevision: '2'.repeat(32), status: 'active', activeTurnId: 'from-peer' })
+      controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
+      await route.fallback()
+    })
+    await Promise.all([page.waitForResponse(base + '/messages'), page.locator('button.send:enabled').tap()])
+    assert.equal(commandWrites.length, 1)
+    const { body } = commandWrites[0]
+    assert.equal(body.text, draft)
+    assert.equal(body.expectedTurnId, 'from-peer')
+    assert.equal(body.inputVersion, 'b'.repeat(64))
+    assert.equal(body.followCurrent, true)
+  }, viewport))
+
+test('Plan: consecutive socket losses revalidate write access even with a stalled directory', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, a, versions, reads } = ctx
+    const { input, writes } = await openPeerSession(ctx)
+    const release = await delayDirectory(page)
+    const pending = page.waitForRequest('**/targets/east/threads?*')
+    const checks = () => reads.filter((path) => path.endsWith('/auth/session')).length
+    const before = checks()
+    try {
+      for (const mode of ['plan', 'default']) {
+        const socket = controls.eventSocket
+        controls.liveSelection = null
+        await socket.close({ code: 1001 })
+        // The peer changes mode while this device has no socket. The new
+        // subscription's first snapshot is its only hint about the change.
+        const revision = (mode === 'plan' ? 'b' : 'c').repeat(32)
+        Object.assign(a, { collaborationMode: mode, modeRevision: revision })
+        versions.east.revision++
+        await controls.waitForLiveSelection('east', 'shared')
+        assert.notEqual(controls.eventSocket, socket)
+        liveMode(ctx, mode, revision, { reset: true })
+        const checked = mode === 'plan' ? ':checked' : ':not(:checked):not(:indeterminate)'
+        await page.locator('.plan-mode input:enabled' + checked).waitFor({ timeout: 3500 })
+        await pending
+        assert.equal(await input.inputValue(), draft)
+      }
+      assert.equal(checks() - before, 2)
+      assert.deepEqual(writes, [])
+      assert.deepEqual(ctx.commandWrites, [])
+    } finally {
+      release()
+    }
+  }, viewport))
+
+test('Plan: returning from the background rechecks a remote mode change without writing', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, reads } = ctx
+    const { input, writes } = await openPeerSession(ctx)
+    const visibility = (state) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, 'visibilityState', { value, configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, state)
+    const controlsRead = () =>
+      reads.filter((path) => path.endsWith('/targets/east/threads/shared/control')).length
+    const release = await delayDirectory(page)
+    try {
+      await visibility('hidden')
+      const before = controlsRead()
+      const revision = 'd'.repeat(32)
+      otherDevice(ctx, 'plan', revision)
+      await marker(ctx, '后台已收到模式通知')
+      assert.equal(controlsRead(), before)
+      const refreshed = nextModeSnapshot(page)
+      await visibility('visible')
+      assert.equal((await refreshed).modeRevision, revision)
+      await page.locator('.plan-mode input:checked:enabled').waitFor()
+      assert.equal(await input.inputValue(), draft)
+      assert.deepEqual(writes, [])
+      assert.deepEqual(ctx.commandWrites, [])
+    } finally {
+      release()
+    }
+  }, viewport))
+
+test('Plan: a late control response cannot roll back the live mode or its newer same-mode revision', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, versions, a } = ctx
+    const { input, toggle, writes } = await openPeerSession(ctx)
+    const resumeDirectory = await delayDirectory(page)
+    const release = Promise.withResolvers()
+    const snapshot = {
+      targetId: 'east',
+      epoch: versions.east.epoch,
+      thread: { ...a },
+      attachmentPending: false,
+    }
+    await page.route(
+      base + '/control',
+      async (route) => {
+        await release.promise
+        await route.fulfill({ json: snapshot })
+      },
+      { times: 1 },
+    )
+    try {
+      const request = page.waitForRequest(base + '/control')
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await request
+      otherDevice(ctx, 'plan', 'a'.repeat(32))
+      await marker(ctx, '模式已先于控制回包到达')
+      release.resolve()
+      await page.locator('.plan-mode input:checked:enabled').waitFor()
+      // Revisions are opaque, not ordered. Even a lexically smaller one wins.
+      const newest = '3'.repeat(32)
+      const updated = nextModeSnapshot(page)
+      otherDevice(ctx, 'plan', newest)
+      assert.equal((await updated).modeRevision, newest)
+      await marker(ctx, '同一模式版本已更新')
+      // A delayed hint is not write authority. The fresh HTTP state wins.
+      const rechecked = nextModeSnapshot(page)
+      liveMode(ctx, 'default', initial)
+      assert.equal((await rechecked).collaborationMode, 'plan')
+      await marker(ctx, '已核对过期的模式通知')
+      assert.ok(await toggle.isChecked())
+      assert.deepEqual(writes, [])
+      await toggle.tap()
+      await page.locator('.plan-mode input:enabled:not(:checked):not(:indeterminate)').waitFor()
+      assert.equal(writes.length, 1)
+      assert.equal(writes[0].collaborationMode, 'default')
+      assert.equal(writes[0].expectedModeRevision, newest)
+      assert.equal(await input.inputValue(), draft)
+      assert.deepEqual(ctx.commandWrites, [])
+    } finally {
+      release.resolve()
+      resumeDirectory()
+    }
+  }, viewport))
+
+test('Plan: switches isolate reused thread IDs, previous subscriptions and unknown modes', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, b } = ctx
+    Object.assign(b, { collaborationMode: 'default', modeRevision: 'e'.repeat(32) })
+    const { toggle, writes } = await openPeerSession(ctx)
+    const east = controls.liveSelection
+    await ctx.showSessionList()
+    await ctx.sessionRow('项目 B').locator('.thread-row').click()
+    await controls.waitForLiveSelection('west', 'shared')
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    await page.locator('.plan-mode input:enabled:not(:checked):not(:indeterminate)').waitFor()
+    const west = controls.liveSelection
+    assert.notEqual(west.subscription, east.subscription)
+    liveMode(ctx, 'default', b.modeRevision, { reset: true })
+    const controlsRead = () =>
+      ctx.reads.filter((path) => path.endsWith('/targets/west/threads/shared/control')).length
+    const before = controlsRead()
+    for (const mismatch of [
+      { targetId: 'east' },
+      { threadId: 'other' },
+      { epoch: 'retired-epoch' },
+      { subscription: east.subscription },
+    ])
+      liveMode(ctx, 'plan', 'b'.repeat(32), mismatch)
+    await marker(ctx, '切换后的实时回复')
+    assert.equal(await toggle.isChecked(), false)
+    assert.equal(controls.liveSelection.subscription, west.subscription)
+    assert.equal(controlsRead(), before)
+    const release = await delayDirectory(page)
+    try {
+      otherDevice(ctx, 'plan', 'c'.repeat(32))
+      await page.locator('.plan-mode input:checked:enabled').waitFor()
+      otherDevice(ctx, null, null)
+      await page.locator('.plan-mode input:indeterminate:disabled').waitFor()
+      assert.deepEqual(writes, [])
+      assert.deepEqual(ctx.commandWrites, [])
+    } finally {
+      release()
+    }
+  }, viewport))
 
 test('Plan: closing during the mode change cancels the unsubmitted goal', () =>
   withWorkspaceFixture(async (ctx) => {

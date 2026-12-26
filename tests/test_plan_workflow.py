@@ -6,32 +6,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from catalog_fixture import CatalogFixture
+from plan_fixture import install_plan_wire, native_goal, native_mode, native_settings
 from test_plan_proposals import event, plan, steps, turn
-from test_sessions import OTHER, T, metadata
-
-
-def native_mode(mode):
-    return {
-        "mode": mode,
-        "settings": {"model": "fixture", "reasoning_effort": "high", "developer_instructions": None},
-    }
-
-
-def native_settings(mode):
-    return {"model": "fixture", "effort": "high", "collaborationMode": native_mode(mode)}
-
-
-def native_goal(**changes):
-    return {
-        "threadId": T,
-        "objective": "Verify completion criteria",
-        "status": "active",
-        "updatedAt": 10,
-        "createdAt": 10,
-        "tokensUsed": 0,
-        "timeUsedSeconds": 0,
-        **changes,
-    }
+from test_sessions import OTHER, T
 
 
 class PlanWorkflowTests(CatalogFixture):
@@ -39,14 +16,8 @@ class PlanWorkflowTests(CatalogFixture):
         await super().asyncSetUp()
         self.manager = self.runtime.active[self.ids[0]].manager
         self.wire = self.wires["alpha"]
-        self.wire.goal = None
-        self.failure = None
-        self.omit_notice = False
-        self.mode_masks = ["default", "plan"]
-        self.native_thread = dict(metadata(), model="fixture", reasoningEffort="high")
+        self.native = install_plan_wire(self, self.wire)
         self.base = f"/api/v2/targets/{self.ids[0]}/threads/{T}"
-        self.send = self.wire.send
-        self.enterContext(patch.object(self.wire, "send", self.send_native))
         response = await self.a.post(self.base + "/resume", json=self.body())
         self.assertEqual(response.json()["state"], "confirmed", response.text)
         self.state = self.manager.require(T)
@@ -57,43 +28,6 @@ class PlanWorkflowTests(CatalogFixture):
             self.assertFalse(
                 any(method in {"turn/start", "turn/steer", "turn/interrupt"} for method, _ in wire.calls)
             )
-
-    async def send_native(self, raw):
-        """Extend the isolated wire, retaining the actual RPC reader and before-send checks."""
-        msg = json.loads(raw)
-        method = msg.get("method")
-        params = msg.get("params", {})
-        if method == "thread/resume":
-            result = {
-                "thread": self.native_thread,
-                "model": "fixture",
-                "reasoningEffort": "high",
-                "collaborationMode": native_mode("default"),
-                "initialTurnsPage": {"data": [turn("old", plan("Initial proposal"))]},
-            }
-        elif method == "thread/read":
-            result = {"thread": self.native_thread}
-        elif method == "collaborationMode/list":
-            result = {"data": [{"mode": mode} for mode in self.mode_masks]}
-        elif method == "thread/settings/update":
-            result = {}
-            if not self.omit_notice and self.failure != method:
-                settings = native_settings(params["collaborationMode"]["mode"])
-                await self.wire.q.put(json.dumps(event("thread/settings/updated", threadSettings=settings)))
-        elif method == "thread/goal/set":
-            if self.failure != method:
-                self.wire.goal = native_goal(objective=params["objective"])
-                await self.wire.q.put(json.dumps(event("thread/goal/updated", goal=self.wire.goal)))
-            result = {"goal": self.wire.goal}
-        else:
-            return await self.send(raw)
-        self.wire.calls.append((method, params))
-        response = (
-            {"error": {"code": -32000, "message": "fixture rejected"}}
-            if self.failure == method
-            else {"result": result}
-        )
-        await self.wire.q.put(json.dumps({"id": msg["id"], **response}))
 
     def body(self, **values):
         return {"connectionEpoch": self.manager.epoch, "operationId": str(uuid4()), **values}
@@ -166,6 +100,51 @@ class PlanWorkflowTests(CatalogFixture):
         self.state.attached = False
         self.assertEqual((await self.a.get(path, params=query)).status_code, 409)
         self.assertIsNone((await self.details("plan"))["proposal"])
+
+    async def test_loaded_catalog_preserves_the_same_mode_and_plan_revisions_as_control(self):
+        await self.submit("/settings", self.switch())
+        self.state.apply(event("thread/goal/updated", goal=native_goal(status="paused")))
+        root = f"/api/v2/targets/{self.ids[0]}"
+
+        def projection(row):
+            return {
+                key: row[key]
+                for key in (
+                    "collaborationMode",
+                    "modeRevision",
+                    "goalRevision",
+                    "proposalRevision",
+                    "proposalPending",
+                    "planRevision",
+                )
+            }
+
+        async def catalog(path):
+            response = await self.a.get(root + path)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertNotIn("developer_instructions", response.text)
+            self.assertNotIn("Initial proposal", response.text)
+            return projection(next(row for row in response.json()["threads"] if row["id"] == T))
+
+        async def check():
+            expected = projection((await self.a.get(self.base + "/control")).json()["thread"])
+            self.assertEqual(expected["collaborationMode"], "plan")
+            self.assertTrue(
+                expected["modeRevision"] and expected["planRevision"] and expected["goalRevision"]
+            )
+            for path in ("/active-threads", "/threads", "/threads?search=alpha"):
+                self.assertEqual(await catalog(path), expected, path)
+            return expected
+
+        self.assertTrue((await check())["proposalRevision"])
+        self.state.apply(event("turn/started", turn=turn("discussion", status="inProgress")))
+        self.state.apply(event("item/plan/delta", turnId="discussion", itemId="proposal", delta="draft"))
+        self.assertTrue((await check())["proposalPending"])
+        self.wire.unloaded.add(T)
+        passive = await catalog("/threads")
+        self.assertIsNone(passive["collaborationMode"])
+        self.assertIsNone(passive["modeRevision"])
+        self.assertFalse(any(passive.values()))
 
     async def test_discuss_revise_switch_and_start_once_even_when_buttons_are_pressed_twice(self):
         enter = self.switch()
@@ -258,10 +237,10 @@ class PlanWorkflowTests(CatalogFixture):
             self.start_goal(expectedSwitchRevision="0" * 32),
         ):
             await self.submit("/goal", invalid, "rejected")
-        self.native_thread["status"] = {"type": "active", "activeFlags": []}
+        self.native.native_thread["status"] = {"type": "active", "activeFlags": []}
         await self.submit("/goal", self.start_goal(), "rejected")
         await self.submit("/settings", self.switch(), "rejected")
-        self.native_thread["status"] = {"type": "idle"}
+        self.native.native_thread["status"] = {"type": "idle"}
         self.wire.goal = native_goal(threadId=OTHER)
         await self.submit("/goal", self.start_goal(), "rejected")
         self.wire.goal = native_goal(status="complete")
@@ -300,7 +279,7 @@ class PlanWorkflowTests(CatalogFixture):
         self.assertEqual(self.writes(), [])
 
     async def test_missing_capability_never_falls_back_to_a_prompt(self):
-        self.mode_masks = ["default"]
+        self.native.mode_masks = ["default"]
         self.assertFalse((await self.capability())["supported"])
         await self.submit("/settings", self.switch(), "rejected")
         self.assertEqual(self.writes(), [])
@@ -322,7 +301,7 @@ class PlanWorkflowTests(CatalogFixture):
         self.assertEqual(self.writes(), [])
 
     async def test_empty_ack_without_notice_is_uncertain_and_is_not_replayed(self):
-        self.omit_notice = True
+        self.native.omit_notice = True
         body = self.switch()
         with patch("codex_rc.usage.MODE_NOTIFICATION_SECONDS", 0.01):
             receipt = await self.submit("/settings", body, "unknown")
@@ -335,7 +314,7 @@ class PlanWorkflowTests(CatalogFixture):
         await self.submit("/goal", self.start_goal(), "rejected")
         leave = self.switch("default", expectedProposalRevision=self.state.proposals.revision)
         await self.submit("/settings", leave)
-        self.failure = "thread/goal/set"
+        self.native.failure = "thread/goal/set"
         body = self.start_goal(expectedSwitchRevision=leave["expectedModeRevision"])
         await self.submit("/goal", body, "unknown")
         await self.submit("/goal", body, "unknown")

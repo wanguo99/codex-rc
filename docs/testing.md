@@ -40,6 +40,8 @@ done
 
 另一个双页用例在设备 A 完成发送前核验后暂停其 HTTP 请求。设备 B 先启动并完成一轮，A 放行后只能取得拒绝回执。再次人工点击产生新操作 ID。验证原生端仅收到两次启动，没有误发补充指令。
 
+Plan 同步用例让桌面和手机视口各自登录同一个合成账号，打开同一会话并保留不同草稿。暂缓目录响应后，手机勾选、电脑取消，分别等待两个开关更新并检查旧提示消失。断言只发生两次设置写入，无新消息、启动目标或历史重读。单独执行可在上述探针命令末尾加 `BrowserProbe.test_plan_mode_between_mobile_and_desktop`。真实 HTTPS、WSS 和浏览器连接到隔离服务，原生 App Server 使用内存夹具。
+
 ## 子代理审批
 
 在仓库根目录执行 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_child_approvals`，可独立核对主会话红点、子代理归属、审批签名、文件上下文、权限边界和终端抢先处理。

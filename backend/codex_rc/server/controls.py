@@ -64,7 +64,7 @@ class MessageBody(OperationBody):
         default=None,
         pattern="^[0-9a-f]{64}$",
         exclude_if=lambda value: value is None,
-        description="Optional device-bound control snapshot captured when composing a send. Omission preserves the original checks.",
+        description="Optional device-bound input snapshot including the observed collaboration mode. Omission preserves the original checks.",
     )
     text: Annotated[
         str,
@@ -345,7 +345,7 @@ class ControlView(BaseModel):
     inputVersion: str | None = Field(
         default=None,
         pattern="^[0-9a-f]{64}$",
-        description="Opaque version of the last observed input boundary for an attached thread.",
+        description="Opaque version of the input boundary and collaboration mode observed for an attached thread.",
     )
     quotaRecovery: Literal["waiting", "ready", "unavailable"] | None = None
     targetId: str

@@ -187,6 +187,43 @@
       "title": "LiveActivityItem",
       "type": "object"
     },
+    "LiveCollaboration": {
+      "properties": {
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "plan",
+                "default"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mode"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revision"
+        }
+      },
+      "required": [
+        "mode",
+        "revision"
+      ],
+      "title": "LiveCollaboration",
+      "type": "object"
+    },
     "LiveItem": {
       "properties": {
         "clientId": {
@@ -315,6 +352,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/LiveActivity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "collaboration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiveCollaboration"
             },
             {
               "type": "null"
@@ -767,6 +815,7 @@
     "1012": "Service restart. A close code alone does not confirm an update.",
     "1013": "Capacity or request rate limit reached"
   },
+  "x-collaboration": "The selected attached thread reports its collaboration mode and opaque revision on subscription and on change. A mode-only patch has reset=false and no turns. Missing or null collaboration provides no update. Recheck the selected control on a mismatch. A notification never authorizes a write.",
   "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
   "x-mutes": "mutes.changed carries only the appearance revision for the authenticated user and workspace. Read /api/v2/appearance for the current mute list. No target or transcript subscriptions change.",
   "x-path": "/api/v2/events",

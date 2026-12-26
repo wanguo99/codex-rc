@@ -2282,6 +2282,8 @@ const event = createWorkspaceEventHandler({
     resetForReconnect()
   },
   receiveTranscript(event) {
+    if (event.collaboration && !probing.value && document.visibilityState === 'visible')
+      commands.syncMode(event.scope, event.collaboration)
     if (showExecution.value && event.activity !== undefined) liveActivity.value = event.activity
     if (!event.reset && !event.turns.length) return
     if (!reader.acceptLive(event)) {
@@ -2310,6 +2312,9 @@ const event = createWorkspaceEventHandler({
   connected() {
     if (probing.value) verifyForeground()
     if (streamIssue.value) {
+      // A second disconnect can invalidate the identity while a slow catalog
+      // is still loading. Let the scheduled recovery verify it without waiting.
+      if (!props.identityWriteReady(props.identity)) refreshScope?.abort()
       void checkAssets()
       void refreshMutes()
     }
