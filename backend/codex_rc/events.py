@@ -71,7 +71,7 @@ def client_message(raw: str) -> TranscriptSubscribe | WorkbenchPing | WorkbenchV
 
 
 def event_contract(version):
-    from .schemas import CommandActivity
+    from .schemas import CommandActivity, TerminalSlot
 
     class TargetVersion(BaseModel):
         epoch: str
@@ -202,6 +202,7 @@ def event_contract(version):
                 "slot?",
                 "instance?",
             ],
+            "inspect": ["targetId", "threadId", "epoch", "pageId"],
             "resize": ["cols", "rows"],
             "close": [],
             "end": ["instance"],
@@ -218,12 +219,21 @@ def event_contract(version):
                 "slot?",
                 "instances?",
                 "resumed?",
+                "inspect?",
             ],
             "error": ["code"],
             "idle": [],
-            "status": ["state"],
-            "ended": [],
+            "status": ["state", "slots?", "confirmedAt?"],
+            "inventory": ["slots"],
+            "ended": ["confirmedAt?"],
         },
+        "inspection": (
+            "As the first frame, scoped inspect reads managed slots without opening a PTY, "
+            "returns inventory and closes. After ready.inspect is true, inspect carries only "
+            "its type and uses the attached scope. Null slots mean a failed refresh. "
+            "Keep prior observations. confirmedAt uses Unix milliseconds."
+        ),
+        "slots": {"type": ["array", "null"], "maxItems": 4, "items": TerminalSlot.model_json_schema()},
         "binary": "PTY bytes after ready only. Input <= 65536 bytes per frame. No input replay. Slot 0 selects an existing managed terminal or creates the first one; slots 1-4 require an exact instance for reattachment. Close detaches; only end terminates a matching managed instance.",
     }
     return result

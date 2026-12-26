@@ -897,6 +897,12 @@
       "end": [
         "instance"
       ],
+      "inspect": [
+        "targetId",
+        "threadId",
+        "epoch",
+        "pageId"
+      ],
       "open": [
         "targetId",
         "threadId",
@@ -913,13 +919,19 @@
         "rows"
       ]
     },
+    "inspection": "As the first frame, scoped inspect reads managed slots without opening a PTY, returns inventory and closes. After ready.inspect is true, inspect carries only its type and uses the attached scope. Null slots mean a failed refresh. Keep prior observations. confirmedAt uses Unix milliseconds.",
     "path": "/api/v2/terminal",
     "server": {
-      "ended": [],
+      "ended": [
+        "confirmedAt?"
+      ],
       "error": [
         "code"
       ],
       "idle": [],
+      "inventory": [
+        "slots"
+      ],
       "ready": [
         "user",
         "host",
@@ -930,10 +942,59 @@
         "persistent?",
         "slot?",
         "instances?",
-        "resumed?"
+        "resumed?",
+        "inspect?"
       ],
       "status": [
-        "state"
+        "state",
+        "slots?",
+        "confirmedAt?"
+      ]
+    },
+    "slots": {
+      "items": {
+        "properties": {
+          "confirmedAt": {
+            "maximum": 8640000000000000,
+            "minimum": 1,
+            "title": "Confirmedat",
+            "type": "integer"
+          },
+          "instance": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Instance",
+            "type": "string"
+          },
+          "slot": {
+            "maximum": 4,
+            "minimum": 1,
+            "title": "Slot",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "idle",
+              "unknown",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "instance",
+          "state",
+          "confirmedAt"
+        ],
+        "title": "TerminalSlot",
+        "type": "object"
+      },
+      "maxItems": 4,
+      "type": [
+        "array",
+        "null"
       ]
     },
     "subprotocols": [

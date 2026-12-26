@@ -7,7 +7,9 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
 
-from codex_rc.server.terminal import bridge
+from codex_rc.events import event_contract
+from codex_rc.schemas import TerminalSlot
+from codex_rc.server.terminal import bridge, Inspect
 from codex_rc.server.terminal_mux import Managed, Refused
 from codex_rc.server.terminal_status import TerminalInventory, project_terminals
 
@@ -17,6 +19,15 @@ def slot(n, state="idle", at=1, *, instance=None):
 
 
 class TerminalStatusTests(unittest.IsolatedAsyncioTestCase):
+    def test_inspect_contract_uses_the_same_fields_as_the_websocket_and_catalog(self):
+        terminal = event_contract("v2")["x-ssh-terminal"]
+        self.assertCountEqual(terminal["control"]["inspect"], set(Inspect.model_fields) - {"type"})
+        self.assertIn("inspect?", terminal["server"]["ready"])
+        self.assertEqual(terminal["server"]["inventory"], ["slots"])
+        self.assertIn("slots?", terminal["server"]["status"])
+        self.assertIn("confirmedAt?", terminal["server"]["ended"])
+        self.assertEqual(terminal["slots"]["items"], TerminalSlot.model_json_schema())
+
     def setUp(self):
         self.scope = object()
         self.store = SimpleNamespace(

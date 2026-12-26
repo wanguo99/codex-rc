@@ -1,6 +1,7 @@
 // Synthetic D0 benchmark. Run after build with node frontend/tests/timeline-performance.mjs.
 // RC_TIMELINE_SENDS controls the normal sends per viewport. RC_TIMELINE_BASELINE=1
 // reports budget misses on older builds; protocol/fixture failures are always fatal.
+// RC_TIMELINE_HEAP=1 samples Chromium after three passes over the same 20 sessions.
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { sendLiveFrame } from './live-transcript.mjs'
@@ -8,6 +9,7 @@ import { engine } from './fixture-browser.mjs'
 
 const count = Number(process.env.RC_TIMELINE_SENDS ?? 100)
 const baseline = process.env.RC_TIMELINE_BASELINE === '1'
+const measureHeap = process.env.RC_TIMELINE_HEAP === '1'
 const assets = process.env.RC_TIMELINE_ASSETS
 const round = (n) => Math.round(n * 10) / 10
 const p95 = (values) => round(values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1])
@@ -147,6 +149,10 @@ async function sends(ctx) {
   await open(ctx)
   sendLiveFrame(controls, true, turns)
   await frames(page, 4)
+  // The first targets.changed can arrive just after the initial catalog read.
+  // Let its 250 ms reconciliation run before any click. Count every request
+  // during the send loop and through the final receipt settling period.
+  await page.waitForTimeout(350)
   await page.evaluate(installProbe)
   tracking = true
   let writes = 0
@@ -250,6 +256,7 @@ async function sends(ctx) {
 
 try {
   check(Number.isInteger(count) && count > 0 && count <= 1000)
+  check(!measureHeap || engine === 'chromium')
   for (const [device, viewport] of Object.entries({
     desktop: { width: 1280, height: 800 },
     mobile: { width: 390, height: 844 },
@@ -259,6 +266,10 @@ try {
       const r = await switching(ctx, options.hasTouch)
       console.log(JSON.stringify({ engine, device, switching: r }))
       if (!baseline && (r.reopened || r.growth > 0 || r.sockets > 1 || r.subscribed !== r.switches))
+        process.exitCode = 1
+      // Allow a little runtime and fixture noise after the initial warm-up.
+      if (!baseline && r.heap && r.heap.at(-1) - r.heap[0] > 1024 * 1024) process.exitCode = 1
+      if (!baseline && r.dom && r.dom.at(-1).jsEventListeners > r.dom[0].jsEventListeners + 5)
         process.exitCode = 1
     }, options)
     await withWorkspaceFixture(async (ctx) => {
@@ -475,15 +486,28 @@ async function switching(ctx, mobile) {
   ctx.updateAttention(false, undefined, false)
   await loginWorkspace(ctx, { expectedRows: 23 })
   const subscriptions = []
-  for (const thread of rows) {
-    phase = 'switch'
-    if (mobile) await showSessionList()
-    await sessionRow(thread.title).locator('.thread-row').click()
-    await controls.waitForLiveSelection('west', thread.id)
-    await page.locator('.attach-button:enabled').waitFor()
-    await frames(page)
-    subscriptions.push(await page.evaluate(() => window.sessionProbe.intervals()))
+  const cdp = measureHeap && (await page.context().newCDPSession(page))
+  const heap = []
+  const dom = []
+  for (let pass = 0; pass < (cdp ? 3 : 1); ++pass) {
+    for (const thread of rows) {
+      phase = 'switch'
+      if (mobile) await showSessionList()
+      await sessionRow(thread.title).locator('.thread-row').click()
+      await controls.waitForLiveSelection('west', thread.id)
+      await page.locator('.attach-button:enabled').waitFor()
+      await frames(page)
+      subscriptions.push(await page.evaluate(() => window.sessionProbe.intervals()))
+    }
+    if (cdp) {
+      phase = 'heap'
+      await frames(page, 3)
+      await cdp.send('HeapProfiler.collectGarbage')
+      heap.push((await cdp.send('Runtime.getHeapUsage')).usedSize)
+      dom.push(await cdp.send('Memory.getDOMCounters'))
+    }
   }
+  if (cdp) await cdp.detach()
   phase = 'return'
   if (mobile) await showSessionList()
   await frames(page, 3)
@@ -498,5 +522,12 @@ async function switching(ctx, mobile) {
     await frames(page, 6)
     reopened = await page.evaluate(() => window.sessionProbe.subscribed > 0)
   }
-  return { switches: rows.length, subscribed, sockets, growth, reopened }
+  return {
+    switches: subscriptions.length,
+    subscribed,
+    sockets,
+    growth,
+    reopened,
+    ...(cdp && { heap, dom }),
+  }
 }
