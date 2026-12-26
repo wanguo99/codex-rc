@@ -280,12 +280,14 @@ export function useCommands(
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
     const signal = AbortSignal.timeout(15000)
+    const revision = control.value?.targetRevision
     let id: string | undefined
     let confirmed = false
     try {
       if (!writeReady(signal)) throw new Error('连接或登录身份已变化。')
       const fresh = await adapter.readCommandControl(scope, signal)
-      if (!same(scope) || !writeReady(signal)) throw new Error('连接或会话状态已变化，请重新操作。')
+      if (!same(scope) || !writeReady(signal) || fresh.targetRevision !== revision)
+        throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
       // Only an ordinary send may follow a running turn at preflight. A
       // stale idle view must never silently start a new turn after a fast reply.

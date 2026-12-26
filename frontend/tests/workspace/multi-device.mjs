@@ -235,8 +235,9 @@ export async function assertForegroundScopeChange(width, change) {
           })
         }
       })
-      versions.east.revision++
-      publish()
+      // A catalog revision alone no longer fetches the selected transcript.
+      // Start a genuine, cancellable read before the foreground authority change.
+      await page.getByRole('button', { name: '加载更早消息', exact: true }).click()
       await page.waitForFunction(() => !!window.oldSignal)
       const visible = (value) =>
         page.evaluate((state) => {

@@ -14,6 +14,7 @@ import { operationRecord, lifecycleRecord, batchResults, type OperationView } fr
 import { parseVersions, subscribeEvents } from './events'
 import type {
   InteractionSnapshot,
+  TranscriptQuery,
   WorkspaceAdapter,
   AuthState,
   IdentityPort,
@@ -503,20 +504,16 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       throw new Error('会话连接已变化。')
     return { lastMessageAt: result.lastMessageAt ?? null, lastInputAt: result.lastInputAt ?? null }
   }
-  async readTranscript(
-    ref: SessionRef,
-    query: { archived: boolean; cursor?: string; prefetch?: boolean },
-    signal: AbortSignal,
-  ): Promise<HistoryPage> {
+  async readTranscript(ref: SessionRef, query: TranscriptQuery, signal: AbortSignal): Promise<HistoryPage> {
     const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
     const params = new URLSearchParams({
       archived: String(query.archived),
       ...(query.cursor ? { cursor: query.cursor } : {}),
     })
     const url = '/api/v2' + path + '/transcript?' + params
-    const page = query.prefetch
+    const page = query.singleAttempt
       ? await request<Schema<'TargetTranscript'>>(url, undefined, 'GET', signal, false)
-      : await getWhenAvailable<Schema<'TargetTranscript'>>(url, signal)
+      : await getWhenAvailable<Schema<'TargetTranscript'>>(url, signal, query.onBusy)
     if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== ref.threadId)
       throw new Error('会话连接已变化。')
     return normalizeHistoryPage(page)
@@ -663,11 +660,13 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       this.readThreadOperations(ref, signal),
       this.listEnvironments(signal),
     ])
-    const permitted = environments.some(
+    const environment = environments.find(
       (env) => env.target === ref.target && env.manageable && env.connection === 'online',
     )
+    const permitted = !!environment
     return {
       ...control,
+      targetRevision: environment?.configRevision,
       settingsPermitted: permitted,
       approvalPermitted: permitted,
       permitted,

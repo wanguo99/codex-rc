@@ -165,128 +165,157 @@ export function applyLivePatch(
   return [...turns.values()]
 }
 
+const terminal = (status?: string) =>
+  status === 'completed' || status === 'failed' || status === 'interrupted'
+
+// The incoming order is native. Insert missing rows before their next shared
+// anchor, retaining the order and object identity of untouched displayed rows.
+function mergeOrdered<T extends { id: string }>(
+  loaded: T[],
+  recent: T[],
+  combine: (prior: T, incoming: T) => T,
+): T[] {
+  function index(rows: T[]) {
+    const result = new Map<string, T>()
+    for (const row of rows) {
+      const old = result.get(row.id)
+      result.set(row.id, old ? combine(old, row) : row)
+    }
+    return result
+  }
+  const existing = index(loaded)
+  const incoming = index(recent)
+  const updates = new Map<string, T[]>()
+  let between: T[] = []
+  for (const row of incoming.values()) {
+    const prior = existing.get(row.id)
+    if (!prior) {
+      between.push(row)
+      continue
+    }
+    between.push(combine(prior, row))
+    updates.set(row.id, between)
+    between = []
+  }
+  const result: T[] = []
+  for (const row of existing.values()) {
+    const group = updates.get(row.id)
+    if (group) for (const entry of group) result.push(entry)
+    else result.push(row)
+  }
+  return result.concat(between)
+}
+
+function mergeItem(prior: Item, item: Item, snapshot: boolean): Item {
+  const previous = prior.text ?? ''
+  const current = item.text ?? ''
+  const keepText =
+    previous.length > 0 &&
+    ((previous.startsWith(current) && previous !== current) ||
+      ((snapshot || terminal(prior.status)) && !current.startsWith(previous)))
+  return {
+    ...prior,
+    ...item,
+    text: keepText ? prior.text : (item.text ?? prior.text),
+    status: terminal(prior.status) ? prior.status : (item.status ?? prior.status),
+    truncatedText: keepText ? prior.truncatedText : item.truncatedText,
+    clientId: item.clientId ?? prior.clientId,
+    startedAtMs: item.startedAtMs ?? prior.startedAtMs,
+    completedAtMs: prior.completedAtMs ?? item.completedAtMs,
+  }
+}
+
+function mergeTurn(prior: Turn, update: Turn, snapshot: boolean): Turn {
+  const completed = terminal(prior.status)
+  // The persisted completion can correct the live estimate. Keep the pair
+  // together and ignore partial or still-running timing data.
+  const finished = update.status === 'completed' && update.completedAt != null && update.durationMs != null
+  if (
+    completed &&
+    update.status === 'inProgress' &&
+    update.items.every(
+      (item, index) =>
+        prior.items[index]?.id === item.id && prior.items[index]?.text?.startsWith(item.text ?? ''),
+    )
+  )
+    return prior
+  return {
+    ...prior,
+    ...update,
+    status: completed || update.status === 'unknown' ? prior.status : update.status,
+    failureMessage: prior.failureMessage ?? update.failureMessage,
+    startedAt: finished ? (update.startedAt ?? prior.startedAt) : (prior.startedAt ?? update.startedAt),
+    completedAt: finished ? update.completedAt : (prior.completedAt ?? update.completedAt),
+    durationMs: finished ? update.durationMs : (prior.durationMs ?? update.durationMs),
+    actualModel: update.actualModel ?? prior.actualModel,
+    hasActivity: mergeActivity(prior.hasActivity, update.hasActivity),
+    items: mergeOrdered(prior.items, update.items, (old, item) =>
+      mergeItem(old, item, snapshot || completed),
+    ),
+  }
+}
+
 /** Project the current native tail over paginated history without losing either. */
 export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
-  if (!live.length) return history
-  const historyIds = new Set(history.map((turn) => turn.id))
-  const matching = live.filter((turn) => historyIds.has(turn.id))
-  const lastCommon = matching.at(-1)?.id
-  const known = new Map(live.map((turn) => [turn.id, turn]))
-  const result = history.map((turn) => {
-    const update = known.get(turn.id)
-    if (!update || (turn.status === 'completed' && update.status === 'inProgress')) return turn
-    const items = mergeOrderedItems(turn.items, update.items, (prior, current) => {
-      const priorText = prior?.text ?? ''
-      // A finalized history item may have more content than a bounded live cache.
-      // Never replace it with an earlier prefix.
-      const text =
-        priorText.length > (current.text?.length ?? 0) && priorText.startsWith(current.text ?? '')
-          ? priorText
-          : current.text
-      return {
-        ...prior,
-        ...current,
-        text,
-        clientId: current.clientId ?? prior?.clientId,
-        startedAtMs: current.startedAtMs ?? prior?.startedAtMs,
-        completedAtMs: current.completedAtMs ?? prior?.completedAtMs,
-        truncatedText:
-          text === priorText && priorText !== current.text ? prior?.truncatedText : current.truncatedText,
-      }
-    })
-    return {
-      ...turn,
-      ...update,
-      status: update.status === 'unknown' ? turn.status : update.status,
-      completedAt: update.completedAt ?? turn.completedAt,
-      durationMs: update.durationMs ?? turn.durationMs,
-      hasActivity: mergeActivity(turn.hasActivity, update.hasActivity),
-      items,
-    }
-  })
-  // Live tail turns before a common anchor may be intentionally outside the loaded
-  // history window. Only append the suffix; without an anchor require a newer or
-  // active turn (or an empty history).
-  const after = lastCommon ? live.findIndex((turn) => turn.id === lastCommon) + 1 : 0
-  const last = history.at(-1)
-  const newestTime = last?.startedAt ?? last?.completedAt ?? null
-  for (const turn of live.slice(after)) {
-    if (historyIds.has(turn.id)) continue
-    if (
-      !last ||
-      lastCommon ||
-      turn.status === 'inProgress' ||
-      (newestTime !== null && turn.startedAt != null && turn.startedAt >= newestTime)
-    )
-      result.push(turn)
-  }
-  return result
+  return overlay(history, live, false)
 }
 
-function mergeItem(old: Item | undefined, item: Item): Item {
-  return {
-    ...item,
-    clientId: item.clientId ?? old?.clientId,
-    startedAtMs: old?.startedAtMs ?? item.startedAtMs,
-    completedAtMs: old?.completedAtMs ?? item.completedAtMs,
+function overlay(history: Turn[], recent: Turn[], snapshot: boolean): Turn[] {
+  if (!recent.length) return history
+  // Most live frames update the same one or two turns. Avoid rebuilding
+  // indexes for every previously loaded page on each text delta.
+  const offset = history.length - recent.length
+  if (offset >= 0 && recent.every((turn, index) => history[offset + index]?.id === turn.id)) {
+    const result = history.slice()
+    recent.forEach((turn, index) => {
+      result[offset + index] = mergeTurn(history[offset + index]!, turn, snapshot)
+    })
+    return result
   }
+  const ids = new Set(history.map((turn) => turn.id))
+  const firstCommon = recent.findIndex((turn) => ids.has(turn.id))
+  // A live prefix before the first shared turn may be intentionally outside
+  // the window. A middle turn between two anchors must remain in native order.
+  if (firstCommon < 0 && definitelyEarlier(recent, history)) return history
+  const incoming = firstCommon < 0 ? recent : recent.slice(firstCommon)
+  return mergeOrdered(history, incoming, (prior, update) => mergeTurn(prior, update, snapshot))
 }
-// An input can appear in history after its reply has already been displayed.
-// Insert it beside the next common item without disturbing older loaded items.
-function mergeOrderedItems(
-  loaded: Item[],
-  recent: Item[],
-  merge: (previous: Item | undefined, item: Item) => Item = mergeItem,
-): Item[] {
-  const known = new Map(loaded.map((item) => [item.id, item]))
-  const updates = new Map<string, Item[]>()
-  let between: Item[] = []
-  for (const item of recent) {
-    const previous = known.get(item.id)
-    between.push(merge(previous, item))
-    if (previous) {
-      updates.set(item.id, between)
-      between = []
-    }
-  }
-  return [...loaded.flatMap((item) => updates.get(item.id) ?? [item]), ...between]
-}
+
 const itemKey = (turnId: string, itemId: string) => JSON.stringify([turnId, itemId])
 
-// Both pages are chronological, and may share a turn at their boundary. Keep
-// item order and merge by ID instead of replacing the entire partial turn.
+// Both pages are chronological, and may share a turn at their boundary.
 export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
-  const turns = new Map<string, Turn>()
-  for (const turn of [...older, ...newer]) {
-    const previous = turns.get(turn.id)
-    const items = new Map((previous?.items ?? []).map((item) => [item.id, item]))
-    for (const item of turn.items) items.set(item.id, mergeItem(items.get(item.id), item))
-    turns.set(turn.id, {
-      ...previous,
-      ...turn,
-      startedAt: previous?.startedAt ?? turn.startedAt,
-      completedAt: turn.completedAt ?? previous?.completedAt,
-      durationMs: turn.durationMs ?? previous?.durationMs,
-      actualModel: turn.actualModel ?? previous?.actualModel,
-      status: turn.status === 'unknown' ? (previous?.status ?? turn.status) : turn.status,
-      hasActivity: mergeActivity(previous?.hasActivity, turn.hasActivity),
-      items: [...items.values()],
-    })
+  return mergeOrdered(older, newer, (prior, update) => mergeTurn(prior, update, false))
+}
+
+function hasMessages(turns: Turn[]) {
+  return turns.some((turn) => turn.items.length)
+}
+
+function connects(older: Turn[], newer: Turn[]) {
+  if (!older.length || !newer.length) return true
+  // A failure with no chat rows can update its own turn. Never use a shared
+  // turn ID alone to join disjoint non-empty slices of a long turn.
+  if (!hasMessages(older) || !hasMessages(newer)) {
+    const ids = new Set(newer.map((turn) => turn.id))
+    return older.some((turn) => ids.has(turn.id))
   }
-  return [...turns.values()]
+  return overlaps(older, newer)
 }
 
 // A small current tail can fill gaps within loaded turns and append new turns.
 // A missing anchor means continuity cannot be guaranteed.
-export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
-  if (loaded.some((t) => t.items.length) && recent.some((t) => t.items.length) && !overlaps(loaded, recent))
-    return null
-  return overlayLiveTurns(loaded, recent)
+export function mergeLive(loaded: Turn[], recent: Turn[], preserveLive = true): Turn[] | null {
+  return connects(loaded, recent) ? overlay(loaded, recent, preserveLive) : null
 }
 
 function overlaps(older: Turn[], newer: Turn[]) {
   const keys = new Set(newer.flatMap((turn) => turn.items.map((item) => itemKey(turn.id, item.id))))
-  return older.some((turn) => turn.items.some((item) => keys.has(itemKey(turn.id, item.id))))
+  for (let index = older.length - 1; index >= 0; index--) {
+    const turn = older[index]!
+    if (turn.items.some((item) => keys.has(itemKey(turn.id, item.id)))) return true
+  }
+  return false
 }
 
 function definitelyEarlier(before: Turn[], after: Turn[]) {
@@ -299,25 +328,31 @@ function definitelyEarlier(before: Turn[], after: Turn[]) {
 // across resets. A cursor for a disconnected live range comes from HTTP.
 export function retainLive(pages: HistoryPage[], updated: Turn[], reset: boolean) {
   const tail = pages.at(-1)
+  if (!updated.length) return pages
   if (!tail) return [{ nextCursor: null, turns: updated }]
+  if ((reset || pages.length > 1) && !connects(tail.turns, updated)) {
+    // A patch can follow a reset that was already identified as an older
+    // fragment. Its decoder baseline is valid but it cannot extend this tail.
+    if (pages.slice(0, -1).some((part) => connects(part.turns, updated))) return pages
+    if (definitelyEarlier(updated, tail.turns)) return pages
+    if (reset) return [...pages, { nextCursor: null, turns: updated }]
+  }
   if (
     reset &&
-    tail.turns.some((t) => t.items.length) &&
-    updated.some((t) => t.items.length) &&
-    !overlaps(tail.turns, updated)
+    pages.length > 1 &&
+    coversStart(tail.turns, updated) &&
+    overlaps(pages[pages.length - 2]!.turns, updated)
   ) {
-    if (pages.slice(0, -1).some((part) => overlaps(part.turns, updated))) return pages
-    if (definitelyEarlier(updated, tail.turns)) return pages
-    return [...pages, { nextCursor: null, turns: updated }]
+    return prependSegment(pages, pages.length - 1, { nextCursor: tail.nextCursor, turns: updated })
   }
   return [...pages.slice(0, -1), { ...tail, turns: overlayLiveTurns(tail.turns, updated) }]
 }
 
 function coversStart(range: Turn[], incoming: Turn[]) {
   const first = range.find((t) => t.items.length)
-  return (
-    !!first &&
-    incoming.some((turn) => turn.id === first.id && turn.items.some((item) => item.id === first.items[0]!.id))
+  if (!first) return incoming.some((turn) => turn.id === range[0]?.id)
+  return incoming.some(
+    (turn) => turn.id === first.id && turn.items.some((item) => item.id === first.items[0]!.id),
   )
 }
 
@@ -325,11 +360,10 @@ function coversStart(range: Turn[], incoming: Turn[]) {
 // Preserve those rows, including the prefix outside the HTTP window.
 export function reconcileOpen(pages: HistoryPage[], page: HistoryPage): HistoryPage[] {
   if (!pages.length) return [page]
-  const index = pages.findIndex((part) => overlaps(part.turns, page.turns))
+  if (!page.turns.length) return pages
+  let index = pages.length - 1
+  while (index >= 0 && !connects(pages[index]!.turns, page.turns)) index--
   if (index < 0) {
-    if (!page.turns.some((t) => t.items.length)) return pages
-    if (!pages.some((p) => p.turns.some((t) => t.items.length)))
-      return [{ ...page, turns: overlayLiveTurns(page.turns, pages[0]!.turns) }]
     return definitelyEarlier(pages.at(-1)!.turns, page.turns) ? [...pages, page] : [page, ...pages]
   }
   const current = pages[index]!
@@ -338,7 +372,7 @@ export function reconcileOpen(pages: HistoryPage[], page: HistoryPage): HistoryP
   result[index] = {
     ...current,
     nextCursor: current.nextCursor ?? page.nextCursor,
-    turns: overlayLiveTurns(current.turns, page.turns),
+    turns: overlay(current.turns, page.turns, true),
   }
   return result
 }
@@ -350,18 +384,19 @@ function mergeActivity(a?: boolean, b?: boolean) {
 
 // A page cursor belongs to the oldest edge of its contiguous range. A fresh
 // snapshot cannot replace that edge when it doesn't overlap the loaded rows.
-export function reconcileTail(pages: HistoryPage[], page: HistoryPage): HistoryPage[] {
+export function reconcileTail(pages: HistoryPage[], page: HistoryPage, preserveLive = true): HistoryPage[] {
   const tail = pages.at(-1)
-  if (!tail || !tail.turns.length) return [page]
+  if (!tail) return [page]
+  if (!tail.turns.length) return [...pages.slice(0, -1), page]
   if (!page.turns.length) return pages
-  const merged = mergeLive(tail.turns, page.turns)
+  const merged = mergeLive(tail.turns, page.turns, preserveLive)
   if (merged) {
     if (pages.length > 1 && coversStart(tail.turns, page.turns))
       return prependSegment(pages, pages.length - 1, page)
     return [...pages.slice(0, -1), { ...tail, turns: merged }]
   }
   // A delayed snapshot of an earlier segment must not be appended as a new tail.
-  if (pages.slice(0, -1).some((part) => overlaps(part.turns, page.turns))) return pages
+  if (pages.slice(0, -1).some((part) => connects(part.turns, page.turns))) return pages
   return definitelyEarlier(page.turns, tail.turns) ? pages : [...pages, page]
 }
 
@@ -375,7 +410,10 @@ export function prependSegment(pages: HistoryPage[], index: number, page: Histor
     const left = result[index - 1]!
     const right = result[index]!
     if (!overlaps(left.turns, right.turns)) break
-    result.splice(index - 1, 2, { ...left, turns: mergePages(left.turns, right.turns) })
+    result.splice(index - 1, 2, {
+      ...left,
+      turns: mergeOrdered(left.turns, right.turns, (prior, update) => mergeTurn(prior, update, true)),
+    })
     index--
   }
   return result

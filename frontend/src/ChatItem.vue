@@ -96,7 +96,7 @@ if (props.item.type === 'userMessage')
     ([box], _, cleanup) => {
       failed.value = false
       previews.value = []
-      if (!box) return
+      if (!box || !props.item.imageLines?.length) return
       const observer = observeVisibility(box, (visible) => {
         if (visible) {
           observer.disconnect()
@@ -222,7 +222,7 @@ function copyLabel(field: CopyField, label: string) {
       </span>
       <div class="bubble">
         <template v-if="userText">{{ userText }}</template>
-        <div v-if="item.imageLines?.length" ref="imageBox">
+        <div v-if="item.imageLines?.length || local?.length" ref="imageBox">
           <AttachmentPreview
             v-if="local?.length || previews.length"
             :images="local?.length ? local : previews"
@@ -237,7 +237,6 @@ function copyLabel(field: CopyField, label: string) {
             >加载图片…</span
           >
         </div>
-        <AttachmentPreview v-else-if="local?.length" :images="local" :files="[]" disabled history />
       </div>
     </div>
   </div>

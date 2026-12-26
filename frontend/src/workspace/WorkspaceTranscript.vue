@@ -6,7 +6,7 @@ import TranscriptBlock from '../TranscriptBlock.vue'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import TurnCompletion from '../TurnCompletion.vue'
 import { messageKey, type MessageMatch } from '../messageSearch'
-import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
+import { transcriptBlocks, withDeliveries, recordCount, VIRTUALIZE_AFTER } from '../transcript'
 import { sessionKey, type SessionRef } from '../domain/scope'
 import type { ActivityPage, ItemContentPage } from '../domain/session'
 import type { OutgoingMessage } from './outgoingMessages'
@@ -96,25 +96,15 @@ async function toggleHistory(key: string, event: MouseEvent) {
 }
 // Placement is view-only. Failed or uncertain sends must not enter the
 // authoritative history used by export, search, recall or live patch merging.
-const placement = computed(() => {
-  const before = new Map<string, OutgoingMessage[]>()
-  const echoes = new Map<string, OutgoingMessage>()
-  const tail: OutgoingMessage[] = []
-  for (const item of props.outgoing) {
-    if (item.provisionalEcho) echoes.set(item.provisionalEcho, item)
-    else if (item.before) before.set(item.before, [...(before.get(item.before) ?? []), item])
-    else tail.push(item)
-  }
-  return { before, echoes, tail }
-})
+const rows = computed(() => withDeliveries(blocks.value, props.outgoing, messageKey))
 const virtualize = computed(
   () => !props.renderAllMessages && recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER,
 )
 const matchedBlock = computed(() => {
   const match = props.messageMatch
   return match
-    ? blocks.value.find(
-        (block) => block.turn.id === match.turnId && block.items.some((item) => item.id === match.itemId),
+    ? rows.value.find(
+        (block) => block.turn?.id === match.turnId && block.items.some((item) => item.id === match.itemId),
       )?.key
     : undefined
 })
@@ -148,7 +138,11 @@ function tapText(event: MouseEvent) {
       @scroll.passive="reader.scroll"
     >
       <div :ref="bindContent" class="transcript-content">
-        <div v-if="transcriptError" :class="reader.retryHistory.value ? 'muted small' : 'error'" role="alert">
+        <div
+          v-if="transcriptError"
+          :class="reader.retryHistory.value ? 'muted small history-error' : 'error'"
+          role="alert"
+        >
           {{ transcriptError }}
           <button
             v-if="reader.retryHistory.value"
@@ -159,6 +153,10 @@ function tapText(event: MouseEvent) {
           >
             重试读取
           </button>
+          <details v-if="reader.historyDetail.value" :key="reader.historyDetail.value">
+            <summary>读取详情</summary>
+            {{ reader.historyDetail.value }}
+          </details>
         </div>
         <button
           v-if="transcript?.nextCursor"
@@ -171,8 +169,8 @@ function tapText(event: MouseEvent) {
         <p v-if="transcriptBusy && !transcript" class="muted" role="status">正在读取消息…</p>
         <template v-if="scope">
           <TranscriptBlock
-            v-for="block in blocks"
-            :key="scopeKey + block.key"
+            v-for="block in rows"
+            :key="scopeKey + (block.renderKey ?? block.key)"
             :root="chat"
             :enabled="virtualize"
             :pinned="
@@ -182,37 +180,30 @@ function tapText(event: MouseEvent) {
             "
             :signature="block.signature"
           >
-            <template v-for="item in block.items" :key="item.id">
+            <template v-for="item in block.items" :key="block.delivery?.id ?? item.id">
               <button
-                v-if="gaps.has(messageKey(block.turn.id, item.id))"
+                v-if="block.turn && gaps.has(messageKey(block.turn.id, item.id))"
                 class="outline"
                 :disabled="transcriptBusy"
-                @click="reader.fillGap(gaps.get(messageKey(block.turn.id, item.id))!)"
+                @click="reader.fillGap(gaps.get(messageKey(block.turn!.id, item.id))!)"
               >
                 部分消息尚未同步 · 加载中间记录
               </button>
               <ChatItem
-                v-for="prior in placement.before.get(messageKey(block.turn.id, item.id))"
-                :key="prior.id"
-                :item="prior"
-                @delivery-action="deliveryAction"
-                :delivery="prior"
-              />
-              <ChatItem
                 :item="item"
                 @delivery-action="deliveryAction"
-                :delivery="placement.echoes.get(messageKey(block.turn.id, item.id))"
-                :message-anchor="messageKey(block.turn.id, item.id)"
+                :delivery="block.delivery"
+                :message-anchor="block.turn && messageKey(block.turn.id, item.id)"
                 @expanded-text="updateExpandedText"
                 :match="block.key === matchedBlock && item.id === messageMatch?.itemId"
-                :actual-model="block.turn.actualModel"
-                :load-content="itemLoader(scope, block.turn.id, item.id)"
+                :actual-model="block.turn?.actualModel"
+                :load-content="block.turn && itemLoader(scope, block.turn.id, item.id)"
               />
             </template>
             <div v-if="block.last && block.turn.status === 'failed'" class="turn-failure" role="status">
               {{ block.turn.failureMessage || '本轮执行失败。' }}
             </div>
-            <template v-if="block.key === latestBlock && !archived">
+            <template v-if="block.last && block.key === latestBlock && !archived">
               <TurnActivity
                 v-if="showExecution"
                 :connected="connected"
@@ -254,13 +245,6 @@ function tapText(event: MouseEvent) {
             <TurnCompletion v-if="block.last" :turn="block.turn" />
           </TranscriptBlock>
         </template>
-        <ChatItem
-          v-for="item in placement.tail"
-          :key="item.id"
-          :item="item"
-          @delivery-action="deliveryAction"
-          :delivery="item"
-        />
       </div>
     </div>
     <ReplyNavigation v-if="reader.progress.value !== undefined || reader.showLatest.value" :reader="reader" />
@@ -274,6 +258,17 @@ function tapText(event: MouseEvent) {
 </template>
 
 <style>
+.history-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.history-error summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
 .turn-failure {
   white-space: pre-wrap;
   width: fit-content;

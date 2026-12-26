@@ -115,8 +115,21 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     assert.equal(await page.locator('.chat-header').isVisible(), true)
     await page.getByRole('button', { name: '返回会话列表' }).click()
     await list.waitFor()
-    await sessionRow('项目 A').click()
-    await page.locator('.workspace:not(.chat-fullscreen)').waitFor()
+    const verified = Promise.withResolvers()
+    await page.route('**/targets/east/threads/shared/control', async (route) => {
+      await verified.promise
+      return route.fallback()
+    })
+    try {
+      await sessionRow('项目 A').click()
+      await page.locator('.workspace:not(.chat-fullscreen)').waitFor()
+      await input.waitFor()
+      assert.equal(await input.isDisabled(), true)
+      assert.equal(await input.inputValue(), '')
+    } finally {
+      verified.resolve()
+    }
+    await page.locator('.attach-button:enabled').waitFor()
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
     assert.equal(ctx.commandWrites.length, 0)
   })
@@ -655,3 +668,224 @@ test('chat: a disconnected live tail can be joined without replacing the origina
     assert.deepEqual(requests, [null, null, '6', '4', '2'])
     for (const i of turns.keys()) assert.equal(await message(i).count(), 1)
   }))
+
+test('chat: returning to cached history paints a disjoint latest turn before a failed continuation', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow } = ctx
+    ctx.updateAttention(false, undefined, false)
+    page.setDefaultTimeout(6000)
+    const pane = page.locator('.transcript')
+    const message = (text) => pane.getByText(text, { exact: true })
+    const open = (title) => sessionRow(title).locator('.thread-row').click()
+    const requests = []
+    const cached = historyTurn('before', '原有记录')
+    const middle = historyTurn('middle', '中间一轮')
+    const latest = historyTurn('after', '切回时新增的记录')
+    const fresh = Promise.withResolvers()
+    const supplement = Promise.withResolvers()
+    await page.route('**/targets/east/threads/shared/transcript*', async (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      const count = requests.push(cursor)
+      if (count === 2) await fresh.promise
+      if (count === 3) {
+        await supplement.promise
+        return route.fulfill({
+          status: 503,
+          json: { detail: '合成补读失败', code: 'TARGET_READ_UNAVAILABLE' },
+        })
+      }
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          epoch: ctx.versions.east.epoch,
+          turns: cursor ? [cached, middle] : count === 1 ? [cached] : [latest],
+          nextCursor: count === 2 ? 'middle' : null,
+          prefetchOlder: count === 2,
+        },
+      })
+    })
+    try {
+      await loginWorkspace(ctx)
+      await open('项目 A')
+      await message('原有记录').waitFor()
+      await page.locator('.attach-button:enabled').waitFor()
+      await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
+      await open('项目 B')
+      await message('项目 B 最近消息').waitFor()
+      await open('项目 A')
+      const original = await message('原有记录').elementHandle()
+      fresh.resolve()
+      const newest = await message('切回时新增的记录').elementHandle()
+      supplement.resolve()
+      await pane.getByRole('alert').filter({ hasText: '更早记录暂未加载' }).waitFor()
+      await page.getByRole('button', { name: '重试读取' }).click()
+      await message('中间一轮').waitFor()
+      assert.deepEqual(requests, [null, null, 'middle', 'middle'])
+      for (const row of [original, newest]) assert.ok(await row.evaluate((el) => el.isConnected))
+      for (const item of [cached, middle, latest]) assert.equal(await message(item.items[0].text).count(), 1)
+      assert.equal(await pane.getByRole('button', { name: /加载中间记录/ }).count(), 0)
+    } finally {
+      fresh.resolve()
+      supplement.resolve()
+    }
+  }))
+
+test('chat: unread native messages count once while reading above the tail', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, controls, sessionRow } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      page.setDefaultTimeout(6000)
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await controls.waitForLiveSelection('east', 'shared')
+      const pane = page.locator('.transcript')
+      const jump = page.getByRole('button', { name: '跳到最新消息', exact: true })
+      const marker = pane.locator('.message.agent').filter({ hasText: '最新片段 A 4' })
+      await pane.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      await marker.evaluate(async (node) => {
+        await document.fonts.ready
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const view = node.closest('.transcript')
+        view.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }))
+        view.scrollTop += node.getBoundingClientRect().top - view.getBoundingClientRect().top - 15
+        view.dispatchEvent(new Event('scroll'))
+      })
+      await jump.waitFor()
+      assert.doesNotMatch(await jump.innerText(), /条新消息/)
+      const offset = () =>
+        marker.evaluate(
+          (el) => el.getBoundingClientRect().top - el.closest('.transcript').getBoundingClientRect().top,
+        )
+      const initial = await offset()
+      assert.ok(Math.abs(initial - 15) < 3)
+      const check = async (count) => {
+        await jump.waitFor()
+        assert.match(await jump.innerText(), new RegExp('(?:^|\\s)' + count + ' 条新消息$'))
+        assert.ok(Math.abs((await offset()) - initial) < 3, 'Reading anchor moved while away from the tail')
+      }
+
+      // The final item of the HTTP page anchors every reset to the same timeline.
+      const anchor = { id: 'reply', type: 'agentMessage', text: '项目 A 最近消息' }
+      const input = { id: 'remote-input', type: 'userMessage', text: '另一端的新输入' }
+      const assistant = { id: 'streamed-output', type: 'agentMessage', status: 'inProgress' }
+      const send = (reset, items) =>
+        sendLiveFrame(controls, reset, [{ id: 'turn', status: 'inProgress', items }])
+      send(true, [anchor, input])
+      await pane.getByText(input.text, { exact: true }).waitFor()
+      await check(1)
+      let text = '新回复'
+      send(false, [{ ...assistant, text }])
+      await pane.getByText(text, { exact: true }).waitFor()
+      await check(2)
+      for (const delta of ['逐', '字']) {
+        text += delta
+        send(false, [{ ...assistant, delta }])
+        await pane.getByText(text, { exact: true }).waitFor()
+        await check(2)
+      }
+      await activateOlder(pane.getByRole('button', { name: '加载更早消息', exact: true }))
+      await pane.getByText('历史消息 A 0', { exact: true }).waitFor()
+      await check(2)
+      for (let i = 0; i < 2; i++) send(true, [anchor, input, { ...assistant, text }])
+      // Wait for an observable patch after both identical frames.
+      send(false, [{ ...assistant, delta: '完成' }])
+      await pane.getByText(text + '完成', { exact: true }).waitFor()
+      await check(2)
+      assert.equal(await pane.getByText(input.text, { exact: true }).count(), 1)
+      await jump.click()
+      await jump.waitFor({ state: 'detached' })
+      send(false, [{ ...assistant, delta: '继续跟随' }])
+      await pane.getByText(text + '完成继续跟随', { exact: true }).waitFor()
+      await page.waitForFunction(() => {
+        const view = document.querySelector('.transcript.follow-latest')
+        return view && Math.abs(view.scrollHeight - view.clientHeight - view.scrollTop) < 2
+      })
+      assert.equal(
+        await page
+          .locator('.transcript-jumps')
+          .getByText(/条新消息/)
+          .count(),
+        0,
+      )
+    },
+    { assets: process.env.CODEX_RC_TIMELINE_ASSETS, viewport: { width: 390, height: 800 } },
+  ))
+
+for (const overlap of [true, false]) {
+  const outcome = overlap ? 'clears a filled gap' : 'retries the shifted cursor'
+  test('chat: late control after a failed prefetch ' + outcome, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow } = ctx
+      ctx.updateAttention(false, undefined, false)
+      page.setDefaultTimeout(6000)
+      const pane = page.locator('.transcript')
+      const message = (text) => pane.getByText(text, { exact: true })
+      const open = (title) => sessionRow(title).locator('.thread-row').click()
+      const requests = []
+      const cached = historyTurn('before', '原有记录')
+      const middle = historyTurn('middle', '中间一轮')
+      const latest = historyTurn('after', '最新一轮')
+      const verified = Promise.withResolvers()
+      await page.route('**/targets/east/threads/shared/transcript*', (route) => {
+        const cursor = new URL(route.request().url()).searchParams.get('cursor')
+        const count = requests.push(cursor)
+        if (count === 3)
+          return route.fulfill({
+            status: 503,
+            json: { detail: '合成补读失败', code: 'TARGET_READ_UNAVAILABLE' },
+          })
+        return route.fulfill({
+          json: {
+            targetId: 'east',
+            threadId: 'shared',
+            epoch: ctx.versions.east.epoch,
+            turns: cursor
+              ? [cached, middle]
+              : count === 1
+                ? overlap
+                  ? [cached, latest]
+                  : [cached]
+                : [latest],
+            nextCursor: count === 2 ? 'previous' : null,
+            prefetchOlder: count === 2,
+          },
+        })
+      })
+      try {
+        await loginWorkspace(ctx)
+        await open('项目 A')
+        await message('原有记录').waitFor()
+        await page.locator('.attach-button:enabled').waitFor()
+        await page.waitForFunction(() => history.state?.codexRcOpenSession?.account)
+        await open('项目 B')
+        await message('项目 B 最近消息').waitFor()
+        await page.route('**/targets/east/threads/shared/control', async (route) => {
+          await verified.promise
+          return route.fallback()
+        })
+        await open('项目 A')
+        const warning = pane.getByRole('alert').filter({ hasText: '更早记录暂未加载' })
+        await warning.waitFor()
+        const newest = await message('最新一轮').elementHandle()
+        assert.equal(await message('原有记录').count(), 0)
+        assert.deepEqual(requests, [null, null, 'previous'])
+        verified.resolve()
+        await message('原有记录').waitFor()
+        if (!overlap) {
+          await page.getByRole('button', { name: '重试读取' }).click()
+          await message('中间一轮').waitFor()
+        }
+        await warning.waitFor({ state: 'hidden' })
+        assert.deepEqual(requests, overlap ? [null, null, 'previous'] : [null, null, 'previous', 'previous'])
+        assert.ok(await newest.evaluate((el) => el.isConnected))
+        assert.equal(await message('最新一轮').count(), 1)
+        assert.equal(await message('原有记录').count(), 1)
+        assert.equal(await pane.getByRole('button', { name: /加载中间记录/ }).count(), 0)
+      } finally {
+        verified.resolve()
+      }
+    }),
+  )
+}

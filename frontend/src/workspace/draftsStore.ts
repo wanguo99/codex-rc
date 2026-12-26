@@ -87,6 +87,10 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     drafts.value.delete(keyOf(ref))
     discard(ref)
   }
+  function forgetTarget(target: string) {
+    for (const k of drafts.value.keys()) if (JSON.parse(k)[0] === target) drafts.value.delete(k)
+    for (const k of Object.keys(saved.value)) if (JSON.parse(k)[0] === target) delete saved.value[k]
+  }
   function recoverable(ref: SessionRef) {
     const entry = saved.value[recoveryKey(ref.target, ref.threadId)]
     return (
@@ -138,6 +142,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     recover,
     discard,
     forget,
+    forgetTarget,
     prune,
     clear,
   }

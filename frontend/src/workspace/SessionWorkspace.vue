@@ -398,7 +398,7 @@ const prefs = useScopedPreferences({
       currentRowScope(scope) &&
       (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
     )
-      drafts.observeAccount(scope, snapshot.scope)
+      observeInputAccount(scope, snapshot.scope)
     return snapshot
   },
   async writePreferences(current, data) {
@@ -523,6 +523,21 @@ const reader = useTranscriptReader(
     (scope) => appearanceLoaded.value && prefs.loaded(scope),
     () => !!syncError.value,
   ),
+  () => !mobile.value || mobileChat.value,
+  (scope) => {
+    const revision = targetRevision(scope)
+    const account = prefs.accountScope(scope)
+    if (
+      !archived.value &&
+      account &&
+      revision !== undefined &&
+      identityCurrent() &&
+      versions.value?.[scope.target]?.epoch === scope.epoch &&
+      lifecycleScopeAvailable(scope) &&
+      currentRow(scope)?.loaded === true
+    )
+      return { account, revision }
+  },
 )
 const { selected, transcript, chat } = reader
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
@@ -596,6 +611,28 @@ const commands = useCommands(
   lifecycleScopeAvailable,
   previewAnswer,
 )
+let checkedBinding: SessionRef | undefined
+watch([commands.control, commands.checking], ([control, checking]) => {
+  const scope = selected.value
+  if (!scope || checking) return
+  if (
+    control?.permitted &&
+    control.thread.attached &&
+    control.thread.id === scope.threadId &&
+    control.targetRevision === targetRevision(scope)
+  )
+    reader.restoreSnapshot(scope)
+  else {
+    reader.forget(scope)
+    if (control?.targetRevision !== undefined && control.targetRevision !== targetRevision(scope)) {
+      discardInputs(scope.target)
+      if (checkedBinding !== scope) {
+        checkedBinding = scope
+        schedule()
+      }
+    }
+  }
+})
 const {
   canSend,
   canInterrupt,
@@ -670,6 +707,8 @@ watch(awaitingMessageId, (id, _previous, cleanup) => {
 })
 function clearDeviceData() {
   reader.flushPosition()
+  reader.clearCache()
+  inputAccounts.clear()
   clearReadingPositions()
   dismissOpenSession()
   invalidateAttachmentReads()
@@ -680,8 +719,11 @@ function clearDeviceData() {
   prefs.prune([])
   void refresh()
 }
-const images = computed(() => drafts.attachments(selected.value))
-const files = computed(() => drafts.fileAttachments(selected.value))
+const inputScope = computed(() => (reader.inputVerified.value ? selected.value : null))
+const checkingDraft = ref(false)
+watch(selected, (scope) => (checkingDraft.value = !!drafts.draft(scope)), { flush: 'sync' })
+const images = computed(() => drafts.attachments(inputScope.value))
+const files = computed(() => drafts.fileAttachments(inputScope.value))
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
@@ -714,6 +756,24 @@ function invalidateAttachmentReads() {
   attachmentGeneration++
   attachmentReading.value = false
   picking.value = null
+}
+// A rejected preview may still own its original upload and resend command.
+// Retire the input together with the draft, never the operation journal.
+const inputAccounts = new Map<string, string | null>()
+function discardInputs(target: string) {
+  drafts.forgetTarget(target)
+  outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
+  if (selected.value?.target === target) {
+    invalidateAttachmentReads()
+    cancelProjectUpload()
+    retryPrompt.value = null
+  }
+}
+function observeInputAccount(scope: EnvironmentScope, account: string | null) {
+  const { target } = scope
+  if (inputAccounts.has(target) && inputAccounts.get(target) !== account) discardInputs(target)
+  inputAccounts.set(target, account)
+  drafts.observeAccount(scope, account)
 }
 watch([() => selected.value && rowKey(selected.value), archived], invalidateAttachmentReads, {
   flush: 'sync',
@@ -820,7 +880,7 @@ const authorizedOperationTarget = (id: string) =>
 const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
 const messageInput = computed(() => composerText(draft.value, images.value.length ? 'image' : 'message'))
 const inputReady = computed(
-  () => canSend.value && !attachmentReading.value && !composerInput.value?.composing,
+  () => !!inputScope.value && canSend.value && !attachmentReading.value && !composerInput.value?.composing,
 )
 function send(template?: string) {
   const scope = selected.value
@@ -965,7 +1025,7 @@ const templates = computed({
   },
 })
 const draft = computed({
-  get: () => drafts.draft(selected.value),
+  get: () => drafts.draft(checkingDraft.value ? inputScope.value : selected.value),
   set: (value: string) => {
     const row = selected.value
     if (row) drafts.updateDraft(row.target, row.epoch, row.threadId, value)
@@ -991,7 +1051,7 @@ async function restoreDraft() {
         scopeKey(verified) !== scopeKey(scope)
       )
         return
-      drafts.observeAccount(scope, verified.scope)
+      observeInputAccount(scope, verified.scope)
       drafts.recover(scope, verified.scope)
     })
   } catch (error) {
@@ -1287,6 +1347,7 @@ function showToast(message: string) {
 }
 function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
   if (action !== 'rename') {
+    reader.forget(scope)
     if (selected.value && rowKey(selected.value) === rowKey(scope)) reader.reset()
     catalog.value = catalog.value.map((item) =>
       item.kind === 'ready' && scopeKey(item.page) === scopeKey(scope)
@@ -1511,6 +1572,7 @@ watch(
   archived,
   (isArchived) => {
     dismissOpenSession()
+    reader.clearCache()
     reader.reset()
     changeArchiveMode(isArchived)
   },
@@ -1622,6 +1684,7 @@ function expire() {
   cancelPendingReads()
   refreshScope?.abort()
   cancelPagination()
+  reader.clearCache()
   reader.reset()
   stream?.close()
   prefs.prune([])
@@ -1647,6 +1710,7 @@ function report(e: unknown) {
   else error.value = (e as Error).message
 }
 function forgetForbidden(scope: SessionRef) {
+  reader.forget(scope)
   if (terminalWindow.value) terminalWindow.value.closeScope(scope)
   else if (terminal.value && rowKey(terminal.value) === rowKey(scope)) terminal.value = null
   delete terminalStates.value[rowKey(scope)]
@@ -1684,12 +1748,19 @@ function saveLayout(scope: SessionRef) {
     fullscreen: fullscreen.value,
   })
 }
-watch([fullscreen, () => selected.value && prefs.accountScope(selected.value)], () => {
-  const scope = selected.value
-  if (!scope || rememberedSession || !active || !currentRowScope(scope)) return
-  const saved = readOpenSession(props.identity)
-  if (saved && rowKey(saved) === rowKey(scope)) saveLayout(scope)
-})
+watch(
+  [
+    fullscreen,
+    () => selected.value && prefs.accountScope(selected.value),
+    () => selected.value && targetRevision(selected.value),
+  ],
+  () => {
+    const scope = selected.value
+    if (!scope || rememberedSession || !active || !currentRowScope(scope)) return
+    const saved = readOpenSession(props.identity)
+    if (saved && rowKey(saved) === rowKey(scope)) saveLayout(scope)
+  },
+)
 function resetForReconnect() {
   const saved = readOpenSession(props.identity)
   if (saved && selected.value && rowKey(saved) === rowKey(selected.value)) rememberedSession = saved
@@ -1709,7 +1780,7 @@ function dismissOpenSession() {
   clearOpenSession()
 }
 function backToList() {
-  reader.flushPosition()
+  reader.leavePage()
   dismissOpenSession()
   mobileChat.value = false
 }
@@ -1805,6 +1876,13 @@ async function refresh() {
       Object.keys(versions.value ?? {}).some((target) => !env.some((item) => item.target === target))
     )
       refreshAgain = true
+    for (const previous of environments.value) {
+      const replacement = env.find((item) => item.target === previous.target && item.manageable)
+      if (!replacement || replacement.configRevision !== previous.configRevision) {
+        inputAccounts.delete(previous.target)
+        discardInputs(previous.target)
+      }
+    }
     environments.value = env
     drafts.prune({}, manageable)
     environmentLoaded.value = true
@@ -2152,6 +2230,7 @@ function verifyForeground() {
     if (interactionConnected({ target, epoch })) queuePendingRefresh({ target, epoch })
   }
 }
+let interruptedRead: SessionRef | null = null
 const event = createWorkspaceEventHandler({
   versions,
   catalog,
@@ -2197,11 +2276,23 @@ const event = createWorkspaceEventHandler({
       void refreshMutes()
     }
     streamIssue.value = null
+    const scope = interruptedRead
+    interruptedRead = null
+    if (
+      scope &&
+      scope === liveHistoryScope.value &&
+      versions.value?.[scope.target]?.epoch === scope.epoch &&
+      document.visibilityState === 'visible'
+    )
+      void reader.load(scope, 'gap')
   },
   disconnected(issue) {
     // A retry may fail before the replacement server has opened its listener.
     if (!streamIssue.value || issue === 'update') streamIssue.value = issue
-    if (issue === 'update') reader.cancelRead()
+    if (issue === 'update') {
+      if (reader.busy.value) interruptedRead = liveHistoryScope.value
+      reader.cancelRead()
+    }
     disconnectPending(probing.value)
     liveActivity.value = null
     reader.clearLive()
@@ -2904,7 +2995,7 @@ function openTerminal() {
             v-model="draft"
             v-model:templates="templates"
             :template-library="promptLibrary"
-            :disabled="false"
+            :disabled="checkingDraft && !inputScope"
             :placeholder="
               !canSend && (statusThread?.blockingAttention ?? statusThread?.needsAttention)
                 ? selectedMuted

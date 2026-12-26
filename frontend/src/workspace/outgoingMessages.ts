@@ -1,5 +1,5 @@
 import { computed, nextTick, reactive, ref, shallowRef, watch, type Ref } from 'vue'
-import { sameOperationId, type CommandRecord, type OperationState } from '../domain/operation'
+import { operationKey, sameOperationId, type CommandRecord, type OperationState } from '../domain/operation'
 import type { SessionRef } from '../domain/scope'
 import type { Answer, Pending } from '../domain/session'
 import { messageKey } from '../messageSearch'
@@ -26,6 +26,7 @@ type Preview = OutgoingMessage & {
   scope: SessionRef
   operationId?: string
   baseline: Set<string>
+  after?: { turn: string; item: string } | null
   expectedTurnId?: string | null
   requestKey?: string
   textOnly: boolean
@@ -54,10 +55,15 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
   let sequence = 0
   const showing = (scope: SessionRef) =>
     !!selected.value && !archived.value && rowKey(selected.value) === rowKey(scope)
-  const visibleOutgoing = computed(() => outgoing.value.filter((item) => showing(item.scope)))
+  const visibleOutgoing = computed(() =>
+    reader.inputVerified.value ? outgoing.value.filter((item) => showing(item.scope)) : [],
+  )
   // Hand the sender's images to the matching native bubble until the lazy
   // thumbnail read succeeds. Keep at most one upload budget in this view.
-  const sent = shallowRef<OutgoingMessage[]>([])
+  // A matched row owns its preview key as long as its native record is visible.
+  // Keep identifiers only after releasing the transient attachment previews.
+  type Echo = OutgoingMessage & { operationId: string; provisionalEcho: string }
+  const sent = shallowRef<Echo[]>([])
   watch(
     [() => selected.value && rowKey(selected.value), archived],
     () => {
@@ -69,27 +75,80 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     sent.value.length ? [...visibleOutgoing.value, ...sent.value] : visibleOutgoing.value,
   )
   const messages = computed(() =>
-    (transcript.value?.turns ?? []).flatMap((turn) =>
-      turn.items
-        .filter((item) => item.type === 'userMessage')
-        .map((item) => ({ key: messageKey(turn.id, item.id), turnId: turn.id, item })),
+    (transcript.value?.turns ?? []).flatMap((turn, turnIndex) =>
+      turn.items.flatMap((item, itemIndex) =>
+        item.type === 'userMessage'
+          ? [{ key: messageKey(turn.id, item.id), turnId: turn.id, item, turnIndex, itemIndex }]
+          : [],
+      ),
     ),
   )
 
-  function reconcile() {
-    if (sent.value.length)
-      sent.value = sent.value.filter((image) =>
-        messages.value.some(
-          ({ key, item }) =>
-            key === image.provisionalEcho &&
-            item.clientId &&
-            sameOperationId(item.clientId, image.id) &&
-            item.imageLines?.length === image.images?.length,
-        ),
+  // The set of seen user IDs cannot exclude a newly prepended page. Locate
+  // the original tail again by native IDs, including an agent reply within
+  // the active turn. A missing anchor cannot establish a later position.
+  function textMatch(preview: Preview, claimed: Set<string>) {
+    if ((!preview.textOnly && !preview.requestKey) || preview.state === 'unknown') return
+    const anchor = preview.after
+    if (anchor === undefined) return
+    const turns = transcript.value?.turns ?? []
+    const turn = anchor ? turns.findIndex((row) => row.id === anchor.turn) : -1
+    const index = anchor ? (turns[turn]?.items.findIndex((item) => item.id === anchor.item) ?? -1) : -1
+    if (anchor && index < 0) return
+    let match
+    for (const row of messages.value) {
+      if (
+        row.turnIndex < turn ||
+        (row.turnIndex === turn && row.itemIndex <= index) ||
+        (preview.expectedTurnId && preview.expectedTurnId !== row.turnId) ||
+        row.item.clientId ||
+        row.item.imageLines?.length ||
+        row.item.text !== preview.text ||
+        claimed.has(row.key) ||
+        preview.baseline.has(row.key)
       )
+        continue
+      if (match) return // Equal inputs with no unique association.
+      match = row
+    }
+    return match
+  }
+
+  const withoutImages = (row: Echo): Echo => ({ ...row, images: undefined, releaseImages: undefined })
+  function reconcile() {
     const candidates = visibleOutgoing.value
-    if (!candidates.length) return
+    if (!candidates.length && !sent.value.length) return
+    const byKey = new Map<string, (typeof messages.value)[number]>()
+    const byOperation = new Map<string, (typeof messages.value)[number]>()
+    for (const message of messages.value) {
+      byKey.set(message.key, message)
+      if (message.item.clientId) byOperation.set(operationKey(message.item.clientId), message)
+    }
+    // A text-only association can be corrected when the actual echo arrives
+    // later. Leave the earlier native message in its own place.
+    const retained: Echo[] = []
     const claimed = new Set<string>()
+    for (const row of sent.value) {
+      const original = byKey.get(row.provisionalEcho)
+      const exact =
+        original?.item.clientId && sameOperationId(original.item.clientId, row.operationId)
+          ? original
+          : byOperation.get(operationKey(row.operationId))
+      const match = exact ?? (!original?.item.clientId ? original : undefined)
+      if (!match) continue
+      let binding = row
+      if (
+        row.images &&
+        (!exact || exact.item.imageLines?.length !== row.images.length || exact.key !== row.provisionalEcho)
+      )
+        binding = withoutImages(row)
+      if (match.key !== row.provisionalEcho) binding = { ...binding, provisionalEcho: match.key }
+      retained.push(binding)
+      claimed.add(match.key)
+    }
+    if (retained.length !== sent.value.length || retained.some((row, i) => row !== sent.value[i]))
+      sent.value = retained
+    if (!candidates.length) return
     const reflected = new Set<string>()
     const earlier: Preview[] = []
     for (const preview of candidates) {
@@ -98,20 +157,8 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
         earlier.push(preview)
         continue
       }
-      const exact = messages.value.find(({ item }) => item.clientId && sameOperationId(item.clientId, id))
-      const possible =
-        exact || (!preview.textOnly && !preview.requestKey)
-          ? []
-          : messages.value.filter(
-              ({ key, turnId, item }) =>
-                !item.clientId &&
-                !claimed.has(key) &&
-                !preview.baseline.has(key) &&
-                (!preview.expectedTurnId || preview.expectedTurnId === turnId) &&
-                item.text === preview.text,
-            )
-      // Without an ID, ambiguous equal inputs are not evidence of delivery.
-      const match = exact ?? (possible.length === 1 ? possible[0] : undefined)
+      const exact = byOperation.get(operationKey(id))
+      const match = exact ?? textMatch(preview, claimed)
       // A matching native item without a client ID may arrive before HTTP.
       // Show its pending marker in place, but never settle a write by text.
       preview.provisionalEcho = !exact && preview.state !== 'confirmed' ? match?.key : undefined
@@ -122,23 +169,27 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
       }
       // An earlier failed message must not jump past a later successful send.
       for (const prior of earlier) prior.before ??= match.key
-      if (exact && preview.images?.length && exact.item.imageLines?.length === preview.images.length) {
-        const images = preview.images
-        const row: OutgoingMessage = {
-          id,
-          type: 'userMessage',
-          state: 'confirmed',
-          text: '',
-          startedAtMs: preview.startedAtMs,
-          provisionalEcho: exact.key,
-          images,
-          releaseImages() {
-            sent.value = sent.value.filter((entry) => entry.id !== id)
-          },
-        }
-        let remaining = 10
-        sent.value = [row, ...sent.value].filter((entry) => (remaining -= entry.images!.length) >= 0)
+      const images =
+        exact && exact.item.imageLines?.length === preview.images?.length ? preview.images : undefined
+      const row: Echo = {
+        id: preview.id,
+        operationId: id,
+        type: 'userMessage',
+        state: 'confirmed',
+        text: '',
+        startedAtMs: preview.startedAtMs,
+        provisionalEcho: match.key,
+        images,
       }
+      if (images?.length)
+        row.releaseImages = () => {
+          sent.value = sent.value.map((entry) => (entry.id === row.id ? withoutImages(entry) : entry))
+        }
+      let remaining = 10
+      sent.value = [row, ...sent.value].map((entry) => {
+        if (!entry.images || (remaining -= entry.images.length) >= 0) return entry
+        return withoutImages(entry)
+      })
       reflected.add(preview.id)
     }
     if (!reflected.size) return
@@ -146,7 +197,7 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     for (const preview of earlier)
       for (const key of claimed) if (key !== preview.provisionalEcho) preview.baseline.add(key)
   }
-  watch(transcript, reconcile)
+  watch([transcript, reader.inputVerified], reconcile)
 
   function reject(item: Preview) {
     if (item.state === 'rejected' || !outgoing.value.includes(item)) return
@@ -171,6 +222,7 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     if (record.state === 'rejected') return reject(item)
     item.state = record.state
     item.reviewed = record.reviewed
+    if (record.state === 'unknown') item.provisionalEcho = undefined
     if (record.state === 'confirmed') {
       item.message = undefined
       reconcile()
@@ -227,12 +279,20 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     item.state = 'submitting'
     item.operationId = undefined
     item.reviewed = false
+    item.after = undefined
     return {
       submitted(id, turn) {
         if (turn !== undefined) item.expectedTurnId = turn
         // Only the adapter assigns a real operation ID, after all preflight
         // checks. Never journal the temporary UI ID or the message content.
-        if (showing(scope)) item.baseline = new Set(messages.value.map(({ key }) => key))
+        if (showing(scope)) {
+          item.baseline = new Set(messages.value.map(({ key }) => key))
+          const page = transcript.value
+          const tail = page?.turns.at(-1)
+          const last = tail?.items.at(-1)
+          if (tail && last) item.after = { turn: tail.id, item: last.id }
+          else if (reader.historyRead.value && page && !tail && !page.nextCursor) item.after = null
+        }
         item.operationId = id
       },
       refused(inputChanged) {

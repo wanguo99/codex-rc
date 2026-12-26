@@ -55,6 +55,7 @@ export type OperationHistoryItem = CommandRecord & {
 }
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null }
 export type CommandControl = {
+  targetRevision?: number
   serialMessages?: boolean
   inputVersion?: string | null
   quotaRecovery?: 'waiting' | 'ready' | 'unavailable' | null

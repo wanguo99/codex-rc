@@ -14,10 +14,12 @@ import {
   type LiveTranscript,
 } from '../liveTranscript'
 import type { readingPositions, ReadingMark } from './readingPositions'
+import { createTimelineCache, type TimelineBinding } from './timelineCache'
 import { messageKey } from '../messageSearch'
 import { ApiError, READ_CONNECTION_RESTORED } from '../api'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
+type ReadKind = 'open' | 'rebind' | 'recover' | 'restore' | 'latest' | 'older' | 'sync' | 'gap'
 
 /** One reader owns the scroll position, cursor and cancellation for its selected session. */
 export function useTranscriptReader(
@@ -29,6 +31,8 @@ export function useTranscriptReader(
   onSeen: (ref: SessionRef) => void,
   updating: () => boolean,
   positions: ReturnType<typeof readingPositions>,
+  visible: () => boolean,
+  binding: (ref: SessionRef) => TimelineBinding | undefined,
 ) {
   const selected = ref<SessionRef | null>(null)
   const pages = shallowRef<HistoryPage[]>([])
@@ -38,6 +42,23 @@ export function useTranscriptReader(
   const historyIssue = ref(false)
   const historyRead = ref(false)
   const retryHistory = shallowRef<() => void>()
+  const historyDetail = ref('')
+  let retryTimer: number | undefined
+  let failedCursor: string | undefined
+  let queued: (() => void) | undefined
+  function clearFailure() {
+    window.clearTimeout(retryTimer)
+    failedCursor = undefined
+    historyDetail.value = ''
+    retryHistory.value = undefined
+    historyIssue.value = false
+    error.value = ''
+  }
+  // A control response or live reset may shift the gap, or already fill it.
+  const cursorIndex = (cursor: string) => pages.value.findIndex((part) => part.nextCursor === cursor)
+  watch(pages, () => {
+    if (failedCursor && cursorIndex(failedCursor) < 0) clearFailure()
+  })
   const transcript = computed<HistoryPage | null>(() => {
     if (!history.value) return null
     return pages.value.reduce((left, right) => ({
@@ -91,6 +112,40 @@ export function useTranscriptReader(
   const error = ref('')
   const busy = ref(false)
   const following = ref(true)
+  const readingEnd = shallowRef<[string, string]>()
+  watch(
+    following,
+    (follow) => {
+      readingEnd.value = undefined
+      if (follow) return
+      const turns = transcript.value?.turns ?? []
+      for (let i = turns.length - 1; i >= 0; i--) {
+        const turn = turns[i]!
+        const item = turn.items.at(-1)
+        if (item) {
+          readingEnd.value = [turn.id, item.id]
+          break
+        }
+      }
+    },
+    { flush: 'sync' },
+  )
+  // Count native rows after the last visible tail. Deltas, historical prepends
+  // and a repeated reset of the same rows never increment the counter.
+  const unseen = computed(() => {
+    const end = readingEnd.value
+    if (!end) return 0
+    const turns = transcript.value?.turns ?? []
+    let count = 0
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const turn = turns[i]!
+      for (let j = turn.items.length - 1; j >= 0; j--) {
+        if (turn.id === end[0] && turn.items[j]!.id === end[1]) return count
+        if (++count > 99) return '99+'
+      }
+    }
+    return 0
+  })
   const progress = ref<number>()
   const showTrack = ref(false)
   const showLatest = ref(false)
@@ -163,6 +218,91 @@ export function useTranscriptReader(
   let movement = 0
   const pendingRestore = ref<number>()
   let openingAccount: string | null
+  const cache = createTimelineCache()
+  const inputVerified = ref(false)
+  let openedWith: TimelineBinding | undefined
+  let controlCurrent = false
+  let warm = false
+  let awaitingVerification = false
+  let leftAt: ReadingMark | null | undefined
+  let initialMovement = 0
+
+  // Selection changes also register the reactive dependencies of newly parked
+  // entries. A missing catalog row or an unverified account evicts its snapshot.
+  watchEffect(() => {
+    const scope = selected.value
+    cache.prune(binding)
+    if (!scope) return
+    const now = binding(scope)
+    if (openedWith && now && (now.account !== openedWith.account || now.revision !== openedWith.revision)) {
+      // Discard every old projection. The still-selected, loaded row can be
+      // read anew, without applying a bookmark from the previous account.
+      if (visible()) void load(scope, 'rebind')
+      else reset()
+      return
+    }
+    openedWith ??= now
+    openingAccount ??= now?.account ?? null
+  })
+
+  function leavePage() {
+    flushPosition()
+    const view = chat.value
+    if (view?.clientHeight) leftAt = following.value ? null : capture(view)
+    cancelRead()
+  }
+  function park() {
+    const scope = selected.value
+    if (
+      !scope ||
+      !controlCurrent ||
+      !openedWith ||
+      !(historyRead.value || warm) ||
+      !current(scope, lifetime.signal)
+    )
+      return
+    const now = binding(scope)
+    if (now?.account !== openedWith.account || now.revision !== openedWith.revision) return
+    const view = chat.value
+    const anchor =
+      leftAt !== undefined ? leftAt : !following.value && view?.clientHeight ? capture(view) : null
+    cache.park(scope, now, { pages: pages.value, depth, anchor })
+  }
+  function forget(scope: SessionRef) {
+    cache.forget(scope)
+    if (!selected.value || key(scope) !== key(selected.value)) return
+    awaitingVerification = controlCurrent = false
+  }
+  // Require the existing control read and fresh environment configuration.
+  // An independent successful history read can display its own page immediately.
+  function restoreSnapshot(scope: SessionRef) {
+    const signal = lifetime.signal
+    if (!current(scope, signal)) return
+    inputVerified.value = true
+    controlCurrent = true
+    if (!awaitingVerification) return
+    awaitingVerification = false
+    const saved = cache.take(scope, binding(scope))
+    if (!saved) return
+    warm = true
+    pendingRestore.value = undefined
+    depth = Math.max(depth, saved.depth)
+    pages.value = pages.value.reduce(
+      (base, page) =>
+        historyRead.value ? reconcileTail(base, page, false) : retainLive(base, page.turns, true),
+      saved.pages,
+    )
+    if (movement !== initialMovement) return
+    restored = saved.anchor ?? undefined
+    browsing = !!restored
+    following.value = !browsing
+    void nextTick(() => {
+      const view = chat.value
+      if (!view || !current(scope, signal) || movement !== initialMovement) return
+      if (following.value) pinTail(view)
+      else if (align(view)) rememberGeometry(view)
+    })
+  }
   // Keep the first verified account while settings are missing or unavailable.
   // The first page remains usable and a new selection cancels the continuation.
   watchEffect(() => {
@@ -201,8 +341,12 @@ export function useTranscriptReader(
     saveTimer = undefined
     const view = chat.value
     const scope = selected.value
-    if (!scope || !view?.clientHeight || !identityCurrent(lifetime.signal)) return
+    if (!scope || !view?.clientHeight || !current(scope, lifetime.signal)) return
     if (following.value) return positions.write(scope, archivedAtOpen, null)
+    const mark = capture(view)
+    if (mark) positions.write(scope, archivedAtOpen, mark)
+  }
+  function capture(view: HTMLElement): ReadingMark | null {
     const top = view.getBoundingClientRect().top
     for (const node of view.querySelectorAll<HTMLElement>('[data-message-key]')) {
       const rect = node.getBoundingClientRect()
@@ -211,7 +355,7 @@ export function useTranscriptReader(
       const parts = Array.from(node.querySelectorAll(blocks))
       const block = parts.findIndex((p) => p.getBoundingClientRect().bottom > top)
       const anchor = parts[block]?.getBoundingClientRect() ?? rect
-      positions.write(scope, archivedAtOpen, {
+      return {
         turn,
         item,
         width: view.clientWidth,
@@ -219,9 +363,9 @@ export function useTranscriptReader(
         fraction: Math.min(1, Math.max(0, (top - anchor.top) / Math.max(1, anchor.height))),
         offset: rect.top - top,
         pages: depth,
-      })
-      break
+      }
     }
+    return null
   }
   function moved(start?: Element) {
     replyStart = start
@@ -233,18 +377,18 @@ export function useTranscriptReader(
     saveTimer = window.setTimeout(flushPosition, 1000)
     if (following.value) flushPosition()
   }
-  function align(view: HTMLElement) {
-    if (!restored) return false
+  function align(view: HTMLElement, mark = restored) {
+    if (!mark) return false
     const node = view.querySelector<HTMLElement>(
-      '[data-message-key="' + CSS.escape(messageKey(restored.turn, restored.item)) + '"]',
+      '[data-message-key="' + CSS.escape(messageKey(mark.turn, mark.item)) + '"]',
     )
     if (!node) return false
     const top = view.getBoundingClientRect().top
-    if (restored.width === view.clientWidth)
-      view.scrollTop += node.getBoundingClientRect().top - top - restored.offset
+    if (mark.width === view.clientWidth)
+      view.scrollTop += node.getBoundingClientRect().top - top - mark.offset
     else {
-      const rect = (node.querySelectorAll(blocks)[restored.block] ?? node).getBoundingClientRect()
-      view.scrollTop += rect.top - top + rect.height * restored.fraction
+      const rect = (node.querySelectorAll(blocks)[mark.block] ?? node).getBoundingClientRect()
+      view.scrollTop += rect.top - top + rect.height * mark.fraction
     }
     return true
   }
@@ -253,6 +397,7 @@ export function useTranscriptReader(
   window.addEventListener('pagehide', flushPosition)
   document.addEventListener('visibilitychange', flushPosition)
   onBeforeUnmount(() => {
+    cache.clear()
     flushPosition()
     window.removeEventListener('online', positions.retry)
     window.removeEventListener(READ_CONNECTION_RESTORED, positions.retry)
@@ -261,6 +406,8 @@ export function useTranscriptReader(
   })
 
   function cancelRead() {
+    queued = undefined
+    window.clearTimeout(retryTimer)
     pendingRestore.value = undefined
     request?.abort()
     request = undefined
@@ -269,6 +416,12 @@ export function useTranscriptReader(
 
   function reset() {
     flushPosition()
+    warm = false
+    inputVerified.value = false
+    controlCurrent = false
+    awaitingVerification = false
+    leftAt = undefined
+    openedWith = undefined
     restored = undefined
     replyStart = undefined
     browsing = false
@@ -285,14 +438,12 @@ export function useTranscriptReader(
     lifetime = new AbortController()
     selected.value = null
     pages.value = []
-    historyIssue.value = false
+    clearFailure()
     historyRead.value = false
-    retryHistory.value = undefined
     liveGeneration++
     liveAdjusting = false
     clearLive()
     following.value = true
-    error.value = ''
     previousTop = 0
   }
   function rememberGeometry(viewport: HTMLElement) {
@@ -364,61 +515,97 @@ export function useTranscriptReader(
     }
     return false
   }
-  async function load(
-    ref: SessionRef,
-    kind: 'open' | 'restore' | 'latest' | 'older' | 'sync' | 'gap',
-    openedAt = movement,
-    segment = 0,
-  ) {
+  async function load(ref: SessionRef, kind: ReadKind, openedAt = movement, segment = 0) {
     if (!identityCurrent(lifetime.signal)) return
-    if (kind === 'open') {
+    if (kind === 'open' || kind === 'rebind') {
+      if (kind === 'open') park()
       reset()
       archivedAtOpen = archived.value
       openingAccount = positions.account(ref)
+      initialMovement = movement
+      openedWith = binding(ref)
+      awaitingVerification = cache.select(ref, openedWith)
       selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
-    } else if (busy.value || !selected.value || key(selected.value) !== key(ref)) return
+    } else if (!current(ref, lifetime.signal)) return
     // Keep the selection and draft, but never retry an old page against a restarting service.
     if (updating()) return
     if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
     let cursor = kind === 'older' ? pages.value[segment]?.nextCursor : undefined
     if (kind === 'older' && !cursor) return
+    if (busy.value) {
+      // Keep the last explicit navigation; never queue polling behind pagination.
+      if (kind === 'older' || kind === 'latest' || kind === 'gap') {
+        queued = () => {
+          if (cursor && pages.value[segment]?.nextCursor !== cursor) return
+          void load(ref, kind, openedAt, segment)
+        }
+      }
+      return
+    }
+    if (kind === 'sync' && retryHistory.value && !historyRead.value) return
+    if (!cursor && kind !== 'restore') window.clearTimeout(retryTimer)
     const ctl = (request = new AbortController())
     const signal = AbortSignal.any([ctl.signal, lifetime.signal])
     const archivedView = archived.value
     const automatic = kind === 'sync' || kind === 'gap'
-    let opening = kind === 'open' || kind === 'restore'
+    const first = kind === 'open' || kind === 'recover'
+    let opening = first || kind === 'restore'
     busy.value = true
-    if (!automatic && kind !== 'restore') error.value = ''
+    if (!automatic && kind !== 'restore' && !retryHistory.value) error.value = ''
     if (kind === 'older') following.value = false
-    const read = async (cursor?: string, prefetch = false) => {
-      const result = await adapter.readTranscript(ref, { archived: archivedView, cursor, prefetch }, signal)
+    let waitedForSlot = false
+    const read = async (cursor?: string, singleAttempt = kind === 'recover' && !cursor) => {
+      const result = await adapter.readTranscript(
+        ref,
+        {
+          archived: archivedView,
+          cursor,
+          singleAttempt,
+          onBusy: () => (waitedForSlot = true),
+        },
+        signal,
+      )
       if (current(ref, signal)) {
-        historyIssue.value = false
+        if (!failedCursor || cursor === failedCursor) clearFailure()
         historyRead.value = true
       }
       return result
-    }
-    // The first HTTP page can arrive after several live windows.
-    const openPage = (page: HistoryPage) => {
-      pages.value = reconcileOpen(pages.value, page)
     }
     const startBase = liveBase
     try {
       let page = kind === 'restore' ? history.value : await read(cursor ?? undefined)
       if (!page || !current(ref, signal)) return
-      const movedDuringOpen = () => kind === 'restore' && (movement !== openedAt || !following.value)
+      const returning = first && warm
+      if (returning) opening = false
+      if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
+      const refresh = returning || automatic || kind === 'latest'
+      if (refresh && history.value && !page.turns.length) return
+      const movedDuringOpen = () => kind === 'restore' && (warm || movement !== openedAt || !following.value)
       // Paint the newest turn before one optional continuation. Serialize it with
       // manual pagination and resume bookmark lookup against the merged page.
       const next = page.prefetchOlder && page.nextCursor
-      if (kind === 'open' && (next || !positions.ready(ref, archivedView))) {
+      let initial: HistoryPage[] | undefined
+      if (first && !returning && (next || awaitingVerification || !positions.ready(ref, archivedView))) {
         pendingRestore.value = movement
-        openPage(page)
+        initial = reconcileOpen(pages.value, page)
+      } else if (refresh && next && (following.value || kind === 'gap') && startBase === liveBase) {
+        const joined = reconcileTail(pages.value, page, liveBase.length > 0)
+        if (
+          joined.length > 1 &&
+          joined.at(-1)?.nextCursor === next &&
+          (joined.length > pages.value.length || !pages.value.at(-1)?.nextCursor)
+        )
+          initial = joined
+      }
+      if (initial) {
+        pages.value = initial
         await nextTick()
         if (!current(ref, signal)) return
         if (chat.value && following.value) pinTail(chat.value)
         if (!next) return
         opening = false
         cursor = next
+        if (cursorIndex(cursor) < 0) return
         page = await read(cursor, true)
         if (!current(ref, signal)) return
       }
@@ -462,37 +649,28 @@ export function useTranscriptReader(
         }
       }
       if (movedDuringOpen()) return
-      if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
-      const previous = history.value
-      if (
-        (automatic || kind === 'latest') &&
-        previous &&
-        next &&
-        (following.value || kind === 'gap') &&
-        page.turns.length &&
-        (reconcileTail(pages.value, page).length > pages.value.length ||
-          (pages.value.length > 1 && !pages.value.at(-1)?.nextCursor))
-      ) {
-        const older = await read(next, true)
-        if (!current(ref, signal) || older.nextCursor === next) return
-        page = { ...older, turns: mergePages(older.turns, page.turns) }
+      if (cursor) {
+        segment = cursorIndex(cursor)
+        if (segment < 0) return
+        if (page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
       }
-      if (kind === 'latest' && previous && (!following.value || !atLatest())) return
-      const followTail = !automatic || (following.value && atLatest())
-      if ((automatic || kind === 'latest') && previous && !page.turns.length) return
+      const followTail = returning ? following.value : !automatic || (following.value && atLatest())
       const element = chat.value
+      const anchor = element && !following.value && !opening ? capture(element) : null
       const height = element?.scrollHeight ?? 0
       const top = element?.scrollTop ?? 0
       const priorAnchor = element?.style.overflowAnchor ?? ''
       adjusting = true
       if (element) element.style.overflowAnchor = 'none'
       try {
-        if (cursor && previous) {
+        if (cursor) {
           depth++
           pages.value = prependSegment(pages.value, segment, page)
-        } else if (opening) openPage(page)
+        } else if (opening) pages.value = reconcileOpen(pages.value, page)
         else {
-          const joined = reconcileTail(pages.value, page)
+          // Sequential HTTP-only reads may correct an unfinished reply in place.
+          // A newer live frame or a completed item still wins over a late page.
+          const joined = reconcileTail(pages.value, page, liveBase.length > 0)
           // Keep newer WSS updates that arrived while the HTTP read was pending.
           if (startBase !== liveBase && joined.length > pages.value.length) return
           if (startBase !== liveBase && joined !== pages.value) {
@@ -501,14 +679,10 @@ export function useTranscriptReader(
           }
           pages.value = joined
         }
-        // Restoring a bookmark from memory hasn't repaired an earlier failed prefetch.
-        if (kind !== 'restore' || !historyIssue.value) {
-          error.value = ''
-          retryHistory.value = undefined
-        }
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
-          if (opening && align(element)) following.value = false
+          if ((opening || (returning && restored)) && align(element)) following.value = false
+          else if (anchor && align(element, anchor)) following.value = false
           else {
             if (opening) restored = undefined
             element.scrollTop =
@@ -527,25 +701,46 @@ export function useTranscriptReader(
       if (!cursor && !restored && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
-      historyIssue.value = true
-      if (!handleDenial(e, ref, opening) && (kind !== 'sync' || !transcript.value)) {
-        retryHistory.value = undefined
+      if (handleDenial(e, ref, true)) return
+      if (cursor && cursorIndex(cursor) < 0) return
+      if (kind !== 'sync' || !transcript.value) {
+        clearFailure()
         if (e instanceof ApiError && (e.status === 429 || e.code === 'TARGET_READ_UNAVAILABLE')) {
-          const older = !!cursor && pages.value[segment]?.nextCursor === cursor
-          const issue = older ? '更早记录暂未加载' : '历史消息暂未同步'
-          error.value = issue + (e.requestId ? '（请求 ID：' + e.requestId + '）' : '')
-          retryHistory.value = () => {
-            if (!current(ref, signal)) return
-            if (older && pages.value[segment]?.nextCursor === cursor)
-              void load(ref, 'older', movement, segment)
-            else void load(ref, 'gap')
+          const recover = first && !historyRead.value
+          const retryOnce = recover && kind === 'open' && e.status === 503 && !archivedView && !waitedForSlot
+          failedCursor = cursor ?? undefined
+          historyDetail.value = e.message
+          error.value = cursor
+            ? '更早记录暂未加载'
+            : e.status === 429
+              ? '历史读取繁忙，请稍后重试'
+              : retryOnce
+                ? '正在恢复历史消息…'
+                : '历史暂时无法读取'
+          const retry = () => {
+            if (!current(ref, signal) || retryHistory.value !== retry || updating()) return
+            if (cursor) void load(ref, 'older', movement, cursorIndex(cursor))
+            else void load(ref, recover ? 'recover' : 'gap')
           }
+          retryHistory.value = retry
+          // Only one additional GET for a selected, visible first page. Short 429
+          // waits are already bounded by getWhenAvailable; prefetch stays manual.
+          if (retryOnce)
+            retryTimer = window.setTimeout(() => {
+              if (retryHistory.value !== retry) return
+              if (visible() && document.visibilityState === 'visible') retry()
+              else error.value = '历史暂时无法读取'
+            }, 1200)
         } else error.value = (e as Error).message
       }
+      historyIssue.value = true
     } finally {
       if (request === ctl) {
         request = undefined
         busy.value = false
+        const next = queued
+        queued = undefined
+        next?.()
       }
     }
   }
@@ -605,6 +800,12 @@ export function useTranscriptReader(
     historyIssue,
     historyRead,
     retryHistory,
+    historyDetail,
+    restoreSnapshot,
+    inputVerified,
+    leavePage,
+    forget,
+    clearCache: cache.clear,
     fillGap(index: number) {
       if (!selected.value) return
       const cursorIndex = pages.value.findIndex((p, i) => i >= index && p.nextCursor)
@@ -615,6 +816,7 @@ export function useTranscriptReader(
     error,
     busy,
     following,
+    unseen,
     progress,
     showTrack,
     showLatest,

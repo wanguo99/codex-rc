@@ -289,9 +289,11 @@ export async function runCatalogChat(context) {
   assert.equal(await page.getByRole('heading', { name: '登录工作台' }).count(), 0)
   controls.denyTranscript = false
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
-  await composer.waitFor()
+  // Denial for B must not drop the authorized earlier page or draft for A.
+  await page.getByText('历史消息 A 0', { exact: true }).waitFor()
   assert.equal(await composer.inputValue(), '测试草稿 A')
-  assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
+  assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 1)
+  assert.equal(await page.getByText('项目 B 最近消息', { exact: true }).count(), 0)
   await page.getByRole('button', { name: '搜索会话', exact: true }).click()
   await page.getByRole('textbox', { name: '搜索会话', exact: true }).fill('项目 A')
   await page.getByRole('textbox', { name: '搜索会话', exact: true }).press('Enter')

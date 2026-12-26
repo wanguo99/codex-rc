@@ -22,6 +22,7 @@ import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
 import { transcriptBlocks } from '../src/transcript.ts'
+import { createTimelineCache } from '../src/workspace/timelineCache.ts'
 import {
   applyLivePatch,
   mergeLive,
@@ -400,6 +401,9 @@ test('completed turn retains native duration through transcript updates and pagi
   assert.equal(formatDuration(3630), '1h 0m 30s')
   const merged = mergeLive([turn], [done])
   assert.equal(completedTiming(merged[0]).duration, '5m 30s')
+  const corrected = mergeLive([{ ...done, completedAt: 1053, durationMs: 53000 }], [done])
+  assert.equal(completedTiming(corrected[0]).duration, '5m 30s')
+  assert.equal(completedTiming(corrected[0]).date.getTime(), 1330000)
   const incomplete = { ...done, status: 'unknown', durationMs: null, completedAt: null }
   assert.equal(completedTiming(mergeLive(merged, [incomplete])[0]).duration, '5m 30s')
   assert.equal(completedTiming(mergePages([done], [incomplete])[0]).duration, '5m 30s')
@@ -768,4 +772,322 @@ test('a delayed initial HTTP result never removes messages already shown by live
   const live = timelinePage(null, untimedTurn('one', 'a'), untimedTurn('two', 'b'))
   const page = timelinePage('before-two', untimedTurn('two', 'b'))
   assert.deepEqual(timelineIds(reconcileOpen([live], page)), ['one', 'two'])
+})
+
+test('empty failed turns survive open and reset without replacing known messages', () => {
+  const past = timelinePage('older', untimedTurn('one', 'question'))
+  const failure = { id: 'two', status: 'failed', items: [], failureMessage: 'model unavailable' }
+  const page = timelinePage('before-two', failure)
+  for (const result of [retainLive([past], [failure], true), reconcileTail([past], page)]) {
+    assert.deepEqual(timelineIds(result), ['one', 'two'])
+    assert.equal(result.at(-1).turns.at(-1).failureMessage, failure.failureMessage)
+    assert.equal(result[0].nextCursor, 'older')
+  }
+  const running = { ...failure, status: 'inProgress', failureMessage: null }
+  const opened = reconcileOpen([timelinePage(null, running)], page)
+  assert.equal(opened[0].turns[0].status, 'failed')
+  assert.equal(opened[0].turns[0].failureMessage, failure.failureMessage)
+  for (const merge of [overlayLiveTurns, mergePages, mergeLive]) {
+    const [kept] = merge([failure], [running])
+    assert.equal(kept.status, 'failed')
+    assert.equal(kept.failureMessage, failure.failureMessage)
+  }
+})
+
+test('a snapshot touching both sides of a gap joins once and keeps the oldest cursor', () => {
+  const turns = ['a', 'b', 'c', 'd'].map((name) => untimedTurn(name, 'reply'))
+  const left = timelinePage('before-a', turns[0], turns[1])
+  const right = timelinePage('before-d', turns[3])
+  const bridge = timelinePage('before-b', ...turns.slice(1))
+  for (const result of [
+    reconcileOpen([left, right], bridge),
+    retainLive([left, right], bridge.turns, true),
+    reconcileTail([left, right], bridge),
+  ]) {
+    assert.deepEqual(timelineIds(result), ['a', 'b', 'c', 'd'])
+    assert.equal(result.length, 1)
+    assert.equal(result[0].nextCursor, 'before-a')
+  }
+})
+
+test('shared message anchors restore missing rows and turns in native order without duplicates', () => {
+  const early = untimedTurn('one', 'a', 'c')
+  const late = untimedTurn('one', 'a', 'b', 'b', 'c')
+  const middle = untimedTurn('two', 'a')
+  const end = untimedTurn('three', 'a')
+  for (const merge of [mergePages, mergeLive, overlayLiveTurns]) {
+    const rows = merge([early, end], [late, middle, end])
+    assert.deepEqual(
+      rows.map((turn) => turn.id),
+      ['one', 'two', 'three'],
+    )
+    assert.deepEqual(
+      rows[0].items.map((item) => item.id),
+      ['a', 'b', 'c'],
+    )
+  }
+})
+
+test('late HTTP pages cannot shorten text, replace divergent live text, or erase completed item metadata', () => {
+  const current = {
+    ...untimedTurn('one', 'reply'),
+    status: 'inProgress',
+    items: [
+      { id: 'reply', type: 'agentMessage', status: 'completed', text: 'streamed reply', completedAtMs: 27 },
+    ],
+  }
+  for (const text of ['stream', 'unrelated']) {
+    const snapshot = {
+      ...current,
+      items: [{ id: 'reply', type: 'agentMessage', status: 'inProgress', text, truncatedText: true }],
+    }
+    const page = timelinePage('before-one', snapshot)
+    const loaded = [timelinePage(null, current)]
+    for (const result of [reconcileOpen(loaded, page), reconcileTail(loaded, page)]) {
+      const item = result[0].turns[0].items[0]
+      assert.equal(item.text, 'streamed reply')
+      assert.equal(item.status, 'completed')
+      assert.equal(item.completedAtMs, 27)
+      assert.ok(!item.truncatedText)
+    }
+  }
+})
+
+test('later HTTP-only reads can correct unfinished text and still cannot shorten a streamed prefix', () => {
+  const frame = (text) =>
+    timelinePage(null, {
+      id: 'one',
+      status: 'inProgress',
+      items: [{ id: 'reply', type: 'agentMessage', text }],
+    })
+  const displayed = [frame('temporary text')]
+  const changed = frame('updated text')
+  const text = (pages) => pages[0].turns[0].items[0].text
+  assert.equal(text(reconcileTail(displayed, changed, false)), 'updated text')
+  assert.equal(text(reconcileTail(displayed, changed, true)), 'temporary text')
+  assert.equal(text(reconcileTail(displayed, frame('temp'), false)), 'temporary text')
+})
+
+test('prepending history to a later range does not regress the finalized left boundary', () => {
+  const final = untimedTurn('first', 'reply')
+  final.items[0].text = 'complete'
+  const stale = { ...untimedTurn('first', 'reply'), status: 'inProgress' }
+  stale.items[0].text = 'com'
+  const ranges = [timelinePage('old', final), timelinePage('bridge', untimedTurn('last', 'item'))]
+  const joined = prependSegment(ranges, 1, timelinePage('late', stale))
+  assert.equal(joined.length, 1)
+  assert.equal(joined[0].turns[0].status, 'completed')
+  assert.equal(joined[0].turns[0].items[0].text, 'complete')
+})
+
+test('opening history still fills an older prefix when the live turn has no rows yet', () => {
+  const active = { ...untimedTurn('two'), status: 'inProgress' }
+  const opening = timelinePage('older', untimedTurn('one', 'a'), {
+    ...active,
+    items: untimedTurn('two', 'b').items,
+  })
+  for (const result of [
+    reconcileOpen([timelinePage(null, active)], opening),
+    reconcileTail([timelinePage('earlier', untimedTurn('zero', 'z')), timelinePage(null, active)], opening),
+  ]) {
+    assert.deepEqual(timelineIds(result).slice(-2), ['one', 'two'])
+    assert.equal(result.at(-1).nextCursor, 'older')
+    assert.equal(result.at(-1).turns.at(-1).items[0].id, 'b')
+  }
+})
+
+test('late repeated snapshots of a prior empty failure do not create a duplicate range', () => {
+  const failed = { ...untimedTurn('zero'), status: 'failed', failureMessage: 'reason' }
+  const older = timelinePage('before-zero', failed)
+  const pages = [older, timelinePage('before-one', untimedTurn('one', 'new'))]
+  assert.deepEqual(timelineIds(retainLive(pages, [failed], true)), ['zero', 'one'])
+  assert.deepEqual(timelineIds(reconcileTail(pages, older)), ['zero', 'one'])
+})
+
+test('an ignored reset on an earlier fragment cannot reappear as a delta at the newest edge', () => {
+  const earlier = untimedTurn('one', 'first')
+  const latest = untimedTurn('three', 'last')
+  const pages = [timelinePage('before-one', earlier), timelinePage('before-three', latest)]
+  const ignored = retainLive(pages, [earlier], true)
+  const result = retainLive(ignored, [untimedTurn('one', 'first', 'second')], false)
+  assert.deepEqual(timelineIds(result), ['one', 'three'])
+  assert.deepEqual(result[1], pages[1])
+})
+
+test('when live updates touch the rolling tail only, older turns retain their identity', () => {
+  const history = Array.from({ length: 500 }, (_, index) => untimedTurn(String(index), 'message'))
+  const tail = [untimedTurn('498', 'message'), untimedTurn('499', 'message', 'more')]
+  const result = overlayLiveTurns(history, tail)
+  assert.equal(result.length, history.length)
+  assert.ok(result.slice(0, -2).every((turn, index) => turn === history[index]))
+  assert.equal(result.at(-1).items.length, 2)
+  assert.equal(history.at(-1).items.length, 1)
+})
+
+const cacheScope = (threadId, target = 'east') => ({ target, epoch: 'epoch-1', threadId })
+const cacheBinding = { account: 'native-owner', revision: 2 }
+const cacheView = (text = '消息') => ({
+  depth: 2,
+  anchor: { pages: 2, turn: 'turn', item: 'reply', width: 390, block: 1, offset: 20, fraction: 0.3 },
+  pages: [
+    timelinePage('older', {
+      id: 'turn',
+      status: 'completed',
+      items: [{ id: 'reply', type: 'agentMessage', text }],
+    }),
+  ],
+})
+const viewBytes = (value) => Buffer.byteLength(JSON.stringify(value), 'utf8')
+
+test('parked chat data is a detached projection without live state, tools, timers or image bytes', () => {
+  const cache = createTimelineCache()
+  const ref = cacheScope('shared')
+  const original = cacheView()
+  original.pages.push(timelinePage('gap', untimedTurn('later', 'message')))
+  const snapshot = structuredClone(original)
+  const timer = {}
+  timer.self = timer
+  Object.assign(snapshot, { timer, requests: ['pending'], decoder: {}, operationId: 'operation' })
+  Object.assign(snapshot.pages[0].turns[0], {
+    retryProgress: '1/5',
+    activity: ['private'],
+    metrics: { elapsed: 2 },
+  })
+  Object.assign(snapshot.pages[0].turns[0].items[0], { output: 'tool', image: 'image data', debug: timer })
+  cache.park(ref, cacheBinding, snapshot)
+  assert.equal(cache.byteLength, viewBytes(original))
+  snapshot.pages[0].turns[0].items[0].text = 'later edit'
+  snapshot.anchor.offset = 666
+  assert.equal(cache.select(ref, cacheBinding), true)
+  assert.deepEqual(cache.take(ref, cacheBinding), original)
+  assert.equal(cache.take(ref, cacheBinding), undefined)
+  assert.equal(cache.byteLength, 0)
+  assert.equal(cache.count, 0)
+})
+
+test('account and revision are captured at park time even if the caller later mutates the binding', () => {
+  for (const change of [{ account: 'different' }, { revision: 3 }]) {
+    const cache = createTimelineCache()
+    const binding = { ...cacheBinding }
+    const ref = cacheScope('shared')
+    cache.park(ref, binding, cacheView())
+    Object.assign(binding, change)
+    assert.equal(cache.take(ref, binding), undefined)
+    assert.equal(cache.byteLength, 0)
+  }
+})
+
+test('identical thread IDs on separate targets stay isolated; invalid scope consumes only its own entry', () => {
+  const east = cacheScope('same', 'east')
+  const west = cacheScope('same', 'west')
+  for (const [scope, binding] of [
+    [{ ...east, epoch: 'new-epoch' }, cacheBinding],
+    [east, { ...cacheBinding, account: 'other' }],
+    [east, { ...cacheBinding, revision: 3 }],
+    [east, undefined],
+  ]) {
+    const cache = createTimelineCache()
+    cache.park(east, cacheBinding, cacheView('east text'))
+    cache.park(west, cacheBinding, cacheView('west text'))
+    assert.equal(cache.select(scope, binding), false)
+    assert.equal(cache.take(east, cacheBinding), undefined)
+    assert.deepEqual(cache.take(west, cacheBinding), cacheView('west text'))
+    assert.equal(cache.byteLength, 0)
+  }
+})
+
+test('revocation, generation changes, forget and clear reclaim the exact parked payloads', () => {
+  const cache = createTimelineCache()
+  const active = cacheScope('available')
+  const other = cacheScope('other')
+  for (const ref of [active, other, cacheScope('revoked'), cacheScope('old'), cacheScope('changed')])
+    cache.park(ref, cacheBinding, cacheView(ref.threadId))
+  cache.prune((ref) => {
+    if (ref.threadId === 'revoked') return
+    const epoch = ref.threadId === 'old' ? 'new' : 'epoch-1'
+    if (ref.epoch !== epoch) return
+    return ref.threadId === 'changed' ? { ...cacheBinding, revision: 4 } : cacheBinding
+  })
+  assert.equal(cache.count, 2)
+  cache.forget(other)
+  cache.forget(other)
+  assert.equal(cache.count, 1)
+  assert.equal(cache.byteLength, viewBytes(cacheView('available')))
+  cache.clear()
+  assert.equal(cache.byteLength, 0)
+  assert.equal(cache.count, 0)
+  assert.equal(cache.take(active, cacheBinding), undefined)
+})
+
+test('a cache hit consumes its slot, a miss reserves an active slot, and revisits refresh eviction order', () => {
+  const cache = createTimelineCache()
+  const refs = Array.from({ length: 11 }, (_, i) => cacheScope(String(i)))
+  for (const ref of refs.slice(0, 10)) cache.park(ref, cacheBinding, cacheView(ref.threadId))
+  assert.equal(cache.count, 10)
+  assert.equal(cache.select(refs[0], cacheBinding), true)
+  const opened = cache.take(refs[0], cacheBinding)
+  assert.equal(cache.count, 9)
+  cache.park(refs[0], cacheBinding, opened)
+  assert.equal(cache.select(refs[10], cacheBinding), false)
+  assert.equal(cache.count, 9)
+  assert.equal(cache.take(refs[1], cacheBinding), undefined)
+  cache.park(refs[10], cacheBinding, cacheView('10'))
+  cache.park(cacheScope('extra'), cacheBinding, cacheView('extra'))
+  assert.equal(cache.count, 10)
+  assert.equal(cache.take(refs[2], cacheBinding), undefined)
+  assert.deepEqual(cache.take(refs[0], cacheBinding), cacheView('0'))
+})
+
+test('the exact 20 MiB UTF-8 budget fits five 4 MiB payloads and evicts the oldest on overflow', () => {
+  const cache = createTimelineCache()
+  const maxView = 4 * 1024 * 1024
+  const full = cacheView('a'.repeat(maxView - viewBytes(cacheView(''))))
+  assert.equal(viewBytes(full), maxView)
+  for (let i = 0; i < 5; i++) cache.park(cacheScope(String(i)), cacheBinding, full)
+  assert.equal(cache.count, 5)
+  assert.equal(cache.byteLength, 20 * 1024 * 1024)
+  const next = cacheView('中文😀')
+  cache.park(cacheScope('next'), cacheBinding, next)
+  assert.equal(cache.byteLength, 4 * maxView + viewBytes(next))
+  assert.equal(cache.count, 5)
+  assert.equal(cache.take(cacheScope('0'), cacheBinding), undefined)
+  assert.deepEqual(cache.take(cacheScope('next'), cacheBinding), next)
+  assert.equal(cache.byteLength, 4 * maxView)
+})
+
+test('oversize or non-chat replacements discard stale data but never evict an unrelated view', () => {
+  const cache = createTimelineCache()
+  const ref = cacheScope('one')
+  const other = cacheScope('other')
+  const maxView = 4 * 1024 * 1024
+  const oversized = cacheView('a'.repeat(maxView - viewBytes(cacheView('')) - 1) + 'é')
+  assert.equal(viewBytes(oversized), maxView + 1)
+  const tool = cacheView('not chat')
+  tool.pages[0].turns[0].items[0].type = 'commandExecution'
+  cache.park(other, cacheBinding, cacheView('keep'))
+  for (const rejected of [oversized, cacheView('x'.repeat(maxView + 1)), tool]) {
+    cache.park(ref, cacheBinding, cacheView('old'))
+    cache.park(ref, cacheBinding, rejected)
+    assert.equal(cache.take(ref, cacheBinding), undefined)
+    assert.equal(cache.count, 1)
+    assert.equal(cache.byteLength, viewBytes(cacheView('keep')))
+  }
+})
+
+test('a text-free image placeholder or failed turn remains recoverable without any binary content', () => {
+  const cache = createTimelineCache()
+  const ref = cacheScope('one')
+  const image = cacheView('')
+  image.pages[0].turns[0].items[0] = { id: 'image', type: 'userMessage', text: '', imageLines: [0] }
+  const failure = cacheView('')
+  failure.pages[0].turns[0] = {
+    id: 'failed',
+    status: 'failed',
+    items: [],
+    failureMessage: 'quota unavailable',
+  }
+  for (const snapshot of [image, failure]) {
+    cache.park(ref, cacheBinding, snapshot)
+    assert.deepEqual(cache.take(ref, cacheBinding), snapshot)
+  }
 })

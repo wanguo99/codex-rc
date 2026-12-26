@@ -127,6 +127,13 @@ export interface IdentityPort {
   login(input: LoginInput): Promise<void>
 }
 
+export type TranscriptQuery = {
+  archived: boolean
+  cursor?: string
+  singleAttempt?: boolean
+  onBusy?: () => void
+}
+
 export interface WorkspaceReadPort {
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   scanCatalog(scope: EnvironmentScope): Promise<void>
@@ -139,11 +146,7 @@ export interface WorkspaceReadPort {
     signal: AbortSignal,
   ): Promise<CatalogPage>
   readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<SessionTimes>
-  readTranscript(
-    ref: SessionRef,
-    query: { archived: boolean; cursor?: string; prefetch?: boolean },
-    signal: AbortSignal,
-  ): Promise<HistoryPage>
+  readTranscript(ref: SessionRef, query: TranscriptQuery, signal: AbortSignal): Promise<HistoryPage>
   searchHistory(
     ref: SessionRef,
     query: { text: string; cursor: string | null; archived: boolean; keywords?: boolean },

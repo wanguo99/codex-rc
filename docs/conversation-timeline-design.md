@@ -1,8 +1,10 @@
 # Codex RC 消息时间线与阅读体验开发设计
 
-2026-12-26 · 首批实现待部署验证 · 基线 [Codex RC af856b9](https://github.com/wanguo99/codex-rc/tree/af856b9) · 参考 [Codex Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2)
+2026-12-26 · 第二阶段候选待部署验证 · 设计基线 [Codex RC af856b9](https://github.com/wanguo99/codex-rc/tree/af856b9) · 参考 [Codex Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2)
 
-首批实现覆盖 D0–D3 的部分内容，包括消息回显、保留已读记录、缺口补读及相关回归。全局稳定的界面标识、跨会话正文缓存、服务端回放和虚拟列表仍为提案。本文保留完整开发方案。现行行为见[架构说明](architecture-overview.md#按轮次和数据量读取历史)。参考项目只做静态源码和测试用例审阅，没有运行其服务或测试。下文的接口、性能目标、缓存额度均为提案，尚未上线。
+本阶段覆盖 D0–D4 的主要交互路径。新增独立测量夹具、分段合并、发送气泡原地确认、首次读取恢复、上翻时新增消息计数、授权后恢复最近对话。使用现有 v2 接口和原生消息标识。当前实现见[架构说明](architecture-overview.md#按轮次和数据量读取历史)，验证记录见[前端实施记录](frontend-unification-progress.md)。参考项目只做静态源码和测试用例审阅，没有运行其服务或测试。
+
+下文的完整记录索引、活跃窗口按字节回收、服务端事件回放、额外协议字段以及替换现有渲染器的方案仍为提案。当前实现保留分页片段，发送预览在本次选择内绑定稳定显示键。跨会话仅缓存可再核验的聊天投影。测试使用合成会话，真实部署和长稳结果单独记录。
 
 后续确认见[手机远程会话管理需求](mobile-session-decisions.md)。普通发送按 RC 接收顺序提交，前条被接收后，下一条可补充到仍在运行的轮次。明确绑定轮次的指令仍须核对目标。
 
@@ -174,7 +176,7 @@ sequenceDiagram
 - 跟随状态只有“跟随末尾”和“自由阅读”。用户主动发送或点击回到最新时请求跟随，下一帧前若用户已上翻则取消。审批及静默刷新不触发跳转。
 - 自由阅读时记录首个可见消息键、段落和相对位置。分页、字体、图片、公式、代码块、折叠和流式变化共用一个控制器，在 DOM 更新后按锚点偏移校正。锚点被移除时选最近仍存在的邻行。手势、选择文本、输入法和 iOS 惯性滚动期间不与用户争抢位置。
 - 底部显示可键盘访问的“回到最新”及新增消息数，按消息计数，增量字符不累加。读屏器只播报状态转换，不逐 token 播报。保持现有长回复定位、全文搜索、复制、全屏和跨设备阅读标记语义。
-- P1 先缓存当前及最近会话，建议最多 5 个、单会话正文 4 MiB、合计 20 MiB，以 UTF-8 正文和索引估算分开计量。该值不等于 JS 堆上限。优先淘汰非选中会话的工具详情和最久未用视图。保留活动操作的小型状态，释放 DOM、定时器、Blob URL 和订阅。缓存不包含密钥、附件原始字节或完整工具输出。
+- P1 已确认并实现最近 10 个会话（含当前会话）。[页面内存缓存](../frontend/src/workspace/timelineCache.ts)仅在切走时保存投影，正文、原生标识、游标与锚点的 UTF-8 快照每个最多 4 MiB，合计最多 20 MiB。超出总额先淘汰最久未用项，单个过大时跳过。该值不等于 JS 堆上限。缓存不包含密钥、附件原始字节或工具输出。切回后不复用旧订阅或解码基线。
 - 活跃视图超预算先回收可重取的离屏整页，保留边界、页大小和可重取游标。不能可靠取回的中间段不静默丢弃。无安全淘汰对象时暂停自动扩展并提示，允许用户明确选择重新打开有限窗口。当前可见锚点、待确认行和实时基线受保护。虚拟化不能作为释放正文的手段。
 - 缓存仅驻留当前页面内存。网络断开不新增 SSH 会话。重开会话先用现有授权状态验证，若身份仍在核对，显示占位而不显示旧正文。刷新只恢复既有授权定位和阅读标记。
 - P2 通过实测决定是否引入虚拟列表。优先在独立原型验证稳定 key、动态高度、跨行选择、浏览器查找、搜索跳转、移动端软键盘和无障碍。虚拟化开启后只允许一个滚动实现写位置，不能同时运行旧补偿逻辑。
@@ -255,7 +257,7 @@ P1 首先加入可辨认的投影代次和版本，验证断线时有界快照�
 
 ### 8.3 验证命令
 
-按实施包选择，下列命令为未来开发验收入口。本次文档提交仅验证文档。
+按实施包选择验证入口。浏览器回归使用已安装的 Playwright 引擎与干净构建。
 
 ```bash
 npm --prefix frontend run test:domain
@@ -264,6 +266,8 @@ npm --prefix frontend run test:auth-inventory
 npm --prefix frontend run format:check
 npm --prefix frontend run build
 npm --prefix frontend run quality:budget
+npm --prefix frontend run test:timeline
+node --test --test-concurrency=1 frontend/tests/workspace/{history-availability,echo-identity,timeline-cache}.mjs
 node --test --test-concurrency=1 frontend/tests/workspace/reading.mjs frontend/tests/workspace/delivery.mjs frontend/tests/workspace/chat-refresh.mjs
 npm --prefix frontend run test:interaction-performance
 npm --prefix frontend run test:interaction-latency
@@ -291,4 +295,4 @@ npm --prefix frontend run api:generate
 
 ## 10. 评审结论与取舍
 
-优先批准 D0–D3。先证明同时满足“旧消息不闪、正常发送不读历史、断线不掩盖缺口、SSH 不回退”。D4 的容量、D5 是否需要回放、D6 是否引入依赖分别由内存、恢复和渲染数据决定。若有限快照已满足恢复目标，可以长期不引入服务端回放。参考 [Zulip 的本地回显](https://zulip.readthedocs.io/en/stable/subsystems/sending-messages.html)、[Matrix 的消息确认](https://spec.matrix.org/latest/client-server-api/) 与 [Telegram 的更新恢复](https://core.telegram.org/api/updates)，仅借鉴可验证的交互原则，不假定 Codex 具有对应协议能力。
+当前候选版本优先验证“旧消息不闪、正常发送不读历史、断线不掩盖缺口、SSH 不回退”。D4 采用用户确认的 10 个会话及 20 MiB 总上限。D5 是否需要回放、D6 是否引入依赖分别由恢复和渲染数据决定。若有限快照已满足恢复目标，可以长期不引入服务端回放。参考 [Zulip 的本地回显](https://zulip.readthedocs.io/en/stable/subsystems/sending-messages.html)、[Matrix 的消息确认](https://spec.matrix.org/latest/client-server-api/) 与 [Telegram 的更新恢复](https://core.telegram.org/api/updates)，仅借鉴可验证的交互原则，不假定 Codex 具有对应协议能力。

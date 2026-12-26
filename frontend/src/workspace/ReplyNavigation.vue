@@ -22,7 +22,10 @@ function step(delta: number) {
 }
 </script>
 <template>
-  <div class="transcript-jumps" :class="{ idle: reader.jumpsIdle.value && !dragging, dragging }">
+  <div
+    class="transcript-jumps"
+    :class="{ idle: reader.jumpsIdle.value && !dragging && !reader.unseen.value, dragging }"
+  >
     <button v-if="reader.progress.value" type="button" aria-label="跳到回复开头" @click="reader.seek(0)">
       <span aria-hidden="true">↑</span> 回复开头
     </button>
@@ -55,9 +58,10 @@ function step(delta: number) {
       class="jump-latest"
       type="button"
       aria-label="跳到最新消息"
+      aria-live="polite"
       @click="reader.jumpLatest"
     >
-      <span aria-hidden="true">↓</span> 最新
+      <span aria-hidden="true">↓</span> {{ reader.unseen.value ? reader.unseen.value + ' 条新消息' : '最新' }}
     </button>
   </div>
 </template>

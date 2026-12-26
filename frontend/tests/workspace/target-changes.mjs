@@ -90,7 +90,7 @@ for (const width of [375, 1280])
     let held = false
     await withWorkspaceFixture(
       async (ctx) => {
-        const { page, sessionRow, controls, publish, versions } = ctx
+        const { page, sessionRow, controls, publish } = ctx
         page.setDefaultTimeout(9000)
         ctx.updateAttention(false, undefined, false)
         await loginWorkspace(ctx)
@@ -127,8 +127,8 @@ for (const width of [375, 1280])
             })
           }
         })
-        versions.east.revision++
-        publish()
+        // Start an actual history read. A directory update does not reload chat.
+        await page.getByRole('button', { name: '加载更早消息', exact: true }).click()
         await page.waitForFunction(() => !!window.historyProbe.signal)
         held = true
         const targetsRead = page.waitForResponse('**/targets')
