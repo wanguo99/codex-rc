@@ -24,9 +24,6 @@ function show() {
 </template>
 
 <style>
-.tool-content {
-  container-type: inline-size;
-}
 .output-review {
   box-sizing: border-box;
   margin: 0 0 0 auto;
