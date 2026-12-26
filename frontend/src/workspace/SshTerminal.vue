@@ -79,12 +79,18 @@ function show(slot?: number) {
 function closeScope(scope: SessionRef) {
   for (const pane of panes.value) if (key(pane.scope) === key(scope)) remove(pane)
 }
-defineExpose({ show, closeScope })
+function closeTarget(target: string) {
+  for (const pane of panes.value) if (pane.scope.target === target) remove(pane)
+}
+function hasScope(scope: SessionRef) {
+  return panes.value.some((pane) => key(pane.scope) === key(scope))
+}
+defineExpose({ show, closeScope, closeTarget, hasScope })
 watch(
   () => props.scope,
   (scope) => {
     if (group.value.length) scope.pending.cancel()
-    else if (scope.slots.length) remember(scope, scope.slots)
+    else if (scope.slots.length && panes.value.length < 4) remember(scope, scope.slots)
     show()
   },
   { immediate: true },
@@ -117,6 +123,7 @@ function update(pane: Pane, state: string) {
   emit('status', pane.scope, statuses.includes('运行中') ? '运行中' : statuses.find(Boolean) || state)
 }
 function remove(pane: Pane, ended = false, confirmedAt?: number) {
+  pane.scope.pending.cancel()
   panes.value = panes.value.filter((p) => p !== pane)
   const id = key(pane.scope)
   const sessions = { ...available.get(id) }
@@ -124,7 +131,7 @@ function remove(pane: Pane, ended = false, confirmedAt?: number) {
   if (ended && pane.instance && confirmedAt) {
     remember(pane.scope, [{ slot: pane.slot, instance: pane.instance, state: 'ended', confirmedAt }])
   }
-  if (!panes.value.some((p) => key(p.scope) === id)) {
+  if (!hasScope(pane.scope)) {
     available.delete(id)
     reports.delete(id)
   } else available.set(id, sessions)

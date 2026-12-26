@@ -78,6 +78,7 @@ class TerminalStatusTests(unittest.IsolatedAsyncioTestCase):
         ):
             records = await self.inventory.refresh()
         self.assertEqual([item["state"] for item in records], ["unknown", "ended", "ended"])
+        self.assertEqual(records[0]["confirmedAt"], 1)
         self.store.save_terminal.assert_awaited_once_with(
             self.scope, "main", 2, "2" * 32, "ended", records[1]["confirmedAt"], expected_instance="2" * 32
         )
@@ -116,6 +117,28 @@ class TerminalStatusTests(unittest.IsolatedAsyncioTestCase):
             await self.inventory.observe(self.managed, None, inspect, send)
         self.assertEqual(send.await_count, 3)
         send.assert_awaited_with(dict(type="status", state="idle", confirmedAt=18))
+
+    async def test_poll_failure_keeps_previous_confirmation_until_positive_evidence(self):
+        inspect = Mock()
+        inspect.wait = AsyncMock(
+            side_effect=[TimeoutError(), TimeoutError(), TimeoutError(), asyncio.CancelledError()]
+        )
+        send = AsyncMock()
+        with (
+            patch.object(self.inventory, "scan", return_value=[slot(1, "active", 10)]),
+            patch.object(Managed, "status", side_effect=[TimeoutError(), TimeoutError(), "idle"]),
+            patch("codex_rc.server.terminal_status.timestamp", side_effect=[20, 70_000, 80_000]),
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await self.inventory.observe(self.managed, None, inspect, send)
+        self.assertEqual(
+            [call.args[0] for call in send.await_args_list[1:]],
+            [
+                dict(type="status", state="unknown", confirmedAt=10),
+                dict(type="status", state="idle", confirmedAt=80_000),
+            ],
+        )
+        self.store.save_terminal.assert_awaited_once()
 
     async def test_pty_eof_only_reports_end_after_verification_and_never_kills(self):
         process = Mock()

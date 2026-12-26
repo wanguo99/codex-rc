@@ -941,3 +941,115 @@ test('terminal: missing tmux cannot silently replace a remembered terminal with 
     },
     { terminal: true, hasTouch: true, viewport: { width: 375, height: 640 } },
   ))
+
+test('terminal: a newer catalog supersedes a failed inspection and changing targets cancels the pending read', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a, sessionRow, versions, targets, publish } = ctx
+      page.setDefaultTimeout(7000)
+      const slot = { slot: 1, instance: 'a'.repeat(32), state: 'active', confirmedAt: 1720000000000 }
+      a.terminalSlots = [slot]
+      let probes = 0
+      let cancelled = false
+      await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+        ws.onMessage((raw) => {
+          assert.equal(JSON.parse(raw).type, 'inspect')
+          if (++probes === 1) ws.send(JSON.stringify({ type: 'error', code: 'probe' }))
+          else ws.onClose(() => (cancelled = true))
+        })
+      })
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const button = sessionRow('项目 A').getByRole('button', { name: /刷新终端状态/ })
+      const previous = await button.innerText()
+      await button.click()
+      await button.filter({ hasText: /状态未知/ }).waitFor()
+      assert.equal(await button.innerText(), previous.replace('运行中', '状态未知'))
+      a.terminalSlots = [{ ...slot, state: 'idle', confirmedAt: slot.confirmedAt + 60_000 }]
+      versions.east.revision++
+      publish()
+      await button.filter({ hasText: /前台空闲/ }).waitFor()
+      assert.equal(probes, 1)
+      await button.click()
+      for (let i = 0; i < 100 && probes !== 2; i++) await page.waitForTimeout(20)
+      assert.equal(probes, 2)
+      targets.find((t) => t.id === 'east').configRevision++
+      delete a.terminalSlots
+      versions.east.revision++
+      publish()
+      await button.waitFor({ state: 'detached' })
+      for (let i = 0; i < 100 && !cancelled; i++) await page.waitForTimeout(20)
+      assert.ok(cancelled)
+      assert.equal(await sessionRow('项目 B').locator('.terminal-summary').count(), 0)
+    },
+    { terminal: true },
+  ))
+
+test('terminal: replacing a native account drops its panes even with the same epoch and raw thread ID', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a, b, sessionRow, versions, preferences, publish } = ctx
+      page.setDefaultTimeout(7000)
+      const old = { slot: 2, instance: 'b'.repeat(32), state: 'idle', confirmedAt: 1720000000000 }
+      const other = { ...old, slot: 3, instance: 'e'.repeat(32) }
+      const fresh = { ...old, slot: 1, instance: 'c'.repeat(32), confirmedAt: old.confirmedAt + 60_000 }
+      a.terminalSlots = [old]
+      b.terminalSlots = [other]
+      const requests = []
+      const closes = []
+      await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+        ws.onMessage((raw) => {
+          const frame = JSON.parse(raw)
+          if (frame.type === 'resize' || frame.type === 'close') return
+          assert.equal(frame.type, 'open')
+          requests.push([frame.targetId, frame.threadId, frame.slot, frame.instance])
+          const selected = frame.targetId === 'west' ? other : frame.instance ? old : fresh
+          ws.onClose(() => closes.push(frame.targetId))
+          ws.send(
+            JSON.stringify({
+              type: 'ready',
+              slot: selected.slot,
+              persistent: true,
+              resumed: !!frame.instance,
+              inspect: true,
+              user: frame.targetId,
+              host: 'host.invalid',
+              port: 22,
+              instances: { [selected.slot]: selected.instance },
+            }),
+          )
+          ws.send(JSON.stringify({ type: 'status', state: selected.state, slots: [selected] }))
+        })
+      })
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const panel = page.getByRole('region', { name: 'SSH 终端' })
+      async function show(title, slot) {
+        await sessionRow(title).locator('.thread-row').click()
+        await page.getByText(title + ' 最近消息', { exact: true }).waitFor()
+        await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
+        await panel.getByRole('button', { name: '终端 ' + slot, pressed: true }).waitFor()
+        await panel.getByLabel('收起终端').click()
+      }
+      await show('项目 B', other.slot)
+      await show('项目 A', old.slot)
+      const changed = page.waitForResponse((res) => res.url().endsWith('/targets/east/preferences'))
+      delete a.terminalSlots
+      preferences.east.scope = 'c'.repeat(64)
+      versions.east.preferencesRevision = 1
+      publish()
+      await (await changed).finished()
+      for (let i = 0; i < 100 && !closes.length; i++) await page.waitForTimeout(20)
+      assert.deepEqual(closes, ['east'])
+      await sessionRow('项目 A').locator('.terminal-summary').waitFor({ state: 'detached' })
+      await show('项目 A', fresh.slot)
+      await show('项目 B', other.slot)
+      assert.deepEqual(requests, [
+        ['west', 'shared', other.slot, other.instance],
+        ['east', 'shared', old.slot, old.instance],
+        ['east', 'shared', 0, undefined],
+      ])
+      assert.deepEqual(closes, ['east'])
+    },
+    { terminal: true },
+  ))

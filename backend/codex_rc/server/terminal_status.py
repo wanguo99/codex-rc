@@ -133,11 +133,18 @@ class TerminalInventory:
         superseded = False
         for term, state in zip(active, states, strict=True):
             prior = old.get(term.slot)
-            if state != "unknown" or not prior or prior["instance"] != term.instance:
-                accepted = await self.record(term, state, at, discovered=True)
-                if accepted is False:
-                    superseded = True
-                    continue
+            if state == "unknown" and prior and prior["instance"] == term.instance:
+                # A failed foreground probe cannot advance the last confirmation.
+                result[term.slot] = (
+                    prior
+                    if prior["state"] == "ended" or prior["confirmedAt"] > at
+                    else dict(prior, state="unknown")
+                )
+                continue
+            accepted = await self.record(term, state, at, discovered=True)
+            if accepted is False:
+                superseded = True
+                continue
             result[term.slot] = dict(slot=term.slot, instance=term.instance, state=state, confirmedAt=at)
         for slot, last in old.items():
             if slot in slots:
@@ -186,13 +193,15 @@ class TerminalInventory:
                 at = timestamp()
                 status = await foreground(managed, self.ssh)
                 self.verify()
-                if last == status and at - saved_at < 60_000:
+                if last == status and (status == "unknown" or at - saved_at < 60_000):
                     continue
-                if status != "unknown" and await self.record(managed, status, at) is False:
-                    # A slow observation cannot update a replacement in the same slot.
-                    continue
-                await send(dict(type="status", state=status, confirmedAt=at))
-                last, saved_at = status, at
+                if status != "unknown":
+                    if await self.record(managed, status, at) is False:
+                        # A slow observation cannot update a replacement in the same slot.
+                        continue
+                    saved_at = at
+                await send(dict(type="status", state=status, confirmedAt=saved_at))
+                last = status
             else:
                 # Clear the signal before sending the reply. The next explicit tap
                 # can then queue one additional read while the cooldown is active.

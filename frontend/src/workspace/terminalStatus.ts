@@ -70,9 +70,12 @@ export function describeTerminals(slots: TerminalSlot[], local?: string) {
   return '终端' + count + ' · ' + label + ' · 上次确认 ' + terminalTime(time)
 }
 
+type ReportRow = SessionRef & { thread: { terminalSlots?: TerminalSlot[] | null } }
+type Report = { scope: SessionRef; slots: TerminalSlot[]; failedAt?: number }
+
 // A live pane may be newer than an in-flight page. Keep only scoped metadata in memory.
 export function useTerminalReports(versions: Ref<EnvironmentVersions | null>) {
-  const observations = shallowReactive(new Map<string, { scope: SessionRef; slots: TerminalSlot[] }>())
+  const observations = shallowReactive(new Map<string, Report>())
   const key = (s: SessionRef) => sessionKey(s.target, s.epoch, s.threadId)
   const pending = shallowRef<{ scope: SessionRef; controller: AbortController }>()
   function cancel() {
@@ -85,41 +88,56 @@ export function useTerminalReports(versions: Ref<EnvironmentVersions | null>) {
     if (!all) return
     for (const [id, record] of observations) if (!currentScope(record.scope, all)) observations.delete(id)
   })
-  function remember(scope: SessionRef, rows: TerminalSlot[]) {
+  function remember(scope: SessionRef, rows: TerminalSlot[], failedAt?: number) {
     if (versions.value && !currentScope(scope, versions.value)) return
     const { target, epoch, threadId } = scope
     const id = key(scope)
     const slots = mergeTerminals(observations.get(id)?.slots ?? [], rows)
     observations.delete(id)
-    observations.set(id, { scope: { target, epoch, threadId }, slots })
+    observations.set(id, { scope: { target, epoch, threadId }, slots, failedAt })
     if (observations.size > 128) observations.delete(observations.keys().next().value!)
   }
-  function read(row: SessionRef & { thread: { terminalSlots?: TerminalSlot[] | null } }) {
+  function read(row: ReportRow) {
     const cached = row.thread.terminalSlots
     const observed = observations.get(key(row))
     if (!cached?.length) return observed?.slots ?? []
-    return mergeTerminals(observed?.slots ?? [], readTerminalSlots(cached) ?? [])
+    return mergeTerminals(readTerminalSlots(cached) ?? [], observed?.slots ?? [])
   }
-  async function refresh(scope: SessionRef, device: string, valid: () => boolean) {
+  const latest = (row: ReportRow) => Math.max(0, ...read(row).map((s) => s.confirmedAt))
+  function failed(row: ReportRow) {
+    const at = observations.get(key(row))?.failedAt
+    return at !== undefined && at === latest(row)
+  }
+  async function refresh(scope: ReportRow, device: string, valid: () => boolean) {
     if (!valid() || (pending.value && key(pending.value.scope) === key(scope))) return
     cancel()
+    // Never cover a newer observation (possibly from a different device)
+    // with a failure of this earlier request.
+    const checkedAt = latest(scope)
     const controller = new AbortController()
     pending.value = { scope, controller }
     try {
       const rows = readTerminalSlots(await inspectTerminal(scope, device, controller.signal))
       if (controller.signal.aborted || !valid()) return
-      if (!rows?.length) return false
-      remember(scope, rows)
-      return true
+      if (rows?.length) {
+        remember(scope, rows)
+        return true
+      }
     } catch {
-      if (!controller.signal.aborted && valid()) return false
+      if (controller.signal.aborted || !valid()) return
     } finally {
       if (pending.value?.controller === controller) cancel()
     }
+    remember(scope, [], checkedAt)
+    return false
   }
   function forget(scope: SessionRef) {
     if (pending.value && key(pending.value.scope) === key(scope)) cancel()
     observations.delete(key(scope))
   }
-  return { remember, read, forget, refresh, pending }
+  function forgetTarget(target: string) {
+    if (pending.value?.scope.target === target) cancel()
+    for (const [id, record] of observations) if (record.scope.target === target) observations.delete(id)
+  }
+  return { remember, read, failed, forget, forgetTarget, refresh, pending }
 }
