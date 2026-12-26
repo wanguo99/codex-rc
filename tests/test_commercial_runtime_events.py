@@ -323,7 +323,15 @@ class RuntimeEvents(CatalogFixture):
             stream.subscribe(self.alpha, 1)
             first = await stream.event("transcript.live")
             self.assertTrue(first["reset"])
-            self.assertEqual(first["turns"][0]["items"][0]["text"], "Earlier answer")
+            (turn,) = first["turns"]
+            self.assertEqual(turn["id"], "old")
+            self.assertEqual(
+                [(item["id"], item["type"], item["text"]) for item in turn["items"]],
+                [
+                    ("proposal", "agentMessage", "Initial proposal"),
+                    ("reply", "agentMessage", "Earlier answer"),
+                ],
+            )
             self.assertEqual(first["collaboration"], {"mode": "default", "revision": revision})
         self.wire.calls.clear()
         for client, mode in zip(devices, ("plan", "default"), strict=True):
