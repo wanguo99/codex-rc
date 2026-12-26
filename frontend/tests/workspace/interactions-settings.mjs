@@ -44,7 +44,7 @@ export async function runInteractionsSettings(context) {
   await page.waitForTimeout(350)
   assert.ok(detailReads() - beforeBurst <= 2, 'Revision burst must not repeatedly reload the same approval')
   await banner
-    .locator('.interaction-banner-main')
+    .locator('.interaction-banner-copy')
     .getByText(/项目 B/)
     .waitFor()
   const firstResponse = nextResponse()

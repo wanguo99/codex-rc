@@ -45,14 +45,21 @@ def _answerable(questions):
     return True
 
 
-def context_version(key, owner, target, scope, state, public):
+def context_version(key, owner, target, scope, state, public, *, dismiss=False):
     """Bind both the raw executable request and its complete display projection."""
     request_key = public["key"]
     req = state.pending.get(request_key) or state.async_pending.get(request_key)
     facts = state.facts()
     if req is None or req.submitted or facts.pending_uncertain or not facts.attached or not scope.account:
         return None
-    if isinstance(req, AsyncQuestion):
+    if dismiss:
+        # A local dismissal is a separate user decision. Neither an approval
+        # nor a queued answer can be redeemed with this version, or vice versa.
+        if not isinstance(req, AsyncQuestion):
+            return None
+        public = {k: v for k, v in public.items() if k != "responseDisabled"}
+        native = ["dismiss-async", req.item_id, req.question]
+    elif isinstance(req, AsyncQuestion):
         if not _answerable([req.question]):
             return None
         if public.get("responseDisabled"):
@@ -113,7 +120,7 @@ def context_version(key, owner, target, scope, state, public):
     return hmac.digest(key, encoded, "sha256").hex()
 
 
-def verify_interaction(key, owner, target, scope, manager, thread, request_key, expected):
+def verify_interaction(key, owner, target, scope, manager, thread, request_key, expected, *, dismiss=False):
     state = manager.require(thread)
     if thread not in manager.verified or scope.epoch != manager.epoch:
         raise Conflict("会话归属尚未核验。")
@@ -129,9 +136,9 @@ def verify_interaction(key, owner, target, scope, manager, thread, request_key, 
     public = (
         req.public(not state.facts().direct_input_ready) if isinstance(req, AsyncQuestion) else req.public()
     )
-    if public.get("responseDisabled"):
+    if public.get("responseDisabled") and not dismiss:
         raise Conflict("请先处理待审批请求并核对会话状态。")
-    current = context_version(key, owner, target, scope, state, public)
+    current = context_version(key, owner, target, scope, state, public, dismiss=dismiss)
     if not current or not hmac.compare_digest(expected, current):
         raise InteractionChanged("请求内容或可选操作已变化，请刷新后重新选择。")
     return req

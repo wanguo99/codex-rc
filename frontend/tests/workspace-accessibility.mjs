@@ -4,6 +4,7 @@ import axe from 'axe-core'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { checkAccessibleControls } from './workspace/accessible-controls.mjs'
+import { presentQuestions } from './workspace/question-cards.mjs'
 
 const results = []
 async function survey(page, name) {
@@ -65,6 +66,16 @@ await withWorkspaceFixture(async (context) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: '返回会话列表', exact: true }).waitFor()
   await survey(page, 'mobile-chat-dark')
+  await page.getByRole('button', { name: '返回会话列表', exact: true }).click()
+  context.updateAttention(false, undefined, false)
+  presentQuestions(
+    context,
+    [{ id: 'q1', header: '范围', question: '请确认范围', isOther: true }],
+    false,
+    true,
+  )
+  await page.getByRole('button', { name: '关闭异步提问', exact: true }).waitFor()
+  await survey(page, 'mobile-async-question')
 })
 assert.ok(
   results.every(({ violations }) => violations.length === 0),

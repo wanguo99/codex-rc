@@ -2416,6 +2416,11 @@
             "title": "Contextversion",
             "type": "string"
           },
+          "dismiss": {
+            "description": "Close one RC async question without answering. Use its dismissVersion as contextVersion.",
+            "title": "Dismiss",
+            "type": "boolean"
+          },
           "operationId": {
             "format": "uuid",
             "title": "Operationid",
@@ -2455,6 +2460,19 @@
               }
             ],
             "title": "Contextversion"
+          },
+          "dismissVersion": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for closing this async question in RC. Cannot authorize an answer or approval.",
+            "title": "Dismissversion"
           },
           "key": {
             "title": "Key",

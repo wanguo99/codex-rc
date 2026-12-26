@@ -307,6 +307,11 @@ class BrowserProbe(CatalogFixture):
                 self.assertEqual(wire.responses[-1], {"id": 44, "result": {"decision": "decline"}})
                 wire.relationships[OTHER] = spawned()
                 await wire.q.put(json.dumps(child_resolved(number=44)))
+                self.assertEqual((await child.stdout.readline()).strip(), b"dismiss-ready")
+                await item_event({**batch, "id": "fixture-dismiss"})
+                self.assertEqual((await child.stdout.readline()).strip(), b"dismissed")
+                self.assertFalse(manager.states[T].public_pending())
+                self.assertEqual(len(wire.responses), 2)
                 self.assertEqual((await child.stdout.readline()).strip(), b"reconciled")
                 await asyncio.wait_for(self.app.state.announce_update(), 2)
                 self.assertEqual(await child.wait(), 0)
@@ -330,6 +335,8 @@ class BrowserProbe(CatalogFixture):
         self.assertEqual(
             [tuple(row) for row in rows],
             [
+                ("interaction", "confirmed", T),
+                ("interaction", "confirmed", T),
                 ("interaction", "confirmed", T),
                 ("interaction", "confirmed", T),
                 ("create", "confirmed", next(iter(wire.created))),

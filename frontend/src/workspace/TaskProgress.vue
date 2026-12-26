@@ -20,6 +20,7 @@ import TaskGoal from './TaskGoal.vue'
 import TaskPlan from './TaskPlan.vue'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
+import PlanWindow from './PlanWindow.vue'
 
 export type TaskContext = {
   adapter: WorkspaceAdapter
@@ -35,14 +36,13 @@ export type TaskContext = {
 }
 const props = defineProps<
   TaskContext & {
-    section: TaskSection
     thread: ThreadSummary
     returnTo?: HTMLElement | null
   }
 >()
 const emit = defineEmits<{ close: []; discuss: [] }>()
 type Agent = SessionDetails['children'][number]
-const section = ref(props.section)
+const section = defineModel<TaskSection>('section', { required: true })
 const readable = computed(() => props.thread.attached || section.value === 'plan')
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const heading = ref<HTMLElement>()
@@ -210,12 +210,14 @@ function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
   objective.value = proposal?.text ?? ''
   data.value = undefined
   section.value = next
+}
+watch(section, () => {
   void read()
   void nextTick(() => {
     body.value?.scrollTo(0, 0)
     heading.value?.focus({ preventScroll: true })
   })
-}
+})
 function show(agent?: Agent) {
   request?.abort()
   child.value = agent
@@ -369,7 +371,12 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 }
 </script>
 <template>
-  <WorkspaceModal :label="label" :return-to="returnTo" @close="emit('close')">
+  <component
+    :is="section === 'plan' ? PlanWindow : WorkspaceModal"
+    :label="label"
+    :return-to="returnTo"
+    @close="emit('close')"
+  >
     <header class="dialog-header">
       <div class="task-title">
         <h2 ref="heading" tabindex="-1">{{ label }}</h2>
@@ -507,7 +514,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         </template>
       </template>
     </div>
-  </WorkspaceModal>
+  </component>
 </template>
 
 <style scoped>

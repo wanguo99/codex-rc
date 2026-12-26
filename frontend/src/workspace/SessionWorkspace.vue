@@ -63,7 +63,6 @@ import { composerText } from '../domain/composer'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from '../api'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
-import GroupHeader from '../GroupHeader.vue'
 import SessionRow from '../SessionRow.vue'
 import { useScopedPreferences } from './preferencesStore'
 import { isLifecycleBatch } from '../sessionSelection'
@@ -85,13 +84,13 @@ import { useDesktopRail } from './desktopRail'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
+import type { TaskSection } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 import { chatSwipe, listGestures } from './touchNavigation'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
-import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {
@@ -169,7 +168,6 @@ const {
   saving: savingSettings,
   syncError,
   appearance,
-  collapsed,
   theme: resolvedTheme,
   setTheme,
   clearDevice: clearAppearance,
@@ -274,9 +272,8 @@ function toggleListSearch() {
 }
 function showEnvironment(target: string, create = false) {
   dismissOpenSession()
-  filter.value = 'all'
-  search.value = query.value = directoryFilter.value = ''
-  targetFilter.value = target
+  sessionFilters.showDevices(target)
+  search.value = query.value = ''
   mobileChat.value = false
   if (create && props.manageThreads) {
     creationOpen.value = true
@@ -299,9 +296,8 @@ function openNotification(link: SessionLink) {
   }
   dismissOpenSession()
   requestedNotification = link
-  filter.value = 'all'
+  sessionFilters.showDevices()
   search.value = query.value = ''
-  directoryFilter.value = ''
   void refresh()
 }
 defineExpose({
@@ -342,7 +338,7 @@ function navigate(action: RailAction) {
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
-      filter.value = 'all'
+      sessionFilters.showDevices()
       mobileChat.value = false
       break
     case 'connections':
@@ -435,10 +431,8 @@ const {
   sessionFilters,
   filter,
   targetFilter,
-  directoryFilter,
   filterSelection,
   sort,
-  view,
   list,
   archived,
   catalogQuery,
@@ -448,16 +442,11 @@ const {
   groups,
   reorderPeers,
   filterGroups,
-  isCollapsed,
-  toggleSection,
-  allFolded,
-  toggleAllSections,
   clearSearch,
   submitSearch,
   rowIsUnread,
 } = useSessionList({
   canNotify,
-  refreshing: computed(() => refreshing.value || preparingTargets.value.size > 0),
   searchSource: {
     read: (row, terms, signal) => props.adapter.searchHistory(row, terms, signal),
     current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
@@ -465,7 +454,6 @@ const {
     forbidden: forgetForbidden,
   },
   appearance,
-  collapsed,
   environments,
   refs: computed(() =>
     preparingTargets.value.size
@@ -490,7 +478,7 @@ function closeQuickActionsOutside(event: PointerEvent) {
   const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
   if (entry?.dataset.sessionKey !== quickActionsRow.value) quickActionsRow.value = null
 }
-watch([filter, directoryFilter, targetFilter, mobile], () => {
+watch([filter, targetFilter, mobile], () => {
   quickActionsRow.value = null
 })
 
@@ -1160,12 +1148,10 @@ const {
 } = useSessionBatch({
   refs,
   groups,
-  view,
   archived,
   selectedEnvironment,
   query,
   filterSelection,
-  isCollapsed,
   lifecycle,
   prefs,
   canDelete: () => props.deleteThreads,
@@ -1176,7 +1162,7 @@ const {
   applyLifecycleResult,
   preferenceError,
   schedule,
-  resetOn: [filter, targetFilter, query, directoryFilter],
+  resetOn: [filter, targetFilter, query],
   closeQuickActions: () => {
     quickActionsRow.value = null
   },
@@ -1258,9 +1244,16 @@ watch(
     if (key && !probing.value && document.visibilityState === 'visible') void commands.refresh(true)
   },
 )
+const taskSection = ref<TaskSection>()
+const floatingPlan = computed(() => taskSection.value === 'plan')
 const closeSwipe = chatSwipe(
   () =>
-    mobile.value && mobileChat.value && managedRow.value && !lifecycleBusy.value && !managementCopying.value
+    mobile.value &&
+    mobileChat.value &&
+    managedRow.value &&
+    !floatingPlan.value &&
+    !lifecycleBusy.value &&
+    !managementCopying.value
       ? rowKey(managedRow.value)
       : undefined,
   () => closeManagement(),
@@ -1282,18 +1275,32 @@ function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
 }
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
-const planShortcut = ref(false)
+const canViewPlan = computed(
+  () => !!current.value && !archived.value && lifecycleScopeAvailable(current.value),
+)
 watch(
   management,
-  (entry) => {
-    if (!entry) planShortcut.value = false
+  () => {
+    taskSection.value = undefined
   },
   { flush: 'sync' },
 )
+// A non-modal plan may stay open while the user navigates the workspace.
+watch(
+  () =>
+    floatingPlan.value &&
+    (!canViewPlan.value ||
+      !managedRow.value ||
+      !sameSelection(managedRow.value) ||
+      (mobile.value && !mobileChat.value)),
+  (invalid) => {
+    if (invalid) closeManagement(false)
+  },
+)
 function viewPlan(event: MouseEvent) {
-  if (!current.value || !lifecycleScopeAvailable(current.value)) return
+  if (!current.value || !canViewPlan.value || floatingPlan.value) return
   openManagement(current.value, event)
-  planShortcut.value = !!management.value
+  if (management.value) taskSection.value = 'plan'
 }
 function discussPlan() {
   const row = managedRow.value
@@ -1322,7 +1329,7 @@ const workspaceModalOpen = computed(
     !!quotaRef.value ||
     !!uploadOffer.value ||
     creationOpen.value ||
-    !!management.value ||
+    (!!management.value && !floatingPlan.value) ||
     !!detailRef.value ||
     !!historySearchRef.value ||
     !!recordContext.value ||
@@ -1414,11 +1421,9 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
   if (!threadId || !lifecycleCurrent(scope)) return
   creationOpen.value = false
   if (result.action !== 'create' || archived.value) {
-    const wasDevice = !!targetFilter.value
-    if (filter.value !== 'loaded') filter.value = 'all'
+    if (filter.value !== 'loaded') sessionFilters.showDevices(targetFilter.value ? scope.target : '')
     search.value = ''
     query.value = ''
-    if (wasDevice) targetFilter.value = scope.target
   }
   // The blank thread may be usable before the saved catalog first includes it.
   void open({ target: scope.target, epoch: scope.epoch, threadId })
@@ -1451,7 +1456,7 @@ const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReor
   currentRow,
   changePreference,
   showToast,
-  resetOn: [filter, targetFilter, query, directoryFilter, view, batchMode],
+  resetOn: [filter, targetFilter, query, batchMode],
 })
 // A verified pending index can arrive before the next catalogue page.
 // Only project badges here. Keep command eligibility on the native snapshot.
@@ -1475,11 +1480,6 @@ function rowAttention(row: Row) {
 function openRowInteraction(row: Row, event: MouseEvent) {
   const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
   if (item) chooseInteraction(item, event)
-}
-function selectSessionTab(tab: 'all' | 'active' | 'directory') {
-  if (batchBusy.value || lifecycleBusy.value) return
-  if (tab !== 'active') view.value = tab === 'directory' ? 'directory' : 'flat'
-  filter.value = tab === 'active' ? 'loaded' : 'all'
 }
 const scanScopes = computed(() =>
   catalog.value.flatMap((result) =>
@@ -1508,7 +1508,6 @@ const {
     !lifecycleBusy.value &&
     !props.connectionsLocked
       ? JSON.stringify([
-          view.value,
           archived.value,
           selectedEnvironment.value,
           scanScopes.value.map((s) => [s.target, s.epoch]),
@@ -2485,7 +2484,7 @@ onBeforeUnmount(() => {
     :mobile-chat="mobileChat"
     :chat-scope="current ? rowKey(current) : undefined"
     @chat-back="backToList"
-    @preview-menu="previewMenu = $event"
+    @preview-menu="!floatingPlan && (previewMenu = $event)"
     @chat-menu="current && openManagement(current, chatHeader?.menuButton() ?? null)"
     :rail-open="railOpen"
     :content-inactive="workspaceModalOpen || !!activePanel"
@@ -2586,11 +2585,8 @@ onBeforeUnmount(() => {
         :batch-busy="batchBusy || lifecycleBusy"
         :sort="sort"
         :sort-options="SORT_OPTIONS"
-        :foldable="view === 'directory' && !!groups.length"
-        :folded="allFolded"
         @batch="batchMode = !batchMode"
         @sort="sort = ($event.target as HTMLSelectElement).value as SortMode"
-        @fold="toggleAllSections"
       >
         <template #search>
           <form
@@ -2749,15 +2745,7 @@ onBeforeUnmount(() => {
           v-for="group in listSections"
           :key="group?.id ?? 'pending'"
           :aria-label="group ? undefined : '待处理交互列表'"
-          :class="
-            group
-              ? [
-                  'thread-group',
-                  view === 'directory' ? 'folder-section' : 'flat-section',
-                  { 'pinned-section': group.pinned },
-                ]
-              : 'reader-attention'
-          "
+          :class="group ? ['thread-group', { 'pinned-section': group.pinned }] : 'reader-attention'"
         >
           <template v-if="!group">
             <strong>待处理交互</strong>
@@ -2773,21 +2761,7 @@ onBeforeUnmount(() => {
               >
             </button>
           </template>
-          <GroupHeader
-            v-else-if="view === 'directory'"
-            :label="(group.pinned ? '置顶 · ' : '') + group.label + ' · ' + (group.cwd || '未知目录')"
-            :path="group.cwd"
-            :count="group.rows.length"
-            :pending="group.rows.filter(rowAttention).length"
-            :collapsed="isCollapsed(group)"
-            :selected="group.rows.some((row) => selected && rowKey(selected) === rowKey(row))"
-            :foldable="true"
-            @toggle="toggleSection(group)"
-          />
-          <div
-            v-if="group && (view === 'flat' || !isCollapsed(group))"
-            :class="{ 'folder-children': view === 'directory' }"
-          >
+          <div v-else>
             <SessionRow
               v-for="row in group.rows"
               :key="rowKey(row)"
@@ -2868,11 +2842,6 @@ onBeforeUnmount(() => {
           加载更多会话<span> · {{ label(page.target) }}</span>
         </button>
       </div>
-      <WorkspaceSessionTabs
-        :disabled="batchBusy || lifecycleBusy"
-        :view="filter === 'loaded' ? 'active' : view === 'directory' ? 'directory' : 'all'"
-        @select="selectSessionTab"
-      />
     </template>
     <template #chat>
       <WorkspaceChatHeader
@@ -2881,6 +2850,9 @@ onBeforeUnmount(() => {
         :mobile="mobile"
         @fullscreen="toggleFullscreen"
         :thread="headerThread"
+        :plan="canViewPlan"
+        :plan-open="floatingPlan"
+        @plan="floatingPlan ? closeManagement() : viewPlan($event)"
         :terminal="sshTerminalEnabled && !!current && !archived && current.loaded !== false"
         @terminal="openTerminal"
         :initials="headerThread ? initials(headerThread) : ''"
@@ -2889,7 +2861,7 @@ onBeforeUnmount(() => {
         :quick="!!(dockInteractions && selectedPending)"
         :cold="archived || current?.loaded === false"
         :live="!!versions && connected"
-        :menu-open="!!management"
+        :menu-open="!!management && !taskSection"
         @back="backToList"
         @quick="selectedPending && chooseInteraction(selectedPending, $event)"
         @menu="current && openManagement(current, $event)"
@@ -3332,11 +3304,11 @@ onBeforeUnmount(() => {
     <SessionManagement
       v-else-if="menuRow"
       :key="rowKey(menuRow) + ':' + Number(previewMenu)"
-      :initial-section="planShortcut ? 'plan' : undefined"
+      v-model:section="taskSection"
       v-on="closeSwipe"
-      :inert="previewMenu"
+      :inert="previewMenu || (floatingPlan && (workspaceModalOpen || !!activePanel || drawerOpen))"
       :aria-hidden="previewMenu || undefined"
-      :anchor="mobile ? null : managementAnchor"
+      :anchor="mobile && !taskSection ? null : managementAnchor"
       :progress="
         !archived && lifecycleScopeAvailable(menuRow)
           ? {
@@ -3400,7 +3372,6 @@ onBeforeUnmount(() => {
     <InteractionDock
       :ref="bindInteractionDock"
       :inert="drawerOpen || workspaceModalOpen || !!activePanel"
-      :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
         [

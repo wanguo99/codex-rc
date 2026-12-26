@@ -375,7 +375,15 @@ class OperationExecutor:
 
         def verify():
             return verify_interaction(
-                self.key, owner, target, scope, entry.manager, thread, request_key, body.contextVersion
+                self.key,
+                owner,
+                target,
+                scope,
+                entry.manager,
+                thread,
+                request_key,
+                body.contextVersion,
+                dismiss=body.dismiss,
             )
 
         async def check_dispatch():
@@ -617,6 +625,18 @@ class OperationExecutor:
             if latest.get("id") != thread or ThreadFacts.observe(latest).status != "active":
                 raise Conflict("任务已变化。")
             await manager.interrupt(thread, body.expectedTurnId, before_send=before_send)
+        elif action == "interaction" and body.dismiss:
+            # Serialize with replies. There is no native request to resolve:
+            # the final version and owner check guards the RC store update.
+            state = manager.require(thread)
+            async with state.lock:
+                if await self.scope(owner, target, reconcile=False) != scope:
+                    raise StaleScope("环境或账号已变化。")
+                authorize()
+                req = state.async_pending.get(request_key)
+                if req is None or manager.require(thread) is not state:
+                    raise Conflict("此问题已处理或已过期。")
+                await self.connections.thread_store.dismiss(entry, state, req, before_send)
         elif action == "interaction":
             await manager.answer(
                 thread, request_key, body.choice, body.answers, operation, before_send=before_send

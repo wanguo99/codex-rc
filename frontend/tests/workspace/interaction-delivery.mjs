@@ -3,7 +3,14 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { loggedIn } from './logged-in.mjs'
-import { assertChoiceCards, assertQuestionCards } from './question-cards.mjs'
+import {
+  assertAsyncDismissal,
+  assertChoiceCards,
+  assertDismissalReceipts,
+  assertLastRowWithQuestions,
+  assertQuestionCards,
+  assertRevisedQuestionAfterDismissal,
+} from './question-cards.mjs'
 
 test('chat: mobile attachment removal stays reachable above the keyboard without scrolling', () =>
   withWorkspaceFixture(
@@ -203,14 +210,48 @@ test('chat: text files stay scoped and retry independently after a rejected send
 test('interactions: separate question cards can rotate through four choices', () =>
   withWorkspaceFixture(assertChoiceCards))
 
+test('interactions: dismissible notifications leave the last mobile session tappable', () =>
+  withWorkspaceFixture(assertLastRowWithQuestions, { hasTouch: true, viewport: { width: 320, height: 680 } }))
+
 for (const mode of ['dock', 'inline']) {
+  test(`interactions: an edited asynchronous question survives an earlier close (${mode})`, () =>
+    withWorkspaceFixture((ctx) => assertRevisedQuestionAfterDismissal(ctx, mode === 'inline')))
+  test(`interactions: dismiss only one asynchronous question (${mode})`, () =>
+    withWorkspaceFixture((ctx) => assertAsyncDismissal(ctx, mode === 'inline'), {
+      hasTouch: true,
+      viewport: { width: 320, height: 680 },
+    }))
   for (const blocking of [false, true]) {
     test(`interactions: separate question cards (${mode}, ${blocking ? 'blocking' : 'async'})`, async () =>
       withWorkspaceFixture((ctx) => assertQuestionCards(ctx, mode, blocking), { hasTouch: true }))
   }
 }
 
-for (const outcome of ['ready', 'muted', 'muted-inline', 'edited', 'disconnected']) {
+test('interactions: stale, rejected and unconfirmed asynchronous dismissals never resend an answer', () =>
+  withWorkspaceFixture(assertDismissalReceipts))
+
+async function pauseNextRead(page, path) {
+  const release = Promise.withResolvers()
+  await page.route(
+    path,
+    async (route) => {
+      await release.promise
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  return { started: page.waitForRequest(path), resume: release.resolve }
+}
+
+for (const outcome of [
+  'ready',
+  'muted',
+  'muted-inline',
+  'muted-late-index',
+  'edited',
+  'disconnected',
+  'dismiss',
+]) {
   test(`interactions: front async answer with a same-thread approval (${outcome})`, async () => {
     await loggedIn(async (ctx) => {
       const { page, a, controls, publish, updateAttention, versions, windowWrites, sessionRow } = ctx
@@ -240,6 +281,7 @@ for (const outcome of ['ready', 'muted', 'muted-inline', 'edited', 'disconnected
         options: [],
         submitted: false,
         blocking: false,
+        dismissVersion: 'd'.repeat(64),
         responseDisabled: true,
         questions: [{ id: 'answer', header: '说明', question: '请填写本次答复', isOther: true }],
       }
@@ -264,11 +306,30 @@ for (const outcome of ['ready', 'muted', 'muted-inline', 'edited', 'disconnected
       await answerBox.waitFor({ state: 'detached' })
       await queued.waitFor()
       await stack.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+      const dismiss = stack.getByRole('button', { name: '关闭异步提问', exact: true })
+      assert.equal(await dismiss.count(), 0, 'A queued answer cannot be closed or submitted again')
       await cancel.click()
       await bubble.waitFor({ state: 'detached' })
       await questionPreview.click()
       await openInput.click()
       assert.equal(await answerBox.inputValue(), '排队的明确答案')
+      if (outcome === 'dismiss') {
+        await Promise.all([page.waitForResponse('**/ordered-question/responses'), dismiss.click()])
+        await stack.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+        await stack.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+        await stack.waitFor({ state: 'detached' })
+        await sessionRow('项目 A').locator('.red-dot.big').waitFor()
+        assert.deepEqual(
+          windowWrites.map(({ key, body }) => [key, body.dismiss]),
+          [[question.key, true]],
+        )
+        assert.deepEqual(
+          controls.windowFixtures.east.map((item) => item.key),
+          [approval.key],
+        )
+        assert.deepEqual(ctx.commandWrites, [])
+        return
+      }
       await queue.click()
       await cancel.waitFor()
       await queued.waitFor()
@@ -316,6 +377,8 @@ for (const outcome of ['ready', 'muted', 'muted-inline', 'edited', 'disconnected
         assert.equal(await stack.locator('.interaction-banner-main, .request-card').count(), 0)
         assert.equal(windowWrites.length, 0)
       }
+      const catalog =
+        outcome === 'muted-late-index' && (await pauseNextRead(page, '**/targets/east/threads?*'))
       const approved = page.waitForResponse((response) =>
         response.url().endsWith('/ordered-approval/responses'),
       )
@@ -328,19 +391,38 @@ for (const outcome of ['ready', 'muted', 'muted-inline', 'edited', 'disconnected
         windowWrites.map((write) => write.key),
         [approval.key],
       )
-      if (outcome === 'muted') {
+      if (outcome === 'muted' || catalog) {
         await muteWhileQueued()
         assert.equal(windowWrites.length, 1)
       }
+      if (catalog) await catalog.started
+      const pending = catalog && (await pauseNextRead(page, '**/targets/east/pending'))
       question.responseDisabled = false
+      // A fresh close token cannot invalidate a still-current queued answer.
+      if (outcome === 'ready') question.dismissVersion = 'e'.repeat(64)
       if (outcome === 'edited') question.questions[0].question = '请核对已修改的问题'
       const answered =
         outcome === 'edited'
           ? undefined
           : page.waitForResponse((response) => response.url().endsWith('/ordered-question/responses'))
+      async function finishCatalog() {
+        if (!pending) return
+        // Finish the older catalog after a new revision has arrived, before
+        // the new pending index. Its stale snapshot must not cancel delivery.
+        await pending.started
+        ctx.a2.title = '已返回较早的目录'
+        catalog.resume()
+        try {
+          await sessionRow(ctx.a2.title).waitFor()
+          assert.ok(await queued.isVisible(), 'The earlier catalog cannot cancel a queued answer')
+          assert.equal(windowWrites.length, 1)
+        } finally {
+          pending.resume()
+        }
+      }
       update()
       if (answered) {
-        await answered
+        await Promise.all([answered, finishCatalog()])
         await stack.waitFor({ state: 'detached' })
         await bubble.locator('.message-delivery').waitFor({ state: 'detached' })
         assert.equal(await bubble.count(), 1)

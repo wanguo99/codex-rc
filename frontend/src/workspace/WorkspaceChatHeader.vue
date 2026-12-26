@@ -18,11 +18,14 @@ defineProps<{
   mobile: boolean
   fullscreen: boolean
   terminal: boolean
+  plan: boolean
+  planOpen: boolean
 }>()
 const emit = defineEmits<{
   fullscreen: []
   back: []
   terminal: []
+  plan: [MouseEvent]
   quick: [MouseEvent]
   menu: [MouseEvent]
 }>()
@@ -74,6 +77,28 @@ defineExpose({
         {{ cold ? '历史' : live ? '实时' : '重连中' }}
       </span>
       <button
+        v-if="thread && plan"
+        type="button"
+        class="header-more plan-toggle"
+        title="工作计划"
+        aria-label="工作计划"
+        aria-haspopup="dialog"
+        :aria-expanded="planOpen"
+        @click="emit('plan', $event)"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20h18" />
+        </svg>
+      </button>
+      <button
         v-if="thread && terminal"
         type="button"
         class="header-more terminal-toggle"
@@ -122,7 +147,8 @@ defineExpose({
 </template>
 
 <style scoped>
-.terminal-toggle svg {
+.terminal-toggle svg,
+.plan-toggle svg {
   width: 26px;
   height: 26px;
 }

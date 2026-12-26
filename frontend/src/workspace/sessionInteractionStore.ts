@@ -178,7 +178,24 @@ export function useSessionInteractions(options: Options) {
   function requestDraft(scope: SessionRef, request: Pending) {
     const key = interactionKey(scope, request.key)
     const previous = drafts.get(key)
-    if (previous && previous.request.contextVersion === request.contextVersion) return previous.draft
+    const response = responses.get(key)
+    // The pending index can coalesce a dismissal and an edit to the same native
+    // question ID. The old receipt covers only the version the user saw.
+    if (
+      response?.state === 'confirmed' &&
+      response.dismissVersion &&
+      request.dismissVersion &&
+      response.dismissVersion !== request.dismissVersion
+    )
+      responses.delete(key)
+    if (
+      previous &&
+      previous.request.contextVersion === request.contextVersion &&
+      (request.contextVersion || previous.request.dismissVersion === request.dismissVersion)
+    ) {
+      previous.request = request
+      return previous.draft
+    }
     const draft = reactive<PendingDraft>({
       values: Object.create(null),
       candidates: Object.create(null),
@@ -203,7 +220,7 @@ export function useSessionInteractions(options: Options) {
           reusable[q.id] = value
         }
       }
-      if (responses.get(key)?.state !== 'submitting') responses.delete(key)
+      if (!response?.dismissVersion && response?.state !== 'submitting') responses.delete(key)
     }
     drafts.set(key, { scope, request, draft })
     return draft
@@ -235,13 +252,19 @@ export function useSessionInteractions(options: Options) {
   ) {
     const key = interactionKey(scope, request.key)
     if (interactionStatus(scope) !== 'ready' || responses.has(key)) throw new Error('请先核对当前操作。')
-    const state = reactive<ResponseState>({ scope, request: request.key, state: 'submitting' })
+    const state = reactive<ResponseState>({
+      scope,
+      request: request.key,
+      state: 'submitting',
+      dismissVersion: answer.dismiss ? request.dismissVersion : undefined,
+    })
     responses.set(key, state)
     try {
+      const version = answer.dismiss ? 'dismissVersion' : 'contextVersion'
       const stillCurrent = () =>
         current() &&
         interactionStatus(scope) === 'ready' &&
-        drafts.get(key)?.request.contextVersion === request.contextVersion
+        drafts.get(key)?.request[version] === request[version]
       const draft = drafts.get(key)?.draft
       if (draft) delete draft.receiptNotice
       const result = await commands.respond(scope, request, answer, stillCurrent, (id) => {
@@ -295,6 +318,7 @@ export function useSessionInteractions(options: Options) {
     scope: SessionRef
     request: string
     operationId?: string
+    dismissVersion?: Pending['dismissVersion']
     state: Awaited<ReturnType<typeof commands.respond>>['state']
   }
   const responses = reactive(new Map<string, ResponseState>())
@@ -495,15 +519,17 @@ export function useSessionInteractions(options: Options) {
     if (index && (index.target !== target || index.epoch !== epoch)) return
     const previous = pending.value.find((item) => item.target === target && item.epoch === epoch)
     let accepted: PendingIndexSnapshot | undefined
-    if (index?.complete && (!version || index.revision >= version.revision)) {
+    if (index?.complete) {
+      // A late history page can reuse the complete index already published
+      // with the live list. A newer event does not make that read a failure
+      // or cancel a queued answer. Submission still checks the live request.
+      if (version && index.revision < version.revision) {
+        if (full && !pendingDeniedTargets.value.has(target)) queuePendingRefresh(read.scope)
+        return
+      }
       if (full) pendingDeniedTargets.value.delete(target)
       accepted = previous && previous.revision > index.revision ? previous : index
-    } else if (previous?.complete && (!version || previous.revision >= version.revision) && index?.complete) {
-      accepted = previous
-    } else if (
-      previous?.complete &&
-      (full || (index && !index.complete && index.revision >= previous.revision))
-    ) {
+    } else if (previous?.complete && (full || (index && index.revision >= previous.revision))) {
       accepted = { ...previous, complete: false }
     } else {
       return

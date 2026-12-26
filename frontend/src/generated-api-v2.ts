@@ -2456,6 +2456,11 @@ export interface components {
       /** Contextversion */
       contextVersion: string
       /**
+       * Dismiss
+       * @description Close one RC async question without answering. Use its dismissVersion as contextVersion.
+       */
+      dismiss?: boolean
+      /**
        * Operationid
        * Format: uuid
        */
@@ -2467,6 +2472,11 @@ export interface components {
       approvalSource?: 'subAgent' | null
       /** Contextversion */
       contextVersion: string | null
+      /**
+       * Dismissversion
+       * @description Only for closing this async question in RC. Cannot authorize an answer or approval.
+       */
+      dismissVersion?: string | null
       /** Key */
       key: string
       /** Method */

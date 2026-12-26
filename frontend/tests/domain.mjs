@@ -101,9 +101,7 @@ test('browser v1 keys retain their namespace, field order and device isolation',
   const another = { ...identity, deviceId: 'replacement' }
   assert.deepEqual(appearanceKeys(identity), {
     key: 'codex-rc.workspace.appearance.v1:["central","user","space"]',
-    foldedKey: 'codex-rc.workspace.folded.v1:["central","user","space"]',
     claimedKey: 'codex-rc.workspace.appearance-migrated.v1:central',
-    layoutKey: 'codex-rc-central-layout-v1',
   })
   assert.deepEqual(appearanceKeys(identity), appearanceKeys(another))
   assert.equal(historyOwner(identity), '["central","device","user","space"]')
@@ -323,6 +321,19 @@ test('compact quotas show only remaining percentages in window order', () => {
   assert.equal(quotaPercentSummary(null), '—')
 })
 
+test('home starts at all devices and explicit status choices remain available', () => {
+  const filters = useSessionFilters('all', 'all')
+  assert.deepEqual(filters.selection.value, { kind: 'device', value: '' })
+  filters.chooseKind('status')
+  assert.deepEqual(filters.selection.value, { kind: 'status', value: 'all' })
+  filters.chooseValue('unread')
+  filters.showDevices('east')
+  assert.equal(filters.status.value, 'all')
+  assert.equal(filters.device.value, 'east')
+  filters.showDevices()
+  assert.deepEqual(filters.selection.value, { kind: 'device', value: '' })
+})
+
 test('two-stage session filters expose exactly one active dimension', () => {
   const filters = useSessionFilters('archived', 'all')
   assert.equal(filters.status.value, 'archived')
@@ -331,14 +342,11 @@ test('two-stage session filters expose exactly one active dimension', () => {
   assert.deepEqual(filters.selection.value, { kind: 'device', value: '' })
   filters.chooseValue('fixture-device')
   assert.equal(filters.device.value, 'fixture-device')
-  filters.chooseKind('directory')
-  filters.chooseValue('/fixture/project')
+  filters.chooseKind('status')
   assert.equal(filters.device.value, '')
-  assert.equal(filters.directory.value, '/fixture/project')
-  filters.device.value = ''
-  assert.equal(filters.directory.value, '/fixture/project')
   filters.status.value = 'attention'
-  assert.equal(filters.directory.value, '')
+  filters.device.value = ''
+  assert.deepEqual(filters.selection.value, { kind: 'status', value: 'attention' })
   assert.equal(filters.status.value, 'attention')
 })
 

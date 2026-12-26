@@ -13,7 +13,7 @@ from time import time
 from uuid import uuid4
 
 from .message_limits import FAILURE_MESSAGE_LIMIT, MAXIMUM
-from .async_questions import AsyncQuestion, parse_replies
+from .async_questions import AsyncQuestion, DismissedQuestions, parse_replies
 from .collaboration import Collaboration
 from .plan_proposals import PlanProposals
 
@@ -756,6 +756,7 @@ class ThreadState:
     waiting_children: set[str] = field(default_factory=set)
     async_pending: dict[str, AsyncQuestion] = field(default_factory=dict)
     answered_questions: dict[str, None] = field(default_factory=dict)
+    dismissed_questions: DismissedQuestions | None = field(default=None, init=False, repr=False)
 
     approval_items: dict[tuple[str, str, str], dict] = field(default_factory=dict)
     buffer: list[tuple[dict, int]] | None = None
@@ -959,8 +960,15 @@ class ThreadState:
     def _async_group(self, item_id: str) -> list[AsyncQuestion]:
         return [card for card in self.async_pending.values() if card.item_id == item_id]
 
+    def restore_dismissals(self, dismissed: DismissedQuestions | None) -> None:
+        self.dismissed_questions = dismissed
+        if dismissed:
+            for key, card in list(self.async_pending.items()):
+                if not card.submitted and dismissed.contains(card):
+                    self.async_pending.pop(key)
+
     def remember_async_item(self, item: dict, *, discover: bool = True) -> str | None:
-        """Only a native question reply can resolve an async card during event or history replay."""
+        """Apply explicit RC dismissals separately from native answers on live and replayed items."""
         if item.get("type") == "userMessage":
             replies = parse_replies(item_field(item, "text") or "")
             if not replies:
@@ -980,7 +988,12 @@ class ThreadState:
             return None
         item_id = cards[0].item_id
         previous = self._async_group(item_id)
-        active = {card.key for card in cards if card.question["id"] not in self.answered_questions}
+        active = {
+            card.key
+            for card in cards
+            if card.question["id"] not in self.answered_questions
+            and not (self.dismissed_questions and self.dismissed_questions.contains(card))
+        }
         for card in previous:
             if card.key not in active:
                 self.async_pending.pop(card.key)

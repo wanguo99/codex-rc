@@ -1,7 +1,14 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { ApiError, definitelyNotSent } from '../api'
 import type { Answer, GoalChange, Pending } from '../domain/session'
-import { InteractionChanged, interactionIssue, validContextVersion } from '../interactionWindows'
+import {
+  canDismissAsync,
+  InteractionChanged,
+  interactionIssue,
+  sameAnswerRequest,
+  UNKNOWN_INTERACTION,
+  validContextVersion,
+} from '../interactionWindows'
 import type { CommandPort } from '../adapters/ports'
 import type { LiveCollaboration } from '../liveTranscript'
 import {
@@ -41,17 +48,31 @@ export function requireCurrentInteraction(
   ready: boolean,
 ) {
   const request = pending.find((item) => item.key === displayed.key)
-  if (ready && request && request.contextVersion !== displayed.contextVersion) throw new InteractionChanged()
+  const version = answer.dismiss ? 'dismissVersion' : 'contextVersion'
+  const token = displayed[version]
+  if (ready && request && request[version] !== token) throw new InteractionChanged()
   if (
     !ready ||
     !request ||
-    !validContextVersion(displayed.contextVersion) ||
-    request.contextVersion !== displayed.contextVersion ||
-    !!interactionIssue(request) ||
+    !validContextVersion(token) ||
+    (answer.dismiss ? !canDismissAsync(request) : !!interactionIssue(request)) ||
     request.submitted ||
+    (request.method === 'agentMessage/asyncQuestion' && !messagePermitted)
+  )
+    throw new Error('请求已处理或内容已变化，请重新核对。')
+  if (answer.dismiss !== undefined) {
+    if (
+      answer.dismiss !== true ||
+      answer.answers !== undefined ||
+      answer.choice !== undefined ||
+      !canDismissAsync(displayed) ||
+      displayed.submitted ||
+      JSON.stringify(request.questions) !== JSON.stringify(displayed.questions)
+    )
+      throw new InteractionChanged()
+  } else if (
     request.responseDisabled ||
-    JSON.stringify(request) !== JSON.stringify(displayed) ||
-    (request.method === 'agentMessage/asyncQuestion' && !messagePermitted) ||
+    !sameAnswerRequest(request, displayed) ||
     (answer.choice === undefined
       ? !answer.answers || !request.questions?.length
       : !!answer.answers ||
@@ -59,7 +80,7 @@ export function requireCurrentInteraction(
         (request.contextIncomplete && ['accept', 'acceptForSession', 'acceptAlways'].includes(answer.choice)))
   )
     throw new Error('请求已处理或内容已变化，请重新核对。')
-  return displayed.contextVersion
+  return token
 }
 
 // Only a peer's still-submitting message can be queued behind. Locally
@@ -407,7 +428,7 @@ export function useCommands(
       if (same(scope))
         error.value =
           id && journal.pendingFor(scope).some((item) => item.id === id)
-            ? '操作结果待核对，请勿重复提交。'
+            ? UNKNOWN_INTERACTION
             : (e as Error).message
     } finally {
       if (active) {
@@ -505,7 +526,7 @@ export function useCommands(
     let id: string | undefined
     let preview: SubmissionPreview | undefined
     try {
-      preview = previewAnswer?.(scope, displayed, answer)
+      if (!answer.dismiss) preview = previewAnswer?.(scope, displayed, answer)
       const signal = AbortSignal.timeout(15000)
       const fresh = await adapter.readInteractions(scope, signal)
       if (await inspectInteractions(scope, fresh.operations, signal, stillCurrent))
@@ -520,7 +541,7 @@ export function useCommands(
       const result = await adapter.submitInteraction(
         scope,
         displayed.key,
-        { ...answer, contextVersion },
+        answer.dismiss ? { dismiss: true, contextVersion } : { ...answer, contextVersion },
         (operationId) => {
           id = operationId
           remember(scope, operationId, 'interaction')
@@ -541,7 +562,7 @@ export function useCommands(
           resolve(scope, { id, state: 'unknown' })
           checkLater(scope, id, e)
           uncertain(id)
-          throw new Error('操作结果待核对，请勿重复提交。')
+          throw new Error(UNKNOWN_INTERACTION)
         }
       }
       if (

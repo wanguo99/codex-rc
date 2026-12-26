@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { sessionKey } from '../domain/scope'
 import SessionMenuFrame from './SessionMenuFrame.vue'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
@@ -9,7 +9,6 @@ import type { TaskContext } from './TaskProgress.vue'
 const TaskProgress = defineAsyncComponent(() => import('./TaskProgress.vue'))
 const props = defineProps<{
   progress?: TaskContext
-  initialSection?: TaskSection
   anchor?: HTMLElement | null
   thread: ThreadSummary
   environment: string
@@ -23,7 +22,7 @@ const props = defineProps<{
   canInspect: boolean
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
 }>()
-const viewingProgress = ref(props.initialSection)
+const viewingProgress = defineModel<TaskSection>('section')
 const tools = {
   search: ['查找消息', 'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0'],
   details: ['会话详情', 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 11v5m0-8h.01'],
@@ -67,7 +66,7 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
     v-if="viewingProgress && progress"
     :key="sessionKey(progress.scope.target, progress.scope.epoch, progress.scope.threadId)"
     v-bind="progress"
-    :section="viewingProgress"
+    v-model:section="viewingProgress"
     :thread="thread"
     :return-to="anchor"
     @close="emit('close')"

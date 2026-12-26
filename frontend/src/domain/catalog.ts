@@ -1,5 +1,4 @@
-import { directoryPath, collapseKey } from '../sessionGroups'
-import { compareThreads, compareGroups, compareNames, isAbnormal, type SortMode } from '../sessionSorting'
+import { compareThreads, compareNames, isAbnormal, type SortMode } from '../sessionSorting'
 import type { EnvironmentScope } from './scope'
 import type { ThreadSummary } from './session'
 import { applyScopedManualOrder } from './manualOrder'
@@ -27,23 +26,15 @@ export type CatalogPreference = {
   seen: Record<string, string | null>
 }
 export type { SortMode } from '../sessionSorting'
-export type ViewMode = 'flat' | 'directory'
 export type Filter = 'all' | 'attention' | 'archived' | 'active' | 'loaded' | 'unloaded' | 'unread' | 'error'
 export type Section<T> = {
-  id: string
-  target: string
-  label: string
-  cwd: string
+  id: 'pinned:flat' | 'flat'
   rows: T[]
-  attention: boolean
   pinned: boolean
 }
-const dir = (r: CatalogRow) => directoryPath(r.thread.cwd)
 export const showsAttention = (row: CatalogRow) => !row.muted && row.thread.needsAttention
 export const showsUnread = (row: CatalogRow, pref: CatalogPreference) =>
   !row.muted && !!row.thread.lastAgentVersion && pref.seen[row.thread.id] !== row.thread.lastAgentVersion
-export const directoryKey = (r: CatalogRow) => JSON.stringify([r.target, dir(r)])
-export const sectionKey = (id: string) => collapseKey(id)
 export function filterRows<T extends CatalogRow>(
   rows: T[],
   filter: Filter,
@@ -94,48 +85,12 @@ export function sortRows<T extends CatalogRow>(
       )
     : sorted
 }
-export function sections<T extends CatalogRow>(
-  rows: T[],
-  view: ViewMode,
-  mode: SortMode,
-  time: (r: T) => number,
-  pref: (r: T) => CatalogPreference,
-): Section<T>[] {
-  const flat = view === 'flat'
-  const grouped = new Map<string, Section<T>>()
+export function sections<T extends CatalogRow>(rows: T[], pref: (r: T) => CatalogPreference): Section<T>[] {
+  const pinned: Section<T> = { id: 'pinned:flat', pinned: true, rows: [] }
+  const ordinary: Section<T> = { id: 'flat', pinned: false, rows: [] }
   for (const row of rows) {
-    // A mixed directory must not bring ordinary rows above another directory's pins.
-    const pinned = pref(row).pins.includes(row.thread.id)
-    const base = flat ? 'flat' : directoryKey(row)
-    const id = pinned ? 'pinned:' + base : base
-    let group = grouped.get(id)
-    if (!group) {
-      group = {
-        id,
-        target: flat ? '' : row.target,
-        label: flat ? '' : row.label,
-        cwd: flat ? '' : dir(row),
-        rows: [],
-        pinned,
-        attention: false,
-      }
-      grouped.set(id, group)
-    }
-    group.rows.push(row)
-    group.attention ||= showsAttention(row)
+    const section = pref(row).pins.includes(row.thread.id) ? pinned : ordinary
+    section.rows.push(row)
   }
-  return [...grouped.values()].sort(
-    (a, b) =>
-      Number(b.pinned) - Number(a.pinned) ||
-      Number(b.attention) - Number(a.attention) ||
-      compareGroups(
-        { path: a.cwd, items: a.rows },
-        { path: b.cwd, items: b.rows },
-        mode,
-        (r) => r.thread,
-        time,
-      ) ||
-      compareNames(a.label, b.label) ||
-      a.id.localeCompare(b.id),
-  )
+  return [pinned, ordinary].filter((section) => section.rows.length)
 }

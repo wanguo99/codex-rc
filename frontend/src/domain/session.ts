@@ -95,6 +95,7 @@ export interface Question {
 export interface Pending {
   key: string
   contextVersion?: string | null
+  dismissVersion?: string | null
   method: string
   title: string
   reason: string
@@ -116,10 +117,10 @@ export interface Pending {
   environmentId?: string | null
   grantRoot?: string
 }
-export interface Answer {
-  choice?: string
-  answers?: Record<string, string[]>
-}
+export type Answer =
+  | { dismiss: true; choice?: never; answers?: never }
+  | { dismiss?: never; choice: string; answers?: never }
+  | { dismiss?: never; choice?: never; answers: Record<string, string[]> }
 export interface HistoryPage {
   prefetchOlder?: boolean
   turns: Turn[]

@@ -311,9 +311,7 @@ export async function runAccountDevices(context) {
     const folds = await page.evaluate(() =>
       Object.keys(localStorage).filter((key) => key.startsWith('codex-rc.workspace.folded.v1:')),
     )
-    assert.deepEqual(folds, [
-      'codex-rc.workspace.folded.v1:' + JSON.stringify(['central', 'fixture-user', 'fixture-workspace']),
-    ])
+    assert.deepEqual(folds, [])
     await profile.getByRole('button', { name: '找回设置', exact: true }).click()
     const recovery = page.getByRole('dialog', { name: '找回设置', exact: true })
     assert.equal(await recovery.getByRole('option', { name: '仅辅助问题' }).count(), 0)

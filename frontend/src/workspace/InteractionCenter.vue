@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   INTERACTION_REFRESH_MS,
+  UNKNOWN_INTERACTION,
+  canDismissAsync,
   dismissQuestion,
   interactionCards,
   InteractionChanged,
@@ -59,6 +61,9 @@ const pending = computed(() =>
 const cards = computed(() =>
   pending.value.flatMap((item) => interactionCards(item, view.value?.drafts?.get(item.key))),
 )
+const unknown = computed(() =>
+  pending.value.some((item) => props.responseState(props.scope, item.key) === 'unknown'),
+)
 function closeCard(card: InteractionCard) {
   const key = card.request.key
   if (!dismissQuestion(card, view.value?.drafts?.get(key))) emit('close', key)
@@ -80,7 +85,6 @@ const canAnswer = computed(
 function allowed(item: Pending) {
   return (
     canAnswer.value &&
-    !interactionIssue(item) &&
     !props.responseState(props.scope, item.key) &&
     (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
   )
@@ -133,7 +137,13 @@ async function load(urgent = false) {
 }
 async function answer(key: string, value: Answer) {
   const item = pending.value.find((entry) => entry.key === key)
-  if (!item || !allowed(item) || item.submitted || item.responseDisabled) return
+  if (
+    !item ||
+    !allowed(item) ||
+    item.submitted ||
+    (value.dismiss ? !canDismissAsync(item) : item.responseDisabled || interactionIssue(item))
+  )
+    return
   answering.value = true
   error.value = ''
   notice.value = ''
@@ -149,13 +159,11 @@ async function answer(key: string, value: Answer) {
       value,
       () => current() && sameRequestKeys(startedKeys, props.pendingKeys),
     )
-    if (active && result.state === 'confirmed') {
+    if (active && !value.dismiss && result.state === 'confirmed') {
       if (props.pendingKeys.every((item) => props.responseState(props.scope, item) === 'confirmed')) {
         closed = true
         emit('close')
       }
-    } else if (active && result.state === 'unknown') {
-      error.value = '操作结果待核对，请勿重复提交。'
     }
   } catch (e) {
     if (active && e instanceof InteractionChanged) notice.value = e.message
@@ -214,7 +222,7 @@ onBeforeUnmount(() => {
     @close="emit('close')"
     @keydown.esc.stop.prevent="emit('close')"
   >
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error || unknown" class="error" role="alert">{{ error || UNKNOWN_INTERACTION }}</p>
     <p v-else-if="notice" class="muted" role="status">{{ notice }}</p>
     <p v-if="loading && !view" class="muted">正在核对请求…</p>
     <p v-if="answering" class="muted small" role="status">正在提交…</p>
@@ -236,7 +244,13 @@ onBeforeUnmount(() => {
         @answer="answer(card.request.key, $event)"
       >
         <template #heading-action>
-          <InteractionCloseButton :disabled="answering" @click="closeCard(card)" />
+          <InteractionCloseButton
+            :request="card.request"
+            :disabled="answering"
+            :dismiss-disabled="!allowed(card.request)"
+            @close="closeCard(card)"
+            @dismiss="answer(card.request.key, { dismiss: true })"
+          />
         </template>
       </PendingCard>
     </template>

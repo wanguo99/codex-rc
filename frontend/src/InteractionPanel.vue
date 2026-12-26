@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import { focusPendingAction } from './interactionFocus'
 import { interactionTone } from './interactionTone'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
-import { questionSummary } from './interactionWindows'
+import { interactionIssue, questionSummary } from './interactionWindows'
 import InteractionCloseButton from './InteractionCloseButton.vue'
 import type { Pending, Answer } from './types'
 
@@ -60,13 +60,21 @@ const panelMode = computed(() => {
 watch(panelMode, (mode) => emit('panelMode', mode))
 const quickDisabled = computed(
   () =>
-    !!props.quickAnswerDisabled || !!props.quickRequest?.submitted || !!props.quickRequest?.responseDisabled,
+    !!props.quickAnswerDisabled ||
+    !props.quickRequest ||
+    !!interactionIssue(props.quickRequest) ||
+    !!props.quickRequest.submitted ||
+    !!props.quickRequest.responseDisabled,
 )
 function quickAnswer(choice: string) {
   const r = approval.value
   if (!r || quickDisabled.value || !r.options.includes(choice)) return
   if (choice === 'accept' ? !canQuickAccept.value : choice !== rejection.value) return
   emit('quickAnswer', r.key, { choice })
+}
+function dismiss() {
+  if (props.quickRequest && !props.quickAnswerDisabled)
+    emit('quickAnswer', props.quickRequest.key, { dismiss: true })
 }
 
 let previousOutside: HTMLElement | null = null
@@ -186,21 +194,7 @@ defineExpose({ element, focusPreview })
       @focusin="rememberFocus"
     >
       <div v-if="dock && !expanded" class="interaction-banner">
-        <button
-          ref="banner"
-          type="button"
-          class="interaction-banner-main"
-          :aria-label="
-            questionAction ||
-            [quickRequest?.title, notificationTitle || title, toneLabel, '展开待处理交互']
-              .filter(Boolean)
-              .join(' ')
-          "
-          :aria-describedby="questionAction ? contentId + '-summary' : undefined"
-          :aria-controls="contentId"
-          aria-expanded="false"
-          @click="expand()"
-        >
+        <div class="interaction-banner-summary">
           <span class="red-dot" aria-hidden="true"></span>
           <span :id="contentId + '-summary'" class="interaction-banner-copy">
             <strong class="interaction-banner-title" aria-live="polite">{{
@@ -209,22 +203,43 @@ defineExpose({ element, focusPreview })
             <small v-if="questionPreview">{{ questionPreview }}</small>
           </span>
           <span v-if="toneLabel" class="interaction-tone-label">{{ toneLabel }}</span>
-          <span v-if="questionAction" class="interaction-question-action" aria-hidden="true">{{
-            questionAction
-          }}</span>
-          <svg
-            v-else
-            class="interaction-banner-chevron"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            aria-hidden="true"
+          <button
+            ref="banner"
+            type="button"
+            class="interaction-banner-main"
+            :aria-label="
+              questionAction
+                ? undefined
+                : [quickRequest?.title, notificationTitle || title, toneLabel, '展开待处理交互']
+                    .filter(Boolean)
+                    .join(' ')
+            "
+            :aria-describedby="questionAction ? contentId + '-summary' : undefined"
+            :aria-controls="contentId"
+            aria-expanded="false"
+            @click="expand()"
           >
-            <path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-        <InteractionCloseButton :disabled="disabled" @click="emit('close')" />
+            <span v-if="questionAction" class="interaction-question-action">{{ questionAction }}</span>
+            <svg
+              v-else
+              class="interaction-banner-chevron"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <InteractionCloseButton
+          :request="quickRequest"
+          :disabled="disabled"
+          :dismiss-disabled="quickAnswerDisabled"
+          @close="emit('close')"
+          @dismiss="dismiss"
+        />
       </div>
       <p v-if="dock && !expanded && statusText" class="interaction-submit-status muted small" role="status">
         {{ statusText }}
@@ -282,7 +297,13 @@ defineExpose({ element, focusPreview })
               <path d="m5 12 5-5 5 5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
-          <InteractionCloseButton :disabled="disabled" @click="emit('close')" />
+          <InteractionCloseButton
+            :request="quickRequest"
+            :disabled="disabled"
+            :dismiss-disabled="quickAnswerDisabled"
+            @close="emit('close')"
+            @dismiss="dismiss"
+          />
         </div>
       </header>
       <div
@@ -295,7 +316,7 @@ defineExpose({ element, focusPreview })
         <slot v-if="!dock || expanded" :open-details="detailsRequested" />
       </div>
       <footer v-if="dock && expanded" class="dialog-footer">
-        <small class="muted">仅手动操作才会提交响应 · 面板内 Esc 关闭</small>
+        <small class="muted">仅手动操作才会提交响应 · 面板内 Esc 收起</small>
       </footer>
     </section>
   </component>

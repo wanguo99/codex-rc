@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from ..domain import StaleScope
 from .personal import personal_db, thread_deleted
 from .plan_history import PlanHistory
+from .question_dismissals import dismiss, restore_dismissals
 
 
 @dataclass(frozen=True)
@@ -29,12 +30,14 @@ class ThreadMemory:
 
     terminals: dict = field(default_factory=dict)
     plans: dict = field(default_factory=dict)
+    dismissals: dict = field(default_factory=dict)
+    has_dismissals: bool | None = None
     deleted: set = field(default_factory=set)
     binding: str = ""
 
     def discard(self, ident):
         self.deleted.add(ident)
-        for records in (self.terminals, self.plans):
+        for records in (self.terminals, self.plans, self.dismissals):
             for key in tuple(records):
                 if key[1] == ident:
                     del records[key]
@@ -122,13 +125,20 @@ class ThreadStore:
             row = registry.owned(db, owner, target)
             revision = db.execute("SELECT config_revision FROM targets WHERE id=?", (target,)).fetchone()[0]
         binding = [row[name] for name in ("id", "address", "port", "linux_user", "socket_path", "host_key")]
-        entry.thread_memory.binding = hmac.digest(
+        digest = hmac.digest(
             self.key,
             json.dumps(
                 ["thread-binding-v1", target, owner.workspace_id, owner.user_id, revision, binding]
             ).encode(),
             "sha256",
         ).hex()
+        if entry.thread_memory.binding and entry.thread_memory.binding != digest:
+            # Config changes also apply to already attached threads.
+            for state in entry.manager.states.values():
+                state.restore_dismissals(None)
+            entry.thread_memory.dismissals.clear()
+            entry.thread_memory.has_dismissals = None
+        entry.thread_memory.binding = digest
         return self.observed_scope(entry)
 
     def observed_scope(self, entry):
@@ -147,6 +157,12 @@ class ThreadStore:
         if not entry or not entry.online or not entry.manager.synchronized or self.scope(entry) != scope:
             raise StaleScope("环境或账户已变化。")
         return entry.thread_memory
+
+    async def restore_dismissals(self, entry, state):
+        await restore_dismissals(self, entry, state)
+
+    async def dismiss(self, entry, state, req, before_send):
+        await dismiss(self, entry, state, req, before_send)
 
     async def save_terminal(
         self, scope, thread, slot, instance, state, observed_at, *, expected_instance=...

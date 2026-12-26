@@ -315,6 +315,23 @@ for (const { scenario, active, nextDraft, versionChanged } of [
     }, viewport),
   )
 
+test('plan window: a normal phone message can be sent while reading the proposal', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, commandWrites } = ctx
+    const { input, writes, planDialog } = await mount(ctx, { thread: { collaborationMode: 'plan' } })
+    const open = button(page, '查看计划')
+    await open.tap()
+    await planDialog.getByRole('heading', { name: '手机端工作计划', exact: true }).waitFor()
+    assert.equal(await button(page.locator('.chat-header'), '工作计划').getAttribute('aria-expanded'), 'true')
+    await input.tap()
+    await input.fill('先把验收条件说清楚')
+    await Promise.all([page.waitForResponse(base + '/messages'), page.locator('button.send:enabled').tap()])
+    assert.equal(commandWrites.length, 1)
+    assert.equal(commandWrites[0].body.text, '先把验收条件说清楚')
+    assert.ok(await planDialog.isVisible())
+    assert.deepEqual(writes, [])
+  }, viewport))
+
 test('Plan: message preflight may follow a peer turn if only the settings revision changed', () =>
   withWorkspaceFixture(async (ctx) => {
     const { page, controls, a, commandWrites } = ctx

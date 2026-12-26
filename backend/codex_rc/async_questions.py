@@ -6,8 +6,9 @@ These are not server requests: replies are ordinary user input using the
 
 from __future__ import annotations
 
+import hmac
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import NAMESPACE_URL, uuid5
 
 ASYNC_QUESTION = "agentMessage/asyncQuestion"
@@ -16,6 +17,7 @@ END = "</send_user_message_question_reply>"
 MAX_QUESTION_BYTES = 64 * 1024
 MAX_QUESTIONS = 16
 MAX_ANSWER_TEXT = 16000
+MAX_DISMISSALS = 512
 
 
 def question_identity(item_id: str, index: int) -> str:
@@ -67,6 +69,14 @@ class AsyncQuestion:
     question: dict
     submitted: bool = False
     operation_id: str | None = None
+
+    def dismissal_marker(self, key: bytes) -> bytes:
+        # The native ID includes the item and question index. Growing the
+        # batch changes its display header, not the user's decision.
+        q = self.question
+        payload = [q["id"], q["question"], [option["label"] for option in q["options"]]]
+        encoded = json.dumps(payload, separators=(",", ":")).encode()
+        return hmac.digest(key, encoded, "sha256")
 
     @classmethod
     def cards_from_item(cls, thread_id: str, item: dict) -> list[AsyncQuestion]:
@@ -147,3 +157,20 @@ class AsyncQuestion:
         if len(text) > MAX_ANSWER_TEXT:
             raise ValueError("答案内容过长。")
         return text
+
+
+@dataclass
+class DismissedQuestions:
+    """Only the current RC identity's explicit skips. No native replies."""
+
+    key: bytes = field(repr=False)
+    markers: dict[bytes, None] = field(default_factory=dict, repr=False)
+
+    def contains(self, question: AsyncQuestion) -> bool:
+        return question.dismissal_marker(self.key) in self.markers
+
+    def remember(self, marker: bytes) -> None:
+        self.markers.pop(marker, None)
+        self.markers[marker] = None
+        if len(self.markers) > MAX_DISMISSALS:
+            self.markers.pop(next(iter(self.markers)))

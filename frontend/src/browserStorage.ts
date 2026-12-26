@@ -18,9 +18,7 @@ export function appearanceKeys(owner: Pick<Owner, 'principalId' | 'workspaceId'>
   const scope = JSON.stringify([namespace, owner.principalId, owner.workspaceId])
   return {
     key: 'codex-rc.workspace.appearance.v1:' + scope,
-    foldedKey: 'codex-rc.workspace.folded.v1:' + scope,
     claimedKey: 'codex-rc.workspace.appearance-migrated.v1:' + namespace,
-    layoutKey: 'codex-rc-central-layout-v1',
   }
 }
 

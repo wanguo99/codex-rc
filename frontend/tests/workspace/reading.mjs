@@ -50,7 +50,7 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
       await page
         .locator('.chat-header .header-more')
         .evaluateAll((items) => items.map((el) => el.getAttribute('aria-label'))),
-      ['窗口内全屏', '当前会话更多操作'],
+      ['工作计划', '窗口内全屏', '当前会话更多操作'],
     )
     const enter = page.getByRole('button', { name: '窗口内全屏' })
     const exit = page.getByRole('button', { name: '退出全屏' })

@@ -90,7 +90,7 @@ def remove_thread_preferences(path, keys):
     for scope, ident in keys:
         batches.setdefault(scope, set()).add(ident)
     with personal_db(path) as personal:
-        for table in ("reading", "thread_terminals", "thread_plans"):
+        for table in ("reading", "thread_terminals", "thread_plans", "thread_dismissals"):
             personal.executemany(
                 f"DELETE FROM {table} WHERE target=? AND scope=? AND thread=?",
                 ((scope.target, scope.account, ident) for scope, ident in keys),

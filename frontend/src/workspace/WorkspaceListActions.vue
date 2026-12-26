@@ -13,8 +13,6 @@ defineProps<{
   sort: SortMode
   sortOptions: readonly { id: SortMode; label: string }[]
   resetSort?: boolean
-  foldable: boolean
-  folded: boolean
   searchOpen: boolean
   scanTitle: string
   scanLabel: string
@@ -25,7 +23,6 @@ const emit = defineEmits<{
   batch: []
   create: []
   sort: [Event]
-  fold: []
   toggleSearch: []
   scan: []
 }>()
@@ -51,7 +48,7 @@ defineExpose({
     <slot />
     <div
       class="list-actions"
-      :class="{ 'has-fold': foldable, 'no-batch': !canBatch, 'has-create': canCreate }"
+      :class="{ 'no-batch': !canBatch, 'has-create': canCreate }"
       role="group"
       aria-label="会话整理操作"
     >
@@ -73,21 +70,6 @@ defineExpose({
           </option>
           <option v-if="resetSort" value="reset">恢复自动排序</option>
         </select>
-        <button
-          v-if="foldable"
-          class="outline fold-all"
-          :title="folded ? '展开全部目录' : '折叠全部目录'"
-          :aria-label="folded ? '展开全部目录' : '折叠全部目录'"
-          @click="emit('fold')"
-        >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path
-              :d="folded ? 'M5 5l5 5 5-5M5 10l5 5 5-5' : 'M5 10l5-5 5 5M5 15l5-5 5 5'"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </button>
       </div>
       <slot v-if="mobile" name="search" />
       <Teleport :to="quickTarget" :disabled="!quickTarget">

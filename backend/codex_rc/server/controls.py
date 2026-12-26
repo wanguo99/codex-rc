@@ -152,6 +152,12 @@ class InterruptBody(OperationBody):
 
 class InteractionBody(OperationBody):
     contextVersion: str = Field(pattern=r"^[0-9a-f]{64}$")
+    dismiss: bool = Field(
+        default_factory=bool,
+        strict=True,
+        exclude_if=lambda value: not value,
+        description="Close one RC async question without answering. Use its dismissVersion as contextVersion.",
+    )
     choice: Literal["accept", "acceptForSession", "acceptAlways", "decline", "cancel"] | None = None
     answers: (
         dict[
@@ -432,6 +438,12 @@ class InteractionItem(BaseModel):
     method: str
     approvalSource: Literal["subAgent"] | None = None
     contextVersion: str | None
+    dismissVersion: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        exclude_if=lambda value: value is None,
+        description="Only for closing this async question in RC. Cannot authorize an answer or approval.",
+    )
 
 
 class InteractionView(BaseModel):
@@ -766,7 +778,12 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                         raise KeyError(thread_id)
                     for item in state.public_pending():
                         version = context_version(key, owner, target_id, scope, state, item)
-                        pending.append({**item, "contextVersion": version})
+                        dismiss = (
+                            context_version(key, owner, target_id, scope, state, item, dismiss=True)
+                            if item["key"] in state.async_pending
+                            else None
+                        )
+                        pending.append({**item, "contextVersion": version, "dismissVersion": dismiss})
                 summary = state.summary()
                 return {
                     "targetId": target_id,
@@ -795,8 +812,8 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
         target_id: str, thread_id: str, request_key: UUID, body: InteractionBody, request: Request
     ):
         owner = require(request)
-        if (body.choice is None) == (body.answers is None):
-            raise WriteError(422, "请选择审批操作或提供问题答案。")
+        if sum((body.choice is not None, body.answers is not None, body.dismiss)) != 1:
+            raise WriteError(422, "请仅提交一项操作，选择审批、回答问题或关闭异步提问。")
         return await execute(owner, target_id, thread_id, "interaction", body, str(request_key))
 
     @app.post("/api/v2/targets/{target_id}/batch", response_model=BatchResult)

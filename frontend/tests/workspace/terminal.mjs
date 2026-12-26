@@ -284,10 +284,14 @@ for (const width of [1280, 375, 390]) {
         )
         assert.deepEqual(
           buttons.map((b) => b.label),
-          width > 760 ? ['SSH 终端', '窗口内全屏', '当前会话更多操作'] : ['SSH 终端', '当前会话更多操作'],
+          width > 760
+            ? ['工作计划', 'SSH 终端', '窗口内全屏', '当前会话更多操作']
+            : ['工作计划', 'SSH 终端', '当前会话更多操作'],
         )
         assert.ok(buttons.every((button, i) => button.right <= (buttons[i + 1]?.left ?? width)))
         assert.equal(buttons[0].icon, 26)
+        assert.equal(buttons[0].icon, buttons[1].icon)
+        assert.equal(await page.locator('.chat-header .plan-toggle').innerText(), '')
         const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
         await open.click()
         const panel = page.getByRole('region', { name: 'SSH 终端' })

@@ -106,6 +106,7 @@ class SessionManager:
         self.on_notice = lambda *args: None
         self.on_thread_deleted = lambda ident: None
         self.on_plan = lambda state: None
+        self.restore_dismissals = None
         self.on_disconnect = lambda: None
 
     def changed(self) -> None:
@@ -526,6 +527,12 @@ class SessionManager:
                 before_send()
 
         try:
+            # Install skip markers before either history or buffered events
+            # (including those replayed after a failed attach) are applied.
+            if self.restore_dismissals and s.id in self.verified:
+                await self.restore_dismissals(s)
+                if not current():
+                    return
             # No model, cwd, sandbox or approval overrides.
             result, resume_sequence = await rpc.request(
                 "thread/resume",

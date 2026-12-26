@@ -1,3 +1,5 @@
+import { directoryName, directoryPath } from './sessionGroups'
+
 // Shared catalog ordering. Only actual message timestamps participate in
 // message-time ordering; tool updates and updatedAt are not message times.
 export const SORT_OPTIONS = [
@@ -23,12 +25,10 @@ interface Sortable {
 }
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 export const compareNames = (a: string, b: string) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)
-const normalize = (path: string) => (path.trim() ? path.replace(/\/+/g, '/').replace(/\/+$/g, '') || '/' : '')
-const basename = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path
-export function compareDirectories(a: string, b: string) {
-  const x = normalize(a),
-    y = normalize(b)
-  return Number(!x) - Number(!y) || compareNames(basename(x), basename(y)) || compareNames(x, y)
+function compareDirectories(a: string, b: string) {
+  const x = directoryName(a)
+  const y = directoryName(b)
+  return Number(!x) - Number(!y) || compareNames(x, y) || compareNames(directoryPath(a), directoryPath(b))
 }
 export function isKnownTime(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
@@ -70,37 +70,6 @@ export function compareThreads<T>(
     default:
       return compareTimes(stamp(a), stamp(b), mode === 'oldest' || mode === 'message-oldest')
   }
-}
-// A group's key is its earliest/latest known timestamp or first title in the
-// selected direction, independently of pin/manual ordering inside the group.
-export function compareGroups<T>(
-  a: { path: string; items: T[] },
-  b: { path: string; items: T[] },
-  mode: SortMode,
-  thread: (item: T) => Sortable,
-  inputTime: (item: T) => number,
-  messageTime: (item: T) => number | null | undefined = (item) => thread(item).lastMessageAt,
-): number {
-  const directory = compareDirectories(a.path, b.path)
-  if (mode === 'directory') return directory
-  if (mode === 'title-asc' || mode === 'title-desc') {
-    const descending = mode === 'title-desc'
-    const firstTitle = (items: T[]) =>
-      items.reduce((best, item) => {
-        const title = thread(item).title
-        return compareTitles(title, best, descending) < 0 ? title : best
-      }, '')
-    return compareTitles(firstTitle(a.items), firstTitle(b.items), descending) || directory
-  }
-  const oldest = mode === 'oldest' || mode === 'message-oldest'
-  const stamp = (items: T[]) =>
-    items.reduce((best, item) => {
-      const value = knownTime(
-        orderTime(mode, thread(item), mode.startsWith('message-') ? messageTime(item) : inputTime(item)),
-      )
-      return value && (!best || (oldest ? value < best : value > best)) ? value : best
-    }, 0)
-  return compareTimes(stamp(a.items), stamp(b.items), oldest) || directory
 }
 export const isAbnormal = (status: string | null | undefined) =>
   !['active', 'idle', 'notLoaded'].includes(status ?? '')

@@ -44,6 +44,9 @@ def personal_db(database, *, timeout=1):
                 target TEXT, binding TEXT, thread TEXT, scope TEXT,
                 confirmed_at INTEGER NOT NULL, nonce BLOB NOT NULL, ciphertext BLOB NOT NULL,
                 PRIMARY KEY(target,binding,thread,scope))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS thread_dismissals(
+                target TEXT, binding TEXT, thread TEXT, scope TEXT, marker BLOB NOT NULL,
+                PRIMARY KEY(target,binding,thread,scope,marker))""")
             db.execute("""CREATE TABLE IF NOT EXISTS thread_mute_owners(
                 workspace TEXT, user TEXT, target TEXT, thread TEXT, scope TEXT NOT NULL,
                 PRIMARY KEY(workspace,user,target,thread))""")

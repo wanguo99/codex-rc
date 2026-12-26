@@ -32,8 +32,6 @@ export async function runCatalogChat(context) {
     deviceFilter,
     statusFilter,
     assertPresence,
-    listViews,
-    directoryFilter,
     sessionRow,
     lifecycleWrites,
     showSessionList,
@@ -71,26 +69,19 @@ export async function runCatalogChat(context) {
   await statusFilter.selectOption('attention')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
   await statusFilter.selectOption('all')
-  await page.getByRole('button', { name: '目录列表', exact: true }).click()
-  await page.locator('.folder-header').first().waitFor()
-  assert.equal(await page.locator('.folder-header').count(), 2)
-  await page.locator('.folder-header button').first().click()
-  await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
-  await page.locator('.folder-header button').first().click()
-  await page.getByRole('button', { name: '折叠全部目录', exact: true }).click()
-  await page.locator('.thread-entry .thread-row').first().waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: '展开全部目录', exact: true }).click()
-  await page.getByRole('button', { name: '全部会话', exact: true }).click()
+  await sessionRow('项目 A').waitFor()
+  assert.equal(await page.getByRole('button', { name: /^(折叠|展开)全部目录$/ }).count(), 0)
+  await deviceFilter.selectOption('')
   await page.getByRole('button', { name: /加载更多会话/ }).click()
   await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
   await assertPresence('历史项目', 'cold', 'rgb(145, 160, 170)', 'rgb(124, 135, 147)')
-  await listViews.getByRole('button', { name: '活跃会话', exact: true }).click()
+  await statusFilter.selectOption('loaded')
   await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor({ state: 'detached' })
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor()
-  await listViews.getByRole('button', { name: '全部会话', exact: true }).click()
+  await deviceFilter.selectOption('')
   await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
-  await directoryFilter.selectOption('/fixture/archive')
+  await deviceFilter.selectOption('west')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
   const scan = page.getByRole('button', { name: '扫描会话', exact: true })
   const unavailable = page.getByRole('alert').filter({ hasText: 'west · 历史目录暂不可用' })
@@ -98,18 +89,17 @@ export async function runCatalogChat(context) {
   try {
     await scan.click()
     await unavailable.waitFor()
-    assert.equal(await directoryFilter.inputValue(), '/fixture/archive')
+    assert.equal(await deviceFilter.inputValue(), 'west')
     assert.ok(await sessionRow('历史项目').isVisible())
   } finally {
     controls.westUnavailable = false
   }
   await scan.click()
   await unavailable.waitFor({ state: 'detached' })
-  assert.equal(await directoryFilter.inputValue(), '/fixture/archive')
+  assert.equal(await deviceFilter.inputValue(), 'west')
   assert.ok(await sessionRow('历史项目').isVisible())
-  await directoryFilter.selectOption('')
   await statusFilter.selectOption('unloaded')
-  await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
+  await sessionRow('项目 B').waitFor({ state: 'detached' })
   await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
   await statusFilter.selectOption('all')
   await sessionRow('历史项目').locator('.thread-row').click()
@@ -172,9 +162,9 @@ export async function runCatalogChat(context) {
   await mobileRail.waitFor({ state: 'hidden' })
   await profile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
   assert.equal(await accountMenu.evaluate((el) => el === document.activeElement), true)
-  await page.getByRole('button', { name: '目录列表', exact: true }).click()
-  await page.locator('.folder-header').first().waitFor()
-  await page.getByRole('button', { name: '全部会话', exact: true }).click()
+  await statusFilter.selectOption('loaded')
+  await sessionRow('项目 A').waitFor()
+  await deviceFilter.selectOption('')
   await page.setViewportSize({ width: 1280, height: 800 })
   const aLimitPath = api + '/targets/east/limits'
   const priorLimitReads = reads.filter((path) => path === aLimitPath).length

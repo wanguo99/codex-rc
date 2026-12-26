@@ -357,7 +357,7 @@ test('preferences: pin applies only to the chosen target', async () => {
   })
 })
 
-test('preferences: mobile pin divider follows the last pinned directory and disappears for one group', () =>
+test('preferences: mobile pin divider follows all pinned devices and disappears for one group', () =>
   withWorkspaceFixture(
     async (ctx) => {
       const { page, a, b, preferences } = ctx
@@ -371,10 +371,15 @@ test('preferences: mobile pin divider follows the last pinned directory and disa
         page
           .locator('.thread-group')
           .evaluateAll((groups) => groups.map((group) => getComputedStyle(group).borderBottomWidth))
-      await button('目录列表').click()
-      await page.locator('.folder-section.pinned-section').nth(1).waitFor()
-      assert.deepEqual(await lines(), ['0px', '1px', '0px'])
-      await button('全部会话').click()
+      await page.locator('.thread-entry.pinned').nth(1).waitFor()
+      assert.equal(await page.locator('.pinned-section').count(), 1)
+      assert.deepEqual(await lines(), ['1px', '0px'])
+      await ctx.deviceFilter.selectOption('west')
+      await ctx.sessionRow('项目 A').waitFor({ state: 'detached' })
+      await ctx.sessionRow('项目 B').waitFor()
+      assert.deepEqual(await lines(), ['0px'])
+      await ctx.deviceFilter.selectOption('')
+      await ctx.sessionRow('项目 A').waitFor()
       await button('批量管理').click()
       await page.locator('.batch-row-check').first().waitFor()
       assert.deepEqual(await lines(), ['1px', '0px'])

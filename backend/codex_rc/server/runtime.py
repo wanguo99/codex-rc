@@ -344,6 +344,7 @@ class TargetConnections:
         manager.on_thread_deleted = deleted
         if self.thread_store:
             self.thread_store.scope(entry)
+            manager.restore_dismissals = lambda state: self.thread_store.restore_dismissals(entry, state)
 
             def plan(state):
                 if (

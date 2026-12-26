@@ -94,10 +94,6 @@
   color: var(--muted);
 }
 
-.folder-section .folder-name {
-  font-weight: 600;
-}
-
 /* A restrained shared header; the conversation is the primary surface. */
 .chat,
 [data-theme='dark'] .chat {
@@ -517,6 +513,17 @@ select:focus-visible,
   padding-top: max(12px, env(safe-area-inset-top));
   padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
     max(var(--session-control-gutter), env(safe-area-inset-right));
+}
+.workspace.mobile-layout .thread-list {
+  background: var(--browser-chrome);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.workspace.mobile-layout:not(.mobile-chat) .thread-list {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom) + var(--list-dock-height, 0px));
+  scroll-padding-bottom: calc(8px + env(safe-area-inset-bottom) + var(--list-dock-height, 0px));
+}
+.workspace.mobile-layout:not(.mobile-chat) .interaction-window-stack:not(.interaction-answer-in-workspace) {
+  bottom: max(var(--interaction-bottom, 8px), env(safe-area-inset-bottom));
 }
 .workspace.mobile-layout .chat :is(.status-strip, .composer:last-child) {
   position: sticky;
