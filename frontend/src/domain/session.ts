@@ -1,7 +1,15 @@
 export type SessionTimes = { lastMessageAt: number | null; lastInputAt: number | null }
 
+export type TerminalSlot = {
+  slot: number
+  instance: string
+  state: 'active' | 'idle' | 'unknown' | 'ended'
+  confirmedAt: number
+}
+
 export interface ThreadSummary {
   id: string
+  terminalSlots?: TerminalSlot[] | null
   title: string
   cwd: string
   model: string | null
@@ -144,6 +152,7 @@ export type HistorySearchPage = {
 }
 export type GoalChange = {
   change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
+  creationMode?: 'paused' | 'start'
   expectedUpdatedAt?: number
   expectedRevision?: string
   expectedModeRevision?: string
@@ -163,12 +172,15 @@ export type PlanProposal = {
 export type SessionDetails = {
   plan?: { turnId: string; steps: { step: string; status: string }[] } | null
   lastPlan?: SessionDetails['plan']
+  planConfirmedAt?: number | null
+  lastPlanConfirmedAt?: number | null
   proposal?: PlanProposal | null
   adoptedProposal?: PlanProposal | null
   proposalPending?: boolean
   moreChildren?: boolean
   hasGoals?: boolean
   attachmentSupported?: boolean
+  creationModes?: boolean
   hasChildren?: boolean
   children: { id: string; title: string; role?: string | null; status?: string | null }[]
   goal: {

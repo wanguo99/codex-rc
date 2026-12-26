@@ -14,6 +14,7 @@ from .scoped_cursor import ScopedCursor
 from .directory_tree import CreateDirectoryBody, DirectoryTree, DirectoryTreeBody, DirectoryTreePage
 from .goal_attachments import present_goal
 from .history_channel import HistoryIdentityUnavailable
+from .terminal_status import project_terminals
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..session_scan import InvalidNativeResponse, catalog_page, loaded_page, read_thread
@@ -183,6 +184,8 @@ class TargetCollaboration(BaseModel):
 class TargetDetails(BaseModel):
     plan: TaskPlan | None = None
     lastPlan: TaskPlan | None = None
+    planConfirmedAt: int | None = None
+    lastPlanConfirmedAt: int | None = None
     proposal: PlanProposal | None = None
     proposalPending: bool = False
     adoptedProposal: PlanProposal | None = None
@@ -214,7 +217,16 @@ class TargetScan(ScanResponse):
 
 
 def install_catalog_routes(
-    app, connections, require, key, read_budget, snapshot_budget, catalog_pins, executor
+    app,
+    connections,
+    require,
+    key,
+    read_budget,
+    snapshot_budget,
+    catalog_pins,
+    executor,
+    *,
+    terminal_enabled=False,
 ):
     @asynccontextmanager
     async def read(owner, target, *, snapshot=False, resource=None):
@@ -438,6 +450,8 @@ def install_catalog_routes(
                             m.scan_wakeup.set()
             else:
                 loaded.discard(row["id"])
+        if terminal_enabled and not archived:
+            await project_terminals(connections, entry, data["threads"], snapshot=False)
         return {
             **data,
             "targetId": target,
@@ -473,6 +487,8 @@ def install_catalog_routes(
                 and manager.eligible(state.metadata)
                 and not state.metadata.get("ephemeral")
             ]
+            if terminal_enabled:
+                await project_terminals(connections, entry, rows, snapshot=True)
             return {
                 "targetId": target_id,
                 "epoch": manager.epoch,
@@ -895,7 +911,19 @@ def install_catalog_routes(
                         # Keep the draft, and still validate the scope below.
                         pass
             m.validate_read(scope)
-            show_plan = section in (None, "plan") and scope.live and scope.state.attached
+            requested = section in (None, "plan")
+            state = scope.state
+            history = None
+            if requested and not (scope.live and state.attached and (state.task_plan or state.last_plan)):
+                history = await connections.thread_store.plans.lookup(entry, thread_id)
+                m.validate_read(scope)
+            show_plan = requested and scope.live and state.attached
+            # New native steps may have arrived while the disk read was in
+            # flight. A stored checklist may only populate historical fields.
+            last = state.last_plan if show_plan else None
+            last_at = state.last_plan_confirmed_at if show_plan else None
+            if history and not (show_plan and (state.task_plan or state.last_plan or state.plan_updates)):
+                last, last_at = history
             return {
                 "targetId": target_id,
                 "threadId": thread_id,
@@ -904,7 +932,9 @@ def install_catalog_routes(
                 "children": children,
                 "goal": goal,
                 "plan": scope.state.task_plan if show_plan else None,
-                "lastPlan": scope.state.last_plan if show_plan else None,
+                "lastPlan": last,
+                "planConfirmedAt": state.plan_confirmed_at if show_plan else None,
+                "lastPlanConfirmedAt": last_at,
                 "proposal": scope.state.proposals.proposal if show_plan else None,
                 "proposalPending": bool(show_plan and scope.state.proposals.pending),
                 "adoptedProposal": scope.state.proposals.adopted
