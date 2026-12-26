@@ -64,6 +64,7 @@ test('chat: confirmed messages and late replies synchronize without reloading th
     let showEcho = false
     let continueReply = false
     let readsAfterSend = 0
+    let catalogReads = 0
     let releaseCatalog
     const delayedCatalog = new Promise((resolve) => (releaseCatalog = resolve))
     await page.route('**/targets/east/threads/shared/transcript?*', (route) => {
@@ -108,6 +109,7 @@ test('chat: confirmed messages and late replies synchronize without reloading th
     })
     await page.route('**/targets/east/threads?*', async (route) => {
       if (commandWrites.length) {
+        catalogReads++
         await delayedCatalog
         await route.abort('aborted').catch(() => {})
       } else await route.fallback()
@@ -118,14 +120,8 @@ test('chat: confirmed messages and late replies synchronize without reloading th
       await transcript.getByText('此前输出', { exact: true }).waitFor()
       const composer = page.getByLabel('会话消息输入')
       await composer.fill(prompt)
-      await Promise.all([
-        page.waitForRequest(
-          (request) => commandWrites.length > 0 && new URL(request.url()).pathname.endsWith('/east/threads'),
-          { timeout: 10000 },
-        ),
-        page.getByRole('button', { name: '发送', exact: true }).click(),
-        transcript.getByText('合成输出已开始', { exact: true }).waitFor({ timeout: 10000 }),
-      ])
+      await page.getByRole('button', { name: '发送', exact: true }).click()
+      await transcript.getByText('合成输出已开始', { exact: true }).waitFor({ timeout: 10000 })
       assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
       await page.locator('.composer-stop').waitFor()
       await page.clock.setFixedTime(new Date(Date.now() + 45_000))
@@ -135,6 +131,7 @@ test('chat: confirmed messages and late replies synchronize without reloading th
 
       continueReply = true
       await transcript.getByText('合成输出仍在继续', { exact: true }).waitFor({ timeout: 6000 })
+      assert.equal(catalogReads, 0)
       assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
       assert.equal(await page.getByText(/历史尚未同步/).count(), 0)
       showEcho = true
