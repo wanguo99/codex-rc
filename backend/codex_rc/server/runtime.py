@@ -83,6 +83,7 @@ class ActiveConnection:
     password_revision: str | None = None
     windows: bool = False
     recovery: RecoveryPlan | None = None
+    verification_done: asyncio.Event = field(default_factory=asyncio.Event, init=False)
     verified_since: float = 0.0
     automatic: bool = False
     terminal_restricted: bool = False
@@ -760,6 +761,7 @@ class TargetConnections:
             self.registry.repo.audit(entry.owner, "credential.rotate", "success", entry.target)
         entry.online = entry.manager.connected = entry.manager.synchronized = True
         entry.verified_since = monotonic()
+        entry.verification_done.set()
 
     async def _serve(self, entry, *, already_verified=False):
         verification = None if already_verified else asyncio.create_task(self._verify(entry))
@@ -815,6 +817,7 @@ class TargetConnections:
             await self._retire(entry, decision, lost_at)
 
     async def _retire(self, entry, decision: RecoveryDecision, lost_at):
+        entry.verification_done.set()
         error = decision.error
         cleaned = False
         try:

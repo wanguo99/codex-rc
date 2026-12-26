@@ -57,6 +57,10 @@ def _category(message):
         return "shutdown_idle" if "Cancel 0 running task(s)" in message else "shutdown_timeout"
     if "Workspace read failed" in message and "status=409" in message:
         return "workspace_conflict"
+    if "Workspace read failed" in message and "status=429" in message:
+        for limit in ("target", "owner", "process", "request_rate"):
+            if f"limit={limit}" in message.split():
+                return f"workspace_limit_{limit}"
     if "ConnectionClosedError" in message:
         return "websocket"
     if "deprecat" in message.lower():

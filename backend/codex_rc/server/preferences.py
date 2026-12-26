@@ -321,7 +321,31 @@ def install_preference_routes(app, service: PreferenceService, require):
     slots = PreferenceSlots()
 
     async def run(owner, target, body=None, reading=None):
-        entry = connections.reader(owner, target)
+        try:
+            entry = connections.reader(owner, target)
+        except Conflict:
+            # A pre-restart tab can arrive during the existing WSS restore.
+            # Never initiate a connection, wait on writes or follow a replacement.
+            pending = connections.active.get(target)
+            if (
+                body is not None
+                or reading is not None
+                or pending is None
+                or not pending.automatic
+                or pending.online
+                or pending.verification_done.is_set()
+                or pending.owner.user_id != owner.user_id
+                or pending.owner.workspace_id != owner.workspace_id
+            ):
+                raise
+            try:
+                async with asyncio.timeout(1.5):
+                    await pending.verification_done.wait()
+            except TimeoutError:
+                raise Conflict("运行环境仍在连接，请稍后重试。") from None
+            entry = connections.reader(owner, target)
+            if entry is not pending:
+                raise StaleScope("运行环境连接已变化。")
         epoch = entry.manager.epoch
         readonly = body is None and (reading is None or reading[-1] is None)
         try:

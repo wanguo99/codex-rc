@@ -114,7 +114,16 @@ export async function getWhenAvailable<T>(
     try {
       return await request<T>(path, undefined, 'GET', signal)
     } catch (error) {
-      const wait = readRetryDelay(error)
+      // A restored tab can reach preferences just before WSS starts restoring SSH.
+      // Never retry an explicit stale scope, a local identity error or a write.
+      const restoring =
+        attempt === 0 &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.requestId &&
+        !error.code &&
+        /^\/api\/v2\/targets\/[^/]+\/preferences$/.test(path)
+      const wait = restoring ? 500 : readRetryDelay(error)
       if (signal.aborted || !wait || attempt >= 2) throw error
       onBusy?.()
       await delay(wait + Math.floor(Math.random() * 150), signal)

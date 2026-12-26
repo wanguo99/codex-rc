@@ -99,6 +99,25 @@ class PreferenceBurstTests(CatalogFixture):
     def hold(self):
         return self.slots.acquire(self.identity.user_id, self.target, readonly=True)
 
+    async def test_only_preference_get_waits_for_existing_auto_restore(self):
+        entry = self.runtime.active[self.target]
+        entry.automatic = True
+        entry.online = False
+        entry.verification_done.clear()
+        pending = asyncio.create_task(self.a.get(self.path))
+        try:
+            await asyncio.sleep(0.05)
+            self.assertFalse(pending.done())
+            self.assertEqual((await self.a.patch(self.path, json=self.body)).status_code, 409)
+            self.assertEqual((await self.b.get(self.path)).status_code, 404)
+            self.assertEqual((await self.a.get(self.reading)).status_code, 409)
+        finally:
+            entry.online = True
+            entry.verification_done.set()
+            result = await pending
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["revision"], 0)
+
     async def test_mixed_burst_preserves_cas_and_limit(self):
         async with self.hold(), self.hold():
             calls = [

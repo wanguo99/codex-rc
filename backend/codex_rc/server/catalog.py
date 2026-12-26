@@ -224,7 +224,10 @@ def install_catalog_routes(
         # Only projections of already synchronized data may use this budget.
         # They do not dispatch RPCs, and retain all the same authority checks.
         budget = snapshot_budget if snapshot else read_budget
-        budget.acquire(owner.user_id, target)
+        if snapshot:
+            budget.acquire(owner.user_id, target)
+        else:
+            await budget.acquire_read(connections, owner, target)
         try:
             entry = connections.reader(owner, target)
             epoch = entry.manager.epoch

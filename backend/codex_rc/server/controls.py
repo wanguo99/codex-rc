@@ -461,7 +461,7 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target_id)
-        budget.acquire(owner.user_id, target_id)
+        await budget.acquire_read(connections, owner, target_id)
         try:
             async with asyncio.timeout(25):
                 return await read_while_connected(request, executor.plan_tool(owner, target_id, epoch))
@@ -491,7 +491,7 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target_id)
-        budget.acquire(owner.user_id, target_id)
+        await budget.acquire_read(connections, owner, target_id)
         try:
             entry = connections.reader(owner, target_id)
             epoch = entry.manager.epoch
@@ -586,7 +586,7 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
             connections.registry.owned(db, owner, target_id)
         if not 1 <= len(thread_id) <= 128:
             raise HTTPException(422, "会话 ID 无效。")
-        budget.acquire(owner.user_id, target_id)
+        await budget.acquire_read(connections, owner, target_id)
         try:
             entry = connections.reader(owner, target_id)
             if entry.manager.epoch != epoch:
@@ -649,7 +649,7 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
             connections.registry.owned(db, owner, target_id)
         if not 1 <= len(thread_id) <= 128:
             raise HTTPException(422, "会话 ID 无效。")
-        budget.acquire(owner.user_id, target_id)
+        await budget.acquire_read(connections, owner, target_id)
         try:
             entry = connections.reader(owner, target_id)
             manager = entry.manager

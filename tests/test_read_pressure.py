@@ -29,6 +29,47 @@ class ReadPressureTests(CatalogFixture):
             while self.budget.targets.get(self.target, 0) != count or not self.wire.calls:
                 await asyncio.sleep(0.005)
 
+    async def test_restart_burst_uses_released_slots_without_rejecting_reads(self):
+        for _ in range(4):
+            self.budget.acquire(self.identity.user_id, self.target)
+        paths = ["/threads", "/limits", f"/threads/{T}/control", f"/threads/{T}/message-time"]
+        tasks = [asyncio.create_task(self.a.get(self.base + path)) for path in paths]
+        try:
+            async with asyncio.timeout(1):
+                while len(self.budget.waiting) != 4:
+                    await asyncio.sleep(0.005)
+            self.assertEqual(self.budget.targets[self.target], 4)
+            self.assertEqual((await self.b.get(self.base + "/threads")).status_code, 404)
+            self.assertEqual((await self.a.get(self.base + "/threads")).status_code, 429)
+        finally:
+            for _ in range(4):
+                self.budget.release(self.identity.user_id, self.target)
+            responses = await asyncio.gather(*tasks)
+        self.assertEqual([r.status_code for r in responses], [200] * 4)
+        self.assertFalse(self.budget.waiting or self.budget.targets or self.budget.owners)
+
+    async def test_cancel_at_slot_handoff_and_reject_replaced_epoch(self):
+        user = self.identity.user_id
+        for _ in range(4):
+            self.budget.acquire(user, self.target)
+        task = asyncio.create_task(self.budget.acquire_read(self.runtime, self.identity, self.target))
+        await asyncio.sleep(0)
+        self.budget.release(user, self.target)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertEqual(self.budget.targets[self.target], 3)
+        self.budget.acquire(user, self.target)
+        request = asyncio.create_task(self.a.get(self.base + "/threads"))
+        async with asyncio.timeout(1):
+            while not self.budget.waiting:
+                await asyncio.sleep(0.005)
+        with patch.object(self.entry.manager, "epoch", "replacement"):
+            for _ in range(4):
+                self.budget.release(user, self.target)
+            self.assertEqual((await request).status_code, 409)
+        self.assertFalse(self.budget.waiting or self.budget.targets or self.budget.owners)
+
     async def test_slow_catalog_cannot_starve_snapshots_or_other_devices(self):
         self.wire.pause_catalog = asyncio.Event()
         readers = [asyncio.create_task(self.a.get(self.base + "/threads")) for _ in range(4)]

@@ -347,3 +347,24 @@ test('preferences: transient read contention recovers without repeating a mutati
     assert.equal(await page.getByText(/偏好同步请求过多/).count(), 0)
     assert.equal(preferenceWrites.length, 0)
   }))
+
+test('preferences: an early GET can recover after restart without replaying writes', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, preferenceWrites } = ctx
+    let reads = 0
+    await page.route('**/targets/east/preferences', (route) => {
+      if (route.request().method() !== 'GET' || ++reads > 1) return route.fallback()
+      return route.fulfill({
+        status: 409,
+        json: { detail: '请先连接此运行环境。', requestId: '11111111-2222-4333-8444-555555555555' },
+      })
+    })
+    const ready = page.waitForResponse(
+      (r) => r.url().endsWith('/targets/east/preferences') && r.status() === 200,
+      { timeout: 8000 },
+    )
+    await loginWorkspace(ctx)
+    await ready
+    assert.equal(reads, 2)
+    assert.equal(preferenceWrites.length, 0)
+  }))

@@ -66,6 +66,10 @@ class SwitchLogs(unittest.TestCase):
         self.assertEqual(result["result"], "diagnostics")
         self.assertEqual(result["diagnostics"], {"shutdown_idle": 1, "workspace_conflict": 1, "other": 1})
 
+    def test_target_read_pressure_is_distinct_from_other_warnings(self):
+        self.rows.append(self.row(11, "WARNING Workspace read failed status=429 limit=target private"))
+        self.assertEqual(self.inspect()["diagnostics"], {"workspace_limit_target": 1})
+
     def test_incomplete(self):
         rows = self.rows
         for self.rows in (
