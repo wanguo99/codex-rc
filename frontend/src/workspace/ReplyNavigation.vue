@@ -77,6 +77,12 @@ function step(delta: number) {
   z-index: 3;
   pointer-events: none;
 }
+/* Leave room for two 40px buttons and the 10px bottom inset. */
+@container transcript (height < 90px) {
+  .transcript-jumps {
+    display: none;
+  }
+}
 .transcript-jumps.idle:not(:focus-within) {
   opacity: 0;
   visibility: hidden;

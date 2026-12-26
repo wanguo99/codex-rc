@@ -61,6 +61,16 @@ test('chat: mobile attachment removal stays reachable above the keyboard without
         ])
         await file.waitFor()
         assert.equal(await replace.count(), count)
+        if (count > 1) {
+          // Keep navigation open while the keyboard collapses the message pane.
+          // Its bottom-right shortcut would otherwise cover the second image.
+          await page.locator('.transcript').evaluate(async (pane) => {
+            await document.fonts.ready
+            pane.dispatchEvent(new Event('wheel'))
+            pane.scrollTop = pane.scrollHeight - pane.clientHeight - 140
+          })
+          await page.getByRole('button', { name: '跳到最新消息' }).waitFor({ timeout: 5000 })
+        }
         await input.focus()
         await page.evaluate((height) => {
           Object.defineProperty(window.visualViewport, 'height', { value: height, configurable: true })
@@ -69,7 +79,10 @@ test('chat: mobile attachment removal stays reachable above the keyboard without
         await page.waitForFunction((h) => document.querySelector('.workspace').offsetHeight === h, height)
         await target(file)
         await target(replace.first())
-        if (count > 1) await target(remove.last())
+        if (count > 1) {
+          await target(remove.last())
+          assert.equal(await page.locator('.jump-latest').isVisible(), false)
+        }
         for (let n = count; n > 0; --n) {
           await page.touchscreen.tap(...(await target(remove.first())))
           await remove.nth(n - 1).waitFor({ state: 'detached', timeout: 3000 })

@@ -1193,6 +1193,8 @@ pre {
   position: relative;
   display: flex;
   flex-direction: column;
+  container: transcript / size;
+  overflow: clip;
 }
 .transcript {
   padding-bottom: 22px;
