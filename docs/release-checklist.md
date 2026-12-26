@@ -157,3 +157,11 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 259200 --a
 经授权将 v0.0.4 从 `1f13c1d` 移到 `b400c7387f8edee78717c45208fd29f7d2f001cb`，替换旧发行 492926813。[发行工作流](https://github.com/wanguo99/codex-rc/actions/runs/51223968215) 成功，[新发行](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.4) 493893170 的四项下载摘要、清单签名及 v0.0.3 基线核对通过。归档 SHA-256 为 `6bf7a7238de40c06e0f233c974e52a3f71885150828be991a68e7beb4b42c4a0`。同版本不自动升级。替换步骤仅用于指定旧发行，完成后从主线移除。
 
 阅读路由使用字面路径后授权清单通过，导出契约无差异。本地后端 599 项，跳过 9 项，未失败。[主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/51223967746) 仍在 pip-audit 失败，本地复核 Pillow 13.0.0 的 CVE-2026-137940，审计未列修复版本。见[维护部署](usr-local-deployment-handoff.md#release-b400c73)。
+
+### 2026-12-27 v0.0.5-rc.1 预发布
+
+[首次构建](https://github.com/wanguo99/codex-rc/actions/runs/51995270319)在指标启动失败清理测试处失败，未生成发行。隔离复现启动失败后数据库扫描仍在执行，调整清理任务的启动顺序并加强回归断言。经授权核对未发布标签后，从 7d09134 重建至 91a7096。[Linux 发行工作流](https://github.com/wanguo99/codex-rc/actions/runs/51997184610)构建、归档和发布通过。[公开预发布版](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.5-rc.1)的四项资产下载摘要、签名、内外层程序摘要与版本均已核验，最新正式版仍为 v0.0.4。
+
+- Linux x86_64 归档 SHA-256 为 `26ba9d25449b11e893e82a819a8499ab2bd8b149c4436ea38e9c49632e88ae2f`。
+- 使用数据库 v25，前序提交为 `0ea9d680365c88439c49e35cc67c8d64a1d4d94a`。与发布前核对的 7002 一致，保留手动升级，未在生产安装。GitHub v0.0.4 的 v24 实例须先离线迁移。
+- 本地后端 944 项，935 项通过，9 项跳过。前端领域和列表 117 项通过，本地候选首次运行、升级和回退通过。[主分支 CI](https://github.com/wanguo99/codex-rc/actions/runs/51996623868) 在依赖审计失败，本地复核 Pillow 13.0.0 的 CVE-2026-137940，审计未列修复版本，已在发行说明披露。
