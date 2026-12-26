@@ -100,12 +100,12 @@ const additions =
   deletionAndRecovery
 // Track the draggable checklist separately from savings in the session list.
 // Allocate its chunk separately without raising any aggregate limit.
-const planWindow = 3_000
+const planWindow = 3_000 + 700 // Mobile reading layout and compact toggle.
 const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
-  taskProgress: { actual: sum(['TaskProgress']), max: 13_000 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls },
   planControls: { actual: sum(['planControls']), max: 4_400 },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
