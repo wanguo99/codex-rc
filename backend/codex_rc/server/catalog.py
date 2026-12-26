@@ -36,18 +36,21 @@ from ..schemas import (
 
 
 class TargetReadUnavailable(HTTPException):
-    def __init__(self, detail="暂时无法读取此环境的 Codex 数据。", *, failure=None):
-        super().__init__(503, detail)
+    def __init__(self, *, failure=None, resource=None):
         # Never pass native error text, arguments or target identifiers into the log.
-        self.category = (
-            "timeout"
-            if isinstance(failure, TimeoutError)
-            else "rpc"
-            if isinstance(failure, RpcError)
-            else "transport"
-            if isinstance(failure, ConnectionError)
-            else "unavailable"
-        )
+        if isinstance(failure, TimeoutError):
+            self.category, message = "timeout", "读取超时"
+        elif isinstance(failure, RpcError):
+            self.category, message = "rpc", "暂时无法从 Codex 获取"
+        elif isinstance(failure, InvalidNativeResponse):
+            # An invalid page is a ConnectionError even if the SSH link is healthy.
+            self.category, message = "invalid_response", "返回格式异常"
+        elif isinstance(failure, ConnectionError):
+            self.category, message = "transport", "读取连接暂时不可用"
+        else:
+            self.category, message = "unavailable", "暂时无法读取"
+        detail = f"{resource}{message}，请稍后重试。" if resource else "暂时无法读取此环境的 Codex 数据。"
+        super().__init__(503, detail)
 
 
 async def read_while_connected(request: Request, operation):
@@ -195,14 +198,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         except (ConnectionError, TimeoutError, RpcError) as exc:
             if isinstance(exc, RpcError) and exc.reason == "history_too_large":
                 raise HTTPException(409, "单条历史内容超过读取上限，请在原终端查看。") from None
-            if resource:
-                failure = (
-                    "读取超时"
-                    if isinstance(exc, TimeoutError)
-                    else ("暂时无法从 Codex 获取" if isinstance(exc, RpcError) else "读取连接暂时不可用")
-                )
-                raise TargetReadUnavailable(f"{resource}{failure}，请稍后重试。", failure=exc) from None
-            raise TargetReadUnavailable(failure=exc) from None
+            raise TargetReadUnavailable(failure=exc, resource=resource) from None
         finally:
             budget.release(owner.user_id, target)
 

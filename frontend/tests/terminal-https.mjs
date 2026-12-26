@@ -19,7 +19,11 @@ try {
   const p = await c.newPage()
   p.setDefaultTimeout(7000)
   const errors = []
+  const historyReads = []
   p.on('pageerror', (e) => errors.push(e.name))
+  p.on('response', (response) => {
+    if (new URL(response.url()).pathname.endsWith('/transcript')) historyReads.push(response.status())
+  })
   await p.goto(url)
   await p.getByText('Test', { exact: true }).first().click()
   const started = performance.now()
@@ -93,6 +97,13 @@ try {
   await pane.getByLabel('收起终端').click()
   await pane.waitFor({ state: 'hidden' })
   assert.equal(await p.locator('.terminal-chip').count(), 0)
+  // Opening a terminal must leave the independent read-only SSH history channel usable.
+  await p.locator('.transcript').getByText('SSH fixture history', { exact: true }).waitFor()
+  assert.ok(historyReads.includes(200), JSON.stringify(historyReads))
+  assert.ok(
+    historyReads.every((status) => status === 200),
+    JSON.stringify(historyReads),
+  )
   await p.getByRole('button', { name: 'SSH 终端', exact: true }).click()
   await pane.getByText('fixture-shell', { exact: false }).first().waitFor()
   await p.setViewportSize({ width: 375, height: 720 })

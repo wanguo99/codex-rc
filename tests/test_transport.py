@@ -49,6 +49,8 @@ ORIGIN = "https://localhost:6202"
 
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
+    history_text = None
+
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "app-server.sock"
@@ -251,6 +253,17 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                     }
                 elif method == "thread/read":
                     result = {"thread": dict(metadata(T), cwd=self.project_cwd)}
+                elif method == "thread/turns/list":
+                    turn = {"id": "turn", "status": "completed", "itemsView": "notLoaded", "items": []}
+                    result = {"data": [turn] if self.history_text else [], "nextCursor": None}
+                elif method == "thread/items/list":
+                    self.assertEqual(params["threadId"], T)
+                    self.assertEqual(params["turnId"], "turn")
+                    item = {"id": "reply", "type": "agentMessage", "text": self.history_text}
+                    result = {
+                        "data": [{"turnId": "turn", "item": item}] if self.history_text else [],
+                        "nextCursor": None,
+                    }
                 elif method == "thread/items/read":
                     self.assertEqual(params, {"threadId": T, "turnId": "turn", "itemIds": ["cmd"]})
                     item = {"id": "cmd", "type": "commandExecution", "aggregatedOutput": self.command_output}

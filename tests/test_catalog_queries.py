@@ -10,6 +10,8 @@ from browser_client import AsyncBrowserClient
 
 from browser_client import COOKIE
 from codex_rc.domain import ThreadState
+from codex_rc.rpc import RpcError
+from codex_rc.session_scan import InvalidNativeResponse
 from test_sessions import T, metadata
 
 
@@ -17,26 +19,29 @@ from catalog_fixture import CatalogFixture
 
 
 class CatalogTests(CatalogFixture):
-    async def test_history_timeout_is_distinct_from_ssh_disconnect(self):
+    async def test_history_failures_have_distinct_safe_diagnostics(self):
         target = self.ids[0]
         manager = self.runtime.active[target].manager
         path = f"/api/v2/targets/{target}/threads/{T}/transcript"
-        with self.assertLogs("codex_rc.server.budget", "WARNING") as logs:
-            with patch.object(manager.history, "transcript", side_effect=TimeoutError("private")):
-                response = await self.a.get(path)
-            with patch.object(manager.history, "transcript", side_effect=ConnectionError("private")):
-                disconnected = await self.a.get(path)
-        self.assertEqual(len(logs.output), 2)
-        for record, result, reason in zip(logs.output, (response, disconnected), ("timeout", "transport")):
+        for failure, reason, detail in (
+            (TimeoutError("private"), "timeout", "历史消息读取超时"),
+            (ConnectionError("private"), "transport", "历史消息读取连接暂时不可用"),
+            (InvalidNativeResponse("private"), "invalid_response", "历史消息返回格式异常"),
+            (RpcError(-32000, "private"), "rpc", "历史消息暂时无法从 Codex 获取"),
+        ):
+            with self.assertLogs("codex_rc.server.budget", "WARNING") as logs:
+                with patch.object(manager.history, "transcript", side_effect=failure):
+                    result = await self.a.get(path)
+            (record,) = logs.output
             self.assertIn("view=transcript status=503", record)
             self.assertIn(f"reason={reason}", record)
             self.assertIn(result.json()["requestId"], record)
             self.assertNotIn(target, record)
             self.assertNotIn("private", record)
             self.assertNotIn("private", result.text)
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["code"], "TARGET_READ_UNAVAILABLE")
-        self.assertIn("历史消息读取超时", response.json()["detail"])
+            self.assertEqual(result.status_code, 503)
+            self.assertEqual(result.json()["code"], "TARGET_READ_UNAVAILABLE")
+            self.assertIn(detail, result.json()["detail"])
         self.assertEqual((await self.a.get(path)).status_code, 200)
 
     async def test_diagnostics_are_owned_and_release_read_budget(self):

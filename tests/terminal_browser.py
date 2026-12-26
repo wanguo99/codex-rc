@@ -12,6 +12,8 @@ import test_transport as fixture
 
 
 class TerminalBrowser(fixture.TransportTests):
+    history_text = "SSH fixture history"
+
     async def run_proxy(self, process):
         if process.command and "command -v tmux" in process.command:
             process.stdout.write(b"unsupported\n")
@@ -56,4 +58,5 @@ async def verify(engine, serve, cert, key):
                     timeout=60,
                 )
             lab.assertEqual(len(lab.authentications), 2)
+            lab.assertIn("thread/items/list", lab.requests)
             lab.assertNotIn("turn/start", lab.requests)
