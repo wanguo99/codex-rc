@@ -6,7 +6,7 @@
 
 Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex，同时通过电脑、平板或手机浏览器查看和管理自己的会话。它接入 Codex 原生共享 App Server，不替代 Codex，不需要在每台目标设备安装额外的 RC 客户端。
 
-> **项目状态：0.0.4 正式版。** 展开侧栏可在左上角 Codex RC 名称下查看版本号。基础共享后台接入及部分真实设备场景已验证。下载和详细验收范围见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 与[发布验收清单](docs/release-checklist.md)。
+> **当前预发布版为 [0.0.5-rc.1](docs/releases/v0.0.5-rc.1.md)，最新正式版为 0.0.4。** 展开侧栏可在左上角 Codex RC 名称下查看版本号。基础共享后台接入及部分真实设备场景已验证。下载和详细验收范围见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 与[发布验收清单](docs/release-checklist.md)。
 
 服务部署使用 Linux x64 单文件，源码用于开发和构建。Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
