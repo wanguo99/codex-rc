@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { controlOnlyMessage, terminalSocket, type prepareTerminal } from './terminalSocket'
+import { controlOnlyMessage, terminalSocket, inspectTerminal, type prepareTerminal } from './terminalSocket'
 import FullscreenIcon from './FullscreenIcon.vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -7,12 +7,15 @@ import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { terminalResumeCommand, type ResumeEndpoint } from '../terminalResume'
 import type { SessionRef } from '../domain/scope'
+import type { TerminalSlot } from '../domain/session'
+import { readTerminalSlots, terminalLabels, terminalTime } from './terminalStatus'
 
 const props = defineProps<{
   scope: SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }
   page: string
   slotNumber: number
   instance?: string
+  slots: TerminalSlot[]
   resumeId?: string
   readEndpoint: (signal: AbortSignal) => Promise<ResumeEndpoint>
   verifySensitive: (signal: AbortSignal) => Promise<boolean>
@@ -22,9 +25,11 @@ const props = defineProps<{
   terminalPasteEnter: boolean
 }>()
 const emit = defineEmits<{
-  close: [ended?: boolean]
+  close: [ended?: boolean, confirmedAt?: number]
   ready: [slot?: number, sessions?: Record<number, string>]
   status: [state: string]
+  inventory: [rows: TerminalSlot[]]
+  replace: [temporary?: boolean]
 }>()
 const ending = ref(false)
 let confirmEnd = false
@@ -35,6 +40,16 @@ const maximized = ref(false)
 const title = ref(props.scope.label)
 const directory = ref('')
 const ready = ref(false)
+const inspectable = ref(false)
+const inspecting = ref(false)
+const inspectionError = ref('')
+const selectedSlot = computed(() => props.slots.find((s) => s.slot === props.slotNumber))
+const replacement = computed(() => {
+  const slot = selectedSlot.value
+  if (!error.value || !slot || !props.instance) return ''
+  if (slot.state === 'ended') return '新建终端 ' + slot.slot
+  return slot.instance !== props.instance ? '接入新实例 ' + slot.slot : ''
+})
 const error = ref('')
 const note = ref('')
 const confirmSystemPaste = defineModel<boolean>('confirmSystemPaste', { required: true })
@@ -65,11 +80,12 @@ const errors: Record<string, string> = {
   host: 'SSH 主机公钥不匹配。',
   restricted: controlOnlyMessage,
   platform: '此平台暂不支持终端。',
+  unsupported: '未找到 tmux，暂时无法接回。新建临时终端后，断网会断开连接。',
   idle: '长时间无输入，终端已断开。',
   connection: '无法建立 SSH 交互连接，请核对网络和 Shell 权限。',
   frame: '终端数据格式不正确。',
   probe: '无法核对已有终端，请稍后重新打开。',
-  slot: '终端列表已变化，请关闭后重新打开核对。',
+  slot: '终端列表已变化，请刷新状态后核对。',
   unknown: '终端结束结果待核对，请重新打开查看。',
 }
 let socket: WebSocket | null = null
@@ -362,6 +378,7 @@ function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
 }
 function hide() {
+  stopInspection()
   inputVersion++
   cancelHold()
   snapshot.value = undefined
@@ -387,6 +404,7 @@ function show() {
 }
 defineExpose({ show, hide })
 function close() {
+  stopInspection()
   cancelHold()
   snapshot.value = undefined
   resetKeyboard()
@@ -412,14 +430,14 @@ function endCurrent() {
   ready.value = false
   socket.send(JSON.stringify({ type: 'end', instance: props.instance }))
 }
-function disconnect(ended = false) {
+function disconnect(ended = false, confirmedAt?: number) {
   if (!hidden.value) {
     hidden.value = true
     pop()
     restoreFocus()
   }
   close()
-  emit('close', ended)
+  emit('close', ended, confirmedAt)
 }
 function fail(code: string) {
   if (code === 'changed') {
@@ -438,6 +456,7 @@ watch(
   () => props.blocked,
   (blocked) => {
     if (!blocked) return
+    stopInspection()
     // A pending clipboard read or resume must not deliver input after the dialog closes.
     inputVersion++
     clipboardVersion++
@@ -496,9 +515,53 @@ function send(bytes: Uint8Array) {
   note.value = ''
   for (let i = 0; i < bytes.length; i += 32768) ws.send(bytes.slice(i, i + 32768))
 }
+let inspector: AbortController | undefined
+let inspectTimer: number | undefined
+function stopInspection() {
+  clearTimeout(inspectTimer)
+  inspector?.abort()
+  inspector = undefined
+  inspecting.value = false
+}
+function receiveInspection(value: unknown) {
+  stopInspection()
+  const rows = readTerminalSlots(value)
+  if (!rows) {
+    inspectionError.value = '状态未知，已保留上次记录。'
+    return
+  }
+  inspectionError.value = ''
+  emit('inventory', rows)
+  const current = rows.find((s) => s.slot === props.slotNumber)
+  if (current && props.instance) {
+    if (ready.value && (current.instance !== props.instance || current.state === 'ended')) fail('slot')
+    emit('status', terminalLabels[current.state])
+  }
+}
+async function refreshTerminals() {
+  if (hidden.value || props.blocked || inspecting.value || ending.value) return
+  inspecting.value = true
+  inspectionError.value = ''
+  if (ready.value && inspectable.value && socket?.readyState === WebSocket.OPEN) {
+    inspectTimer = window.setTimeout(() => receiveInspection(null), 16000)
+    socket.send(JSON.stringify({ type: 'inspect' }))
+    return
+  }
+  // A displaced or disconnected pane may inspect its slot without opening a PTY.
+  const controller = (inspector = new AbortController())
+  try {
+    const rows = await inspectTerminal(props.scope, props.device, controller.signal)
+    if (!controller.signal.aborted) receiveInspection(rows)
+  } catch (err) {
+    if (controller.signal.aborted) return
+    if (err instanceof Error && err.message === 'changed') return disconnect()
+    receiveInspection(null)
+  }
+}
 function connect(defaultDirectory = false) {
   if (socket) return
   if (props.blocked) return disconnect()
+  stopInspection()
   error.value = ''
   note.value = ''
   const ws = defaultDirectory ? terminalSocket(props.device) : props.scope.pending.take()
@@ -549,6 +612,7 @@ function connect(defaultDirectory = false) {
       title.value = msg.user + '@' + msg.host + ':' + msg.port
       directory.value = msg.resumed ? '已接回持久终端' : (msg.cwd ?? '账号默认目录')
       confirmEnd = typeof msg.persistent === 'boolean'
+      inspectable.value = msg.persistent === true && msg.inspect === true
       emit('ready', msg.slot, msg.instances)
       if (msg.persistent === false) term.writeln('[RC] 该设备不支持断线保持，断网后终端会断开。')
       if (msg.windows) note.value = 'Windows 终端使用 UTF-8，请核对远端 Shell 编码。'
@@ -558,10 +622,22 @@ function connect(defaultDirectory = false) {
       ready.value = true
       layout()
       if (!compact.value) focus()
-    } else if (msg?.type === 'ended') disconnect(true)
-    else if (msg?.type === 'status')
+    } else if (msg?.type === 'ended') disconnect(true, msg.confirmedAt)
+    else if (msg?.type === 'inventory') receiveInspection(msg.slots)
+    else if (msg?.type === 'status') {
+      const rows = readTerminalSlots(
+        msg.slots ?? [
+          {
+            slot: props.slotNumber,
+            instance: props.instance,
+            state: msg.state,
+            confirmedAt: msg.confirmedAt,
+          },
+        ],
+      )
+      if (rows) emit('inventory', rows)
       emit('status', msg.state === 'active' ? '运行中' : msg.state === 'idle' ? '前台空闲' : '状态未知')
-    else if (msg?.type === 'idle') note.value = '一分钟后将因无输入断开'
+    } else if (msg?.type === 'idle') note.value = '一分钟后将因无输入断开'
     else fail(msg?.code ?? 'connection')
   }
   ws.onclose = () => {
@@ -838,6 +914,42 @@ onBeforeUnmount(() => {
             回车
           </button>
         </div>
+        <div
+          v-if="snapshot === undefined && (inspectable || (error && instance && slots.length))"
+          class="inventory"
+        >
+          <details>
+            <summary>
+              {{
+                inspectionError ||
+                (selectedSlot
+                  ? '终端 ' +
+                    selectedSlot.slot +
+                    ' · ' +
+                    terminalLabels[selectedSlot.state] +
+                    ' · ' +
+                    terminalTime(selectedSlot.confirmedAt)
+                  : '正在核对持久终端…')
+              }}
+            </summary>
+            <div class="inventory-rows">
+              <div v-for="item of slots" :key="item.slot">
+                <span>终端 {{ item.slot }} · {{ terminalLabels[item.state] }}</span>
+                <span>上次确认 {{ terminalTime(item.confirmedAt) }}</span>
+              </div>
+              <small>仅显示前台活动。空闲不表示后台任务已完成。</small>
+            </div>
+          </details>
+          <button
+            type="button"
+            :disabled="inspecting || ending"
+            aria-label="刷新终端状态"
+            @pointerdown.prevent
+            @click="refreshTerminals"
+          >
+            {{ inspecting ? '核对中' : '刷新' }}
+          </button>
+        </div>
         <textarea
           v-if="snapshot !== undefined"
           ref="output"
@@ -900,7 +1012,18 @@ onBeforeUnmount(() => {
           class="notice"
         >
           {{ error ? (errors[error] ?? '终端连接已结束。') : note || preferenceError }}
-          <button v-if="error && instance && error !== 'slot'" type="button" @click="connect()">
+          <button
+            v-if="error === 'unsupported'"
+            type="button"
+            :disabled="inspecting"
+            @click="emit('replace', true)"
+          >
+            新建临时终端
+          </button>
+          <button v-else-if="replacement" type="button" :disabled="inspecting" @click="emit('replace')">
+            {{ replacement }}
+          </button>
+          <button v-else-if="error && instance && error !== 'slot'" type="button" @click="connect()">
             接回终端
           </button>
           <button v-if="error === 'directory'" type="button" @click="connect(true)">使用账号默认目录</button>
@@ -997,6 +1120,33 @@ header strong,
 .tools :slotted(button[aria-pressed='true']) {
   background: #225372;
   color: #fff;
+}
+.inventory {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  background: #141e2b;
+  color: #c4d0de;
+  padding: 0 10px 4px;
+  font-size: 12px;
+}
+.inventory details {
+  min-width: 0;
+  flex: 1;
+}
+.inventory summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+.inventory-rows {
+  max-height: min(136px, 18dvh);
+  overflow-y: auto;
+}
+.inventory-rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: 4px;
 }
 .copy-output {
   flex: 1;

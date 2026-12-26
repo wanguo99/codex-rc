@@ -513,6 +513,77 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(task, 3)
         self.assertIs(connections.reader(owner, target), entry)
         self.assertEqual(entry.manager.epoch, epoch)
+        await self.until(lambda: len(self.ssh_clients) == 1)
+        live_ssh = set(self.ssh_clients)
+        # A list refresh is a one-shot, read-only request on the independent
+        # authenticated terminal transport. It must never fall through to open.
+        probe = dict(type="inspect", targetId=target, threadId=fresh, epoch=epoch, pageId=str(uuid4()))
+        count = len(self.authentications)
+        for forbidden in [dict(slot=2), dict(command="untrusted"), dict(cols=80, rows=24)]:
+            _, receive, task = await open_ws(dict(probe, **forbidden))
+            await asyncio.wait_for(task, 3)
+            self.assertEqual((await receive())["code"], "frame")
+        self.assertEqual(len(self.authentications), count)
+        with (
+            patch("codex_rc.server.terminal.start_pty") as create,
+            patch("codex_rc.server.terminal_status.discover", return_value={2: "a" * 32}) as discover,
+            patch("codex_rc.server.terminal_mux.Managed.status", return_value="active") as foreground,
+            patch("codex_rc.server.terminal_mux.Managed.end") as end,
+        ):
+            _, receive, task = await open_ws(probe)
+            observed = await receive()
+            await asyncio.wait_for(task, 3)
+            self.assertEqual(observed["type"], "inventory")
+            self.assertEqual(len(observed["slots"]), 1)
+            slot = observed["slots"][0]
+            self.assertEqual(slot["slot"], 2)
+            self.assertEqual(slot["state"], "active")
+            self.assertGreater(slot["confirmedAt"], 0)
+            self.assertEqual(len(self.authentications), count + 1)
+            # Both projections reuse one batched personal lookup and no new terminal SSH.
+            for path in ("active-threads", "threads"):
+                page = await client.get(f"/api/v2/targets/{target}/{path}")
+                self.assertEqual(page.status_code, 200)
+                captured = {row["id"]: row.get("terminalSlots") for row in page.json()["threads"]}
+                self.assertEqual(captured.get(fresh), [slot])
+                self.assertIsNone(captured.get(T))
+            self.assertEqual(len(self.authentications), count + 1)
+            discover.assert_awaited_once()
+            foreground.assert_awaited_once()
+            create.assert_not_awaited()
+            end.assert_not_awaited()
+        await self.until(lambda: self.ssh_clients == live_ssh)
+        # An abrupt mobile WSS close detaches only the terminal's SSH client.
+        # A new client may reattach the exact instance, never a replacement.
+        observed_pane = Mock()
+
+        async def pending_output(*_):
+            await asyncio.Event().wait()
+
+        observed_pane.stdout.read = pending_output
+        with (
+            patch("codex_rc.server.terminal.discover", return_value={2: "a" * 32, 3: "b" * 32}),
+            patch("codex_rc.server.terminal.start_pty", return_value=(observed_pane, None, None)) as create,
+            patch("codex_rc.server.terminal_mux.Managed.status", return_value="active"),
+            patch("codex_rc.server.terminal_mux.Managed.end") as end,
+        ):
+            resume = dict(data, threadId=fresh, slot=2, instance=slot["instance"])
+            for _ in range(2):
+                incoming, receive, task = await open_ws(dict(resume, pageId=str(uuid4())))
+                ready = await receive()
+                self.assertTrue(ready["resumed"])
+                self.assertEqual(ready["instances"], {"2": "a" * 32, "3": "b" * 32})
+                self.assertEqual((await receive())["type"], "status")
+                await incoming.put({"type": "websocket.disconnect", "code": 1006})
+                await asyncio.wait_for(task, 3)
+                await self.until(lambda: self.ssh_clients == live_ssh)
+            _, receive, task = await open_ws(dict(resume, instance="c" * 32))
+            self.assertEqual((await receive())["code"], "slot")
+            await asyncio.wait_for(task, 3)
+            self.assertEqual(create.await_count, 2)
+            observed_pane.stdin.write.assert_not_called()
+            end.assert_not_awaited()
+            self.assertIs(connections.reader(owner, target), entry)
         _, receive, task = await open_ws(data)
         self.assertEqual((await receive())["type"], "ready")
         connections.registry.revoke(approval)

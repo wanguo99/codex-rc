@@ -31,13 +31,14 @@ const props = defineProps<{
   initials: string
   device: string
   statusText: string
-  terminalState?: string
+  terminalState?: { text: string; refreshable: boolean; busy: boolean }
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
 }>()
 const emit = defineEmits<{
   select: []
+  refreshTerminal: []
   batchToggle: [checked: boolean]
   quick: [MouseEvent]
   dragStart: [PointerEvent]
@@ -59,11 +60,7 @@ const description = computed(() =>
     .filter(Boolean)
     .join('。'),
 )
-const metadata = computed(() =>
-  [props.statusText, props.terminalState && '终端' + props.terminalState, props.device]
-    .filter(Boolean)
-    .join(' · '),
-)
+const metadata = computed(() => [props.statusText, props.device].filter(Boolean).join(' · '))
 const actionCount = computed(
   () =>
     Number(!!props.quickActions?.pin) +
@@ -140,6 +137,7 @@ function escapeActions(event: KeyboardEvent) {
       'batch-selecting': !!batch,
       'batch-selected': batch?.checked,
       'session-dragging': dragging,
+      'terminal-row': !!terminalState && !batch,
       'quick-actions-open': quickActions?.open,
     }"
   >
@@ -194,6 +192,22 @@ function escapeActions(event: KeyboardEvent) {
           ><span v-if="unread" class="unread-dot" aria-label="未读消息"></span
           ><span v-if="attention" class="red-dot big" aria-label="等待交互"></span></span
       ></span>
+    </button>
+    <button
+      v-if="terminalState && !batch"
+      type="button"
+      class="terminal-summary"
+      :disabled="!terminalState.refreshable || terminalState.busy || quickActions?.open"
+      :title="terminalState.text"
+      :aria-label="
+        terminalState.refreshable
+          ? '刷新终端状态 ' + thread.title + '，' + terminalState.text
+          : terminalState.text
+      "
+      @click.stop="emit('refreshTerminal')"
+    >
+      <span v-if="terminalState.refreshable" aria-hidden="true">↻</span>
+      {{ terminalState.busy ? '正在核对终端…' : terminalState.text }}
     </button>
     <div class="row-tools">
       <button
@@ -274,6 +288,40 @@ function escapeActions(event: KeyboardEvent) {
 }
 .quick-actions-open .thread-row {
   transform: translateX(calc(-1 * var(--quick-panel-width)));
+}
+.terminal-row .row-tools {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.terminal-row .thread-row {
+  padding-bottom: 0;
+  min-height: 56px;
+}
+.terminal-summary {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  margin: 0 4px 4px 50px;
+  padding: 3px;
+  border: 0;
+  border-radius: 5px;
+  min-height: 30px;
+  color: var(--muted);
+  background: none;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: left;
+  touch-action: pan-y;
+}
+.terminal-summary:not(:disabled):hover {
+  background: var(--accent-bg);
+}
+.terminal-summary span {
+  color: var(--accent);
+  font-size: 14px;
+}
+.quick-actions-open .terminal-summary {
+  visibility: hidden;
 }
 .row-tools {
   position: relative;

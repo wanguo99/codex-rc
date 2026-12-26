@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
 import { currentScope, sessionKey, type EnvironmentVersions, type SessionRef } from '../domain/scope'
+import type { TerminalSlot } from '../domain/session'
 import type { ResumeEndpoint } from '../terminalResume'
 import TerminalPane from './TerminalPane.vue'
 import { prepareTerminal } from './terminalSocket'
+import { mergeTerminals } from './terminalStatus'
 
-type Scope = SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }
+type Scope = SessionRef & {
+  label: string
+  pending: ReturnType<typeof prepareTerminal>
+  slots: TerminalSlot[]
+}
 type Pane = {
   id: string
   scope: Scope
@@ -24,13 +30,18 @@ const props = defineProps<{
   preferenceError?: string
   terminalPasteEnter: boolean
 }>()
-const emit = defineEmits<{ close: []; status: [scope: SessionRef, state: string] }>()
+const emit = defineEmits<{
+  close: []
+  status: [scope: SessionRef, state: string]
+  inventory: [scope: SessionRef, rows: TerminalSlot[]]
+}>()
 const confirmSystemPaste = defineModel<boolean>('confirmSystemPaste', { required: true })
 const page = crypto.randomUUID()
 const key = (s: SessionRef) => sessionKey(s.target, s.epoch, s.threadId)
 const panes = ref<Pane[]>([])
 const panels = new Map<string, InstanceType<typeof TerminalPane>>()
 const available = shallowReactive(new Map<string, Record<number, string>>())
+const reports = shallowReactive(new Map<string, TerminalSlot[]>())
 const group = computed(() => panes.value.filter((p) => key(p.scope) === key(props.scope)))
 const slots = computed(() => {
   const existing = Object.keys(available.get(key(props.scope)) ?? {}).map(Number)
@@ -51,11 +62,16 @@ function show(slot?: number) {
     panels.get(existing.id)?.show()
     return
   }
-  const instance = slot && available.get(key(props.scope))?.[slot]
+  // After a refresh, request the *same* instance. A reused slot must never
+  // silently turn a reconnect into a new interactive session.
+  const id = key(props.scope)
+  const previous = reports.get(id)?.find((row) => row.state !== 'ended')
+  const selected = slot ?? previous?.slot ?? 0
+  const instance = available.get(id)?.[selected]
   panes.value.push({
     id: crypto.randomUUID(),
     scope: { ...props.scope, pending: slot ? prepareTerminal(props.device) : props.scope.pending },
-    slot: slot ?? 0,
+    slot: selected,
     instance: instance || undefined,
     state: '',
   })
@@ -68,22 +84,50 @@ watch(
   () => props.scope,
   (scope) => {
     if (group.value.length) scope.pending.cancel()
+    else if (scope.slots.length) remember(scope, scope.slots)
     show()
   },
   { immediate: true },
 )
+function remember(scope: Scope, slots: TerminalSlot[]) {
+  const id = key(scope)
+  const rows = mergeTerminals(reports.get(id) ?? [], slots)
+  reports.set(id, rows)
+  available.set(
+    id,
+    Object.fromEntries(rows.filter((row) => row.state !== 'ended').map((row) => [row.slot, row.instance])),
+  )
+  emit('inventory', scope, rows)
+}
+function replace(pane: Pane, temporary = false) {
+  if (props.blocked || key(pane.scope) !== key(props.scope)) return
+  // Only an explicit action on a disconnected pane can accept the replacement.
+  if (temporary) {
+    const id = key(pane.scope)
+    const sessions = { ...available.get(id) }
+    delete sessions[pane.slot]
+    available.set(id, sessions)
+  }
+  panes.value = panes.value.filter((candidate) => candidate !== pane)
+  show(pane.slot)
+}
 function update(pane: Pane, state: string) {
   pane.state = state
   const statuses = panes.value.filter((p) => key(p.scope) === key(pane.scope)).map((p) => p.state)
   emit('status', pane.scope, statuses.includes('运行中') ? '运行中' : statuses.find(Boolean) || state)
 }
-function remove(pane: Pane, ended = false) {
+function remove(pane: Pane, ended = false, confirmedAt?: number) {
   panes.value = panes.value.filter((p) => p !== pane)
   const id = key(pane.scope)
   const sessions = { ...available.get(id) }
   if (ended && sessions[pane.slot] === pane.instance) delete sessions[pane.slot]
-  if (!panes.value.some((p) => key(p.scope) === id)) available.delete(id)
-  else available.set(id, sessions)
+  if (ended && pane.instance && confirmedAt) {
+    remember(pane.scope, [{ slot: pane.slot, instance: pane.instance, state: 'ended', confirmedAt }])
+  }
+  if (!panes.value.some((p) => key(p.scope) === id)) {
+    available.delete(id)
+    reports.delete(id)
+  } else available.set(id, sessions)
   update(pane, ended ? '已结束' : '')
   if (!panes.value.length) emit('close')
 }
@@ -111,6 +155,7 @@ onBeforeUnmount(() => {
     :scope="pane.scope"
     :slot-number="pane.slot"
     :instance="pane.instance"
+    :slots="reports.get(key(pane.scope)) ?? []"
     :page="page"
     :resume-id="key(scope) === key(pane.scope) && resumeId === pane.scope.threadId ? resumeId : undefined"
     :read-endpoint="readEndpoint"
@@ -129,7 +174,9 @@ onBeforeUnmount(() => {
       }
     "
     @status="update(pane, $event)"
-    @close="remove(pane, $event)"
+    @inventory="remember(pane.scope, $event)"
+    @replace="replace(pane, $event)"
+    @close="(ended, confirmedAt) => remove(pane, ended, confirmedAt)"
   >
     <button
       v-for="n in slots"

@@ -11,8 +11,16 @@ class Preview(BaseModel):
     preview: str
 
 
+class TerminalSlot(BaseModel):
+    slot: int = Field(ge=1, le=4, strict=True)
+    instance: str = Field(pattern=r"^[a-f0-9]{32}$")
+    state: Literal["active", "idle", "unknown", "ended"]
+    confirmedAt: int = Field(ge=1, le=8640000000000000, strict=True)
+
+
 class ThreadSummary(BaseModel):
     id: str
+    terminalSlots: list[TerminalSlot] | None = Field(default=None, max_length=4)
     title: str
     cwd: str
     source: str
@@ -176,6 +184,7 @@ class GoalView(BaseModel):
 class GoalResponse(BaseModel):
     goal: GoalView | None
     attachmentSupported: bool = False
+    creationModes: bool = True
 
 
 class ItemContentResponse(BaseModel):
