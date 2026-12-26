@@ -40,11 +40,14 @@ class ServiceGraphTests(WebAccountFixture, IsolatedAsyncioTestCase):
 
     async def test_metrics_start_failure_does_not_leak_maintenance(self):
         app = create_app(self.config, operational_metrics=True)
+        maintenance = app.state.connections.thread_cleanup
         before = asyncio.all_tasks()
         with (
+            patch.object(maintenance, "recover", wraps=maintenance.recover) as scan,
             patch("codex_rc.server.web.observe_runtime", new=lambda *_: 1),
             self.assertRaises(TypeError),
         ):
             async with app.router.lifespan_context(app):
                 self.fail("startup should fail")
+        scan.assert_not_awaited()
         self.assertFalse(asyncio.all_tasks() - before)

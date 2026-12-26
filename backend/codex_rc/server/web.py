@@ -86,7 +86,6 @@ def create_app(
             cleanup.push_async_callback(recovery.reconcile)
             cleanup.push_async_callback(stop_task, asyncio.create_task(recovery.maintain()))
             cleanup.push_async_callback(connections.close)
-            cleanup.push_async_callback(stop_task, asyncio.create_task(connections.thread_cleanup.maintain()))
             cleanup.push_async_callback(stop_task, asyncio.create_task(notifications.run()))
             connections.resume_recovery()
             if notices is not None:
@@ -94,6 +93,9 @@ def create_app(
             if operational_metrics:
                 metrics = observe_runtime(config.database, events.operational_counts)
                 cleanup.push_async_callback(stop_task, asyncio.create_task(metrics))
+            # Start last: unwinding a failed startup must not launch a SQLite scan
+            # in a worker thread that cancellation of the coroutine cannot stop.
+            cleanup.push_async_callback(stop_task, asyncio.create_task(connections.thread_cleanup.maintain()))
             yield
 
     app = FastAPI(
