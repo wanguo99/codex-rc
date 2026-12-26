@@ -35,12 +35,18 @@ const labels: Record<Change, string> = {
   clear: '清除目标',
 }
 const explanations: Record<Change, string> = {
-  create: '确认后，Codex 可能立即开始工作并消耗额度。',
-  edit: '新内容将替换原目标。如果目标已激活，Codex 可能立即执行并消耗额度。',
+  create: '确认后，Codex 可能立即执行并消耗额度。',
+  edit: '将替换原目标。已激活的目标可能立即执行并消耗额度。',
   pause: '暂停后 Codex 不再为此目标自动推进，当前轮仍可能继续。',
   resume: '恢复后，Codex 可能立即继续工作并消耗额度。',
-  clear: '清除后会保留对话记录，当前轮仍可能继续。要再次使用此目标，需要重新创建。',
+  clear: '清除后保留对话记录，当前轮仍可能继续。再次使用需重新创建。',
 }
+const actions = computed(() => {
+  const options: Change[] = ['edit']
+  if (props.goal?.status === 'active') options.push('pause')
+  if (props.goal?.status === 'paused') options.push('resume')
+  return options.concat('clear')
+})
 const editing = computed(() => change.value === 'create' || change.value === 'edit')
 const canChange = computed(
   () => props.writable && props.supported && (!props.goal || props.goal.updatedAt != null),
@@ -114,26 +120,16 @@ function stage(action: Change) {
         >
       </template>
       <div v-if="canChange" class="task-line">
-        <button class="outline" type="button" :disabled="busy" @click="stage('edit')">编辑目标</button>
         <button
-          v-if="goal.status === 'active'"
-          class="outline"
+          v-for="action in actions"
+          :key="action"
+          :class="action === 'resume' ? 'primary' : action === 'clear' ? 'outline stop' : 'outline'"
           type="button"
           :disabled="busy"
-          @click="stage('pause')"
+          @click="stage(action)"
         >
-          暂停目标
+          {{ labels[action] }}
         </button>
-        <button
-          v-if="goal.status === 'paused'"
-          class="primary"
-          type="button"
-          :disabled="busy"
-          @click="stage('resume')"
-        >
-          恢复目标
-        </button>
-        <button class="outline stop" type="button" :disabled="busy" @click="stage('clear')">清除目标</button>
       </div>
     </template>
     <form

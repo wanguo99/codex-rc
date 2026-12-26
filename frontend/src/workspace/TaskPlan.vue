@@ -67,11 +67,6 @@ progress {
   height: 10px;
   accent-color: var(--chat-link);
 }
-summary {
-  font-weight: 600;
-  cursor: pointer;
-  line-height: 44px;
-}
 ol {
   margin: 0;
   padding: 0;

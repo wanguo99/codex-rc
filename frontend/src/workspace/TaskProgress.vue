@@ -21,18 +21,29 @@ const props = defineProps<{
   returnTo?: HTMLElement | null
 }>()
 const emit = defineEmits<{ close: [] }>()
+type Agent = SessionDetails['children'][number]
 const data = ref<SessionDetails>()
-const child = ref<SessionDetails['children'][number]>()
+const child = ref<Agent>()
+const historyOpen = ref(false)
 const history = ref<HistoryPage>()
 const busy = ref(false)
 const error = ref('')
 const change = ref<GoalChange['change']>()
 const review = ref('')
-const activeAgents = computed(
-  () => data.value?.children.filter((agent) => agent.status === 'active').length ?? 0,
-)
+const agents = computed(() => {
+  const active: Agent[] = []
+  const other: Agent[] = []
+  const past: Agent[] = []
+  // Only a native notLoaded status is enough to hide a row by default.
+  for (const agent of data.value?.children ?? []) {
+    if (agent.status === 'active') active.push(agent)
+    else if (agent.status === 'notLoaded') past.push(agent)
+    else other.push(agent)
+  }
+  return { active: active.length, groups: { section: active.concat(other), details: past } }
+})
 const statuses: Record<string, string> = {
-  active: '进行中',
+  active: '活跃',
   idle: '空闲',
   notLoaded: '未加载',
   systemError: '异常',
@@ -82,7 +93,7 @@ async function read(cursor: string | null = null) {
 onMounted(() => {
   if (props.thread.attached) void read()
 })
-function show(agent?: SessionDetails['children'][number]) {
+function show(agent?: Agent) {
   request?.abort()
   child.value = agent
   history.value = undefined
@@ -202,31 +213,37 @@ async function submit(objective?: string) {
       <template v-else-if="thread.attached && data">
         <template v-if="section === 'children'">
           <p v-if="!data.hasChildren">当前后台无法提供子智能体信息。</p>
-          <p v-else-if="!data.children.length">
-            还没有可见的子智能体。Codex 分派任务后，可以在这里查看状态和只读对话。
-          </p>
+          <p v-else-if="!data.children.length">暂无子智能体。分派任务后可查看状态和只读对话。</p>
           <template v-else>
             <div class="task-line">
-              <strong
-                >{{ data.children.length }}{{ data.moreChildren ? '+' : '' }} 个子智能体 ·
-                {{ activeAgents }} 个进行中</strong
-              >
-              <span class="muted">点开查看只读对话</span>
+              <strong>当前智能体 · {{ agents.groups.section.length }}</strong>
+              <span class="task-status">{{ agents.active }} 个活跃</span>
             </div>
-            <button
-              v-for="agent in data.children"
-              :key="agent.id"
-              type="button"
-              class="outline agent-row"
-              :disabled="busy"
-              @click="show(agent)"
-            >
-              <span class="agent-name" :title="agent.title"
-                >{{ agent.title }}<small v-if="agent.role" class="muted"> · {{ agent.role }}</small></span
+            <small class="muted">点击查看只读对话</small>
+            <template v-for="(items, tag) in agents.groups" :key="tag">
+              <component
+                :is="tag"
+                v-if="items.length"
+                :open="tag === 'details' && historyOpen"
+                @toggle="historyOpen = ($event.target as HTMLDetailsElement).open"
               >
-              <span>{{ statuses[agent.status ?? ''] ?? agent.status ?? '未知' }} ›</span>
-            </button>
-            <small v-if="data.moreChildren">仅展示首批可核验的子智能体。</small>
+                <summary v-if="tag === 'details'" tabindex="0">历史记录 · {{ items.length }}</summary>
+                <button
+                  v-for="agent in items"
+                  :key="agent.id"
+                  type="button"
+                  class="outline agent-row"
+                  :disabled="busy"
+                  @click="show(agent)"
+                >
+                  <span class="agent-name" :title="agent.title"
+                    >{{ agent.title }}<small v-if="agent.role" class="muted"> · {{ agent.role }}</small></span
+                  >
+                  <span>{{ statuses[agent.status ?? ''] ?? agent.status ?? '未知' }} ›</span>
+                </button>
+              </component>
+            </template>
+            <small v-if="data.moreChildren">仅显示首批可核验记录。</small>
           </template>
         </template>
         <TaskPlan v-else-if="section === 'plan'" :plan="data.plan" />
@@ -298,6 +315,7 @@ async function submit(objective?: string) {
   user-select: text;
 }
 .agent-row {
+  margin-top: 8px;
   width: 100%;
   text-align: left;
   flex-wrap: nowrap;
@@ -313,5 +331,10 @@ async function submit(objective?: string) {
 }
 .progress-body :deep(.task-text) {
   white-space: pre-wrap;
+}
+.progress-body :deep(summary) {
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 44px;
 }
 </style>

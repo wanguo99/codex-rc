@@ -470,3 +470,100 @@ test('task progress: unknown goal result is verified by original operation ID wi
     assert.equal(calls.length, 1)
     noOtherWrites(ctx)
   }, mobile))
+
+test('task progress: mobile child history expands on demand, persists on return and resets on reopen', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const running = { id: 'running', title: '执行检查员', status: 'active' }
+    const { scope, requests, calls } = await setup(ctx, () => ({
+      children: {
+        items: [
+          { id: 'old-a', title: '历史甲检查员', status: 'notLoaded' },
+          { id: 'idle', title: '空闲检查员', status: 'idle' },
+          { id: 'error', title: '异常检查员', status: 'systemError' },
+          { id: 'unknown', title: '待核实检查员', status: null },
+          running,
+          { id: 'old-b', title: '历史乙检查员', status: 'notLoaded' },
+        ],
+        more: false,
+      },
+    }))
+    const reads = []
+    await page.route('**/targets/*/threads/*/children/*/transcript*', (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      reads.push([
+        request.method(),
+        url.pathname,
+        url.searchParams.get('epoch'),
+        url.searchParams.get('cursor'),
+      ])
+      return route.fulfill({
+        json: {
+          ...scope,
+          threadId: 'old-b',
+          nextCursor: null,
+          turns: [
+            {
+              id: 'child-turn',
+              status: 'completed',
+              items: [{ type: 'agentMessage', id: 'reply', text: '历史乙的只读正文' }],
+            },
+          ],
+        },
+      })
+    })
+    const agents = await open(page, '子智能体')
+    const summary = agents.locator('details > summary')
+    const history = agents.locator('details')
+    const row = (title) => agents.getByRole('button', { name: new RegExp(title) })
+    const collapsed = async () => {
+      await agents.getByText('当前智能体 · 4', { exact: true }).waitFor()
+      await agents.getByText('1 个活跃', { exact: true }).waitFor()
+      await summary.filter({ hasText: /历史记录\s*·\s*2/ }).waitFor()
+      assert.equal(await history.evaluate((el) => el.open), false)
+      assert.equal(await row('历史[甲乙]检查员').count(), 0)
+      assert.equal(await row('检查员').count(), 4)
+      assert.match(await row('检查员').first().innerText(), /执行检查员/)
+      for (const name of ['空闲检查员', '异常检查员', '待核实检查员']) assert.ok(await row(name).isVisible())
+      await fits(agents)
+    }
+    await collapsed()
+    await summary.tap()
+    await row('历史甲检查员').waitFor()
+    await row('历史乙检查员').waitFor()
+    assert.equal(await history.getByRole('button', { name: /检查员/ }).count(), 2)
+    assert.deepEqual(reads, [])
+    await row('历史乙检查员').tap()
+    await agents.getByText('历史乙的只读正文', { exact: true }).waitFor()
+    await agents.getByText('只读对话', { exact: true }).waitFor()
+    assert.equal(await agents.locator('textarea, [contenteditable=true]').count(), 0)
+    assert.equal(await agents.getByRole('button', { name: changes }).count(), 0)
+    const expected = [
+      ['GET', '/api/v2/targets/east/threads/shared/children/old-b/transcript', scope.epoch, null],
+    ]
+    assert.deepEqual(reads, expected)
+    await button(agents, '返回子智能体').tap()
+    await row('历史乙检查员').waitFor()
+    assert.equal(await history.evaluate((el) => el.open), true)
+    await close(page, agents, '子智能体')
+
+    await open(page, '子智能体')
+    await collapsed()
+    running.status = 'notLoaded'
+    await button(agents, '刷新').tap()
+    await agents.getByText('当前智能体 · 3', { exact: true }).waitFor()
+    await agents.getByText('0 个活跃', { exact: true }).waitFor()
+    await summary.filter({ hasText: /历史记录\s*·\s*3/ }).waitFor()
+    assert.equal(await history.evaluate((el) => el.open), false)
+    assert.equal(await row('执行检查员').count(), 0)
+    assert.equal(await row('检查员').count(), 3)
+    await summary.tap()
+    await history.getByRole('button', { name: /执行检查员/ }).waitFor()
+    assert.equal(await history.getByRole('button', { name: /检查员/ }).count(), 3)
+    await close(page, agents, '子智能体')
+    assert.deepEqual(requests, ['children', 'children', 'children'])
+    assert.deepEqual(reads, expected)
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
