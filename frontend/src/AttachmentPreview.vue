@@ -46,8 +46,8 @@ function size(img: string) {
       </button>
       <small v-if="!history" class="muted">{{ imageType(img) }} · {{ size(img) }} KB</small>
       <div v-if="!history" class="attachment-controls">
-        <button class="outline" :disabled="disabled" @click="emit('replace', i)">替换</button
-        ><button class="outline" :disabled="disabled" @click="emit('remove', i)">移除</button>
+        <button type="button" class="outline" :disabled="disabled" @click="emit('replace', i)">替换</button>
+        <button type="button" class="outline" :disabled="disabled" @click="emit('remove', i)">移除</button>
       </div>
     </div>
   </div>
@@ -72,16 +72,20 @@ function size(img: string) {
     @close="close"
   />
 </template>
-<style scoped>
+<style>
+.attachment-preview,
+.attached-files {
+  display: flex;
+  max-height: 18dvh;
+  overflow: auto;
+}
+.attachment-preview {
+  gap: 10px;
+}
 .bubble .attachment-preview {
   flex-wrap: wrap;
   max-height: none;
-  padding: 0;
   white-space: normal;
-}
-.bubble .attachment-preview img {
-  width: 140px;
-  height: 110px;
 }
 .attachment-thumb {
   padding: 0;
@@ -89,22 +93,46 @@ function size(img: string) {
   background: transparent;
   cursor: pointer;
 }
+.attachment-thumb img {
+  display: block;
+  width: 140px;
+  height: 110px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+/* Keep draft actions on the first row when the keyboard shortens the preview strip. */
+.composer .attachment-preview {
+  padding: 5px 0 10px;
+}
+.composer .attachment-preview > div {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 6px;
+}
+.composer .attachment-thumb {
+  grid-row: 1 / 3;
+}
+.composer .attachment-thumb img {
+  width: clamp(44px, 50vw - 116px, 60px);
+  height: 56px;
+}
+.attachment-preview small {
+  font-size: 12px;
+  line-height: 16px;
+}
 .attachment-controls {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  grid-area: 1 / 2;
   gap: 6px;
 }
 .attachment-controls button {
+  min-width: clamp(44px, 14vw, 48px);
+  min-height: 38px;
+  padding-inline: 6px;
   font-size: 12px;
 }
-.attachment-preview,
 .attached-files {
-  max-height: 18dvh;
-  overflow: auto;
-}
-.attached-files {
-  display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 6px;

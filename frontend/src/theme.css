@@ -249,23 +249,6 @@
   color: #98c5ff;
 }
 
-.attachment-preview {
-  display: flex;
-  gap: 10px;
-  padding: 5px 0 10px;
-}
-.attachment-preview > div {
-  display: grid;
-  gap: 4px;
-}
-.attachment-preview img {
-  width: 100px;
-  height: 78px;
-  object-fit: contain;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
 /* Keep every transcript child on the same theme palette; never leave light text on a white bubble. */
 .message.agent .bubble {
   color: var(--chat-agent-text);
@@ -1189,10 +1172,18 @@ html.rc-mobile-viewport body {
 .workspace.mobile-layout .composer.has-attachments > :not(.attachment-preview, .attached-files) {
   flex: none;
 }
+/* A zero-height transcript still paints its vertical padding over the first
+   attachment. Reserve a second row when images and files share the draft. */
+.rc-keyboard-open .chat:has(.composer.has-attachments) .transcript {
+  padding-block: 0;
+}
+.workspace.mobile-layout .composer:has(.attachment-preview + .attached-files) {
+  --attachment-reserve: 262px;
+}
 .workspace.mobile-layout .composer.has-attachments .composer-input textarea {
   max-height: clamp(
     34px,
-    calc(var(--app-height, 100dvh) - 200px),
+    calc(var(--app-height, 100dvh) - var(--attachment-reserve, 200px)),
     min(160px, calc(var(--app-height, 100dvh) * 0.3))
   );
 }

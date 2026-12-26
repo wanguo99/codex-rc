@@ -1,8 +1,96 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
 import { loggedIn } from './logged-in.mjs'
 import { assertChoiceCards, assertQuestionCards } from './question-cards.mjs'
+
+test('chat: mobile attachment removal stays reachable above the keyboard without scrolling', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, commandWrites, writes } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').locator('.thread-row').tap()
+      const input = page.getByLabel('会话消息输入')
+      const preview = page.locator('.composer .attachment-preview')
+      const remove = preview.getByRole('button', { name: '移除', exact: true })
+      const replace = preview.getByRole('button', { name: '替换', exact: true })
+      const file = page.getByRole('button', { name: '移除文件 discard.txt', exact: true })
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
+        'base64',
+      )
+      // Locator clicks scroll clipped buttons into view. Hit-test both before
+      // touching either, then tap the actual screen coordinates.
+      async function target(button) {
+        const { x, y, reachable, label, height } = await button.evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          const x = rect.left + rect.width / 2
+          const y = rect.top + rect.height / 2
+          const height = window.visualViewport.height
+          const reachable =
+            !el.disabled &&
+            rect.bottom <= height &&
+            [rect.top + 2, y, rect.bottom - 2].every((py) => el.contains(document.elementFromPoint(x, py)))
+          return { x, y, reachable, label: el.getAttribute('aria-label') || el.textContent, height }
+        })
+        assert.ok(reachable, label + ' at viewport height ' + height)
+        return [x, y]
+      }
+      for (const [width, height, count] of [
+        [375, 320, 1],
+        [375, 402, 1],
+        [375, 667, 1],
+        [320, 320, 2],
+      ]) {
+        await page.setViewportSize({ width, height: 812 })
+        const draft = count > 1 ? '多行草稿\n保留图片说明\n第三行\n第四行\n第五行' : '保留这条未发送的草稿'
+        await input.fill(draft)
+        const picker = page.waitForEvent('filechooser')
+        await page.getByRole('button', { name: '添加附件', exact: true }).tap()
+        await (
+          await picker
+        ).setFiles([
+          ...Array.from({ length: count }, (_, i) => ({
+            name: i + '.png',
+            mimeType: 'image/png',
+            buffer: png,
+          })),
+          { name: 'discard.txt', mimeType: 'text/plain', buffer: Buffer.from('discard') },
+        ])
+        await file.waitFor()
+        assert.equal(await replace.count(), count)
+        await input.focus()
+        await page.evaluate((height) => {
+          Object.defineProperty(window.visualViewport, 'height', { value: height, configurable: true })
+          window.visualViewport.dispatchEvent(new Event('resize'))
+        }, height)
+        await page.waitForFunction((h) => document.querySelector('.workspace').offsetHeight === h, height)
+        await target(file)
+        await target(replace.first())
+        if (count > 1) await target(remove.last())
+        for (let n = count; n > 0; --n) {
+          await page.touchscreen.tap(...(await target(remove.first())))
+          await remove.nth(n - 1).waitFor({ state: 'detached', timeout: 3000 })
+        }
+        await page.touchscreen.tap(...(await target(file)))
+        await file.waitFor({ state: 'detached', timeout: 3000 })
+        assert.equal(await input.inputValue(), draft)
+        await page.evaluate(() => {
+          delete window.visualViewport.height
+          window.visualViewport.dispatchEvent(new Event('resize'))
+        })
+        await page.waitForFunction(() => document.querySelector('.workspace').offsetHeight === 812)
+      }
+      assert.deepEqual(commandWrites, [])
+      assert.deepEqual(
+        writes.filter((path) => path.includes('/threads/')),
+        [],
+      )
+    },
+    { viewport: { width: 375, height: 812 }, hasTouch: true },
+  ))
 
 test('chat: text files stay scoped and retry independently after a rejected send', async () => {
   await loggedIn(async ({ page, sessionRow, controls, commandWrites }) => {
