@@ -315,9 +315,18 @@ export function useSessionManagement(options: Options) {
       (snapshot.attachmentPending || row.thread.attached)
     )
   })
+  // Either projection may arrive first. Only a fresh unloaded catalogue row
+  // can offer manual recovery while the old control snapshot is retiring.
+  const releaseNote = computed(() => {
+    const row = current.value
+    if (archived.value || !row || row.loaded === false) return ''
+    const thread = row.thread.planReleasePending ? row.thread : control.value?.thread
+    return thread?.planReleasePending ? thread.attachNote || '等待 Codex 卸载，随后请手动恢复会话。' : ''
+  })
   const sessionEntry = computed(() => {
     const row = current.value
-    if (!row || archived.value || sessionSyncing.value || !lifecycleCurrent(row)) return null
+    if (!row || archived.value || releaseNote.value || sessionSyncing.value || !lifecycleCurrent(row))
+      return null
     if (row.loaded === true && control.value?.thread.attached === false)
       return { row, action: 'attach' as const }
     if (row.loaded === false && lifecycleEligible(row.thread, 'resume', false))
@@ -386,6 +395,7 @@ export function useSessionManagement(options: Options) {
     directorySource,
     sessionEntry,
     sessionSyncing,
+    releaseNote,
     lifecyclePending,
     enterSession,
     checkLifecycle,

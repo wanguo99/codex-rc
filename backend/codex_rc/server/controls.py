@@ -41,8 +41,17 @@ class PlanToolView(BaseModel):
     pendingOperationId: str | None = None
 
 
-class PlanToolBody(OperationBody):
-    enabled: bool = Field(strict=True)
+class PlanReleaseView(BaseModel):
+    targetId: str
+    threadId: str
+    epoch: str
+    state: Literal["ready", "busy", "pending", "goal", "waiting", "unavailable", "unsaved"]
+    enabled: bool | None
+    revision: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+    pendingOperationId: str | None = None
+
+
+class ConfirmedPlanOperation(OperationBody):
     expectedRevision: str = Field(pattern=r"^[0-9a-f]{64}$")
     confirmed: Literal[True]
 
@@ -50,8 +59,16 @@ class PlanToolBody(OperationBody):
     @classmethod
     def explicit_confirmation(cls, value):
         if value is not True:
-            raise ValueError("请明确确认修改目标机的计划工具设置。")
+            raise ValueError("请明确确认本次计划工具操作。")
         return value
+
+
+class PlanToolBody(ConfirmedPlanOperation):
+    enabled: bool = Field(strict=True)
+
+
+class PlanReleaseBody(ConfirmedPlanOperation):
+    pass
 
 
 MAX_FILE_BYTES = MAXIMUM.text_file_bytes
@@ -307,6 +324,7 @@ class OperationView(BaseModel):
         "permissions",
         "goal",
         "plan_tool",
+        "plan_release",
         "queue_add",
         "queue_update",
         "queue_delete",
@@ -453,26 +471,37 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
         except OperationRefused as exc:
             raise refusal_response(exc) from None
 
-    @app.get("/api/v2/targets/{target_id}/plan-tool", response_model=PlanToolView)
-    async def plan_tool(target_id: str, request: Request, epoch: str = Query(min_length=1, max_length=128)):
-        owner = require(request)
-        if request.query_params.multi_items() != [("epoch", epoch)]:
-            raise HTTPException(422, "仅读取指定连接的计划工具设置。")
+    async def read_plan(request, owner, target_id, epoch, *, thread_id=None):
+        # Check ownership before joining the target's bounded read queue.
+        # The executor rechecks the connection and owner after admission.
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target_id)
         await budget.acquire_read(connections, owner, target_id)
         try:
             async with asyncio.timeout(25):
-                return await read_while_connected(request, executor.plan_tool(owner, target_id, epoch))
+                operation = (
+                    executor.plan_tool(owner, target_id, epoch)
+                    if thread_id is None
+                    else executor.plan_release(owner, target_id, thread_id, epoch)
+                )
+                return await read_while_connected(request, operation)
         except StaleScope:
             raise
         except Conflict:
             raise HTTPException(409, "无法核对当前连接或账号。") from None
         except (ConnectionError, TimeoutError, RpcError):
-            raise TargetReadUnavailable(resource="计划工具设置") from None
+            resource = "计划工具设置" if thread_id is None else "原会话状态"
+            raise TargetReadUnavailable(resource=resource) from None
         finally:
             budget.release(owner.user_id, target_id)
+
+    @app.get("/api/v2/targets/{target_id}/plan-tool", response_model=PlanToolView)
+    async def plan_tool(target_id: str, request: Request, epoch: str = Query(min_length=1, max_length=128)):
+        owner = require(request)
+        if request.query_params.multi_items() != [("epoch", epoch)]:
+            raise HTTPException(422, "仅读取指定连接的计划工具设置。")
+        return await read_plan(request, owner, target_id, epoch)
 
     @app.patch("/api/v2/targets/{target_id}/plan-tool", response_model=OperationView)
     @write_endpoint
@@ -481,6 +510,23 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
         if request.query_params:
             raise WriteError(422, "请勿传入其他配置参数。")
         return await execute(owner, target_id, "", "plan_tool", body)
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/plan-release", response_model=PlanReleaseView)
+    async def plan_release(
+        target_id: str, thread_id: str, request: Request, epoch: str = Query(min_length=1, max_length=128)
+    ):
+        owner = require(request)
+        if not 1 <= len(thread_id) <= 128 or request.query_params.multi_items() != [("epoch", epoch)]:
+            raise HTTPException(422, "请指定当前会话和连接。")
+        return await read_plan(request, owner, target_id, epoch, thread_id=thread_id)
+
+    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/plan-release", response_model=OperationView)
+    @write_endpoint
+    async def release_subscription(target_id: str, thread_id: str, body: PlanReleaseBody, request: Request):
+        owner = require(request)
+        if request.query_params:
+            raise WriteError(422, "请勿传入其他会话参数。")
+        return await execute(owner, target_id, thread_id, "plan_release", body)
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/control", response_model=ControlView)
     async def control(target_id: str, thread_id: str, request: Request):
@@ -662,7 +708,12 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                 attached = bool(
                     state and state.attached and state.metadata.get("status", {}).get("type") != "notLoaded"
                 )
-                if not attached:
+                if not attached and not (
+                    state
+                    and state.plan_release_until
+                    and thread_id in manager.verified
+                    and state.stale_until is None
+                ):
                     # A read never resumes or subscribes to a thread. The
                     # browser can explicitly request the existing resume action.
                     meta = (

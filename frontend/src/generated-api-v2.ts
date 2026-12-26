@@ -1404,6 +1404,24 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/targets/{target_id}/threads/{thread_id}/plan-release': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Plan Release */
+    get: operations['plan_release_api_v2_targets__target_id__threads__thread_id__plan_release_get']
+    put?: never
+    /** Release Subscription */
+    post: operations['release_subscription_api_v2_targets__target_id__threads__thread_id__plan_release_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/targets/{target_id}/threads/{thread_id}/project-files': {
     parameters: {
       query?: never
@@ -2778,6 +2796,7 @@ export interface components {
         | 'permissions'
         | 'goal'
         | 'plan_tool'
+        | 'plan_release'
         | 'queue_add'
         | 'queue_update'
         | 'queue_delete'
@@ -2945,6 +2964,43 @@ export interface components {
       truncated: boolean
       /** Turnid */
       turnId: string
+    }
+    /** PlanReleaseBody */
+    PlanReleaseBody: {
+      /**
+       * Confirmed
+       * @constant
+       */
+      confirmed: true
+      /** Connectionepoch */
+      connectionEpoch: string
+      /** Expectedrevision */
+      expectedRevision: string
+      /**
+       * Operationid
+       * Format: uuid
+       */
+      operationId: string
+    }
+    /** PlanReleaseView */
+    PlanReleaseView: {
+      /** Enabled */
+      enabled: boolean | null
+      /** Epoch */
+      epoch: string
+      /** Pendingoperationid */
+      pendingOperationId?: string | null
+      /** Revision */
+      revision: string | null
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'ready' | 'busy' | 'pending' | 'goal' | 'waiting' | 'unavailable' | 'unsaved'
+      /** Targetid */
+      targetId: string
+      /** Threadid */
+      threadId: string
     }
     /** PlanStep */
     PlanStep: {
@@ -3709,6 +3765,11 @@ export interface components {
       pendingUncertain: boolean
       /** Permissionprofile */
       permissionProfile?: string | null
+      /**
+       * Planreleasepending
+       * @default false
+       */
+      planReleasePending: boolean
       /** Planrevision */
       planRevision?: string | null
       /**
@@ -15401,6 +15462,246 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PermissionProfilesResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  plan_release_api_v2_targets__target_id__threads__thread_id__plan_release_get: {
+    parameters: {
+      query: {
+        epoch: string
+      }
+      header: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path: {
+        target_id: string
+        thread_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlanReleaseView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  release_subscription_api_v2_targets__target_id__threads__thread_id__plan_release_post: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path: {
+        target_id: string
+        thread_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlanReleaseBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OperationView']
         }
       }
       /** @description Bad Request */

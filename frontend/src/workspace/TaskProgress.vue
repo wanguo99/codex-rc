@@ -352,7 +352,7 @@ async function submit(objective?: string) {
       </button>
     </header>
     <div ref="body" class="dialog-body progress-body">
-      <p v-if="!thread.attached" class="muted">接入会话后可查看{{ label }}。</p>
+      <p v-if="!thread.attached" role="status">{{ thread.attachNote || '请先接入会话。' }}</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-if="busy" role="status">{{ writing || '正在处理…' }}</p>
       <template v-if="thread.attached && review">

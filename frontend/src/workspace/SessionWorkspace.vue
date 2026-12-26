@@ -97,6 +97,7 @@ import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {
   captureSessionAlerts,
+  loadedState,
   resultTarget,
   useSessionCatalog,
   rowKey,
@@ -1245,6 +1246,7 @@ const {
   directorySource,
   sessionEntry,
   sessionSyncing,
+  releaseNote,
   lifecyclePending,
   enterSession,
   checkLifecycle,
@@ -1399,6 +1401,28 @@ function showToast(message: string) {
   toast.value = message
   toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
 }
+// The live page may drop the selected row before its saved page arrives.
+// Keep only a locator during this gap, never the detached thread's authority.
+let waitingKey = ''
+let unloadedKey = ''
+watch([selected, archived, current, releaseNote], ([ref, cold, row, note]) => {
+  if (!ref || cold || rowKey(ref) !== waitingKey) waitingKey = ''
+  if (row || !ref || cold || rowKey(ref) !== unloadedKey) unloadedKey = ''
+  if (!row) return
+  if (note) {
+    waitingKey = rowKey(row)
+    if (restoredRow.value && restoredRow.value !== row) restoredRow.value = null
+    return
+  }
+  if (!waitingKey || rowKey(row) !== waitingKey) return
+  if (row.loaded === false) {
+    if (managedRow.value && sameSelection(managedRow.value)) closeManagement()
+    showToast('原会话已卸载，请点击「恢复会话」。')
+  } else if (row.thread.attached) {
+    showToast('会话仍在使用，RC 已恢复监控。计划工具设置可能尚未生效。')
+  } else return
+  waitingKey = ''
+})
 function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
   if (action !== 'rename') {
     reader.forget(scope)
@@ -1764,6 +1788,7 @@ function report(e: unknown) {
   else error.value = (e as Error).message
 }
 function forgetForbidden(scope: SessionRef) {
+  if (sameSelection(scope)) waitingKey = unloadedKey = ''
   reader.forget(scope)
   if (terminalWindow.value) terminalWindow.value.closeScope(scope)
   else if (terminal.value && rowKey(terminal.value) === rowKey(scope)) terminal.value = null
@@ -1845,6 +1870,13 @@ watch(selected, (scope) => {
     else mobileChat.value = false
   }
 })
+function locateSaved(ref: SessionRef, archived: boolean, signal: AbortSignal, current: () => boolean) {
+  return restoreRow(
+    ref,
+    () => props.adapter.readCatalogPage(ref, { search: ref.threadId, archived }, null, signal),
+    current,
+  )
+}
 async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) {
   const locator = rememberedSession
   if (!locator || locator.target !== scope.target || !currentRowScope(scope)) return
@@ -1859,17 +1891,7 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
   if (!matches()) return dismissOpenSession()
   const saved = { ...locator, epoch: scope.epoch }
   try {
-    const row = await restoreRow(
-      saved,
-      () =>
-        props.adapter.readCatalogPage(
-          saved,
-          { search: saved.threadId, archived: saved.archived },
-          null,
-          signal,
-        ),
-      () => current() && !!matches(),
-    )
+    const row = await locateSaved(saved, saved.archived, signal, () => current() && !!matches())
     if (!current()) return
     if (!matches() || row === null) return dismissOpenSession()
     if (row) {
@@ -2028,6 +2050,18 @@ async function refresh() {
             scopeValid(activePage)
           ) {
             publishIndex(activity)
+            // With zero unload delay (or a suspended phone) we can miss the
+            // intermediate waiting state. A complete live list still tells
+            // us when the selected ID has just left this exact connection.
+            const prior = current.value
+            if (
+              prior?.loaded &&
+              scopeKey(prior) === scopeKey(activePage) &&
+              loadedState(activePage, prior.threadId) === false
+            ) {
+              unloadedKey = rowKey(prior)
+              restoredRow.value = null
+            }
             // Retain only prior passive history for this still-authorized epoch
             // until the new bounded native page arrives; do not keep stale live state.
             const old = catalog.value.find((item) => item.kind === 'ready' && resultTarget(item) === target)
@@ -2160,6 +2194,28 @@ async function refresh() {
       if (rememberedSession?.target === target) {
         if (rememberedSession.epoch !== page.epoch) await pagePrefs
         await restoreOpenSession(page, signal)
+      }
+      if (
+        before?.target === target &&
+        before.epoch === page.epoch &&
+        !current.value &&
+        (waitingKey || unloadedKey)
+      ) {
+        // A long-running session can fall well beyond the first saved page
+        // the moment it leaves the active list. Read just that original ID.
+        // Keep the locator across transient errors so the next ordinary
+        // directory refresh can retry. Never carry it to another selection.
+        const valid = () =>
+          currentRefresh() && sameSelection(before) && (waitingKey || unloadedKey) === rowKey(before)
+        try {
+          const row = await locateSaved(before, false, signal, valid)
+          if (row === null && valid()) waitingKey = unloadedKey = ''
+        } catch (error) {
+          if (valid()) {
+            if (error instanceof ApiError && [403, 404].includes(error.status)) forgetForbidden(before)
+            else failedHistory(error)
+          }
+        }
       }
       if (!currentRefresh()) return
       if (
@@ -2983,11 +3039,19 @@ function openTerminal() {
           @toggle-execution="toggleExecution"
         />
         <div
-          v-if="sessionEntry || sessionSyncing || probing || lifecyclePending.length || lifecycleError"
+          v-if="
+            releaseNote ||
+            sessionEntry ||
+            sessionSyncing ||
+            probing ||
+            lifecyclePending.length ||
+            lifecycleError
+          "
           class="reader-lifecycle"
         >
+          <span v-if="releaseNote" role="status" class="muted small">{{ releaseNote }}</span>
           <span
-            v-if="(sessionSyncing || probing) && !lifecyclePending.length"
+            v-else-if="(sessionSyncing || probing) && !lifecyclePending.length"
             role="status"
             class="muted small"
           >
@@ -3013,7 +3077,7 @@ function openTerminal() {
           <p v-if="lifecycleError" class="error" role="alert">{{ lifecycleError }}</p>
         </div>
         <div
-          v-if="selected && !archived && current?.loaded !== false"
+          v-if="selected && !archived && current?.loaded !== false && !releaseNote"
           class="composer"
           :class="{ 'has-attachments': images.length || files.length }"
         >
@@ -3365,7 +3429,11 @@ function openTerminal() {
             }
           : undefined
       "
-      :thread="sameSelection(menuRow) && statusThread ? statusThread : menuRow.thread"
+      :thread="
+        sameSelection(menuRow) && statusThread && !menuRow.thread.planReleasePending
+          ? statusThread
+          : menuRow.thread
+      "
       :environment="menuRow.label"
       :archived="archived"
       :actions="previewMenu ? actionsFor(menuRow) : managementActions"

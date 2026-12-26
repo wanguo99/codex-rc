@@ -80,14 +80,18 @@ def require_receipts(before, after):
     # action set for all other writes, including historical queue records.
     actions = before["components"]["schemas"]["OperationView"]["properties"]["action"]["enum"]
     current_actions = after["components"]["schemas"]["OperationView"]["properties"]["action"]["enum"]
-    if set(current_actions) != set(actions) | {"goal", "plan_tool"}:
+    if set(current_actions) != set(actions) | {"goal", "plan_tool", "plan_release"}:
         problems.append("Operation receipt action set changed")
     if "goal" not in actions:
         actions.insert(actions.index("permissions") + 1, "goal")
     if "plan_tool" not in actions:
         actions.insert(actions.index("goal") + 1, "plan_tool")
+    if "plan_release" not in actions:
+        actions.insert(actions.index("plan_tool") + 1, "plan_release")
     if not {"get", "patch"}.issubset(after["paths"].get(TARGET + "/plan-tool", {})):
         problems.append("Missing plan tool settings endpoints")
+    if not {"get", "post"}.issubset(after["paths"].get(TARGET + "/threads/{thread_id}/plan-release", {})):
+        problems.append("Missing plan tool release endpoints")
     goal_path = TARGET + "/threads/{thread_id}/goal"
     if "patch" not in after["paths"].get(goal_path, {}):
         problems.append("Missing goal mutation endpoint")

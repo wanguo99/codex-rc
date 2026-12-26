@@ -24,6 +24,7 @@ const known = [
   'SshTerminal',
   'TaskProgress',
   'planControls',
+  'PlanRelease',
   'DeleteCheck',
   'NotificationPanel',
   'FlowchartPreview',
@@ -65,11 +66,13 @@ const composerAllowance = 8_000
 const progressAllowance = 28_000
 // The existing menu, command journal, API adapter and their guards stay in
 // the workspace. Bound their growth separately from the task components.
-// Only the explicit step request and the target-scoped tool setting use
-// planControls. Keep the existing task and initial compressed caps intact.
-const planControls = 7_500
-const planIntegration = 5_000 + 1_800 // scoped message guards, receipt handling and both entry points
-const planGrowth = composerAllowance + progressAllowance - 19_000 + planIntegration + planControls
+// Keep the release review lazy, outside the shared target setting and the
+// initial workspace. Only the waiting status and manual restore need both.
+const planControls = 8_700
+const planRelease = 5_000
+const planIntegration = 5_000 + 1_800 + 1_600 // guards, receipts, live wait and scoped history lookup
+const planGrowth =
+  composerAllowance + progressAllowance - 19_000 + planIntegration + planControls + planRelease
 const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
 const mobileRailSwipe = 650 // Reuse the chat gesture handler, including the drawer and backdrop transitions.
 const terminalControls = 6_000
@@ -79,6 +82,7 @@ const deletionAndRecovery = 11_000
 const additions =
   progressAllowance +
   planControls +
+  planRelease +
   composerAllowance +
   planIntegration +
   terminalControls +
@@ -90,14 +94,17 @@ const checks = {
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance },
   taskProgress: { actual: sum(['TaskProgress']), max: 10_500 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls },
-  planControls: { actual: sum(['planControls']), max: 3_900 },
+  planControls: { actual: sum(['planControls']), max: 4_250 },
+  planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
+  planRelease: { actual: sum(['PlanRelease']), max: 2_500 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
   nonTerminalWithoutTasksRaw: {
     actual:
       nonTerminal -
       groups.get('TaskProgress').raw -
       groups.get('composerStatus').raw -
-      groups.get('planControls').raw,
+      groups.get('planControls').raw -
+      groups.get('PlanRelease').raw,
     max: 1_430_000 - 8679 + planIntegration + mobileRailSwipe,
   },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
@@ -123,6 +130,7 @@ const checks = {
       routingAllowance +
       progressAllowance +
       planControls +
+      planRelease +
       composerAllowance +
       planIntegration +
       timelineAndDiagnostics +

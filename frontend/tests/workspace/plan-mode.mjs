@@ -653,6 +653,7 @@ test('Plan tool: lazy account settings, cancel and explicitly enable then disabl
     const disable = button(panel, '关闭计划工具')
     await enable.waitFor()
     assert.deepEqual(reads, ['a'.repeat(64)])
+    assert.equal(await button(panel, '应用到原会话').count(), 0, 'An inherited value cannot be applied')
     await enable.tap()
     await button(panel, '确认开启').waitFor()
     const scope = await panel.innerText()
@@ -807,6 +808,160 @@ test('Plan tool: reopen an unknown save and review the current setting without a
     assert.deepEqual(reviews, [['POST', path + '/review', {}]])
     await close()
     assert.equal(patches.length, 1)
+  }, viewport))
+
+async function openPlanRelease(ctx, enabled = true) {
+  const scope = { targetId: 'east', epoch: ctx.versions.east.epoch, threadId: 'shared' }
+  const view = { ...scope, state: 'ready', enabled, revision: 'd'.repeat(64), pendingOperationId: null }
+  const reads = []
+  const posts = []
+  const result = {
+    targetId: 'east',
+    threadId: 'shared',
+    action: 'plan_release',
+    state: 'confirmed',
+    reviewed: false,
+    updatedAt: 1,
+  }
+  await ctx.page.route(base + '/plan-release*', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    assert.equal(url.pathname, '/api/v2/targets/east/threads/shared/plan-release')
+    if (request.method() === 'GET') {
+      assert.equal(url.searchParams.get('epoch'), scope.epoch)
+      reads.push(view.revision)
+      return route.fulfill({ json: view })
+    }
+    assert.equal(request.method(), 'POST')
+    assert.equal(url.search, '')
+    const body = request.postDataJSON()
+    posts.push(body)
+    return route.fulfill({ json: { ...result, operationId: body.operationId } })
+  })
+  const { panel, patches, close } = await openPlanTool(ctx, { view: { enabled, effective: enabled } })
+  const apply = button(panel, '应用到原会话')
+  const confirm = button(panel, '确认应用')
+  await apply.waitFor()
+  assert.deepEqual(reads, [], 'Opening the account settings must not preflight the current session')
+  return {
+    panel,
+    apply,
+    confirm,
+    view,
+    result,
+    posts,
+    reads,
+    close: async () => {
+      await close()
+      assert.deepEqual(patches, [])
+    },
+  }
+}
+
+test('Plan release: explicit preflight, cancellation and one confirmed POST with a fresh session revision', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { panel, apply, confirm, view, posts, reads, close } = await openPlanRelease(ctx)
+    await apply.tap()
+    await confirm.waitFor()
+    const copy = await panel.locator('.plan-tool').innerText()
+    assert.match(copy, /开启.*所有 RC\s*页面.*这一条会话/s)
+    assert.match(copy, /MCP 连接.*临时状态.*手动恢复/s)
+    assert.match(copy, /其他终端.*2 分钟.*恢复监控/s)
+    await assertPlanToolLocked(panel)
+    assert.ok(await button(panel, '更新工作计划').isDisabled())
+    await button(panel, '取消').tap()
+    assert.deepEqual(posts, [])
+    view.revision = 'e'.repeat(64)
+    await apply.tap()
+    await confirm.waitFor()
+    assert.deepEqual(reads, ['d'.repeat(64), view.revision])
+    await confirm.evaluate((el) => {
+      el.click()
+      el.click()
+    })
+    await panel.getByText(/已暂停本会话.*手动恢复/).waitFor()
+    assert.equal(posts.length, 1)
+    const { operationId, ...change } = posts[0]
+    assert.match(operationId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)
+    assert.deepEqual(change, {
+      confirmed: true,
+      connectionEpoch: view.epoch,
+      expectedRevision: view.revision,
+    })
+    assert.equal(await apply.count(), 0)
+    await close()
+  }, viewport))
+
+test('Plan release: no confirmation for blocked, changed or out-of-scope preflight responses', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { panel, apply, confirm, view, posts, close } = await openPlanRelease(ctx)
+    const original = { ...view }
+    for (const [patch, reason] of [
+      [{ state: 'busy' }, /当前轮结束/],
+      [{ state: 'pending' }, /处理待交互请求.*排队消息/],
+      [{ state: 'goal' }, /有活动目标/],
+      [{ state: 'waiting' }, /等待会话卸载/],
+      [{ state: 'unsaved' }, /无可恢复的历史/],
+      [{ enabled: false }, /设置已变化/],
+      [{ epoch: 'previous' }, /无法核对会话/],
+      [{ targetId: 'west' }, /无法核对会话/],
+      [{ threadId: 'auxiliary-id' }, /无法核对会话/],
+      [{ revision: 'invalid' }, /无法核对会话/],
+    ]) {
+      Object.assign(view, original, patch)
+      await apply.tap()
+      await panel.locator('.plan-tool').getByText(reason).waitFor()
+      assert.equal(await confirm.count(), 0)
+    }
+    Object.assign(view, original)
+    await apply.tap()
+    await confirm.waitFor()
+    ctx.a.goalRevision = 1
+    ctx.versions.east.revision++
+    ctx.publish()
+    await confirm.waitFor({ state: 'detached', timeout: 15000 })
+    await apply.waitFor()
+    await close()
+    assert.deepEqual(posts, [])
+  }, viewport))
+
+test('Plan release: reopen an unknown operation and check the original receipt without resubmitting', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { panel, apply, confirm, view, result, posts, reads, close } = await openPlanRelease(ctx, false)
+    await apply.tap()
+    await panel.getByText(/保存为「关闭」/).waitFor()
+    result.state = 'unknown'
+    await confirm.tap()
+    const pending = panel.getByText(/应用结果待核对/)
+    await pending.waitFor()
+    assert.equal(await apply.count(), 0)
+    await close()
+    await panel.waitFor({ state: 'detached' })
+    const id = posts[0].operationId
+    Object.assign(view, { pendingOperationId: id, state: 'waiting', revision: null, enabled: null })
+    const checks = []
+    await page.route('**/targets/east/operations/*', async (route) => {
+      const request = route.request()
+      checks.push([request.method(), new URL(request.url()).pathname])
+      const threadId = checks.length === 1 ? 'auxiliary-id' : 'shared'
+      return route.fulfill({ json: { ...result, threadId, operationId: id, state: 'confirmed' } })
+    })
+    await button(page, '查看计划').tap()
+    await panel.getByText('计划工具设置', { exact: true }).tap()
+    await apply.tap()
+    await pending.waitFor()
+    assert.equal(await confirm.count(), 0)
+    await button(panel, '核对结果').tap()
+    await pending.waitFor()
+    assert.equal(await apply.count(), 0)
+    await button(panel, '核对结果').tap()
+    await panel.getByText(/已暂停本会话.*手动恢复/).waitFor()
+    const lookup = ['GET', '/api/v2/targets/east/operations/' + id]
+    assert.deepEqual(checks, [lookup, lookup])
+    assert.equal(reads.length, 2)
+    await close()
+    assert.equal(posts.length, 1)
   }, viewport))
 
 test('Plan: closing during the mode change cancels the unsubmitted goal', () =>
@@ -1076,4 +1231,126 @@ test('Plan: already default, goal rejection keeps edits without issuing a settin
     assert.ok(!('expectedSwitchRevision' in writes[0]))
     assert.equal(await field.inputValue(), '编辑过的目标')
     assert.deepEqual(ctx.commandWrites, [])
+  }, viewport))
+
+function publishRelease(ctx, state) {
+  Object.assign(ctx.a, {
+    status: state === 'unloaded' ? 'notLoaded' : 'idle',
+    planReleasePending: state === 'waiting',
+    attachNote: state === 'waiting' ? '正在等待 Codex 卸载会话，卸载后请手动恢复。' : '',
+    canSend: state === 'attached',
+    attached: state === 'attached',
+  })
+  ctx.versions.east.revision++
+  ctx.publish()
+}
+
+test('Plan release: live wait survives directory updates until manual recovery, preserving the draft', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, lifecycleWrites, commandWrites } = ctx
+    const { panel, apply, confirm, posts } = await openPlanRelease(ctx)
+    const restore = button(page, '恢复会话')
+    await apply.tap()
+    await confirm.tap()
+    await panel.getByText(/已暂停本会话/).waitFor()
+    publishRelease(ctx, 'waiting')
+    await panel.getByText(/正在等待 Codex 卸载会话/).waitFor()
+    assert.equal(await apply.count(), 0)
+    assert.equal(await panel.getByText(/接入会话后可查看/).count(), 0)
+    await button(panel, '关闭工作计划').tap()
+    await page.getByText(/正在等待 Codex 卸载会话/).waitFor()
+    await page.locator('.chat-header').getByText('等待卸载', { exact: true }).waitFor()
+    assert.equal(await button(page, '接入会话').count(), 0)
+    assert.equal(await restore.count(), 0)
+    assert.equal(await page.getByLabel('会话消息输入').count(), 0)
+    assert.deepEqual(lifecycleWrites, [])
+    // The fixture omits this older saved session on the first page.
+    const original = page.waitForRequest((req) => {
+      const url = new URL(req.url())
+      return url.pathname.endsWith('/targets/east/threads') && url.searchParams.get('search') === 'shared'
+    })
+    publishRelease(ctx, 'unloaded')
+    await Promise.all([original, restore.waitFor()])
+    assert.deepEqual(lifecycleWrites, [])
+    await restore.tap()
+    assert.equal(await page.getByLabel('会话消息输入').inputValue(), draft)
+    assert.equal(lifecycleWrites.length, 1)
+    assert.equal(lifecycleWrites[0].path, '/api/v2/targets/east/threads/shared/resume')
+    assert.equal(posts.length, 1)
+    assert.deepEqual(commandWrites, [])
+  }, viewport))
+
+test('Plan release: immediate unload can skip waiting and leave the selected thread beyond page one', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, lifecycleWrites, commandWrites } = ctx
+    const { panel, apply, confirm, posts } = await openPlanRelease(ctx)
+    await apply.tap()
+    await confirm.tap()
+    await panel.getByText(/已暂停本会话/).waitFor()
+    // A zero native delay can coalesce unsubscribe and close into one directory change.
+    const lookups = []
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname.endsWith('/threads') && url.searchParams.get('search')) {
+        lookups.push([url.pathname, url.searchParams.get('search')])
+      }
+    })
+    publishRelease(ctx, 'unloaded')
+    const restore = button(page, '恢复会话')
+    // The workspace can coalesce directory changes for six seconds.
+    await restore.waitFor({ timeout: 12000 })
+    assert.deepEqual(lookups, [['/api/v2/targets/east/threads', 'shared']])
+    assert.equal(posts.length, 1)
+    assert.deepEqual(lifecycleWrites, [])
+    await restore.tap()
+    assert.equal(await page.getByLabel('会话消息输入').inputValue(), draft)
+    assert.equal(lifecycleWrites.length, 1)
+    assert.deepEqual(commandWrites, [])
+  }, viewport))
+
+test('Plan release: retry an immediate unload lookup after a transient 503 on the next catalog refresh', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, lifecycleWrites, commandWrites } = ctx
+    const { input } = await mount(ctx)
+    const restore = button(page, '恢复会话')
+    let lookups = 0
+    await page.route('**/targets/east/threads?*', (route) => {
+      if (new URL(route.request().url()).searchParams.get('search') !== 'shared') return route.fallback()
+      if (++lookups > 1) return route.fallback()
+      return route.fulfill({
+        status: 503,
+        json: { code: 'TARGET_READ_UNAVAILABLE', detail: 'Temporary catalog interruption' },
+      })
+    })
+    // The other client released the session before this page saw the waiting state.
+    publishRelease(ctx, 'unloaded')
+    await page.getByText(/历史目录暂不可用/).waitFor({ state: 'attached', timeout: 12000 })
+    assert.equal(lookups, 1)
+    assert.equal(await restore.count(), 0)
+    publishRelease(ctx, 'unloaded')
+    await restore.waitFor({ timeout: 12000 })
+    assert.equal(lookups, 2)
+    assert.deepEqual(lifecycleWrites, [])
+    await restore.tap()
+    assert.equal(await input.inputValue(), draft)
+    assert.equal(lifecycleWrites.length, 1)
+    assert.equal(lifecycleWrites[0].path, '/api/v2/targets/east/threads/shared/resume')
+    assert.deepEqual(commandWrites, [])
+  }, viewport))
+
+test('Plan release: waiting on another client ends without auto-submitting or dropping an edited draft', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, lifecycleWrites, commandWrites } = ctx
+    const { input } = await mount(ctx)
+    publishRelease(ctx, 'waiting')
+    const waiting = page.getByText(/正在等待 Codex 卸载会话/)
+    await waiting.waitFor()
+    assert.equal(await button(page, '接入会话').count(), 0)
+    assert.equal(await button(page, '恢复会话').count(), 0)
+    publishRelease(ctx, 'attached')
+    await waiting.waitFor({ state: 'detached' })
+    await page.locator('.chat-header').getByText('空闲', { exact: true }).waitFor()
+    assert.equal(await input.inputValue(), draft)
+    assert.deepEqual([lifecycleWrites, commandWrites], [[], []])
+    assert.ok(!ctx.writes.some((path) => /\/(resume|plan-release)$/.test(path)))
   }, viewport))

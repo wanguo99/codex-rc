@@ -90,6 +90,7 @@ export function normalizeThread(wire: WireThread): ThreadSummary {
     (wire.pendingKeys !== undefined &&
       (!Array.isArray(wire.pendingKeys) || !wire.pendingKeys.every((key) => typeof key === 'string'))) ||
     typeof wire.needsAttention !== 'boolean' ||
+    (wire.planReleasePending !== undefined && typeof wire.planReleasePending !== 'boolean') ||
     typeof wire.canSend !== 'boolean'
   )
     throw new Error('会话数据格式不兼容。')

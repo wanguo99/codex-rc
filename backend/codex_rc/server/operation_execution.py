@@ -23,6 +23,7 @@ from .goal_attachments import GoalAttachments
 from .history_channel import TargetAppServer
 from .interaction_claims import InteractionChanged, verify_interaction
 from .operation_journal import CONNECTION_ACCOUNT_PREFIX, OperationRefused, OperationScope
+from .plan_release import PlanRelease
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,8 @@ DELETE_REFUSALS = frozenset(
 
 def rpc_failure(action: str, sent: bool, exc: RpcError):
     delete_block = None
+    if action == "plan_release" and exc.code in {-32601, -32602}:
+        return "rejected", None
     if action == "plan_tool" and (
         exc.code in {-32601, -32602} or (exc.code == -32600 and exc.reason == "config_version_conflict")
     ):
@@ -212,6 +215,36 @@ class OperationExecutor:
             "pendingOperationId": self.journal.pending_plan_tool(owner, target, scope),
         }
 
+    async def plan_release(self, owner, target, thread, epoch):
+        entry = self.connections.reader(owner, target)
+        if epoch != entry.manager.epoch:
+            raise StaleScope("连接已变化，请重新核对。")
+        entry.manager.require(thread)
+        scope = await self.scope(owner, target, reconcile=False, report_unavailable=True)
+        if not scope.account:
+            raise Conflict("无法核对当前账号。")
+        authorize = partial(self._authorized_entry, owner, target, scope, epoch, entry)
+        authorize()
+        check = PlanRelease(entry.manager, thread, authorize)
+        state = await check.inspect(self.key, partial(self._plan_tool_revision, owner, target, scope, entry))
+        if await self.scope(owner, target, reconcile=False, report_unavailable=True) != scope:
+            raise StaleScope("环境或账号已变化。")
+        authorize()
+        pending = self.journal.pending_plan_tool(owner, target, scope, thread=thread)
+        if state == "ready":
+            check.ensure_current()
+            if pending or self.journal.pending_plan_tool(owner, target, scope):
+                state = "unavailable"
+        return {
+            "targetId": target,
+            "threadId": thread,
+            "epoch": epoch,
+            "state": state,
+            "enabled": check.enabled,
+            "revision": check.revision if state == "ready" else None,
+            "pendingOperationId": pending,
+        }
+
     async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
         with self.journal.execution() as executor:
             args = executor, owner, target, thread, action, body, request_key, batch, scope
@@ -301,6 +334,14 @@ class OperationExecutor:
         def authorize():
             nonlocal entry
             entry = self._authorized_entry(owner, target, scope, body.connectionEpoch, entry)
+            # Resume checks the same gate in the session manager, including
+            # after taking its scan lock. Release itself sets it at dispatch.
+            if (
+                thread
+                and action not in ("plan_release", "resume")
+                and entry.manager.plan_release_pending(thread)
+            ):
+                raise Conflict("正在等待原会话卸载，请稍后核对。")
 
         try:
             await journal.recovery.verify_storage()
@@ -439,6 +480,17 @@ class OperationExecutor:
         prepare,
     ):
         manager = entry.manager
+        if action == "plan_release":
+            check = PlanRelease(manager, thread, authorize)
+            state = await check.inspect(
+                self.key, partial(self._plan_tool_revision, owner, target, scope, entry)
+            )
+            if state != "ready":
+                raise Conflict("当前会话暂时不能停止订阅。")
+            await check.release(body.expectedRevision, before_send)
+            if await self.scope(owner, target, reconcile=False) != scope:
+                raise StaleScope("环境或账号已变化。")
+            return None
         if action == "plan_tool":
             if not isinstance(entry.rpc, TargetAppServer):
                 raise Conflict("需要独立的配置读取连接。")

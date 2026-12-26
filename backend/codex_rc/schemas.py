@@ -47,6 +47,7 @@ class ThreadSummary(BaseModel):
     pendingUncertain: bool = False
     attached: bool
     attachNote: str
+    planReleasePending: bool = False
     activeTurnId: str | None = None
     activeTurnStartedAt: float | None = None
     canSend: bool

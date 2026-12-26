@@ -80,7 +80,7 @@ class Wire:
         method = message.get("method")
         if method == "initialized":
             return
-        if method in ("thread/items/list", "thread/items/read", "config/read"):
+        if method in ("thread/items/list", "thread/items/read", "config/read", "thread/queue/list"):
             self.requests.put_nowait((self, message))
             return
         if method == "account/read":
@@ -170,6 +170,32 @@ class HistoryChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNot(replacement, child)
         replacement.reply(request)
         await next_page
+
+    async def test_queue_probe_is_bounded_and_large_input_cannot_close_the_live_channel(self):
+        method = "thread/queue/list"
+        params = {"threadId": PAGE["threadId"], "limit": 1}
+        read = asyncio.create_task(self.rpc.call(method, params))
+        child, message = await self.request(method)
+        self.assertEqual(message["params"], params)
+        for invalid in (
+            {"limit": 1},
+            {**params, "limit": True},
+            {**params, "limit": 2},
+            {**params, "threadId": ""},
+            {**params, "cursor": "next"},
+        ):
+            for rpc in (self.rpc, self.rpc._history):
+                with self.assertRaises(PermissionError):
+                    await rpc.call(method, invalid)
+        with self.assertRaises(PermissionError):
+            await self.rpc._history.call("thread/unsubscribe", {"threadId": PAGE["threadId"]})
+        child.oversize()
+        with self.assertRaises(RpcError) as error:
+            await asyncio.wait_for(read, 2)
+        self.assertEqual(error.exception.reason, "history_too_large")
+        self.assertTrue(child.closed)
+        self.assertFalse(any(m["method"] == method for m in self.primary.sent))
+        await self.assert_live()
 
     async def test_item_methods_share_lazy_channel_and_live_rpc_remains_independent(self):
         await self.assert_live()

@@ -53,6 +53,7 @@ log = logging.getLogger(__name__)
 SCAN_TIMEOUT = 20
 SCAN_FRESH_SECONDS = 30
 STALE_HINT_SECONDS = 30
+PLAN_RELEASE_SECONDS = 120
 
 RESUME_METADATA_EVENTS = frozenset(
     {
@@ -96,6 +97,9 @@ class SessionManager:
         self.preferences_revision = 0
         self.catalog_revision = 0
         self.removed_at: dict[str, int] = {}
+        # A quarantined thread can lose its stale data before its release
+        # deadline. An ID and deadline alone must never authorize a read.
+        self.plan_release_hints: dict[str, float] = {}
         self.verified: set[str] = set()
         self.created_here: set[str] = set()
         self.on_resolved = lambda operation_id: None
@@ -113,6 +117,45 @@ class SessionManager:
         self.catalog_revision += 1
         self.changed()
 
+    def begin_plan_release(self, state: ThreadState) -> None:
+        """Claim the local subscription synchronously at thread/unsubscribe dispatch."""
+        self.ensure_connected()
+        facts = state.facts()
+        if (
+            not self.synchronized
+            or self.states.get(state.id) is not state
+            or state.id not in self.verified
+            or not self.eligible(state.metadata)
+            or state.metadata.get("ephemeral")
+            or not facts.direct_input_ready
+            or facts.status != "idle"
+            or facts.local_activity
+            or state.buffer is not None
+        ):
+            raise Conflict("会话状态已变化，请在空闲且无待处理交互时重试。")
+        state.plan_release_until = monotonic() + PLAN_RELEASE_SECONDS
+        state.attached = False
+        state.collaboration.activity()
+        self.catalog_changed()
+
+    def cancel_plan_release(self, state: ThreadState) -> None:
+        """Undo an explicit native refusal, never a timeout or an unknown result."""
+        if self.states.get(state.id) is not state or not state.plan_release_until:
+            return
+        state.plan_release_until = 0.0
+        state.attached = (
+            self.connected
+            and self.synchronized
+            and state.id in self.verified
+            and self.allowed(state.id)
+            and state.stale_until is None
+        )
+        self.catalog_changed()
+
+    def plan_release_pending(self, ident: str) -> bool:
+        state = self.states.get(ident)
+        return bool(state and state.plan_release_until) or ident in self.plan_release_hints
+
     def remove_thread(self, ident: str, *, deleted: bool) -> None:
         """Publish native removal before scheduling any derived data cleanup."""
         # The server can acknowledge archive/delete without a notification.
@@ -121,6 +164,7 @@ class SessionManager:
             self.last_seq = max(self.last_seq, self.rpc.sequence)
         self.child_approvals.closed(self, ident)
         self.states.pop(ident, None)
+        self.plan_release_hints.pop(ident, None)
         self.verified.discard(ident)
         self.created_here.discard(ident)
         self.removed_at.pop(ident, None)
@@ -241,7 +285,7 @@ class SessionManager:
 
     def attachment_pending(self, scope: ReadScope) -> bool:
         """A display hint for a separately confirmed loaded row, never write authority."""
-        if scope.state.attached:
+        if scope.state.attached or self.plan_release_pending(scope.state.id):
             return False
         if scope.live:
             # A scan verifies its roots first and attaches them serially.
@@ -394,6 +438,12 @@ class SessionManager:
         else:
             before = len(s.pending)
             s.apply(msg)
+            if s.plan_release_until and (
+                s.facts().local_activity or s.metadata.get("status", {}).get("type") == "active"
+            ):
+                # A late native request may arrive before the next ordinary
+                # scan. Recheck loaded membership, never subscribe from here.
+                self.scan_wakeup.set()
             if "id" in msg:
                 for r in s.pending.values():
                     if r.request_id == msg["id"] and not r.approval_path:
@@ -421,6 +471,10 @@ class SessionManager:
         history_seconds: float = 2,
     ) -> None:
         rpc, epoch = self.rpc, self.epoch
+        if self.plan_release_pending(s.id):
+            if strict:
+                raise Conflict("正在等待 Codex 卸载会话，请稍后核对。")
+            return
         if (
             not rpc
             or self.states.get(s.id) is not s
@@ -437,6 +491,7 @@ class SessionManager:
                 self.rpc is rpc
                 and self.epoch == epoch
                 and self.states.get(s.id) is s
+                and not s.plan_release_until
                 and self.allowed(s.id)
                 and (not isinstance(rpc, AppServer) or s.id in self.verified)
                 and s.stale_until is None
@@ -621,6 +676,7 @@ class SessionManager:
         self.created_here.clear()
         self.child_approvals = ChildApprovals()
         self.states.clear()
+        self.plan_release_hints.clear()
         self.removed_at.clear()
 
     def _expire_hints(self):
@@ -630,6 +686,8 @@ class SessionManager:
         for ident, state in list(self.states.items()):
             if state.stale_until is not None and state.stale_until <= now:
                 self.child_approvals.closed(self, ident)
+                if state.plan_release_until:
+                    self.plan_release_hints[ident] = state.plan_release_until
                 self.states.pop(ident)
                 self.created_here.discard(ident)
                 changed = True

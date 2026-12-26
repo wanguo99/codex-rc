@@ -131,6 +131,7 @@ test('lifecycle actions preserve visibility and refuse removal in unsafe session
       { status: 'active' },
       { status: 'unknown' },
       { activeTurnId: 'turn' },
+      { planReleasePending: true },
       { needsAttention: true },
       { pendingCount: 1 },
       { pendingUncertain: true },
@@ -145,6 +146,11 @@ test('lifecycle actions preserve visibility and refuse removal in unsafe session
   assert.equal(lifecycleEligible({ ...idle, status: 'notLoaded' }, 'resume', false), true)
   assert.equal(lifecycleEligible({ ...idle, status: 'notLoaded' }, 'resume', true), false)
   assert.equal(lifecycleEligible({ ...idle, status: 'active' }, 'rename', false), true)
+  assert.equal(lifecycleEligible({ ...idle, planReleasePending: true }, 'rename', false), false)
+  assert.equal(
+    lifecycleEligible({ ...idle, status: 'notLoaded', planReleasePending: true }, 'resume', false),
+    false,
+  )
 })
 
 test('lifecycle subjects retain the target of a duplicate native ID and creation starts without a thread ID', () => {
@@ -541,6 +547,9 @@ test('session avatar presence prioritizes pending and requires verified loaded s
   const idle = { status: 'idle', needsAttention: false, pendingCount: 0 }
   const running = { ...idle, status: 'active' }
   assert.equal(sessionStatusTone(idle, true), 'idle')
+  assert.equal(sessionStatusTone({ ...idle, planReleasePending: true }, true), 'cold')
+  assert.equal(sessionStatusTone({ ...running, planReleasePending: true }, true), 'running')
+  assert.equal(sessionStatusTone({ ...idle, planReleasePending: true, pendingCount: 1 }, true), 'waiting')
   assert.equal(sessionStatusTone(running, true), 'running')
   assert.equal(sessionStatusTone({ ...running, needsAttention: true }, true), 'waiting')
   assert.equal(sessionStatusTone({ ...running, needsAttention: true }, true, true), 'running')

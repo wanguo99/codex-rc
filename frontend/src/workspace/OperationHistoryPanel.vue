@@ -61,6 +61,7 @@ const actions: Record<string, string> = {
   permissions: '权限模式',
   goal: '任务目标',
   plan_tool: '计划工具设置',
+  plan_release: '应用计划工具到原会话',
   queue_add: '加入队列',
   queue_update: '编辑队列',
   queue_delete: '移除队列消息',

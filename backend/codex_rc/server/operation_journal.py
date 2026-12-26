@@ -59,7 +59,7 @@ class OperationScope:
     def allow_lookup(self, row):
         # A settings receipt is only useful in the same scope as its config
         # snapshot. Accountless scopes include the connection epoch.
-        if row["action"] == "plan_tool":
+        if row["action"] in ("plan_tool", "plan_release"):
             return self.includes(row)
         # Only the original Web owner with the exact ID may see status for an
         # unidentifiable historical row. Never show its thread or contents.
@@ -257,12 +257,31 @@ class OperationJournal:
                 (thread_id!='' OR action=?) AND
                 (state IN ('submitting','awaiting_confirmation') OR
                  (state='unknown' AND reviewed_at IS NULL AND
-                  (action!='plan_tool' OR (workspace_id=? AND user_id=? AND account_scope=?)))) LIMIT 1""",
+                  (action NOT IN ('plan_tool','plan_release')
+                   OR (workspace_id=? AND user_id=? AND account_scope=?)))) LIMIT 1""",
             (target, thread, action, owner.workspace_id, owner.user_id, scope.account),
         ).fetchone():
             if action == "plan_tool":
                 raise OperationRefused("conflict", "此环境有待核对的计划工具设置，请先查看操作记录。")
             raise OperationRefused("conflict", "此会话有待核对的操作，请先查看操作记录。")
+        # A settings write and the last check before unsubscribe must never
+        # pass one another on different pages. Other threads stay independent.
+        if (
+            action in ("plan_tool", "plan_release")
+            and db.execute(
+                """SELECT 1 FROM central_operations WHERE target_id=? AND action=? AND
+               (state='submitting' OR (action='plan_tool' AND state='unknown' AND reviewed_at IS NULL
+                AND workspace_id=? AND user_id=? AND account_scope=?)) LIMIT 1""",
+                (
+                    target,
+                    "plan_tool" if action == "plan_release" else "plan_release",
+                    owner.workspace_id,
+                    owner.user_id,
+                    scope.account,
+                ),
+            ).fetchone()
+        ):
+            raise OperationRefused("conflict", "请先核对计划工具操作记录。")
         if (
             db.execute(
                 "SELECT COUNT(*) FROM central_operations WHERE target_id=? AND state='submitting'",
@@ -340,7 +359,7 @@ class OperationJournal:
             row = self.lookup(db, owner, target, operation, scope)
             return self.view(row, restricted=not scope.includes(row))
 
-    def pending_plan_tool(self, owner, target, scope):
+    def pending_plan_tool(self, owner, target, scope, *, thread=None):
         # Offer the existing receipt even if it has fallen off the first page
         # of operation history. A read never reviews or resubmits it.
         with self.repo.db() as db:
@@ -349,11 +368,18 @@ class OperationJournal:
             row = db.execute(
                 """SELECT operation_id FROM central_operations
                    WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?
-                   AND thread_id='' AND action='plan_tool'
+                   AND thread_id=? AND action=?
                    AND (state IN ('submitting', 'awaiting_confirmation')
                         OR (state='unknown' AND reviewed_at IS NULL))
                    ORDER BY updated_at DESC, operation_id DESC LIMIT 1""",
-                (target, owner.workspace_id, owner.user_id, scope.account),
+                (
+                    target,
+                    owner.workspace_id,
+                    owner.user_id,
+                    scope.account,
+                    thread or "",
+                    "plan_release" if thread is not None else "plan_tool",
+                ),
             ).fetchone()
             return row["operation_id"] if row else None
 

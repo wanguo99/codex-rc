@@ -389,7 +389,12 @@ def install_catalog_routes(
                 if meta.get("name"):
                     row["title"] = snapshot["title"]
                 attached = m.states.get(row["id"])
-                if attached and attached.attached and row["id"] in m.verified:
+                if (
+                    attached
+                    and (attached.attached or attached.plan_release_until)
+                    and row["id"] in m.verified
+                    and attached.stale_until is None
+                ):
                     # The verified live request lifecycle overrides the
                     # passive catalog; native status flags can lag a reply.
                     live = attached.summary()
@@ -420,6 +425,17 @@ def install_catalog_routes(
                     ):
                         row[field] = live[field]
                     row["needsAttention"] = snapshot["needsAttention"] or live["needsAttention"]
+                    if live["planReleasePending"]:
+                        # The old subscription cannot see another client's new
+                        # turn. Keep the fresh title, status and approval flags,
+                        # but only a verified scan may resume monitoring.
+                        row["planReleasePending"] = True
+                        row["attachNote"] = live["attachNote"]
+                        row["canSend"] = False
+                        row["pendingUncertain"] |= snapshot["pendingUncertain"]
+                        row["blockingAttention"] = snapshot["blockingAttention"] or live["blockingAttention"]
+                        if snapshot["status"] != "idle" or snapshot["flags"]:
+                            m.scan_wakeup.set()
             else:
                 loaded.discard(row["id"])
         return {
@@ -476,7 +492,10 @@ def install_catalog_routes(
             complete = (
                 snapshot["connected"]
                 and not manager.scan_health.stale
-                and all(state.attached for state in manager.states.values())
+                and all(
+                    state.attached or (state.id in manager.verified and state.idle_plan_release)
+                    for state in manager.states.values()
+                )
             )
             for state in manager.states.values():
                 if state.stale_until is None or not manager.allowed(state.id):

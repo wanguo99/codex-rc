@@ -796,9 +796,9 @@ export async function withWorkspaceFixture(run, options = {}) {
         json = record
       } else if (path.endsWith('/resume') && req.method() === 'POST') {
         const target = path.split('/')[4]
-        const thread = [a2, older].find((row) => path.endsWith('/threads/' + row.id + '/resume'))
+        const thread = [a, a2, older].find((row) => path.endsWith('/threads/' + row.id + '/resume'))
         assert.ok(thread)
-        assert.equal(target, thread === a2 ? 'east' : 'west')
+        assert.equal(target, thread === older ? 'west' : 'east')
         const body = req.postDataJSON()
         assert.deepEqual(body, { connectionEpoch: versions[target].epoch, operationId: body.operationId })
         lifecycleWrites.push({ path, body })
@@ -1196,7 +1196,9 @@ export async function withWorkspaceFixture(run, options = {}) {
         }
         const rows =
           target === 'east'
-            ? [a, a2]
+            ? a.status === 'notLoaded'
+              ? [a2]
+              : [a, a2]
             : omitWestPage
               ? []
               : [b, ...generatedRows(target), ...(older.attached ? [older] : [])]
@@ -1223,7 +1225,9 @@ export async function withWorkspaceFixture(run, options = {}) {
               epoch: versions[t.id].epoch,
               loadedIds:
                 t.id === 'east'
-                  ? ['shared', a2.id]
+                  ? a.status === 'notLoaded'
+                    ? [a2.id]
+                    : ['shared', a2.id]
                   : [
                       'shared',
                       ...generatedRows(t.id).map((thread) => thread.id),
@@ -1236,7 +1240,9 @@ export async function withWorkspaceFixture(run, options = {}) {
                 : t.id === 'west' && omitWestPage
                   ? []
                   : t.id === 'east'
-                    ? [a, a2]
+                    ? a.status === 'notLoaded' && !url.searchParams.get('search')
+                      ? [a2]
+                      : [a, a2]
                     : [
                         b,
                         ...generatedRows(t.id),

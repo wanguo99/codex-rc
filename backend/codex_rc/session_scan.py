@@ -189,6 +189,7 @@ class LoadedSnapshot:
     spawn_parents: dict[str, str] = field(default_factory=dict)
     waiting_children: set[str] = field(default_factory=set)
     unreadable: set[str] = field(default_factory=set)
+    unverified_loaded: set[str] = field(default_factory=set)
     materialized: set[str] = field(default_factory=set)
     malformed: bool = False
 
@@ -235,7 +236,12 @@ async def discover(manager, rpc, check):
             params["cursor"] = cursor
 
     for ident in ids:
-        if ident not in verified and (ident in result.materialized or ident not in manager.created_here):
+        if ident not in verified and (
+            ident in result.materialized
+            or ident not in manager.created_here
+            or manager.plan_release_pending(ident)
+        ):
+            result.unverified_loaded.add(ident)
             continue
         try:
             data, barrier = await rpc.request("thread/read", {"threadId": ident, "includeTurns": False})
@@ -246,29 +252,48 @@ async def discover(manager, rpc, check):
             result.unreadable.add(ident)
             result.malformed |= isinstance(exc, InvalidNativeResponse)
             continue
-        if manager.eligible(meta) and not meta.get("ephemeral") and meta["status"]["type"] != "notLoaded":
+        if meta["status"]["type"] == "notLoaded":
+            continue
+        if manager.eligible(meta) and not meta.get("ephemeral"):
             result.threads[ident] = (meta, barrier)
+        else:
+            result.unverified_loaded.add(ident)
     return result
 
 
-def merge_snapshot(manager: SessionManager, snapshot: LoadedSnapshot, previous, starting_seq: int):
+def merge_snapshot(manager: SessionManager, snapshot: LoadedSnapshot, previous, starting_seq: int, releases):
     # Publish in one event-loop turn. A close after the initial list wins
     # over even a late read. Preserve unrelated local creates and replacements.
     changed = False
     manager.created_here.difference_update(snapshot.materialized)
+    for ident, deadline in tuple(manager.plan_release_hints.items()):
+        if (
+            releases.get(ident) == deadline
+            and ident not in snapshot.threads
+            and ident not in snapshot.unreadable
+            and ident not in snapshot.unverified_loaded
+        ):
+            manager.plan_release_hints.pop(ident)
+            changed = True
     for ident, state in previous.items():
         if (
             ident not in snapshot.threads
             and ident not in snapshot.unreadable
             and manager.states.get(ident) is state
         ):
+            # An older scan or an account catalog gap cannot prove unload.
+            # Retain only the deadline, never the unverified thread data.
+            if state.plan_release_until and (
+                releases.get(ident) != state.plan_release_until or ident in snapshot.unverified_loaded
+            ):
+                manager.plan_release_hints[ident] = state.plan_release_until
             manager.states.pop(ident)
             manager.verified.discard(ident)
             manager.created_here.discard(ident)
             changed = True
     if snapshot.unreadable:
         manager._quarantine(snapshot.unreadable)
-    candidates = []
+    detached = []
     for ident, (meta, barrier) in snapshot.threads.items():
         state = manager.states.get(ident)
         if manager.removed_at.get(ident, 0) > starting_seq or state is not previous.get(ident):
@@ -276,7 +301,9 @@ def merge_snapshot(manager: SessionManager, snapshot: LoadedSnapshot, previous, 
         if not manager.allowed(ident):
             continue
         if state is None:
-            state = manager.states[ident] = ThreadState(ident, meta)
+            state = manager.states[ident] = ThreadState(
+                ident, meta, plan_release_until=manager.plan_release_hints.pop(ident, 0.0)
+            )
             changed = True
         elif state.metadata != meta and state.event_seq <= barrier:
             state.update_metadata(meta)
@@ -286,9 +313,29 @@ def merge_snapshot(manager: SessionManager, snapshot: LoadedSnapshot, previous, 
             changed = True
         manager.verified.add(ident)
         if not state.attached:
-            candidates.append(state)
+            detached.append(state)
     if manager.child_approvals.reconcile(manager, snapshot, starting_seq):
         changed = True
+    waiting_roots = {
+        path[-1] for child in snapshot.waiting_children if (path := manager.child_approvals.paths.get(child))
+    }
+    candidates = []
+    for state in detached:
+        if state.plan_release_until:
+            # A scan already underway at unsubscribe dispatch cannot reattach
+            # the thread. Neither the clock alone nor a saved page can wake it.
+            if releases.get(state.id) != state.plan_release_until:
+                continue
+            if (
+                monotonic() < state.plan_release_until
+                and state.idle_plan_release
+                and state.id not in waiting_roots
+            ):
+                continue
+            state.plan_release_until = 0.0
+            state.attach_retry = 0
+            changed = True
+        candidates.append(state)
     if changed:
         manager.catalog_changed()
 
@@ -299,6 +346,9 @@ async def refresh(manager: SessionManager, verify, timeout, fresh_seconds) -> di
     rpc = manager.ensure_connected()
     replay_deadline = monotonic() + timeout - 1
     previous = dict(manager.states)
+    releases = manager.plan_release_hints | {
+        ident: state.plan_release_until for ident, state in previous.items() if state.plan_release_until
+    }
     epoch = manager.epoch
     starting_seq = manager.last_seq
 
@@ -311,7 +361,7 @@ async def refresh(manager: SessionManager, verify, timeout, fresh_seconds) -> di
     if verify:
         verify()
 
-    candidates = merge_snapshot(manager, snapshot, previous, starting_seq)
+    candidates = merge_snapshot(manager, snapshot, previous, starting_seq, releases)
 
     # Only this scan's current-account, loaded and individually read roots
     # may be attached. Recheck after waiting for the RPC send lock as well.
@@ -404,11 +454,18 @@ async def resume_saved(
     manager: SessionManager, ident: str, *, before_send: Callable[[], None] | None = None
 ) -> dict:
     """Explicitly wake one saved thread, with no new turn or execution-policy overrides."""
-    if not manager.allowed(ident):
-        raise KeyError(ident)
+
+    def guard():
+        if not manager.allowed(ident):
+            raise KeyError(ident)
+        if manager.plan_release_pending(ident):
+            raise Conflict("正在等待 Codex 卸载会话，请稍后核对。")
+
+    guard()
     async with manager.scan_lock:
         rpc = manager.ensure_connected()
         existing = manager.states.get(ident)
+        guard()
         if existing and existing.stale_until is not None:
             raise Conflict("会话待核验，请先重新扫描。")
         # Revalidate membership of this ID in the current account's non-archived saved threads.
@@ -416,6 +473,7 @@ async def resume_saved(
         result = await rpc.call("thread/list", manager.saved_params(ident=ident))
         if epoch != manager.epoch or manager.states.get(ident) is not existing:
             raise Conflict("账户或连接已变化。")
+        guard()
         meta = next(
             (
                 t

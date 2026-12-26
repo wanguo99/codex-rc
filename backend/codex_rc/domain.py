@@ -632,11 +632,12 @@ class ThreadFacts:
     @classmethod
     def observe(cls, metadata: dict, state: ThreadState | None = None) -> ThreadFacts:
         status = metadata.get("status") or {}
+        releasing = bool(state and state.plan_release_until)
         return cls(
             status=status.get("type"),
             flags=tuple(status.get("activeFlags") or ()),
-            can_accept_direct_input=metadata.get("canAcceptDirectInput") is True,
-            attached=bool(state and state.attached and state.stale_until is None),
+            can_accept_direct_input=not releasing and metadata.get("canAcceptDirectInput") is True,
+            attached=bool(state and state.attached and state.stale_until is None and not releasing),
             active_turn=state.active_turn if state is not None else None,
             pending=bool(state is not None and (state.pending or state.waiting_children)),
             async_pending=bool(state is not None and state.async_pending),
@@ -722,6 +723,8 @@ class ThreadState:
     metadata: dict
     attached: bool = False
     attach_retry: float = 0
+    # Only a fresh loaded-thread scan may end the wait when this deadline passes.
+    plan_release_until: float = field(default=0.0, kw_only=True)
     pending_uncertain: bool = False
     stale_until: float | None = None
     event_seq: int = 0
@@ -771,6 +774,13 @@ class ThreadState:
 
     def facts(self) -> ThreadFacts:
         return ThreadFacts.observe(self.metadata, self)
+
+    @property
+    def idle_plan_release(self) -> bool:
+        if not self.plan_release_until:
+            return False
+        facts = self.facts()
+        return facts.status == "idle" and not facts.flags and not facts.local_activity
 
     def summary(self) -> dict:
         m = self.metadata
@@ -854,7 +864,12 @@ class ThreadState:
             "pendingUncertain": facts.pending_uncertain
             or bool((facts.flags or self.waiting_children) and not self.pending),
             "attached": facts.attached,
-            "attachNote": self.attach_note,
+            "planReleasePending": bool(self.plan_release_until),
+            "attachNote": (
+                "正在等待 Codex 卸载会话，卸载后请手动恢复。若其他客户端仍在使用，约两分钟后会恢复监控。"
+                if self.plan_release_until
+                else self.attach_note
+            ),
             "activeTurnId": facts.active_turn,
             "activeTurnStartedAt": active_started_at,
             "canSend": facts.can_accept_direct_input,

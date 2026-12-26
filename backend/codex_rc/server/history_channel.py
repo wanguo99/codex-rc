@@ -8,6 +8,7 @@ from websockets.exceptions import ConnectionClosed
 
 from ..plan_tool import CONFIG_READ_PARAMS
 from ..rpc import AppServer, RpcError, is_workspace_routing_ready
+from ..session_scan import valid_id
 from ..transport import HistoryChannelRetiring
 from ..usage import Usage
 
@@ -21,6 +22,18 @@ def _plan_tool_read(params):
         isinstance(params, dict)
         and params.keys() == CONFIG_READ_PARAMS.keys()
         and all(params[key] is value for key, value in CONFIG_READ_PARAMS.items())
+    )
+
+
+def _queue_probe(params):
+    # A single queued input can include an image. Keep the response off the
+    # live subscription and permit only an existence check, never pagination.
+    return (
+        isinstance(params, dict)
+        and params.keys() == {"threadId", "limit"}
+        and valid_id(params["threadId"])
+        and type(params["limit"]) is int
+        and params["limit"] == 1
     )
 
 
@@ -44,7 +57,8 @@ class _HistoryClient(AppServer):
     async def send(self, msg, *, before_send=None):
         method = msg.get("method")
         if method not in HISTORY_METHODS and not (
-            method == "config/read" and _plan_tool_read(msg.get("params"))
+            (method == "config/read" and _plan_tool_read(msg.get("params")))
+            or (method == "thread/queue/list" and _queue_probe(msg.get("params")))
         ):
             raise PermissionError("Read-only history connection")
         await super().send(msg, before_send=before_send)
@@ -97,9 +111,12 @@ class TargetAppServer(AppServer):
 
     async def call(self, method, params, timeout=20, *, before_send=None):
         config = method == "config/read"
+        queue = method == "thread/queue/list"
         if config and not _plan_tool_read(params):
             raise PermissionError("Invalid configuration read")
-        if not config and method not in ITEM_READS:
+        if queue and not _queue_probe(params):
+            raise PermissionError("Invalid queue probe")
+        if not config and not queue and method not in ITEM_READS:
             return await super().call(method, params, timeout, before_send=before_send)
 
         async with asyncio.timeout(timeout), self._history_lock:
@@ -107,7 +124,7 @@ class TargetAppServer(AppServer):
             try:
                 previous = self._history
                 client = await self._open_history()
-                if config:
+                if config or queue:
                     if (
                         not self.codex_home
                         or client.codex_home != self.codex_home

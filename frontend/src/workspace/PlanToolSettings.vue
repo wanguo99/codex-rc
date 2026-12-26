@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { definitelyNotSent } from '../api'
 import { changePlanTool, checkPlanTool, readPlanTool, type PlanTool } from '../adapters/planTool'
 import { operationSettled } from '../domain/operation'
 import type { EnvironmentScope } from '../domain/scope'
+import type { ThreadSummary } from '../domain/session'
 
 // Both entry points key this panel to a single connection epoch.
-const props = defineProps<{ scope: EnvironmentScope; label: string; disabled: boolean }>()
+const PlanRelease = defineAsyncComponent(() => import('./PlanRelease.vue'))
+const props = defineProps<{
+  scope: EnvironmentScope
+  thread?: ThreadSummary
+  label: string
+  disabled: boolean
+}>()
+const releasing = defineModel<boolean>('releasing')
 const lifetime = new AbortController()
 const snapshot = ref<PlanTool>()
 const busy = ref('')
@@ -35,7 +43,7 @@ function toggle(event: Event) {
   opened.value = (event.currentTarget as HTMLDetailsElement).open
   confirming.value = false
   checked.value = false
-  if (opened.value && !busy.value && !receipt.value) void load()
+  if (opened.value && !busy.value && !receipt.value && !releasing.value) void load()
 }
 async function load(message = '') {
   busy.value = '正在核对配置…'
@@ -55,7 +63,7 @@ async function submit(review = false) {
   const { signal } = lifetime
   const { scope } = props
   const id = receipt.value
-  if (busy.value || !opened.value || signal.aborted) return
+  if (busy.value || !opened.value || signal.aborted || releasing.value) return
   const settings = snapshot.value
   const revision = settings?.writable ? (settings.revision ?? '') : ''
   if (!id && (props.disabled || !confirming.value || !revision)) return
@@ -147,9 +155,23 @@ async function submit(review = false) {
                 </button>
               </div>
             </template>
-            <button v-else type="button" class="outline" :disabled="disabled" @click="confirming = true">
+            <button
+              v-else
+              type="button"
+              class="outline"
+              :disabled="disabled || releasing"
+              @click="confirming = true"
+            >
               {{ action }}计划工具
             </button>
+            <PlanRelease
+              v-if="thread && snapshot.enabled != null && !confirming"
+              :scope="scope"
+              :thread="thread"
+              :enabled="snapshot.enabled"
+              :disabled="disabled || !opened"
+              @lock="releasing = $event"
+            />
           </template>
         </template>
       </template>
@@ -168,14 +190,14 @@ summary {
   font-weight: 600;
 }
 .tool-content,
-.tool-actions {
+:deep(.tool-actions) {
   display: grid;
   gap: 8px;
 }
-.tool-actions {
+:deep(.tool-actions) {
   grid-template-columns: 1fr 1fr;
 }
-button {
+:deep(button) {
   min-height: 44px;
 }
 </style>

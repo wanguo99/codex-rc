@@ -89,11 +89,18 @@ export function batchItemSettled(item: LifecycleBatchResult) {
 export function lifecycleEligible(
   thread: Pick<
     ThreadSummary,
-    'status' | 'activeTurnId' | 'needsAttention' | 'pendingUncertain' | 'pendingCount' | 'flags'
+    | 'status'
+    | 'activeTurnId'
+    | 'needsAttention'
+    | 'pendingUncertain'
+    | 'pendingCount'
+    | 'flags'
+    | 'planReleasePending'
   >,
   action: LifecycleAction | 'resume',
   archived: boolean,
 ) {
+  if (thread.planReleasePending) return false
   if (action === 'rename') return true
   if (action === 'unarchive') return archived
   if (action === 'archive' && archived) return false

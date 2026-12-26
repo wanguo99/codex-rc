@@ -13,6 +13,7 @@ const props = defineProps<
 >()
 
 const sending = ref(false)
+const releasing = ref(false)
 const sent = ref(false)
 const result = ref('')
 const lifetime = new AbortController()
@@ -26,7 +27,7 @@ const hint = computed(() => {
     : '将发送一条消息，开启新一轮核对进度。'
 })
 async function update() {
-  if (!props.requestPlan || sending.value || props.busy || sent.value) return
+  if (!props.requestPlan || sending.value || props.busy || sent.value || releasing.value) return
   sending.value = true
   const next = props.thread.activeTurnId
     ? '从当前进度继续，每完成一个阶段就更新完整清单。'
@@ -56,10 +57,21 @@ watch(
 </script>
 <template>
   <section class="task-card" aria-label="更新阶段进度">
-    <button type="button" class="outline" :disabled="busy || sending || sent || !requestPlan" @click="update">
+    <button
+      type="button"
+      class="outline"
+      :disabled="busy || sending || sent || releasing || !requestPlan"
+      @click="update"
+    >
       {{ sending ? '正在发送…' : '更新工作计划' }}
     </button>
     <p class="muted" role="status">{{ sent ? '已发送请求。进度以 Codex 实际上报为准。' : result || hint }}</p>
-    <PlanToolSettings :scope="scope" :label="environment" :disabled="!writable" />
+    <PlanToolSettings
+      v-model:releasing="releasing"
+      :scope="scope"
+      :thread="scope.threadId === thread.id ? thread : undefined"
+      :label="environment"
+      :disabled="!writable || busy || sending"
+    />
   </section>
 </template>

@@ -39,6 +39,7 @@ export interface ThreadSummary {
   pendingUncertain?: boolean
   attached: boolean
   attachNote: string
+  planReleasePending?: boolean
   activeTurnId: string | null
   activeTurnStartedAt?: number | null
   canSend: boolean

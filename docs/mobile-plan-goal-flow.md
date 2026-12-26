@@ -140,6 +140,16 @@
 - 在「工作计划」或已连接设备的「连接详情」展开[计划工具设置](user-guide.md#计划工具设置)。仅在用户二次确认后调用 [App Server 配置接口](https://developers.openai.com/codex/app-server/) 修改目标系统账号的 `tools.update_plan.enabled`。关闭写入 `false`，不会删除这项配置。其他客户端使用同一账号配置时也会受影响。设置操作不发消息，不切换模式，不创建目标。
 - [0.180.0 的运行时配置刷新](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/core/src/config/runtime_refresh.rs#L154-L231)不会为已加载实例重算此开关。正在运行的会话可继续执行，已卸载的历史会话由用户明确恢复后再使用新配置。界面显示账号层的值，不推断某个活动轮次拿到了哪些工具。
 
+### 原会话重新读取计划工具设置
+
+如果已开启工具而原会话仍报告缺少 `update_plan`，先让现有任务继续执行。等会话空闲、没有活动目标和待处理请求时，在「工作计划」的「计划工具设置」点「应用到原会话」。[分步操作](user-guide.md#应用到原会话)包含确认、等待和手动恢复。下图使用合成数据。
+
+| 核对已保存的开关，点「应用到原会话」 | 阅读影响范围，再点「确认应用」 |
+| --- | --- |
+| ![已开启计划工具的原会话入口](images/mobile-plan-flow/apply-original.png) | ![确认暂停这一条会话的 RC 订阅，其他会话继续监控](images/mobile-plan-flow/release-confirm.png) |
+
+[取消订阅](https://developers.openai.com/codex/app-server/#unsubscribe-from-a-loaded-thread)只释放 RC 这一端。[Codex 0.180.0 的卸载延时](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/config/src/config_toml.rs#L360-L367)默认是 60 秒，从失去最后一个订阅者开始计算。卸载会关闭该会话的 MCP 连接，工具临时状态可能丢失。RC 等待期间仍核对已加载列表。约两分钟后若会话仍在使用，RC 恢复监控。看到「恢复会话」才说明可以按原 ID 重新接入。具体核验条件见[等待原会话卸载](architecture-overview.md#等待原会话卸载)。
+
 ### 用户一次确认，后台分步核验
 
 1. 在同一会话的操作顺序中复核身份、目标授权、代次、接入状态、空闲状态、待交互、未决写入、模式、提案版本和目标是否存在。若方案已变化，请用户核对新版。
@@ -190,6 +200,7 @@
 
 按 [Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2) 源码核对，未运行其服务。RC 借鉴了主动写入所选模式、同步原生状态以及分开展示方案与步骤的做法。为支持 Goal 持续跟踪，开工动作采用一次明确的原生目标创建。
 
+- [会话订阅管理](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/server/utils/gateway/runtime/thread-controller.ts#L196-L246)在仍有工作时保留订阅。RC 在空闲时由用户确认释放单条订阅，等待中若发现新交互会优先恢复监控。
 - [执行步骤](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/items/planning/TurnPlanItem.vue#L17-L47)按原生顺序显示状态图标。RC 也按原生状态标记完成，在手机上另加阶段编号和文字，方便快速定位。
 - [模式选择](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/composables/composer/useComposerTurnSubmit.ts#L153-L165)复用当前模型、推理强度并保存会话设置。Gateway 的注释明确提到，只保存在页面的标志可能和恢复后的会话状态不一致。
 - [方案正文](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/items/planning/PlanItem.vue#L15-L24)与[执行步骤](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/items/planning/TurnPlanItem.vue#L17-L52)分开渲染。Gateway 将同一轮的[计划更新合并到同一条记录](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/shared/thread-history/canonical-events.ts#L39-L46)，从已载入历史[倒序找最近一份计划](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/utils/thread-plan.ts#L6-L27)。
@@ -225,6 +236,19 @@
 | 已有执行轮，另一客户端同时接入 | 先发出合成任务，再追加更新请求。只启动一轮，两端各收到一次步骤更新，RC 显示已完成、进行中、待开始三种状态 |
 
 另用隔离的原生后台和回环模型连续上报三份清单，同一轮和同一份三阶段计划，两个原生客户端各收到三次更新。逐次读取 RC 详情，完成数从 1 增至 2、3，三次修订标记各不相同。整轮结束后仍有三项已完成。浏览器模拟回归另行验证未收到最后一次完成上报时保留 2 / 3。
+
+### 原会话卸载和恢复的隔离验证
+
+2026-12-26，使用临时账号、独立 Codex 0.180.0、回环 SSH 和模拟模型。WebKit 手机视口与 Chromium 桌面视口通过临时 HTTPS 和 WSS 访问同一条有历史、目标已暂停的合成会话。模型请求中的工具列表用来核验结果，以下时间为单次观察值。
+
+| 场景 | 观察结果 |
+| --- | --- |
+| 手机端保存设置并确认应用，后台使用默认延时 | 两端都显示等待。取消订阅得到确认后约 64 秒，两端都能手动恢复。电脑点击一次，两端重新接入，分别保留各自草稿和原历史。下一次合成请求包含 `update_plan` |
+| 额外的原生客户端一直订阅 | 两端约两分钟后恢复监控。没有调用历史恢复，目标保持暂停，已加载实例的工具列表未改变 |
+| 原会话之后另有 32 条合成历史，后台卸载延时为零 | 原会话已在历史首页之外，两端合计补查两次原 ID。即使跳过「等待卸载」，仍能手动恢复。两端仅发送一次恢复请求，各自草稿保留 |
+| 单独用 HTTP 重复提交同一操作 ID，随后让其他客户端离开 | 复用原回执。其他会话正常，后台卸载后三次扫描没有自动恢复。手动恢复后原 ID、五个轮次 ID 和暂停的目标均保留 |
+
+保存、释放和手动恢复均未额外调用模型。生产设备的配置、项目策略和其他订阅者会影响结果，本次没有操作真实用户会话。
 
 ### 两个浏览器同步开关
 

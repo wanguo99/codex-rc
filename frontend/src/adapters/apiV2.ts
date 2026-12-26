@@ -47,7 +47,7 @@ const getWorkspace = <T>(path: string, signal: AbortSignal, onBusy?: () => void)
   getWhenAvailable<T>('/api/v2' + path, signal, onBusy)
 const CATALOG_PAGE_SIZE = 30
 export const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
-const threadPath = (ref: SessionRef) =>
+export const threadPath = (ref: SessionRef) =>
   targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
 function checkThread(
   ref: SessionRef,
