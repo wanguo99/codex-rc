@@ -12,7 +12,7 @@ import secrets
 import time
 import unicodedata
 
-from .domain import CHAT_ITEM_TYPES, Conflict, item_field, item_timing
+from .domain import TRANSCRIPT_ITEM_TYPES, Conflict, item_field, item_timing
 from .history_loading import HistoryBudget
 
 
@@ -88,7 +88,7 @@ class HistorySearch:
             if (
                 not turn_id
                 or not item_id
-                or item.get("type") not in CHAT_ITEM_TYPES
+                or item.get("type") not in TRANSCRIPT_ITEM_TYPES
                 or (turn_id, item_id) in seen
             ):
                 continue

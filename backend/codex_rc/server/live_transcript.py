@@ -3,10 +3,11 @@
 from ..session_history import completed_duration
 from ..domain import (
     ACTIVITY_ITEM_TYPES,
-    CHAT_ITEM_TYPES,
+    TRANSCRIPT_ITEM_TYPES,
     MAX_TEXT,
     TRANSCRIPT_PAGE_BYTES,
     budget_item,
+    transcript_item,
     has_activity,
     json_bytes,
 )
@@ -46,7 +47,7 @@ def live_projection(state):
         for item in reversed(native["items"]):
             if remaining <= 0:
                 break
-            if item.get("type") not in CHAT_ITEM_TYPES or not item.get("text"):
+            if item.get("type") not in TRANSCRIPT_ITEM_TYPES or not item.get("text"):
                 continue
             shown = {
                 k: item[k]
@@ -64,6 +65,7 @@ def live_projection(state):
                 if k in item
             }
             shown["text"] = shown["text"][:MAX_TEXT]
+            shown = transcript_item(shown)
             size = json_bytes(shown)
             if size > budget:
                 remaining = 0

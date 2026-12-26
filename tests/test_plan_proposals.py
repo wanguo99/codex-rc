@@ -5,6 +5,8 @@ import unittest
 from unittest.mock import AsyncMock
 
 from codex_rc.domain import MAX_TEXT, ThreadState
+from codex_rc.history_search import HistorySearch
+from codex_rc.server.live_transcript import activity_projection, live_patch, live_projection
 from codex_rc.sessions import Conflict, SessionManager
 from test_sessions import OTHER, T, history_pages, metadata
 
@@ -35,6 +37,23 @@ class ProposalTests(unittest.TestCase):
 
     def finish(self, ident, *items, status="completed"):
         self.state.apply(event("turn/completed", turn=turn(ident, *items, status=status)))
+
+    def test_streaming_plan_is_a_chat_reply_and_steps_stay_separate(self):
+        self.start("a")
+        self.state.apply(event("turn/plan/updated", turnId="a", plan=steps("pending")))
+        self.state.apply(event("item/plan/delta", turnId="a", itemId="proposal", delta="# Draft"))
+        first = live_projection(self.state)
+        self.assertEqual(first[0]["items"][0]["type"], "agentMessage")
+        self.assertEqual(first[0]["items"][0]["text"], "# Draft")
+        self.assertFalse(first[0]["hasActivity"])
+        self.state.apply(event("item/plan/delta", turnId="a", itemId="proposal", delta=" body"))
+        patch = live_patch(first, live_projection(self.state))
+        self.assertEqual(patch["turns"][0]["items"][0]["delta"], " body")
+        self.finish("a", plan("# Final"))
+        self.assertEqual([i["text"] for i in live_projection(self.state)[0]["items"]], ["# Final"])
+        self.assertEqual(activity_projection(self.state)["items"], [])
+        self.assertEqual(self.state.turns["a"]["items"][0]["type"], "plan")
+        self.assertEqual(self.plans.proposal["text"], "# Final")
 
     def test_authoritative_item_replaces_deltas_and_revisions_follow_only_content(self):
         self.start("a")
@@ -244,6 +263,24 @@ class HistoryProposalTests(unittest.IsolatedAsyncioTestCase):
         self.manager.connected = True
         self.manager.rpc = AsyncMock()
 
+    async def test_history_splits_commands_from_plan_body(self):
+        command = {"id": "cmd", "type": "commandExecution", "command": "pwd"}
+        self.manager.rpc.call.side_effect = history_pages(
+            self, [{"turnId": "a", "item": item} for item in [plan("## Proposal"), command]]
+        )
+        page = await self.manager.history.transcript(T, None)
+        self.assertTrue(page["turns"][0]["hasActivity"])
+        self.assertEqual([i["text"] for i in page["turns"][0]["items"]], ["## Proposal"])
+        activity = await self.manager.history.turn_activity(T, "a", None, 10)
+        self.assertEqual([i["id"] for i in activity["items"]], ["cmd"])
+        self.manager.rpc.call.side_effect = None
+        self.manager.rpc.call.return_value = {
+            "data": [{"turnId": "a", "item": plan("## Proposal")}],
+            "nextCursor": None,
+        }
+        hits = await HistorySearch(self.manager).page(T, "proposal", None)
+        self.assertEqual([(m["itemId"], m["role"]) for m in hits["matches"]], [("proposal", "agent")])
+
     async def test_buffered_native_item_wins_over_partial_attachment_without_extra_reads(self):
         self.state.attached = False
 
@@ -375,7 +412,8 @@ class HistoryProposalTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.state.proposals.proposal)
         older = await read(T, page["nextCursor"])
         self.assertEqual(self.state.proposals.proposal["text"], "recent")
-        self.assertNotIn("recent", json.dumps(older))
+        (reply,) = older["turns"][-1]["items"]
+        self.assertEqual((reply["id"], reply["type"], reply["text"]), ("proposal", "agentMessage", "recent"))
         self.assertEqual(self.manager.rpc.call.await_count, 8)
         self.assertTrue(
             all(

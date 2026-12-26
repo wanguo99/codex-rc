@@ -21,7 +21,8 @@ TRANSCRIPT_PAGE_SIZE = 30
 TRANSCRIPT_MAX_PAGE_SIZE = 50
 TRANSCRIPT_PAGE_BYTES = 256 * 1024
 CHAT_ITEM_TYPES = frozenset({"userMessage", "agentMessage"})
-ACTIVITY_ITEM_TYPES = frozenset({"commandExecution", "fileChange", "plan", "mcpToolCall"})
+TRANSCRIPT_ITEM_TYPES = CHAT_ITEM_TYPES | {"plan"}
+ACTIVITY_ITEM_TYPES = frozenset({"commandExecution", "fileChange", "mcpToolCall"})
 SAVED_PAGE_SIZE = 40
 SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
 MAX_TEXT = 30000
@@ -99,6 +100,11 @@ def item_field(item: dict, field: str) -> str | None:
 
 def json_bytes(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+
+def transcript_item(item: dict) -> dict:
+    """Render native proposals as replies without changing the cached item or proposal identity."""
+    return item | {"type": "agentMessage"} if item["type"] == "plan" else item
 
 
 def budget_item(item: dict, limit: int) -> dict:
@@ -794,7 +800,7 @@ class ThreadState:
         for turn in reversed(self.turns.values()):
             activity_at = max(activity_at, turn.get("completedAt") or 0, turn.get("startedAt") or 0)
             for item in reversed(turn["items"]):
-                if item["type"] not in ("userMessage", "agentMessage") or not item.get("text"):
+                if item["type"] not in CHAT_ITEM_TYPES or not item.get("text"):
                     continue
                 if last_message is None:
                     last_message_at = message_time(item)
@@ -1066,7 +1072,10 @@ class ThreadState:
             self.retry_progress = None
         if turn.get("status") in {"completed", "failed", "interrupted"}:
             for item in existing["items"]:
-                if item.get("type") == "agentMessage" and item.get("status") in (None, "inProgress"):
+                if item.get("type") in ("agentMessage", "plan") and item.get("status") in (
+                    None,
+                    "inProgress",
+                ):
                     item["status"] = turn["status"]
         self.prune(existing)
 
