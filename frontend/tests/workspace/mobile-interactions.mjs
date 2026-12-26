@@ -323,7 +323,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
           const row = el.getBoundingClientRect()
           const buttons = [...el.querySelectorAll('.row-quick-actions button')]
           return (
-            buttons.length === 5 &&
+            buttons.length === 4 &&
             buttons.every((b) => {
               const r = b.getBoundingClientRect()
               const range = document.createRange()

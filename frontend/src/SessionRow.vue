@@ -22,7 +22,6 @@ const props = defineProps<{
   pinned: boolean
   quickActions?: {
     open: boolean
-    progress?: boolean
     pin?: QuickAction
     rename?: QuickAction
     delete?: QuickAction
@@ -50,7 +49,6 @@ const emit = defineEmits<{
   clockVisible: [boolean]
   mute: []
   pin: []
-  progress: [HTMLElement | null]
   manage: [QuickLifecycleAction, HTMLElement | null]
 }>()
 
@@ -63,7 +61,6 @@ const metadata = computed(() =>
 )
 const actionCount = computed(
   () =>
-    Number(!!props.quickActions?.progress) +
     Number(!!props.quickActions?.pin) +
     Number(props.muted !== undefined) +
     Number(!!props.quickActions?.rename) +
@@ -82,10 +79,6 @@ function closeActions(restore = false) {
   if (!props.quickActions?.open) return
   emit('actionsChange', false)
   if (restore) void nextTick(() => actionsButton.value?.focus({ preventScroll: true }))
-}
-function showProgress() {
-  closeActions()
-  emit('progress', actionsButton.value)
 }
 function toggleMute() {
   closeActions(true)
@@ -248,15 +241,6 @@ function escapeActions(event: KeyboardEvent) {
           @click="toggleMute"
         >
           {{ muted ? '取消勿扰' : '勿扰' }}
-        </button>
-        <button
-          v-if="quickActions.progress"
-          type="button"
-          class="quick-progress"
-          aria-label="任务进度"
-          @click="showProgress"
-        >
-          进度
         </button>
         <button
           v-if="quickActions.rename"

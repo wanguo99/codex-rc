@@ -8,7 +8,6 @@ import type { ThreadSummary } from '../domain/session'
 
 const TaskProgress = defineAsyncComponent(() => import('./TaskProgress.vue'))
 const props = defineProps<{
-  initialProgress?: boolean
   progress?: {
     scope: SessionRef
     adapter: WorkspaceAdapter
@@ -28,7 +27,7 @@ const props = defineProps<{
   canInspect: boolean
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
 }>()
-const viewingProgress = ref(!!props.initialProgress)
+const viewingProgress = ref(false)
 const emit = defineEmits<{
   close: []
   copyId: []

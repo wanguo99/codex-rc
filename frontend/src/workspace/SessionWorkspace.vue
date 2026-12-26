@@ -1225,18 +1225,6 @@ function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   const row = refs.value.find(matchesSession(scope))
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
 }
-const quickProgress = ref(false)
-watch(
-  management,
-  (entry) => {
-    if (!entry) quickProgress.value = false
-  },
-  { flush: 'sync' },
-)
-function openProgress(row: Row, anchor: HTMLElement | null) {
-  openManagement(row, anchor)
-  quickProgress.value = !!management.value
-}
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
 async function inspectDeletion(signal: AbortSignal) {
   const row = managedRow.value
@@ -2688,7 +2676,6 @@ function openTerminal() {
                 !batchMode && (!archived || manageThreads)
                   ? {
                       open: quickActionsRow === rowKey(row),
-                      progress: !archived && row.loaded !== false && lifecycleScopeAvailable(row),
                       pin: !archived
                         ? { disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)] }
                         : undefined,
@@ -2716,7 +2703,6 @@ function openTerminal() {
               :mute-busy="savingSettings"
               @mute="toggleMute(row)"
               @pin="togglePin(row)"
-              @progress="openProgress(row, $event)"
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
@@ -3198,7 +3184,6 @@ function openTerminal() {
       :inert="previewMenu"
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
-      :initial-progress="quickProgress"
       :progress="
         !previewMenu && !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
           ? { scope: menuRow, adapter: props.adapter, current: identityCurrent, writable: writeReady }

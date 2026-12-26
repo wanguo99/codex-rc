@@ -3,7 +3,7 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 
-test('task progress: swipe opens the scoped child transcript, plan and explicit goal controls', () =>
+test('task progress: chat management opens the scoped child transcript, plan and explicit goal controls', () =>
   withWorkspaceFixture(
     async (ctx) => {
       const { page, sessionRow, versions, a } = ctx
@@ -77,22 +77,17 @@ test('task progress: swipe opens the scoped child transcript, plan and explicit 
       })
       await loginWorkspace(ctx)
       const entry = sessionRow('项目 A')
-      await entry.locator('.thread-row').evaluate((el) => {
-        for (const [type, x] of [
-          ['touchstart', 230],
-          ['touchmove', 160],
-          ['touchend', 65],
-        ]) {
-          const e = new Event(type, { bubbles: true, cancelable: true })
-          const points = [{ identifier: 7, clientX: x, clientY: 200 }]
-          Object.defineProperties(e, {
-            touches: { value: type === 'touchend' ? [] : points },
-            changedTouches: { value: points },
-          })
-          el.dispatchEvent(e)
-        }
-      })
-      await entry.getByRole('button', { name: '任务进度' }).click()
+      await entry.locator('.row-more').click()
+      assert.deepEqual(
+        (await entry.locator('.row-quick-actions button').allTextContents()).map((text) => text.trim()),
+        ['置顶', '勿扰', '重命名', '删除'],
+      )
+      await entry.locator('.row-more').click()
+      await entry.locator('.thread-row').click()
+      const draft = page.getByLabel('会话消息输入')
+      await draft.fill('保留未发送草稿')
+      await page.getByRole('button', { name: '当前会话更多操作' }).click()
+      await page.getByRole('dialog', { name: '会话管理' }).getByRole('button', { name: '任务进度' }).click()
       const panel = page.getByRole('dialog', { name: '任务进度' })
       await panel.getByText('检查发送操作', { exact: true }).waitFor()
       await panel.getByText('进行中 · 验证并发').waitFor()
@@ -110,7 +105,8 @@ test('task progress: swipe opens the scoped child transcript, plan and explicit 
       assert.equal(calls[0].expectedUpdatedAt, 12)
       assert.equal(calls[0].change, 'pause')
       await panel.getByRole('button', { name: '关闭任务进度' }).click()
-      await entry.waitFor()
+      await draft.waitFor()
+      assert.equal(await draft.inputValue(), '保留未发送草稿')
       assert.deepEqual(ctx.lifecycleWrites, [])
       assert.deepEqual(ctx.commandWrites, [])
     },

@@ -145,7 +145,7 @@ export async function runRecoveryMarkers(context) {
   await quickToggle.click()
   assert.deepEqual(
     (await quickActions.getByRole('button').allTextContents()).map((label) => label.trim()),
-    ['置顶', '勿扰', '进度', '重命名', '删除'],
+    ['置顶', '勿扰', '重命名', '删除'],
   )
   await page.setViewportSize({ width: 320, height: 800 })
   assert.ok(
