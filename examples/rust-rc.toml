@@ -1,0 +1,29 @@
+# Rust CLI 试用配置。复制到测试账号的私有目录，再使用 codex-rc -c rust-rc.toml。
+# 初次启动由服务创建独立目录。请勿指定 Python 版的配置、数据库或备份目录。
+config_dir = "~/.codex-rc-rust-test"
+port = 6202
+remember_days = 30
+ssh_direct_only = true
+
+# 手机接入时，在首次运行前选择一块可信私网网卡的实际 IPv4 地址。
+# lan_host = "192.168.50.20"
+# 配置自备证书时同时填写两项。证书的 SAN 应覆盖实际访问地址。
+# tls_cert = "lan.crt"
+# tls_key = "lan.key"
+
+# 首次启动完成后，为各平台分别创建核验过的主机公钥文件，再打开对应行。
+# ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.linux"
+# windows_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.windows"
+# macos_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.macos"
+
+# 仅接入启动 RC 的系统账号时，需要同时填写以下三项。
+# owner 填获授权 Web 用户的 UUID，endpoint 在本机对应平台文件中固定。
+# self_ssh_owner_user_id = "00000000-0000-0000-0000-000000000000"
+# self_ssh_endpoint = "127.0.0.1:22"
+# Windows 用 windows-default，macOS 用 macos-default，Linux 用固定绝对 Socket 路径。
+# self_ssh_socket = "windows-default"
+
+# 可选。仅限指定私网内的非本机 SSH 22 端口，先在 Web 核实 Ed25519 指纹。
+# ssh_auto_first_use_networks = ["192.168.50.0/24"]
+# 若只允许 Linux 首次确认，改用 ssh_first_use_networks。
+# ssh_first_use_networks = ["192.168.50.0/24"]

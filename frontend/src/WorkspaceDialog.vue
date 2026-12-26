@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { coreSessionsOnly } from './adapters/deployment'
 import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ModelChoice, ModelOption } from './domain/usage'
@@ -46,6 +47,7 @@ const retryModels = ref(0)
 watch(
   [targetKey, retryModels],
   (_, __, cleanup) => {
+    if (coreSessionsOnly) return
     const scope = target.value
     models.value = []
     model.value = ''
@@ -322,11 +324,11 @@ const backdropEvents = backdropDismiss(dismiss)
               </svg>
             </button>
           </div>
-          <label class="connection"
+          <label v-if="!coreSessionsOnly" class="connection"
             >会话名（可选）<input v-model="name" :disabled="busy" :aria-invalid="tooLong"
           /></label>
           <p v-if="tooLong" class="error" role="alert">会话名最多 120 个字符。</p>
-          <template v-if="target">
+          <template v-if="target && !coreSessionsOnly">
             <p v-if="loadingModels" role="status" class="muted small">正在读取可用模型…</p>
             <div v-else-if="!models.length" role="status" class="muted small">
               模型列表不可用，将沿用设备默认设置。

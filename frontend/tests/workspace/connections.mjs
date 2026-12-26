@@ -192,35 +192,44 @@ test('connections: manager summary, search, state filters and narrow layout stay
   })
 })
 
-for (const [catalogEmpty, width] of [
+for (const [catalogEmpty, width, mac] of [
   [true, 375],
   [true, 1280],
   [false, 375],
   [false, 1280],
   [undefined, 390],
+  [false, 393, 'macos'],
+  [true, 1280, 'macos'],
 ]) {
-  test(`connections: first-use fingerprint precedes SSH password submission (empty=${catalogEmpty}, width=${width})`, async () => {
+  test(`connections: first-use fingerprint precedes SSH password submission (empty=${catalogEmpty}, width=${width}, mac=${mac})`, async () => {
     await loggedIn(async ({ page, commandWrites, lifecycleWrites }) => {
       await page.setViewportSize({ width, height: 800 })
       await page.route('**/api/v2/enrollment-policy', (route) =>
-        route.fulfill({ json: { selfService: true, firstUseAvailable: true, directOnly: true } }),
+        route.fulfill({
+          json: {
+            selfService: true,
+            firstUseAvailable: true,
+            directOnly: true,
+            windowsAvailable: true,
+            macosAvailable: !!mac,
+          },
+        }),
       )
       const confirmationId = '5fa2215e-39e3-469e-a479-5b87fb3c1c94'
       const fingerprint = `SHA256:${'a'.repeat(43)}`
       const endpoint = { address: '10.253.0.20', port: 22, linuxUser: 'fixture-user' }
-      const detected = width === 390 ? 'unknown' : catalogEmpty ? 'linux' : 'windows'
+      const detected =
+        width === 390 || width === 393 ? 'unknown' : mac || (catalogEmpty ? 'linux' : 'windows')
+      const platform = detected === 'unknown' ? mac || 'windows' : detected
       let submissions = 0
       await page.route('**/api/v2/ssh-host-check', (route) => {
         assert.deepEqual(route.request().postDataJSON(), endpoint)
         return route.fulfill({ json: { confirmationId, fingerprint, sshPlatform: detected } })
       })
       await page.route(
-        detected === 'linux' ? '**/api/v2/enroll-ssh' : '**/api/v2/enroll-windows-ssh',
+        platform === 'linux' ? '**/api/v2/enroll-ssh' : `**/api/v2/enroll-${platform}-ssh`,
         (route) => {
-          assert.equal(
-            route.request().postDataJSON()[detected === 'linux' ? 'linuxUser' : 'windowsUser'],
-            endpoint.linuxUser,
-          )
+          assert.equal(route.request().postDataJSON()[platform + 'User'], endpoint.linuxUser)
           submissions++
           const body = route.request().postDataJSON()
           assert.equal(body.credential.remember, false)
@@ -301,7 +310,7 @@ for (const [catalogEmpty, width] of [
       await submit.click()
       if (detected === 'unknown') {
         assert.ok(await dialog.getByRole('button', { name: '信任并连接' }).isDisabled())
-        await dialog.getByLabel('目标系统').selectOption('windows')
+        await dialog.getByLabel('目标系统').selectOption(platform)
       }
       await dialog.getByRole('button', { name: '信任并连接' }).click()
       await panel.getByText('设备已就绪。', { exact: true }).waitFor()

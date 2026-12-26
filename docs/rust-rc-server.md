@@ -1,0 +1,150 @@
+# Rust 命令行服务试用指南
+
+本分支在 `rust/` 中提供独立的 `codex-rc` 程序。可用现有 Web 工作台监控 Codex，从浏览器发送文字、给运行中的任务追加指令、处理人工审批和结构化提问、手动恢复历史及创建会话。请在独立测试账号和新目录试用。正式版的安装、升级和服务管理仍见[部署指南](getting-started.md)。
+
+| 运行 RC 的系统 | 构建目标 | 本机 SSH 账号 |
+| --- | --- | --- |
+| Linux x64 | `x86_64-unknown-linux-gnu` | 普通账号可独立授权，RC 进程账号需要指定 Web 所有者 |
+| Windows x64 | `x86_64-pc-windows-gnu`，本机可用 MSVC 工具链构建 | 仅限启动 RC 的当前账号和指定 Web 所有者 |
+| macOS Apple Silicon | `aarch64-apple-darwin` | 可连接多个普通账号，RC 进程账号需要指定 Web 所有者 |
+
+三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。Linux 上已运行隔离测试。Windows 和 macOS 已交叉编译，原生实机验收仍待完成。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
+
+## 首次启动
+
+在普通用户终端运行。不要使用 root、管理员提权终端或把首次启动的输出重定向到日志。程序内置 Web 文件，运行时无需安装 Node.js、Python、Rust 或 Docker。带有平台后缀的二进制可按以下名称放入单独目录。
+
+**Linux 或 macOS**
+
+```bash
+./codex-rc --data-dir ~/.codex-rc-rust-test
+```
+
+**Windows PowerShell**
+
+```powershell
+.\codex-rc.exe --data-dir "$HOME\.codex-rc-rust-test"
+```
+
+也可以从第一次启动就用 `-c` 读取[示例配置](../examples/rust-rc.toml)。尤其需要手机访问时，先配置下文的 `lan_host`。相对路径按 TOML 文件所在目录解析，`--data-dir` 按当前工作目录解析。两者同时出现时必须指向同一目录。
+
+1. 让程序创建一个全新目录。已有目录必须是当前用户独占的空目录或本程序已初始化的目录。程序检查目录权限、标记、数据库版本和密钥，拒绝打开 Python 服务的数据。
+2. 首次启动会显示 Web 所有者 UUID、仅显示一次的 `admin` 初始密码和 HTTPS 证书的 SHA-256 指纹。请私下保管这些信息。在浏览器中核对证书后访问 `https://127.0.0.1:6202/login`，登录后按提示更改密码。端口占用时启动失败，不自动换端口。
+3. 按 `Ctrl+C` 停止 RC。按下面步骤添加已核实的 SSH 主机公钥和授权，再用相同目录启动。停止 RC 会关闭它自己的连接，原终端的 Codex 继续运行。
+4. 用「连接管理」添加设备，输入 SSH 系统账号和凭据。Web 登录与系统登录相互独立。通过 SSH 认证和原生账号核验后，工作台会显示该目标的会话。
+
+假设将示例复制为当前目录的 `rust-rc.toml`，可以用以下命令检查和启动。Windows 将程序名换为 `.\codex-rc.exe`。
+
+```bash
+./codex-rc --package-info
+./codex-rc -c rust-rc.toml --check
+./codex-rc -c rust-rc.toml doctor
+./codex-rc -c rust-rc.toml
+```
+
+`--check` 和 `doctor` 用于已初始化的目录，检查时不发起 SSH 登录。不要通过环境变量把它指向其他服务的状态库。
+
+## 配置 SSH
+
+即使目标与 RC 在同一台机器上，也需要 SSH 服务、已核实的 Ed25519 主机公钥、系统账号认证以及目标账号可使用的 Codex CLI。新建时浏览目录需要该账号能访问 SFTP。目标端先确认既有终端使用的是共享 App Server。RC 只接入该后台，不直接打开本机控制 Socket。
+
+### 登记主机公钥
+
+请通过目标设备本机控制台或可信管理员取得并核验 `ssh_host_ed25519_key.pub`。按目标平台写入独立的 UTF-8 文本文件，每行包含 IPv4 地址与端口、公钥类型、Base64 公钥。示意中的占位符需要替换。
+
+```text
+[127.0.0.1]:22 ssh-ed25519 <核实过的公钥内容>
+```
+
+在首次创建的状态目录内新建这些文件，使用 `known_hosts.linux`、`known_hosts.windows`、`known_hosts.macos` 中实际需要的文件名。Linux 和 macOS 将权限设为 `0600`。Windows 请直接在该目录创建文件，继承该目录的私有 ACL。不要写入私钥、指纹摘要、SSH 登录密码或 Web 密码。
+
+在示例配置中启用相应字段。每个 SSH 端点只能属于一个平台，同一 Mac 的多个账号共用一个端点。
+
+```toml
+ssh_direct_only = true
+macos_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.macos"
+```
+
+连接远端设备时可以用相应的 `ssh_known_hosts`、`windows_ssh_known_hosts` 和 `macos_ssh_known_hosts`。仅对明确允许的私网，可选用 `ssh_auto_first_use_networks`，允许远端 SSH 22 端口首次确认。`ssh_first_use_networks` 仅限 Linux。首次确认先展示主机指纹，在另一可信渠道核对并选择正确系统后，RC 才进行 SSH 凭据认证。确认绑定当前 Web 账号、设备和 SSH 目标。本机必须预置公钥，不能走首次确认。
+
+### 允许启动 RC 的系统账号
+
+默认拒绝访问运行 RC 的系统账号。若要开放，除本机平台的主机公钥文件外，还要在示例中同时指定 Web 所有者、回环 SSH 端点和固定控制 Socket。以下是 Windows 的配置片段。将 UUID 换成指定 Web 账号的实际 ID，初始管理员的 ID 在首次启动时显示。
+
+```toml
+windows_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.windows"
+self_ssh_owner_user_id = "00000000-0000-0000-0000-000000000000"
+self_ssh_endpoint = "127.0.0.1:22"
+self_ssh_socket = "windows-default"
+```
+
+- **Windows** 使用 `windows-default`。本机仅允许启动 RC 的用户，按 SID 校验，仍须 SSH 认证。目标端须能在 SSH 非交互环境中运行 `cmd.exe /d /c codex app-server proxy`。可使用 npm 或独立 CLI，需确保 SSH 账号的 PATH 能找到 `codex`。
+- **macOS** 将字段换成 `macos_ssh_known_hosts` 和 `macos-default`。远程登录须允许相应的测试用户。普通账号无需服务账号授权。一个 Web 账号可分别添加多个系统账号，多个 Web 账号也可分别验证同一普通系统账号并共享其原生会话。各自保存的凭据、目标和设备独立。Mac 使用 SSH 执行固定的 `codex app-server proxy`。
+- **Linux** 使用 `ssh_known_hosts` 和实际的控制 Socket 绝对路径。普通账号使用 `/home/<login>/.codex/app-server-control/app-server-control.sock`。SSH 服务须允许打开指定的 StreamLocal 通道。
+
+本机均使用回环地址。RC 在 SSH 认证后再核验实际 UID 或 SID。管理员角色不会授予其他用户目标的访问权。首版登录名限 1 到 64 个 ASCII 字符，以字母或下划线开头，后续可用字母、数字、点、下划线和短横线。暂不支持域名、域账号写法及带空格的登录名。
+
+### 凭据、会话与恢复
+
+- SSH 密码可单次使用，只有明确勾选记住且连接验证成功后才加密保存。Ed25519 私钥仅供本次连接使用。暂不提供专用密钥管理和交互式 SSH 终端。
+- 手动连接优先复用已有共享后台。仅当固定探测确认标准路径的默认 Socket 缺失、授权仍有效时，才允许在同一 SSH 链路上尝试一次官方 `codex app-server daemon start`。后台无响应、公钥变化或权限不明时不得重启或接管后台。
+- 刷新和重新登录只会尝试恢复当前所有者已验证的连接。意外掉线默认按 3、5、15、30、60 秒退避，每一步检查有效的 Web 登录、授权、SSH 绑定和凭据版本。默认恢复不会启动后台。在「连接详情」显式启用扩展恢复后，才允许延长等待、服务重启后继续恢复和经确认缺失时的单次启动。手动断开持续生效。原生账号变化时请在「连接管理」核实后手动重连。
+- 已加载的会话要先通过当前账号的目录核验才能自动订阅。历史记录需要点击恢复，保持原 `threadId`，不会自动开始新任务。工作台只向当前订阅的会话推送正文。打开会话不会清除仍待处理的请求。遇到秘密输入或不支持的原生交互，请回到原终端处理。
+- 新建会话可选当前账号的常用目录，或通过 SFTP 浏览并在选定的非根目录下新建一级子目录。RC 对选择进行签名，在调用 `thread/start` 前用原生 `fs/getMetadata` 复核。此阶段限文本输入，未开放附件、归档删除、批量操作、模型设置和软件更新。
+
+## 手机访问
+
+默认仅通过回环 HTTPS 提供服务。若要在可信局域网内访问，在首次启动前将 `lan_host` 设为本机网卡的实际私网 IPv4 地址，例如 `192.168.50.20`。程序同时绑定回环和该地址，手机打开 `https://192.168.50.20:6202/login`。只允许信任的设备和网络访问该端口，不要把试用服务转发到公网。
+
+初次生成的自签证书包含回环、`localhost` 和当时配置的私网地址。请在受信任渠道核对指纹，再按设备要求配置证书信任。设备无法信任自签证书时，请同时指定 `tls_cert` 和 `tls_key`，使用设备信任的证书链与匹配的私钥。证书或网卡变化后，先用 `--check` 核验。后来新增的私网地址必须包含在证书 SAN 中，程序不会自行更换已有证书或改用 HTTP。
+
+## 开发与构建
+
+仓库根目录下使用 Node.js 22、Rust 1.101.0（含 rustfmt、Clippy）及相应系统的 C 编译工具链。Windows 原生构建推荐安装 MSVC C++ 构建工具和 Windows SDK，Mac 使用 Xcode Command Line Tools。先生成工作台，再编译带静态文件的 CLI。不要将运行目录或私有的主机文件放进 `frontend/dist`。
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+cargo fmt --manifest-path rust/Cargo.toml --check
+cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --locked
+cargo build --manifest-path rust/Cargo.toml --release --locked
+```
+
+本机构建结果位于 `rust/target/release/codex-rc` 或 `rust/target/release/codex-rc.exe`。内嵌前端之后可单独复制可执行文件。
+
+Linux x64 也可复用[仓库构建容器](shared-release.md#container-builder)。第一步准备镜像，`prepare` 联网准备锁定的依赖。`build` 只使用已提交源码，断网执行前端构建、Rust 格式检查、Clippy、测试和发布优化构建。不会发布或部署服务。
+
+```bash
+make builder
+bash scripts/container-build-rust.sh prepare
+bash scripts/container-build-rust.sh build
+cd ".local/artifacts/$(git rev-parse HEAD)/rust"
+sha256sum -c SHA256SUMS
+```
+
+构建使用指定提交的 `git archive`，依赖缓存存放于 `.local/rust-builder`。已有输出目录会阻止覆盖，可用 `OUT` 指定新的空输出位置。目标系统上的原生编译与运行测试仍需对应平台的工具链和机器。
+
+## 验证与边界
+
+验证脚本使用一次性状态目录、测试 SSH 服务器和合成账号。需要 Linux 普通用户、仓库 Python 3.13 开发虚拟环境、已安装的 Playwright Chromium、Linux x64 Codex CLI 和上面的构建镜像。以下示例针对已编译的 Linux CLI，运行时按需修改 `RC` 路径。
+
+```bash
+RC=rust/target/release/codex-rc
+PYTHONPATH=backend .venv/bin/python -B scripts/export-rust-schema.py --check
+PYTHONPATH=backend:tests .venv/bin/python -B scripts/test-rust-server.py "$RC" --browser --native --proxies
+bash scripts/test-rust-native.sh "$RC"
+```
+
+- `--browser` 从真实 HTTPS 页面登录，打开会话、人工处理请求并发送消息。`--native` 使用独立的 Codex 配置和前台 App Server 验证创建与断开。`--proxies` 在 Docker 内部网络验证双地址 HTTPS、主机指纹确认、两种代理命令、缺失探测、多账号隔离及目录选择。Windows 和 macOS 目标由 Linux 测试程序模拟。
+- `test-rust-native.sh` 在禁用外部网络的容器内运行官方 Linux CLI、两个客户端和本地合成模型，检查运行中会话接入、问答和审批重放、原终端联动、追加消息与手动恢复。需要时用 `CODEX_BIN` 指定 Linux x64 原生可执行文件。测试不挂载个人 Codex 目录，不使用真实模型账号。
+- Rust 的中央库沿用 schema 25。`rust/src/schema.sql` 从 Python 空库迁移生成，`export-rust-schema.py --check` 校验一致性。试用目录以独立标记隔离，仅对新库验证，不支持旧数据接管、跨版本回滚迁移或两套服务共用目录。
+- Rust 通过 v2 `coreSessionsOnly` 宣告核心会话范围，工作台按能力显示操作。只有声明 `macosAvailable` 的部署才展示 macOS。现有 Python 服务保留原平台范围。v2 HTTP 仍使用[源契约](api-v2.json)生成前端类型，测试以 Python 路由模型核对实际成功响应。
+
+### 原生设备验收清单
+
+1. 在普通权限 Windows x64、Apple Silicon Mac 上分别运行 `--package-info`，用空目录首次启动并修改初始密码。重启后核验旧口令失效、目录权限和证书指纹不变。
+2. Windows 本机经 SSH 连接启动账号，核验错误所有者、其他本机账号和变更的主机公钥均被拒绝。分别检查 npm 和独立 CLI 的非交互 PATH。
+3. Mac 本机使用两个普通测试账号，再用第二个 Web 账号单独认证其中之一，检查共享会话、请求解决同步及 RC 进程账号的专属限制。
+4. 在每个服务平台连接三类目标。使用合成会话检查待交互重放、消息追加、历史手动恢复、SFTP 目录、新建与断线恢复。核对关闭 RC 后原终端仍可继续。只在专用环境检查后台缺失时的启动。
+5. 用可信局域网手机浏览器验证 HTTPS 和 WSS。单独记录系统版本、Codex 版本、实际运行时长和失败项。交叉编译和容器模拟不能替代这些结果。

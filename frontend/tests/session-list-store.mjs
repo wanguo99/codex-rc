@@ -1691,6 +1691,10 @@ test('manual resume commands preserve the exact target address and raw ID throug
   )
   assert.throws(() => terminalResumeCommand('thread', { kind: 'unix', path: 'windows-default' }))
   assert.throws(() => terminalResumeCommand('thread\n', { kind: 'windows-default' }))
+  assert.equal(
+    terminalResumeCommand("test'id", { kind: 'macos-default' }),
+    "codex resume --remote unix:// 'test'\\''id'",
+  )
 })
 
 test('drive directories retain roots, labels, legacy collapse keys and per-target grouping', () => {

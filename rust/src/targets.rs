@@ -1,0 +1,238 @@
+//! The only SQL projection from a Web identity to an SSH destination.
+use crate::{
+    auth::User,
+    store::now,
+    trust::{Binding, Os, Pin},
+    web::{Api, App, BAD, DENIED, STALE},
+};
+use serde_json::{Value, json};
+use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
+use std::net::{Ipv4Addr, SocketAddrV4};
+
+const SELECT:&str="SELECT t.id,t.label,t.config_revision,b.id AS binding_id,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
+  a.operation_id,a.verified_at,a.error_code,
+  (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id) AS last_verified,
+  p.revision AS password_revision,p.updated_at AS password_updated,
+  coalesce(r.policy,'legacy') AS policy,coalesce(r.revision,0) AS recovery_revision,
+  r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.operation_id AS recovery_operation
+  FROM targets t JOIN target_grants g ON g.workspace_id=t.workspace_id AND g.target_id=t.id
+  JOIN approved_bindings b ON b.target_id=t.id AND b.workspace_id=g.workspace_id AND b.user_id=g.user_id
+  LEFT JOIN connection_attempts a ON a.rowid=(SELECT rowid FROM connection_attempts WHERE target_id=t.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+  LEFT JOIN target_passwords p ON p.target_id=t.id AND p.binding_id=b.id AND p.user_id=g.user_id AND p.workspace_id=g.workspace_id
+  LEFT JOIN target_recovery r ON r.target_id=g.target_id AND r.user_id=g.user_id AND r.workspace_id=g.workspace_id
+  WHERE t.kind='ssh' AND t.status='unconfigured' AND g.role='owner' AND b.enabled=1
+  AND g.user_id=? AND g.workspace_id=? AND t.id=coalesce(?,t.id) ORDER BY t.created_at,t.id";
+
+#[derive(Clone, PartialEq)]
+pub struct Target {
+    pub id: String,
+    pub workspace: String,
+    pub owner: String,
+    pub label: String,
+    pub revision: i64,
+    pub binding: Binding,
+    pub operation: Option<String>,
+    pub verified: Option<f64>,
+    pub error: Option<String>,
+    pub password: Option<String>,
+    pub updated: Option<f64>,
+    pub recovery: Recovery,
+}
+
+#[derive(Clone, PartialEq, Default)]
+pub struct Recovery {
+    pub policy: String,
+    pub revision: i64,
+    pub claimed: bool,
+    pub generation: Option<String>,
+    pub step: i64,
+    pub next: Option<f64>,
+    pub digest: Option<String>,
+    pub password: Option<String>,
+    pub operation: Option<String>,
+}
+
+impl Target {
+    pub fn new(user: &User, binding: Binding, label: String) -> Api<Self> {
+        Ok(Self {
+            id: crate::store::id(),
+            workspace: user.workspace.clone(),
+            owner: user.id.clone(),
+            label: label_text(&label)?,
+            revision: 1,
+            binding,
+            operation: None,
+            verified: None,
+            error: None,
+            password: None,
+            updated: None,
+            recovery: Recovery {
+                policy: "legacy".to_owned(),
+                ..Default::default()
+            },
+        })
+    }
+    fn decode(user: &User, row: SqliteRow) -> Api<Self> {
+        let login: String = row.try_get("linux_user")?;
+        let socket: String = row.try_get("socket_path")?;
+        let os = if socket == "windows-default" {
+            Os::Windows
+        } else if socket == format!("macos-default:{login}") {
+            Os::Macos
+        } else if socket.starts_with('/') {
+            Os::Linux
+        } else {
+            return Err(DENIED);
+        };
+        let ip: Ipv4Addr = row
+            .try_get::<String, _>("address")?
+            .parse()
+            .map_err(|_| DENIED)?;
+        let addr = SocketAddrV4::new(ip, row.try_get("port")?);
+        let binding = Binding {
+            id: row.try_get("binding_id")?,
+            addr,
+            login,
+            socket: if os == Os::Macos {
+                "macos-default".into()
+            } else {
+                socket
+            },
+            pin: Pin::parse(os, row.try_get("host_key")?).map_err(|_| DENIED)?,
+        };
+        let recovery = Recovery {
+            policy: row.try_get("policy")?,
+            revision: row.try_get("recovery_revision")?,
+            claimed: row
+                .try_get::<Option<bool>, _>("start_claimed")?
+                .unwrap_or(false),
+            generation: row.try_get("generation")?,
+            step: row.try_get::<Option<i64>, _>("step")?.unwrap_or(0),
+            next: row.try_get("next_at")?,
+            digest: row.try_get("binding_digest")?,
+            password: row.try_get("recovery_password")?,
+            operation: row.try_get("recovery_operation")?,
+        };
+        Ok(Self {
+            id: row.try_get("id")?,
+            label: row.try_get("label")?,
+            workspace: user.workspace.clone(),
+            owner: user.id.clone(),
+            revision: row.try_get("config_revision")?,
+            binding,
+            operation: row.try_get("operation_id")?,
+            verified: row.try_get("last_verified")?,
+            error: row.try_get("error_code")?,
+            password: row.try_get("password_revision")?,
+            updated: row.try_get("password_updated")?,
+            recovery,
+        })
+    }
+    pub fn manually_offline(&self) -> bool {
+        self.error.as_deref() == Some("manual_disconnect")
+    }
+    pub fn verified_password(&self) -> bool {
+        self.updated
+            .zip(self.verified)
+            .is_some_and(|(saved, verified)| saved <= verified)
+            && self.password.is_some()
+            && self.error.is_none()
+            && self.operation.is_some()
+            && self.recovery.password == self.password
+            && self.recovery.operation == self.operation
+            && self
+                .recovery
+                .digest
+                .as_ref()
+                .is_some_and(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+    }
+    pub fn can_restore(&self) -> bool {
+        self.recovery.policy != "disabled" && self.verified_password()
+    }
+    pub fn matches(&self, other: &Self) -> bool {
+        self.same_binding(other) && self.revision == other.revision
+    }
+    pub fn same_binding(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.owner == other.owner
+            && self.workspace == other.workspace
+            && self.binding == other.binding
+    }
+    pub async fn insert(&self, db: &mut SqliteConnection) -> Api<()> {
+        let time = now();
+        sqlx::query("INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES(?,?,?,'ssh','unconfigured',?)")
+            .bind(&self.id).bind(&self.workspace).bind(&self.label).bind(time).execute(&mut *db).await?;
+        sqlx::query(
+            "INSERT INTO target_grants(workspace_id,target_id,user_id,role) VALUES(?,?,?,'owner')",
+        )
+        .bind(&self.workspace)
+        .bind(&self.id)
+        .bind(&self.owner)
+        .execute(&mut *db)
+        .await?;
+        let b = &self.binding;
+        sqlx::query("INSERT INTO approved_bindings(id,workspace_id,user_id,label,address,port,linux_user,socket_path,host_key,enabled,target_id,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,1,?,?)")
+            .bind(&b.id).bind(&self.workspace).bind(&self.owner).bind(&self.label)
+            .bind(b.addr.ip().to_string()).bind(b.addr.port()).bind(&b.login).bind(b.persisted_socket())
+            .bind(&b.pin.key).bind(&self.id).bind(time).execute(db).await?;
+        Ok(())
+    }
+    pub async fn attempt(
+        &self,
+        db: &mut SqliteConnection,
+        operation: &str,
+        error: Option<&str>,
+    ) -> Api<()> {
+        let time = now();
+        sqlx::query("INSERT INTO connection_attempts(target_id,operation_id,created_at,verified_at,error_code) VALUES(?,?,?,?,?)")
+            .bind(&self.id).bind(operation).bind(time).bind(error.is_none().then_some(time)).bind(error).execute(db).await?;
+        Ok(())
+    }
+    pub fn info(&self, state: &str) -> Value {
+        json!({"id":self.id,"kind":"ssh","label":self.label,"status":"unconfigured","role":"owner","manageable":true,
+            "configRevision":self.revision,"connectionState":state,"lastVerifiedAt":self.verified,"terminalRestricted":true})
+    }
+    pub fn status(&self, state: &str, epoch: Option<&str>, error: Option<&str>) -> Value {
+        json!({"targetId":self.id,"binding":self.binding.view(&self.id,&self.label),"state":state,"connectionEpoch":epoch,
+            "operationId":self.operation,"lastVerifiedAt":self.verified,"errorCode":error,"manuallyDisconnected":self.manually_offline(),
+            "recoveryPolicy":self.recovery.policy,"recoveryRevision":self.recovery.revision})
+    }
+}
+
+pub fn label_text(raw: &str) -> Api<String> {
+    let s = raw.trim();
+    if s.is_empty() || s.chars().count() > 80 || s.chars().any(char::is_control) {
+        return Err(BAD);
+    }
+    Ok(s.to_owned())
+}
+pub async fn list(app: &App, user: &User) -> Api<Vec<Target>> {
+    user.recheck(app).await?;
+    sqlx::query(SELECT)
+        .bind(&user.id)
+        .bind(&user.workspace)
+        .bind(None::<&str>)
+        .fetch_all(&app.store.db)
+        .await?
+        .into_iter()
+        .map(|row| Target::decode(user, row))
+        .collect()
+}
+pub async fn lookup(db: &mut SqliteConnection, user: &User, target: &str) -> Api<Target> {
+    user.validate(db, false).await?;
+    let row = sqlx::query(SELECT)
+        .bind(&user.id)
+        .bind(&user.workspace)
+        .bind(target)
+        .fetch_one(&mut *db)
+        .await?;
+    Target::decode(user, row)
+}
+pub async fn get(app: &App, user: &User, target: &str) -> Api<Target> {
+    let t = lookup(&mut *app.store.db.acquire().await?, user, target).await?;
+    if app.stop.is_cancelled() {
+        return Err(STALE);
+    }
+    Ok(t)
+}

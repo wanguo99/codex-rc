@@ -29,6 +29,7 @@ type Options = {
   environments: Ref<EnvironmentSummary[]>
   refs: Readonly<Ref<Row[]>>
   initialArchived: boolean
+  archiveEnabled?: boolean
   preference: (row: Row) => Organization
   inputTime: (row: Row) => number
   timeSource: SessionTimeSource
@@ -157,7 +158,7 @@ export function useSessionList(options: Options) {
         { value: 'unread', label: '未读' },
         { value: 'error', label: '异常' },
         { value: 'unloaded', label: '未加载' },
-        { value: 'archived', label: '已归档' },
+        ...(options.archiveEnabled !== false ? [{ value: 'archived', label: '已归档' }] : []),
       ],
     },
     {

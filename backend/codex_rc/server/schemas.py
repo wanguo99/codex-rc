@@ -111,6 +111,8 @@ class TargetList(BaseModel):
 
 
 class DeploymentView(BaseModel):
+    # Absent on full-service deployments so existing clients keep their defaults.
+    coreSessionsOnly: bool = Field(default=False, exclude_if=lambda value: not value)
     sshTerminal: bool = False
     apiVersion: Literal[2]
     messageLimits: MessageLimits
@@ -144,7 +146,7 @@ class EnrollmentResult(BaseModel):
 class ApprovalView(EnvironmentRequestView):
     hostFingerprint: str
     targetId: str | None
-    sshPlatform: Literal["linux", "windows"] = "linux"
+    sshPlatform: Literal["linux", "windows", "macos"] = "linux"
 
 
 class ApprovalList(BaseModel):
@@ -188,7 +190,7 @@ class SSHHostCheck(StrictBody):
 
 
 class SSHHostConfirmation(BaseModel):
-    sshPlatform: Literal["linux", "windows", "unknown"] = "linux"
+    sshPlatform: Literal["linux", "windows", "macos", "unknown"] = "linux"
     confirmationId: UUID | None = None
     fingerprint: str | None = None
 
@@ -198,7 +200,13 @@ class WindowsEnrollment(SSHEnrollment):
     windowsUser: str = Field(min_length=1, max_length=64)
 
 
+class MacosEnrollment(SSHEnrollment):
+    confirmationId: UUID | None = None
+    macosUser: str = Field(min_length=1, max_length=64)
+
+
 class EnrollmentPolicy(BaseModel):
+    macosAvailable: bool = Field(default=False, exclude_if=lambda value: not value)
     selfService: bool
     canRememberPassword: bool = False
     directOnly: bool = False

@@ -1,0 +1,97 @@
+// Live HTTP/WSS checks against scripts/test-rust-server.py's isolated binary.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { stdin } from 'node:process'
+import { json } from 'node:stream/consumers'
+
+const { url, password, mac } = await json(stdin)
+assert.match(url, /^https:\/\/127\.0\.0\.1:\d+$/)
+const browser = await chromium.launch()
+try {
+  const page = await browser.newPage({ ignoreHTTPSErrors: true })
+  page.setDefaultTimeout(10000)
+  if (mac) await page.setViewportSize({ width: 390, height: 844 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.name))
+  page.on('response', (res) => {
+    if (res.status() >= 400) errors.push([res.status(), new URL(res.url()).pathname])
+  })
+  await page.goto(url + '/login')
+  await page.fill('#login-name', 'admin')
+  await page.fill('#login-password', password)
+  await page.locator('button[type=submit]').click()
+  await page.locator('#login-name').waitFor({ state: 'hidden', timeout: 10000 })
+  if (mac) {
+    await addMac(page)
+    assert.deepEqual(errors, [])
+    console.log('PASS: mobile Chromium, Mac fingerprint confirmation, SFTP and new session')
+  } else {
+    await page.locator('.thread-row').filter({ hasText: 'Live fixture' }).first().click({ timeout: 10000 })
+    await page.getByText('Fixture reply appended', { exact: true }).first().waitFor({ timeout: 6000 })
+    assert.equal(await page.getByRole('button', { name: '批量管理' }).count(), 0)
+    assert.equal(await page.locator('.composer .attach-button').count(), 0)
+    const decline = page.getByRole('button', { name: '拒绝', exact: true }).first()
+    const answer = page.waitForResponse((r) => r.url().endsWith('/responses'), { timeout: 8000 })
+    await decline.click({ timeout: 6000 })
+    assert.equal((await answer).status(), 200)
+    const editor = page.getByRole('textbox', { name: '会话消息输入' })
+    await editor.fill('Interactive fixture')
+    const sent = page.waitForResponse((r) => r.url().endsWith('/messages'), { timeout: 10000 })
+    await page.locator('.composer .send').click({ timeout: 8000 })
+    assert.equal((await sent).status(), 200)
+    assert.deepEqual(errors, [])
+    console.log('PASS: Chromium chat, native human decision and follow-up')
+  }
+} finally {
+  await browser.close()
+}
+async function addMac(page) {
+  const dialog = (name) => page.getByRole('dialog', { name, exact: true })
+  const button = (root, name) => root.getByRole('button', { name, exact: true })
+  const panel = dialog('连接管理')
+  const form = dialog('新增 SSH 连接')
+  const trust = dialog('确认 SSH 主机')
+  const requests = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST') requests.push(new URL(r.url()).pathname)
+  })
+  await button(page, '展开导航侧栏').click()
+  await button(page, '连接管理').click()
+  await button(panel, '添加 Codex 设备').click()
+  await form.getByLabel('主机 IP').fill(mac.address)
+  await form.getByLabel('SSH 用户名').fill('bravo')
+  await form.getByLabel('SSH 密码', { exact: true }).fill(mac.password)
+  await button(form, '验证并连接').click()
+  await trust.getByText(mac.pin, { exact: true }).waitFor()
+  assert.equal(
+    requests.some((path) => path.includes('/enroll-')),
+    false,
+  )
+  const approve = button(trust, '信任并连接')
+  assert.ok(await approve.isDisabled())
+  await trust.getByLabel('目标系统').selectOption('macos')
+  await approve.click()
+  await panel.getByText('设备已就绪。', { exact: true }).waitFor()
+  assert.equal(requests.filter((path) => path.endsWith('/enroll-macos-ssh')).length, 1)
+  await button(panel, '新建会话').click()
+  const creation = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
+  await creation.waitFor()
+  assert.equal(await creation.getByLabel('会话名（可选）').count(), 0)
+  assert.equal(await creation.getByLabel('初始模型').count(), 0)
+  await button(creation, '工作目录').click()
+  await button(creation, '浏览目录').click()
+  await button(creation, 'work').click()
+  await creation.getByLabel('当前目录').filter({ hasText: '/Users/bravo/work' }).waitFor()
+  await button(creation, '选择此目录').click()
+  assert.equal(
+    requests.some((path) => path.endsWith('/threads')),
+    false,
+  )
+  const posted = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/threads'))
+  await button(creation, '创建会话').click()
+  const response = await posted
+  assert.ok(response.ok(), String(response.status()))
+  assert.equal((await response.json()).state, 'confirmed')
+  await creation.waitFor({ state: 'detached' })
+  assert.equal(requests.filter((path) => path.endsWith('/threads')).length, 1)
+}

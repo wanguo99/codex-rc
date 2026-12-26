@@ -12,6 +12,7 @@ import {
 } from '../types'
 import { operationRecord, lifecycleRecord, batchResults, type OperationView } from './operationReceipts'
 import { parseVersions, subscribeEvents } from './events'
+import { coreSessionsOnly } from './deployment'
 import type {
   InteractionSnapshot,
   TranscriptQuery,
@@ -157,7 +158,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: !!identity,
       manageThreads: !!identity && !value.mustChangePassword,
-      deleteThreads: !!identity && !value.mustChangePassword,
+      deleteThreads: !coreSessionsOnly && !!identity && !value.mustChangePassword,
       accountTickets: value.accountTickets === true,
       accountRecovery: value.accountRecovery === true,
       publicRegistration: value.publicRegistration === true,
@@ -292,7 +293,9 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     const { sshPlatform, socketPath } = status.binding
     await this.readPendingIndex(scope, signal)
     if (sshPlatform === 'windows' && socketPath === 'windows-default') return { kind: 'windows-default' }
-    if (sshPlatform !== 'windows' && socketPath.startsWith('/')) return { kind: 'unix', path: socketPath }
+    if (sshPlatform === 'macos' && socketPath === 'macos-default') return { kind: 'macos-default' }
+    if ((sshPlatform === 'linux' || !sshPlatform) && socketPath.startsWith('/'))
+      return { kind: 'unix', path: socketPath }
     throw new Error('连接的 Socket 路径无效。')
   }
   async searchHistory(
@@ -676,7 +679,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return {
       ...control,
       targetRevision: environment?.configRevision,
-      settingsPermitted: permitted,
+      settingsPermitted: permitted && !coreSessionsOnly,
       approvalPermitted: permitted,
       permitted,
       operations,

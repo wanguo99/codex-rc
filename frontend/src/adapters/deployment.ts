@@ -5,6 +5,7 @@ export class DeploymentIncompatible extends Error {
 }
 
 export let sshTerminalEnabled = false
+export let coreSessionsOnly = false
 
 type Deployment = { messageLimits: unknown }
 
@@ -28,9 +29,11 @@ export async function discoverDeployment(signal: AbortSignal): Promise<Deploymen
     marker?.apiVersion === 2 &&
     !('mode' in marker) &&
     !('modes' in marker) &&
-    (marker.sshTerminal === undefined || typeof marker.sshTerminal === 'boolean')
+    (marker.sshTerminal === undefined || typeof marker.sshTerminal === 'boolean') &&
+    (marker.coreSessionsOnly === undefined || typeof marker.coreSessionsOnly === 'boolean')
   ) {
-    sshTerminalEnabled = marker.sshTerminal === true
+    coreSessionsOnly = marker.coreSessionsOnly === true
+    sshTerminalEnabled = marker.sshTerminal === true && !coreSessionsOnly
     return { messageLimits: marker.messageLimits }
   }
   throw new DeploymentIncompatible()

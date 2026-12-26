@@ -170,6 +170,15 @@ export default defineConfig({
     rollupOptions: {
       output: {
         onlyExplicitManualChunks: true,
+        // These names recur in each lazy import and its preload list. Keep
+        // readable filenames without repeating compiler-only suffixes.
+        chunkFileNames({ name }) {
+          if (name === '_plugin-vue_export-helper') return 'assets/vue-helper-[hash].js'
+          const base = name.replace(/(?:\.esm-bundler|\.vue_vue_type_\w+)$/, '')
+          return base !== name && /^[\w-]+$/.test(base)
+            ? 'assets/' + base + '-[hash].js'
+            : 'assets/[name]-[hash].js'
+        },
         manualChunks(id) {
           if (id.endsWith('/src/transcript.ts')) return 'transcript'
           // Both the connection sheet and the plan dialog load these on demand.

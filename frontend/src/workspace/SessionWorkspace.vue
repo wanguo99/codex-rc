@@ -14,7 +14,7 @@ import {
 } from 'vue'
 import { conversationHealth } from '../connectionHealth'
 import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
-import { sshTerminalEnabled } from '../adapters/deployment'
+import { coreSessionsOnly, sshTerminalEnabled } from '../adapters/deployment'
 import UpdateProgress from './UpdateProgress.vue'
 import { useServiceUpdates } from './serviceUpdates'
 import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
@@ -473,7 +473,8 @@ const {
       ? refs.value.filter((row) => !preparingTargets.value.has(row.target))
       : refs.value,
   ),
-  initialArchived: !!rememberedSession?.archived,
+  archiveEnabled: !coreSessionsOnly,
+  initialArchived: !coreSessionsOnly && !!rememberedSession?.archived,
   preference: prefs.data,
   inputTime,
   timeSource: {
@@ -1678,7 +1679,7 @@ const usage = useUsage(async (scope, signal) => {
 const quota = computed(() => usage.value(selected.value))
 function pullUsage() {
   const scope = selected.value
-  if (scope && !archived.value && currentRowScope(scope)) void usage.pull(scope)
+  if (!coreSessionsOnly && scope && !archived.value && currentRowScope(scope)) void usage.pull(scope)
 }
 watch([selected, archived], pullUsage)
 const {
@@ -2655,7 +2656,7 @@ function openTerminal() {
         :scan-disabled="scanDisabled"
         @toggle-search="toggleListSearch"
         @scan="scan"
-        can-batch
+        :can-batch="!coreSessionsOnly"
         :can-create="!!createTargets.length"
         :create-disabled="batchBusy || lifecycleBusy || recovering || connectionsLocked"
         @create="openCreate"
@@ -2889,9 +2890,12 @@ function openTerminal() {
                       pin: !archived
                         ? { disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)] }
                         : undefined,
-                      rename: manageThreads
-                        ? { disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'rename') }
-                        : undefined,
+                      rename:
+                        !coreSessionsOnly && manageThreads
+                          ? {
+                              disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'rename'),
+                            }
+                          : undefined,
                       delete:
                         !archived && deleteThreads
                           ? {
@@ -3116,7 +3120,7 @@ function openTerminal() {
             恢复上次草稿
           </button>
           <ComposerStatus
-            v-if="statusThread"
+            v-if="statusThread && !coreSessionsOnly"
             :thread="statusThread"
             :retry="transcript?.turns.find((turn) => turn.id === statusThread?.activeTurnId)?.retryProgress"
             :enabled="planMode.enabled.value"
@@ -3142,7 +3146,7 @@ function openTerminal() {
             "
             :can-send-template="inputReady"
             :message-state="messageInput"
-            :can-paste-files="inputReady"
+            :can-paste-files="!coreSessionsOnly && inputReady"
             @paste-files="pasteFiles"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
@@ -3150,7 +3154,7 @@ function openTerminal() {
             @keydown="composerKey"
             @send-template="send"
           >
-            <template #attachment>
+            <template v-if="!coreSessionsOnly" #attachment>
               <div class="attachment-split" @keydown.esc.stop.prevent="projectFileOptions = false">
                 <button
                   class="outline attach-button"
@@ -3185,7 +3189,7 @@ function openTerminal() {
                 </div>
               </div>
             </template>
-            <template #stop
+            <template v-if="!coreSessionsOnly" #stop
               ><button
                 v-if="commands.control.value?.thread.activeTurnId"
                 class="outline composer-stop"
@@ -3251,7 +3255,7 @@ function openTerminal() {
           class="reader-inline-interaction"
         />
         <SessionStatusBar
-          v-if="selected && !archived && statusThread"
+          v-if="selected && !archived && statusThread && !coreSessionsOnly"
           :key="rowKey(selected)"
           :thread="statusThread"
           :limits="quota.limits"
@@ -3414,7 +3418,7 @@ function openTerminal() {
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
       :progress="
-        !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
+        !coreSessionsOnly && !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
           ? {
               scope: menuRow,
               adapter: props.adapter,
@@ -3436,13 +3440,13 @@ function openTerminal() {
       "
       :environment="menuRow.label"
       :archived="archived"
-      :actions="previewMenu ? actionsFor(menuRow) : managementActions"
+      :actions="coreSessionsOnly ? [] : previewMenu ? actionsFor(menuRow) : managementActions"
       :busy="lifecycleBusy || managementCopying"
       :notice="managementNotice"
       :error="managementError"
       :pending="managementPending"
       :can-copy="lifecycleScopeAvailable(menuRow)"
-      :can-inspect="!!current && rowKey(current) === rowKey(menuRow)"
+      :can-inspect="!coreSessionsOnly && !!current && rowKey(current) === rowKey(menuRow)"
       :preferences="
         prefs.editable(menuRow)
           ? {

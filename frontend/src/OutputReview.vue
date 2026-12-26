@@ -25,7 +25,9 @@ function show() {
 
 <style>
 .tool-content {
-  container-type: inline-size;
+  /* Keep long output from sizing the row. The top-layer dialog uses the
+     viewport and needs no query container around changing text. */
+  contain: inline-size;
 }
 .output-review {
   box-sizing: border-box;

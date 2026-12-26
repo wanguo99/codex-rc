@@ -6,6 +6,7 @@ export type ManagementTab = 'targets' | 'users'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import EnvironmentManager from './EnvironmentManager.vue'
 import { ApiError, request } from '../api'
+import { coreSessionsOnly } from '../adapters/deployment'
 import type { components } from '../generated-api-v2'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
 import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
@@ -317,7 +318,7 @@ function offboard(user: Schema<'UserView'>) {
   )
 }
 function canChangeRole(user: Schema<'UserView'>) {
-  if (user.departed || !user.enabled) return false
+  if (coreSessionsOnly || user.departed || !user.enabled) return false
   if (user.platformRole === 'user') return !user.mustChangePassword
   return hasOtherReadyAdmin(user)
 }
@@ -495,7 +496,11 @@ onBeforeUnmount(() => {
                     </p>
                   </th>
                   <td>
+                    <span v-if="coreSessionsOnly">{{
+                      user.platformRole === 'admin' ? '平台管理员' : '普通用户'
+                    }}</span>
                     <select
+                      v-else
                       class="user-role-select"
                       :aria-label="user.username + ' 的权限'"
                       :value="user.platformRole"

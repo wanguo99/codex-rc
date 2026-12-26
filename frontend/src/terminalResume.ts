@@ -1,4 +1,5 @@
-export type ResumeEndpoint = { kind: 'unix'; path: string } | { kind: 'windows-default' }
+export type ResumeEndpoint =
+  { kind: 'unix'; path: string } | { kind: 'windows-default' } | { kind: 'macos-default' }
 export type ResumeShell = 'bash' | 'powershell'
 
 function shellArgument(value: string, shell: ResumeShell) {
@@ -11,7 +12,7 @@ function shellArgument(value: string, shell: ResumeShell) {
 export function terminalResumeCommand(
   threadId: string,
   endpoint: ResumeEndpoint,
-  shell: ResumeShell = endpoint.kind === 'unix' ? 'bash' : 'powershell',
+  shell: ResumeShell = endpoint.kind === 'windows-default' ? 'powershell' : 'bash',
 ) {
   if (!threadId || /[\x00-\x1f\x7f]/.test(threadId)) throw new Error('会话 ID 无效。')
   const socketPath = endpoint.kind === 'unix' ? endpoint.path : ''

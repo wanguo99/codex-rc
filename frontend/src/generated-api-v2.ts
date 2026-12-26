@@ -401,6 +401,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/enroll-macos-ssh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Enroll Macos
+     * @description Requires macosAvailable. Only the isolated Rust server advertises this capability.
+     */
+    post: operations['enroll_macos_api_v2_enroll_macos_ssh_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/enroll-ssh': {
     parameters: {
       query?: never
@@ -1674,7 +1694,7 @@ export interface components {
        * @default linux
        * @enum {string}
        */
-      sshPlatform: 'linux' | 'windows'
+      sshPlatform: 'linux' | 'windows' | 'macos'
       /** Targetid */
       targetId: string | null
     }
@@ -2120,6 +2140,11 @@ export interface components {
        * @constant
        */
       apiVersion: 2
+      /**
+       * Coresessionsonly
+       * @default false
+       */
+      coreSessionsOnly: boolean
       messageLimits: components['schemas']['MessageLimits']
       /**
        * Sshterminal
@@ -2231,6 +2256,11 @@ export interface components {
        * @default false
        */
       firstUseAvailable: boolean
+      /**
+       * Macosavailable
+       * @default false
+       */
+      macosAvailable: boolean
       /** Selfservice */
       selfService: boolean
       /**
@@ -2583,6 +2613,21 @@ export interface components {
       remember: boolean
       /** Username */
       username: string
+    }
+    /** MacosEnrollment */
+    MacosEnrollment: {
+      /** Address */
+      address: string
+      /** Confirmationid */
+      confirmationId?: string | null
+      /** Credential */
+      credential: components['schemas']['PasswordConnect'] | components['schemas']['PrivateKeyConnect']
+      /** Label */
+      label: string
+      /** Macosuser */
+      macosUser: string
+      /** Port */
+      port: number
     }
     /** MemberList */
     MemberList: {
@@ -3284,7 +3329,7 @@ export interface components {
        * @default linux
        * @enum {string}
        */
-      sshPlatform: 'linux' | 'windows' | 'unknown'
+      sshPlatform: 'linux' | 'windows' | 'macos' | 'unknown'
     }
     /** SavedPasswordConnect */
     SavedPasswordConnect: {
@@ -7316,6 +7361,125 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['DiagnosticsView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  enroll_macos_api_v2_enroll_macos_ssh_post: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MacosEnrollment']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConnectionStatus']
         }
       }
       /** @description Bad Request */

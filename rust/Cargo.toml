@@ -1,0 +1,54 @@
+[package]
+name = "codex-rc"
+version = "0.0.4"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+axum = { version = "0.8", features = ["ws"] }
+axum-server = { version = "0.9", features = ["tls-rustls-ring"] }
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+ipnet = { version = "2", features = ["serde"] }
+mime_guess = "2"
+rcgen = "0.14"
+ring = "0.17"
+russh = { version = "0.67", default-features = false, features = ["ring", "cipher-aes-gcm", "key-encryption"] }
+russh-sftp = "4"
+rust-embed = { version = "8", features = ["debug-embed", "deterministic-timestamps"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time", "sync", "signal"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+toml = "0.9"
+uuid = { version = "1", features = ["v4", "serde"] }
+x509-parser = "0.18"
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_Storage_FileSystem", "Win32_System_Memory"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Keep the production password cost in isolated end-to-end tests.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.release]
+strip = true
+lto = "thin"

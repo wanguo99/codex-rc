@@ -15,6 +15,7 @@ test('the browser fixture serves the complete default deployment from the v2 con
   assert.deepEqual(deployment, {
     apiVersion: DeploymentView.properties.apiVersion.const,
     sshTerminal: DeploymentView.properties.sshTerminal.default,
+    coreSessionsOnly: DeploymentView.properties.coreSessionsOnly.default,
     messageLimits: Object.fromEntries(defaults),
   })
 })

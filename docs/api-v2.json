@@ -183,7 +183,8 @@
             "default": "linux",
             "enum": [
               "linux",
-              "windows"
+              "windows",
+              "macos"
             ],
             "title": "Sshplatform",
             "type": "string"
@@ -1388,6 +1389,11 @@
             "title": "Apiversion",
             "type": "integer"
           },
+          "coreSessionsOnly": {
+            "default": false,
+            "title": "Coresessionsonly",
+            "type": "boolean"
+          },
           "messageLimits": {
             "$ref": "#/components/schemas/MessageLimits"
           },
@@ -1675,6 +1681,11 @@
           "firstUseAvailable": {
             "default": false,
             "title": "Firstuseavailable",
+            "type": "boolean"
+          },
+          "macosAvailable": {
+            "default": false,
+            "title": "Macosavailable",
             "type": "boolean"
           },
           "selfService": {
@@ -2816,6 +2827,74 @@
           "password"
         ],
         "title": "LoginBody",
+        "type": "object"
+      },
+      "MacosEnrollment": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 45,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "confirmationId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmationid"
+          },
+          "credential": {
+            "discriminator": {
+              "mapping": {
+                "password": "#/components/schemas/PasswordConnect",
+                "private_key": "#/components/schemas/PrivateKeyConnect"
+              },
+              "propertyName": "method"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PasswordConnect"
+              },
+              {
+                "$ref": "#/components/schemas/PrivateKeyConnect"
+              }
+            ],
+            "title": "Credential"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "macosUser": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Macosuser",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "address",
+          "port",
+          "credential",
+          "macosUser"
+        ],
+        "title": "MacosEnrollment",
         "type": "object"
       },
       "MemberList": {
@@ -4834,6 +4913,7 @@
             "enum": [
               "linux",
               "windows",
+              "macos",
               "unknown"
             ],
             "title": "Sshplatform",
@@ -11338,6 +11418,161 @@
           }
         ],
         "summary": "Diagnostics",
+        "x-authorization-scope": "user/workspace/device"
+      }
+    },
+    "/api/v2/enroll-macos-ssh": {
+      "post": {
+        "description": "Requires macosAvailable. Only the isolated Rust server advertises this capability.",
+        "operationId": "enroll_macos_api_v2_enroll_macos_ssh_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MacosEnrollment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Enroll Macos",
         "x-authorization-scope": "user/workspace/device"
       }
     },
