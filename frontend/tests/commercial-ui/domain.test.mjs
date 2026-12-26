@@ -47,10 +47,16 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
     constructor() {
       sockets.push(this)
     }
-    open() {
+    open(versions = { revision: 1 }) {
       this.readyState = 1
       this.onopen()
-      this.onmessage({ data: '{"revision":1}' })
+      // Visibility is safe before negotiation. A subscription must wait for
+      // this socket's own capabilities, even when the previous peer was v2.
+      assert.equal(
+        this.sent.some((frame) => frame.type === 'transcript.subscribe'),
+        false,
+      )
+      this.onmessage({ data: JSON.stringify(versions) })
     }
     close() {
       this.readyState = 3
@@ -77,6 +83,8 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   feed.selectTranscript(selected, true)
   const first = sockets[0]
   first.open()
+  const subscribe = { type: 'transcript.subscribe', subscription: 1, scope: selected, activity: true }
+  assert.deepEqual(first.sent, [subscribe])
   first.onclose({ code: 1006, reason: 'service.updating' })
   window.dispatchEvent(new Event('online'))
   assert.equal(sockets.length, 1)
@@ -85,11 +93,9 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   window.dispatchEvent(new Event('online'))
   assert.equal(sockets.length, 2)
   const second = sockets[1]
-  second.open()
-  assert.deepEqual(second.sent.slice(0, 1), first.sent)
-  assert.deepEqual(second.sent[1], { type: 'workbench.visibility', visible: true })
-  assert.deepEqual(second.sent[0].scope, selected)
-  assert.equal(second.sent[0].activity, true)
+  second.open({ revision: 1, schemaVersion: 2, transcriptRecoveryV1: true })
+  const visible = { type: 'workbench.visibility', visible: true }
+  assert.deepEqual(second.sent, [visible, { ...subscribe, transcriptRecoveryV1: true }])
   first.onmessage({ data: '{"revision":2}' })
   first.onmessage({ data: '{"type":"service.updating","schemaVersion":2}' })
   first.onclose({ code: 1006 })
@@ -107,6 +113,7 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   assert.equal(sockets.length, 3)
   const third = sockets[2]
   third.open()
+  assert.deepEqual(third.sent, [visible, subscribe])
   third.onmessage({ data: '{"type":"service.updating","schemaVersion":2}' })
   third.onclose({ code: 1006 })
   assert.deepEqual(issues, ['network', 'restart', 'update'])
