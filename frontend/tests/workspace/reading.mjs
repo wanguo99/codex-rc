@@ -521,3 +521,45 @@ test('transcript: prefetch is cancelled on a switch to another target with the s
     assert.equal(await received.count(), 0)
     assert.equal(await replacement.isVisible(), true)
   }))
+
+test('chat: sending across a one-turn page keeps loaded messages and their older cursor', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    const turns = ['最早记录', '较早记录', '前一轮记录', '发送前记录', '发送后回复'].map((text, i) =>
+      historyTurn(String(i), text),
+    )
+    const cursors = []
+    await page.route('**/targets/east/threads/shared/transcript*', (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      if (cursor) cursors.push(cursor)
+      const end = cursor ? Number(cursor) : commandWrites.length ? 5 : 4
+      const start = Math.max(0, end - (cursor ? 2 : 1))
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          epoch: ctx.versions.east.epoch,
+          threadId: 'shared',
+          turns: turns.slice(start, end),
+          nextCursor: start ? String(start) : null,
+          prefetchOlder: !cursor,
+        },
+      })
+    })
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const pane = page.locator('.transcript')
+    const earlier = pane.getByText('较早记录', { exact: true })
+    await earlier.waitFor()
+    const original = await earlier.elementHandle()
+    await page.getByLabel('会话消息输入').fill('发送新消息')
+    await page.locator('button.send').click()
+    await pane.getByText('发送后回复', { exact: true }).waitFor({ timeout: 6000 })
+    assert.ok(await original.evaluate((node) => node.isConnected))
+    await activateOlder(page.getByRole('button', { name: '加载更早消息' }))
+    await pane.getByText('最早记录', { exact: true }).waitFor({ timeout: 3000 })
+    assert.deepEqual(cursors, ['3', '4', '1'])
+    assert.equal(commandWrites.length, 1)
+    for (const turn of turns)
+      assert.equal(await pane.getByText(turn.items[0].text, { exact: true }).count(), 1)
+  }))

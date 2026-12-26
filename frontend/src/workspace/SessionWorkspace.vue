@@ -544,7 +544,7 @@ const commands = useCommands(
   archived,
   writeReady,
   identityCurrent,
-  schedule,
+  (sent) => (sent ? void reader.load(sent, 'sync') : schedule()),
   (record, subject) => {
     if (operationSettled(record)) resolveInteraction(record)
     updateMessage(record, subject)

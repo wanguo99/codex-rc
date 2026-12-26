@@ -69,7 +69,7 @@ export function useCommands(
   archived: Ref<boolean>,
   writeReady: (signal?: AbortSignal) => boolean,
   identityCurrent: (signal: AbortSignal) => boolean,
-  changed: () => void,
+  changed: (sent?: SessionRef) => void,
   updated: (record: CommandRecord, subject: CommandSubject & { epoch?: string }) => void,
   authorized?: (scope: SessionRef) => boolean,
   previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
@@ -334,7 +334,7 @@ export function useCommands(
       if (active) {
         submission.value = null
         control.value = null
-        changed()
+        changed(confirmed && command.kind === 'message' ? scope : undefined)
         void refresh()
       }
     }

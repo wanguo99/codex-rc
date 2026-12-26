@@ -428,16 +428,23 @@ export function useTranscriptReader(
       }
       if (movedDuringOpen()) return
       if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
-      if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
-      const followTail = !automatic || (following.value && atLatest())
       const previous = history.value
-      const merged =
-        (automatic || kind === 'latest') && previous && page.turns.length
-          ? mergeLive(previous.turns, page.turns)
-          : null
-      // Keep the loaded page when storage is briefly empty, or when a new
-      // tail has no common anchor and the reader is viewing older content.
-      if (automatic && previous && (!page.turns.length || (!merged && !followTail))) return
+      let merged = null
+      if ((automatic || kind === 'latest') && previous) {
+        if (!page.turns.length) return
+        merged = mergeLive(previous.turns, page.turns)
+        // A new turn can occupy the entire first page. Join it through one
+        // permitted continuation before committing either page to the view.
+        if (!merged && next && following.value) {
+          const older = await read(next, true)
+          if (!current(ref, signal) || older.nextCursor === next) return
+          page = { ...older, turns: mergePages(older.turns, page.turns) }
+          merged = mergeLive(previous.turns, page.turns)
+        }
+      }
+      if (kind === 'latest' && previous && (!following.value || !atLatest())) return
+      const followTail = !automatic || (following.value && atLatest())
+      if (automatic && previous && !merged && !followTail) return
       const element = chat.value
       const height = element?.scrollHeight ?? 0
       const top = element?.scrollTop ?? 0
