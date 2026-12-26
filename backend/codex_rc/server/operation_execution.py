@@ -245,11 +245,13 @@ class OperationExecutor:
             "pendingOperationId": pending,
         }
 
-    async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
+    async def execute(
+        self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None, launch=None
+    ):
         with self.journal.execution() as executor:
             args = executor, owner, target, thread, action, body, request_key, batch, scope
             if action != "message" or not body.followCurrent:
-                return await self._execute(*args)
+                return await self._execute(*args, launch=launch)
             # Order arrivals before any account RPC or storage await. Different
             # devices of this owner share a lane but never share input versions.
             key = owner.workspace_id, owner.user_id, target, body.connectionEpoch, thread
@@ -327,13 +329,20 @@ class OperationExecutor:
         *,
         lane=None,
         dispatch=None,
+        launch=None,
     ):
         journal = self.journal
         entry = None
+        starting = launch is not None and action == "message"
+        start_pending, start_checked = starting, False
 
         def authorize():
             nonlocal entry
             entry = self._authorized_entry(owner, target, scope, body.connectionEpoch, entry)
+            if starting and not launch.sent:
+                key = owner.workspace_id, owner.user_id, target, body.connectionEpoch, thread
+                if key in self.message_lanes:
+                    raise Conflict("会话还有正在提交的消息。")
             # Resume checks the same gate in the session manager, including
             # after taking its scan lock. Release itself sets it at dispatch.
             if (
@@ -370,7 +379,20 @@ class OperationExecutor:
             )
 
         async def check_dispatch():
+            nonlocal start_pending, start_checked
             authorize()
+            if start_pending:
+                # Run at turn/start, after acquiring the ordinary message lock.
+                # Guarded file and queue reads keep their own account checks
+                # but must not recursively schedule the startup check.
+                start_pending = False
+                files = (
+                    GoalAttachments(journal, owner, target, thread, scope, entry.rpc)
+                    if launch.attachment
+                    else None
+                )
+                await launch.verify(entry, scope, files, authorize)
+                start_checked = True
             # Directory, attachment and thread verification may each involve
             # multiple awaits without an account/updated event from the daemon.
             if await self.scope(owner, target, reconcile=False) != scope:
@@ -386,12 +408,27 @@ class OperationExecutor:
         def before_send():
             nonlocal sent, asynchronous
             prepare()
+            if launch and action == "goal":
+                manager = entry.manager
+                launch.arm(
+                    entry, thread, scope, self.input_version(owner, target, manager, manager.require(thread))
+                )
             if action == "message" and body.inputVersion is not None:
                 manager = entry.manager
                 if not hmac.compare_digest(
                     body.inputVersion, self.input_version(owner, target, manager, manager.require(thread))
                 ):
                     raise Conflict("会话输入已变化。")
+            if starting:
+                if (
+                    not start_checked
+                    or not body.inputVersion
+                    or body.followCurrent
+                    or body.expectedTurnId is not None
+                ):
+                    raise Conflict("无法确认目标启动条件。")
+                launch.check(entry, scope)
+                launch.sent = True
             if action == "interaction":
                 req = verify()
                 asynchronous = isinstance(req, AsyncQuestion)
@@ -421,6 +458,7 @@ class OperationExecutor:
                         before_send,
                         scope,
                         prepare,
+                        launch,
                     )
                 authorize()
                 if action == "message":
@@ -478,6 +516,7 @@ class OperationExecutor:
         before_send,
         scope,
         prepare,
+        launch,
     ):
         manager = entry.manager
         if action == "plan_release":
@@ -541,7 +580,7 @@ class OperationExecutor:
         if action == "message":
             return await self._message(entry, thread, body, operation, authorize, before_send)
         elif action == "goal":
-            await Workspaces(manager).change_goal(
+            result = await Workspaces(manager).change_goal(
                 thread,
                 body.change,
                 body.expectedUpdatedAt,
@@ -554,7 +593,10 @@ class OperationExecutor:
                 attachment_operation=operation if body.useAttachment else None,
                 before_file=prepare,
                 before_send=before_send,
+                creation_mode=body.creationMode,
             )
+            if launch:
+                launch.goal = result
         elif action == "settings" and body.collaborationMode:
             await entry.usage.switch_mode(
                 thread,

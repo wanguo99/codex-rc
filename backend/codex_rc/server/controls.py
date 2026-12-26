@@ -22,6 +22,7 @@ from .catalog import TargetReadUnavailable, read_while_connected
 from .interaction_claims import context_version
 from .operation_batches import BatchLedger
 from .operation_execution import OperationExecutor
+from .goal_start import GoalStart
 from .operation_journal import OperationRefused
 
 
@@ -213,6 +214,11 @@ class DeleteDiagnosticsView(BaseModel):
 
 class GoalBody(OperationBody):
     change: Literal["create", "edit", "pause", "resume", "clear"]
+    creationMode: Literal["paused", "start"] | None = Field(
+        None,
+        exclude_if=lambda value: value is None,
+        description="Explicit paused creation or activation with one guarded idle-only start. Omit for native behavior.",
+    )
     expectedUpdatedAt: int | None = Field(None, ge=0, strict=True)
     # Keep operation fingerprints unchanged for clients predating goal revisions.
     expectedRevision: str | None = Field(
@@ -239,6 +245,8 @@ class GoalBody(OperationBody):
 
     @model_validator(mode="after")
     def validate_change(self):
+        if "creationMode" in self.model_fields_set and (self.change != "create" or not self.creationMode):
+            raise ValueError("仅创建目标时可选择启动方式。")
         proof = {"expectedModeRevision", "expectedProposalRevision", "expectedSwitchRevision"}
         if proof & self.model_fields_set and (
             self.change != "create"
@@ -335,6 +343,11 @@ class OperationView(BaseModel):
     updatedAt: float
     reviewed: bool
     deleteBlock: DeleteBlockView | None = None
+    goalStart: Literal["observed", "sent", "skipped", "unknown"] | None = Field(
+        None,
+        exclude_if=lambda value: value is None,
+        description="First create-and-start response only. The durable receipt covers the goal write.",
+    )
 
 
 class OperationList(BaseModel):
@@ -462,12 +475,12 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
     batches = BatchLedger(journal)
     operation_scope = executor.scope
 
-    async def execute(owner, target, thread, action, body, request_key=None):
+    async def execute(owner, target, thread, action, body, request_key=None, *, launch=None):
         target_action = action in {"create", "plan_tool"}
         if (target_action and thread != "") or (not target_action and not 1 <= len(thread) <= 128):
             raise WriteError(422, "会话 ID 无效。")
         try:
-            return await executor.execute(owner, target, thread, action, body, request_key)
+            return await executor.execute(owner, target, thread, action, body, request_key, launch=launch)
         except OperationRefused as exc:
             raise refusal_response(exc) from None
 
@@ -670,7 +683,14 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
     @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/goal", response_model=OperationView)
     @write_endpoint
     async def goal(target_id: str, thread_id: str, body: GoalBody, request: Request):
-        return await execute(require(request), target_id, thread_id, "goal", body)
+        owner = require(request)
+        launch = GoalStart() if body.creationMode == "start" else None
+        receipt = await execute(owner, target_id, thread_id, "goal", body, launch=launch)
+        if launch and launch.state is not None and receipt["state"] == "confirmed":
+            receipt["goalStart"] = await launch.finish(
+                executor, owner, target_id, thread_id, body, MessageBody, limits.message_chars
+            )
+        return receipt
 
     @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/settings", response_model=OperationView)
     @write_endpoint

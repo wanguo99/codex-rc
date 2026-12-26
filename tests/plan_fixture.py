@@ -69,7 +69,9 @@ class PlanWire:
                 await self.wire.q.put(json.dumps(event("thread/settings/updated", threadSettings=settings)))
         elif method == "thread/goal/set" and "objective" in params:
             if self.failure != method:
-                self.wire.goal = native_goal(objective=params["objective"])
+                self.wire.goal = native_goal(
+                    objective=params["objective"], status=params.get("status", "active")
+                )
                 await self.wire.q.put(json.dumps(event("thread/goal/updated", goal=self.wire.goal)))
             result = {"goal": self.wire.goal}
         else:

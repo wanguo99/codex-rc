@@ -2329,6 +2329,11 @@ export interface components {
       change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
       /** Connectionepoch */
       connectionEpoch: string
+      /**
+       * Creationmode
+       * @description Explicit paused creation or activation with one guarded idle-only start. Omit for native behavior.
+       */
+      creationMode?: ('paused' | 'start') | null
       /** Expectedmoderevision */
       expectedModeRevision?: string | null
       /** Expectedproposalrevision */
@@ -2359,6 +2364,11 @@ export interface components {
        * @default false
        */
       attachmentSupported: boolean
+      /**
+       * Creationmodes
+       * @default true
+       */
+      creationModes: boolean
       goal: components['schemas']['GoalView'] | null
     }
     /** GoalView */
@@ -2803,6 +2813,11 @@ export interface components {
         | 'queue_reorder'
         | 'queue_start'
       deleteBlock?: components['schemas']['DeleteBlockView'] | null
+      /**
+       * Goalstart
+       * @description First create-and-start response only. The durable receipt covers the goal write.
+       */
+      goalStart?: ('observed' | 'sent' | 'skipped' | 'unknown') | null
       /** Operationid */
       operationId: string
       /** Reviewed */
@@ -3507,7 +3522,11 @@ export interface components {
       epoch: string
       goal: components['schemas']['GoalResponse'] | null
       lastPlan?: components['schemas']['TaskPlan'] | null
+      /** Lastplanconfirmedat */
+      lastPlanConfirmedAt?: number | null
       plan?: components['schemas']['TaskPlan'] | null
+      /** Planconfirmedat */
+      planConfirmedAt?: number | null
       proposal?: components['schemas']['PlanProposal'] | null
       /**
        * Proposalpending
@@ -3697,6 +3716,20 @@ export interface components {
        */
       password: string
     }
+    /** TerminalSlot */
+    TerminalSlot: {
+      /** Confirmedat */
+      confirmedAt: number
+      /** Instance */
+      instance: string
+      /** Slot */
+      slot: number
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'active' | 'idle' | 'unknown' | 'ended'
+    }
     /** TextAttachmentBody */
     TextAttachmentBody: {
       /** Content */
@@ -3789,6 +3822,8 @@ export interface components {
       source: string
       /** Status */
       status?: string | null
+      /** Terminalslots */
+      terminalSlots?: components['schemas']['TerminalSlot'][] | null
       /** Title */
       title: string
       /** Tokenusage */

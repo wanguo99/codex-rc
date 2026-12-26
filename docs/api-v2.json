@@ -1973,6 +1973,22 @@
             "title": "Connectionepoch",
             "type": "string"
           },
+          "creationMode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paused",
+                  "start"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit paused creation or activation with one guarded idle-only start. Omit for native behavior.",
+            "title": "Creationmode"
+          },
           "expectedModeRevision": {
             "anyOf": [
               {
@@ -2077,6 +2093,11 @@
           "attachmentSupported": {
             "default": false,
             "title": "Attachmentsupported",
+            "type": "boolean"
+          },
+          "creationModes": {
+            "default": true,
+            "title": "Creationmodes",
             "type": "boolean"
           },
           "goal": {
@@ -3444,6 +3465,24 @@
                 "type": "null"
               }
             ]
+          },
+          "goalStart": {
+            "anyOf": [
+              {
+                "enum": [
+                  "observed",
+                  "sent",
+                  "skipped",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First create-and-start response only. The durable receipt covers the goal write.",
+            "title": "Goalstart"
           },
           "operationId": {
             "title": "Operationid",
@@ -5522,6 +5561,17 @@
               }
             ]
           },
+          "lastPlanConfirmedAt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastplanconfirmedat"
+          },
           "plan": {
             "anyOf": [
               {
@@ -5531,6 +5581,17 @@
                 "type": "null"
               }
             ]
+          },
+          "planConfirmedAt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planconfirmedat"
           },
           "proposal": {
             "anyOf": [
@@ -6081,6 +6142,45 @@
         "title": "TemporaryPassword",
         "type": "object"
       },
+      "TerminalSlot": {
+        "properties": {
+          "confirmedAt": {
+            "maximum": 8640000000000000.0,
+            "minimum": 1.0,
+            "title": "Confirmedat",
+            "type": "integer"
+          },
+          "instance": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Instance",
+            "type": "string"
+          },
+          "slot": {
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Slot",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "idle",
+              "unknown",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot",
+          "instance",
+          "state",
+          "confirmedAt"
+        ],
+        "title": "TerminalSlot",
+        "type": "object"
+      },
       "TextAttachmentBody": {
         "additionalProperties": false,
         "properties": {
@@ -6417,6 +6517,21 @@
               }
             ],
             "title": "Status"
+          },
+          "terminalSlots": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TerminalSlot"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terminalslots"
           },
           "title": {
             "title": "Title",
