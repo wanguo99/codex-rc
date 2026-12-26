@@ -17,7 +17,7 @@ from ..rpc import RpcError
 from ..lifecycle import Lifecycle
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
-from .catalog import TargetReadUnavailable
+from .catalog import TargetReadUnavailable, read_while_connected
 from .interaction_claims import context_version
 from .operation_batches import BatchLedger
 from .operation_execution import OperationExecutor
@@ -374,6 +374,9 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/control", response_model=ControlView)
     async def control(target_id: str, thread_id: str, request: Request):
         owner = require(request)
+        return await read_while_connected(request, read_control(owner, target_id, thread_id))
+
+    async def read_control(owner, target_id, thread_id):
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target_id)
@@ -403,8 +406,8 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
             raise
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
-        except (ConnectionError, TimeoutError, RpcError):
-            raise TargetReadUnavailable() from None
+        except (ConnectionError, TimeoutError, RpcError) as exc:
+            raise TargetReadUnavailable(failure=exc) from None
         finally:
             budget.release(owner.user_id, target_id)
 

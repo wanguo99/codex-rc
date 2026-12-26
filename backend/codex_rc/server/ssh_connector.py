@@ -19,7 +19,7 @@ from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import InvalidHandshake
 
 from ..domain import Conflict
-from ..transport import AppServerTransport, TransportFailure, connect_websocket
+from ..transport import AppServerTransport, HistoryChannelRetiring, TransportFailure, connect_websocket
 
 # The library INFO/debug records include remote identities and paths. The RC
 # logger exposes only the fixed error categories from TransportFailure.
@@ -348,6 +348,8 @@ class SSHAppServerTransport(_AppServerBridge):
         """Reserve one history channel without authenticating or starting a daemon."""
         self._history_ssh()
         if self._history is not None:
+            if self._history._closed:
+                raise HistoryChannelRetiring(self._history.released)
             raise TransportFailure("history_channel_busy")
         self._history = _HistoryTransport(self)
         return self._history
@@ -528,6 +530,7 @@ class _HistoryTransport(_AppServerBridge):
         self._owner = owner
         self._opening: asyncio.Task[ClientConnection] | None = None
         self._closing = asyncio.Lock()
+        self.released = asyncio.Event()
         self._closed = False
 
     async def _open(self, ssh: asyncssh.SSHClientConnection, binding: ApprovedSSHBinding) -> ClientConnection:
@@ -581,6 +584,7 @@ class _HistoryTransport(_AppServerBridge):
         self._opening = None
         if self._owner._history is self:
             self._owner._history = None
+        self.released.set()
 
     async def close(self) -> None:
         async with self._closing:

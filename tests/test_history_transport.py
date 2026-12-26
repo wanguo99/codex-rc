@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from websockets.exceptions import ConnectionClosed
 
 import test_transport as fixture
+from codex_rc.server.history_channel import TargetAppServer
 from codex_rc.server.ssh_connector import WINDOWS_DEFAULT_SOCKET, WINDOWS_PROXY_COMMAND
 from codex_rc.transport import HistoryTransportFactory, TransportFailure, connect_websocket
 
@@ -190,6 +191,39 @@ class HistoryTransportTests(unittest.IsolatedAsyncioTestCase):
         channel.close.assert_called_once_with()
         self.assertEqual(await self.read(self.primary), [fixture.T])
         await self.parent.history_transport().connect()
+
+    async def test_immediate_read_after_cancel_waits_for_retired_ssh_open(self):
+        parent = self.lab.transport()
+        rpc = TargetAppServer(parent, lambda *_: None)
+        self.addAsyncCleanup(rpc.close)
+        await rpc.connect()
+        started, confirmed = asyncio.Event(), asyncio.Event()
+        channel = Mock()
+        params = {"threadId": fixture.T, "turnId": "turn", "itemIds": ["cmd"]}
+
+        async def late_open(path, *, encoding):
+            started.set()
+            await confirmed.wait()
+            return None, channel
+
+        with patch.object(parent._ssh, "open_unix_connection", late_open):
+            abandoned = asyncio.create_task(rpc.call("thread/items/read", params))
+            await asyncio.wait_for(started.wait(), 2)
+            abandoned.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await abandoned
+        fresh = asyncio.create_task(rpc.call("thread/items/read", params))
+        try:
+            self.assertEqual(await rpc.call("thread/loaded/list", {}), {"data": [fixture.T]})
+            self.assertEqual(self.lab.opened, [str(self.lab.path)])
+        finally:
+            confirmed.set()
+        result = await asyncio.wait_for(fresh, 5)
+        self.assertEqual(result["data"][0]["item"]["id"], "cmd")
+        self.assertEqual(self.lab.requests.count("thread/items/read"), 1)
+        self.assertEqual(self.lab.requests.count("account/read"), 2)
+        self.assertEqual(self.lab.authentications, [("fixture", "password")])
+        channel.close.assert_called_once_with()
 
     async def test_parent_close_interrupts_pending_channel_open(self):
         await self.start()

@@ -115,10 +115,12 @@ def create_app(
         www_redirect=False,
     )
 
-    def error(status, detail, code=None, headers=None, *, request=None, refused=False, limit=None):
+    def error(
+        status, detail, code=None, headers=None, *, request=None, refused=False, limit=None, reason=None
+    ):
         data = {"detail": detail, "code": code or f"HTTP_{status}", "requestId": str(uuid4())}
         if request is not None:
-            read_failures.record(request, status, data["requestId"], limit)
+            read_failures.record(request, status, data["requestId"], limit, reason)
         if request is not None and getattr(request.scope.get("endpoint"), "operation_write", False):
             # Verification can also fail after a successful native write. Do
             # not reveal which records exist to a caller without current scope.
@@ -192,7 +194,7 @@ def create_app(
 
     @app.exception_handler(TargetReadUnavailable)
     async def target_read_error(request, exc):
-        return error(503, exc.detail, "TARGET_READ_UNAVAILABLE", request=request)
+        return error(503, exc.detail, "TARGET_READ_UNAVAILABLE", request=request, reason=exc.category)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):

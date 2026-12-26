@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from typing import Protocol, runtime_checkable
 
@@ -15,6 +16,14 @@ class TransportFailure(ConnectionError):
         super().__init__(code)
         self.code = code
         self.retryable = retryable
+
+
+class HistoryChannelRetiring(TransportFailure):
+    """A cancelled channel-open still owns the SSH slot until confirmation."""
+
+    def __init__(self, released: asyncio.Event):
+        super().__init__("history_channel_busy")
+        self.released = released
 
 
 class AppServerTransport(Protocol):

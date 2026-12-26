@@ -46,7 +46,7 @@ class ReadFailureLog:
     def __init__(self):
         self.samples = {}
 
-    def record(self, request, status, request_id, limit=None):
+    def record(self, request, status, request_id, limit=None, reason=None):
         if request.method != "GET" or status not in (409, 429, 503):
             return
         view = getattr(request.scope.get("endpoint"), "__name__", "")
@@ -72,7 +72,7 @@ class ReadFailureLog:
             return
         if status == 429 and limit is None:
             limit = "request_rate"
-        key = view, status, limit
+        key = view, status, limit, reason
         now = monotonic()
         previous, skipped = self.samples.get(key, (None, 0))
         if previous is not None and now - previous < 30:
@@ -80,10 +80,11 @@ class ReadFailureLog:
             return
         self.samples[key] = now, 0
         log.warning(
-            "Workspace read failed view=%s status=%d limit=%s request_id=%s suppressed=%d",
+            "Workspace read failed view=%s status=%d limit=%s request_id=%s suppressed=%d reason=%s",
             view,
             status,
             limit or "-",
             request_id,
             skipped,
+            reason or "-",
         )

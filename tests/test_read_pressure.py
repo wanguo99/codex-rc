@@ -154,6 +154,36 @@ class ReadPressureTests(CatalogFixture):
             cookies=self.a.cookies,
         )
 
+    async def test_switch_session_cancels_a_pending_control_read(self):
+        closed, started, stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def wait_for_scope(_thread):
+            started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                stopped.set()
+
+        path = self.base + f"/threads/{T}/control"
+        async with self.browser(closed) as browser:
+            with patch.object(self.entry.manager, "read_scope", side_effect=wait_for_scope):
+                reading = asyncio.create_task(browser.get(path))
+                try:
+                    await asyncio.wait_for(started.wait(), 2)
+                    self.assertEqual(self.budget.targets[self.target], 1)
+                    closed.set()
+                    await asyncio.wait_for(reading, 2)
+                    self.assertTrue(stopped.is_set())
+                    self.assertFalse(self.budget.targets)
+                    self.assertFalse(self.budget.owners)
+                    self.assertFalse(self.entry.rpc.closed.is_set())
+                finally:
+                    closed.set()
+                    reading.cancel()
+                    await asyncio.gather(reading, return_exceptions=True)
+        self.assertEqual((await self.a.get(path)).status_code, 200)
+        self.assertNotIn("turn/interrupt", [method for method, _ in self.wire.calls])
+
     async def test_switch_session_frees_transcript_waiter_and_does_not_interrupt_codex(self):
         closed = asyncio.Event()
         self.wire.pause = asyncio.Event()
@@ -243,3 +273,124 @@ class ReadPressureTests(CatalogFixture):
             self.assertFalse(self.budget.targets)
             self.assertFalse(self.budget.owners)
             self.assertFalse(self.wire.responses)
+
+    async def test_two_devices_share_transcript_until_last_reader_leaves(self):
+        token = "fixture-second-transcript-device"
+        auth = self.app.state.auth
+        self.app.state.repository.issue(self.identity.user_id, "hash", auth.digest(token), time() + 600)
+        self.assertNotEqual(auth.identity(token).device_id, self.identity.device_id)
+        closed = asyncio.Event()
+        self.wire.pause = asyncio.Event()
+        path = self.base + f"/threads/{T}/transcript"
+        async with (
+            self.browser(closed) as phone,
+            AsyncBrowserClient(
+                base_url=self.origin,
+                transport=httpx.ASGITransport(app=self.app),
+                headers={"origin": self.origin},
+                cookies={COOKIE: token},
+            ) as desktop,
+        ):
+            first = asyncio.create_task(phone.get(path))
+            try:
+                await self.wait_readers(1)
+                second = asyncio.create_task(desktop.get(path))
+                await self.wait_readers(2)
+                self.assertEqual((await self.b.get(path)).status_code, 404)
+                closed.set()
+                await asyncio.wait_for(first, 2)
+                self.assertFalse(second.done())
+                self.assertEqual(self.budget.targets[self.target], 1)
+            finally:
+                self.wire.pause.set()
+                closed.set()
+                await asyncio.gather(first, return_exceptions=True)
+            self.assertEqual((await second).status_code, 200)
+            for method in ("thread/turns/list", "thread/items/list"):
+                self.assertEqual(sum(m == method for m, _ in self.wire.calls), 1)
+            # Completed pages never become an implicit response cache.
+            self.assertEqual((await desktop.get(path)).status_code, 200)
+            self.assertEqual(sum(m == "thread/items/list" for m, _ in self.wire.calls), 2)
+            self.assertFalse(self.budget.targets)
+            self.assertFalse(self.entry.rpc.waiters)
+
+    async def test_transcript_sharing_is_scoped_to_cursor_thread_archive_and_revision(self):
+        manager = self.entry.manager
+        path = self.base + f"/threads/{T}/transcript"
+        hold = asyncio.Event()
+        observed = []
+
+        async def delayed(thread_id, cursor, *, archived):
+            observed.append((thread_id, cursor, archived))
+            await hold.wait()
+            return {"turns": [], "nextCursor": "previous"}
+
+        with patch.object(manager.history, "transcript", side_effect=delayed):
+            hold.set()
+            token = (await self.a.get(path)).json()["nextCursor"]
+            observed.clear()
+            hold.clear()
+            first = asyncio.create_task(self.a.get(path))
+            others = []
+            try:
+                async with asyncio.timeout(2):
+                    while not observed:
+                        await asyncio.sleep(0.005)
+                invalid = await self.a.get(path, params={"cursor": "invalid"})
+                self.assertEqual(invalid.status_code, 409)
+                others = [
+                    asyncio.create_task(self.a.get(path, params={"archived": True})),
+                    asyncio.create_task(self.a.get(path, params={"cursor": token})),
+                    asyncio.create_task(self.a.get(self.base + "/threads/another/transcript")),
+                ]
+                async with asyncio.timeout(2):
+                    while len(observed) < 4:
+                        await asyncio.sleep(0.005)
+                self.assertCountEqual(
+                    observed,
+                    [(T, None, False), (T, None, True), (T, "previous", False), ("another", None, False)],
+                )
+                for task in others:
+                    task.cancel()
+                await asyncio.gather(*others, return_exceptions=True)
+                manager.changed()
+                others.append(asyncio.create_task(self.a.get(path)))
+                async with asyncio.timeout(2):
+                    while len(observed) < 5:
+                        await asyncio.sleep(0.005)
+            finally:
+                hold.set()
+                await asyncio.gather(first, *others, return_exceptions=True)
+        self.assertFalse(self.budget.targets)
+
+    async def test_cancelling_last_transcript_reader_never_attaches_reopen_to_retiring_task(self):
+        path = self.base + f"/threads/{T}/transcript"
+        closed, started, retiring = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        release = asyncio.Event()
+
+        async def closing(thread_id, cursor, *, archived):
+            if not started.is_set():
+                started.set()
+                try:
+                    await asyncio.Future()
+                except asyncio.CancelledError:
+                    retiring.set()
+                    await release.wait()
+                    raise
+            return {"turns": [], "nextCursor": None}
+
+        async with self.browser(closed) as browser:
+            with patch.object(self.entry.manager.history, "transcript", side_effect=closing) as operation:
+                first = asyncio.create_task(browser.get(path))
+                try:
+                    await asyncio.wait_for(started.wait(), 2)
+                    closed.set()
+                    await asyncio.wait_for(retiring.wait(), 2)
+                    reopened = await asyncio.wait_for(self.a.get(path), 2)
+                    self.assertEqual(reopened.status_code, 200)
+                    self.assertEqual(operation.await_count, 2)
+                finally:
+                    release.set()
+                    closed.set()
+                    await asyncio.gather(first, return_exceptions=True)
+        self.assertFalse(self.budget.targets)

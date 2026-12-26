@@ -36,8 +36,18 @@ from ..schemas import (
 
 
 class TargetReadUnavailable(HTTPException):
-    def __init__(self, detail="暂时无法读取此环境的 Codex 数据。"):
+    def __init__(self, detail="暂时无法读取此环境的 Codex 数据。", *, failure=None):
         super().__init__(503, detail)
+        # Never pass native error text, arguments or target identifiers into the log.
+        self.category = (
+            "timeout"
+            if isinstance(failure, TimeoutError)
+            else "rpc"
+            if isinstance(failure, RpcError)
+            else "transport"
+            if isinstance(failure, ConnectionError)
+            else "unavailable"
+        )
 
 
 async def read_while_connected(request: Request, operation):
@@ -191,13 +201,33 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                     if isinstance(exc, TimeoutError)
                     else ("暂时无法从 Codex 获取" if isinstance(exc, RpcError) else "读取连接暂时不可用")
                 )
-                raise TargetReadUnavailable(f"{resource}{failure}，请稍后重试。") from None
-            raise TargetReadUnavailable() from None
+                raise TargetReadUnavailable(f"{resource}{failure}，请稍后重试。", failure=exc) from None
+            raise TargetReadUnavailable(failure=exc) from None
         finally:
             budget.release(owner.user_id, target)
 
     in_flight = {}
     readers = {}
+
+    async def shared_read(scope, operation, *args, **kwargs):
+        # Readers have independent authorization, admission and deadlines. A
+        # finished task must never serve a later request, even during cleanup.
+        task = in_flight.get(scope)
+        if task is None or task.done() or task.cancelling():
+            task = asyncio.create_task(operation(*args, **kwargs))
+            in_flight[scope] = task
+        readers[task] = readers.get(task, 0) + 1
+        try:
+            return await asyncio.shield(task)
+        finally:
+            readers[task] -= 1
+            if not readers[task]:
+                del readers[task]
+                if in_flight.get(scope) is task:
+                    del in_flight[scope]
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
     async def page(owner, target, cursor, search, archived, limit=30):
         async with read(owner, target) as entry:
@@ -211,6 +241,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 except (RpcError, ConnectionError, TimeoutError):
                     pass
             scope = (
+                "catalog",
                 owner.workspace_id,
                 owner.user_id,
                 target,
@@ -222,25 +253,9 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 limit,
                 pins,
             )
-            task = in_flight.get(scope)
-            if task is None:
-                task = asyncio.create_task(
-                    project(entry, owner, target, cursor, search, archived, limit, pins)
-                )
-                in_flight[scope] = task
-            # Each reader retains its own authorization, read budget and deadline.
-            # When the last reader leaves, stop any remaining native reads.
-            readers[task] = readers.get(task, 0) + 1
-            try:
-                return await asyncio.shield(task)
-            finally:
-                readers[task] -= 1
-                if not readers[task]:
-                    del readers[task]
-                    in_flight.pop(scope, None)
-                    if not task.done():
-                        task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
+            return await shared_read(
+                scope, project, entry, owner, target, cursor, search, archived, limit, pins
+            )
 
     async def project(entry, owner, target, cursor, search, archived, limit, pins):
         m = entry.manager
@@ -530,9 +545,14 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 key,
                 (owner.workspace_id, owner.user_id, target_id, m.epoch, "transcript", thread_id, archived),
             )
+            # Verify each caller's signed position before joining work. The
+            # cursor context already binds owner, workspace, target, epoch,
+            # thread, resource and archive mode. A newer projection reads anew.
+            position = scoped.unpack(cursor)
+            scope = ("transcript", scoped.context, m.revision, position)
             result = await read_while_connected(
                 request,
-                m.history.transcript(thread_id, scoped.unpack(cursor), archived=archived),
+                shared_read(scope, m.history.transcript, thread_id, position, archived=archived),
             )
             return {
                 **result,

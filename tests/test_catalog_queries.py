@@ -21,8 +21,19 @@ class CatalogTests(CatalogFixture):
         target = self.ids[0]
         manager = self.runtime.active[target].manager
         path = f"/api/v2/targets/{target}/threads/{T}/transcript"
-        with patch.object(manager.history, "transcript", side_effect=TimeoutError):
-            response = await self.a.get(path)
+        with self.assertLogs("codex_rc.server.budget", "WARNING") as logs:
+            with patch.object(manager.history, "transcript", side_effect=TimeoutError("private")):
+                response = await self.a.get(path)
+            with patch.object(manager.history, "transcript", side_effect=ConnectionError("private")):
+                disconnected = await self.a.get(path)
+        self.assertEqual(len(logs.output), 2)
+        for record, result, reason in zip(logs.output, (response, disconnected), ("timeout", "transport")):
+            self.assertIn("view=transcript status=503", record)
+            self.assertIn(f"reason={reason}", record)
+            self.assertIn(result.json()["requestId"], record)
+            self.assertNotIn(target, record)
+            self.assertNotIn("private", record)
+            self.assertNotIn("private", result.text)
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["code"], "TARGET_READ_UNAVAILABLE")
         self.assertIn("历史消息读取超时", response.json()["detail"])

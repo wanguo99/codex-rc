@@ -5,8 +5,9 @@ import time
 import tracemalloc
 import unittest
 
-from codex_rc.domain import MAX_TEXT
+from codex_rc.domain import MAX_TEXT, ThreadState
 from codex_rc.session_history import SessionHistory
+from codex_rc.sessions import ReadScope
 
 
 class OutputReads(unittest.IsolatedAsyncioTestCase):
@@ -20,10 +21,10 @@ class OutputReads(unittest.IsolatedAsyncioTestCase):
         class Manager:
             async def read_scope(self, ident, *, archived):
                 checks.append((ident, archived))
-                return len(checks)
+                return ReadScope(ThreadState(ident, {}), "fixture", len(checks), False)
 
             def validate_read(self, scope):
-                if scope != len(checks):
+                if scope.removed_at != len(checks) or scope.state.id != checks[-1][0]:
                     raise AssertionError("stale scope")
 
             def ensure_connected(self):

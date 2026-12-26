@@ -7,6 +7,7 @@ import asyncio
 from websockets.exceptions import ConnectionClosed
 
 from ..rpc import AppServer, RpcError
+from ..transport import HistoryChannelRetiring
 from ..usage import Usage
 
 ITEM_READS = frozenset({"thread/items/list", "thread/items/read"})
@@ -52,7 +53,18 @@ class TargetAppServer(AppServer):
             raise ConnectionResetError("App Server disconnected")
         client = self._history
         if client is None:
-            client = self._history = _HistoryClient(self.transport.history_transport())
+            try:
+                transport = self.transport.history_transport()
+            except HistoryChannelRetiring as retiring:
+                # The prior reader released the RPC lock, but SSH may still be
+                # confirming its cancelled open. Wait only for that slot under
+                # the caller's deadline. No native read has been dispatched.
+                async with asyncio.timeout(5):
+                    await retiring.released.wait()
+                if self.closed.is_set():
+                    raise ConnectionResetError("App Server disconnected")
+                transport = self.transport.history_transport()
+            client = self._history = _HistoryClient(transport)
             await client.connect()
             # The daemon can announce the current account during initialization.
             # Bind both clients to the same fresh identity before any item read.
