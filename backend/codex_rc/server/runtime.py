@@ -98,6 +98,8 @@ class TargetConnections:
         self.registry = registry
         self.transport_factory = transport_factory
         self.active: dict[str, ActiveConnection] = {}
+        self.startup_until = monotonic() + 15
+        self.startup_reads: dict[asyncio.Future, str] = {}
         self.observations = Counter()
         # At most one delayed recovery per target, tied to its latest attempt.
         self.recovering: dict[str, RecoveryAttempt] = {}
@@ -290,6 +292,20 @@ class TargetConnections:
         manager.rpc = rpc
         return manager, rpc
 
+    async def pending_restore(self, target):
+        """Observe an independent login/WSS restore. Never start SSH from a GET."""
+        entry = self.active.get(target)
+        if entry is not None or self.closing or monotonic() >= self.startup_until:
+            return entry
+        if len(self.startup_reads) >= 32 or list(self.startup_reads.values()).count(target) >= 4:
+            return None
+        waiter = asyncio.get_running_loop().create_future()
+        self.startup_reads[waiter] = target
+        try:
+            return await waiter
+        finally:
+            del self.startup_reads[waiter]
+
     def _publish_connection(self, entry: ActiveConnection):
         target, manager = entry.target, entry.manager
         manager.observations = self.observations
@@ -324,6 +340,9 @@ class TargetConnections:
         if entry.online:
             manager.connected = manager.synchronized = True
         self.active[target] = entry
+        for waiter, wanted in self.startup_reads.items():
+            if target == wanted and not waiter.done():
+                waiter.set_result(entry)
         entry.task = asyncio.create_task(self._serve(entry, already_verified=entry.online))
 
     def start(

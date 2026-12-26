@@ -99,6 +99,25 @@ class PreferenceBurstTests(CatalogFixture):
     def hold(self):
         return self.slots.acquire(self.identity.user_id, self.target, readonly=True)
 
+    async def test_startup_read_precedes_workspace_subscription(self):
+        entry = self.runtime.active.pop(self.target)
+        entry.automatic = True
+        task = asyncio.create_task(self.a.get(self.path))
+        try:
+            async with asyncio.timeout(1):
+                while not self.runtime.startup_reads:
+                    await asyncio.sleep(0.005)
+            self.assertNotIn(self.target, self.runtime.active)
+            # Publish the fixture's already verified connection without starting a second task.
+            with patch("asyncio.create_task", side_effect=lambda coro: (coro.close(), entry.task)[1]):
+                self.runtime._publish_connection(entry)
+            self.assertEqual((await task).status_code, 200)
+            self.assertFalse(self.runtime.startup_reads)
+        finally:
+            self.runtime.active[self.target] = entry
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def test_only_preference_get_waits_for_existing_auto_restore(self):
         entry = self.runtime.active[self.target]
         entry.automatic = True
