@@ -43,6 +43,7 @@ const props = defineProps<
 const emit = defineEmits<{ close: []; discuss: [] }>()
 type Agent = SessionDetails['children'][number]
 const section = ref(props.section)
+const readable = computed(() => props.thread.attached || section.value === 'plan')
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const heading = ref<HTMLElement>()
 const body = ref<HTMLElement>()
@@ -60,6 +61,7 @@ const draft = ref<PlanProposal>()
 const objective = ref('')
 const savedDraft = ref('')
 const goalRevision = ref(0)
+const launch = ref<CommandRecord['goalStart']>()
 const goalStale = computed(
   () =>
     section.value === 'goal' &&
@@ -104,7 +106,7 @@ function valid(signal: AbortSignal) {
   return !signal.aborted && !lifetime.signal.aborted && props.current(signal)
 }
 async function read(cursor: string | null = null) {
-  if (!props.thread.attached) return
+  if (!readable.value) return
   request?.abort()
   request = new AbortController()
   const { signal } = request
@@ -119,6 +121,14 @@ async function read(cursor: string | null = null) {
       if (section.value === 'goal') goalRevision.value = props.thread.goalRevision ?? 0
       const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
       if (!valid(signal)) return
+      const prior = data.value?.goal
+      if (
+        result.goal?.status !== 'active' ||
+        prior?.revision !== result.goal.revision ||
+        prior?.updatedAt !== result.goal.updatedAt ||
+        prior?.objective !== result.goal.objective
+      )
+        launch.value = undefined
       data.value = result
       if (draft.value && result.goal) {
         if (objective.value !== draft.value.text) savedDraft.value = objective.value
@@ -151,7 +161,7 @@ async function read(cursor: string | null = null) {
   }
 }
 onMounted(() => {
-  if (props.thread.attached) void read()
+  if (readable.value) void read()
 })
 watch(
   [() => props.thread.planRevision, () => props.thread.proposalRevision, () => props.thread.proposalPending],
@@ -182,10 +192,12 @@ watch(
       resetEditor()
       savedDraft.value = ''
       if (!writing.value) busy.value = false
+      if (section.value === 'plan' && !writing.value) void read()
     } else if (!writing.value && !review.value) void read()
   },
 )
 function resetEditor() {
+  launch.value = undefined
   draft.value = undefined
   change.value = undefined
   objective.value = ''
@@ -193,6 +205,7 @@ function resetEditor() {
 function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
   if (busy.value || review.value || change.value || !props.thread.attached) return
   if (proposal && (proposal.truncated || !proposal.revision || !proposal.text.trim())) return
+  launch.value = undefined
   draft.value = proposal
   objective.value = proposal?.text ?? ''
   data.value = undefined
@@ -222,6 +235,8 @@ async function receive(result: CommandRecord) {
   const prior = data.value?.goal
   if (!keepEdit && !(result.state === 'rejected' && draft.value)) resetEditor()
   await read()
+  if (valid(lifetime.signal) && result.state === 'confirmed' && data.value?.goal?.status === 'active')
+    launch.value = result.goalStart
   if (!valid(lifetime.signal) || result.state !== 'rejected') return
   const current = data.value?.goal
   // Preserve the edit across receipt checks, without rebasing it onto a
@@ -261,6 +276,7 @@ async function manualGoal(
   action: GoalChange['change'],
   objective: string | undefined,
   onId: (id: string) => void,
+  creationMode?: GoalChange['creationMode'],
 ) {
   const { signal } = lifetime
   const fields =
@@ -280,6 +296,17 @@ async function manualGoal(
   if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
     throw new Error('目标暂不可修改，请核对操作记录。')
   if (
+    creationMode === 'start' &&
+    (!control.thread.modeRevision ||
+      control.thread.modeRevision !== props.thread.modeRevision ||
+      control.thread.status !== 'idle' ||
+      control.thread.activeTurnId ||
+      control.thread.needsAttention ||
+      control.thread.pendingCount ||
+      control.thread.flags.length)
+  )
+    throw new Error('会话状态已变化，请核对后再开始。')
+  if (
     (action === 'create' || action === 'resume') &&
     (props.thread.collaborationMode === 'plan' || control.thread.collaborationMode === 'plan')
   )
@@ -288,6 +315,7 @@ async function manualGoal(
     props.scope,
     {
       change: action,
+      ...(creationMode ? { creationMode } : {}),
       ...(goal?.updatedAt != null ? { expectedUpdatedAt: goal.updatedAt } : {}),
       ...(goal?.revision ? { expectedRevision: goal.revision } : {}),
       ...fields,
@@ -296,12 +324,13 @@ async function manualGoal(
     signal,
   )
 }
-async function submit(objective?: string) {
+async function submit(objective?: string, creationMode?: GoalChange['creationMode']) {
   const { signal } = lifetime
   const action = change.value
   if (busy.value || review.value || goalStale.value || !props.writable(signal) || !props.thread.attached)
     return
   const revision = draft.value?.revision
+  if ((revision || action === 'create') && !!data.value?.creationModes !== !!creationMode) return
   if (draft.value && (startBlocked.value || data.value?.goal || !data.value?.hasGoals || !objective)) return
   leavingPlan = !!revision && props.thread.collaborationMode === 'plan'
   writing.value = leavingPlan ? '正在退出 Plan 并核对模式…' : revision ? '正在核对方案和模式…' : '正在处理…'
@@ -311,13 +340,21 @@ async function submit(objective?: string) {
   let submittedId = ''
   const onId = (id: string) => {
     submittedId = id
-    if (revision) writing.value = '正在创建任务目标…'
+    if (creationMode === 'start') writing.value = '正在创建目标并核对启动状态…'
+    else if (revision || creationMode) writing.value = '正在创建任务目标…'
   }
   try {
     let result: CommandRecord | undefined
     if (revision && objective)
-      result = await props.startPlan(revision, objective, onId, signal, data.value?.attachmentSupported)
-    else if (action) result = await manualGoal(action, objective, onId)
+      result = await props.startPlan(
+        revision,
+        objective,
+        onId,
+        signal,
+        data.value?.attachmentSupported,
+        creationMode,
+      )
+    else if (action) result = await manualGoal(action, objective, onId, creationMode)
     if (!result || !valid(signal)) return
     if (!operationSettled(result)) review.value = submittedId || result.id
     await receive(result)
@@ -339,7 +376,7 @@ async function submit(objective?: string) {
         <p class="muted" dir="auto">{{ child?.title ?? thread.title }}</p>
       </div>
       <button
-        v-if="thread.attached && !change && !review"
+        v-if="readable && !change && !review"
         class="outline"
         type="button"
         :disabled="busy"
@@ -352,7 +389,12 @@ async function submit(objective?: string) {
       </button>
     </header>
     <div ref="body" class="dialog-body progress-body">
-      <p v-if="!thread.attached" role="status">{{ thread.attachNote || '请先接入会话。' }}</p>
+      <p v-if="!thread.attached" role="status">
+        {{
+          thread.attachNote ||
+          (section === 'plan' ? '当前只读。恢复会话后可更新工作计划。' : '请先接入会话。')
+        }}
+      </p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-if="busy" role="status">{{ writing || '正在处理…' }}</p>
       <template v-if="thread.attached && review">
@@ -378,7 +420,7 @@ async function submit(objective?: string) {
           <p v-if="turn.failureMessage" class="error">{{ turn.failureMessage }}</p>
         </section>
       </template>
-      <template v-else-if="thread.attached && data">
+      <template v-else-if="readable && data">
         <template v-if="section === 'children'">
           <p v-if="!data.hasChildren">当前后台无法提供子智能体信息。</p>
           <p v-else-if="!data.children.length">暂无子智能体。分派任务后可查看状态和只读对话。</p>
@@ -423,7 +465,11 @@ async function submit(objective?: string) {
           @discuss="emit('discuss')"
         >
           <PlanActions
+            v-if="thread.attached"
             :scope="scope"
+            :received-steps="
+              !!data.plan?.steps.length && (!thread.activeTurnId || thread.activeTurnId === data.plan.turnId)
+            "
             :thread="thread"
             :environment="environment"
             :request-plan="requestPlan"
@@ -435,6 +481,8 @@ async function submit(objective?: string) {
           <TaskGoal
             v-model:change="change"
             v-model:objective="objective"
+            :thread="thread"
+            :launch="launch"
             :draft="draft"
             :data="data"
             :stale="goalStale"

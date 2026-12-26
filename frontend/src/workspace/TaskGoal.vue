@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { GOAL_LIMIT, goalContent } from '../domain/composer'
-import type { GoalChange, PlanProposal, SessionDetails } from '../domain/session'
+import type { GoalChange, PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
+import type { CommandRecord } from '../domain/operation'
 import { formatDuration } from '../turnTiming'
 import TaskProposal from './TaskProposal.vue'
 
 type Change = GoalChange['change']
 const props = defineProps<{
   data: SessionDetails
+  thread: ThreadSummary
+  launch?: CommandRecord['goalStart']
   draft?: PlanProposal
   stale: boolean
   writable: boolean
@@ -26,7 +29,7 @@ const usage = computed(() => {
   ] as const
   return rows.filter(([, value]) => value != null)
 })
-const emit = defineEmits<{ confirm: [objective?: string] }>()
+const emit = defineEmits<{ confirm: [objective?: string, creationMode?: GoalChange['creationMode']] }>()
 const objective = defineModel<string>('objective', { required: true })
 const content = computed(() => goalContent(objective.value, props.data.attachmentSupported))
 const attachmentNotice = `目标超过 ${GOAL_LIMIT} 个字符。确认后，全文将保存到目标设备的 Codex 附件目录，任务目标只引用该文件。`
@@ -66,6 +69,24 @@ const actions = computed(() => {
   return options.concat('clear')
 })
 const editing = computed(() => props.draft || change.value === 'create' || change.value === 'edit')
+const choices = computed(() => props.data.creationModes && (props.draft || change.value === 'create'))
+const launchBlock = computed(() => {
+  const t = props.thread
+  if (t.needsAttention || t.pendingCount || t.flags.length) return '请先处理待交互请求。'
+  if (t.status !== 'idle' || t.activeTurnId) return '请等会话空闲后再开始。'
+  if (!t.modeRevision) return '会话模式待核对，暂时只能创建暂停目标。'
+  return ''
+})
+const execution = computed(() => {
+  const t = props.thread
+  if (t.needsAttention || t.pendingCount) return '会话正在等待你的处理。'
+  if (t.status === 'active' && t.activeTurnId) return '会话正在执行。可在工作计划中查看阶段进度。'
+  if (props.launch === 'observed') return '已收到新一轮启动事件。请在对话中查看执行结果。'
+  if (props.launch === 'sent') return '已发送一次启动消息，请在对话中查看执行情况。'
+  if (props.launch === 'unknown') return '启动消息结果待核对，请先查看操作记录，避免重复发送。'
+  if (props.launch === 'skipped') return '未能确认仍可启动，已停止补发。请核对对话和目标状态。'
+  return t.status === 'idle' ? '当前会话空闲，尚未确认目标正在执行。' : '正在核对会话执行状态。'
+})
 const canChange = computed(
   () => props.writable && props.data.hasGoals && (!goal.value || goal.value.updatedAt != null),
 )
@@ -94,7 +115,7 @@ function stage(action: Change) {
   <template v-else>
     <section v-if="draft" class="task-card">
       <strong>根据工作计划创建目标</strong>
-      <p>请核对范围和验收条件。确认时只提交下方的目标内容。</p>
+      <p>请核对范围和验收条件。可直接修改下方的目标内容。</p>
       <details>
         <summary tabindex="0">查看方案原文</summary>
         <p class="task-text" dir="auto">{{ draft.text }}</p>
@@ -128,7 +149,7 @@ function stage(action: Change) {
         >
           {{ expanded ? '收起目标' : '展开完整目标' }}
         </button>
-        <p v-if="goal.status === 'active'" class="muted">会话空闲时，Codex 可自动继续推进此目标。</p>
+        <p v-if="goal.status === 'active'" class="muted" role="status">{{ execution }}</p>
         <p v-if="goal.status === 'paused' && !unavailable" class="muted">
           目标已暂停。恢复后，Codex 可以继续推进。
         </p>
@@ -182,7 +203,7 @@ function stage(action: Change) {
     </template>
     <form
       v-if="change || draft"
-      @submit.prevent="canConfirm && emit('confirm', editing ? content.text : undefined)"
+      @submit.prevent="!choices && canConfirm && emit('confirm', editing ? content.text : undefined)"
     >
       <template v-if="editing">
         <div class="task-line">
@@ -212,7 +233,40 @@ function stage(action: Change) {
         <p v-else-if="content.useAttachment" role="status" class="muted">{{ attachmentNotice }}</p>
       </template>
       <strong v-else-if="change">确认{{ labels[change] }}？</strong>
-      <template v-if="draft">
+      <template v-if="choices">
+        <p v-if="stale || (draft && startBlocked)" role="status" class="caution">
+          {{ startBlocked || '目标已变化，请核对后再提交。' }}
+        </p>
+        <p v-else-if="launchBlock" role="status" class="caution">{{ launchBlock }}</p>
+        <p class="muted">
+          {{ draft && planMode ? '两种方式都会退出 Plan 模式。' : '' }}选择「仅创建目标」会保存为暂停状态。
+        </p>
+        <p class="muted">
+          开始执行会消耗额度。若 2 秒后仍未开工，RC 会核对会话是否空闲，确认后只发一次启动消息。
+        </p>
+        <div class="task-line goal-choices">
+          <button
+            type="button"
+            class="outline"
+            :disabled="!canConfirm"
+            @click="emit('confirm', content.text, 'paused')"
+          >
+            仅创建目标
+          </button>
+          <button
+            type="button"
+            class="primary"
+            :disabled="!canConfirm || !!launchBlock"
+            @click="emit('confirm', content.text, 'start')"
+          >
+            创建并开始
+          </button>
+        </div>
+        <button v-if="!draft" type="button" class="outline" :disabled="busy" @click="change = undefined">
+          取消
+        </button>
+      </template>
+      <template v-else-if="draft">
         <p v-if="!busy && startBlocked" role="status" class="caution">{{ startBlocked }}</p>
         <p v-else-if="!busy" class="caution">
           {{ planMode ? '确认后将退出 Plan 模式并创建目标。' : '确认后将创建目标。' }}Codex
@@ -265,6 +319,10 @@ form {
 }
 form .task-line button {
   flex: initial;
+}
+form .goal-choices button {
+  flex: 1 1 6em;
+  min-height: 44px;
 }
 textarea {
   padding: 10px;

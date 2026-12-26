@@ -34,7 +34,9 @@ const tools = {
   goal: ['任务目标', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 12l8-8'],
   plan: ['工作计划', 'm3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20h18'],
 }
-const interactions: TaskSection[] = ['plan', 'goal', 'children']
+const interactions = computed<TaskSection[]>(() =>
+  props.thread.attached ? ['plan', 'goal', 'children'] : ['plan'],
+)
 const inspection = ['search', 'details'] as const
 const emit = defineEmits<{
   close: []
@@ -87,7 +89,7 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
         :key="tool"
         type="button"
         class="menu-action"
-        :class="{ 'menu-wide': tool === 'children' }"
+        :class="{ 'menu-wide': tool === 'children' || !thread.attached }"
         :disabled="busy"
         @click="viewingProgress = tool"
       >

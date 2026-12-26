@@ -58,7 +58,14 @@ async function setup(ctx, details, legacy = false) {
     // Older servers can still include unrelated fields in a scoped response.
     const content = legacy ? result : { [section]: result[section] }
     if (section === 'plan') {
-      for (const field of ['proposal', 'proposalPending', 'adoptedProposal', 'lastPlan']) {
+      for (const field of [
+        'proposal',
+        'proposalPending',
+        'adoptedProposal',
+        'lastPlan',
+        'planConfirmedAt',
+        'lastPlanConfirmedAt',
+      ]) {
         if (field in result) content[field] = result[field]
       }
     }
@@ -219,6 +226,70 @@ test('task progress: current stages, prior stages, adopted plan and an incoming 
     noOtherWrites(ctx)
   }, mobile))
 
+test('task progress: unloaded history shows the last checklist without resuming or writing', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    let reads = 0
+    await page.route('**/targets/west/threads/older-id/details*', async (route) => {
+      assert.equal(route.request().method(), 'GET')
+      assert.equal(new URL(route.request().url()).searchParams.get('section'), 'plan')
+      reads++
+      await route.fulfill({
+        json: {
+          targetId: 'west',
+          epoch: ctx.versions.west.epoch,
+          threadId: 'older-id',
+          thread: { ...ctx.row('older-id', '历史项目'), attached: false, status: 'notLoaded' },
+          lastPlan: { turnId: 'older', steps: [{ step: '上次检查记录', status: 'completed' }] },
+          lastPlanConfirmedAt: Date.UTC(2026, 4, 24, 12),
+        },
+      })
+    })
+    await loginWorkspace(ctx)
+    await button(page, '加载更多会话 · west').click()
+    await ctx.sessionRow('历史项目').locator('.thread-row').click()
+    await button(page, '恢复会话').waitFor()
+    const menu = await openSessionMenu(page)
+    assert.equal(await button(menu, '任务目标').count(), 0)
+    await button(menu, '工作计划').click()
+    const panel = page.getByRole('dialog', { name: '工作计划', exact: true })
+    await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
+    assert.ok(await panel.getByText('上次检查记录').isHidden())
+    await panel.getByText('上次阶段', { exact: true }).click()
+    await panel.getByText('上次检查记录').waitFor()
+    assert.equal(await panel.getByRole('progressbar').count(), 0)
+    assert.equal(
+      await panel.getByRole('button', { name: /更新工作计划|任务目标|继续讨论|应用到原会话/ }).count(),
+      0,
+    )
+    assert.equal(reads, 1)
+    await fits(panel)
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: last confirmed checklist stays historical after reopening and never counts as live progress', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { requests } = await setup(ctx, () => ({
+      lastPlan: { turnId: 'past', steps: [{ step: '仅供回顾的开发阶段', status: 'inProgress' }] },
+      lastPlanConfirmedAt: Date.UTC(2026, 4, 24, 12),
+    }))
+    const panel = await open(page, '工作计划')
+    await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
+    assert.equal(await panel.getByRole('progressbar').count(), 0)
+    assert.equal(await panel.locator('[aria-current=step]').count(), 0)
+    assert.ok(await panel.getByText('仅供回顾的开发阶段').isHidden())
+    await panel.getByText('上次阶段', { exact: true }).click()
+    await panel.getByText('仅供回顾的开发阶段').waitFor()
+    await panel.getByText('上次进行中', { exact: true }).waitFor()
+    await close(page, panel, '工作计划')
+    const reopened = await open(page, '工作计划')
+    await reopened.getByText(/历史 · 上次确认/).waitFor()
+    assert.ok(await reopened.getByText('仅供回顾的开发阶段').isHidden())
+    assert.deepEqual(requests, ['plan', 'plan'])
+    noOtherWrites(ctx)
+  }, mobile))
+
 test('task progress: live stages require native completion even after a turn ends on a narrow phone', () =>
   withWorkspaceFixture(
     async (ctx) => {
@@ -229,7 +300,10 @@ test('task progress: live stages require native completion even after a turn end
         { step: '复核结果', status: 'pending' },
       ]
       Object.assign(a, { status: 'active', activeTurnId: 'work', planRevision: 'a'.repeat(64) })
-      const { calls, requests } = await setup(ctx, () => ({ plan: { turnId: 'work', steps } }))
+      const { calls, requests } = await setup(ctx, () => ({
+        plan: { turnId: 'work', steps },
+        planConfirmedAt: Date.UTC(2026, 4, 24, 12),
+      }))
       const panel = await open(page, '工作计划')
       const rows = panel.locator('ol[aria-label="本轮阶段"] > li')
       function update(patch) {
@@ -239,6 +313,16 @@ test('task progress: live stages require native completion even after a turn end
       }
       async function verify(done, running) {
         await panel.getByText(`已完成 ${done} / 3`, { exact: true }).waitFor({ timeout: 15000 })
+        await panel.getByText(/最后更新.*2026/).waitFor()
+        const percent = panel.getByText(Math.floor((done * 100) / 3) + '%', { exact: true })
+        await percent.waitFor()
+        assert.ok(
+          await percent.evaluate((el) => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return range.getClientRects().length === 1
+          }),
+        )
         assert.equal(await rows.count(), 3)
         for (let index = 0; index < steps.length; index++) {
           const row = rows.nth(index)

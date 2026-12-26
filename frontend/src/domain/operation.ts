@@ -41,7 +41,13 @@ export type SessionCommand =
     }
   | { kind: 'interrupt'; expectedTurnId: string }
 
-export type CommandRecord = { id: string; state: OperationState; reviewed?: boolean; action?: string }
+export type CommandRecord = {
+  id: string
+  state: OperationState
+  reviewed?: boolean
+  action?: string
+  goalStart?: 'observed' | 'sent' | 'skipped' | 'unknown'
+}
 export type OperationHistoryQuery = {
   operationId?: string
   threadId?: string

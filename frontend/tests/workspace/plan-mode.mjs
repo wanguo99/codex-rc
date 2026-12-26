@@ -59,7 +59,11 @@ async function mount(ctx, options = {}) {
         ...(section === 'plan'
           ? plan
           : {
-              goal: { goal, attachmentSupported: options.attachmentSupported },
+              goal: {
+                goal,
+                attachmentSupported: options.attachmentSupported,
+                creationModes: options.creationModes,
+              },
               adoptedProposal: plan.adoptedProposal,
             }),
       },
@@ -83,13 +87,14 @@ async function mount(ctx, options = {}) {
           objective: body.objective,
           attachment: body.useAttachment ? 'file' : null,
           updatedAt: 1,
-          status: 'active',
+          status: body.creationMode === 'paused' ? 'paused' : 'active',
           tokensUsed: 328,
           timeUsedSeconds: 12,
         }
         plan.adoptedProposal = plan.proposal
       }
       const op = { ...scope, operationId: body.operationId, action, state, reviewed: false, updatedAt: 1 }
+      if (action === 'goal' && body.creationMode === 'start') op.goalStart = options.goalStart
       ctx.commandRecords.push(op)
       await route.fulfill({ json: op })
     })
@@ -110,6 +115,60 @@ async function mount(ctx, options = {}) {
   }
   return { input, toggle, writes, start, target, planDialog, plan, update, preview }
 }
+
+for (const [mode, outcome, feedback] of [
+  ['paused', null, '已暂停'],
+  ['start', 'sent', '已发送一次启动消息'],
+  ['start', 'observed', '已收到新一轮启动事件'],
+  ['start', 'skipped', '已停止补发'],
+  ['start', 'unknown', '启动消息结果待核对'],
+]) {
+  test('Goal creation: explicit ' + mode + ' ' + outcome + ' via the phone Plan preview', () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { input, writes, preview, target, plan } = await mount(ctx, {
+          thread: { collaborationMode: 'plan' },
+          creationModes: true,
+          attachmentSupported: true,
+          goalStart: outcome,
+        })
+        plan.proposal = { ...proposal, text: '确认方案及验收事项。'.repeat(500) }
+        const field = await preview()
+        assert.equal(await field.inputValue(), plan.proposal.text)
+        for (const label of ['仅创建目标', '创建并开始']) assert.ok(await button(target, label).isEnabled())
+        const action = button(target, mode === 'paused' ? '仅创建目标' : '创建并开始')
+        await action.evaluate((el) => {
+          el.click()
+          el.click()
+        })
+        await target.getByText(feedback, { exact: mode === 'paused' }).waitFor()
+        assert.equal(writes.length, 2)
+        assert.equal(writes[0].collaborationMode, 'default')
+        assert.equal(writes[1].creationMode, mode)
+        assert.equal(writes[1].useAttachment, true)
+        assert.equal(writes[1].expectedProposalRevision, proposal.revision)
+        assert.equal(await input.inputValue(), draft)
+        assert.deepEqual(ctx.commandWrites, [])
+        assert.ok(await target.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+      },
+      { ...viewport, viewport: { width: 320, height: 620 } },
+    ),
+  )
+}
+
+test('Goal creation: manual create verifies the idle thread and preserves the chat draft', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { input, writes, target } = await mount(ctx, { creationModes: true, goalStart: 'sent' })
+    await button(await openSessionMenu(ctx.page), '任务目标').tap()
+    await button(target, '创建目标').tap()
+    await target.getByLabel('目标内容', { exact: true }).fill('完成一个可验证的目标。')
+    await button(target, '创建并开始').tap()
+    await target.getByText(/已发送一次启动消息/).waitFor()
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].creationMode, 'start')
+    assert.equal(await input.inputValue(), draft)
+    assert.deepEqual(ctx.commandWrites, [])
+  }, viewport))
 
 function liveMode({ controls }, mode, revision, patch = {}) {
   const { scope, subscription } = controls.liveSelection

@@ -324,7 +324,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   ) {
     const path = '/api/v2' + threadPath(ref) + '/goal'
     const { id, value } = await submitOperation(path, ref, change, onId, 'PATCH')
-    return operationRecord(value, id, ref, 'goal')
+    return { ...operationRecord(value, id, ref, 'goal'), goalStart: value.goalStart ?? undefined }
   }
   async readCollaboration(ref: SessionRef, signal: AbortSignal) {
     const result = await get<Schema<'TargetCollaboration'>>(
@@ -348,10 +348,13 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       hasChildren: !!result.children,
       plan: result.plan,
       lastPlan: result.lastPlan,
+      planConfirmedAt: result.planConfirmedAt,
+      lastPlanConfirmedAt: result.lastPlanConfirmedAt,
       proposal: result.proposal,
       proposalPending: result.proposalPending,
       adoptedProposal: result.adoptedProposal,
       attachmentSupported: result.goal?.attachmentSupported === true,
+      creationModes: result.goal?.creationModes === true,
       goal: result.goal?.goal ?? null,
       unavailable: section ? section !== 'plan' && !result[section] : !result.children || !result.goal,
     }

@@ -11,7 +11,7 @@ const emit = defineEmits<{ goal: [proposal?: PlanProposal]; discuss: [] }>()
 const steps = computed(() => {
   const { plan } = props.data
   const id = props.thread.activeTurnId
-  return plan && (!id || id === plan.turnId) ? plan.steps : []
+  return props.thread.attached && plan && (!id || id === plan.turnId) ? plan.steps : []
 })
 const active = computed(() =>
   props.thread.status === 'active' && props.thread.activeTurnId
@@ -25,6 +25,12 @@ const lists = computed(() =>
   ].filter((list) => list.items.length),
 )
 const done = computed(() => steps.value.filter((step) => step.status === 'completed').length)
+function confirmedAt(ms?: number | null) {
+  if (!ms || !Number.isSafeInteger(ms) || ms <= 0 || ms > 8640000000000000) return ''
+  return new Date(ms).toLocaleString('zh-CN', { hour12: false })
+}
+const currentTime = computed(() => confirmedAt(props.data.planConfirmedAt))
+const historyTime = computed(() => confirmedAt(props.data.lastPlanConfirmedAt))
 const statuses: Record<string, string> = { completed: '已完成', inProgress: '上次进行中', pending: '待开始' }
 const pending = computed(() => props.data.proposalPending || props.thread.proposalPending)
 const proposal = computed(() => {
@@ -55,11 +61,23 @@ async function copyExample() {
       <span class="task-status">已完成 {{ done }} / {{ steps.length }}</span>
     </div>
     <p v-if="active >= 0" class="task-text clipped">{{ steps[active].step }}</p>
-    <progress aria-label="已完成阶段" :value="done" :max="steps.length" />
+    <div class="plan-meter">
+      <progress aria-label="已完成阶段" :value="done" :max="steps.length" />
+      <span>{{ Math.floor((done * 100) / steps.length) }}%</span>
+    </div>
+    <p v-if="currentTime" class="muted">最后更新 {{ currentTime }}</p>
   </div>
-  <p v-else-if="data.adoptedProposal || data.lastPlan?.steps.length" class="muted">尚未收到本轮阶段进度。</p>
+  <p v-else-if="!thread.attached && !data.lastPlan?.steps.length" class="muted">暂无已保存的阶段记录。</p>
+  <p v-else-if="thread.attached && (data.adoptedProposal || data.lastPlan?.steps.length)" class="muted">
+    尚未收到本轮阶段进度。
+  </p>
   <details v-for="list in lists" :key="list.label" :open="list.current != null">
-    <summary tabindex="0">{{ list.label }}</summary>
+    <summary tabindex="0">
+      <span>{{ list.label }}</span>
+      <span v-if="list.current == null && historyTime" class="history-time muted"
+        >历史 · 上次确认 {{ historyTime }}</span
+      >
+    </summary>
     <ol :aria-label="list.current == null ? list.label : '本轮阶段'">
       <li
         v-for="(step, index) in list.items"
@@ -74,42 +92,57 @@ async function copyExample() {
       </li>
     </ol>
   </details>
-  <slot />
-  <p v-if="pending" role="status">Codex 正在整理新方案…</p>
-  <TaskProposal
-    v-if="proposal"
-    :proposal="proposal"
-    :title="pending ? '上次方案' : '最新方案'"
-    :open="!steps.length"
-  >
-    <p v-if="!pending && !canPreview" class="muted">方案版本待核对，请刷新后再设置目标。</p>
-  </TaskProposal>
-  <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
-  <template v-if="!lists.length && !proposal && !data.adoptedProposal && !pending">
-    <section class="task-card">
-      <strong>还没有方案</strong>
-      <p>用 Plan 模式讨论方案，再到这里设置目标。</p>
-    </section>
-    <p class="task-sample">{{ example }}</p>
-    <button type="button" class="primary" @click="copyExample">复制计划示例</button>
-    <p class="muted" role="status">{{ notice || '复制会保留草稿。' }}</p>
-  </template>
-  <p v-if="canPreview" class="muted">下一步可编辑目标，确认后才开工。</p>
-  <div class="task-line plan-actions">
-    <button type="button" class="outline" @click="emit('discuss')">继续讨论</button>
-    <button
-      type="button"
-      :class="canPreview ? 'primary' : 'outline'"
-      :disabled="busy"
-      @click="emit('goal', canPreview && proposal ? proposal : undefined)"
+  <template v-if="thread.attached">
+    <slot />
+    <p v-if="pending" role="status">Codex 正在整理新方案…</p>
+    <TaskProposal
+      v-if="proposal"
+      :proposal="proposal"
+      :title="pending ? '上次方案' : '最新方案'"
+      :open="!steps.length"
     >
-      {{ canPreview ? '设置任务目标' : '查看任务目标' }}
-    </button>
-  </div>
+      <p v-if="!pending && !canPreview" class="muted">方案版本待核对，请刷新后再设置目标。</p>
+    </TaskProposal>
+    <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
+    <template v-if="!lists.length && !proposal && !data.adoptedProposal && !pending">
+      <section class="task-card">
+        <strong>还没有方案</strong>
+        <p>用 Plan 模式讨论方案，再到这里设置目标。</p>
+      </section>
+      <p class="task-sample">{{ example }}</p>
+      <button type="button" class="primary" @click="copyExample">复制计划示例</button>
+      <p class="muted" role="status">{{ notice || '复制会保留草稿。' }}</p>
+    </template>
+    <p v-if="canPreview" class="muted">下一步可编辑目标，确认前不会开工。</p>
+    <div class="task-line plan-actions">
+      <button type="button" class="outline" @click="emit('discuss')">继续讨论</button>
+      <button
+        type="button"
+        :class="canPreview ? 'primary' : 'outline'"
+        :disabled="busy"
+        @click="emit('goal', canPreview && proposal ? proposal : undefined)"
+      >
+        {{ canPreview ? '设置任务目标' : '查看任务目标' }}
+      </button>
+    </div>
+  </template>
 </template>
 <style scoped>
+.plan-meter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.history-time {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
 progress {
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   height: 10px;
   accent-color: var(--success);
 }

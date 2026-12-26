@@ -11,6 +11,7 @@ const PlanRelease = defineAsyncComponent(() => import('./PlanRelease.vue'))
 const props = defineProps<{
   scope: EnvironmentScope
   thread?: ThreadSummary
+  receivedSteps?: boolean
   label: string
   disabled: boolean
 }>()
@@ -142,8 +143,11 @@ async function submit(review = false) {
           <p v-else-if="!snapshot.writable">当前账号仅可查看设置。</p>
           <template v-else>
             <p>
-              <code>update_plan</code> {{ snapshot.effective ? '已开启' : '已关闭'
+              账号配置 · <code>update_plan</code> {{ snapshot.effective ? '已开启' : '已关闭'
               }}{{ snapshot.enabled === null ? '（继承）' : '' }}
+            </p>
+            <p v-if="thread">
+              {{ receivedSteps ? '当前会话已收到原生阶段清单。' : '当前会话的工具可用性尚未核实。' }}
             </p>
             <p class="muted">开启后可在普通模式上报进度。仅新建或卸载后恢复的会话读取新设置。</p>
             <template v-if="confirming">
