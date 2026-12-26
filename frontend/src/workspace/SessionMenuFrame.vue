@@ -66,8 +66,7 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
     >
       <header class="dialog-header">
         <div class="menu-heading">
-          <h2>会话管理</h2>
-          <p class="menu-session-title" :title="title">{{ title }}</p>
+          <h2 class="menu-session-title" :title="title">{{ title }}</h2>
           <p class="menu-session-context" :title="environment">{{ environment }}</p>
           <p v-if="cwd" class="menu-session-directory" dir="auto">{{ cwd }}</p>
         </div>
@@ -134,10 +133,6 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.menu-session-title {
-  font-size: 13px;
-  font-weight: 600;
-}
 .menu-session-context {
   color: var(--muted);
   font-size: 12px;
@@ -145,6 +140,18 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
 .session-menu-body {
   padding: 10px;
   overscroll-behavior-y: contain;
+}
+@media (max-height: 700px) {
+  .session-menu-dialog .dialog-header {
+    padding-block: 7px;
+  }
+  .menu-heading {
+    gap: 1px;
+    line-height: 1.3;
+  }
+  .session-menu-body {
+    padding-block: 6px;
+  }
 }
 :global(.workspace.mobile-layout .session-menu-scrim) {
   padding: 14px;

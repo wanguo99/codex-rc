@@ -304,6 +304,19 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     const { id, value } = await submitOperation(path, ref, change, onId, 'PATCH')
     return operationRecord(value, id, ref, 'goal')
   }
+  async readCollaboration(ref: SessionRef, signal: AbortSignal) {
+    const result = await get<Schema<'TargetCollaboration'>>(
+      targetPath(ref.target) +
+        '/threads/' +
+        encodeURIComponent(ref.threadId) +
+        '/collaboration?' +
+        new URLSearchParams({ epoch: ref.epoch }),
+      signal,
+    )
+    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
+      throw new Error('会话连接已变化。')
+    return result
+  }
   async readSessionDetails(ref: SessionRef, signal: AbortSignal, section?: TaskSection) {
     const result = await get<Schema<'TargetDetails'>>(
       targetPath(ref.target) +
@@ -326,6 +339,10 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       hasGoals: !!result.goal,
       hasChildren: !!result.children,
       plan: result.plan,
+      lastPlan: result.lastPlan,
+      proposal: result.proposal,
+      proposalPending: result.proposalPending,
+      adoptedProposal: result.adoptedProposal,
       goal: result.goal?.goal ?? null,
       unavailable: section ? section !== 'plan' && !result[section] : !result.children || !result.goal,
     }

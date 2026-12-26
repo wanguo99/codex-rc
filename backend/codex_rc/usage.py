@@ -7,12 +7,15 @@ from collections.abc import Callable
 from time import monotonic, time
 from typing import Literal
 
+from .collaboration import require_mode, verify_native_idle
 from .domain import ThreadFacts
 from .rpc import RpcError
 from .sessions import SessionManager, Conflict, UncertainOperation
+from .workspaces import Workspaces
 
 
 NativeIdentity = tuple[str, str] | Literal["none", "apiKey"]
+MODE_NOTIFICATION_SECONDS = 2
 
 
 class Usage:
@@ -84,6 +87,156 @@ class Usage:
             return {"available": True, "items": items, "provider": provider}
 
         return await self.cached("models:" + str(provider), fetch, ttl=120)
+
+    async def collaboration(self, ident: str) -> dict:
+        """Read capabilities for this connection and observed mode for this thread."""
+        m = self.manager
+        state = m.require(ident)
+        rpc, epoch = m.ensure_connected(), m.epoch
+
+        async def fetch():
+            if m.rpc is not rpc or m.epoch != epoch:
+                raise Conflict("会话连接已变化。")
+            try:
+                result = await rpc.call("collaborationMode/list", {})
+            except RpcError as exc:
+                if exc.code == -32601:
+                    return {"supported": False}
+                raise
+            masks = result.get("data") if isinstance(result, dict) else None
+            supported = isinstance(masks, list) and all(
+                any(isinstance(mask, dict) and mask.get("mode") == mode for mask in masks)
+                for mode in ("default", "plan")
+            )
+            return {"supported": supported}
+
+        capabilities = await self.cached("collaboration", fetch, ttl=120)
+        if m.epoch != epoch or m.rpc is not rpc or not m.connected or m.require(ident) is not state:
+            raise Conflict("会话连接已变化。")
+        revision = state.collaboration.verified_revision(state)
+        return {
+            "mode": state.collaboration.mode if state.attached else None,
+            "revision": revision,
+            "supported": capabilities["supported"] and revision is not None,
+        }
+
+    async def switch_mode(
+        self,
+        ident: str,
+        mode: str,
+        expected_revision: str,
+        *,
+        expected_proposal_revision: str | None = None,
+        before_send: Callable[[], None] | None = None,
+    ) -> str:
+        if mode not in ("default", "plan") or (expected_proposal_revision is not None and mode != "default"):
+            raise Conflict("不支持该模式操作。")
+        m = self.manager
+        state = m.require(ident)
+        async with state.lock:
+            rpc, epoch = m.ensure_connected(), m.epoch
+            current = state.collaboration
+            activity_seq = current.activity_seq
+            previous = "plan" if mode == "default" else "default"
+
+            def connected():
+                return (
+                    m.epoch == epoch
+                    and m.rpc is rpc
+                    and m.connected
+                    and m.synchronized
+                    and m.states.get(ident) is state
+                    and m.allowed(ident)
+                    and ident in m.verified
+                )
+
+            def check():
+                if not connected():
+                    raise Conflict("会话连接已变化。")
+                # Only a thread/start response can carry a revision with no observed mode.
+                first_plan = mode == "plan" and current.mode is None
+                require_mode(state, None if first_plan else previous, expected_revision)
+                if expected_proposal_revision is not None and (
+                    not expected_proposal_revision or expected_proposal_revision != state.proposals.revision
+                ):
+                    raise Conflict("方案已变化，请重新核对。")
+                if current.activity_seq != activity_seq:
+                    raise Conflict("会话或任务目标已变化，请重新核对。")
+
+            check()
+            if not (await self.collaboration(ident))["supported"]:
+                raise Conflict("当前会话不支持切换 Plan 模式。")
+            check()
+            try:
+                goal = (await Workspaces(m).goal(ident))["goal"]
+            except RpcError as exc:
+                if exc.code != -32601 and exc.reason != "goals_disabled":
+                    raise
+                if expected_proposal_revision is not None:
+                    raise Conflict("当前 Codex 不支持任务目标。") from None
+                goal = None
+            if goal is not None and (
+                expected_proposal_revision is not None
+                or goal.get("status")
+                not in ("paused", "blocked", "usageLimited", "budgetLimited", "complete")
+            ):
+                raise Conflict("请先核对并处理已有的任务目标。")
+            check()
+            await verify_native_idle(m, state)
+            check()
+            model, effort = current.model, current.effort
+            notification = asyncio.get_running_loop().create_future()
+
+            def claim():
+                check()
+                if before_send:
+                    before_send()
+                current.notification = notification
+
+            # An empty response is only an acknowledgement. An authoritative
+            # settings event can arrive either side of it on the same reader.
+            try:
+                await rpc.call(
+                    "thread/settings/update",
+                    {
+                        "threadId": ident,
+                        "collaborationMode": {
+                            "mode": mode,
+                            "settings": {
+                                "model": model,
+                                "reasoning_effort": effort,
+                                "developer_instructions": None,
+                            },
+                        },
+                    },
+                    before_send=claim,
+                )
+                revision = (
+                    await asyncio.wait_for(notification, MODE_NOTIFICATION_SECONDS) if connected() else None
+                )
+                if (
+                    not connected()
+                    or not revision
+                    or revision != current.verified_revision(state)
+                    or current.mode != mode
+                    or (current.model, current.effort) != (model, effort)
+                ):
+                    raise UncertainOperation("模式切换结果待核对。")
+                if mode == "default":
+                    current.switched_from = expected_revision
+                return revision
+            except (TimeoutError, ConnectionError) as exc:
+                if current.notification is None or isinstance(exc, UncertainOperation):
+                    raise
+                raise UncertainOperation("模式切换结果待核对。") from exc
+            finally:
+                if current.notification is notification:
+                    current.notification = None
+                    # A lost reply or an unrelated event cannot authorize a
+                    # second write based on the original revision.
+                    if current.revision == expected_revision:
+                        current.invalidate()
+                        m.changed()
 
     async def permission_profiles(self, ident: str, *, require_ready=False):
         m = self.manager

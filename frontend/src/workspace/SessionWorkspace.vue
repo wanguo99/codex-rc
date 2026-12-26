@@ -45,6 +45,8 @@ import { observeViewport } from '../viewport'
 import { clearReadingPositions, readingPositions } from './readingPositions'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
+import ComposerStatus from './ComposerStatus.vue'
+import { usePlanMode } from './planMode'
 import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
@@ -611,6 +613,15 @@ const commands = useCommands(
   lifecycleScopeAvailable,
   previewAnswer,
 )
+const planMode = usePlanMode(
+  commands,
+  selected,
+  (scope, signal) =>
+    sameSelection(scope) &&
+    lifecycleScopeAvailable(scope) &&
+    writeReady(signal) &&
+    targetRevision(scope) === commands.control.value?.targetRevision,
+)
 let checkedBinding: SessionRef | undefined
 watch([commands.control, commands.checking], ([control, checking]) => {
   const scope = selected.value
@@ -880,7 +891,12 @@ const authorizedOperationTarget = (id: string) =>
 const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
 const messageInput = computed(() => composerText(draft.value, images.value.length ? 'image' : 'message'))
 const inputReady = computed(
-  () => !!inputScope.value && canSend.value && !attachmentReading.value && !composerInput.value?.composing,
+  () =>
+    !!inputScope.value &&
+    canSend.value &&
+    !planMode.starting.value &&
+    !attachmentReading.value &&
+    !composerInput.value?.composing,
 )
 function send(template?: string) {
   const scope = selected.value
@@ -1244,7 +1260,9 @@ const {
   openLifecycleResult,
   sameSelection,
   control: commands.control,
-  refreshCommandControl: (force) => commands.refresh(force),
+  refreshCommandControl: async (force) => {
+    await commands.refresh(force)
+  },
   schedule,
 })
 // A new authorized map or a completed scan can arrive while history (or an
@@ -1286,6 +1304,26 @@ function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
 }
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
+const planShortcut = ref(false)
+watch(
+  management,
+  (entry) => {
+    if (!entry) planShortcut.value = false
+  },
+  { flush: 'sync' },
+)
+function viewPlan(event: MouseEvent) {
+  if (!current.value || !lifecycleScopeAvailable(current.value)) return
+  openManagement(current.value, event)
+  planShortcut.value = !!management.value
+}
+function discussPlan() {
+  const row = managedRow.value
+  closeManagement(false)
+  void nextTick(() => {
+    if (row && sameSelection(row)) composerInput.value?.focusInput()
+  })
+}
 async function inspectDeletion(signal: AbortSignal) {
   const row = managedRow.value
   const current = () =>
@@ -2713,7 +2751,11 @@ function openTerminal() {
           :aria-label="group ? undefined : '待处理交互列表'"
           :class="
             group
-              ? ['thread-group', view === 'directory' ? 'folder-section' : 'flat-section']
+              ? [
+                  'thread-group',
+                  view === 'directory' ? 'folder-section' : 'flat-section',
+                  { 'pinned-section': group.pinned },
+                ]
               : 'reader-attention'
           "
         >
@@ -2913,7 +2955,6 @@ function openTerminal() {
           :outgoing="visibleBubbles"
           @delivery-action="deliveryAction"
           :active-turn-id="statusThread?.activeTurnId"
-          :active-turn-started-at="statusThread?.activeTurnStartedAt"
           :activity-loader="activityLoader"
           :content-loader="contentLoader"
           :item-loader="itemLoader"
@@ -2989,6 +3030,17 @@ function openTerminal() {
           <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
             恢复上次草稿
           </button>
+          <ComposerStatus
+            v-if="statusThread"
+            :thread="statusThread"
+            :retry="transcript?.turns.find((turn) => turn.id === statusThread?.activeTurnId)?.retryProgress"
+            :enabled="planMode.enabled.value"
+            :changing="planMode.changing.value"
+            :notice="planMode.notice.value"
+            @dismiss="planMode.notice.value = ''"
+            @toggle="planMode.toggle"
+            @plan="viewPlan"
+          />
           <ComposerInput
             :key="rowKey(selected)"
             ref="composerInput"
@@ -3270,17 +3322,27 @@ function openTerminal() {
     />
     <SessionManagement
       v-else-if="menuRow"
-      :key="Number(previewMenu)"
+      :key="rowKey(menuRow) + ':' + Number(previewMenu)"
+      :initial-section="planShortcut ? 'plan' : undefined"
       v-on="closeSwipe"
       :inert="previewMenu"
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
       :progress="
         !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
-          ? { scope: menuRow, adapter: props.adapter, current: identityCurrent, writable: writeReady }
+          ? {
+              scope: menuRow,
+              adapter: props.adapter,
+              current: identityCurrent,
+              writable: writeReady,
+              changeGoal: commands.changeGoal,
+              reviewGoal: commands.reviewKnown,
+              planStartAllowed: sameSelection(menuRow) && planMode.enabled.value,
+              startPlan: planMode.startPlan,
+            }
           : undefined
       "
-      :thread="menuRow.thread"
+      :thread="sameSelection(menuRow) && statusThread ? statusThread : menuRow.thread"
       :environment="menuRow.label"
       :archived="archived"
       :actions="previewMenu ? actionsFor(menuRow) : managementActions"
@@ -3305,6 +3367,7 @@ function openTerminal() {
       @copy-id="copyManaged(false)"
       @copy-resume="copyManaged(true)"
       @check="checkPendingManagement"
+      @discuss="discussPlan"
       @close="closeManagement"
     >
       <label v-if="!archived" class="menu-action">

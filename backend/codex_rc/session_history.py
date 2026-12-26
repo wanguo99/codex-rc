@@ -164,6 +164,7 @@ class SessionHistory:
         entries = []
         seen_items = set()
         activity_turns = set()
+        proposal = None
         timings = {}
         budget = HistoryBudget()
         older, current, position = self._position(cursor) if messages else (None, turn_id, cursor)
@@ -216,6 +217,18 @@ class SessionHistory:
                         raise Conflict("历史记录所属轮次不匹配，请重新打开会话。")
                     raw_item = entry["item"]
                     typ = raw_item.get("type")
+                    if (
+                        typ == "plan"
+                        and proposal is None
+                        and messages
+                        and scope.live
+                        and state.attached
+                        and state.proposals.proposal is None
+                        and timings[current]["status"] == "completed"
+                    ):
+                        # Entries are newest first. Keep this candidate private
+                        # until the whole authorized page has been validated.
+                        proposal = (current, raw_item)
                     if typ in ACTIVITY_ITEM_TYPES:
                         activity_turns.add(current)
                     if typ not in (CHAT_ITEM_TYPES if messages else ACTIVITY_ITEM_TYPES):
@@ -305,6 +318,13 @@ class SessionHistory:
             page["prefetchOlder"] = True
         if json_bytes(page) > TRANSCRIPT_PAGE_BYTES:
             raise Conflict("历史记录超出响应预算，请降低页大小。")
+        if (
+            messages
+            and scope.live
+            and state.attached
+            and state.proposals.history_page(cursor, next_cursor, proposal)
+        ):
+            self.manager.changed()
         return page
 
     async def turn_activity(

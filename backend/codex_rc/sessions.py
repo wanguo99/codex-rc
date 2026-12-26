@@ -473,6 +473,7 @@ class SessionManager:
             )
             if "reasoningEffort" in result:
                 s.settings["effort"] = result["reasoningEffort"]
+            s.collaboration.observe(result, resumed=True)
             page = result.get("initialTurnsPage")
             turns_sequence = resume_sequence
             if page is None:
@@ -552,7 +553,9 @@ class SessionManager:
             }
             for msg, seq in buffered:
                 sequence = resume_sequence if msg["method"] in RESUME_METADATA_EVENTS else turns_sequence
-                if seq > sequence:
+                # Turn history has no step events. A completed Plan item also
+                # supersedes a partial item in an in-progress turn snapshot.
+                if seq > sequence or msg["method"] == "turn/plan/updated":
                     s.apply(msg)
                 elif msg["method"] in {
                     "item/started",
@@ -565,10 +568,15 @@ class SessionManager:
                     item = params.get("item") or {}
                     item_id = params.get("itemId") or item.get("id")
                     known = covered.get(params.get("turnId"))
+                    final_plan = (
+                        msg["method"] == "item/completed"
+                        and item.get("type") == "plan"
+                        and params.get("turnId") == s.active_turn
+                    )
                     if (
                         known is not None
                         and valid_id(item_id)
-                        and item_id not in known
+                        and (item_id not in known or final_plan)
                         and item.get("type") != "fileChange"
                     ):
                         s.apply(msg)

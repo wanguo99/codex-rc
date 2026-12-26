@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { WorkspaceAdapter } from '../adapters/ports'
+import type { useCommands } from './commandStore'
 import type { SessionRef } from '../domain/scope'
-import type { GoalChange, HistoryPage, SessionDetails, TaskSection, ThreadSummary } from '../domain/session'
+import type {
+  GoalChange,
+  HistoryPage,
+  PlanProposal,
+  SessionDetails,
+  TaskSection,
+  ThreadSummary,
+} from '../domain/session'
 import { definitelyNotSent, temporaryTranscriptFailure } from '../api'
 import { operationBlocked, operationSettled, type CommandRecord } from '../domain/operation'
 import { mergePages } from '../liveTranscript'
@@ -10,26 +18,67 @@ import TaskGoal from './TaskGoal.vue'
 import TaskPlan from './TaskPlan.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 
-const props = defineProps<{
+export type TaskContext = {
   adapter: WorkspaceAdapter
-  section: TaskSection
-  label: string
-  thread: ThreadSummary
   scope: SessionRef
   current: (signal?: AbortSignal) => boolean
   writable: (signal?: AbortSignal) => boolean
-  returnTo?: HTMLElement | null
-}>()
-const emit = defineEmits<{ close: [] }>()
+  changeGoal: ReturnType<typeof useCommands>['changeGoal']
+  reviewGoal: (scope: SessionRef, result: CommandRecord) => void
+  planStartAllowed: boolean
+  startPlan: (
+    proposalRevision: string,
+    objective: string,
+    onGoalId: (id: string) => void,
+    signal: AbortSignal,
+  ) => Promise<CommandRecord>
+}
+const props = defineProps<
+  TaskContext & {
+    section: TaskSection
+    thread: ThreadSummary
+    returnTo?: HTMLElement | null
+  }
+>()
+const emit = defineEmits<{ close: []; discuss: [] }>()
 type Agent = SessionDetails['children'][number]
+const section = ref(props.section)
+const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
+const heading = ref<HTMLElement>()
+const body = ref<HTMLElement>()
 const data = ref<SessionDetails>()
 const child = ref<Agent>()
 const historyOpen = ref(false)
 const history = ref<HistoryPage>()
 const busy = ref(false)
+const writing = ref('')
 const error = ref('')
 const change = ref<GoalChange['change']>()
 const review = ref('')
+// Keep the exact proposal the user saw and their edits while a receipt is outstanding.
+const draft = ref<{ source: PlanProposal; objective: string }>()
+const savedDraft = ref('')
+const goalRevision = ref(0)
+const goalStale = computed(
+  () =>
+    section.value === 'goal' &&
+    props.thread.attached &&
+    goalRevision.value !== (props.thread.goalRevision ?? 0),
+)
+const startBlocked = computed(() => {
+  const { thread } = props
+  if (goalStale.value) return '目标已变化，已保留草稿。请刷新核对。'
+  if (
+    thread.proposalPending ||
+    !draft.value?.source.revision ||
+    thread.proposalRevision !== draft.value.source.revision
+  )
+    return '方案正在更新或已变化，请返回工作计划核对。'
+  if (!thread.collaborationMode) return '当前模式待核对，暂时无法开始。'
+  if (thread.pendingCount || thread.needsAttention) return '请先处理会话中的待交互请求。'
+  if (thread.activeTurnId || thread.status === 'active') return '请等当前轮结束再开始。'
+  return props.planStartAllowed && props.writable() ? '' : '暂时无法开始，请核对会话状态和操作权限。'
+})
 const agents = computed(() => {
   const active: Agent[] = []
   const other: Agent[] = []
@@ -58,6 +107,7 @@ function valid(signal: AbortSignal) {
   return !signal.aborted && !lifetime.signal.aborted && props.current(signal)
 }
 async function read(cursor: string | null = null) {
+  if (!props.thread.attached) return
   request?.abort()
   request = new AbortController()
   const { signal } = request
@@ -67,8 +117,17 @@ async function read(cursor: string | null = null) {
   try {
     if (!valid(signal)) return
     if (!agent) {
-      const result = await props.adapter.readSessionDetails(props.scope, signal, props.section)
-      if (valid(signal)) data.value = result
+      // A newer event during this read still needs checking, even if the read
+      // lost a race with the native goal update and returned a conflict.
+      if (section.value === 'goal') goalRevision.value = props.thread.goalRevision ?? 0
+      const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
+      if (!valid(signal)) return
+      data.value = result
+      if (draft.value && result.goal) {
+        if (draft.value.objective !== draft.value.source.text) savedDraft.value = draft.value.objective
+        draft.value = undefined
+        error.value = '已有任务目标，请核对当前目标。'
+      }
     } else {
       const result = await props.adapter.readChildTranscript(props.scope, agent.id, cursor, signal)
       if (!valid(signal)) return
@@ -83,6 +142,10 @@ async function read(cursor: string | null = null) {
       if (!agent || !temporaryTranscriptFailure(e)) {
         history.value = undefined
         data.value = undefined
+        if (!temporaryTranscriptFailure(e)) {
+          draft.value = undefined
+          savedDraft.value = ''
+        }
       }
       error.value = (e as Error).message
     }
@@ -93,6 +156,51 @@ async function read(cursor: string | null = null) {
 onMounted(() => {
   if (props.thread.attached) void read()
 })
+watch(
+  [() => props.thread.planRevision, () => props.thread.proposalRevision, () => props.thread.proposalPending],
+  () => {
+    if (section.value === 'plan' && props.thread.attached) void read()
+  },
+)
+// Multiple goal notifications while the panel is open need only one read of
+// the latest state. Editing, submitting and receipt checks own their snapshot.
+const refreshGoal = computed(
+  () => goalStale.value && !change.value && !draft.value && !review.value && !busy.value,
+)
+watch(refreshGoal, (needed, _, cleanup) => {
+  if (!needed) return
+  const timer = window.setTimeout(() => {
+    if (refreshGoal.value && valid(lifetime.signal)) void read()
+  }, 500)
+  cleanup(() => window.clearTimeout(timer))
+})
+watch(
+  () => props.thread.attached,
+  (attached) => {
+    if (!attached) {
+      request?.abort()
+      data.value = undefined
+      history.value = undefined
+      child.value = undefined
+      draft.value = undefined
+      savedDraft.value = ''
+      change.value = undefined
+      if (!writing.value) busy.value = false
+    } else if (!writing.value && !review.value) void read()
+  },
+)
+function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
+  if (busy.value || review.value || change.value || !props.thread.attached) return
+  if (proposal && (proposal.truncated || !proposal.revision || !proposal.text.trim())) return
+  draft.value = proposal ? { source: proposal, objective: proposal.text } : undefined
+  data.value = undefined
+  section.value = next
+  void read()
+  void nextTick(() => {
+    body.value?.scrollTo(0, 0)
+    heading.value?.focus({ preventScroll: true })
+  })
+}
 function show(agent?: Agent) {
   request?.abort()
   child.value = agent
@@ -101,14 +209,21 @@ function show(agent?: Agent) {
   error.value = ''
   if (agent || !data.value) void read()
 }
+let leavingPlan = false
 async function receive(result: CommandRecord) {
   if (!valid(lifetime.signal)) return
   if (result.action !== 'goal') throw new Error('操作记录范围不匹配。')
+  props.reviewGoal(props.scope, result)
   if (!operationSettled(result)) return
   review.value = ''
   change.value = undefined
+  if (result.state === 'confirmed') draft.value = undefined
   await read()
-  if (result.state === 'rejected') error.value = '目标操作未执行，请核对当前目标和后台能力。'
+  if (valid(lifetime.signal) && result.state === 'rejected' && !error.value) {
+    error.value = draft.value
+      ? (leavingPlan ? '已退出 Plan，' : '') + '目标创建失败，已保留草稿。请核对当前模式和目标。'
+      : '目标操作未执行，请核对当前目标和后台能力。'
+  }
 }
 async function checkResult() {
   const { signal } = lifetime
@@ -123,42 +238,69 @@ async function checkResult() {
     busy.value = false
   }
 }
+async function manualGoal(
+  action: GoalChange['change'],
+  objective: string | undefined,
+  onId: (id: string) => void,
+) {
+  const { signal } = lifetime
+  const control = await props.adapter.readCommandControl(props.scope, signal)
+  if (!valid(signal) || !props.writable(signal) || !props.thread.attached) return
+  const pending = control.operations.find((op) => op.action === 'goal' && !operationSettled(op))
+  if (pending) {
+    review.value = pending.id
+    return
+  }
+  if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
+    throw new Error('目标暂不可修改，请核对操作记录。')
+  if (
+    (action === 'create' || action === 'resume') &&
+    (props.thread.collaborationMode === 'plan' || control.thread.collaborationMode === 'plan')
+  )
+    throw new Error('请先退出 Plan 模式，再手动创建或恢复目标。')
+  const goal = data.value?.goal
+  return props.changeGoal(
+    props.scope,
+    {
+      change: action,
+      ...(goal?.updatedAt != null ? { expectedUpdatedAt: goal.updatedAt } : {}),
+      ...(goal?.revision ? { expectedRevision: goal.revision } : {}),
+      ...(objective ? { objective } : {}),
+    },
+    onId,
+    signal,
+  )
+}
 async function submit(objective?: string) {
   const { signal } = lifetime
   const action = change.value
-  if (!action || busy.value || review.value || !props.writable(signal) || !props.thread.attached) return
+  if (busy.value || review.value || goalStale.value || !props.writable(signal) || !props.thread.attached)
+    return
+  const revision = draft.value?.source.revision
+  if (draft.value && (startBlocked.value || data.value?.goal || !data.value?.hasGoals || !objective)) return
+  leavingPlan = !!revision && props.thread.collaborationMode === 'plan'
+  writing.value = leavingPlan ? '正在退出 Plan 并核对模式…' : revision ? '正在核对方案和模式…' : '正在处理…'
+  body.value?.scrollTo(0, 0)
   busy.value = true
   error.value = ''
   let submittedId = ''
+  const onId = (id: string) => {
+    submittedId = id
+    if (revision) writing.value = '正在创建任务目标…'
+  }
   try {
-    const control = await props.adapter.readCommandControl(props.scope, signal)
-    if (!valid(signal) || !props.writable(signal) || !props.thread.attached) return
-    const pending = control.operations.find((op) => op.action === 'goal' && !operationSettled(op))
-    if (pending) {
-      review.value = pending.id
-      return
-    }
-    if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
-      throw new Error('目标暂不可修改，请核对操作记录。')
-    const goal = data.value?.goal
-    const result = await props.adapter.changeGoal(
-      props.scope,
-      {
-        change: action,
-        ...(goal?.updatedAt != null ? { expectedUpdatedAt: goal.updatedAt } : {}),
-        ...(goal?.revision ? { expectedRevision: goal.revision } : {}),
-        ...(objective ? { objective } : {}),
-      },
-      (id) => {
-        submittedId = id
-      },
-    )
-    if (!operationSettled(result)) review.value = submittedId
+    let result: CommandRecord | undefined
+    if (revision && objective) result = await props.startPlan(revision, objective, onId, signal)
+    else if (action) result = await manualGoal(action, objective, onId)
+    if (!result || !valid(signal)) return
+    if (!operationSettled(result)) review.value = submittedId || result.id
     await receive(result)
   } catch (e) {
     if (!definitelyNotSent(e)) review.value = submittedId
-    if (valid(signal) && !review.value) error.value = (e as Error).message
+    if (valid(signal) && !review.value)
+      error.value = (leavingPlan && submittedId ? '已退出 Plan，未创建目标。' : '') + (e as Error).message
   } finally {
+    writing.value = ''
     busy.value = false
   }
 }
@@ -167,7 +309,7 @@ async function submit(objective?: string) {
   <WorkspaceModal :label="label" :return-to="returnTo" @close="emit('close')">
     <header class="dialog-header">
       <div class="task-title">
-        <h2>{{ label }}</h2>
+        <h2 ref="heading" tabindex="-1">{{ label }}</h2>
         <p class="muted" dir="auto">{{ child?.title ?? thread.title }}</p>
       </div>
       <button
@@ -183,10 +325,10 @@ async function submit(objective?: string) {
         ×
       </button>
     </header>
-    <div class="dialog-body progress-body">
+    <div ref="body" class="dialog-body progress-body">
       <p v-if="!thread.attached" class="muted">接入会话后可查看{{ label }}。</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-if="busy" role="status">正在处理…</p>
+      <p v-if="busy" role="status">{{ writing || '正在处理…' }}</p>
       <template v-if="thread.attached && review">
         <p v-if="!busy" role="status">结果待核对。请查询原操作或前往操作记录，勿重复提交。</p>
         <code>{{ review }}</code>
@@ -246,16 +388,41 @@ async function submit(objective?: string) {
             <small v-if="data.moreChildren">仅显示首批可核验记录。</small>
           </template>
         </template>
-        <TaskPlan v-else-if="section === 'plan'" :plan="data.plan" />
-        <TaskGoal
-          v-else
-          v-model:change="change"
-          :goal="data.goal"
-          :supported="data.hasGoals"
-          :writable="writable()"
+        <TaskPlan
+          v-else-if="section === 'plan'"
+          :data="data"
+          :thread="thread"
           :busy="busy"
-          @confirm="submit"
+          @goal="navigate('goal', $event)"
+          @discuss="emit('discuss')"
         />
+        <template v-else>
+          <TaskGoal
+            v-model:change="change"
+            v-model:draft="draft"
+            :goal="data.goal"
+            :adopted-proposal="data.adoptedProposal"
+            :stale="goalStale"
+            :supported="data.hasGoals"
+            :writable="writable()"
+            :busy="busy"
+            :start-blocked="startBlocked"
+            :plan-mode="thread.collaborationMode === 'plan'"
+            @confirm="submit"
+          />
+          <details v-if="savedDraft && !change && !draft">
+            <summary tabindex="0">之前编辑的目标草稿</summary>
+            <p class="task-text" dir="auto">{{ savedDraft }}</p>
+          </details>
+          <div v-if="!change" class="task-line plan-actions">
+            <button v-if="draft" type="button" class="outline" :disabled="busy" @click="emit('discuss')">
+              继续讨论
+            </button>
+            <button class="outline" type="button" :disabled="busy" @click="navigate('plan')">
+              {{ draft ? '返回工作计划' : '查看工作计划' }}
+            </button>
+          </div>
+        </template>
       </template>
     </div>
   </WorkspaceModal>
@@ -296,6 +463,9 @@ async function submit(objective?: string) {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+}
+.progress-body :deep(.plan-actions button) {
+  flex: 1 1 110px;
 }
 .progress-body :deep(.task-card) {
   display: grid;

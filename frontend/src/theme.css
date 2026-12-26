@@ -2,7 +2,7 @@
    in smart_alarm_system/web/src; the light palette is an optional reading mode. */
 :root {
   --panel: #f5fbff;
-  --pinned-bg: #fff2d7;
+  --pinned-bg: #ebebeb;
   --surface: #e7f0f6;
   --surface-soft: #d3e6ef;
   --text: var(--document-text);
@@ -97,7 +97,7 @@
 }
 :root:not([data-theme='light']) {
   --panel: #07121b;
-  --pinned-bg: #282417;
+  --pinned-bg: #172739;
   --surface: #03070d;
   --surface-soft: #102330;
   --muted: #a9c4d2;

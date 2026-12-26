@@ -57,6 +57,12 @@ async function setup(ctx, details, legacy = false) {
     const result = details(calls)
     // Older servers can still include unrelated fields in a scoped response.
     const content = legacy ? result : { [section]: result[section] }
+    if (section === 'plan') {
+      for (const field of ['proposal', 'proposalPending', 'adoptedProposal', 'lastPlan']) {
+        if (field in result) content[field] = result[field]
+      }
+    }
+    if (section === 'goal' && result.adoptedProposal) content.adoptedProposal = result.adoptedProposal
     return route.fulfill({ json: { ...scope, thread: a, ...content } })
   })
   await page.route(base + '/goal', (route) => {
@@ -93,6 +99,178 @@ function noOtherWrites(ctx) {
   assert.deepEqual(ctx.interactionWrites, [])
   assert.deepEqual(ctx.settingsWrites, [])
 }
+
+const proposal = {
+  text: '## 合成方案\n\n1. 核对编辑器\n2. 验收窄屏布局',
+  itemId: 'proposal-item',
+  turnId: 'proposal-turn',
+  revision: 'b'.repeat(64),
+  truncated: false,
+}
+const discussion = {
+  collaborationMode: 'plan',
+  modeRevision: 'd'.repeat(64),
+  proposalRevision: proposal.revision,
+}
+
+test('task progress: narrow menu groups, editable full proposal, no writes when returning to discussion', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a } = ctx
+      Object.assign(a, discussion)
+      const long = { ...proposal, text: proposal.text + '\n' + '⭐'.repeat(4001) + '保留末尾' }
+      const { calls, requests } = await setup(ctx, () => ({ proposal: long, goal: { goal: null } }))
+      const menu = await openSessionMenu(page)
+      const group = menu.getByRole('region', { name: '常用交互' })
+      const positions = await group.getByRole('button').evaluateAll((nodes) =>
+        nodes.map((button) => ({
+          name: button.innerText.trim(),
+          y: button.offsetTop,
+          width: button.offsetWidth,
+        })),
+      )
+      assert.deepEqual(
+        positions.map((p) => p.name),
+        ['工作计划', '任务目标', '子智能体'],
+      )
+      assert.equal(positions[0].y, positions[1].y)
+      assert.ok(positions[2].y > positions[0].y && positions[2].width >= 2 * positions[0].width - 1)
+      const management = menu.locator('summary')
+      await management.tap()
+      assert.equal(await button(menu, '复制会话 ID').count(), 0)
+      await button(group, '工作计划').tap()
+      const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
+      await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+      await fits(plan)
+      await button(plan, '设置任务目标').tap()
+      const goal = page.getByRole('dialog', { name: '任务目标', exact: true })
+      const input = goal.getByLabel('目标内容', { exact: true })
+      const start = button(goal, '按计划创建目标并开始')
+      assert.equal(await input.inputValue(), long.text)
+      assert.ok(await start.isDisabled())
+      await goal.getByText(/精简/).waitFor()
+      await input.fill('更新后的验收条件')
+      await goal.getByText('查看方案原文').tap()
+      assert.ok((await goal.locator('.task-text').innerText()).endsWith('保留末尾'))
+      await fits(goal)
+      await button(goal, '继续讨论').tap()
+      await goal.waitFor({ state: 'hidden' })
+      assert.equal(await page.getByLabel('会话消息输入').inputValue(), draftText)
+      assert.deepEqual(requests, ['plan', 'goal'])
+      assert.deepEqual(calls, [])
+      noOtherWrites(ctx)
+    },
+    { ...mobile, viewport: { width: 320, height: 568 } },
+  ))
+
+test('task progress: current steps, prior steps, adopted plan and an incoming revision stay distinct', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    Object.assign(a, discussion, { proposalPending: true, proposalRevision: null })
+    const adopted = { ...proposal, revision: 'a'.repeat(64), text: '最初采用的方案' }
+    const details = {
+      proposal,
+      proposalPending: true,
+      adoptedProposal: adopted,
+      plan: { turnId: 'now', steps: [{ step: '当前执行项', status: 'inProgress' }] },
+      lastPlan: { turnId: 'past', steps: [{ step: '上轮执行项', status: 'inProgress' }] },
+    }
+    const { calls, requests } = await setup(ctx, () => details)
+    const plan = await open(page, '工作计划')
+    await plan.getByText(/正在整理新方案/).waitFor()
+    assert.equal(await button(plan, '设置任务目标').count(), 0)
+    await plan.getByText('上次方案').click()
+    await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+    await plan.getByText('开工时的方案').click()
+    await plan.getByText(adopted.text).waitFor()
+    assert.ok(await plan.getByText('上轮执行项').isHidden())
+    await plan.getByText('上次步骤').click()
+    await plan.getByText('上轮执行项').waitFor()
+    assert.equal(await plan.locator('[aria-current=step]').count(), 1)
+    await plan.getByText('已完成 0 / 1').waitFor()
+    details.proposalPending = false
+    details.proposal = { ...proposal, text: '更新后的完整方案', revision: 'e'.repeat(64) }
+    Object.assign(a, { proposalPending: false, proposalRevision: details.proposal.revision })
+    ctx.versions.east.revision++
+    ctx.publish()
+    await button(plan, '设置任务目标').waitFor({ timeout: 15000 })
+    assert.equal(await plan.getByText('合成方案').count(), 0)
+    assert.equal(await plan.getByText('更新后的完整方案').count(), 1)
+    await close(page, plan, '工作计划')
+    assert.ok(requests.length >= 2 && requests.every((section) => section === 'plan'))
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: incomplete or stale proposals cannot start, no replacement of an existing goal', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    Object.assign(a, discussion)
+    const details = {
+      proposal: { ...proposal, revision: null, truncated: true },
+      goal: { goal: null },
+    }
+    const { calls } = await setup(ctx, () => details)
+    const goal = await open(page, '任务目标')
+    await goal.getByText(/当前处于 Plan 模式/).waitFor()
+    assert.equal(await button(goal, '创建目标').count(), 0)
+    await button(goal, '查看工作计划').click()
+    const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
+    await plan.getByText(/方案内容已截断/).waitFor()
+    assert.equal(await button(plan, '设置任务目标').count(), 0)
+    details.proposal = { ...proposal, revision: 'c'.repeat(64) }
+    await button(plan, '刷新').click()
+    await plan.getByText(/方案版本待核对/).waitFor()
+    assert.equal(await button(plan, '设置任务目标').count(), 0)
+    details.proposal = proposal
+    details.goal.goal = { status: 'complete', objective: '原有目标', updatedAt: 123 }
+    await button(plan, '刷新').click()
+    await button(plan, '设置任务目标').click()
+    await goal.getByText('原有目标', { exact: true }).waitFor()
+    assert.equal(await button(goal, '按计划创建目标并开始').count(), 0)
+    assert.equal(await goal.getByLabel('目标内容').count(), 0)
+    await button(goal, '编辑目标').waitFor()
+    await close(page, goal, '任务目标')
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: goal revisions refresh an open goal and preserve edits until explicit cancellation', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    a.goalRevision = 1
+    const goal = { status: 'active', objective: '执行已确认的计划', updatedAt: 1 }
+    const { calls, requests } = await setup(ctx, () => ({ goal: { goal }, adoptedProposal: proposal }))
+    const target = await open(page, '任务目标')
+    await target.getByText('已激活', { exact: true }).waitFor()
+    await target.getByText('开工时的方案').tap()
+    await target.getByRole('heading', { name: '合成方案' }).waitFor()
+    assert.ok(await button(target, '查看工作计划').isVisible())
+    function update(patch) {
+      Object.assign(goal, patch, { updatedAt: ++a.goalRevision })
+      ctx.versions.east.revision++
+      ctx.publish()
+    }
+    update({ status: 'paused' })
+    update({ tokensUsed: 16 })
+    await target.getByText('已暂停', { exact: true }).waitFor({ timeout: 15000 })
+    await target.getByText('16', { exact: true }).waitFor()
+    assert.deepEqual(requests, ['goal', 'goal'])
+    await button(target, '编辑目标').tap()
+    const field = target.getByLabel('目标内容')
+    await field.fill('用户正在编辑的目标')
+    update({ objective: '其他客户端的新目标' })
+    await target.getByText(/目标已变化/).waitFor({ timeout: 15000 })
+    assert.equal(await field.inputValue(), '用户正在编辑的目标')
+    assert.ok(await button(target, '确认编辑目标').isDisabled())
+    assert.deepEqual(requests, ['goal', 'goal'])
+    await button(target, '取消').tap()
+    await target.getByText('其他客户端的新目标').waitFor()
+    await close(page, target, '任务目标')
+    assert.deepEqual(requests, ['goal', 'goal', 'goal'])
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
 
 test('task progress: separate mobile dialogs isolate the scoped child, plan and explicit goal controls', () =>
   withWorkspaceFixture(async (ctx) => {

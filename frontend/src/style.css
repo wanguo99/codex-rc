@@ -1127,12 +1127,6 @@ pre {
   text-overflow: ellipsis;
   line-height: 1.45;
 }
-.pin-mark {
-  font-size: 8px;
-  color: var(--chat-link);
-  margin-right: 5px;
-  vertical-align: 1px;
-}
 .row-end {
   padding-top: 3px;
   white-space: nowrap;

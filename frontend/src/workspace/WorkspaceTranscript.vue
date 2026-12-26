@@ -3,7 +3,6 @@ import type { ContentField } from '../domain/session'
 import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from 'vue'
 import ChatItem from '../ChatItem.vue'
 import TranscriptBlock from '../TranscriptBlock.vue'
-import WorkingIndicator from '../WorkingIndicator.vue'
 import TurnCompletion from '../TurnCompletion.vue'
 import { messageKey, type MessageMatch } from '../messageSearch'
 import { transcriptBlocks, withDeliveries, recordCount, VIRTUALIZE_AFTER } from '../transcript'
@@ -40,7 +39,6 @@ const props = defineProps<{
   messageMatch: MessageMatch | null
   outgoing: OutgoingMessage[]
   activeTurnId?: string | null
-  activeTurnStartedAt?: number | null
   activityLoader: ActivityLoader
   contentLoader: ContentLoader
   itemLoader: ItemLoader
@@ -249,12 +247,6 @@ function tapText(event: MouseEvent) {
     </div>
     <ReplyNavigation v-if="reader.progress.value !== undefined || reader.showLatest.value" :reader="reader" />
   </div>
-  <WorkingIndicator
-    v-if="!archived && activeTurnId"
-    class="transcript-status"
-    :started-at="activeTurnStartedAt"
-    :retry-progress="transcript?.turns.find((turn) => turn.id === activeTurnId)?.retryProgress"
-  />
 </template>
 
 <style>

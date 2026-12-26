@@ -160,6 +160,14 @@ export interface WorkspaceReadPort {
     signal: AbortSignal,
   ): Promise<HistoryPage>
   readSessionDetails(ref: SessionRef, signal: AbortSignal, section?: TaskSection): Promise<SessionDetails>
+  readCollaboration(
+    ref: SessionRef,
+    signal: AbortSignal,
+  ): Promise<{
+    mode: 'default' | 'plan' | null
+    revision: string | null
+    supported: boolean
+  }>
   readActivity(
     ref: SessionRef,
     turnId: string,
@@ -191,7 +199,7 @@ export interface WorkspaceReadPort {
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): WorkspaceEvents
 }
 
-export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions'> {
+export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions' | 'readCollaboration'> {
   changeGoal(
     ref: SessionRef,
     change: import('../domain/session').GoalChange,

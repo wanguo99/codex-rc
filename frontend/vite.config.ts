@@ -172,6 +172,12 @@ export default defineConfig({
         onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (id.endsWith('/src/transcript.ts')) return 'transcript'
+          if (
+            /\/src\/(?:workspace\/(?:planMode\.ts|ComposerStatus\.vue)|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
+              id,
+            )
+          )
+            return 'composerStatus'
           if (/\/src\/workspace\/(transcriptStore|timelineCache)\.ts$/.test(id)) return 'transcriptStore'
           if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
         },

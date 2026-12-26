@@ -19,6 +19,7 @@ const known = [
   'startApp',
   'RcApp',
   'SessionWorkspace',
+  'composerStatus',
   'mathRenderer',
   'SshTerminal',
   'TaskProgress',
@@ -57,31 +58,41 @@ const html = (await stat(join(root, 'index.html'))).size
 const sliderAllowance = 3000
 // Per-session popup exceptions, management and notification filtering.
 const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute indicator.
-// Split out the lazy task dialog and the persistent terminal controls. Keep
-// the page, compressed workspace, individual chunk and clean-dist caps fixed.
-// The three task views and their controls share a single on-demand chunk.
-// Exclude its original 8,679 B below so other code cannot borrow the increase.
-const progressAllowance = 19_000
+// Isolate the mode/clock row and the on-demand proposal/goal dialogs. Count
+// both initial chunks together against the existing compressed workspace cap.
+const composerAllowance = 8_000
+const progressAllowance = 28_000
+// The existing menu, command journal, API adapter and their guards stay in
+// the workspace. Bound their growth separately from the task components.
+const planIntegration = 5_000
+const planGrowth = composerAllowance + progressAllowance - 19_000 + planIntegration
 const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
 const terminalControls = 6_000
 const timelineAndDiagnostics = 6_000
 // On-demand delete inspection, scoped image handoff and history recovery.
 const deletionAndRecovery = 11_000
-const additions = progressAllowance + terminalControls + timelineAndDiagnostics + deletionAndRecovery
+const additions =
+  progressAllowance +
+  composerAllowance +
+  planIntegration +
+  terminalControls +
+  timelineAndDiagnostics +
+  deletionAndRecovery
 const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance },
-  taskProgress: { actual: sum(['TaskProgress']), max: 7500 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 10_500 },
+  composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
   nonTerminalWithoutTasksRaw: {
-    actual: nonTerminal - groups.get('TaskProgress').raw,
-    max: 1_430_000 - 8679,
+    actual: nonTerminal - groups.get('TaskProgress').raw - groups.get('composerStatus').raw,
+    max: 1_430_000 - 8679 + planIntegration,
   },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
   bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
   loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
-  workspace: { actual: sum(['SessionWorkspace']), max: 190_000 },
+  workspace: { actual: sum(['SessionWorkspace', 'composerStatus']), max: 190_000 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
   terminal: { actual: sum(['SshTerminal']), max: 95_000 },
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 + terminalControls },
@@ -98,10 +109,12 @@ const checks = {
       sliderAllowance +
       routingAllowance +
       progressAllowance +
+      composerAllowance +
+      planIntegration +
       timelineAndDiagnostics +
       deletionAndRecovery,
   },
-  pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
+  pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 + planGrowth },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
   jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance + routingAllowance + additions },

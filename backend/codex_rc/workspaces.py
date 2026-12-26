@@ -9,9 +9,14 @@ import time
 from pathlib import PurePosixPath, PureWindowsPath
 from collections.abc import Awaitable, Callable
 
+from .collaboration import require_mode, verify_native_idle
 from .session_scan import catalog_page, spawn_parent
 from .sessions import ReadScope, SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
+
+
+class GoalChanged(Conflict):
+    """A same-thread native update invalidated an in-flight goal read."""
 
 
 def _goal_revision(goal: dict) -> str:
@@ -156,6 +161,7 @@ class Workspaces:
         )
         if "reasoningEffort" in result:
             s.settings["effort"] = result["reasoningEffort"]
+        s.collaboration.created(result)
         m.states[ident] = s
         m.verified.add(ident)
         m.created_here.add(ident)
@@ -228,18 +234,22 @@ class Workspaces:
         m.validate_read(child_scope)
         return page
 
-    async def goal(self, ident: str):
+    async def goal(self, ident: str, *, include_proposal: bool = False):
         m = self.manager
         s = m.require(ident)
         rpc = m.ensure_connected()
         epoch = m.epoch
+        observed = s.goal_seq
         result = await rpc.call("thread/goal/get", {"threadId": ident})
         if epoch != m.epoch or m.states.get(ident) is not s:
             raise Conflict("会话已变化。")
+        if observed != s.goal_seq:
+            raise GoalChanged("任务目标已变化，请刷新核对。")
         if not isinstance(result, dict) or "goal" not in result:
             raise Conflict("无法核对任务目标。")
         goal = result["goal"]
         if goal is None:
+            s.proposals.bind_goal(None, None)
             return {"goal": None}
         if not isinstance(goal, dict) or not isinstance(goal.get("objective"), str):
             raise Conflict("无法核对任务目标。")
@@ -247,6 +257,7 @@ class Workspaces:
             raise Conflict("目标会话不匹配。")
         updated = goal.get("updatedAt") if len(goal["objective"]) <= 4000 else None
         return {
+            **({"adoptedProposal": s.proposals.for_goal(goal)} if include_proposal else {}),
             "goal": {
                 k: goal[k] for k in ("status", "tokenBudget", "tokensUsed", "timeUsedSeconds") if k in goal
             }
@@ -254,7 +265,7 @@ class Workspaces:
                 "objective": goal["objective"][:4000],
                 "updatedAt": updated,
                 "revision": _goal_revision(goal) if updated is not None else None,
-            }
+            },
         }
 
     async def change_goal(
@@ -265,6 +276,9 @@ class Workspaces:
         objective: str | None,
         *,
         expected_revision: str | None = None,
+        expected_mode_revision: str | None = None,
+        expected_proposal_revision: str | None = None,
+        expected_switch_revision: str | None = None,
         before_send,
     ):
         m = self.manager
@@ -272,6 +286,12 @@ class Workspaces:
         async with state.lock:
             rpc = m.ensure_connected()
             epoch = m.epoch
+            goal_seq = state.goal_seq
+            from_plan = any(
+                revision is not None
+                for revision in (expected_mode_revision, expected_proposal_revision, expected_switch_revision)
+            )
+            proposal = state.proposals.proposal if from_plan else None
 
             def check():
                 if (
@@ -282,8 +302,29 @@ class Workspaces:
                     or state.metadata.get("status", {}).get("type") == "notLoaded"
                 ):
                     raise Conflict("任务目标所属会话已变化。")
+                if action in ("create", "resume") and state.collaboration.mode == "plan":
+                    raise Conflict("请先退出 Plan 模式，再激活任务目标。")
+                if from_plan:
+                    if (
+                        action != "create"
+                        or not expected_mode_revision
+                        or not proposal
+                        or not expected_proposal_revision
+                        or state.proposals.revision != expected_proposal_revision
+                        or (
+                            expected_switch_revision is not None
+                            and state.collaboration.switched_from != expected_switch_revision
+                        )
+                    ):
+                        raise Conflict("方案或会话模式已变化，请重新核对。")
+                    require_mode(state, "default", expected_mode_revision)
+                if state.goal_seq != goal_seq:
+                    raise Conflict("任务目标已变化，请刷新。")
 
             check()
+            if from_plan:
+                await verify_native_idle(m, state)
+                check()
             current = (await self.goal(ident))["goal"]
             check()
             if (
@@ -317,6 +358,14 @@ class Workspaces:
                 confirmed = isinstance(result, dict) and result.get("cleared") is True
             else:
                 confirmed = isinstance(goal, dict) and goal.get("threadId") == ident
+                if confirmed and from_plan:
+                    # A settings or goal notification can precede the response.
+                    # A subsequent clear/edit must not resurrect this proposal.
+                    confirmed = goal.get("objective") == objective and (
+                        state.goal_seq == goal_seq or state.proposals.matches_notice(goal)
+                    )
             if not confirmed:
                 raise UncertainOperation("目标操作结果待核对。")
+            if action in ("clear", "edit", "create"):
+                state.proposals.bind_goal(proposal, goal)
             m.changed()

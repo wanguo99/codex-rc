@@ -200,7 +200,10 @@ function dismissKeyboard() {
   )
     input.blur()
 }
-defineExpose({ dismissKeyboard, composing })
+function focusInput() {
+  area.value?.focus({ preventScroll: true })
+}
+defineExpose({ dismissKeyboard, composing, focusInput })
 watch(draft, (value) => {
   if (originalDraft && value !== (historyPosition.value >= 0 ? recalledText : originalDraft.text))
     resetRecall()

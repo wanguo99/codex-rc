@@ -35,6 +35,12 @@ export interface PermissionCatalog {
 export type ModelChoice = { model: string; effort?: string }
 export type SettingsCommand =
   | ({ kind: 'settings'; serviceTier?: string | null } & ModelChoice)
+  | {
+      kind: 'settings'
+      collaborationMode: 'default' | 'plan'
+      expectedModeRevision: string
+      expectedProposalRevision?: string
+    }
   | { kind: 'permissions'; permissions: string }
 
 // Keep the percentage and reset summaries in the same provider-window order.

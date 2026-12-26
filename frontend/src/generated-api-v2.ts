@@ -1148,6 +1148,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/targets/{target_id}/threads/{thread_id}/collaboration': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Collaboration */
+    get: operations['collaboration_api_v2_targets__target_id__threads__thread_id__collaboration_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/targets/{target_id}/threads/{thread_id}/control': {
     parameters: {
       query?: never
@@ -2276,8 +2293,14 @@ export interface components {
       change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
       /** Connectionepoch */
       connectionEpoch: string
+      /** Expectedmoderevision */
+      expectedModeRevision?: string | null
+      /** Expectedproposalrevision */
+      expectedProposalRevision?: string | null
       /** Expectedrevision */
       expectedRevision?: string | null
+      /** Expectedswitchrevision */
+      expectedSwitchRevision?: string | null
       /** Expectedupdatedat */
       expectedUpdatedAt?: number | null
       /** Objective */
@@ -2879,6 +2902,19 @@ export interface components {
        */
       theme: 'system' | 'light' | 'dark'
     }
+    /** PlanProposal */
+    PlanProposal: {
+      /** Itemid */
+      itemId: string
+      /** Revision */
+      revision: string | null
+      /** Text */
+      text: string
+      /** Truncated */
+      truncated: boolean
+      /** Turnid */
+      turnId: string
+    }
     /** PlanStep */
     PlanStep: {
       /** Status */
@@ -3301,10 +3337,16 @@ export interface components {
     }
     /** SettingsBody */
     SettingsBody: {
+      /** Collaborationmode */
+      collaborationMode?: ('default' | 'plan') | null
       /** Connectionepoch */
       connectionEpoch: string
       /** Effort */
       effort?: string | null
+      /** Expectedmoderevision */
+      expectedModeRevision?: string | null
+      /** Expectedproposalrevision */
+      expectedProposalRevision?: string | null
       /** Model */
       model?: string | null
       /**
@@ -3317,13 +3359,36 @@ export interface components {
       /** Servicetier */
       serviceTier?: string | null
     }
+    /** TargetCollaboration */
+    TargetCollaboration: {
+      /** Epoch */
+      epoch: string
+      /** Mode */
+      mode: ('default' | 'plan') | null
+      /** Revision */
+      revision: string | null
+      /** Supported */
+      supported: boolean
+      /** Targetid */
+      targetId: string
+      /** Threadid */
+      threadId: string
+    }
     /** TargetDetails */
     TargetDetails: {
+      adoptedProposal?: components['schemas']['PlanProposal'] | null
       children: components['schemas']['ChildrenResponse'] | null
       /** Epoch */
       epoch: string
       goal: components['schemas']['GoalResponse'] | null
+      lastPlan?: components['schemas']['TaskPlan'] | null
       plan?: components['schemas']['TaskPlan'] | null
+      proposal?: components['schemas']['PlanProposal'] | null
+      /**
+       * Proposalpending
+       * @default false
+       */
+      proposalPending: boolean
       /** Targetid */
       targetId: string
       thread: components['schemas']['ThreadSummary']
@@ -3530,6 +3595,8 @@ export interface components {
       blockingAttention?: boolean | null
       /** Cansend */
       canSend: boolean
+      /** Collaborationmode */
+      collaborationMode?: ('default' | 'plan') | null
       /** Contextremainingpercent */
       contextRemainingPercent?: number | null
       /** Cwd */
@@ -3538,6 +3605,11 @@ export interface components {
       flags: string[]
       /** Gitbranch */
       gitBranch?: string | null
+      /**
+       * Goalrevision
+       * @default 0
+       */
+      goalRevision: number
       /** Id */
       id: string
       /** Initialcreatedat */
@@ -3549,6 +3621,8 @@ export interface components {
       lastMessage?: components['schemas']['Preview'] | null
       /** Lastmessageat */
       lastMessageAt?: number | null
+      /** Moderevision */
+      modeRevision?: string | null
       /** Model */
       model?: string | null
       /** Modelprovider */
@@ -3566,6 +3640,15 @@ export interface components {
       pendingUncertain: boolean
       /** Permissionprofile */
       permissionProfile?: string | null
+      /** Planrevision */
+      planRevision?: string | null
+      /**
+       * Proposalpending
+       * @default false
+       */
+      proposalPending: boolean
+      /** Proposalrevision */
+      proposalRevision?: string | null
       /** Reasoningeffort */
       reasoningEffort?: string | null
       /** Recencyat */
@@ -13336,6 +13419,124 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['TargetTranscript']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  collaboration_api_v2_targets__target_id__threads__thread_id__collaboration_get: {
+    parameters: {
+      query: {
+        epoch: string
+      }
+      header: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path: {
+        target_id: string
+        thread_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TargetCollaboration']
         }
       }
       /** @description Bad Request */

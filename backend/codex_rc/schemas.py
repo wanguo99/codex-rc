@@ -18,6 +18,12 @@ class ThreadSummary(BaseModel):
     source: str
     model: str | None = None
     reasoningEffort: str | None = None
+    collaborationMode: Literal["default", "plan"] | None = None
+    modeRevision: str | None = None
+    goalRevision: int = Field(0, ge=0)
+    proposalRevision: str | None = None
+    proposalPending: bool = False
+    planRevision: str | None = None
     modelProvider: str | None = None
     permissionProfile: str | None = None
     serviceTier: str | None = None

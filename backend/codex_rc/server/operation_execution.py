@@ -399,6 +399,17 @@ class OperationExecutor:
                 body.expectedUpdatedAt,
                 body.objective,
                 expected_revision=body.expectedRevision,
+                expected_mode_revision=body.expectedModeRevision,
+                expected_proposal_revision=body.expectedProposalRevision,
+                expected_switch_revision=body.expectedSwitchRevision,
+                before_send=before_send,
+            )
+        elif action == "settings" and body.collaborationMode:
+            await entry.usage.switch_mode(
+                thread,
+                body.collaborationMode,
+                body.expectedModeRevision,
+                expected_proposal_revision=body.expectedProposalRevision,
                 before_send=before_send,
             )
         elif action == "settings":

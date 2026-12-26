@@ -1973,6 +1973,30 @@
             "title": "Connectionepoch",
             "type": "string"
           },
+          "expectedModeRevision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedmoderevision"
+          },
+          "expectedProposalRevision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedproposalrevision"
+          },
           "expectedRevision": {
             "anyOf": [
               {
@@ -1984,6 +2008,18 @@
               }
             ],
             "title": "Expectedrevision"
+          },
+          "expectedSwitchRevision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedswitchrevision"
           },
           "expectedUpdatedAt": {
             "anyOf": [
@@ -3743,6 +3779,47 @@
         "title": "PersonalSettings",
         "type": "object"
       },
+      "PlanProposal": {
+        "properties": {
+          "itemId": {
+            "title": "Itemid",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "text": {
+            "maxLength": 30000,
+            "title": "Text",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "turnId": {
+            "title": "Turnid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "revision",
+          "turnId",
+          "itemId",
+          "truncated"
+        ],
+        "title": "PlanProposal",
+        "type": "object"
+      },
       "PlanStep": {
         "properties": {
           "status": {
@@ -4965,6 +5042,21 @@
       "SettingsBody": {
         "additionalProperties": false,
         "properties": {
+          "collaborationMode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "default",
+                  "plan"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collaborationmode"
+          },
           "connectionEpoch": {
             "maxLength": 128,
             "minLength": 1,
@@ -4983,6 +5075,30 @@
               }
             ],
             "title": "Effort"
+          },
+          "expectedModeRevision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedmoderevision"
+          },
+          "expectedProposalRevision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedproposalrevision"
           },
           "model": {
             "anyOf": [
@@ -5035,8 +5151,74 @@
         "title": "SettingsBody",
         "type": "object"
       },
+      "TargetCollaboration": {
+        "properties": {
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "default",
+                  "plan"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "supported": {
+            "title": "Supported",
+            "type": "boolean"
+          },
+          "targetId": {
+            "title": "Targetid",
+            "type": "string"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "targetId",
+          "threadId",
+          "epoch",
+          "mode",
+          "revision",
+          "supported"
+        ],
+        "title": "TargetCollaboration",
+        "type": "object"
+      },
       "TargetDetails": {
         "properties": {
+          "adoptedProposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "children": {
             "anyOf": [
               {
@@ -5061,6 +5243,16 @@
               }
             ]
           },
+          "lastPlan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "plan": {
             "anyOf": [
               {
@@ -5070,6 +5262,21 @@
                 "type": "null"
               }
             ]
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposalPending": {
+            "default": false,
+            "title": "Proposalpending",
+            "type": "boolean"
           },
           "targetId": {
             "title": "Targetid",
@@ -5686,6 +5893,21 @@
             "title": "Cansend",
             "type": "boolean"
           },
+          "collaborationMode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "default",
+                  "plan"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collaborationmode"
+          },
           "contextRemainingPercent": {
             "anyOf": [
               {
@@ -5718,6 +5940,12 @@
               }
             ],
             "title": "Gitbranch"
+          },
+          "goalRevision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Goalrevision",
+            "type": "integer"
           },
           "id": {
             "title": "Id",
@@ -5777,6 +6005,17 @@
             ],
             "title": "Lastmessageat"
           },
+          "modeRevision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moderevision"
+          },
           "model": {
             "anyOf": [
               {
@@ -5829,6 +6068,33 @@
               }
             ],
             "title": "Permissionprofile"
+          },
+          "planRevision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planrevision"
+          },
+          "proposalPending": {
+            "default": false,
+            "title": "Proposalpending",
+            "type": "boolean"
+          },
+          "proposalRevision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposalrevision"
           },
           "reasoningEffort": {
             "anyOf": [
@@ -19021,6 +19287,168 @@
           }
         ],
         "summary": "Child Transcript",
+        "x-authorization-scope": "workspace/target/thread"
+      }
+    },
+    "/api/v2/targets/{target_id}/threads/{thread_id}/collaboration": {
+      "get": {
+        "operationId": "collaboration_api_v2_targets__target_id__threads__thread_id__collaboration_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "title": "Target Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "epoch",
+            "required": true,
+            "schema": {
+              "title": "Epoch",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetCollaboration"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Collaboration",
         "x-authorization-scope": "workspace/target/thread"
       }
     },

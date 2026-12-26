@@ -54,6 +54,11 @@ const emit = defineEmits<{
 
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
+const description = computed(() =>
+  [props.pinned && '已置顶', props.reorderable && !props.batch && '拖动排序，也可使用上下方向键']
+    .filter(Boolean)
+    .join('。'),
+)
 const metadata = computed(() =>
   [props.statusText, props.terminalState && '终端' + props.terminalState, props.device]
     .filter(Boolean)
@@ -150,7 +155,8 @@ function escapeActions(event: KeyboardEvent) {
     <button
       class="thread-row"
       :class="{ selected, 'row-reorderable': reorderable && !batch }"
-      :aria-description="reorderable && !batch ? '拖动排序，也可使用上下方向键' : undefined"
+      :title="pinned ? '已置顶' : undefined"
+      :aria-description="description || undefined"
       @pointerdown="armDrag"
       @keydown.up="reorderKey($event, -1)"
       @keydown.down="reorderKey($event, 1)"
@@ -165,14 +171,8 @@ function escapeActions(event: KeyboardEvent) {
       </span>
       <span class="thread-text"
         ><span class="thread-title session-title-line"
-          ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>
-          <span class="session-title-text" :title="thread.title">{{ thread.title }}</span><i
-            v-if="muted"
-            class="bell"
-            role="img"
-            aria-label="已勿扰"
-            title="已勿扰"
-          /> </span
+          ><span class="session-title-text" :title="thread.title">{{ thread.title }}</span
+          ><i v-if="muted" class="bell" role="img" aria-label="已勿扰" title="已勿扰" /> </span
         ><span class="thread-meta" :title="metadata">{{ metadata }}</span
         ><span v-if="searchExcerpt" class="thread-preview">消息：{{ searchExcerpt }}</span
         ><span v-else-if="!hidePreview && thread.lastMessage?.preview" class="thread-preview"

@@ -17,7 +17,7 @@ from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..session_scan import InvalidNativeResponse, catalog_page, loaded_page, read_thread
 from ..transport import TransportFailure
-from ..workspaces import Workspaces, windows_workspace
+from ..workspaces import GoalChanged, Workspaces, windows_workspace
 from ..schemas import (
     ActivityPage,
     HistorySearchPage,
@@ -162,8 +162,29 @@ class TaskPlan(BaseModel):
     steps: list[PlanStep]
 
 
+class PlanProposal(BaseModel):
+    text: str = Field(max_length=30_000)
+    revision: str | None
+    turnId: str
+    itemId: str
+    truncated: bool
+
+
+class TargetCollaboration(BaseModel):
+    targetId: str
+    threadId: str
+    epoch: str
+    mode: Literal["plan", "default"] | None
+    revision: str | None
+    supported: bool
+
+
 class TargetDetails(BaseModel):
     plan: TaskPlan | None = None
+    lastPlan: TaskPlan | None = None
+    proposal: PlanProposal | None = None
+    proposalPending: bool = False
+    adoptedProposal: PlanProposal | None = None
     targetId: str
     threadId: str
     epoch: str
@@ -798,6 +819,21 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 "nextCursor": scoped.pack(page["nextCursor"]),
             }
 
+    @app.get(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/collaboration", response_model=TargetCollaboration
+    )
+    async def collaboration(target_id: str, thread_id: str, request: Request, epoch: str):
+        async with read(require(request), target_id) as entry:
+            m = entry.manager
+            if m.epoch != epoch:
+                raise Conflict("连接已变化。")
+            scope = await m.read_scope(thread_id)
+            if not scope.live or not scope.state.attached:
+                raise Conflict("请先接入会话。")
+            capability = await entry.usage.collaboration(thread_id)
+            m.validate_read(scope)
+            return {"targetId": target_id, "threadId": thread_id, "epoch": epoch, **capability}
+
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/details", response_model=TargetDetails)
     async def details(
         target_id: str,
@@ -809,7 +845,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
         async with read(require(request), target_id) as entry:
             m = entry.manager
             scope = await m.read_scope(thread_id, archived=archived)
-            children, goal = None, None
+            children, goal, adopted = None, None, None
             if scope.live and scope.state.attached:
                 service = Workspaces(m)
                 if section in (None, "children"):
@@ -819,10 +855,14 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                         pass
                 if section in (None, "goal"):
                     try:
-                        goal = await service.goal(thread_id)
-                    except RpcError:
+                        goal = await service.goal(thread_id, include_proposal=True)
+                        adopted = goal.pop("adoptedProposal", None)
+                    except (RpcError, GoalChanged):
+                        # Unavailable is distinct from a verified empty goal.
+                        # Keep the draft, and still validate the scope below.
                         pass
             m.validate_read(scope)
+            show_plan = section in (None, "plan") and scope.live and scope.state.attached
             return {
                 "targetId": target_id,
                 "threadId": thread_id,
@@ -830,9 +870,13 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 "thread": scope.state.summary(),
                 "children": children,
                 "goal": goal,
-                "plan": scope.state.task_plan
-                if section in (None, "plan") and scope.live and scope.state.attached
-                else None,
+                "plan": scope.state.task_plan if show_plan else None,
+                "lastPlan": scope.state.last_plan if show_plan else None,
+                "proposal": scope.state.proposals.proposal if show_plan else None,
+                "proposalPending": bool(show_plan and scope.state.proposals.pending),
+                "adoptedProposal": scope.state.proposals.adopted
+                if show_plan and section == "plan"
+                else adopted,
             }
 
     @app.get("/api/v2/targets/{target_id}/account", response_model=AccountResponse)

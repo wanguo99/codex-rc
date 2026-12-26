@@ -64,6 +64,8 @@ class RpcError(Exception):
                 reason = "thread_writer_active"
             elif message == "live internal threads can only be removed by their owner":
                 reason = "thread_worker_owned"
+            elif message == "goals feature is disabled":
+                reason = "goals_disabled"
             elif re.fullmatch(
                 rf"cannot delete thread while attached thread {ident} exists; delete the attached thread first",
                 message,

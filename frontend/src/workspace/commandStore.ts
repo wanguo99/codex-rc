@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { ApiError, definitelyNotSent } from '../api'
-import type { Answer, Pending } from '../domain/session'
+import type { Answer, GoalChange, Pending } from '../domain/session'
 import { InteractionChanged, interactionIssue, validContextVersion } from '../interactionWindows'
 import type { CommandPort } from '../adapters/ports'
 import {
@@ -85,7 +85,9 @@ export function useCommands(
 ) {
   const control = ref<CommandControl | null>(null)
   const error = ref('')
-  const submission = ref<{ kind: SessionCommand['kind'] | 'interaction'; scope: SessionRef } | null>(null)
+  const submission = ref<{ kind: SessionCommand['kind'] | 'interaction' | 'goal'; scope: SessionRef } | null>(
+    null,
+  )
   const busy = computed(() => submission.value !== null)
   const sendingMessage = computed(() => submission.value?.kind === 'message' && same(submission.value.scope))
   const checking = ref(false)
@@ -253,6 +255,7 @@ export function useCommands(
       for (const record of [...value.operations, ...records]) reviewKnown(scope, record)
       control.value = value
       if (!blocked.value && !refusal) error.value = ''
+      return value
     } catch (e) {
       if (same(scope) && !ctl.signal.aborted) {
         control.value = null
@@ -265,7 +268,7 @@ export function useCommands(
       }
     }
   }
-  async function submit(command: SessionCommand, preview?: SubmissionPreview) {
+  async function submit(command: SessionCommand, preview?: SubmissionPreview, lifetime?: AbortSignal) {
     const scope = selected.value
     if (!scope || journal.exceedsLimit() || !allowed(command)) {
       error.value = journal.exceedsLimit() ? '待核对操作过多。' : '会话状态已变化，请重新核对。'
@@ -279,8 +282,10 @@ export function useCommands(
     refusal = false
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
-    const signal = AbortSignal.timeout(15000)
+    const timeout = AbortSignal.timeout(15000)
+    const signal = lifetime ? AbortSignal.any([lifetime, timeout]) : timeout
     const revision = control.value?.targetRevision
+    const modeChange = command.kind === 'settings' && 'collaborationMode' in command ? command : undefined
     let id: string | undefined
     let confirmed = false
     try {
@@ -329,6 +334,29 @@ export function useCommands(
             ? t.activeTurnId === command.expectedTurnId && t.status === 'active'
             : settings && !t.needsAttention && ['idle', 'active'].includes(t.status))
       if (!valid) throw new Error('会话状态已变化，请刷新后重新操作。')
+      if (modeChange) {
+        if (
+          t.status !== 'idle' ||
+          t.activeTurnId ||
+          t.pendingCount ||
+          t.flags.length ||
+          modeChange.expectedModeRevision !== t.modeRevision ||
+          modeChange.collaborationMode === t.collaborationMode ||
+          (modeChange.expectedProposalRevision &&
+            (t.proposalPending || modeChange.expectedProposalRevision !== t.proposalRevision))
+        )
+          throw new Error('会话模式或方案已变化，请重新核对。')
+        const current = await adapter.readCollaboration(scope, signal)
+        if (!current.supported) throw new Error('当前 Codex 暂不支持切换 Plan 模式。')
+        if (
+          signal.aborted ||
+          !same(scope) ||
+          !writeReady(signal) ||
+          current.mode !== t.collaborationMode ||
+          current.revision !== modeChange.expectedModeRevision
+        )
+          throw new Error('会话模式已变化，请重新核对。')
+      }
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
         remember(scope, operationId, command.kind)
@@ -338,8 +366,11 @@ export function useCommands(
       resolve(scope, result)
       checkLater(scope, result.id)
       confirmed = result.state === 'confirmed'
-      if (same(scope) && result.state !== 'confirmed')
-        error.value = result.state === 'rejected' ? '操作未执行。' : '操作结果待核对。'
+      if (same(scope) && result.state !== 'confirmed') {
+        if (modeChange && result.state === 'rejected')
+          error.value = '未切换模式，请核对是否有活跃目标或待处理的交互。'
+        else error.value = result.state === 'rejected' ? '操作未执行。' : '操作结果待核对。'
+      }
     } catch (e) {
       if (!active) return
       if (!id) preview?.refused(e instanceof MessageInputChanged)
@@ -357,11 +388,66 @@ export function useCommands(
       if (active) {
         submission.value = null
         control.value = null
-        changed(confirmed && command.kind === 'message' ? scope : undefined)
-        void refresh()
+        if (modeChange) {
+          // Confirm this selection without refreshing all rows or the conversation.
+          await refresh(true)
+        } else {
+          changed(confirmed && command.kind === 'message' ? scope : undefined)
+          void refresh()
+        }
       }
     }
     return confirmed
+  }
+  // Once dispatched, the receipt belongs to the session journal even when
+  // the goal sheet closes. Only the operation locator survives a reload.
+  async function changeGoal(
+    scope: SessionRef,
+    change: GoalChange,
+    onId: (id: string) => void,
+    dialog: AbortSignal,
+  ) {
+    if (
+      dialog.aborted ||
+      !same(scope) ||
+      !mayRead(scope) ||
+      !writeReady() ||
+      busy.value ||
+      blocked.value ||
+      journal.exceedsLimit()
+    )
+      throw new Error('会话状态已变化，请先核对操作记录。')
+    submission.value = { kind: 'goal', scope }
+    let id: string | undefined
+    // One receipt reader at a time. The open sheet offers a manual check.
+    // Transfer unresolved receipts to the existing bounded reader on close.
+    function track(operation: string, failure?: unknown) {
+      if (!journal.pendingFor(scope).some((item) => sameOperationId(item.id, operation))) return
+      const resume = () => checkLater(scope, operation, failure)
+      if (dialog.aborted) resume()
+      else dialog.addEventListener('abort', resume, { once: true })
+    }
+    try {
+      const result = await adapter.changeGoal(scope, change, (operationId) => {
+        id = operationId
+        remember(scope, operationId, 'goal')
+        onId(operationId)
+      })
+      if (active) {
+        resolve(scope, result)
+        track(result.id)
+      }
+      return result
+    } catch (e) {
+      if (active && id) {
+        resolve(scope, { id, state: definitelyNotSent(e) ? 'rejected' : 'unknown' })
+        track(id, e)
+      }
+      throw e
+    } finally {
+      submission.value = null
+      if (active) void refresh()
+    }
   }
   async function inspectInteractions(
     scope: SessionRef,
@@ -489,6 +575,7 @@ export function useCommands(
     reviewKnown,
     checkMessage,
     submit,
+    changeGoal,
     inspectInteractions,
     respond,
   }

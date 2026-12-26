@@ -11,6 +11,12 @@ export interface ThreadSummary {
   lastMessageAt?: number | null
   recencyAt?: number | null
   reasoningEffort?: string | null
+  collaborationMode?: 'plan' | 'default' | null
+  modeRevision?: string | null
+  goalRevision?: number
+  proposalRevision?: string | null
+  proposalPending?: boolean
+  planRevision?: string | null
   modelProvider?: string | null
   permissionProfile?: string | null
   serviceTier?: string | null
@@ -139,11 +145,25 @@ export type GoalChange = {
   change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
   expectedUpdatedAt?: number
   expectedRevision?: string
+  expectedModeRevision?: string
+  expectedSwitchRevision?: string
+  expectedProposalRevision?: string
   objective?: string
 }
 export type TaskSection = 'children' | 'goal' | 'plan'
+export type PlanProposal = {
+  text: string
+  revision: string | null
+  turnId: string
+  itemId: string
+  truncated: boolean
+}
 export type SessionDetails = {
   plan?: { turnId: string; steps: { step: string; status: string }[] } | null
+  lastPlan?: SessionDetails['plan']
+  proposal?: PlanProposal | null
+  adoptedProposal?: PlanProposal | null
+  proposalPending?: boolean
   moreChildren?: boolean
   hasGoals?: boolean
   hasChildren?: boolean

@@ -34,8 +34,10 @@
   background: var(--pinned-bg);
 }
 
-.thread-entry.pinned .pin-mark {
-  color: var(--warning);
+/* A directory can span several sections on each side of this boundary. */
+.pinned-section:has(+ .thread-group:not(.pinned-section), + .reader-attention + .thread-group) {
+  border-block-end: 1px solid var(--border);
+  padding-block-end: 5px;
 }
 
 @media (hover: hover) {
@@ -45,7 +47,7 @@
   }
   .thread-entry.pinned:hover,
   [data-theme='dark'] .thread-entry.pinned:hover {
-    background: color-mix(in srgb, var(--pinned-bg) 80%, var(--warning-border));
+    background: color-mix(in srgb, var(--pinned-bg) 80%, var(--chat-user-border));
   }
 }
 
@@ -73,7 +75,7 @@
   color: var(--text);
 }
 
-/* Reserve room for the markers even when the conversation title is long. */
+/* Reserve room for the mute indicator even when the conversation title is long. */
 .session-title-line {
   display: flex;
   align-items: center;
@@ -127,7 +129,7 @@
   --transcript-inline-start: max(24px, calc((100% - 880px) / 2));
   --transcript-inline-end: var(--transcript-inline-start);
 }
-.chat :is(.transcript, .transcript-status) {
+.chat .transcript {
   padding-inline: var(--transcript-inline-start) var(--transcript-inline-end);
 }
 .workspace:not(.mobile-layout) .chat {
@@ -324,11 +326,18 @@ select:focus-visible,
 :where(.workspace.mobile-layout) .composer,
 [data-theme='dark'] :where(.workspace.mobile-layout) .composer {
   padding: 4px;
-  padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+  padding-inline: var(--transcript-inline-start) var(--transcript-inline-end);
 }
 :where(.workspace.mobile-layout) .composer-input {
   border-radius: 11px;
   padding: 4px;
+}
+/* Keep the expanded inline approval and all its actions above the fold
+   on short landscape screens. Its pending request already locks the mode. */
+@media (max-height: 400px) {
+  .chat:has(.inline-interaction .request-approval-details[open]) .composer-status {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace * {

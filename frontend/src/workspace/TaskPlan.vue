@@ -1,14 +1,35 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { copyText } from '../clipboard'
-import type { SessionDetails } from '../domain/session'
+import TaskProposal from './TaskProposal.vue'
+import type { PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
 
-const props = defineProps<{ plan: SessionDetails['plan'] }>()
-const steps = computed(() => props.plan?.steps ?? [])
+const props = defineProps<{ data: SessionDetails; thread: ThreadSummary; busy: boolean }>()
+const emit = defineEmits<{ goal: [proposal?: PlanProposal]; discuss: [] }>()
+const steps = computed(() => props.data.plan?.steps ?? [])
+const lists = computed(() =>
+  [
+    { label: '全部步骤', previous: false, items: steps.value },
+    { label: '上次步骤', previous: true, items: props.data.lastPlan?.steps ?? [] },
+  ].filter((list) => list.items.length),
+)
 const done = computed(() => steps.value.filter((step) => step.status === 'completed').length)
 const current = computed(() => steps.value.find((step) => step.status === 'inProgress'))
 const statuses: Record<string, string> = { completed: '已完成', inProgress: '进行中', pending: '待开始' }
-const example = '请先用计划工具把这个任务拆成可检查的步骤，说明每一步的验收条件，等我确认后再实施。'
+const pending = computed(() => props.data.proposalPending || props.thread.proposalPending)
+const proposal = computed(() => {
+  const { proposal, adoptedProposal } = props.data
+  return proposal?.revision && proposal.revision === adoptedProposal?.revision ? null : proposal
+})
+const canPreview = computed(
+  () =>
+    !pending.value &&
+    !!proposal.value?.text.trim() &&
+    !proposal.value.truncated &&
+    !!proposal.value.revision &&
+    proposal.value.revision === props.thread.proposalRevision,
+)
+const example = '请根据我们刚讨论的方案，列出实施计划、验收条件和需要我决定的事项，等我确认后再实施。'
 const notice = ref('')
 async function copyExample() {
   notice.value = (await copyText(example))
@@ -18,42 +39,66 @@ async function copyExample() {
 </script>
 
 <template>
-  <template v-if="steps.length">
+  <section v-if="steps.length" class="task-card">
+    <div class="task-line">
+      <strong>{{ current ? '当前步骤' : done === steps.length ? '全部步骤已完成' : '等待下一步' }}</strong>
+      <span class="task-status">已完成 {{ done }} / {{ steps.length }}</span>
+    </div>
+    <p v-if="current" class="task-text">{{ current.step }}</p>
+    <progress aria-label="已完成步骤" :value="done" :max="steps.length" />
+  </section>
+  <p v-else-if="data.adoptedProposal || data.lastPlan?.steps.length" class="muted">尚未收到本轮执行步骤。</p>
+  <details v-for="list in lists" :key="list.label" :open="!list.previous">
+    <summary tabindex="0">{{ list.label }}</summary>
+    <ol>
+      <li
+        v-for="(step, index) in list.items"
+        :key="index"
+        :aria-current="!list.previous && step.status === 'inProgress' ? 'step' : undefined"
+      >
+        <span class="step-index">{{ step.status === 'completed' ? '✓' : index + 1 }}</span>
+        <span class="task-text">{{ step.step }}</span>
+        <small>{{ statuses[step.status] ?? step.status }}</small>
+      </li>
+    </ol>
+  </details>
+  <p v-if="pending" role="status">Codex 正在整理新方案…</p>
+  <TaskProposal
+    v-if="proposal"
+    :proposal="proposal"
+    :title="pending ? '上次方案' : '最新方案'"
+    :open="!steps.length"
+  >
+    <p v-if="!pending && !canPreview" class="muted">方案版本待核对，请刷新后再设置目标。</p>
+  </TaskProposal>
+  <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
+  <template v-if="!lists.length && !proposal && !data.adoptedProposal && !pending">
     <section class="task-card">
-      <div class="task-line">
-        <strong>{{ current ? '当前步骤' : done === steps.length ? '全部步骤已完成' : '等待下一步' }}</strong>
-        <span class="task-status">已完成 {{ done }} / {{ steps.length }}</span>
-      </div>
-      <p v-if="current" class="task-text">{{ current.step }}</p>
-      <progress aria-label="已完成步骤" :value="done" :max="steps.length" />
+      <strong>先讨论方案，再开始开发</strong>
+      <p>
+        当前历史范围内没有完整方案。{{
+          thread.collaborationMode === 'plan' ? '回到对话继续讨论，' : '可在输入框右上角开启 Plan 模式，'
+        }}让 Codex 整理方案后，在这里核对并设置任务目标。
+      </p>
     </section>
-    <details open>
-      <summary tabindex="0">全部步骤</summary>
-      <ol>
-        <li
-          v-for="(step, index) in steps"
-          :key="index"
-          :aria-current="step.status === 'inProgress' ? 'step' : undefined"
-        >
-          <span class="step-index">{{ step.status === 'completed' ? '✓' : index + 1 }}</span>
-          <span class="task-text">{{ step.step }}</span>
-          <small>{{ statuses[step.status] ?? step.status }}</small>
-        </li>
-      </ol>
-    </details>
-    <p class="muted">这里显示 Codex 最近上报的步骤。点「刷新」查看变化，要调整计划请回到对话说明。</p>
-  </template>
-  <template v-else>
-    <section class="task-card">
-      <strong>还没有收到计划步骤</strong>
-      <p>这里能看到 Codex 正在做哪一步、还有哪些待办。普通文字回复不会自动变成步骤清单。</p>
-    </section>
-    <strong>如何让 Codex 列出计划？</strong>
-    <p class="muted">把下面的示例发到当前对话。Codex 使用计划工具后，刷新这里查看。</p>
     <p class="task-sample" dir="auto">{{ example }}</p>
     <button type="button" class="primary" @click="copyExample">复制计划示例</button>
     <p class="muted" role="status">{{ notice || '只复制文字，保留原有草稿。' }}</p>
   </template>
+  <p v-if="canPreview" class="muted">请确认方案已包含最新讨论。下一步可编辑目标，确认前不会开工。</p>
+  <div class="task-line plan-actions">
+    <button type="button" class="outline" @click="emit('discuss')">继续讨论</button>
+    <button
+      v-if="canPreview && proposal"
+      type="button"
+      class="primary"
+      :disabled="busy"
+      @click="emit('goal', proposal)"
+    >
+      设置任务目标
+    </button>
+    <button v-else type="button" class="outline" :disabled="busy" @click="emit('goal')">查看任务目标</button>
+  </div>
 </template>
 <style scoped>
 .task-card .task-text {

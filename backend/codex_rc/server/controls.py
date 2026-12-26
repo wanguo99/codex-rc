@@ -176,12 +176,29 @@ class GoalBody(OperationBody):
     expectedRevision: str | None = Field(
         None, pattern=r"^[0-9a-f]{64}$", exclude_if=lambda value: value is None
     )
+    expectedModeRevision: str | None = Field(
+        None, pattern=r"^[0-9a-f]{32}$", exclude_if=lambda value: value is None
+    )
+    expectedProposalRevision: str | None = Field(
+        None, pattern=r"^[0-9a-f]{64}$", exclude_if=lambda value: value is None
+    )
+    expectedSwitchRevision: str | None = Field(
+        None, pattern=r"^[0-9a-f]{32}$", exclude_if=lambda value: value is None
+    )
     objective: (
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] | None
     ) = None
 
     @model_validator(mode="after")
     def validate_change(self):
+        proof = {"expectedModeRevision", "expectedProposalRevision", "expectedSwitchRevision"}
+        if proof & self.model_fields_set and (
+            self.change != "create"
+            or not self.expectedModeRevision
+            or not self.expectedProposalRevision
+            or ("expectedSwitchRevision" in self.model_fields_set and not self.expectedSwitchRevision)
+        ):
+            raise ValueError("按计划开工须核对方案和会话模式。")
         if self.change == "create" and "expectedRevision" in self.model_fields_set:
             raise ValueError("创建目标时不能指定已有版本。")
         if (self.change in ("create", "edit")) != (self.objective is not None) or (
@@ -196,6 +213,25 @@ class SettingsBody(OperationBody):
     model: str | None = Field(default=None, min_length=1, max_length=150)
     effort: str | None = Field(default=None, min_length=1, max_length=80)
     serviceTier: str | None = Field(default=None, max_length=80)
+    collaborationMode: Literal["default", "plan"] | None = None
+    expectedModeRevision: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
+    expectedProposalRevision: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def validate_mode(self):
+        fields = self.model_fields_set - {"operationId", "connectionEpoch"}
+        mode_fields = {"collaborationMode", "expectedModeRevision", "expectedProposalRevision"}
+        if fields & mode_fields and (
+            fields - mode_fields
+            or not self.collaborationMode
+            or not self.expectedModeRevision
+            or (
+                "expectedProposalRevision" in fields
+                and (self.collaborationMode != "default" or not self.expectedProposalRevision)
+            )
+        ):
+            raise ValueError("请单独切换已核对的会话模式。")
+        return self
 
     def intent(self):
         # Version the old, ambiguous fingerprint. Omission and an explicit

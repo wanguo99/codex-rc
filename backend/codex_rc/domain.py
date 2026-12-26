@@ -14,6 +14,8 @@ from uuid import uuid4
 
 from .message_limits import FAILURE_MESSAGE_LIMIT, MAXIMUM
 from .async_questions import AsyncQuestion, parse_replies
+from .collaboration import Collaboration
+from .plan_proposals import PlanProposals
 
 TRANSCRIPT_PAGE_SIZE = 30
 TRANSCRIPT_MAX_PAGE_SIZE = 50
@@ -724,6 +726,8 @@ class ThreadState:
     stale_until: float | None = None
     event_seq: int = 0
     settings: dict = field(default_factory=dict)
+    collaboration: Collaboration = field(default_factory=Collaboration, init=False)
+    goal_seq: int = field(default=0, init=False)
     token_usage: dict | None = None
     rerouted_model: str | None = None
     attach_note: str = ""
@@ -731,6 +735,8 @@ class ThreadState:
     active_turn: str | None = None
     retry_progress: str | None = None
     task_plan: dict | None = None
+    last_plan: dict | None = field(default=None, init=False, repr=False)
+    proposals: PlanProposals = field(init=False, repr=False, compare=False)
     turns: dict[str, dict] = field(default_factory=dict)
     _usage: _HistoryUsage = field(default_factory=_HistoryUsage, init=False, repr=False, compare=False)
     pending: dict[str, Pending] = field(default_factory=dict)
@@ -745,6 +751,9 @@ class ThreadState:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def __post_init__(self) -> None:
+        self.proposals = PlanProposals(self.id, MAX_TEXT)
+        if self.task_plan:
+            self.proposals.steps_changed(self.task_plan, self.last_plan)
         if self.turns:
             self.prune()
 
@@ -755,6 +764,10 @@ class ThreadState:
                 self.settings[key] = meta[key]
         if "reasoningEffort" in meta:
             self.settings["effort"] = meta["reasoningEffort"]
+        # A scan can discover an external model change before settings are
+        # reported. The old revision must not revive if the model changes back.
+        if self.collaboration.revision and not self.collaboration.matches(self.settings):
+            self.collaboration.invalidate(keep_mode=True)
 
     def facts(self) -> ThreadFacts:
         return ThreadFacts.observe(self.metadata, self)
@@ -808,6 +821,9 @@ class ThreadState:
             "source": m.get("source") if isinstance(m.get("source"), str) else "custom",
             "model": self.settings.get("model", m.get("model")),
             "reasoningEffort": self.settings.get("effort", m.get("reasoningEffort")),
+            "collaborationMode": self.collaboration.mode if facts.attached else None,
+            "modeRevision": self.collaboration.verified_revision(self),
+            "goalRevision": self.goal_seq if facts.attached else 0,
             "modelProvider": self.settings.get("modelProvider", m.get("modelProvider")),
             "serviceTier": self.settings.get("serviceTier"),
             "permissionProfile": (self.settings.get("activePermissionProfile") or {}).get("id"),
@@ -824,6 +840,9 @@ class ThreadState:
             "lastMessage": last_message,
             "lastMessageAt": last_message_at,
             "lastAgentVersion": last_agent_version,
+            "proposalRevision": self.proposals.revision if facts.attached else None,
+            "proposalPending": facts.attached and self.proposals.pending,
+            "planRevision": self.proposals.plan_revision if facts.attached else None,
             "status": status,
             "flags": list(facts.flags),
             "pendingCount": len(self.pending) + len(self.async_pending),
@@ -968,10 +987,14 @@ class ThreadState:
             return self.quota_failure_turn
         return None
 
-    def absorb_turn(self, turn: dict, *, discover_async: bool = True) -> None:
+    def absorb_turn(self, turn: dict, *, discover_async: bool = True, history: bool = False) -> None:
         ident = turn.get("id")
         if not ident:
             return
+        if not history and (turn.get("status") == "inProgress" or self.active_turn == ident):
+            self.proposals.observe_turn(turn)
+        elif not history and not self.turns and not self.active_turn:
+            self.proposals.hydrate([turn])
         existing = self.turns.setdefault(ident, {"id": ident, "status": "inProgress", "items": []})
         if ident == next(reversed(self.turns)) and "status" in turn:
             self.quota_failure_turn = ident if usage_limit_failure(turn) else None
@@ -985,8 +1008,10 @@ class ThreadState:
         elif "status" in turn:
             existing.pop("failureMessage", None)
         if turn.get("status") == "inProgress":
-            if self.task_plan and self.task_plan["turnId"] != ident:
+            if not history and self.task_plan and self.task_plan["turnId"] != ident:
+                self.last_plan = self.task_plan
                 self.task_plan = None
+                self.proposals.steps_changed(None, self.last_plan)
             if self.active_turn != ident:
                 self.retry_progress = None
             self.active_turn = ident
@@ -1120,8 +1145,9 @@ class ThreadState:
         # Older history still supplies native answer receipts; live unanswered
         # prompts remain available across turns without reviving stale surveys.
         data = page.get("data", [])
+        self.proposals.hydrate(data)
         for index, turn in enumerate(reversed(data)):
-            self.absorb_turn(turn, discover_async=index >= len(data) - 2)
+            self.absorb_turn(turn, discover_async=index >= len(data) - 2, history=True)
             current = self.turns.get(turn.get("id"))
             old = previous.get(turn.get("id"), {})
             if current is not None and old:
@@ -1213,6 +1239,11 @@ class ThreadState:
             self.metadata["status"] = p.get("status") or {"type": "notLoaded"}
             if self.metadata["status"].get("type") != "active":
                 self.retry_progress = None
+        elif method in ("thread/goal/cleared", "thread/goal/updated"):
+            if p.get("threadId") == self.id:
+                self.goal_seq += 1
+                self.collaboration.activity()
+                self.proposals.observe_goal(None if method == "thread/goal/cleared" else p.get("goal"))
         elif method == "turn/plan/updated":
             steps = p.get("plan")
             if (
@@ -1237,24 +1268,36 @@ class ThreadState:
                     if steps
                     else None
                 )
+                self.proposals.steps_changed(self.task_plan, self.last_plan)
         elif method in ("turn/started", "turn/completed"):
+            if p.get("threadId", self.id) != self.id:
+                return
             turn = p.get("turn", {})
             self.absorb_turn(turn)
             if method == "turn/started":
+                self.collaboration.activity()
                 self.rerouted_model = None
                 self.metadata["status"] = {"type": "active", "activeFlags": []}
         elif method in ("item/started", "item/completed"):
+            raw = p.get("item", {})
+            if raw.get("type") == "plan" and p.get("threadId") != self.id:
+                return
             if p.get("turnId"):
-                self.remember_approval_item(p["turnId"], p.get("item", {}))
-            if method == "item/completed" or p.get("item", {}).get("type") == "userMessage":
-                self.remember_async_item(p.get("item", {}))
-            item = display_item(p.get("item", {}), p)
+                self.remember_approval_item(p["turnId"], raw)
+            if method == "item/completed" or raw.get("type") == "userMessage":
+                self.remember_async_item(raw)
+            item = display_item(raw, p)
             if item and p.get("turnId"):
                 old = next(
                     (i for i in self.turns.get(p["turnId"], {}).get("items", []) if i["id"] == item["id"]), {}
                 )
-                if item["type"] == "agentMessage":
+                if item["type"] in ("agentMessage", "plan"):
                     item["status"] = "completed" if method == "item/completed" else "inProgress"
+                if item["type"] == "plan" and self.active_turn == p["turnId"]:
+                    if method == "item/completed":
+                        self.proposals.complete(p["turnId"], raw, repeated=old.get("status") == "completed")
+                    elif old.get("status") != "completed":
+                        self.proposals.start(p["turnId"], item["id"])
                 # A late start must not replace a completed reply with an empty initial item.
                 if method == "item/started" and (
                     old.get("completedAtMs") is not None
@@ -1266,6 +1309,8 @@ class ThreadState:
         elif method in ("item/agentMessage/delta", "item/plan/delta", "item/commandExecution/outputDelta"):
             ident, turn_id = p.get("itemId"), p.get("turnId")
             if not ident or not turn_id:
+                return
+            if method == "item/plan/delta" and p.get("threadId") != self.id:
                 return
             typ = {
                 "item/agentMessage/delta": "agentMessage",
@@ -1281,10 +1326,15 @@ class ThreadState:
             if (
                 item.get("completedAtMs") is not None
                 or item.get("status") == "completed"
-                or (typ == "agentMessage" and turn.get("status") in {"completed", "failed", "interrupted"})
+                or (
+                    typ in ("agentMessage", "plan")
+                    and turn.get("status") in {"completed", "failed", "interrupted"}
+                )
             ):
                 return
-            if typ == "agentMessage":
+            if typ == "plan" and self.active_turn == turn_id:
+                self.proposals.start(turn_id, ident)
+            if typ in ("agentMessage", "plan"):
                 item["status"] = "inProgress"
             # Appending beyond an omitted section would misrepresent the prefix as contiguous.
             truncated = "truncated" + field_name.title()
@@ -1301,7 +1351,13 @@ class ThreadState:
                 ).hexdigest()
             self.put_item(turn_id, item)
         elif method == "thread/settings/updated":
-            settings = p.get("threadSettings") or {}
+            if p.get("threadId", self.id) != self.id:
+                return
+            settings = p.get("threadSettings")
+            if not isinstance(settings, dict):
+                settings = {}
+            if p.get("threadId") == self.id:
+                self.collaboration.observe(settings)
             self.settings.update(
                 {
                     k: settings[k]

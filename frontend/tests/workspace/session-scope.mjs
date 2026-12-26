@@ -21,8 +21,10 @@ test('accessibility: session inspection dialogs contain focus and return it to t
     )
     async function checkCopyActions() {
       const primary = menu.getByRole('group', { name: '查看与复制', exact: true })
-      assert.equal(await primary.getByRole('button').first().innerText(), '复制终端恢复命令')
-      assert.equal(await primary.getByRole('button').nth(1).innerText(), '复制会话 ID')
+      assert.deepEqual(
+        (await primary.getByRole('button').allInnerTexts()).map((text) => text.trim()),
+        ['复制会话 ID', '查找消息', '会话详情', '复制终端恢复命令'],
+      )
     }
     await checkCopyActions()
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).press('Escape')
@@ -307,6 +309,9 @@ test('preferences: pin applies only to the chosen target', async () => {
     await managePreference('项目 A', 'east', '置顶会话')
     await first.getByText('项目 A', { exact: true }).waitFor()
     await first.getByTitle('已置顶').waitFor()
+    assert.match(await first.locator('.thread-row').getAttribute('aria-description'), /已置顶/)
+    assert.equal(await first.locator('.session-title-line').innerText(), '项目 A')
+    assert.equal(await first.locator('.session-avatar-status').count(), 1)
     await sessionRow('项目 B').getByLabel('等待交互').waitFor()
     assert.deepEqual(preferences.east.data.pins, [a.id])
     assert.deepEqual(preferences.west.data.pins, [])
@@ -315,20 +320,73 @@ test('preferences: pin applies only to the chosen target', async () => {
       const other = document.querySelector('.thread-entry:not(.pinned):not(.selected)')
       const root = document.documentElement
       const previous = root.dataset.theme
+      const pixel = document.createElement('canvas').getContext('2d')
       try {
         return ['dark', 'light'].map((theme) => {
           root.dataset.theme = theme
-          return [getComputedStyle(pin).backgroundColor, getComputedStyle(other).backgroundColor]
+          const pinned = getComputedStyle(pin).backgroundColor
+          pixel.fillStyle = pinned
+          pixel.fillRect(0, 0, 1, 1)
+          const [red, green, blue] = pixel.getImageData(0, 0, 1, 1).data
+          return { theme, pinned, ordinary: getComputedStyle(other).backgroundColor, red, green, blue }
         })
       } finally {
         if (previous === undefined) delete root.dataset.theme
         else root.dataset.theme = previous
       }
     })
-    for (const [pinned, ordinary] of colors) assert.notEqual(pinned, ordinary)
+    for (const { theme, pinned, ordinary, red, green, blue } of colors) {
+      assert.notEqual(pinned, ordinary)
+      if (theme === 'dark') assert.ok(blue > green && green > red)
+      else assert.ok(red > 210 && red === green && green === blue, `Expected light grey, got ${pinned}`)
+    }
+    const dividers = () =>
+      page
+        .locator('.thread-group')
+        .evaluateAll((groups) =>
+          groups
+            .filter((g) => getComputedStyle(g).borderBottomWidth === '1px')
+            .map((g) => g.classList.contains('pinned-section')),
+        )
+    assert.deepEqual(await dividers(), [true])
     await managePreference('项目 A', 'east', '取消置顶')
     await first.getByText('项目 B', { exact: true }).waitFor()
     assert.equal(await page.locator('.thread-entry.pinned').count(), 0)
+    assert.deepEqual(await dividers(), [])
     assert.equal(lifecycleWrites.length, 0)
   })
 })
+
+test('preferences: mobile pin divider follows the last pinned directory and disappears for one group', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a, b, preferences } = ctx
+      ctx.updateAttention(false, undefined, false)
+      preferences.east.data.pins = [a.id]
+      preferences.west.data.pins = [b.id]
+      await loginWorkspace(ctx)
+      await ctx.showSessionList()
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      const lines = () =>
+        page
+          .locator('.thread-group')
+          .evaluateAll((groups) => groups.map((group) => getComputedStyle(group).borderBottomWidth))
+      await button('目录列表').click()
+      await page.locator('.folder-section.pinned-section').nth(1).waitFor()
+      assert.deepEqual(await lines(), ['0px', '1px', '0px'])
+      await button('全部会话').click()
+      await button('批量管理').click()
+      await page.locator('.batch-row-check').first().waitFor()
+      assert.deepEqual(await lines(), ['1px', '0px'])
+      await button('关闭批量管理').click()
+      const search = page.getByRole('textbox', { name: '搜索会话', exact: true })
+      for (const query of ['项目 A', '辅助项目']) {
+        await search.fill(query)
+        await search.press('Enter')
+        await ctx.sessionRow(query).waitFor()
+        await page.locator('.thread-group').nth(1).waitFor({ state: 'detached' })
+        assert.deepEqual(await lines(), ['0px'])
+      }
+    },
+    { hasTouch: true, viewport: { width: 390, height: 844 } },
+  ))
