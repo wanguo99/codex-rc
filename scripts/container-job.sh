@@ -70,7 +70,11 @@ if [[ $1 == package ]]; then
   VITE_CODEX_RC_BUILD="$base" npm --prefix "$prior/frontend" run build
   prior=/work/previous/frontend/dist
 fi
-node frontend/scripts/prepare-portable-release.mjs "$prior" frontend/dist "$base" "$sha"
+recovery=()
+if [[ $1 == update && -f /work/recovery-commit ]]; then
+  recovery=(/work/recovery "$(cat /work/recovery-commit)")
+fi
+node frontend/scripts/prepare-portable-release.mjs "$prior" frontend/dist "$base" "$sha" "${recovery[@]}"
 if [[ $1 == package ]]; then
   node frontend/tests/portable-upgrade.mjs "$prior" frontend/dist
   PYTHONPATH="/work/test-client:$PYTHONPATH" python -B -W error -m unittest discover -b -s tests -q

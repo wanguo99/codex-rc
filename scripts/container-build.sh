@@ -22,6 +22,14 @@ if [[ $mode == update ]]; then
   previous=$(realpath -e "${PREVIOUS_EXE:?provide the verified previous executable}")
   base=$("$previous" --package-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])')
   "$previous" --export-public-assets "$tmp/previous"
+  if [[ -n ${RECOVERY_EXE:-} ]]; then
+    recovery=$(realpath -e "$RECOVERY_EXE")
+    source_id=$("$recovery" --package-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])')
+    [[ $source_id =~ ^[0-9a-f]{40}$ && $source_id != "$base" ]]
+    git merge-base --is-ancestor "$source_id" "$base"
+    "$recovery" --export-public-assets "$tmp/recovery"
+    echo "$source_id" > "$tmp/recovery-commit"
+  fi
 fi
 if [[ $mode == package || $mode == update ]]; then
   [[ $base =~ ^[0-9a-f]{40}$ && $base != "$sha" ]] && git merge-base --is-ancestor "$base" "$sha" || exit 1

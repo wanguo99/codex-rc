@@ -20,6 +20,11 @@ const emit = defineEmits<{
   'update:listWidth': [width: number]
 }>()
 const drawerOpen = computed(() => props.mobile && props.railOpen)
+const railSwipe = chatSwipe(
+  () => (drawerOpen.value && !props.contentInactive ? 'rail' : undefined),
+  () => emit('closeRail'),
+  'rail',
+)
 const swipe = chatSwipe(
   () =>
     props.mobile && props.mobileChat && !props.contentInactive && !drawerOpen.value
@@ -78,6 +83,7 @@ watch(() => props.mobile, cancelResize)
 
 <template>
   <div
+    v-on="railSwipe"
     class="workspace"
     :style="{
       '--list-width': (dragWidth ?? listWidth) + 'px',

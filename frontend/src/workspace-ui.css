@@ -585,6 +585,15 @@ select:focus-visible,
 .mobile-layout.mobile-chat .session-menu-scrim {
   justify-content: flex-end;
 }
+.mobile-layout[data-swipe='rail'] > .rail.rail-drawer {
+  /* Override rail-enter without restarting it when a drag is cancelled. */
+  transform: translate3d(calc((var(--swipe) - 1) * (100% + 32px)), 0, 0) !important;
+  transition: transform var(--slide-time, 0ms) cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+.mobile-layout[data-swipe='rail'] > .rail-scrim {
+  opacity: var(--swipe);
+  transition: opacity var(--slide-time, 0ms);
+}
 .mobile-layout[data-swipe='menu'] .session-menu-scrim {
   background: color-mix(in srgb, var(--backdrop) calc(100% * var(--swipe)), transparent);
 }

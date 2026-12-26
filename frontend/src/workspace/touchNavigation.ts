@@ -10,8 +10,10 @@ function start(e: TouchEvent) {
 export function chatSwipe(
   scope: () => string | undefined,
   action: (back: boolean) => void,
-  preview?: (open: boolean) => void,
+  mode?: 'rail' | ((open: boolean) => void),
 ) {
+  const rail = mode === 'rail'
+  const preview = rail ? undefined : mode
   let origin: (NonNullable<ReturnType<typeof start>> & { key: string }) | undefined
   // The open menu uses the same animation in reverse.
   const closing = !preview
@@ -53,6 +55,9 @@ export function chatSwipe(
       if (
         !key ||
         !(e.target instanceof Element) ||
+        (rail &&
+          (!e.target.closest('.rail-drawer,.rail-scrim') ||
+            e.target.closest('select,input,textarea,[role=slider]'))) ||
         (!closing &&
           (!e.target.closest('.transcript,.chat-header') ||
             e.target.closest(
@@ -84,14 +89,19 @@ export function chatSwipe(
         dy = Math.abs(p.clientY - origin.y)
       if (!direction) {
         if (Math.max(Math.abs(dx), dy) < 9) return
-        if ((closing && dx < 0) || Math.abs(dx) < 1.5 * dy) return reset()
+        if ((closing && (rail ? dx > 0 : dx < 0)) || Math.abs(dx) < 1.5 * dy) return reset()
         direction = Math.sign(dx)
-        frame = (e.currentTarget as HTMLElement).parentElement!
-        frame.dataset.swipe = direction > 0 && !closing ? 'back' : 'menu'
+        const container = e.currentTarget as HTMLElement
+        frame = rail ? container : container.parentElement!
+        frame.dataset.swipe = rail ? 'rail' : direction > 0 && !closing ? 'back' : 'menu'
         if (direction < 0) preview?.(true)
       }
       if (e.cancelable) e.preventDefault()
-      const width = direction > 0 && !closing ? innerWidth : Math.min(340, innerWidth - 28)
+      const width = rail
+        ? frame!.querySelector<HTMLElement>('.rail-drawer')?.offsetWidth || innerWidth
+        : direction > 0 && !closing
+          ? innerWidth
+          : Math.min(340, innerWidth - 28)
       const progress = Math.min(1, Math.max(0, (direction * dx) / width))
       frame!.style.setProperty('--swipe', String(closing ? 1 - progress : progress))
     },

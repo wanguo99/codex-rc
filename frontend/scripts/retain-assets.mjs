@@ -83,8 +83,10 @@ export async function retainAssets(previousDist, candidateDist, apply = false, p
   const candidate = await publicDirectory(candidateDist)
   if (previous === candidate) throw new Error('Previous and candidate assets must differ')
   const old = await inventory(previous)
-  // The preceding package also contains assets inherited from its own predecessor.
-  // Only its original build is needed for tabs opened on that release.
+  const inherited = new Map()
+  let history = []
+  // Track distinct public asset sets. A backend-only deployment must not
+  // evict the lazy imports of tabs still using the preceding frontend.
   if (previousCommit) {
     const previousRoot = dirname(previous)
     const raw = await readOptional(join(previousRoot, 'portable-release.json'))
@@ -101,8 +103,22 @@ export async function retainAssets(previousDist, candidateDist, apply = false, p
         const actual = old.get(entry.name)
         if (!actual || actual.bytes !== entry.bytes || actual.sha256 !== entry.sha256)
           throw new Error('Previous retained asset mismatch')
+        inherited.set(entry.name, actual)
         old.delete(entry.name)
       }
+      history =
+        prior.assetHistory ??
+        (prior.shared && prior.retained.length
+          ? [[...prior.shared, ...prior.retained].map((entry) => entry.name)]
+          : [])
+      if (
+        !Array.isArray(history) ||
+        history.length > 3 ||
+        history.some(
+          (group) => !Array.isArray(group) || group.some((name) => !old.has(name) && !inherited.has(name)),
+        )
+      )
+        throw new Error('Invalid previous asset history')
     }
   }
   const current = await inventory(candidate)
@@ -111,6 +127,19 @@ export async function retainAssets(previousDist, candidateDist, apply = false, p
   const provenance = existing
     ? validatedManifest(JSON.parse(existing.toString('utf8')), current)
     : { version: 1, build: sorted(current.values()), retained: [] }
+  const names = (items) => items.map((item) => item.name).sort()
+  const active = JSON.stringify(names(provenance.build))
+  const generations = new Map()
+  for (const group of [[...old.keys()], ...history]) {
+    const sortedGroup = [...new Set(group)].sort()
+    const key = JSON.stringify(sortedGroup)
+    if (key !== active) generations.set(key, sortedGroup)
+  }
+  const assetHistory = [...generations.values()].slice(0, 3)
+  const shared = sorted([...old.values()].filter((item) => current.has(item.name)))
+  for (const name of assetHistory.flat()) {
+    if (inherited.has(name)) old.set(name, inherited.get(name))
+  }
   const additions = []
   for (const [name, record] of old) {
     const present = current.get(name)
@@ -138,7 +167,8 @@ export async function retainAssets(previousDist, candidateDist, apply = false, p
     build: provenance.build,
     retained,
     additions: sorted(additions),
-    shared: sorted([...old.values()].filter((item) => current.has(item.name))),
+    shared,
+    assetHistory,
     candidateBytes: retained.reduce((total, item) => total + item.bytes, 0),
   }
   if (!apply) return result

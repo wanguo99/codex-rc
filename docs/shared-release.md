@@ -119,7 +119,11 @@ Ubuntu 和 Node 基础镜像按摘要固定，Python 3.13.5、Node 22.23.5、SQL
 scripts/build-update.sh /path/to/previous/codex-rc /path/to/libsqlite3.so.0 /private/signing.pem /path/to/new-output
 ```
 
-构建脚本保留上一版原始公开资源。若上一版含 portable-release.json，脚本核对提交、首页及继承记录摘要，排除更早版本遗留的文件。新旧版本相同的资源只保留一份。跨两次及以上升级的旧页面可能需要保存草稿后刷新。脚本运行单文件首启和替换演练，输出归档、校验和与签名清单。将 codex-rc-linux-amd64.tar.gz、codex-rc-linux-amd64.json 和同名 .json.sig 投递至固定目录。不要在可写投递目录中存放信任密钥或发布脚本。
+构建脚本按静态资源文件集合保留最近三套不同的旧前端，纯后端更新不挤掉旧页面尚未加载的终端等组件。脚本核对上一版 portable-release.json 中的提交、首页及继承资源摘要，同名同内容只保留一份。超过保留范围或浏览器已缓存模块加载失败的页面可能需要保存草稿后刷新。
+
+若历史资源已丢失，且上一包没有历史资源，容器更新构建可额外指定 RECOVERY_EXE 为已核对来源与摘要的旧版可执行文件。该版本须为前序提交的祖先。仅补回带指纹的公开资源，不替换首页、服务配置或升级基准。常规构建无需此参数。
+
+脚本运行单文件首启和替换演练，输出归档、校验和与签名清单。将 codex-rc-linux-amd64.tar.gz、codex-rc-linux-amd64.json 和同名 .json.sig 投递至固定目录。不要在可写投递目录中存放信任密钥或发布脚本。
 
 服务所有者在现有托管部署中将 scripts/publish-central.py、scripts/binary-release.py 安装到私有 bin/，权限 0700。独立核对公钥后安装到 config/release-public.pem，权限 0600。最后将投递目录绝对路径写入 config/binary-source，权限 0600。沿用原固定发布命令，--check 只核对在线服务。存在 binary-source 时普通发布不再读取 release-source，也不会在验签失败后回落源码构建。首次迁移仍须按旧流程。发布机需系统 Python 3.11+、OpenSSL 3 及原有用户级服务，不需要源码、Node、Git 或构建虚拟环境。
 
