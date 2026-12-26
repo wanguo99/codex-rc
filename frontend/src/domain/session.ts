@@ -135,10 +135,21 @@ export type HistorySearchPage = {
   limitReached?: boolean
   nextCursor?: string | null
 }
+export type GoalChange = {
+  change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
+  expectedUpdatedAt?: number
+  objective?: string
+}
 export type SessionDetails = {
+  plan?: { turnId: string; steps: { step: string; status: string }[] } | null
+  moreChildren?: boolean
+  hasGoals?: boolean
+  hasChildren?: boolean
   children: { id: string; title: string; role?: string | null; status?: string | null }[]
   goal: {
     objective: string
+    updatedAt?: number | null
+    timeUsedSeconds?: number | null
     status?: string | null
     tokensUsed?: number | null
     tokenBudget?: number | null

@@ -25,7 +25,7 @@ test('A9: a fast turn between idle snapshots cannot silently start another turn'
   withWorkspaceFixture(async (ctx) => {
     const { page, controls, sessionRow, commandWrites } = ctx
     ctx.updateAttention(false, undefined, false)
-    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64) }
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
     await loginWorkspace(ctx)
     await sessionRow('项目 A').click()
     const input = page.getByLabel('会话消息输入')
@@ -34,7 +34,7 @@ test('A9: a fast turn between idle snapshots cannot silently start another turn'
     await send.waitFor()
     // Change the boundary only after the click has captured its snapshot.
     await onNextMessagePreflight(page, async (route) => {
-      controls.controlStatusOverride = { inputVersion: 'b'.repeat(64) }
+      controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
       await route.fallback()
     })
     await send.click()
@@ -75,6 +75,21 @@ test('connections: DB02 opt-in and disable share the current owner policy revisi
       .filter({ hasText: 'east' })
       .getByRole('button', { name: '详情', exact: true })
       .click()
+    const diagnostics = page.locator('.connection-diagnostics')
+    await diagnostics.locator('summary').click()
+    assert.deepEqual(await diagnostics.locator('dt').allTextContents(), [
+      'SSH',
+      'Codex 后台',
+      '实时消息',
+      '历史读取',
+    ])
+    assert.deepEqual(await diagnostics.locator('dd').allTextContents(), [
+      '已连接',
+      '已就绪',
+      '未监测',
+      '未监测',
+    ])
+    await diagnostics.locator('summary').click()
     const policy = page.getByLabel('设备上线后自动恢复')
     assert.equal(await policy.inputValue(), 'legacy')
     assert.equal(writes.length, 0)
@@ -95,3 +110,62 @@ test('connections: DB02 opt-in and disable share the current owner policy revisi
 for (const width of [390, 1280])
   for (const outcome of ['refresh-before', 'refresh-confirmed', 'refresh-unknown'])
     test('NS15 ' + outcome + ' ' + width, () => assertCreationName(outcome, width))
+
+test('ordinary sends may follow a peer submission only with advertised version support', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, commandRecords, commandWrites, sessionRow, a } = ctx
+    ctx.updateAttention(false, undefined, false)
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+    commandRecords.push({
+      threadId: 'shared',
+      targetId: 'east',
+      operationId: '44444444-4444-4444-9444-444444444444',
+      action: 'message',
+      state: 'submitting',
+      reviewed: false,
+    })
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    const input = page.getByLabel('会话消息输入')
+    await input.fill('手机端补充内容')
+    await onNextMessagePreflight(page, async (route) => {
+      a.status = 'active'
+      a.activeTurnId = 'from-peer'
+      controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
+      await route.fallback()
+    })
+    await Promise.all([
+      page.waitForResponse('**/targets/east/threads/shared/messages', { timeout: 7000 }),
+      page.locator('button.send:enabled').click({ timeout: 7000 }),
+    ])
+    assert.equal(commandWrites.length, 1)
+    const { body } = commandWrites[0]
+    assert.equal(body.followCurrent, true)
+    assert.equal(body.expectedTurnId, 'from-peer')
+    assert.equal(body.inputVersion, 'b'.repeat(64))
+  }))
+
+test('an explicit supplement cannot follow a replacement turn at preflight', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, commandWrites, sessionRow, a } = ctx
+    ctx.updateAttention(false, undefined, false)
+    a.status = 'active'
+    a.activeTurnId = 'initial'
+    controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    const input = page.getByLabel('会话消息输入')
+    await input.fill('仅补充原来的任务')
+    await onNextMessagePreflight(page, async (route) => {
+      a.activeTurnId = 'replacement'
+      controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
+      await route.fallback()
+    })
+    await page.locator('button.send:enabled').click({ timeout: 7000 })
+    await page
+      .getByText(/该会话已有新输入或新一轮/)
+      .first()
+      .waitFor({ timeout: 5000 })
+    assert.equal(commandWrites.length, 0)
+    assert.equal(await input.inputValue(), '仅补充原来的任务')
+  }))

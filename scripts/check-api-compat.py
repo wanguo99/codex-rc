@@ -76,6 +76,17 @@ def require_receipts(before, after):
         problems.append("Batch receipt state set changed")
     if "pending" not in old:
         old.append("pending")
+    # Goal mutations use the existing operation receipts. Keep the exact
+    # action set for all other writes, including historical queue records.
+    actions = before["components"]["schemas"]["OperationView"]["properties"]["action"]["enum"]
+    current_actions = after["components"]["schemas"]["OperationView"]["properties"]["action"]["enum"]
+    if set(current_actions) != set(actions) | {"goal"}:
+        problems.append("Operation receipt action set changed")
+    if "goal" not in actions:
+        actions.insert(actions.index("permissions") + 1, "goal")
+    goal_path = TARGET + "/threads/{thread_id}/goal"
+    if "patch" not in after["paths"].get(goal_path, {}):
+        problems.append("Missing goal mutation endpoint")
     batch_receipt = TARGET + "/batches/{batch_id}"
     if "get" not in after["paths"].get(batch_receipt, {}):
         problems.append("Missing read-only batch lookup")

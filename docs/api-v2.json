@@ -899,6 +899,12 @@
             ],
             "title": "Quotarecovery"
           },
+          "serialMessages": {
+            "default": false,
+            "description": "Accepts followCurrent on versioned ordinary messages.",
+            "title": "Serialmessages",
+            "type": "boolean"
+          },
           "targetId": {
             "title": "Targetid",
             "type": "string"
@@ -1814,6 +1820,65 @@
         "title": "GeneratedUserBody",
         "type": "object"
       },
+      "GoalBody": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "enum": [
+              "create",
+              "edit",
+              "pause",
+              "resume",
+              "clear"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "connectionEpoch": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Connectionepoch",
+            "type": "string"
+          },
+          "expectedUpdatedAt": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedupdatedat"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective"
+          },
+          "operationId": {
+            "format": "uuid",
+            "title": "Operationid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationId",
+          "connectionEpoch",
+          "change"
+        ],
+        "title": "GoalBody",
+        "type": "object"
+      },
       "GoalResponse": {
         "properties": {
           "goal": {
@@ -1885,6 +1950,17 @@
               }
             ],
             "title": "Tokensused"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
           }
         },
         "required": [
@@ -2586,6 +2662,12 @@
             "title": "Files",
             "type": "array"
           },
+          "followCurrent": {
+            "default": false,
+            "description": "Opt into ordered delivery behind another RC message. Requires inputVersion. A verified overlapping send may follow its predecessor into the current turn.",
+            "title": "Followcurrent",
+            "type": "boolean"
+          },
           "images": {
             "items": {
               "maxLength": 1350000,
@@ -3116,6 +3198,7 @@
               "delete",
               "settings",
               "permissions",
+              "goal",
               "queue_add",
               "queue_update",
               "queue_delete",
@@ -3501,6 +3584,24 @@
           "confirmSystemPaste"
         ],
         "title": "PersonalSettings",
+        "type": "object"
+      },
+      "PlanStep": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "status"
+        ],
+        "title": "PlanStep",
         "type": "object"
       },
       "PopupException": {
@@ -4803,6 +4904,16 @@
               }
             ]
           },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "targetId": {
             "title": "Targetid",
             "type": "string"
@@ -5296,6 +5407,27 @@
           "role"
         ],
         "title": "TargetView",
+        "type": "object"
+      },
+      "TaskPlan": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "turnId": {
+            "title": "Turnid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turnId",
+          "steps"
+        ],
+        "title": "TaskPlan",
         "type": "object"
       },
       "TemporaryPassword": {
@@ -18545,6 +18677,196 @@
         "x-authorization-scope": "workspace/target/thread"
       }
     },
+    "/api/v2/targets/{target_id}/threads/{thread_id}/children/{child_id}/transcript": {
+      "get": {
+        "operationId": "child_transcript_api_v2_targets__target_id__threads__thread_id__children__child_id__transcript_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "title": "Target Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "child_id",
+            "required": true,
+            "schema": {
+              "title": "Child Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "epoch",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Epoch",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetTranscript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Child Transcript",
+        "x-authorization-scope": "workspace/target/thread"
+      }
+    },
     "/api/v2/targets/{target_id}/threads/{thread_id}/control": {
       "get": {
         "operationId": "control_api_v2_targets__target_id__threads__thread_id__control_get",
@@ -18858,6 +19180,178 @@
           }
         ],
         "summary": "Details",
+        "x-authorization-scope": "workspace/target/thread"
+      }
+    },
+    "/api/v2/targets/{target_id}/threads/{thread_id}/goal": {
+      "patch": {
+        "operationId": "goal_api_v2_targets__target_id__threads__thread_id__goal_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "title": "Target Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Goal",
         "x-authorization-scope": "workspace/target/thread"
       }
     },

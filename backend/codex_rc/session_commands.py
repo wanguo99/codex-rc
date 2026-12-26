@@ -117,7 +117,7 @@ async def send_message(
         else:
             raise Conflict("会话状态已变化，请刷新后再发送。")
         manager.changed()
-        return {"accepted": True}
+        return {"accepted": True, "turnId": expected if expected is not None else result["turn"]["id"]}
 
 
 async def interrupt(

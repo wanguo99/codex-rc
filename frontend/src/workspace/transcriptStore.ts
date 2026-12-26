@@ -1,11 +1,14 @@
-import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect, type Ref } from 'vue'
+import { computed, shallowRef, nextTick, onBeforeUnmount, ref, watch, watchEffect, type Ref } from 'vue'
 import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
 import type { HistoryPage, Turn } from '../domain/session'
 import {
   applyLivePatch,
-  mergeLive,
+  reconcileTail,
+  reconcileOpen,
+  retainLive,
+  prependSegment,
   mergePages,
   overlayLiveTurns,
   type LiveTranscript,
@@ -28,28 +31,44 @@ export function useTranscriptReader(
   positions: ReturnType<typeof readingPositions>,
 ) {
   const selected = ref<SessionRef | null>(null)
-  const history = ref<HistoryPage | null>(null)
-  const liveTurns = ref<Turn[]>([])
+  const pages = shallowRef<HistoryPage[]>([])
+  const history = computed(() => pages.value[0] ?? null)
+  let liveBase: Turn[] = []
+  const liveReady = ref(false)
+  const historyIssue = ref(false)
+  const historyRead = ref(false)
   const transcript = computed<HistoryPage | null>(() => {
-    if (!history.value && !liveTurns.value.length) return null
-    return {
-      turns: overlayLiveTurns(history.value?.turns ?? [], liveTurns.value),
-      nextCursor: history.value?.nextCursor ?? null,
-    }
+    if (!history.value) return null
+    return pages.value.reduce((left, right) => ({
+      turns: mergePages(left.turns, right.turns),
+      nextCursor: left.nextCursor,
+    }))
+  })
+  const gaps = computed(() => {
+    const rows = new Map<string, number>()
+    pages.value.forEach((page, index) => {
+      if (!index) return
+      const first = page.turns.find((turn) => turn.items.length)
+      if (first) rows.set(messageKey(first.id, first.items[0]!.id), index)
+    })
+    return rows
   })
   function clearLive() {
-    liveTurns.value = []
+    liveBase = []
+    liveReady.value = false
   }
   function acceptLive(event: LiveTranscript) {
-    if (archived.value || !selected.value || key(event.scope) !== key(selected.value)) return true
-    const updated = applyLivePatch(liveTurns.value, event)
+    if (!current(event.scope, lifetime.signal) || archived.value) return true
+    const updated = applyLivePatch(liveBase, event)
     if (!updated) return false
+    liveReady.value = true
+    liveBase = updated
+    if (updated.length) pages.value = retainLive(pages.value, updated, event.reset)
     const viewport = chat.value
     const follow = following.value
     const top = viewport?.scrollTop ?? 0
     const generation = ++liveGeneration
     liveAdjusting = true
-    liveTurns.value = updated
     // A streaming resize can trigger a browser scroll event before its
     // ResizeObserver. Preserve the user's intent rather than mistaking
     // a new line of output for manual scrolling.
@@ -264,7 +283,9 @@ export function useTranscriptReader(
     lifetime.abort()
     lifetime = new AbortController()
     selected.value = null
-    history.value = null
+    pages.value = []
+    historyIssue.value = false
+    historyRead.value = false
     liveGeneration++
     liveAdjusting = false
     clearLive()
@@ -343,8 +364,9 @@ export function useTranscriptReader(
   }
   async function load(
     ref: SessionRef,
-    kind: 'open' | 'restore' | 'latest' | 'older' | 'sync',
+    kind: 'open' | 'restore' | 'latest' | 'older' | 'sync' | 'gap',
     openedAt = movement,
+    segment = 0,
   ) {
     if (!identityCurrent(lifetime.signal)) return
     if (kind === 'open') {
@@ -356,18 +378,29 @@ export function useTranscriptReader(
     // Keep the selection and draft, but never retry an old page against a restarting service.
     if (updating()) return
     if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
-    let cursor = kind === 'older' ? history.value?.nextCursor : undefined
+    let cursor = kind === 'older' ? pages.value[segment]?.nextCursor : undefined
     if (kind === 'older' && !cursor) return
     const ctl = (request = new AbortController())
     const signal = AbortSignal.any([ctl.signal, lifetime.signal])
     const archivedView = archived.value
-    const automatic = kind === 'sync'
+    const automatic = kind === 'sync' || kind === 'gap'
     let opening = kind === 'open' || kind === 'restore'
     busy.value = true
     if (!automatic) error.value = ''
     if (kind === 'older') following.value = false
-    const read = (cursor?: string, prefetch = false) =>
-      adapter.readTranscript(ref, { archived: archivedView, cursor, prefetch }, signal)
+    const read = async (cursor?: string, prefetch = false) => {
+      const result = await adapter.readTranscript(ref, { archived: archivedView, cursor, prefetch }, signal)
+      if (current(ref, signal)) {
+        historyIssue.value = false
+        historyRead.value = true
+      }
+      return result
+    }
+    // The first HTTP page can arrive after several live windows.
+    const openPage = (page: HistoryPage) => {
+      pages.value = reconcileOpen(pages.value, page)
+    }
+    const startBase = liveBase
     try {
       let page = kind === 'restore' ? history.value : await read(cursor ?? undefined)
       if (!page || !current(ref, signal)) return
@@ -377,7 +410,7 @@ export function useTranscriptReader(
       const next = page.prefetchOlder && page.nextCursor
       if (kind === 'open' && (next || !positions.ready(ref, archivedView))) {
         pendingRestore.value = movement
-        history.value = page
+        openPage(page)
         await nextTick()
         if (!current(ref, signal)) return
         if (chat.value && following.value) pinTail(chat.value)
@@ -429,22 +462,22 @@ export function useTranscriptReader(
       if (movedDuringOpen()) return
       if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
       const previous = history.value
-      let merged = null
-      if ((automatic || kind === 'latest') && previous) {
-        if (!page.turns.length) return
-        merged = mergeLive(previous.turns, page.turns)
-        // A new turn can occupy the entire first page. Join it through one
-        // permitted continuation before committing either page to the view.
-        if (!merged && next && following.value) {
-          const older = await read(next, true)
-          if (!current(ref, signal) || older.nextCursor === next) return
-          page = { ...older, turns: mergePages(older.turns, page.turns) }
-          merged = mergeLive(previous.turns, page.turns)
-        }
+      if (
+        (automatic || kind === 'latest') &&
+        previous &&
+        next &&
+        (following.value || kind === 'gap') &&
+        page.turns.length &&
+        (reconcileTail(pages.value, page).length > pages.value.length ||
+          (pages.value.length > 1 && !pages.value.at(-1)?.nextCursor))
+      ) {
+        const older = await read(next, true)
+        if (!current(ref, signal) || older.nextCursor === next) return
+        page = { ...older, turns: mergePages(older.turns, page.turns) }
       }
       if (kind === 'latest' && previous && (!following.value || !atLatest())) return
       const followTail = !automatic || (following.value && atLatest())
-      if (automatic && previous && !merged && !followTail) return
+      if ((automatic || kind === 'latest') && previous && !page.turns.length) return
       const element = chat.value
       const height = element?.scrollHeight ?? 0
       const top = element?.scrollTop ?? 0
@@ -454,9 +487,18 @@ export function useTranscriptReader(
       try {
         if (cursor && previous) {
           depth++
-          history.value = { nextCursor: page.nextCursor, turns: mergePages(page.turns, previous.turns) }
-        } else if (previous && merged) history.value = { ...previous, turns: merged }
-        else history.value = page
+          pages.value = prependSegment(pages.value, segment, page)
+        } else if (opening) openPage(page)
+        else {
+          const joined = reconcileTail(pages.value, page)
+          // Keep newer WSS updates that arrived while the HTTP read was pending.
+          if (startBase !== liveBase && joined.length > pages.value.length) return
+          if (startBase !== liveBase && joined !== pages.value) {
+            const tail = joined.at(-1)!
+            tail.turns = overlayLiveTurns(tail.turns, liveBase)
+          }
+          pages.value = joined
+        }
         error.value = ''
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
@@ -479,7 +521,8 @@ export function useTranscriptReader(
       if (!cursor && !restored && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
-      if (!handleDenial(e, ref, opening) && (!automatic || !transcript.value))
+      historyIssue.value = true
+      if (!handleDenial(e, ref, opening) && (kind !== 'sync' || !transcript.value))
         error.value = (e as Error).message
     } finally {
       if (request === ctl) {
@@ -539,6 +582,15 @@ export function useTranscriptReader(
   return {
     selected,
     transcript,
+    gaps,
+    liveReady,
+    historyIssue,
+    historyRead,
+    fillGap(index: number) {
+      if (!selected.value) return
+      const cursorIndex = pages.value.findIndex((p, i) => i >= index && p.nextCursor)
+      void load(selected.value, cursorIndex < 0 ? 'gap' : 'older', movement, cursorIndex)
+    },
     chat,
     content,
     error,

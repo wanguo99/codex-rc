@@ -281,6 +281,28 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     await this.readPendingIndex(ref, signal)
     return result
   }
+  async readChildTranscript(ref: SessionRef, child: string, cursor: string | null, signal: AbortSignal) {
+    const path =
+      targetPath(ref.target) +
+      '/threads/' +
+      encodeURIComponent(ref.threadId) +
+      '/children/' +
+      encodeURIComponent(child)
+    const params = new URLSearchParams({ epoch: ref.epoch, ...(cursor ? { cursor } : {}) })
+    const page = await get<Schema<'TargetTranscript'>>(path + '/transcript?' + params, signal)
+    if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== child)
+      throw new Error('子智能体连接已变化。')
+    return normalizeHistoryPage(page)
+  }
+  async changeGoal(
+    ref: SessionRef,
+    change: import('../domain/session').GoalChange,
+    onId: (id: string) => void,
+  ) {
+    const path = '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/goal'
+    const { id, value } = await submitOperation(path, ref, change, onId, 'PATCH')
+    return operationRecord(value, id, ref, 'goal')
+  }
   async readSessionDetails(ref: SessionRef, signal: AbortSignal) {
     const result = await get<Schema<'TargetDetails'>>(
       targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/details',
@@ -295,6 +317,10 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       throw new Error('会话连接已变化。')
     return {
       children: result.children?.items ?? [],
+      moreChildren: result.children?.more,
+      hasGoals: !!result.goal,
+      hasChildren: !!result.children,
+      plan: result.plan,
       goal: result.goal?.goal ?? null,
       unavailable: !result.children || !result.goal,
     }
@@ -580,6 +606,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return {
       thread: normalizeThread(value.thread),
       inputVersion: value.inputVersion,
+      serialMessages: value.serialMessages && !!value.inputVersion,
       attachmentPending: value.attachmentPending,
       quotaRecovery: value.quotaRecovery,
     }

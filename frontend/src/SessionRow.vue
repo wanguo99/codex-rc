@@ -20,12 +20,19 @@ const props = defineProps<{
   hidePreview?: boolean
   muteBusy?: boolean
   pinned: boolean
-  quickActions?: { open: boolean; pin?: QuickAction; rename?: QuickAction; delete?: QuickAction }
+  quickActions?: {
+    open: boolean
+    progress?: boolean
+    pin?: QuickAction
+    rename?: QuickAction
+    delete?: QuickAction
+  }
   actionsLabel?: string
   unread: boolean
   initials: string
   device: string
   statusText: string
+  terminalState?: string
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
@@ -43,14 +50,20 @@ const emit = defineEmits<{
   clockVisible: [boolean]
   mute: []
   pin: []
+  progress: [HTMLElement | null]
   manage: [QuickLifecycleAction, HTMLElement | null]
 }>()
 
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
-const metadata = computed(() => `${props.statusText} · ${props.device}`)
+const metadata = computed(() =>
+  [props.statusText, props.terminalState && '终端' + props.terminalState, props.device]
+    .filter(Boolean)
+    .join(' · '),
+)
 const actionCount = computed(
   () =>
+    Number(!!props.quickActions?.progress) +
     Number(!!props.quickActions?.pin) +
     Number(props.muted !== undefined) +
     Number(!!props.quickActions?.rename) +
@@ -69,6 +82,10 @@ function closeActions(restore = false) {
   if (!props.quickActions?.open) return
   emit('actionsChange', false)
   if (restore) void nextTick(() => actionsButton.value?.focus({ preventScroll: true }))
+}
+function showProgress() {
+  closeActions()
+  emit('progress', actionsButton.value)
 }
 function toggleMute() {
   closeActions(true)
@@ -231,6 +248,15 @@ function escapeActions(event: KeyboardEvent) {
           @click="toggleMute"
         >
           {{ muted ? '取消勿扰' : '勿扰' }}
+        </button>
+        <button
+          v-if="quickActions.progress"
+          type="button"
+          class="quick-progress"
+          aria-label="任务进度"
+          @click="showProgress"
+        >
+          进度
         </button>
         <button
           v-if="quickActions.rename"

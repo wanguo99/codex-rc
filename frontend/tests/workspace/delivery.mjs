@@ -82,26 +82,32 @@ test('chat: confirmed messages and late replies synchronize without reloading th
           epoch: 'east-epoch',
           turns: [
             {
-              id: 'fixture-active',
-              status: operation ? 'inProgress' : 'completed',
-              items: [
-                ...items,
-                ...(showEcho
-                  ? [{ id: 'native-input', type: 'userMessage', text: prompt, clientId: null }]
-                  : []),
-                {
-                  id: 'anchor',
-                  type: 'agentMessage',
-                  text: showEcho
-                    ? '合成输出已补齐'
-                    : continueReply
-                      ? '合成输出仍在继续'
-                      : operation
-                        ? '合成输出已开始'
-                        : '此前输出',
-                },
-              ],
+              id: 'prior-turn',
+              status: 'completed',
+              items: [...items, { id: 'prior-output', type: 'agentMessage', text: '此前输出' }],
             },
+            ...(operation
+              ? [
+                  {
+                    id: 'fixture-active',
+                    status: 'inProgress',
+                    items: [
+                      ...(showEcho
+                        ? [{ id: 'native-input', type: 'userMessage', text: prompt, clientId: null }]
+                        : []),
+                      {
+                        id: 'anchor',
+                        type: 'agentMessage',
+                        text: showEcho
+                          ? '合成输出已补齐'
+                          : continueReply
+                            ? '合成输出仍在继续'
+                            : '合成输出已开始',
+                      },
+                    ],
+                  },
+                ]
+              : []),
           ],
           nextCursor: null,
         },
@@ -122,6 +128,7 @@ test('chat: confirmed messages and late replies synchronize without reloading th
       await composer.fill(prompt)
       await page.getByRole('button', { name: '发送', exact: true }).click()
       await transcript.getByText('合成输出已开始', { exact: true }).waitFor({ timeout: 10000 })
+      assert.equal(await transcript.getByText('此前输出', { exact: true }).count(), 1)
       assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
       await page.locator('.composer-stop').waitFor()
       await page.clock.setFixedTime(new Date(Date.now() + 45_000))

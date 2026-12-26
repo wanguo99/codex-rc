@@ -147,6 +147,12 @@ export interface WorkspaceReadPort {
     query: { text: string; cursor: string | null; archived: boolean; keywords?: boolean },
     signal: AbortSignal,
   ): Promise<HistorySearchPage>
+  readChildTranscript(
+    ref: SessionRef,
+    child: string,
+    cursor: string | null,
+    signal: AbortSignal,
+  ): Promise<HistoryPage>
   readSessionDetails(ref: SessionRef, signal: AbortSignal): Promise<SessionDetails>
   readActivity(
     ref: SessionRef,
@@ -180,6 +186,11 @@ export interface WorkspaceReadPort {
 }
 
 export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions'> {
+  changeGoal(
+    ref: SessionRef,
+    change: import('../domain/session').GoalChange,
+    onId: (id: string) => void,
+  ): Promise<CommandRecord>
   submitInteraction(
     ref: SessionRef,
     key: string,

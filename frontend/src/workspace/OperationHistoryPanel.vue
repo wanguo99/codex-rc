@@ -59,6 +59,7 @@ const actions: Record<string, string> = {
   interaction: '人工交互',
   settings: '模型设置',
   permissions: '权限模式',
+  goal: '任务目标',
   queue_add: '加入队列',
   queue_update: '编辑队列',
   queue_delete: '移除队列消息',

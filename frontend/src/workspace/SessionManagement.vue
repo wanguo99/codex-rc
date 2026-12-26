@@ -1,10 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, defineAsyncComponent } from 'vue'
+import type { WorkspaceAdapter } from '../adapters/ports'
+import { sessionKey, type SessionRef } from '../domain/scope'
 import SessionMenuFrame from './SessionMenuFrame.vue'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
 import type { ThreadSummary } from '../domain/session'
 
+const TaskProgress = defineAsyncComponent(() => import('./TaskProgress.vue'))
 const props = defineProps<{
+  initialProgress?: boolean
+  progress?: {
+    scope: SessionRef
+    adapter: WorkspaceAdapter
+    current: (signal?: AbortSignal) => boolean
+    writable: (signal?: AbortSignal) => boolean
+  }
   anchor?: HTMLElement | null
   thread: ThreadSummary
   environment: string
@@ -18,6 +28,7 @@ const props = defineProps<{
   canInspect: boolean
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
 }>()
+const viewingProgress = ref(!!props.initialProgress)
 const emit = defineEmits<{
   close: []
   copyId: []
@@ -42,7 +53,16 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
 </script>
 
 <template>
+  <TaskProgress
+    v-if="viewingProgress && progress"
+    :key="sessionKey(progress.scope.target, progress.scope.epoch, progress.scope.threadId)"
+    v-bind="progress"
+    :thread="thread"
+    :return-to="anchor"
+    @close="emit('close')"
+  />
   <SessionMenuFrame
+    v-else
     :title="thread.title"
     :environment="environment"
     :cwd="thread.cwd"
@@ -99,6 +119,18 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
             <path d="M12 11v5m0-8h.01" stroke-linecap="round" />
           </svg>
           会话详情
+        </button>
+        <button
+          v-if="progress"
+          type="button"
+          class="menu-action"
+          :disabled="busy"
+          @click="viewingProgress = true"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20h18" />
+          </svg>
+          任务进度
         </button>
       </div>
 

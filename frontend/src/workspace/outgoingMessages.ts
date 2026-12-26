@@ -75,16 +75,19 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
         continue
       }
       const exact = messages.value.find(({ item }) => item.clientId && sameOperationId(item.clientId, id))
-      const match =
-        exact ??
-        messages.value.find(
-          ({ key, turnId, item }) =>
-            !item.clientId &&
-            !claimed.has(key) &&
-            !preview.baseline.has(key) &&
-            (!preview.expectedTurnId || preview.expectedTurnId === turnId) &&
-            item.text === preview.text,
-        )
+      const possible =
+        exact || (!preview.textOnly && !preview.requestKey)
+          ? []
+          : messages.value.filter(
+              ({ key, turnId, item }) =>
+                !item.clientId &&
+                !claimed.has(key) &&
+                !preview.baseline.has(key) &&
+                (!preview.expectedTurnId || preview.expectedTurnId === turnId) &&
+                item.text === preview.text,
+            )
+      // Without an ID, ambiguous equal inputs are not evidence of delivery.
+      const match = exact ?? (possible.length === 1 ? possible[0] : undefined)
       // A matching native item without a client ID may arrive before HTTP.
       // Show its pending marker in place, but never settle a write by text.
       preview.provisionalEcho = !exact && preview.state !== 'confirmed' ? match?.key : undefined

@@ -13,6 +13,10 @@ import test_transport as fixture
 
 class TerminalBrowser(fixture.TransportTests):
     async def run_proxy(self, process):
+        if process.command and "command -v tmux" in process.command:
+            process.stdout.write(b"unsupported\n")
+            process.exit(0)
+            return
         if process.term_type == "xterm-256color":
             marker = re.search(r"rc[0-9a-f]{32}", process.command)
             self.assertIsNotNone(marker)

@@ -118,3 +118,107 @@ class DeviceCommands(WriteFixture):
         current = self.body(text="fresh", expectedTurnId=None, inputVersion=fresh)
         self.assertEqual((await self.peer.post(self.path, json=current)).json()["state"], "confirmed")
         self.assertEqual(len(self.calls("turn/start")), 2)
+
+    async def ordered_message(self, browser, text):
+        control = (await browser.get(self.thread + "/control")).json()
+        self.assertTrue(control["serialMessages"])
+        return self.body(
+            text=text,
+            expectedTurnId=control["thread"]["activeTurnId"],
+            inputVersion=control["inputVersion"],
+            followCurrent=True,
+        )
+
+    async def overlapping_messages(self, left, right, *, after_first=None):
+        entered, release = asyncio.Event(), asyncio.Event()
+        executor = self.app.state.operation_executor
+        send = self.entry.manager.send_message
+
+        async def held(*args, **kwargs):
+            if not entered.is_set():
+                entered.set()
+                await release.wait()
+                result = await send(*args, **kwargs)
+                if after_first:
+                    after_first()
+                return result
+            return await send(*args, **kwargs)
+
+        with patch.object(self.entry.manager, "send_message", held):
+            async with asyncio.timeout(5):
+                first = asyncio.create_task(self.a.post(self.path, json=left))
+                await entered.wait()
+                second = asyncio.create_task(self.peer.post(self.path, json=right))
+                try:
+                    while not any(lane.count == 2 for lane in executor.message_lanes.values()):
+                        await asyncio.sleep(0)
+                    self.assertFalse(second.done())
+                finally:
+                    release.set()
+                results = await asyncio.gather(first, second)
+        self.assertEqual(executor.message_lanes, {})
+        return results
+
+    async def test_ordered_messages_follow_the_predecessor_and_preserve_original_receipt(self):
+        left = await self.ordered_message(self.a, "first")
+        right = await self.ordered_message(self.peer, "next")
+        first, second = await self.overlapping_messages(left, right)
+        self.assertEqual(first.json()["state"], "confirmed", first.text)
+        self.assertEqual(second.json()["state"], "confirmed", second.text)
+        replay = await self.peer.post(self.path, json=right)
+        self.assertEqual(replay.json(), second.json())
+        self.assertEqual(len(self.calls("turn/start")), 1)
+        self.assertEqual(len(self.calls("turn/steer")), 1)
+        self.assertEqual(self.calls("turn/start")[0]["clientUserMessageId"], left["operationId"])
+        steer = self.calls("turn/steer")[0]
+        self.assertEqual(steer["clientUserMessageId"], right["operationId"])
+        self.assertEqual(steer["expectedTurnId"], self.wire.active_turn)
+        changed = await self.peer.post(self.path, json={**right, "followCurrent": False})
+        self.assertEqual(changed.status_code, 409)
+
+    async def test_ordered_message_starts_after_predecessor_finishes(self):
+        left = await self.ordered_message(self.a, "first")
+        right = await self.ordered_message(self.peer, "next")
+
+        def finish():
+            state = self.entry.manager.require(T)
+            state.absorb_turn({"id": self.wire.active_turn, "status": "completed", "items": []})
+            self.wire.active_turn = None
+            state.metadata["status"] = {"type": "idle"}
+
+        first, second = await self.overlapping_messages(left, right, after_first=finish)
+        self.assertEqual(first.json()["state"], "confirmed", first.text)
+        self.assertEqual(second.json()["state"], "confirmed", second.text)
+        self.assertEqual([call["input"][0]["text"] for call in self.calls("turn/start")], ["first", "next"])
+        self.assertFalse(self.calls("turn/steer"))
+
+    async def test_ordered_messages_require_device_version_and_reject_an_external_turn(self):
+        left = await self.ordered_message(self.a, "first")
+        right = await self.ordered_message(self.peer, "next")
+        invalid = {**right, "inputVersion": None}
+        self.before_dispatch(await self.peer.post(self.path, json=invalid), "INVALID_REQUEST")
+        wrong_device = {**right, "inputVersion": left["inputVersion"]}
+        _, rejected = await self.overlapping_messages(left, wrong_device)
+        self.assertEqual(rejected.json()["state"], "rejected")
+        self.assertFalse(self.calls("turn/steer"))
+        left = await self.ordered_message(self.a, "first steer")
+        right = await self.ordered_message(self.peer, "second steer")
+
+        def external_turn():
+            state = self.entry.manager.require(T)
+            self.wire.active_turn = "cli-turn"
+            state.absorb_turn({"id": "cli-turn", "status": "inProgress", "items": []})
+
+        _, rejected = await self.overlapping_messages(left, right, after_first=external_turn)
+        self.assertEqual(rejected.json()["state"], "rejected")
+        self.assertEqual(len(self.calls("turn/steer")), 1)
+
+    async def test_ordered_message_never_dispatches_after_an_unknown_predecessor(self):
+        left = await self.ordered_message(self.a, "first")
+        right = await self.ordered_message(self.peer, "second")
+        self.wire.fail_write = True
+        first, second = await self.overlapping_messages(left, right)
+        self.assertEqual(first.json()["state"], "unknown")
+        self.before_dispatch(second, "WRITE_REJECTED", 409)
+        self.assertEqual(len(self.calls("turn/start")), 1)
+        self.assertFalse(self.calls("turn/steer"))

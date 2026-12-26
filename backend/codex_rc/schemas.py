@@ -156,6 +156,7 @@ class ChildrenResponse(BaseModel):
 
 
 class GoalView(BaseModel):
+    updatedAt: int | None = None
     objective: str
     status: str | None = None
     tokenBudget: int | None = None

@@ -200,10 +200,13 @@ export async function runCatalogChat(context) {
   assert.equal(initialLimitCount - priorLimitReads, 1)
   assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
   const execution = page.getByRole('switch', { name: '实时执行记录', exact: true })
+  // The retained next turn has no activity. Its live panel must not reuse the previous turn's output.
   await execution.click()
-  await page.getByText('完整合成输出', { exact: true }).waitFor()
+  const emptyActivity = page.getByText('本轮暂无可用执行记录。', { exact: true })
+  await emptyActivity.waitFor()
+  assert.equal(await page.getByText('完整合成输出', { exact: true }).count(), 0)
   await execution.click()
-  await page.getByText('完整合成输出', { exact: true }).waitFor({ state: 'detached' })
+  await emptyActivity.waitFor({ state: 'detached' })
   await page.locator('.transcript').evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })

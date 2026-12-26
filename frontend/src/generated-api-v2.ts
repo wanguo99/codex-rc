@@ -1131,6 +1131,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/targets/{target_id}/threads/{thread_id}/children/{child_id}/transcript': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Child Transcript */
+    get: operations['child_transcript_api_v2_targets__target_id__threads__thread_id__children__child_id__transcript_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/targets/{target_id}/threads/{thread_id}/control': {
     parameters: {
       query?: never
@@ -1163,6 +1180,23 @@ export interface paths {
     options?: never
     head?: never
     patch?: never
+    trace?: never
+  }
+  '/api/v2/targets/{target_id}/threads/{thread_id}/goal': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** Goal */
+    patch: operations['goal_api_v2_targets__target_id__threads__thread_id__goal_patch']
     trace?: never
   }
   '/api/v2/targets/{target_id}/threads/{thread_id}/history-search': {
@@ -1831,6 +1865,12 @@ export interface components {
       inputVersion?: string | null
       /** Quotarecovery */
       quotaRecovery?: ('waiting' | 'ready' | 'unavailable') | null
+      /**
+       * Serialmessages
+       * @description Accepts followCurrent on versioned ordinary messages.
+       * @default false
+       */
+      serialMessages: boolean
       /** Targetid */
       targetId: string
       thread: components['schemas']['ThreadSummary']
@@ -2170,6 +2210,25 @@ export interface components {
       /** Username */
       username: string
     }
+    /** GoalBody */
+    GoalBody: {
+      /**
+       * Change
+       * @enum {string}
+       */
+      change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
+      /** Connectionepoch */
+      connectionEpoch: string
+      /** Expectedupdatedat */
+      expectedUpdatedAt?: number | null
+      /** Objective */
+      objective?: string | null
+      /**
+       * Operationid
+       * Format: uuid
+       */
+      operationId: string
+    }
     /** GoalResponse */
     GoalResponse: {
       goal: components['schemas']['GoalView'] | null
@@ -2186,6 +2245,8 @@ export interface components {
       tokenBudget?: number | null
       /** Tokensused */
       tokensUsed?: number | null
+      /** Updatedat */
+      updatedAt?: number | null
     }
     /** HealthView */
     HealthView: {
@@ -2416,6 +2477,12 @@ export interface components {
       expectedTurnId: string | null
       /** Files */
       files?: components['schemas']['TextAttachmentBody'][]
+      /**
+       * Followcurrent
+       * @description Opt into ordered delivery behind another RC message. Requires inputVersion. A verified overlapping send may follow its predecessor into the current turn.
+       * @default false
+       */
+      followCurrent: boolean
       /** Images */
       images?: string[]
       /**
@@ -2595,6 +2662,7 @@ export interface components {
         | 'delete'
         | 'settings'
         | 'permissions'
+        | 'goal'
         | 'queue_add'
         | 'queue_update'
         | 'queue_delete'
@@ -2749,6 +2817,13 @@ export interface components {
        * @enum {string}
        */
       theme: 'system' | 'light' | 'dark'
+    }
+    /** PlanStep */
+    PlanStep: {
+      /** Status */
+      status: string
+      /** Step */
+      step: string
     }
     /** PopupException */
     PopupException: {
@@ -3187,6 +3262,7 @@ export interface components {
       /** Epoch */
       epoch: string
       goal: components['schemas']['GoalResponse'] | null
+      plan?: components['schemas']['TaskPlan'] | null
       /** Targetid */
       targetId: string
       thread: components['schemas']['ThreadSummary']
@@ -3354,6 +3430,13 @@ export interface components {
        * @default false
        */
       terminalRestricted: boolean
+    }
+    /** TaskPlan */
+    TaskPlan: {
+      /** Steps */
+      steps: components['schemas']['PlanStep'][]
+      /** Turnid */
+      turnId: string
     }
     /** TemporaryPassword */
     TemporaryPassword: {
@@ -13166,6 +13249,126 @@ export interface operations {
       }
     }
   }
+  child_transcript_api_v2_targets__target_id__threads__thread_id__children__child_id__transcript_get: {
+    parameters: {
+      query: {
+        epoch: string
+        cursor?: string | null
+      }
+      header: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path: {
+        target_id: string
+        thread_id: string
+        child_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TargetTranscript']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
   control_api_v2_targets__target_id__threads__thread_id__control_get: {
     parameters: {
       query?: never
@@ -13306,6 +13509,128 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['TargetDetails']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  goal_api_v2_targets__target_id__threads__thread_id__goal_patch: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path: {
+        target_id: string
+        thread_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OperationView']
         }
       }
       /** @description Bad Request */

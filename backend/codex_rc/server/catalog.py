@@ -122,7 +122,18 @@ class TargetTranscript(TranscriptPage):
     epoch: str
 
 
+class PlanStep(BaseModel):
+    step: str
+    status: str
+
+
+class TaskPlan(BaseModel):
+    turnId: str
+    steps: list[PlanStep]
+
+
 class TargetDetails(BaseModel):
+    plan: TaskPlan | None = None
     targetId: str
     threadId: str
     epoch: str
@@ -716,6 +727,37 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
             entry.manager.validate_read(scope)
             return result
 
+    @app.get(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/children/{child_id}/transcript",
+        response_model=TargetTranscript,
+    )
+    async def child_transcript(
+        target_id: str,
+        thread_id: str,
+        child_id: str,
+        request: Request,
+        epoch: str = Query(min_length=1, max_length=128),
+        cursor: str | None = Query(None, max_length=4200),
+    ):
+        owner = require(request)
+        async with read(owner, target_id) as entry:
+            m = entry.manager
+            if epoch != m.epoch:
+                raise StaleScope("连接已变化，请重新打开任务进度。")
+            scoped = ScopedCursor(
+                key, (owner.workspace_id, owner.user_id, target_id, epoch, "child", thread_id, child_id)
+            )
+            page = await read_while_connected(
+                request, Workspaces(m).child_transcript(thread_id, child_id, scoped.unpack(cursor))
+            )
+            return {
+                **page,
+                "targetId": target_id,
+                "threadId": child_id,
+                "epoch": epoch,
+                "nextCursor": scoped.pack(page["nextCursor"]),
+            }
+
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/details", response_model=TargetDetails)
     async def details(target_id: str, thread_id: str, request: Request, archived: bool = False):
         async with read(require(request), target_id) as entry:
@@ -740,6 +782,7 @@ def install_catalog_routes(app, connections, require, key, read_budget, snapshot
                 "thread": scope.state.summary(),
                 "children": children,
                 "goal": goal,
+                "plan": scope.state.task_plan if scope.live and scope.state.attached else None,
             }
 
     @app.get("/api/v2/targets/{target_id}/account", response_model=AccountResponse)

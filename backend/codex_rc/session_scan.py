@@ -157,7 +157,7 @@ def catalog_page(response, seen=None):
     return rows, cursor
 
 
-def spawn_parent(row):
+def spawn_parent(row, *, include_saved=False):
     """Accept only native thread-spawn lineage, never a fork or an attached thread."""
     source = row.get("source")
     agent = source.get("subAgent") if isinstance(source, dict) else None
@@ -172,7 +172,7 @@ def spawn_parent(row):
         and row.get("parentThreadId") in (None, parent)
         and type(depth) is int
         and depth > 0
-        and row["status"]["type"] in ("active", "idle")
+        and (include_saved or row["status"]["type"] in ("active", "idle"))
     ):
         return parent
     return None

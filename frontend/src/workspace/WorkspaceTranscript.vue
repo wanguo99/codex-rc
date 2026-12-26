@@ -57,7 +57,7 @@ function deliveryAction(id: string, origin: HTMLElement) {
 
 // The reader is owned by the workbench for the entire component lifetime.
 // Bind its DOM refs here without creating a second scroll or history store.
-const { transcript, chat, content, error: transcriptError, busy: transcriptBusy } = props.reader
+const { transcript, gaps, chat, content, error: transcriptError, busy: transcriptBusy } = props.reader
 function bindContent(node: unknown) {
   content.value = node instanceof HTMLElement ? node : null
 }
@@ -172,6 +172,14 @@ function tapText(event: MouseEvent) {
             :signature="block.signature"
           >
             <template v-for="item in block.items" :key="item.id">
+              <button
+                v-if="gaps.has(messageKey(block.turn.id, item.id))"
+                class="outline"
+                :disabled="transcriptBusy"
+                @click="reader.fillGap(gaps.get(messageKey(block.turn.id, item.id))!)"
+              >
+                部分消息尚未同步 · 加载中间记录
+              </button>
               <ChatItem
                 v-for="prior in placement.before.get(messageKey(block.turn.id, item.id))"
                 :key="prior.id"

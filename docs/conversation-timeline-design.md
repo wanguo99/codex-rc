@@ -1,8 +1,8 @@
 # Codex RC 消息时间线与阅读体验开发设计
 
-2026-12-26 · 待评审 · 基线 [Codex RC af856b9](https://github.com/wanguo99/codex-rc/tree/af856b9) · 参考 [Codex Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2)
+2026-12-26 · 首批实现待部署验证 · 基线 [Codex RC af856b9](https://github.com/wanguo99/codex-rc/tree/af856b9) · 参考 [Codex Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2)
 
-本文定义后续开发方案。现行行为见[架构说明](architecture-overview.md#按轮次和数据量读取历史)。参考项目只做静态源码和测试用例审阅，没有运行其服务或测试。下文的接口、性能目标、缓存额度均为提案，尚未上线。
+首批实现覆盖 D0–D3 的部分内容，包括消息回显、保留已读记录、缺口补读及相关回归。全局稳定的界面标识、跨会话正文缓存、服务端回放和虚拟列表仍为提案。本文保留完整开发方案。现行行为见[架构说明](architecture-overview.md#按轮次和数据量读取历史)。参考项目只做静态源码和测试用例审阅，没有运行其服务或测试。下文的接口、性能目标、缓存额度均为提案，尚未上线。
 
 后续确认见[手机远程会话管理需求](mobile-session-decisions.md)。普通发送按 RC 接收顺序提交，前条被接收后，下一条可补充到仍在运行的轮次。明确绑定轮次的指令仍须核对目标。
 

@@ -402,7 +402,7 @@ for (const width of [1280, 375, 390]) {
         const pasteButton = panel.getByRole('button', { name: '粘贴', exact: true })
         assert.equal(await pasteButton.count(), 1)
         assert.equal(await panel.getByRole('button', { name: '复制', exact: true }).count(), 0)
-        assert.equal(await panel.locator('.tools button').count(), 0)
+        assert.equal(await panel.getByRole('button', { name: '添加终端' }).count(), 1)
         assert.equal(await endButtons.last().innerText(), '收起')
         assert.ok(
           await pasteButton.evaluate((el) => {
@@ -490,3 +490,118 @@ for (const width of [1280, 375, 390]) {
     )
   })
 }
+
+test('terminal: only a confirmed end targets the selected persistent instance', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow } = ctx
+      page.setDefaultTimeout(5000)
+      const opened = []
+      const ended = []
+      const instances = { 1: 'a'.repeat(32) }
+      await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+        ws.onMessage((raw) => {
+          if (typeof raw !== 'string') return
+          const frame = JSON.parse(raw)
+          if (frame.type === 'open') {
+            opened.push(frame.slot)
+            const slot = frame.slot || 1
+            instances[slot] ??= 'b'.repeat(32)
+            ws.send(
+              JSON.stringify({
+                type: 'ready',
+                user: 'fixture',
+                host: 'fixture.invalid',
+                port: 22,
+                slot,
+                instances,
+                persistent: true,
+                resumed: slot === 1,
+              }),
+            )
+            ws.send(JSON.stringify({ type: 'status', state: 'active' }))
+          } else if (frame.type === 'end') {
+            ended.push(frame.instance)
+            ws.send(JSON.stringify({ type: 'ended' }))
+          }
+        })
+      })
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').click()
+      const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
+      const panel = page.getByRole('region', { name: 'SSH 终端' })
+      await open.click()
+      await panel.getByText('已接回持久终端').waitFor()
+      await panel.getByLabel('添加终端').click()
+      await panel.getByRole('button', { name: '终端 2', pressed: true }).waitFor()
+      await panel.getByRole('button', { name: '终端 1' }).click()
+      await panel.getByLabel('收起终端').click()
+      await panel.waitFor({ state: 'hidden' })
+      await open.click()
+      assert.deepEqual(opened, [0, 2])
+      await panel.getByText('已接回持久终端').waitFor()
+      page.once('dialog', (dialog) => dialog.dismiss())
+      await panel.getByLabel('断开终端').click()
+      assert.deepEqual(ended, [])
+      page.once('dialog', (dialog) => dialog.accept())
+      await panel.getByLabel('断开终端').click()
+      await panel.waitFor({ state: 'hidden' })
+      assert.deepEqual(ended, [instances[1]])
+      await open.click()
+      await panel.getByRole('button', { name: '终端 2', pressed: true }).waitFor()
+      assert.deepEqual(opened, [0, 2])
+    },
+    { terminal: true, hasTouch: true, viewport: { width: 375, height: 720 } },
+  ))
+
+test('terminal: manual reconnect keeps the exact instance and never replays PTY input', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      page.setDefaultTimeout(5000)
+      const instance = 'd'.repeat(32)
+      const opened = []
+      const input = []
+      let socket
+      await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+        socket = ws
+        ws.onMessage((raw) => {
+          if (typeof raw !== 'string') return input.push(raw.toString())
+          const frame = JSON.parse(raw)
+          if (frame.type !== 'open') return
+          opened.push([frame.slot, frame.instance])
+          ws.send(
+            JSON.stringify({
+              type: 'ready',
+              user: 'fixture',
+              host: 'fixture.invalid',
+              port: 22,
+              slot: 3,
+              instances: { 3: instance },
+              persistent: true,
+              resumed: true,
+            }),
+          )
+        })
+      })
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await ctx.sessionRow('项目 A').click()
+      await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
+      const panel = page.getByRole('region', { name: 'SSH 终端' })
+      await panel.getByText('已接回持久终端').waitFor()
+      await panel.getByRole('button', { name: 'Esc', exact: true }).click()
+      await page.waitForTimeout(150)
+      assert.deepEqual(input, ['\x1b'])
+      await socket.close()
+      await panel.getByRole('button', { name: '接回终端' }).click()
+      await panel.getByRole('button', { name: '添加终端' }).waitFor()
+      assert.deepEqual(opened, [
+        [0, undefined],
+        [3, instance],
+      ])
+      assert.deepEqual(input, ['\x1b'])
+    },
+    { terminal: true, hasTouch: true, viewport: { width: 375, height: 720 } },
+  ))

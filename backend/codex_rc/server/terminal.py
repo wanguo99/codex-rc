@@ -1,4 +1,4 @@
-"""A single interactive PTY per page, independent of Codex transports."""
+"""Explicitly opened interactive PTYs, independent of Codex transports."""
 
 import asyncio
 import contextlib
@@ -19,6 +19,7 @@ from ..rpc import RpcError
 from .registry import SavedCredentialsUnavailable
 from .browser_login import session_token
 from .schemas import StrictBody
+from .terminal_mux import Managed, Refused, discover, namespace
 from .ssh_connector import open_pinned_ssh
 from .vault import CredentialVault, read_vault_key, VaultUnavailable
 
@@ -38,6 +39,9 @@ class Open(Size):
     threadId: str = Field(min_length=1, max_length=128)
     epoch: str = Field(min_length=1, max_length=128)
     pageId: UUID
+    # Absent on older clients, which can only open a transient shell.
+    slot: int | None = Field(default=None, ge=0, le=4, strict=True)
+    instance: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     defaultDirectory: bool = Field(default=False, strict=True)
 
 
@@ -45,11 +49,7 @@ class Resize(Size):
     type: Literal["resize"]
 
 
-class Refused(Exception):
-    pass
-
-
-def startup(cwd, windows):
+def startup(cwd, windows, launch=None):
     if (
         not isinstance(cwd, str)
         or (not windows and not cwd.startswith("/"))
@@ -64,7 +64,7 @@ def startup(cwd, windows):
         path = PureWindowsPath(cwd)
         if not path.is_absolute() or path.drive.startswith(("\\\\?\\", "\\\\.\\")):
             raise Refused("directory")
-    return directory_command(encoded, windows)
+    return directory_command(encoded, windows, launch=launch)
 
 
 DIRECTORY_ISSUES = {
@@ -78,7 +78,7 @@ DIRECTORY_ISSUES = {
 }
 
 
-def directory_command(encoded, windows, issue=""):
+def directory_command(encoded, windows, issue="", launch=None):
     marker = "rc" + secrets.token_hex(16)
     if windows:
         script = (
@@ -103,14 +103,15 @@ def directory_command(encoded, windows, issue=""):
         if len(command) > 7600:
             raise Refused("directory")
         return command, marker.encode()
+    create, attach = launch or ("", 'exec "$SHELL" -i')
     # Classify failed directory changes using C-locale diagnostics. Never echo remote error text into a PTY.
     command = f"""exec /bin/sh -c '
 reason="{issue}"
 if [ -z "$reason" ]; then
     d=$(printf %s {encoded} | base64 -d) || exit 1
     if cd "$d" 2>/dev/null; then
-        printf "%s\\n" {marker}
-        exec "$SHELL" -i
+        {create}printf "%s\\n" {marker}
+        {attach}
     fi
     if [ -d "$d" ] && [ ! -x "$d" ]; then reason=denied
     elif [ -e "$d" ] && [ ! -d "$d" ]; then reason=file
@@ -124,19 +125,25 @@ if [ -z "$reason" ]; then
     fi
 fi
 path=$(printf %s "$PWD" | base64 | tr -d "\\n")
-printf "%s:%s:%s\\n" {marker} "$reason" "$path"
-exec "$SHELL" -i'"""
+{create}printf "%s:%s:%s\\n" {marker} "$reason" "$path"
+{attach}'"""
     return command, marker.encode()
 
 
-async def start_pty(ssh, body, cwd, windows):
-    if body.defaultDirectory:
+async def start_pty(ssh, body, cwd, windows, managed=None):
+    launch = managed.startup(body) if managed else None
+    if managed and (body.defaultDirectory or managed.existing):
+        create, attach = launch
+        marker = ("rc" + secrets.token_hex(16)).encode()
+        command = f"exec /bin/sh -c '{create}echo {marker.decode()}\n{attach}'"
+        cwd = None
+    elif body.defaultDirectory:
         command, marker = None, None
     else:
         try:
-            command, marker = startup(cwd, windows)
+            command, marker = startup(cwd, windows, launch)
         except Refused:
-            command, marker = directory_command("", windows, "invalid" if cwd else "empty")
+            command, marker = directory_command("", windows, "invalid" if cwd else "empty", launch)
     process = await ssh.create_process(
         command,
         term_type="xterm-256color",
@@ -162,11 +169,11 @@ async def start_pty(ssh, body, cwd, windows):
                 if not actual or len(actual) > 4096 or not actual.isprintable():
                     raise Refused("directory")
                 return process, actual, reason
-        raise Refused("directory")
+        raise Refused("probe" if managed else "directory")
     return process, None, None
 
 
-async def bridge(ws, process, check):
+async def bridge(ws, process, check, managed=None, ssh=None):
     last = monotonic()
     warned = False
 
@@ -189,7 +196,10 @@ async def bridge(ws, process, check):
                 raw = msg["text"]
                 if len(raw.encode()) > 4096:
                     raise Refused("frame")
-                if json.loads(raw) == {"type": "close"}:
+                control = json.loads(raw)
+                if managed and control == {"type": "end", "instance": managed.instance}:
+                    return True
+                if control == {"type": "close"}:
                     return
                 size = Resize.model_validate_json(raw)
                 process.change_terminal_size(size.cols, size.rows)
@@ -211,11 +221,28 @@ async def bridge(ws, process, check):
                 warned = True
                 await asyncio.wait_for(ws.send_json({"type": "idle"}), STALL)
 
+    async def observe():
+        last_status = None
+        while True:
+            check()
+            try:
+                status = await managed.status(ssh)
+            except (asyncssh.Error, TimeoutError, OSError, Refused, ValueError):
+                status = "unknown"
+            check()
+            if last_status != status:
+                await asyncio.wait_for(ws.send_json({"type": "status", "state": status}), STALL)
+                last_status = status
+            await asyncio.sleep(8 if status == "unknown" else 4)
+
     tasks = [asyncio.create_task(fn()) for fn in (incoming, outgoing, monitor)]
+    if managed:
+        tasks.append(asyncio.create_task(observe()))
     try:
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()
+        return tasks[0] in done and tasks[0].result() is True
     finally:
         for task in tasks:
             task.cancel()
@@ -224,6 +251,7 @@ async def bridge(ws, process, check):
 
 def install_terminal(app, config, auth, connections):
     pages = set()
+    opening = set()
     registry = connections.registry
 
     @app.websocket("/api/v2/terminal")
@@ -253,6 +281,8 @@ def install_terminal(app, config, auth, connections):
                 if len(raw.encode()) > 4096:
                     raise Refused("frame")
                 body = Open.model_validate_json(raw)
+                if body.instance and not body.slot:
+                    raise Refused("frame")
                 page = (owner.user_id, owner.device_id, body.pageId)
                 if page in pages or len(pages) >= 32 or sum(p[0] == owner.user_id for p in pages) >= 4:
                     raise Refused("capacity")
@@ -267,7 +297,11 @@ def install_terminal(app, config, auth, connections):
                 if registry.terminal_restricted(binding, owner):
                     raise Refused("restricted")
                 scope = await manager.read_scope(body.threadId)
-                await entry.usage.account_identity(fresh=True, allow_accountless=True)
+
+                async def native_identity():
+                    return await entry.usage.account_identity(fresh=True, allow_accountless=True)
+
+                account = await native_identity()
                 cwd = scope.state.metadata.get("cwd")
 
                 def revisions():
@@ -293,7 +327,8 @@ def install_terminal(app, config, auth, connections):
                         raise Refused("changed")
 
                 check()
-                vault = CredentialVault(registry, read_vault_key(config.database.parent))
+                vault_key = read_vault_key(config.database.parent)
+                vault = CredentialVault(registry, vault_key)
                 credential = (
                     vault.load_password(owner, target, password, saved_restore="explicit")
                     if password
@@ -302,7 +337,30 @@ def install_terminal(app, config, auth, connections):
                 ssh = await open_pinned_ssh(binding, credential)
                 del credential
                 check()
-                process, actual, issue = await start_pty(ssh, body, cwd, binding.windows)
+                managed = None
+                details = {}
+                if body.slot is not None:
+                    slots = None
+                    if not binding.windows:
+                        space = namespace(vault_key, owner, binding, body, account)
+                        if space in opening:
+                            raise Refused("slot")
+                        opening.add(space)
+                        try:
+                            slots = await discover(ssh, space)
+                            check()
+                            if slots is not None:
+                                managed = Managed.select(space, slots, body)
+                                slots[managed.slot] = managed.instance
+                                process, actual, issue = await start_pty(ssh, body, cwd, False, managed)
+                                details.update(slot=managed.slot, instances=slots, resumed=managed.existing)
+                        finally:
+                            opening.discard(space)
+                    details["persistent"] = managed is not None
+                if not managed:
+                    if body.instance:
+                        raise Refused("slot")
+                    process, actual, issue = await start_pty(ssh, body, cwd, binding.windows)
                 check()
                 registry.repo.audit(owner, "terminal.open", "success", target)
                 await ws.send_json(
@@ -313,10 +371,18 @@ def install_terminal(app, config, auth, connections):
                         host=binding.address,
                         port=binding.port,
                         cwd=actual,
+                        **details,
                         **({"directoryIssue": issue} if issue else {}),
                     )
                 )
-            await bridge(ws, process, check)
+            if await bridge(ws, process, check, managed, ssh):
+                check()
+                if not managed or await native_identity() != account:
+                    raise Refused("changed")
+                check()
+                await managed.end(ssh)
+                registry.repo.audit(owner, "terminal.end", "success", target)
+                await ws.send_json({"type": "ended"})
             result = "closed"
         except HTTPException:
             result = "capacity"

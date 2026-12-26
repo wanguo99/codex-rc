@@ -54,6 +54,12 @@ class TextAttachmentBody(StrictBody):
 
 
 class MessageBody(OperationBody):
+    followCurrent: bool = Field(
+        default=False,
+        strict=True,
+        exclude_if=lambda value: not value,
+        description="Opt into ordered delivery behind another RC message. Requires inputVersion. A verified overlapping send may follow its predecessor into the current turn.",
+    )
     inputVersion: str | None = Field(
         default=None,
         pattern="^[0-9a-f]{64}$",
@@ -76,6 +82,8 @@ class MessageBody(OperationBody):
 
     @model_validator(mode="after")
     def require_message(self):
+        if self.followCurrent and not self.inputVersion:
+            raise ValueError("多端串行发送需要当前输入版本。")
         if not self.text and not self.images:
             raise ValueError("请输入文字或添加图片。")
         return self
@@ -131,6 +139,22 @@ class DeleteBody(OperationBody):
     archived: bool = False
 
 
+class GoalBody(OperationBody):
+    change: Literal["create", "edit", "pause", "resume", "clear"]
+    expectedUpdatedAt: int | None = Field(None, ge=0, strict=True)
+    objective: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)] | None
+    ) = None
+
+    @model_validator(mode="after")
+    def validate_change(self):
+        if (self.change in ("create", "edit")) != (self.objective is not None) or (
+            self.change == "create"
+        ) != (self.expectedUpdatedAt is None):
+            raise ValueError("目标操作参数不匹配。")
+        return self
+
+
 class SettingsBody(OperationBody):
     permissions: str | None = Field(default=None, min_length=1, max_length=150)
     model: str | None = Field(default=None, min_length=1, max_length=150)
@@ -171,6 +195,7 @@ class OperationView(BaseModel):
         "delete",
         "settings",
         "permissions",
+        "goal",
         "queue_add",
         "queue_update",
         "queue_delete",
@@ -241,6 +266,10 @@ class BatchResult(BaseModel):
 
 
 class ControlView(BaseModel):
+    serialMessages: bool = Field(
+        default=False,
+        description="Accepts followCurrent on versioned ordinary messages.",
+    )
     inputVersion: str | None = Field(
         default=None,
         pattern="^[0-9a-f]{64}$",
@@ -333,6 +362,7 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
                 "targetId": target_id,
                 "epoch": epoch,
                 "thread": scope.state.summary(),
+                "serialMessages": bool(scope.live and scope.state.facts().attached),
                 "inputVersion": executor.input_version(owner, target_id, entry.manager, scope.state)
                 if scope.live and scope.state.facts().attached
                 else None,
@@ -402,6 +432,11 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
         if body.confirmId != thread_id:
             raise WriteError(422, "删除确认与会话 ID 不一致。")
         return await execute(owner, target_id, thread_id, "delete", body)
+
+    @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/goal", response_model=OperationView)
+    @write_endpoint
+    async def goal(target_id: str, thread_id: str, body: GoalBody, request: Request):
+        return await execute(require(request), target_id, thread_id, "goal", body)
 
     @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/settings", response_model=OperationView)
     @write_endpoint

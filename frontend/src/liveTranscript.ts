@@ -1,4 +1,4 @@
-import type { Item, Turn } from './domain/session'
+import type { HistoryPage, Item, Turn } from './domain/session'
 import type { SessionRef } from './domain/scope'
 
 export type LiveItem = Omit<Item, 'text'> & { text?: string | null; delta?: string | null }
@@ -279,32 +279,104 @@ export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
 // A small current tail can fill gaps within loaded turns and append new turns.
 // A missing anchor means continuity cannot be guaranteed.
 export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
-  const existingKeys = new Set(loaded.flatMap((t) => t.items.map((i) => itemKey(t.id, i.id))))
-  const anchor = recent.findIndex((turn) =>
-    turn.items.some((item) => existingKeys.has(itemKey(turn.id, item.id))),
-  )
-  if (existingKeys.size && recent.some((turn) => turn.items.length) && anchor === -1) return null
+  if (loaded.some((t) => t.items.length) && recent.some((t) => t.items.length) && !overlaps(loaded, recent))
+    return null
+  return overlayLiveTurns(loaded, recent)
+}
 
-  const byTurn = new Map(recent.map((turn) => [turn.id, turn]))
-  const updated = loaded.map((turn) => {
-    const latest = byTurn.get(turn.id)
-    if (!latest) return turn
-    return {
-      ...turn,
-      ...latest,
-      completedAt: latest.completedAt ?? turn.completedAt,
-      durationMs: latest.durationMs ?? turn.durationMs,
-      status: latest.status === 'unknown' ? turn.status : latest.status,
-      hasActivity: mergeActivity(turn.hasActivity, latest.hasActivity),
-      actualModel: latest.actualModel ?? turn.actualModel,
-      items: mergeOrderedItems(turn.items, latest.items),
-    }
-  })
-  const previousTurns = new Set(loaded.map((turn) => turn.id))
-  return [...updated, ...recent.slice(Math.max(anchor, 0)).filter((turn) => !previousTurns.has(turn.id))]
+function overlaps(older: Turn[], newer: Turn[]) {
+  const keys = new Set(newer.flatMap((turn) => turn.items.map((item) => itemKey(turn.id, item.id))))
+  return older.some((turn) => turn.items.some((item) => keys.has(itemKey(turn.id, item.id))))
+}
+
+function definitelyEarlier(before: Turn[], after: Turn[]) {
+  const end = before.at(-1)
+  const start = after[0]
+  return end?.completedAt != null && start?.startedAt != null && end.completedAt < start.startedAt
+}
+
+// A reset moves the wire window. Only a shared message can prove continuity
+// across resets. A cursor for a disconnected live range comes from HTTP.
+export function retainLive(pages: HistoryPage[], updated: Turn[], reset: boolean) {
+  const tail = pages.at(-1)
+  if (!tail) return [{ nextCursor: null, turns: updated }]
+  if (
+    reset &&
+    tail.turns.some((t) => t.items.length) &&
+    updated.some((t) => t.items.length) &&
+    !overlaps(tail.turns, updated)
+  ) {
+    if (pages.slice(0, -1).some((part) => overlaps(part.turns, updated))) return pages
+    if (definitelyEarlier(updated, tail.turns)) return pages
+    return [...pages, { nextCursor: null, turns: updated }]
+  }
+  return [...pages.slice(0, -1), { ...tail, turns: overlayLiveTurns(tail.turns, updated) }]
+}
+
+function coversStart(range: Turn[], incoming: Turn[]) {
+  const first = range.find((t) => t.items.length)
+  return (
+    !!first &&
+    incoming.some((turn) => turn.id === first.id && turn.items.some((item) => item.id === first.items[0]!.id))
+  )
+}
+
+// An opening HTTP page may finish after a whole sequence of live updates.
+// Preserve those rows, including the prefix outside the HTTP window.
+export function reconcileOpen(pages: HistoryPage[], page: HistoryPage): HistoryPage[] {
+  if (!pages.length) return [page]
+  const index = pages.findIndex((part) => overlaps(part.turns, page.turns))
+  if (index < 0) {
+    if (!page.turns.some((t) => t.items.length)) return pages
+    if (!pages.some((p) => p.turns.some((t) => t.items.length)))
+      return [{ ...page, turns: overlayLiveTurns(page.turns, pages[0]!.turns) }]
+    return definitelyEarlier(pages.at(-1)!.turns, page.turns) ? [...pages, page] : [page, ...pages]
+  }
+  const current = pages[index]!
+  if (coversStart(current.turns, page.turns)) return prependSegment(pages, index, page)
+  const result = pages.slice()
+  result[index] = {
+    ...current,
+    nextCursor: current.nextCursor ?? page.nextCursor,
+    turns: overlayLiveTurns(current.turns, page.turns),
+  }
+  return result
 }
 
 // Missing activity metadata must remain queryable when merging partial turns.
 function mergeActivity(a?: boolean, b?: boolean) {
   return a || b || (a ?? b)
+}
+
+// A page cursor belongs to the oldest edge of its contiguous range. A fresh
+// snapshot cannot replace that edge when it doesn't overlap the loaded rows.
+export function reconcileTail(pages: HistoryPage[], page: HistoryPage): HistoryPage[] {
+  const tail = pages.at(-1)
+  if (!tail || !tail.turns.length) return [page]
+  if (!page.turns.length) return pages
+  const merged = mergeLive(tail.turns, page.turns)
+  if (merged) {
+    if (pages.length > 1 && coversStart(tail.turns, page.turns))
+      return prependSegment(pages, pages.length - 1, page)
+    return [...pages.slice(0, -1), { ...tail, turns: merged }]
+  }
+  // A delayed snapshot of an earlier segment must not be appended as a new tail.
+  if (pages.slice(0, -1).some((part) => overlaps(part.turns, page.turns))) return pages
+  return definitelyEarlier(page.turns, tail.turns) ? pages : [...pages, page]
+}
+
+export function prependSegment(pages: HistoryPage[], index: number, page: HistoryPage) {
+  const result = pages.slice()
+  const current = result[index]!
+  result[index] = { nextCursor: page.nextCursor, turns: mergePages(page.turns, current.turns) }
+  // The new page may join more than one previously disjoint range. Prefer
+  // already displayed data over older copies returned by the continuation.
+  while (index > 0) {
+    const left = result[index - 1]!
+    const right = result[index]!
+    if (!overlaps(left.turns, right.turns)) break
+    result.splice(index - 1, 2, { ...left, turns: mergePages(left.turns, right.turns) })
+    index--
+  }
+  return result
 }

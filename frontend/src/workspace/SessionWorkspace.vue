@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  provide,
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
@@ -11,6 +12,7 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
+import { conversationHealth } from '../connectionHealth'
 import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
 import { sshTerminalEnabled } from '../adapters/deployment'
 import UpdateProgress from './UpdateProgress.vue'
@@ -576,7 +578,9 @@ const commands = useCommands(
   archived,
   writeReady,
   identityCurrent,
-  (sent) => (sent ? void reader.load(sent, 'sync') : schedule()),
+  (sent) => {
+    if (!sent) schedule()
+  },
   (record, subject) => {
     if (operationSettled(record)) resolveInteraction(record)
     updateMessage(record, subject)
@@ -605,6 +609,26 @@ const liveHistoryScope = computed(() => {
     ? scope
     : null
 })
+provide(conversationHealth, (target, epoch) => {
+  const scope = liveHistoryScope.value
+  if (!scope || scope.target !== target || scope.epoch !== epoch) return
+  return {
+    live: streamIssue.value
+      ? '已中断，等待重连'
+      : probing.value
+        ? '核验中'
+        : reader.liveReady.value
+          ? '已收到实时快照'
+          : '等待快照',
+    history: reader.historyIssue.value
+      ? '读取失败，请返回对话重试'
+      : reader.busy.value
+        ? '读取中'
+        : reader.historyRead.value
+          ? '最近读取成功'
+          : '未读取',
+  }
+})
 const awaitingMessageId = computed(() =>
   liveHistoryScope.value
     ? visibleOutgoing.value.filter((item) => item.state === 'confirmed').at(-1)?.id
@@ -620,12 +644,15 @@ watch(awaitingMessageId, (id, _previous, cleanup) => {
   let cancelled = false
   function queue() {
     if (cancelled || awaitingMessageId.value !== id || attempt >= historyRetryDelays.length) return
-    timer = window.setTimeout(async () => {
-      const scope = liveHistoryScope.value
-      if (!scope || cancelled || awaitingMessageId.value !== id) return
-      await reader.load(scope, 'sync')
-      queue()
-    }, historyRetryDelays[attempt++])
+    timer = window.setTimeout(
+      async () => {
+        const scope = liveHistoryScope.value
+        if (!scope || cancelled || awaitingMessageId.value !== id) return
+        if (document.visibilityState === 'visible') await reader.load(scope, 'sync')
+        if (!reader.liveReady.value) queue()
+      },
+      reader.liveReady.value ? 2000 : historyRetryDelays[attempt++],
+    )
   }
   cleanup(() => {
     cancelled = true
@@ -799,6 +826,7 @@ function send(template?: string) {
   if (original) fileError.value = ''
   const message = {
     kind: 'message' as const,
+    followCurrent: commands.control.value?.serialMessages || undefined,
     inputVersion: commands.control.value?.inputVersion ?? undefined,
     text,
     expectedTurnId,
@@ -857,7 +885,10 @@ function retryMessage() {
     return
   }
   const { expectedTurnId, inputVersion } = prompt
-  void commands.submit({ ...item.message, expectedTurnId, inputVersion }, attempt(item))
+  void commands.submit(
+    { ...item.message, expectedTurnId, inputVersion, followCurrent: undefined },
+    attempt(item),
+  )
   if (commands.sendingMessage.value) reader.followReply()
 }
 function composerKey(event: KeyboardEvent) {
@@ -1185,6 +1216,18 @@ async function toggleMute(row: SessionRef) {
 function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   const row = refs.value.find(matchesSession(scope))
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
+}
+const quickProgress = ref(false)
+watch(
+  management,
+  (entry) => {
+    if (!entry) quickProgress.value = false
+  },
+  { flush: 'sync' },
+)
+function openProgress(row: Row, anchor: HTMLElement | null) {
+  openManagement(row, anchor)
+  quickProgress.value = !!management.value
 }
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
 const workspaceModalOpen = computed(
@@ -1594,8 +1637,9 @@ function report(e: unknown) {
   else error.value = (e as Error).message
 }
 function forgetForbidden(scope: SessionRef) {
-  if (terminal.value?.target === scope.target && terminal.value.threadId === scope.threadId)
-    terminal.value = null
+  if (terminalWindow.value) terminalWindow.value.closeScope(scope)
+  else if (terminal.value && rowKey(terminal.value) === rowKey(scope)) terminal.value = null
+  delete terminalStates.value[rowKey(scope)]
   if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
   const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
   catalog.value = catalog.value.map((result) => {
@@ -2062,8 +2106,6 @@ function scheduleRefresh(delay: number) {
       missedRefresh = true
       return
     }
-    const scope = liveHistoryScope.value
-    if (scope) void reader.load(scope, 'sync')
     void refresh()
   }, delay)
 }
@@ -2152,6 +2194,7 @@ const event = createWorkspaceEventHandler({
     if (issue === 'update') reader.cancelRead()
     disconnectPending(probing.value)
     liveActivity.value = null
+    reader.clearLive()
     emit('degraded')
     usage.disconnected()
   },
@@ -2215,6 +2258,8 @@ onMounted(() => {
   interval = window.setInterval(() => {
     if (document.visibilityState !== 'visible' || probing.value) return
     retryMutes()
+    const scope = liveHistoryScope.value
+    if (scope && (!reader.liveReady.value || awaitingMessageId.value)) void reader.load(scope, 'sync')
     schedule()
     if (quotaRecovery.value) {
       void commands.refresh()
@@ -2272,16 +2317,14 @@ watch(
   { flush: 'sync' },
 )
 const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
+const terminalStates = ref<Record<string, string>>({})
 function openTerminal() {
-  if (terminal.value) {
-    terminalWindow.value?.show()
-    return
-  }
   const row = current.value
   if (!row || !sshTerminalEnabled || archived.value || row.loaded === false || workspaceModalOpen.value)
     return
   const env = environments.value.find((item) => item.target === row.target)
   if (env?.terminalRestricted) return showToast(controlOnlyMessage)
+  if (terminal.value && rowKey(terminal.value) === rowKey(row)) return terminalWindow.value?.show()
   terminal.value = {
     target: row.target,
     threadId: row.threadId,
@@ -2290,10 +2333,6 @@ function openTerminal() {
     pending: prepareTerminal(props.identity.deviceId),
   }
 }
-watch(versions, (next) => {
-  const scope = terminal.value
-  if (next && scope && next[scope.target]?.epoch !== scope.epoch) terminal.value = null
-})
 </script>
 <template>
   <WorkspaceFrame
@@ -2610,6 +2649,7 @@ watch(versions, (next) => {
               v-for="row in group.rows"
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
+              :terminal-state="terminalStates[rowKey(row)]"
               :thread="row.thread"
               :search-excerpt="scans.get(rowKey(row))?.excerpt"
               :attention="rowAttention(row)"
@@ -2626,6 +2666,7 @@ watch(versions, (next) => {
                 !batchMode && (!archived || manageThreads)
                   ? {
                       open: quickActionsRow === rowKey(row),
+                      progress: !archived && row.loaded !== false && lifecycleScopeAvailable(row),
                       pin: !archived
                         ? { disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)] }
                         : undefined,
@@ -2653,6 +2694,7 @@ watch(versions, (next) => {
               :mute-busy="savingSettings"
               @mute="toggleMute(row)"
               @pin="togglePin(row)"
+              @progress="openProgress(row, $event)"
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
@@ -2827,7 +2869,7 @@ watch(versions, (next) => {
             v-if="images.length || files.length"
             :images="images"
             :files="files"
-            :disabled="attachmentReading || commandBusy || commandBlocked"
+            :disabled="attachmentReading || commandBusy || (commandBlocked && !canSend)"
             @remove="removeAttachment($event, true)"
             @replace="chooseAttachment"
             @remove-file="removeAttachment($event, false)"
@@ -2930,7 +2972,7 @@ watch(versions, (next) => {
             >
           </ComposerInput>
           <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
-          <div v-if="commandBlocked && !sendingBubble" class="muted small" role="status">
+          <div v-if="commandBlocked && !canSend && !sendingBubble" class="muted small" role="status">
             {{
               commandBusy
                 ? '正在等待操作回执…'
@@ -3132,6 +3174,12 @@ watch(versions, (next) => {
       :inert="previewMenu"
       :aria-hidden="previewMenu || undefined"
       :anchor="mobile ? null : managementAnchor"
+      :initial-progress="quickProgress"
+      :progress="
+        !previewMenu && !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
+          ? { scope: menuRow, adapter: props.adapter, current: identityCurrent, writable: writeReady }
+          : undefined
+      "
       :thread="menuRow.thread"
       :environment="menuRow.label"
       :archived="archived"
@@ -3275,8 +3323,13 @@ watch(versions, (next) => {
     v-if="terminal"
     ref="terminalWindow"
     :scope="terminal"
+    :versions="versions"
+    @status="(scope, state) => (terminalStates[rowKey(scope)] = state)"
     :resume-id="
-      !archived && current?.target === terminal.target && current.epoch === terminal.epoch
+      !archived &&
+      current?.target === terminal.target &&
+      current.epoch === terminal.epoch &&
+      current.threadId === terminal.threadId
         ? current.threadId
         : undefined
     "

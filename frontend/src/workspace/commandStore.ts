@@ -53,6 +53,15 @@ export function requireCurrentInteraction(
   return displayed.contextVersion
 }
 
+// Only a peer's still-submitting message can be queued behind. Locally
+// unresolved operations, unknown receipts and non-message writes stay blocking.
+function blocksSubmission(records: CommandRecord[], serial?: boolean) {
+  return operationBlocked(
+    serial ? records.filter((op) => op.action !== 'message' || op.state !== 'submitting') : records,
+    null,
+  )
+}
+
 function messageReady(control: CommandControl) {
   const t = control.thread
   if (!t.canSend) return false
@@ -156,11 +165,13 @@ export function useCommands(
   const blocked = computed(() => pending.value.length > 0 || operationBlocked(records.value, null))
   const thread = computed(() => control.value?.thread)
   const available = computed(
-    () => writeReady() && !!control.value?.permitted && !archived.value && !busy.value && !blocked.value,
+    () => writeReady() && !!control.value?.permitted && !archived.value && !busy.value,
   )
   const canSend = computed(
     () =>
       available.value &&
+      !pending.value.length &&
+      !blocksSubmission(records.value, control.value?.serialMessages) &&
       !!control.value?.thread.attached &&
       !control.value.thread.pendingUncertain &&
       messageReady(control.value),
@@ -168,6 +179,7 @@ export function useCommands(
   const canInterrupt = computed(
     () =>
       available.value &&
+      !blocked.value &&
       !!thread.value?.attached &&
       !thread.value.pendingUncertain &&
       thread.value.status === 'active' &&
@@ -275,8 +287,17 @@ export function useCommands(
       const fresh = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || !writeReady(signal)) throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
-      // A fresh read can veto the user's intent, never retarget it. The input
-      // version also detects a whole turn between two apparently idle snapshots.
+      // Only an ordinary send may follow a running turn at preflight. A
+      // stale idle view must never silently start a new turn after a fast reply.
+      if (
+        command.kind === 'message' &&
+        command.followCurrent &&
+        fresh.serialMessages &&
+        t.activeTurnId &&
+        (!command.expectedTurnId || command.expectedTurnId === t.activeTurnId) &&
+        fresh.inputVersion
+      )
+        command = { ...command, expectedTurnId: t.activeTurnId, inputVersion: fresh.inputVersion }
       if (
         command.kind === 'message' &&
         fresh.permitted &&
@@ -294,9 +315,9 @@ export function useCommands(
         (settings ? fresh.settingsPermitted : fresh.permitted) &&
         t.attached &&
         !t.pendingUncertain &&
-        !operationBlocked(
+        !blocksSubmission(
           fresh.operations.map((item) => actual(scope, item)),
-          null,
+          command.kind === 'message' && command.followCurrent && fresh.serialMessages,
         )
       const valid =
         common &&

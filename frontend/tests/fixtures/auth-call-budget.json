@@ -15,5 +15,5 @@
   "workspace/SessionWorkspace.vue :: readTarget :: recovery-call": 2,
   "workspace/SessionWorkspace.vue :: refresh :: recovery-call": 2,
   "workspace/SessionWorkspace.vue :: verifyClipboard :: sensitive-recheck": 1,
-  "workspace/SshTerminal.vue :: resumeSession :: sensitive-recheck": 1
+  "workspace/TerminalPane.vue :: resumeSession :: sensitive-recheck": 1
 }

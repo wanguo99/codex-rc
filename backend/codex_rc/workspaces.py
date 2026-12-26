@@ -1,4 +1,4 @@
-"""Explicit workspace catalog and read-only parent/child inspection."""
+"""Workspace catalog, read-only child inspection and explicit goal changes."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import time
 from pathlib import PurePosixPath, PureWindowsPath
 from collections.abc import Awaitable, Callable
 
-from .sessions import SessionManager, ThreadState, Conflict, UncertainOperation
+from .session_scan import catalog_page, spawn_parent
+from .sessions import ReadScope, SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
 
 
@@ -169,20 +170,53 @@ class Workspaces:
         )
         if epoch != m.epoch or m.states.get(ident) is not parent:
             raise Conflict("会话已变化。")
+        rows, cursor = catalog_page(result)
+        if len(rows) > 100 or len({row["id"] for row in rows}) != len(rows):
+            raise Conflict("无法核对子智能体目录。")
+        # A descendant listing can include forks. Require an unbroken, authorized
+        # native spawn lineage before granting even a read-only transcript.
+        parents = {t["id"]: spawn_parent(t, include_saved=True) for t in rows if m.allowed(t["id"])}
+
+        def visible(child):
+            seen = set()
+            while child and child in parents and child not in seen:
+                seen.add(child)
+                child = parents[child]
+                if child == ident:
+                    return True
+            return False
+
         return {
             "items": [
                 {
                     "id": t["id"],
-                    "parentId": t.get("parentThreadId"),
+                    "parentId": parents[t["id"]],
                     "title": str(t.get("agentNickname") or t.get("name") or "子会话")[:120],
                     "role": t.get("agentRole"),
                     "status": (t.get("status") or {}).get("type"),
                 }
-                for t in result.get("data", [])
-                if t.get("id") and m.allowed(t["id"])
+                for t in rows
+                if t["id"] != ident and visible(t["id"])
             ],
-            "more": bool(result.get("nextCursor")),
+            "more": bool(cursor),
         }
+
+    async def child_transcript(self, ident: str, child: str, cursor: str | None):
+        m = self.manager
+        scope = await m.read_scope(ident)
+        if not scope.live or not scope.state.attached or not m.allowed(child):
+            raise KeyError(child)
+        removed = m.removed_at.get(child, 0)
+        children = await self.children(ident)
+        m.validate_read(scope)
+        if not any(t["id"] == child for t in children["items"]):
+            raise KeyError(child)
+        # Never register a child as an ordinary workspace or enable writes.
+        child_scope = ReadScope(ThreadState(child, {"id": child}), scope.epoch, removed, False)
+        page = await m.history.read_transcript(child_scope, cursor)
+        m.validate_read(scope)
+        m.validate_read(child_scope)
+        return page
 
     async def goal(self, ident: str):
         m = self.manager
@@ -192,14 +226,73 @@ class Workspaces:
         result = await rpc.call("thread/goal/get", {"threadId": ident})
         if epoch != m.epoch or m.states.get(ident) is not s:
             raise Conflict("会话已变化。")
-        goal = result.get("goal")
-        if not isinstance(goal, dict):
+        if not isinstance(result, dict) or "goal" not in result:
+            raise Conflict("无法核对任务目标。")
+        goal = result["goal"]
+        if goal is None:
             return {"goal": None}
+        if not isinstance(goal, dict) or not isinstance(goal.get("objective"), str):
+            raise Conflict("无法核对任务目标。")
         if goal.get("threadId") != ident:
             raise Conflict("目标会话不匹配。")
         return {
             "goal": {
                 k: goal[k] for k in ("status", "tokenBudget", "tokensUsed", "timeUsedSeconds") if k in goal
             }
-            | {"objective": str(goal.get("objective") or "")[:4000]}
+            | {
+                "objective": goal["objective"][:4000],
+                "updatedAt": goal.get("updatedAt") if len(goal["objective"]) <= 4000 else None,
+            }
         }
+
+    async def change_goal(
+        self, ident: str, action: str, expected: int | None, objective: str | None, *, before_send
+    ):
+        m = self.manager
+        state = m.require(ident)
+        async with state.lock:
+            rpc = m.ensure_connected()
+            epoch = m.epoch
+
+            def check():
+                if (
+                    m.epoch != epoch
+                    or m.rpc is not rpc
+                    or m.require(ident) is not state
+                    or not state.attached
+                    or state.metadata.get("status", {}).get("type") == "notLoaded"
+                ):
+                    raise Conflict("任务目标所属会话已变化。")
+
+            check()
+            current = (await self.goal(ident))["goal"]
+            check()
+            if (current is None) != (action == "create") or (
+                current and (expected is None or current.get("updatedAt") != expected)
+            ):
+                raise Conflict("任务目标已变化，请刷新。")
+            params = {"threadId": ident, "origin": "user"}
+            if action in {"create", "edit"}:
+                params["objective"] = objective
+            elif action in {"pause", "resume"}:
+                if current.get("status") != ("active" if action == "pause" else "paused"):
+                    raise Conflict("任务目标状态已变化。")
+                params["status"] = "paused" if action == "pause" else "active"
+            elif action != "clear":
+                raise Conflict("不支持的目标操作。")
+
+            def guard():
+                check()
+                before_send()
+
+            result = await rpc.call(
+                "thread/goal/clear" if action == "clear" else "thread/goal/set", params, before_send=guard
+            )
+            goal = result.get("goal") if isinstance(result, dict) else None
+            if action == "clear":
+                confirmed = isinstance(result, dict) and result.get("cleared") is True
+            else:
+                confirmed = isinstance(goal, dict) and goal.get("threadId") == ident
+            if not confirmed:
+                raise UncertainOperation("目标操作结果待核对。")
+            m.changed()

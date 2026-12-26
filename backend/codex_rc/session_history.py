@@ -147,7 +147,19 @@ class SessionHistory:
     ) -> dict:
         """Read the newest turn first, then at most two preceding turns in order."""
         scope = await self.manager.read_scope(ident, archived=archived)
+        return await self.read_transcript(scope, cursor, limit, turn_id=turn_id)
+
+    async def read_transcript(
+        self,
+        scope: ReadScope,
+        cursor: str | None,
+        limit: int = TRANSCRIPT_PAGE_SIZE,
+        *,
+        turn_id: str | None = None,
+    ) -> dict:
+        """Requires an already authorized main or descendant read scope."""
         state = scope.state
+        ident = state.id
         messages = turn_id is None
         entries = []
         seen_items = set()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { conversationHealth, connectionStages } from './connectionHealth'
+import { inject, computed, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { ApiError, request, opaqueId } from './api'
 import type { components } from './generated-api-v2'
 import { readSshKeyFile } from './sshKeyFile'
@@ -49,6 +50,19 @@ async function readKey(event: Event) {
 }
 const status = ref<Schema<'ConnectionStatus'> | null>(null),
   key = ref<Schema<'CredentialView'> | null>(null)
+const health = inject(conversationHealth, undefined)
+const diagnostics = computed(() => {
+  const snapshot = status.value
+  if (!snapshot) return
+  const [ssh, codex] = connectionStages(snapshot)
+  const current = snapshot.state === 'online' && health?.(props.target.id, snapshot.connectionEpoch)
+  return [
+    ['SSH', ssh],
+    ['Codex 后台', codex],
+    ['实时消息', current ? current.live : '未监测'],
+    ['历史读取', current ? current.history : '未监测'],
+  ]
+})
 const connectionState = computed(() => props.target.connectionState ?? status.value?.state ?? 'offline')
 const recovering = computed(() => status.value?.state === 'connecting' && !!status.value.errorCode)
 const canDisconnect = computed(
@@ -507,6 +521,18 @@ function remove() {
         <p v-if="credentialError" class="muted" role="status">SSH 凭据状态暂不可用。{{ credentialError }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <template v-if="status">
+          <details class="connection-diagnostics">
+            <summary>连接诊断</summary>
+            <dl class="connection-details">
+              <div v-for="[name, value] in diagnostics" :key="name">
+                <dt>{{ name }}</dt>
+                <dd>{{ value }}</dd>
+              </div>
+            </dl>
+            <p class="muted small">
+              实时消息与历史读取仅显示当前打开的对话。重连期间请保留草稿，无需重复发送。
+            </p>
+          </details>
           <dl class="connection-details">
             <div>
               <dt>SSH 地址</dt>

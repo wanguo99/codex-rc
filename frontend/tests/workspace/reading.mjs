@@ -563,3 +563,93 @@ test('chat: sending across a one-turn page keeps loaded messages and their older
     for (const turn of turns)
       assert.equal(await pane.getByText(turn.items[0].text, { exact: true }).count(), 1)
   }))
+
+test('chat: rolling live windows retain prior turns without rereading on a confirmed native echo', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, sessionRow, commandWrites } = ctx
+    ctx.updateAttention(false, undefined, false)
+    let reads = 0
+    const turns = Array.from({ length: 6 }, (_, i) => historyTurn('rolling-' + i, '滚动回显 ' + i))
+    await page.route('**/targets/east/threads/shared/transcript*', (route) => {
+      reads++
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          epoch: ctx.versions.east.epoch,
+          turns: [turns[0]],
+          nextCursor: null,
+        },
+      })
+    })
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const pane = page.locator('.transcript')
+    const row = (i) => pane.getByText('滚动回显 ' + i, { exact: true })
+    await row(0).waitFor()
+    await controls.waitForLiveSelection('east', 'shared')
+    await page.getByLabel('会话消息输入').fill('实时提问')
+    const written = page.waitForResponse('**/targets/east/threads/shared/messages')
+    await page.locator('button.send').click()
+    await written
+    turns[1].items.unshift({
+      id: 'user-1',
+      type: 'userMessage',
+      text: '实时提问',
+      clientId: commandWrites[0].body.operationId,
+    })
+    for (let i = 1; i < turns.length; i++) {
+      sendLiveFrame(controls, true, turns.slice(i - 1, i + 1))
+      await row(i).waitFor({ timeout: 2500 })
+    }
+    await page.waitForTimeout(2200)
+    assert.equal(reads, 1)
+    assert.equal(await pane.getByText('实时提问', { exact: true }).count(), 1)
+    for (const i of turns.keys()) assert.equal(await row(i).count(), 1)
+  }))
+
+test('chat: a disconnected live tail can be joined without replacing the original oldest cursor', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, sessionRow } = ctx
+    ctx.updateAttention(false, undefined, false)
+    page.setDefaultTimeout(6000)
+    const turns = Array.from({ length: 7 }, (_, i) => historyTurn('partial-' + i, '片段 ' + i))
+    const requests = []
+    let newest = 2
+    await page.route('**/targets/east/threads/shared/transcript*', (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      requests.push(cursor)
+      const end = cursor ? Number(cursor) : newest + 1
+      const start = Math.max(0, end - (cursor ? 2 : 1))
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          epoch: ctx.versions.east.epoch,
+          turns: turns.slice(start, end),
+          nextCursor: start ? String(start) : null,
+          prefetchOlder: !cursor && newest === 6,
+        },
+      })
+    })
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const pane = page.locator('.transcript')
+    const message = (i) => pane.getByText('片段 ' + i, { exact: true })
+    const original = await message(2).elementHandle()
+    await controls.waitForLiveSelection('east', 'shared')
+    newest = 6
+    sendLiveFrame(controls, true, [turns[6]])
+    await message(6).waitFor()
+    const gap = pane.getByRole('button', { name: /加载中间记录/ })
+    await gap.click()
+    await message(4).waitFor()
+    await gap.click()
+    await message(3).waitFor()
+    await gap.waitFor({ state: 'detached' })
+    await activateOlder(pane.getByRole('button', { name: '加载更早消息' }))
+    await message(0).waitFor()
+    assert.ok(await original.evaluate((el) => el.isConnected))
+    assert.deepEqual(requests, [null, null, '6', '4', '2'])
+    for (const i of turns.keys()) assert.equal(await message(i).count(), 1)
+  }))

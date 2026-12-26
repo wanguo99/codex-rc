@@ -773,9 +773,12 @@
   "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Missing or mismatched device subprotocols are rejected.",
   "x-ssh-terminal": {
     "authentication": "Enabled deployments only. Trusted Origin, browser session, matching device, owned live target and thread, pinned SSH host, verified saved credential.",
-    "binary": "PTY bytes after ready only. Input <= 65536 bytes per frame. No resume or replay.",
+    "binary": "PTY bytes after ready only. Input <= 65536 bytes per frame. No input replay. Slot 0 selects an existing managed terminal or creates the first one; slots 1-4 require an exact instance for reattachment. Close detaches; only end terminates a matching managed instance.",
     "control": {
       "close": [],
+      "end": [
+        "instance"
+      ],
       "open": [
         "targetId",
         "threadId",
@@ -783,7 +786,9 @@
         "pageId",
         "cols",
         "rows",
-        "defaultDirectory?"
+        "defaultDirectory?",
+        "slot?",
+        "instance?"
       ],
       "resize": [
         "cols",
@@ -792,6 +797,7 @@
     },
     "path": "/api/v2/terminal",
     "server": {
+      "ended": [],
       "error": [
         "code"
       ],
@@ -802,7 +808,14 @@
         "port",
         "cwd",
         "windows",
-        "directoryIssue?"
+        "directoryIssue?",
+        "persistent?",
+        "slot?",
+        "instances?",
+        "resumed?"
+      ],
+      "status": [
+        "state"
       ]
     },
     "subprotocols": [

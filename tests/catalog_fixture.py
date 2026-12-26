@@ -27,6 +27,7 @@ class FakeWire:
         self.calls = []
         self.responses = []
         self.pause = None
+        self.goal = {"threadId": T, "objective": "fixture goal", "status": "active", "updatedAt": 1}
         self.history_item = {"id": "text", "type": "agentMessage", "text": name}
         self.fail_catalog = False
         self.failed_turn = None
@@ -289,7 +290,14 @@ class FakeWire:
                 self.queue_items = [i for i in self.queue_items if i["id"] != params["queuedSubmissionId"]]
             await self.q.put(json.dumps({"method": "thread/queue/changed", "params": {"threadId": T}}))
         elif method == "thread/goal/get":
-            data = {"goal": {"threadId": T, "objective": "fixture goal", "status": "active"}}
+            data = {"goal": self.goal}
+        elif method == "thread/goal/set":
+            updated = (self.goal or {}).get("updatedAt", 0) + 1
+            self.goal = {**(self.goal or {}), **params, "updatedAt": updated}
+            data = {"goal": self.goal}
+        elif method == "thread/goal/clear":
+            self.goal = None
+            data = {"cleared": True}
         elif method == "account/read":
             data = {"account": {"type": self.account_type} if self.account_type else None}
             if self.account_type == "chatgpt":

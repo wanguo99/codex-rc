@@ -21,6 +21,7 @@ const known = [
   'SessionWorkspace',
   'mathRenderer',
   'SshTerminal',
+  'TaskProgress',
   'NotificationPanel',
   'FlowchartPreview',
   'ImageViewer',
@@ -55,7 +56,15 @@ const html = (await stat(join(root, 'index.html'))).size
 const sliderAllowance = 3000
 // Per-session popup exceptions, management and notification filtering.
 const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute indicator.
+// Split out the lazy task dialog and the persistent terminal controls. Keep
+// the page, compressed workspace, individual chunk and clean-dist caps fixed.
+const progressAllowance = 10_000
+const terminalControls = 6_000
+const timelineAndDiagnostics = 6_000
+const additions = progressAllowance + terminalControls + timelineAndDiagnostics
 const checks = {
+  taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance },
+  taskProgress: { actual: sum(['TaskProgress']), max: 4500 },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
   bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
@@ -63,7 +72,7 @@ const checks = {
   workspace: { actual: sum(['SessionWorkspace']), max: 190_000 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
   terminal: { actual: sum(['SshTerminal']), max: 95_000 },
-  terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 },
+  terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 + terminalControls },
   notificationsRaw: { actual: groups.get('NotificationPanel').raw, max: 6_000 },
   notifications: { actual: sum(['NotificationPanel']), max: 3_300 },
   // The gesture viewer is fetched only on thumbnail activation. Budget it separately
@@ -72,15 +81,15 @@ const checks = {
   imageViewer: { actual: sum(['ImageViewer']), max: 2_800 },
   nonTerminalRaw: {
     actual: jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw,
-    max: 1_396_000 + sliderAllowance + routingAllowance,
+    max: 1_396_000 + sliderAllowance + routingAllowance + progressAllowance + timelineAndDiagnostics,
   },
   pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_660_000 },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance + routingAllowance },
+  jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance + routingAllowance + additions },
   otherJsCssRaw: {
     actual: jsCssRaw - groups.get('ImageViewer').raw,
-    max: 1_750_000 + sliderAllowance + routingAllowance,
+    max: 1_750_000 + sliderAllowance + routingAllowance + additions,
   },
 }
 async function countBytes(dir) {

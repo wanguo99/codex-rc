@@ -34,7 +34,10 @@ export async function assertLiveTranscript(page, controls, reads) {
   streamReply(true, [
     {
       ...liveTurn,
-      items: [{ id: 'streamed-reply', type: 'agentMessage', status: 'inProgress', text: '实时输出第一行' }],
+      items: [
+        { id: 'reply', type: 'agentMessage', status: 'completed', text: '项目 A 最近消息' },
+        { id: 'streamed-reply', type: 'agentMessage', status: 'inProgress', text: '实时输出第一行' },
+      ],
     },
   ])
   const streamed = page.locator('.transcript .message.agent').filter({ hasText: '实时输出第一行' })
@@ -199,7 +202,18 @@ export async function assertLiveTranscript(page, controls, reads) {
   assert.equal(await page.getByText('关闭后不应该显示', { exact: true }).count(), 0)
   assert.equal(activityReads(), 2)
   streamReply(true, [])
-  await streamed.waitFor({ state: 'detached' })
+  // Wait for a subsequent frame so retention cannot pass before the empty reset is processed.
+  streamReply(false, [
+    {
+      ...next,
+      items: [
+        { id: 'next-reply', type: 'agentMessage', status: 'inProgress', text: '下一轮实时正文，重连后继续' },
+      ],
+    },
+  ])
+  await page.locator('.transcript .message.agent').filter({ hasText: '下一轮实时正文，重连后继续' }).waitFor()
+  assert.equal(await streamed.count(), 1)
+  assert.match(await streamed.innerText(), /实时输出第一行[\s\S]*实时输出第二行[\s\S]*实时输出完成/)
 }
 
 export async function assertLiveMarkdown(page, controls) {

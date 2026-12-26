@@ -730,6 +730,7 @@ class ThreadState:
     quota_failure_turn: str | None = None
     active_turn: str | None = None
     retry_progress: str | None = None
+    task_plan: dict | None = None
     turns: dict[str, dict] = field(default_factory=dict)
     _usage: _HistoryUsage = field(default_factory=_HistoryUsage, init=False, repr=False, compare=False)
     pending: dict[str, Pending] = field(default_factory=dict)
@@ -984,6 +985,8 @@ class ThreadState:
         elif "status" in turn:
             existing.pop("failureMessage", None)
         if turn.get("status") == "inProgress":
+            if self.task_plan and self.task_plan["turnId"] != ident:
+                self.task_plan = None
             if self.active_turn != ident:
                 self.retry_progress = None
             self.active_turn = ident
@@ -1210,6 +1213,30 @@ class ThreadState:
             self.metadata["status"] = p.get("status") or {"type": "notLoaded"}
             if self.metadata["status"].get("type") != "active":
                 self.retry_progress = None
+        elif method == "turn/plan/updated":
+            steps = p.get("plan")
+            if (
+                self.active_turn
+                and p.get("turnId") == self.active_turn
+                and p.get("threadId") == self.id
+                and isinstance(steps, list)
+                and len(steps) <= 100
+                and all(
+                    isinstance(row, dict)
+                    and isinstance(row.get("step"), str)
+                    and 0 < len(row["step"]) <= 1000
+                    and row.get("status") in ("pending", "inProgress", "completed")
+                    for row in steps
+                )
+            ):
+                self.task_plan = (
+                    {
+                        "turnId": self.active_turn,
+                        "steps": [{"step": row["step"], "status": row["status"]} for row in steps],
+                    }
+                    if steps
+                    else None
+                )
         elif method in ("turn/started", "turn/completed"):
             turn = p.get("turn", {})
             self.absorb_turn(turn)

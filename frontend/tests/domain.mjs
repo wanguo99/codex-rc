@@ -25,6 +25,10 @@ import { transcriptBlocks } from '../src/transcript.ts'
 import {
   applyLivePatch,
   mergeLive,
+  retainLive,
+  reconcileTail,
+  reconcileOpen,
+  prependSegment,
   mergePages,
   overlayLiveTurns,
   parseLiveTranscript,
@@ -673,4 +677,95 @@ test('live metadata accepts nullable and empty values but rejects malformed mess
     assert.equal(parse({}, turn), null)
   for (const tool of [{ exitCode: '0' }, { durationMs: [] }, { truncatedOutput: 'false' }])
     assert.equal(parse({}, {}, tool), null)
+})
+
+test('live windows keep a separate older cursor until the missing range is proved continuous', () => {
+  const turn = (i) => ({
+    id: String(i),
+    status: 'completed',
+    startedAt: i,
+    items: [{ id: 'reply', type: 'agentMessage', text: String(i) }],
+  })
+  const section = (ids, nextCursor) => ({ turns: ids.map(turn), nextCursor })
+  const initial = section([1, 2, 3], 'older')
+  let ranges = retainLive([initial], [turn(3), turn(4)], true)
+  assert.equal(ranges.length, 1)
+  ranges = retainLive(ranges, [turn(8)], true)
+  assert.equal(ranges.length, 2)
+  ranges = reconcileTail(ranges, section([7, 8], 'middle'))
+  assert.deepEqual(
+    ranges.map((r) => r.nextCursor),
+    ['older', 'middle'],
+  )
+  assert.deepEqual(reconcileTail(ranges, initial), ranges)
+  ranges = prependSegment(ranges, 1, section([5, 6], 'bridge'))
+  assert.equal(ranges.length, 2)
+  ranges = prependSegment(ranges, 1, section([3, 4], 'unused'))
+  assert.equal(ranges.length, 1)
+  assert.equal(ranges[0].nextCursor, 'older')
+  assert.deepEqual(
+    ranges[0].turns.map((t) => Number(t.id)),
+    [1, 2, 3, 4, 5, 6, 7, 8],
+  )
+})
+
+test('a delayed partial page cannot shorten a final reply or undo its completion', () => {
+  const final = { id: 't', status: 'completed', items: [{ id: 'r', type: 'agentMessage', text: '已完成' }] }
+  const old = { ...final, status: 'inProgress', items: [{ ...final.items[0], text: '已' }] }
+  assert.deepEqual(mergeLive([final], [old]), [final])
+  const other = { ...old, items: [{ ...old.items[0], id: 'other' }] }
+  assert.equal(mergeLive([final], [other]), null)
+})
+
+function untimedTurn(id, ...items) {
+  return {
+    id,
+    status: 'completed',
+    items: items.map((name) => ({ id: name, type: 'agentMessage', text: name })),
+  }
+}
+const timelinePage = (nextCursor, ...turns) => ({ nextCursor, turns })
+const timelineIds = (ranges) => ranges.flatMap(({ turns }) => turns.map(({ id }) => id))
+
+test('a disjoint completed live reset without timestamps remains visible behind a gap', () => {
+  const old = timelinePage('older', untimedTurn('one', 'a'))
+  const ranges = retainLive([old], [untimedTurn('two', 'b')], true)
+  assert.deepEqual(timelineIds(ranges), ['one', 'two'])
+  assert.equal(ranges.length, 2)
+  assert.equal(ranges[0].nextCursor, 'older')
+})
+
+test('a live reset within a single long turn does not hide an item gap', () => {
+  const old = timelinePage('older', untimedTurn('one', 'a', 'b'))
+  const ranges = retainLive([old], [untimedTurn('one', 'y', 'z')], true)
+  assert.equal(ranges.length, 2)
+  assert.deepEqual(
+    ranges.map(({ turns }) => turns[0].items.map((item) => item.id)),
+    [
+      ['a', 'b'],
+      ['y', 'z'],
+    ],
+  )
+})
+
+test('refreshing only the newest live turn never prepends it before earlier live turns', () => {
+  const first = timelinePage('older', untimedTurn('one', 'a'))
+  const second = timelinePage(null, untimedTurn('two', 'b'), untimedTurn('three', 'c'))
+  const refreshed = reconcileTail([first, second], timelinePage('before-three', untimedTurn('three', 'c')))
+  assert.deepEqual(timelineIds(refreshed), ['one', 'two', 'three'])
+  assert.equal(refreshed[0].nextCursor, 'older')
+})
+
+test('a tail snapshot can close a gap when the snapshot reaches the beginning', () => {
+  const first = timelinePage(null, untimedTurn('one', 'a'))
+  const second = timelinePage(null, untimedTurn('two', 'b'))
+  const joined = reconcileTail([first, second], timelinePage(null, ...first.turns, ...second.turns))
+  assert.equal(joined.length, 1)
+  assert.deepEqual(timelineIds(joined), ['one', 'two'])
+})
+
+test('a delayed initial HTTP result never removes messages already shown by live delivery', () => {
+  const live = timelinePage(null, untimedTurn('one', 'a'), untimedTurn('two', 'b'))
+  const page = timelinePage('before-two', untimedTurn('two', 'b'))
+  assert.deepEqual(timelineIds(reconcileOpen([live], page)), ['one', 'two'])
 })

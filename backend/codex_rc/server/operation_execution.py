@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+from dataclasses import dataclass, field
 from functools import partial
 from weakref import WeakKeyDictionary
 
@@ -61,12 +62,22 @@ def rpc_failure(action: str, sent: bool, exc: RpcError):
     return state, delete_block
 
 
+@dataclass
+class MessageLane:
+    """One in-flight group. Never retain input or use this to replay requests."""
+
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    count: int = 0
+    accepted_turn: str | None = None
+
+
 class OperationExecutor:
     def __init__(self, connections, journal, key):
         self.connections = connections
         self.journal = journal
         self.key = key
         self.principals = WeakKeyDictionary()
+        self.message_lanes = {}
 
     def input_version(self, owner, target, manager, state):
         # Output deltas and unrelated directory revisions do not change intent.
@@ -144,11 +155,84 @@ class OperationExecutor:
 
     async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
         with self.journal.execution() as executor:
-            return await self._execute(
-                executor, owner, target, thread, action, body, request_key, batch, scope
-            )
+            args = executor, owner, target, thread, action, body, request_key, batch, scope
+            if action != "message" or not body.followCurrent:
+                return await self._execute(*args)
+            # Order arrivals before any account RPC or storage await. Different
+            # devices of this owner share a lane but never share input versions.
+            key = owner.workspace_id, owner.user_id, target, body.connectionEpoch, thread
+            lane = self.message_lanes.setdefault(key, MessageLane())
+            if lane.count >= 4:
+                raise OperationRefused("busy", "此会话等待发送的消息过多，请稍后再试。")
+            lane.count += 1
+            try:
+                entered = None
+                if lane.count > 1:
+                    entered = self._queued_state(owner, target, thread, body)
+                try:
+                    async with asyncio.timeout(10):
+                        await lane.lock.acquire()
+                except TimeoutError:
+                    raise OperationRefused("busy", "前一条消息仍在提交，请核对后再发送。") from None
+                try:
+                    dispatch = body
+                    if entered and lane.accepted_turn:
+                        manager, state = entered
+                        if (
+                            manager.epoch == body.connectionEpoch
+                            and manager.states.get(thread) is state
+                            and next(reversed(state.turns), None) == lane.accepted_turn
+                            and state.active_turn in (lane.accepted_turn, None)
+                            and state.facts().status in ("active", "idle")
+                        ):
+                            # Only a verified overlapping arrival may adopt the
+                            # accepted predecessor. Freeze the new boundary before
+                            # preflight, retaining the submitted body for dedupe.
+                            dispatch = body.model_copy(
+                                update={
+                                    "expectedTurnId": state.active_turn,
+                                    "inputVersion": self.input_version(owner, target, manager, state),
+                                }
+                            )
+                    return await self._execute(*args, lane=lane, dispatch=dispatch)
+                finally:
+                    lane.lock.release()
+            finally:
+                lane.count -= 1
+                if not lane.count:
+                    del self.message_lanes[key]
 
-    async def _execute(self, executor, owner, target, thread, action, body, request_key, batch, scope):
+    def _queued_state(self, owner, target, thread, body):
+        try:
+            manager = self.connections.reader(owner, target).manager
+            state = manager.require(thread)
+        except (Conflict, KeyError):
+            return None
+        if (
+            manager.epoch == body.connectionEpoch
+            and state.facts().attached
+            and not state.facts().message_blocked
+            and state.active_turn == body.expectedTurnId
+            and hmac.compare_digest(body.inputVersion, self.input_version(owner, target, manager, state))
+        ):
+            return manager, state
+        return None
+
+    async def _execute(
+        self,
+        executor,
+        owner,
+        target,
+        thread,
+        action,
+        body,
+        request_key,
+        batch,
+        scope,
+        *,
+        lane=None,
+        dispatch=None,
+    ):
         journal = self.journal
         entry = None
 
@@ -170,6 +254,8 @@ class OperationExecutor:
             raise OperationRefused("conflict", str(exc)) from None
         if previous:
             return journal.record(owner, target, str(body.operationId), await self.scope(owner, target))
+        if dispatch is not None:
+            body = dispatch
         operation = str(body.operationId)
         sent = False
         changed = None
@@ -216,7 +302,7 @@ class OperationExecutor:
                 verify()
             async with asyncio.timeout(35):
                 with entry.rpc.check_dispatch(check_dispatch):
-                    created_thread = await self._dispatch(
+                    result = await self._dispatch(
                         owner,
                         target,
                         entry,
@@ -229,6 +315,11 @@ class OperationExecutor:
                         before_send,
                     )
                 authorize()
+                if action == "message":
+                    if lane is not None:
+                        lane.accepted_turn = result
+                else:
+                    created_thread = result
                 state = (
                     "awaiting_confirmation" if action == "interaction" and not asynchronous else "confirmed"
                 )
@@ -299,7 +390,11 @@ class OperationExecutor:
         await Lifecycle(manager).find(thread, False)
         authorize()
         if action == "message":
-            await self._message(entry, thread, body, operation, authorize, before_send)
+            return await self._message(entry, thread, body, operation, authorize, before_send)
+        elif action == "goal":
+            await Workspaces(manager).change_goal(
+                thread, body.change, body.expectedUpdatedAt, body.objective, before_send=before_send
+            )
         elif action == "settings":
             await entry.usage.change(thread, body.intent()["settings"], before_send=before_send)
         elif action == "permissions":
@@ -344,7 +439,7 @@ class OperationExecutor:
                 raise Conflict("模型已变化，请重新核对图片输入能力。")
             before_send()
 
-        await manager.send_message(
+        result = await manager.send_message(
             thread,
             body.text,
             body.expectedTurnId,
@@ -353,3 +448,4 @@ class OperationExecutor:
             files=files,
             before_send=claim,
         )
+        return result["turnId"]

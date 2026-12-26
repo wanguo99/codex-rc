@@ -141,6 +141,7 @@ export default defineConfig({
       output: {
         onlyExplicitManualChunks: true,
         manualChunks(id) {
+          if (id.endsWith('/src/transcript.ts')) return 'transcript'
           if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
         },
       },
