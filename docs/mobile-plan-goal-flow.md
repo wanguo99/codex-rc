@@ -124,6 +124,10 @@
 
 ### 长目标附件
 
+| 确认前核对 4,846 个字符的目标 | 保存后按需展开全文 |
+| --- | --- |
+| ![目标全文保存提示和按计划创建目标按钮](images/mobile-plan-flow/long-goal-confirm.png) | ![已激活的附件目标和展开完整目标按钮](images/mobile-plan-flow/long-goal-view.png) |
+
 [Codex 终端的长目标处理](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tui/src/goal_files.rs#L97-L160)把目标正文单独保存，原生 Goal 使用固定的读文件指令。RC 沿用这个目录和引用格式。在目标机的 `CODEX_HOME/attachments/<UUID>/goal-objective.md` 中保存本次确认的全文。RC 的上限与完整方案预览一致。字数按去掉首尾空白后的 Unicode 码点计算。
 
 1. 接到确认后，核对当前会话与原生目标。原生文件接口在目标机创建独立目录，写入 UTF-8 文本并读回比对。核对失败即停止。原生模式切换和目标创建是两个独立操作，退出 Plan 后写入失败不会自动切回。
