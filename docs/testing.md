@@ -108,7 +108,7 @@ node --test --test-name-pattern='^(personal:|preferences: pin |appearance: (sess
 
 ## 前端
 
-在 `frontend` 构建后运行 `node --test --test-name-pattern='^chat: mobile attachment removal' tests/workspace/interaction-delivery.mjs`。用 `PLAYWRIGHT_BROWSER` 分别选择 chromium、webkit、firefox。测试混选图片和文本文件，模拟 375 像素宽、键盘弹出后可见高度 320、402 和 667 像素，以及 320 × 320 下的双图和五行草稿。双图场景先上滑让「跳到最新消息」出现，缩小可见区后确认悬浮导航没有覆盖第二张图片。先检查按钮中心和上下边缘的命中元素，再按屏幕坐标触摸，避免自动滚动掩盖遮挡。检查保留文字草稿且未发起会话写入。
+在 `frontend` 构建后运行 `node --test --test-name-pattern='^chat: mobile attachment removal' tests/workspace/interaction-delivery.mjs`。用 `PLAYWRIGHT_BROWSER` 分别选择 chromium、webkit、firefox。测试混选图片和文本文件，模拟 375 像素宽、键盘弹出后可见高度 320、402 和 667 像素，以及 320 × 320 下的双图和五行草稿。双图场景先上滑让「跳到最新消息」出现，缩小可见区后确认悬浮导航没有覆盖第二张图片。先检查按钮中心和上下边缘的命中元素，再按屏幕坐标触摸，避免自动滚动掩盖遮挡。检查文字草稿保留且未发送消息。上滑后仅允许这条会话的阅读位置保存请求，其他会话写入均判失败。
 
 [分题卡片测试](../frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。
 

@@ -38,6 +38,7 @@ test('chat: mobile attachment removal stays reachable above the keyboard without
         assert.ok(reachable, label + ' at viewport height ' + height)
         return [x, y]
       }
+      let beforeScroll = Infinity
       for (const [width, height, count] of [
         [375, 320, 1],
         [375, 402, 1],
@@ -64,6 +65,7 @@ test('chat: mobile attachment removal stays reachable above the keyboard without
         if (count > 1) {
           // Keep navigation open while the keyboard collapses the message pane.
           // Its bottom-right shortcut would otherwise cover the second image.
+          beforeScroll = writes.length
           await page.locator('.transcript').evaluate(async (pane) => {
             await document.fonts.ready
             pane.dispatchEvent(new Event('wheel'))
@@ -97,8 +99,11 @@ test('chat: mobile attachment removal stays reachable above the keyboard without
         await page.waitForFunction(() => document.querySelector('.workspace').offsetHeight === 812)
       }
       assert.deepEqual(commandWrites, [])
+      // Scrolling can persist this thread's reading position after a debounce.
+      // No other thread write is expected, including before the scroll.
+      const reading = '/api/v2/targets/east/threads/shared/reading'
       assert.deepEqual(
-        writes.filter((path) => path.includes('/threads/')),
+        writes.filter((path, i) => path.includes('/threads/') && !(i >= beforeScroll && path === reading)),
         [],
       )
     },
