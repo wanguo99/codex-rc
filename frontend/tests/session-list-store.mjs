@@ -214,14 +214,14 @@ test('legacy popup exclusions migrate once, without muting the inline default or
     else delete globalThis.localStorage
   })
   assert.deepEqual(loadAppearance().mutedSessions, popupExceptions)
-  assert.deepEqual(loadAppearance().popupExceptions, [])
+  assert.deepEqual(loadAppearance().popupExceptions, undefined)
   saved.autoInteractionPopup = false
   assert.deepEqual(loadAppearance().mutedSessions, [])
-  assert.deepEqual(loadAppearance().popupExceptions, popupExceptions)
+  assert.deepEqual(loadAppearance().popupExceptions, undefined)
   saved.autoInteractionPopup = true
   saved.mutedSessions = []
   assert.deepEqual(loadAppearance().mutedSessions, [])
-  assert.deepEqual(loadAppearance().popupExceptions, popupExceptions)
+  assert.deepEqual(loadAppearance().popupExceptions, undefined)
 })
 
 async function appearanceFixture(t) {
@@ -381,7 +381,7 @@ test('an open settings panel cannot undo a remote mute and a local save ignores 
   )
 })
 
-test('settings opened during a mute save keep both targets and independent popup exceptions', async (t) => {
+test('settings opened during a mute save keep both targets and discard retired overrides', async (t) => {
   const { store, calls } = await appearanceFixture(t)
   const here = { target: 'east', threadId: 'same' }
   const other = { target: 'west', threadId: 'same' }
@@ -396,7 +396,7 @@ test('settings opened during a mute save keep both targets and independent popup
   const put = calls[2].body
   assert.equal(put.revision, 2)
   assert.deepEqual(put.settings.mutedSessions, [other, here])
-  assert.deepEqual(put.settings.popupExceptions, [here])
+  assert.deepEqual(put.settings.popupExceptions, undefined)
   const opened = store.preparePanel()
   assert.equal(calls.length, 3)
   calls[2].answer(3, [other, here], put.settings)

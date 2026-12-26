@@ -1,6 +1,6 @@
 import { computed, reactive, ref, watch, type Ref } from 'vue'
 import type InteractionDock from '../InteractionDock.vue'
-import { matchesSession, type Appearance } from '../appearance'
+import { type Appearance } from '../appearance'
 import type { PendingIndexSnapshot, PendingSummary, WorkspaceReadPort } from '../adapters/ports'
 import { ApiError } from '../api'
 import { workspaceReadReason } from './readFailure'
@@ -101,9 +101,7 @@ export function useSessionInteractions(options: Options) {
   const inlinePresented = reactive(new Set<string>())
   const inlineTarget = ref<HTMLElement | null>(null)
 
-  const globalPopup = (scope: SessionRef) =>
-    canNotify(scope) &&
-    appearance.value.autoInteractionPopup !== appearance.value.popupExceptions.some(matchesSession(scope))
+  const globalPopup = (scope: SessionRef) => canNotify(scope) && appearance.value.autoInteractionPopup
   const dockInteractions = computed(() => !!selected.value && globalPopup(selected.value))
   watch(
     () => appearance.value.autoInteractionPopup,

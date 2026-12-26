@@ -32,7 +32,6 @@ export interface Appearance {
   sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
-  popupExceptions: SessionScope[]
   mutedSessions: SessionScope[]
   pushFollowsPopup: boolean
   syncReading: boolean
@@ -67,7 +66,6 @@ export function defaults(): Appearance {
     sessionLayout: 'flat',
     sessionSort: 'recent',
     autoInteractionPopup: true,
-    popupExceptions: [],
     mutedSessions: [],
     pushFollowsPopup: false,
     syncReading: true,
@@ -106,7 +104,6 @@ export function loadAppearance(key = KEY): Appearance {
           ? 'directory'
           : 'flat',
       sessionSort: isSortMode(data.sessionSort) ? data.sessionSort : 'recent',
-      popupExceptions: oldMutes ? [] : readSessions(data.popupExceptions),
       mutedSessions: readSessions(oldMutes ? data.popupExceptions : data.mutedSessions),
       pushFollowsPopup: data.pushFollowsPopup === true,
       autoInteractionPopup: data.autoInteractionPopup !== false,

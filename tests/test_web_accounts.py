@@ -432,6 +432,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(
             second.put(path, json=dict(revision=4, settings=settings), headers=HEADERS).status_code, 200
         )
+        settings["popupExceptions"] = []
         self.assertEqual(a.get(path).json(), dict(revision=5, settings=settings))
         self.assertEqual(b.get(path).json(), initial)
         for revision, fields in enumerate(
@@ -483,7 +484,7 @@ class WebTests(unittest.TestCase):
                 self.assertEqual(first["revision"], 2)
                 settings = first["settings"]
                 self.assertEqual(settings["mutedSessions"], sessions if automatic else [])
-                self.assertEqual(settings["popupExceptions"], [] if automatic else sessions)
+                self.assertEqual(settings["popupExceptions"], [])
                 self.assertEqual(client.get(path).json(), first)
 
                 # An older tab can still save its theme without dropping another tab's mutes.
@@ -495,7 +496,9 @@ class WebTests(unittest.TestCase):
                 modern = dict(old, autoInteractionPopup=True, popupExceptions=sessions, mutedSessions=[])
                 saved = client.put(path, json=dict(revision=3, settings=modern), headers=HEADERS)
                 self.assertEqual(saved.status_code, 200)
-                self.assertEqual(client.get(path).json(), dict(revision=4, settings=modern))
+                self.assertEqual(
+                    client.get(path).json(), dict(revision=4, settings=dict(modern, popupExceptions=[]))
+                )
 
     def test_prompt_library_account_scope_without_target_connection(self):
         a, b, second = self.client(), self.client(), self.client()

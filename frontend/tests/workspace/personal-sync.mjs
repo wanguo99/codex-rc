@@ -11,61 +11,9 @@ function gate() {
   return { wait, release }
 }
 
-for (const [field, label, feature] of [
-  ['popupExceptions', '忽略此会话弹窗', 'popup exception'],
-  ['mutedSessions', '会话勿扰', 'mute'],
-]) {
-  test('personal: a foreground refresh preserves another device’s same-ID ' + feature, async () => {
-    const personal = {
-      revision: 1,
-      settings: { autoInteractionPopup: true, popupExceptions: [], mutedSessions: [] },
-    }
-    await withWorkspaceFixture(
-      async (ctx) => {
-        const { page, sessionRow } = ctx
-        ctx.updateAttention(false, undefined, false)
-        await loginWorkspace(ctx)
-        await sessionRow('项目 A').locator('.thread-row').click()
-        const menu = await openSessionMenu(page)
-        const toggle = menu.getByRole('switch', { name: label, exact: true })
-        await toggle.waitFor()
-        const refresh = gate()
-        await page.route('**/api/v2/appearance', async (route) => {
-          if (route.request().method() === 'GET') await refresh.wait
-          await route.fallback()
-        })
-        const other = { target: 'west', threadId: 'shared' }
-        personal.revision++
-        personal.settings[field] = [other]
-        const unrelated = field === 'mutedSessions' ? 'popupExceptions' : 'mutedSessions'
-        personal.settings[unrelated] = [other]
-        const fetched = page.waitForRequest('**/api/v2/appearance')
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await fetched
-        const saved = page.waitForResponse(
-          (r) => r.url().endsWith('/appearance') && r.request().method() === 'PUT',
-        )
-        try {
-          await toggle.click()
-        } finally {
-          refresh.release()
-        }
-        assert.equal((await saved).status(), 200)
-        assert.deepEqual(personal.settings[field], [other, { target: 'east', threadId: 'shared' }])
-        assert.deepEqual(personal.settings[unrelated], [other])
-        assert.equal(personal.revision, 3)
-        await sessionRow('项目 B').getByLabel('已勿扰').waitFor()
-        if (field === 'mutedSessions') await sessionRow('项目 A').getByLabel('已勿扰').waitFor()
-        else assert.equal(await sessionRow('项目 A').getByLabel('已勿扰').count(), 0)
-      },
-      { personal },
-    )
-  })
-}
-
-test('personal: a double click during a changed popup default applies the visible intent once', async () => {
+test('personal: a foreground refresh preserves another device’s same-ID mute', async () => {
   const personal = {
-    revision: 3,
+    revision: 1,
     settings: { autoInteractionPopup: true, popupExceptions: [], mutedSessions: [] },
   }
   await withWorkspaceFixture(
@@ -75,43 +23,32 @@ test('personal: a double click during a changed popup default applies the visibl
       await loginWorkspace(ctx)
       await sessionRow('项目 A').locator('.thread-row').click()
       const menu = await openSessionMenu(page)
-      const toggle = menu.getByRole('switch', { name: '忽略此会话弹窗' })
+      const toggle = menu.getByRole('switch', { name: '会话勿扰', exact: true })
       await toggle.waitFor()
       const refresh = gate()
-      const writes = []
       await page.route('**/api/v2/appearance', async (route) => {
-        const req = route.request()
-        if (req.method() === 'GET') await refresh.wait
-        if (req.method() === 'PUT') writes.push(req.postDataJSON())
+        if (route.request().method() === 'GET') await refresh.wait
         await route.fallback()
       })
-      const west = { target: 'west', threadId: 'shared' }
+      const other = { target: 'west', threadId: 'shared' }
       personal.revision++
-      personal.settings = {
-        autoInteractionPopup: false,
-        mutedSessions: [],
-        popupExceptions: [west, { target: 'east', threadId: 'shared' }],
-      }
+      personal.settings.mutedSessions = [other]
       const fetched = page.waitForRequest('**/api/v2/appearance')
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await fetched
+      const saved = page.waitForResponse(
+        (r) => r.url().endsWith('/appearance') && r.request().method() === 'PUT',
+      )
       try {
-        await toggle.dblclick()
-        assert.ok(await toggle.isDisabled())
+        await toggle.click()
       } finally {
         refresh.release()
       }
-      const updated = menu.getByRole('switch', { name: '允许此会话弹窗' })
-      await updated.waitFor()
-      await updated.and(page.locator(':enabled')).waitFor()
-      assert.equal(await updated.isChecked(), false)
-      assert.deepEqual(
-        writes.map((body) => body.revision),
-        [4],
-      )
-      assert.equal(personal.revision, 5)
-      assert.equal(personal.settings.autoInteractionPopup, false)
-      assert.deepEqual(personal.settings.popupExceptions, [west])
+      assert.equal((await saved).status(), 200)
+      assert.deepEqual(personal.settings.mutedSessions, [other, { target: 'east', threadId: 'shared' }])
+      assert.equal(personal.revision, 3)
+      await sessionRow('项目 B').getByLabel('已勿扰').waitFor()
+      await sessionRow('项目 A').getByLabel('已勿扰').waitFor()
     },
     { personal },
   )
@@ -306,7 +243,7 @@ test('transcript: invalid current activity requests one reset, never appends acr
   })
 })
 
-test('personal: opening settings during a popup save preserves the new exception', async () => {
+test('personal: opening settings during a mute save preserves both mutes', async () => {
   const west = { target: 'west', threadId: 'shared' }
   const personal = {
     revision: 1,
@@ -331,7 +268,7 @@ test('personal: opening settings during a popup save preserves the new exception
       const dialog = page.getByRole('dialog', { name: '系统设置' })
       try {
         const sent = page.waitForRequest((r) => r.url().endsWith('/appearance') && r.method() === 'PUT')
-        await menu.getByRole('switch', { name: '忽略此会话弹窗' }).click()
+        await menu.getByRole('switch', { name: '会话勿扰' }).click()
         await sent
         await menu.getByRole('button', { name: '关闭会话管理' }).click()
         await page.getByRole('button', { name: '系统设置', exact: true }).click()
@@ -344,15 +281,11 @@ test('personal: opening settings during a popup save preserves the new exception
       await dialog.getByRole('status').filter({ hasText: '已保存' }).waitFor()
       const east = { target: 'east', threadId: 'shared' }
       assert.deepEqual(
-        writes.map((body) => [body.revision, body.settings.popupExceptions]),
+        writes.map((body) => [body.revision, body.settings.mutedSessions]),
         [
-          [1, [east]],
-          [2, [east]],
+          [1, [west, east]],
+          [2, [west, east]],
         ],
-      )
-      assert.deepEqual(
-        writes.map((body) => body.settings.mutedSessions),
-        [[west], [west]],
       )
       assert.equal(personal.settings.chatWidth, 67)
       await sessionRow('项目 B').getByLabel('已勿扰').waitFor()
@@ -424,7 +357,7 @@ for (const delayed of ['appearance', 'preferences']) {
   })
 }
 
-test('personal: a late disabled reading receipt cannot undo an explicit re-enable on the next popup save', async () => {
+test('personal: a late disabled reading receipt cannot undo an explicit re-enable on the next mute save', async () => {
   const personal = {
     revision: 1,
     settings: { syncReading: true, autoInteractionPopup: true, popupExceptions: [], mutedSessions: [] },
@@ -494,9 +427,9 @@ test('personal: a late disabled reading receipt cannot undo an explicit re-enabl
         const saved = page.waitForResponse(
           (r) => r.url().endsWith('/appearance') && r.request().method() === 'PUT',
         )
-        await menu.getByRole('switch', { name: '忽略此会话弹窗' }).click()
+        await menu.getByRole('switch', { name: '会话勿扰' }).click()
         assert.equal((await saved).status(), 200)
-        assert.deepEqual(personal.settings.popupExceptions, [{ target: 'east', threadId: 'shared' }])
+        assert.deepEqual(personal.settings.mutedSessions, [{ target: 'east', threadId: 'shared' }])
         assert.equal(personal.settings.syncReading, true)
       } finally {
         delayed.release()

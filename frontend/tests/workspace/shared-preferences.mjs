@@ -29,7 +29,6 @@ test('appearance: desktop and phone share settings without sharing window state'
         'confirmSystemPaste',
         'mutedSessions',
         'notifications',
-        'popupExceptions',
         'pushFollowsPopup',
         'renderAllMessages',
         'statusFields',

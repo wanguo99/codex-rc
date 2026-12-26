@@ -175,20 +175,6 @@ function move(key: StatusField, delta: number) {
           <option :value="false">会话内</option>
         </select>
       </label>
-      <p class="muted small">会话「更多」可设置弹窗例外。例外始终与默认方式相反。</p>
-      <details>
-        <summary>管理例外会话（{{ value.popupExceptions.length }}）</summary>
-        <p class="small">{{ value.autoInteractionPopup ? '以下会话仅在会话内显示' : '以下会话全局前置' }}</p>
-        <div class="appearance-control" v-for="(scope, i) in value.popupExceptions" :key="i">
-          <span style="overflow-wrap: anywhere">{{ exceptionTitle(scope) }}</span>
-          <button
-            class="outline"
-            @click="value.popupExceptions = value.popupExceptions.filter((x) => x !== scope)"
-          >
-            移除
-          </button>
-        </div>
-      </details>
       <details>
         <summary>管理勿扰会话（{{ value.mutedSessions.length }}）</summary>
         <p class="small">勿扰期间正常收消息，隐藏未读、交互提醒和系统推送。取消勿扰后可处理待办。</p>

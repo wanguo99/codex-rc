@@ -1171,17 +1171,14 @@ const closeSwipe = chatSwipe(
   () => closeManagement(),
 )
 const previewMenu = ref(false)
-async function toggleSessionSetting(row: SessionRef, key: 'mutedSessions' | 'popupExceptions') {
+async function toggleMute(row: SessionRef) {
   const { target, threadId } = row
   const matches = matchesSession(row)
-  const enabled = key === 'mutedSessions' ? !isMuted(row) : !globalPopup(row)
-  // Keep the requested effect even if another device changes the default
-  // popup mode while a foreground settings read is in flight.
+  const enabled = !isMuted(row)
   const saved = await savePersonal((current) => {
-    const sessions = current[key].filter((item) => !matches(item))
-    const include = key === 'mutedSessions' ? enabled : current.autoInteractionPopup !== enabled
-    if (include) sessions.push({ target, threadId })
-    return { [key]: sessions }
+    const mutedSessions = current.mutedSessions.filter((item) => !matches(item))
+    if (enabled) mutedSessions.push({ target, threadId })
+    return { mutedSessions }
   })
   if (!saved) showToast(syncError.value)
 }
@@ -2654,7 +2651,7 @@ watch(versions, (next) => {
               :muted="archived || !appearanceLoaded ? undefined : isMuted(row)"
               :hide-preview="row.muted"
               :mute-busy="savingSettings"
-              @mute="toggleSessionSetting(row, 'mutedSessions')"
+              @mute="toggleMute(row)"
               @pin="togglePin(row)"
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :unread="rowIsUnread(row)"
@@ -3168,19 +3165,9 @@ watch(versions, (next) => {
           role="switch"
           :disabled="!appearanceLoaded || savingSettings"
           :checked="appearanceLoaded && isMuted(menuRow)"
-          @click.prevent="toggleSessionSetting(menuRow, 'mutedSessions')"
+          @click.prevent="toggleMute(menuRow)"
         />
         会话勿扰
-      </label>
-      <label v-if="!archived" class="menu-action">
-        <input
-          type="checkbox"
-          role="switch"
-          :disabled="!canNotify(menuRow) || savingSettings"
-          :checked="appearance.popupExceptions.some(matchesSession(menuRow))"
-          @click.prevent="toggleSessionSetting(menuRow, 'popupExceptions')"
-        />
-        {{ appearance.autoInteractionPopup ? '忽略此会话弹窗' : '允许此会话弹窗' }}
       </label>
       <p v-if="syncError" role="alert">{{ syncError }}</p>
     </SessionManagement>

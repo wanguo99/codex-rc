@@ -70,7 +70,7 @@ class PersonalSyncTests(CatalogFixture):
             settings = view["settings"]
             self.assertEqual(view["revision"], 4)
             self.assertEqual(settings["mutedSessions"], sessions if automatic else [])
-            self.assertEqual(settings["popupExceptions"], [] if automatic else sessions)
+            self.assertEqual(settings["popupExceptions"], [])
             # A client without the new field still persists the converted list on its next save.
             settings.pop("mutedSessions")
             saved = await self.a.put(APPEARANCE, json=dict(revision=4, settings=settings))

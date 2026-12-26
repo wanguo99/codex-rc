@@ -53,10 +53,7 @@ class PersonalSettings(StrictBody):
     def allows_notification(self, target: str, thread: str, kind: str) -> bool:
         if kind not in self.notifications or self.is_muted(target, thread):
             return False
-        if not self.pushFollowsPopup:
-            return True
-        exception = any(item.target == target and item.threadId == thread for item in self.popupExceptions)
-        return self.autoInteractionPopup != exception
+        return not self.pushFollowsPopup or self.autoInteractionPopup
 
     @field_validator("statusFields")
     @classmethod
@@ -99,6 +96,7 @@ def appearance_with_mute_changes(database: Path, identity, change: AppearanceCha
                 if view.settings and "mutedSessions" not in change.settings.model_fields_set:
                     # Older clients can still update unrelated preferences without clearing mutes.
                     change.settings.mutedSessions = view.settings.mutedSessions
+                change.settings.popupExceptions = []  # Accept legacy clients without retaining overrides.
                 before = (
                     {(s.target, s.threadId) for s in view.settings.mutedSessions} if view.settings else set()
                 )
@@ -141,12 +139,14 @@ def read_appearance(db, database, identity, *, import_legacy=False):
             data["settings"].setdefault("chatWidth", 90)
         version = data.pop("statusFieldsVersion", 1) if data else 1
         current = AppearanceChange.model_validate(data) if data else None
-        if current and "mutedSessions" not in current.settings.model_fields_set:
-            # The old mute shortcut recorded an exception to the global popup
-            # default. With inline as the default, exceptions explicitly allow popups.
-            if current.settings.autoInteractionPopup:
+        if current:
+            # Only pre-mute clients used the global popup exception as their mute list.
+            if (
+                "mutedSessions" not in current.settings.model_fields_set
+                and current.settings.autoInteractionPopup
+            ):
                 current.settings.mutedSessions = current.settings.popupExceptions
-                current.settings.popupExceptions = []
+            current.settings.popupExceptions = []
         if current and version == 1:
             # Previously permission was unconditional and two controls were grouped.
             fields = current.settings.statusFields

@@ -36,8 +36,8 @@ class Notifications(unittest.TestCase):
         settings.pushFollowsPopup = True
         for mode in [True, False]:
             settings.autoInteractionPopup = mode
-            self.assertEqual(allowed("west", "shared", "approval"), not mode)
-            self.assertEqual(allowed("west", "shared", "complete"), not mode)
+            self.assertEqual(allowed("west", "shared", "approval"), mode)
+            self.assertEqual(allowed("west", "shared", "complete"), mode)
             self.assertEqual(allowed("east", "shared", "approval"), mode)
             self.assertEqual(allowed("west", "other", "approval"), mode)
             self.assertFalse(allowed("west", "shared", "failure"))
@@ -67,7 +67,7 @@ class Notifications(unittest.TestCase):
                         self.assertEqual(allowed("east", "shared", kind), automatic or not follow)
                     settings.mutedSessions.clear()
                     for kind in kinds:
-                        self.assertTrue(allowed("west", "shared", kind))
+                        self.assertEqual(allowed("west", "shared", kind), automatic or not follow)
 
     def entry(self, client, target):
         return SimpleNamespace(

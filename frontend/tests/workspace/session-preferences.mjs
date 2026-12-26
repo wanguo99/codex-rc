@@ -5,7 +5,7 @@ import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 
 for (const automatic of [true, false])
-  test('appearance: session popup exception, default=' + automatic, async () => {
+  test('appearance: session mute, default=' + automatic, async () => {
     const personal = {
       revision: 1,
       settings: { autoInteractionPopup: automatic, popupExceptions: [], mutedSessions: [] },
@@ -16,7 +16,7 @@ for (const automatic of [true, false])
         updateAttention(false, undefined, false)
         await loginWorkspace(ctx)
         const menu = page.getByRole('dialog', { name: '会话管理' })
-        const toggle = menu.getByRole('switch', { name: automatic ? '忽略此会话弹窗' : '允许此会话弹窗' })
+        const toggle = menu.getByRole('switch', { name: '会话勿扰' })
         const open = async () => {
           await page.getByRole('button', { name: '当前会话更多操作' }).click()
           await toggle.waitFor()
@@ -31,14 +31,11 @@ for (const automatic of [true, false])
           await entry.getByLabel('已勿扰').waitFor({ state: muted ? 'detached' : 'visible', timeout: 3000 })
           assert.equal(await panel.count(), 0)
           assert.deepEqual(personal.settings.mutedSessions, muted ? [] : west)
-          assert.deepEqual(personal.settings.popupExceptions, [])
         }
         await sessionRow('项目 B').locator('.thread-row').click()
         await open()
-        await toggle.click()
-        await menu.locator('input:checked').waitFor({ timeout: 3000 })
+        assert.equal(await menu.getByText(/此会话弹窗/).count(), 0)
         await close()
-        assert.deepEqual(personal.settings.popupExceptions, west)
         assert.deepEqual(personal.settings.mutedSessions, [])
         await sessionRow('项目 A').locator('.thread-row').click()
         await open()
@@ -47,7 +44,7 @@ for (const automatic of [true, false])
         updateAttention(true)
         const stack = page.locator('.interaction-window-stack')
         const approve = stack.getByRole('button', { name: '同意本次', exact: true })
-        if (automatic) {
+        if (!automatic) {
           await sessionRow('项目 B').locator('.thread-row').click()
           await page
             .getByRole('group', { name: '待处理交互', exact: true })
@@ -61,10 +58,9 @@ for (const automatic of [true, false])
         await page.locator('.reader-inline-interaction, .interaction-window-stack').waitFor({
           state: 'detached',
         })
-        assert.deepEqual(personal.settings.popupExceptions, west)
         await entry.locator('.row-more').click()
         await entry.getByRole('button', { name: '取消勿扰', exact: true }).click()
-        if (automatic)
+        if (!automatic)
           await page.locator('.reader-inline-interaction').getByText('合成审批', { exact: true }).waitFor()
         else await approve.waitFor({ timeout: 5000 })
         updateAttention(false)
@@ -72,14 +68,11 @@ for (const automatic of [true, false])
         await page.getByRole('button', { name: '系统设置', exact: true }).click()
         const dialog = page.getByRole('dialog', { name: '系统设置' })
         await dialog.getByRole('tab', { name: '交互', exact: true }).click()
-        await dialog.getByText(/管理例外会话/).click()
-        await dialog.getByText(/项目 B/).waitFor({ timeout: 3000 })
-        await dialog.getByRole('button', { name: '移除', exact: true }).click()
+        assert.equal(await dialog.getByText(/管理例外会话/).count(), 0)
         await dialog.getByRole('tab', { name: '通知', exact: true }).click()
         await dialog.getByRole('switch', { name: '系统推送跟随交互弹窗范围' }).check()
         await dialog.getByRole('button', { name: '保存设置' }).click()
         await dialog.getByText('已保存', { exact: true }).waitFor()
-        assert.deepEqual(personal.settings.popupExceptions, [])
         assert.equal(personal.settings.pushFollowsPopup, true)
         assert.equal(interactionWrites.length, 0)
       },
