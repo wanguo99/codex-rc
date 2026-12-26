@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 
-const fingerprint = /^[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|ttf|woff2?|png|svg|webp|ico)$/
+const fingerprint =
+  /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*-[A-Za-z0-9_-]{8,}\.(?:js|css|ttf|woff2?|png|svg|webp|ico)$/
 const executable = /\.(?:js|css)$/
 const manifestName = '.static-asset-retention.json'
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -78,7 +79,13 @@ function sorted(items) {
 }
 
 // Validate every collision before copying anything; repeat runs preserve provenance.
-export async function retainAssets(previousDist, candidateDist, apply = false, previousCommit) {
+export async function retainAssets(
+  previousDist,
+  candidateDist,
+  apply = false,
+  previousCommit,
+  originalOnly = false,
+) {
   const previous = await publicDirectory(previousDist)
   const candidate = await publicDirectory(candidateDist)
   if (previous === candidate) throw new Error('Previous and candidate assets must differ')
@@ -130,7 +137,7 @@ export async function retainAssets(previousDist, candidateDist, apply = false, p
   const names = (items) => items.map((item) => item.name).sort()
   const active = JSON.stringify(names(provenance.build))
   const generations = new Map()
-  for (const group of [[...old.keys()], ...history]) {
+  for (const group of [[...old.keys()], ...(originalOnly ? [] : history)]) {
     const sortedGroup = [...new Set(group)].sort()
     const key = JSON.stringify(sortedGroup)
     if (key !== active) generations.set(key, sortedGroup)

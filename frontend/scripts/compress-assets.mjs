@@ -6,7 +6,7 @@ import { brotliCompressSync, gzipSync } from 'node:zlib'
 
 const directory = fileURLToPath(new URL('../dist/assets/', import.meta.url))
 for (const name of await readdir(directory)) {
-  if (!/^[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(name)) continue
+  if (!/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(name)) continue
   const path = join(directory, name),
     bytes = await readFile(path)
   if (bytes.length < 1024) continue

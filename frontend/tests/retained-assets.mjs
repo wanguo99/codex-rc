@@ -148,7 +148,7 @@ test('lazy terminal imports survive backend updates and expire after three disti
   const root = await mkdtemp(join(tmpdir(), 'rc-terminal-history-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   let previous
-  const name = (id) => 'SshTerminal-' + id.repeat(8) + '.js'
+  const name = (id) => 'WorkspaceModal.vue_vue_type_script_setup_true_lang-' + id.repeat(8) + '.js'
   for (const [index, id] of [...'abbcccde'].entries()) {
     const dir = join(root, String(index), 'dist')
     await mkdir(join(dir, 'assets'), { recursive: true })

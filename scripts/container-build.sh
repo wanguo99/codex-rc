@@ -23,12 +23,18 @@ if [[ $mode == update ]]; then
   base=$("$previous" --package-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])')
   "$previous" --export-public-assets "$tmp/previous"
   if [[ -n ${RECOVERY_EXE:-} ]]; then
-    recovery=$(realpath -e "$RECOVERY_EXE")
-    source_id=$("$recovery" --package-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])')
-    [[ $source_id =~ ^[0-9a-f]{40}$ && $source_id != "$base" ]]
-    git merge-base --is-ancestor "$source_id" "$base"
-    "$recovery" --export-public-assets "$tmp/recovery"
-    echo "$source_id" > "$tmp/recovery-commit"
+    IFS=: read -ra sources <<< "$RECOVERY_EXE"
+    (( ${#sources[@]} <= 3 ))
+    ancestor=$base
+    for i in "${!sources[@]}"; do
+      recovery=$(realpath -e "${sources[i]}")
+      source_id=$("$recovery" --package-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])')
+      [[ $source_id =~ ^[0-9a-f]{40}$ && $source_id != "$ancestor" ]]
+      git merge-base --is-ancestor "$source_id" "$ancestor"
+      "$recovery" --export-public-assets "$tmp/recovery-$i"
+      echo "$source_id" > "$tmp/recovery-$i.commit"
+      ancestor=$source_id
+    done
   fi
 fi
 if [[ $mode == package || $mode == update ]]; then

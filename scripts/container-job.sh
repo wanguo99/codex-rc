@@ -71,8 +71,11 @@ if [[ $1 == package ]]; then
   prior=/work/previous/frontend/dist
 fi
 recovery=()
-if [[ $1 == update && -f /work/recovery-commit ]]; then
-  recovery=(/work/recovery "$(cat /work/recovery-commit)")
+if [[ $1 == update ]]; then
+  for file in /work/recovery-*.commit; do
+    [[ -f "$file" ]] || continue
+    recovery+=("${file%.commit}" "$(cat "$file")")
+  done
 fi
 node frontend/scripts/prepare-portable-release.mjs "$prior" frontend/dist "$base" "$sha" "${recovery[@]}"
 if [[ $1 == package ]]; then

@@ -12,7 +12,7 @@ from starlette.requests import Request
 from starlette.staticfiles import StaticFiles
 
 
-FINGERPRINTED = re.compile(r"^[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(?:js|css)$")
+FINGERPRINTED = re.compile(r"^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*-[A-Za-z0-9_-]{8,}\.(?:js|css)$")
 
 
 def asset_tree_digest(assets: Path) -> str:
