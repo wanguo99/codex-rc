@@ -71,6 +71,7 @@ const planControls = 7_500
 const planIntegration = 5_000 + 1_800 // scoped message guards, receipt handling and both entry points
 const planGrowth = composerAllowance + progressAllowance - 19_000 + planIntegration + planControls
 const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
+const mobileRailSwipe = 650 // Reuse the chat gesture handler, including the drawer and backdrop transitions.
 const terminalControls = 6_000
 const timelineAndDiagnostics = 6_000
 // On-demand delete inspection, scoped image handoff and history recovery.
@@ -97,7 +98,7 @@ const checks = {
       groups.get('TaskProgress').raw -
       groups.get('composerStatus').raw -
       groups.get('planControls').raw,
-    max: 1_430_000 - 8679 + planIntegration,
+    max: 1_430_000 - 8679 + planIntegration + mobileRailSwipe,
   },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
@@ -117,6 +118,7 @@ const checks = {
     actual: nonTerminal,
     max:
       1_396_000 +
+      mobileRailSwipe +
       sliderAllowance +
       routingAllowance +
       progressAllowance +
