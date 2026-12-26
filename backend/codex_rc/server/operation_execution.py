@@ -15,10 +15,12 @@ from ..attachments import image_inputs
 from ..async_questions import AsyncQuestion
 from ..domain import Conflict, StaleScope, ThreadFacts
 from ..lifecycle import DeleteBlocked, Lifecycle
+from ..plan_tool import PlanToolState, read_plan_tool, write_plan_tool
 from ..rpc import RpcError
 from ..workspaces import Workspaces
 from .directory_tree import DirectoryTree
 from .goal_attachments import GoalAttachments
+from .history_channel import TargetAppServer
 from .interaction_claims import InteractionChanged, verify_interaction
 from .operation_journal import CONNECTION_ACCOUNT_PREFIX, OperationRefused, OperationScope
 
@@ -37,6 +39,10 @@ DELETE_REFUSALS = frozenset(
 
 def rpc_failure(action: str, sent: bool, exc: RpcError):
     delete_block = None
+    if action == "plan_tool" and (
+        exc.code in {-32601, -32602} or (exc.code == -32600 and exc.reason == "config_version_conflict")
+    ):
+        return "rejected", None
     # Only known native pre-delete refusals prove no history was
     # deleted. Generic server errors, including unrecognized -32600,
     # may represent partially completed deletion and remain unknown.
@@ -155,6 +161,56 @@ class OperationExecutor:
         ):
             raise StaleScope("运行环境连接已变化。")
         return current
+
+    def _plan_tool_revision(self, owner, target, scope, entry, state: PlanToolState):
+        if not state.writable:
+            return None
+        # A UI revision is useful only on the exact authorized device and
+        # connection that requested it. Do not expose the native file version.
+        fields = [
+            "codex-rc:plan-tool:v1",
+            *owner.binding,
+            target,
+            scope.epoch,
+            scope.account,
+            entry.rpc.codex_home,
+            state.version,
+            state.enabled,
+            state.effective,
+        ]
+        data = json.dumps(fields, separators=(",", ":")).encode()
+        return hmac.digest(self.key, data, "sha256").hex()
+
+    async def plan_tool(self, owner, target, epoch):
+        entry = self.connections.reader(owner, target)
+        if epoch != entry.manager.epoch:
+            raise StaleScope("连接已变化，请重新核对。")
+        scope = await self.scope(owner, target, reconcile=False, report_unavailable=True)
+        if not scope.account:
+            raise Conflict("无法核对当前账号。")
+
+        def authorize():
+            self._authorized_entry(owner, target, scope, epoch, entry)
+
+        authorize()
+        state = (
+            await read_plan_tool(entry.rpc, before_send=authorize)
+            if isinstance(entry.rpc, TargetAppServer)
+            else PlanToolState(reason="unsupported")
+        )
+        if await self.scope(owner, target, reconcile=False, report_unavailable=True) != scope:
+            raise StaleScope("环境或账号已变化。")
+        authorize()
+        return {
+            "targetId": target,
+            "epoch": epoch,
+            "enabled": state.enabled,
+            "effective": state.effective,
+            "writable": state.writable,
+            "reason": state.reason,
+            "revision": self._plan_tool_revision(owner, target, scope, entry, state),
+            "pendingOperationId": self.journal.pending_plan_tool(owner, target, scope),
+        }
 
     async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
         with self.journal.execution() as executor:
@@ -383,6 +439,23 @@ class OperationExecutor:
         prepare,
     ):
         manager = entry.manager
+        if action == "plan_tool":
+            if not isinstance(entry.rpc, TargetAppServer):
+                raise Conflict("需要独立的配置读取连接。")
+
+            def matches(state):
+                expected = self._plan_tool_revision(owner, target, scope, entry, state)
+                return expected is not None and hmac.compare_digest(expected, body.expectedRevision)
+
+            await write_plan_tool(
+                entry.rpc, body.enabled, matches, before_send=before_send, before_read=authorize
+            )
+            # Both clients may agree on a different account after dispatch,
+            # even if neither received an account/updated event. The outer
+            # authorize() then rechecks the owner before confirming the receipt.
+            if await self.scope(owner, target, reconcile=False) != scope:
+                raise StaleScope("环境或账号已变化。")
+            return None
         if action == "resume":
             await manager.resume_saved(thread, before_send=before_send)
             return None

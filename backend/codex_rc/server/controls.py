@@ -1,4 +1,4 @@
-"""HTTP models and routes for owner-scoped thread operations."""
+"""HTTP models and routes for owner-scoped target and thread operations."""
 
 from __future__ import annotations
 
@@ -28,6 +28,30 @@ from .operation_journal import OperationRefused
 class OperationBody(StrictBody):
     operationId: UUID
     connectionEpoch: str = Field(min_length=1, max_length=128)
+
+
+class PlanToolView(BaseModel):
+    targetId: str
+    epoch: str
+    enabled: bool | None
+    effective: bool | None
+    writable: bool
+    reason: Literal["unsupported", "profile", "overridden", "unverified"] | None
+    revision: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+    pendingOperationId: str | None = None
+
+
+class PlanToolBody(OperationBody):
+    enabled: bool = Field(strict=True)
+    expectedRevision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    confirmed: Literal[True]
+
+    @field_validator("confirmed", mode="before")
+    @classmethod
+    def explicit_confirmation(cls, value):
+        if value is not True:
+            raise ValueError("请明确确认修改目标机的计划工具设置。")
+        return value
 
 
 MAX_FILE_BYTES = MAXIMUM.text_file_bytes
@@ -282,6 +306,7 @@ class OperationView(BaseModel):
         "settings",
         "permissions",
         "goal",
+        "plan_tool",
         "queue_add",
         "queue_update",
         "queue_delete",
@@ -420,12 +445,42 @@ def install_control_routes(app, connections, require, key, limits, executor: Ope
     operation_scope = executor.scope
 
     async def execute(owner, target, thread, action, body, request_key=None):
-        if (action == "create" and thread != "") or (action != "create" and not 1 <= len(thread) <= 128):
+        target_action = action in {"create", "plan_tool"}
+        if (target_action and thread != "") or (not target_action and not 1 <= len(thread) <= 128):
             raise WriteError(422, "会话 ID 无效。")
         try:
             return await executor.execute(owner, target, thread, action, body, request_key)
         except OperationRefused as exc:
             raise refusal_response(exc) from None
+
+    @app.get("/api/v2/targets/{target_id}/plan-tool", response_model=PlanToolView)
+    async def plan_tool(target_id: str, request: Request, epoch: str = Query(min_length=1, max_length=128)):
+        owner = require(request)
+        if request.query_params.multi_items() != [("epoch", epoch)]:
+            raise HTTPException(422, "仅读取指定连接的计划工具设置。")
+        with connections.registry.repo.db() as db:
+            connections.registry.require_active(db, owner)
+            connections.registry.owned(db, owner, target_id)
+        budget.acquire(owner.user_id, target_id)
+        try:
+            async with asyncio.timeout(25):
+                return await read_while_connected(request, executor.plan_tool(owner, target_id, epoch))
+        except StaleScope:
+            raise
+        except Conflict:
+            raise HTTPException(409, "无法核对当前连接或账号。") from None
+        except (ConnectionError, TimeoutError, RpcError):
+            raise TargetReadUnavailable(resource="计划工具设置") from None
+        finally:
+            budget.release(owner.user_id, target_id)
+
+    @app.patch("/api/v2/targets/{target_id}/plan-tool", response_model=OperationView)
+    @write_endpoint
+    async def set_plan_tool(target_id: str, body: PlanToolBody, request: Request):
+        owner = require(request)
+        if request.query_params:
+            raise WriteError(422, "请勿传入其他配置参数。")
+        return await execute(owner, target_id, "", "plan_tool", body)
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/control", response_model=ControlView)
     async def control(target_id: str, thread_id: str, request: Request):

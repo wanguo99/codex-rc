@@ -348,7 +348,7 @@ test('task progress: separate mobile dialogs isolate the scoped child, plan and 
     assert.equal(await current.count(), 1)
     assert.match(await current.innerText(), /验证并发/)
     assert.doesNotMatch(await plan.innerText(), /合成检查员|检查发送操作/)
-    const toggle = plan.locator('details summary')
+    const toggle = plan.getByText('全部步骤', { exact: true })
     await toggle.click()
     await current.waitFor({ state: 'hidden' })
     await toggle.click()

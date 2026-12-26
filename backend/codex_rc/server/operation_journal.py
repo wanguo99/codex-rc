@@ -57,6 +57,10 @@ class OperationScope:
         return (self.account,)
 
     def allow_lookup(self, row):
+        # A settings receipt is only useful in the same scope as its config
+        # snapshot. Accountless scopes include the connection epoch.
+        if row["action"] == "plan_tool":
+            return self.includes(row)
         # Only the original Web owner with the exact ID may see status for an
         # unidentifiable historical row. Never show its thread or contents.
         return self.includes(row) or (
@@ -246,11 +250,18 @@ class OperationJournal:
             if batch is None:
                 raise OperationRefused("stale", "环境连接已变化，请刷新后重新操作。")
             raise StaleScope("环境连接已变化。")
+        # Config writes serialize across accounts until terminal. Only an
+        # unknown result the current owner can review may block a fresh edit.
         if db.execute(
             """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
-                (state IN ('submitting','awaiting_confirmation') OR (state='unknown' AND reviewed_at IS NULL)) LIMIT 1""",
-            (target, thread),
+                (thread_id!='' OR action=?) AND
+                (state IN ('submitting','awaiting_confirmation') OR
+                 (state='unknown' AND reviewed_at IS NULL AND
+                  (action!='plan_tool' OR (workspace_id=? AND user_id=? AND account_scope=?)))) LIMIT 1""",
+            (target, thread, action, owner.workspace_id, owner.user_id, scope.account),
         ).fetchone():
+            if action == "plan_tool":
+                raise OperationRefused("conflict", "此环境有待核对的计划工具设置，请先查看操作记录。")
             raise OperationRefused("conflict", "此会话有待核对的操作，请先查看操作记录。")
         if (
             db.execute(
@@ -328,6 +339,23 @@ class OperationJournal:
         with self.repo.db() as db:
             row = self.lookup(db, owner, target, operation, scope)
             return self.view(row, restricted=not scope.includes(row))
+
+    def pending_plan_tool(self, owner, target, scope):
+        # Offer the existing receipt even if it has fallen off the first page
+        # of operation history. A read never reviews or resubmits it.
+        with self.repo.db() as db:
+            self.registry.require_active(db, owner)
+            self.registry.owned(db, owner, target)
+            row = db.execute(
+                """SELECT operation_id FROM central_operations
+                   WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?
+                   AND thread_id='' AND action='plan_tool'
+                   AND (state IN ('submitting', 'awaiting_confirmation')
+                        OR (state='unknown' AND reviewed_at IS NULL))
+                   ORDER BY updated_at DESC, operation_id DESC LIMIT 1""",
+                (target, owner.workspace_id, owner.user_id, scope.account),
+            ).fetchone()
+            return row["operation_id"] if row else None
 
     def review(self, db, owner, target, operation, scope):
         row = self.lookup(db, owner, target, operation, scope)

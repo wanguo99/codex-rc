@@ -11,6 +11,7 @@ import {
 export type OperationView = ApiSchema<'OperationView'>
 
 function matchesThread(value: OperationView, subject: LifecycleSubject) {
+  if (value.action === 'plan_tool') return subject.threadId === null && value.threadId === null
   if (subject.threadId !== null) return value.threadId === subject.threadId
   // An exact-ID review can refer to an unknown, redacted operation. Only
   // creation can subsequently return a new thread for a threadless subject.

@@ -23,6 +23,7 @@ const known = [
   'mathRenderer',
   'SshTerminal',
   'TaskProgress',
+  'planControls',
   'DeleteCheck',
   'NotificationPanel',
   'FlowchartPreview',
@@ -64,8 +65,11 @@ const composerAllowance = 8_000
 const progressAllowance = 28_000
 // The existing menu, command journal, API adapter and their guards stay in
 // the workspace. Bound their growth separately from the task components.
-const planIntegration = 5_000
-const planGrowth = composerAllowance + progressAllowance - 19_000 + planIntegration
+// Only the explicit step request and the target-scoped tool setting use
+// planControls. Keep the existing task and initial compressed caps intact.
+const planControls = 7_500
+const planIntegration = 5_000 + 1_800 // scoped message guards, receipt handling and both entry points
+const planGrowth = composerAllowance + progressAllowance - 19_000 + planIntegration + planControls
 const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
 const terminalControls = 6_000
 const timelineAndDiagnostics = 6_000
@@ -73,6 +77,7 @@ const timelineAndDiagnostics = 6_000
 const deletionAndRecovery = 11_000
 const additions =
   progressAllowance +
+  planControls +
   composerAllowance +
   planIntegration +
   terminalControls +
@@ -83,9 +88,15 @@ const checks = {
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance },
   taskProgress: { actual: sum(['TaskProgress']), max: 10_500 },
+  planControlsRaw: { actual: groups.get('planControls').raw, max: planControls },
+  planControls: { actual: sum(['planControls']), max: 3_900 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
   nonTerminalWithoutTasksRaw: {
-    actual: nonTerminal - groups.get('TaskProgress').raw - groups.get('composerStatus').raw,
+    actual:
+      nonTerminal -
+      groups.get('TaskProgress').raw -
+      groups.get('composerStatus').raw -
+      groups.get('planControls').raw,
     max: 1_430_000 - 8679 + planIntegration,
   },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
@@ -109,6 +120,7 @@ const checks = {
       sliderAllowance +
       routingAllowance +
       progressAllowance +
+      planControls +
       composerAllowance +
       planIntegration +
       timelineAndDiagnostics +

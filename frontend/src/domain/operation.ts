@@ -1,6 +1,7 @@
 export type OperationState = 'submitting' | 'awaiting_confirmation' | 'confirmed' | 'rejected' | 'unknown'
 const uuid = /^(?:[\da-f]{32}|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i
-export const operationKey = (id: string) => (uuid.test(id) ? id.replaceAll('-', '').toLowerCase() : id)
+export const isOperationId = (id: unknown): id is string => typeof id === 'string' && uuid.test(id)
+export const operationKey = (id: string) => (isOperationId(id) ? id.replaceAll('-', '').toLowerCase() : id)
 export const sameOperationId = (left: string, right: string) => operationKey(left) === operationKey(right)
 
 // Manual review unlocks an unknown operation but does not assert its outcome.

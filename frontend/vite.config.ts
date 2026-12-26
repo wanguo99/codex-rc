@@ -172,6 +172,13 @@ export default defineConfig({
         onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (id.endsWith('/src/transcript.ts')) return 'transcript'
+          // Both the connection sheet and the plan dialog load these on demand.
+          if (
+            /\/src\/(?:workspace\/(?:PlanActions|PlanToolSettings)\.vue|adapters\/planTool\.ts)(?:\?|$)/.test(
+              id,
+            )
+          )
+            return 'planControls'
           if (
             /\/src\/(?:workspace\/(?:planMode\.ts|ComposerStatus\.vue)|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
               id,

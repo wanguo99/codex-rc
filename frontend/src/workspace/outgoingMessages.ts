@@ -30,9 +30,10 @@ type Preview = OutgoingMessage & {
   expectedTurnId?: string | null
   requestKey?: string
   textOnly: boolean
+  planUpdate?: boolean
 }
 
-type PreviewOptions = Pick<Preview, 'textOnly' | 'expectedTurnId' | 'message' | 'requestKey'>
+type PreviewOptions = Pick<Preview, 'textOnly' | 'expectedTurnId' | 'message' | 'requestKey' | 'planUpdate'>
 
 // Async answers become native user messages. Mirror the displayed transcript
 // (including its UTF-8 title limit), never the native reply envelope.
@@ -281,6 +282,7 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     item.reviewed = false
     item.after = undefined
     return {
+      planUpdate: item.planUpdate,
       submitted(id, turn) {
         if (turn !== undefined) item.expectedTurnId = turn
         // Only the adapter assigns a real operation ID, after all preflight

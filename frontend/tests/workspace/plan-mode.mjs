@@ -4,6 +4,7 @@ import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { onNextMessagePreflight } from './message-preflight.mjs'
 import { sendLiveFrame } from '../live-transcript.mjs'
+import { openSessionMenu } from '../session-inspection.mjs'
 
 const base = '**/targets/east/threads/shared'
 const viewport = { viewport: { width: 375, height: 812 }, hasTouch: true }
@@ -433,6 +434,371 @@ test('Plan: switches isolate reused thread IDs, previous subscriptions and unkno
     } finally {
       release()
     }
+  }, viewport))
+
+for (const [scenario, active, mode] of [
+  ['starts an idle turn without steps', false, 'default'],
+  ['steers the active turn with existing steps', true, 'default'],
+  ['steers a new RC thread before the first mode notification', true, null],
+]) {
+  test('Plan: update request ' + scenario + ' and preserves the draft and file', () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, controls, commandWrites } = ctx
+      const inputVersion = 'a'.repeat(64)
+      controls.controlStatusOverride = { inputVersion, serialMessages: true }
+      const expectedTurnId = active ? 'fixture-active' : null
+      const { input, writes, planDialog, plan, update } = await mount(ctx, {
+        thread: {
+          proposalRevision: null,
+          collaborationMode: mode,
+          status: active ? 'active' : 'idle',
+          activeTurnId: expectedTurnId,
+        },
+      })
+      plan.proposal = null
+      if (active) plan.plan = { turnId: expectedTurnId, steps: [{ step: '已有步骤', status: 'inProgress' }] }
+      const [picker] = await Promise.all([page.waitForEvent('filechooser'), button(page, '添加附件').tap()])
+      const file = { name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('未发送的附件内容') }
+      await picker.setFiles(file)
+      const attached = page.getByRole('list', { name: '待发送文件' }).getByText(file.name, { exact: true })
+      await attached.waitFor()
+      await page.locator('button.send:enabled').waitFor()
+      await button(await openSessionMenu(page), '工作计划').tap()
+      const request = button(planDialog, '更新工作计划')
+      await request.waitFor()
+      assert.ok(await request.isEnabled())
+      assert.deepEqual(commandWrites, [])
+      await Promise.all([
+        page.waitForResponse(base + '/messages'),
+        request.evaluate((el) => {
+          el.click()
+          el.click()
+        }),
+      ])
+      await planDialog.getByText(/已发送/).waitFor()
+      assert.equal(commandWrites.length, 1)
+      const { action, body } = commandWrites[0]
+      assert.equal(action, 'message')
+      assert.equal(body.expectedTurnId, expectedTurnId)
+      assert.notEqual(body.followCurrent, true)
+      assert.equal(body.inputVersion, inputVersion)
+      for (const keyword of ['update_plan', 'pending', 'in_progress', 'completed'])
+        assert.ok(body.text.includes(keyword), keyword)
+      assert.ok(!body.text.includes(draft) && !body.text.includes(file.buffer.toString()))
+      assert.ok(!('images' in body) && !('files' in body))
+      // Confirmation of the message alone must not synthesize an updated plan.
+      assert.doesNotMatch(await planDialog.innerText(), /计划已更新|已更新工作计划/)
+      if (active) await planDialog.getByText('已完成 0 / 1').waitFor()
+      else assert.equal(await planDialog.getByRole('progressbar').count(), 0)
+      plan.plan = {
+        turnId: 'fixture-active',
+        steps: [
+          { step: '核对输入', status: 'completed' },
+          { step: '真实上报的步骤', status: 'inProgress' },
+        ],
+      }
+      update({ planRevision: 'c'.repeat(64) })
+      await planDialog.getByText('已完成 1 / 2').waitFor()
+      await button(planDialog, '关闭工作计划').tap()
+      await page.locator('.message.user').filter({ hasText: 'update_plan' }).waitFor()
+      assert.equal(await input.inputValue(), draft)
+      await attached.waitFor()
+      assert.equal(commandWrites.length, 1)
+      assert.deepEqual(writes, [])
+    }, viewport),
+  )
+}
+
+for (const scenario of [
+  'Plan mode',
+  'unverified mode',
+  'peer mode change',
+  'new input on the same turn',
+  'new pending interaction',
+]) {
+  test('Plan: update request blocked by ' + scenario, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, commandWrites, a, controls } = ctx
+      const unverified = scenario === 'unverified mode'
+      const blocked = scenario === 'Plan mode' || unverified
+      const active = scenario === 'new input on the same turn'
+      controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+      const { input, writes, planDialog } = await mount(ctx, {
+        thread: {
+          collaborationMode: unverified ? null : blocked ? 'plan' : 'default',
+          modeRevision: unverified ? null : initial,
+          status: active ? 'active' : 'idle',
+          activeTurnId: active ? 'original' : null,
+        },
+      })
+      await button(await openSessionMenu(page), '工作计划').tap()
+      const request = button(planDialog, '更新工作计划')
+      await request.waitFor()
+      if (blocked) {
+        await planDialog.getByText(unverified ? /核对会话模式/ : /退出 Plan/).waitFor()
+        assert.ok(await request.isDisabled())
+        await request.evaluate((el) => el.click())
+      } else {
+        await onNextMessagePreflight(page, async (route) => {
+          if (active) controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
+          else if (scenario === 'new pending interaction')
+            Object.assign(a, { pendingCount: 1, needsAttention: true })
+          else Object.assign(a, { collaborationMode: 'plan', modeRevision: '2'.repeat(32) })
+          await route.fallback()
+        })
+        await request.tap()
+        await planDialog.getByText(/已变化|已有新输入/).waitFor()
+      }
+      await button(planDialog, '关闭工作计划').tap()
+      assert.equal(await input.inputValue(), draft)
+      assert.deepEqual(
+        ctx.writes.filter((path) => path.endsWith('/messages')),
+        [],
+      )
+      assert.deepEqual(commandWrites, [])
+      assert.deepEqual(writes, [])
+    }, viewport),
+  )
+}
+
+async function openPlanTool(ctx, { view, outcome = 'confirmed' } = {}) {
+  const { page, versions } = ctx
+  const epoch = versions.east.epoch
+  const config = {
+    targetId: 'east',
+    epoch,
+    enabled: null,
+    effective: false,
+    writable: true,
+    reason: null,
+    revision: 'a'.repeat(64),
+    ...view,
+  }
+  const reads = []
+  const patches = []
+  await page.route('**/targets/*/plan-tool*', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    assert.equal(url.pathname, '/api/v2/targets/east/plan-tool')
+    if (request.method() === 'GET') {
+      assert.equal(url.searchParams.get('epoch'), epoch)
+      reads.push(config.revision)
+      return route.fulfill({ json: config })
+    }
+    assert.equal(request.method(), 'PATCH')
+    const body = request.postDataJSON()
+    patches.push(body)
+    if (outcome === 'conflict') {
+      config.revision = 'f'.repeat(64)
+      return route.fulfill({
+        status: 409,
+        json: {
+          code: 'WRITE_REJECTED',
+          phase: 'before_dispatch',
+          nextAction: 'correct',
+          detail: '配置版本已变化，请重新核对。',
+        },
+      })
+    }
+    if (outcome === 'confirmed') {
+      config.enabled = config.effective = body.enabled
+      config.revision = (body.enabled ? 'b' : 'c').repeat(64)
+    }
+    const record = {
+      targetId: 'east',
+      threadId: null,
+      action: 'plan_tool',
+      operationId: body.operationId,
+      state: outcome,
+      reviewed: false,
+      updatedAt: 1,
+    }
+    ctx.commandRecords.push(record)
+    return route.fulfill({ json: record })
+  })
+  const { input, writes, planDialog } = await mount(ctx)
+  await button(page, '查看计划').tap()
+  const settings = planDialog.getByText('计划工具设置', { exact: true })
+  await settings.waitFor()
+  assert.deepEqual(reads, [], 'Opening the plan must not fetch target configuration')
+  await settings.tap()
+  const close = async () => {
+    await button(planDialog, '关闭工作计划').tap()
+    assert.equal(await input.inputValue(), draft)
+    assert.deepEqual(writes, [])
+    assert.deepEqual(ctx.commandWrites, [])
+    assert.deepEqual(ctx.lifecycleWrites, [])
+    assert.ok(!ctx.writes.some((path) => path.endsWith('/resume')))
+  }
+  return { panel: planDialog, config, reads, patches, close }
+}
+
+async function assertPlanToolLocked(panel) {
+  const actions = panel.getByRole('button', { name: /^(开启|关闭)计划工具$|^确认(开启|关闭)$/ })
+  for (const action of await actions.all()) assert.ok(await action.isDisabled())
+}
+
+test('Plan tool: lazy account settings, cancel and explicitly enable then disable with fresh revisions', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { panel, patches, reads, close } = await openPlanTool(ctx)
+    const enable = button(panel, '开启计划工具')
+    const disable = button(panel, '关闭计划工具')
+    await enable.waitFor()
+    assert.deepEqual(reads, ['a'.repeat(64)])
+    await enable.tap()
+    await button(panel, '确认开启').waitFor()
+    const scope = await panel.innerText()
+    assert.match(scope, /east/)
+    assert.match(scope, /账号|账户/)
+    assert.match(scope, /(其他|所有|新建|新开|重新加载|新).*会话/)
+    await button(panel, '取消').tap()
+    assert.deepEqual(patches, [])
+    for (const enabled of [true, false]) {
+      await (enabled ? enable : disable).tap()
+      const confirm = button(panel, enabled ? '确认开启' : '确认关闭')
+      await confirm.waitFor()
+      assert.equal(patches.length, enabled ? 0 : 1)
+      await confirm.evaluate((el) => {
+        el.click()
+        el.click()
+      })
+      await (enabled ? disable : enable).waitFor()
+      assert.equal(patches.length, enabled ? 1 : 2)
+      const { operationId, ...change } = patches.at(-1)
+      assert.match(operationId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)
+      assert.deepEqual(change, {
+        enabled,
+        confirmed: true,
+        connectionEpoch: ctx.versions.east.epoch,
+        expectedRevision: (enabled ? 'a' : 'b').repeat(64),
+      })
+      assert.equal(reads.at(-1), (enabled ? 'b' : 'c').repeat(64))
+    }
+    assert.notEqual(patches[0].operationId, patches[1].operationId)
+    await close()
+  }, viewport))
+
+for (const outcome of ['conflict', 'rejected']) {
+  test('Plan tool: no success or automatic replay after ' + outcome, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { panel, patches, close } = await openPlanTool(ctx, { outcome })
+      await button(panel, '开启计划工具').tap()
+      await button(panel, '确认开启').tap()
+      await panel.getByText(/设置未保存/).waitFor()
+      assert.equal(await button(panel, '关闭计划工具').count(), 0)
+      await close()
+      assert.equal(patches.length, 1)
+      assert.equal(patches[0].expectedRevision, 'a'.repeat(64))
+    }, viewport),
+  )
+}
+
+for (const [scenario, view] of [
+  ['different target', { targetId: 'west' }],
+  ['stale epoch', { epoch: 'retired-epoch' }],
+  ['overridden setting', { writable: false, reason: 'overridden', revision: null }],
+]) {
+  test('Plan tool: no confirmation for ' + scenario, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { panel, patches, reads, close } = await openPlanTool(ctx, { view })
+      await panel
+        .getByText(/已变化|不匹配|无法核对|无法读取|覆盖/)
+        .first()
+        .waitFor()
+      assert.equal(reads.length, 1)
+      await assertPlanToolLocked(panel)
+      await close()
+      assert.deepEqual(patches, [])
+    }, viewport),
+  )
+}
+
+test('Plan tool: an unknown write can only be checked by its original operation ID', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { panel, patches, reads, config, close } = await openPlanTool(ctx, { outcome: 'unknown' })
+    await button(panel, '开启计划工具').tap()
+    await button(panel, '确认开启').tap()
+    await panel.getByText(/保存结果待核对/).waitFor()
+    await assertPlanToolLocked(panel)
+    assert.equal(patches.length, 1)
+    const id = patches[0].operationId
+    const original = ctx.commandRecords.find((record) => record.operationId === id)
+    const checks = []
+    await ctx.page.route('**/targets/east/operations/*', async (route) => {
+      const request = route.request()
+      checks.push([request.method(), new URL(request.url()).pathname])
+      Object.assign(config, { enabled: true, effective: true, revision: 'b'.repeat(64) })
+      return route.fulfill({ json: { ...original, state: 'confirmed' } })
+    })
+    await button(panel, '核对结果').tap()
+    await button(panel, '关闭计划工具').waitFor()
+    assert.deepEqual(checks, [['GET', '/api/v2/targets/east/operations/' + id]])
+    assert.equal(reads.at(-1), config.revision)
+    await close()
+    assert.equal(patches.length, 1)
+  }, viewport))
+
+test('Plan tool: reopen an unknown save and review the current setting without another PATCH', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { panel, patches, reads, config, close } = await openPlanTool(ctx, { outcome: 'unknown' })
+    await button(panel, '开启计划工具').tap()
+    await button(panel, '确认开启').tap()
+    const pending = panel.getByText(/保存结果待核对/)
+    await pending.waitFor()
+    await close()
+    await panel.waitFor({ state: 'detached' })
+
+    const id = patches[0].operationId
+    const original = ctx.commandRecords.find((op) => op.operationId === id)
+    const path = '/api/v2/targets/east/operations/' + id
+    const checks = []
+    const reviews = []
+    config.pendingOperationId = id
+    await page.route('**/targets/east/operations/**', (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (request.method() === 'GET') {
+        checks.push(url.pathname)
+        // The account value changed after reopening. Show the newly read value
+        // for manual review even though the original receipt is still unknown.
+        Object.assign(config, { enabled: true, effective: true, revision: 'b'.repeat(64) })
+        return route.fulfill({ json: original })
+      }
+      reviews.push([request.method(), url.pathname, request.postDataJSON()])
+      config.pendingOperationId = null
+      return route.fulfill({ json: { ...original, reviewed: true } })
+    })
+
+    await button(page, '查看计划').tap()
+    await panel.getByText('计划工具设置', { exact: true }).tap()
+    await pending.waitFor()
+    await assertPlanToolLocked(panel)
+    assert.deepEqual(reads, ['a'.repeat(64), 'a'.repeat(64)])
+    await button(panel, '核对结果').tap()
+    const review = button(panel, '已核对配置')
+    await review.waitFor()
+    assert.deepEqual(checks, [path])
+    assert.equal(reads.at(-1), 'b'.repeat(64))
+    assert.match(await panel.locator('.plan-tool').innerText(), /已开启/)
+    await assertPlanToolLocked(panel)
+
+    for (const accept of [false, true]) {
+      const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+        if (accept) await dialog.accept()
+        else await dialog.dismiss()
+        assert.equal(dialog.type(), 'confirm')
+      })
+      await Promise.all([confirmation, review.tap()])
+      if (!accept) {
+        assert.deepEqual(reviews, [])
+        await assertPlanToolLocked(panel)
+      }
+    }
+    await button(panel, '关闭计划工具').waitFor()
+    assert.deepEqual(reviews, [['POST', path + '/review', {}]])
+    await close()
+    assert.equal(patches.length, 1)
   }, viewport))
 
 test('Plan: closing during the mode change cancels the unsubmitted goal', () =>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { conversationHealth, connectionStages } from './connectionHealth'
-import { inject, computed, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { inject, computed, defineAsyncComponent, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { ApiError, request, opaqueId } from './api'
 import type { components } from './generated-api-v2'
 import { readSshKeyFile } from './sshKeyFile'
 import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
+const PlanToolSettings = defineAsyncComponent(() => import('./workspace/PlanToolSettings.vue'))
 const props = defineProps<{ target: Schema<'TargetView'>; locked: boolean; open: boolean }>()
 const emit = defineEmits<{
   open: []
@@ -554,6 +555,13 @@ function remove() {
               <dd>{{ status.binding.hostFingerprint }}</dd>
             </div>
           </dl>
+          <PlanToolSettings
+            v-if="status.state === 'online' && status.connectionEpoch && connectionState === 'online'"
+            :key="status.connectionEpoch"
+            :scope="{ target: target.id, epoch: status.connectionEpoch }"
+            :label="status.binding.linuxUser + '@' + status.binding.address"
+            :disabled="busy || locked"
+          />
           <label v-if="status.recoveryPolicy"
             >设备上线后自动恢复
             <select

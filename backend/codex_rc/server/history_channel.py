@@ -1,4 +1,4 @@
-"""Isolate unbounded native item responses from subscriptions on the same SSH connection."""
+"""Isolate unbounded native item and config reads from the live SSH subscription."""
 
 from __future__ import annotations
 
@@ -6,12 +6,22 @@ import asyncio
 
 from websockets.exceptions import ConnectionClosed
 
+from ..plan_tool import CONFIG_READ_PARAMS
 from ..rpc import AppServer, RpcError, is_workspace_routing_ready
 from ..transport import HistoryChannelRetiring
 from ..usage import Usage
 
 ITEM_READS = frozenset({"thread/items/list", "thread/items/read"})
 HISTORY_METHODS = ITEM_READS | {"initialize", "initialized", "account/read", "accountSession/list"}
+
+
+def _plan_tool_read(params):
+    # No cwd or other overrides. A Python integer must not pass for a JSON boolean.
+    return (
+        isinstance(params, dict)
+        and params.keys() == CONFIG_READ_PARAMS.keys()
+        and all(params[key] is value for key, value in CONFIG_READ_PARAMS.items())
+    )
 
 
 class HistoryIdentityUnavailable(ConnectionError):
@@ -32,7 +42,10 @@ class _HistoryClient(AppServer):
             self.account_changed = True
 
     async def send(self, msg, *, before_send=None):
-        if msg.get("method") not in HISTORY_METHODS:
+        method = msg.get("method")
+        if method not in HISTORY_METHODS and not (
+            method == "config/read" and _plan_tool_read(msg.get("params"))
+        ):
             raise PermissionError("Read-only history connection")
         await super().send(msg, before_send=before_send)
 
@@ -73,20 +86,36 @@ class TargetAppServer(AppServer):
             # The daemon can announce the current account during initialization.
             # Bind both clients to the same fresh identity before any item read.
             client.account_changed = False
-            primary = await Usage.read_identity(self, fresh=True, allow_accountless=True)
-            secondary = await Usage.read_identity(client, fresh=True, allow_accountless=True)
-            if primary is None or primary != secondary or client.account_changed:
-                raise HistoryIdentityUnavailable
+            await self._verify_identity(client)
         return client
 
+    async def _verify_identity(self, client):
+        primary = await Usage.read_identity(self, fresh=True, allow_accountless=True)
+        secondary = await Usage.read_identity(client, fresh=True, allow_accountless=True)
+        if primary is None or primary != secondary or client.account_changed:
+            raise HistoryIdentityUnavailable
+
     async def call(self, method, params, timeout=20, *, before_send=None):
-        if method not in ITEM_READS:
+        config = method == "config/read"
+        if config and not _plan_tool_read(params):
+            raise PermissionError("Invalid configuration read")
+        if not config and method not in ITEM_READS:
             return await super().call(method, params, timeout, before_send=before_send)
 
         async with asyncio.timeout(timeout), self._history_lock:
             client = None
             try:
+                previous = self._history
                 client = await self._open_history()
+                if config:
+                    if (
+                        not self.codex_home
+                        or client.codex_home != self.codex_home
+                        or client.server_version != self.server_version
+                    ):
+                        raise HistoryIdentityUnavailable
+                    if client is previous:
+                        await self._verify_identity(client)
 
                 def current():
                     if client.account_changed:

@@ -29,12 +29,10 @@ const canPreview = computed(
     !!proposal.value.revision &&
     proposal.value.revision === props.thread.proposalRevision,
 )
-const example = '请根据我们刚讨论的方案，列出实施计划、验收条件和需要我决定的事项，等我确认后再实施。'
+const example = '请按刚才的讨论列出实施计划、验收条件和待确认事项，等我确认后再实施。'
 const notice = ref('')
 async function copyExample() {
-  notice.value = (await copyText(example))
-    ? '已复制。回到对话后可粘贴、修改并发送。'
-    : '复制失败，可长按上方示例手动复制。'
+  notice.value = (await copyText(example)) ? '已复制，可回到对话粘贴。' : '复制失败，请长按示例复制。'
 }
 </script>
 
@@ -48,6 +46,7 @@ async function copyExample() {
     <progress aria-label="已完成步骤" :value="done" :max="steps.length" />
   </section>
   <p v-else-if="data.adoptedProposal || data.lastPlan?.steps.length" class="muted">尚未收到本轮执行步骤。</p>
+  <slot />
   <details v-for="list in lists" :key="list.label" :open="!list.previous">
     <summary tabindex="0">{{ list.label }}</summary>
     <ol>
@@ -74,30 +73,31 @@ async function copyExample() {
   <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
   <template v-if="!lists.length && !proposal && !data.adoptedProposal && !pending">
     <section class="task-card">
-      <strong>先讨论方案，再开始开发</strong>
+      <strong>当前记录中暂无完整方案</strong>
       <p>
-        当前历史范围内没有完整方案。{{
-          thread.collaborationMode === 'plan' ? '回到对话继续讨论，' : '可在输入框右上角开启 Plan 模式，'
-        }}让 Codex 整理方案后，在这里核对并设置任务目标。
+        {{
+          thread.collaborationMode === 'plan'
+            ? '回到对话讨论方案。'
+            : '可在输入框右上角开启 Plan 模式讨论方案。'
+        }}
+        收到方案后，在这里核对并设置目标。
       </p>
     </section>
     <p class="task-sample" dir="auto">{{ example }}</p>
     <button type="button" class="primary" @click="copyExample">复制计划示例</button>
-    <p class="muted" role="status">{{ notice || '只复制文字，保留原有草稿。' }}</p>
+    <p class="muted" role="status">{{ notice || '只复制，保留草稿。' }}</p>
   </template>
-  <p v-if="canPreview" class="muted">请确认方案已包含最新讨论。下一步可编辑目标，确认前不会开工。</p>
+  <p v-if="canPreview" class="muted">下一步可编辑目标，确认后才开工。</p>
   <div class="task-line plan-actions">
     <button type="button" class="outline" @click="emit('discuss')">继续讨论</button>
     <button
-      v-if="canPreview && proposal"
       type="button"
-      class="primary"
+      :class="canPreview ? 'primary' : 'outline'"
       :disabled="busy"
-      @click="emit('goal', proposal)"
+      @click="emit('goal', canPreview && proposal ? proposal : undefined)"
     >
-      设置任务目标
+      {{ canPreview ? '设置任务目标' : '查看任务目标' }}
     </button>
-    <button v-else type="button" class="outline" :disabled="busy" @click="emit('goal')">查看任务目标</button>
   </div>
 </template>
 <style scoped>

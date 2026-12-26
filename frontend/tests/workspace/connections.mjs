@@ -665,3 +665,123 @@ test('connections: reopening ignores the previous credential read', async () => 
     assert.equal(reads, 2)
   })
 })
+
+test('connections: plan tool settings require fresh confirmation for the displayed online account', async () => {
+  await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
+    page.setDefaultTimeout(6500)
+    await page.clock.install()
+    const reads = []
+    const patches = []
+    const epochs = { east: 'east-1', west: 'west-1' }
+    const targetOf = (request) => new URL(request.url()).pathname.split('/')[4]
+    await page.route('**/api/v2/targets/*/credentials', (route) =>
+      route.fulfill({ json: { active: null, candidate: null } }),
+    )
+    await page.route('**/api/v2/targets/*/status', (route) => {
+      const targetId = targetOf(route.request())
+      const connectionEpoch = epochs[targetId]
+      return route.fulfill({
+        json: {
+          targetId,
+          connectionEpoch,
+          state: connectionEpoch ? 'online' : 'offline',
+          binding: { linuxUser: targetId, address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' },
+        },
+      })
+    })
+    await page.route('**/api/v2/targets/*/plan-tool*', (route) => {
+      const request = route.request()
+      const targetId = targetOf(request)
+      if (request.method() === 'GET') {
+        const epoch = new URL(request.url()).searchParams.get('epoch')
+        reads.push([targetId, epoch])
+        const enabled = patches.length > 0
+        const revision = (enabled ? 'c' : targetId === 'east' ? 'a' : 'b').repeat(64)
+        return route.fulfill({
+          json: { targetId, epoch, enabled, effective: enabled, writable: true, reason: null, revision },
+        })
+      }
+      assert.equal(request.method(), 'PATCH')
+      const { operationId, ...body } = request.postDataJSON()
+      assert.ok(operationId)
+      patches.push({ targetId, ...body })
+      return route.fulfill({
+        json: {
+          targetId,
+          threadId: null,
+          operationId,
+          action: 'plan_tool',
+          state: 'confirmed',
+          reviewed: false,
+          updatedAt: 1,
+        },
+      })
+    })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    await page.setViewportSize({ width: 375, height: 760 })
+    const details = page.getByRole('dialog', { name: '连接详情', exact: true })
+    const action = (name) => details.getByRole('button', { name, exact: true })
+    const settings = details.getByText('计划工具设置', { exact: true })
+    const open = async (target) => {
+      await page
+        .locator('[data-environment-id="' + target + '"]')
+        .getByRole('button', { name: '详情', exact: true })
+        .click()
+      await settings.waitFor()
+      assert.equal(await action('确认开启').count(), 0)
+    }
+    await open('east')
+    assert.deepEqual(reads, [])
+    await settings.click()
+    await action('开启计划工具').click()
+    await action('取消').click()
+    await action('开启计划工具').click()
+    await action('确认开启').waitFor()
+    await action('关闭连接详情').click()
+    await open('west')
+    assert.deepEqual(reads, [['east', 'east-1']])
+    await settings.click()
+    await details.getByText('west@192.0.2.42 · 系统账号').waitFor()
+    await action('开启计划工具').click()
+    const confirm = action('确认开启')
+    await confirm.waitFor()
+    // A new SSH connection to the same account must discard the old confirmation.
+    epochs.west = 'west-2'
+    await page.clock.runFor(10001)
+    await confirm.waitFor({ state: 'detached' })
+    assert.deepEqual(patches, [])
+    await settings.click()
+    await action('开启计划工具').click()
+    assert.deepEqual(patches, [])
+    await confirm.evaluate((el) => {
+      el.click()
+      el.click()
+    })
+    await details.getByText(/账号配置已保存/).waitFor()
+    assert.deepEqual(reads, [
+      ['east', 'east-1'],
+      ['west', 'west-1'],
+      ['west', 'west-2'],
+      ['west', 'west-2'],
+    ])
+    await action('关闭计划工具').click()
+    await action('确认关闭').waitFor()
+    epochs.west = null
+    controls.setTargetConnection('west', 'offline')
+    await page.clock.runFor(10001)
+    await details.locator('.connection-detail-state[data-state="offline"]').waitFor()
+    assert.equal(await settings.count(), 0)
+    assert.equal(await action('确认关闭').count(), 0)
+    assert.deepEqual(patches, [
+      {
+        targetId: 'west',
+        enabled: true,
+        connectionEpoch: 'west-2',
+        confirmed: true,
+        expectedRevision: 'b'.repeat(64),
+      },
+    ])
+    assert.deepEqual(commandWrites, [])
+    assert.deepEqual(lifecycleWrites, [])
+  })
+})

@@ -80,7 +80,7 @@ class Wire:
         method = message.get("method")
         if method == "initialized":
             return
-        if method in ("thread/items/list", "thread/items/read"):
+        if method in ("thread/items/list", "thread/items/read", "config/read"):
             self.requests.put_nowait((self, message))
             return
         if method == "account/read":
@@ -100,7 +100,7 @@ class Wire:
         elif method == "thread/loaded/list":
             self.reply(message, {"data": [PAGE["threadId"]]})
         elif method == "initialize":
-            self.reply(message, {})
+            self.reply(message, {"codexHome": "/synthetic/.codex", "userAgent": "codex-rc/0.180.0 (Fixture)"})
         else:
             raise AssertionError(f"Unexpected outbound method: {method}")
 
@@ -142,6 +142,34 @@ class HistoryChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.rpc.closed.is_set())
         self.assertEqual(await self.rpc.call("thread/loaded/list", {}), {"data": [PAGE["threadId"]]})
         self.assertTrue(self.primary.requests.empty())
+
+    async def test_oversized_config_only_retires_the_guarded_read_channel(self):
+        checks = []
+        params = {"includeLayers": True, "excludeOrigins": True}
+        read = asyncio.create_task(
+            self.rpc.call("config/read", params, before_send=lambda: checks.append(True))
+        )
+        child, message = await self.request("config/read")
+        self.assertEqual(message["params"], params)
+        self.assertEqual(checks, [True])
+        for invalid in ({}, {**params, "cwd": "/x"}, {**params, "includeLayers": 1}):
+            for rpc in (self.rpc, self.rpc._history):
+                with self.assertRaises(PermissionError):
+                    await rpc.call("config/read", invalid)
+        with self.assertRaises(PermissionError):
+            await self.rpc._history.call("config/value/write", {})
+        child.oversize()
+        with self.assertRaises(RpcError) as exc:
+            await asyncio.wait_for(read, 2)
+        self.assertEqual(exc.exception.reason, "history_too_large")
+        self.assertTrue(child.closed)
+        self.assertFalse(any(m["method"] == "config/read" for m in self.primary.sent))
+        await self.assert_live()
+        next_page = self.page()
+        replacement, request = await self.request()
+        self.assertIsNot(replacement, child)
+        replacement.reply(request)
+        await next_page
 
     async def test_item_methods_share_lazy_channel_and_live_rpc_remains_independent(self):
         await self.assert_live()

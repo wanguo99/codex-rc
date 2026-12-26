@@ -898,7 +898,12 @@ const inputReady = computed(
     !attachmentReading.value &&
     !composerInput.value?.composing,
 )
-function send(template?: string) {
+async function requestPlan(scope: SessionRef, text: string, signal: AbortSignal) {
+  if (!planMode.canRequestSteps(scope) || !inputReady.value || signal.aborted)
+    return '会话已变化，请重新核对。'
+  return (await send(text, signal)) ? '' : commandError.value || '请核对发送结果。'
+}
+function send(template?: string, planSignal?: AbortSignal) {
   const scope = selected.value
   const thread = commands.control.value?.thread
   const { text, valid } = template === undefined ? messageInput.value : composerText(template, 'prompt')
@@ -910,7 +915,8 @@ function send(template?: string) {
   if (original) fileError.value = ''
   const message = {
     kind: 'message' as const,
-    followCurrent: commands.control.value?.serialMessages || undefined,
+    // A plan request must stay on the turn the user inspected.
+    followCurrent: (!planSignal && commands.control.value?.serialMessages) || undefined,
     inputVersion: commands.control.value?.inputVersion ?? undefined,
     text,
     expectedTurnId,
@@ -922,12 +928,13 @@ function send(template?: string) {
     [text, ...documents.map(formatFileAttachment), ...attachments.map(() => '[image]')]
       .filter(Boolean)
       .join('\n'),
-    { expectedTurnId, textOnly: !attachments.length && !documents.length, message },
+    { expectedTurnId, textOnly: !attachments.length && !documents.length, message, planUpdate: !!planSignal },
     original?.restore,
   )
-  void commands.submit(message, preview)
+  const result = commands.submit(message, preview, planSignal)
   if (commands.sendingMessage.value) reader.followReply()
   if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
+  return result
 }
 const retryPrompt = ref<{
   id: string
@@ -969,6 +976,15 @@ function retryMessage() {
     return
   }
   const { expectedTurnId, inputVersion } = prompt
+  if (
+    item.planUpdate &&
+    (!planMode.canRequestSteps(item.scope) ||
+      expectedTurnId !== item.message.expectedTurnId ||
+      inputVersion !== item.message.inputVersion)
+  ) {
+    commandError.value = '会话已变化，请从工作计划重新发起。'
+    return
+  }
   void commands.submit(
     { ...item.message, expectedTurnId, inputVersion, followCurrent: undefined },
     attempt(item),
@@ -3342,6 +3358,8 @@ function openTerminal() {
               writable: writeReady,
               changeGoal: commands.changeGoal,
               reviewGoal: commands.reviewKnown,
+              environment: menuRow.label,
+              requestPlan: inputReady && planMode.canRequestSteps(menuRow) ? requestPlan : undefined,
               planStartAllowed: sameSelection(menuRow) && planMode.enabled.value,
               startPlan: planMode.startPlan,
             }

@@ -47,6 +47,12 @@ class RpcError(Exception):
             reason = "items_list_unavailable"
         elif (
             code == -32600
+            and isinstance(error.get("data"), dict)
+            and error["data"].get("config_write_error_code") == "configVersionConflict"
+        ):
+            reason = "config_version_conflict"
+        elif (
+            code == -32600
             and isinstance(message, str)
             and re.fullmatch(
                 r"thread [0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12} is not materialized yet; "
@@ -93,6 +99,7 @@ class AppServer:
         self.sequence = 0
         self.send_lock = asyncio.Lock()
         self.codex_home: str | None = None
+        self.server_version: tuple[int, int, int] | None = None
         self._dispatch_checks: dict[asyncio.Task, Callable[[], Awaitable[None]]] = {}
 
     @contextmanager
@@ -109,6 +116,7 @@ class AppServer:
 
     async def connect(self) -> None:
         self.codex_home = None
+        self.server_version = None
         self.ws = await self.transport.connect()
         self.closed.clear()
         self.reader = asyncio.create_task(self._read())
@@ -126,46 +134,59 @@ class AppServer:
             await self.send({"method": "initialized"})
             if isinstance(initialized, dict) and isinstance(initialized.get("codexHome"), str):
                 self.codex_home = initialized["codexHome"]
+            # Config writers need a recognized native build as well as a
+            # compatible protocol. Do not retain host details from userAgent.
+            agent = initialized.get("userAgent") if isinstance(initialized, dict) else None
+            if isinstance(agent, str) and (
+                version := re.match(r"[^\s/]+/([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(?:\s|$)", agent)
+            ):
+                self.server_version = (int(version[1]), int(version[2]), int(version[3]))
         except BaseException:
             await self.close()
             raise
+
+    def _receive(self, raw: str | bytes) -> None:
+        # Keep parsed frames, futures and upstream errors out of the idle
+        # reader's locals. A config/read can contain unrelated private data.
+        try:
+            msg = json.loads(raw)
+            if not isinstance(msg, dict):
+                raise ValueError("Invalid message envelope")
+            if "id" in msg and not isinstance(msg["id"], (str, int)):
+                raise ValueError("Invalid request id")
+            if "method" in msg and (
+                not isinstance(msg["method"], str)
+                or (msg.get("params") is not None and not isinstance(msg["params"], dict))
+            ):
+                raise ValueError("Invalid notification envelope")
+        except (ValueError, TypeError):
+            log.warning("Ignored malformed App Server envelope")
+            return
+        self.sequence += 1
+        if "method" not in msg and "id" in msg:
+            f = self.waiters.get(msg["id"])
+            if f is not None and not f.done():
+                if "error" in msg:
+                    e = msg["error"] if isinstance(msg["error"], dict) else {}
+                    f.set_exception(RpcError.from_wire(e))
+                else:
+                    if not isinstance(msg.get("result"), dict):
+                        f.set_exception(ConnectionError("Invalid RPC result"))
+                    else:
+                        f.set_result((msg["result"], self.sequence))
+        elif "method" in msg:
+            try:
+                self.event(msg, self.sequence)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                log.warning("Ignored malformed App Server event")
 
     async def _read(self) -> None:
         oversized = False
         try:
             assert self.ws is not None
             async for raw in self.ws:
-                try:
-                    msg = json.loads(raw)
-                    if not isinstance(msg, dict):
-                        raise ValueError("Invalid message envelope")
-                    if "id" in msg and not isinstance(msg["id"], (str, int)):
-                        raise ValueError("Invalid request id")
-                    if "method" in msg and (
-                        not isinstance(msg["method"], str)
-                        or (msg.get("params") is not None and not isinstance(msg["params"], dict))
-                    ):
-                        raise ValueError("Invalid notification envelope")
-                except (ValueError, TypeError):
-                    log.warning("Ignored malformed App Server envelope")
-                    continue
-                self.sequence += 1
-                if "method" not in msg and "id" in msg:
-                    f = self.waiters.get(msg["id"])
-                    if f is not None and not f.done():
-                        if "error" in msg:
-                            e = msg["error"] if isinstance(msg["error"], dict) else {}
-                            f.set_exception(RpcError.from_wire(e))
-                        else:
-                            if not isinstance(msg.get("result"), dict):
-                                f.set_exception(ConnectionError("Invalid RPC result"))
-                            else:
-                                f.set_result((msg["result"], self.sequence))
-                elif "method" in msg:
-                    try:
-                        self.event(msg, self.sequence)
-                    except (ValueError, KeyError, TypeError, AttributeError):
-                        log.warning("Ignored malformed App Server event")
+                self._receive(raw)
+                del raw
         except asyncio.CancelledError:
             raise
         except Exception as exc:

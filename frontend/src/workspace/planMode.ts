@@ -1,9 +1,24 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { goalFields } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
+import type { CommandControl } from '../domain/operation'
 import type { useCommands } from './commandStore'
 
 const introduction = '这条会话的其他客户端也会切到 Plan。直接发消息讨论，确认方案后再开始开发。'
+
+export function acceptsPlanUpdate(control: CommandControl | null) {
+  const t = control?.thread
+  return !!(
+    control?.inputVersion &&
+    // RC-created threads can have a verified initial settings revision
+    // without a mode name. A normal message does not apply a mode override.
+    t &&
+    (t.collaborationMode === 'default' || (!t.collaborationMode && t.modeRevision)) &&
+    !t.needsAttention &&
+    !t.pendingCount &&
+    ((t.status === 'idle' && !t.activeTurnId) || (t.status === 'active' && t.activeTurnId))
+  )
+}
 
 // Only settings and the explicit goal write mutate the thread. The intervening
 // control refresh must confirm the very same account, selection and proposal.
@@ -47,6 +62,9 @@ export function usePlanMode(
     )
   })
   const enabled = computed(() => idle.value && !changing.value && !starting.value)
+  function canRequestSteps(scope: SessionRef) {
+    return !changing.value && ready(scope) && acceptsPlanUpdate(commands.control.value)
+  }
   async function toggle() {
     const thread = commands.control.value?.thread
     if (!enabled.value || !thread?.modeRevision) return
@@ -150,5 +168,5 @@ export function usePlanMode(
       starting.value = false
     }
   }
-  return { enabled, changing, starting, notice, toggle, startPlan }
+  return { enabled, changing, starting, notice, toggle, startPlan, canRequestSteps }
 }

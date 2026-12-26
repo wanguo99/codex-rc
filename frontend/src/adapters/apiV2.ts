@@ -46,7 +46,7 @@ const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + pat
 const getWorkspace = <T>(path: string, signal: AbortSignal, onBusy?: () => void) =>
   getWhenAvailable<T>('/api/v2' + path, signal, onBusy)
 const CATALOG_PAGE_SIZE = 30
-const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
+export const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
 const threadPath = (ref: SessionRef) =>
   targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
 function checkThread(
@@ -59,10 +59,27 @@ function checkThread(
 }
 const operationPath = (target: string, id: string) =>
   targetPath(target) + '/operations/' + encodeURIComponent(id)
-const readOperation = (target: string, id: string, signal: AbortSignal) =>
+export const readOperation = (target: string, id: string, signal: AbortSignal) =>
   request<OperationView>('/api/v2' + operationPath(target, id), undefined, 'GET', signal, false)
 
-async function submitOperation(
+export async function reviewOperation(
+  ref: OperationHistoryItem,
+  signal: AbortSignal,
+): Promise<CommandRecord> {
+  const { id } = ref
+  const current = lifecycleRecord(await readOperation(ref.target, id, signal), id, ref)
+  if (signal.aborted) throw new Error('操作核对已取消。')
+  if (!ref.action || current.action !== ref.action) throw new Error('操作记录范围不匹配。')
+  if (operationSettled(current)) return current
+  if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
+  const result = await request<OperationView>('/api/v2' + operationPath(ref.target, id) + '/review', {})
+  const reviewed = lifecycleRecord(result, id, ref)
+  if (reviewed.state !== 'unknown' || !reviewed.reviewed || reviewed.action !== ref.action)
+    throw new Error('操作核对响应不匹配。')
+  return reviewed
+}
+
+export async function submitOperation(
   path: string,
   scope: EnvironmentScope,
   fields: object,
@@ -665,19 +682,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       operations,
     }
   }
-  async reviewOperation(ref: OperationHistoryItem, signal: AbortSignal): Promise<CommandRecord> {
-    const { id } = ref
-    const current = await this.readLifecycleOperation(ref, id, signal)
-    if (signal.aborted) throw new Error('操作核对已取消。')
-    if (!ref.action || current.action !== ref.action) throw new Error('操作记录范围不匹配。')
-    if (operationSettled(current)) return current
-    if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
-    const result = await request<OperationView>('/api/v2' + operationPath(ref.target, id) + '/review', {})
-    const reviewed = lifecycleRecord(result, id, ref)
-    if (reviewed.state !== 'unknown' || !reviewed.reviewed || reviewed.action !== ref.action)
-      throw new Error('操作核对响应不匹配。')
-    return reviewed
-  }
+  readonly reviewOperation = reviewOperation
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
     const result = await readOperation(ref.target, id, signal)
     return operationRecord(result, id, ref)

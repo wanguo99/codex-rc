@@ -18,6 +18,7 @@ import { operationBlocked, operationSettled, type CommandRecord } from '../domai
 import { mergePages } from '../liveTranscript'
 import TaskGoal from './TaskGoal.vue'
 import TaskPlan from './TaskPlan.vue'
+import PlanActions from './PlanActions.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 
 export type TaskContext = {
@@ -27,6 +28,8 @@ export type TaskContext = {
   writable: (signal?: AbortSignal) => boolean
   changeGoal: ReturnType<typeof useCommands>['changeGoal']
   reviewGoal: (scope: SessionRef, result: CommandRecord) => void
+  environment: string
+  requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal) => Promise<string>
   planStartAllowed: boolean
   startPlan: ReturnType<typeof usePlanMode>['startPlan']
 }
@@ -418,7 +421,16 @@ async function submit(objective?: string) {
           :busy="busy"
           @goal="navigate('goal', $event)"
           @discuss="emit('discuss')"
-        />
+        >
+          <PlanActions
+            :scope="scope"
+            :thread="thread"
+            :environment="environment"
+            :request-plan="requestPlan"
+            :busy="busy"
+            :writable="writable()"
+          />
+        </TaskPlan>
         <template v-else>
           <TaskGoal
             v-model:change="change"
