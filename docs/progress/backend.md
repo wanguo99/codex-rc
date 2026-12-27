@@ -1,5 +1,30 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-07"></a>
+## 2026-12-28 · P0-07 自助注册与找回核验
+
+`83440cf` 对应 151–153，补验 F02-003 和 F03-001。前 153 项中 136 项已实现，17 项部分实现。942 项尚余 806 项。下一批 P0-08 复核找回消费竞争、设备失效与阶段总验收。
+
+- F03-038、039 在注册默认关闭、配置开启、环境变量开启三种情形核验入口。注册仅产生普通账号、空工作区及恢复码摘要，保留定向邀请预留。容量第 1,000 人成功，下一人拒绝。审计触发器拒绝写入无残留。成功页仅展示一次恢复码，返回登录时未签发会话。
+- F03-045 允许恢复码、单问题或二者联合，管理员必须含码。合成普通账号、管理员及四种配置在两个后端验证，联合方式分别漏一项均 403。身份未知或问题错误仍走一次替代摘要验证。新密码与旧密码、用户名或答案相同时拒绝。用同一密码工作许可完成核验与编码，在排他事务复读原记录后才消费。完整 H023 使登录与资料页能够展示实际找回能力。
+- 原版 Chromium 双端实测注册、找回、重新配置、二次找回、设备退出和账号切换。可选能力缺省另用合成浏览器响应。预验发现已失效工作台连接被关闭时，Rust 缺少关闭码且重连返回 401，Python 为 1008 和 403。两端均拒绝旧凭据，P0-08 跟进。
+
+### P0-07 验证证据
+
+Linux x64 调试程序 `83440cf58b3b8830dc8dccb21fd2e06b6fd878db` 的 SHA-256 为 `78305e5089c63be8c92f3eb5aaac1ffaf9635adf91e74e51a5b608f07b8b0fd4`。Rust 格式、Clippy、116 项单测、40 项主线 Python、13 项清单与差异单测、schema、Ruff、三项前端身份检查及隔离 CLI 双客户端通过。独立差异运行器仅 H016、H114 既有差距，退出 2。Windows x64 交叉构建和 Apple Silicon 交叉检查、Zig 补充链接含测试程序通过，两平台缺实机，未使用 Apple SDK。隔离回退点 `a8d6465`。
+
+```bash
+export PYTHONPATH=backend:tests
+for t in registration recovery_proofs recovery_browser account_budgets login login_guards auth; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+for t in accounts tickets; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" --binary "$RC" --dist "$DIST"
+done
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-06"></a>
 ## 2026-12-28 · P0-06 取消、设备切换与迟到确认
 
