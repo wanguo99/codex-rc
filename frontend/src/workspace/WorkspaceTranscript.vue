@@ -55,7 +55,6 @@ const props = defineProps<{
   updateExpandedText: (key: string, text?: string) => void
 }>()
 const emit = defineEmits<{
-  read: []
   toggleExecution: []
   deliveryAction: [id: string, origin: HTMLElement]
 }>()
@@ -141,17 +140,6 @@ const matchedBlock = computed(() => {
       )?.key
     : undefined
 })
-function tapText(event: MouseEvent) {
-  if (
-    !event.defaultPrevented &&
-    event.target instanceof Element &&
-    !event.target.closest(
-      'button,a,input,textarea,select,label,summary,[contenteditable],[role=button],[role=switch],[role=link],[tabindex]:not(.transcript)',
-    ) &&
-    window.getSelection()?.isCollapsed
-  )
-    emit('read')
-}
 </script>
 
 <template>
@@ -163,7 +151,6 @@ function tapText(event: MouseEvent) {
       role="region"
       aria-label="会话消息"
       tabindex="0"
-      @click="tapText"
       @wheel.passive="reader.intent"
       @pointerdown.self="reader.intent"
       @touchmove.passive="reader.intent"
