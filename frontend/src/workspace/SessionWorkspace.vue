@@ -87,6 +87,7 @@ import {
   captureSessionAlerts,
   useCatalogCoordinator,
   useSessionList,
+  useSessionReorder,
   useScopedPreferences,
   useCatalogActions,
   useCatalogScan,
@@ -95,7 +96,6 @@ import {
   rowKey,
   type SessionRowRef as Row,
 } from '../features/catalog'
-import { useSessionReorder } from './sessionReorderStore'
 import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
 import { useSessionManagement } from './sessionManagementStore'
 import { matchesSession } from '../appearance'
@@ -2311,7 +2311,7 @@ onBeforeUnmount(runtime.stop)
               :batch="
                 batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined
               "
-              :pinned="prefs.data(row).pins.includes(row.threadId)"
+              :pinned="group.pinned"
               :quick-actions="
                 !batchMode && (!archived || manageThreads)
                   ? {

@@ -26,3 +26,23 @@ export function applyScopedManualOrder<T>(
     return bucket.rows[bucket.next++]
   })
 }
+
+// Keyboard and pointer gestures share the exact same visible tier. Only its
+// slots can move. The caller supplies the target/epoch/thread key.
+export function moveManualRow<T extends object>(
+  rows: readonly T[],
+  source: T,
+  destination: T | number,
+  key: (row: T) => string,
+) {
+  const indexOf = (row: T) => {
+    const id = key(row)
+    return rows.findIndex((item) => key(item) === id)
+  }
+  const from = indexOf(source)
+  const to = typeof destination === 'number' ? from + destination : indexOf(destination)
+  if (from < 0 || from === to || !rows[to]) return
+  const order = [...rows]
+  order.splice(to, 0, ...order.splice(from, 1))
+  return order
+}

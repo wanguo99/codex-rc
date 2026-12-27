@@ -102,23 +102,30 @@ export function sortRows<T extends CatalogRow>(
     (r) => localRanks.get(r) ?? Number.MAX_SAFE_INTEGER,
   )
   if (!manualRank) return local
+  // Resolve each eligible global rank once, including any temporary overlay.
+  const globalRanks = new Map<T, number>()
+  for (const row of local) {
+    if (showsAttention(row) || !editable(row)) continue
+    const rank = manualRank(row)
+    // A filtered first move leaves hidden legacy rows with only a local slot.
+    // Keep that slot, but let genuinely new rows follow ranked sessions.
+    if (rank === undefined && localRanks.has(row)) continue
+    globalRanks.set(row, rank ?? Number.MAX_VALUE)
+  }
   return applyScopedManualOrder(
     local,
-    (r) => {
-      if (showsAttention(r) || !editable(r)) return null
-      // A filtered first move leaves hidden legacy rows with only a local slot.
-      // Keep that slot, but let genuinely new rows follow ranked sessions.
-      if (manualRank(r) === undefined && localRanks.has(r)) return null
-      return String(pinned.has(r))
-    },
-    (r) => manualRank(r) ?? Number.MAX_VALUE,
+    (r) => (globalRanks.has(r) ? String(pinned.has(r)) : null),
+    (r) => globalRanks.get(r)!,
   )
 }
 export function sections<T extends CatalogRow>(rows: T[], pref: (r: T) => CatalogPreference): Section<T>[] {
   const pinned: Section<T> = { id: 'pinned:flat', pinned: true, rows: [] }
   const ordinary: Section<T> = { id: 'flat', pinned: false, rows: [] }
+  const pins = new Map<CatalogPreference, Set<string>>()
   for (const row of rows) {
-    const section = pref(row).pins.includes(row.thread.id) ? pinned : ordinary
+    const organization = pref(row)
+    if (!pins.has(organization)) pins.set(organization, new Set(organization.pins))
+    const section = pins.get(organization)!.has(row.thread.id) ? pinned : ordinary
     section.rows.push(row)
   }
   return [pinned, ordinary].filter((section) => section.rows.length)

@@ -1,9 +1,10 @@
-import type { DragSlot } from '../rowDrag'
+import { moveManualRow } from '../../domain/manualOrder'
+import type { DragSlot } from '../../shared/browser/rowDrag'
 import { shallowRef, watch, type Ref, type WatchSource } from 'vue'
-import type { SessionRef } from '../domain/scope'
-import type { SortMode } from '../domain/sessionSorting'
-import { rowKey, type SessionRowRef as Row } from '../features/catalog'
-import type { useScopedPreferences } from '../features/catalog'
+import type { SessionRef } from '../../domain/scope'
+import type { SortMode } from '../../domain/sessionSorting'
+import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import type { useScopedPreferences } from './preferencesStore'
 
 type Options = {
   batchMode: Readonly<Ref<boolean>>
@@ -37,12 +38,11 @@ export function useSessionReorder(options: Options) {
     showToast('会话列表已变化，请重新拖动。')
     return false
   }
-  async function reorder(row: Row, target: Row) {
+  async function reorder(row: Row, target: Row | number) {
     if (!reorderable(row)) return
     const siblings = siblingsOf(row)
-    const from = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
-    const to = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(target))
-    if (from < 0 || to < 0 || from === to) return
+    const order = moveManualRow(siblings, row, target, rowKey)
+    if (!order) return
     // Opening a row can still be saving its read marker when the user
     // drags it. Wait for that revision, without queuing a second move.
     saving.value = true
@@ -54,9 +54,6 @@ export function useSessionReorder(options: Options) {
         const ok = (await Promise.all(pending)).every(Boolean)
         if (!ok || started !== generation || !unchanged(row, siblings.map(rowKey))) return
       }
-      const order = [...siblings]
-      order.splice(from, 1)
-      order.splice(to, 0, row)
       const previous = sort.value
       const saved = prefs.reorder(order)
       sort.value = 'manual'
@@ -69,10 +66,7 @@ export function useSessionReorder(options: Options) {
     }
   }
   function move(row: Row, offset: number) {
-    const siblings = siblingsOf(row)
-    const index = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
-    if (index < 0 || !siblings[index + offset]) return
-    void reorder(row, siblings[index + offset])
+    void reorder(row, offset)
   }
   function startDrag(row: Row, event: PointerEvent) {
     if (!event.isPrimary || drag.value || !reorderable(row)) return

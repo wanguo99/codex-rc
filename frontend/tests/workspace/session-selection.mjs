@@ -123,6 +123,10 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
       const source = sessionRow('项目 A')
       await page.locator('.thread-entry.pinned').nth(1).waitFor()
       await waitForOrder(page, ['项目 A', '项目 B', '辅助项目'])
+      // Shrinking the list and swiping can legitimately trigger the next
+      // page. Load it explicitly so the post-drop count is deterministic.
+      await page.getByRole('button', { name: /加载更多会话/ }).click()
+      await sessionRow('历史项目').waitFor()
       const avatar = source.locator('.avatar')
       const list = page.getByRole('complementary', { name: '会话列表' })
       const scroll = await avatar.evaluateHandle((el) => {
@@ -188,7 +192,7 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
         () => document.querySelector('select[aria-label="会话排序"]').value === 'manual',
       )
       await list.waitFor()
-      await waitForOrder(page, ['项目 B', '项目 A', '辅助项目'])
+      await waitForOrder(page, ['项目 B', '项目 A', '辅助项目', '历史项目'])
       assertSavedOrder(ctx, true, { east: { shared: 1 }, west: { shared: 0 } })
       assert.deepEqual(preferences.east.data.pins, [a.id])
       assert.deepEqual(preferences.west.data.pins, [b.id])
@@ -204,6 +208,21 @@ test('session touch: swipe from avatar scrolls, hold text to reorder pinned acco
     { hasTouch: true, viewport: { width: 390, height: 740 } },
   )
 })
+
+async function settleSlotAnimations(page) {
+  // A move may queue a frame after the placeholder is first shown. Wait
+  // for the slot animation from this move before reading row geometry.
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .querySelector('.sorting-rows')
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect.getTiming().duration === 190)
+        .map((a) => a.finished),
+    ),
+  )
+}
 
 test('session slots: neighbours move successively on drag and reversal', async () => {
   await withWorkspaceFixture(async (ctx) => {
@@ -226,15 +245,7 @@ test('session slots: neighbours move successively on drag and reversal', async (
     for (const to of [1, 2, 1, 0, 1, 2]) {
       await page.mouse.move(x, boxes[to].y + 18, { steps: 4 })
       await page.locator('[data-drag-slot]').waitFor()
-      await page.evaluate(() =>
-        Promise.all(
-          document
-            .querySelector('.sorting-rows')
-            .getAnimations({ subtree: true })
-            .filter((a) => a.effect.getTiming().duration === 190)
-            .map((a) => a.finished),
-        ),
-      )
+      await settleSlotAnimations(page)
       const order = await rows.evaluateAll((nodes) =>
         nodes
           .slice(0, 4)
@@ -363,15 +374,7 @@ test('session slots: dragging past another account moves its row and keeps ident
     await page.mouse.move(...start)
     await page.mouse.down()
     await page.mouse.move(...end, { steps: 8 })
-    await page.evaluate(() =>
-      Promise.all(
-        document
-          .querySelector('.sorting-rows')
-          .getAnimations({ subtree: true })
-          .filter((a) => a.effect.getTiming().duration === 190)
-          .map((a) => a.finished),
-      ),
-    )
+    await settleSlotAnimations(page)
     assert.ok((await center('项目 B'))[1] < middle[1] - 10)
     const gate = Promise.withResolvers()
     await page.route('**/session-order', async (route) => {
@@ -632,5 +635,81 @@ test('session slots: a stale account revision reloads both targets without repla
     await page.reload()
     await waitForOrder(page, ['项目 A', '项目 B', '辅助项目'])
     assert.equal(ctx.sessionOrderWrites.length, 1)
+  })
+})
+
+test('W09-112/118: a burst measures only displaced rows, Escape cancels the queued frame without a write', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, b, created, deviceFilter } = ctx
+    ctx.updateAttention(false, undefined, false)
+    for (let i = 0; i < 30; i++)
+      created.push({ target: 'west', thread: { ...b, id: 'frame-' + i, title: '移位 ' + i } })
+    await loginWorkspace(ctx, { expectedRows: 33 })
+    await deviceFilter.selectOption('west')
+    const rows = page.locator('.thread-list .thread-entry')
+    await rows.nth(30).waitFor()
+    const [source, second, third] = await rows.evaluateAll((nodes) => {
+      const first = nodes[0].querySelector('.thread-row')
+      first.addEventListener(
+        'pointerdown',
+        (e) => {
+          first.dataset.dragTestPointer = String(e.pointerId)
+        },
+        { once: true },
+      )
+      return nodes.slice(0, 3).map((n) => n.getBoundingClientRect().toJSON())
+    })
+    const x = source.x + 75
+    await page.mouse.move(x, source.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(x, second.y + 20)
+    await page.waitForFunction(() => document.querySelector('[data-drag-slot]')?.style.order === '1')
+    const result = await rows.first().evaluate(
+      async (row, { x, y1, y2 }) => {
+        const el = row.querySelector('.thread-row')
+        const measures = new Set()
+        let count = 0
+        const measure = Element.prototype.getBoundingClientRect
+        Element.prototype.getBoundingClientRect = function () {
+          if (this.classList.contains('thread-entry')) {
+            measures.add(this)
+            count++
+          }
+          return measure.call(this)
+        }
+        const move = (y) =>
+          el.dispatchEvent(
+            new PointerEvent('pointermove', {
+              pointerId: Number(el.dataset.dragTestPointer),
+              isPrimary: true,
+              clientX: x,
+              clientY: y,
+            }),
+          )
+        try {
+          for (let i = 0; i < 32; i++) move(i % 2 ? y2 : y1)
+          const before = count
+          await new Promise(requestAnimationFrame)
+          const order = row.style.order
+          const moved = count
+          move(y1)
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+          await new Promise(requestAnimationFrame)
+          return { before, moved, count, rows: measures.size, order }
+        } finally {
+          Element.prototype.getBoundingClientRect = measure
+        }
+      },
+      { x, y1: second.y + 20, y2: third.y + 20 },
+    )
+    assert.equal(result.before, 0)
+    assert.equal(result.rows, 3)
+    assert.ok(result.moved === 3 || result.moved === 6)
+    assert.equal(result.count, result.moved)
+    assert.equal(result.order, '2')
+    await page.mouse.up()
+    assert.equal(await page.locator('[data-drag-slot],.drag-preview,.sorting-rows').count(), 0)
+    assert.ok(await rows.evaluateAll((nodes) => nodes.every((row) => !row.style.order)))
+    assert.equal(ctx.sessionOrderWrites.length, 0)
   })
 })

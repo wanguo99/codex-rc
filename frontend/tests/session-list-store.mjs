@@ -41,8 +41,8 @@ const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
   '/src/workspace/interactionSnapshotReads.ts',
 )
 const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
-const { useSessionReorder } = await vite.ssrLoadModule('/src/workspace/sessionReorderStore.ts')
-const { rowDrag } = await vite.ssrLoadModule('/src/rowDrag.ts')
+const { useSessionReorder } = await vite.ssrLoadModule('/src/features/catalog/sessionReorderStore.ts')
+const { rowDrag } = await vite.ssrLoadModule('/src/shared/browser/rowDrag.ts')
 const { defaults, loadAppearance, matchesSession, saveAppearance } =
   await vite.ssrLoadModule('/src/appearance.ts')
 const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.ts')
@@ -3003,4 +3003,38 @@ test('settings: a late PUT after device replacement never starts a read with the
   await store.refreshMutes(4)
   assert.equal(await store.savePanel(store.appearance.value), false)
   assert.equal(calls.length, 2)
+})
+
+test('manual order reads one global rank per eligible row and preserves its pin tier', async () => {
+  const { sortRows, sections } = await vite.ssrLoadModule('/src/domain/catalog.ts')
+  const rows = [east, west].flatMap((s) =>
+    ['a', 'b', 'c', 'pending', 'locked'].map((id, i) => ({
+      ...s,
+      label: s.target,
+      thread: thread(id, i + 1, { needsAttention: id === 'pending' }),
+    })),
+  )
+  const eastPrefs = { ...emptyOrganization(), pins: ['a', 'b'] }
+  const westPrefs = { ...emptyOrganization(), pins: ['b'] }
+  const preference = (r) => (r.target === east.target ? eastPrefs : westPrefs)
+  const observed = new Set()
+  const ordered = sortRows(
+    rows,
+    preference,
+    (r) => r.thread.lastInputAt,
+    'manual',
+    (r) => {
+      assert.equal(observed.has(r), false)
+      observed.add(r)
+      return rows.indexOf(r)
+    },
+    (r) => r.thread.id !== 'locked',
+  )
+  assert.equal(observed.size, 6)
+  const [pinned, ordinary] = sections(ordered, preference)
+  assert.deepEqual(pinned.rows, [rows[0], rows[1], rows[6]])
+  assert.deepEqual(
+    ordinary.rows.filter((row) => observed.has(row)),
+    [rows[2], rows[5], rows[7]],
+  )
 })

@@ -25,7 +25,7 @@ import {
 import { operationBlocked, confirmedCreation } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/features/catalog/sessionFilters.ts'
-import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
+import { applyScopedManualOrder, moveManualRow } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
 import { createTranscriptBlocks, transcriptBlocks } from '../src/transcript.ts'
@@ -1276,4 +1276,25 @@ test('a text-free image placeholder or failed turn remains recoverable without a
     cache.park(ref, cacheBinding, snapshot)
     assert.deepEqual(cache.take(ref, cacheBinding), snapshot)
   }
+})
+
+test('W09-106/107/123: slot moves preserve source, raw IDs, peer boundaries and epoch', () => {
+  const a = { target: 'east', epoch: 'first', threadId: 'same' }
+  const b = { target: 'west', epoch: 'first', threadId: 'same' }
+  const c = { target: 'east', epoch: 'first', threadId: 'other' }
+  const rows = Object.freeze([a, b, c])
+  for (const [source, to] of [
+    [a, -1],
+    [c, 1],
+    [b, b],
+    [b, { ...a, epoch: 'old' }],
+    [{ ...a, epoch: 'old' }, c],
+  ]) {
+    assert.equal(moveManualRow(rows, source, to, sessionRefKey), undefined)
+  }
+  assert.deepEqual(moveManualRow(rows, { ...a }, 1, sessionRefKey), [b, a, c])
+  assert.deepEqual(moveManualRow(rows, b, -1, sessionRefKey), [b, a, c])
+  assert.deepEqual(moveManualRow(rows, c, a, sessionRefKey), [c, a, b])
+  assert.deepEqual(moveManualRow(rows, a, c, sessionRefKey), [b, c, a])
+  assert.deepEqual(rows, [a, b, c])
 })

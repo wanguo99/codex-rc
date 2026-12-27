@@ -271,7 +271,8 @@ export default defineConfig({
           if (/\/src\/workspace\/terminal(Workspace|Status|Socket)\.ts$/.test(id)) return 'terminalControls'
           // The initial list uses both drag and media rules. Keep them in one
           // transfer, also reused by the composer and the lazy directory picker.
-          if (id.endsWith('/src/rowDrag.ts') || id.endsWith('/src/shared/browser/media.ts')) return 'gestures'
+          if (id.endsWith('/src/shared/browser/rowDrag.ts') || id.endsWith('/src/shared/browser/media.ts'))
+            return 'gestures'
         },
       },
     },

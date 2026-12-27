@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { rowDrag, type DragSlot } from './rowDrag'
+import { rowDrag, type DragSlot } from './shared/browser/rowDrag'
 import { computed, nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './types'
 import type { SessionStatusTone } from './domain/sessionStatus'
@@ -128,6 +128,7 @@ function escapeActions(event: KeyboardEvent) {
     class="thread-entry"
     :data-thread-id="thread.id"
     :data-session-key="scopedKey"
+    :style="quickActions?.open ? { '--quick-action-count': actionCount } : undefined"
     @keydown.esc="escapeActions"
     :class="{
       selected,
@@ -267,7 +268,6 @@ function escapeActions(event: KeyboardEvent) {
 .quick-actions-open {
   overflow: hidden;
   container-type: inline-size;
-  --quick-action-count: v-bind(actionCount);
   --quick-panel-width: min(calc(58px * var(--quick-action-count)), calc(100cqw - 40px));
 }
 .quick-actions-open .thread-row {

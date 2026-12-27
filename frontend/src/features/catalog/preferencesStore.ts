@@ -44,9 +44,8 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
   function manualRank(row: SessionRef) {
     const view = records.value[key(row)]
     if (!view) return
-    const n =
-      preview.get(view.data.pins.includes(row.threadId))?.get(sessionRefKey(row)) ??
-      view.manualRanks?.[row.threadId]
+    const overlay = preview.size ? preview.get(view.data.pins.includes(row.threadId)) : undefined
+    const n = overlay?.get(sessionRefKey(row)) ?? view.manualRanks?.[row.threadId]
     return Number.isSafeInteger(n) ? n : undefined
   }
   async function pull(scope: Scope, revision = 0, force = false) {

@@ -1,4 +1,4 @@
-import { media } from './shared/browser/media'
+import { media } from './media'
 // Keep native scrolling until a stationary long press. Cancel the click that
 // some browsers synthesize after a short swipe or a completed drag.
 function blockClick(e: MouseEvent) {
@@ -39,6 +39,7 @@ export function rowDrag(
     active = preview(el.parentElement!, down)
     block()
     start(e)
+    return active
   }
   const timer = touch ? window.setTimeout(() => begin(down), 350) : 0
   function finish(e: PointerEvent) {
@@ -70,9 +71,11 @@ export function rowDrag(
           finish(e)
           return
         }
-        begin(e)
+        const initial = begin(e)
+        if (initial) move(e, initial.move(e, true))
+        return
       }
-      if (active) move(e, active.move(e))
+      move(e, active.move(e))
     },
     options,
   )
@@ -100,7 +103,8 @@ function preview(source: HTMLElement, down: PointerEvent) {
   const rows = Array.from(
     parent.querySelectorAll<HTMLElement>(':scope > .thread-entry, :scope > .template-option'),
   )
-  const from = rows.indexOf(source)
+  const positions = new Map(rows.map((row, i) => [row, i]))
+  const from = positions.get(source)!
   const rect = source.getBoundingClientRect()
   const ghost = source.cloneNode(true) as HTMLElement
   ghost.inert = true
@@ -118,26 +122,29 @@ function preview(source: HTMLElement, down: PointerEvent) {
   source.dataset.dragSlot = ''
   const origin = parent.getBoundingClientRect()
   const initialScroll = parent.scrollTop
-  const boxes = rows.map((row) => row.getBoundingClientRect())
+  const bounds = (row: HTMLElement) => row.getBoundingClientRect()
+  const boxes = rows.map(bounds)
+  positions.forEach((i, row) => (row.style.order = String(i)))
   const motions = new Map<HTMLElement, Animation>()
   let index = from
   function place(target?: HTMLElement, peers?: ReadonlyMap<string, unknown>) {
-    const to = target ? rows.indexOf(target) : from
-    if (to === index || to < 0) return
+    const to = target ? positions.get(target) : from
+    if (to === undefined || to === index) return
+    // Restrict layout reads and order changes to the displaced range. A
+    // reversal must restore prior slots, including any read-only gaps.
+    const changed = rows
+      .slice(Math.min(from, index, to), Math.max(from, index, to) + 1)
+      .filter((row) => !peers || peers.has(row.dataset.sessionKey!))
     index = to
-    const before = rows.map((row) => row.getBoundingClientRect())
+    const before = changed.map(bounds)
     motions.forEach((a) => a.cancel())
-    // Keep read-only rows and other priority tiers in their own slots.
-    const order = rows.filter((row) => !peers || peers.has(row.dataset.sessionKey!))
+    motions.clear()
+    const order = [...changed]
     order.splice(order.indexOf(target ?? source), 0, ...order.splice(order.indexOf(source), 1))
-    let n = 0
-    rows.forEach((row, i) => {
-      const placed = !peers || peers.has(row.dataset.sessionKey!) ? order[n++] : row
-      placed.style.order = String(i)
-    })
+    order.forEach((row, i) => (row.style.order = String(positions.get(changed[i]))))
     if (matchMedia(media.reducedMotion).matches) return
-    const next = rows.map((row) => row.getBoundingClientRect())
-    rows.forEach((row, i) => {
+    const next = changed.map(bounds)
+    changed.forEach((row, i) => {
       const x = before[i].left - next[i].left,
         y = before[i].top - next[i].top
       if (row !== source && (x || y))
@@ -150,8 +157,19 @@ function preview(source: HTMLElement, down: PointerEvent) {
         )
     })
   }
+  // Preserve each hit and edge scroll, including opposite edges reached
+  // within one frame. Only coalesce layout and animation of displaced rows.
+  let frame = 0
+  let pending: Parameters<typeof place>
+  const schedule: typeof place = (...args) => {
+    pending = args
+    frame ||= requestAnimationFrame(() => {
+      frame = 0
+      place(...pending)
+    })
+  }
   return {
-    move(e: PointerEvent) {
+    move(e: PointerEvent, immediate = false) {
       ghost.style.transform = `translate3d(${e.clientX - down.clientX}px,${e.clientY - down.clientY}px,0)`
       const bounds = parent.getBoundingClientRect()
       const x = e.clientX + origin.left - bounds.left,
@@ -159,9 +177,10 @@ function preview(source: HTMLElement, down: PointerEvent) {
       const i = boxes.findIndex(
         (b) => x >= b.left - 9 && x <= b.right + 9 && y >= b.top - 3 && y <= b.bottom + 3,
       )
-      return { target: rows[i], place }
+      return { target: rows[i], place: immediate ? place : schedule }
     },
     close() {
+      if (frame) cancelAnimationFrame(frame)
       ghost.remove()
       motions.forEach((a) => a.cancel())
       rows.forEach((row) => row.style.removeProperty('order'))
