@@ -116,10 +116,15 @@ pub struct Rpc {
 }
 
 impl Rpc {
-    pub async fn open(stream: Ws, on_event: impl FnMut(Value) + Send + 'static) -> Api<Self> {
+    pub async fn open(
+        stream: Ws,
+        tasks: &tokio_util::task::TaskTracker,
+        stop: &CancellationToken,
+        on_event: impl FnMut(Value) + Send + 'static,
+    ) -> Api<Self> {
         let (sender, rx) = mpsc::channel(64);
-        let closed = CancellationToken::new();
-        tokio::spawn(reader(stream, rx, closed.clone(), on_event));
+        let closed = stop.child_token();
+        tasks.spawn(reader(stream, rx, closed.clone(), on_event));
         let rpc = Self { sender, closed };
         let init = rpc.call("initialize",json!({
             "clientInfo": {

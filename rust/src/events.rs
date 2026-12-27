@@ -37,16 +37,66 @@ pub async fn upgrade(
     }
     user.recheck(&app).await?;
     app.limits.take(format!("events:{}", user.device), 30, 60)?;
+    // Include upgrades handed to hyper even before its callback starts.
+    let workbench = app.workbenches.token();
+    let writer = app.update.register();
     Ok(ws
         .protocols(["codex-rc-v2"])
         .max_frame_size(TRANSPORT_LIMIT)
         .max_message_size(TRANSPORT_LIMIT)
         .on_upgrade(move |mut socket| async move {
-            connections::restore(app.clone(), user.clone());
-            let _ = serve(&app, user, &mut socket).await;
-            let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(None))).await;
+            let _workbench = workbench;
+            let _writer = writer;
+            let updating = tokio::select! {
+                biased;
+                _ = app.update.notified() => true,
+                _ = app.draining.cancelled() => false,
+                _ = async {
+                    connections::restore(app.clone(), user.clone());
+                    let _ = serve(&app, user.clone(), &mut socket).await;
+                } => false,
+            };
+            if updating {
+                // Reuse this socket's sole writer. Leave immediately if the
+                // shared announcement deadline elapsed during revalidation.
+                tokio::select! {
+                    biased;
+                    result = notify_update(&app, user, &mut socket) => {
+                        if result.is_err() {
+                            eprintln!("Update notification incomplete, proceeding with shutdown");
+                        }
+                    }
+                    _ = app.draining.cancelled() => {}
+                }
+            } else {
+                let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(None))).await;
+            }
         })
         .into_response())
+}
+
+async fn notify_update(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
+    for frame in update_frames(user.refresh_stream(app).await.is_ok()) {
+        socket.send(frame).await.map_err(|_| STALE)?;
+    }
+    Ok(())
+}
+
+// WebKit can report a 1012 close as generic network loss. Send the explicit
+// event first, and never advertise an update to a revoked device.
+fn update_frames(authorized: bool) -> impl Iterator<Item = Message> {
+    let notice = authorized.then(|| {
+        Message::Text(
+            json!({"type":"service.updating", "schemaVersion":2})
+                .to_string()
+                .into(),
+        )
+    });
+    let close = Message::Close(Some(CloseFrame {
+        code: if authorized { 1012 } else { 1008 },
+        reason: "".into(),
+    }));
+    notice.into_iter().chain([close])
 }
 
 #[derive(Deserialize)]
@@ -243,6 +293,26 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn send_notice_before_restart_close_only_to_authorized_workbenches() {
+        let close = |code| {
+            Message::Close(Some(CloseFrame {
+                code,
+                reason: "".into(),
+            }))
+        };
+        assert!(update_frames(false).eq([close(1008)]));
+        let mut frames = update_frames(true);
+        let Message::Text(text) = frames.next().unwrap() else {
+            panic!("expected the update event first");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            json!({"type":"service.updating", "schemaVersion":2})
+        );
+        assert!(frames.eq([close(1012)]));
+    }
+
     #[test]
     fn send_only_selected_tail_and_reset_on_rotation() {
         let turn = |id: &str, text: &str| json!({"id":id,"status":"inProgress","items":[{"id":"item","type":"agentMessage","text":text}]});

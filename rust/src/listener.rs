@@ -18,6 +18,9 @@ use tokio::{
 const BACKLOG: u32 = 128;
 const CONNECTIONS: usize = 128;
 
+#[cfg(test)]
+mod drain;
+
 /// Collecting a failed result drops all sockets bound earlier in the attempt.
 pub fn bind_all(lan: Option<Ipv4Addr>, port: u16) -> io::Result<Vec<TcpListener>> {
     std::iter::once(Ipv4Addr::LOCALHOST)

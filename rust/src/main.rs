@@ -15,6 +15,7 @@ mod platform;
 mod preferences;
 mod reads;
 mod rpc;
+mod runtime;
 mod sessions;
 mod ssh;
 mod store;
@@ -23,15 +24,13 @@ mod targets;
 mod tls;
 mod tokens;
 mod trust;
+mod update_notice;
 mod vault;
 mod web;
 
 use anyhow::{Context, Result};
-use axum_server::{Control, Handle};
 use clap::Parser;
 use config::{Cli, Config};
-use std::{net::SocketAddr, time::Duration};
-use tokio::task::JoinSet;
 use web::App;
 
 async fn shutdown() -> std::io::Result<()> {
@@ -127,42 +126,5 @@ async fn main() -> Result<()> {
         return Ok(());
     }
     let app = App::assemble(cfg, store)?;
-    let stop = app.stop.clone();
-    connections::restart(&app)
-        .await
-        .map_err(|_| anyhow::anyhow!("Cannot read recovery policy"))?;
-    let control = Control::new();
-    let mut servers = JoinSet::new();
-    let router = web::routes(app.clone());
-    let acceptor =
-        axum_server::tls_rustls::RustlsAcceptor::new(tls).acceptor(listener::Capacity::new());
-    for listener in listeners {
-        let addr = listener.local_addr()?;
-        let handle = Handle::with_control(control.clone());
-        let server = axum_server::from_tcp(listener)?
-            .acceptor(acceptor.clone())
-            .handle(handle);
-        let service = router
-            .clone()
-            .layer(axum::Extension(auth::BootstrapListener::for_address(
-                addr.ip(),
-                app.cfg.lan,
-                &app.cfg.origins,
-            )))
-            .into_make_service_with_connect_info::<SocketAddr>();
-        servers.spawn(async move { server.serve(service).await });
-        println!("Codex RC is available at https://{addr}/login");
-    }
-    let status = tokio::select! {
-        r=shutdown()=>r,
-        result=servers.join_next()=>result.context("No active listeners")??,
-    };
-    stop.cancel();
-    control.graceful_shutdown(Some(Duration::from_secs(5)));
-    app.writer.close().await;
-    while let Some(r) = servers.join_next().await {
-        r??;
-    }
-    status?;
-    Ok(())
+    runtime::run(app, listeners, tls).await
 }

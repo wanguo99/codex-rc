@@ -144,6 +144,21 @@ impl Drop for Lease {
 }
 
 impl Hub {
+    /// The service owns only these clients. Never ask a daemon or a thread
+    /// to stop, or turn a local shutdown into a manual disconnect.
+    pub(crate) fn close(&self) -> bool {
+        let mut owners = self.owner_tokens.lock().unwrap_or_else(|e| e.into_inner());
+        for (_, stop) in owners.drain() {
+            stop.cancel();
+        }
+        let mut connections = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        for (_, live) in connections.drain() {
+            live.closed.cancel();
+            live.rpc.closed.cancel();
+        }
+        !self.owner_tokens.is_poisoned() && !self.live.is_poisoned()
+    }
+
     // Shared by current attempts of one Web owner, never by SSH endpoint.
     // A later authorized login obtains a fresh token after stop_user.
     fn owner_token(&self, subject: &str) -> Api<CancellationToken> {
@@ -400,7 +415,8 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
     let target = t.id.clone();
     let rescan = Arc::new(Notify::new());
     let trigger = rescan.clone();
-    let rpc = Rpc::open(stream, move |frame| {
+    let settlements = app.tasks.settlements.clone();
+    let rpc = Rpc::open(stream, &app.tasks.connections, &app.stop, move |frame| {
         // Keep evidence received before shutdown, but a detached transport
         // can no longer settle an interaction for a retired target.
         if token.is_cancelled() {
@@ -426,6 +442,7 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
             && book.event(frame)
         {
             crate::operations::resolved(
+                &settlements,
                 &writer,
                 &target,
                 std::mem::take(&mut book.resolved),
@@ -573,6 +590,7 @@ async fn connect(
     let mut l = tokio::select! {
         biased;
         _ = stopped.cancelled() => return Err(cancelled),
+        _ = app.stop.cancelled() => return Err(cancelled),
         result = timeout(Duration::from_secs(90), establish(app, user, &mut t, &proof, mode)) =>
             result.map_err(|_| ssh::LINK)??,
     };
@@ -626,7 +644,7 @@ async fn connect(
         // stop_user takes the same lock. If revocation committed while this
         // task was awaiting its commit, never publish the old transport.
         let mut entries = app.hub.live.lock().map_err(|_| INTERNAL)?;
-        if stopped.is_cancelled() {
+        if stopped.is_cancelled() || app.stop.is_cancelled() {
             return Err(cancelled);
         }
         if let Some(old) = entries.insert(t.id.clone(), live.clone()) {
@@ -638,8 +656,24 @@ async fn connect(
     Ok(live)
 }
 
+fn background<F>(app: App, run: impl FnOnce(App) -> F)
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    let stop = app.stop.clone();
+    let tasks = app.tasks.connections.clone();
+    let job = run(app);
+    tasks.spawn(async move {
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => {}
+            _ = job => {}
+        }
+    });
+}
+
 fn monitor(app: App, live: Arc<Live>, previous: usize) {
-    tokio::spawn(async move {
+    background(app, |app| async move {
         let start = Instant::now();
         let t = &live.target;
         let mut stable = false;
@@ -800,14 +834,14 @@ fn transient(e: Fault) -> bool {
     [ssh::LINK.1, ssh::CHANNEL.1, rpc::LOST.1].contains(&e.1)
 }
 pub fn upon_login(app: App, owner: String, device: String) {
-    tokio::spawn(async move {
+    background(app, |app| async move {
         if let Ok(user) = auth::active(&app, &owner, None, Some(&device)).await {
             restore(app, user);
         }
     });
 }
 pub fn restore(app: App, user: User) {
-    tokio::spawn(async move {
+    background(app, |app| async move {
         let Ok(all) = targets::list(&app, &user).await else {
             return;
         };
@@ -844,7 +878,7 @@ pub fn restore(app: App, user: User) {
     });
 }
 fn resume_extended(app: App, t: Target, slot: Lease) {
-    tokio::spawn(async move {
+    background(app, |app| async move {
         let _slot = slot;
         let step = t.recovery.step.max(0) as usize;
         let _ = recover(app, t, step, true).await;

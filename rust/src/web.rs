@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{auth, config::Config, store::Store};
 mod assets;
@@ -188,6 +188,10 @@ pub struct Core {
     pub reads: crate::reads::Reads,
     pub kdf: Arc<Semaphore>,
     pub dummy_password: String,
+    pub update: crate::update_notice::UpdateNotice,
+    pub workbenches: TaskTracker,
+    pub tasks: crate::runtime::Tasks,
+    pub draining: CancellationToken,
     pub stop: CancellationToken,
 }
 
@@ -198,7 +202,8 @@ impl App {
         let reads = crate::reads::Reads::default();
         reads.validate()?;
         let stop = CancellationToken::new();
-        let writer = crate::operations::Writer::new(&store.db, stop.clone());
+        // The journal must outlive transports that can still settle a write.
+        let writer = crate::operations::Writer::new(&store.db, CancellationToken::new());
         Ok(Self(Arc::new(Core {
             cfg,
             store,
@@ -210,6 +215,10 @@ impl App {
             reads,
             kdf: Arc::new(Semaphore::new(2)),
             dummy_password: crate::crypto::hash_password(&crate::crypto::token())?,
+            update: Default::default(),
+            tasks: Default::default(),
+            workbenches: TaskTracker::new(),
+            draining: stop.child_token(),
             stop,
         })))
     }
@@ -406,7 +415,7 @@ pub fn routes(app: App) -> Router {
         .route(
             "/health/ready",
             get(|State(app): State<App>| async move {
-                if app.stop.is_cancelled()
+                if app.draining.is_cancelled()
                     || sqlx::query(
                         "SELECT 1 FROM users WHERE enabled=1 AND platform_role='admin' LIMIT 1",
                     )

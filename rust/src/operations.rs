@@ -710,7 +710,10 @@ async fn submit(
         write,
     };
     // A browser closing the tab cannot cancel an admitted operation or make it replayable.
-    tokio::spawn(async move { Arc::new(intent).run(&app, &user, &target).await.map(Json) })
+    app.tasks
+        .requests
+        .clone()
+        .spawn(async move { Arc::new(intent).run(&app, &user, &target).await.map(Json) })
         .await
         .map_err(|_| INTERNAL)?
 }
@@ -767,6 +770,7 @@ async fn create(
 }
 
 pub fn resolved(
+    settlements: &tokio_util::task::TaskTracker,
     writer: &Writer,
     target: &str,
     rows: Vec<(String, crate::interaction::Submission)>,
@@ -776,7 +780,7 @@ pub fn resolved(
         return;
     }
     let (writer, target, changes) = (writer.clone(), target.to_owned(), changes.clone());
-    tokio::spawn(async move {
+    settlements.spawn(async move {
         let _ = writer.run(move |db| Box::pin(async move {
             for (thread,op) in rows {
             sqlx::query("UPDATE central_operations SET state='confirmed',updated_at=? WHERE target_id=? AND thread_id=?

@@ -239,7 +239,7 @@ impl Store {
     }
 
     #[cfg(test)]
-    async fn prepare(
+    pub(crate) async fn prepare(
         config: &Config,
         check: bool,
         interactive: bool,

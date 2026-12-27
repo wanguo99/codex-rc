@@ -251,13 +251,16 @@ async fn offboard(State(app): State<App>, user: User, Path(subject): Path<String
     }
     // A client disconnect during COMMIT must not leave transports running
     // after a successful departure. A failed commit must not stop anything.
-    tokio::spawn(async move {
-        tx.commit().await?;
-        app.hub.stop_user(&subject)?;
-        Ok(Json(user_view(&row)))
-    })
-    .await
-    .map_err(|_| INTERNAL)?
+    app.tasks
+        .requests
+        .clone()
+        .spawn(async move {
+            tx.commit().await?;
+            app.hub.stop_user(&subject)?;
+            Ok(Json(user_view(&row)))
+        })
+        .await
+        .map_err(|_| INTERNAL)?
 }
 
 pub(super) fn routes() -> Router<App> {
