@@ -52,10 +52,12 @@ export function useEnrollment(
   let attempt: AbortController | undefined
   let read: AbortController | undefined
   let active = true
+  let dispatched = false
 
   function stopAttempt() {
     attempt?.abort()
     attempt = undefined
+    dispatched = false
     busy.value = false
     confirmHost(false)
     clearSecrets()
@@ -64,6 +66,8 @@ export function useEnrollment(
   }
   function closeForm() {
     if (props.locked || hostConfirmation.value || (busy.value && !directForm.value)) return
+    // Aborting the local wait cannot establish whether the host was enrolled.
+    if (dispatched) notice.value = '已停止等待。验证请求可能已送达，请刷新连接列表核对结果。'
     stopAttempt()
     open.value = false
   }
@@ -130,7 +134,7 @@ export function useEnrollment(
       if (failure.expired) fail(cause)
       else formError.value = failure.message
     } finally {
-      if (!signal.aborted) busy.value = false
+      if (!signal.aborted) busy.value = dispatched = false
     }
   }
 
@@ -155,6 +159,7 @@ export function useEnrollment(
             passphrase: secret.passphrase.value || null,
           }
     clearSecrets()
+    dispatched = true
     const result = await port.enroll({ label, ...endpoint, ...selection, credential }, signal)
     if (signal.aborted) return false
     if (result.ready) {

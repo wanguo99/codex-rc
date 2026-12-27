@@ -112,6 +112,7 @@ for (const mobile of [false, true]) {
         await activate(button(form, '关闭新增连接'))
         await form.waitFor({ state: 'detached' })
         assert.equal(await page.evaluate(() => window.enrollmentSignal.aborted), true)
+        assert.match(await page.locator('.enrollment-notice').innerText(), /已停止等待.*核对结果/)
         await activate(add)
         assert.equal(await name.inputValue(), '')
         await name.fill('next-user')

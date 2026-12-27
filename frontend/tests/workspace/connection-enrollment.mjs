@@ -320,6 +320,7 @@ test('W05-098–100: closing a host inspection prevents the late identity from o
           .click({ position: { x: 2, y: 2 } })
       await form.waitFor({ state: 'detached' })
       assert.equal(await page.evaluate(() => window.heldInspection.signal.aborted), true)
+      assert.equal(await page.locator('.enrollment-notice').count(), 0)
       await add.click()
       await page.evaluate(async () => {
         window.heldInspection.release()
