@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { engine } from '../fixture-browser.mjs'
+import { assertMobileMenuPosition } from '../session-inspection.mjs'
 import { lastSessionTap, withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
+import { swipe, touchDrag } from './touch.mjs'
 import { loggedIn } from './logged-in.mjs'
 
 test('layout: pending approvals leave mobile filters, last session and composer usable', async () => {
@@ -211,25 +213,6 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       const transcript = page.locator('.chat .transcript')
       const menu = page.getByRole('dialog', { name: '会话管理' })
       const list = page.getByRole('complementary', { name: '会话列表' })
-      async function swipe(target, x, dx, dy = 0, kind = 'touchend') {
-        await target.evaluate(
-          (el, { x, dx, dy, kind }) => {
-            const touch = (type, cx, cy) => {
-              const e = new Event(type, { bubbles: true, cancelable: true })
-              const points = [{ identifier: 7, clientX: cx, clientY: cy }]
-              Object.defineProperties(e, {
-                touches: { value: type === 'touchend' ? [] : points },
-                changedTouches: { value: points },
-              })
-              el.dispatchEvent(e)
-            }
-            touch('touchstart', x, 200)
-            touch('touchmove', x + dx / 2, 200 + dy / 2)
-            if (kind !== 'hold') touch(kind, x + dx, 200 + dy)
-          },
-          { x, dx, dy, kind },
-        )
-      }
       await page.locator('.chat-avatar .session-header-status').waitFor()
       for (const name of ['SSH 终端', '当前会话更多操作'])
         await page.locator('.chat-header').getByLabel(name).waitFor()
@@ -245,7 +228,8 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
         const pane = page.locator(dx < 0 ? '.session-menu-dialog' : '.chat')
         await pane.waitFor()
         const rect = await pane.boundingBox()
-        assert.ok(dx < 0 ? rect.x > 250 && rect.x < 355 : Math.abs(rect.x - 90) < 2, JSON.stringify(rect))
+        const expectedX = dx < 0 ? page.viewportSize().width - 90 : 90
+        assert.ok(Math.abs(rect.x - expectedX) < 2, JSON.stringify(rect))
         if (dx < 0) assert.equal(await menu.count(), 0)
         else assert.ok(await page.locator('.sessions').isVisible())
         await transcript.dispatchEvent('touchcancel')
@@ -253,29 +237,19 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       }
       assert.equal(await menu.count(), 0)
       assert.equal(await input.inputValue(), '手势草稿')
-      const cdp = engine === 'chromium' ? await page.context().newCDPSession(page) : null
-      async function drag(target, x, dx, dy = 0) {
-        if (!cdp) return swipe(target, x, dx, dy)
-        const rect = await target.boundingBox()
-        for (let i = 0; i <= 6; i++)
-          await cdp.send('Input.dispatchTouchEvent', {
-            type: i ? 'touchMove' : 'touchStart',
-            touchPoints: [{ x: x + (dx * i) / 6, y: rect.y + 50 + (dy * i) / 6 }],
-          })
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-      }
+      const drag = await touchDrag(page)
       await drag(transcript, 275, -170, 9)
       await menu.waitFor()
+      await settled()
       await menu.getByText('项目 A', { exact: true }).waitFor()
-      const rect = await menu.boundingBox()
-      assert.ok(rect.width <= 345 && rect.height < 490 && Math.abs(rect.y + rect.height / 2 - 333.5) < 3)
+      await assertMobileMenuPosition(menu)
       assert.ok(
         await menu
-          .locator('.menu-action')
+          .locator('button.menu-action')
           .evaluateAll((nodes) =>
             nodes.every(
               (n) =>
-                (n.querySelector('svg') || n.querySelector('input[role=switch]')) &&
+                n.querySelector('svg') &&
                 n.offsetHeight >= 44 &&
                 getComputedStyle(n).borderTopStyle !== 'none',
             ),
@@ -285,13 +259,13 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
         assert.equal(await menu.getByRole('button', { name, exact: true }).count(), 0)
       if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT })
       await swipe(menu, 90, 160, 0, 'hold')
-      assert.ok((await menu.boundingBox()).x > rect.x + 65)
+      assert.ok(Math.abs((await menu.boundingBox()).x - 80) < 2)
       await menu.dispatchEvent('touchcancel')
       await settled()
       await swipe(menu, 90, 24)
       await settled()
       await swipe(menu, 90, 15, 130)
-      assert.ok(Math.abs((await menu.boundingBox()).x - rect.x) < 1)
+      await assertMobileMenuPosition(menu)
       await drag(menu, 90, 170)
       await menu.waitFor({ state: 'detached' })
       assert.equal(await input.inputValue(), '手势草稿')

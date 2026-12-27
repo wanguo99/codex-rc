@@ -1,9 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowReactive,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
-import type { usePlanMode } from './planMode'
-import { goalFields } from '../domain/composer'
+import type { ModeSwitch, usePlanMode } from './planMode'
+import { goalFields, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type {
   GoalChange,
@@ -13,7 +22,7 @@ import type {
   TaskSection,
   ThreadSummary,
 } from '../domain/session'
-import { definitelyNotSent, temporaryTranscriptFailure } from '../api'
+import { definitelyNotSent, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 import { operationBlocked, operationSettled, type CommandRecord } from '../domain/operation'
 import { mergePages } from '../liveTranscript'
 import TaskGoal from './TaskGoal.vue'
@@ -21,6 +30,7 @@ import TaskPlan from './TaskPlan.vue'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 import PlanWindow from './PlanWindow.vue'
+import { chatSwipe } from './touchNavigation'
 
 export type TaskContext = {
   adapter: WorkspaceAdapter
@@ -31,7 +41,8 @@ export type TaskContext = {
   reviewGoal: (scope: SessionRef, result: CommandRecord) => void
   environment: string
   requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal) => Promise<string>
-  planStartAllowed: boolean
+  mode?: ModeSwitch
+  back?: () => void
   startPlan: ReturnType<typeof usePlanMode>['startPlan']
 }
 const props = defineProps<
@@ -46,6 +57,9 @@ const section = defineModel<TaskSection>('section', { required: true })
 const readable = computed(() => props.thread.attached || section.value === 'plan')
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const compactPlan = ref(false)
+const planPosition = ref<Record<string, string>>()
+const planActions = useTemplateRef('planActions')
+const expansion = new Map<string, boolean>()
 const heading = ref<HTMLElement>()
 const body = ref<HTMLElement>()
 const data = ref<SessionDetails>()
@@ -77,7 +91,7 @@ const startBlocked = computed(() => {
   if (!thread.collaborationMode) return '当前模式待核对，暂时无法开始。'
   if (thread.pendingCount || thread.needsAttention) return '请先处理会话中的待交互请求。'
   if (thread.activeTurnId || thread.status === 'active') return '请等当前轮结束再开始。'
-  return props.planStartAllowed && props.writable() ? '' : '暂时无法开始，请核对会话状态和操作权限。'
+  return props.mode?.enabled && props.writable() ? '' : '暂时无法开始，请核对会话状态和操作权限。'
 })
 const agents = computed(() => {
   const active: Agent[] = []
@@ -98,7 +112,35 @@ const statuses: Record<string, string> = {
   systemError: '异常',
 }
 const lifetime = new AbortController()
+const visible = ref(document.visibilityState === 'visible')
+const usagePending = ref(false)
+const canRefresh = computed(
+  () =>
+    visible.value && props.thread.attached && !change.value && !draft.value && !review.value && !busy.value,
+)
+function recheckUsage() {
+  visible.value = document.visibilityState === 'visible'
+  // The first read may still be in flight, or a peer may have resumed a
+  // paused goal while this page was away. Remember the invalidation now.
+  if (visible.value && section.value === 'goal' && props.thread.attached) usagePending.value = true
+}
+document.addEventListener('visibilitychange', recheckUsage, { signal: lifetime.signal })
+window.addEventListener(READ_CONNECTION_RESTORED, recheckUsage, { signal: lifetime.signal })
+watch(
+  () => props.thread.activeTurnId,
+  (_, prior) => {
+    if (prior && (!data.value || data.value.goal?.status === 'active')) recheckUsage()
+  },
+)
 let request: AbortController | undefined
+watch(change, (editing) => {
+  // A quiet read does not lock the editor. Its late result (even an error)
+  // must not replace a draft started while that read was in flight.
+  if (editing && !busy.value && request) {
+    request.abort()
+    usagePending.value = true
+  }
+})
 onBeforeUnmount(() => {
   request?.abort()
   lifetime.abort()
@@ -106,14 +148,17 @@ onBeforeUnmount(() => {
 function valid(signal: AbortSignal) {
   return !signal.aborted && !lifetime.signal.aborted && props.current(signal)
 }
-async function read(cursor: string | null = null) {
+async function read(cursor: string | null = null, quiet = false) {
   if (!readable.value) return
   request?.abort()
   request = new AbortController()
   const { signal } = request
   const agent = child.value
-  busy.value = true
-  error.value = ''
+  if (!quiet) {
+    busy.value = true
+    error.value = ''
+  }
+  usagePending.value = false
   try {
     if (!valid(signal)) return
     if (!agent) {
@@ -122,6 +167,7 @@ async function read(cursor: string | null = null) {
       if (section.value === 'goal') goalRevision.value = props.thread.goalRevision ?? 0
       const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
       if (!valid(signal)) return
+      if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
       const prior = data.value?.goal
       if (
         result.goal?.status !== 'active' ||
@@ -145,6 +191,7 @@ async function read(cursor: string | null = null) {
     }
   } catch (e) {
     if (valid(signal)) {
+      if (quiet && temporaryTranscriptFailure(e)) return
       // Only retain pages for the same scoped child on a temporary read failure.
       // A changed scope, access denial or malformed reply must clear the view.
       if (!agent || !temporaryTranscriptFailure(e)) {
@@ -158,7 +205,8 @@ async function read(cursor: string | null = null) {
       error.value = (e as Error).message
     }
   } finally {
-    if (!signal.aborted) busy.value = false
+    if (request?.signal === signal) request = undefined
+    if (!signal.aborted && !quiet) busy.value = false
   }
 }
 onMounted(() => {
@@ -173,12 +221,12 @@ watch(
 // Multiple goal notifications while the panel is open need only one read of
 // the latest state. Editing, submitting and receipt checks own their snapshot.
 const refreshGoal = computed(
-  () => goalStale.value && !change.value && !draft.value && !review.value && !busy.value,
+  () => canRefresh.value && section.value === 'goal' && (goalStale.value || usagePending.value),
 )
 watch(refreshGoal, (needed, _, cleanup) => {
   if (!needed) return
   const timer = window.setTimeout(() => {
-    if (refreshGoal.value && valid(lifetime.signal)) void read()
+    if (refreshGoal.value && valid(lifetime.signal)) void read(null, !goalStale.value)
   }, 500)
   cleanup(() => window.clearTimeout(timer))
 })
@@ -203,21 +251,53 @@ function resetEditor() {
   change.value = undefined
   objective.value = ''
 }
+// This history lives only while this session's panel is open. Keep geometry,
+// not a copy of a proposal or a goal that could have changed on another device.
+const trail = shallowReactive<('plan' | 'goal')[]>([])
+const parentTask = computed(() => {
+  // A saved plan remains readable if a peer released the thread, but a goal needs a live subscription.
+  const parent = trail.at(-1)
+  return parent === 'goal' && !props.thread.attached ? undefined : parent
+})
+const scroll = new Map<TaskSection, number>()
+const swipe = chatSwipe(
+  () =>
+    props.back &&
+    section.value !== 'children' &&
+    !planActions.value?.pending &&
+    !props.mode?.changing &&
+    !busy.value &&
+    !review.value &&
+    !change.value &&
+    (!draft.value || objective.value === draft.value.text)
+      ? section.value
+      : undefined,
+  () => {
+    if (parentTask.value) navigate(parentTask.value)
+    else props.back?.()
+  },
+  'task',
+)
 function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
-  if (busy.value || review.value || change.value || !props.thread.attached) return
+  if (busy.value || review.value || change.value || (next === 'goal' && !props.thread.attached)) return
   if (proposal && (proposal.truncated || !proposal.revision || !proposal.text.trim())) return
+  if (section.value === 'children') return
+  scroll.set(section.value, body.value?.scrollTop ?? 0)
+  if (!proposal && next === trail.at(-1)) trail.pop()
+  else trail.push(section.value)
   launch.value = undefined
   draft.value = proposal
   objective.value = proposal?.text ?? ''
   data.value = undefined
   section.value = next
 }
-watch(section, () => {
-  void read()
-  void nextTick(() => {
-    body.value?.scrollTo(0, 0)
-    heading.value?.focus({ preventScroll: true })
-  })
+watch(section, async (next) => {
+  const loading = read()
+  await nextTick()
+  heading.value?.focus({ preventScroll: true })
+  await loading
+  await nextTick()
+  if (section.value === next) body.value?.scrollTo(0, scroll.get(next) ?? 0)
 })
 function show(agent?: Agent) {
   request?.abort()
@@ -280,6 +360,7 @@ async function manualGoal(
   objective: string | undefined,
   onId: (id: string) => void,
   creationMode?: GoalChange['creationMode'],
+  replace?: boolean,
 ) {
   const { signal } = lifetime
   const fields =
@@ -298,6 +379,15 @@ async function manualGoal(
   }
   if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
     throw new Error('目标暂不可修改，请核对操作记录。')
+  if (
+    replace &&
+    (action !== 'edit' ||
+      !goal?.revision ||
+      goalStale.value ||
+      !goalThreadIdle(control.thread) ||
+      !goalThreadIdle(props.thread))
+  )
+    throw new Error('会话或目标状态已变化，未替换目标。请核对后重试。')
   if (
     creationMode === 'start' &&
     (!control.thread.modeRevision ||
@@ -318,6 +408,7 @@ async function manualGoal(
     props.scope,
     {
       change: action,
+      ...(replace ? { replaceIfIdle: true } : {}),
       ...(creationMode ? { creationMode } : {}),
       ...(goal?.updatedAt != null ? { expectedUpdatedAt: goal.updatedAt } : {}),
       ...(goal?.revision ? { expectedRevision: goal.revision } : {}),
@@ -327,7 +418,7 @@ async function manualGoal(
     signal,
   )
 }
-async function submit(objective?: string, creationMode?: GoalChange['creationMode']) {
+async function submit(objective?: string, creationMode?: GoalChange['creationMode'], replace?: boolean) {
   const { signal } = lifetime
   const action = change.value
   if (busy.value || review.value || goalStale.value || !props.writable(signal) || !props.thread.attached)
@@ -357,7 +448,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         data.value?.attachmentSupported,
         creationMode,
       )
-    else if (action) result = await manualGoal(action, objective, onId, creationMode)
+    else if (action) result = await manualGoal(action, objective, onId, creationMode, replace)
     if (!result || !valid(signal)) return
     if (!operationSettled(result)) review.value = submittedId || result.id
     await receive(result)
@@ -374,7 +465,11 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 <template>
   <component
     :is="section === 'plan' ? PlanWindow : WorkspaceModal"
-    :class="{ 'compact-plan': section === 'plan' && compactPlan }"
+    class="task-layer"
+    :class="{ 'compact-plan': section === 'plan' && compactPlan, 'task-root': !parentTask }"
+    :style="section === 'plan' ? planPosition : undefined"
+    @position="planPosition = $event"
+    v-on="swipe"
     :label="label"
     :return-to="returnTo"
     @close="emit('close')"
@@ -476,6 +571,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         </template>
         <TaskPlan
           v-else-if="section === 'plan'"
+          :expansion="expansion"
           :data="data"
           :thread="thread"
           :busy="busy"
@@ -483,6 +579,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
           @discuss="emit('discuss')"
         >
           <PlanActions
+            ref="planActions"
             v-if="thread.attached"
             :scope="scope"
             :received-steps="
@@ -491,6 +588,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
             :thread="thread"
             :environment="environment"
             :request-plan="requestPlan"
+            :mode="mode"
             :busy="busy"
             :writable="writable()"
           />
@@ -528,12 +626,14 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   </component>
 </template>
 
-<style scoped>
+<style>
 .plan-size {
   display: none;
 }
-.mobile-layout .plan-size {
+.mobile-layout .task-layer .dialog-header .outline {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .task-title {
   min-width: 0;
@@ -545,13 +645,13 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dialog-header button,
-.progress-body :deep(button) {
+.task-layer .dialog-header button,
+.progress-body button {
   min-height: 44px;
   min-width: 44px;
   font-size: 14px;
 }
-.dialog-header .dialog-close {
+.task-layer .dialog-header .dialog-close {
   font-size: 22px;
 }
 .progress-body {
@@ -562,7 +662,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   align-content: start;
   font-size: 14px;
 }
-.progress-body :deep(.task-line),
+.progress-body .task-line,
 .agent-row {
   display: flex;
   align-items: center;
@@ -570,10 +670,10 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   gap: 8px;
   flex-wrap: wrap;
 }
-.progress-body :deep(.plan-actions button) {
+.progress-body .plan-actions button {
   flex: 1 1 110px;
 }
-.progress-body :deep(.task-card) {
+.progress-body .task-card {
   display: grid;
   gap: 8px;
   background: var(--surface-soft);
@@ -581,11 +681,11 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   border-radius: 12px;
   padding: 14px;
 }
-.progress-body :deep(.task-status) {
+.progress-body .task-status {
   font-weight: 600;
   color: var(--chat-link);
 }
-.progress-body :deep(.task-sample) {
+.progress-body .task-sample {
   border-left: 3px solid var(--chat-link);
   padding: 4px 12px;
   user-select: text;
@@ -597,7 +697,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   flex-wrap: nowrap;
 }
 .agent-name,
-.progress-body :deep(.clipped) {
+.progress-body .clipped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--lines, 4);
@@ -609,10 +709,10 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 .agent-row > :last-child {
   flex: none;
 }
-.progress-body :deep(.task-text) {
+.progress-body .task-text {
   white-space: pre-wrap;
 }
-.progress-body :deep(summary) {
+.progress-body summary {
   font-weight: 600;
   cursor: pointer;
   line-height: 44px;

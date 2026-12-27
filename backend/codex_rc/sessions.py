@@ -505,6 +505,7 @@ class SessionManager:
         ):
             return
         s.attach_retry = monotonic() + 5
+        s.goal_usage = None
         plan_updates = s.plan_updates
         buffered = s.buffer = []
 
@@ -642,7 +643,9 @@ class SessionManager:
             }
             for msg, seq in buffered:
                 sequence = resume_sequence if msg["method"] in RESUME_METADATA_EVENTS else turns_sequence
-                if seq > sequence:
+                # Neither the resume metadata nor a turns page contains the
+                # native Goal. Replay its updates and clears in arrival order.
+                if seq > sequence or msg["method"] in ("thread/goal/updated", "thread/goal/cleared"):
                     s.apply(msg)
                 elif msg["method"] == "turn/completed":
                     # Ignore any late step updates after this terminal event.

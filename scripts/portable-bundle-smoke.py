@@ -303,7 +303,15 @@ def staged_upgrade(executable, replacement, root, state, env):
     options = ("stage-restore", "--upgrade-schema", "--backup-dir", snapshot, "--restore-dir", staged)
     invoke(replacement, *options, "--dry-run")
     assert not staged.exists()
-    invoke(replacement, *options)
+    if previous == 24:
+        prepared = json.loads(
+            invoke(replacement, "prepare-upgrade", "--data-dir", state, "--restore-dir", staged)
+        )
+        assert prepared["sourceSchema"] == previous and prepared["schema"] == current
+        assert prepared["authorization"] == "isolated" and not prepared["conflicts"]
+        assert (state / "backups" / prepared["backup"] / "manifest.json").is_file()
+    else:
+        invoke(replacement, *options)
     assert schema(staged) == current
     reconcile = ("reconcile-restore", "--restore-dir", staged)
     preview = json.loads(invoke(replacement, *reconcile))

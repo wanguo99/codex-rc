@@ -31,6 +31,8 @@ test('appearance: desktop and phone share settings without sharing window state'
         'notifications',
         'pushFollowsPopup',
         'renderAllMessages',
+        'sessionMenuActions',
+        'sessionMenuOrder',
         'statusFields',
         'syncReading',
         'terminalPasteEnter',

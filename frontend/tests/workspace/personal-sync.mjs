@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import { openSessionMenu, sessionActionList } from '../session-inspection.mjs'
 import { sendLiveFrame } from '../live-transcript.mjs'
 
 function gate() {
@@ -22,8 +22,8 @@ test('personal: a foreground refresh preserves another device’s same-ID mute',
       ctx.updateAttention(false, undefined, false)
       await loginWorkspace(ctx)
       await sessionRow('项目 A').locator('.thread-row').click()
-      const menu = await openSessionMenu(page)
-      const toggle = menu.getByRole('switch', { name: '会话勿扰', exact: true })
+      const actions = sessionActionList(await openSessionMenu(page))
+      const toggle = actions.getByRole('button', { name: '会话勿扰', exact: true })
       await toggle.waitFor()
       const refresh = gate()
       await page.route('**/api/v2/appearance', async (route) => {
@@ -256,6 +256,7 @@ test('personal: opening settings during a mute save preserves both mutes', async
       await loginWorkspace(ctx)
       await sessionRow('项目 A').locator('.thread-row').click()
       const menu = await openSessionMenu(page)
+      const actions = sessionActionList(menu)
       const saving = gate()
       const writes = []
       await page.route('**/api/v2/appearance', async (route) => {
@@ -268,7 +269,7 @@ test('personal: opening settings during a mute save preserves both mutes', async
       const dialog = page.getByRole('dialog', { name: '系统设置' })
       try {
         const sent = page.waitForRequest((r) => r.url().endsWith('/appearance') && r.method() === 'PUT')
-        await menu.getByRole('switch', { name: '会话勿扰' }).click()
+        await actions.getByRole('button', { name: '会话勿扰', exact: true }).click()
         await sent
         await menu.getByRole('button', { name: '关闭会话管理' }).click()
         await page.getByRole('button', { name: '系统设置', exact: true }).click()
@@ -423,11 +424,11 @@ test('personal: a late disabled reading receipt cannot undo an explicit re-enabl
         await rejected.finished()
         assert.deepEqual((await synced).request().postDataJSON().mark, mark)
 
-        const menu = await openSessionMenu(page)
+        const actions = sessionActionList(await openSessionMenu(page))
         const saved = page.waitForResponse(
           (r) => r.url().endsWith('/appearance') && r.request().method() === 'PUT',
         )
-        await menu.getByRole('switch', { name: '会话勿扰' }).click()
+        await actions.getByRole('button', { name: '会话勿扰', exact: true }).click()
         assert.equal((await saved).status(), 200)
         assert.deepEqual(personal.settings.mutedSessions, [{ target: 'east', threadId: 'shared' }])
         assert.equal(personal.settings.syncReading, true)

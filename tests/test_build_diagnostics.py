@@ -5,11 +5,28 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 probe = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/build-platform-probe.py"))
 
 
 class BuildDiagnosticsTests(unittest.TestCase):
+    def test_linux_binary_excludes_image_math_and_native_extension(self):
+        modules = {"PIL.Image": None}
+        archive = SimpleNamespace(
+            toc={"PIL/_imaging.cpython-313.so": None},
+            open_embedded_archive=lambda name: SimpleNamespace(toc=modules),
+        )
+        probe["reject_image_math"](archive)
+        for toc, name in (
+            (modules, "PIL.ImageMath"),
+            (archive.toc, "PIL/_imagingmath.cpython-313-x86_64-linux-gnu.so"),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "ImageMath"):
+                toc[name] = None
+                probe["reject_image_math"](archive)
+            del toc[name]
+
     def test_import_ssh_without_deprecations(self):
         subprocess.run([sys.executable, "-W", "error", "-c", "import asyncssh"], check=True)
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { allSessionActions } from '../session-inspection.mjs'
 import { assertAccountConnection } from './connection-status.mjs'
 
 export async function runShell(context) {
@@ -175,6 +176,7 @@ export async function runShell(context) {
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   await openFullManagement('项目 A', 'east')
+  await allSessionActions(menu)
   for (const name of ['查看操作记录', '归档', '快捷动作'])
     assert.equal(await menu.getByRole('button', { name, exact: true }).count(), 0)
   await menu.getByLabel('关闭会话管理').click()

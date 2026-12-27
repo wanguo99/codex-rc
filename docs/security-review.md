@@ -1,5 +1,13 @@
 # 安全发布复核（候选版）
 
+## 2026-12-27 图片依赖复核
+
+[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) 影响 Pillow 的 ImageMath 整数运算。当前锁定的 Pillow 13.0.0 仍命中公告，本次审计未列出已修复的发行版。RC 上传和历史预览仅启用声明的 PNG、JPEG 或 WebP 解码器，保留尺寸、帧数及格式核对，不调用 ImageMath。Linux 打包时显式排除 `PIL.ImageMath` 和 `PIL._imagingmath`，再检查成品的 Python 模块及原生库，检测到任一模块就停止构建。源码环境中的 Pillow 仍可能安装这两个模块。
+
+运行 `.venv/bin/python -B scripts/audit-dependencies.py` 可复核 CI 的依赖审计。脚本对当前平台的完整锁文件运行严格模式的 pip-audit。仅当唯一发现为 Pillow 13.0.0 的上述公告且未列出修复版本时，CI 在 2027-01-15 00:00 UTC 前允许带警告继续。出现修复版本、其他告警、未审计依赖、无效报告、审计异常或到期时，未解决的检查将阻止 CI 通过。上游发布修复版后应更新两份依赖清单与构建缓存，移除临时例外并重跑图片与打包验证。
+
+## 2026-12-02 初次复核
+
 日期：2026-12-02。范围：此仓库的 Web、HTTP/WS、共享 Codex App Server 适配、SQLite、PWA 与安装工具。依据 [OWASP ASVS 5.0.0](https://asvs.owasp.org/) 的相关控制类别做开发侧复核，不是正式 ASVS 等级认证或外部渗透测试。
 
 ## 信任边界与威胁模型

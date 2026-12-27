@@ -60,19 +60,17 @@ export function terminalTime(ms: number) {
 }
 
 export function describeTerminals(slots: TerminalSlot[], local?: string) {
-  if (!slots.length) return ''
+  // Keep ended instances for out-of-order reads, but never count them as live terminals.
   const live = slots.filter((s) => s.state !== 'ended')
-  const selected = live.length ? live : slots
-  const state = selected.some((s) => s.state === 'active')
+  if (!live.length) return ''
+  const state = live.some((s) => s.state === 'active')
     ? 'active'
-    : selected.some((s) => s.state === 'unknown')
+    : live.some((s) => s.state === 'unknown')
       ? 'unknown'
-      : selected[0].state
-  const times = selected.filter((s) => s.state === state).map((s) => s.confirmedAt)
-  const time = live.length ? Math.min(...times) : Math.max(...times)
-  const count = live.length ? ' ×' + live.length : ''
-  const label = live.length && local === '状态未知' ? local : terminalLabels[state]
-  return '终端' + count + ' · ' + label + ' · 上次确认 ' + terminalTime(time)
+      : 'idle'
+  const time = Math.min(...live.filter((s) => s.state === state).map((s) => s.confirmedAt))
+  const label = local === '状态未知' ? local : terminalLabels[state]
+  return '终端 ×' + live.length + ' · ' + label + ' · 上次确认 ' + terminalTime(time)
 }
 
 type ReportRow = SessionRef & { thread: { terminalSlots?: TerminalSlot[] | null } }
@@ -143,5 +141,5 @@ export function useTerminalReports(versions: Ref<EnvironmentVersions | null>) {
     if (pending.value?.scope.target === target) cancel()
     for (const [id, record] of observations) if (record.scope.target === target) observations.delete(id)
   }
-  return { remember, read, failed, forget, forgetTarget, refresh, pending }
+  return { remember, read, failed, forget, forgetTarget, refresh, pending, cancel }
 }

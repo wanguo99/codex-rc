@@ -334,12 +334,13 @@ class OperationExecutor:
         journal = self.journal
         entry = None
         starting = launch is not None and action == "message"
+        replacing = action == "goal" and body.replaceIfIdle
         start_pending, start_checked = starting, False
 
         def authorize():
             nonlocal entry
             entry = self._authorized_entry(owner, target, scope, body.connectionEpoch, entry)
-            if starting and not launch.sent:
+            if (starting or replacing) and not sent:
                 key = owner.workspace_id, owner.user_id, target, body.connectionEpoch, thread
                 if key in self.message_lanes:
                     raise Conflict("会话还有正在提交的消息。")
@@ -602,6 +603,7 @@ class OperationExecutor:
                 before_file=prepare,
                 before_send=before_send,
                 creation_mode=body.creationMode,
+                replace_if_idle=body.replaceIfIdle,
             )
             if launch:
                 launch.goal = result

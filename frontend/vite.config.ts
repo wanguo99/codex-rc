@@ -180,7 +180,7 @@ export default defineConfig({
           )
             return 'planControls'
           if (
-            /\/src\/(?:workspace\/(?:planMode\.ts|ComposerStatus\.vue)|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
+            /\/src\/(?:workspace\/(?:planMode\.ts|ComposerStatus\.vue|PlanModeSwitch\.vue)|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
               id,
             )
           )
@@ -191,7 +191,7 @@ export default defineConfig({
             )
           )
             return 'transcriptStore'
-          // Status and window management are shared by the list and the lazy
+          // Status and window management are shared by the menu and the lazy
           // terminal pane. Keep xterm itself outside this small initial chunk.
           if (/\/src\/workspace\/terminal(Workspace|Status|Socket)\.ts$/.test(id)) return 'terminalControls'
           if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'

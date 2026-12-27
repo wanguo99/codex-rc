@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict'
+import { EventEmitter, once } from 'node:events'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
+import { commonSessionActions, openSessionMenu } from '../session-inspection.mjs'
 
 const resumeCommand = "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' shared\r"
+const inspectionWarning = '终端状态未知，已保留上次记录。'
+
+const key = (panel, name) => panel.getByRole('button', { name, exact: true })
+async function toggleMenu(panel, slot = 1) {
+  await key(panel, `终端 ${slot} 管理`).tap()
+}
+
+async function terminalReport(page) {
+  const menu = await openSessionMenu(page)
+  const group = commonSessionActions(menu)
+  await group.waitFor()
+  return group.locator('.terminal-summary')
+}
 
 async function assertPtyKey(panel, frames, name, expected, touch) {
   const button = panel.getByRole('button', { name, exact: true })
@@ -32,7 +47,10 @@ async function assertDirectInput(panel, frames, touch) {
   try {
     await assertPtyKey(panel, frames, '恢复会话', resumeCommand, touch)
     assert.deepEqual(await page.evaluate(() => window.clipboardCalls), [])
-    if (touch) await panel.getByLabel('终端输入', { exact: true }).focus()
+    if (touch) {
+      await key(panel, '系统键盘').tap()
+      assert.equal(await panel.locator('.native-input:focus').count(), 1)
+    }
     await assertPtyKey(panel, frames, '回车', '\r', touch)
     assert.equal(await panel.locator('.native-input:focus').count(), 0)
     assert.deepEqual(await page.evaluate(() => window.clipboardCalls), [])
@@ -141,7 +159,8 @@ for (const width of [1280, 375]) {
         await panel.getByText('paste-ready', { exact: false }).first().waitFor()
         const field = panel.locator(width < 760 ? '.native-input' : '.xterm-helper-textarea')
         await assertDirectInput(panel, frames, width < 760)
-        await field.focus()
+        if (width < 760) await key(panel, '系统键盘').tap()
+        else await field.focus()
         // Starting an IME edit while the endpoint is checked must retire the
         // pending command even before the first character reaches the PTY.
         const endpoint = '**/targets/east/status'
@@ -192,6 +211,7 @@ for (const width of [1280, 375]) {
           await page.waitForTimeout(150)
           assert.equal(frames.join(''), bracket('native') + bracket('mobile'))
         }
+        if (width < 760) await toggleMenu(panel)
         await panel.getByRole('button', { name: '断开终端' }).click()
       },
       {
@@ -301,7 +321,11 @@ for (const width of [1280, 375, 390]) {
         assert.equal(await enter.evaluate((el) => el.parentElement.className), width < 760 ? 'aux' : 'tools')
         const endButtons = panel.locator('header button')
         assert.equal(await endButtons.last().getAttribute('aria-label'), '收起终端')
-        assert.equal(await endButtons.nth(-2).getAttribute('aria-label'), '断开终端')
+        if (width >= 760) assert.equal(await endButtons.nth(-2).getAttribute('aria-label'), '断开终端')
+        else {
+          assert.equal(await key(panel, '断开终端').count(), 0)
+          assert.equal(await key(panel, '终端 1 管理').getAttribute('aria-expanded'), 'false')
+        }
         const expand = panel.getByRole('button', { name: '最大化终端' })
         if (width >= 760) {
           const header = page.locator('.chat-header').getByRole('button', { name: '窗口内全屏' })
@@ -317,17 +341,21 @@ for (const width of [1280, 375, 390]) {
           await expand.waitFor()
           assert.equal(await input.inputValue(), 'terminal draft')
         } else assert.equal(await expand.count(), 0)
-        const target = panel.locator('textarea.xterm-helper-textarea')
-        await target.focus()
+        const target = panel.locator(width < 760 ? '.native-input' : 'textarea.xterm-helper-textarea')
+        if (width < 760) await key(panel, '系统键盘').tap()
+        else await target.focus()
         await page.keyboard.press('Control+c')
-        const systemPaste = () =>
-          target.evaluate((el) => {
+        const systemPaste = async () => {
+          if (width < 760 && !(await panel.locator('.native-input:focus').count()))
+            await key(panel, '系统键盘').tap()
+          await target.evaluate((el) => {
             const data = new DataTransfer()
             data.setData('text/plain', 'a\nb\n')
             const ev = new Event('paste', { bubbles: true, cancelable: true })
             Object.defineProperty(ev, 'clipboardData', { value: data })
             el.dispatchEvent(ev)
           })
+        }
         await systemPaste()
         const dialog = panel.getByRole('dialog', { name: '确认粘贴' })
         const skip = dialog.getByRole('checkbox', { name: '不再提示' })
@@ -372,22 +400,17 @@ for (const width of [1280, 375, 390]) {
         assert.equal(await input.inputValue(), 'terminal draft')
         if (width < 760) {
           assert.equal((await panel.boundingBox()).width, width)
-          assert.equal(await panel.getByRole('button', { name: '键盘', exact: true }).count(), 0)
-          await panel.locator('.screen').tap()
           const ime = panel.getByLabel('终端输入', { exact: true })
-          assert.ok(await ime.evaluate((el) => document.activeElement === el))
           const screen = panel.locator('.screen')
           await screen.tap()
           assert.ok(await ime.evaluate((el) => document.activeElement !== el))
-          await screen.tap()
+          await key(panel, '系统键盘').tap()
           assert.ok(await ime.evaluate((el) => document.activeElement === el))
-          const [up, left, down, right, submit] = await Promise.all(
-            ['↑', '←', '↓', '→', '回车'].map((name) =>
-              panel.getByRole('button', { name, exact: true }).boundingBox(),
-            ),
+          const [up, down, submit] = await Promise.all(
+            ['↑', '↓', '回车'].map((name) => key(panel, name).boundingBox()),
           )
-          assert.ok(up.y + up.height <= down.y && Math.abs(up.x - down.x) < 1)
-          assert.ok(left.y === down.y && right.y === down.y && left.x < down.x && down.x < right.x)
+          // Firefox reports the two edges of a shared boundary with slightly different rounding.
+          assert.ok(up.y === down.y && up.x + up.width <= down.x + 0.01)
           assert.ok(submit.y === up.y && up.x + up.width <= submit.x && submit.x + submit.width <= width)
           assert.equal(frames.join(''), '\x03a\rb\r')
           await ime.evaluate((el) => {
@@ -423,7 +446,7 @@ for (const width of [1280, 375, 390]) {
           assert.equal(await ime.inputValue(), '')
           assert.ok(await ime.evaluate((el) => document.activeElement !== el))
           for (const kind of ['insertLineBreak', 'insertParagraph']) {
-            await panel.locator('.screen').tap()
+            await key(panel, '系统键盘').tap()
             assert.ok(await ime.evaluate((el) => document.activeElement === el))
             await ime.evaluate((el, inputType) => {
               el.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }))
@@ -432,7 +455,9 @@ for (const width of [1280, 375, 390]) {
           }
           await page.waitForTimeout(100)
           assert.equal(frames.join(''), '\x03a\rb\r拼音x\x7f\r\r\r')
-          await panel.getByRole('button', { name: 'Ctrl+C', exact: true }).tap()
+          await key(panel, '系统键盘').tap()
+          await key(panel, '更多按键').tap()
+          await key(panel, 'Ctrl+C').tap()
           await page.waitForTimeout(100)
           assert.equal(frames.at(-1), '\x03')
           assert.ok(await ime.evaluate((el) => document.activeElement === el))
@@ -446,14 +471,18 @@ for (const width of [1280, 375, 390]) {
           await alt.tap()
           assert.equal(await alt.getAttribute('aria-pressed'), 'true')
           await assertPtyKey(panel, frames, '回车', '\r', true)
-          assert.equal(await alt.getAttribute('aria-pressed'), 'false')
+          assert.equal(await alt.count(), 0)
           assert.ok(await ime.evaluate((el) => document.activeElement !== el))
           assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth))
           await page.goBack()
           await panel.waitFor({ state: 'hidden' })
           assert.equal(await page.locator('.terminal-chip').count(), 0)
           await open.click()
-          await panel.getByRole('button', { name: 'Ctrl', exact: true }).click()
+          await key(panel, '系统键盘').tap()
+          const ctrl = key(panel, 'Ctrl')
+          assert.equal(await ctrl.getAttribute('aria-pressed'), 'false')
+          await ctrl.click()
+          assert.equal(await ctrl.getAttribute('aria-pressed'), 'true')
           await page.keyboard.press('d')
           await panel.getByRole('button', { name: 'Esc', exact: true }).click()
           await page.setViewportSize({ width: 740, height: 340 })
@@ -479,7 +508,9 @@ for (const width of [1280, 375, 390]) {
         const pasteButton = panel.getByRole('button', { name: '粘贴', exact: true })
         assert.equal(await pasteButton.count(), 1)
         assert.equal(await panel.getByRole('button', { name: '复制', exact: true }).count(), 0)
+        if (width < 760) await toggleMenu(panel)
         assert.equal(await panel.getByRole('button', { name: '添加终端' }).count(), 1)
+        if (width < 760) await toggleMenu(panel)
         assert.equal(await endButtons.last().innerText(), '收起')
         assert.ok(
           await pasteButton.evaluate((el) => {
@@ -557,6 +588,7 @@ for (const width of [1280, 375, 390]) {
           assert.equal(frames.join(''), expected + 'system')
           assert.equal(opened, 1)
         }
+        if (width < 760) await toggleMenu(panel)
         await panel.getByRole('button', { name: '断开终端' }).click()
         await panel.waitFor({ state: 'detached' })
         for (let i = 0; i < 30 && !closed; i++) await page.waitForTimeout(40)
@@ -609,14 +641,17 @@ test('terminal: only a confirmed end targets the selected persistent instance', 
       const open = page.getByRole('button', { name: 'SSH 终端', exact: true })
       const panel = page.getByRole('region', { name: 'SSH 终端' })
       await open.click()
+      await toggleMenu(panel)
       await panel.getByText('已接回持久终端').waitFor()
       await panel.getByLabel('添加终端').click()
+      await toggleMenu(panel, 2)
       await panel.getByRole('button', { name: '终端 2', pressed: true }).waitFor()
       await panel.getByRole('button', { name: '终端 1' }).click()
       await panel.getByLabel('收起终端').click()
       await panel.waitFor({ state: 'hidden' })
       await open.click()
       assert.deepEqual(opened, [0, 2])
+      await toggleMenu(panel)
       await panel.getByText('已接回持久终端').waitFor()
       page.once('dialog', (dialog) => dialog.dismiss())
       await panel.getByLabel('断开终端').click()
@@ -626,6 +661,7 @@ test('terminal: only a confirmed end targets the selected persistent instance', 
       await panel.waitFor({ state: 'hidden' })
       assert.deepEqual(ended, [instances[1]])
       await open.click()
+      await toggleMenu(panel, 2)
       await panel.getByRole('button', { name: '终端 2', pressed: true }).waitFor()
       assert.deepEqual(opened, [0, 2])
     },
@@ -667,7 +703,9 @@ test('terminal: manual reconnect keeps the exact instance and never replays PTY 
       await ctx.sessionRow('项目 A').click()
       await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
       const panel = page.getByRole('region', { name: 'SSH 终端' })
+      await toggleMenu(panel, 3)
       await panel.getByText('已接回持久终端').waitFor()
+      await toggleMenu(panel, 3)
       await panel.getByRole('button', { name: 'Esc', exact: true }).click()
       await page.waitForTimeout(150)
       assert.deepEqual(input, ['\x1b'])
@@ -675,6 +713,7 @@ test('terminal: manual reconnect keeps the exact instance and never replays PTY 
       await panel.getByRole('button', { name: '回车', disabled: true }).waitFor()
       assert.equal(await panel.getByRole('button', { name: '恢复会话' }).count(), 0)
       await panel.getByRole('button', { name: '接回终端' }).click()
+      await toggleMenu(panel, 3)
       await panel.getByRole('button', { name: '添加终端' }).waitFor()
       assert.deepEqual(opened, [
         [0, undefined],
@@ -735,15 +774,19 @@ test('terminal: remembered slots are passive until opened, refresh never attache
       })
       ctx.updateAttention(false, undefined, false)
       await loginWorkspace(ctx)
-      const observed = sessionRow('项目 A').locator('.terminal-summary')
-      await observed.filter({ hasText: /终端 ×2 · 运行中 · 上次确认/ }).waitFor()
-      assert.equal(await sessionRow('项目 B').locator('.terminal-summary').count(), 0)
-      await page.reload()
-      await observed.waitFor()
-      assert.equal(sockets, 0)
+      assert.equal(await page.locator('.terminal-summary').count(), 0)
       await sessionRow('项目 A').click()
+      const observed = await terminalReport(page)
+      await observed.filter({ hasText: /终端 ×2 · 运行中 · 上次确认/ }).waitFor()
+      await page.reload()
+      await page.getByRole('button', { name: 'SSH 终端', exact: true }).waitFor()
+      await terminalReport(page)
+      await observed.filter({ hasText: /终端 ×2 · 运行中/ }).waitFor()
+      await key(page, '关闭会话管理').click()
+      assert.equal(sockets, 0)
       await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
       const panel = page.getByRole('region', { name: 'SSH 终端' })
+      await toggleMenu(panel)
       await panel.getByRole('button', { name: '终端 1', pressed: true }).waitFor()
       const refresh = panel.getByRole('button', { name: '刷新终端状态' })
       await refresh.click()
@@ -760,8 +803,16 @@ test('terminal: remembered slots are passive until opened, refresh never attache
       )
       assert.equal(sockets, 1)
       await panel.getByLabel('收起终端').click()
-      await ctx.showSessionList()
+      await terminalReport(page)
       await observed.filter({ hasText: /终端 ×1 · 前台空闲/ }).waitFor()
+      await key(page, '关闭会话管理').click()
+      await ctx.showSessionList()
+      assert.equal(
+        await sessionRow('项目 A')
+          .getByText(/上次确认/)
+          .count(),
+        0,
+      )
     },
     { terminal: true, hasTouch: true, viewport: { width: 320, height: 620 } },
   ))
@@ -832,10 +883,13 @@ test('terminal: a stale slot needs an explicit inspection and choice before atta
       page.once('dialog', (dialog) => dialog.accept())
       await panel.getByLabel('断开终端').click()
       await panel.waitFor({ state: 'detached' })
-      await sessionRow('项目 A')
-        .locator('.terminal-summary')
-        .filter({ hasText: /终端 · 已结束/ })
-        .waitFor()
+      assert.equal(await (await terminalReport(page)).count(), 0)
+      assert.equal(
+        await sessionRow('项目 A')
+          .getByText(/已结束|上次确认/)
+          .count(),
+        0,
+      )
       assert.deepEqual(
         requests.map((row) => row.type),
         ['open', 'inspect', 'open', 'end'],
@@ -844,10 +898,10 @@ test('terminal: a stale slot needs an explicit inspection and choice before atta
     { terminal: true },
   ))
 
-test('terminal: the mobile row refreshes an old report without entering chat or opening a PTY', () =>
+test('terminal: mobile interactions refresh without a PTY, hide the last ended slot and ignore a stale page', () =>
   withWorkspaceFixture(
     async (ctx) => {
-      const { page, a, sessionRow } = ctx
+      const { page, a, sessionRow, versions, publish } = ctx
       page.setDefaultTimeout(5000)
       const status = { slot: 2, instance: 'e'.repeat(32), state: 'active', confirmedAt: 1720000000000 }
       a.terminalSlots = [status]
@@ -866,12 +920,16 @@ test('terminal: the mobile row refreshes an old report without entering chat or 
       ctx.updateAttention(false, undefined, false)
       await loginWorkspace(ctx)
       const row = sessionRow('项目 A')
-      const button = row.getByRole('button', { name: /刷新终端状态 项目 A/ })
-      await button.waitFor()
-      assert.equal(requests.length, 0)
+      assert.equal(await row.getByText(/上次确认/).count(), 0)
       assert.ok(await row.evaluate((element) => element.scrollWidth <= element.clientWidth))
+      await row.tap()
+      const button = await terminalReport(page)
+      await button.waitFor()
+      assert.match(await button.getAttribute('aria-label'), /刷新终端状态.*运行中/)
+      assert.equal(requests.length, 0)
+      assert.ok(await button.evaluate((element) => element.scrollWidth <= element.clientWidth))
       await button.tap()
-      await row.getByText('正在核对终端…', { exact: false }).waitFor()
+      await button.filter({ hasText: /正在核对终端/ }).waitFor()
       for (let n = 0; n < 100 && !responder; n++) await page.waitForTimeout(20)
       assert.equal(requests.length, 1)
       assert.equal(requests[0].targetId, 'east')
@@ -884,7 +942,28 @@ test('terminal: the mobile row refreshes an old report without entering chat or 
         }),
       )
       await button.filter({ hasText: /前台空闲/ }).waitFor()
-      assert.ok(await row.isVisible())
+      assert.equal(requests.length, 1)
+      responder = undefined
+      await button.tap()
+      for (let n = 0; n < 100 && !responder; n++) await page.waitForTimeout(20)
+      responder.send(
+        JSON.stringify({
+          type: 'inventory',
+          slots: [{ ...status, state: 'ended', confirmedAt: status.confirmedAt + 2000 }],
+        }),
+      )
+      await button.waitFor({ state: 'detached' })
+      // Observe the refreshed catalog in the menu, independent of the path
+      // used to publish loaded threads or a complete page.
+      a.title = '项目 A 已刷新'
+      versions.east.revision++
+      publish()
+      await page
+        .getByRole('dialog', { name: '会话管理' })
+        .getByRole('heading', { name: a.title, exact: true })
+        .waitFor({ timeout: 12_000 })
+      await key(page, '关闭会话管理').tap()
+      assert.equal(await (await terminalReport(page)).count(), 0)
       assert.equal(await page.getByRole('region', { name: 'SSH 终端' }).count(), 0)
       assert.equal(await page.locator('.row-quick-actions').count(), 0)
       assert.equal(
@@ -893,9 +972,48 @@ test('terminal: the mobile row refreshes an old report without entering chat or 
         ),
         false,
       )
-      assert.equal(requests.length, 1)
+      assert.equal(requests.length, 2)
     },
     { terminal: true, hasTouch: true, viewport: { width: 320, height: 600 } },
+  ))
+
+test('terminal: opening a menu with only ended slots is silent, closing a live menu cancels inspection', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a, b, sessionRow } = ctx
+      page.setDefaultTimeout(6000)
+      const slot = { slot: 1, instance: 'b'.repeat(32), state: 'ended', confirmedAt: 1720000000000 }
+      a.terminalSlots = [slot]
+      b.terminalSlots = [{ ...slot, state: 'idle' }]
+      const requests = []
+      let closed = false
+      await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+        ws.onMessage((raw) => requests.push(JSON.parse(raw)))
+        ws.onClose(() => (closed = true))
+      })
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').click()
+      assert.equal(await (await terminalReport(page)).count(), 0)
+      await key(page, '关闭会话管理').click()
+      await sessionRow('项目 B').click()
+      const button = await terminalReport(page)
+      await button.filter({ hasText: /前台空闲/ }).waitFor()
+      assert.deepEqual(requests, [])
+      await button.click()
+      for (let i = 0; i < 100 && !requests.length; i++) await page.waitForTimeout(20)
+      await key(page, '关闭会话管理').click()
+      for (let i = 0; i < 100 && !closed; i++) await page.waitForTimeout(20)
+      assert.ok(closed)
+      assert.deepEqual(
+        requests.map((r) => [r.targetId, r.threadId, r.type]),
+        [['west', 'shared', 'inspect']],
+      )
+      await (await terminalReport(page)).filter({ hasText: /前台空闲/ }).waitFor()
+      assert.equal(requests.length, 1)
+      assert.equal(await page.getByText(inspectionWarning).count(), 0)
+    },
+    { terminal: true },
   ))
 
 test('terminal: missing tmux cannot silently replace a remembered terminal with a temporary shell', () =>
@@ -946,6 +1064,48 @@ test('terminal: missing tmux cannot silently replace a remembered terminal with 
     { terminal: true, hasTouch: true, viewport: { width: 375, height: 640 } },
   ))
 
+test('terminal: a late inspection failure stays silent after a newer observation or the last terminal ends', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, a, sessionRow, versions, publish } = ctx
+      page.setDefaultTimeout(7000)
+      const slot = { slot: 1, instance: 'a'.repeat(32), state: 'active', confirmedAt: 1720000000000 }
+      a.terminalSlots = [slot]
+      const events = new EventEmitter()
+      const next = (name) => once(events, name, { signal: AbortSignal.timeout(7000) })
+      await page.routeWebSocket('**/api/v2/terminal', (ws) => {
+        ws.onMessage((raw) => {
+          assert.equal(JSON.parse(raw).type, 'inspect')
+          events.emit('inspect', ws)
+        })
+        ws.onClose(() => events.emit('closed'))
+      })
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow('项目 A').click()
+      const button = await terminalReport(page)
+      for (const state of ['idle', 'ended']) {
+        const request = next('inspect')
+        await button.click()
+        const [ws] = await request
+        await button.filter({ hasText: /正在核对终端/ }).waitFor()
+        a.terminalSlots = [{ ...slot, state, confirmedAt: a.terminalSlots[0].confirmedAt + 60_000 }]
+        versions.east.revision++
+        publish()
+        // The accessible name tracks the new catalog even while the text says the probe is busy.
+        if (state === 'idle') await page.getByRole('button', { name: /刷新终端状态.*前台空闲/ }).waitFor()
+        else await button.waitFor({ state: 'detached' })
+        const closed = next('closed')
+        ws.send(JSON.stringify({ type: 'error', code: 'probe' }))
+        await closed
+        if (state === 'idle') await button.filter({ hasText: /前台空闲/ }).waitFor()
+        else assert.equal(await button.count(), 0)
+        assert.equal(await page.getByText(inspectionWarning).count(), 0)
+      }
+    },
+    { terminal: true },
+  ))
+
 test('terminal: a newer catalog supersedes a failed inspection and changing targets cancels the pending read', () =>
   withWorkspaceFixture(
     async (ctx) => {
@@ -964,10 +1124,12 @@ test('terminal: a newer catalog supersedes a failed inspection and changing targ
       })
       ctx.updateAttention(false, undefined, false)
       await loginWorkspace(ctx)
-      const button = sessionRow('项目 A').getByRole('button', { name: /刷新终端状态/ })
+      await sessionRow('项目 A').click()
+      const button = await terminalReport(page)
       const previous = await button.innerText()
       await button.click()
       await button.filter({ hasText: /状态未知/ }).waitFor()
+      await page.getByText(inspectionWarning).waitFor()
       assert.equal(await button.innerText(), previous.replace('运行中', '状态未知'))
       a.terminalSlots = [{ ...slot, state: 'idle', confirmedAt: slot.confirmedAt + 60_000 }]
       versions.east.revision++
@@ -1045,7 +1207,8 @@ test('terminal: replacing a native account drops its panes even with the same ep
       await (await changed).finished()
       for (let i = 0; i < 100 && !closes.length; i++) await page.waitForTimeout(20)
       assert.deepEqual(closes, ['east'])
-      await sessionRow('项目 A').locator('.terminal-summary').waitFor({ state: 'detached' })
+      assert.equal(await (await terminalReport(page)).count(), 0)
+      await key(page, '关闭会话管理').click()
       await show('项目 A', fresh.slot)
       await show('项目 B', other.slot)
       assert.deepEqual(requests, [

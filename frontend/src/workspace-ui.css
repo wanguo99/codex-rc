@@ -25,11 +25,6 @@
   letter-spacing: -0.02em;
 }
 
-.thread-entry {
-  border-radius: 9px;
-  margin-block: 2px;
-}
-
 .thread-entry.pinned {
   background: var(--pinned-bg);
 }
@@ -41,37 +36,18 @@
 }
 
 @media (hover: hover) {
-  .thread-entry:hover,
-  [data-theme='dark'] .thread-entry:hover {
+  .thread-entry:hover {
     background: var(--surface-soft);
   }
-  .thread-entry.pinned:hover,
-  [data-theme='dark'] .thread-entry.pinned:hover {
+  .thread-entry.pinned:hover {
     background: color-mix(in srgb, var(--pinned-bg) 80%, var(--chat-user-border));
   }
-}
-
-.thread-entry.selected,
-[data-theme='dark'] .thread-entry.selected {
-  background: var(--accent-bg);
-  border-color: var(--chat-user-border);
-  box-shadow: inset 3px 0 var(--accent);
-}
-
-.thread-entry .thread-row {
-  min-height: 72px;
-  padding-block: 7px;
-}
-
-.thread-entry .avatar {
-  width: 35px;
-  height: 35px;
-  border-radius: 9px;
 }
 
 .thread-title {
   font-size: 13px;
   font-weight: 650;
+  line-height: 1.45;
   color: var(--text);
 }
 
@@ -82,14 +58,6 @@
   gap: 4px;
   min-width: 0;
 }
-.session-title-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.thread-meta,
-.thread-preview,
 .time {
   color: var(--muted);
 }
@@ -371,13 +339,11 @@ select:focus-visible,
 .thread-entry.batch-selecting .thread-row {
   padding-inline-start: 3px;
 }
-.thread-entry.batch-selected,
-[data-theme='dark'] .thread-entry.batch-selected {
+.thread-entry.batch-selected {
   background: var(--accent-bg);
   border-color: var(--chat-user-border);
 }
-.thread-entry.pinned:is(.selected, .batch-selected),
-[data-theme='dark'] .thread-entry.pinned:is(.selected, .batch-selected) {
+.thread-entry.pinned.batch-selected {
   background: color-mix(in srgb, var(--pinned-bg) 42%, var(--accent-bg));
 }
 @media (max-width: 760px) {
@@ -514,6 +480,18 @@ select:focus-visible,
   padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
     max(var(--session-control-gutter), env(safe-area-inset-right));
 }
+.list-notice:empty {
+  display: none;
+}
+.list-header:has(.service-notice) .list-heading {
+  flex: 1 0 auto;
+}
+.list-header:has(.service-notice) .scan-complete {
+  display: none;
+}
+.list-notice {
+  min-width: 0;
+}
 .workspace.mobile-layout .thread-list {
   background: var(--browser-chrome);
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
@@ -589,9 +567,6 @@ select:focus-visible,
   box-shadow: -6px 0 26px #0003;
   transform: translate3d(calc(100% * var(--swipe)), 0, 0);
 }
-.mobile-layout.mobile-chat .session-menu-scrim {
-  justify-content: flex-end;
-}
 .mobile-layout[data-swipe='rail'] > .rail.rail-drawer {
   /* Override rail-enter without restarting it when a drag is cancelled. */
   transform: translate3d(calc((var(--swipe) - 1) * (100% + 32px)), 0, 0) !important;
@@ -601,13 +576,36 @@ select:focus-visible,
   opacity: var(--swipe);
   transition: opacity var(--slide-time, 0ms);
 }
-.mobile-layout[data-swipe='menu'] .session-menu-scrim {
+/* A compact plan still leaves the chat usable. Only reveal the inert menu on
+   the swipe that will actually return to it, never between two task panels. */
+.task-layer + .session-menu-scrim[inert] {
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 21;
+}
+/* Do not let a second finger hit the composer through the exposed menu. */
+[data-swipe='task']::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+}
+[data-swipe='task'] > .task-root + .session-menu-scrim {
+  visibility: visible;
+  opacity: calc(3 * (1 - var(--swipe)));
+  transition: opacity var(--slide-time, 0ms);
+}
+.mobile-layout[data-swipe='menu'] .session-menu-scrim,
+[data-swipe='task'] > .task-layer.modal-scrim {
   background: color-mix(in srgb, var(--backdrop) calc(100% * var(--swipe)), transparent);
 }
-.mobile-layout[data-swipe='menu'] .session-menu-dialog {
-  transform: translate3d(calc((100% + 14px) * (1 - var(--swipe))), 0, 0);
+.mobile-layout[data-swipe='menu'] .session-menu-dialog,
+[data-swipe='task'] > .task-layer > .dialog {
+  transform: translate3d(calc(var(--task-width, 100%) * (1 - var(--swipe))), 0, 0);
 }
-.mobile-layout[data-swipe] :is(.chat, .sessions, .session-menu-dialog, .session-menu-scrim) {
+.mobile-layout[data-swipe] :is(.chat, .sessions, .session-menu-dialog, .session-menu-scrim),
+[data-swipe='task'] > .task-layer,
+[data-swipe='task'] > .task-layer > .dialog {
   transition:
     transform var(--slide-time, 0ms) cubic-bezier(0.2, 0.75, 0.25, 1),
     filter var(--slide-time, 0ms),

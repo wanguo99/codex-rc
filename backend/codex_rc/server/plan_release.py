@@ -6,10 +6,10 @@ import hmac
 import json
 
 from ..domain import Conflict
+from ..goal_usage import goal_revision
 from ..plan_tool import read_plan_tool
 from ..rpc import RpcError
 from ..session_scan import InvalidNativeResponse, catalog_page, page_data, read_thread
-from ..workspaces import _goal_revision
 from .history_channel import TargetAppServer
 
 
@@ -123,7 +123,7 @@ class PlanRelease:
                 or type(goal.get("updatedAt")) is not int
             ):
                 return "unavailable"
-            goal_stamp = (goal["updatedAt"], _goal_revision(goal))
+            goal_stamp = (goal["updatedAt"], goal_revision(goal))
 
         self.ensure_current()
         queue, cursor = page_data(

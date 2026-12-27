@@ -16,16 +16,30 @@ from .schemas import StrictBody
 
 ThreadId = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 SeenVersion = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
+MAX_MANUAL_ORDER = 2000
+MAX_MANUAL_RANK = 2**53 - 1
+ManualRanks = dict[ThreadId, Annotated[int, Field(strict=True, ge=0, le=MAX_MANUAL_RANK)]]
 log = logging.getLogger(__name__)
 
 
 class TargetPreferences(StrictBody):
     pins: list[ThreadId] = Field(default_factory=list, max_length=100)
-    manualOrder: list[ThreadId] = Field(default_factory=list, max_length=2000)
+    manualOrder: list[ThreadId] = Field(default_factory=list, max_length=MAX_MANUAL_ORDER)
     seen: dict[ThreadId, SeenVersion | None] = Field(default_factory=dict, max_length=2000)
 
     def refs(self):
         return set(self.pins) | set(self.manualOrder) | set(self.seen)
+
+
+class StoredPreferences(TargetPreferences):
+    """Only the server assigns ranks. Older readers ignore this optional storage field."""
+
+    manualRanks: ManualRanks = Field(
+        default_factory=dict, max_length=MAX_MANUAL_ORDER, exclude_if=lambda ranks: not ranks
+    )
+
+    def refs(self):
+        return super().refs() | self.manualRanks.keys()
 
 
 class CleanupScope(NamedTuple):
@@ -113,7 +127,7 @@ def remove_thread_preferences(path, keys):
                 owner,
             ).fetchone()
             try:
-                data = TargetPreferences.model_validate_json(row["data"], extra="ignore") if row else None
+                data = StoredPreferences.model_validate_json(row["data"], extra="ignore") if row else None
             except ValidationError:
                 # Retrying the same malformed row cannot repair it. Preserve its
                 # bytes and keep independent targets and their cleanup moving.
@@ -122,6 +136,8 @@ def remove_thread_preferences(path, keys):
             if data and not ids.isdisjoint(data.refs()):
                 data.pins = [i for i in data.pins if i not in ids]
                 data.manualOrder = [i for i in data.manualOrder if i not in ids]
+                for ident in ids:
+                    data.manualRanks.pop(ident, None)
                 data.seen = {i: version for i, version in data.seen.items() if i not in ids}
                 db.execute(
                     """UPDATE central_preferences SET revision=revision+1,data=?

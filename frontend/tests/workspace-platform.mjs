@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { commonSessionActions } from './session-inspection.mjs'
 import { engine } from './fixture-browser.mjs'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
@@ -34,7 +35,7 @@ await withWorkspaceFixture(async (context) => {
   }
   await openFullManagement('项目 B')
   await menu.getByText('D:\\', { exact: true }).waitFor()
-  await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
+  await commonSessionActions(menu).getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
   await menu.getByText('已复制终端恢复命令', { exact: true }).waitFor()
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),

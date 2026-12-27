@@ -2,9 +2,16 @@
 
 import asyncio
 import json
+import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
 from unittest.mock import patch
+
+from fastapi import HTTPException
 
 from catalog_fixture import CatalogFixture
 from codex_rc.server import appearance
@@ -21,6 +28,36 @@ SETTINGS = dict(
     confirmSystemPaste=True,
 )
 APPEARANCE = "/api/v2/appearance"
+MENU_ORDER = "pin rename mute copyId search details plan goal children copyResume unarchive delete".split()
+
+
+class PersonalSchemaTests(TestCase):
+    def test_interrupted_first_open_does_not_publish_a_partial_schema(self):
+        connect = sqlite3.connect
+
+        def interrupted(*args, **kwargs):
+            db = connect(*args, **kwargs)
+            db.set_authorizer(
+                lambda action, table, *_: (
+                    sqlite3.SQLITE_DENY
+                    if action == sqlite3.SQLITE_CREATE_TABLE and table == "reading"
+                    else sqlite3.SQLITE_OK
+                )
+            )
+            return db
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "state"
+            with patch.object(sqlite3, "connect", interrupted), self.assertRaises(HTTPException) as failure:
+                with personal_db(path):
+                    self.fail("partial schema exposed")
+            self.assertEqual(failure.exception.status_code, 503)
+            with closing(connect(path.with_name("state.personal.sqlite3"))) as db:
+                self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master").fetchone())
+            with personal_db(path) as writer:
+                writer.execute("BEGIN IMMEDIATE")
+                with personal_db(path, timeout=0) as reader:
+                    self.assertIsNone(reader.execute("SELECT 1 FROM thread_deletions").fetchone())
 
 
 class PersonalSyncTests(CatalogFixture):
@@ -28,6 +65,70 @@ class PersonalSyncTests(CatalogFixture):
         body = dict(revision=revision, settings=dict(SETTINGS, syncReading=enabled))
         result = await self.a.put(APPEARANCE, json=body)
         self.assertEqual(result.status_code, 200, result.text)
+
+    async def test_session_menu_validates_both_lists_and_preserves_them_for_older_clients(self):
+        async def save(revision, expected=200, **menu):
+            change = dict(revision=revision, settings=dict(SETTINGS, **menu))
+            response = await self.a.put(APPEARANCE, json=change)
+            self.assertEqual(response.status_code, expected, response.text)
+
+        actions = MENU_ORDER[4:] + MENU_ORDER[:4]
+        order = list(reversed(MENU_ORDER))
+        await save(0, sessionMenuActions=actions)
+        await save(1, sessionMenuOrder=order)
+        for invalid in (["plan", "plan"], ["terminal"], ["copyID"], [1], None, "plan"):
+            with self.subTest(invalid=invalid):
+                await save(2, 422, sessionMenuActions=invalid)
+        for invalid in (None, [], order[:-1], order + ["mute"], order[:-1] + ["mute"], order[:-1] + ["x"]):
+            with self.subTest(invalid=invalid):
+                await save(2, 422, sessionMenuOrder=invalid)
+        await self.setting(2, False)
+        view = (await self.a.get(APPEARANCE)).json()
+        self.assertEqual(view["settings"]["sessionMenuActions"], actions)
+        self.assertEqual(view["settings"]["sessionMenuOrder"], order)
+        self.assertFalse(view["settings"]["syncReading"])
+        self.assertEqual((await self.b.get(APPEARANCE)).json(), {"revision": 0, "settings": None})
+        other = replace(self.identity, workspace_id="another-workspace")
+        self.assertIsNone(appearance.account_appearance(self.app.state.repository.path, other).settings)
+        await save(3, sessionMenuActions=[])
+        await self.setting(4, True)
+        settings = (await self.a.get(APPEARANCE)).json()["settings"]
+        self.assertEqual(settings["sessionMenuActions"], [])
+        self.assertEqual(settings["sessionMenuOrder"], order)
+
+    async def test_previous_server_can_read_and_write_appearance_without_losing_the_menu(self):
+        scope = self.identity.workspace_id, self.identity.user_id
+        order = list(reversed(MENU_ORDER))
+        settings = dict(SETTINGS, sessionMenuOrder=order, sessionMenuActions=["goal", "plan"])
+        saved = await self.a.put(APPEARANCE, json=dict(revision=0, settings=settings))
+        self.assertEqual(saved.status_code, 200)
+        with personal_db(self.app.state.repository.path) as db:
+            row = db.execute("SELECT data FROM appearance WHERE workspace=? AND user=?", scope).fetchone()
+            data = json.loads(row[0])
+            self.assertNotIn("sessionMenuActions", data["settings"])
+            self.assertNotIn("sessionMenuOrder", data["settings"])
+            # The previous executable knows only the appearance row and its revision.
+            data["revision"] += 1
+            data["settings"]["chatWidth"] = 80
+            db.execute(
+                "UPDATE appearance SET data=? WHERE workspace=? AND user=?", (json.dumps(data), *scope)
+            )
+        view = (await self.a.get(APPEARANCE)).json()
+        self.assertEqual(view["revision"], 2)
+        self.assertEqual(view["settings"]["chatWidth"], 80)
+        self.assertEqual(view["settings"]["sessionMenuActions"], ["goal", "plan"])
+        self.assertEqual(view["settings"]["sessionMenuOrder"], order)
+
+    async def test_failed_menu_storage_does_not_commit_any_part_of_the_settings_change(self):
+        await self.setting(0, False)
+        before = (await self.a.get(APPEARANCE)).json()
+        with personal_db(self.app.state.repository.path) as db:
+            db.execute("""CREATE TRIGGER fail_menu BEFORE INSERT ON session_menus
+                          BEGIN SELECT RAISE(ABORT, 'simulated failure'); END""")
+        settings = dict(SETTINGS, sessionMenuActions=[], syncReading=True)
+        response = await self.a.put(APPEARANCE, json=dict(revision=1, settings=settings))
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual((await self.a.get(APPEARANCE)).json(), before)
 
     async def test_reading_disabled_rejects_stale_tabs_and_preserves_progress(self):
         base = f"/api/v2/targets/{self.ids[0]}"
@@ -71,6 +172,7 @@ class PersonalSyncTests(CatalogFixture):
             self.assertEqual(view["revision"], 4)
             self.assertEqual(settings["mutedSessions"], sessions if automatic else [])
             self.assertEqual(settings["popupExceptions"], [])
+            self.assertEqual(settings["sessionMenuActions"], ["plan", "goal", "children", "copyResume"])
             # A client without the new field still persists the converted list on its next save.
             settings.pop("mutedSessions")
             saved = await self.a.put(APPEARANCE, json=dict(revision=4, settings=settings))

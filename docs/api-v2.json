@@ -2067,6 +2067,12 @@
             "title": "Operationid",
             "type": "string"
           },
+          "replaceIfIdle": {
+            "const": true,
+            "description": "Only for a versioned edit of an active goal on an idle thread. Does not start a turn.",
+            "title": "Replaceifidle",
+            "type": "boolean"
+          },
           "useAttachment": {
             "anyOf": [
               {
@@ -3820,6 +3826,55 @@
             "title": "Renderallmessages",
             "type": "boolean"
           },
+          "sessionMenuActions": {
+            "description": "Ordered session shortcuts. An empty list hides all shortcuts. Omit to keep the saved order. Defaults to plan, goal, children, copyResume.",
+            "items": {
+              "enum": [
+                "pin",
+                "rename",
+                "mute",
+                "copyId",
+                "search",
+                "details",
+                "plan",
+                "goal",
+                "children",
+                "copyResume",
+                "unarchive",
+                "delete"
+              ],
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Sessionmenuactions",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "sessionMenuOrder": {
+            "description": "All session actions, each exactly once. Defaults to the listed enum order. Omit to keep the saved order. Independent of sessionMenuActions.",
+            "items": {
+              "enum": [
+                "pin",
+                "rename",
+                "mute",
+                "copyId",
+                "search",
+                "details",
+                "plan",
+                "goal",
+                "children",
+                "copyResume",
+                "unarchive",
+                "delete"
+              ],
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 12,
+            "title": "Sessionmenuorder",
+            "type": "array",
+            "uniqueItems": true
+          },
           "statusFields": {
             "items": {
               "enum": [
@@ -4195,6 +4250,21 @@
           "epoch": {
             "title": "Epoch",
             "type": "string"
+          },
+          "manualRanks": {
+            "additionalProperties": {
+              "maximum": 9007199254740991.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "description": "Server-assigned manual slots within the signed-in workspace. Only this target and account's IDs.",
+            "maxProperties": 2000,
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "title": "Manualranks",
+            "type": "object"
           },
           "revision": {
             "title": "Revision",
@@ -5195,6 +5265,83 @@
           "id"
         ],
         "title": "ServiceTierView",
+        "type": "object"
+      },
+      "SessionOrderTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "connectionEpoch": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Connectionepoch",
+            "type": "string"
+          },
+          "positions": {
+            "additionalProperties": {
+              "exclusiveMaximum": 2000.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "description": "This target's thread IDs mapped to indices in the combined visible order.",
+            "maxProperties": 2000,
+            "minProperties": 1,
+            "propertyNames": {
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "title": "Positions",
+            "type": "object"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scope": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Scope",
+            "type": "string"
+          },
+          "targetId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Targetid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "targetId",
+          "connectionEpoch",
+          "scope",
+          "revision",
+          "positions"
+        ],
+        "title": "SessionOrderTarget",
+        "type": "object"
+      },
+      "SessionOrderWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "targets": {
+            "description": "One entry per target. Together the positions must be exactly 0 through N-1 (2–2000 rows).",
+            "items": {
+              "$ref": "#/components/schemas/SessionOrderTarget"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pinned",
+          "targets"
+        ],
+        "title": "SessionOrderWrite",
         "type": "object"
       },
       "SessionUser": {
@@ -13456,6 +13603,165 @@
           }
         ],
         "summary": "Put Prompts",
+        "x-authorization-scope": "user/workspace/device"
+      }
+    },
+    "/api/v2/session-order": {
+      "patch": {
+        "description": "Order a visible subset of one pin tier atomically. Returns targets in request order.",
+        "operationId": "reorder_sessions_api_v2_session_order_patch",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionOrderWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PreferenceView"
+                  },
+                  "title": "Response Reorder Sessions Api V2 Session Order Patch",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Reorder Sessions",
         "x-authorization-scope": "user/workspace/device"
       }
     },

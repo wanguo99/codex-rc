@@ -908,8 +908,11 @@ export function useTranscriptReader(
       }
       if (progress.value !== undefined || showLatest.value) revealJumps()
     }
-    if (!following.value && up && viewport.scrollTop < 40 && !trimmedTop.value && !historyLimited.value)
-      older()
+    // Scrolling the retry button into view must not retry its failed page
+    // before the click. A failed gap elsewhere doesn't block older pages.
+    if (!following.value && up && viewport.scrollTop < 40 && !trimmedTop.value && !historyLimited.value) {
+      if (!failedCursor || failedCursor !== pages.value[0]?.nextCursor) older()
+    }
     rememberGeometry(viewport)
   }
   async function scopedRead<T>(

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { sessionActionList } from '../session-inspection.mjs'
 import { loginWorkspace } from './login.mjs'
 
 export async function runSessionList(context) {
@@ -59,7 +60,7 @@ export async function runSessionList(context) {
       .count(),
     0,
   )
-  await menu.getByRole('button', { name: '置顶会话', exact: true }).waitFor()
+  await sessionActionList(menu).getByRole('button', { name: '置顶会话', exact: true }).waitFor()
   await page.keyboard.press('Escape')
   await deviceFilter.selectOption('east')
   await sessionRow('项目 B').waitFor({ state: 'detached' })
@@ -149,6 +150,7 @@ export async function runSessionList(context) {
     const selectedBefore = await page.locator('.thread-entry.selected').getAttribute('data-session-key')
     await source.dragTo(sessionRow('项目 B'), { targetPosition: { x: 30, y: 45 } })
     assert.equal(preferenceWrites.length, 0)
+    assert.equal(context.sessionOrderWrites.length, 0)
     assert.equal(
       await page.locator('.thread-entry.selected').getAttribute('data-session-key'),
       selectedBefore,
@@ -158,6 +160,7 @@ export async function runSessionList(context) {
   await page.getByText('手动排序仅在本次连接中保留。', { exact: true }).waitFor()
   assert.equal(await sessionSort.inputValue(), 'manual')
   assert.equal(preferenceWrites.length, 0)
+  assert.equal(context.sessionOrderWrites.length, 0)
   await sessionSort.selectOption(initialSort)
   preferences.east = eastPreferences
   const refreshedPreferences = page.waitForResponse((response) =>
@@ -167,7 +170,7 @@ export async function runSessionList(context) {
   publish()
   await refreshedPreferences
   await openFullManagement('项目 A', 'east')
-  await menu.getByRole('button', { name: '置顶会话', exact: true }).waitFor()
+  await sessionActionList(menu).getByRole('button', { name: '置顶会话', exact: true }).waitFor()
   assert.equal(await menu.getByText(temporaryPreferenceNotice, { exact: true }).count(), 0)
   await page.keyboard.press('Escape')
   await deviceFilter.selectOption('')

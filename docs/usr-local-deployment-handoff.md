@@ -8,7 +8,7 @@
 
 本记录用于将独立的 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署记录见[第 235 节](#login-route-be917fc)。此前见[第 180 节，终端直接粘贴](#release-9d587e1)。此前见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署记录见[第 259 节](#release-b4df5dc)。此前见[第 235 节](#login-route-be917fc)。此前见[第 180 节，终端直接粘贴](#release-9d587e1)。此前见[第 179 节，双源检查与移动终端](#release-22143b2)。此前见[第 178 节，终端打开](#terminal-1392f14)。此前见[第 177 节，设置弹窗](#settings-63a6cb6)。此前见[第 176 节，设置侧栏](#settings-d2967e6)。此前见[第 175 节，托管更新](#managed-abec169)。此前见[第 171 节，会话异常与新建设置](#chat-7be4d14)。此前见[第 170 节，紧凑设置与移动输入](#compact-6a43629)。此前见[第 169 节，更新与反馈](#feedback-1bdeb12)。此前见[第 168 节，软件更新与设置标签页](#updates-dc00e08)。此前见[第 167 节，会话导航](#session-menu-52f5935)。此前见[第 166 节，终端设置](#terminal-settings-1939a56)。此前见[第 165 节，终端粘贴](#paste-6219973)。此前见[第 164 节，手机终端输入](#terminal-db03925)。此前见[第 163 节，共享登录与 SSH 终端](#shared-terminal-c84c74b)。历史部署见[第 153 节，额度恢复](#quota-recovery-deploy)。此前见[第 152 节，交互自动刷新](#interaction-auto-refresh)。此前见[第 151 节，交互内容提示](#interaction-notice)。此前见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -2192,3 +2192,51 @@ Chromium 计划相关测试 70 项、WebKit 浮窗测试 3 项和双客户端延
 
 - 单文件 SHA-256 557faac6a89fd2aec59d1c1ab1386c236d9f0836e0f913d9f8481ee7ec5c18e2
 - 内嵌首页 SHA-256 8d0a4d59926b1343871050f9f23176a998c02d29901ee4d5dae0f4fb5b383cd1
+
+## 256. 2026-12-27 手机终端与计划浮窗更新
+
+7002 从 91a7096a5f8d 更新到 e606ce3795ee，版本保持 0.0.5-rc.1，数据库版本 25。更新手机终端键盘、计划浮窗及返回手势，改进个人库短暂忙碌时的会话引用复查。后端清理测试 17 项、前端领域及列表 117 项、模拟浏览器专项 142 项通过。未用实体手机或真实 SSH 会话测试。
+
+本地容器构建、签名、隔离升级回退及备份核验通过。四入口两轮 HTTPS 就绪、匿名 HTTP/WSS 和各 76 项资源检查通过。回环、局域网和公网首页与登录页摘要一致。回环 Chromium 冷加载新旧终端模块通过。切换后复查 35 条日志，未见工作台读取失败。
+
+- 单文件 SHA-256 63b3c462fd17d70d461472279e1aa3ba57730b3d013ae261f344495b935a7ebc
+- 内嵌首页 SHA-256 d9275893847d53acdce591c2294c2e0ebd99c98cb16ee8e86bb486f63163d98b
+
+## 257. 2026-12-27 会话菜单和任务目标更新
+
+7002 从 e606ce3795ee 更新至 a68cb9d8c5a6，版本保持 0.0.5-rc.1，主库版本 25。新增会话菜单排序及同步、重新制定目标，调整原生目标用量更新。后端专项 115 项、前端领域及列表 117 项、模拟浏览器专项 58 项通过。接口、事件和前端生成类型比对一致。未对真实会话执行目标操作。
+
+容器构建、隔离升级回退、签名和备份核验通过。四入口两轮 HTTPS 就绪、匿名 HTTP/WSS 及各 78 项资源检查通过。回环、局域网及公网首页与登录页摘要匹配。回环 Chromium 冷加载两套终端模块成功。复查切换后的 45 条日志，未见工作台读取失败。
+
+- 单文件 SHA-256 6c65722ad4c08c29b57344384216ab796844fef3196ea321c591c4c57408e538
+- 内嵌首页 SHA-256 9ed7396c534adb82e3f35ea023cce3fd3e2e17ca15a0f41ed78775622239f9e4
+
+## 258. 2026-12-27 手机菜单、会话排序与正式版预检
+
+7002 从 a68cb9d8c5a6 更新到 d74bb421c0d9，版本保持 0.0.5-rc.1，主库版本 25。后端专项 47 项，前端领域、列表、身份和资源共 140 项，模拟浏览器专项 35 项通过。前端类型和构建、格式、身份预算、API 兼容性和生成契约比对通过。
+
+容器构建、隔离升级回退、签名与备份核验通过。四入口两轮 HTTPS 就绪、匿名 HTTP/WSS 及各 78 项资源检查通过。回环、局域网和公网首页及登录页摘要一致，回环 Chromium 冷加载两套终端模块成功。复查切换后的 32 条日志，未见工作台读取失败。
+
+- 单文件 SHA-256 8bf15338eb7a7fff3fbec71f1c4558616d734d8bbde90926d3feef441362bc98
+- 内嵌首页 SHA-256 2ba4dc56f50a850c5c27123f417b4f6d97252a57b59cb56267a456b81d9d6c04
+
+另核对公开 rc.1 归档和单文件摘要，以其为前序独立构建 d74bb42，隔离升级及回退通过。此演练未改变版本号，未验证正式版签名包在线分发。公开 v0.0.4 仍须按[离线迁库流程](central-m7-operations.md#offline-schema-23)处理。
+
+正式版预检发现两项待处理问题。
+
+- 另用 Chromium 模拟旧的单目标手动排序 A、B、C。按状态筛掉 B，交换 A 和 C 后，服务端保存 C、B、A，仅 C 和 A 有新排名。同一设备清除筛选和刷新后均显示 C、A、B。需补测旧顺序和跨目标排名在列表中的合并。
+- [主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/52072728537) 在 scripts/container-job.sh 第 41 行失败。本机按锁文件复测 pip-audit，Pillow 13.0.0 命中 CVE-2026-137940，未列出修复版本。npm 生产依赖审计为零，含开发依赖时报告 Vite 严重和 Terser 中危各一项。其余正式验收范围见[发布清单](release-checklist.md#正式发布门槛单独验收)。
+
+<a id="release-b4df5dc"></a>
+## 259. 2026-12-27 筛选后排序、依赖和离线升级
+
+7002 已从 `d74bb421c0d9` 切换到 `b4df5dc8de3e`，产品版本仍为 `0.0.5-rc.1`，主库为 schema 25。未在现网迁库，未发布稳定版。
+
+- 旧顺序 A、B、C 中筛掉 B，交换 A 和 C，清除筛选或刷新后均为 C、B、A。Chromium、WebKit、Firefox 通过排序专项和浏览器主流程。前端领域、列表、身份与资源共 144 项通过，类型检查、构建、预算、身份调用清单、格式和 API 生成文件比对通过。
+- 后端按提交重跑 1,000 项，通过 991 项，跳过 9 项 Windows 本机检查。隔离 HTTPS 同时登录、终端回显及重开、6 项浏览器回执测试通过。另有 374 项工作台专项、58 项操作测试通过，Chromium 身份请求基准、交互延迟和渲染性能检查通过。自动化无障碍扫描仍有需人工核对的节点。
+- 分别以前一部署、公开 v0.0.5-rc.1 和公开 v0.0.4 的单文件作为前序，在隔离目录验证首启、升级和回退。v0.0.4 实测通过 [prepare-upgrade](central-m7-operations.md#offline-schema-23) 准备 schema 25 副本，明确核对授权后启用，旧库摘要未变。v0.0.4 在线更新器仍不支持直接跨库升级。
+- 现网签名、私有备份和切换核验通过。四个 HTTPS 入口两轮就绪、匿名 HTTP/WSS 和各 78 项资源通过。回环、局域网和公网首页与登录页摘要一致，回环 Chromium 冷加载终端模块通过。复查切换后 33 条日志，未见工作台读取失败。
+
+单文件 SHA-256 为 `a298f33e56d0acf8cda2566a14d849335ee814ae78cb8c4c7c0449d503bd51e0`，内嵌首页 SHA-256 为 `d0327bba26768a52014610efaa122b66d6ec82bf009c9eb44ef66f5010ae6013`。
+
+90 秒模拟断线和重启演练通过。北京时间 15:49 在隔离工作树以同一提交和单文件导出的前端资源启动 24 小时 ASGI 基准，配置为 5 个模拟用户、10 个目标、1,000 条会话元数据和 10 个模拟客户端。仅基准完整通过且构建与负载一致时继续 72 小时长稳。记录时基准仍在运行，未计入长稳通过项。依赖处置及剩余验收见[正式发布清单](release-checklist.md#preflight-b4df5dc)。

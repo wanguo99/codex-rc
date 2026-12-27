@@ -9,10 +9,25 @@ const props = defineProps<{
   environment: string
   cwd?: string
   anchor?: HTMLElement | null
+  coveredBy?: HTMLButtonElement
   busy?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
-const { trap } = useDialogFocus()
+const { dialog, trap } = useDialogFocus()
+watch(
+  () => props.coveredBy,
+  (trigger, previous) => {
+    if (!trigger && previous) {
+      // Another device can remove or reorder this shortcut while the task is open.
+      const target =
+        previous.isConnected && !previous.disabled
+          ? previous
+          : dialog.value?.querySelector<HTMLButtonElement>('.dialog-close')
+      target?.focus({ preventScroll: true })
+    }
+  },
+  { flush: 'post' },
+)
 const placement = ref<CSSProperties>()
 function place() {
   const anchor = props.anchor
@@ -51,6 +66,8 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
 <template>
   <div
     class="modal-scrim session-menu-scrim"
+    :inert="!!coveredBy"
+    :aria-hidden="coveredBy ? true : undefined"
     :class="{ 'session-menu-anchored': placement }"
     v-on="backdropEvents"
   >
@@ -65,9 +82,9 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
       @keydown.esc.stop.prevent="!busy && emit('close')"
     >
       <header class="dialog-header">
-        <div class="menu-heading">
-          <h2 class="menu-session-title" :title="title">{{ title }}</h2>
-          <p class="menu-session-context" :title="environment">{{ environment }}</p>
+        <div class="menu-context">
+          <h2 :title="title">{{ title }}</h2>
+          <p :title="environment">{{ environment }}</p>
           <p v-if="cwd" class="menu-session-directory" dir="auto">{{ cwd }}</p>
         </div>
         <button
@@ -86,11 +103,10 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
   </div>
 </template>
 
-<style scoped>
+<style>
 .session-menu-dialog {
   width: min(100%, 360px);
   border-radius: 14px;
-  border-color: var(--dialog-border);
 }
 .session-menu-anchored {
   background: color-mix(in srgb, var(--surface) 22%, transparent);
@@ -102,18 +118,19 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
 }
 .session-menu-dialog .dialog-header {
   flex: none;
-  align-items: flex-start;
   padding: 9px 12px;
 }
-.menu-session-directory {
+.menu-context p {
   margin: 0;
   font-size: 12px;
   color: var(--muted);
+}
+.menu-session-directory {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
 }
-.menu-heading {
+.menu-context {
   grid-template-columns: minmax(0, 1fr);
   max-height: min(34dvh, 142px);
   overflow-y: auto;
@@ -126,16 +143,11 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
   margin: 0;
   font-size: 16px;
 }
-.menu-session-title,
-.menu-session-context {
-  margin: 0;
+.menu-context h2,
+.menu-context p:first-of-type {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.menu-session-context {
-  color: var(--muted);
-  font-size: 12px;
 }
 .session-menu-body {
   padding: 10px;
@@ -145,7 +157,7 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
   .session-menu-dialog .dialog-header {
     padding-block: 7px;
   }
-  .menu-heading {
+  .menu-context {
     gap: 1px;
     line-height: 1.3;
   }
@@ -153,18 +165,26 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
     padding-block: 6px;
   }
 }
-:global(.workspace.mobile-layout .session-menu-scrim) {
-  padding: 14px;
-  align-items: center;
+.mobile-layout .session-menu-scrim {
+  padding: 0;
   backdrop-filter: none;
 }
-:global(.workspace.mobile-layout .session-menu-dialog) {
+.mobile-layout .session-menu-dialog {
   width: 100%;
-  max-width: 340px;
-  max-height: calc(var(--app-height, 100dvh) - 32px);
-  border-radius: 16px;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
 }
-:global(.workspace.mobile-layout .session-menu-dialog .dialog-close) {
+.mobile-layout .session-menu-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.mobile-layout .session-menu-dialog .dialog-close {
   min-width: 44px;
   min-height: 44px;
 }

@@ -153,6 +153,7 @@ export type HistorySearchPage = {
 }
 export type GoalChange = {
   change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
+  replaceIfIdle?: true
   creationMode?: 'paused' | 'start'
   expectedUpdatedAt?: number
   expectedRevision?: string

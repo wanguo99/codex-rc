@@ -139,7 +139,7 @@ function remove(pane: Pane, ended = false, confirmedAt?: number) {
     available.delete(id)
     reports.delete(id)
   } else available.set(id, sessions)
-  update(pane, ended ? '已结束' : '')
+  update(pane, '')
   if (!panes.value.length) emit('close')
 }
 watch(

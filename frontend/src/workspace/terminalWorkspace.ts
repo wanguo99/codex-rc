@@ -14,6 +14,7 @@ import { describeTerminals, useTerminalReports } from './terminalStatus'
 
 type Options = {
   current: Readonly<Ref<Row | undefined>>
+  inspection: Readonly<Ref<Row | undefined>>
   environments: Readonly<Ref<EnvironmentSummary[]>>
   versions: Ref<EnvironmentVersions | null>
   archived: Readonly<Ref<boolean>>
@@ -28,6 +29,7 @@ type Options = {
 export function useTerminalWorkspace(options: Options) {
   const { current, environments, versions, archived, workspaceModalOpen, showToast } = options
   const terminalReports = useTerminalReports(versions)
+  watch(() => options.inspection.value && rowKey(options.inspection.value), terminalReports.cancel)
   const SshTerminal = defineAsyncComponent({
     loader: () => import('./SshTerminal.vue'),
     onError(_, __, fail) {
@@ -59,7 +61,7 @@ export function useTerminalWorkspace(options: Options) {
   const states = shallowReactive(new Map<string, { scope: SessionRef; label: string }>())
   function reportTerminal(scope: SessionRef, label: string) {
     if (versions.value && !currentScope(scope, versions.value)) return
-    if (!label) states.delete(rowKey(scope))
+    if (!label || label === '已结束') states.delete(rowKey(scope))
     else
       states.set(rowKey(scope), {
         scope: { target: scope.target, epoch: scope.epoch, threadId: scope.threadId },
@@ -85,20 +87,36 @@ export function useTerminalWorkspace(options: Options) {
     if (!sshTerminalEnabled || archived.value) return
     const local = terminalReports.failed(row) ? '状态未知' : states.get(rowKey(row))?.label
     const slots = terminalReports.read(row)
-    const text = describeTerminals(slots, local) || (local && '终端' + local)
+    const summary = describeTerminals(slots, local)
+    // A temporary PTY has no inventory entry, even after a previous tmux instance ended.
+    if (!summary && (!local || (slots.length && local !== '已连接'))) return
     const pending = terminalReports.pending.value
-    if (text)
-      return { text, refreshable: !!slots.length, busy: !!pending && rowKey(pending.scope) === rowKey(row) }
+    return {
+      text: summary || '终端 · ' + local,
+      refreshable: !!summary,
+      busy: !!pending && rowKey(pending.scope) === rowKey(row),
+    }
   }
-  async function refreshTerminal(row: Row) {
+  async function refreshTerminal() {
+    const row = options.inspection.value
+    if (!row || !terminalLabel(row)?.refreshable) return
     const valid = () =>
       sshTerminalEnabled &&
       !archived.value &&
       options.valid(row) &&
-      !workspaceModalOpen.value &&
+      !!options.inspection.value &&
+      rowKey(options.inspection.value) === rowKey(row) &&
       environments.value.some((env) => env.target === row.target && !env.terminalRestricted)
     const result = await terminalReports.refresh(row, options.device(), valid)
-    if (result === false) {
+    // The menu can receive a fresher catalog for the same scope during inspection.
+    const latest = options.inspection.value
+    if (
+      result === false &&
+      latest &&
+      valid() &&
+      terminalReports.failed(latest) &&
+      terminalLabel(latest)?.refreshable
+    ) {
       showToast('终端状态未知，已保留上次记录。')
     }
   }
