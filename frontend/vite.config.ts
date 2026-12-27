@@ -261,6 +261,7 @@ export default defineConfig({
           )
             return 'composerStatus'
           if (
+            id.endsWith('/src/domain/transcriptProjection.ts') ||
             id.endsWith('/src/application/queries/transcriptReads.ts') ||
             /\/src\/workspace\/(transcriptStore|timelineCache|historyWindow|timelineBudget|transcriptSync)\.ts$/.test(
               id,

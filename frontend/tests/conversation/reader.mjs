@@ -27,6 +27,7 @@ export function openReader(t, bookmark = async () => undefined) {
   const reports = []
   const archived = ref(false)
   const visible = ref(true)
+  const updating = ref(false)
   const binding = ref({ account: 'owner', revision: 1 })
   const settingsReady = ref(true)
   const positions = {
@@ -66,7 +67,7 @@ export function openReader(t, bookmark = async () => undefined) {
         () => reports.push(['expired']),
         (ref) => reports.push(['forbidden', ref]),
         (ref) => reports.push(['seen', ref]),
-        () => false,
+        () => updating.value,
         positions,
         () => visible.value,
         () => binding.value,
@@ -86,6 +87,7 @@ export function openReader(t, bookmark = async () => undefined) {
     reports,
     archived,
     visible,
+    updating,
     binding,
     settingsReady,
     unmount,
@@ -94,3 +96,4 @@ export function openReader(t, bookmark = async () => undefined) {
     load: (kind = 'open', ref = scope) => reader.load(ref, kind),
   }
 }
+export const { useTranscriptSync } = await server.ssrLoadModule('/src/workspace/transcriptSync.ts')

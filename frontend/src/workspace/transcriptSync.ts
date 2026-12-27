@@ -47,20 +47,19 @@ export function useTranscriptSync(options: SyncOptions) {
   // The live stream usually reconciles the bubble before the first read. When
   // storage lags, retry only the selected history, then use the regular refresh.
   const historyRetryDelays = [700, 1800, 4500, 8000]
-  let scheduled = false
-  watch(awaitingMessageId, (id, _previous, cleanup) => {
-    if (!id) return
-    let timer: number
+  let scheduled: number | undefined
+  watch([awaitingMessageId, liveHistoryScope], ([id, selection], _previous, cleanup) => {
+    if (!id || !selection) return
+    const scope = selection
     let attempt = 0
     let cancelled = false
+    const current = () => !cancelled && scope === liveHistoryScope.value && awaitingMessageId.value === id
     function queue() {
-      if (cancelled || awaitingMessageId.value !== id || attempt >= historyRetryDelays.length) return
-      scheduled = true
-      timer = window.setTimeout(
+      if (!current() || attempt >= historyRetryDelays.length) return
+      scheduled = window.setTimeout(
         async () => {
-          scheduled = false
-          const scope = liveHistoryScope.value
-          if (!scope || cancelled || awaitingMessageId.value !== id) return
+          if (!current()) return
+          scheduled = undefined
           if (document.visibilityState === 'visible') await reader.load(scope, 'sync')
           if (!reader.liveReady.value) queue()
         },
@@ -68,9 +67,9 @@ export function useTranscriptSync(options: SyncOptions) {
       )
     }
     cleanup(() => {
-      scheduled = false
       cancelled = true
-      clearTimeout(timer)
+      clearTimeout(scheduled)
+      scheduled = undefined
     })
     queue()
   })
@@ -96,7 +95,7 @@ export function useTranscriptSync(options: SyncOptions) {
   }
   function poll() {
     const scope = liveHistoryScope.value
-    if (scope && !scheduled && (!reader.liveReady.value || awaitingMessageId.value))
+    if (scope && scheduled === undefined && (!reader.liveReady.value || awaitingMessageId.value))
       void reader.load(scope, 'sync')
   }
   return { connected, disconnected, poll }

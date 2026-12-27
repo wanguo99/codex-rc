@@ -102,7 +102,9 @@ function mergeItem(prior: Item, item: Item, snapshot: boolean): Item {
   }
 }
 
-function mergeTurn(prior: Turn, update: Turn, snapshot: boolean): Turn {
+type Protection = boolean | ReadonlySet<string>
+
+function mergeTurn(prior: Turn, update: Turn, snapshot: Protection): Turn {
   const completed = terminal(prior.status)
   // The persisted completion can correct the live estimate. Keep the pair
   // together and ignore partial or still-running timing data.
@@ -127,7 +129,11 @@ function mergeTurn(prior: Turn, update: Turn, snapshot: boolean): Turn {
     actualModel: update.actualModel ?? prior.actualModel,
     hasActivity: mergeActivity(prior.hasActivity, update.hasActivity),
     items: mergeOrdered(prior.items, update.items, (old, item) =>
-      mergeItem(old, item, snapshot || completed),
+      mergeItem(
+        old,
+        item,
+        completed || snapshot === true || (snapshot && snapshot.has(itemKey(prior.id, item.id))),
+      ),
     ),
   }
 }
@@ -137,7 +143,7 @@ export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
   return overlay(history, live, false)
 }
 
-function overlay(history: Turn[], recent: Turn[], snapshot: boolean): Turn[] {
+function overlay(history: Turn[], recent: Turn[], snapshot: Protection): Turn[] {
   if (!recent.length) return history
   // Most live frames update the same one or two turns. Avoid rebuilding
   // indexes for every previously loaded page on each text delta.
@@ -182,12 +188,16 @@ function connects(older: Turn[], newer: Turn[]) {
 
 // A small current tail can fill gaps within loaded turns and append new turns.
 // A missing anchor means continuity cannot be guaranteed.
-export function mergeLive(loaded: Turn[], recent: Turn[], preserveLive = true): Turn[] | null {
+export function mergeLive(loaded: Turn[], recent: Turn[], preserveLive: Protection = true): Turn[] | null {
   return connects(loaded, recent) ? overlay(loaded, recent, preserveLive) : null
 }
 
+export function messageKeys(turns: Turn[]) {
+  return new Set(turns.flatMap((turn) => turn.items.map((item) => itemKey(turn.id, item.id))))
+}
+
 function overlaps(older: Turn[], newer: Turn[]) {
-  const keys = new Set(newer.flatMap((turn) => turn.items.map((item) => itemKey(turn.id, item.id))))
+  const keys = messageKeys(newer)
   for (let index = older.length - 1; index >= 0; index--) {
     const turn = older[index]!
     if (turn.items.some((item) => keys.has(itemKey(turn.id, item.id)))) return true
@@ -261,7 +271,11 @@ function mergeActivity(a?: boolean, b?: boolean) {
 
 // A page cursor belongs to the oldest edge of its contiguous range. A fresh
 // snapshot cannot replace that edge when it doesn't overlap the loaded rows.
-export function reconcileTail(pages: HistoryPage[], page: HistoryPage, preserveLive = true): HistoryPage[] {
+export function reconcileTail(
+  pages: HistoryPage[],
+  page: HistoryPage,
+  preserveLive: Protection = true,
+): HistoryPage[] {
   const tail = pages.at(-1)
   if (!tail) return [page]
   if (!tail.turns.length) return [...pages.slice(0, -1), page]
@@ -297,4 +311,28 @@ export function prependSegment(pages: HistoryPage[], index: number, page: Histor
     index--
   }
   return result
+}
+
+export type LiveAnchor = readonly [turn: string, item: string]
+
+/** Remember native identities only. Text revisions, repeated snapshots and
+ * prepended pages do not contribute to the unread count. */
+export function latestAnchor(turns: Turn[]): LiveAnchor | undefined {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const { id, items } = turns[i]!
+    const item = items.at(-1)
+    if (item) return [id, item.id]
+  }
+}
+
+export function messagesSince(turns: Turn[], anchor: LiveAnchor) {
+  let count = 0
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const { id, items } = turns[i]!
+    for (let j = items.length - 1; j >= 0; j--) {
+      if (id === anchor[0] && items[j]!.id === anchor[1]) return count
+      if (++count > 99) return '99+'
+    }
+  }
+  return 0
 }

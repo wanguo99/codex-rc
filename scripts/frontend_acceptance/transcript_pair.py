@@ -23,11 +23,23 @@ class ReaderTarget(Target):
         assert self.calls("thread/items/read") == ([preview] if mode == "python" else [])
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
-        assert {p["threadId"] for p in self.calls("thread/turns/list")} == {ACTIVE}
-        items = {p["threadId"] for p in self.calls("thread/items/list")}
-        assert ACTIVE in items and items <= self.saved
+        # Both catalogues request the timestamp of the unloaded synthetic row.
+        # Rust reads one turn without items. Python reads the first item page.
+        turns = self.calls("thread/turns/list")
+        assert any(params["threadId"] == ACTIVE for params in turns)
+        for params in turns:
+            if params["threadId"] != ACTIVE:
+                assert mode == "rust"
+                assert params == {
+                    "threadId": SAVED,
+                    "limit": 1,
+                    "itemsView": "notLoaded",
+                    "sortDirection": "desc",
+                }
+        assert any(p["threadId"] == ACTIVE for p in self.calls("thread/items/list"))
         for params in self.calls("thread/items/list"):
-            if params["threadId"] == SAVED:
+            if params["threadId"] != ACTIVE:
+                assert mode == "python"
                 assert params == {"threadId": SAVED, "sortDirection": "desc", "limit": 4, "deferImages": True}
         for frame in self.frames:
             method = frame.get("method", "")
