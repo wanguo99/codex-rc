@@ -44,6 +44,9 @@ function permit(req) {
 }
 async function open(page, activate) {
   const initial = page.waitForResponse(api + 'targets')
+  // Opening a row can mark it as seen before the control read returns.
+  // TargetView has no connection epoch. Bind to the row's own projection.
+  const live = page.waitForResponse((r) => r.ok() && r.url().endsWith('/active-threads'))
   await page.goto(origin)
   const session = await login(page, 'admin', password, activate)
   const recipient = (await (await initial).json()).items[0]
@@ -55,11 +58,17 @@ async function open(page, activate) {
   assert.ok(target === recipient.id && id === thread && !!thread)
   base = api + 'targets/' + encodeURIComponent(target)
   selected = base + '/threads/' + encodeURIComponent(thread)
-  epoch ??= recipient.connectionEpoch
+  const projection = await (await live).json()
+  epoch ??= projection.epoch
+  assert.ok(
+    epoch &&
+      projection.epoch === epoch &&
+      projection.targetId === target &&
+      projection.loadedIds.includes(thread),
+  )
   const ready = page.waitForResponse(selected + '/control')
   await activate(row)
   const control = await (await ready).json()
-  epoch ??= control.epoch
   assert.ok(epoch && control.epoch === epoch && control.targetId === target && control.thread.id === thread)
   const input = page.getByLabel('会话消息输入', { exact: true })
   await input.waitFor()

@@ -28,6 +28,8 @@ import {
   MessageInputChanged,
 } from '../../domain/commandPreflight'
 
+const SCOPE_CHANGED = '连接或会话状态已变化，请重新操作。'
+
 type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration }
 
 function modeDiffers(control: CommandControl | null, hint: LiveCollaboration) {
@@ -107,6 +109,15 @@ export function useCommands(
   const mayRead = authorized ?? same
   let active = true
   let read: ControlRead | undefined
+  let preflight: AbortController | undefined
+  // Selection changes retire reads only. Once dispatched the command
+  // remains in its original journal, independent of the visible editor.
+  function cancelReads() {
+    read?.controller.abort()
+    read = undefined
+    checking.value = false
+    preflight?.abort(new Error(SCOPE_CHANGED))
+  }
   const {
     journal,
     error,
@@ -243,38 +254,40 @@ export function useCommands(
   }
   async function submit(command: SessionCommand, preview?: SubmissionPreview, lifetime?: AbortSignal) {
     const scope = selected.value
-    if (!scope || journal.exceedsLimit() || !allowed(command)) {
+    if (!active || !scope || journal.exceedsLimit() || !allowed(command)) {
       error.value = journal.exceedsLimit() ? '待核对操作过多。' : '会话状态已变化，请重新核对。'
       preview?.refused()
       return
     }
-    read?.controller.abort()
-    read = undefined
-    checking.value = false
+    cancelReads()
     submission.value = { kind: command.kind, scope }
     refusal.value = false
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
+    const preparing = (preflight = new AbortController())
     const timeout = AbortSignal.timeout(15000)
-    const signal = lifetime ? AbortSignal.any([lifetime, timeout]) : timeout
+    const signal = AbortSignal.any(
+      lifetime ? [preparing.signal, timeout, lifetime] : [preparing.signal, timeout],
+    )
     const revision = control.value?.targetRevision
     const mode = control.value?.thread.collaborationMode ?? null
     const modeChange = command.kind === 'settings' && 'collaborationMode' in command ? command : undefined
     let id: string | undefined
     let confirmed = false
     try {
-      if (!writeReady(signal)) throw new Error('连接或登录身份已变化。')
+      if (signal.aborted || !writeReady(signal)) throw new Error('连接或登录身份已变化。')
       const fresh = await adapter.readCommandControl(scope, signal)
       // Reopening the same ID starts a new editor. Discarded local inputs
       // must not survive a slow read, even when the connection is unchanged.
       if (
         !same(scope) ||
+        signal.aborted ||
         selected.value !== scope ||
         preview?.retired?.() ||
         !writeReady(signal) ||
         fresh.targetRevision !== revision
       )
-        throw new Error('连接或会话状态已变化，请重新操作。')
+        throw new Error(SCOPE_CHANGED)
       const t = fresh.thread
       if (command.kind === 'message') command = prepareMessage(command, fresh, mode, preview?.planUpdate)
       const settings = command.kind === 'settings' || command.kind === 'permissions'
@@ -345,6 +358,7 @@ export function useCommands(
             ? UNKNOWN_INTERACTION
             : (e as Error).message
     } finally {
+      preflight = undefined
       if (active) {
         submission.value = null
         control.value = null
@@ -433,9 +447,7 @@ export function useCommands(
   ) {
     if (!active || !writeReady() || busy.value || journal.exceedsLimit() || !stillCurrent())
       throw new Error('请先核对当前操作。')
-    read?.controller.abort()
-    read = undefined
-    checking.value = false
+    cancelReads()
     submission.value = { kind: 'interaction', scope }
     let id: string | undefined
     let preview: SubmissionPreview | undefined
@@ -496,18 +508,20 @@ export function useCommands(
       }
     }
   }
-  watch([selected, archived], () => {
-    read?.controller.abort()
-    read = undefined
-    checking.value = false
+  watch([selected, archived], (_, [previous]) => {
+    cancelReads()
     control.value = null
-    error.value = ''
-    refusal.value = false
+    // A configuration refresh immediately rebinds the same row. Retain the
+    // neutral preflight warning only, never target errors or a previous epoch.
+    if (error.value !== SCOPE_CHANGED || !previous || !same(previous)) {
+      error.value = ''
+      refusal.value = false
+    }
     void refresh()
   })
   onBeforeUnmount(() => {
     active = false
-    read?.controller.abort()
+    cancelReads()
   })
   return {
     control,

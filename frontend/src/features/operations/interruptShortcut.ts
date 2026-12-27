@@ -18,13 +18,15 @@ export function interruptShortcut(event: KeyboardEvent, chatSelector: string): b
     return false
   if (target.matches('input, textarea, [contenteditable="true"]') && !target.closest('.composer-input'))
     return false
+  const visible = (element: Element) =>
+    element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden'
   if (
     [
       ...document.querySelectorAll<HTMLElement>('.modal-scrim, .rail-drawer, [role="dialog"], [role="menu"]'),
-    ].some((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
+    ].some(visible)
   )
     return false
   const chat =
     target.closest(chatSelector) ?? (target === document.body ? document.querySelector(chatSelector) : null)
-  return !!chat && chat.getClientRects().length > 0
+  return !!chat && visible(chat)
 }

@@ -197,6 +197,8 @@ def composer_modules(src: Path, text: str) -> str:
         text = text.replace("workspace/OperationHistoryPanel", "features/operations/OperationHistoryPanel")
     if (src / "features/operations/outgoingMessages.ts").exists():
         text = text.replace("/src/workspace/outgoingMessages.ts", "/src/features/operations/index.ts")
+    if (src / "features/operations/interruptShortcut.ts").exists():
+        text = text.replace("/src/interruptShortcut.ts", "/src/features/operations/index.ts")
     return text
 
 

@@ -64,8 +64,13 @@ function workspace(t, port = {}) {
     },
   })
   app.mount({})
-  t.after(() => app.unmount())
-  return { reader, commands, messages, writes }
+  let mounted = true
+  function dispose() {
+    if (mounted) app.unmount()
+    mounted = false
+  }
+  t.after(dispose)
+  return { reader, commands, messages, writes, dispose }
 }
 
 for (const reason of ['reopened', 'discarded'])
@@ -144,4 +149,122 @@ test('W17-053–055,060–061,063–067,165: follow only a verified active prede
   )
   assert.throws(() => prepareMessage(first, fresh, 'plan'), MessageInputChanged)
   assert.throws(() => prepareMessage(first, fresh, null, 'proposal'), MessageInputChanged)
+})
+
+const running = {
+  ...control,
+  thread: { ...control.thread, status: 'active', activeTurnId: 'turn' },
+}
+const interrupt = { kind: 'interrupt', expectedTurnId: 'turn' }
+
+for (const reason of ['switched', 'unmounted', 'aborted'])
+  test('W17-202,209–210: retire an unfinished interrupt preflight · ' + reason, async (t) => {
+    const held = Promise.withResolvers()
+    let preflight
+    const { reader, commands, writes, dispose } = workspace(t, {
+      readCommandControl(_scope, signal) {
+        preflight ??= signal
+        return held.promise
+      },
+    })
+    commands.control.value = running
+    const panel = new AbortController()
+    const pending = commands.submit(interrupt, undefined, panel.signal)
+    assert.equal(preflight.aborted, false)
+    if (reason === 'switched') reader.selected.value = { ...subject, target: 'west' }
+    else if (reason === 'unmounted') dispose()
+    else panel.abort()
+    await nextTick()
+    const retired = preflight.aborted
+    // Deliberately ignore cancellation as a late transport might.
+    held.resolve(running)
+    await pending
+    assert.deepEqual(writes, [])
+    assert.equal(retired, true)
+    assert.deepEqual(commands.pendingOperations.value, [])
+  })
+
+for (const reason of ['offline', 'late after unmount'])
+  test('W17-210–212: one interrupt, then only the original receipt after remount · ' + reason, async (t) => {
+    const storage = new Map()
+    const sessionStorage = {
+      getItem: (key) => storage.get(key),
+      setItem: (key, value) => storage.set(key, value),
+    }
+    const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    for (const [name, value] of Object.entries({ sessionStorage, window: { setTimeout }, document })) {
+      const prior = Object.getOwnPropertyDescriptor(globalThis, name)
+      Object.defineProperty(globalThis, name, { value, configurable: true })
+      t.after(() => {
+        if (prior) Object.defineProperty(globalThis, name, prior)
+        else delete globalThis[name]
+      })
+    }
+    const id = crypto.randomUUID()
+    const receipt = { id, action: 'interrupt', state: 'confirmed' }
+    const transport = Promise.withResolvers()
+    const calls = []
+    const port = {
+      readCommandControl: async () => running,
+      submitCommand(scope, command, submit) {
+        calls.push(['write', scope, command])
+        submit(id)
+        return transport.promise
+      },
+      async readCommand(scope, key) {
+        calls.push(['read', scope, key])
+        return receipt
+      },
+    }
+    const first = workspace(t, port)
+    first.commands.control.value = running
+    const pending = first.commands.submit(interrupt)
+    await first.commands.submit(interrupt)
+    assert.equal(first.commands.canInterrupt.value, false)
+    assert.equal(calls.length, 1)
+    if (reason === 'offline') {
+      transport.reject(new TypeError('offline'))
+      await pending
+      assert.equal(first.commands.pendingOperations.value[0].id, id)
+      first.dispose()
+    } else {
+      first.dispose()
+      transport.resolve(receipt)
+      await pending
+    }
+    assert.deepEqual(
+      [...storage.values()].map((value) => JSON.parse(value)),
+      [[{ ...subject, id, action: 'interrupt' }]],
+    )
+    const second = workspace(t, port)
+    assert.equal(second.commands.canInterrupt.value, false)
+    await second.commands.refresh(true)
+    assert.deepEqual(calls, [
+      ['write', subject, interrupt],
+      ['read', subject, id],
+    ])
+    assert.deepEqual(second.commands.pendingOperations.value, [])
+    assert.equal(second.commands.canInterrupt.value, true)
+    second.dispose()
+  })
+
+test('W17-052,121,217: same-row rebind retains only the neutral scope warning, a new epoch drops it', async (t) => {
+  const fresh = { ...control, targetRevision: 2 }
+  const { reader, commands, writes } = workspace(t, { readCommandControl: async () => fresh })
+  await commands.submit({ kind: 'message', expectedTurnId: null, text: '旧输入' })
+  const changed = '连接或会话状态已变化，请重新操作。'
+  assert.equal(commands.error.value, changed)
+  reader.selected.value = null
+  reader.selected.value = { ...subject }
+  await nextTick()
+  assert.equal(commands.error.value, changed)
+  commands.error.value = '旧设备错误'
+  reader.selected.value = { ...subject }
+  await nextTick()
+  assert.equal(commands.error.value, '')
+  commands.error.value = changed
+  reader.selected.value = { ...subject, epoch: 'replacement' }
+  await nextTick()
+  assert.equal(commands.error.value, '')
+  assert.deepEqual(writes, [])
 })

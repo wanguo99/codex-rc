@@ -49,6 +49,7 @@ import {
   OperationHistoryPanel,
   useOutgoingMessages,
   useDelivery,
+  useInterrupt,
 } from '../features/operations'
 import { useAssetRefresh } from '../application/runtime/useAssetRefresh'
 import { useWorkspaceRecovery } from '../application/runtime/useWorkspaceRecovery'
@@ -82,7 +83,6 @@ import {
   useServiceUpdates,
   UpdateProgress,
 } from '../features/settings'
-import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
@@ -461,6 +461,7 @@ const { preferenceError, changePreference, markSeen, togglePin } = useCatalogAct
   () => runtime.active,
 )
 const error = ref('')
+const chatVisible = () => !mobile.value || mobileChat.value
 const reader = useTranscriptReader(
   props.adapter,
   archived,
@@ -478,7 +479,7 @@ const reader = useTranscriptReader(
     (scope) => appearanceLoaded.value && prefs.loaded(scope),
     () => !!syncError.value,
   ),
-  () => !mobile.value || mobileChat.value,
+  chatVisible,
   (scope) => {
     const revision = targetRevision(scope)
     const account = prefs.accountScope(scope)
@@ -614,9 +615,7 @@ const sendingBubble = computed(
 const transcriptSync = useTranscriptSync({
   scope() {
     const scope = selected.value
-    return scope && !archived.value && (!mobile.value || mobileChat.value) && currentRowScope(scope)
-      ? scope
-      : null
+    return scope && !archived.value && chatVisible() && currentRowScope(scope) ? scope : null
   },
   reader,
   visibleOutgoing,
@@ -757,58 +756,15 @@ const {
   planMode,
   previews,
   reader.followReply,
-  (scope) => currentRowScope(scope) && (!mobile.value || mobileChat.value),
+  (scope) => currentRowScope(scope) && chatVisible(),
 )
-const interruptPrompt = ref<{
-  scope: SessionRef
-  turnId: string
-  title: string
-  returnTo: HTMLElement | null
-} | null>(null)
-const interruptCurrent = computed(() => {
-  const prompt = interruptPrompt.value
-  return (
-    !!prompt &&
-    canInterrupt.value &&
-    sameSelection(prompt.scope) &&
-    (!mobile.value || mobileChat.value) &&
-    commands.control.value?.thread.activeTurnId === prompt.turnId
-  )
-})
-function stopShortcut(event: KeyboardEvent) {
-  if (
-    messageSearchOpen.value ||
-    (!fullscreen.value && !canInterrupt.value) ||
-    !interruptShortcut(event, '.chat')
-  )
-    return
-  event.preventDefault()
-  if (fullscreen.value) return exitFullscreen()
-  openInterrupt()
-}
-function openInterrupt(event?: MouseEvent) {
-  const scope = selected.value
-  const thread = commands.control.value?.thread
-  if (!scope || !thread?.activeTurnId || !canInterrupt.value || interruptPrompt.value) return
-  const origin = event?.currentTarget ?? document.activeElement
-  interruptPrompt.value = {
-    scope,
-    turnId: thread.activeTurnId,
-    title: thread.title,
-    returnTo: origin instanceof HTMLElement ? origin : null,
-  }
-}
-function closeInterrupt() {
-  interruptPrompt.value = null
-}
-function confirmInterrupt() {
-  const turn = interruptCurrent.value ? interruptPrompt.value?.turnId : undefined
-  closeInterrupt()
-  if (turn) void commands.submit({ kind: 'interrupt', expectedTurnId: turn })
-}
-watch(interruptCurrent, (valid) => {
-  if (!valid) closeInterrupt()
-})
+const { interruptPrompt, stopShortcut, openInterrupt, closeInterrupt, confirmInterrupt } = useInterrupt(
+  commands,
+  () => (chatVisible() ? selected.value : null),
+  messageSearchOpen,
+  fullscreen,
+  exitFullscreen,
+)
 
 const temporaryTemplates = ref<string[]>([])
 const templates = computed({
@@ -1738,7 +1694,7 @@ async function readWorkspace(refreshSignal: AbortSignal) {
 const transcriptSubscription = useTranscriptSubscription({
   selected,
   archived,
-  visible: () => !mobile.value || mobileChat.value,
+  visible: chatVisible,
   acceptLive: reader.acceptLive,
   clearLive: reader.clearLive,
   syncMode(scope, hint) {
