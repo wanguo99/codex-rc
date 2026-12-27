@@ -1,5 +1,19 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-01a"></a>
+## 2026-12-28 · P0-01A 启动边界
+
+`760625d` 追加 001–005 五条进度，四项达到 Linux 实现要求，F01-010 保留平台缺证。队列尚余 938 项。后续批次沿用 P0-00 的隔离副本、原版资源和双后端命令。`RC` 指向所测 Rust 二进制，`DIST` 指向本轮独立构建的原版工作台。小批次先用断网开发构建，阶段放行另验已提交源码的独立构建。回退时在独立克隆检出上一批提交并重新生成夹具，不复用旧库。
+
+```bash
+PYTHONPATH=backend:tests .venv/bin/python -B scripts/test_rust_startup.py "$RC"
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_portable test_config_file test_lan test_windows_platform
+```
+
+- Linux x64 的配置优先级、私有文件、合成 LAN 证书对和 IP SAN、外部 HTTPS 来源、重复来源与伪造代理头均按预期。只读断网容器中以 UID 0 运行拒绝启动。主线 Python 用例通过 25 项，跳过 9 项。
+- `ss` 实读积压 128。127 个 HTTPS 加一个 WSS 后再建立 TLS 被拒，关闭单个连接后可恢复。128 KiB 未结束的分片仍能处理控制帧，超限关闭。工作台按主线另限 2048 字符。带未读完请求的 SIGINT 至退出 5.03 秒。
+- Rust 格式、Clippy、20 项单测、schema、前端身份清单、协调器和固定性能夹具通过。双后端仍命中 P0-00 的五个已知差异，退出 2。主线禁止 LAN 自动生成证书，原试用 `rust_cli.lan_check` 的预期与此冲突，保留原脚本。尚未验证真实多网卡与 Windows、macOS 原生运行。下一批核对设备、用户与审计。
+
 ## 2026-12-28 · P0-00 隔离基线
 
 准备批次完成，未核销产品功能。基准为主线产品 `ee625a36`、清单 `96bfb982` 和后端 `e568f091`。下方迁入时的数量与证据保留，当前待补数量由[检查工具](../../scripts/rust_inventory.py)按各行最新状态统计。下一批从 P0-01A（001–005）开始。
