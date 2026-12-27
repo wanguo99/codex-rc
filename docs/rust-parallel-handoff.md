@@ -8,6 +8,8 @@
 
 在前端工作树执行 `git diff --exit-code 6b5d8622 HEAD -- frontend/ backend/ tests/ docs/api-v2.json docs/events-v2.json` 可核对本轮盘点时的产品代码。[验证及复现说明](web-feature-inventory/verification.md)区分同步断言、驱动检查、独立控件观察和 Python 路由命中。[源码核销](web-feature-inventory/sources.md)重放覆盖 332 个前端文件，移除 20,542 段后剩余文件为零。26 项清单工具自检与 Chromium、WebKit、Firefox 离线阅读检查通过。手机使用模拟视口和触控，真实设备、生产服务与长稳未在本轮验证。
 
+[后续主线补充清单](web-feature-inventory/post-6b5d8622.md)对照 `6b5d8622..4f89a7cf`，覆盖工作计划、目标确认、跨设备阶段排序与应用到原会话。联调时注意个人设置新增 `planStageOrder`，空闲会话的卸载等待上限改为 75 秒。此处仅记录后续变化，前端分支的产品代码仍停在原快照。
+
 ## 会话分工
 
 在前端目录执行以下命令，读取后端已推送的清单。用同一个提交号核对各文件，交接时记录该提交号。
