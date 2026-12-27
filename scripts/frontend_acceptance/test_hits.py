@@ -6,6 +6,7 @@ import tempfile
 from unittest import TestCase, main
 from unittest.mock import patch
 
+from case_assertions import read_cases
 from condition_assertions import strip_probe
 from hits import delta_cases, read_run, relocation, source_line
 from revisions import REVIEWS, replacements, revise
@@ -101,6 +102,32 @@ class EvidenceTests(TestCase):
         self.assertEqual(strip_probe(path, 155, original + suffix), original)
         self.assertEqual(strip_probe(path, 154, original + suffix), original + suffix)
         self.assertEqual(strip_probe(path, 155, "changed" + suffix), "changed" + suffix)
+
+    def test_loop_observations_require_the_matching_branch_and_the_original_log(self):
+        path = "docs/web-feature-inventory/tests/review/review-workspace-click.test.mjs"
+        original = "assert.deepEqual(state, [0, true], mode)"
+        site = original + "; await detail.propagation(ctx, mode, result)"
+        self.assertEqual(strip_probe(path, 70, site), original)
+        self.assertEqual(strip_probe(path, 71, site), site)
+        helper = self.lab / "tools/case-probes.mjs"
+        helper.write_bytes(Path(__file__).with_name(helper.name).read_bytes())
+        number = next(
+            n for n, s in enumerate(helper.read_text().splitlines(), 1) if "check(id, reached," in s
+        )
+        log = self.lab / "cases.jsonl"
+        log.write_text(json.dumps(dict(id="W07-413", line=number)))
+        self.record.update(
+            cases={path: [70]}, suite="history", tools=digest(self.lab / "tools"), logs=log_digests(self.lab)
+        )
+        self.save()
+        evidence = {}
+        read_cases(self.lab, read_run(self.lab)[0], evidence)
+        self.assertEqual(list(evidence), ["W07-413"])
+        log.write_text(json.dumps(dict(id="W07-400", line=number)))
+        with self.assertRaisesRegex(ValueError, "modified"):
+            read_run(self.lab)
+        with self.assertRaisesRegex(ValueError, "Invalid case"):
+            read_cases(self.lab, self.record, {})
 
     def test_incomplete_or_failed(self):
         for code in (None, 1):

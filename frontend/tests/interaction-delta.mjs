@@ -609,3 +609,104 @@ test('stage order keeps the current step and completion, reconciles each rejecte
     { personal },
   )
 })
+
+for (const destination of ['plan', 'menu']) {
+  const profile = { ...phone, personal: { revision: 1, settings: { chatSwipeLeft: destination } } }
+  test(
+    'W07-039/044/428 selection, scrolling, edge and multi-touch abort the ' + destination + ' gesture',
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        const { page } = ctx
+        const { input, details, actions, reports, settled } = await setup(ctx)
+        const transcript = page.locator('.transcript')
+        const absent = async (reason) => {
+          await settled()
+          assert.equal(await page.locator('.session-layers').count(), 0, reason)
+          assert.equal(await input.inputValue(), draft)
+          assert.deepEqual(
+            [details, reports, actions, ctx.commandWrites, ctx.interactionWrites],
+            [[], [], [], [], []],
+          )
+        }
+        await swipe(transcript, phone.viewport.width - 5, -195)
+        await absent('system edge')
+        await transcript.evaluate((el) => {
+          const selection = getSelection()
+          selection.selectAllChildren(el)
+          if (selection.isCollapsed) throw new Error('Missing selection')
+        })
+        await swipe(transcript, 265, -195)
+        await absent('selection')
+        await transcript.evaluate((el) => {
+          getSelection().removeAllRanges()
+          const box = document.createElement('div')
+          box.id = 'overflow-fixture'
+          box.style.cssText = 'width:48px;overflow-x:auto;white-space:nowrap'
+          box.textContent = 'scrollable'.repeat(20)
+          el.appendChild(box)
+          if (box.scrollWidth <= box.clientWidth) throw new Error('Missing scroll range')
+        })
+        const scroll = transcript.locator('#overflow-fixture')
+        await swipe(scroll, 265, -195)
+        await scroll.evaluate((el) => el.remove())
+        await absent('horizontal scroll')
+        await swipe(transcript, 265, -195, 0, 'hold')
+        await page.locator('.session-layers[inert]').waitFor()
+        await transcript.evaluate((el) => {
+          const event = new Event('touchmove', { bubbles: true, cancelable: true })
+          Object.defineProperty(event, 'touches', {
+            value: [7, 8].map((identifier) => ({ identifier, clientX: 60, clientY: 200 })),
+          })
+          el.dispatchEvent(event)
+        })
+        await absent('two fingers')
+        await swipe(transcript, 265, -195, 0, 'touchcancel')
+        await absent('touchcancel')
+      }, profile),
+  )
+  test(
+    'W07-040/045/091/092/429 releasing the ' + destination + ' preview after switching targets cannot commit',
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        const { page } = ctx
+        const { input, header, details, reports, actions, settled } = await setup(ctx)
+        await swipe(header, 270, -200, 0, 'hold')
+        const layers = page.locator('.session-layers[inert]')
+        await layers.waitFor()
+        const controls = await layers.locator('button').evaluateAll((elements) =>
+          elements.map((el) => {
+            el.focus()
+            return document.activeElement === el
+          }),
+        )
+        assert.ok(controls.length && controls.every((focused) => !focused))
+        await ctx
+          .sessionRow('项目 B')
+          .locator('.thread-row')
+          .evaluate((el) => el.click())
+        await page.locator('.chat-heading').getByText('项目 B', { exact: true }).waitFor()
+        await settled()
+        await header.evaluate((el) => {
+          const event = new Event('touchend', { bubbles: true, cancelable: true })
+          Object.defineProperties(event, {
+            touches: { value: [] },
+            changedTouches: { value: [{ identifier: 7, clientX: 70, clientY: 200 }] },
+          })
+          el.dispatchEvent(event)
+        })
+        await settled()
+        assert.equal(await page.locator('.session-layers').count(), 0)
+        assert.equal(await input.inputValue(), '')
+        await ctx
+          .sessionRow('项目 A')
+          .locator('.thread-row')
+          .evaluate((el) => el.click())
+        await page.locator('.chat-heading').getByText('项目 A', { exact: true }).waitFor()
+        assert.equal(await input.inputValue(), draft)
+        assert.deepEqual(
+          [details, reports, actions, ctx.commandWrites, ctx.interactionWrites],
+          [[], [], [], [], []],
+        )
+      }, profile),
+  )
+}

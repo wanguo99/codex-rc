@@ -1,6 +1,8 @@
 """Branch fixture overrides. Retain original paths and line numbers for auditing."""
 
+import os
 from pathlib import Path
+import shutil
 from current_controls import PLAN_CONTROLS
 from revisions import revise
 
@@ -109,6 +111,15 @@ def adapt(tests: Path):
     harness = tests / "harness.mjs"
     entry = "window.props=Vue.reactive(props)"
     content = harness.read_text()
+    # Firefox and WebKit reject Chrome's permission names before newPage().
+    # Clipboard cases supply their own success and denial implementations.
+    permissions = "permissions: ['clipboard-read', 'clipboard-write'],"
+    if content.count(permissions) != 1:
+        raise ValueError("Review harness clipboard permissions")
+    content = content.replace(
+        permissions,
+        "permissions: browser.browserType().name() === 'chromium' ? ['clipboard-read', 'clipboard-write'] : [],",
+    )
     setup = """
         if (path.endsWith("ComposerStatus.vue")) props.buttons ??= ["plan","terminal","planMode"];
         if (path.endsWith("TaskProgress.vue")) props.stageSort ??= {value:"reverse"};
@@ -158,6 +169,16 @@ def adapt(tests: Path):
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = revise(tests, path, original)
+        if path.name == "review-editor-keys.test.mjs" and os.environ.get("PLAYWRIGHT_BROWSER") in (
+            "firefox",
+            "webkit",
+        ):
+            old = "await fromProject('tests/workspace/touch.mjs')"
+            if text.count(old) != 1:
+                raise ValueError("Review menu drag driver")
+            helper = tests.parent / "tools/pointer-gesture.mjs"
+            shutil.copyfile(Path(__file__).with_name(helper.name), helper)
+            text = text.replace(old, "await import('../../tools/pointer-gesture.mjs')")
         if updates:
             for old, new in (
                 ("'UpdatePolicy.vue'", "'features/settings/UpdatePolicy.vue'"),

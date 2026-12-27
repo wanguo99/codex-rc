@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from hits import reconcile
+from hits import delta_cases, reconcile
 from matrix import ROOT, INVENTORY, matrix, validate, require
 from run_browser import digest
 
@@ -67,6 +67,8 @@ def archive(revision, rows, labs):
                     "assertionLines",
                 )
             },
+            "frontend": meta["frontend"],
+            "cases": meta.get("cases", {}),
             "files": len(meta["files"]),
             "match": meta["match"],
             "priority": meta["priority"],
@@ -96,13 +98,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="committed version of the tested frontend/src")
     parser.add_argument("--owner")
+    parser.add_argument(
+        "--include-delta", action="store_true", help="retain all 44 cross-domain regression IDs"
+    )
     parser.add_argument("labs", nargs="+", type=Path)
     args = parser.parse_args()
     rows = matrix()
     validate(rows)
     if args.owner:
-        rows = [row for row in rows if args.owner in (row["owner"], row["owner"].split(".")[0])]
-        require(rows, "No matching owner")
+        owned = [row for row in rows if args.owner in (row["owner"], row["owner"].split(".")[0])]
+        require(owned, "No matching owner")
+        selected = {row["id"] for row in owned}
+        if args.include_delta:
+            selected.update(delta_cases())
+        rows = [row for row in rows if row["id"] in selected]
     for record in archive(args.commit, rows, args.labs):
         print(json.dumps(record, ensure_ascii=False, separators=(",", ":")))
 

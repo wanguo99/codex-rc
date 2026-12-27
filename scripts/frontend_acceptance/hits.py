@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 
+from case_assertions import read_cases
 from condition_assertions import strip_probe
 from matrix import BOOK, ROOT, HISTORY, matrix, validate, read, require, index
 from run_browser import digest, log_digests
@@ -169,12 +170,14 @@ def reconcile(rows, labs):
     replacements = set(CURRENT)
     delta = delta_cases()
     extra = {}
+    cases = {}
     builds = set()
     for lab in labs:
         meta, hits = read_run(lab)
         builds.add((meta["snapshot"], meta["source"], meta["assets"]))
         require(len(builds) == 1, "Separate different frontend snapshots")
         additional_hits(lab, meta, hits, delta, extra)
+        read_cases(lab, meta, cases)
         expected = CURRENT | branch_replacements(lab)
         for vid, ref in references.items():
             path = ref["source"].rsplit(":", 1)[0]
@@ -215,6 +218,9 @@ def reconcile(rows, labs):
             if vid in found
         }
         key = row["id"]
+        if key in cases:
+            require(refs and all(v in found for v in refs), f"Missing shared assertions for {key}")
+            checks["case"] = sorted(cases[key])
         if key in extra:
             require(not refs, f"Review duplicate evidence {key}")
             checks["delta" if key in delta else "result"] = sorted(extra[key])

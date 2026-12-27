@@ -29,7 +29,7 @@ def digest(folder):
 def log_digests(lab):
     return {
         name: hashlib.sha256((lab / name).read_bytes()).hexdigest()
-        for name in ("output.log", "assertions.jsonl", "conditions.jsonl", "observed.txt")
+        for name in ("output.log", "assertions.jsonl", "conditions.jsonl", "cases.jsonl", "observed.txt")
         if (lab / name).is_file()
     }
 
@@ -152,6 +152,7 @@ def main():
     parser.add_argument(
         "--conditions", action="store_true", help="run additional result probes on the private copy"
     )
+    parser.add_argument("--cases", action="store_true", help="verify individual inputs in historical loops")
     parser.add_argument("--frontend", type=Path, default=ROOT / "frontend")
     parser.add_argument("--match", help="comma separated filename substrings")
     parser.add_argument("--owner", help="filter historical test files by FE2 or FE2.1")
@@ -172,6 +173,13 @@ def main():
         from condition_assertions import apply_conditions
 
         probes = apply_conditions(lab / "tests")
+    cases = {}
+    if args.cases:
+        if args.suite != "history":
+            parser.error("--cases applies only to history")
+        from case_assertions import add_cases
+
+        cases = add_cases(lab / "tests")
     observer = lab / "tools/observe.mjs"
     env = {
         k: v
@@ -231,6 +239,7 @@ def main():
         "snapshot": stamp,
         "frontend": digest(lab / "run/frontend"),
         "probes": probes,
+        "cases": cases,
         "tools": digest(lab / "tools"),
         "tests": digest(lab / "tests"),
         "source": digest(lab / "run/frontend/src"),

@@ -4,6 +4,8 @@ from pathlib import Path
 import os
 import shutil
 
+from case_assertions import strip_case
+
 # Each entry is a source guard followed by a call into condition-probes.mjs.
 # Append after the action (or final wait), never inside the assertion under test.
 SITES = {
@@ -163,6 +165,7 @@ SITES = {
 
 def strip_probe(path: str, n: int, line: str) -> str:
     """Remove only this runner's exact suffix at a registered archive location."""
+    line = strip_case(path, n, line)
     history = "docs/web-feature-inventory/tests/"
     frontend = "frontend/tests/"
     if path.startswith(history) and path.endswith(".test.mjs"):
