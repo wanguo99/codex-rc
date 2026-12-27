@@ -271,6 +271,17 @@ def verify_retained_assets(client, manifest):
     return manifest["currentIndexSha256"]
 
 
+def verify_packaged_predecessor(html, previous, manifest):
+    """The baseline is built before the portable packager stamps its own build ID."""
+    commit = manifest["previousCommit"]
+    assert re.fullmatch("[0-9a-f]{40}", commit) and previous["commit"] == commit
+    assert hashlib.sha256(html).hexdigest() == previous["currentIndexSha256"]
+    marker = f'<meta name="codex-rc-build" content="{commit}">\n</head>'.encode()
+    assert html.count(b'<meta name="codex-rc-build"') == 1 and marker in html
+    baseline = html.replace(marker, b"</head>")
+    assert hashlib.sha256(baseline).hexdigest() == manifest["previousIndexSha256"]
+
+
 def staged_upgrade(executable, replacement, root, state, env):
     """Rehearse a forward-only schema change on a verified copy of synthetic state."""
     control = env | {"CODEX_RC_CENTRAL_DIR": str(state)}
@@ -475,6 +486,10 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             capture_output=True,
             timeout=70,
         )
+    if manifest and old_index != manifest["previousIndexSha256"]:
+        assert hashlib.sha256(page.content).hexdigest() == old_index
+        previous = subprocess.check_output([executable, "--package-info"], cwd=root, env=env, timeout=70)
+        verify_packaged_predecessor(page.content, json.loads(previous), manifest)
     upgraded = staged_upgrade(executable, replacement, root, state, env) if replacement else None
     checks = [(replacement, manifest), (executable, None)] if replacement else [(executable, None)]
     for number, (program, assets) in enumerate(checks):
@@ -518,8 +533,6 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                     verify_events(client, url, tls)
                 index = verify_retained_assets(client, assets)
                 assert index == (assets["currentIndexSha256"] if assets else old_index)
-                if assets:
-                    assert old_index == assets["previousIndexSha256"]
             with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
                 endpoint, _ = fixture_protocol(client)
                 login = fixture_login(client, new_password)
