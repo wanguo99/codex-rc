@@ -12,7 +12,6 @@ const observed = {
   preview: { focus: 'BODY', nextStillVisible: true },
   goalKeepsOldError: true,
   settings: { focus: 'inside', stillOpen: false },
-  afterUnsubscribe: ['subscribe', 'serialize'],
   updateKeepsOldSuccess: true,
 }
 
@@ -342,60 +341,193 @@ for (const mobile of [false, true]) {
     assert.ok(!writes.some((path) => path.endsWith('/goal')))
   })
 
-  scenario('W24-776 leave notifications during unsubscribe', async ({ page }) => {
-    const requests = []
-    await page.route('**/api/v2/notifications', (route) => {
-      requests.push(route.request().method())
-      return route.fulfill({ json: { enabled: false, bark: false, publicKey: 'AQID' } })
-    })
-    // All browser-side notification operations are local doubles.
-    await page.evaluate(() => {
-      window.steps = []
-      Object.defineProperty(window, 'Notification', {
-        value: { permission: 'granted', requestPermission: async () => 'granted' },
+  const phases = ['permission', 'registration', 'get', 'unsubscribe', 'subscribe']
+  for (const hold of phases) {
+    scenario('W24-776 leave notifications during ' + hold, async ({ page }) => {
+      const requests = []
+      await page.route('**/api/v2/notifications', (route) => {
+        requests.push(route.request().method())
+        return route.fulfill({ json: { enabled: false, bark: false, publicKey: 'AQID' } })
       })
-      Object.defineProperty(window, 'PushManager', { value: class {} })
-      const pushManager = {
-        getSubscription: async () => ({
-          options: { applicationServerKey: new Uint8Array([3, 2, 1]).buffer },
-          async unsubscribe() {
-            window.steps.push('unsubscribe')
-            await new Promise((done) => (window.finishUnsubscribe = done))
-            return true
-          },
-        }),
-        async subscribe() {
-          window.steps.push('subscribe')
-          return {
-            endpoint: 'https://fixture.invalid/push',
-            toJSON() {
-              window.steps.push('serialize')
-              return { keys: { auth: 'fixture', p256dh: 'fixture' } }
+      // Never register a device. Delay each boundary independently and release
+      // it only after the view is gone.
+      await page.evaluate((hold) => {
+        window.steps = []
+        const step = async (name) => {
+          window.steps.push(name)
+          if (name === hold) await new Promise((done) => (window.completeStep = done))
+        }
+        Object.defineProperty(window, 'Notification', {
+          value: {
+            permission: 'granted',
+            requestPermission: async () => {
+              await step('permission')
+              return 'granted'
             },
-          }
+          },
+        })
+        Object.defineProperty(window, 'PushManager', { value: class {} })
+        const pushManager = {
+          async getSubscription() {
+            await step('get')
+            return {
+              options: { applicationServerKey: new Uint8Array([3, 2, 1]).buffer },
+              async unsubscribe() {
+                await step('unsubscribe')
+                return true
+              },
+            }
+          },
+          async subscribe() {
+            await step('subscribe')
+            return {
+              endpoint: 'https://fixture.invalid/push',
+              toJSON() {
+                window.steps.push('serialize')
+                return { keys: { auth: 'fixture', p256dh: 'fixture' } }
+              },
+            }
+          },
+        }
+        Object.defineProperty(navigator, 'serviceWorker', {
+          value: {
+            getRegistration: async () => {
+              await step('registration')
+              return { active: true, pushManager }
+            },
+          },
+        })
+      }, hold)
+      const panel = await openPanel(page, '系统设置')
+      const enable = button(panel, '开启推送')
+      await activate(tab(panel, '通知'))
+      await activate(enable)
+      const mounted = await enable.elementHandle()
+      await page.waitForFunction(() => typeof window.completeStep === 'function')
+      await activate(tab(panel, '外观'))
+      await enable.waitFor({ state: 'detached' })
+      assert.equal(await mounted.evaluate((node) => node.isConnected), false)
+      const expected = phases.slice(0, phases.indexOf(hold) + 1)
+      assert.deepEqual(await page.evaluate(() => window.steps), expected)
+      await page.evaluate(() => window.completeStep())
+      await tick(page)
+      assert.deepEqual(await page.evaluate(() => window.steps), expected)
+      assert.deepEqual(requests, ['GET'])
+      await activate(tab(panel, '通知'))
+      await enable.waitFor()
+      assert.deepEqual(requests, ['GET', 'GET'])
+      assert.deepEqual(await page.evaluate(() => window.steps), expected)
+    })
+  }
+  scenario('notifications reject a malformed success and a stub without dispatch', async ({ page }) => {
+    let reads = 0
+    const writes = []
+    await page.route('**/api/v2/notifications', (route) => {
+      const request = route.request()
+      if (request.method() !== 'GET') writes.push(request.method())
+      const stub = ++reads === 1
+      return route.fulfill({
+        headers: stub ? { 'X-RC-Stub': 'true' } : {},
+        json: {
+          enabled: stub ? false : 'false',
+          bark: false,
+          publicKey: 'AQID',
         },
-      }
-      Object.defineProperty(navigator, 'serviceWorker', {
-        value: { getRegistration: async () => ({ active: true, pushManager }) },
       })
     })
     const panel = await openPanel(page, '系统设置')
-    const enable = button(panel, '开启推送')
     await activate(tab(panel, '通知'))
-    await activate(enable)
-    const mounted = await enable.elementHandle()
-    await page.waitForFunction(() => typeof window.finishUnsubscribe === 'function')
-    await activate(tab(panel, '外观'))
-    await enable.waitFor({ state: 'detached' })
-    assert.equal(await mounted.evaluate((node) => node.isConnected), false)
-    assert.deepEqual(await page.evaluate(() => window.steps), ['unsubscribe'])
-    await page.evaluate(() => window.finishUnsubscribe())
-    await tick(page)
-    assert.deepEqual(await page.evaluate(() => window.steps), ['unsubscribe', ...observed.afterUnsubscribe])
-    assert.deepEqual(requests, ['GET'])
-    await activate(tab(panel, '通知'))
-    await enable.waitFor()
+    const retry = button(panel, '重新读取')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await retry.waitFor()
+      assert.equal(await button(panel, '开启推送').count(), 0)
+      assert.equal(await button(panel, '发送测试通知').count(), 0)
+      if (!attempt) await activate(retry)
+    }
+    assert.equal(reads, 2)
+    assert.deepEqual(writes, [])
+  })
+
+  scenario('notifications stop transient status retries on close', async ({ page }) => {
+    const requests = []
+    const path = '**/api/v2/notifications'
+    const second = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    await page.route(path, async (route) => {
+      requests.push(route.request().method())
+      if (requests.length === 2) {
+        second.resolve()
+        await release.promise
+      }
+      return route.fulfill({ status: 503, json: { detail: 'synthetic' } })
+    })
+    await page.evaluate(() => {
+      const read = window.fetch.bind(window)
+      window.fetch = (url, init) => {
+        if (String(url).endsWith('/notifications')) window.notificationRead = init.signal
+        return read(url, init)
+      }
+    })
+    const panel = await openPanel(page, '系统设置')
+    const reply = page.waitForResponse(path)
+    try {
+      await activate(tab(panel, '通知'))
+      assert.equal((await reply).status(), 503)
+      // The completed GET has already released its listener. Observe the
+      // signal of a retry still in flight when its view is dismissed.
+      await second.promise
+      assert.equal(await page.evaluate(() => window.notificationRead.aborted), false)
+      await activate(tab(panel, '外观'))
+      await page.waitForFunction(() => window.notificationRead.aborted)
+    } finally {
+      release.resolve()
+    }
+    await page.waitForTimeout(800)
     assert.deepEqual(requests, ['GET', 'GET'])
+  })
+
+  scenario('W24-447 cancel a superseded notice even if the next lookup fails', async (ctx) => {
+    const { page, commandWrites } = ctx
+    await openChat(ctx)
+    const editor = page.locator('.composer textarea')
+    await editor.fill('保留草稿')
+    const first = 'p'.repeat(32)
+    const next = 'n'.repeat(32)
+    const url = (ticket) => '**/notifications/open/' + ticket
+    const fired = []
+    const held = Promise.withResolvers()
+    await page.route(url(first), async (route) => {
+      fired.push('first')
+      await held.promise
+      await route.fulfill({ json: { target: 'west', thread: 'shared' } })
+    })
+    await page.route(url(next), (route) => {
+      fired.push('next')
+      return route.fulfill({ status: 404, json: {} })
+    })
+    const fire = (ticket) =>
+      page.evaluate((ticket) => {
+        navigator.serviceWorker.dispatchEvent(
+          new MessageEvent('message', { data: { type: 'rc-open-notice', ticket } }),
+        )
+      }, ticket)
+    try {
+      const started = page.waitForRequest(url(first))
+      const cancelled = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/open/' + first))
+      await fire(first)
+      await started
+      const latest = page.waitForResponse(url(next))
+      await fire(next)
+      assert.equal((await latest).status(), 404)
+      assert.equal((await cancelled).method(), 'GET')
+    } finally {
+      held.resolve()
+    }
+    await tick(page)
+    assert.deepEqual(fired, ['first', 'next'])
+    assert.ok(await page.locator('.chat-heading').getByText('项目 A', { exact: true }).isVisible())
+    assert.equal(await editor.inputValue(), '保留草稿')
+    assert.deepEqual(commandWrites, [])
   })
 
   const updates = []

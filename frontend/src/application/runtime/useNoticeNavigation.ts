@@ -1,0 +1,44 @@
+import { shallowRef, watch, type Ref } from 'vue'
+import { notificationLink, type SessionLink } from '../../domain/scope'
+import type { NotificationPort } from '../../ports/notifications'
+
+type Pane = { openNotification(link: SessionLink): void }
+
+export function useNoticeNavigation(
+  port: NotificationPort,
+  app: AbortSignal,
+  workspace: Ref<Pane | null>,
+  currentIdentity: () => string,
+) {
+  const pending = shallowRef<SessionLink | null>(null)
+  let lookup: AbortController | undefined
+
+  function clear() {
+    lookup?.abort()
+    pending.value = null
+  }
+  function restoreLink(hash: URLSearchParams) {
+    pending.value = notificationLink(hash.get('target'), hash.get('thread'))
+    return !!pending.value
+  }
+  async function resolveNotice(ticket: unknown) {
+    const identity = currentIdentity()
+    if (!identity || typeof ticket !== 'string' || !/^[\w-]{32}$/.test(ticket)) return
+    lookup?.abort()
+    lookup = new AbortController()
+    const signal = AbortSignal.any([app, port.deviceLifetime(), lookup.signal])
+    try {
+      signal.throwIfAborted()
+      const dest = await port.open(ticket, signal)
+      if (!signal.aborted && identity === currentIdentity()) pending.value = dest
+    } catch {
+      // Expired, revoked or superseded tickets must leave the current session intact.
+    }
+  }
+  watch([workspace, pending], ([pane, link]) => {
+    if (!pane?.openNotification || !link || app.aborted || !currentIdentity()) return
+    pending.value = null
+    pane.openNotification(link)
+  })
+  return { clear, restoreLink, resolveNotice }
+}

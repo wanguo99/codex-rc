@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { backdropDismiss } from '../shared/browser/backdropDismiss'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
-import type { SessionLink } from '../domain/scope'
+import { useNoticeNavigation } from '../application/runtime/useNoticeNavigation'
 import { identityKey } from '../domain/scope'
 import { ApiV2Adapter } from '../adapters/apiV2'
 import AccountTicketForm from './AccountTicketForm.vue'
@@ -20,7 +20,7 @@ import { clearReadingPositions } from '../workspace/readingPositions'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../shared/accessibility/dialogFocus'
 import type { ManagementTab } from './ManagementPanel.vue'
-import { identityPort, passwordEndpoint, promptEndpoint, readNotice } from '../adapters/v2/identity'
+import { identityPort, passwordEndpoint, promptEndpoint } from '../adapters/v2/identity'
 import { useWebSession } from '../auth/useWebSession'
 
 const adapter = new ApiV2Adapter()
@@ -68,7 +68,6 @@ const SessionWorkspace = defineAsyncComponent({
 const ManagementPanel = defineAsyncComponent(() => import('./ManagementPanel.vue'))
 const TutorialPanel = defineAsyncComponent(() => import('./TutorialPanel.vue'))
 const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
-const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus('passwordDialog')
 const { trap: trapRecovery } = useDialogFocus('recoveryDialog')
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
@@ -143,35 +142,13 @@ function viewEnvironment(target: string, create = false) {
   closeManagementPanel()
   workspace.value?.showEnvironment(target, create)
 }
-let noticeSequence = 0
-async function resolveNotice(ticket: unknown) {
-  const identity = workspaceKey.value
-  if (
-    !identity ||
-    logoutPending.value ||
-    replaced.value ||
-    typeof ticket !== 'string' ||
-    !/^[\w-]{32}$/.test(ticket)
-  )
-    return
-  const sequence = ++noticeSequence
-  try {
-    const dest = await readNotice(ticket, signal)
-    if (sequence === noticeSequence && identity === workspaceKey.value && !signal.aborted)
-      notification.value = notificationLink(dest.target, dest.thread)
-  } catch {
-    // Leave the current session intact for expired or revoked links.
-  }
-}
-function notificationLink(target: unknown, thread: unknown): SessionLink | null {
-  const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
-  return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
-}
-watch([workspace, notification], ([pane, link]) => {
-  if (!pane?.openNotification || !link) return
-  notification.value = null
-  pane.openNotification(link)
-})
+const {
+  clear: clearNotice,
+  restoreLink,
+  resolveNotice,
+} = useNoticeNavigation(adapter.notifications, signal, workspace, () =>
+  logoutPending.value || replaced.value ? '' : workspaceKey.value,
+)
 watch(account, (value) => {
   if (!value?.platformAdmin && managementPanel.value === 'users') managementPanel.value = null
 })
@@ -180,12 +157,11 @@ function clearNavigation() {
   clearReadingPositions()
 }
 function clearScope() {
-  noticeSequence++
+  clearNotice()
   clearNavigation()
   closeAccount()
   managementPanel.value = null
   managementLocked.value = false
-  notification.value = null
 }
 // A copied invitation may change only the fragment of an already open login
 // page. Handle that navigation as well as a fresh page load, without retaining
@@ -229,10 +205,8 @@ onMounted(async () => {
   if (inviteLink) history.replaceState(history.state, '', location.pathname + location.search)
   const ticket = hash.get('notice')
   if (ticket) history.replaceState(history.state, '', location.pathname + location.search)
-  const link = notificationLink(hash.get('target'), hash.get('thread'))
-  if (link && !inviteLink) {
+  if (!inviteLink && restoreLink(hash)) {
     history.replaceState(history.state, '', location.pathname + location.search)
-    notification.value = link
   }
   if (logoutPending.value) return
   await loadIdentity()

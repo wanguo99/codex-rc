@@ -2,6 +2,7 @@ import { computed, onMounted, onBeforeUnmount, ref, shallowRef, type Ref } from 
 import type { Appearance } from '../../appearance'
 import {
   sharedSettings,
+  matchesSession,
   type PersonalSettings,
   type SessionScope,
   type PlanStageOrder,
@@ -176,6 +177,17 @@ export function usePersonalPreferences(
       saving.value = false
     }
   }
+  async function toggleMute(row: SessionRef) {
+    const { target, threadId } = row
+    const matches = matchesSession(row)
+    const enabled = !isMuted(row)
+    const saved = await savePersonal((current) => {
+      const mutedSessions = current.mutedSessions.filter((item) => !matches(item))
+      if (enabled) mutedSessions.push({ target, threadId })
+      return { mutedSessions }
+    })
+    if (!saved && !lifetime.aborted) notify(syncError.value)
+  }
   function setTheme(theme: Appearance['theme']) {
     void savePersonal({ theme })
   }
@@ -232,6 +244,7 @@ export function usePersonalPreferences(
     retryMutes,
     loaded,
     isMuted,
+    toggleMute,
     canNotify,
     readingRevision: () =>
       !lifetime.aborted && loaded.value && !syncError.value && appearance.value.syncReading

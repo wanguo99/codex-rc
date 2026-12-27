@@ -96,6 +96,3 @@ export const identityPort: IdentityPort = {
 
 export const passwordEndpoint = '/api/v2/auth/password'
 export const promptEndpoint = '/api/v2/prompts'
-export function readNotice(ticket: string, signal: AbortSignal) {
-  return request<Schema<'NotificationLink'>>('/api/v2/notifications/open/' + ticket, undefined, 'GET', signal)
-}

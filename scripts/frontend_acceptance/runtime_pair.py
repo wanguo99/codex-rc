@@ -78,17 +78,17 @@ async def verify_dist(origin, cert):
     }
 
 
-async def probe(mode, port, cert, password):
+async def probe(mode, port, cert, password, script):
     dist = await verify_dist(f"https://127.0.0.1:{port}", cert)
     process = await asyncio.create_subprocess_exec(
         "node",
-        HERE / "runtime_pair.mjs",
+        HERE / script,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        payload = json.dumps({"port": port, "password": password}).encode()
+        payload = json.dumps({"port": port, "password": password, "mode": mode}).encode()
         output, _ = await asyncio.wait_for(process.communicate(payload), 120)
     finally:
         if process.returncode is None:
@@ -103,7 +103,7 @@ async def probe(mode, port, cert, password):
         raise AssertionError(f"{mode} runtime pair failed")
 
 
-async def python_pair(home):
+async def python_pair(home, script="runtime_pair.mjs"):
     cert, key = certificate(home)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -121,10 +121,10 @@ async def python_pair(home):
         password = secrets.token_urlsafe(24)
         app.state.repository.bootstrap_admin("admin", hash_password(password))
         async with serve(app, listener, cert, key):
-            await probe("python", port, cert, password)
+            await probe("python", port, cert, password, script)
 
 
-async def rust_pair(home, binary):
+async def rust_pair(home, binary, script="runtime_pair.mjs"):
     from rust_cli import auth_check, free_port, start
 
     port = free_port()
@@ -139,7 +139,7 @@ async def rust_pair(home, binary):
         if not initial:
             raise AssertionError("Expected a fresh isolated Rust instance")
         password = await asyncio.to_thread(auth_check, f"https://127.0.0.1:{port}", root, initial)
-        await probe("rust", port, root / "tls.crt", password)
+        await probe("rust", port, root / "tls.crt", password, script)
 
 
 if __name__ == "__main__":

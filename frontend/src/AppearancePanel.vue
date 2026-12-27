@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { watch, ref, useId, nextTick, defineAsyncComponent } from 'vue'
+import type { NotificationPort } from './ports/notifications'
+import { watch, ref, useId, nextTick } from 'vue'
+import { NotificationPanel } from './features/settings'
 import { restoreLostFocus } from './shared/accessibility/dialogFocus'
 import { useTerminalEnabled } from './shared/browser/deployment'
 import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
@@ -8,13 +10,13 @@ import ProjectFeedback from './ProjectFeedback.vue'
 import { version } from '../package.json'
 import UpdatePolicy from './UpdatePolicy.vue'
 const props = defineProps<{
+  notifications: NotificationPort
   save: (value: Appearance) => Promise<boolean>
   exceptionTitle: (scope: { target: string; threadId: string }) => string
   saving: boolean
   appearance: Appearance
   updates?: ReturnType<typeof useServiceUpdates>
 }>()
-const NotificationPanel = defineAsyncComponent(() => import('./NotificationPanel.vue'))
 const kinds = { approval: '待审批', question: '待回答', complete: '任务完成', failure: '执行异常' }
 const chatLabels: Record<Appearance['chatButtons'][number], string> = {
   plan: '工作计划按钮',
@@ -288,7 +290,7 @@ function move(key: StatusField, delta: number) {
       :aria-labelledby="id + '通知'"
       class="appearance-group"
     >
-      <NotificationPanel />
+      <NotificationPanel :port="notifications" />
       <p class="muted small">勿扰会话始终不推送。</p>
       <label class="appearance-checkbox"
         ><input

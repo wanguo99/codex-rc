@@ -11,6 +11,25 @@ from pathlib import Path
 # Marker file, test path, source-line substitutions, replacement V references.
 REVIEWS = [
     (
+        "features/settings/NotificationPanel.vue",
+        "paths/paths-late-remark.test.mjs",
+        {
+            256: (
+                "test('旧本机订阅注销期间关闭通知页，浏览器仍发起新订阅但不登记服务器配置', async (t) => {",
+                "test('旧本机订阅注销期间关闭通知页，不再申请、序列化或登记新订阅', async (t) => {",
+            ),
+            263: (
+                "await p.waitForFunction(() => window.steps.includes('serialize'))",
+                "await p.evaluate(() => window.hold.promise)",
+            ),
+            266: (
+                "assert.deepEqual(await p.evaluate(() => window.steps), ['unsubscribe', 'subscribe', 'serialize'])",
+                "assert.deepEqual(await p.evaluate(() => window.steps), ['unsubscribe'])",
+            ),
+        },
+        {"V1429": [266]},
+    ),
+    (
         "shared/accessibility/dialogFocus.ts",
         "paths/settings.test.mjs",
         {

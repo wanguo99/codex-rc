@@ -2,6 +2,7 @@ import type { ContentField } from '../domain/session'
 import type { EnvironmentPort } from '../ports/environment'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { SessionRef, EnvironmentScope } from '../domain/scope'
+import type { NotificationPort } from '../ports/notifications'
 import type { AppearancePort } from '../ports/appearance'
 import type { RecoveryPort } from '../ports/recovery'
 import type { RealtimePort } from '../ports/realtime'
@@ -183,4 +184,8 @@ export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions' 
 export type WorkspaceAdapter = WorkspaceReadPort &
   CommandPort &
   PreferencePort &
-  LifecyclePort & { readonly recovery: RecoveryPort; readonly appearance: AppearancePort }
+  LifecyclePort & {
+    readonly recovery: RecoveryPort
+    readonly appearance: AppearancePort
+    readonly notifications: NotificationPort
+  }

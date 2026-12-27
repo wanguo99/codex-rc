@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { NotificationPort } from './ports/notifications'
 import ReleaseInstall from './ReleaseInstall.vue'
 import { version } from '../package.json'
 import AppearancePanel from './AppearancePanel.vue'
@@ -7,6 +8,7 @@ import type { Appearance } from './appearance'
 
 import type { useServiceUpdates } from './workspace/serviceUpdates'
 defineProps<{
+  notifications: NotificationPort
   panel: 'settings' | 'version'
   appearance: Appearance
   loading: boolean
@@ -32,6 +34,7 @@ const emit = defineEmits<{ close: [] }>()
     <p v-if="syncError" role="alert">{{ syncError }}</p>
     <p v-if="loading" role="status">正在读取设置…</p>
     <AppearancePanel
+      :notifications="notifications"
       v-else
       :saving="saving"
       :updates="updates"

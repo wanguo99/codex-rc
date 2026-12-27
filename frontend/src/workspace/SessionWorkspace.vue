@@ -159,6 +159,7 @@ const settingsPanel = ref<'settings' | 'version'>()
 const {
   loaded: appearanceLoaded,
   isMuted,
+  toggleMute,
   canNotify,
   preparePanel,
   refreshMutes,
@@ -1205,17 +1206,6 @@ watch(
     if (key && !probing.value && document.visibilityState === 'visible') void commands.refresh(true)
   },
 )
-async function toggleMute(row: SessionRef) {
-  const { target, threadId } = row
-  const matches = matchesSession(row)
-  const enabled = !isMuted(row)
-  const saved = await savePersonal((current) => {
-    const mutedSessions = current.mutedSessions.filter((item) => !matches(item))
-    if (enabled) mutedSessions.push({ target, threadId })
-    return { mutedSessions }
-  })
-  if (!saved) showToast(syncError.value)
-}
 function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   const row = refs.value.find(matchesSession(scope))
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
@@ -3215,6 +3205,7 @@ onBeforeUnmount(runtime.stop)
       />
     </Teleport>
     <SettingsDialog
+      :notifications="adapter.notifications"
       :updates="manageUpdates ? serviceUpdates : undefined"
       v-if="settingsPanel"
       :key="settingsPanel"

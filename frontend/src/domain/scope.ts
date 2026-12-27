@@ -25,3 +25,11 @@ export const identityKey = (identity: IdentityContext) =>
   JSON.stringify([identity.principalId, identity.deviceId, identity.workspaceId, identity.generation])
 export const currentScope = (scope: EnvironmentScope, versions: EnvironmentVersions) =>
   versions[scope.target]?.epoch === scope.epoch
+
+// An unusable thread never authorizes a history read. The workspace can
+// still select the authorized target in its filter.
+export function notificationLink(target: unknown, thread: unknown): SessionLink | null {
+  if (typeof target !== 'string' || !target || target.length > 128) return null
+  const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
+  return { target, threadId }
+}

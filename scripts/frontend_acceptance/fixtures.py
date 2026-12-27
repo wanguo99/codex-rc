@@ -136,6 +136,14 @@ def adapt(tests: Path):
                 'if (path === "workspace/SessionWorkspace.vue" && props.adapter) '
                 f'props.adapter.{name} ??= (await import("/{source}")).{name}Port;'
             )
+    notify = (tests.parent / "run/frontend/src/features/settings/NotificationPanel.vue").exists()
+    if notify:
+        setup += (
+            'if (path === "workspace/SessionWorkspace.vue" && props.adapter) '
+            'props.adapter.notifications ??= (await import("/src/adapters/v2/notifications.ts")).notificationPort;'
+            'if (path === "features/settings/NotificationPanel.vue") '
+            'props.port ??= (await import("/src/adapters/v2/notifications.ts")).notificationPort;'
+        )
     shared = (tests.parent / "run/frontend/src/shared/ui/WorkspacePanel.vue").exists()
     if shared:
         content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
@@ -148,6 +156,22 @@ def adapt(tests: Path):
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = revise(tests, path, original)
+        if notify:
+            text = text.replace("'NotificationPanel.vue'", "'features/settings/NotificationPanel.vue'")
+            if path.name in {"probes-notices.test.mjs", "system-notify-links.test.mjs"}:
+                # Deliver the delayed HTTP 200 even after cancellation, so the
+                # original reverse-order assertions still exercise late replies.
+                for before, key in (
+                    ("const first = p.waitForResponse('**/notifications/open/' + earlier)", "earlier"),
+                    ("const requested = viaNotice(p, earlier)", "earlier"),
+                    ("const flight = viaNotice(p)", "ticket"),
+                ):
+                    uncancellable = (
+                        "await p.evaluate(id=>{const read=window.fetch.bind(window);"
+                        "window.fetch=(url,init)=>read(url,String(url).endsWith('/notifications/open/'+id)"
+                        "?{...init,signal:undefined}:init)}, " + key + "); "
+                    )
+                    text = text.replace(before, uncancellable + before)
         if shared:
             for old, new in (
                 ("workspace/WorkspaceModal", "shared/ui/WorkspaceModal"),
