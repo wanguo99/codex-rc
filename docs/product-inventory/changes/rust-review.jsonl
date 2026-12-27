@@ -1,0 +1,103 @@
+{"id":"F05-066","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F07-008","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"支持密码、保存密码和临时私钥，等待完整连接后返回受理，专用及候选密钥拒绝","definitionCommit":null,"issues":["OBS-05"]}
+{"id":"F07-010","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"两类数值一致，Rust 使用运行期用户、公钥和账号组合计数，主线按目标从持久表计算","definitionCommit":null,"issues":["OBS-05"]}
+{"id":"F09-010","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 扫描错误处理依赖连接级退出和恢复，缺少独立监督序列","definitionCommit":null,"issues":["OBS-03"]}
+{"id":"F09-069","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 没有注册整组排序路由。旧偏好入口不能消费该请求","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F09-074","kind":"增加运行观察","before":"前端直接复用","after":"前端直接复用","previous":"本地错误恢复与提示分支共享，Rust 缺少排序服务，正常整组冲突响应另需接入","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F09-078","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 有旧偏好修订提示，但缺少新序位与写入入口，无法跨设备同步新版手动顺序","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F09-082","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"共享界面可缩小候选范围，但 Rust 不能持久保存筛选后的移动","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F09-084","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F09-085","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F12-021","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"支持精确文本边界，计划上下文与协作模式能力未齐","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F14-014","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"Rust 发送循环仍缺外观修订通知，菜单同步和勿扰失效均无此触发器","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F16-001","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"普通历史核对可见性后按轮查询，无需恢复。已接入会话也先查目录，缺会话允许列表及读取期间移除序号复核","definitionCommit":null,"issues":["OBS-03"]}
+{"id":"F16-040","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"已有关闭标记时 Rust 返回通用 403，前端期待专用 409。单独关闭同步实测保存 422。设置错误未消除时远端同步还可能暂缓，未实测阅读写入","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F16-073","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F18-014","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"没有当前阶段、上次阶段及确认时间","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F18-024","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"无可核验提案、目标内容或后续写入","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F18-060","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"通用消息支持空闲发送，但缺模式和计划版本，现有专用入口无法启用","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F18-061","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"通用消息支持追加，但缺协作模式与原生计划状态，现有专用入口无法启用","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F18-062","kind":"补充现状说明","before":"占位实现","after":"占位实现","previous":"固定不可写、未支持、值和版本为空","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-070","kind":"补充现状说明","before":"占位实现","after":"占位实现","previous":"固定返回不可用，无确认版本","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-073","kind":"补充现状说明","before":"占位实现","after":"占位实现","previous":"拒绝暂停订阅请求","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-076","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"没有等待卸载投影和操作资格控制","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-077","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"普通加载扫描没有退订等待与提前恢复逻辑","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-081","kind":"补充现状说明","before":"占位实现","after":"占位实现","previous":"两处控件共用现成组件，Rust 缺少模式快照和设置写入","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-109","kind":"补充现状说明","before":"前端直接复用","after":"前端直接复用","previous":"浮窗适配与点击范围由工作台样式提供","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-110","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F18-111","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F18-112","kind":"新增判定","before":null,"after":"部分实现","previous":null,"definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F18-113","kind":"新增判定","before":null,"after":"部分实现","previous":null,"definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F18-114","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F18-115","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F20-036","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"旧格式能保存两项偏好。按外观请求结构核对，Rust 会拒绝附带 sessionMenuActions 和 sessionMenuOrder 的新版 PUT，终端入口也已关闭","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-001","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"旧格式支持三种主题。原版工作台只改浅色实测 422，修订仍为零。分别只保留任一菜单字段也被拒，省略两项后才写入一次","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-005","kind":"补充现状说明","before":"已实现","after":"已实现","previous":"旧外观按同主体读取，无数据返回版本零。新菜单字段联读另见 F21-090","definitionCommit":null,"issues":[]}
+{"id":"F21-006","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"旧格式有事务内身份和修订核验。修订已升至 1 时，提交旧版本 0 的原版整包仍为 422，去除两个菜单字段才返回 409，均无写入","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-008","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 旧格式校验相同范围。原版工作台单独将宽度从 90 改为 64 时，整包含菜单字段，实测 422 且回读修订未变","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-009","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 旧格式识别九项。原版工作台单独隐藏模型状态实测 422，修订未变。具体模型和额度数据见 F19","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-010","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 旧格式保留数组顺序。原版工作台单独下移推理强度实测 422，未写入新顺序","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-011","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"复用原版渲染，旧格式能保存开关。原版工作台单独开启完整渲染实测 422，设置回读为空","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-016","kind":"定义变化后复核","before":"前端直接复用","after":"前端直接复用","previous":"不依赖新后端操作","definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F21-020","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"可写标志取决于是否有账号范围，无会话允许列表门槛，也未注册排序入口","definitionCommit":null,"issues":[]}
+{"id":"F21-022","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"有数据库连接池，无同等用户分队列、公平等待语义","definitionCommit":null,"issues":[]}
+{"id":"F21-030","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"界面可拖动。新版单目标和跨目标均走未注册的排序接口，现有单目标偏好接口不能完成该操作","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F21-031","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"键盘事件仍可触发，但新版改用未注册的排序接口，无法让该次移动持久化","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F21-063","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"异步数据库池未见独立四槽与相同快速失败策略。新版页面的写入还受菜单字段阻断","definitionCommit":null,"issues":[]}
+{"id":"F21-084","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"已有旧字段的修订比较，当前工作台的两个菜单字段会在进入处理函数前被拒绝","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F21-085","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"可读旧外观，但响应无权威菜单字段，现有前端合并后可能保留本机数组，无法可靠核对写入","definitionCommit":null,"issues":[]}
+{"id":"F21-086","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 没有此字段，合法列表也被拒绝，不能用非法载荷同样失败证明校验已实现","definitionCommit":null,"issues":[]}
+{"id":"F21-087","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"无完整动作顺序模型，不能接受合法自定义排列","definitionCommit":null,"issues":[]}
+{"id":"F21-088","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"旧格式可提交但无菜单默认、保留和显式清空语义","definitionCommit":null,"issues":[]}
+{"id":"F21-089","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 独立新库未建立或联读 session_menus","definitionCommit":null,"issues":[]}
+{"id":"F21-090","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"仅旧外观按同样主体隔离，菜单表及两组设置均缺失","definitionCommit":null,"issues":[]}
+{"id":"F21-091","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"仅目标版本变更等通知，无菜单或勿扰修订广播","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F21-092","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"没有菜单变更信号及按差集使投递失效的处理","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F21-103","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 写入偏好时未查个人库，无该错误分类","definitionCommit":null,"issues":[]}
+{"id":"F21-104","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 未执行跨库删除检查和三次以内的退避","definitionCommit":null,"issues":[]}
+{"id":"F21-105","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"旧外观写入与原生操作分离，但新菜单请求被拒绝，尚无法完成无副作用的保存","definitionCommit":null,"issues":[]}
+{"id":"F21-106","kind":"补充现状说明","before":"未实现","after":"未实现","previous":"现有单表事务未写菜单，缺少两表共同提交和失败回滚","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":["OBS-02"]}
+{"id":"F21-108","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 登录主体可读取旧外观 JSON，但未读取或验证独立菜单记录","definitionCommit":null,"issues":[]}
+{"id":"F21-109","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"Rust 在新目录启动时创建独立个人库，只建外观和阅读表。显式事务属于主库，未见个人库按需初始化的同等事务边界","definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":[]}
+{"id":"F21-110","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 能读写旧偏好，未将新序位独立投影到响应顶层。旧库接管不在试用范围内","definitionCommit":null,"issues":[]}
+{"id":"F21-111","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 的旧写入结构拒绝未知字段，但没有生成和保存服务器序位的排序接口","definitionCommit":null,"issues":[]}
+{"id":"F21-116","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"共享页面保留等待和去重逻辑，Rust 能写 seen，但缺少排序接口及触发自动已读所需的 lastAgentVersion","definitionCommit":null,"issues":[]}
+{"id":"F21-117","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 没有注册会话排序路由，普通偏好请求也没有逐目标 positions 模型","definitionCommit":null,"issues":[]}
+{"id":"F21-118","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"现有 Rust 只限制单目标数组长度，没有合并位置或连续排列校验","definitionCommit":null,"issues":[]}
+{"id":"F21-119","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 只验证单目标偏好请求，缺在原生读取前对参与目标整组授权的入口","definitionCommit":null,"issues":[]}
+{"id":"F21-120","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 未提供逐目标申请和释放偏好名额的排序流程，数据库连接池也不能代替目标级排队","definitionCommit":null,"issues":[]}
+{"id":"F21-121","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 现有单目标账号绑定可作为基础，但没有多目标范围核对和整体失败语义","definitionCommit":null,"issues":[]}
+{"id":"F21-122","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"单目标修订比较无法核验多目标当前置顶成员及整组分区","definitionCommit":null,"issues":[]}
+{"id":"F21-123","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 只检查客户端单目标数组长度，未计算与已保存隐藏行合并后的容量","definitionCommit":null,"issues":[]}
+{"id":"F21-124","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 的单目标存储未逐行调用授权目录，新增排序接口也缺失","definitionCommit":null,"issues":[]}
+{"id":"F21-125","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 会为一个偏好写入核验当前身份，缺遍历多目标后重新检查整组身份的步骤","definitionCommit":null,"issues":[]}
+{"id":"F21-126","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 单目标提交只校验自身连接与数据库版本，未执行最后一轮整组观测比对","definitionCommit":null,"issues":[]}
+{"id":"F21-127","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 未维护同等删除标记，也无整组排序写事务中的逐目标查询","definitionCommit":null,"issues":[]}
+{"id":"F21-128","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 的单目标事务不足以提供整组提交，主线排序路由未注册","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F21-129","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 的 manualOrder 只描述一个目标内部的顺序，缺跨目标可见序位的交换","definitionCommit":null,"issues":[]}
+{"id":"F21-130","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 没有扫描同一 Web 主体各目标序位上界的逻辑，也未分配跨目标位置","definitionCommit":null,"issues":[]}
+{"id":"F21-131","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 接受手工提供的旧数组，没有根据跨目标位置生成各自兼容顺序的过程","definitionCommit":null,"issues":[]}
+{"id":"F21-132","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 缺排序入口及个人库删除核查，现有单目标主库写入没有整组重试语义","definitionCommit":null,"issues":[]}
+{"id":"F21-133","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 已能推送单目标偏好变化，缺跨目标排序成功后的整组响应、逐目标修订和唤醒","definitionCommit":null,"issues":["OBS-01"]}
+{"id":"F21-135","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F21-136","kind":"新增判定","before":null,"after":"部分实现","previous":null,"definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":["OBS-02"]}
+{"id":"F21-137","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F21-138","kind":"新增判定","before":null,"after":"未实现","previous":null,"definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":["OBS-02"]}
+{"id":"F21-139","kind":"新增判定","before":null,"after":"未实现","previous":null,"definitionCommit":"0b9a15775087d52b45677ad47ba7b894b5e0769f","issues":["OBS-02"]}
+{"id":"F22-022","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 旧格式支持此开关。新版原始页面将待处理交互改为仅会话内实测 422，重新打开设置修订仍为零","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F22-023","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"旧格式可保存集合。新版两入口同走外观保存，菜单字段会被拒。尚缺投递失效和跨端修订广播","definitionCommit":null,"issues":[]}
+{"id":"F22-024","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"旧格式支持读取和有版本约束的更新。新版取消同走外观整包提交，菜单字段被拒，且缺跨页失效通知","definitionCommit":null,"issues":[]}
+{"id":"F22-026","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"Rust 旧格式只保存静音列表，缺少独立的账号归属和匹配清理。新版保存另有 F22-022 所述限制","definitionCommit":null,"issues":[]}
+{"id":"F22-027","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 旧格式可保存类型。新版工作台只取消任务完成通知实测 422，设置未更新。投递过滤另有缺口，未订阅真实通知","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F22-028","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"旧格式能保存跟随开关。新版工作台只开启推送跟随弹窗实测 422，修订未变。投递时的跟随判断仍未实现","definitionCommit":null,"issues":["OBS-02"]}
+{"id":"F22-053","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"接受的旧格式会清空旧例外，但缺省静音列表也反序列化为空并整体写回。含新增菜单字段的载荷在反序列化时就被拒绝","definitionCommit":null,"issues":[]}
+{"id":"F22-059","kind":"新增判定","before":null,"after":"前端直接复用","previous":null,"definitionCommit":"462e8e2207b156f41b6f9bef44c13a683e8217d3","issues":[]}
+{"id":"F23-011","kind":"定义变化后复核","before":"前端直接复用","after":"前端直接复用","previous":"沿用设备级会话存储和本地上限","definitionCommit":"d2af81d9159e3eeb0ee86b1509e659b1e5fa479b","issues":[]}
+{"id":"F24-098","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"共用前端预压缩构建，Rust 协商未支持主线的 q 权重和通配规则，容器流程未运行同一体积预算","definitionCommit":"4f89a7cf8522669ede433afe95dcf1a838c665f2","issues":[]}
+{"id":"F24-100","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"没有为 Rust 依赖和两版静态资源生成等效归档清单","definitionCommit":null,"issues":["OBS-04"]}
+{"id":"F24-101","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"只提供程序和外部摘要，缺整套公开归档与内层清单","definitionCommit":null,"issues":["OBS-04"]}
+{"id":"F24-103","kind":"补充现状说明","before":"部分实现","after":"部分实现","previous":"有 fmt、Clippy 和 Rust 单测，主线 CI 仍面向 Python，未集成完整 Rust 跨平台组合","definitionCommit":"4dcfcc596be497dc638702280c25e0352d7614b8","issues":[]}
+{"id":"F24-104","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 对照同一契约抽查响应。排序 PATCH 未注册，原版冒烟的匿名请求期望 401，实际为 405。补测其他模型不能证明排序支持","definitionCommit":null,"issues":[]}
+{"id":"F24-107","kind":"增加运行观察","before":"部分实现","after":"部分实现","previous":"Rust 有独立浏览器验证。原版前端在 Rust 上保存排序返回 405，整包外观写入返回 422，目标操作仍为占位。六项双端验证仅在 Python 上通过","definitionCommit":null,"issues":[]}
+{"id":"F24-109","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"现有 Rust 冒烟不等同 ASGI 负载运行器","definitionCommit":null,"issues":["OBS-03","OBS-05"]}
+{"id":"F24-110","kind":"增加运行观察","before":"未实现","after":"未实现","previous":"未找到 Rust 的同等长稳证据链","definitionCommit":null,"issues":["OBS-03","OBS-05"]}

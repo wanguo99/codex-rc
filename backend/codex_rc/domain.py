@@ -25,6 +25,9 @@ CHAT_ITEM_TYPES = frozenset({"userMessage", "agentMessage"})
 TRANSCRIPT_ITEM_TYPES = CHAT_ITEM_TYPES | {"plan"}
 ACTIVITY_ITEM_TYPES = frozenset({"commandExecution", "fileChange", "mcpToolCall"})
 SAVED_PAGE_SIZE = 40
+# Codex 0.180 waits about 60 s after the last subscriber leaves. Allow
+# three more normal five-second scans before resuming monitoring.
+PLAN_RELEASE_SECONDS = 75
 SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
 MAX_TEXT = 30000
 MAX_THREAD_BYTES = 2 * 1024 * 1024
@@ -879,7 +882,8 @@ class ThreadState:
             "attached": facts.attached,
             "planReleasePending": bool(self.plan_release_until),
             "attachNote": (
-                "正在等待 Codex 卸载会话，卸载后请手动恢复。若其他客户端仍在使用，约两分钟后会恢复监控。"
+                "正在等待 Codex 卸载会话。请确认其他终端已退出同一会话，卸载后点「恢复会话」。"
+                f"约 {PLAN_RELEASE_SECONDS} 秒后若仍未卸载，RC 会恢复监控。"
                 if self.plan_release_until
                 else self.attach_note
             ),

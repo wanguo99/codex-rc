@@ -48,12 +48,17 @@ if [[ $1 == test ]]; then
   npm --prefix frontend run api:generate
   git diff --exit-code frontend/src/generated-api-v2.ts
   npm --prefix frontend audit --omit=dev
-  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets test:fixture-assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency test:accessibility test:operations; do
-    npm --prefix frontend run "$task"
+  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets test:fixture-assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency test:accessibility; do
+    npm --prefix frontend run "$task" || { echo "::error file=frontend/package.json::Failed npm task: $task"; exit 1; }
   done
+  run_tap_suite() {
+    local task=$1 report=$2
+    npm --prefix frontend run "$task" 2>&1 | tee "$out/$report.tap" || { touch "$out/$report.failed"; exit 1; }
+  }
+  run_tap_suite test:operations operations
   PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal
   PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/probe-browser-receipts.py
-  npm --prefix frontend run test:workspace:domains 2>&1 | tee "$out/workspace-domains.tap" || { touch "$out/workspace.failed"; exit 1; }
+  run_tap_suite test:workspace:domains workspace-domains
   npm --prefix frontend run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
   exit 0
 fi

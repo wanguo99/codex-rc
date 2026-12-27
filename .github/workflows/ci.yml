@@ -18,25 +18,27 @@ jobs:
       - name: Run checks in the Linux builder
         id: checks
         run: bash scripts/container-build.sh test
-      - name: Record failed workspace tests
-        if: failure() && steps.checks.outputs.failed == 'workspace'
+      - name: Record failed frontend tests
+        if: failure() && (steps.checks.outputs.failed == 'workspace-domains' || steps.checks.outputs.failed == 'operations')
         shell: bash
+        env:
+          SUITE: ${{ steps.checks.outputs.failed }}
         run: |
           failed=""
           while IFS= read -r line; do
             if [[ "$line" == "not ok "* ]]; then
               failed="${line//%/%25}"
-              echo "::error file=frontend/tests/workspace-domains.mjs::$failed"
+              echo "::error::$SUITE - $failed"
             elif [[ -n "$failed" && "$line" != *"location:"* && "$line" =~ /frontend/tests/([a-zA-Z0-9_./-]+\.mjs):([0-9]+):([0-9]+) ]]; then
               echo "::error file=frontend/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[3]}::$failed"
               failed=""
             fi
-          done < "$RUNNER_TEMP/workspace-domains.tap"
+          done < "$RUNNER_TEMP/$SUITE.tap"
       - uses: actions/upload-artifact@v4
-        if: failure() && steps.checks.outputs.failed == 'workspace'
+        if: failure() && (steps.checks.outputs.failed == 'workspace-domains' || steps.checks.outputs.failed == 'operations')
         with:
-          name: workspace-domains-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/workspace-domains.tap
+          name: ${{ steps.checks.outputs.failed }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/${{ steps.checks.outputs.failed }}.tap
           retention-days: 7
           if-no-files-found: error
       - name: Locate browser failure

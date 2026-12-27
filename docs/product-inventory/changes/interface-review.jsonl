@@ -1,0 +1,4 @@
+{"id":"H015","operation":"GET /api/v2/appearance","original":"读取旧版外观，尚无两组菜单字段与联读，见 F21-090","basis":"原始路由分类保留，按本次核查及页面输入补充差异。"}
+{"id":"H114","operation":"PATCH /api/v2/session-order","original":"未注册且未声明占位。原版单目标和跨目标手动排序均收到 405，见 ORDER","basis":"原始路由分类保留，按本次核查及页面输入补充差异。"}
+{"id":"H016","operation":"PUT /api/v2/appearance","original":"隔离工作台只改主题实测 422，任一新增菜单字段均被拒，见 F21-001 和 APPEAR","basis":"原始路由分类保留，按本次核查及页面输入补充差异。"}
+{"id":"E00","operation":"WS /api/v2/events","original":"transcriptRecoveryV1","basis":"原始路由分类保留，按本次核查及页面输入补充差异。"}

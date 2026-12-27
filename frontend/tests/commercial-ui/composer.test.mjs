@@ -286,6 +286,8 @@ test('a file read cannot reach another selected thread or send a message', async
     assert.equal(await page.locator('.attached-file').count(), 0)
     await sessionRow('项目 A').click()
     await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
+    // The heading switches before the restored draft's account is verified.
+    await editor.and(page.locator(':enabled')).waitFor()
     assert.equal(await editor.inputValue(), '原稿')
     assert.equal(await page.locator('.attached-file').count(), 0)
     assert.equal(commandWrites.length, 0)

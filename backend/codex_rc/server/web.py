@@ -348,7 +348,7 @@ def create_app(
             raise HTTPException(429, "个人设置请求过多，请稍后重试。")
         async with appearance_slots:
             owners = connections.thread_cleanup.mute_owners(identity, change.settings) if change else None
-            view, changed_mutes, menu_changed = await run_in_threadpool(
+            view, changed_mutes, layout_changed = await run_in_threadpool(
                 appearance_with_changes,
                 config.database,
                 identity,
@@ -356,7 +356,7 @@ def create_app(
                 registry=registry,
                 mute_owners=owners,
             )
-        if changed_mutes or menu_changed:
+        if changed_mutes or layout_changed:
             appearance_changed(identity, changed_mutes, view.revision)
         return view
 

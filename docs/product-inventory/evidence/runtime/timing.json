@@ -1,0 +1,54 @@
+{
+  "product": "30ef79d16fc1e88465faf1396b1ffe907fd19632",
+  "origin": "c8322a9f3ea7d4322c244e84ce8e34489186a1d0",
+  "suites": {
+    "workspace": {
+      "ordinary": "4ef2322ffc283dd14b771360e5bf6e662b08b23af506b2974518ba9c14adc727",
+      "observed": "4ef2322ffc283dd14b771360e5bf6e662b08b23af506b2974518ba9c14adc727"
+    },
+    "browser": {
+      "ordinary": "c14825a7d582d325694ee2d3c4589002b219de00a68fab621488f274f2dcae0e",
+      "observed": "c14825a7d582d325694ee2d3c4589002b219de00a68fab621488f274f2dcae0e"
+    },
+    "operations": {
+      "ordinary": "02b9010cf5483e91a1da3e24b7d40b48cbc8773eac67ddaeb718961af60eaa2c",
+      "observed": "02b9010cf5483e91a1da3e24b7d40b48cbc8773eac67ddaeb718961af60eaa2c"
+    },
+    "extra": {
+      "ordinary": "e63411fc7c0704fb952b68b31f49867caf4dc903c2648574c3d19f9ed5a9528e",
+      "observed": "dc2560911361aaf9f711183c16d4ebb917f3fb33bf83e9811a1ff093355c7c97"
+    }
+  },
+  "probe": "4b78e0cb52c64ccde8708bfa0313e4ea3c08ed876eedff03225261e01271fbe3",
+  "differences": [
+    {
+      "path": "docs/web-feature-inventory/tests/composer-prompts.test.mjs",
+      "ordinary": "1a1d549fa01b099a4ac0ddb5a755cb9affbdce3ede20614ffebf006a7db53a2a",
+      "observed": "e5af10fb22b26b8938164db12ad0a3ac4538b24a476d1ea9cdf312dadbe2709f",
+      "explanation": "普通副本额外等待浏览器确认减少动态效果的媒体条件。",
+      "check": "case-composer-prompts",
+      "fingerprint": "6b5780e33022387b53c7a297d82f70113a7b146336d988feee9693e511fe5841",
+      "tests": 18,
+      "pass": 18,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "cancelled": 0
+    },
+    {
+      "path": "docs/web-feature-inventory/tests/uploads-project.test.mjs",
+      "ordinary": "a21c370b4867d866fd21780feb9daf6f01952088ef8e05e002595a69ca42ad6e",
+      "observed": "8e6878e2c15896edcf94c2404fab82b492ca4a7787ac1163d550494b300f6759",
+      "explanation": "普通副本为目录变化后的按钮禁用设置 11.5 秒等待上限。",
+      "check": "case-uploads-project",
+      "fingerprint": "cadf68e8a3c3d3ee5f8261d17c69955e08dbfa5b8e3af0a9ad71b4c979cc6bfc",
+      "tests": 10,
+      "pass": 10,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "cancelled": 0
+    }
+  ],
+  "extraInputs": 193
+}

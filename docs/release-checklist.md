@@ -179,9 +179,20 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 259200 --a
 <a id="release-005"></a>
 ### 2026-12-27 v0.0.5 正式发布
 
-[GitHub 正式版](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.5)已标为 Latest，标签指向 `3e168c4a9ef2823a4bfc2e56483a28da658ba13c`。[Linux 发行工作流](https://github.com/wanguo99/codex-rc/actions/runs/52080299323)构建、Ubuntu 22.04 和 24.04 归档复验、发布通过。[主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/52080299021)单独记录。
+首发版本（发行编号 `499333458`，已撤下）当时标为 Latest。当前版本见[同版本重新发布](#reissue-005)。首发标签原指向 `3e168c4a9ef2823a4bfc2e56483a28da658ba13c`。[Linux 发行工作流](https://github.com/wanguo99/codex-rc/actions/runs/52080299323)构建、Ubuntu 22.04 和 24.04 归档复验、发布通过。[主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/52080299021)单独记录。
 
 - 从 GitHub 下载四个公开文件，核对签名清单、SHA256SUMS、包内清单和单文件。Linux x86_64 归档 SHA-256 为 `cd859fc854d81e11f2cc51164bcb92b919de82ed0f037ab0bccd832f50d7e50c`，程序 SHA-256 为 `725cfce1107c3b3637a2769f2ffe7986a9f3abd3874043889c7b596a81e49917`。对应源码归档与标签的 746 个文件内容及执行标记一致。复核 122 项第三方声明、81 份不同许可文本和上节所列 http_ece 许可副本。程序未打入 ImageMath。
 - 以公开 v0.0.5-rc.1 为前序，稳定通道发现匹配的 v0.0.5。实包复测首次遇到首页摘要不匹配。构建清单记录前序打包前的首页，公开旧包另带一行构建标记。补充核对旧包提交、实际首页摘要及精确标记，去掉该标记后与前序摘要一致。保留原始文件与签名，92 个前序资源逐一比对通过。隔离首启、HTTPS/WSS、改密、升级、回退均通过。
 - v0.0.4 使用[离线迁移](central-m7-operations.md#offline-schema-23)。[7002 专用更新包](usr-local-deployment-handoff.md#staged-005)的前序与 GitHub 包不同。
 - [发行说明](releases/v0.0.5.md)已披露依赖告警、未完成的长稳、真实审批、Windows、手机真机、人工无障碍及独立安全复核。此前基准使用 `b4df5dc`，不能作为正式版长稳通过的证据。
+
+<a id="reissue-005"></a>
+### 2026-12-27 v0.0.5 同版本重新发布
+
+[GitHub 正式版](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.5)于北京时间 19:02:48 发布为 Latest，发行编号 `499455205`。带注释标签对象 `3c1b234cbd6f7dc554505f6c5395fc64ac3935e0` 指向 `389eb62cfdd31603feb6a85b0cfb4e10a73ed65f`。[Linux 发行工作流](https://github.com/wanguo99/codex-rc/actions/runs/52097335784)构建、归档复验和发布均通过。
+
+- [首次重新构建](https://github.com/wanguo99/codex-rc/actions/runs/52095259168)在共享目录读取测试失败，未发布。修正用例等待的事件，确认实际目录或正文请求已暂停再断开其中一个读取者。隔离注入延迟复测 25 次通过。
+- 独立的[主分支 CI](https://github.com/wanguo99/codex-rc/actions/runs/52097261456/job/161089711422)在 `test:operations` 通过 57/58，现有日志摘要未显示失败用例名。本地容器和公开包的该组测试均通过 58/58。另在隔离环境延迟控制接口响应，复现草稿恢复、审批版本切换、操作回执核对三处测试时序问题，无法据此确认云端具体失败项。
+- 从 GitHub 下载四个公开文件，核对签名、内外清单、提交和单文件。Linux x86_64 归档 SHA-256 为 `4c4fafe3dd92458cee50bc3473510148b39fca5013ca448737e716f6a3215e31`，程序 SHA-256 为 `4b1266e2c88b6b393cd5a8c5afb8c08bc0e7f4d418ed594de135d88e711ac8e6`。两种公开源码归档均与标签的 746 个文件内容及执行标记一致。复核 122 项第三方声明、81 份不同许可文本及 http_ece 许可副本，确认程序未打入 ImageMath。
+- 隔离首启、HTTPS/WSS、改密、从签名前序 v0.0.5-rc.1 升级和回退通过。另验证首发 v0.0.5 手动替换、回退及再次替换。Chromium、Firefox、WebKit 在旧 Service Worker 控制下刷新后保留登录及原主题，验证阶段顺序保存，三端公开包计划与目标专项共 48 项通过。尚未覆盖的实机和长稳项目仍以[发行说明](releases/v0.0.5.md)为准。
+- 只读检查确认 v0.0.5-rc.1 可发现匹配的签名包，首发 v0.0.5 不会自动更新至同版本。首发用户须备份后[手动升级](getting-started.md#单文件升级与回退)。v0.0.4 仍须离线迁移。

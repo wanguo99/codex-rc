@@ -188,6 +188,14 @@ function move(key: StatusField, delta: number) {
           </button>
         </div>
       </details>
+      <label class="appearance-control">
+        计划阶段顺序
+        <select v-model="value.planStageOrder" aria-label="计划阶段顺序">
+          <option value="reverse">倒序</option>
+          <option value="forward">正序</option>
+          <option value="unfinished">未完成优先</option>
+        </select>
+      </label>
       <label class="appearance-checkbox">
         <input v-model="value.syncReading" type="checkbox" role="switch" />
         跨设备同步阅读进度

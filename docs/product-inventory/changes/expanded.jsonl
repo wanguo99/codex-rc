@@ -1,0 +1,4 @@
+{"id":"W05-008","source":"frontend/src/EnvironmentEnrollment.vue:496-506","reason":"补足跨行点击绑定，旧定位在起始标签与内部处理语句。"}
+{"id":"W04-088","source":"frontend/src/app/ManagementPanel.vue:633-642","reason":"补足跨行点击绑定，旧定位在起始标签与内部处理语句。"}
+{"id":"W04-089","source":"frontend/src/app/ManagementPanel.vue:633-642","reason":"补足跨行点击绑定，旧定位在起始标签与内部处理语句。"}
+{"id":"W04-090","source":"frontend/src/app/ManagementPanel.vue:633-642","reason":"补足跨行点击绑定，旧定位在起始标签与内部处理语句。"}

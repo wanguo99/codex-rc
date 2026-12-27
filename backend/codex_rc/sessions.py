@@ -24,6 +24,7 @@ from .session_scan import (
 from .domain import (
     approval_item,
     CHAT_ITEM_TYPES,
+    PLAN_RELEASE_SECONDS,
     APPROVALS,
     QUESTION,
     PERMISSION,
@@ -53,7 +54,6 @@ log = logging.getLogger(__name__)
 SCAN_TIMEOUT = 20
 SCAN_FRESH_SECONDS = 30
 STALE_HINT_SECONDS = 30
-PLAN_RELEASE_SECONDS = 120
 
 RESUME_METADATA_EVENTS = frozenset(
     {

@@ -903,7 +903,7 @@ test('RC users sharing an SSH login keep separate pins across updates and reconn
   await retryRead
 })
 
-test('saved sort choices survive obsolete layouts and invalid values use recent input', (t) => {
+test('saved session and plan sort choices survive obsolete layouts and ignore invalid values', (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const data = new Map()
   Object.defineProperty(globalThis, 'localStorage', {
@@ -915,6 +915,19 @@ test('saved sort choices survive obsolete layouts and invalid values use recent 
     else delete globalThis.localStorage
   })
   const key = 'fixture-layout'
+  for (const [order, expected] of [
+    ['reverse', 'reverse'],
+    ['forward', 'forward'],
+    ['unfinished', 'unfinished'],
+    ['unknown', 'reverse'],
+    [undefined, 'reverse'],
+  ]) {
+    data.set(key, JSON.stringify({ planStageOrder: order }))
+    const loaded = loadAppearance(key)
+    assert.equal(loaded.planStageOrder, expected)
+    saveAppearance(loaded, key)
+    assert.equal(loadAppearance(key).planStageOrder, expected)
+  }
   for (const sort of ['manual', 'message-oldest', 'directory', 'unknown', undefined]) {
     const expected = ['manual', 'message-oldest', 'directory'].includes(sort) ? sort : 'recent'
     data.set(key, JSON.stringify({ sessionSort: sort, sessionLayout: 'directory', sessionLayoutVersion: 2 }))

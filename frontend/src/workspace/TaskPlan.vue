@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { PlanStageOrder } from '../appearance'
 import { copyText } from '../clipboard'
 import TaskProposal from './TaskProposal.vue'
-import type { PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
+import type { SessionDetails, ThreadSummary } from '../domain/session'
 
 const props = defineProps<{
   data: SessionDetails
   thread: ThreadSummary
-  busy: boolean
+  order: PlanStageOrder
   expansion: Map<string, boolean>
 }>()
-const emit = defineEmits<{ goal: [proposal?: PlanProposal]; discuss: [] }>()
+const emit = defineEmits<{ discuss: [] }>()
 // Restore the native details before the parent restores the reading position.
 // TaskProposal forwards the toggle listener to its root details element.
 function disclosure(role: string, id: string | null | undefined, initial = false) {
@@ -37,10 +38,28 @@ const active = computed(() =>
     ? steps.value.findIndex((step) => step.status === 'inProgress')
     : -1,
 )
+// Keep native indices for numbering and the current step in either list.
+function rank({ status }: { status: string }) {
+  return status === 'inProgress' ? 0 : status === 'completed' ? 2 : 1
+}
+function ordered(items: NonNullable<SessionDetails['plan']>['steps']) {
+  const rows = items.map((step, index) => ({ ...step, index }))
+  if (props.order === 'unfinished') return rows.sort((a, b) => rank(a) - rank(b))
+  return props.order === 'forward' ? rows : rows.reverse()
+}
 const lists = computed(() =>
   [
-    { label: '全部阶段', current: active.value, items: steps.value, turnId: props.data.plan?.turnId },
-    { label: '上次阶段', items: props.data.lastPlan?.steps ?? [], turnId: props.data.lastPlan?.turnId },
+    {
+      label: '全部阶段',
+      current: active.value,
+      items: ordered(steps.value),
+      turnId: props.data.plan?.turnId,
+    },
+    {
+      label: '上次阶段',
+      items: ordered(props.data.lastPlan?.steps ?? []),
+      turnId: props.data.lastPlan?.turnId,
+    },
   ].filter((list) => list.items.length),
 )
 const done = computed(() => steps.value.filter((step) => step.status === 'completed').length)
@@ -72,6 +91,12 @@ async function copyExample() {
 </script>
 
 <template>
+  <slot
+    v-if="thread.attached"
+    :preview="canPreview && proposal ? proposal : undefined"
+    :hasPlan="!!(lists.length || proposal || data.adoptedProposal)"
+    :receivedSteps="!!steps.length"
+  />
   <div v-if="steps.length" class="task-card" role="status">
     <div class="task-line">
       <strong>{{
@@ -102,20 +127,20 @@ async function copyExample() {
     </summary>
     <ol :aria-label="list.current == null ? list.label : '本轮阶段'">
       <li
-        v-for="(step, index) in list.items"
-        :key="index"
+        v-for="step in list.items"
+        :key="step.index"
+        :value="step.index + 1"
         :class="{ done: step.status === 'completed' }"
-        :aria-current="index === list.current ? 'step' : undefined"
+        :aria-current="step.index === list.current ? 'step' : undefined"
       >
         <span aria-hidden="true">{{ step.status === 'completed' ? '✓' : '' }}</span>
-        <strong>阶段 {{ index + 1 }}</strong>
-        <small>{{ index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
+        <strong>阶段 {{ step.index + 1 }}</strong>
+        <small>{{ step.index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
         <p class="task-text" dir="auto">{{ step.step }}</p>
       </li>
     </ol>
   </details>
   <template v-if="thread.attached">
-    <slot />
     <p v-if="pending" role="status">Codex 正在整理新方案…</p>
     <TaskProposal
       v-if="proposal"
@@ -132,26 +157,12 @@ async function copyExample() {
       v-bind="disclosure('adopted', data.adoptedProposal.revision)"
     />
     <template v-if="!lists.length && !proposal && !data.adoptedProposal && !pending">
-      <section class="task-card">
-        <strong>还没有方案</strong>
-        <p>用 Plan 模式讨论方案，再到这里设置目标。</p>
-      </section>
+      <strong>还没有方案</strong>
       <p class="task-sample">{{ example }}</p>
-      <button type="button" class="primary" @click="copyExample">复制计划示例</button>
+      <button type="button" class="outline" @click="copyExample">复制计划示例</button>
       <p class="muted" role="status">{{ notice || '复制会保留草稿。' }}</p>
     </template>
-    <p v-if="canPreview" class="muted">下一步可编辑目标，确认前不会开工。</p>
-    <div class="task-line plan-actions">
-      <button type="button" class="outline" @click="emit('discuss')">继续讨论</button>
-      <button
-        type="button"
-        :class="canPreview ? 'primary' : 'outline'"
-        :disabled="busy"
-        @click="emit('goal', canPreview && proposal ? proposal : undefined)"
-      >
-        {{ canPreview ? '设置任务目标' : '查看任务目标' }}
-      </button>
-    </div>
+    <button type="button" class="outline" @click="emit('discuss')">继续讨论</button>
   </template>
 </template>
 <style scoped>

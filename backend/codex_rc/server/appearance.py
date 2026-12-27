@@ -79,6 +79,9 @@ class PersonalSettings(StrictBody):
             "Omit to keep the saved order. Independent of sessionMenuActions."
         ),
     )
+    planStageOrder: Literal["reverse", "forward", "unfinished"] = Field(
+        default="reverse", description="Work plan stage display order. Omit to keep the saved order."
+    )
     pushFollowsPopup: StrictBool = False
     terminalPasteEnter: StrictBool
     syncReading: StrictBool = True
@@ -121,7 +124,7 @@ def account_appearance(database: Path, identity, change: AppearanceChange | None
 def appearance_with_changes(
     database: Path, identity, change: AppearanceChange | None, *, registry=None, mute_owners=None
 ):
-    """Compare mute membership and both menu lists in the settings transaction."""
+    """Compare mute membership and shared display preferences in the settings transaction."""
     with personal_db(database, timeout=1 if change is not None else 0) as db:
         if change is not None:
             db.execute("BEGIN IMMEDIATE")
@@ -132,23 +135,25 @@ def appearance_with_changes(
                 registry.require_active(auth, identity)
             view = read_appearance(db, database, identity, import_legacy=change is None)
             changed = set()
-            menu_changed = False
+            layout_changed = False
             if change is not None:
                 if change.revision != view.revision:
                     raise HTTPException(409, "其他设备已修改设置，请重新打开设置。")
                 # Older clients omit fields they do not know. An explicitly
                 # empty shortcut list is a real edit, not an omitted value.
                 if view.settings:
-                    for name in ("mutedSessions", "sessionMenuActions", "sessionMenuOrder"):
+                    for name in ("mutedSessions", "sessionMenuActions", "sessionMenuOrder", "planStageOrder"):
                         if name not in change.settings.model_fields_set:
                             setattr(change.settings, name, getattr(view.settings, name))
                 previous_actions = (
                     view.settings.sessionMenuActions if view.settings else default_session_menu_actions()
                 )
                 previous_order = view.settings.sessionMenuOrder if view.settings else list(DEFAULT_MENU_ORDER)
-                menu_changed = (
+                previous_stages = view.settings.planStageOrder if view.settings else "reverse"
+                layout_changed = (
                     change.settings.sessionMenuActions != previous_actions
                     or change.settings.sessionMenuOrder != previous_order
+                    or change.settings.planStageOrder != previous_stages
                 )
                 change.settings.popupExceptions = []  # Accept legacy clients without retaining overrides.
                 before = (
@@ -172,7 +177,7 @@ def appearance_with_changes(
                 view = AppearanceView(revision=view.revision + 1, settings=change.settings)
                 _store(db, identity, view)
             db.commit()
-            return view, changed, menu_changed
+            return view, changed, layout_changed
 
 
 def remove_deleted_mutes(db, path, owner, target, scope, threads):
@@ -211,10 +216,10 @@ def remove_deleted_mutes(db, path, owner, target, scope, threads):
 
 def _store(db, identity, view, *, importing=False):
     sql = "INSERT OR IGNORE" if importing else "INSERT OR REPLACE"
-    # Previous executables reject unknown appearance fields. Keep the two
-    # lists alongside the settings, under the same transaction and revision.
+    # Previous executables reject unknown appearance fields. Keep newer
+    # preferences alongside settings, under the same transaction and revision.
     key = identity.workspace_id, identity.user_id
-    data = view.model_dump(exclude={"settings": {"sessionMenuActions", "sessionMenuOrder"}})
+    data = view.model_dump(exclude={"settings": {"sessionMenuActions", "sessionMenuOrder", "planStageOrder"}})
     stored = db.execute(
         sql + " INTO appearance VALUES(?,?,?)",
         (*key, json.dumps({**data, "statusFieldsVersion": 2})),
@@ -224,6 +229,10 @@ def _store(db, identity, view, *, importing=False):
             "INSERT OR REPLACE INTO session_menus(workspace,user,shortcuts,action_order) VALUES(?,?,?,?)",
             (*key, json.dumps(view.settings.sessionMenuActions), json.dumps(view.settings.sessionMenuOrder)),
         )
+        db.execute(
+            "INSERT OR REPLACE INTO plan_preferences(workspace,user,stage_order) VALUES(?,?,?)",
+            (*key, view.settings.planStageOrder),
+        )
     return stored
 
 
@@ -231,8 +240,9 @@ def read_appearance(db, database, identity, *, import_legacy=False):
     """Read inside the caller's transaction, including when checking a reading-position write."""
     key = (identity.workspace_id, identity.user_id)
     row = db.execute(
-        """SELECT a.data, m.shortcuts, m.action_order FROM appearance a
-           LEFT JOIN session_menus m USING (workspace,user) WHERE a.workspace=? AND a.user=?""",
+        """SELECT a.data, m.shortcuts, m.action_order, p.stage_order FROM appearance a
+           LEFT JOIN session_menus m USING (workspace,user)
+           LEFT JOIN plan_preferences p USING (workspace,user) WHERE a.workspace=? AND a.user=?""",
         key,
     ).fetchone()
     try:
@@ -244,10 +254,13 @@ def read_appearance(db, database, identity, *, import_legacy=False):
             data = read(database.parent, name)
         if not isinstance(data, dict) or (row and not data):
             raise ValueError("Invalid appearance")
-        if row and row[1] is not None and isinstance(data.get("settings"), dict):
-            data["settings"].update(
-                sessionMenuActions=json.loads(row[1]), sessionMenuOrder=json.loads(row[2])
-            )
+        if row and isinstance(data.get("settings"), dict):
+            if row[1] is not None:
+                data["settings"].update(
+                    sessionMenuActions=json.loads(row[1]), sessionMenuOrder=json.loads(row[2])
+                )
+            if row[3] is not None:
+                data["settings"]["planStageOrder"] = row[3]
         if data and isinstance(data.get("settings"), dict) and "chatMargin" in data["settings"]:
             # A pixel margin has no unique percentage without the old viewport.
             data["settings"].pop("chatMargin")

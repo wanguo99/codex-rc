@@ -167,6 +167,8 @@ await withWorkspaceFixture(
     await drawer.waitFor({ state: 'detached' })
     await sessionRow('项目 A').locator('.thread-row').click()
     await assertFullSizeChat()
+    // Returning to a thread renders its layout before the saved draft is verified.
+    await composer.and(page.locator(':enabled')).waitFor()
     assert.equal(await composer.inputValue(), '横竖屏保留的合成草稿')
     await page.reload()
     await assertFullSizeChat()
