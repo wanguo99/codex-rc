@@ -1,5 +1,7 @@
 //! One receipt per target/operation. Commit before dispatch and never replay
 //! a write after a timeout, crash or an ambiguous transport failure.
+mod limits;
+
 use crate::{
     auth::User,
     catalog,
@@ -84,9 +86,9 @@ struct Message {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     follow_current: bool,
     #[serde(default)]
-    images: Vec<Value>,
+    images: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    files: Vec<Value>,
+    files: Vec<limits::TextAttachment>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -502,6 +504,13 @@ fn created(l: &Live, row: &Value, cwd: &str) -> Api<String> {
     Ok(id.to_owned())
 }
 
+fn valid_version(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
 async fn submit(
     app: App,
     user: User,
@@ -509,16 +518,11 @@ async fn submit(
     thread: String,
     action: &'static str,
     key: Option<String>,
-    mut body: Value,
+    body: Value,
 ) -> Api {
     if action == "interaction"
         && body.is_object()
-        && !body["contextVersion"].as_str().is_some_and(|value| {
-            value.len() == 64
-                && value
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        })
+        && !body["contextVersion"].as_str().is_some_and(valid_version)
     {
         return Err(crate::web::Fault(
             axum::http::StatusCode::UNPROCESSABLE_ENTITY,
@@ -526,16 +530,27 @@ async fn submit(
             "缺少有效的交互版本，请刷新后重新选择。",
         ));
     }
+    let invalid = if action == "message" {
+        crate::web::INVALID_BODY
+    } else {
+        BAD
+    };
     let op = body["operationId"]
         .as_str()
         .and_then(|s| uuid::Uuid::parse_str(s).ok())
-        .ok_or(BAD)?
+        .ok_or(invalid)?
         .to_string();
     let epoch = body["connectionEpoch"]
         .as_str()
         .filter(|s| (1..=128).contains(&s.chars().count()))
-        .ok_or(BAD)?
+        .ok_or(invalid)?
         .to_owned();
+    // A malformed or over-budget message is rejected before target lookup.
+    // The authenticated user and the untouched wire body are still required
+    // by the common authorization and legacy receipt checks below.
+    let message = (action == "message")
+        .then(|| Message::parse(&body, &app.cfg))
+        .transpose()?;
     let l = live(&app, &user, &target, None).await?;
     app.limits
         .take(format!("write:{}:{}", user.id, target), 90, 60)?;
@@ -546,39 +561,22 @@ async fn submit(
             .map(|id| id.to_string())
             .unwrap_or(raw)
     });
-    let original = body.clone();
-    let fields = body.as_object_mut().ok_or(BAD)?;
-    fields.remove("connectionEpoch");
-    fields.remove("operationId");
-    let write = match action {
-        "message" if fields.contains_key("expectedTurnId") => {
-            let mut message: Message =
-                serde_json::from_value(body).map_err(|_| crate::web::INVALID_BODY)?;
-            message.text = message.text.trim().to_owned();
-            let chars = message.text.chars().count();
-            if chars > 64000 || (chars == 0 && message.images.is_empty()) {
-                return Err(crate::web::INVALID_BODY);
-            }
-            let limits = &app.cfg.message_limits;
-            if chars > limits.message_chars
-                || message.files.len() > limits.file_count
-                || message.images.len() > limits.image_count
-            {
-                return Err(Fault(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "HTTP_422",
-                    "消息或附件超过当前服务限制。",
-                ));
-            }
-            Write::Message(message)
+    let write = if let Some(message) = message {
+        Write::Message(message)
+    } else {
+        let mut fields = body.clone();
+        let object = fields.as_object_mut().ok_or(BAD)?;
+        object.remove("connectionEpoch");
+        object.remove("operationId");
+        match action {
+            "interaction" => Write::Answer(
+                key.ok_or(BAD)?,
+                serde_json::from_value(fields).map_err(|_| BAD)?,
+            ),
+            "create" => Write::Create(serde_json::from_value(fields).map_err(|_| BAD)?),
+            "resume" if object.is_empty() => Write::Resume,
+            _ => return Err(BAD),
         }
-        "interaction" => Write::Answer(
-            key.ok_or(BAD)?,
-            serde_json::from_value(body).map_err(|_| BAD)?,
-        ),
-        "create" => Write::Create(serde_json::from_value(body).map_err(|_| BAD)?),
-        "resume" if fields.is_empty() => Write::Resume,
-        _ => return Err(BAD),
     };
     let mut parts = vec![
         json!(user.workspace),
@@ -594,7 +592,7 @@ async fn submit(
     let fingerprint = app.store.keys.json_digest(&Value::Array(parts));
     let intent = Intent {
         epoch,
-        original,
+        original: body,
         op,
         action,
         thread,
@@ -611,9 +609,18 @@ async fn send(
     State(app): State<App>,
     user: User,
     Path((target, thread)): Path<(String, String)>,
-    Json(body): Json<Value>,
-) -> Api {
-    submit(app, user, target, thread, "message", None, body).await
+    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Value>, crate::web::MessageFault> {
+    let Json(body) = body.map_err(|error| {
+        crate::web::MessageFault(if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            crate::web::TOO_LARGE
+        } else {
+            crate::web::INVALID_BODY
+        })
+    })?;
+    submit(app, user, target, thread, "message", None, body)
+        .await
+        .map_err(crate::web::MessageFault)
 }
 async fn respond(
     State(app): State<App>,

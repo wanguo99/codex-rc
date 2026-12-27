@@ -26,6 +26,16 @@ pub struct Reads {
     pub log: Log,
 }
 
+impl Reads {
+    pub fn validate(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !Arc::ptr_eq(&self.native, &self.snapshots),
+            "Native and snapshot reads require independent budgets"
+        );
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum Kind {
     Native,
@@ -202,6 +212,14 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preflight_rejects_shared_read_pools() {
+        let mut reads = Reads::default();
+        reads.validate().unwrap();
+        reads.snapshots = reads.native.clone();
+        assert!(reads.validate().is_err());
+    }
 
     #[test]
     fn controlled_failure_messages_and_no_operation_receipt() {

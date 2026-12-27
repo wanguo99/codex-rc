@@ -273,6 +273,21 @@ impl Store {
                 );
             }
         }
+        // Check the bindings needed by auth, connection ownership and write
+        // recovery while the installed database is still open read-only.
+        for projection in [
+            "SELECT id, username, password_hash, platform_role, enabled, must_change_password, departed_at FROM users LIMIT 0",
+            "SELECT user_id, device_id, digest, issued_at, expires_at FROM web_sessions LIMIT 0",
+            "SELECT id, user_id, revoked_at, last_seen FROM devices LIMIT 0",
+            "SELECT workspace_id, user_id, target_id, role FROM target_grants LIMIT 0",
+            "SELECT id, workspace_id, status, config_revision FROM targets LIMIT 0",
+            "SELECT workspace_id, user_id, target_id, thread_id, operation_id, action, fingerprint, state, account_scope, actor_device, origin_epoch, executor_id, updated_at, reviewed_at FROM central_operations LIMIT 0",
+        ] {
+            sqlx::query(projection)
+                .execute(&mut *tx)
+                .await
+                .context("Missing service dependency")?;
+        }
         let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL)").fetch_optional(&mut *tx).await?.context("Invalid key metadata")?;
         ensure!(
             keys.open(

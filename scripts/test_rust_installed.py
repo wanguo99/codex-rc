@@ -233,6 +233,9 @@ def mutations(binary, root, installed):
         ("old", f"PRAGMA user_version={SCHEMA_VERSION - 1}"),
         ("missing-vault", "DELETE FROM vault_metadata"),
         ("missing-table", "DROP TABLE prompt_library"),
+        ("invalid-auth", "ALTER TABLE web_sessions RENAME COLUMN expires_at TO missing"),
+        ("invalid-registry", "ALTER TABLE targets RENAME COLUMN config_revision TO missing"),
+        ("invalid-journal", "ALTER TABLE central_operations RENAME COLUMN actor_device TO missing"),
         ("pending-vault", "UPDATE vault_manifest SET pending=2"),
     ):
         state = copy(label)

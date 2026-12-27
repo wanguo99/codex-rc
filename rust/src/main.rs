@@ -30,10 +30,9 @@ use anyhow::{Context, Result};
 use axum_server::{Control, Handle};
 use clap::Parser;
 use config::{Cli, Config};
-use std::{net::SocketAddr, sync::Arc, time::Duration};
-use tokio::{sync::Semaphore, task::JoinSet};
-use tokio_util::sync::CancellationToken;
-use web::{App, Core};
+use std::{net::SocketAddr, time::Duration};
+use tokio::task::JoinSet;
+use web::App;
 
 async fn shutdown() -> std::io::Result<()> {
     #[cfg(unix)]
@@ -120,18 +119,8 @@ async fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let stop = CancellationToken::new();
-    let app = App(Arc::new(Core {
-        cfg,
-        store,
-        hub: Default::default(),
-        trust: Default::default(),
-        limits: Default::default(),
-        reads: Default::default(),
-        kdf: Arc::new(Semaphore::new(2)),
-        dummy_password: crypto::hash_password(&crypto::token())?,
-        stop: stop.clone(),
-    }));
+    let app = App::assemble(cfg, store)?;
+    let stop = app.stop.clone();
     connections::restart(&app)
         .await
         .map_err(|_| anyhow::anyhow!("Cannot read recovery policy"))?;

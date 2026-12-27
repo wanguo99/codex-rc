@@ -1,12 +1,11 @@
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
-use rust_embed::RustEmbed;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
@@ -18,6 +17,8 @@ use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use crate::{auth, config::Config, store::Store};
+mod assets;
+
 pub type Api<T = Json<Value>> = Result<T, Fault>;
 
 /// Only static, intentionally public messages cross this boundary.
@@ -57,15 +58,29 @@ pub const INTERNAL: Fault = Fault(
 );
 impl IntoResponse for Fault {
     fn into_response(self) -> Response {
+        self.render(false)
+    }
+}
+
+/// Message validation reports whether the client can correct the input
+/// immediately or must first consult the operation journal.
+pub struct MessageFault(pub Fault);
+impl IntoResponse for MessageFault {
+    fn into_response(self) -> Response {
+        self.0.render(true)
+    }
+}
+
+impl Fault {
+    fn render(self, message: bool) -> Response {
         let id = uuid::Uuid::new_v4();
         let mut payload = json!({"detail":self.2,"code":self.1,"requestId":id});
-        // Authentication and input errors have no operation receipt or retry phase.
         let ordinary =
             self.1.starts_with("HTTP_") || self.1 == "AUTH_REQUIRED" || self == INVALID_BODY;
-        if self.1 == "OPERATION_ID_CONFLICT" {
+        if self.1 == "OPERATION_ID_CONFLICT" || (message && self.1 == "HTTP_422") {
             payload["phase"] = json!("unverified");
             payload["nextAction"] = json!("reconcile");
-        } else if self.0.is_client_error() && !ordinary {
+        } else if (message && self == INVALID_BODY) || (self.0.is_client_error() && !ordinary) {
             payload["phase"] = json!("before_dispatch");
             payload["nextAction"] = json!("correct");
         }
@@ -153,7 +168,7 @@ impl Limits {
 }
 
 #[derive(Clone)]
-pub struct App(pub Arc<Core>);
+pub struct App(Arc<Core>);
 pub struct Core {
     pub cfg: Config,
     pub hub: crate::connections::Hub,
@@ -164,6 +179,26 @@ pub struct Core {
     pub kdf: Arc<Semaphore>,
     pub dummy_password: String,
     pub stop: CancellationToken,
+}
+
+impl App {
+    // Auth, the target registry, and the operation journal all borrow this
+    // same Store and Hub. Validate before starting recovery or serving HTTP.
+    pub fn assemble(cfg: Config, store: Store) -> anyhow::Result<Self> {
+        let reads = crate::reads::Reads::default();
+        reads.validate()?;
+        Ok(Self(Arc::new(Core {
+            cfg,
+            store,
+            hub: Default::default(),
+            trust: Default::default(),
+            limits: Default::default(),
+            reads,
+            kdf: Arc::new(Semaphore::new(2)),
+            dummy_password: crate::crypto::hash_password(&crate::crypto::token())?,
+            stop: CancellationToken::new(),
+        })))
+    }
 }
 
 impl Deref for App {
@@ -181,7 +216,7 @@ pub fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 const NORMAL_BYTES: u64 = 128 * 1024;
 const MESSAGE_BYTES: usize = 18 * 1024 * 1024;
-const TOO_LARGE: Fault = Fault(
+pub(crate) const TOO_LARGE: Fault = Fault(
     StatusCode::PAYLOAD_TOO_LARGE,
     "HTTP_413",
     "Request body is too large",
@@ -300,9 +335,14 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
     if let Some(view) = view {
         app.reads.log.record(view, &response);
     }
+    let cache = if response.extensions().get::<assets::Immutable>().is_some() {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-store"
+    };
     let headers = response.headers_mut();
     for (name, value) in [
-        ("cache-control", "no-store"),
+        ("cache-control", cache),
         ("x-content-type-options", "nosniff"),
         ("x-frame-options", "DENY"),
         ("referrer-policy", "no-referrer"),
@@ -332,53 +372,6 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
     );
     if let Ok(value) = HeaderValue::from_str(&csp) {
         headers.insert(header::CONTENT_SECURITY_POLICY, value);
-    }
-    response
-}
-
-#[derive(RustEmbed)]
-#[folder = "../frontend/dist/"]
-struct Frontend;
-
-async fn asset(uri: Uri, headers: HeaderMap) -> Response {
-    let path = match uri.path() {
-        "/" | "/login" => "index.html",
-        "/manifest.webmanifest" | "/sw.js" => &uri.path()[1..],
-        s if s.starts_with("/assets/") || s.starts_with("/icons/") => &s[1..],
-        _ => return MISSING.into_response(),
-    };
-    if path.contains("..") || path.contains('\\') || path.ends_with(".br") || path.ends_with(".gz")
-    {
-        return MISSING.into_response();
-    }
-    let enc = header_value(&headers, "accept-encoding").unwrap_or_default();
-    let mut compress = None;
-    let mut selected = None;
-    for (coding, suffix) in [("br", "br"), ("gzip", "gz")] {
-        if enc.split(',').any(|v| v.trim() == coding)
-            && let Some(file) = Frontend::get(&format!("{path}.{suffix}"))
-        {
-            compress = Some(coding);
-            selected = Some(file);
-            break;
-        }
-    }
-    let Some(file) = selected.or_else(|| Frontend::get(path)) else {
-        return MISSING.into_response();
-    };
-    let mut response = file.data.into_response();
-    let mime = mime_guess::from_path(path).first_or_octet_stream();
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_str(mime.as_ref()).unwrap(),
-    );
-    response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-    if let Some(coding) = compress {
-        response
-            .headers_mut()
-            .insert(header::CONTENT_ENCODING, HeaderValue::from_static(coding));
     }
     response
 }
@@ -427,7 +420,7 @@ pub fn routes(app: App) -> Router {
         .merge(crate::stubs::routes());
     Router::new()
         .nest("/api/v2", api)
-        .fallback(get(asset))
+        .fallback(get(assets::serve))
         .layer(DefaultBodyLimit::max(MESSAGE_BYTES))
         .layer(middleware::from_fn_with_state(app.clone(), protect))
         .with_state(app)

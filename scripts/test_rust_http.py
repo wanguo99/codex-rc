@@ -152,7 +152,10 @@ def check_config(binary, root):
         "ssh_known_hosts='  '",
         "port=1",
         "max_image_count=11",
+        "max_image_source_bytes=0",
+        "max_file_count=true",
         "max_text_file_bytes=0",
+        "max_project_file_bytes=1073741825",
         "max_message_chars=64001",
         "hsts_seconds=63072001",
         "audit_capacity=99",
@@ -182,7 +185,22 @@ def check_config(binary, root):
     verify(*existing, CODEX_RC_CENTRAL_DIR=str(alt))
     verify("--check", CODEX_RC_CENTRAL_DIR=str(state))
     verify(*existing, CODEX_RC_HSTS_SECONDS="-1")
-    verify(*existing, CODEX_RC_MAX_MESSAGE_CHARS="0")
+    maxima = dict(
+        MESSAGE_CHARS=64000,
+        IMAGE_COUNT=10,
+        IMAGE_SOURCE_BYTES=20_000_000,
+        FILE_COUNT=10,
+        TEXT_FILE_BYTES=1048576,
+        PROJECT_FILE_BYTES=1073741824,
+    )
+    for field, maximum in maxima.items():
+        key = "CODEX_RC_MAX_" + field
+        trial.write_text(f"config_dir='state'\nmax_{field.lower()}={maximum + 1}\n")
+        verify("--check", "-c", trial, **{key: "1"})
+        for invalid in ("0", "true", str(maximum + 1)):
+            verify(*existing, **{key: invalid})
+        for value in ("1", str(maximum)):
+            verify(*existing, ok=True, **{key: value})
     verify(*existing, ok=True, CODEX_RC_CENTRAL_DIR="./state", CODEX_RC_MODE="central")
     verify(*existing, ok=True, CODEX_RC_CENTRAL_DIR="./HOME/../state")
     alias = root / "linked"
@@ -202,12 +220,17 @@ def check_config(binary, root):
     verify("--check", "-c", path, CODEX_RC_SSH_KNOWN_HOSTS="missing")
     profile.write_text(
         "config_dir='./state'\nport=6311\nhsts_seconds=1\nmax_image_count=2\nmax_message_chars=900\n"
-        "max_project_file_bytes=2000\naudit_capacity=1234\naudit_retention_days=15\n"
+        "max_project_file_bytes=16384\naudit_capacity=1234\naudit_retention_days=15\n"
     )
     env = {
         "CODEX_RC_PORT": str(port),
         "CODEX_RC_HSTS_SECONDS": "63072000",
         "CODEX_RC_MAX_MESSAGE_CHARS": "1000",
+        "CODEX_RC_MAX_IMAGE_COUNT": "3",
+        "CODEX_RC_MAX_IMAGE_SOURCE_BYTES": "8192",
+        "CODEX_RC_MAX_FILE_COUNT": "5",
+        "CODEX_RC_MAX_TEXT_FILE_BYTES": "4096",
+        "CODEX_RC_MAX_PROJECT_FILE_BYTES": "2000",
         "CODEX_RC_AUDIT_DAYS": "7",
     }
     url = f"https://127.0.0.1:{port}"
@@ -217,11 +240,14 @@ def check_config(binary, root):
             response = c.get(API + "deployment")
             protected(response, 63072000)
             limits = response.json()["messageLimits"]
-            assert (limits["messageChars"], limits["imageCount"], limits["projectFileBytes"]) == (
-                1000,
-                2,
-                2000,
-            )
+            assert limits == {
+                "messageChars": 1000,
+                "imageCount": 3,
+                "imageSourceBytes": 8192,
+                "fileCount": 5,
+                "textFileBytes": 4096,
+                "projectFileBytes": 2000,
+            }
             failure(c.get("/invalid/private-fixture"), 404, "HTTP_404", 63072000)
             failure(
                 c.post(API + "targets/t/threads/k/project-files", content=b"a" * 2001),

@@ -1,0 +1,102 @@
+"""F01-040…045. Stock Chromium composer against two isolated HTTPS deployments."""
+
+import argparse
+import asyncio
+import json
+import os
+from pathlib import Path
+import secrets
+import tempfile
+from uuid import uuid4
+
+from rust_cli import free_port
+from rust_contract import finish
+from rust_diff import check, private_environment, start_python, start_rust
+from rust_fixture import ENROLL, PIN_SETTING, SAVED, Fixture, login, success
+from test_rust_accounts import rotate
+
+LIMITS = dict(
+    messageChars=12,
+    imageCount=1,
+    imageSourceBytes=510,
+    fileCount=2,
+    textFileBytes=20,
+    projectFileBytes=4096,
+)
+
+
+class ComposerFixture(Fixture):
+    async def rpc(self, ws, method, params):
+        if method == "initialize" and "requiredHumanApproval" not in params["capabilities"]:
+            return {"userAgent": "synthetic/history"}
+        if method == "thread/items/list":
+            return {"data": []}
+        return await super().rpc(ws, method, params)
+
+
+async def browser(dist, **params):
+    proc = await asyncio.create_subprocess_exec(
+        "node",
+        str(Path(__file__).with_name("rust_input_browser.mjs")),
+        stdin=asyncio.subprocess.PIPE,
+        env=dict(os.environ, NODE_PATH=str(dist.parent / "node_modules")),
+    )
+    try:
+        await asyncio.wait_for(proc.communicate(json.dumps(params).encode()), timeout=90)
+        check(proc.returncode == 0, "Chromium input limits")
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+
+
+async def run(root, binary, dist):
+    port = free_port()
+    url = f"https://127.0.0.1:{port}"
+    host = ComposerFixture(root)
+    host.running = False
+    host.pending = None
+    host.loaded.clear()
+    host.saved = {SAVED}
+    async with host.listen():
+        if binary:
+            profile = root / "test.toml"
+            profile.write_text(
+                f"port={port}\nconfig_dir='state'\n{PIN_SETTING}='known_hosts'\nssh_direct_only=true\n"
+                "max_message_chars=12\nmax_image_count=1\nmax_image_source_bytes=510\n"
+                "max_file_count=2\nmax_text_file_bytes=20\nmax_project_file_bytes=4096\n"
+            )
+            profile.chmod(0o600)
+            service = start_rust(root, port, binary)
+        else:
+            service = start_python(root, port, dist, message_limits=LIMITS)
+        with service as (initial, cert, _):
+            async with login(url, cert.parent, initial) as actor:
+                password = secrets.token_urlsafe(24)
+                await rotate(actor, initial, password)
+                target = success(await actor.post(ENROLL, json=host.enrollment(remember=False)))
+                base = f"targets/{target['targetId']}/threads/{SAVED}"
+                epoch = target["connectionEpoch"]
+                request = dict(connectionEpoch=epoch, operationId=str(uuid4()))
+                check(
+                    success(await actor.post(base + "/resume", json=request))["state"] == "confirmed",
+                    "resume",
+                )
+                await browser(
+                    dist, url=url, password=password, base="/api/v2/" + base, epoch=epoch, limits=LIMITS
+                )
+                check(not host.calls("turn/start") and not host.calls("turn/steer"), "unexpected dispatch")
+    print(
+        "PASS", "Rust" if binary else "Python", "Chromium input limits, intercepted submissions", flush=True
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--dist", type=Path, required=True)
+    args = parser.parse_args()
+    for binary in (None, args.binary.resolve(strict=True)):
+        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+            asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True)))
+    finish()
