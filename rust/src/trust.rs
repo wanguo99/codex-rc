@@ -336,12 +336,26 @@ pub struct Probe {
     linux_user: String,
 }
 
+pub async fn require_first_use(app: &App, user: &User) -> Api<()> {
+    let mut tx = app.store.db.begin().await?;
+    user.validate(&mut tx, false).await?;
+    if crate::targets::has_policy(&mut tx).await? {
+        return Err(DENIED);
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Probe>) -> Api {
     let addr = SocketAddrV4::new(probe.address, probe.port);
     let login = login_name(&probe.linux_user, Os::Linux)?;
     if let Some(pin) = existing(&app.cfg, addr)? {
+        if pin.os != Os::Linux {
+            require_first_use(&app, &user).await?;
+        }
         return Ok(Json(json!({"sshPlatform":pin.os})));
     }
+    require_first_use(&app, &user).await?;
     let linux_only = network(&app.cfg, addr)?;
     app.limits.take(format!("host:{}", user.id), 6, 60)?;
     app.limits.take(format!("host:{addr}"), 4, 60)?;
@@ -353,7 +367,7 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
     {
         return Err(DENIED);
     }
-    user.recheck(&app).await?;
+    require_first_use(&app, &user).await?;
     let code = id();
     let fingerprint = Pin::parse(Os::Linux, &key)
         .map_err(|_| DENIED)?
@@ -380,13 +394,18 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
     ))
 }
 
-pub async fn policy(State(app): State<App>, _user: User) -> Api {
+pub async fn policy(State(app): State<App>, user: User) -> Api {
+    let mut tx = app.store.db.begin().await?;
+    user.validate(&mut tx, false).await?;
+    let restricted = crate::targets::has_policy(&mut tx).await?;
+    tx.commit().await?;
     let cfg = &app.cfg;
     let auto = !cfg.auto_use.is_empty();
     Ok(Json(
         json!({"selfService":true,"directOnly":true,"canRememberPassword":true,
-        "windowsAvailable":cfg.windows_pins.is_some()||auto,"macosAvailable":cfg.mac_pins.is_some()||auto,
-        "firstUseAvailable":auto||!cfg.first_use.is_empty()}),
+        "windowsAvailable":!restricted&&(cfg.windows_pins.is_some()||auto),
+        "macosAvailable":!restricted&&(cfg.mac_pins.is_some()||auto),
+        "firstUseAvailable":!restricted&&(auto||!cfg.first_use.is_empty())}),
     ))
 }
 

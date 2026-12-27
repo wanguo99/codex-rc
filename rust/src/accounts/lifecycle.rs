@@ -8,7 +8,7 @@ use crate::{
     auth::{self, User},
     crypto,
     store::now,
-    web::{Api, App, Fault, INVALID_BODY},
+    web::{Api, App, Fault, INTERNAL, INVALID_BODY},
 };
 use axum::{
     Json, Router,
@@ -249,9 +249,15 @@ async fn offboard(State(app): State<App>, user: User, Path(subject): Path<String
             .await?;
         audit(&mut tx, &user, "user.offboard", &subject).await?;
     }
-    tx.commit().await?;
-    app.hub.stop_user(&subject)?;
-    Ok(Json(user_view(&row)))
+    // A client disconnect during COMMIT must not leave transports running
+    // after a successful departure. A failed commit must not stop anything.
+    tokio::spawn(async move {
+        tx.commit().await?;
+        app.hub.stop_user(&subject)?;
+        Ok(Json(user_view(&row)))
+    })
+    .await
+    .map_err(|_| INTERNAL)?
 }
 
 pub(super) fn routes() -> Router<App> {

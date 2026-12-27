@@ -5,7 +5,7 @@ use crate::{
     web::{AUTH, Api, App, BAD, BUSY, Fault, INTERNAL, INVALID_BODY, header_value},
 };
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{ConnectInfo, FromRequestParts, Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
@@ -14,7 +14,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::{Row, SqliteConnection};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use zeroize::Zeroizing;
 
 const WRONG_DEVICE: Fault = Fault(
@@ -23,6 +23,38 @@ const WRONG_DEVICE: Fault = Fault(
     "登录身份已变化，请刷新。",
 );
 const NO_LOGIN: Fault = Fault(StatusCode::UNAUTHORIZED, "AUTH_REQUIRED", "请先登录。");
+
+/// Derived once from the bound socket and deployment, never from request headers.
+#[derive(Clone, Copy)]
+pub struct BootstrapListener(bool);
+
+impl BootstrapListener {
+    pub fn for_address(address: IpAddr, lan: Option<Ipv4Addr>, origins: &[String]) -> Self {
+        Self(match lan {
+            Some(trusted) => address == IpAddr::V4(trusted),
+            None => {
+                address.is_loopback()
+                    && !origins.is_empty()
+                    && origins.iter().all(|origin| {
+                        origin.parse::<axum::http::Uri>().ok().is_some_and(|uri| {
+                            matches!(uri.host(), Some("127.0.0.1" | "localhost" | "[::1]"))
+                        })
+                    })
+            }
+        })
+    }
+
+    fn check(self, must_change: bool, default_credential: bool) -> Api<()> {
+        if must_change && default_credential && !self.0 {
+            return Err(Fault(
+                StatusCode::FORBIDDEN,
+                "HTTP_403",
+                "请在直连可信局域网完成初始密码设置。",
+            ));
+        }
+        Ok(())
+    }
+}
 
 fn rate_error(error: Fault, detail: &'static str) -> Fault {
     if error == BUSY {
@@ -268,13 +300,14 @@ async fn issue(
     let key = app.store.keys.digest("browser", browser);
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let conn = &mut *tx;
+    let time = now();
     if browser_version(conn, &key).await? != expected_version
         || sqlx::query(
             "SELECT 1 FROM browser_logins b JOIN web_sessions s ON s.device_id=b.device_id
                        WHERE b.browser=? AND s.expires_at>?",
         )
         .bind(&key)
-        .bind(now())
+        .bind(time)
         .fetch_optional(&mut *conn)
         .await?
         .is_some()
@@ -294,13 +327,16 @@ async fn issue(
     let token = Zeroizing::new(crypto::token());
     let digest = app.store.keys.digest("session", &token);
     let device = id();
-    let time = now();
     let age = if remember {
         app.cfg.remember_days * 86400
     } else {
         0
     };
     let expiry = time + if age > 0 { age as f64 } else { 28800. };
+    sqlx::query("DELETE FROM web_sessions WHERE expires_at<=?")
+        .bind(time)
+        .execute(&mut *conn)
+        .await?;
     sqlx::query("INSERT INTO devices(id,user_id,created_at) VALUES(?,?,?)")
         .bind(&device)
         .bind(user)
@@ -317,7 +353,24 @@ async fn issue(
         .await?;
     sqlx::query("INSERT INTO browser_logins(browser,device_id,version,changed) VALUES (?,?,?,?)
         ON CONFLICT(browser) DO UPDATE SET device_id=excluded.device_id,version=excluded.version,changed=excluded.changed")
-        .bind(key).bind(&device).bind(id()).bind(time).execute(&mut *conn).await?;
+        .bind(key).bind(&device).bind(crypto::hex(&crypto::random::<16>())).bind(time).execute(&mut *conn).await?;
+    // A browser version and a device have different retention windows.
+    // Active sessions are never displaced by the total number of devices.
+    sqlx::query(
+        "DELETE FROM browser_logins WHERE changed<? AND NOT EXISTS (
+        SELECT 1 FROM web_sessions WHERE device_id=browser_logins.device_id)",
+    )
+    .bind(time - 366. * 86400.)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM devices WHERE user_id=? AND created_at<? AND NOT EXISTS (
+        SELECT 1 FROM web_sessions WHERE device_id=devices.id AND user_id=devices.user_id)",
+    )
+    .bind(user)
+    .bind(time - 30. * 86400.)
+    .execute(&mut *conn)
+    .await?;
     if login {
         audit(conn, Some((user, &device)), "login", "success").await?;
     }
@@ -329,7 +382,9 @@ async fn issue(
 }
 
 pub(crate) fn normalize(name: &str) -> Api<String> {
-    let name = name.trim().to_ascii_lowercase();
+    let name = name
+        .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .to_lowercase();
     if !(3..=40).contains(&name.len())
         || !name.as_bytes()[0].is_ascii_alphanumeric()
         || !name
@@ -449,6 +504,7 @@ struct Login {
 
 async fn login(
     State(app): State<App>,
+    Extension(listener): Extension<BootstrapListener>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     payload: Result<Json<Login>, JsonRejection>,
@@ -474,11 +530,13 @@ async fn login(
     }
     let name = normalize(&body.username).unwrap_or_default();
     limit(&app, &name, addr)?;
-    let row: Option<(String, String)> =
-        sqlx::query_as("SELECT id,password_hash FROM users WHERE username=? AND enabled=1")
-            .bind(name)
-            .fetch_optional(&app.store.db)
-            .await?;
+    let default_credential = name == "admin" && body.password == "admin";
+    let row: Option<(String, String, bool)> = sqlx::query_as(
+        "SELECT id,password_hash,must_change_password FROM users WHERE username=? AND enabled=1",
+    )
+    .bind(name)
+    .fetch_optional(&app.store.db)
+    .await?;
     let encoded = row
         .as_ref()
         .map(|x| &x.1)
@@ -498,7 +556,8 @@ async fn login(
             "用户名或密码不正确。",
         ));
     }
-    let (user, hash) = row.ok_or(AUTH)?;
+    let (user, hash, must_change) = row.ok_or(AUTH)?;
+    listener.check(must_change, default_credential)?;
     let (response, device) =
         issue(&app, browser, version, &user, &hash, body.remember, true).await?;
     crate::connections::upon_login(app, user, device);
@@ -596,6 +655,7 @@ pub(crate) fn matches_username(password: &str, name: &str) -> bool {
 
 async fn change(
     State(app): State<App>,
+    Extension(listener): Extension<BootstrapListener>,
     user: User,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
@@ -616,7 +676,9 @@ async fn change(
     let version = browser_version(&mut *app.store.db.acquire().await?, &key).await?;
     limit(&app, &user.name, addr)?;
     let unchanged = body.new_password == body.current_password;
+    let default_credential = user.name == "admin" && body.current_password == "admin";
     let hash = current_password(&app, &user, body.current_password, "password.change").await?;
+    listener.check(user.must_change, default_credential)?;
     if unchanged || matches_username(&body.new_password, &user.name) {
         return Err(Fault(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -780,6 +842,39 @@ pub async fn active(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bootstrap_requires_physical_lan_or_loopback_only_deployment() {
+        let local = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let lan = Ipv4Addr::new(192, 168, 10, 12);
+        let mut origins = vec![
+            "https://127.0.0.1:6202".into(),
+            "https://localhost:6202".into(),
+            "https://[::1]".into(),
+        ];
+        let allowed = BootstrapListener::for_address;
+        assert!(allowed(local, None, &origins).0);
+        assert!(!allowed(local, Some(lan), &origins).0);
+        assert!(allowed(lan.into(), Some(lan), &origins).0);
+        assert!(!allowed(lan.into(), None, &origins).0);
+        origins.push("https://public.example.invalid".into());
+        let proxied = allowed(local, None, &origins);
+        assert_eq!(
+            proxied.check(true, true).unwrap_err().0,
+            StatusCode::FORBIDDEN
+        );
+        assert!(proxied.check(true, false).is_ok());
+        assert!(proxied.check(false, true).is_ok());
+        assert!(allowed(lan.into(), Some(lan), &origins).0);
+    }
+
+    #[test]
+    fn username_is_lowercased_before_ascii_validation() {
+        assert_eq!(normalize("\u{1f}  KEY.1 \t").unwrap(), "key.1");
+        for value in ["K", "-user", "full width", "Ｆoo", "ßeta", "İda"] {
+            assert!(normalize(value).is_err());
+        }
+    }
 
     #[test]
     fn only_passwords_folding_to_the_ascii_login_name_are_equal() {

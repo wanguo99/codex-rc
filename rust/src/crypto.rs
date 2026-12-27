@@ -46,8 +46,22 @@ pub fn ascii_json(wire: &str) -> String {
 }
 
 pub fn hash_password(password: &str) -> Result<String> {
+    hash_with_minimum(password, 12)
+}
+
+/// Only the explicit first administrator may use the documented bootstrap default.
+pub(crate) fn initial_password_hash(username: &str, password: &str) -> Result<String> {
+    let minimum = if username == "admin" && password == "admin" {
+        5
+    } else {
+        12
+    };
+    hash_with_minimum(password, minimum)
+}
+
+fn hash_with_minimum(password: &str, minimum: usize) -> Result<String> {
     ensure!(
-        (12..=256).contains(&password.chars().count()),
+        (minimum..=256).contains(&password.chars().count()),
         "Invalid password length"
     );
     let params = Params::new(65536, 3, 1, Some(32)).map_err(|_| anyhow!("KDF parameters"))?;

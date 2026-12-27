@@ -266,11 +266,10 @@ pub async fn scan(app: &App, user: &User, l: &Live) -> Api<()> {
                     return Err(STALE);
                 }
                 l.target.binding.check(&app.cfg, &user.id)?;
-            } else if l.target.operation.is_some() {
-                l.check(app, user).await?
+            } else if l.target.is_enrolling() {
+                l.check_enrollment(app, user).await?;
             } else {
-                user.recheck(app).await?;
-                l.target.binding.check(&app.cfg, &user.id)?;
+                l.check(app, user).await?;
             }
             if !l.usable() {
                 return Err(STALE);
@@ -281,12 +280,38 @@ pub async fn scan(app: &App, user: &User, l: &Live) -> Api<()> {
     Ok(())
 }
 
-pub async fn empty(l: &Live) -> Api<bool> {
+pub async fn enrollment_empty(l: &Live) -> Api<Option<bool>> {
     if !l.book()?.threads.is_empty() {
-        return Ok(false);
+        return Ok(Some(false));
     }
-    let result = l.rpc.call("thread/list", listing(1, None)).await?;
-    Ok(page(&result)?.0.is_empty())
+    let mut params = listing(1, None);
+    params["useStateDbOnly"] = json!(true);
+    let result = l.rpc.call("thread/list", params).await?;
+    let (rows, cursor) = page(&result)?;
+    if cursor.as_deref().is_some_and(|c| c.trim().is_empty()) {
+        return Err(NATIVE);
+    }
+    for row in rows {
+        ident(&row["id"])?;
+        let source = &row["source"];
+        if !matches!(
+            row["status"]["type"].as_str(),
+            Some("idle" | "active" | "notLoaded" | "systemError")
+        ) || (!matches!(
+            source.as_str(),
+            Some("cli" | "vscode" | "exec" | "appServer" | "unknown")
+        ) && source.get("subAgent").is_none()
+            && !source["custom"].is_string())
+        {
+            return Err(NATIVE);
+        }
+    }
+    // A truncated empty page does not prove that the catalog is empty.
+    Ok(if !rows.is_empty() {
+        Some(false)
+    } else {
+        cursor.is_none().then_some(true)
+    })
 }
 
 fn project(l: &Live, rows: Option<Vec<Value>>, next: Option<String>) -> Api<Value> {

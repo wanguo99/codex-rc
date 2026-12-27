@@ -69,6 +69,13 @@ async fn main() -> Result<()> {
         return export.run().await;
     }
     let cfg = Config::load(&args)?;
+    if let Some(command) = args.admin_command() {
+        anyhow::ensure!(
+            !args.check,
+            "Offline administrator commands do not support --check"
+        );
+        return store::admin::run(&cfg, command).await;
+    }
     if let Some(config::Command::RevokeTarget { approval_id }) = args.command {
         anyhow::ensure!(
             !args.check && (args.config.is_some() || args.data_dir.is_some()),
@@ -137,6 +144,11 @@ async fn main() -> Result<()> {
             .handle(handle);
         let service = router
             .clone()
+            .layer(axum::Extension(auth::BootstrapListener::for_address(
+                addr.ip(),
+                app.cfg.lan,
+                &app.cfg.origins,
+            )))
             .into_make_service_with_connect_info::<SocketAddr>();
         servers.spawn(async move { server.serve(service).await });
         println!("Codex RC is available at https://{addr}/login");

@@ -54,6 +54,16 @@ pub(super) struct Setup {
 }
 
 impl Setup {
+    pub(super) fn require_new(config: &Config) -> Result<()> {
+        let dir = &config.dir;
+        ensure!(!installed(dir)?, "Administrator already exists.");
+        ensure!(
+            !present(&dir.join(INIT))?,
+            "Interrupted setup. Resume interactive service startup."
+        );
+        Self::inspect(config)
+    }
+
     pub(super) fn inspect(config: &Config) -> Result<()> {
         let dir = &config.dir;
         let pending = present(&dir.join(INIT))?;
@@ -175,6 +185,7 @@ impl Setup {
         dir: &Path,
         keys: &Secrets,
         stamp: &str,
+        credentials: Option<(&str, Zeroizing<String>, String)>,
     ) -> Result<Option<Initial>> {
         let ready = dir.join(READY);
         let personal = dir.join(PERSONAL);
@@ -199,7 +210,7 @@ impl Setup {
             let scratch = Scratch::new(dir).await?;
             sqlx::raw_sql(PERSONAL_SCHEMA).execute(&scratch.db).await?;
             let first = scratch.image().await?;
-            let (second, admin) = self.admin_image(dir, keys).await?;
+            let (second, admin) = self.admin_image(dir, keys, credentials).await?;
             let mut images = Zeroizing::new(vec![0; 64]);
             images.extend_from_slice(&u32::try_from(first.len())?.to_be_bytes());
             images.extend_from_slice(&first);
@@ -246,6 +257,7 @@ impl Setup {
         &self,
         dir: &Path,
         keys: &Secrets,
+        credentials: Option<(&str, Zeroizing<String>, String)>,
     ) -> Result<(Zeroizing<Vec<u8>>, Initial)> {
         let scratch = Scratch::new(dir).await?;
         let mut tx = scratch.db.begin().await?;
@@ -258,23 +270,29 @@ impl Setup {
             .bind(encrypted)
             .execute(&mut *tx)
             .await?;
-        let password = Zeroizing::new(crypto::token());
-        let hash = crypto::hash_password(&password)?;
+        let (username, password, hash) = if let Some(prepared) = credentials {
+            prepared
+        } else {
+            let password = Zeroizing::new(crypto::token());
+            let hash = crypto::hash_password(&password)?;
+            ("admin", password, hash)
+        };
         let owner = self.owner.to_string();
-        insert_user_id(&mut tx, &owner, "admin", &hash, "admin").await?;
+        insert_user_id(&mut tx, &owner, username, &hash, "admin").await?;
         tx.commit().await?;
         Ok((scratch.image().await?, (owner, password)))
     }
 
     pub(super) async fn verify_owner(&self, db: &SqlitePool) -> Result<()> {
-        let owner: Option<String> = sqlx::query_scalar("SELECT u.id FROM users u
+        let owner: Option<(String,String)> = sqlx::query_as("SELECT u.id,u.username FROM users u
             JOIN workspaces w ON w.owner_id=u.id
             JOIN memberships m ON m.user_id=u.id AND m.workspace_id=w.id AND m.role='owner'
-            WHERE u.username='admin' AND u.platform_role='admin' AND u.enabled=1
+            WHERE u.platform_role='admin' AND u.enabled=1
               AND u.must_change_password=1 AND u.departed_at IS NULL AND (SELECT count(*) FROM users)=1")
             .fetch_optional(db).await?;
         ensure!(
-            owner.as_deref() == Some(self.owner.to_string().as_str()),
+            owner.is_some_and(|(id, name)| id == self.owner.to_string()
+                && crate::auth::normalize(&name).is_ok_and(|normalized| normalized == name)),
             "Unexpected setup administrator"
         );
         Ok(())

@@ -196,3 +196,34 @@ pub fn verify_self_socket(path: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// Restore terminal echo even if the operator cancels a prompt.
+pub struct HiddenInput(libc::termios);
+
+impl HiddenInput {
+    pub fn enter() -> io::Result<Self> {
+        let mut mode = std::mem::MaybeUninit::<libc::termios>::uninit();
+        // SAFETY: the OS initializes mode on success and keeps no pointers.
+        unsafe {
+            if libc::tcgetattr(libc::STDIN_FILENO, mode.as_mut_ptr()) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let original = mode.assume_init();
+            let mut hidden = original;
+            hidden.c_lflag &= !(libc::ECHO | libc::ECHONL);
+            if libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &hidden) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self(original))
+        }
+    }
+}
+
+impl Drop for HiddenInput {
+    fn drop(&mut self) {
+        // SAFETY: this is the original mode obtained from the same terminal.
+        unsafe {
+            libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &self.0);
+        }
+    }
+}

@@ -40,6 +40,7 @@ pub const OFFLINE: Fault = Fault(StatusCode::CONFLICT, "TARGET_OFFLINE", "请先
 #[derive(Default)]
 pub struct Hub {
     live: Mutex<HashMap<String, Arc<Live>>>,
+    owner_tokens: Mutex<HashMap<String, CancellationToken>>,
     opening: Arc<Mutex<HashSet<String>>>,
     recovering: Arc<Mutex<HashSet<String>>>,
     errors: Mutex<HashMap<String, &'static str>>,
@@ -48,6 +49,7 @@ pub struct Hub {
 
 pub struct Live {
     pub target: Target,
+    enrollment_empty: Option<bool>,
     // A label edit invalidates old selection tokens without replacing SSH.
     revision: AtomicI64,
     pub epoch: String,
@@ -118,6 +120,10 @@ impl Live {
         }
         Ok(())
     }
+    pub async fn check_enrollment(&self, app: &App, user: &User) -> Api<()> {
+        authorize(app, user, &self.target, Mode::Enroll).await?;
+        Ok(())
+    }
 }
 
 pub fn wake(changes: &watch::Sender<u64>) {
@@ -133,8 +139,24 @@ impl Drop for Lease {
 }
 
 impl Hub {
+    // Shared by current attempts of one Web owner, never by SSH endpoint.
+    // A later authorized login obtains a fresh token after stop_user.
+    fn owner_token(&self, subject: &str) -> Api<CancellationToken> {
+        Ok(self
+            .owner_tokens
+            .lock()
+            .map_err(|_| INTERNAL)?
+            .entry(subject.to_owned())
+            .or_default()
+            .clone())
+    }
+
     pub fn stop_user(&self, subject: &str) -> Api<()> {
+        let mut owners = self.owner_tokens.lock().map_err(|_| INTERNAL)?;
         let mut live = self.live.lock().map_err(|_| INTERNAL)?;
+        if let Some(token) = owners.remove(subject) {
+            token.cancel();
+        }
         live.retain(|_, connection| {
             if connection.target.owner == subject {
                 connection.invalidate();
@@ -273,30 +295,14 @@ enum Mode {
     Retry,
 }
 
-// Until enrollment can validate the inventory and atomically issue a new
-// claim, a configured policy only permits already claimed bindings.
-async fn check_enrollment(db: &mut sqlx::SqliteConnection, user: &User) -> Api<()> {
-    user.validate(db, false).await?;
-    let needs_claim: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM socket_policy WHERE id=1)")
-            .fetch_one(db)
-            .await?;
-    if needs_claim {
-        return Err(Fault(
-            StatusCode::CONFLICT,
-            "HTTP_409",
-            "此环境已登记或不可用，请在环境列表核对。",
-        ));
-    }
-    Ok(())
-}
-
 async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> {
     if app.stop.is_cancelled() {
         return Err(STALE);
     }
     if mode == Mode::Enroll {
-        check_enrollment(&mut *app.store.db.acquire().await?, user).await?;
+        let mut tx = app.store.db.begin().await?;
+        t.check_enrollment(&mut tx, user).await?;
+        tx.commit().await?;
     } else if &targets::get(app, user, &t.id).await? != t {
         return Err(STALE);
     }
@@ -311,7 +317,7 @@ async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> 
 async fn claim_start(app: &App, user: &User, t: &Target, op: &str, mode: Mode) -> Api<()> {
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     if mode == Mode::Enroll {
-        check_enrollment(&mut tx, user).await?;
+        t.check_enrollment(&mut tx, user).await?;
     } else if targets::lookup(&mut tx, user, &t.id).await? != *t {
         return Err(STALE);
     }
@@ -390,6 +396,11 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
     let rescan = Arc::new(Notify::new());
     let trigger = rescan.clone();
     let rpc = Rpc::open(stream, move |frame| {
+        // Keep evidence received before shutdown, but a detached transport
+        // can no longer settle an interaction for a retired target.
+        if token.is_cancelled() {
+            return;
+        }
         if matches!(
             frame["method"].as_str(),
             Some("thread/started" | "thread/unarchived")
@@ -446,8 +457,9 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
         Account::ApiKey => (None, format!("connection:{}", operation(&epoch, "apiKey"))),
         Account::LoggedOut => (None, format!("connection:{}", operation(&epoch, "none"))),
     };
-    let l = Live {
+    let mut l = Live {
         target: t.clone(),
+        enrollment_empty: None,
         revision: AtomicI64::new(t.revision),
         epoch,
         operation_scope,
@@ -464,6 +476,23 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
     };
     authorize(app, user, t, mode).await?;
     catalog::scan(app, user, &l).await?;
+    // A target with no loaded threads may not have queried the account's
+    // catalog yet. Never publish its grant, claim or password before that read.
+    if mode == Mode::Enroll {
+        authorize(app, user, t, mode).await?;
+        l.enrollment_empty = catalog::enrollment_empty(&l).await.map_err(|e| {
+            if e == rpc::NATIVE {
+                Fault(
+                    StatusCode::CONFLICT,
+                    "HTTP_409",
+                    "目标 Codex 未接受会话目录查询，请检查 CLI 版本。",
+                )
+            } else {
+                e
+            }
+        })?;
+        authorize(app, user, t, mode).await?;
+    }
     l.identity().await?;
     Ok(l)
 }
@@ -525,17 +554,27 @@ async fn connect(
         .execute(&app.store.db)
         .await?;
     }
-    let mut l = timeout(
-        Duration::from_secs(90),
-        establish(app, user, &mut t, &proof, mode),
-    )
-    .await
-    .map_err(|_| ssh::LINK)??;
+    let stopped = app.hub.owner_token(&user.id)?;
+    let cancelled = if mode == Mode::Enroll {
+        Fault(
+            StatusCode::FORBIDDEN,
+            "HTTP_403",
+            "授权已变化，请重新登录。",
+        )
+    } else {
+        STALE
+    };
+    let mut l = tokio::select! {
+        biased;
+        _ = stopped.cancelled() => return Err(cancelled),
+        result = timeout(Duration::from_secs(90), establish(app, user, &mut t, &proof, mode)) =>
+            result.map_err(|_| ssh::LINK)??,
+    };
     authorize(app, user, &t, mode).await?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     user.validate(&mut tx, false).await?;
     if mode == Mode::Enroll {
-        t.insert(&mut tx).await?
+        t.insert(&mut tx, user).await?
     } else if t != targets::lookup(&mut tx, user, &t.id).await? {
         return Err(STALE);
     }
@@ -577,14 +616,16 @@ async fn connect(
     tx.commit().await?;
     let live = Arc::new(l);
     app.hub.errors.lock().map_err(|_| INTERNAL)?.remove(&t.id);
-    if let Some(old) = app
-        .hub
-        .live
-        .lock()
-        .map_err(|_| INTERNAL)?
-        .insert(t.id.clone(), live.clone())
     {
-        old.invalidate();
+        // stop_user takes the same lock. If revocation committed while this
+        // task was awaiting its commit, never publish the old transport.
+        let mut entries = app.hub.live.lock().map_err(|_| INTERNAL)?;
+        if stopped.is_cancelled() {
+            return Err(cancelled);
+        }
+        if let Some(old) = entries.insert(t.id.clone(), live.clone()) {
+            old.invalidate();
+        }
     }
     monitor(app.clone(), live.clone(), step);
     live.wake();
@@ -681,6 +722,7 @@ const BACKOFF: [u64; 5] = [3, 5, 15, 30, 60];
 async fn recover(app: App, original: Target, mut step: usize, restart: bool) -> Api<()> {
     let generation = original.recovery.generation.clone().unwrap_or_else(id);
     let mut resume = restart;
+    let stopped = app.hub.owner_token(&original.owner)?;
     loop {
         let user = auth::active(&app, &original.owner, Some(&original.workspace), None).await?;
         let t = targets::get(&app, &user, &original.id).await?;
@@ -712,7 +754,11 @@ async fn recover(app: App, original: Target, mut step: usize, restart: bool) -> 
                 return Err(STALE);
             }
         }
-        tokio::select! {_=app.stop.cancelled()=>return Ok(()),_=sleep(Duration::from_secs_f64(delay))=>{}}
+        tokio::select! {
+            _ = app.stop.cancelled() => return Ok(()),
+            _ = stopped.cancelled() => return Ok(()),
+            _ = sleep(Duration::from_secs_f64(delay)) => {}
+        }
         let _lease = app.hub.lease(&t.id)?;
         let user = auth::active(&app, &t.owner, Some(&t.workspace), None).await?;
         let current = targets::get(&app, &user, &t.id).await?;
@@ -734,6 +780,7 @@ async fn recover(app: App, original: Target, mut step: usize, restart: bool) -> 
         step += 1;
         match connect(&app, &user, current.clone(), proof, Mode::Retry, step).await {
             Ok(_) => return Ok(()),
+            Err(_) if stopped.is_cancelled() => return Ok(()),
             Err(e) if transient(e) || e.1 == BUSY.1 => app.hub.error(&t.id, e.1),
             Err(e) => {
                 block_recovery(&app, &current, e).await?;
@@ -860,23 +907,18 @@ async fn enroll(
     let addr = SocketAddrV4::new(form.address, form.port);
     let _lease = app.hub.lease(&format!("enroll:{}", user.id))?;
     app.limits.take(format!("enroll:{}", user.id), 12, 300)?;
-    check_enrollment(&mut *app.store.db.acquire().await?, &user).await?;
+    if form.confirmation_id.is_some() {
+        trust::require_first_use(&app, &user).await?;
+    }
     let binding = trust::approve(&app, &user, addr, &login, os, form.confirmation_id)?;
-    let t = Target::new(&user, binding, form.label)?;
-    let all = targets::list(&app, &user).await?;
-    if all.len() >= 64 {
-        return Err(BUSY);
-    }
-    if all.iter().any(|v| {
-        (v.binding.addr == addr || v.binding.pin.key == t.binding.pin.key)
-            && v.binding.persisted_socket() == t.binding.persisted_socket()
-    }) {
-        return Err(STALE);
-    }
+    let mut t = Target::new(&user, binding, form.label)?;
+    let mut tx = app.store.db.begin().await?;
+    t.prepare(&mut tx, &user).await?;
+    tx.commit().await?;
     let proof = form.credential.resolve(&app, &user, &t).await?;
     let l = connect(&app, &user, t, proof, Mode::Enroll, 0).await?;
     let mut view = app.hub.show(&l.target)?;
-    view["catalogEmpty"] = json!(catalog::empty(&l).await.ok());
+    view["catalogEmpty"] = json!(l.enrollment_empty);
     l.check(&app, &user).await?;
     Ok((StatusCode::CREATED, Json(view)))
 }

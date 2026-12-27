@@ -40,7 +40,7 @@ def _serve():
             asyncio.get_running_loop().remove_reader(sys.stdin)
             self.should_exit = True
 
-    port, initial, dist, initial_password_policy, message_limits = json.loads(sys.stdin.readline())
+    port, initial, dist, initial_password_policy, message_limits, policy = json.loads(sys.stdin.readline())
     state = Path.cwd()
     database = state / "central.sqlite3"
     frontend = Path(dist)
@@ -51,15 +51,21 @@ def _serve():
     with instance_locks(database):
         if initial:
             certificate(state)
+        origins = {f"https://127.0.0.1:{port}"}
+        if policy["external_origin"]:
+            # Declared only. No listener or test client leaves loopback.
+            origins.add("https://outside.example.invalid")
         config = ServerConfig(
             database,
             initialize_private_directory(state),
-            frozenset({f"https://127.0.0.1:{port}"}),
+            frozenset(origins),
             state / "tls.crt",
             state / "tls.key",
             frontend,
             port=port,
             initial_password_policy=initial_password_policy,
+            remember_days=policy["remember_days"],
+            public_registration=policy["public_registration"],
             message_limits=MessageLimits(**message_limits),
             ssh_direct_only=True,
             ssh_hosts=hosts,
@@ -85,6 +91,9 @@ def start_python(
     *,
     initial_password_policy: str = "manual",
     message_limits: dict[str, int] | None = None,
+    remember_days: int = 30,
+    external_origin: bool = False,
+    public_registration: bool = False,
 ) -> Iterator[tuple[str, Path, Path]]:
     """Start a new fixture or restart it, loading only the supplied synthetic SSH pins."""
     if not 1024 <= port <= 65535:
@@ -120,7 +129,18 @@ def start_python(
         try:
             process.stdin.write(
                 json.dumps(
-                    [port, initial, str(dist.resolve()), initial_password_policy, message_limits or {}]
+                    [
+                        port,
+                        initial,
+                        str(dist.resolve()),
+                        initial_password_policy,
+                        message_limits or {},
+                        dict(
+                            remember_days=remember_days,
+                            external_origin=external_origin,
+                            public_registration=public_registration,
+                        ),
+                    ]
                 ).encode()
                 + b"\n"
             )

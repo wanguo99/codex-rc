@@ -18,6 +18,7 @@ use crate::{
     platform,
 };
 
+pub(crate) mod admin;
 mod bootstrap;
 mod revocation;
 use bootstrap::{Setup, installed, present};
@@ -253,6 +254,10 @@ impl Store {
     }
 
     async fn verify_installed(db: &SqlitePool, keys: &Secrets) -> Result<()> {
+        Self::verify_database(db, keys, true).await
+    }
+
+    async fn verify_database(db: &SqlitePool, keys: &Secrets, require_admin: bool) -> Result<()> {
         let mut tx = db.begin().await?;
         Self::check_schema(&mut tx, SCHEMA).await?;
         check_integrity(&mut tx).await?;
@@ -300,7 +305,7 @@ impl Store {
             "Failed to verify vault key"
         );
         let ready:i64=sqlx::query_scalar("SELECT count(*) FROM users WHERE platform_role='admin' AND enabled=1 AND departed_at IS NULL").fetch_one(&mut *tx).await?;
-        ensure!(ready > 0, "Missing administrator");
+        ensure!(!require_admin || ready > 0, "Missing administrator");
         ensure!(
             sqlx::query("PRAGMA foreign_key_check")
                 .fetch_optional(&mut *tx)
@@ -354,7 +359,7 @@ impl Store {
             );
             let setup = Setup::begin(config)?;
             let (keys, stamp) = setup.materials(config)?;
-            let initial = setup.databases(dir, &keys, &stamp).await?;
+            let initial = setup.databases(dir, &keys, &stamp, None).await?;
             (keys, Some((setup, initial)))
         };
         // No write-capable connection to an existing store before ownership,

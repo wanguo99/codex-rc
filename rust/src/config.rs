@@ -29,10 +29,37 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
+impl Cli {
+    pub fn admin_command(&self) -> Option<&Command> {
+        self.command.as_ref().filter(|command| {
+            matches!(
+                command,
+                Command::InitAdmin
+                    | Command::TransferPlatformAdmin { .. }
+                    | Command::RecoverPlatformAdmin { .. }
+            )
+        })
+    }
+}
+
 #[derive(Subcommand)]
 pub enum Command {
     /// Verify private state, SSH policy and local TLS readiness.
     Doctor,
+    /// Set up the first Web administrator interactively, without starting HTTPS.
+    InitAdmin,
+    /// Transfer the platform role between existing Web users while stopped.
+    TransferPlatformAdmin {
+        #[arg(long)]
+        from_user: String,
+        #[arg(long)]
+        to_user: String,
+    },
+    /// Create a new emergency administrator at an interactive offline terminal.
+    RecoverPlatformAdmin {
+        #[arg(long)]
+        new_user: String,
+    },
     /// Revoke an approved SSH binding while the Rust service is stopped.
     RevokeTarget { approval_id: uuid::Uuid },
     /// Read a page of redacted events from an existing private Rust service database.
@@ -223,6 +250,10 @@ impl Config {
         let argument = args
             .data_dir
             .clone()
+            .or_else(|| {
+                args.admin_command()
+                    .and_then(|_| std::env::var_os("CODEX_RC_CENTRAL_DIR").map(PathBuf::from))
+            })
             .map(|p| resolve(&cwd, p))
             .transpose()?;
         let profile = match (&args.config, &argument) {

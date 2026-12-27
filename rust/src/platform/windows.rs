@@ -598,3 +598,37 @@ fn rejects_reparse_metadata_for_files_and_directories() {
         assert!(check_kind(&info, directory).is_err());
     }
 }
+
+pub struct HiddenInput(u32);
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetConsoleMode(console: *mut c_void, mode: *mut u32) -> i32;
+    fn SetConsoleMode(console: *mut c_void, mode: u32) -> i32;
+}
+
+impl HiddenInput {
+    pub fn enter() -> io::Result<Self> {
+        const ENABLE_ECHO_INPUT: u32 = 0x0004;
+        let console = io::stdin().as_raw_handle();
+        let mut mode = 0;
+        // SAFETY: these calls use the standard input handle and retain no pointers.
+        unsafe {
+            if GetConsoleMode(console, &mut mode) == 0
+                || SetConsoleMode(console, mode & !ENABLE_ECHO_INPUT) == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(Self(mode))
+    }
+}
+
+impl Drop for HiddenInput {
+    fn drop(&mut self) {
+        // SAFETY: restore the saved mode on the same standard input handle.
+        unsafe {
+            SetConsoleMode(io::stdin().as_raw_handle(), self.0);
+        }
+    }
+}

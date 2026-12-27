@@ -3,11 +3,14 @@ use crate::{
     auth::User,
     store::now,
     trust::{Binding, Os, Pin},
-    web::{Api, App, BAD, DENIED, STALE},
+    web::{Api, App, BAD, DENIED, MISSING, STALE},
 };
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 use std::net::{Ipv4Addr, SocketAddrV4};
+mod ownership;
+pub(crate) use ownership::has_policy;
+use ownership::{Enrollment, Policy};
 
 // The two projections share one authorization predicate. A visible grant
 // without an eligible binding must never yield the SSH destination or attempts.
@@ -16,7 +19,8 @@ macro_rules! granted_targets {
         concat!(
             "WITH granted AS (
               SELECT t.id,t.label,t.status,t.config_revision,t.created_at,g.role,g.workspace_id,g.user_id,
-                b.id AS binding_id,a.operation_id,a.error_code,
+                b.id AS binding_id,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
+                c.socket_id,a.operation_id,a.error_code,
                 CASE WHEN b.id IS NOT NULL THEN
                   (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id)
                 END AS last_verified
@@ -26,8 +30,7 @@ macro_rules! granted_targets {
               JOIN users u ON u.id=g.user_id AND u.enabled=1
               LEFT JOIN approved_bindings b ON b.target_id=t.id AND b.workspace_id=g.workspace_id
                 AND b.user_id=g.user_id AND b.enabled=1 AND g.role='owner' AND t.status!='disabled'
-                AND (NOT EXISTS(SELECT 1 FROM socket_policy WHERE id=1)
-                    OR EXISTS(SELECT 1 FROM socket_claims WHERE binding_id=b.id))
+              LEFT JOIN socket_claims c ON c.binding_id=b.id
               LEFT JOIN connection_attempts a ON b.id IS NOT NULL AND a.rowid=(
                 SELECT rowid FROM connection_attempts WHERE target_id=t.id
                 ORDER BY created_at DESC,rowid DESC LIMIT 1)
@@ -40,13 +43,14 @@ macro_rules! granted_targets {
 
 const VISIBLE: &str = granted_targets!("SELECT * FROM granted ORDER BY label,id LIMIT 128");
 const OWNED: &str = granted_targets!(
-    "SELECT g.*,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
+    "SELECT g.*,
       p.revision AS password_revision,p.updated_at AS password_updated,
       coalesce(r.policy,'legacy') AS policy,coalesce(r.revision,0) AS recovery_revision,
       r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.operation_id AS recovery_operation
-      FROM granted g JOIN approved_bindings b ON b.id=g.binding_id
-      LEFT JOIN target_passwords p ON p.target_id=g.id AND p.binding_id=b.id AND p.user_id=g.user_id AND p.workspace_id=g.workspace_id
+      FROM granted g
+      LEFT JOIN target_passwords p ON p.target_id=g.id AND p.binding_id=g.binding_id AND p.user_id=g.user_id AND p.workspace_id=g.workspace_id
       LEFT JOIN target_recovery r ON r.target_id=g.id AND r.user_id=g.user_id AND r.workspace_id=g.workspace_id
+      WHERE g.binding_id IS NOT NULL
       ORDER BY g.created_at,g.id"
 );
 
@@ -103,6 +107,7 @@ pub struct Target {
     pub password: Option<String>,
     pub updated: Option<f64>,
     pub recovery: Recovery,
+    enrollment: Option<Enrollment>,
 }
 
 #[derive(Clone, PartialEq, Default)]
@@ -126,6 +131,7 @@ impl Target {
             owner: user.id.clone(),
             label: label_text(&label)?,
             revision: 1,
+            enrollment: None,
             binding,
             operation: None,
             verified: None,
@@ -185,6 +191,7 @@ impl Target {
             workspace: user.workspace.clone(),
             owner: user.id.clone(),
             revision: row.try_get("config_revision")?,
+            enrollment: None,
             binding,
             operation: row.try_get("operation_id")?,
             verified: row.try_get("last_verified")?,
@@ -224,7 +231,8 @@ impl Target {
             && self.workspace == other.workspace
             && self.binding == other.binding
     }
-    pub async fn insert(&self, db: &mut SqliteConnection) -> Api<()> {
+    pub async fn insert(&self, db: &mut SqliteConnection, user: &User) -> Api<()> {
+        self.check_enrollment(db, user).await?;
         let time = now();
         sqlx::query("INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES(?,?,?,'ssh','unconfigured',?)")
             .bind(&self.id).bind(&self.workspace).bind(&self.label).bind(time).execute(&mut *db).await?;
@@ -236,13 +244,7 @@ impl Target {
         .bind(&self.owner)
         .execute(&mut *db)
         .await?;
-        let b = &self.binding;
-        sqlx::query("INSERT INTO approved_bindings(id,workspace_id,user_id,label,address,port,linux_user,socket_path,host_key,enabled,target_id,created_at)
-            VALUES(?,?,?,?,?,?,?,?,?,1,?,?)")
-            .bind(&b.id).bind(&self.workspace).bind(&self.owner).bind(&self.label)
-            .bind(b.addr.ip().to_string()).bind(b.addr.port()).bind(&b.login).bind(b.persisted_socket())
-            .bind(&b.pin.key).bind(&self.id).bind(time).execute(db).await?;
-        Ok(())
+        self.publish_binding(db, time).await
     }
     pub async fn attempt(
         &self,
@@ -274,9 +276,10 @@ async fn rows(
     user: &User,
     query: &'static str,
     target: Option<&str>,
-) -> Api<Vec<SqliteRow>> {
+) -> Api<(Option<Policy>, Vec<SqliteRow>)> {
     let mut tx = app.store.db.begin().await?;
     user.validate(&mut tx, false).await?;
+    let policy = Policy::load(&mut tx, MISSING).await?;
     let rows = sqlx::query(query)
         .bind(&user.id)
         .bind(&user.workspace)
@@ -284,33 +287,56 @@ async fn rows(
         .fetch_all(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(rows)
+    Ok((policy, rows))
 }
 
 pub async fn visible(app: &App, user: &User, target: Option<&str>) -> Api<Vec<Summary>> {
-    rows(app, user, VISIBLE, target)
-        .await?
-        .into_iter()
-        .map(Summary::decode)
+    let (policy, rows) = rows(app, user, VISIBLE, target).await?;
+    rows.into_iter()
+        .map(|row| {
+            let permitted = permits(&policy, user, &row)?;
+            let mut summary = Summary::decode(row)?;
+            if !permitted {
+                summary.binding_id = None;
+                summary.verified = None;
+                summary.operation = None;
+                summary.error = None;
+            }
+            Ok(summary)
+        })
         .collect()
 }
 
 pub async fn list(app: &App, user: &User) -> Api<Vec<Target>> {
-    rows(app, user, OWNED, None)
-        .await?
-        .into_iter()
-        .map(|row| Target::decode(user, row))
-        .collect()
+    let (policy, rows) = rows(app, user, OWNED, None).await?;
+    let mut result = Vec::new();
+    for row in rows {
+        if permits(&policy, user, &row)? {
+            result.push(Target::decode(user, row)?);
+        }
+    }
+    Ok(result)
+}
+
+fn permits(policy: &Option<Policy>, user: &User, row: &SqliteRow) -> Api<bool> {
+    match policy {
+        Some(policy) => policy.permits(user, row),
+        None => Ok(row.try_get::<Option<&str>, _>("socket_id")?.is_none()),
+    }
 }
 
 pub async fn lookup(db: &mut SqliteConnection, user: &User, target: &str) -> Api<Target> {
     user.validate(db, false).await?;
+    let policy = Policy::load(db, MISSING).await?;
     let row = sqlx::query(OWNED)
         .bind(&user.id)
         .bind(&user.workspace)
         .bind(target)
         .fetch_one(&mut *db)
         .await?;
+    if !permits(&policy, user, &row)? {
+        return Err(MISSING);
+    }
     Target::decode(user, row)
 }
 pub async fn get(app: &App, user: &User, target: &str) -> Api<Target> {
