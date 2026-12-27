@@ -165,3 +165,13 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 259200 --a
 - Linux x86_64 归档 SHA-256 为 `26ba9d25449b11e893e82a819a8499ab2bd8b149c4436ea38e9c49632e88ae2f`。
 - 使用数据库 v25，前序提交为 `0ea9d680365c88439c49e35cc67c8d64a1d4d94a`。与发布前核对的 7002 一致，保留手动升级，未在生产安装。GitHub v0.0.4 的 v24 实例须先离线迁移。
 - 本地后端 944 项，935 项通过，9 项跳过。前端领域和列表 117 项通过，本地候选首次运行、升级和回退通过。[主分支 CI](https://github.com/wanguo99/codex-rc/actions/runs/51996623868) 在依赖审计失败，本地复核 Pillow 13.0.0 的 CVE-2026-137940，审计未列修复版本，已在发行说明披露。
+
+<a id="preflight-b4df5dc"></a>
+### 2026-12-27 v0.0.5 发布前复查
+
+本轮为 `b4df5dc` 的本地构建及 [7002 维护部署](usr-local-deployment-handoff.md#release-b4df5dc)。[主分支 CI](https://github.com/wanguo99/codex-rc/actions/runs/52077006954) 单独记录结果。正式发布门槛仍按冻结的发行包核对。
+
+- Vite 7.3.8、Terser 5.51.4 的全量 npm 审计未报告问题。Pillow 13.0.0 仍有一项上游告警。三套前序构建均确认成品不含 ImageMath 及其原生模块。保留[有期限的审计例外和复查条件](security-review.md#2026-12-27-图片依赖复核)。
+- 三个 Linux 包的 README 均包含 GPLv3 全文和对应源码链接，程序摘要与 evidence.json 相符。匿名下载公开源码后，`check-release-source.py` 核对 Git 树的 745 个文件、内容及执行标记通过。
+- 以公开 rc.1 为前序的构建复核了 122 项第三方声明，含 81 份不同文本。唯一缺少包内许可的是 http_ece 1.2.1。安装模块与[固定上游提交](https://github.com/martinthomson/encrypted-content-encoding/tree/676b0096206abc8b7689ea714c920a3c9a1d32dc/python/http_ece)逐字节一致，[仓库许可副本](../packaging/notices/http_ece-1.2.1.LICENSE)与上游仅相差文件末尾的空行。正式分发前仍需核对声明、对应源码和下载页。
+- 24 小时基准已启动，72 小时长稳待基准通过。真实审批、Windows 目标、移动设备完整流程、人工无障碍、独立安全复核及冻结包复验仍待完成。
