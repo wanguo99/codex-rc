@@ -2,7 +2,7 @@ frontend/src/ChatItem.vue:1-29 共享消息属性、类型导入与读取回调�
 frontend/src/DeleteCheck.vue:155-190 删除检查区域的留白和嵌套排版，实际核验和确认由同组件模板负责。
 frontend/src/InteractionCloseButton.vue:37-45 关闭图标的尺寸和按钮高度，同一按钮的事件与可访问名称在前段。
 frontend/src/LifecycleDialog.vue:119-155 危险操作退色及表单样式，真正的 disabled 条件在模板，无第二条阻止路径。
-frontend/src/SessionRow.vue:1-55 行数据、事件类型声明，不分发拖拽或菜单操作。
+frontend/src/SessionRow.vue:1-53 行数据、事件类型声明，不分发拖拽或菜单操作。
 frontend/src/SettingsDialog.vue:1-22 设置组合的输入、关闭事件、版本及组件导入，事件调用在后续模板。
 frontend/src/WorkspaceDialog.vue:480-509 对话框表单和页脚通用布局，提交和退出由模板实控。
 frontend/src/adapters/apiV2.ts:1-44 v2 适配器依赖导入，无具体请求。
@@ -16,33 +16,28 @@ frontend/src/adapters/ports.ts:131-201 目录、会话、计划、审批、额�
 frontend/src/adapters/ports.ts:202-225 目标、答复、上传、命令和组合适配器类型。
 frontend/src/app/ManagementPanel.vue:1-38 用户和设备面板的属性、接口、事件声明，能力检查在实际模板和方法。
 frontend/src/app/RcApp.vue:1-35 账户、工作台等模块依赖与类型装配。
-frontend/src/domain/catalog.ts:1-34 目录行、筛选和排序偏好类型。筛选条件的实际执行已在函数中核销。
 frontend/src/domain/lifecycle.ts:26-49 生命周期操作、删除诊断和回执的数据类型。
-frontend/src/domain/scope.ts:1-17 目标、代次、工作区和设备身份作用域类型，未比较身份。
 frontend/src/domain/session.ts:1-9 时钟、终端槽位摘要类型。
 frontend/src/domain/session.ts:10-56 摘要、状态和会话能力字段，无动态授权逻辑。
 frontend/src/domain/session.ts:57-86 消息、执行项与轮次结构，无解析或渲染。
 frontend/src/domain/session.ts:87-123 待答问题和三种回答的联合类型，无提交动作。
 frontend/src/domain/session.ts:124-153 历史、执行记录和搜索结果类型。
-frontend/src/domain/session.ts:154-198 计划、目标和协作详情结构。
-frontend/src/domain/session.ts:199-205 令牌用量统计分项结构。
+frontend/src/domain/session.ts:200-206 令牌用量统计分项结构。
 frontend/src/domain/usage.ts:1-18 额度主次窗口结构，无请求或计费。
 frontend/src/domain/usage.ts:19-35 模型、推理和设置选项的结构，多处共用。
 frontend/src/domain/usage.ts:36-45 命令参数联合类型，无服务端调用。
 frontend/src/liveTranscript.ts:1-20 实时消息、活动、协作和流位置类型，序列前驱的校验在下一段。
 frontend/src/style.css:109-176 登录布局和改密提示的共用配色尺寸，用户名和密码的独立行为另有控制点。
-frontend/src/style.css:893-947 编辑器等共用基础样式。主编辑器的 resize:vertical 被 theme.css:461-466 中更具体的 .composer .composer-input textarea resize:none 覆盖，不新增原生拖动调高入口。
-frontend/src/theme.css:363-410 导航和头像对比度，无独立条件。头像强调色与状态灯分属两个元素。
-frontend/src/theme.css:573-575 请求标题通用折行。内嵌请求另有更具体布局，无展开手势。
-frontend/src/workspace-ui.css:97-122 会话标题和关联状态的通用排版，无独立交互。
-frontend/src/workspace-ui.css:179-244 编辑框、附件区、底栏与发送按钮通用外观，未增设输入行为。
-frontend/src/workspace/ComposerStatus.vue:1-15 输入状态组件属性和 toggle、plan、dismiss 事件声明，无独立派发。
+frontend/src/style.css:885-939 编辑器等共用基础样式。主编辑器的 resize:vertical 被 theme.css:461-466 中更具体的 .composer .composer-input textarea resize:none 覆盖，不新增原生拖动调高入口。
+frontend/src/theme.css:357-398 导航和头像对比度，无独立条件。头像强调色与状态灯分属两个元素。
+frontend/src/theme.css:562-564 请求标题通用折行。内嵌请求另有更具体布局，无展开手势。
+frontend/src/workspace-ui.css:65-90 会话标题和关联状态的通用排版，无独立交互。
+frontend/src/workspace-ui.css:147-212 编辑框、附件区、底栏与发送按钮通用外观，未增设输入行为。
 frontend/src/workspace/OperationHistoryPanel.vue:250-264 历史记录、长标识和筛选栏折行，无独立全选规则。
-frontend/src/workspace/PlanToolSettings.vue:186-207 计划工具 summary 指针样式、行高和按钮布局，开合由原生 details 与模板实现。
+frontend/src/workspace/PlanToolSettings.vue:187-208 计划工具 summary 指针样式、行高和按钮布局，开合由原生 details 与模板实现。
 frontend/src/workspace/SessionWorkspace.vue:1-113 工作台依赖导入，无调用或界面分支。
 frontend/src/workspace/outgoingMessages.ts:1-37 消息预览及异步回答的数据结构、依赖与接口声明。
 frontend/src/workspace/outgoingMessages.ts:322-332 导出已实现的发送、重试和同步函数引用，无第二条执行路径。
 frontend/src/workspace/sessionCatalogStore.ts:1-22 会话行投影类型和 rowKey 重导出，无排序或选择操作。
 frontend/src/workspace/sessionManagementStore.ts:374-403 返回菜单、创建等现有动作的函数引用，未重复执行。
-frontend/src/workspace/terminalWorkspace.ts:1-27 终端工作区依赖及 Options，连接并未在声明中发起。
 frontend/src/workspace/workspaceSync.ts:1-29 同步端口、依赖和类型，无监听挂载。

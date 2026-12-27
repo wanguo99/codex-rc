@@ -14,6 +14,7 @@ async function narrow(p) {
 
 async function showSearch(p) {
   await button(p, '当前会话更多操作').click()
+  if (!(await p.locator('.workspace.mobile-layout').count())) await button(p, '展开全部操作').click()
   await button(p.getByRole('dialog', { name: '会话管理' }), '查找消息').click()
   const query = field(p, '查找已加载消息')
   await query.fill('项目')

@@ -74,9 +74,9 @@ def templates(scan):
             item["bindings"].append([lo, hi, rule.split("=", 1)[0], expected(label, kind, rule)])
     counted = sum(len(c["bindings"]) for c in controls.values())
     require(
-        len(controls) == 612
-        and counted == 596
-        and relay == 206
+        len(controls) == 631
+        and counted == 619
+        and relay == 212
         and counted + relay == scan["counts"]["v-model"] + scan["counts"]["v-on"],
         "Vue template counts changed",
     )
@@ -218,8 +218,12 @@ def validate(scan, raw, entries=None):
                 )
                 require(entry["verification"]["status"] == "断言通过", key)
     require(not missed, ("Missing DOM event", missed))
-    require(used == set(SUITE_NAMES) and phases == 644, ("Missing observation suite or phase", used, phases))
-    return dict(sites=len(templates_by_id), disabled=len(DISABLED), phases=phases)
+    require(used == set(SUITE_NAMES) and phases == 667, ("Missing observation suite or phase", used, phases))
+    native = sum(len(row["bindings"]) for row in templates_by_id.values())
+    total = scan["counts"]["v-model"] + scan["counts"]["v-on"]
+    return dict(
+        sites=len(templates_by_id), disabled=len(DISABLED), phases=phases, native=native, relay=total - native
+    )
 
 
 def save_or_compare(lab, write=False):

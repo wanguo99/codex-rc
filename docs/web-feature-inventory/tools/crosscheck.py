@@ -17,12 +17,20 @@ MODULES = (
     "test_extensions.WorkspaceTests",
     "test_extensions.CacheBudgetTests",
     "proof_notices.NoticeRouting",
+    # Select only the new cases. Inherited mainline tests belong to the fixtures suite.
+    "proof_order.OrderLimits.test_persisted_rank_keys",
+    "proof_order.OrderLimits.test_persisted_legacy_order",
+    "proof_order.OrderLimits.test_insufficient_safe_integer_slots",
+    "proof_order.OrderLimits.test_last_safe_slot_and_reuse",
+    "proof_order.OrderLimits.test_full_existing_set_can_be_reordered",
+    "proof_order.OrderLimits.test_target_count_boundary",
+    "proof_order.OrderLimits.test_server_assigns_ranks",
 )
 
 
 def fingerprint():
     h = hashlib.sha256(BASE.encode())
-    for path in (Path(__file__), BOOK / "tests/proof_notices.py"):
+    for path in (Path(__file__), BOOK / "tests/proof_notices.py", BOOK / "tests/proof_order.py"):
         h.update(path.read_bytes())
     return h.hexdigest()
 
@@ -54,7 +62,7 @@ def checked(lab):
         row["base"] == BASE and row["source"] == fingerprint() and row["passed"] is True,
         "Outdated cross checks",
     )
-    require(len(row["cases"]) == 12, "Missing additional checks")
+    require(len(row["cases"]) == 21, "Missing additional checks")
     return row
 
 
@@ -74,7 +82,7 @@ def run(lab):
     for item in cases:
         method = inspect.unwrap(getattr(item, item._testMethodName))
         name = Path(inspect.getfile(method))
-        if name == BOOK / "tests/proof_notices.py":
+        if name in (BOOK / "tests/proof_notices.py", BOOK / "tests/proof_order.py"):
             ref = name.relative_to(ROOT)
         else:
             ref = name.relative_to(lab / "run")
@@ -85,7 +93,7 @@ def run(lab):
         result.wasSuccessful()
         and not result.skipped
         and not result.expectedFailures
-        and result.testsRun == len(outputs) == 12,
+        and result.testsRun == len(outputs) == 21,
         "Incomplete or failed test",
     )
     print(dumps(dict(base=BASE, source=fingerprint(), passed=True, cases=outputs)))

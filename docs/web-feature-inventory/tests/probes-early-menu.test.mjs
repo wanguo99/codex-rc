@@ -43,7 +43,7 @@ test('phone archived chat menu offers rename, with a separate explicit delete fr
       await button(menu, '恢复归档').waitFor()
       // CHECK probes-early-archive-tools
       assert.equal(await button(menu, '复制终端恢复命令').count(), 0)
-      assert.equal(await menu.getByRole('switch', { name: '会话勿扰' }).count(), 0)
+      assert.equal(await button(menu, '会话勿扰').count(), 0)
       for (const name of ['工作计划', '任务目标', '子智能体'])
         assert.equal(await button(menu, name).count(), 0)
       for (const name of ['查找消息', '会话详情', '重命名', '永久删除'])

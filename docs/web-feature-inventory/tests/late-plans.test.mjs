@@ -142,7 +142,7 @@ async function preview(p) {
       scope: { target: 'east', epoch: 'current', threadId: 'a' },
       current: () => true,
       writable: () => true,
-      planStartAllowed: true,
+      mode: { enabled: true, changing: false },
       'onUpdate:section': (value) => {
         props.section = value
       },

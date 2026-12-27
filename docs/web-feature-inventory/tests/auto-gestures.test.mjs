@@ -23,7 +23,7 @@ async function frame(t) {
     const tasks = new Map()
     let next = -1
     window.setTimeout = (fn, ms, ...args) => {
-      if (![160, 210].includes(ms)) return schedule(fn, ms, ...args)
+      if (![160, 167, 210].includes(ms)) return schedule(fn, ms, ...args)
       const id = next--
       tasks.set(id, { fn, ms })
       return id
@@ -49,12 +49,12 @@ async function frame(t) {
 test('聊天菜单提交过渡尚未结束时，反向第二次起滑不抢走原先动作', async (t) => {
   const { p, area, status, advance } = await frame(t)
   await swipe(area, 260, -160)
-  assert.deepEqual(await status(), ['menu', '210ms'])
+  assert.deepEqual(await status(), ['menu', '167ms'])
   await swipe(area, 70, 160)
   // CHECK auto-swipe-commit
-  assert.deepEqual(await status(), ['menu', '210ms'])
+  assert.deepEqual(await status(), ['menu', '167ms'])
   assert.deepEqual(await emitted(p), [['previewMenu', true]])
-  assert.deepEqual(await advance(), [210])
+  assert.deepEqual(await advance(), [167])
   assert.deepEqual(await emitted(p), [['previewMenu', true], ['previewMenu', false], ['chatMenu']])
   assert.deepEqual(await status(), [null, ''])
   await swipe(area, 70, 160)

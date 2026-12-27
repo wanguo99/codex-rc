@@ -95,7 +95,7 @@ test('标题中等宽度隐藏实时标签，低高度时菜单和对话框变�
     const menu = p.locator('.session-menu-dialog')
     await menu.waitFor()
     // CHECK width-menu
-    assert.equal(await css(menu.locator('.menu-grid').first(), 'gap'), '4px')
+    assert.equal(await css(menu.locator('.menu-grid').first(), 'gap'), '6px')
     // CHECK width-menu-frame
     assert.deepEqual(
       await Promise.all([
@@ -105,7 +105,17 @@ test('标题中等宽度隐藏实时标签，低高度时菜单和对话框变�
       ['7px', '6px'],
     )
     await size(p, 1152, 701)
-    assert.notEqual(await css(menu.locator('.menu-grid').first(), 'gap'), '4px')
+    assert.equal(await css(menu.locator('.menu-grid').first(), 'gap'), '6px')
+    await size(p, 345, 620)
+    await p.locator('.workspace.mobile-layout').waitFor()
+    await tick(p)
+    const resume = menu.locator('.all-actions [data-action=copyResume]')
+    assert.equal(await css(resume, 'gap'), '3px')
+    assert.equal(await css(resume, 'fontSize'), '12px')
+    await size(p, 346, 620)
+    await tick(p)
+    assert.equal(await css(resume, 'gap'), '6px')
+    assert.equal(await css(resume, 'fontSize'), '13px')
   }))
 
 test('手机列表的批量控件、行内菜单、搜索和聊天头', () =>

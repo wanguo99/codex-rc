@@ -9,6 +9,8 @@ from ledger import dumps, inspect, partition, replay
 import pages
 import observations
 import proof
+import revision
+import menu
 from snapshot import BOOK, check_area
 
 
@@ -49,13 +51,19 @@ def check_links(outputs):
 def documents(entries, ledger, blocks, scan, evidence, summary, api):
     controls = records(BOOK / observations.OUTPUT)
     measured = observations.validate(scan, controls, {e["id"]: e for e in entries})
+    changes = revision.compare(entries, api)
+    changes_by_file = revision.compare_lines(ledger, api)
     files = {
+        "changes.md": revision.page(entries, changes, changes_by_file),
+        "menu.md": menu.page(entries),
+        "changed-files.jsonl": jsonlines(changes_by_file),
+        "changes.jsonl": jsonlines(changes),
         observations.OUTPUT: jsonlines(controls),
         "entries.jsonl": jsonlines(entries),
         "source-ledger.jsonl": jsonlines(ledger),
         "api-index.jsonl": jsonlines(api),
         "test-evidence.jsonl": jsonlines(evidence),
-        "README.md": pages.home(entries, blocks, scan, summary, api),
+        "README.md": pages.home(entries, blocks, scan, summary, api, revision.UPSTREAM),
         "verification.md": pages.verification_page(entries, summary, api, measured),
         "api-mapping.md": pages.api_page(api),
         "sources.md": pages.source_page(blocks),
@@ -113,12 +121,13 @@ def verify_replay(lab, result, blocks):
     check_area(lab)
 
 
-def execute(action, lab):
+def execute(action, lab, *, draft=None):
     original = lab / "original"
     scan = read(lab / "scan.json")
     reachable(scan)
     links = mappings(original, scan["catalog"])
-    rows = prepared(original, scan, records(BOOK / "entries.jsonl"), links)
+    require(draft is None or action == "capture", "Only capture can use a pending inventory")
+    rows = prepared(original, scan, records(draft or BOOK / "entries.jsonl"), links)
     if action == "capture":
         results = proof.collect(lab, rows, links)
     else:

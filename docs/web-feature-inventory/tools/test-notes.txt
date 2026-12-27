@@ -24,16 +24,18 @@ frontend/tests/workspace/chat-refresh.mjs:86-87 登录包装调用 assertChartCa
 frontend/tests/workspace/delivery.mjs:52-53 触屏夹具调用 assertImmediateSend。outgoing.mjs:76–87、100–119 核对手机即时预览、原生回显合并及 Enter 追加同文，见 W17-080、W17-102、W17-029。
 frontend/tests/workspace/delivery.mjs:54-55 工作台夹具调用 assertFailedSend。outgoing.mjs:144–149、167–177、190–196 核对拒绝、回执丢失和主动重试，见 W17-131、W17-138、W17-157。
 frontend/tests/workspace/delivery.mjs:57-59 浮窗、内嵌、拒绝、保密四种参数调用 assertAnswerDelivery。outgoing.mjs:251–259、278–283、290–308、323–325 核对预览隐藏、失败保稿及正式回显合并，见 W18-530、W18-537、W18-539。
+frontend/tests/workspace/delivery.mjs:207-208 直接调用 checkLateReply(false)。本文件 167–200 核对延迟回复无重复消息、目录读取或滚动跳动，见 W17-079。
+frontend/tests/workspace/delivery.mjs:209-210 让启动刷新与发送交错，调用 checkLateReply(true)。本文件 167–200 核对原输出和输入各保留一份，不多读目录，见 W17-079。
 frontend/tests/workspace/interaction-delivery.mjs:210-211 工作台夹具调用 assertChoiceCards。question-cards.mjs:55–78 核对四道固定选项题轮换、暂选和一次全部提交，见 W18-558、W18-393、W18-404。
 frontend/tests/workspace/interaction-delivery.mjs:213-214 手机夹具调用 assertLastRowWithQuestions。question-cards.mjs:205–213 核对 320×390 的待办下层列表末行可触达且无写入，见 W08-072。
 frontend/tests/workspace/interaction-delivery.mjs:217-218 浮窗和内嵌调用 assertRevisedQuestionAfterDismissal。question-cards.mjs:360–370 核对同题号修订后重新出现和第二次关闭版本，见 W18-490。
 frontend/tests/workspace/interaction-delivery.mjs:219-223 浮窗和内嵌调用 assertAsyncDismissal。question-cards.mjs:279–297、305–316 核对逐题关闭、另一题仍在、两个版本与操作号互相独立，见 W18-439、W18-473、W18-766。
 frontend/tests/workspace/interaction-delivery.mjs:225-226 按布局和阻塞参数调用 assertQuestionCards。question-cards.mjs:138–166、168–186 核对逐题确认、旧答案找回和分次或批量交付，见 W18-397、W18-407、W18-765。
 frontend/tests/workspace/interaction-delivery.mjs:230-231 工作台夹具调用 assertDismissalReceipts。question-cards.mjs:401–413、431–448 核对过期不发、拒绝后保稿以及未知状态只读核对，见 W18-492、W18-493、W18-494。
-frontend/tests/workspace/operation-receipts.mjs:11-11 按名称和模型结果调用 assertCreationName。creation-name.mjs:157–181 核对只创建一次、空白名不命名及模型和命名使用独立操作号，见 W10-028、W10-032、W10-035。
+frontend/tests/workspace/operation-receipts.mjs:11-11 按名称和模型结果调用 assertCreationName。creation-name.mjs:158–182 核对只创建一次、空白名不命名及模型和命名使用独立操作号，见 W10-028、W10-032、W10-035。
 frontend/tests/workspace/operation-receipts.mjs:16-17 按设备宽度、撤权、离线或代次变化调用 assertRetryPreflight。outgoing.mjs:381–398 核对重试不重复写入，已撤权的目标预览不在新会话显示，见 W17-070、W17-122。
 frontend/tests/workspace/operation-receipts.mjs:20-22 按活动轮次是否改变调用 assertRetryScope。outgoing.mjs:343–363 核对旧输入不能直接重试，重新确认使用新操作号、最新轮次及输入版本，见 W17-163、W17-164、W17-157。
-frontend/tests/workspace/operation-receipts.mjs:112-112 按视口和刷新时机调用 assertCreationName。creation-name.mjs:118–141、143–154 核对已确认和未定命名、手动重命名与新操作号，不重复建会话，见 W10-047、W10-082。
+frontend/tests/workspace/operation-receipts.mjs:112-112 按视口和刷新时机调用 assertCreationName。creation-name.mjs:119–142、144–155 核对已确认和未定命名、手动重命名与新操作号，不重复建会话，见 W10-047、W10-082。
 frontend/tests/workspace/session-actions.mjs:8-9 Linux 夹具调用 assertDirectoryCreation。directory-browser.mjs:150–174 核对换目标和连接代次时原选项失效、原目录页不再覆盖，见 W11-080。
 frontend/tests/workspace/session-actions.mjs:11-12 Windows 手机夹具调用 assertDirectoryCreation。directory-browser.mjs:237–251、254–269 核对建目录结果不明后复查父目录、后退保稿、显式建会话且不发任务，见 W11-094、W11-011、W10-031。
 frontend/tests/workspace/timeline-cache.mjs:274-274 九种 A→B→A 场景调用本文件 scenario。timeline-cache.mjs:201–225、230–250 核对缓存命中、控制或历史拒绝、会话范围变化及迟到历史隔离，见 W12-192 至 W12-195、W12-197、W12-199。

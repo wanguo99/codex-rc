@@ -11,7 +11,7 @@ const root = join(lab, 'run/frontend')
 const load = createRequire(join(root, 'package.json'))
 const flag = join(lab, 'observation-only')
 const assertLab = () => {
-  assert.match(readFileSync(join(lab, 'base'), 'utf8'), /^427337c0b49abecf028c422afda2b1af59576fa2\n$/)
+  assert.match(readFileSync(join(lab, 'base'), 'utf8'), /^462e8e2207b156f41b6f9bef44c13a683e8217d3\n$/)
   assert.ok(existsSync(flag))
 }
 

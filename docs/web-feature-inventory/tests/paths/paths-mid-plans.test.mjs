@@ -59,7 +59,7 @@ async function panel(p, section) {
         environment: '测试环境',
         current: () => true,
         writable: () => true,
-        planStartAllowed: true,
+        mode: { enabled: true, changing: false },
         changeGoal: write,
         startPlan: write,
         reviewGoal: write,
@@ -103,7 +103,7 @@ test('方案预览失权后两种创建入口都禁用，返回再进读取初�
   await edit.fill('只用于预览')
   assert.ok(await create.isEnabled())
   assert.ok(await launch.isEnabled())
-  await patch(p, { planStartAllowed: false })
+  await patch(p, { mode: { enabled: false, changing: false } })
   await p.getByText(/暂时无法开始，请核对会话状态和操作权限/).waitFor()
   // CHECK path-mid-preview-denied
   assert.ok(await create.isDisabled())
@@ -116,7 +116,7 @@ test('方案预览失权后两种创建入口都禁用，返回再进读取初�
   // CHECK path-mid-back-to-plan
   assert.deepEqual(await readList(p), ['plan', 'goal', 'plan'])
   assert.equal(await edit.count(), 0)
-  await patch(p, { planStartAllowed: true })
+  await patch(p, { mode: { enabled: true, changing: false } })
   await preview.click()
   assert.equal(await edit.inputValue(), '原始方案')
   assert.deepEqual(await p.evaluate(() => window.writes), [])

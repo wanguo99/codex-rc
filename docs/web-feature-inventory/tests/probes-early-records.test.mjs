@@ -338,6 +338,7 @@ for (const mobile of [false, true]) {
             await statusFilter.selectOption('archived')
             await activate(sessionRow(title).locator('.thread-row'))
             await activate(button(p, '当前会话更多操作'))
+            if (!mobile) await button(menu, '展开全部操作').click()
             await activate(button(menu, entry))
             const dialog = modal(p, caption)
             if (action === 'rename') await field(dialog, '新名称').fill('归档范围核验')
@@ -382,6 +383,7 @@ for (const mobile of [false, true]) {
               }),
             )
             await activate(button(p, '当前会话更多操作'))
+            if (!mobile) await button(menu, '展开全部操作').click()
             const fromMenu = button(menu, '核对管理操作')
             await fromMenu.waitFor()
             assert.ok(await button(menu, entry).isDisabled())

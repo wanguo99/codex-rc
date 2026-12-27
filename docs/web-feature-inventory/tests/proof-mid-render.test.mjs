@@ -1,6 +1,6 @@
 import { active, assert, button, component, mount, patch, test } from './harness.mjs'
 import { gone, phone, tick } from './workbench.mjs'
-
+import { mountPlan } from './refresh-plan-mount.mjs'
 test('W13 悬停三处时间不展开，单点和两端时间用完整的时区名称', async (t) => {
   const p = await component(t, { timezoneId: 'UTC' })
   const stamp = { startedAtMs: Date.UTC(2020, 7, 3, 1, 2, 3), completedAtMs: Date.UTC(2020, 7, 3, 1, 4, 5) }
@@ -141,7 +141,7 @@ test('W13 方案和目标四个富文本位置的代码、TSV、阅读快照与�
       await active(opener)
     }
   }
-  await mount(p, 'workspace/TaskPlan.vue', {
+  await mountPlan(p, {
     thread,
     busy: false,
     data: { proposal: rich('新方案'), adoptedProposal },

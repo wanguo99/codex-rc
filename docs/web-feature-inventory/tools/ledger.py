@@ -161,7 +161,7 @@ def anchors(path, item, direct, rules, partial):
 def partition(original, scan, entries, links, *, partial=False):
     cat = scan["catalog"]
     objects = {k: v for k, v in manifest().items() if k.startswith("frontend/")}
-    require(objects.keys() == {"frontend/" + p for p in cat} and len(cat) == 326, "File set changed")
+    require(objects.keys() == {"frontend/" + p for p in cat} and len(cat) == 332, "File set changed")
     owners = ownership(cat)
     refs, tests, domain_ids = bindings(original, entries, links)
     gaps = list(site_gaps(original, entries, cat))

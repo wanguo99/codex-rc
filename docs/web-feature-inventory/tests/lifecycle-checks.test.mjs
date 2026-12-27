@@ -341,6 +341,7 @@ test('archive menu exits through separate close, cancel, backdrop and Escape pat
       await button(p, '当前会话更多操作').click()
       const d = p.getByRole('dialog', { name: '恢复归档', exact: true })
       for (const exit of ['cancel', 'escape', 'backdrop', 'close']) {
+        await button(menu, '展开全部操作').click()
         await button(menu, '恢复归档').click()
         const cancel = button(d, '取消')
         await cancel.waitFor()
@@ -353,6 +354,7 @@ test('archive menu exits through separate close, cancel, backdrop and Escape pat
         await menu.waitFor()
         assert.equal(lifecycleWrites.length, 0)
       }
+      await button(menu, '展开全部操作').click()
       await button(menu, '永久删除').click()
       await p
         .getByRole('dialog', { name: '永久删除会话', exact: true })

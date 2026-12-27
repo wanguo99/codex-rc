@@ -13,6 +13,17 @@ assert(area, 'Provide the snapshot directory used by setup')
 const engines = requested.length ? requested : ['chromium']
 const playwright = createRequire(resolve(area, 'run/frontend/package.json'))('playwright')
 const entries = readFileSync(join(here, '../entries.jsonl'), 'utf8').trimEnd().split('\n').map(JSON.parse)
+const updates = new Map(
+  readFileSync(join(here, '../changes.jsonl'), 'utf8')
+    .trimEnd()
+    .split('\n')
+    .map(JSON.parse)
+    .map((row) => [row.id, row.kind]),
+)
+const evidence = readFileSync(join(here, '../test-evidence.jsonl'), 'utf8')
+  .trimEnd()
+  .split('\n')
+  .map(JSON.parse)
 const count = (n) =>
   '匹配 ' + n.toLocaleString('zh-CN') + ' / ' + entries.length.toLocaleString('zh-CN') + ' 条'
 const args = ['-B', join(here, 'browse.py'), '--output']
@@ -61,9 +72,21 @@ async function exercise(file, engine) {
     await find.fill('w17-025 enter')
     await checkCount(1)
     assert.equal(await p.locator('h1').innerText(), '普通回车发起新任务')
-    await fold('H096', /server\/controls.py:601-616/)
-    await fold('V0504', /同步断言/)
-    await fold('Y048', /test_explicit_control_scoped_resume_message_and_interrupt/)
+    await fold('H096', /server\/controls.py:618-633/)
+    const example = entries.find((e) => e.id === 'W17-025').verification
+    const direct = evidence.find(
+      (v) =>
+        example.tests.includes(v.id) &&
+        v.source.includes('delivery-keys.test.mjs') &&
+        Object.values(v.runs).some((run) => run[1].length),
+    )
+    const py = evidence.find(
+      (v) =>
+        example.python.includes(v.id) &&
+        v.case.endsWith('test_explicit_control_scoped_resume_message_and_interrupt'),
+    )
+    await fold(direct.id, /同步断言/)
+    await fold(py.id, /test_explicit_control_scoped_resume_message_and_interrupt/)
     await find.fill('W18-945')
     await checkCount(0)
     assert.equal(await p.locator('h1').innerText(), '没有匹配的入口')
@@ -86,11 +109,66 @@ async function exercise(file, engine) {
       )
     }
     await p.locator('#clear-filters').click()
+    for (const kind of ['new', 'revised', 'refs', 'same']) {
+      await p.locator('#change').selectOption(kind)
+      await checkCount(entries.filter((e) => (updates.get(e.id) || 'same') === kind).length)
+    }
+    await p.locator('#change').selectOption('revised')
+    await find.fill('W09-060')
+    await checkCount(1)
+    await fold('427337c0', /仅未加载行/)
+    await p.locator('#clear-filters').click()
+    await p.locator('#change').selectOption('new')
+    await find.fill('W09-199 H114')
+    await checkCount(1)
+    await fold('H114', /session_order.py/)
+    await find.fill('W09-199 改动=session_order.py')
+    await checkCount(1)
+    await fold('改动行', /H114 · backend\/codex_rc\/server\/session_order\.py/)
+    await find.fill('W07-324 改动=SessionMenuEditor')
+    await checkCount(1)
+    await fold('改动行', /W07-324 · frontend\/src\/workspace\/SessionMenuEditor\.vue/)
+    await find.fill('W07-324 改动=missing.vue')
+    await checkCount(0)
+    await p.locator('#clear-filters').click()
+    await find.fill('W09-099 改动=SessionManagement.vue')
+    await checkCount(1)
+    await fold('改动行', /上版行号/)
+    await p.locator('#clear-filters').click()
+    await find.fill('W07-052 tapWorkspace @click')
+    await checkCount(1)
+    assert.equal(await current.textContent(), 'W07-052')
+    await find.fill('W07-425 tapWorkspace')
+    await p.locator('#level').selectOption('special')
+    await checkCount(1)
+    assert.equal(await current.textContent(), 'W07-425')
+    await find.fill('W07-052 tapWorkspace')
+    await checkCount(0)
+    await p.locator('#clear-filters').click()
     await find.fill('H053')
     await checkCount(
       entries.filter((e) => [...e.transport, ...e.requires, ...e.examples].includes('H053')).length,
     )
-    await find.fill('W17-025 server/controls.py:601')
+    const relation = p.locator('#kind')
+    await find.fill('h114')
+    await checkCount(46)
+    await relation.selectOption('direct')
+    await checkCount(38)
+    await find.fill('W09-252 H114')
+    await checkCount(0)
+    await relation.selectOption('upstream')
+    await checkCount(1)
+    await find.fill('改动=session_order.py h114')
+    await checkCount(8)
+    await relation.selectOption('other')
+    await checkCount(0)
+    await find.fill('H037')
+    await checkCount(3)
+    await find.fill('H083')
+    await checkCount(1)
+    assert.equal(await current.textContent(), 'W10-230')
+    await p.locator('#clear-filters').click()
+    await find.fill('W17-025 server/controls.py:618')
     await checkCount(1)
     await find.fill('AccountProfile @keydown.esc.stop')
     await checkCount(1)

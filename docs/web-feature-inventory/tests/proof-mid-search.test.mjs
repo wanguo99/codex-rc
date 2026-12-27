@@ -5,6 +5,7 @@ import { gone, tick, workbench } from './workbench.mjs'
 const more = (p) => button(p, '当前会话更多操作')
 const menu = async (p, name) => {
   await more(p).click()
+  await button(p, '展开全部操作').click()
   await button(p.getByRole('dialog', { name: '会话管理' }), name).click()
 }
 

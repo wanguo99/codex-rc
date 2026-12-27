@@ -36,10 +36,18 @@ for (const path of files) {
     assert.equal(file.parseDiagnostics.length, 0, path)
     const line = (pos) => file.getLineAndCharacterOfPosition(pos).line + 1
     const keys = new Map()
+    const numbers = new Map(
+      readFileSync(new URL('./http.txt', import.meta.url), 'utf8')
+        .trimEnd()
+        .split('\n')
+        .map((row) => [row.slice(5), row.slice(0, 4)]),
+    )
     for (const [url, methods] of Object.entries(spec.paths)) {
       for (const [method, def] of Object.entries(methods)) {
         assert.ok(def.operationId && !keys.has(def.operationId))
-        keys.set(def.operationId, { key: 'H' + String(keys.size + 1).padStart(3, '0'), url, method })
+        const key = numbers.get(method.toUpperCase() + ' ' + url)
+        assert.ok(key, method + ' ' + url)
+        keys.set(def.operationId, { key, url, method })
       }
     }
     const members = (name) => file.statements.find((n) => n.name?.text === name).members
@@ -408,7 +416,7 @@ for (const [path, item] of Object.entries(catalog)) {
     ),
   ].sort()
 }
-// Keep the supplementary tests separate from the 326 product tree files.
+// Keep the supplementary tests separate from the product tree files.
 const supplements = {}
 const tests = fileURLToPath(new URL('../tests/', import.meta.url))
 for (const path of readdirSync(tests, { recursive: true })

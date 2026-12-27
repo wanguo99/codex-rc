@@ -157,6 +157,7 @@ test('clicking details hands off focus and identifies the selected device and wo
     const more = button(p, '当前会话更多操作')
     await more.click()
     const menu = p.getByRole('dialog', { name: '会话管理' })
+    await button(menu, '展开全部操作').click()
     await button(menu, '会话详情').click()
     const dialog = p.getByRole('dialog', { name: '会话详情' })
     await dialog.getByText('任务目标与子会话', { exact: true }).waitFor()

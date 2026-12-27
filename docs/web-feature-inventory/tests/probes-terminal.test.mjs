@@ -6,10 +6,13 @@ test('手机终端用加号补空槽，点按已有槽位不重开连接，不�
   terminal(
     async ({ p, panel, header, openFrames, messages, binary }) => {
       await header.tap()
-      const selected = (n) => panel.getByRole('button', { name: '终端 ' + n, pressed: true })
-      await selected(1).waitFor()
+      const selected = async (n) => {
+        await button(panel, '终端 ' + n + ' 管理').tap()
+        await panel.getByRole('button', { name: '终端 ' + n, pressed: true, exact: true }).waitFor()
+      }
+      await selected(1)
       await button(panel, '添加终端').tap()
-      await selected(3).waitFor()
+      await selected(3)
       // CHECK probe-terminal-mobile-add
       assert.deepEqual(
         openFrames().map((f) => f.slot),
@@ -18,16 +21,17 @@ test('手机终端用加号补空槽，点按已有槽位不重开连接，不�
       assert.equal(await button(panel, '添加终端').count(), 0)
       for (const n of [2, 4]) {
         await button(panel, '终端 ' + n).tap()
-        await selected(n).waitFor()
-        await panel.getByText('tester@host.invalid:22').waitFor()
+        await selected(n)
+        await panel.locator('header strong').filter({ hasText: 'tester@host.invalid:22' }).waitFor()
         // CHECK probe-terminal-mobile-remote
         assert.deepEqual([openFrames().at(-1).slot, openFrames().at(-1).instance], [n, instance(n)])
       }
       for (const n of [1, 2, 3, 4]) {
-        await panel.locator('.screen').tap()
+        await button(panel, '系统键盘').tap()
         await active(panel.getByLabel('终端输入', { exact: true }))
+        await panel.locator('button.manage').tap()
         await button(panel, '终端 ' + n).tap()
-        await selected(n).waitFor()
+        await selected(n)
         await tick(p)
         // CHECK probe-terminal-mobile-switch
         assert.equal(
@@ -70,7 +74,7 @@ test('手机终端用加号补空槽，点按已有槽位不重开连接，不�
     },
   ))
 
-test('手机系统粘贴预览点遮罩或点取消均重新聚焦手机输入框，保持确认偏好且未发送字节', () =>
+test('手机系统粘贴预览点遮罩或点取消均回到面板阅读模式，保持确认偏好且未发送字节', () =>
   terminal(async ({ p, panel, header, binary }) => {
     const saves = []
     p.on('request', (r) => {
@@ -80,9 +84,9 @@ test('手机系统粘贴预览点遮罩或点取消均重新聚焦手机输入�
     await panel.getByText('tester@host.invalid:22').waitFor()
     const input = panel.getByLabel('终端输入', { exact: true })
     const prompt = panel.getByRole('dialog', { name: '确认粘贴' })
-    await panel.locator('.screen').tap()
-    await active(input)
     for (const cancel of ['mask', 'button']) {
+      await button(panel, '系统键盘').tap()
+      await active(input)
       await systemPaste(input, '第一行\n第二行')
       await prompt.waitFor()
       const option = prompt.getByLabel('不再提示')
@@ -98,7 +102,9 @@ test('手机系统粘贴预览点遮罩或点取消均重新聚焦手机输入�
         // CHECK probe-terminal-mobile-paste-button
         await gone(prompt)
       }
-      await active(input)
+      await active(panel)
+      assert.equal(await panel.locator('.terminal-keyboard.read').count(), 1)
+      assert.equal(await panel.locator('.native-input:focus').count(), 0)
       assert.deepEqual([saves, binary], [[], []])
     }
   }, phone))
@@ -107,14 +113,17 @@ test('手机终端把已有一号和三号实例接到本页，已有二号与�
   terminal(
     async ({ panel, header, openFrames, binary }) => {
       await header.tap()
-      const selected = (n) => panel.getByRole('button', { name: '终端 ' + n, pressed: true })
-      await selected(2).waitFor()
+      const selected = async (n) => {
+        await button(panel, '终端 ' + n + ' 管理').tap()
+        await panel.getByRole('button', { name: '终端 ' + n, pressed: true, exact: true }).waitFor()
+      }
+      await selected(2)
       await button(panel, '添加终端').tap()
-      await selected(4).waitFor()
+      await selected(4)
       for (const n of [1, 3]) {
         await button(panel, '终端 ' + n).tap()
-        await selected(n).waitFor()
-        await panel.getByText('tester@host.invalid:22').waitFor()
+        await selected(n)
+        await panel.locator('header strong').filter({ hasText: 'tester@host.invalid:22' }).waitFor()
         // CHECK probe-terminal-mobile-remote-odd
         assert.deepEqual([openFrames().at(-1).slot, openFrames().at(-1).instance], [n, instance(n)])
       }

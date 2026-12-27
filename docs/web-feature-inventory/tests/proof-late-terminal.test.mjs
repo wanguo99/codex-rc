@@ -172,7 +172,8 @@ test('模拟按下辅助修饰键、方向键或回车时不改变手机输入�
     const { p, panel, binary } = ctx
     await openReady(ctx)
     const input = panel.getByLabel('终端输入')
-    await input.focus()
+    await button(panel, '系统键盘').tap()
+    await button(panel, '更多按键').tap()
     for (const key of ['Ctrl', 'Alt', '↑', '↓', '←', '→', '回车']) {
       const target = button(panel, key)
       const prevented = await target.evaluate((el) =>

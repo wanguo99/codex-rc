@@ -58,7 +58,7 @@ for group in "$@"; do
     fixtures) PYTHONPATH=backend:tests run fixtures "$lab/venv/bin/python" -B "$here/python_evidence.py" ;;
     webkit|firefox)
       PLAYWRIGHT_BROWSER="$group" run "$group" node --test --test-concurrency=1 \
-        --test-name-pattern='flowcharts|separate question cards|dismiss only one|reorder persist|mobile row refreshes|narrow touchscreen drag|keyboard|another device toggles|fullscreen preserves|active pages|mobile transcript tap|stale slot' \
+        --test-name-pattern='flowcharts|separate question cards|dismiss only one|reorder persist|mobile row refreshes|narrow touchscreen drag|keyboard|another device toggles|fullscreen preserves|active pages|mobile transcript tap|stale slot|session menu:|session slots:|session touch:|opening a chat preserves|mobile list keeps update|redrafting an idle goal|a new turn before replacement|reveal the same scrolled menu|floating and composer switches|a right swipe follows|active goal time ticks|ending a turn refreshes|plan window: dismiss on' \
         frontend/tests/workspace-domains.mjs
       PLAYWRIGHT_BROWSER="$group" run "$group-landscape" npm --prefix frontend run test:landscape ;;
     extra) run extra node --test --test-concurrency=1 "$here"/../tests/*.test.mjs ;;

@@ -3,6 +3,7 @@ import { workbench, gone, tick } from './workbench.mjs'
 
 const menu = async (page, name) => {
   await button(page, '当前会话更多操作').click()
+  await button(page, '展开全部操作').click()
   await button(page.getByRole('dialog', { name: '会话管理' }), name).click()
 }
 const historyDialog = async (page) => {

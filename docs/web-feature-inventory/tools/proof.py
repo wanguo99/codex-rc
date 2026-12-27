@@ -17,33 +17,33 @@ import review
 SUITES = {
     "typecheck": (0, "Vue 与 TypeScript 类型检查"),
     "test:domain": (57, "前端领域逻辑"),
-    "test:session-list": (60, "会话列表与阅读位置"),
+    "test:session-list": (68, "会话列表与阅读位置"),
     "test:auth-coordinator": (8, "身份协调器"),
     "test:auth-inventory": (0, "身份网络调用预算"),
     "test:assets": (8, "静态资源保留及公式"),
     "test:fixture-assets": (3, "模拟部署与静态资源夹具"),
     "quality:budget": (0, "构建体积预算"),
-    "workspace": (334, "Chromium 工作台分域"),
+    "workspace": (376, "Chromium 工作台分域"),
     "browser": (0, "Chromium 完整旅程，含多标签、主题、反馈、退出、平台和横屏"),
     "operations": (58, "Chromium 输入、交互版本及操作回执"),
     "accessibility": (0, "Chromium 辅助功能专项"),
     "auth": (0, "Chromium 身份预算与启动固定样本"),
     "login": (0, "HTTPS 共享登录与独立终端回显"),
-    "receipts": (3, "Python 与 Chromium 双端操作回执"),
-    "fixtures": (700, "主线 Web 相关 Python 单元及集成用例，按测试标识去重"),
+    "receipts": (6, "Python 和 Chromium 双端回执、菜单、排序与目标"),
+    "fixtures": (754, "主线 Web 相关 Python 单元及集成用例，按测试标识去重"),
     "routes": (4, "新增 Python 页面、资源、工作区与活动页"),
-    "cross": (12, "新增通知分流 8 例，另核对图片、目录及缓存 4 例"),
-    "webkit": (18, "WebKit 交互、键盘、触控、图表与终端专项"),
+    "cross": (21, "新增通知分流 8 例、排序上限 7 例，另核对图片、目录及缓存 6 例"),
+    "webkit": (47, "WebKit 交互、键盘、触控、图表与终端专项"),
     "webkit-landscape": (0, "WebKit 横屏与软键盘视口"),
-    "firefox": (18, "Firefox 交互、键盘、触控、图表与终端专项"),
+    "firefox": (47, "Firefox 交互、键盘、触控、图表与终端专项"),
     "firefox-landscape": (0, "Firefox 横屏与软键盘视口"),
     "history": (1, "大历史窗口专项"),
     "interaction": (0, "多浮窗性能夹具"),
     "latency": (0, "交互时延夹具"),
     "timeline": (0, "时间线负载夹具"),
-    "extra": (1071, "新增浏览器、组件与前端逻辑隔离用例"),
+    "extra": (1197, "新增浏览器、组件与前端逻辑隔离用例"),
     "paths": (128, "复核后追加的时序、前置条件和布局变体"),
-    "review": (21, "按逐条证据反查追加的独立分支验证"),
+    "review": (130, "按逐条证据反查追加的独立分支验证"),
 }
 
 
@@ -129,10 +129,23 @@ def observations(original, file, hits):
     return [[line, kind] for line in sorted(hits) if (kind := observation_kind(code[line - 1]))]
 
 
+# The product fixture itself requires a Chromium CDP touch stream for this one test.
+CDP_TOUCH = "session touch: swipe from avatar scrolls, hold text to reorder pinned accounts after returning"
+
+
+def exclusions(suite):
+    return [CDP_TOUCH + " # SKIP Chromium CDP"] if suite in {"webkit", "firefox"} else []
+
+
 def verify_tap(output, suite, passed):
     require(type(passed) is int and passed > 0, ("No cases passed", suite))
+    skipped = re.findall(r"^ok \d+ - (.* # SKIP.*)$", output, re.M)
+    require(skipped == exclusions(suite), ("Unexpected skipped test", suite, skipped))
+    if suite == "workspace":
+        require(re.search(r"^ok \d+ - " + re.escape(CDP_TOUCH) + r"$", output, re.M), "Missing CDP case")
+    expected_counts = dict(tests=passed + len(skipped), skipped=len(skipped), **{"pass": passed})
     for field in ("tests", "pass", "fail", "skipped", "todo", "cancelled"):
-        expected = passed if field in ("tests", "pass") else 0
+        expected = expected_counts.get(field, 0)
         totals = re.findall(r"^# " + field + r" (\d+)$", output, re.M)
         require(totals == [str(expected)], ("Incomplete TAP run", suite, field, totals, expected))
 
@@ -170,7 +183,10 @@ def collect(lab, entries, links):
         current = directory(lab, suite)
         label = (current / "source").read_text().strip()
         require(label == signature(suite), ("Test tools or cases changed", suite))
-        require(run["passed"] and not run["failed"] and not run["skipped"], ("Failed or skipped", suite))
+        require(
+            run["passed"] and not run["failed"] and run["skipped"] == len(exclusions(suite)),
+            ("Failure or unexpected skip", suite),
+        )
         ok = run["ok"]
         if suite not in {"fixtures", "routes", "receipts"} and SUITES[suite][0] != 0:
             verify_tap((lab / "logs" / (suite + ".log")).read_text(), suite, ok)
@@ -190,6 +206,7 @@ def collect(lab, entries, links):
                 source=label,
                 passed=True,
                 ok=ok,
+                skipped=exclusions(suite),
                 routes=sorted(http[url] for url in run["network"]),
             )
         )
@@ -255,6 +272,7 @@ def verify(original, entries, links, results):
         row = results[n]
         require(row["record"] == "suite" and row["suite"] == key and row["passed"] is True, key)
         require(row["source"] == signature(key), ("Changed runner or tests", key))
+        require(row.get("skipped", []) == exclusions(key), ("Incorrect exclusions", key))
         require((row["ok"] > 0 if count is None else row["ok"] == count), (key, count, row["ok"]))
         require(
             row["routes"] == sorted(set(row["routes"])) and set(row["routes"]) <= route_keys(links).keys(),
@@ -316,7 +334,11 @@ def verify(original, entries, links, results):
         prefix = {
             "fixtures": "tests/test_",
             "routes": "docs/web-feature-inventory/tests/route_checks.py:",
-            "cross": ("docs/web-feature-inventory/tests/proof_notices.py:", "tests/test_extensions.py:"),
+            "cross": (
+                "docs/web-feature-inventory/tests/proof_notices.py:",
+                "docs/web-feature-inventory/tests/proof_order.py:",
+                "tests/test_extensions.py:",
+            ),
         }[suite]
         require(row["source"].startswith(prefix), row["source"])
         validate_ref(original if row["source"].startswith("tests/") else ROOT, row["source"])

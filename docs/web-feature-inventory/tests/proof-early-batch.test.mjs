@@ -37,6 +37,7 @@ test('archived delete diagnostics reject wrong device, thread, epoch, missing li
       await statusFilter.selectOption('archived')
       await ctx.open('示例存档')
       await button(p, '当前会话更多操作').click()
+      await button(menu, '展开全部操作').click()
       await button(menu, '永久删除').click()
       const d = p.getByRole('dialog', { name: '永久删除会话' })
       const confirm = button(d, '确认删除')
@@ -604,6 +605,14 @@ test('pending management receipt blocks repeated lifecycle writes and renders th
       )
       store.openManagement(row, null)
       await window.mount('workspace/SessionManagement.vue', {
+        mobile: true,
+        favorites: [],
+        order: [...(await import('/src/appearance.ts')).SESSION_ACTIONS],
+        saveMenu: async () => false,
+        settingsReady: true,
+        settingsBusy: false,
+        settingsError: '',
+        muted: false,
         thread: row.thread,
         environment: row.target,
         archived: false,

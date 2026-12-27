@@ -258,6 +258,7 @@ test('四个终端槽位在短视口使用可滚动的清单，不会切换会�
   terminal(
     async ({ p, panel, header, openFrames, binary, messages }) => {
       await header.tap()
+      await button(panel, '终端 1 管理').tap()
       const summary = panel.locator('.inventory summary')
       await summary.tap()
       const list = panel.locator('.inventory-rows')

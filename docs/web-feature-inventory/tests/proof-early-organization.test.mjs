@@ -234,18 +234,18 @@ for (const mobile of [false, true]) {
   )
 }
 
-test('mobile menu switches use a real tap and leave the other target with the same id alone', () =>
+test('mobile menu buttons use a real tap and leave the other target with the same id alone', () =>
   workbench(async ({ page: p, sessionRow, preferences, menu, input: text }) => {
     await row(sessionRow('项目 A')).tap()
     await text.waitFor()
     const open = () => button(p, '当前会话更多操作').tap()
     await open()
-    const toggle = menu.getByRole('switch', { name: '会话勿扰' })
+    const toggle = button(menu, '会话勿扰')
     for (const selected of [true, false]) {
       const [result] = await Promise.all([same(p), toggle.tap()])
       await tick(p)
       // CHECK proof-early-organize-mute-menu
-      assert.equal(await toggle.isChecked(), selected)
+      assert.equal((await toggle.getAttribute('aria-pressed')) === 'true', selected)
       assert.deepEqual(
         result.request().postDataJSON().settings.mutedSessions,
         selected ? [{ target: 'east', threadId: 'shared' }] : [],
@@ -470,14 +470,14 @@ test('pointer capture, 7 px movement, a 350 ms stationary press and generated cl
   assert.equal((await read()).at(-1), 'click 1')
 })
 
-test('drag movement scrolls strictly inside 24 pixels, preserves hidden order and respects a later sort choice', async (t) => {
+test('drag scrolls only within 24 pixels, passes only visible rows and respects a later sort choice', async (t) => {
   const p = await component(t)
   const proof = await p.evaluate(async () => {
     const { useSessionReorder } = await import('/src/workspace/sessionReorderStore.ts')
     const { rowKey } = await import('/src/workspace/sessionCatalogStore.ts')
     const a = { target: 'east', epoch: 'one', threadId: 'a' },
       b = { ...a, threadId: 'b' }
-    const data = { manualOrder: ['old1', 'a', 'old2', 'b', 'old3'] }
+    const submitted = []
     const changes = [],
       sort = Vue.ref('recent')
     const scope = Vue.effectScope()
@@ -494,10 +494,12 @@ test('drag movement scrolls strictly inside 24 pixels, preserves hidden order an
         }),
         currentRow: () => a,
         resetOn: [],
-        prefs: { editable: () => true, busy: Vue.ref({}), temporary: () => false },
-        changePreference: (_, apply) => {
-          apply(data)
-          return saved.promise
+        prefs: {
+          pendingEdit: () => undefined,
+          reorder: (rows) => {
+            submitted.push(...rows.map((item) => item.threadId))
+            return saved.promise
+          },
         },
         showToast: () => {},
       }),
@@ -512,12 +514,12 @@ test('drag movement scrolls strictly inside 24 pixels, preserves hidden order an
     saved.resolve(false)
     await Vue.nextTick()
     scope.stop()
-    return { changes, order: data.manualOrder, projected, after: sort.value }
+    return { changes, order: submitted, projected, after: sort.value }
   })
   // CHECK proof-early-organize-edge
   assert.deepEqual(proof.changes, [-14, 14])
   // CHECK proof-early-organize-hidden-order
-  assert.deepEqual(proof.order, ['b', 'a', 'old1', 'old2', 'old3'])
+  assert.deepEqual(proof.order, ['b', 'a'])
   // CHECK proof-early-organize-failed-order
   assert.deepEqual([proof.projected, proof.after], ['manual', 'title-desc'])
 })
@@ -698,7 +700,7 @@ test('a write supersedes an old read, blocks competing changes and cannot publis
     unchanged: true,
     locked: true,
   })
-  assert.deepEqual(proof.shown, { pins: [], manualOrder: ['b', 'a'], seen: {} })
+  assert.deepEqual(proof.shown, { pins: [], manualOrder: ['a', 'b'], seen: {} })
   // CHECK proof-early-organize-lost
   assert.ok(!proof.accepted && !proof.loaded)
   assert.deepEqual(proof.busy, [])

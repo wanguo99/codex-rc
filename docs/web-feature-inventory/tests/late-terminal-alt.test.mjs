@@ -1,4 +1,4 @@
-import { assert, test } from './harness.mjs'
+import { assert, button, test } from './harness.mjs'
 import { phone, tick } from './workbench.mjs'
 import { terminal, openReady } from './terminal-fixture.mjs'
 
@@ -6,7 +6,7 @@ test('手机外接键盘的标准粘贴先被捕获，Ctrl Alt V 到达文本框
   terminal(async (ctx) => {
     await openReady(ctx)
     const input = ctx.panel.getByLabel('终端输入')
-    await input.focus()
+    await button(ctx.panel, '系统键盘').tap()
     const caught = await input.evaluate((el) => {
       const keys = []
       el.addEventListener('keydown', (e) =>

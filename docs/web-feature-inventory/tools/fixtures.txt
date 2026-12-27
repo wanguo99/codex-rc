@@ -22,6 +22,8 @@ test_catalog_lifecycle
 test_catalog_queries
 test_directory_tree
 test_preference_slots
+test_thread_cleanup
+test_session_order
 test_commercial_writes_batches
 test_commercial_writes_diagnostics
 test_management
@@ -45,6 +47,7 @@ test_child_approvals
 # 协作、计划、目标、用量、回执和工作台事件。
 test_collaboration
 test_goal_attachments
+test_goal_replacement
 test_goal_files
 test_goal_start
 test_task_progress

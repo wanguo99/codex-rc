@@ -95,14 +95,16 @@ test('状态读超时不擦掉旧槽位，随后恢复，连接变化时不再�
 
 test('终端被动状态无持久清单时仅可查看，粘贴期间开账号窗口撤回读取', () =>
   terminal(async (ctx) => {
-    const { panel, sessionRow, p, header, binary } = ctx
+    const { panel, p, header, binary } = ctx
     await openReady(ctx)
     await button(panel, '收起终端').click()
-    const summary = sessionRow('项目 A').locator('.terminal-summary')
+    await button(p, '当前会话更多操作').click()
+    const summary = p.getByRole('region', { name: '常用操作' }).locator('.terminal-summary')
     await summary.waitFor()
     // CHECK term-local
-    assert.equal(await summary.innerText(), '终端已连接')
+    assert.equal(await summary.innerText(), '终端 · 已连接')
     assert.ok(await summary.isDisabled())
+    await button(p, '关闭会话管理').click()
     await header.click()
     await p.evaluate(() => {
       Object.defineProperty(navigator, 'clipboard', {

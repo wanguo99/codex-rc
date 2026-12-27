@@ -20,9 +20,13 @@ def render():
     entries = load_rows("entries")
     contracts = {row["id"]: row for row in load_rows("api-index")}
     evidence = load_rows("test-evidence")
+    updates = load_rows("changes")
+    changes = {row["id"]: row for row in updates}
     require(evidence[0]["base"] == BASE, "Unexpected evidence base")
     tests = {row["id"]: row for row in evidence if "id" in row}
     ids = {row["id"] for row in entries}
+    require(len(updates) == len(changes) and changes.keys() <= ids, "Invalid update index")
+    require(all(v["kind"] in {"new", "revised", "refs"} for v in updates), "Invalid update class")
     require(len(ids) == len(entries), "Duplicate entry")
     bindings = list(directives(None, None))
     for item in bindings:
@@ -33,8 +37,29 @@ def render():
             require(set(row[field]) <= contracts.keys(), row["id"])
         for field in ("tests", "python"):
             require(set(row["verification"][field]) <= tests.keys(), row["id"])
+    changed = {}
+    for row in load_rows("changed-files"):
+        for side in ("old", "new"):
+            for pair in row["hunks"]:
+                part = pair[side]
+                if not part:
+                    continue
+                for code in part["refs"]:
+                    require(code in ids or code in contracts, ("Missing edit owner", code))
+                    coords = changed.setdefault(code, {}).setdefault(row["file"], {"old": [], "new": []})
+                    start, end = part["start"], part["end"]
+                    coords[side].append(str(start) if start == end else f"{start}–{end}")
     data = json.dumps(
-        dict(entries=entries, api=contracts, tests=tests, bindings=bindings, domains=DOMAINS, base=BASE),
+        dict(
+            entries=entries,
+            api=contracts,
+            tests=tests,
+            bindings=bindings,
+            domains=DOMAINS,
+            base=BASE,
+            changes=changes,
+            edited=changed,
+        ),
         ensure_ascii=False,
         separators=(",", ":"),
     )

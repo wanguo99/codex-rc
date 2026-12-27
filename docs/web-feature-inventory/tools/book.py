@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 import json
 import re
 
-from contracts import DOMAINS, TOOLS, lines, read, require, source, validate_ref
+from contracts import DOMAINS, TOOLS, http_operations, lines, read, require, source, validate_ref
 from ledger import ownership
 from linkage import detailed_links
 from proof import check_ref, status
@@ -49,7 +49,7 @@ def boundaries():
 
 def prepared(original, scan, rows, links):
     require(set(scan["catalog"]) and len(rows) > 0, "Empty inventory")
-    require(len(scan["catalog"]) == 326, "Unexpected inventory base")
+    require(len(scan["catalog"]) == 332, "Unexpected inventory base")
     files = ownership(scan["catalog"])
     sig = set()
     counts = Counter()
@@ -160,21 +160,20 @@ def reachable(scan):
 def contract_locations(original, scan):
     path = "docs/api-v2.json"
     spec = read(original / path)
-    operations = [item["operationId"] for methods in spec["paths"].values() for item in methods.values()]
+    operations = http_operations(spec)
     positions = {
         m[1]: n
         for n, text in enumerate(source(original / path), 1)
         if (m := re.match(r'\s*"operationId": "([\w-]+)",?$', text))
     }
-    require(len(positions) == len(operations) == 113, "Incomplete operation locations")
+    require(len(positions) == len(operations) == 114, "Incomplete operation locations")
     generated = "src/generated-api-v2.ts"
     coordinates = defaultdict(dict)
     for a, b, kind, code in scan["catalog"][generated]["units"]:
         if kind in ("method", "operation"):
             coordinates[code][kind] = "frontend/" + generated + f":{a}-{b}"
     result = {}
-    for n, op in enumerate(operations, 1):
-        code = f"H{n:03}"
+    for code, (_, op) in operations.items():
         require(coordinates[code].keys() == {"method", "operation"}, code)
         result[code] = dict(operationId=op, spec=[f"{path}:{positions[op]}"], **coordinates[code])
     return result

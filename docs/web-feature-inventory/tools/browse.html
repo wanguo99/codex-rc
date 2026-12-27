@@ -85,7 +85,7 @@
       }
       form {
         display: grid;
-        grid-template-columns: minmax(245px, 1fr) auto auto auto auto;
+        grid-template-columns: minmax(220px, 1fr) repeat(5, auto);
         gap: 10px;
         background: var(--paper);
         padding: 14px 26px;
@@ -296,9 +296,9 @@
       #back {
         display: none;
       }
-      @media (max-width: 970px) {
+      @media (max-width: 1120px) {
         form {
-          grid-template-columns: 1fr 1fr 1fr auto;
+          grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
           padding: 12px 16px;
           gap: 8px;
         }
@@ -323,6 +323,9 @@
         form {
           grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
           gap: 7px;
+        }
+        #clear-filters {
+          grid-column: 1/-1;
         }
         form select,
         input,
@@ -443,7 +446,7 @@
         id="search"
         type="search"
         aria-label="查找入口"
-        placeholder="查找名称、编号、源码、绑定或接口"
+        placeholder="查入口、源码、接口或改动=文件名"
         autocomplete="off"
       />
       <select id="domain" aria-label="功能域">
@@ -460,6 +463,13 @@
         <option value="断言通过">含同步断言</option>
         <option value="驱动通过">驱动检查</option>
         <option value="special">有特殊范围</option>
+      </select>
+      <select id="change" aria-label="相对上版">
+        <option value="">全部变化范围</option>
+        <option value="new">新增编号</option>
+        <option value="revised">内容修订</option>
+        <option value="refs">仅定位变化</option>
+        <option value="same">沿用记录</option>
       </select>
       <button id="clear-filters" type="button">清空筛选</button>
     </form>
@@ -480,10 +490,12 @@
     <script id="data" type="application/json">@@BOOK@@</script>
     <script>
       'use strict'
-      const { entries, api, tests, bindings, domains, base } = JSON.parse(
+      const { entries, api, tests, bindings, domains, base, changes, edited } = JSON.parse(
         document.getElementById('data').textContent,
       )
       const get = (id) => document.getElementById(id)
+      const changeLabels = { new: '新增编号', revised: '内容修订', refs: '仅定位变化', same: '沿用记录' }
+      const version = (e) => changes[e.id]?.kind || 'same'
       const form = document.querySelector('form'),
         article = document.querySelector('article')
       function element(tag, text = '', css = '') {
@@ -498,6 +510,28 @@
       const checks = (e) => [...e.verification.tests, ...e.verification.python]
       const byEntry = new Map(entries.map((e) => [e.id, []]))
       for (const item of bindings) for (const id of item.refs) byEntry.get(id).push(item)
+      const owners = (e) => [e.id, ...codes(e)]
+      const edits = new Map(
+        Object.entries(edited).map(([key, paths]) => [
+          key,
+          Object.keys(paths).map((file) => file.toLowerCase()),
+        ]),
+      )
+      function matchesChange(e, name) {
+        return (
+          name.length > 0 &&
+          owners(e).some((k) =>
+            edits
+              .get(k)
+              ?.some(
+                (path) =>
+                  path === name ||
+                  path.endsWith('/' + name) ||
+                  path.split('/').at(-1).split('.').slice(0, -1).join('.') === name,
+              ),
+          )
+        )
+      }
       const words = new Map()
       for (const e of entries) {
         const keys = [
@@ -585,13 +619,55 @@
           box.append(details)
           return details
         }
-        lines(group('操作与结果'), [
+        const behavior = group('操作与结果')
+        lines(behavior, [
+          ['相对上版', changeLabels[version(e)]],
           ['前提', e.when],
           ['权限', e.access],
           ['结果', e.result, 'state'],
           ['例外', e.otherwise],
           ['特殊范围', e.boundary ? e.scope + ' · ' + e.boundary : '', 'note'],
         ])
+        if (version(e) === 'revised') {
+          const fields = {
+            name: '名称',
+            screen: '位置',
+            trigger: '触发',
+            when: '前提',
+            access: '权限',
+            result: '结果',
+            otherwise: '例外',
+            transport: '处理',
+            requires: '上游',
+            examples: '示例',
+            scope: '范围',
+            boundary: '限制',
+          }
+          const previous = fold(behavior, '427337c0', '查看上版修改前的字段')
+          lines(
+            previous,
+            Object.entries(changes[e.id].before).map(([key, old]) => [fields[key], old.length ? old : '—']),
+          )
+        }
+        const relatedEdits = owners(e).flatMap((k) =>
+          Object.entries(edited[k] || {}).map(([file, sides]) => [k, file, sides]),
+        )
+        if (relatedEdits.length) {
+          const panel = fold(behavior, '改动行', '查看旧版与当前版相交的源码及测试')
+          panel.append(
+            element(
+              'p',
+              '入口编号按前端行定位。接口编号按 Python 实现定位。与改动行相交不表示行为一定变化。',
+            ),
+          )
+          for (const [key, file, { old, new: current }] of relatedEdits) {
+            panel.append(element('code', key + ' · ' + file))
+            lines(panel, [
+              ['上版行号', old.join('、')],
+              ['当前行号', current.join('、')],
+            ])
+          }
+        }
         const impl = group('前端与 Python 实现')
         lines(impl, [['前端', e.sources]])
         for (const item of byEntry.get(e.id)) {
@@ -707,24 +783,38 @@
         if (wanted && chosen?.id === wanted)
           list.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' })
       }
+      const apiCode = /^(h\d{3}|[etp]\d{2})$/i
+      function relation(e, code) {
+        const has = (items) => (code ? items.includes(code) : items.length)
+        return has(e.transport) ? 'direct' : has(e.requires) ? 'upstream' : 'other'
+      }
+      function labelRelation(exact) {
+        const option = get('kind').querySelector('option[value="other"]')
+        option.textContent = exact ? '示例或保留' : '其余入口'
+      }
       function filter() {
         const terms = get('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
         const domain = get('domain').value,
           kind = get('kind').value,
-          level = get('level').value
+          level = get('level').value,
+          change = get('change').value
+        const exact = terms.filter((term) => apiCode.test(term)).map((term) => term.toUpperCase())
+        labelRelation(exact.length)
         const expanded = terms.map(
           (term) => new Set(Object.keys(api).filter((k) => routes[k].includes(term))),
         )
         filtered = entries.filter((e) => {
+          if (change && version(e) !== change) return false
           if (domain && !e.id.startsWith(domain + '-')) return false
-          if (kind && kind !== (e.transport.length ? 'direct' : e.requires.length ? 'upstream' : 'other'))
-            return false
+          if (kind && !exact.length && kind !== relation(e)) return false
+          if (kind && exact.some((code) => kind !== relation(e, code))) return false
           if (level && (level === 'special' ? !e.boundary : e.verification.status !== level)) return false
           return terms.every((term, i) => {
+            if (term.startsWith('改动=')) return matchesChange(e, term.slice(3))
             const key = term.toUpperCase()
             if (/^W\d{2}-\d{3}$/.test(key)) return e.id === key
             if (/^W\d{2}$/.test(key)) return e.id.startsWith(key + '-')
-            if (/^(H\d{3}|[ETP]\d{2})$/.test(key)) return codes(e).includes(key)
+            if (apiCode.test(key)) return codes(e).includes(key)
             if (/^(V\d{4}|Y\d{3})$/.test(key)) return checks(e).includes(key)
             return (
               words.get(e.id).includes(term) || (expanded[i].size && codes(e).some((k) => expanded[i].has(k)))
@@ -764,7 +854,8 @@
       })
       function openLink() {
         const landing = location.hash.slice(1).toUpperCase()
-        for (const field of ['search', 'domain', 'kind', 'level']) get(field).value = ''
+        labelRelation(false)
+        for (const field of ['search', 'domain', 'kind', 'level', 'change']) get(field).value = ''
         filtered = entries
         page = 0
         if (indexed.has(landing)) page = Math.floor(entries.indexOf(indexed.get(landing)) / size)

@@ -167,15 +167,21 @@ for (const mobile of [false, true])
         const opener = more(p)
         if (mobile) await opener.tap()
         else await opener.click()
-        const summary = menu.locator('summary').filter({ hasText: '会话管理' })
-        await summary.click()
+        const fold = menu.locator('.all-actions .menu-expand')
+        const last = button(menu, '永久删除')
+        await menu.waitFor()
+        if (!mobile) await fold.click()
         // CHECK life-menu-toggle
-        assert.equal(await button(menu, '复制会话 ID').count(), 0)
-        await summary.press('Enter')
-        await button(menu, '复制会话 ID').waitFor()
-        await summary.press('Space')
-        await gone(button(menu, '复制会话 ID'))
-        await summary.click()
+        assert.ok(await last.isVisible())
+        if (!mobile) {
+          await fold.press('Enter')
+          await gone(last)
+          await fold.press('Space')
+          await last.waitFor()
+          await fold.click()
+          await gone(last)
+        }
+
         const close = button(menu, '关闭会话管理')
         await close.focus()
         await close.press('Shift+Tab')
@@ -192,13 +198,16 @@ for (const mobile of [false, true])
           view = p.viewportSize()
         // CHECK life-place
         assert.ok(
-          area.width <= (mobile ? 340 : 360) &&
+          (mobile
+            ? Math.abs(area.width - view.width) <= 1 && Math.abs(area.height - view.height) <= 1
+            : area.width <= 360) &&
             area.x >= 0 &&
             area.y >= 0 &&
             area.x + area.width <= view.width + 1 &&
             area.y + area.height <= view.height + 1,
         )
-        await p.mouse.click(2, 2)
+        if (mobile) await close.tap()
+        else await p.mouse.click(2, 2)
         await gone(menu)
         await active(opener)
       },
@@ -234,7 +243,8 @@ test('manual clipboard and validation failure avoid opening a terminal', () =>
         },
       }),
     )
-    await button(menu, '复制终端恢复命令').click()
+    await button(menu, '展开全部操作').click()
+    await button(menu.locator('.all-actions'), '复制终端恢复命令').click()
     await p.waitForFunction(() => window.prompts.length === 2)
     // CHECK life-copy-windows
     assert.deepEqual(await p.evaluate(() => window.prompts[1]), [
@@ -242,7 +252,7 @@ test('manual clipboard and validation failure avoid opening a terminal', () =>
       'codex resume --remote unix:// shared',
     ])
     await p.route('**/targets/east/status', (r) => r.fulfill({ json: { targetId: 'other' } }))
-    await button(menu, '复制终端恢复命令').click()
+    await button(menu.locator('.all-actions'), '复制终端恢复命令').click()
     // CHECK life-copy-error
     await menu
       .getByRole('alert')

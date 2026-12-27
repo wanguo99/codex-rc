@@ -52,7 +52,7 @@ test('menu position tracks the anchor on scroll and constrains it when the visua
     assert.equal((await edges())[0], '57px')
   }, fixed))
 
-test('the phone menu is aligned to the right and vertically centered with an enlarged close target', () =>
+test('the phone menu fills the screen with an enlarged close target', () =>
   workbench(async (ctx) => {
     const { page: p, menu } = ctx
     await openRow(ctx, '项目 A')
@@ -60,10 +60,13 @@ test('the phone menu is aligned to the right and vertically centered with an enl
       close = await button(menu, '关闭会话管理').boundingBox()
     // CHECK proof-early-life-center
     assert.ok(
-      Math.abs(rect.x + rect.width - (390 - 14)) <= 1 && Math.abs(2 * rect.y + rect.height - 820) <= 2,
+      Math.abs(rect.x) <= 1 &&
+        Math.abs(rect.y) <= 1 &&
+        Math.abs(rect.width - 390) <= 1 &&
+        Math.abs(rect.height - 820) <= 1,
       JSON.stringify({ rect, close }),
     )
-    assert.ok(rect.width <= 340 && close.width >= 44 && close.height >= 44)
+    assert.ok(close.width >= 44 && close.height >= 44)
     assert.equal(await p.locator('.session-menu-anchored').count(), 0)
   }, handheld))
 
@@ -223,7 +226,10 @@ for (const inline of [false, true])
               if (inline) {
                 await anchor.click()
                 await button(row, rename ? '重命名' : '删除').click()
-              } else await button(menu, action).click()
+              } else {
+                await button(menu, '展开全部操作').click()
+                await button(menu, action).click()
+              }
               const cancel = button(modal, '取消')
               await cancel.waitFor()
               if (rename) {
@@ -302,6 +308,7 @@ test('archived rename and delete carry an explicit archive flag, two operation i
         connectionEpoch: 'west-epoch',
       })
       await more(p).click()
+      await button(menu, '展开全部操作').click()
       await button(menu, '永久删除').click()
       await button(dialog(p, '永久删除会话'), '确认删除').click()
       await gone(sessionRow('更改名称'))

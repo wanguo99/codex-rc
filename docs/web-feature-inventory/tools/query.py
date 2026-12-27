@@ -109,8 +109,28 @@ def related(item, key):
     return key in item["verification"]["tests"] or key in item["verification"]["python"]
 
 
+def changed_files(name):
+    """Look up exact changed paths and their old and new owners, including deletions."""
+    hits = []
+    for row in rows("changed-files"):
+        path = row["file"]
+        if path != name and not path.endswith("/" + name) and Path(path).stem != name:
+            continue
+        keys = {
+            side: sorted({key for h in row["hunks"] if h[side] for key in h[side]["refs"]})
+            for side in ("old", "new")
+        }
+        hits.append(dict(file=path, reason=row["reason"], **keys))
+    if not hits:
+        raise ValueError(f"两版改动对照中无此文件 {name}")
+    return hits
+
+
 def select(args):
     table = index("entries")
+    changes = index("changes") if args.change else {}
+    files = changed_files(args.changed_file) if args.changed_file else []
+    owners = {k for row in files for side in ("old", "new") for k in row[side]}
     api = index("api-index")
     tests = index("test-evidence")
     for key, data in [(args.key, table), (args.api, api), (args.test, tests)]:
@@ -124,14 +144,21 @@ def select(args):
     implementations = [key for key, item in api.items() if args.python and implementation(item, args.python)]
     selected = []
     for key, item in table.items():
+        if files and key not in owners and not any(k in owners for k in addresses(item)):
+            continue
+        if args.change and changes.get(key, {}).get("kind", "same") != args.change:
+            continue
         if args.key and key != args.key:
             continue
         if args.domain and not key.startswith(args.domain + "-"):
             continue
         if args.api and args.api not in addresses(item):
             continue
-        if args.direct and args.api not in item["transport"]:
-            continue
+        if args.relation:
+            if args.api not in item[args.relation]:
+                continue
+            if args.relation == "requires" and args.api in item["transport"]:
+                continue
         if args.test and not related(item, args.test):
             continue
         if (args.source or args.binding) and key not in ref_ids:
@@ -167,6 +194,7 @@ def select(args):
                 codes.append(key)
     return dict(
         entries=selected,
+        changedFiles=files,
         sections=cuts,
         bindings=bound,
         api=[api[k] for k in codes],
@@ -175,6 +203,8 @@ def select(args):
 
 
 def show(data, detail):
+    for item in data["changedFiles"]:
+        print(item["file"], item["reason"], "旧侧关联", len(item["old"]), "新侧关联", len(item["new"]))
     for cut in data["sections"]:
         print(
             f"{cut['file']}:{cut['start']}-{cut['end']}",
@@ -247,21 +277,44 @@ def main():
     parser.add_argument("key", nargs="?", type=str.upper, help="入口编号，如 W17-025")
     parser.add_argument("--domain", type=str.upper, help="功能域，如 W17")
     parser.add_argument("--api", type=str.upper, help="处理、上游或示例编号，如 H053、E01、T01、P01")
-    parser.add_argument("--direct", action="store_true", help="仅保留直接处理该接口的记录")
     parser.add_argument(
-        "--source", help="源码短名或前端路径，可加原始行号或范围，如 SessionWorkspace:2700-2701"
+        "--change",
+        choices=["new", "revised", "refs", "same"],
+        help="按上版清单筛选新增编号、内容修订、仅定位变化或沿用记录",
     )
+    parser.add_argument(
+        "--changed-file", help="按两版差异行反查入口，接受路径、文件名或短名，如 session_order.py"
+    )
+    relations = parser.add_mutually_exclusive_group()
+    for option, field, help_text in [
+        ("--direct", "transport", "直接处理指定接口的记录"),
+        ("--upstream", "requires", "仅依赖指定接口且不直接处理它的记录"),
+        ("--example", "examples", "指定接口的教程和保留适配器"),
+    ]:
+        relations.add_argument(option, dest="relation", action="store_const", const=field, help=help_text)
+    parser.add_argument("--source", help="源码短名或前端路径，可加原始行号或范围，如 SessionWorkspace:2514")
     parser.add_argument("--binding", help="精确匹配 Vue 指令，保留修饰符，如 @keydown.esc.stop、v-model")
-    parser.add_argument("--python", help="Python 文件、行号范围或限定函数名，如 server/controls.py:600-610")
+    parser.add_argument("--python", help="Python 文件、行号范围或限定函数名，如 server/controls.py:618-633")
     parser.add_argument("--test", type=str.upper, help="直接关联的 V/Y 号，Y 号另展示实测路由")
     parser.add_argument("--search", help="入口正文或标题关键词")
     parser.add_argument("--detail", action="store_true", help="为每条匹配展示详情")
     parser.add_argument("--json", action="store_true", help="输出 JSON")
     args = parser.parse_args()
-    if args.direct and not args.api:
-        parser.error("--direct 需要 --api")
+    if args.relation and not args.api:
+        parser.error("按关系筛选时还需指定 --api")
     if not any(
-        [args.key, args.domain, args.api, args.source, args.test, args.search, args.binding, args.python]
+        [
+            args.key,
+            args.domain,
+            args.api,
+            args.source,
+            args.test,
+            args.search,
+            args.binding,
+            args.python,
+            args.change,
+            args.changed_file,
+        ]
     ):
         parser.error("请指定入口编号或筛选条件")
     try:

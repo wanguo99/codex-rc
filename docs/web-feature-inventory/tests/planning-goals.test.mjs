@@ -41,7 +41,7 @@ const stage = async (p, opts = {}) => {
         scope: { target: 'demo', epoch: 'e', threadId: 'shared' },
         current: () => true,
         writable: () => true,
-        planStartAllowed: true,
+        mode: { enabled: true, changing: false },
         'onUpdate:section': (value) => {
           window.props.section = value
         },
@@ -138,7 +138,7 @@ test('当前主线的双选创建在手机上可只保存暂停目标，不发�
       await open()
       await input.fill('保留我的聊天草稿')
       await button(p, '当前会话更多操作').tap()
-      await button(p, '任务目标').tap()
+      await button(p.locator('.interactions'), '任务目标').tap()
       await create(p)
       await button(p, '仅创建目标').tap()
       await p.getByText('已暂停', { exact: true }).waitFor()
@@ -365,7 +365,7 @@ test('方案预览独立核对目标、版本、模式和交互，失效时不�
     assert((await button(p, '仅创建目标').isDisabled()) && (await button(p, '创建并开始').isDisabled()))
     assert.equal(await field.inputValue(), '我保存的目标修改')
   }
-  await patch(p, { thread, planStartAllowed: false })
+  await patch(p, { thread, mode: { enabled: false, changing: false } })
   // CHECK planning-not-allowed
   await p.getByText(/暂时无法开始，请核对会话状态/).waitFor()
   await p.evaluate(

@@ -114,7 +114,7 @@ for (const blocking of [undefined, false]) {
         // CHECK path-mid-legacy-block
         assert.equal(await input.getAttribute('placeholder'), before)
         await button(p, '当前会话更多操作').click()
-        const muted = menu.getByRole('switch', { name: '会话勿扰' })
+        const muted = button(menu, '会话勿扰')
         await muted.click()
         const after = blocking === false ? normal : '暂不可发送 · Shift+Enter 换行'
         await p.getByPlaceholder(after, { exact: true }).waitFor()

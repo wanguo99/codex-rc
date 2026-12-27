@@ -82,19 +82,19 @@ test('桌面终端恢复会话时仅把焦点移到聊天输入框，原请求�
     assert.equal(await input.inputValue(), '')
   }))
 
-test('面板内核对过程中收起终端，当前通道后到的有效清单仍更新会话行', () =>
+test('面板内核对过程中收起终端，当前通道后到的有效清单仍更新会话菜单', () =>
   terminal(
     async (ctx) => {
-      const { panel, sessionRow, last, openFrames, messages, closed } = ctx
+      const { panel, p, last, openFrames, messages, closed } = ctx
       await openReady(ctx)
-      const summary = sessionRow('项目 A').locator('.terminal-summary')
-      await summary.filter({ hasText: '前台空闲' }).waitFor()
+      const summary = p.locator('.terminal-summary')
+      await panel.locator('summary').filter({ hasText: '前台空闲' }).waitFor()
       const ws = last()
       const inspect = button(panel, '刷新终端状态')
       await inspect.click()
       await panel.getByText('核对中', { exact: true }).waitFor()
       await button(panel, '收起终端').click()
-      await gone(panel)
+      await button(p, '当前会话更多操作').click()
       assert.equal(messages.filter((f) => f.type === 'inspect').length, 1)
       send(ws, { type: 'inventory', slots: [slot(1, 'active', 1700000000800)] })
       await summary.filter({ hasText: '运行中' }).waitFor()

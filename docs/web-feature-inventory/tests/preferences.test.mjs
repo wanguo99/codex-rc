@@ -1,7 +1,7 @@
 import { test, assert, button, component } from './harness.mjs'
 import { workbench, phone, tick, gone } from './workbench.mjs'
 const thread = (ctx, title = '项目 A') => ctx.sessionRow(title).locator('.thread-row')
-const preferred = (r) => r.request().method() === 'PATCH' && r.url().endsWith('/preferences')
+const preferred = (r) => r.request().method() === 'PATCH' && r.url().endsWith('/session-order')
 const sort = (p) => p.getByLabel('会话排序', { exact: true })
 
 test('mobile history scan uses six candidates, continues and labels partial results', () =>
@@ -114,7 +114,7 @@ test('temporary and read-only preference scopes', () =>
       await button(menu, '置顶会话').click()
       await ctx.sessionRow('项目 A').getByTitle('已置顶').waitFor()
       // CHECK organize-temporary
-      assert.equal(preferenceWrites.length, 0)
+      assert.equal(preferenceWrites.length + ctx.sessionOrderWrites.length, 0)
     },
     {},
     (ctx) => {
@@ -145,6 +145,7 @@ test('keyboard, optimistic ordering and stale result rollback', () =>
   workbench(async (ctx) => {
     const { page: p, preferences } = ctx
     const current = thread(ctx)
+    await ctx.deviceFilter.selectOption('east')
     for (const [key, order] of [
       ['ArrowDown', ['auxiliary-id', 'shared']],
       ['ArrowUp', ['shared', 'auxiliary-id']],
@@ -157,13 +158,23 @@ test('keyboard, optimistic ordering and stale result rollback', () =>
     }
     await sort(p).selectOption('recent')
     let attempts = 0
-    await p.route('**/targets/east/preferences', async (r) => {
+    await p.route('**/session-order', async (r) => {
       if (r.request().method() !== 'PATCH') return r.fallback()
       attempts++
-      await r.fulfill({ json: { ...preferences.east, targetId: 'east', epoch: 'other' } })
+      await r.fulfill({
+        json: [
+          {
+            ...preferences.east,
+            targetId: 'east',
+            epoch: 'other',
+            revision: preferences.east.revision + 1,
+            manualRanks: { 'auxiliary-id': 0, shared: 1 },
+          },
+        ],
+      })
     })
     await current.press('ArrowDown')
-    await p.getByText('east · 偏好作用域已变化，请重新核对。').waitFor()
+    await p.getByText('east · 会话排序结果不完整，请刷新。').waitFor()
     await tick(p)
     assert.equal(await sort(p).inputValue(), 'recent')
     // CHECK organize-conflict
@@ -209,7 +220,7 @@ test('reduced motion and cancelled drags never write a new order', () =>
       await gone(ghost)
       await p.mouse.up()
       await tick(p)
-      assert.equal(preferenceWrites.length, 0)
+      assert.equal(preferenceWrites.length + ctx.sessionOrderWrites.length, 0)
     }
     // CHECK organize-drag
     assert.deepEqual(
@@ -218,7 +229,7 @@ test('reduced motion and cancelled drags never write a new order', () =>
     )
   }))
 
-test('all four reorder scope changes cancel the current drag', async (t) => {
+test('all five reorder scope changes cancel the current drag', async (t) => {
   const p = await component(t)
   const records = await p.evaluate(async () => {
     const { useSessionReorder } = await import('/src/workspace/sessionReorderStore.ts')
@@ -226,25 +237,27 @@ test('all four reorder scope changes cancel the current drag', async (t) => {
     const scope = Vue.effectScope()
     const row = { target: 'east', epoch: '1', threadId: 'a' }
     const peers = [row, { ...row, threadId: 'b' }]
-    const resetOn = [Vue.ref('all'), Vue.ref(''), Vue.ref(''), Vue.ref(false)]
+    const resetOn = [Vue.ref('all'), Vue.ref(''), Vue.ref(''), Vue.ref('recent'), Vue.ref(false)]
     const instance = scope.run(() =>
       useSessionReorder({
-        batchMode: resetOn[3],
+        batchMode: resetOn[4],
         archived: Vue.ref(false),
         reorderPeers: Vue.ref(new Map([[rowKey(row), peers]])),
         list: Vue.ref(null),
-        sort: Vue.ref('recent'),
-        prefs: { editable: () => true, busy: Vue.ref({}) },
+        sort: resetOn[3],
+        prefs: {
+          pendingEdit: () => undefined,
+          reorder: () => {
+            throw new Error('unexpected write')
+          },
+        },
         currentRow: () => row,
         resetOn,
-        changePreference: () => {
-          throw new Error('unexpected write')
-        },
         showToast: () => {},
       }),
     )
     const outcomes = []
-    for (const [n, v] of ['active', 'east', 'q', true].entries()) {
+    for (const [n, v] of ['active', 'east', 'q', 'manual', true].entries()) {
       instance.startDrag(row, { isPrimary: true, pointerId: 7 })
       outcomes.push(!!instance.drag.value)
       resetOn[n].value = v
@@ -255,5 +268,5 @@ test('all four reorder scope changes cancel the current drag', async (t) => {
     return outcomes
   })
   // CHECK organize-reset
-  assert.deepEqual(records, [true, false, true, false, true, false, true, false])
+  assert.deepEqual(records, [true, false, true, false, true, false, true, false, true, false])
 })

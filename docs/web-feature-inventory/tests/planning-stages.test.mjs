@@ -1,6 +1,6 @@
 import { assert, test, component, mount, emitted, patch, button, active } from './harness.mjs'
 import { workbench, phone, gone } from './workbench.mjs'
-
+import { mountPlan } from './refresh-plan-mount.mjs'
 const proposal = {
   text: '## 检查方案',
   revision: 'b'.repeat(64),
@@ -17,7 +17,7 @@ const plan = {
   steps: [step('准备', 'completed'), step('动手', 'inProgress'), step('收尾', 'pending')],
 }
 const openPlan = (p, data = {}, thread = attached) =>
-  mount(p, 'workspace/TaskPlan.vue', { thread, data, busy: false }, ['goal', 'discuss'])
+  mountPlan(p, { thread, data, busy: false }, ['goal', 'discuss'])
 
 test('本轮清单按原生首个进行项高亮，异常行和越界时间保留保守呈现', async (t) => {
   const p = await component(t)

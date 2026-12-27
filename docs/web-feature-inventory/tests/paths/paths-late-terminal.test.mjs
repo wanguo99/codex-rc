@@ -56,30 +56,47 @@ test('就绪前和就绪后超限的二进制输出都不进入终端，关闭�
     () => {},
   ))
 
-test('单独收到槽位清单时更新会话列表，未调用主动核对或打开第二个窗口', () =>
+test('单独收到槽位清单时更新会话菜单，未调用主动核对或打开第二个窗口', () =>
   terminal(
     async (ctx) => {
       await openReady(ctx)
-      const { panel, sessionRow, last, messages, openFrames } = ctx
-      const summary = sessionRow('项目 A').locator('.terminal-summary')
+      const { panel, p, last, messages, openFrames } = ctx
+      const reveal = async () => {
+        await button(panel, '收起终端').click()
+        await button(p, '当前会话更多操作').click()
+        const summary = p.getByRole('region', { name: '常用操作' }).locator('.terminal-summary')
+        await summary.waitFor()
+        return summary
+      }
+      const resume = async () => {
+        await button(p, '关闭会话管理').click()
+        await ctx.header.click()
+        await panel.waitFor()
+      }
+      const summary = await reveal()
       await summary.filter({ hasText: '状态未知' }).waitFor()
       // CHECK path-terminal-ready-label
-      assert.equal(await summary.innerText(), '终端状态未知')
+      assert.equal(await summary.innerText(), '终端 · 状态未知')
+      await resume()
       // CHECK path-terminal-ready-slot
       assert.equal(await button(panel, '终端 3').getAttribute('aria-pressed'), 'true')
       assert.equal(await button(panel, '终端 1').count(), 0)
       assert.equal(await button(panel, '终端 2').count(), 0)
       send(last(), { type: 'inventory', slots: [slot(3, 'idle'), slot(2, 'active')] })
+      await reveal()
       await summary.filter({ hasText: /终端 ×2 · 运行中/ }).waitFor()
+      await resume()
       // CHECK path-terminal-slot-added
       assert.equal(await button(panel, '终端 2').getAttribute('aria-pressed'), 'false')
       send(last(), {
         type: 'inventory',
         slots: [slot(3, 'idle'), slot(2, 'ended', 1700000000100)],
       })
+      await reveal()
       await summary.filter({ hasText: /终端 ×1 · 前台空闲/ }).waitFor()
       // CHECK path-terminal-inventory
       assert.match(await summary.innerText(), /终端 ×1 · 前台空闲/)
+      await resume()
       assert.equal(await button(panel, '终端 2').count(), 0)
       assert.equal(messages.filter((f) => f.type === 'inspect').length, 0)
       assert.equal(openFrames().length, 1)

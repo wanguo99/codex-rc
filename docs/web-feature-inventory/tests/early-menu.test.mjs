@@ -58,20 +58,22 @@ for (const archive of [false, true]) {
         await entry.locator('.thread-row').tap()
         const opener = button(p, '当前会话更多操作')
         await opener.tap()
-        const details = menu.locator('summary').filter({ hasText: '会话管理' })
-        const copy = button(menu, '复制会话 ID')
-        await details.tap()
-        // CHECK early-touch-collapse
-        await copy.waitFor({ state: 'hidden' })
-        await details.tap()
-        // CHECK early-touch-expand
+        const group = menu.locator('.all-actions')
+        const copy = button(group, '复制会话 ID')
         await copy.waitFor()
+        // CHECK early-touch-collapse
+        assert.equal(await button(group, '收起全部操作').count(), 0)
+        await button(group, '永久删除').scrollIntoViewIfNeeded()
+        // CHECK early-touch-expand
+        assert.equal(await button(group, '展开全部操作').count(), 0)
+        assert.equal(await copy.count(), 1)
+
         await copy.tap()
         await menu.getByText('已复制会话 ID', { exact: true }).waitFor()
         // CHECK early-touch-copy
         assert.equal(await p.evaluate(() => window.copied), 'created-1')
         if (!archive) {
-          await button(menu, '复制终端恢复命令').tap()
+          await button(group, '复制终端恢复命令').tap()
           await menu.getByText('已复制终端恢复命令', { exact: true }).waitFor()
           // CHECK early-touch-command
           assert.match(await p.evaluate(() => window.copied), /^codex resume .* created-1$/)
@@ -83,8 +85,9 @@ for (const archive of [false, true]) {
         await menu.waitFor()
         await p.touchscreen.tap(3, 3)
         // CHECK early-touch-scrim
-        await menu.waitFor({ state: 'detached' })
-        await opener.tap()
+        assert.equal(await menu.isVisible(), true)
+        assert.equal(await opener.isVisible(), true)
+
         const actions = archive ? [['恢复归档', modal(p, '恢复归档')]] : [['重命名', rename]]
         actions.push(['永久删除', deletion])
         for (const [action, target] of actions) {

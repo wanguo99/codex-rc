@@ -77,14 +77,24 @@ test('手机外接键盘字母转为单个控制字符，粘贴快捷键走浏�
   terminal(async (ctx) => {
     await openReady(ctx)
     const input = ctx.panel.getByLabel('终端输入')
-    await input.focus()
+    await button(ctx.panel, '系统键盘').tap()
+    const initial = await input.evaluate((el) =>
+      Array.from('abcdefghijklm', (key) =>
+        el.dispatchEvent(
+          new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }),
+        ),
+      ),
+    )
+    // CHECK refresh-term-physical-m
+    assert.equal(await ctx.panel.locator('.terminal-keyboard.read').count(), 1)
+    await button(ctx.panel, '系统键盘').tap()
     const codes = await input.evaluate((el) => {
       const dispatch = (key, extra = {}) =>
         el.dispatchEvent(
           new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true, ...extra }),
         )
       return {
-        keys: Array.from('abcdefghijklmnopqrstuvwxyz', (letter) => dispatch(letter)),
+        keys: Array.from('nopqrstuvwxyz', (letter) => dispatch(letter)),
         upper: dispatch('Z'),
         meta: dispatch('k', { metaKey: true }),
         punctuation: dispatch('['),
@@ -94,7 +104,7 @@ test('手机外接键盘字母转为单个控制字符，粘贴快捷键走浏�
     const alphabet = Array.from({ length: 26 }, (_, i) => i + 1)
     // CHECK late-terminal-control-letter
     assert.deepEqual(
-      codes.keys,
+      [...initial, ...codes.keys],
       alphabet.map((n) => n === 22),
     )
     assert.equal(codes.upper, false)
@@ -112,10 +122,10 @@ test('手机辅助 Ctrl 处理各字母及符号，仅作用一次，输入 V �
     )
     const ctrl = button(panel, 'Ctrl')
     const input = panel.getByLabel('终端输入')
-    await input.focus()
+    await button(panel, '系统键盘').tap()
     const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ@[\\]^_'
-    const states = await input.evaluate(
-      (el, characters) => {
+    const insert = (letters) =>
+      input.evaluate((el, characters) => {
         const ctrl = [...document.querySelectorAll('.aux button')].find((b) => b.innerText === 'Ctrl')
         return Array.from(characters, (letter) => {
           ctrl.click()
@@ -123,9 +133,12 @@ test('手机辅助 Ctrl 处理各字母及符号，仅作用一次，输入 V �
           el.dispatchEvent(new InputEvent('input', { bubbles: true, data: letter }))
           return el.value
         })
-      },
-      characters.replace('V', ''),
-    )
+      }, letters)
+    const states = await insert('ABCDEFGHIJKLM')
+    // CHECK refresh-term-assist-m
+    assert.equal(await panel.locator('.terminal-keyboard.read').count(), 1)
+    await button(panel, '系统键盘').tap()
+    states.push(...(await insert(characters.slice(13).replace('V', ''))))
     const expected = Array.from(characters.replace('V', ''), (c) =>
       String.fromCharCode(c.charCodeAt(0) & 31),
     ).join('')
@@ -152,6 +165,8 @@ test('切换手机修饰键时最后一次选择生效，Ctrl+C 和回车独立�
   terminal(async (ctx) => {
     const { panel, p } = ctx
     await openReady(ctx)
+    await button(panel, '系统键盘').tap()
+    await button(panel, '更多按键').tap()
     const ctrl = button(panel, 'Ctrl'),
       alt = button(panel, 'Alt')
     await ctrl.tap()
@@ -172,7 +187,8 @@ test('切换手机修饰键时最后一次选择生效，Ctrl+C 和回车独立�
     await button(panel, '回车').tap()
     // CHECK late-terminal-enter-first
     await bytes(ctx, '\x1bd\x04\x03\r')
-    for (const key of [ctrl, alt]) assert.equal(await key.getAttribute('aria-pressed'), 'false')
+    for (const key of [ctrl, alt]) assert.equal(await key.count(), 0)
+    assert.equal(await panel.locator('.terminal-keyboard.read').count(), 1)
   }, phone))
 
 test('迟到的粘贴不会盖过后一次剪贴板读取、系统粘贴、输出快照或组合输入', () =>

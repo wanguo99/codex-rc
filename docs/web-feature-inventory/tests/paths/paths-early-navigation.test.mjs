@@ -60,7 +60,7 @@ test('moving a second finger cancels the preview and a committed header swipe pr
     await swipe(header, 240, -160)
     await menu.waitFor()
     // CHECK path-early-nav-header
-    assert.equal(await menu.locator('.menu-session-title').innerText(), '项目 A')
+    assert.equal(await menu.locator('.menu-context h2').innerText(), '项目 A')
     assert.deepEqual(await current(p), prior)
     await swipe(menu, 90, 180)
     await gone(menu)
@@ -91,35 +91,51 @@ test('moving a second finger cancels the preview and a committed header swipe pr
   }, compact))
 
 for (const mobile of [false, true]) {
-  test('the native session group hides all management sections but keeps the current menu ' + mobile, () =>
+  test('the desktop preview folds and the full screen phone list stays expanded ' + mobile, () =>
     workbench(
       async ({ page: p, sessionRow, menu, lifecycleWrites }) => {
         const activate = (el) => (mobile ? el.tap() : el.click())
         await activate(sessionRow('示例窗口').locator('.thread-row'))
         const opener = button(p, '当前会话更多操作')
         await activate(opener)
-        const summary = menu.locator('summary').filter({ hasText: '会话管理' })
+        const group = menu.locator('.all-actions')
+        const fold = group.locator('.menu-expand')
         const visible = () =>
-          Promise.all(['重命名', '复制会话 ID', '永久删除'].map((name) => button(menu, name).isVisible()))
-        await button(menu, '永久删除').waitFor()
-        for (const key of mobile ? ['tap'] : ['Enter', 'Space']) {
-          const toggle = () => (mobile ? summary.tap() : summary.press(key))
-          await toggle()
-          // CHECK path-early-menu-fold
-          assert.deepEqual(await visible(), [false, false, false])
-          assert.ok(await menu.isVisible())
-          await toggle()
-          // CHECK path-early-menu-show
+          Promise.all(['重命名', '复制会话 ID', '永久删除'].map((name) => button(group, name).isVisible()))
+        await group.waitFor()
+        if (mobile) {
+          await p.setViewportSize({ width: 320, height: 460 })
+          await tick(p)
+          await button(group, '永久删除').scrollIntoViewIfNeeded()
+          assert.ok(await group.locator('.menu-grid').evaluate((el) => el.scrollTop > 0))
+          assert.equal(await fold.count(), 0)
           assert.deepEqual(await visible(), [true, true, true])
-          assert.equal(await menu.locator('.menu-session-title').innerText(), '示例窗口')
+          await button(group, '重命名').scrollIntoViewIfNeeded()
+          assert.deepEqual(await visible(), [true, true, true])
+        } else {
+          for (const key of ['Enter', 'Space']) {
+            // CHECK path-early-menu-fold
+            assert.deepEqual(await visible(), [true, true, false])
+            assert.equal(await fold.getAttribute('aria-expanded'), 'false')
+            await fold.press(key)
+            // CHECK path-early-menu-show
+            assert.deepEqual(await visible(), [true, true, true])
+            assert.equal(await fold.getAttribute('aria-expanded'), 'true')
+            await fold.press(key)
+            assert.deepEqual(await visible(), [true, true, false])
+          }
         }
+        assert.equal(await menu.locator('.menu-context h2').innerText(), '示例窗口')
+
         if (!mobile) return
-        for (const method of ['button', 'backdrop']) {
+        for (const method of ['button', 'edgeThenButton']) {
           if (method === 'button') await button(menu, '关闭会话管理').tap()
           else {
             await opener.tap()
             await menu.waitFor()
             await p.touchscreen.tap(3, 3)
+            assert.ok(await menu.isVisible())
+            await button(menu, '关闭会话管理').tap()
           }
           await gone(menu)
           await tick(p)

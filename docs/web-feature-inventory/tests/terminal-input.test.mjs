@@ -13,7 +13,7 @@ test('手机辅助键、下一键修饰、原生键盘键及取消修饰', () =>
     const { panel, p } = ctx
     await openReady(ctx)
     const keyboard = panel.getByLabel('终端输入')
-    await keyboard.focus()
+    await button(panel, '系统键盘').tap()
     const keys = {
       Enter: '\r',
       Backspace: '\x7f',
@@ -26,15 +26,16 @@ test('手机辅助键、下一键修饰、原生键盘键及取消修饰', () =>
     }
     let expected = ''
     for (const [key, value] of Object.entries(keys)) {
-      await keyboard.focus()
+      if (!(await panel.locator('.native-input:focus').count())) await button(panel, '系统键盘').tap()
       await p.keyboard.press(key)
       // CHECK term-native-key
       await waitText(ctx, (expected += value))
     }
-    await keyboard.focus()
+    if (!(await panel.locator('.native-input:focus').count())) await button(panel, '系统键盘').tap()
     await p.keyboard.press('Control+D')
     // CHECK term-ctrl-key
     await waitText(ctx, (expected += '\x04'))
+    await button(panel, '更多按键').tap()
     for (const [key, value] of Object.entries({
       Tab: '\t',
       Esc: '\x1b',
@@ -53,6 +54,10 @@ test('手机辅助键、下一键修饰、原生键盘键及取消修饰', () =>
       ['Alt', '\x1bq'],
       ['Ctrl', '\x11'],
     ]) {
+      if (!(await panel.locator('.native-input:focus').count())) {
+        await button(panel, '系统键盘').tap()
+        await button(panel, '更多按键').tap()
+      }
       const b = button(panel, key)
       await b.tap()
       assert.equal(await b.getAttribute('aria-pressed'), 'true')
@@ -69,7 +74,8 @@ test('手机辅助键、下一键修饰、原生键盘键及取消修饰', () =>
       assert.equal(await b.getAttribute('aria-pressed'), 'false')
       await b.tap()
       await keyboard.blur()
-      assert.equal(await b.getAttribute('aria-pressed'), 'false')
+      assert.equal(await b.count(), 0)
+      assert.equal(await panel.locator('.terminal-keyboard.read').count(), 1)
     }
   }, phone))
 
@@ -80,7 +86,7 @@ test('手机 beforeinput 删除与回车，候选期间忽略、失焦清空，�
     const k = panel.getByLabel('终端输入')
     let expected = ''
     const before = async (inputType, data = null, cancelable = true) => {
-      await k.focus()
+      if (!(await panel.locator('.native-input:focus').count())) await button(panel, '系统键盘').tap()
       return k.evaluate(
         (el, params) => el.dispatchEvent(new InputEvent('beforeinput', { ...params, bubbles: true })),
         { inputType, data, cancelable },
@@ -123,7 +129,7 @@ test('手机 beforeinput 删除与回车，候选期间忽略、失焦清空，�
     await tick(ctx.p)
     // CHECK term-abort-ime
     assert.deepEqual([await k.inputValue(), ctx.text()], ['', expected])
-    await k.focus()
+    await button(panel, '系统键盘').tap()
     await k.fill('two\nlines')
     // CHECK term-typed-paste
     await panel.getByRole('dialog', { name: '确认粘贴' }).waitFor()

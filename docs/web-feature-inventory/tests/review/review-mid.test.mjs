@@ -169,7 +169,7 @@ test('没有同组阻塞项时不可排队，缺关闭版本只允许在本页�
   assert.deepEqual(await legacy.count(), { sends: 0, queues: 0 })
 })
 
-test('从长计划切到长目标再切回时，重读对应分区、将阅读起点复位并聚焦标题', async (t) => {
+test('从长计划切到长目标再切回时，重读对应分区、恢复各自的阅读位置并聚焦标题', async (t) => {
   const p = await component(t, { viewport: { width: 890, height: 540 } })
   await p.evaluate(async () => {
     window.reads = []
@@ -194,7 +194,7 @@ test('从长计划切到长目标再切回时，重读对应分区、将阅读�
       environment: '示例',
       current: () => true,
       writable: () => false,
-      planStartAllowed: false,
+      mode: { enabled: false, changing: false },
       'onUpdate:section': (key) => {
         window.props.section = key
       },
@@ -233,7 +233,7 @@ test('从长计划切到长目标再切回时，重读对应分区、将阅读�
       top: document.querySelector('.progress-body').scrollTop,
     }))
   await action('任务目标').waitFor()
-  await scrollDown()
+  const planTop = (await scrollDown().then(state)).top
   await action('任务目标').click()
   await action('工作计划').waitFor()
   await tick(p)
@@ -251,9 +251,9 @@ test('从长计划切到长目标再切回时，重读对应分区、将阅读�
     reads: ['plan', 'goal', 'plan'],
     resets: [
       ['任务目标', 0, 0],
-      ['工作计划', 0, 0],
+      ['工作计划', 0, planTop],
     ],
-    top: 0,
+    top: planTop,
   })
   assert.ok(await focused(heading('工作计划')))
   assert.equal(await body.getByText(/长目标示例/).count(), 0)

@@ -1,6 +1,6 @@
 import { assert, button, component, emitted, focused, mount, patch, test } from '../harness.mjs'
 import { workbench } from '../workbench.mjs'
-
+import { progress } from '../refresh-plan-progress.mjs'
 const modifiers = ['Shift', 'Control', 'Alt', 'Meta']
 const prompt = {
   key: 'question',
@@ -274,7 +274,7 @@ test('常用提示词弹窗内反向 Tab 进入原工作台，外部 Esc 保留�
 
 test('工作计划浮窗自身聚焦时，带修饰键的四向移动和 Home 仍更新浮窗布局', async (t) => {
   const p = await component(t)
-  await mount(p, 'workspace/PlanWindow.vue', { label: '工作计划' })
+  await progress(p, { section: 'plan' })
   const dialog = p.locator('.plan-window')
   const position = () => dialog.evaluate((el) => [el.offsetLeft, el.offsetTop])
   const [x, y] = await position()
@@ -296,9 +296,9 @@ test('工作计划浮窗自身聚焦时，带修饰键的四向移动和 Home �
     // CHECK path-mid-plan-home
     assert.deepEqual(await position(), [x, y])
     assert.ok(
-      await dialog.evaluate(
-        (el) => !el.style.getPropertyValue('--plan-x') && !el.style.getPropertyValue('--plan-y'),
-      ),
+      await p
+        .locator('.plan-layer')
+        .evaluate((el) => !el.style.getPropertyValue('--plan-x') && !el.style.getPropertyValue('--plan-y')),
     )
   }
 })

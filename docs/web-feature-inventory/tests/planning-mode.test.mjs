@@ -158,7 +158,7 @@ test('离开 Plan 或切换选择清理提示，缺少修订和未确认轮次�
       },
     })
     app.mount('#app')
-    await mode.toggle()
+    await mode.control.value.toggle()
     const note = mode.notice.value
     control.value.thread.collaborationMode = 'default'
     await nextTick()
@@ -175,7 +175,7 @@ test('离开 Plan 或切换选择清理提示，缺少修订和未确认轮次�
     ]) {
       const prev = control.value.thread
       control.value.thread = { ...prev, ...patch }
-      flags.push(mode.enabled.value)
+      flags.push(mode.control.value.enabled)
       control.value.thread = prev
     }
     const final = mode.notice.value
@@ -190,8 +190,8 @@ test('离开 Plan 或切换选择清理提示，缺少修订和未确认轮次�
   await mount(p, 'workspace/ComposerStatus.vue', {
     thread: { attached: true },
     notice: '',
-    enabled: false,
-    changing: false,
+    control: { enabled: false, changing: false },
+    retry: null,
   })
   // CHECK planning-no-revision
   await p.getByText('Plan 待核对').waitFor()
@@ -220,9 +220,9 @@ test('发送进度请求时锁定操作，失败可再发，成功保持禁用�
   })
   const action = button(p, '更新工作计划')
   // CHECK planning-idle-hint
-  await p.getByText(/开启新一轮核对进度/).waitFor()
+  await p.getByText(/新开一轮核对进度/).waitFor()
   await action.click()
-  await p.getByText(/正在核对本轮状态/).waitFor()
+  await button(p, '正在发送…').waitFor()
   // CHECK planning-sending
   assert(await button(p, '正在发送…').isDisabled())
   await p.evaluate(() => window.done('合成核对失败'))
@@ -231,7 +231,7 @@ test('发送进度请求时锁定操作，失败可再发，成功保持禁用�
   assert(await action.isEnabled())
   await action.click()
   await p.evaluate(() => window.done(''))
-  await p.getByText(/已发送请求/).waitFor()
+  await p.getByText(/已发送，等待 Codex 上报/).waitFor()
   assert(await action.isDisabled())
   const calls = await p.evaluate(() => window.callsToProgress)
   // CHECK planning-update-content
@@ -241,7 +241,7 @@ test('发送进度请求时锁定操作，失败可再发，成功保持禁用�
     ),
   )
   await patch(p, { thread: { id: 'task', status: 'active', activeTurnId: 'a', planRevision: 'revision' } })
-  await p.getByText(/发送更新进度的补充指令/).waitFor()
+  await p.getByText(/向当前轮发送进度请求/).waitFor()
   // CHECK planning-reset-request
   assert(await action.isEnabled())
   await action.click()

@@ -19,7 +19,7 @@ test('手机任务目标与子智能体独立遮罩退出，焦点回到更多�
       const trigger = button(p, '当前会话更多操作')
       for (const name of ['任务目标', '子智能体']) {
         await trigger.tap()
-        await button(dialog(p, '会话管理'), name).tap()
+        await button(dialog(p, '会话管理').locator('.interactions'), name).tap()
         const panel = dialog(p, name)
         await panel
           .getByText(name === '任务目标' ? /暂无|还没有|尚未|创建目标/ : /暂无子智能体/)

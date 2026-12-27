@@ -92,15 +92,33 @@ def handlers(original, events):
     return result
 
 
+def http_operations(contract):
+    """Preserve previously published IDs even when OpenAPI inserts a new path."""
+    actual = {
+        method.upper() + " " + path: op["operationId"]
+        for path, methods in contract["paths"].items()
+        for method, op in methods.items()
+    }
+    pairs = [s.split(" ", 1) for s in lines(TOOLS / "http.txt")]
+    require(
+        len(pairs) == len(actual) == 114 and {op for _, op in pairs} == actual.keys(),
+        "HTTP identifiers do not cover the current spec",
+    )
+    result = {}
+    for n, (code, op) in enumerate(pairs, 1):
+        require(code == f"H{n:03}", ("HTTP ID", code))
+        result[code] = op, actual[op]
+    return result
+
+
 def mappings(original, catalog):
     files = short_names(catalog)
     contract = read(original / "docs/api-v2.json")
     events = read(original / "docs/events-v2.json")
     routes = handlers(original, events)
-    operations = [m.upper() + " " + p for p, methods in contract["paths"].items() for m in methods]
-    require(len(operations) == 113, "Unexpected v2 API contract")
+    operations = http_operations(contract)
     terminal = events["x-ssh-terminal"]
-    identifiers = {f"H{i:03d}": [op] for i, op in enumerate(operations, 1)}
+    identifiers = {key: [op] for key, (op, _) in operations.items()}
     for prefix, count, path in (("E", 10, events["x-path"]), ("T", 14, terminal["path"])):
         for i in range(count):
             identifiers[f"{prefix}{i:02d}"] = ["WEBSOCKET " + path]

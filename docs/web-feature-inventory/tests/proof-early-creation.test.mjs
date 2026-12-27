@@ -86,11 +86,11 @@ test('management menu names its target, permits selection of the full path and c
       await button(p, '当前会话更多操作').click()
       await menu.waitFor()
       await tick(p)
-      const heading = menu.locator('.menu-heading')
+      const heading = menu.locator('.menu-context')
       const cwd = heading.locator('.menu-session-directory')
       // CHECK proof-early-life-context
-      assert.equal(await heading.locator('.menu-session-title').textContent(), a.title)
-      assert.equal(await heading.locator('.menu-session-context').textContent(), 'east')
+      assert.equal(await heading.locator('h2').textContent(), a.title)
+      assert.equal(await heading.locator('p:first-of-type').textContent(), 'east')
       assert.equal(await cwd.textContent(), a.cwd)
       assert.equal(await cwd.evaluate((el) => getComputedStyle(el).userSelect), 'text')
       assert.ok(

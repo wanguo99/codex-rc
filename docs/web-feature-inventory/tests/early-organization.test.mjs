@@ -131,7 +131,7 @@ test('search eligibility follows the input while the desktop layout retains an a
   }, handheld))
 
 test('row arrows are ignored with the quick actions open and keyboard activation dismisses them', () =>
-  workbench(async ({ page: p, sessionRow, preferenceWrites }) => {
+  workbench(async ({ page: p, sessionRow, preferenceWrites, sessionOrderWrites }) => {
     const entry = sessionRow('项目 A')
     const row = entry.locator('.thread-row')
     const more = entry.locator('.row-more')
@@ -141,7 +141,7 @@ test('row arrows are ignored with the quick actions open and keyboard activation
       await row.press('ArrowDown')
       await tick(p)
       // CHECK early-organize-arrows
-      assert.equal(preferenceWrites.length, 0)
+      assert.equal(preferenceWrites.length + sessionOrderWrites.length, 0)
       assert.equal(await more.getAttribute('aria-expanded'), 'true')
       await row.press(key)
       // CHECK early-organize-dismiss-key

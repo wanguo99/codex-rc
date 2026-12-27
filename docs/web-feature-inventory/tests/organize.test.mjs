@@ -128,19 +128,19 @@ for (const opts of [desktop, phone]) {
       }, opts),
   )
 
-  test('management pin and mute switches scoped to one thread ' + (mobile ? 'phone' : 'desktop'), () =>
+  test('management pin and mute buttons scoped to one thread ' + (mobile ? 'phone' : 'desktop'), () =>
     workbench(async ({ page: p, open, menu, preferences }) => {
       await open()
       const show = () => button(p, '当前会话更多操作').click()
       await show()
-      const toggle = menu.getByRole('switch', { name: '会话勿扰' })
+      const toggle = button(menu, '会话勿扰')
       for (const value of [true, false]) {
         await Promise.all([
           p.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/appearance')),
           toggle.click(),
         ])
         await tick(p)
-        assert.equal(await toggle.isChecked(), value)
+        assert.equal((await toggle.getAttribute('aria-pressed')) === 'true', value)
       }
       await button(menu, '置顶会话').click()
       await gone(menu)
@@ -219,7 +219,7 @@ test('pin in list without opening chat and archive menu pin are separate control
       await open('归档样例')
       for (const name of ['置顶会话', '取消置顶']) {
         await button(p, '当前会话更多操作').click()
-        assert.equal(await menu.getByRole('switch', { name: '会话勿扰' }).count(), 0)
+        assert.equal(await button(menu, '会话勿扰').count(), 0)
         await Promise.all([
           p.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/preferences')),
           button(menu, name).click(),
@@ -232,14 +232,14 @@ test('pin in list without opening chat and archive menu pin are separate control
     (ctx) => ctx.created.push({ target: 'west', thread: ctx.row('created-1', '归档样例'), archived: true }),
   ))
 
-test('mute failure keeps old switch and shows a menu, list and transient error', () =>
+test('mute failure keeps old state and shows a menu, list and transient error', () =>
   workbench(async ({ page: p, open, menu }) => {
     await open()
     await button(p, '当前会话更多操作').click()
     await p.route('**/appearance', (r) =>
       r.request().method() === 'PUT' ? fixtureError(409)(r) : r.fallback(),
     )
-    const toggle = menu.getByRole('switch', { name: '会话勿扰' })
+    const toggle = button(menu, '会话勿扰')
     await toggle.click()
     const error = '其他设备已修改设置，请重新打开设置。'
     await menu.getByText(error, { exact: true }).waitFor()
@@ -248,7 +248,7 @@ test('mute failure keeps old switch and shows a menu, list and transient error',
     await toast.waitFor()
     await gone(toast)
     // CHECK organize-mute-error
-    assert.equal(await toggle.isChecked(), false)
+    assert.equal((await toggle.getAttribute('aria-pressed')) === 'true', false)
   }))
 
 test('native title index, normalized filename, last summary and independent cursors', () =>

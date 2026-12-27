@@ -14,8 +14,8 @@ test('phone preview is inert, ignores reverse travel and cancellation, and relea
     const input = button(p, '当前会话更多操作')
     const activeGesture = p.locator('.workspace[data-swipe]')
     await swipe(heading, 260, -154, 0, 'hold')
-    const preview = p.locator('.session-menu-scrim')
-    await preview.waitFor()
+    const preview = p.locator('.session-layers').filter({ has: p.locator('.session-menu-scrim') })
+    await preview.waitFor({ state: 'attached' })
     // CHECK early-nav-preview
     assert.deepEqual(await preview.evaluate((el) => [el.inert, el.getAttribute('aria-hidden')]), [
       true,

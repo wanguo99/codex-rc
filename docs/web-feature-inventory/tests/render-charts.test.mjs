@@ -1,6 +1,6 @@
 import { active, assert, button, component, mount, patch, test } from './harness.mjs'
 import { gone, phone, tick } from './workbench.mjs'
-
+import { mountPlan } from './refresh-plan-mount.mjs'
 const graph = (language, source) => '~~~' + language + '\n' + source + '\n~~~'
 const userGraph = graph('mermaid', 'graph TD\nA[开始] --> B[完成]')
 
@@ -210,7 +210,7 @@ test('W13 计划与任务目标中可直接预览和复制图表，简写方向�
     await p.keyboard.press('Escape')
     await gone(reader)
   }
-  await mount(p, 'workspace/TaskPlan.vue', { data: { proposal, adoptedProposal }, busy: false, thread })
+  await mountPlan(p, { data: { proposal, adoptedProposal }, busy: false, thread })
   // CHECK rend-chart-plan
   await check(p.locator('details').first())
   const adopted = p.locator('details').last()

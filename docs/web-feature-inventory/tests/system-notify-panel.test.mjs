@@ -446,6 +446,12 @@ test('测试在途时退出通知面板不追加状态读取，重复点击不�
 
 test('测试请求失败、发送后复查失败及关闭订阅失败统一提示，写请求均不自动重放', async (t) => {
   const { send, controls, off, history, status, trace } = await fixture(t, { state: { enabled: true } })
+  // Vue starts the initial GET on mount. Its route may run after fixture() resolves.
+  await enabled(send)
+  assert.deepEqual(
+    history.map((h) => h.method),
+    ['GET'],
+  )
   for (const [method, action] of [
     ['POST', send],
     ['GET', send],
@@ -457,8 +463,9 @@ test('测试请求失败、发送后复查失败及关闭订阅失败统一提�
     await enabled(action)
     // CHECK notify-panel-test-error
     await status.getByText(/操作未确认/).waitFor()
-    assert.equal(history.length - before, method === 'GET' ? 2 : 1)
-    assert.equal(history.at(-1).method, method)
+    const requests = history.slice(before).map((h) => h.method)
+    assert.deepEqual(requests, method === 'GET' ? ['POST', 'GET'] : [method])
+    assert.deepEqual(controls.errors, [])
     assert(await off.isVisible())
   }
   assert.deepEqual(await trace(), [])

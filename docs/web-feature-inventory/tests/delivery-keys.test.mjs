@@ -135,7 +135,7 @@ test('blocking attention disables sending, while muted chat hides attention word
       assert.ok(await p.locator('button.send').isDisabled())
       assert.equal(commandWrites.length, 0)
       await button(p, '当前会话更多操作').click()
-      await menu.getByRole('switch', { name: '会话勿扰' }).click()
+      await button(menu, '会话勿扰').click()
       // CHECK delivery-muted
       await p.getByPlaceholder('暂不可发送 · Shift+Enter 换行').waitFor()
       assert.equal(commandWrites.length, 0)
@@ -164,6 +164,7 @@ test('stop shortcuts respect editor, search, fullscreen and modal ownership', ()
       // CHECK delivery-stop-full
       assert.equal(await dialog.count(), 0)
       await button(p, '当前会话更多操作').click()
+      await button(menu, '展开全部操作').click()
       await button(menu, '查找消息').click()
       await input.press('Escape')
       // CHECK delivery-stop-search

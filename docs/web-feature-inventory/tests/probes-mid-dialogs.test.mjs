@@ -120,6 +120,7 @@ test('history search locates the old match without opening a hidden pane on a na
       }),
     )
     await button(p, '当前会话更多操作').click()
+    await button(p, '展开全部操作').click()
     await button(p.getByRole('dialog', { name: '会话管理' }), '查找消息').click()
     await field(p, '查找已加载消息').fill('最近消息')
     await button(p, '搜索更早历史').click()

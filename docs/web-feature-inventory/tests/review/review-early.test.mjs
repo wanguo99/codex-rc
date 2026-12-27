@@ -103,6 +103,7 @@ test('rename and unarchive dialogs cycle at their current last enabled control',
       for (const action of ['rename', 'unarchive']) {
         const rename = action === 'rename'
         const title = rename ? '重命名会话' : '恢复归档'
+        await button(menu, '展开全部操作').click()
         await button(menu, rename ? '重命名' : '恢复归档').click()
         const box = dialog(p, title)
         const first = box.getByTitle('关闭', { exact: true })
@@ -186,6 +187,7 @@ for (const how of ['button', 'escape', 'backdrop']) {
         await open()
         await chat.getByText('项目 A 最近消息', { exact: true }).waitFor()
         await button(p, '当前会话更多操作').click()
+        await button(menu, '展开全部操作').click()
         await button(menu, '查找消息').click()
         const q = field(p, '查找已加载消息')
         const previous = button(p, '搜索更早历史')
@@ -255,6 +257,7 @@ for (const how of ['button', 'escape', 'backdrop']) {
       await trigger.click()
       await watchReadSignals(p)
       try {
+        await button(menu, '展开全部操作').click()
         await Promise.all([p.waitForRequest(endpoint), button(menu, '会话详情').click()])
         assert.deepEqual(await aborted(p), [false])
         assert.ok(await button(box, '刷新').isDisabled())

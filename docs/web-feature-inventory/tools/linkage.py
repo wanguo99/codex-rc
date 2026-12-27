@@ -27,15 +27,15 @@ SHARED = {
         "server/operation_execution:111-166",
         "usage:385-437",
         "usage:444-461",
-        "server/operation_execution:339-368",
+        "server/operation_execution:340-369",
     ],
     "操作记录与并发": [
         "server/operation_journal:222-267",
         "server/operation_journal:268-333",
     ],
     "派发与结果归类": [
-        "server/operation_execution:389-418",
-        "server/operation_execution:440-511",
+        "server/operation_execution:390-419",
+        "server/operation_execution:441-512",
         "rpc:105-115",
         "rpc:209-223",
     ],
@@ -115,7 +115,7 @@ def commands(original, links):
         checked[code] = follows[0]
         item["commands"] = ACTIONS[code]
         item["sharedPython"] = [
-            "backend/codex_rc/server/controls.py:" + ("835-882" if code == "H053" else "490-497")
+            "backend/codex_rc/server/controls.py:" + ("852-899" if code == "H053" else "507-514")
         ]
         item["sharedPython"].extend(r for refs in common_refs().values() for r in refs)
         for ref in item["sharedPython"]:

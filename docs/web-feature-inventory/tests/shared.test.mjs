@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { compileFunction } from 'node:vm'
-import { test, assert, load, root, active, button, component } from './harness.mjs'
+import { controlWatcher } from './workspace-statements.mjs'
+import { test, assert, load, active, button, component } from './harness.mjs'
 import { workbench, gone, phone } from './workbench.mjs'
 
+// Each data source must reject the whole stale selection.
 for (const endpoint of ['targets', 'targets/east/active-threads', 'targets/east/threads']) {
   test('目录自动更新期间收到 401 后复核身份，清除目录和工作台 ' + endpoint, () =>
     workbench(async ({ page: p, controls, api, writes, commandWrites, lifecycleWrites }) => {
@@ -93,8 +93,8 @@ for (const mode of ['desktop', 'drawer', 'reader']) {
 test('控制未附加时按原生范围和目录变化复核一次，隐藏、探测、代次不符时停止', async () => {
   const vue = load('vue'),
     { ref, watch, nextTick } = vue
-  const source = readFileSync(join(root, 'src/workspace/SessionWorkspace.vue'), 'utf8')
-  const part = source.split('\n').slice(1234, 1246).join('\n')
+  const part = controlWatcher()
+  assert.match(part, /commands\.refresh\(true\)/)
   assert.match(part, /^watch\(/)
   const register = compileFunction('return ' + part, [
     'current',

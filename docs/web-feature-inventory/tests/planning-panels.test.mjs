@@ -5,7 +5,7 @@ const header = (p) => button(p.locator('.chat-header'), '工作计划')
 const dialog = (p, name = '工作计划') => p.getByRole('dialog', { name, exact: true })
 const openMenu = async (p, name, action = 'click') => {
   await button(p, '当前会话更多操作')[action]()
-  await button(dialog(p, '会话管理'), name)[action]()
+  await button(dialog(p, '会话管理').locator('.interactions'), name)[action]()
   const panel = dialog(p, name)
   await panel.waitFor()
   return panel
@@ -88,7 +88,7 @@ test('工作计划浮窗仅聚焦自身时响应方向键，拖动不接管按�
 test('异步载入的工作计划保留输入焦点，浮窗挂起后隐藏，键盘弹出时限制高度', async (t) => {
   const p = await component(t, phone)
   await p.evaluate(() => {
-    document.body.classList.add('mobile-layout')
+    document.body.classList.add('mobile-layout', 'session-layers')
     const input = document.createElement('textarea')
     document.body.append(input)
     input.focus()
@@ -105,7 +105,7 @@ test('异步载入的工作计划保留输入焦点，浮窗挂起后隐藏，�
   })
   // CHECK planning-keyboard
   assert((await panel.boundingBox()).height <= 430 - 174 && size.height > 430)
-  await p.locator('.plan-layer').evaluate((el) => (el.inert = true))
+  await p.locator('.session-layers').evaluate((el) => (el.inert = true))
   await gone(panel)
   // CHECK planning-inert
   assert.equal(await p.locator('.plan-window').isVisible(), false)

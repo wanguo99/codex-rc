@@ -9,7 +9,10 @@ for (const mobile of [false, true]) {
         await openReady(ctx)
         const { p, panel } = ctx
         const input = panel.locator(mobile ? '.native-input' : '.xterm-helper-textarea')
-        await input.focus()
+        if (mobile) {
+          await button(panel, '系统键盘').tap()
+          await button(panel, '更多按键').tap()
+        } else await input.focus()
         for (const control of [
           button(panel, '恢复会话'),
           button(panel, '粘贴'),

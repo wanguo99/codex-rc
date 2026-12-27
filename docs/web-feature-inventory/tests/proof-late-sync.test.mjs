@@ -1,14 +1,14 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { compileFunction } from 'node:vm'
-import { assert, load, root, test } from './harness.mjs'
+import { assert, load, test } from './harness.mjs'
+import { workspaceSync } from './workspace-statements.mjs'
 
+// Check that both refresh scheduling and teardown are present before evaluating callbacks.
 // Invoke the pinned workspace callbacks with fake clocks and observable stores.
 // sync-workspace covers the surrounding event dispatcher and full page selection.
 const ts = load('typescript')
-const lines = readFileSync(join(root, 'src/workspace/SessionWorkspace.vue'), 'utf8').split('\n')
-const range = (start, end) => lines.slice(start - 1, end).join('\n')
-const source = [range(1067, 1073), range(2269, 2288), range(2305, 2398), range(2430, 2473)].join('\n')
+const source = workspaceSync()
+assert.match(source, /function scheduleRefresh\(/)
+assert.match(source, /onBeforeUnmount\(/)
 assert.match(source, /function verifyForeground\(/)
 assert.match(source, /const event = createWorkspaceEventHandler\(/)
 assert.match(source, /clearInterval\(interval\)/)

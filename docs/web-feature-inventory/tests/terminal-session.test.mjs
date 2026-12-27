@@ -2,10 +2,13 @@ import { assert, button, test } from './harness.mjs'
 import { gone, workbench, tick } from './workbench.mjs'
 import { terminal, ready, send, managed, slot, openReady, instance } from './terminal-fixture.mjs'
 
-test('关闭终端能力时隐藏会话入口和列表终端状态', () =>
+test('关闭终端能力时隐藏会话入口和菜单终端状态', () =>
   workbench(
     async ({ page: p, open }) => {
       await open()
+      assert.equal(await button(p, 'SSH 终端').count(), 0)
+      await button(p, '当前会话更多操作').click()
+      await p.getByRole('region', { name: '常用操作' }).waitFor()
       // CHECK term-disabled
       assert.equal((await button(p, 'SSH 终端').count()) + (await p.locator('.terminal-summary').count()), 0)
     },
@@ -222,16 +225,22 @@ test('会话连接中关闭、已结束槽位显式新建、检查时发现实�
 test('状态通知和只读核对区分未确认、前台运行、空闲、已结束和跨代次清理', () =>
   terminal(
     async (ctx) => {
-      const { last, p, panel, sessionRow, versions, publish } = ctx
+      const { last, p, panel, versions, publish } = ctx
       await openReady(ctx)
-      const summary = sessionRow('项目 A').locator('.terminal-summary')
+      await button(panel, '收起终端').click()
+      await button(p, '当前会话更多操作').click()
+      const summary = p.getByRole('region', { name: '常用操作' }).locator('.terminal-summary')
       for (const [i, state] of ['unknown', 'active', 'idle'].entries()) {
         send(last(), { type: 'status', state, confirmedAt: 1700000000020 + i })
         // CHECK term-status
         await summary.filter({ hasText: ['状态未知', '运行中', '前台空闲'][i] }).waitFor()
       }
       send(last(), { type: 'status', state: 'idle', slots: [slot(1, 'ended', 1700000000030)] })
-      await summary.filter({ hasText: '已结束' }).waitFor()
+      await summary.waitFor({ state: 'detached' })
+      assert.equal(await summary.count(), 0)
+      await button(p, '关闭会话管理').click()
+      await ctx.header.click()
+      await panel.waitFor()
       versions.east.epoch += '-next'
       publish()
       // CHECK term-prune

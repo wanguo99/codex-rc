@@ -1,6 +1,6 @@
 import { active, assert, button, component, mount, patch, test } from './harness.mjs'
 import { gone, phone, tick } from './workbench.mjs'
-
+import { mountPlan } from './refresh-plan-mount.mjs'
 const show = (p, text, streaming = false) => mount(p, 'MessageContent.vue', { text, streaming })
 const fence = (language, code) => '~~~' + language + '\n' + code + '\n~~~'
 const table = (n, columns = 8) => {
@@ -323,7 +323,7 @@ test('W13 工作计划的新旧方案、计划与目标中的采纳快照都使�
     assert.equal(await section.getByRole('link').getAttribute('rel'), 'noopener noreferrer')
     assert.equal(await p.evaluate(() => copies.at(-3)), 'echo ' + title + '\n')
   }
-  await mount(p, 'workspace/TaskPlan.vue', {
+  await mountPlan(p, {
     thread,
     busy: false,
     data: { proposal: rich('新方案内容'), adoptedProposal },

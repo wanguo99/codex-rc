@@ -167,12 +167,12 @@ test('threshold equality, CSS transition durations and rejection after the chat 
   }
   // CHECK proof-early-navigation-slow
   assert.deepEqual(await gesture(-101, 400), ['160ms', 'menu', []])
-  assert.deepEqual(await gesture(-102, 400), ['210ms', 'menu', [false]])
+  assert.deepEqual(await gesture(-102, 400), ['183ms', 'menu', [false]])
   // CHECK proof-early-navigation-fast
   assert.deepEqual(await gesture(-47, 50), ['160ms', 'menu', [false]])
-  assert.deepEqual(await gesture(-48, 50), ['210ms', 'menu', [false, false]])
+  assert.deepEqual(await gesture(-48, 50), ['197ms', 'menu', [false, false]])
   // CHECK proof-early-navigation-scope
-  assert.deepEqual(await gesture(-130, 400, true), ['210ms', null, [false, false]])
+  assert.deepEqual(await gesture(-130, 400, true), ['175ms', null, [false, false]])
   assert.deepEqual(await gesture(-120, 400, false, 80), ['160ms', 'menu', [false, false]])
   await p.emulateMedia({ reducedMotion: 'reduce' })
   // CHECK proof-early-navigation-reduced

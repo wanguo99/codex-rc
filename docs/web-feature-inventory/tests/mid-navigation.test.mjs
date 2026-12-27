@@ -9,6 +9,7 @@ test('W12 会话内查找和详情从同一菜单以键盘激活，退出后焦�
     const search = field(p, '查找已加载消息')
     for (const key of ['Enter', 'Space']) {
       await origin.click()
+      await button(menu, '展开全部操作').click()
       await button(menu, '查找消息').press(key)
       await gone(menu)
       // CHECK mid-nav-search
@@ -18,6 +19,7 @@ test('W12 会话内查找和详情从同一菜单以键盘激活，退出后焦�
       await active(origin)
     }
     await origin.click()
+    await button(menu, '展开全部操作').click()
     await button(menu, '会话详情').press('Space')
     await gone(menu)
     const close = button(p, '关闭会话详情')
