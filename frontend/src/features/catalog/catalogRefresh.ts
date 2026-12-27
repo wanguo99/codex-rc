@@ -1,4 +1,4 @@
-import { mergeCatalogPage, type CatalogPage } from '../domain/environment'
+import { mergeCatalogPage, type CatalogPage } from '../../domain/environment'
 export async function runCatalogRefresh(
   allowed: ReadonlySet<string>,
   priority: string | undefined,

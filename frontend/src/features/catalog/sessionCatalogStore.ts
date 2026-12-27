@@ -1,15 +1,14 @@
 import { computed, ref, type Ref } from 'vue'
-import type { PendingIndexSnapshot } from '../adapters/ports'
-import type { EnvironmentCatalogResult, CatalogPage } from '../domain/environment'
+import type { EnvironmentCatalogResult, CatalogPage } from '../../domain/environment'
 import {
   scopeKey,
   sessionKey,
   sessionRefKey as rowKey,
   type EnvironmentScope,
   type SessionRef,
-} from '../domain/scope'
-import type { ThreadSummary } from '../domain/session'
-import { isKnownTime } from '../sessionSorting'
+} from '../../domain/scope'
+import type { ThreadSummary } from '../../domain/session'
+import { isKnownTime } from '../../sessionSorting'
 
 export type SessionRowRef = SessionRef & {
   muted?: boolean
@@ -24,7 +23,13 @@ export { rowKey }
 // allow existing, unchanged alerts to stay open without surfacing new ones.
 export function captureSessionAlerts(
   rows: Readonly<Ref<SessionRowRef[]>>,
-  pending: Readonly<Ref<PendingIndexSnapshot[]>>,
+  pending: Readonly<
+    Ref<
+      (EnvironmentScope & {
+        items: { threadId: string; pendingKeys: string[]; pendingUncertain: boolean }[]
+      })[]
+    >
+  >,
 ) {
   const alerts = computed(() => {
     const signatures = new Map<string, string>()
@@ -60,28 +65,37 @@ export function useSessionCatalog(label: (target: string) => string) {
   const catalog = ref<EnvironmentCatalogResult[]>([])
   const inputTimes = new Map<string, number>()
   const refs = computed<SessionRowRef[]>(() =>
-    catalog.value.flatMap((result) =>
-      result.kind === 'ready'
-        ? result.page.rows.map((thread) => ({
-            target: result.page.target,
-            epoch: result.page.epoch,
-            threadId: thread.id,
-            indexedHit: result.page.indexedHits?.includes(thread.id),
-            thread,
-            label: label(result.page.target),
-            loaded: loadedState(result.page, thread.id),
-          }))
-        : [],
-    ),
+    catalog.value.flatMap((result) => {
+      if (result.kind !== 'ready') return []
+      const { target, epoch, rows, loadedIds, loadedComplete, indexedHits } = result.page
+      const loaded = new Set(loadedIds)
+      const hits = indexedHits && new Set(indexedHits)
+      const name = label(target)
+      return rows.map((thread) => ({
+        target,
+        epoch,
+        threadId: thread.id,
+        indexedHit: hits?.has(thread.id),
+        thread,
+        label: name,
+        loaded: loaded.has(thread.id) ? true : loadedComplete ? false : null,
+      }))
+    }),
+  )
+  // One index per verified projection. A saved locator never grants access
+  // after a target or its connection epoch leaves the catalog.
+  const rowsByKey = computed(() => new Map(refs.value.map((row) => [rowKey(row), row])))
+  const scopes = computed(
+    () => new Set(catalog.value.flatMap((r) => (r.kind === 'ready' ? [scopeKey(r.page)] : []))),
   )
   const restoredRow = ref<SessionRowRef | null>(null)
   function currentRowScope(scope: EnvironmentScope) {
-    return catalog.value.some((r) => r.kind === 'ready' && scopeKey(r.page) === scopeKey(scope))
+    return scopes.value.has(scopeKey(scope))
   }
   function currentRow(ref: SessionRef) {
     const fallback = restoredRow.value
     return (
-      refs.value.find((row) => rowKey(row) === rowKey(ref)) ??
+      rowsByKey.value.get(rowKey(ref)) ??
       (fallback && rowKey(fallback) === rowKey(ref) && currentRowScope(ref) ? fallback : undefined)
     )
   }

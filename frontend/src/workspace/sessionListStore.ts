@@ -5,7 +5,7 @@ import type { CatalogQuery, EnvironmentSummary } from '../domain/environment'
 import type { Organization } from '../domain/preferences'
 import type { SortMode } from '../sessionSorting'
 import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
-import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 import { useSessionMessageTimes, type SessionTimeSource } from './sessionMessageTimes'
 import { useSessionSearch, type SearchSource } from './sessionSearch'
 

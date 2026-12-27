@@ -7,7 +7,7 @@ import {
   type SessionRef,
 } from '../domain/scope'
 import type { TerminalSlot } from '../domain/session'
-import type { SessionRowRef as Row } from './sessionCatalogStore'
+import type { SessionRowRef as Row } from '../features/catalog'
 import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
 import { describeTerminals, useTerminalReports } from './terminalStatus'
 

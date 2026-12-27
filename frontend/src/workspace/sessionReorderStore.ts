@@ -2,7 +2,7 @@ import type { DragSlot } from '../rowDrag'
 import { shallowRef, watch, type Ref, type WatchSource } from 'vue'
 import type { SessionRef } from '../domain/scope'
 import type { SortMode } from '../sessionSorting'
-import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 import type { useScopedPreferences } from './preferencesStore'
 
 type Options = {

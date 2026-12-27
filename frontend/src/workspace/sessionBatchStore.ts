@@ -12,7 +12,7 @@ import type { SessionFilterSelection } from '../sessionFilters'
 import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
 import type { useLifecycle } from './lifecycleStore'
 import type { useScopedPreferences } from './preferencesStore'
-import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 
 export const lifecycleBatchLabels = { archive: '归档', unarchive: '恢复归档', delete: '永久删除' } as const
 export const batchResultLabels = {

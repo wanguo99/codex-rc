@@ -5,7 +5,7 @@ import type { Answer, Pending } from '../domain/session'
 import { messageKey } from '../messageSearch'
 import type { SessionCommand } from '../domain/operation'
 import type { SubmissionPreview } from './commandStore'
-import { rowKey } from './sessionCatalogStore'
+import { rowKey } from '../features/catalog'
 import type { useTranscriptReader } from './transcriptStore'
 
 export type OutgoingMessage = {

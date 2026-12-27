@@ -106,6 +106,61 @@ def recovery_callbacks(text: str) -> str:
     return text.replace("    ['close'],\n    ['clear', 2],", "    ['close'],\n")
 
 
+def session_modules(source: Path):
+    """Adapt only modules already moved at the selected FE4 snapshot."""
+    changes = []
+    for name in (
+        "sessionCatalogStore",
+        "sessionListStore",
+        "sessionSearch",
+        "sessionMessageTimes",
+        "preferencesStore",
+        "sessionReorderStore",
+    ):
+        new = f"features/catalog/{name}.ts"
+        if (source / new).is_file():
+            changes.append((f"/src/workspace/{name}.ts", f"/src/{new}"))
+    for old, new in (
+        ("workspace/sessionManagementStore.ts", "features/lifecycle/useSessionManagement.ts"),
+        ("rowDrag.ts", "shared/browser/rowDrag.ts"),
+        ("sessionSelection.ts", "domain/sessionSelection.ts"),
+        ("workspace/DirectoryBrowser.vue", "features/directories/DirectoryBrowser.vue"),
+        ("DeleteCheck.vue", "features/lifecycle/DeleteCheck.vue"),
+        ("WorkspaceDialog.vue", "features/lifecycle/WorkspaceDialog.vue"),
+        ("LifecycleDialog.vue", "features/lifecycle/LifecycleDialog.vue"),
+    ):
+        if (source / new).is_file():
+            changes.append(
+                (f"'{old}'", f"'{new}'") if old.endswith(".vue") else (f"/src/{old}", f"/src/{new}")
+            )
+            if old in {"WorkspaceDialog.vue", "LifecycleDialog.vue"}:
+                # The backdrop test appends .vue to the component name.
+                changes.append((f"'{old[:-4]}'", f"'{new[:-4]}'"))
+
+    # Supply exactly the same classifiers that SessionWorkspace now injects.
+    # Keep the entire import and binding on the original fixture source line.
+    for method, module, parameters, arguments in (
+        ("useScopedPreferences", "preferencesStore", "port", "port, policy.catalogFailure"),
+        ("useSessionSearch", "sessionSearch", "rows,q,a,s", "rows,q,a,{...s,classify:policy.catalogFailure}"),
+        (
+            "useSessionMessageTimes",
+            "sessionMessageTimes",
+            "rows,a,m,s",
+            "rows,a,m,{...s,retryDelay:policy.messageTimeRetryDelay}",
+        ),
+    ):
+        specifier = f"await import('/src/features/catalog/{module}.ts')"
+        changes.append(
+            (
+                f"const {{ {method} }} = {specifier}",
+                f"const {{ {method}: makeStore }} = {specifier}; "
+                "const policy = await import('/src/workspace/readFailure.ts'); "
+                f"const {method} = ({parameters}) => makeStore({arguments})",
+            )
+        )
+    return changes
+
+
 def adapt(tests: Path):
     changes = {}
     # Older isolated mounts lack the stage order supplied by the workspace.
@@ -164,6 +219,13 @@ def adapt(tests: Path):
     shared = (source / "shared/ui/WorkspacePanel.vue").exists()
     if shared:
         content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
+    session_changes = session_modules(source)
+    if (source / "features/directories/useDirectoryTree.ts").is_file():
+        setup += """
+            if (path.endsWith("DirectoryBrowser.vue") || path.endsWith("WorkspaceDialog.vue")) {
+                (props.scoped ?? props).notSent ??= (await import("/src/api.ts")).definitelyNotSent;
+            }
+        """
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
     scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
     http_adapter = (tests.parent / "run/frontend/src/adapters/http/readSlots.ts").exists()
@@ -237,6 +299,8 @@ def adapt(tests: Path):
                 ("/src/workspace/appearanceStore.ts", "/src/features/settings/useWorkspaceAppearance.ts"),
             ):
                 text = text.replace(old, new)
+        for old, new in session_changes:
+            text = text.replace(old, new)
         if (tests.parent / "run/frontend/src/features/navigation/touchNavigation.ts").exists():
             text = (
                 text.replace(

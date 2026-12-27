@@ -18,7 +18,7 @@ const vite = await createServer({
 })
 test.after(() => vite.close())
 const { useSessionCatalog, rowKey, captureSessionAlerts } = await vite.ssrLoadModule(
-  '/src/workspace/sessionCatalogStore.ts',
+  '/src/features/catalog/sessionCatalogStore.ts',
 )
 const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
 const { appearancePort } = await vite.ssrLoadModule('/src/adapters/v2/appearance.ts')
@@ -32,7 +32,8 @@ const { useTranscriptSubscription } = await vite.ssrLoadModule(
 const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/application/realtime/workspaceSync.ts')
 const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment.ts')
 const { useSessionList } = await vite.ssrLoadModule('/src/workspace/sessionListStore.ts')
-const { useSessionPagination } = await vite.ssrLoadModule('/src/workspace/sessionPaginationStore.ts')
+const { catalogFailure } = await vite.ssrLoadModule('/src/workspace/readFailure.ts')
+const { useSessionPagination } = await vite.ssrLoadModule('/src/features/catalog/sessionPaginationStore.ts')
 const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
 const { useSessionManagement } = await vite.ssrLoadModule('/src/workspace/sessionManagementStore.ts')
 const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sessionInteractionStore.ts')
@@ -499,6 +500,7 @@ test('pagination deduplicates in-flight loads, preserves earlier rows, and rejec
     errors = []
   const p = s.scope.run(() =>
     useSessionPagination({
+      classify: catalogFailure,
       ...s,
       readCatalogPage(scope, query, cursor, signal) {
         return new Promise((resolve, reject) =>
@@ -1880,6 +1882,7 @@ test('catalog refresh preserves only the interrupted explicit page depth in the 
   const requests = []
   const p = s.scope.run(() =>
     useSessionPagination({
+      classify: catalogFailure,
       ...s,
       readCatalogPage(scope, query, cursor, signal) {
         return new Promise((resolve) => requests.push({ scope, signal, resolve }))
@@ -1934,6 +1937,7 @@ test('a click arriving during refresh is applied once, only after a healthy same
   const requests = []
   const p = s.scope.run(() =>
     useSessionPagination({
+      classify: catalogFailure,
       ...s,
       readCatalogPage(scope, query, cursor, signal) {
         return new Promise((resolve) => requests.push({ scope, cursor, signal, resolve }))
@@ -2355,7 +2359,196 @@ test('offscreen sort changes release pending reads and an on-screen clock does n
   assert.equal(s.visibleRows.value[1].thread.lastMessageAt, 30)
 })
 
-const { runCatalogRefresh, continueCatalog } = await vite.ssrLoadModule('/src/workspace/catalogRefresh.ts')
+const { runCatalogRefresh, continueCatalog } = await vite.ssrLoadModule(
+  '/src/features/catalog/catalogRefresh.ts',
+)
+
+const { useCatalogCoordinator } = await vite.ssrLoadModule('/src/features/catalog/index.ts')
+
+function coordinated(t, source, options = {}) {
+  const projection = state(t)
+  const loading = ref(true)
+  const scope = new AbortController()
+  const events = []
+  const allowed = new Set([east.target])
+  const manageable = new Set(allowed)
+  const scopeValid = (row) => allowed.has(row.target) && row.epoch === east.epoch
+  const access = { allowed, manageable, scopeValid }
+  const identityCurrent = (signal) => !scope.signal.aborted && !signal?.aborted
+  const coordinator = projection.scope.run(() =>
+    useCatalogCoordinator({
+      ...projection,
+      projection,
+      source,
+      loading,
+      identityCurrent,
+      refreshInProgress: () => false,
+      classify: catalogFailure,
+      reason: () => 'fixture',
+      versions: ref({ east: { epoch: east.epoch, revision: 1 } }),
+      current: ref(null),
+      label: (target) => target,
+      readIndex: async (row) => {
+        events.push('index')
+        return { index: row }
+      },
+      publishIndex: () => events.push('publish'),
+      currentIndexRead: () => true,
+      clearDeniedTarget(target, targets) {
+        targets.delete(target)
+        projection.replaceCatalog(target, { kind: 'unavailable', target })
+        events.push('denied')
+      },
+      auth: { revalidateRecovery: async () => true },
+      onActive: async () => {
+        events.push('active')
+        return 'selected'
+      },
+      onReady: async (_page, _signal, prior) => events.push(['ready', prior]),
+      schedule: () => events.push('schedule'),
+      unavailable: () => events.push('unavailable'),
+      forgetIndex: () => events.push('forget'),
+      ...options,
+    }),
+  )
+  return {
+    ...projection,
+    events,
+    loading,
+    scope,
+    access,
+    coordinator,
+    read: () => coordinator.readCatalog(access, undefined, scope.signal, identityCurrent),
+    ids: () => projection.refs.value.map((row) => row.threadId),
+  }
+}
+
+test('W08-009/010/015/020: publish verified live rows with passive history before the bounded page', async (t) => {
+  const pending = Promise.withResolvers(),
+    started = Promise.withResolvers(),
+    history = Promise.withResolvers()
+  const s = coordinated(
+    t,
+    {
+      async readActiveCatalog() {
+        s.events.push('readActive')
+        return page(east, [thread('live', 21)])
+      },
+      async readTargetCatalog(_target, query) {
+        s.events.push('readHistory')
+        started.resolve(query)
+        return history.promise
+      },
+    },
+    {
+      readIndex: async () => {
+        s.events.push('index')
+        return pending.promise
+      },
+    },
+  )
+  s.catalog.value = [ready(page(east, [thread('stale', 10), cold('saved')], { loadedIds: ['stale'] }))]
+  const job = s.read()
+  await settled()
+  assert.deepEqual(s.events, ['index', 'readActive'])
+  assert.deepEqual(s.ids(), ['stale', 'saved'])
+  pending.resolve({ index: east })
+  assert.deepEqual(await started.promise, { search: '', archived: false })
+  assert.deepEqual(s.events, ['index', 'readActive', 'publish', 'active', 'readHistory'])
+  assert.equal(s.loading.value, false)
+  assert.deepEqual(s.ids(), ['live', 'saved'])
+  history.resolve(page(east, [cold('archival')], { nextCursor: 'more', loadedIds: [] }))
+  const result = await job
+  assert.equal(result.completedDepths.get(scopeKey(east)), 1)
+  assert.deepEqual(s.ids(), ['live', 'archival'])
+  assert.deepEqual(s.events.slice(-2), ['publish', ['ready', 'selected']])
+  assert.equal(s.coordinator.pageable.value[0].nextCursor, 'more')
+})
+
+test('W08-012/013/032: archive and search skip the active request and ignore a cancelled history', async (t) => {
+  for (const archived of [true, false]) {
+    const pending = Promise.withResolvers()
+    const s = coordinated(t, {
+      async readActiveCatalog() {
+        s.events.push('unexpected active')
+      },
+      async readTargetCatalog(_target, query) {
+        s.events.push(query)
+        return pending.promise
+      },
+    })
+    if (archived) s.filter.value = 'archived'
+    else s.query.value = 'saved'
+    const job = s.read()
+    s.scope.abort()
+    pending.resolve(page(east, [thread('stale', 11)]))
+    assert.equal(await job, undefined)
+    assert.deepEqual(s.ids(), [])
+    assert.deepEqual(s.events, ['index', { archived, search: archived ? '' : 'saved' }])
+  }
+})
+
+test('W08-033/034/035: denial in the live, pending or saved request revokes only that target', async (t) => {
+  for (const part of ['live', 'pending', 'history']) {
+    const denied = new ApiError('fixture', 403)
+    const s = coordinated(
+      t,
+      {
+        async readActiveCatalog() {
+          if (part === 'live') throw denied
+          return page(east, [thread('live', 21)])
+        },
+        async readTargetCatalog() {
+          s.events.push('history')
+          throw denied
+        },
+      },
+      part === 'pending' ? { readIndex: async () => ({ index: null, error: denied }) } : {},
+    )
+    s.catalog.value = [ready(page(east, [thread('same', 11)])), ready(page(west, [thread('same', 21)]))]
+    await s.read()
+    assert.equal(s.events.at(-1), 'denied')
+    assert.equal(s.events.includes('history'), part === 'history')
+    assert.equal(s.access.allowed.size, 0)
+    assert.equal(s.access.manageable.size, 0)
+    assert.equal(s.currentRow({ ...east, threadId: 'same' }), undefined)
+    assert.equal(s.currentRow({ ...west, threadId: 'same' }).thread.lastInputAt, 21)
+  }
+})
+
+test('W08-032/112: cancellation or rejected recovery while verifying the index stops the saved read', async (t) => {
+  for (const revoked of [false, true]) {
+    const verifying = Promise.withResolvers(),
+      reply = Promise.withResolvers()
+    const s = coordinated(
+      t,
+      {
+        async readActiveCatalog() {
+          return page(east, [thread('live', 21)])
+        },
+        async readTargetCatalog() {
+          s.events.push('unexpected history')
+          return page(east, [])
+        },
+      },
+      {
+        auth: {
+          revalidateRecovery: async () => {
+            verifying.resolve()
+            return reply.promise
+          },
+        },
+      },
+    )
+    const job = s.read()
+    await verifying.promise
+    if (revoked) s.scope.abort()
+    reply.resolve(revoked)
+    await job
+    assert.deepEqual(s.events, ['index'])
+    assert.deepEqual(s.ids(), [])
+  }
+})
 
 test('refresh prioritizes the selection, bounds workers and stops stale queued reads', async () => {
   const gate = Promise.withResolvers()

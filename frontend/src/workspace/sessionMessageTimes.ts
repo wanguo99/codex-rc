@@ -3,7 +3,7 @@ import { ApiError, readRetryDelay } from '../api'
 import type { SessionRef } from '../domain/scope'
 import type { SessionTimes } from '../domain/session'
 import { isKnownTime, type SortMode } from '../sessionSorting'
-import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 
 export type SessionTimeSource = {
   updating: () => boolean

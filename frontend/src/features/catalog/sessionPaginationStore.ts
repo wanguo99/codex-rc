@@ -1,22 +1,22 @@
 import { computed, onScopeDispose, ref, type Ref } from 'vue'
-import type { WorkspaceAdapter } from '../adapters/ports'
-import { ApiError } from '../api'
+import type { CatalogSource, CatalogFailure } from './catalogSource'
 import {
   mergeCatalogPage,
   type CatalogPage,
   type CatalogQuery,
   type EnvironmentCatalogResult,
-} from '../domain/environment'
-import { scopeKey, type EnvironmentScope } from '../domain/scope'
-import type { Filter } from '../domain/catalog'
+} from '../../domain/environment'
+import { scopeKey, type EnvironmentScope } from '../../domain/scope'
+import type { Filter } from '../../domain/catalog'
 
-type Options = {
+export type PaginationOptions = {
   catalog: Ref<EnvironmentCatalogResult[]>
   catalogQuery: Readonly<Ref<CatalogQuery>>
   filter: Readonly<Ref<Filter>>
   targetFilter: Readonly<Ref<string>>
   list: Readonly<Ref<HTMLElement | null>>
-  readCatalogPage: WorkspaceAdapter['readCatalogPage']
+  readCatalogPage: CatalogSource['readCatalogPage']
+  classify: CatalogFailure
   currentRowScope: (scope: EnvironmentScope) => boolean
   identityCurrent: (signal?: AbortSignal) => boolean
   refreshInProgress: () => boolean
@@ -25,7 +25,7 @@ type Options = {
 }
 
 /** Cursor and depth state for the current verified catalog. The workspace owns authorization and refresh. */
-export function useSessionPagination(options: Options) {
+export function useSessionPagination(options: PaginationOptions) {
   const {
     catalog,
     catalogQuery,
@@ -118,7 +118,7 @@ export function useSessionPagination(options: Options) {
       pageCounts.set(key, (pageCounts.get(key) ?? 1) + 1)
     } catch (e) {
       if (!current()) return
-      if (e instanceof ApiError && [403, 404].includes(e.status)) {
+      if (options.classify(e) === 'denied') {
         denyTarget(page.target)
       } else report(e)
     } finally {

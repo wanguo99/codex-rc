@@ -17,7 +17,7 @@ import type {
   RequestWindowSnapshot,
 } from '../interactionWindows'
 import type { useCommands } from './commandStore'
-import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 import { createInteractionSnapshotReads, createSharedSnapshotReads } from './interactionSnapshotReads'
 
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }

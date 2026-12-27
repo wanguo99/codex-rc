@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import { ApiError } from '../api'
 import type { WorkspaceAdapter } from '../adapters/ports'
-import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 
 type Scan = { cursor: string | null; excerpt?: string; partial: boolean }
 export type SearchSource = {

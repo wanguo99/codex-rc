@@ -15,7 +15,7 @@ import type { EnvironmentScope, SessionRef } from '../domain/scope'
 import { terminalResumeCommand } from '../terminalResume'
 import { copyText } from '../clipboard'
 import { PriorLifecycleOperationError, type useLifecycle } from './lifecycleStore'
-import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 
 type Options = {
   lifecycle: Pick<ReturnType<typeof useLifecycle>, 'busy' | 'pendingFor' | 'submit' | 'inspect'>
