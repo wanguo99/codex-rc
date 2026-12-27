@@ -17,6 +17,7 @@ import {
 
 const users = api + 'admin/users'
 const tickets = api + 'admin/account-tickets'
+const invitations = api + 'admin/open-invitations'
 const name = 'registry-member'
 let subject
 let ticket
@@ -24,7 +25,7 @@ function permit(req) {
   const url = req.url()
   switch (req.method()) {
     case 'POST':
-      return url === users || (url === tickets && mode === 'python')
+      return url === users || ([tickets, invitations].includes(url) && mode === 'python')
     case 'PATCH':
       return !!subject && [subject, subject + '/role'].includes(url)
     case 'DELETE':
@@ -120,12 +121,17 @@ async function run(page, writes, activate) {
   await fixture(false, async (other, requests, click) => {
     await other.goto(origin)
     const member = await login(other, name, initial, click)
+    const current = field(other, '当前密码')
+    await current.fill(initial)
     check(
       'W03-089',
-      member.mustChangePassword && !(await other.locator('.workspace').count()),
-      '初次登录只显示改密表单，不进入工作台',
+      member.mustChangePassword &&
+        !(await other.locator('.workspace').count()) &&
+        (await current.getAttribute('autocomplete')) === 'current-password' &&
+        (await current.getAttribute('type')) === 'password' &&
+        (await current.inputValue()) === initial,
+      '改密前工作台不可见，当前密码使用密码栏并保留浏览器补全标识',
     )
-    await field(other, '当前密码').fill(initial)
     await fillNew(other, updated)
     const response = wait(other, auth + 'password', 'POST')
     await button(other, '修改密码').click()
@@ -281,14 +287,72 @@ async function run(page, writes, activate) {
       !writes.includes(ticket),
     '隐藏只清明文，仍保留待用凭据',
   )
-  const revoke = wait(page, ticket, 'DELETE')
-  await button(panel, '撤销凭据').click()
-  await panel.locator('.ticket-row').waitFor({ state: 'detached' })
+  await field(panel, '用户名').fill('')
+  await panel.getByLabel('邀请有效时长').selectOption('300')
+  const offer = wait(page, invitations, 'POST')
+  const reread = wait(page, invitations)
+  await button(panel, '创建邀请').click()
+  const accepted = await offer
+  const input = accepted.request().postDataJSON()
+  const free = await accepted.json()
+  const shared = new URL(await link.inputValue())
+  const fragment = new URLSearchParams(shared.hash.slice(1))
   check(
-    'W04-101',
-    (await revoke).ok() && writes.filter((p) => p === ticket).length === 1 && !(await link.count()),
-    '按原凭据 ID 撤销一次，刷新待用列表后不再显示',
+    'W04-081',
+    accepted.status() === 201 &&
+      Object.keys(input).join() === 'expiresInSeconds' &&
+      input.expiresInSeconds === 300 &&
+      shared.origin === origin &&
+      !shared.search &&
+      !fragment.has('username') &&
+      fragment.get('account') === 'invite' &&
+      fragment.get('code') === free.code &&
+      !!free.id &&
+      free.id !== issued.id &&
+      writes.filter((p) => p === invitations).length === 1,
+    '开放邀请只发送五分钟有效期，同源注册链接片段不含用户名',
   )
+  const unclaimed = (await (await reread).json()).items
+  const rows = panel.locator('.ticket-row')
+  const named = rows.filter({ hasText: issued.username })
+  const unnamed = rows.filter({ hasText: '由受邀者设置用户名' })
+  await unnamed.waitFor()
+  const contents = await rows.allInnerTexts()
+  check(
+    'W04-098',
+    unclaimed.length === 1 &&
+      unclaimed[0].id === free.id &&
+      !unclaimed[0].code &&
+      free.expiresAt < issued.expiresAt &&
+      contents.length === 2 &&
+      contents[0].includes('由受邀者设置用户名') &&
+      contents[1].includes(issued.username) &&
+      contents.every(
+        (text) => text.includes('有效至') && !text.includes(free.code) && !text.includes(issued.code),
+      ),
+    '晚创建的短期开放邀请排在长期定向邀请之前，列表不包含明文',
+  )
+  await button(panel, '隐藏').click()
+  await link.waitFor({ state: 'detached' })
+  const withdraw = async (target, path, id, count, purpose) => {
+    ticket = tickets + '/' + encodeURIComponent(id)
+    const removed = wait(page, ticket, 'DELETE')
+    const refreshed = wait(page, path)
+    await button(target, '撤销凭据').click()
+    const current = (await (await refreshed).json()).items
+    await target.waitFor({ state: 'detached' })
+    check(
+      purpose,
+      (await removed).ok() &&
+        writes.filter((p) => p === ticket).length === 1 &&
+        !current.length &&
+        (await rows.count()) === count &&
+        !(await link.count()),
+      '按本条邀请编号撤销一次，回读对应目录为空，其余行数与预期一致',
+    )
+  }
+  await withdraw(named, tickets, issued.id, 1, 'W04-100')
+  await withdraw(unnamed, invitations, free.id, 0, 'W04-101')
 }
 
 await pair(() => fixture(false, run, permit))
