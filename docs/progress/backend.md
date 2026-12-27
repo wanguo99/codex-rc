@@ -1,5 +1,13 @@
 # Rust 后端进度与专项验证
 
+## 2026-12-28 · P0-01 Linux x64 独立复验
+
+在独立克隆检出 `a7aa66d`，通过 `bash scripts/container-build-rust.sh build` 断网重建，使用原版前端和锁定工具链。Rust 0.0.4、schema 25，可执行文件 SHA-256 为 `0eb81cfe3561234f973bc78c76231a47c8a4822fe6e7ceccc6a9c2eb2daac193`，校验通过。使用该程序重新运行 01A 至 01D 下方四组专项，全部通过。双端配对 `rust_diff.py` 退出 2，四处已知差异为 H016 和 H114 匿名、单目标、双目标，未出现额外失败。
+
+- `bash scripts/test-rust-native.sh "$RC"` 断网双客户端专项通过，校验 18 个 v2 操作，原生程序 0.180.0。
+- 原版 `scripts/test-rust-server.py "$RC" --browser --native --proxies` 首次因夹具 Unix Socket 路径过长失败，改用短路径私有临时目录重跑，停在 H021 缺设备头的历史 401 断言。Python 与 Rust 同为 422，详见 01B。未执行该脚本的剩余场景。
+- 仅针对 01A 的 `760625d` 完成 Windows GNU 目标全项目静态类型检查和 Windows 平台模块独立链接。原生实机验证仍缺证。
+
 <a id="p0-01d"></a>
 ## 2026-12-28 · P0-01D 工作区归属和审计
 
