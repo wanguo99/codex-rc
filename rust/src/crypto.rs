@@ -86,10 +86,21 @@ impl Secrets {
     }
 
     pub fn digest(&self, purpose: &str, value: &str) -> String {
-        let mut ctx = hmac::Context::with_key(&self.session);
+        Self::session_digest(&self.session, purpose, value)
+    }
+
+    fn session_digest(key: &hmac::Key, purpose: &str, value: &str) -> String {
+        let mut ctx = hmac::Context::with_key(key);
         ctx.update(format!("codex-rc:central:{purpose}:").as_bytes());
         ctx.update(value.as_bytes());
         hex(ctx.sign().as_ref())
+    }
+
+    /// The read-only audit command needs no SSH vault key.
+    pub fn state_stamp(session: &[u8], marker: &str) -> Result<String> {
+        ensure!(session.len() == 32, "Invalid session key");
+        let key = hmac::Key::new(hmac::HMAC_SHA256, session);
+        Ok(Self::session_digest(&key, "isolation", marker))
     }
 
     /// Match Python json.dumps(..., separators=(",", ":")) including

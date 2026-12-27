@@ -36,6 +36,7 @@ fn rate_error(error: Fault, detail: &'static str) -> Fault {
 pub struct User {
     pub id: String,
     pub workspace: String,
+    workspace_label: String,
     pub device: String,
     pub name: String,
     pub admin: bool,
@@ -63,6 +64,7 @@ impl User {
     pub async fn validate(&self, db: &mut SqliteConnection, allow_change: bool) -> Api<()> {
         let ok=sqlx::query("SELECT 1 FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
             JOIN users u ON s.user_id=u.id JOIN memberships m ON m.user_id=u.id
+            JOIN workspaces w ON w.id=m.workspace_id AND w.owner_id=u.id
             WHERE s.digest=? AND u.id=? AND d.id=? AND m.workspace_id=? AND u.enabled=1
             AND d.revoked_at IS NULL AND s.expires_at>? AND (u.must_change_password=0 OR ?)
             AND (u.platform_role='admin')=?")
@@ -117,7 +119,7 @@ pub async fn identity(app: &App, headers: &HeaderMap) -> Api<Option<User>> {
     };
     let digest = app.store.keys.digest("session", token);
     let row = sqlx::query(
-        "SELECT u.id,u.username,u.platform_role,u.must_change_password,s.device_id,m.workspace_id,
+        "SELECT u.id,u.username,u.platform_role,u.must_change_password,s.device_id,m.workspace_id,w.label,
             s.issued_at,COALESCE(d.last_seen,d.created_at) AS seen
         FROM web_sessions s JOIN devices d ON d.user_id=s.user_id AND s.device_id=d.id
         JOIN users u ON u.id=d.user_id JOIN memberships m ON m.user_id=u.id
@@ -155,6 +157,7 @@ pub async fn identity(app: &App, headers: &HeaderMap) -> Api<Option<User>> {
         admin: r.get::<String, _>("platform_role") == "admin",
         must_change: r.get("must_change_password"),
         workspace: r.get("workspace_id"),
+        workspace_label: r.get("label"),
         device: r.get("device_id"),
         digest,
     }))
@@ -202,13 +205,15 @@ async fn session(
         return Ok(Json(json!({"authenticated":false,"sharedLogin":true})).into_response());
     }
     if let Some(user) = identity(&app, &headers).await? {
-        if header_value(&headers, "x-rc-device").is_some_and(|d| d != user.device) {
+        if headers.contains_key("x-rc-device")
+            && header_value(&headers, "x-rc-device") != Some(&user.device)
+        {
             return Err(WRONG_DEVICE);
         }
         return Ok(Json(json!({"authenticated":true,"sharedLogin":true,"needsConfirmation":false,
             "mustChangePassword":user.must_change, "rememberDays":app.cfg.remember_days,"initialPasswordPolicy":"manual",
             "user":{"id":user.id,"username":user.name,"platformRole":if user.admin{"admin"}else{"user"}},
-            "workspace":{"id":user.workspace,"label":"个人工作区"},"deviceId":user.device})).into_response());
+            "workspace":{"id":user.workspace,"label":user.workspace_label},"deviceId":user.device})).into_response());
     }
     let name = browser_name(&app);
     let current = cookie(&headers, &name);
@@ -706,9 +711,10 @@ pub async fn active(
     workspace: Option<&str>,
     device: Option<&str>,
 ) -> Api<User> {
-    let r=sqlx::query("SELECT u.username,u.platform_role,s.device_id,s.issued_at,s.digest,m.workspace_id
+    let r=sqlx::query("SELECT u.username,u.platform_role,s.device_id,s.issued_at,s.digest,m.workspace_id,w.label
         FROM web_sessions s JOIN devices d ON d.user_id=s.user_id AND s.device_id=d.id
         JOIN users u ON u.id=s.user_id JOIN memberships m ON m.user_id=u.id
+        JOIN workspaces w ON w.id=m.workspace_id AND w.owner_id=u.id
         WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND d.revoked_at IS NULL AND s.expires_at>?
         AND m.workspace_id=coalesce(?,m.workspace_id) AND d.id=coalesce(?,d.id)
         ORDER BY s.expires_at DESC LIMIT 1")
@@ -719,6 +725,7 @@ pub async fn active(
         admin: r.get::<String, _>("platform_role") == "admin",
         must_change: false,
         workspace: r.get("workspace_id"),
+        workspace_label: r.get("label"),
         device: r.get("device_id"),
         digest: r.get("digest"),
         issued_at: r.get("issued_at"),

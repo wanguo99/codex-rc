@@ -49,6 +49,16 @@
 
 `--check` 和 `doctor` 用于已初始化的目录，检查时不发起 SSH 登录。不要通过环境变量把它指向其他服务的状态库。
 
+### 本机审计
+
+服务启动时读取 `CODEX_RC_AUDIT_DAYS`（1 至 3650，默认 30）和 `CODEX_RC_AUDIT_CAPACITY`（100 至 1000000，默认 10000），按时间和数量裁剪审计记录。调低任一限制前请先核对保留需求。`--check` 只校验配置，不应用新策略。
+
+部署所有者可在本机使用只读命令导出一页脱敏记录。指定已初始化的 Rust 专属库，不能与 `-c` 或 `--data-dir` 混用。导出仍含操作时间、结果和匿名标识，应按私有数据保管。
+
+```bash
+./codex-rc export-audit --database ~/.codex-rc-rust-test/central.sqlite3 --limit 100
+```
+
 ## 配置 SSH
 
 即使目标与 RC 在同一台机器上，也需要 SSH 服务、已核实的 Ed25519 主机公钥、系统账号认证以及目标账号可使用的 Codex CLI。新建时浏览目录需要该账号能访问 SFTP。目标端先确认既有终端使用的是共享 App Server。RC 只接入该后台，不直接打开本机控制 Socket。

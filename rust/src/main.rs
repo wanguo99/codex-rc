@@ -1,5 +1,6 @@
 //! Headless Codex RC for isolated, cross-platform testing.
 mod accounts;
+mod audit;
 mod auth;
 mod catalog;
 mod config;
@@ -64,6 +65,13 @@ async fn main() -> Result<()> {
         return Ok(());
     }
     platform::require_user()?;
+    if let Some(config::Command::ExportAudit(export)) = args.command {
+        anyhow::ensure!(
+            !args.check && args.config.is_none() && args.data_dir.is_none(),
+            "Specify only --database and audit page options for export-audit"
+        );
+        return export.run().await;
+    }
     let cfg = Config::load(&args)?;
     trust::validate(&cfg)?;
     if cfg.generate_tls {

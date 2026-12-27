@@ -92,6 +92,41 @@ pub async fn insert_user(
 }
 
 impl Store {
+    async fn check_schema(db: &SqlitePool) -> Result<()> {
+        let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+            .fetch_one(db)
+            .await?;
+        let app: i64 = sqlx::query_scalar("PRAGMA application_id")
+            .fetch_one(db)
+            .await?;
+        ensure!(
+            version == SCHEMA && app == 0x43524332,
+            "Unsupported database. No upgrade attempted."
+        );
+        Ok(())
+    }
+
+    /// Check the Rust state boundary without initializing the server or opening the personal DB.
+    pub async fn audit_db(path: &Path) -> Result<SqlitePool> {
+        let dir = path.parent().context("Missing database directory")?;
+        ensure!(
+            path == dir.join(DB_FILE)
+                && !path
+                    .components()
+                    .any(|part| part == std::path::Component::ParentDir),
+            "Expected a private Rust service database"
+        );
+        platform::check_private(dir, true)?;
+        let stamp = Secrets::state_stamp(&platform::read(&dir.join("session-key"))?, MARKER)?;
+        ensure!(
+            platform::read(&dir.join(MARKER))?.as_slice() == stamp.as_bytes(),
+            "State identity mismatch"
+        );
+        let db = pool(path, false, true).await?;
+        Self::check_schema(&db).await?;
+        Ok(db)
+    }
+
     pub async fn open(config: &Config, check: bool) -> Result<Self> {
         let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
         let (store, bootstrap) = Self::prepare(config, check, interactive).await?;
@@ -185,16 +220,7 @@ impl Store {
         } else {
             None
         };
-        let version: i64 = sqlx::query_scalar("PRAGMA user_version")
-            .fetch_one(&db)
-            .await?;
-        let app: i64 = sqlx::query_scalar("PRAGMA application_id")
-            .fetch_one(&db)
-            .await?;
-        ensure!(
-            version == SCHEMA && app == 0x43524332,
-            "Unsupported database. No upgrade attempted."
-        );
+        Self::check_schema(&db).await?;
         let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE active=1 AND pending IS NULL)").fetch_optional(&db).await?.context("Invalid key metadata")?;
         if keys
             .open(
@@ -214,7 +240,10 @@ impl Store {
         .await?;
         ensure!(ready > 0, "Missing administrator");
         if !check {
-            sqlx::query("UPDATE central_operations SET state='unknown', updated_at=? WHERE state IN ('submitting','awaiting_confirmation')").bind(now()).execute(&db).await?;
+            let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+            config.audit.configure(&mut tx).await?;
+            sqlx::query("UPDATE central_operations SET state='unknown', updated_at=? WHERE state IN ('submitting','awaiting_confirmation')").bind(now()).execute(&mut *tx).await?;
+            tx.commit().await?;
         }
         Ok((
             Self {

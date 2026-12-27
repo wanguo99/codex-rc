@@ -32,6 +32,8 @@ pub struct Cli {
 pub enum Command {
     /// Verify private state, SSH policy and local TLS readiness.
     Doctor,
+    /// Read a page of redacted events from an existing private Rust service database.
+    ExportAudit(crate::audit::Export),
 }
 
 #[derive(Default, Deserialize)]
@@ -63,6 +65,7 @@ pub struct SelfGrant {
 }
 
 pub struct Config {
+    pub audit: crate::audit::Policy,
     pub dir: PathBuf,
     pub port: u16,
     pub lan: Option<Ipv4Addr>,
@@ -110,7 +113,7 @@ pub fn endpoint(value: &str) -> Result<SocketAddrV4> {
     Ok(ep)
 }
 
-fn resolve(base: &Path, path: PathBuf) -> Result<PathBuf> {
+pub fn resolve(base: &Path, path: PathBuf) -> Result<PathBuf> {
     if let Ok(suffix) = path.strip_prefix("~") {
         return Ok(std::env::home_dir()
             .context("Home directory unavailable")?
@@ -304,6 +307,7 @@ impl Config {
             "First-use networks need ssh_direct_only"
         );
         Ok(Self {
+            audit: crate::audit::Policy::from_env()?,
             dir,
             port,
             lan: raw.lan_host,
