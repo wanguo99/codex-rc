@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from ..collaboration import require_mode, verify_native_idle
 from ..domain import Conflict
+from ..goal_idle import completed_tail, require_empty_queue
 from ..rpc import RpcError
-from ..session_scan import page_data
 from ..workspaces import Workspaces
 from .operation_journal import OperationRefused
 
@@ -88,36 +88,11 @@ class GoalStart:
             guard()
         # Metadata only. A completed turn may have arrived while the event
         # channel was unavailable, even though the thread is idle again.
-        page = await entry.rpc.call(
-            "thread/turns/list",
-            {
-                "threadId": self.state.id,
-                "limit": 1,
-                "itemsView": "notLoaded",
-                "sortDirection": "desc",
-            },
-        )
+        tail = await completed_tail(entry.rpc, self.state.id)
         guard()
-        rows, cursor = page_data(page)
-        if (not rows and (self.tail is not None or cursor)) or (
-            rows
-            and (
-                len(rows) != 1
-                or not isinstance(rows[0], dict)
-                or not self.tail
-                or rows[0].get("id") != self.tail
-                or rows[0].get("status") not in ("completed", "failed", "interrupted")
-            )
-        ):
+        if tail != self.tail:
             raise Conflict("无法确认上一轮执行状态。")
-        queue, cursor = page_data(
-            await entry.rpc.call(
-                "thread/queue/list", {"threadId": self.state.id, "limit": 1}, before_send=guard
-            )
-        )
-        guard()
-        if queue or cursor:
-            raise Conflict("会话仍有排队中的输入。")
+        await require_empty_queue(entry.rpc, self.state.id, guard)
         # Ordinary messages may recover a system error. An automatic first
         # turn requires a positively idle thread and the same active goal.
         await verify_native_idle(entry.manager, self.state)

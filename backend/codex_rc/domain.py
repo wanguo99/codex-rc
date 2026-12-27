@@ -15,6 +15,7 @@ from uuid import uuid4
 from .message_limits import FAILURE_MESSAGE_LIMIT, MAXIMUM
 from .async_questions import AsyncQuestion, DismissedQuestions, parse_replies
 from .collaboration import Collaboration
+from .goal_usage import GoalUsage
 from .plan_proposals import PlanProposals
 
 TRANSCRIPT_PAGE_SIZE = 30
@@ -737,6 +738,7 @@ class ThreadState:
     settings: dict = field(default_factory=dict)
     collaboration: Collaboration = field(default_factory=Collaboration, init=False)
     goal_seq: int = field(default=0, init=False)
+    goal_usage: GoalUsage | None = field(default=None, init=False)
     turn_start_seq: int = field(default=0, init=False)
     token_usage: dict | None = None
     rerouted_model: str | None = None
@@ -1322,7 +1324,9 @@ class ThreadState:
             if p.get("threadId") == self.id:
                 self.goal_seq += 1
                 self.collaboration.activity()
-                self.proposals.observe_goal(None if method == "thread/goal/cleared" else p.get("goal"))
+                goal = None if method == "thread/goal/cleared" else p.get("goal")
+                self.goal_usage = GoalUsage.read(self.id, goal)
+                self.proposals.observe_goal(goal)
         elif method == "turn/plan/updated":
             self.observe_steps(p, expected_turn=self.active_turn)
         elif method in ("turn/started", "turn/completed"):

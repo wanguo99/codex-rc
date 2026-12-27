@@ -164,6 +164,7 @@ const {
   retryMutes,
   readingRevision,
   savePanel,
+  saveMenuActions,
   savePersonal,
   saving: savingSettings,
   syncError,
@@ -3349,6 +3350,14 @@ onBeforeUnmount(() => {
       :pending="managementPending"
       :can-copy="lifecycleScopeAvailable(menuRow)"
       :can-inspect="!!current && rowKey(current) === rowKey(menuRow)"
+      :favorites="appearance.sessionMenuActions"
+      :order="appearance.sessionMenuOrder"
+      :save-menu="saveMenuActions"
+      :settings-ready="appearanceLoaded"
+      :settings-busy="savingSettings"
+      :settings-error="syncError"
+      :muted="appearanceLoaded && isMuted(menuRow)"
+      @mute="toggleMute(menuRow)"
       :terminal-state="sameSelection(menuRow) ? terminalLabel(menuRow) : undefined"
       @refresh-terminal="refreshTerminal"
       :preferences="
@@ -3368,19 +3377,7 @@ onBeforeUnmount(() => {
       @check="checkPendingManagement"
       @discuss="discussPlan"
       @close="closeManagement"
-    >
-      <label v-if="!archived" class="menu-action">
-        <input
-          type="checkbox"
-          role="switch"
-          :disabled="!appearanceLoaded || savingSettings"
-          :checked="appearanceLoaded && isMuted(menuRow)"
-          @click.prevent="toggleMute(menuRow)"
-        />
-        会话勿扰
-      </label>
-      <p v-if="syncError" role="alert">{{ syncError }}</p>
-    </SessionManagement>
+    />
     <InteractionDock
       :ref="bindInteractionDock"
       :inert="drawerOpen || workspaceModalOpen || !!activePanel"

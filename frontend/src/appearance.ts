@@ -12,6 +12,33 @@ function readSessions(value: unknown): SessionScope[] {
     : []
 }
 
+export const SESSION_ACTIONS = [
+  'pin',
+  'rename',
+  'mute',
+  'copyId',
+  'search',
+  'details',
+  'plan',
+  'goal',
+  'children',
+  'copyResume',
+  'unarchive',
+  'delete',
+] as const
+export type SessionAction = (typeof SESSION_ACTIONS)[number]
+export type SessionMenuKey = 'sessionMenuActions' | 'sessionMenuOrder'
+export const DEFAULT_SESSION_ACTIONS: SessionAction[] = ['plan', 'goal', 'children', 'copyResume']
+
+function menuActions(value: unknown, all = false): SessionAction[] {
+  return Array.isArray(value) &&
+    (!all || value.length === SESSION_ACTIONS.length) &&
+    value.every((item) => SESSION_ACTIONS.includes(item)) &&
+    new Set(value).size === value.length
+    ? value
+    : [...(all ? SESSION_ACTIONS : DEFAULT_SESSION_ACTIONS)]
+}
+
 export type StatusField =
   | 'model'
   | 'effort'
@@ -28,6 +55,8 @@ export interface Appearance {
   chatWidth: number
   railPinned: boolean
   statusFields: StatusField[]
+  sessionMenuActions: SessionAction[]
+  sessionMenuOrder: SessionAction[]
   renderAllMessages: boolean
   sessionSort: SortMode
   autoInteractionPopup: boolean
@@ -60,6 +89,8 @@ export function defaults(): Appearance {
     chatWidth: CHAT_WIDTH.default,
     railPinned: false,
     statusFields: [...STATUS_FIELDS],
+    sessionMenuActions: [...DEFAULT_SESSION_ACTIONS],
+    sessionMenuOrder: [...SESSION_ACTIONS],
     renderAllMessages: false,
     sessionSort: 'recent',
     autoInteractionPopup: true,
@@ -90,6 +121,8 @@ export function loadAppearance(key = KEY): Appearance {
       width: layoutPreference(data.width, LIST_WIDTH),
       chatWidth: layoutPreference(data.chatWidth, CHAT_WIDTH),
       railPinned: data.railPinned === true,
+      sessionMenuActions: menuActions(data.sessionMenuActions),
+      sessionMenuOrder: menuActions(data.sessionMenuOrder, true),
       statusFields: Array.isArray(data.statusFields)
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
         : [...STATUS_FIELDS],

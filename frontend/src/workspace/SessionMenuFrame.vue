@@ -10,6 +10,7 @@ const props = defineProps<{
   cwd?: string
   anchor?: HTMLElement | null
   busy?: boolean
+  editing?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const { trap } = useDialogFocus()
@@ -51,7 +52,7 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
 <template>
   <div
     class="modal-scrim session-menu-scrim"
-    :class="{ 'session-menu-anchored': placement }"
+    :class="{ 'session-menu-anchored': placement, 'session-menu-editing': editing }"
     v-on="backdropEvents"
   >
     <section
@@ -155,13 +156,18 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
 }
 :global(.workspace.mobile-layout .session-menu-scrim) {
   padding: 14px;
-  align-items: center;
+  /* Keep two rows of shortcuts within thumb reach, including on long screens. */
+  padding-bottom: max(14px, env(safe-area-inset-bottom), min(16dvh, calc(var(--app-height, 100dvh) - 510px)));
+  align-items: end;
   backdrop-filter: none;
+}
+:global(.workspace.mobile-layout .session-menu-scrim.session-menu-editing) {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 :global(.workspace.mobile-layout .session-menu-dialog) {
   width: 100%;
   max-width: 340px;
-  max-height: calc(var(--app-height, 100dvh) - 32px);
+  max-height: min(100%, calc(var(--app-height, 100dvh) - 32px));
   border-radius: 16px;
 }
 :global(.workspace.mobile-layout .session-menu-dialog .dialog-close) {

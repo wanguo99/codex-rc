@@ -1,4 +1,5 @@
 import type { components } from '../generated-api-v2'
+import type { ThreadSummary } from './session'
 
 export const limits: components['schemas']['MessageLimits'] = {
   messageChars: 64000,
@@ -18,6 +19,20 @@ export function configureLimits(value: unknown) {
 export const PROMPT_LIMIT = 2000
 export const GOAL_LIMIT = 4000
 export const GOAL_ATTACHMENT_LIMIT = 30000
+
+export function goalThreadIdle(thread: ThreadSummary) {
+  return (
+    thread.attached &&
+    thread.canSend &&
+    thread.status === 'idle' &&
+    !thread.activeTurnId &&
+    !thread.needsAttention &&
+    !thread.pendingCount &&
+    !thread.pendingUncertain &&
+    !thread.flags.length &&
+    thread.collaborationMode !== 'plan'
+  )
+}
 
 // Pydantic's message validator strips Unicode White_Space. Python str.strip()
 // also strips four ASCII separators in prompt templates. Neither strips a BOM.

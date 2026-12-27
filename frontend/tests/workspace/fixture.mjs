@@ -3,6 +3,7 @@ import { fixtureDeployment } from '../fixture-deployment.mjs'
 import { createHash } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import assert from 'node:assert/strict'
+import { allSessionActions } from '../session-inspection.mjs'
 import { sessionFilter } from '../session-filter.mjs'
 import { fileURLToPath } from 'node:url'
 import { createFixtureAssetServer } from './fixture-assets.mjs'
@@ -1510,7 +1511,8 @@ export async function withWorkspaceFixture(run, options = {}) {
           .click()
       } else {
         await openFullManagement(title, target)
-        await menu.getByRole('button', { name: action, exact: true }).click()
+        const actions = await allSessionActions(menu)
+        await actions.getByRole('button', { name: action, exact: true }).click()
       }
     }
     async function showSessionList() {

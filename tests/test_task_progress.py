@@ -5,7 +5,9 @@ from uuid import uuid4
 
 from catalog_fixture import CatalogFixture
 from codex_rc.server.controls import GoalBody
+from plan_fixture import native_goal
 from test_child_approvals import spawned
+from test_plan_proposals import event
 from test_sessions import T, OTHER
 
 
@@ -129,6 +131,62 @@ class TaskProgressTests(CatalogFixture):
         response = await self.a.get(self.base + "/details", params={"section": "goal"})
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["goal"]["goal"]
+
+    async def test_goal_usage_notice_advances_both_counters_without_changing_the_write_version(self):
+        state = self.manager.require(T)
+        self.wire.goal = native_goal(tokenBudget=1000)
+        original = await self.read_goal()
+        self.wire.calls.clear()
+        for updated, tokens, seconds in [(10, 25, 0), (10, 25, 4), (11, 36, 5)]:
+            with self.subTest(updated=updated, tokens=tokens, seconds=seconds):
+                usage = dict(tokensUsed=tokens, timeUsedSeconds=seconds)
+                notice = dict(self.wire.goal, updatedAt=updated, **usage)
+                state.apply(event("thread/goal/updated", goal=notice))
+                self.assertEqual(await self.read_goal(), original | usage)
+        self.assertEqual(self.wire.calls, [("thread/goal/get", {"threadId": T})] * 3)
+
+        # A newer authoritative read wins even if its counters are lower.
+        self.wire.goal["updatedAt"] = 12
+        self.assertEqual(await self.read_goal(), dict(original, updatedAt=12))
+
+    async def test_goal_usage_rejects_other_goals_invalid_samples_and_mixed_counter_pairs(self):
+        state = self.manager.require(T)
+        self.wire.goal = native_goal(updatedAt=12, tokensUsed=10, timeUsedSeconds=1, tokenBudget=1000)
+        original = await self.read_goal()
+        notice = dict(self.wire.goal, tokensUsed=30, timeUsedSeconds=5)
+        state.apply(event("thread/goal/updated", threadId=OTHER, goal=notice))
+        self.assertEqual(await self.read_goal(), original)
+        for change in [
+            {"threadId": OTHER},
+            {"createdAt": 11},
+            {"objective": "Another goal"},
+            {"status": "paused"},
+            {"tokenBudget": 500},
+            {"updatedAt": 11},
+            {"tokensUsed": 9},
+            {"timeUsedSeconds": 0},
+            {"tokensUsed": "30"},
+            {"timeUsedSeconds": True},
+            {"tokensUsed": None},
+            {"timeUsedSeconds": None},
+        ]:
+            with self.subTest(change=change):
+                state.apply(event("thread/goal/updated", goal=notice | change))
+                self.assertEqual(await self.read_goal(), original)
+
+    async def test_clear_forgets_goal_usage_even_when_recreated_in_the_same_second(self):
+        state = self.manager.require(T)
+        self.wire.goal = native_goal()
+        original = await self.read_goal()
+        usage = dict(tokensUsed=90, timeUsedSeconds=5)
+        state.apply(event("thread/goal/updated", goal=native_goal(**usage)))
+        self.assertEqual(await self.read_goal(), original | usage)
+        # The panel can miss the empty snapshot between a clear and a recreation.
+        state.apply(event("thread/goal/cleared"))
+        self.wire.goal = native_goal()
+        self.assertEqual(await self.read_goal(), original)
+        state.apply(event("thread/tokenUsage/updated", tokenUsage={"total": {"totalTokens": 800}}))
+        self.assertEqual(await self.read_goal(), original)
 
     async def test_goal_revision_rejects_same_second_changes_without_native_mutation(self):
         original = self.wire.goal.copy()

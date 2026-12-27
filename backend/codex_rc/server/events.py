@@ -47,7 +47,7 @@ class OwnerEvents:
         self.ready = asyncio.Event()
         self.changed = asyncio.Queue(maxsize=1)
         self.versions = {}
-        self.mute_revision = 0
+        self.appearance_revision = 0
         self.workbenches = {}
         self.last_tick = monotonic()
         self.task = asyncio.create_task(self.run())
@@ -144,7 +144,7 @@ class EventServices:
     user_watchers: dict[str, int]
     announce_update: Callable[[], Awaitable[None]]
     operational_counts: Callable[[], dict]
-    mutes_changed: Callable[[WebIdentity, int], None]
+    appearance_changed: Callable[[WebIdentity, int], None]
 
 
 def install_catalog_events(
@@ -158,10 +158,10 @@ def install_catalog_events(
     updating = False
     flushed = asyncio.Event()
 
-    def mutes_changed(owner, revision):
+    def appearance_changed(owner, revision):
         feed = feeds.get((owner.user_id, owner.workspace_id))
-        if feed and revision > feed.mute_revision:
-            feed.mute_revision = revision
+        if feed and revision > feed.appearance_revision:
+            feed.appearance_revision = revision
             for listener in feed.listeners:
                 listener.set()
 
@@ -245,7 +245,7 @@ def install_catalog_events(
             feed.wake()
             incoming = asyncio.create_task(ws.receive())
             previous = None
-            mute_revision = 0
+            appearance_revision = 0
             ping = None
             subscription = None
             transcript_stream = None
@@ -306,9 +306,10 @@ def install_catalog_events(
                             }
                         )
                     previous = current
-                if feed.mute_revision > mute_revision:
-                    mute_revision = feed.mute_revision
-                    update = MutesChanged(type="mutes.changed", schemaVersion=2, revision=mute_revision)
+                if feed.appearance_revision > appearance_revision:
+                    appearance_revision = feed.appearance_revision
+                    # Older clients already refresh the full appearance view on this frame.
+                    update = MutesChanged(type="mutes.changed", schemaVersion=2, revision=appearance_revision)
                     async with asyncio.timeout(5):
                         await ws.send_json(update.model_dump())
                 if subscription is not None and subscription.scope is not None and not incoming.done():
@@ -439,4 +440,4 @@ def install_catalog_events(
             with move_on_after(2, shield=True):
                 await asyncio.gather(*tasks, return_exceptions=True)
 
-    return EventServices(user_watchers, announce_update, observe, mutes_changed)
+    return EventServices(user_watchers, announce_update, observe, appearance_changed)

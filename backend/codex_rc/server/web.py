@@ -22,7 +22,7 @@ from ..domain import Conflict
 from ..monitor import observe_runtime
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
 from .notifications import Notifications, install_notifications
-from .appearance import AppearanceChange, AppearanceView, appearance_with_mute_changes
+from .appearance import AppearanceChange, AppearanceView, appearance_with_changes
 from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
@@ -348,21 +348,22 @@ def create_app(
             raise HTTPException(429, "个人设置请求过多，请稍后重试。")
         async with appearance_slots:
             owners = connections.thread_cleanup.mute_owners(identity, change.settings) if change else None
-            view, changed = await run_in_threadpool(
-                appearance_with_mute_changes,
+            view, changed_mutes, menu_changed = await run_in_threadpool(
+                appearance_with_changes,
                 config.database,
                 identity,
                 change,
                 registry=registry,
                 mute_owners=owners,
             )
-        if changed:
-            mutes_changed(identity, changed, view.revision)
+        if changed_mutes or menu_changed:
+            appearance_changed(identity, changed_mutes, view.revision)
         return view
 
-    def mutes_changed(identity, changed, revision):
-        notifications.mutes_changed(identity, changed)
-        events.mutes_changed(identity, revision)
+    def appearance_changed(identity, changed_mutes, revision):
+        if changed_mutes:
+            notifications.mutes_changed(identity, changed_mutes)
+        events.appearance_changed(identity, revision)
 
     @app.get("/api/v2/appearance", response_model=AppearanceView)
     async def get_appearance(request: Request):
@@ -647,7 +648,7 @@ def create_app(
     app.state.operational_counts = events.operational_counts
     install_project_file_routes(app, connections, require)
     install_preference_routes(app, services.preferences, require)
-    connections.thread_cleanup.mutes_changed = mutes_changed
+    connections.thread_cleanup.mutes_changed = appearance_changed
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 

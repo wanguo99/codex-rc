@@ -38,6 +38,9 @@ def personal_db(database, *, timeout=1):
         with closing(sqlite3.connect(path, timeout=timeout)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS appearance(
                 workspace TEXT, user TEXT, data TEXT NOT NULL, PRIMARY KEY(workspace,user))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS session_menus(
+                workspace TEXT NOT NULL, user TEXT NOT NULL, shortcuts TEXT NOT NULL, action_order TEXT NOT NULL,
+                PRIMARY KEY(workspace,user))""")
             db.execute("""CREATE TABLE IF NOT EXISTS reading(
                 target TEXT, scope TEXT, thread TEXT, archived INTEGER,
                 revision INTEGER NOT NULL, mark TEXT, PRIMARY KEY(target,scope,thread,archived))""")

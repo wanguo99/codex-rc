@@ -3,7 +3,7 @@ import { EventEmitter, once } from 'node:events'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import { commonSessionActions, openSessionMenu } from '../session-inspection.mjs'
 
 const resumeCommand = "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' shared\r"
 const inspectionWarning = '终端状态未知，已保留上次记录。'
@@ -15,7 +15,7 @@ async function toggleMenu(panel, slot = 1) {
 
 async function terminalReport(page) {
   const menu = await openSessionMenu(page)
-  const group = menu.getByRole('region', { name: '常用交互' })
+  const group = commonSessionActions(menu)
   await group.waitFor()
   return group.locator('.terminal-summary')
 }

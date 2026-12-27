@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createInterface } from 'node:readline'
 import { launchFixtureBrowser } from './fixture-browser.mjs'
+import { commonSessionActions, openSessionMenu, sessionActionList } from './session-inspection.mjs'
 
 // The parent owns the temporary listener and injects events only in its in-memory Codex transport.
 const input = createInterface({ input: process.stdin })
@@ -46,6 +47,94 @@ async function login(mobile = false) {
   await page.getByLabel('会话消息输入').waitFor()
   return page
 }
+async function menuSync(desktop, mobile) {
+  const writes = []
+  for (const page of [desktop, mobile]) {
+    page.on('request', (request) => {
+      if (request.url() === origin + '/api/v2/appearance' && request.method() === 'PUT')
+        writes.push(request.postDataJSON())
+    })
+  }
+  const [wide, phone] = await Promise.all([openSessionMenu(desktop), openSessionMenu(mobile)])
+  const order = (section) =>
+    section.locator('button[data-action]').evaluateAll((rows) => rows.map((r) => r.dataset.action))
+  const original = await order(sessionActionList(wide))
+  assert.deepEqual(original, ['pin', 'rename', 'mute', 'copyId'])
+  await button(phone, '编辑常用操作').tap()
+  await button(phone, '添加会话勿扰').tap()
+  await button(phone, '移除工作计划').tap()
+  await button(phone, '保存').tap()
+  // Both menus stay open. No tab change, synthetic focus event, reload or manual refresh.
+  await button(commonSessionActions(wide), '会话勿扰').waitFor()
+  const custom = ['goal', 'children', 'copyResume', 'mute']
+  assert.deepEqual(await order(commonSessionActions(wide)), custom)
+  await button(wide, '排序全部操作').click()
+  await button(wide, '下移置顶会话').click()
+  await button(wide, '保存').click()
+  await sessionActionList(phone).locator('.menu-grid > [data-action="rename"]:first-child').waitFor()
+  assert.deepEqual(await order(commonSessionActions(phone)), custom)
+  // Concurrent editors must not silently overwrite a newer order.
+  await button(phone, '编辑常用操作').tap()
+  await button(phone, '添加永久删除').tap()
+  await button(wide, '编辑常用操作').click()
+  await button(wide, '恢复默认').click()
+  await button(wide, '保存').click()
+  await phone.getByRole('alert').filter({ hasText: '草稿已保留' }).waitFor()
+  assert.ok(await button(phone, '保存').isDisabled())
+  await button(phone, '移除永久删除').waitFor()
+  await button(phone, '取消').tap()
+  assert.deepEqual(await order(commonSessionActions(phone)), ['plan', 'goal', 'children', 'copyResume'])
+  assert.deepEqual(await order(sessionActionList(phone)), ['rename', 'pin', 'mute', 'copyId'])
+  assert.deepEqual(
+    writes.map((write) => write.revision),
+    [0, 1, 2],
+  )
+  assert.deepEqual(writes[1].settings.sessionMenuActions, custom)
+  assert.deepEqual(writes[1].settings.sessionMenuOrder, writes[2].settings.sessionMenuOrder)
+}
+
+async function goalSync(desktop, mobile) {
+  const endpoint = origin + '/api/v2/targets/' + target + '/threads/' + thread + '/goal'
+  const panels = await Promise.all(
+    [desktop, mobile].map(async (page) => {
+      const menu = await openSessionMenu(page)
+      await button(commonSessionActions(menu), '任务目标').click()
+      const panel = page.getByRole('dialog', { name: '任务目标', exact: true })
+      await panel.getByText('Original', { exact: true }).waitFor()
+      await panel.getByText('0', { exact: true }).waitFor()
+      return panel
+    }),
+  )
+  console.log('goal-ready')
+  const [wide, phone] = panels
+  for (const panel of panels) {
+    await panel.getByText('955', { exact: true }).waitFor()
+    await button(panel, '重新制定目标').click()
+    const field = panel.getByLabel('目标内容', { exact: true })
+    assert.equal(await field.inputValue(), 'Original')
+    await field.fill(panel === phone ? 'Revised' : 'Desktop draft')
+  }
+  const [response] = await Promise.all([
+    mobile.waitForResponse(endpoint),
+    button(phone, '确认替换目标').tap(),
+  ])
+  assert.equal(response.request().postDataJSON().replaceIfIdle, true)
+  assert.equal((await response.json()).state, 'confirmed')
+  await phone.getByText('Revised', { exact: true }).waitFor()
+  console.log('goal-edited')
+  await wide
+    .getByText(/目标已变化/)
+    .first()
+    .waitFor()
+  assert.equal(await wide.getByLabel('目标内容', { exact: true }).inputValue(), 'Desktop draft')
+  assert.ok(await button(wide, '确认替换目标').isDisabled())
+  await button(wide, '取消').click()
+  for (const panel of panels) {
+    await panel.getByText('Revised', { exact: true }).waitFor()
+    await panel.getByText('973', { exact: true }).waitFor()
+  }
+}
+
 async function planSync(desktop, mobile) {
   const base = origin + '/api/v2/targets/' + target + '/threads/' + thread
   const editor = (page) => page.getByLabel('会话消息输入')
@@ -356,8 +445,13 @@ async function verifyReceipts(first, second) {
 }
 
 try {
-  const [first, second] = await Promise.all([login(), login(scenario === 'plan-sync')])
+  const [first, second] = await Promise.all([
+    login(),
+    login(scenario === 'plan-sync' || scenario === 'menu-sync' || scenario === 'goal-sync'),
+  ])
   if (scenario === 'plan-sync') await planSync(first, second)
+  else if (scenario === 'goal-sync') await goalSync(first, second)
+  else if (scenario === 'menu-sync') await menuSync(first, second)
   else if (scenario === 'send-race') await sendRace(first, second)
   else {
     assert.equal(scenario, 'receipts')

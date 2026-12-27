@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
 import type { ModeSwitch, usePlanMode } from './planMode'
-import { goalFields } from '../domain/composer'
+import { goalFields, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type {
   GoalChange,
@@ -13,7 +13,7 @@ import type {
   TaskSection,
   ThreadSummary,
 } from '../domain/session'
-import { definitelyNotSent, temporaryTranscriptFailure } from '../api'
+import { definitelyNotSent, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 import { operationBlocked, operationSettled, type CommandRecord } from '../domain/operation'
 import { mergePages } from '../liveTranscript'
 import TaskGoal from './TaskGoal.vue'
@@ -103,7 +103,35 @@ const statuses: Record<string, string> = {
   systemError: '异常',
 }
 const lifetime = new AbortController()
+const visible = ref(document.visibilityState === 'visible')
+const usagePending = ref(false)
+const canRefresh = computed(
+  () =>
+    visible.value && props.thread.attached && !change.value && !draft.value && !review.value && !busy.value,
+)
+function recheckUsage() {
+  visible.value = document.visibilityState === 'visible'
+  // The first read may still be in flight, or a peer may have resumed a
+  // paused goal while this page was away. Remember the invalidation now.
+  if (visible.value && section.value === 'goal' && props.thread.attached) usagePending.value = true
+}
+document.addEventListener('visibilitychange', recheckUsage, { signal: lifetime.signal })
+window.addEventListener(READ_CONNECTION_RESTORED, recheckUsage, { signal: lifetime.signal })
+watch(
+  () => props.thread.activeTurnId,
+  (_, prior) => {
+    if (prior && (!data.value || data.value.goal?.status === 'active')) recheckUsage()
+  },
+)
 let request: AbortController | undefined
+watch(change, (editing) => {
+  // A quiet read does not lock the editor. Its late result (even an error)
+  // must not replace a draft started while that read was in flight.
+  if (editing && !busy.value && request) {
+    request.abort()
+    usagePending.value = true
+  }
+})
 onBeforeUnmount(() => {
   request?.abort()
   lifetime.abort()
@@ -111,14 +139,17 @@ onBeforeUnmount(() => {
 function valid(signal: AbortSignal) {
   return !signal.aborted && !lifetime.signal.aborted && props.current(signal)
 }
-async function read(cursor: string | null = null) {
+async function read(cursor: string | null = null, quiet = false) {
   if (!readable.value) return
   request?.abort()
   request = new AbortController()
   const { signal } = request
   const agent = child.value
-  busy.value = true
-  error.value = ''
+  if (!quiet) {
+    busy.value = true
+    error.value = ''
+  }
+  usagePending.value = false
   try {
     if (!valid(signal)) return
     if (!agent) {
@@ -127,6 +158,7 @@ async function read(cursor: string | null = null) {
       if (section.value === 'goal') goalRevision.value = props.thread.goalRevision ?? 0
       const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
       if (!valid(signal)) return
+      if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
       const prior = data.value?.goal
       if (
         result.goal?.status !== 'active' ||
@@ -150,6 +182,7 @@ async function read(cursor: string | null = null) {
     }
   } catch (e) {
     if (valid(signal)) {
+      if (quiet && temporaryTranscriptFailure(e)) return
       // Only retain pages for the same scoped child on a temporary read failure.
       // A changed scope, access denial or malformed reply must clear the view.
       if (!agent || !temporaryTranscriptFailure(e)) {
@@ -163,7 +196,8 @@ async function read(cursor: string | null = null) {
       error.value = (e as Error).message
     }
   } finally {
-    if (!signal.aborted) busy.value = false
+    if (request?.signal === signal) request = undefined
+    if (!signal.aborted && !quiet) busy.value = false
   }
 }
 onMounted(() => {
@@ -178,12 +212,12 @@ watch(
 // Multiple goal notifications while the panel is open need only one read of
 // the latest state. Editing, submitting and receipt checks own their snapshot.
 const refreshGoal = computed(
-  () => goalStale.value && !change.value && !draft.value && !review.value && !busy.value,
+  () => canRefresh.value && section.value === 'goal' && (goalStale.value || usagePending.value),
 )
 watch(refreshGoal, (needed, _, cleanup) => {
   if (!needed) return
   const timer = window.setTimeout(() => {
-    if (refreshGoal.value && valid(lifetime.signal)) void read()
+    if (refreshGoal.value && valid(lifetime.signal)) void read(null, !goalStale.value)
   }, 500)
   cleanup(() => window.clearTimeout(timer))
 })
@@ -315,6 +349,7 @@ async function manualGoal(
   objective: string | undefined,
   onId: (id: string) => void,
   creationMode?: GoalChange['creationMode'],
+  replace?: boolean,
 ) {
   const { signal } = lifetime
   const fields =
@@ -333,6 +368,15 @@ async function manualGoal(
   }
   if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
     throw new Error('目标暂不可修改，请核对操作记录。')
+  if (
+    replace &&
+    (action !== 'edit' ||
+      !goal?.revision ||
+      goalStale.value ||
+      !goalThreadIdle(control.thread) ||
+      !goalThreadIdle(props.thread))
+  )
+    throw new Error('会话或目标状态已变化，未替换目标。请核对后重试。')
   if (
     creationMode === 'start' &&
     (!control.thread.modeRevision ||
@@ -353,6 +397,7 @@ async function manualGoal(
     props.scope,
     {
       change: action,
+      ...(replace ? { replaceIfIdle: true } : {}),
       ...(creationMode ? { creationMode } : {}),
       ...(goal?.updatedAt != null ? { expectedUpdatedAt: goal.updatedAt } : {}),
       ...(goal?.revision ? { expectedRevision: goal.revision } : {}),
@@ -362,7 +407,7 @@ async function manualGoal(
     signal,
   )
 }
-async function submit(objective?: string, creationMode?: GoalChange['creationMode']) {
+async function submit(objective?: string, creationMode?: GoalChange['creationMode'], replace?: boolean) {
   const { signal } = lifetime
   const action = change.value
   if (busy.value || review.value || goalStale.value || !props.writable(signal) || !props.thread.attached)
@@ -392,7 +437,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         data.value?.attachmentSupported,
         creationMode,
       )
-    else if (action) result = await manualGoal(action, objective, onId, creationMode)
+    else if (action) result = await manualGoal(action, objective, onId, creationMode, replace)
     if (!result || !valid(signal)) return
     if (!operationSettled(result)) review.value = submittedId || result.id
     await receive(result)

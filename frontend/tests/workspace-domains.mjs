@@ -4,6 +4,7 @@
 // Run an individual domain with node --test tests/workspace/terminal.mjs.
 // Static imports preserve registration order in the combined TAP report.
 import './workspace/personal-sync.mjs'
+import './workspace/session-menu.mjs'
 import './workspace/catalog-refresh.mjs'
 import './workspace/catalog-availability.mjs'
 import './workspace/chat-refresh.mjs'

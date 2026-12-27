@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { allSessionActions, openDeleteConfirmation } from '../session-inspection.mjs'
 import { assertAccountConnection } from './connection-status.mjs'
 
 export async function runRecoveryMarkers(context) {
@@ -51,7 +52,7 @@ export async function runRecoveryMarkers(context) {
   versions.west.revision++
   publish()
   await openFullManagement('占用测试会话')
-  await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+  await openDeleteConfirmation(menu)
   const occupiedDelete = page.getByRole('dialog', { name: '永久删除会话', exact: true })
   await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
   await occupiedDelete
@@ -74,7 +75,7 @@ export async function runRecoveryMarkers(context) {
   }
   commandRecords.push(oldDelete)
   await openFullManagement('占用测试会话')
-  await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+  await openDeleteConfirmation(menu)
   await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
   await occupiedDelete.getByText('请先核对上次会话操作。', { exact: true }).waitFor()
   assert.equal(await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).isEnabled(), false)
@@ -95,7 +96,7 @@ export async function runRecoveryMarkers(context) {
   assert.equal(lifecycleWrites.length, 12)
   await deletionHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
   await openFullManagement('占用测试会话')
-  await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+  await openDeleteConfirmation(menu)
   await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
   await occupiedDelete
     .getByText('该会话仍在其他地方使用，暂不能删除。已核验活跃引用：2 个。', { exact: true })
@@ -168,6 +169,7 @@ export async function runRecoveryMarkers(context) {
   await quickToggle.click()
   await quickActions.waitFor({ state: 'detached' })
   await openFullManagement('占用测试会话')
+  await allSessionActions(menu)
   assert.equal(await menu.getByRole('button', { name: /标签|待办|隐藏/ }).count(), 0)
   await menu.getByTitle('关闭会话管理').click()
   await showSessionList()

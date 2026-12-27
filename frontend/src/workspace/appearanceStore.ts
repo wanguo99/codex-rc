@@ -1,12 +1,20 @@
 import { request, ApiError, type ApiSchema } from '../api'
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { defaults, loadAppearance, saveAppearance, type Appearance, type SessionScope } from '../appearance'
+import {
+  defaults,
+  loadAppearance,
+  saveAppearance,
+  type Appearance,
+  type SessionAction,
+  type SessionMenuKey,
+  type SessionScope,
+} from '../appearance'
 import { appearanceKeys } from '../browserStorage'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext, SessionRef } from '../domain/scope'
 
 type PersonalPatch = Partial<ApiSchema<'PersonalSettings'>>
-type PersonalEdit = PersonalPatch | ((current: Appearance) => PersonalPatch)
+type PersonalEdit = PersonalPatch | ((current: Appearance) => PersonalPatch | 'unchanged' | undefined)
 
 const sessionId = ({ target, threadId }: SessionScope) => JSON.stringify([target, threadId])
 
@@ -14,6 +22,8 @@ function personal({
   theme,
   chatWidth,
   statusFields,
+  sessionMenuActions,
+  sessionMenuOrder,
   renderAllMessages,
   autoInteractionPopup,
   mutedSessions,
@@ -27,6 +37,8 @@ function personal({
     theme,
     chatWidth,
     statusFields,
+    sessionMenuActions,
+    sessionMenuOrder,
     renderAllMessages,
     autoInteractionPopup,
     mutedSessions,
@@ -171,6 +183,11 @@ export function useWorkspaceAppearance(
       }
       // Derive collection edits from the same snapshot as the revision in the PUT.
       const patch = typeof changes === 'function' ? changes(appearance.value) : changes
+      if (patch === 'unchanged') return true
+      if (!patch) {
+        syncError.value = '会话菜单已在其他页面修改，请取消后重新编辑。'
+        return false
+      }
       const body: ApiSchema<'AppearanceChange'> = {
         revision,
         settings: { ...personal(appearance.value), ...patch },
@@ -195,6 +212,27 @@ export function useWorkspaceAppearance(
   }
   function savePanel(value: Appearance) {
     return savePersonal(personal(value), panelRevision)
+  }
+  async function saveMenuActions(key: SessionMenuKey, actions: SessionAction[], original: SessionAction[]) {
+    // Check again after an in-flight settings read, using the same snapshot
+    // as the revision. Never submit a stale order on a newer revision.
+    const match = (a: SessionAction[], b: SessionAction[]) =>
+      a.length === b.length && a.every((id, i) => id === b[i])
+    const confirmed = () =>
+      !disposed &&
+      !syncError.value &&
+      revision > 0 &&
+      revision >= muteRevision &&
+      match(appearance.value[key], actions)
+    const saved = await savePersonal((current) => {
+      if (confirmed()) return 'unchanged'
+      if (match(current[key], original)) return { [key]: [...actions] }
+    })
+    if (saved || disposed) return saved
+    // A peer may already have committed this exact draft. Reconcile once,
+    // including after a lost response, without issuing another write.
+    await refresh()
+    return confirmed()
   }
   system.addEventListener('change', systemChanged)
   watch(theme, applyDocumentTheme, { immediate: true, flush: 'sync' })
@@ -223,6 +261,7 @@ export function useWorkspaceAppearance(
     readingRevision: () =>
       !disposed && loaded.value && !syncError.value && appearance.value.syncReading ? revision : undefined,
     savePanel,
+    saveMenuActions,
     savePersonal,
     saving,
     syncError,

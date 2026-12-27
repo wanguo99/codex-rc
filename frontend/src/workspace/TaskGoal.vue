@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { GOAL_LIMIT, goalContent } from '../domain/composer'
+import { computed, ref, watch } from 'vue'
+import { GOAL_LIMIT, goalContent, goalThreadIdle } from '../domain/composer'
 import type { GoalChange, PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
 import type { CommandRecord } from '../domain/operation'
 import { formatDuration } from '../turnTiming'
@@ -20,16 +20,38 @@ const props = defineProps<{
 }>()
 const change = defineModel<Change>('change')
 const goal = computed(() => props.data.goal)
+const elapsed = ref(0)
+// Only time can advance between native reports. Re-reading an unchanged
+// snapshot must not keep resetting the clock to zero.
+watch(
+  [
+    () => goal.value?.status,
+    () => goal.value?.timeUsedSeconds,
+    () => goal.value?.revision ?? goal.value?.objective,
+  ],
+  ([status, seconds], _, cleanup) => {
+    elapsed.value = 0
+    if (status !== 'active' || seconds == null) return
+    const observed = Date.now()
+    const timer = window.setInterval(() => {
+      if (!document.hidden) elapsed.value = Math.max(0, Math.floor((Date.now() - observed) / 1000))
+    }, 1000)
+    cleanup(() => window.clearInterval(timer))
+  },
+  { immediate: true },
+)
 const usage = computed(() => {
   const { tokensUsed, tokenBudget, timeUsedSeconds } = goal.value ?? {}
   const rows = [
     ['已用 Token', tokensUsed?.toLocaleString()],
     ['Token 预算', tokenBudget?.toLocaleString()],
-    ['累计用时', timeUsedSeconds == null ? null : formatDuration(timeUsedSeconds)],
+    ['累计用时', timeUsedSeconds == null ? null : formatDuration(timeUsedSeconds + elapsed.value)],
   ] as const
   return rows.filter(([, value]) => value != null)
 })
-const emit = defineEmits<{ confirm: [objective?: string, creationMode?: GoalChange['creationMode']] }>()
+const emit = defineEmits<{
+  confirm: [objective?: string, creationMode?: GoalChange['creationMode'], replace?: boolean]
+}>()
 const objective = defineModel<string>('objective', { required: true })
 const content = computed(() => goalContent(objective.value, props.data.attachmentSupported))
 const attachmentNotice = `目标超过 ${GOAL_LIMIT} 个字符。确认后，全文将保存到目标设备的 Codex 附件目录，任务目标只引用该文件。`
@@ -90,11 +112,22 @@ const execution = computed(() => {
 const canChange = computed(
   () => props.writable && props.data.hasGoals && (!goal.value || goal.value.updatedAt != null),
 )
+const canRedraft = computed(
+  () =>
+    goal.value?.status === 'active' &&
+    !!goal.value.revision &&
+    !unavailable.value &&
+    props.launch !== 'unknown' &&
+    goalThreadIdle(props.thread),
+)
+// Keep the intent the user chose even if a turn starts during editing.
+const replacing = ref(false)
 const canConfirm = computed(
   () =>
     canChange.value &&
     !props.busy &&
     !props.stale &&
+    (!replacing.value || (canRedraft.value && objective.value !== goal.value?.objective)) &&
     !(props.draft && (goal.value || props.startBlocked)) &&
     !(unavailable.value && (editing.value || change.value === 'resume')) &&
     !(props.planMode && (change.value === 'create' || change.value === 'resume')) &&
@@ -103,8 +136,13 @@ const canConfirm = computed(
 function stage(action: Change) {
   if (!canChange.value || props.busy || props.stale) return
   expanded.value = false
+  replacing.value = action === 'edit' && canRedraft.value
   objective.value = action === 'edit' && !unavailable.value ? (goal.value?.objective ?? '') : ''
   change.value = action
+}
+function confirmChange() {
+  if (choices.value || !canConfirm.value) return
+  emit('confirm', editing.value ? content.value.text : undefined, undefined, replacing.value)
 }
 </script>
 
@@ -180,9 +218,17 @@ function stage(action: Change) {
             <dd>{{ value }}</dd>
           </div>
         </dl>
-        <small v-if="goal.tokensUsed != null || goal.tokenBudget != null" class="muted"
-          >Token 仅反映用量，完成状态由 Codex 报告。</small
-        >
+        <small v-if="usage.length" class="muted">
+          <template v-if="goal.status === 'active' && goal.tokensUsed === 0">
+            Codex 当前报告此目标已用 0 Token。
+          </template>
+          <template v-else-if="goal.tokensUsed != null || goal.tokenBudget != null">
+            Token 仅反映用量，完成状态由 Codex 报告。
+          </template>
+          <template v-if="goal.status === 'active' && goal.timeUsedSeconds != null">
+            用时在本地递增，收到 Codex 新统计后校准。
+          </template>
+        </small>
         <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
         <div v-if="canChange" class="task-line">
           <button
@@ -193,7 +239,7 @@ function stage(action: Change) {
             :disabled="busy || stale"
             @click="stage(action)"
           >
-            {{ labels[action] }}
+            {{ action === 'edit' && canRedraft ? '重新制定目标' : labels[action] }}
           </button>
         </div>
       </template>
@@ -201,15 +247,21 @@ function stage(action: Change) {
         {{ goal && goal.updatedAt == null ? '无法核对目标版本，仅可查看。' : '当前连接只可查看目标。' }}
       </p>
     </template>
-    <form
-      v-if="change || draft"
-      @submit.prevent="!choices && canConfirm && emit('confirm', editing ? content.text : undefined)"
-    >
+    <form v-if="change || draft" @submit.prevent="confirmChange">
       <template v-if="editing">
         <div class="task-line">
-          <strong>{{ change ? labels[change] : '目标内容' }}</strong>
+          <strong>{{ replacing ? '重新制定目标' : change ? labels[change] : '目标内容' }}</strong>
           <button
-            v-if="!draft"
+            v-if="replacing && goal"
+            type="button"
+            class="outline"
+            :disabled="busy || objective === goal.objective"
+            @click="objective = goal.objective"
+          >
+            还原原文
+          </button>
+          <button
+            v-else-if="!draft"
             type="button"
             class="outline"
             :disabled="busy || !!objective"
@@ -218,13 +270,20 @@ function stage(action: Change) {
             填入示例
           </button>
         </div>
-        <p v-if="!draft" class="muted">说明要解决的问题，以及怎样才算完成。</p>
+        <template v-if="replacing && goal">
+          <p class="muted">已带入原文，修改并确认后生效。</p>
+          <details class="original-goal">
+            <summary>查看原目标</summary>
+            <p class="task-text" dir="auto">{{ goal.objective }}</p>
+          </details>
+        </template>
+        <p v-else-if="!draft" class="muted">说明要解决的问题，以及怎样才算完成。</p>
         <textarea
           v-model="objective"
           aria-label="目标内容"
           required
           :aria-invalid="!!content.excess"
-          :rows="draft ? 6 : 5"
+          :rows="draft || replacing ? 6 : 5"
           placeholder="写下预期结果和验收条件…"
           :disabled="busy"
         />
@@ -276,6 +335,10 @@ function stage(action: Change) {
       </template>
       <template v-else-if="change">
         <p v-if="stale" role="status" class="caution">目标已变化，请保留需要的内容，取消后核对最新目标。</p>
+        <p v-else-if="replacing && !canRedraft" class="caution" role="status">
+          会话状态已变化，草稿已保留。请在空闲时核对。
+        </p>
+        <p v-else-if="replacing" class="caution">替换后可能立即开工并消耗额度。</p>
         <p v-else class="caution">{{ explanations[change] }}</p>
         <div class="task-line">
           <button type="button" class="outline" :disabled="busy" @click="change = undefined">取消</button>
@@ -284,7 +347,7 @@ function stage(action: Change) {
             :class="change === 'clear' ? 'outline stop' : 'primary'"
             :disabled="!canConfirm"
           >
-            确认{{ labels[change] }}
+            {{ replacing ? '确认替换目标' : '确认' + labels[change] }}
           </button>
         </div>
       </template>
@@ -319,6 +382,16 @@ form {
 }
 form .task-line button {
   flex: initial;
+}
+.original-goal p {
+  max-height: min(26dvh, 180px);
+  overflow-y: auto;
+  user-select: text;
+}
+@media (max-height: 640px) {
+  .original-goal + textarea {
+    height: clamp(96px, 20dvh, 128px);
+  }
 }
 form .goal-choices button {
   flex: 1 1 6em;

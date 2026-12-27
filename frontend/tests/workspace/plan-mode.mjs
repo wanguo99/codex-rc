@@ -5,7 +5,7 @@ import { loginWorkspace } from './login.mjs'
 import { swipe } from './touch.mjs'
 import { onNextMessagePreflight } from './message-preflight.mjs'
 import { sendLiveFrame } from '../live-transcript.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import { allSessionActions, commonSessionActions, openSessionMenu } from '../session-inspection.mjs'
 
 const base = '**/targets/east/threads/shared'
 const viewport = { viewport: { width: 375, height: 812 }, hasTouch: true }
@@ -160,7 +160,7 @@ for (const [mode, outcome, feedback] of [
 test('Goal creation: manual create verifies the idle thread and preserves the chat draft', () =>
   withWorkspaceFixture(async (ctx) => {
     const { input, writes, target } = await mount(ctx, { creationModes: true, goalStart: 'sent' })
-    await button(await openSessionMenu(ctx.page), '任务目标').tap()
+    await button(commonSessionActions(await openSessionMenu(ctx.page)), '任务目标').tap()
     await button(target, '创建目标').tap()
     await target.getByLabel('目标内容', { exact: true }).fill('完成一个可验证的目标。')
     await button(target, '创建并开始').tap()
@@ -665,7 +665,7 @@ for (const [scenario, active, mode] of [
       const attached = page.getByRole('list', { name: '待发送文件' }).getByText(file.name, { exact: true })
       await attached.waitFor()
       await page.locator('button.send:enabled').waitFor()
-      await button(await openSessionMenu(page), '工作计划').tap()
+      await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
       const request = button(planDialog, '更新工作计划')
       await request.waitFor()
       assert.ok(await request.isEnabled())
@@ -742,7 +742,7 @@ for (const scenario of [
           activeTurnId: active ? 'original' : null,
         },
       })
-      await button(await openSessionMenu(page), '工作计划').tap()
+      await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
       const request = button(planDialog, '更新工作计划')
       await request.waitFor()
       if (blocked) {
@@ -1456,12 +1456,13 @@ for (const root of ['goal', 'plan']) {
       const { page } = ctx
       const { planDialog, target, input, writes } = await mount(ctx)
       const menu = await openSessionMenu(page)
+      const common = commonSessionActions(menu)
       if (root === 'goal') {
-        await button(menu, '任务目标').tap()
+        await button(common, '任务目标').tap()
         await button(target, '查看工作计划').tap()
         await button(planDialog, '设置任务目标').waitFor()
       } else {
-        await button(menu, '工作计划').tap()
+        await button(common, '工作计划').tap()
         await button(planDialog, '设置任务目标').tap()
         await target.getByLabel('目标内容').waitFor()
       }
@@ -1474,7 +1475,11 @@ for (const root of ['goal', 'plan']) {
       await planDialog.locator('button.outline:enabled').filter({ hasText: '刷新' }).waitFor()
       await swipe(planDialog.locator('.dialog-body'), 64, 165)
       await menu.waitFor()
-      assert.equal(await button(menu, '任务目标').count(), 0)
+      await allSessionActions(menu)
+      assert.equal(
+        await menu.getByRole('button', { name: '任务目标', exact: true, includeHidden: true }).count(),
+        0,
+      )
       assert.deepEqual(writes, [])
       assert.deepEqual(ctx.lifecycleWrites, [])
       assert.ok(!ctx.writes.some((path) => path.endsWith('/resume')))

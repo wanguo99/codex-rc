@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { openSessionMenu, sessionActionList } from '../session-inspection.mjs'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 
@@ -141,8 +142,8 @@ export async function assertCreationName(outcome, width) {
         await receipt.first().waitFor({ state: 'detached' })
       }
       if (before || unknown) {
-        await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
-        await page.getByRole('button', { name: '重命名', exact: true }).click()
+        const actions = sessionActionList(await openSessionMenu(page))
+        await actions.getByRole('button', { name: '重命名', exact: true }).click()
         const rename = page.getByRole('dialog', { name: '重命名会话' })
         await rename.getByLabel('新名称').fill('合成会话名称')
         await rename.getByRole('button', { name: '重命名会话' }).click()

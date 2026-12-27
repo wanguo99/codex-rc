@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { engine } from '../fixture-browser.mjs'
+import { allSessionActions, assertMobileMenuPosition } from '../session-inspection.mjs'
 import { lastSessionTap, withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { swipe, touchDrag } from './touch.mjs'
@@ -238,16 +239,20 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       const drag = await touchDrag(page)
       await drag(transcript, 275, -170, 9)
       await menu.waitFor()
+      await settled()
       await menu.getByText('项目 A', { exact: true }).waitFor()
       const rect = await menu.boundingBox()
-      assert.ok(rect.width <= 345 && rect.height < 490 && Math.abs(rect.y + rect.height / 2 - 333.5) < 3)
+      assert.ok(rect.width <= 345 && rect.height < 490)
+      await assertMobileMenuPosition(menu)
+      const all = await allSessionActions(menu)
+      await assertMobileMenuPosition(menu)
       assert.ok(
         await menu
-          .locator('.menu-action')
+          .locator('button.menu-action')
           .evaluateAll((nodes) =>
             nodes.every(
               (n) =>
-                (n.querySelector('svg') || n.querySelector('input[role=switch]')) &&
+                n.querySelector('svg') &&
                 n.offsetHeight >= 44 &&
                 getComputedStyle(n).borderTopStyle !== 'none',
             ),
@@ -255,6 +260,9 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       )
       for (const name of ['查看操作记录', '归档', '快捷动作'])
         assert.equal(await menu.getByRole('button', { name, exact: true }).count(), 0)
+      await all.getByRole('button', { name: '收起全部操作', exact: true, expanded: true }).tap()
+      await all.getByRole('button', { name: '展开全部操作', exact: true, expanded: false }).waitFor()
+      await assertMobileMenuPosition(menu)
       if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT })
       await swipe(menu, 90, 160, 0, 'hold')
       assert.ok((await menu.boundingBox()).x > rect.x + 65)

@@ -368,6 +368,8 @@ class WebTests(unittest.TestCase):
             autoInteractionPopup=False,
             popupExceptions=[],
             mutedSessions=[],
+            sessionMenuActions=["plan", "goal", "children", "copyResume"],
+            sessionMenuOrder="pin rename mute copyId search details plan goal children copyResume unarchive delete".split(),
             pushFollowsPopup=False,
             terminalPasteEnter=False,
             confirmSystemPaste=False,
@@ -377,6 +379,8 @@ class WebTests(unittest.TestCase):
         del legacy["chatWidth"]
         del legacy["popupExceptions"]
         del legacy["mutedSessions"]
+        del legacy["sessionMenuActions"]
+        del legacy["sessionMenuOrder"]
         del legacy["pushFollowsPopup"]
         with patch("codex_rc.server.appearance.read", return_value=dict(revision=3, settings=legacy)):
             self.assertEqual(

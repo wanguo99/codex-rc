@@ -281,6 +281,31 @@ class HistoryProposalTests(unittest.IsolatedAsyncioTestCase):
         hits = await HistorySearch(self.manager).page(T, "proposal", None)
         self.assertEqual([(m["itemId"], m["role"]) for m in hits["matches"]], [("proposal", "agent")])
 
+    async def test_goal_notices_are_not_superseded_by_the_resume_history_page(self):
+        self.state.attached = False
+        goal = {
+            "threadId": T,
+            "objective": "Synthetic",
+            "createdAt": 1,
+            "updatedAt": 2,
+            "status": "active",
+            "tokensUsed": 123,
+            "timeUsedSeconds": 4,
+        }
+
+        async def request(method, params):
+            self.assertEqual(method, "thread/resume")
+            self.manager.event(event("thread/goal/updated", goal=goal), 1)
+            self.manager.event(event("thread/goal/cleared"), 2)
+            return {"thread": metadata(), "initialTurnsPage": {"data": [turn("a", plan("steps"))]}}, 3
+
+        self.manager.rpc.request.side_effect = request
+        await self.manager.attach(self.state)
+        self.assertTrue(self.state.attached)
+        self.assertEqual(self.state.summary()["goalRevision"], 2)
+        self.assertIsNone(self.state.goal_usage)
+        self.manager.rpc.call.assert_not_awaited()
+
     async def test_buffered_native_item_wins_over_partial_attachment_without_extra_reads(self):
         self.state.attached = False
 

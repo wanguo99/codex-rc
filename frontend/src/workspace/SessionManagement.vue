@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import type { SessionAction, SessionMenuKey } from '../appearance'
 import { sessionKey } from '../domain/scope'
 import SessionMenuFrame from './SessionMenuFrame.vue'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
 import type { TaskSection, ThreadSummary } from '../domain/session'
 import type { TaskContext } from './TaskProgress.vue'
 
+const SessionMenuEditor = defineAsyncComponent(() => import('./SessionMenuEditor.vue'))
 const TaskProgress = defineAsyncComponent(() => import('./TaskProgress.vue'))
 const props = defineProps<{
   progress?: TaskContext
@@ -20,12 +22,33 @@ const props = defineProps<{
   error: string
   canCopy: boolean
   canInspect: boolean
+  favorites: SessionAction[]
+  order: SessionAction[]
+  saveMenu: (key: SessionMenuKey, actions: SessionAction[], original: SessionAction[]) => Promise<boolean>
+  settingsReady: boolean
+  settingsBusy: boolean
+  settingsError: string
+  muted: boolean
   terminalState?: { text: string; refreshable: boolean; busy: boolean }
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
 }>()
 const viewingProgress = defineModel<TaskSection>('section')
-const managementOpen = ref(true)
-const tools = {
+const allOpen = ref(false)
+const editButton = ref<HTMLButtonElement[]>([])
+const editing = ref<{ key: SessionMenuKey; initial: SessionAction[] }>()
+const saving = ref(false)
+const failed = ref(false)
+const tools: Record<SessionAction, [string, string]> = {
+  pin: ['置顶会话', 'M8 3h8l-1 7 4 4H5l4-4zM12 14v7'],
+  rename: ['重命名', 'M4 16 16 4l4 4L8 20H4zM13 7l4 4'],
+  unarchive: ['恢复归档', 'M3 4h18v5H3zM5 9v11h14V9M12 17v-5m-3 3 3-3 3 3'],
+  delete: ['永久删除', 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7'],
+  copyId: ['复制会话 ID', 'M5 9h15M4 15h15M10 4 7 20M17 4l-3 16'],
+  copyResume: [
+    '复制终端恢复命令',
+    'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3',
+  ],
+  mute: ['会话勿扰', 'M3 3l18 18M6 6a6 6 0 0 0 0 4c0 3-1 5-3 7h14M9 4a6 6 0 0 1 9 5v3m-8 9h4'],
   search: ['查找消息', 'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0'],
   details: ['会话详情', 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 11v5m0-8h.01'],
   children: [
@@ -35,10 +58,7 @@ const tools = {
   goal: ['任务目标', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 12l8-8'],
   plan: ['工作计划', 'm3 6 2 2 4-4m3 2h9M3 13l2 2 4-4m3 2h9M3 20h18'],
 }
-const interactions = computed<TaskSection[]>(() =>
-  props.thread.attached ? ['plan', 'goal', 'children'] : ['plan'],
-)
-const inspection = ['search', 'details'] as const
+const catalog = computed(() => props.order.map((id) => ({ id, label: tools[id][0], icon: tools[id][1] })))
 const emit = defineEmits<{
   close: []
   discuss: []
@@ -49,19 +69,105 @@ const emit = defineEmits<{
   action: [MenuLifecycleAction]
   check: []
   pin: []
+  mute: []
 }>()
-const labels: Record<MenuLifecycleAction, string> = {
-  rename: '重命名',
-  unarchive: '恢复归档',
-  delete: '永久删除',
+function available(id: SessionAction) {
+  switch (id) {
+    case 'pin':
+      return !!props.preferences
+    case 'copyResume':
+    case 'mute':
+      return !props.archived
+    case 'copyId':
+      return true
+    case 'details':
+    case 'search':
+      return props.canInspect
+    case 'plan':
+      return !!props.progress
+    case 'goal':
+    case 'children':
+      return !!props.progress && props.thread.attached
+    default:
+      return props.actions.some((item) => item.kind === id)
+  }
 }
-const icons: Record<MenuLifecycleAction, string> = {
-  rename: 'M4 16 16 4l4 4L8 20H4zM13 7l4 4',
-  unarchive: 'M3 4h18v5H3zM5 9v11h14V9M12 17v-5m-3 3 3-3 3 3',
-  delete: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+function disabled(id: SessionAction) {
+  if (props.busy || saving.value) return true
+  switch (id) {
+    case 'pin':
+      return props.preferences?.busy
+    case 'copyId':
+    case 'copyResume':
+      return !props.canCopy
+    case 'mute':
+      return !props.settingsReady || props.settingsBusy
+    case 'rename':
+    case 'unarchive':
+    case 'delete':
+      return !!props.pending.length || !props.actions.find((item) => item.kind === id)?.enabled
+    default:
+      return false
+  }
 }
-const organizationActions = computed(() => props.actions.filter((action) => action.kind !== 'delete'))
-const deletion = computed(() => props.actions.find((action) => action.kind === 'delete'))
+function run(id: SessionAction) {
+  if (editing.value || !available(id) || disabled(id)) return
+  switch (id) {
+    case 'plan':
+    case 'goal':
+    case 'children':
+      viewingProgress.value = id
+      break
+    case 'details':
+    case 'search':
+      emit('inspect', id)
+      break
+    case 'pin':
+      emit('pin')
+      break
+    case 'mute':
+      emit('mute')
+      break
+    case 'copyResume':
+      emit('copyResume')
+      break
+    case 'copyId':
+      emit('copyId')
+      break
+    default:
+      emit('action', id)
+  }
+}
+const groups = computed(() => {
+  const all = props.order.filter(available)
+  return [
+    { common: false, title: '全部操作', ids: allOpen.value ? all : all.slice(0, 4), more: all.length > 4 },
+    { common: true, title: '常用操作', ids: props.favorites.filter(available), more: false },
+  ]
+})
+function edit(common: boolean) {
+  failed.value = false
+  editing.value = common
+    ? { key: 'sessionMenuActions', initial: [...props.favorites] }
+    : { key: 'sessionMenuOrder', initial: [...props.order] }
+}
+async function cancel() {
+  const key = editing.value?.key
+  editing.value = undefined
+  await nextTick()
+  editButton.value.find((el) => el.dataset.key === key)?.focus({ preventScroll: true })
+}
+async function save(actions: SessionAction[]) {
+  if (!editing.value || saving.value || props.settingsBusy) return
+  saving.value = true
+  try {
+    const { key, initial } = editing.value
+    failed.value = !(await props.saveMenu(key, actions, initial))
+    if (!failed.value) await cancel()
+  } finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
@@ -81,123 +187,104 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
     :environment="environment"
     :cwd="thread.cwd"
     :anchor="anchor"
-    :busy="busy"
-    @close="emit('close')"
+    :busy="busy || saving"
+    :editing="!!editing"
+    @close="editing ? cancel() : emit('close')"
   >
-    <details :open="managementOpen" @toggle="managementOpen = ($event.target as HTMLDetailsElement).open">
-      <summary tabindex="0">会话管理</summary>
-      <div
-        v-if="preferences || organizationActions.length"
-        class="menu-grid"
-        role="group"
-        aria-label="整理会话"
+    <SessionMenuEditor
+      v-if="editing"
+      :catalog="catalog"
+      :initial="editing.initial"
+      :actions="editing.key === 'sessionMenuActions' ? favorites : order"
+      :order-only="editing.key === 'sessionMenuOrder'"
+      :saving="saving || settingsBusy"
+      :error="failed ? settingsError || '菜单未确认保存，请取消后重新核对。' : settingsError"
+      @cancel="cancel"
+      @save="save"
+    />
+    <template v-else>
+      <section
+        v-for="{ common, title, ids, more } in groups"
+        :key="title"
+        :class="common ? 'interactions' : 'all-actions'"
+        :aria-label="title"
       >
-        <button
-          v-if="preferences"
-          type="button"
-          class="menu-action"
-          :disabled="busy || preferences.busy"
-          @click="emit('pin')"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 4 4H5l4-4zM12 14v7" /></svg
-          >{{ preferences.pinned ? '取消置顶' : '置顶会话' }}
-        </button>
-        <button
-          v-for="action in organizationActions"
-          :key="action.kind"
-          type="button"
-          class="menu-action"
-          :disabled="busy || !action.enabled || !!pending.length"
-          @click="emit('action', action.kind)"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icons[action.kind]" /></svg
-          >{{ labels[action.kind] }}
-        </button>
-      </div>
-      <div class="menu-grid" role="group" aria-label="查看与复制">
-        <button type="button" class="menu-action" :disabled="busy || !canCopy" @click="emit('copyId')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h15M4 15h15M10 4 7 20M17 4l-3 16" /></svg
-          >复制会话 ID
-        </button>
-        <template v-if="canInspect">
+        <div class="menu-heading">
+          <h3>{{ title }}</h3>
           <button
-            v-for="tool in inspection"
-            :key="tool"
+            ref="editButton"
+            :data-key="common ? 'sessionMenuActions' : 'sessionMenuOrder'"
+            type="button"
+            class="edit-actions"
+            :aria-label="common ? '编辑常用操作' : '排序全部操作'"
+            :disabled="busy || !settingsReady || settingsBusy"
+            @click="edit(common)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path :d="common ? tools.rename[1] : 'M7 20V4L3 8M7 4l4 4M17 4v16l-4-4m4 4 4-4'" /></svg
+            >{{ common ? '编辑' : '排序' }}
+          </button>
+        </div>
+        <div v-if="ids.length" class="menu-grid" :class="{ 'all-expanded': more && allOpen }">
+          <button
+            v-for="id in ids"
+            :key="id"
+            :data-action="id"
             type="button"
             class="menu-action"
-            :disabled="busy"
-            @click="emit('inspect', tool)"
+            :class="{ 'menu-danger': id === 'delete' }"
+            :aria-pressed="id === 'mute' ? muted : undefined"
+            :disabled="disabled(id)"
+            @click="run(id)"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tools[tool][1]" /></svg>
-            {{ tools[tool][0] }}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tools[id][1]" /></svg>
+            {{ id === 'pin' && preferences?.pinned ? '取消置顶' : tools[id][0] }}
           </button>
-        </template>
-        <slot />
+        </div>
+        <p v-else class="muted small">
+          {{ favorites.length ? '本会话暂无可用的常用操作。' : '点「编辑」添加常用操作。' }}
+        </p>
         <button
-          v-if="!archived"
+          v-if="more"
           type="button"
-          class="menu-action menu-wide"
-          :disabled="busy || !canCopy"
-          @click="emit('copyResume')"
+          class="edit-actions expand-actions"
+          :aria-expanded="allOpen"
+          :aria-label="allOpen ? '收起全部操作' : '展开全部操作'"
+          @click="allOpen = !allOpen"
         >
+          {{ allOpen ? '收起' : '展开' }}
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="8" y="8" width="12" height="12" rx="2" />
-            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+            <path :d="allOpen ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
           </svg>
-          复制终端恢复命令
         </button>
-      </div>
-      <div v-if="deletion" class="menu-section">
         <button
+          v-if="common && terminalState"
           type="button"
-          class="menu-action menu-danger"
-          :disabled="busy || !!pending.length || !deletion.enabled"
-          @click="emit('action', 'delete')"
+          class="menu-action menu-wide terminal-summary"
+          :disabled="busy || !terminalState.refreshable || terminalState.busy"
+          :aria-label="(terminalState.refreshable ? '刷新终端状态，' : '') + terminalState.text"
+          :aria-busy="terminalState.busy"
+          @click="emit('refreshTerminal')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icons.delete" /></svg>{{ labels.delete }}
+          <svg v-if="terminalState.refreshable" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2 7M20 5v6h-6" />
+          </svg>
+          {{ terminalState.busy ? '正在核对终端…' : terminalState.text }}
+        </button>
+      </section>
+      <p v-if="settingsError" role="alert" class="menu-feedback error">{{ settingsError }}</p>
+      <p v-if="preferences?.notice" class="menu-feedback muted small">{{ preferences.notice }}</p>
+      <p v-if="notice" class="menu-feedback muted small" role="status">{{ notice }}</p>
+      <p v-if="error" class="menu-feedback error" role="alert">{{ error }}</p>
+      <div v-if="pending.length" class="menu-feedback muted small" role="status">
+        <p>{{ busy ? '正在等待操作回执…' : '操作结果待核对' }}</p>
+        <code v-for="id in pending" :key="id">{{ id }}</code>
+        <button type="button" class="menu-action" :disabled="busy" @click="emit('check')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" /></svg
+          >核对管理操作
         </button>
       </div>
-    </details>
-
-    <section v-if="progress" class="menu-grid interactions" aria-label="常用交互">
-      <h3 class="menu-wide">常用交互</h3>
-      <button
-        v-for="tool in interactions"
-        :key="tool"
-        type="button"
-        class="menu-action"
-        :class="{ 'menu-wide': tool === 'children' || !thread.attached }"
-        :disabled="busy"
-        @click="viewingProgress = tool"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tools[tool][1]" /></svg>
-        {{ tools[tool][0] }}
-      </button>
-      <button
-        v-if="terminalState"
-        type="button"
-        class="menu-action menu-wide terminal-summary"
-        :disabled="busy || !terminalState.refreshable || terminalState.busy"
-        :aria-label="(terminalState.refreshable ? '刷新终端状态，' : '') + terminalState.text"
-        :aria-busy="terminalState.busy"
-        @click="emit('refreshTerminal')"
-      >
-        <svg v-if="terminalState.refreshable" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20 11a8 8 0 1 0-2 7M20 5v6h-6" />
-        </svg>
-        {{ terminalState.busy ? '正在核对终端…' : terminalState.text }}
-      </button>
-    </section>
-    <p v-if="preferences?.notice" class="menu-feedback muted small">{{ preferences.notice }}</p>
-    <p v-if="notice" class="menu-feedback muted small" role="status">{{ notice }}</p>
-    <p v-if="error" class="menu-feedback error" role="alert">{{ error }}</p>
-    <div v-if="pending.length" class="menu-feedback muted small" role="status">
-      <p>{{ busy ? '正在等待操作回执…' : '操作结果待核对' }}</p>
-      <code v-for="id in pending" :key="id">{{ id }}</code>
-      <button type="button" class="menu-action" :disabled="busy" @click="emit('check')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" /></svg>核对管理操作
-      </button>
-    </div>
+    </template>
   </SessionMenuFrame>
 </template>
 
@@ -207,39 +294,47 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
-.menu-grid + .menu-grid {
-  margin-top: 6px;
-}
-.interactions .menu-action:not(.menu-wide) {
-  background: var(--accent-bg);
-}
-.menu-wide,
-.menu-grid > button:only-child,
-:slotted(p) {
-  grid-column: 1/-1;
-}
+
 .interactions {
   border-top: 1px solid var(--border);
-  padding-top: 10px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
-h3,
-summary {
+.menu-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-block: 2px;
+}
+h3 {
   font-size: 14px;
   font-weight: 650;
   margin: 0;
 }
-summary {
-  line-height: 44px;
-  cursor: pointer;
+.edit-actions {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  background: none;
+  border: 0;
+  color: var(--chat-link);
+  font-size: 13px;
 }
-.menu-section {
-  border-top: 1px solid var(--border);
-  margin-top: 8px;
-  padding-top: 8px;
+.expand-actions {
+  width: 100%;
+  justify-content: center;
 }
-.menu-action,
-:slotted(.menu-action) {
+:global(.workspace.mobile-layout .session-menu-dialog .menu-grid.all-expanded) {
+  max-height: max(148px, calc(var(--app-height, 100dvh) * 0.8 - 336px));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.terminal-summary {
+  width: 100%;
+  margin-top: 6px;
+}
+.menu-action {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -252,8 +347,10 @@ summary {
   color: var(--text);
   font-size: 13px;
   text-align: left;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
+.edit-actions svg,
 .menu-action svg {
   flex: none;
   width: 17px;
@@ -267,6 +364,7 @@ summary {
 .menu-action:not(.menu-danger) svg {
   color: var(--chat-link);
 }
+.menu-action[aria-pressed='true'],
 .menu-action:hover:not(:disabled),
 .menu-action:focus-visible {
   color: var(--accent);
@@ -292,20 +390,11 @@ summary {
   .menu-grid {
     gap: 4px;
   }
-  .menu-grid + .menu-grid,
-  .menu-section,
-  .interactions {
-    margin-top: 4px;
-  }
-  .menu-section {
-    border-top: 0;
-    padding-top: 0;
-  }
-  .interactions {
-    padding-top: 4px;
-  }
-  h3 {
-    line-height: 1.3;
+}
+@media (max-width: 345px) {
+  .menu-action[data-action='copyResume'] {
+    font-size: 12px;
+    gap: 3px;
   }
 }
 </style>

@@ -298,6 +298,62 @@ class GoalAttachmentTests(CatalogFixture):
                 await read()
         self.assertFalse(self.fs.calls)
 
+    async def test_usage_advances_during_file_read_within_same_native_second(self):
+        await self.submit(self.create())
+        original = await self.goal()
+        self.wire.calls.clear()
+        invoke = self.manager.rpc.call
+
+        async def advance(method, *args, **kwargs):
+            result = await invoke(method, *args, **kwargs)
+            if method == "fs/readFile":
+                self.wire.goal.update(tokensUsed=955, timeUsedSeconds=2)
+            return result
+
+        with patch.object(self.manager.rpc, "call", advance):
+            current = await self.goal()
+        self.assertEqual(current, {**original, "tokensUsed": 955, "timeUsedSeconds": 2})
+        self.assertEqual(len(self.calls("thread/goal/get")), 2)
+        self.assertEqual(len(self.calls("fs/readFile")), 1)
+        self.assertFalse(self.calls("thread/goal/set"))
+
+    async def test_idle_replacement_rechecks_after_both_file_operations_and_never_starts(self):
+        await self.submit(self.create())
+        goal = await self.goal()
+        self.wire.calls.clear()
+        self.wire.queue_items = []
+        self.wire.failed_turn = turn("old")
+        change = self.change("edit", goal, objective=LONG + "2", useAttachment=True, replaceIfIdle=True)
+        await self.submit(change)
+        await self.submit(change)
+        self.assertEqual(len(self.calls("fs/writeFile")), 1)
+        self.assertEqual(len(self.calls("thread/goal/set")), 1)
+        self.assertEqual(len(self.calls("thread/goal/get")), 2)
+        self.assertEqual(len(self.calls("thread/queue/list")), 2)
+        self.assertEqual(len(self.calls("thread/read")), 2)
+        self.assertFalse(self.calls("thread/goal/clear"))
+        self.assertEqual((await self.goal())["objective"], LONG + "2")
+
+    async def test_idle_replacement_rejects_queued_input_during_file_read(self):
+        await self.submit(self.create())
+        goal = await self.goal()
+        self.wire.calls.clear()
+        self.wire.queue_items = []
+        self.wire.failed_turn = turn("old")
+        invoke = self.manager.rpc.call
+
+        async def enqueue(method, *args, **kwargs):
+            result = await invoke(method, *args, **kwargs)
+            if method == "fs/readFile":
+                self.wire.queue_items.append({"id": "late"})
+            return result
+
+        with patch.object(self.manager.rpc, "call", enqueue):
+            await self.submit(self.change("edit", goal, objective="new", replaceIfIdle=True), "rejected")
+        self.assertEqual(len(self.calls("thread/queue/list")), 2)
+        self.assertFalse(self.calls("thread/goal/set"))
+        self.assertEqual(await self.goal(), goal)
+
     async def test_new_native_goal_during_file_read_invalidates_display(self):
         await self.check_new_goal_during_read(notify=True)
 

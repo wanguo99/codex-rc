@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { engine } from '../fixture-browser.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import { openSessionActions } from '../session-inspection.mjs'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 
@@ -265,7 +265,7 @@ async function historySearch(ctx) {
   })
   await sessionRow('项目 A').locator('.thread-row').click()
   await page.getByText('gamma last', { exact: true }).waitFor()
-  await button(await openSessionMenu(page), '查找消息').click()
+  await button(await openSessionActions(page), '查找消息').click()
   const query = page.getByLabel('查找已加载消息')
   const history = page.getByRole('dialog', { name: '搜索会话历史' })
   const position = page.locator('.message-search').getByRole('status')
@@ -359,7 +359,7 @@ async function historySearch(ctx) {
   ]) {
     await sessionRow(title).locator('.thread-row').click()
     await page.locator('.transcript').getByText(text, { exact: true }).waitFor()
-    await button(await openSessionMenu(page), '查找消息').click()
+    await button(await openSessionActions(page), '查找消息').click()
     await query.fill('仅在原文')
     await position.getByText('无匹配', { exact: true }).waitFor()
     assert.equal(await page.locator('.message-match').count(), 0)
@@ -385,7 +385,7 @@ async function delayedSettings(ctx) {
   await model.press('Enter')
   const pending = await request
   const more = button(page, '当前会话更多操作')
-  await button(await openSessionMenu(page), '会话详情').click()
+  await button(await openSessionActions(page), '会话详情').click()
   await button(page, '关闭会话详情').press('Escape')
   await page.getByRole('dialog', { name: '会话详情' }).waitFor({ state: 'detached' })
   assert.ok(await more.evaluate((el) => el === document.activeElement))
@@ -421,7 +421,7 @@ async function unavailableHistorySearch(ctx) {
   await quota.press('Enter')
   await page.getByText('账户额度加载失败，请刷新页面后重试。', { exact: true }).waitFor()
   assert.ok(await quota.evaluate((node) => node === document.activeElement && !node.closest('[inert]')))
-  await button(await openSessionMenu(page), '查找消息').click()
+  await button(await openSessionActions(page), '查找消息').click()
   const query = page.getByLabel('查找已加载消息')
   await query.fill('最近消息')
   const trigger = button(page, '搜索更早历史')

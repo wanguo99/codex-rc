@@ -3,7 +3,12 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { swipe, touchDrag } from './touch.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import {
+  allSessionActions,
+  commonSessionActions,
+  openSessionMenu,
+  sessionActionList,
+} from '../session-inspection.mjs'
 
 const mobile = { viewport: { width: 375, height: 667 }, hasTouch: true }
 const sections = ['子智能体', '任务目标', '工作计划']
@@ -26,10 +31,14 @@ async function fits(panel) {
 
 async function open(page, name) {
   const menu = await openSessionMenu(page)
-  for (const section of sections) await button(menu, section).waitFor()
-  assert.equal(await button(menu, '任务进度').count(), 0)
+  const common = commonSessionActions(menu)
+  for (const section of sections) await button(common, section).waitFor()
+  assert.equal(
+    await menu.getByRole('button', { name: '任务进度', exact: true, includeHidden: true }).count(),
+    0,
+  )
   await fits(menu)
-  await button(menu, name).click()
+  await button(common, name).click()
   const panel = page.getByRole('dialog', { name, exact: true })
   await panel.getByRole('heading', { name, exact: true }).waitFor()
   return panel
@@ -262,8 +271,10 @@ test('plan window: a right swipe follows the entry path and restores the compact
     assert.equal(await menu.count(), 0)
     assert.equal(await page.getByLabel('会话消息输入').inputValue(), draftText)
     await openSessionMenu(page)
-    await menu.locator('summary').tap()
-    await button(menu, '工作计划').tap()
+    const common = commonSessionActions(menu)
+    const upper = sessionActionList(menu)
+    assert.equal(await button(upper, '展开全部操作').getAttribute('aria-expanded'), 'false')
+    await button(common, '工作计划').tap()
     await button(plan, '设置任务目标').tap()
     const drag = await touchDrag(page)
     const preview = goal.getByText('根据工作计划创建目标', { exact: true })
@@ -274,8 +285,9 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await hint.scrollIntoViewIfNeeded()
     await drag(hint, 70, 160)
     await menu.waitFor()
-    assert.equal(await button(menu, '复制会话 ID').count(), 0)
-    await button(menu, '任务目标').tap()
+    assert.equal(await button(upper, '展开全部操作').getAttribute('aria-expanded'), 'false')
+    await button(upper, '复制会话 ID').waitFor()
+    await button(common, '任务目标').tap()
     await button(goal, '查看工作计划').tap()
     await button(plan, '设置任务目标').waitFor()
     await back(plan)
@@ -285,6 +297,36 @@ test('plan window: a right swipe follows the entry path and restores the compact
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }, mobile))
+
+test('task progress: on a short phone the replacement confirmation is visible and reachable', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      const { calls } = await setup(ctx, () => ({
+        goal: { goal: { status: 'active', revision: 'd'.repeat(64), updatedAt: 9, objective: '原始要求' } },
+      }))
+      const panel = await open(page, '任务目标')
+      await button(panel, '重新制定目标').tap()
+      await panel.getByLabel('目标内容').fill('新要求及验收条件')
+      await fits(panel)
+      const confirm = button(panel, '确认替换目标')
+      assert.ok(await confirm.isEnabled())
+      assert.ok(
+        await confirm.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return (
+            r.height >= 44 &&
+            r.bottom <= innerHeight &&
+            el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          )
+        }),
+      )
+      await button(panel, '取消').tap()
+      assert.deepEqual(calls, [])
+      noOtherWrites(ctx)
+    },
+    { ...mobile, viewport: { width: 320, height: 568 } },
+  ))
 
 test('plan window: returning from a goal restores expanded sections only for the same version and role', () =>
   withWorkspaceFixture(async (ctx) => {
@@ -337,24 +379,38 @@ test('task progress: narrow menu groups, editable full proposal, no writes when 
       const long = { ...proposal, text: proposal.text + '\n' + '⭐'.repeat(4001) + '保留末尾' }
       const { calls, requests } = await setup(ctx, () => ({ proposal: long, goal: { goal: null } }))
       const menu = await openSessionMenu(page)
-      const group = menu.getByRole('region', { name: '常用交互' })
-      const positions = await group.getByRole('button').evaluateAll((nodes) =>
-        nodes.map((button) => ({
-          name: button.innerText.trim(),
-          y: button.offsetTop,
-          width: button.offsetWidth,
-        })),
-      )
+      const group = commonSessionActions(menu)
+      await button(group, '编辑常用操作').waitFor()
+      const positions = await group
+        .locator('button.menu-action:not(.terminal-summary)')
+        .evaluateAll((nodes) =>
+          nodes.map((button) => ({
+            name: button.innerText.trim(),
+            y: button.offsetTop,
+            width: button.offsetWidth,
+          })),
+        )
       assert.deepEqual(
         positions.map((p) => p.name),
-        ['工作计划', '任务目标', '子智能体'],
+        ['工作计划', '任务目标', '子智能体', '复制终端恢复命令'],
       )
       assert.equal(positions[0].y, positions[1].y)
-      assert.ok(positions[2].y > positions[0].y && positions[2].width >= 2 * positions[0].width - 1)
-      const management = menu.locator('summary')
-      assert.ok((await management.boundingBox()).y < (await group.boundingBox()).y)
-      await management.tap()
-      assert.equal(await button(menu, '复制会话 ID').count(), 0)
+      assert.equal(positions[2].y, positions[3].y)
+      assert.ok(positions[2].y > positions[0].y)
+      assert.ok(positions.every((position) => Math.abs(position.width - positions[0].width) <= 1))
+      const upper = sessionActionList(menu)
+      const expand = button(upper, '展开全部操作')
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
+      assert.ok((await expand.boundingBox()).y < (await group.boundingBox()).y)
+      await button(upper, '复制会话 ID').waitFor()
+      assert.equal(await button(upper, '查找消息').count(), 0)
+      const all = await allSessionActions(menu)
+      await button(all, '查找消息').waitFor()
+      assert.equal(await button(all, '任务进度').count(), 0)
+      for (const { name } of positions) await button(all, name).waitFor()
+      await button(all, '收起全部操作').tap()
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
+      assert.equal(await button(upper, '查找消息').count(), 0)
       await button(group, '工作计划').tap()
       const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
       await plan.getByRole('heading', { name: '合成方案' }).waitFor()
@@ -463,8 +519,12 @@ test('task progress: unloaded history shows the last checklist without resuming 
     await ctx.sessionRow('历史项目').locator('.thread-row').click()
     await button(page, '恢复会话').waitFor()
     const menu = await openSessionMenu(page)
-    assert.equal(await button(menu, '任务目标').count(), 0)
-    await button(menu, '工作计划').click()
+    await allSessionActions(menu)
+    assert.equal(
+      await menu.getByRole('button', { name: '任务目标', exact: true, includeHidden: true }).count(),
+      0,
+    )
+    await button(commonSessionActions(menu), '工作计划').click()
     const panel = page.getByRole('dialog', { name: '工作计划', exact: true })
     await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
     assert.ok(await panel.getByText('上次检查记录').isHidden())
@@ -599,6 +659,101 @@ test('task progress: incomplete or stale proposals cannot start, no replacement 
     assert.equal(await goal.getByLabel('目标内容').count(), 0)
     await button(goal, '编辑目标').waitFor()
     await close(page, goal, '任务目标')
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+async function openActiveGoal(ctx, freezeClock = false) {
+  const { page, a } = ctx
+  Object.assign(a, {
+    status: 'active',
+    activeTurnId: 'work',
+    goalRevision: 3,
+    tokenUsage: { total: { totalTokens: 9123 }, last: { totalTokens: 456 } },
+  })
+  const goal = {
+    status: 'active',
+    objective: '核对目标用量',
+    updatedAt: 1,
+    tokensUsed: 0,
+    timeUsedSeconds: 0,
+  }
+  if (freezeClock) await page.clock.install()
+  const { calls, requests } = await setup(ctx, () => ({ goal: { goal } }))
+  if (freezeClock) await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000)
+  const panel = await open(page, '任务目标')
+  await panel.getByText(/会话正在执行/).waitFor()
+  return { panel, goal, calls, requests }
+}
+
+test('task progress: active goal time ticks locally, refresh calibrates usage and pause stops the clock', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { panel, goal, calls, requests } = await openActiveGoal(ctx, true)
+    const usage = panel.locator('dd')
+    assert.deepEqual(await usage.allTextContents(), ['0', '0s'])
+    await page.clock.runFor(3100)
+    assert.deepEqual(await usage.allTextContents(), ['0', '3s'])
+    assert.deepEqual(requests, ['goal'])
+    await button(panel, '刷新').click()
+    await panel.getByText('正在处理…', { exact: true }).waitFor({ state: 'hidden' })
+    await page.clock.runFor(1100)
+    assert.deepEqual(await usage.allTextContents(), ['0', '4s'])
+    assert.deepEqual(requests, ['goal', 'goal'])
+    Object.assign(goal, { tokensUsed: 83, timeUsedSeconds: 17 })
+    await button(panel, '刷新').click()
+    await panel.getByText('83', { exact: true }).waitFor()
+    assert.deepEqual(await usage.allTextContents(), ['83', '17s'])
+    Object.assign(goal, { status: 'paused', updatedAt: 2, timeUsedSeconds: 18 })
+    await button(panel, '刷新').click()
+    await panel.getByText('已暂停', { exact: true }).waitFor()
+    await page.clock.runFor(3100)
+    assert.deepEqual(await usage.allTextContents(), ['83', '18s'])
+    await page.clock.resume()
+    await close(page, panel, '任务目标')
+    assert.deepEqual(requests, ['goal', 'goal', 'goal', 'goal'])
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: ending a turn refreshes goal counters even without a goal revision change', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    const { panel, goal, calls, requests } = await openActiveGoal(ctx)
+    Object.assign(goal, { status: 'complete', updatedAt: 2, tokensUsed: 75, timeUsedSeconds: 24 })
+    Object.assign(a, { status: 'idle', activeTurnId: null })
+    ctx.versions.east.revision++
+    ctx.publish()
+    await panel.getByText('已完成', { exact: true }).waitFor({ timeout: 15000 })
+    assert.deepEqual(await panel.locator('dd').allTextContents(), ['75', '24s'])
+    await close(page, panel, '任务目标')
+    assert.deepEqual(requests, ['goal', 'goal'])
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: returning to the foreground after a turn ends keeps a goal edit untouched', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    const { panel, calls, requests } = await openActiveGoal(ctx)
+    await button(panel, '编辑目标').click()
+    const field = panel.getByLabel('目标内容', { exact: true })
+    await field.fill('尚未提交的修订')
+    const visibility = (state) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, 'visibilityState', { value, configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, state)
+    await visibility('hidden')
+    Object.assign(a, { status: 'idle', activeTurnId: null })
+    const control = page.waitForResponse(base + '/control')
+    await visibility('visible')
+    const response = await control
+    assert.equal((await response.json()).thread.status, 'idle')
+    await panel.getByRole('button', { name: '确认编辑目标', disabled: false }).waitFor()
+    assert.equal(await field.inputValue(), '尚未提交的修订')
+    await close(page, panel, '任务目标')
+    assert.deepEqual(requests, ['goal'])
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }, mobile))
@@ -1258,6 +1413,174 @@ test('task progress: mobile child history expands on demand, persists on return 
     await close(page, agents, '子智能体')
     assert.deepEqual(requests, ['children', 'children', 'children'])
     assert.deepEqual(reads, expected)
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+function delayGoal(ctx, status = 200) {
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const { a, versions, page } = ctx
+  const json = {
+    targetId: 'east',
+    epoch: versions.east.epoch,
+    threadId: 'shared',
+    thread: { ...a },
+    goal: {
+      goal: { status: 'active', objective: '核对目标用量', updatedAt: 1, tokensUsed: 0, timeUsedSeconds: 0 },
+    },
+  }
+  return page
+    .route(
+      base + '/details*',
+      async (route) => {
+        started.resolve()
+        await release.promise
+        await route.fulfill({ status, json })
+      },
+      { times: 1 },
+    )
+    .then(() => ({ started: started.promise, release: release.resolve }))
+}
+
+test('task progress: foregrounding before the first goal response defers a usage check', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    Object.assign(a, { status: 'active', activeTurnId: 'work', goalRevision: 3 })
+    const goal = {
+      status: 'active',
+      objective: '核对目标用量',
+      updatedAt: 1,
+      tokensUsed: 350,
+      timeUsedSeconds: 22,
+    }
+    const { calls, requests } = await setup(ctx, () => ({ goal: { goal } }))
+    const delayed = await delayGoal(ctx)
+    const panel = await open(page, '任务目标')
+    try {
+      await delayed.started
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    } finally {
+      delayed.release()
+    }
+    await panel.getByText('350', { exact: true }).waitFor({ timeout: 4000 })
+    await close(page, panel, '任务目标')
+    assert.deepEqual(requests, ['goal'])
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: editing during a quiet goal read protects the draft and retries on cancel', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { panel, goal, calls, requests } = await openActiveGoal(ctx)
+    const delayed = await delayGoal(ctx, 409)
+    try {
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await delayed.started
+      await button(panel, '编辑目标').click()
+      await panel.getByLabel('目标内容', { exact: true }).fill('保留这次修改')
+      Object.assign(goal, { status: 'complete', tokensUsed: 168, timeUsedSeconds: 18 })
+    } finally {
+      delayed.release()
+    }
+    await page.waitForTimeout(200)
+    assert.equal(
+      await panel.getByLabel('目标内容', { exact: true }).inputValue({ timeout: 1500 }),
+      '保留这次修改',
+    )
+    await button(panel, '取消').click()
+    await panel.getByText('168', { exact: true }).waitFor({ timeout: 4000 })
+    await close(page, panel, '任务目标')
+    assert.deepEqual(requests, ['goal', 'goal'])
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+test('task progress: redrafting an idle goal copies full text, restores or cancels, and only confirms one edit', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const original = '核对原先要求\n' + '内容'.repeat(2001) + '验收条件'
+    const revision = 'e'.repeat(64)
+    const { calls } = await setup(ctx, (writes) => ({
+      goal: {
+        attachmentSupported: true,
+        goal: {
+          status: 'active',
+          revision,
+          updatedAt: 31,
+          objective: writes.at(-1)?.objective ?? original,
+          attachment: writes.length ? null : 'file',
+          tokensUsed: 0,
+          timeUsedSeconds: 1,
+        },
+      },
+    }))
+    const panel = await open(page, '任务目标')
+    const revise = button(panel, '重新制定目标')
+    const field = panel.getByLabel('目标内容', { exact: true })
+    const replace = button(panel, '确认替换目标')
+    await revise.tap()
+    assert.equal(await field.inputValue(), original)
+    assert.ok(await replace.isDisabled())
+    await field.fill('新草稿')
+    await panel.getByText('查看原目标', { exact: true }).tap()
+    assert.equal(await panel.locator('details[open] .task-text').textContent(), original)
+    await panel.getByText('查看原目标', { exact: true }).tap()
+    await button(panel, '还原原文').tap()
+    assert.equal(await field.inputValue(), original)
+    await field.fill('准备放弃的修改')
+    await button(panel, '取消').tap()
+    await revise.tap()
+    assert.equal(await field.inputValue(), original)
+    await field.fill('替换后保留验收条件')
+    await fits(panel)
+    assert.deepEqual(calls, [])
+    await replace.tap()
+    await panel.getByText('替换后保留验收条件', { exact: true }).waitFor()
+    assert.deepEqual(
+      calls.map((c) => [c.change, c.objective, c.expectedUpdatedAt, c.expectedRevision]),
+      [['edit', '替换后保留验收条件', 31, revision]],
+    )
+    assert.ok(!('creationMode' in calls[0]) && !('useAttachment' in calls[0]))
+    assert.equal(calls[0].replaceIfIdle, true)
+    await close(page, panel, '任务目标')
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: a new turn before replacement blocks the write and preserves the revised goal', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    const { calls } = await setup(ctx, () => ({
+      goal: { goal: { status: 'active', revision: 'f'.repeat(64), updatedAt: 9, objective: '保留原文' } },
+    }))
+    const panel = await open(page, '任务目标')
+    await button(panel, '重新制定目标').click()
+    const field = panel.getByLabel('目标内容')
+    await field.fill('等待我确认替换')
+    Object.assign(a, { status: 'active', activeTurnId: 'another-turn' })
+    await button(panel, '确认替换目标').click()
+    await panel
+      .getByText(/会话或目标状态已变化|会话状态已变化/)
+      .first()
+      .waitFor()
+    assert.equal(await field.inputValue(), '等待我确认替换')
+    await button(panel, '取消').click()
+    await panel.getByText('保留原文', { exact: true }).waitFor()
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: a paused goal panel rechecks a peer resume on foreground without a revision event', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const goal = { status: 'paused', updatedAt: 5, objective: '保持会话', tokensUsed: 20, timeUsedSeconds: 5 }
+    const { calls, requests } = await setup(ctx, () => ({ goal: { goal } }))
+    const panel = await open(page, '任务目标')
+    await panel.getByText('已暂停', { exact: true }).waitFor()
+    Object.assign(goal, { status: 'active', updatedAt: 6, tokensUsed: 42, timeUsedSeconds: 7 })
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await panel.getByText('已激活', { exact: true }).waitFor()
+    assert.equal(await panel.locator('dd').first().textContent(), '42')
+    assert.deepEqual(requests, ['goal', 'goal'])
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }, mobile))

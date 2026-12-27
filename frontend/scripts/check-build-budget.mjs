@@ -25,6 +25,7 @@ const known = [
   'mathRenderer',
   'SshTerminal',
   'TaskProgress',
+  'SessionMenuEditor',
   'planControls',
   'PlanRelease',
   'DeleteCheck',
@@ -65,8 +66,12 @@ const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute ind
 // Isolate the mode/clock row and the on-demand proposal/goal dialogs. Count
 // both initial chunks together against the existing compressed workspace cap.
 const composerAllowance = 8_000
-// The explicit create-only / start choice, receipts and dated checklist.
-const progressAllowance = 28_000 + 4_800
+// Creation choices, receipts, dated checklist, native usage refresh, and
+// the idle-only revision editor (including original text and restore).
+const progressAllowance = 28_000 + 4_800 + 4_000
+// The sortable editor loads only on explicit customization. Keep its budget
+// separate from the non-task workspace and the initial transfer caps.
+const menuEditor = 10_500
 // The existing menu, command journal, API adapter and their guards stay in
 // the workspace. Bound their growth separately from the task components.
 // Keep the release review lazy, outside the shared target setting and the
@@ -91,6 +96,7 @@ const timelineAndDiagnostics = 6_000
 // On-demand delete inspection, scoped image handoff and history recovery.
 const deletionAndRecovery = 11_000
 const additions =
+  menuEditor +
   progressAllowance +
   planControls +
   planRelease +
@@ -109,7 +115,9 @@ const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
-  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 },
+  menuEditorRaw: { actual: groups.get('SessionMenuEditor').raw, max: menuEditor },
+  menuEditor: { actual: sum(['SessionMenuEditor']), max: 4_900 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },
   planControls: { actual: sum(['planControls']), max: 4_400 + 100 },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
@@ -118,6 +126,7 @@ const checks = {
   nonTerminalWithoutTasksRaw: {
     actual:
       nonTerminal -
+      groups.get('SessionMenuEditor').raw -
       groups.get('TaskProgress').raw -
       groups.get('composerStatus').raw -
       groups.get('planControls').raw -
@@ -152,6 +161,7 @@ const checks = {
     actual: nonTerminal,
     max:
       1_396_000 +
+      menuEditor +
       mobileRailSwipe +
       sliderAllowance +
       routingAllowance +
@@ -167,7 +177,14 @@ const checks = {
   },
   pageJsCssRaw: {
     actual: jsCssRaw - groups.get('flowchartWorker').raw,
-    max: 1_660_000 + planGrowth + terminalList + recoveryWindow + terminalInventory + terminalKeyboard,
+    max:
+      1_660_000 +
+      planGrowth +
+      terminalList +
+      recoveryWindow +
+      terminalInventory +
+      terminalKeyboard +
+      menuEditor,
   },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },

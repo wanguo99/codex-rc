@@ -129,9 +129,9 @@ async def present_goal(executor, owner, target, entry, scope, response):
         check()
         return response
     check()
-    await Workspaces(manager).verify_goal(state.id, goal)
+    verified = await Workspaces(manager).verify_goal(state.id, goal)
     current = await executor.scope(owner, target, reconcile=False)
     check()
     if current == account:
-        response["goal"] = {**goal, "objective": text, "attachment": "file"}
+        response["goal"] = {**verified, "objective": text, "attachment": "file"}
     return response
