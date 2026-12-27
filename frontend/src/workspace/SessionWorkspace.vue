@@ -231,6 +231,7 @@ const toolRail = ref<InstanceType<typeof ToolRail> | null>(null)
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const headerActions = useTemplateRef<HTMLElement>('headerActions')
+const listNotice = useTemplateRef<HTMLElement>('listNotice')
 const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
@@ -2567,6 +2568,7 @@ onBeforeUnmount(() => {
           />
         </template>
         <template v-if="mobile" #actions>
+          <div ref="listNotice" class="list-notice" />
           <div ref="headerActions" class="header-actions" />
         </template>
       </WorkspaceListHeader>
@@ -3183,11 +3185,14 @@ onBeforeUnmount(() => {
         />
       </div>
     </template>
-    <slot
+    <!-- Move the same live status across panes without restarting its reconnect timers. -->
+    <Teleport
       v-if="!serviceUpdates.progressOpen.value"
-      name="connectionNotice"
-      :issue="streamIssue ?? (recovering ? 'network' : null)"
-    />
+      :to="listNotice"
+      :disabled="!listNotice || mobileChat || drawerOpen || workspaceModalOpen || !!activePanel"
+    >
+      <slot name="connectionNotice" :issue="streamIssue ?? (recovering ? 'network' : null)" />
+    </Teleport>
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
     <div v-else-if="terminal && !terminalWindow" class="toast" role="status">正在打开 SSH 终端…</div>
     <HistorySearchPanel
@@ -3318,7 +3323,8 @@ onBeforeUnmount(() => {
       v-on="closeSwipe"
       :inert="previewMenu || (floatingPlan && (workspaceModalOpen || !!activePanel || drawerOpen))"
       :aria-hidden="previewMenu || undefined"
-      :anchor="mobile && !taskSection ? null : managementAnchor"
+      :mobile="mobile"
+      :anchor="managementAnchor"
       :progress="
         !archived && lifecycleScopeAvailable(menuRow)
           ? {

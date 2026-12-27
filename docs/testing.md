@@ -56,11 +56,11 @@ Plan 同步用例让桌面和手机视口各自登录同一个合成账号，打
 
 在仓库根目录执行 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_service_notice`，核对发布事务、普通关停、通知超时和多个已认证工作台。无设备子协议的只读观察者不接收更新通知。上方双页 HTTPS 探针还会通过真实 WSS 发送更新通知，核对两页显示、输入焦点及无额外操作。
 
-构建前端后可在三种浏览器分别复测手机宽度下的更新、重试和恢复。测试模拟错误的设备列表、重复断线和 HTTP 502，核对提示不提前消失，恢复时无需手动刷新。发出升级通知后和恢复有效事件流后分别等待目标列表的 502 响应，再恢复 HTTP，允许下一次 10 秒目录轮询完成。检查草稿、焦点、输入区位置和无重复写入。
+构建前端后可在三种浏览器分别复测手机宽度下的更新、重试和恢复。测试核对浅深主题、减少动态效果、窄屏、横屏和桌面切换。手机列表上的提示须位于标题栏，不能挤动设备筛选。测试还会模拟错误的设备列表、重复断线和 HTTP 502，核对提示不提前消失，恢复时无需手动刷新。发出升级通知后和恢复有效事件流后分别等待目标列表的 502 响应，再恢复 HTTP，允许下一次 10 秒目录轮询完成。检查草稿、焦点、输入区位置和无重复写入。
 
 ```sh
 for engine in chromium firefox webkit; do
-  PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='a service update' frontend/tests/workspace-domains.mjs
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='a service update|list keeps update|asset refresh' frontend/tests/workspace/chat-refresh.mjs
 done
 ```
 
@@ -228,6 +228,7 @@ npm run quality:performance
 - `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 507,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
 - 浏览器页面的 JS/CSS 原始大小上限为 1,747,050 B，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,891,050 B。剔除独立终端和图片查看器后的上限为 1,516,900 B。占用检查单独按需加载，原始上限 5,500 B，gzip 上限 2,900 B。 包含手机命令键盘的独立终端按需加载，原始上限 370,800 B，压缩传输上限 97,500 B。含消息与终端状态控制器的工作台合计压缩上限 200,000 B。
 - 子智能体、任务目标、工作计划共用按需加载模块，原始上限 41,500 B，压缩传输上限 14,900 B。菜单编辑器只在编辑或排序时加载，原始上限 10,500 B，压缩传输上限 4,900 B。输入区计时与模式切换单独计量，原始上限 8,000 B，压缩体积仍计入工作台 190,000 B 限额。更新步骤与账号设置由两个入口共用 `planControls` 按需模块，原始上限 9,300 B，压缩传输上限 4,500 B。「应用到原会话」的确认界面按需加载，原始上限 5,000 B，压缩传输上限 2,500 B。为等待状态、回执与按原 ID 查询预留 1,600 B。剔除任务进度、菜单编辑器、输入区计时与模式切换、计划设置与重新接入、终端和图片查看器后，原始大小上限 1,448,871 B。两项非终端预算都含移动侧栏手势的 650 B。详见[预算脚本](../frontend/scripts/check-build-budget.mjs)。
+- 构建后在 `frontend` 运行 `node --test --test-name-pattern="right swipe|scrolled menu" tests/workspace/task-progress.mjs tests/workspace/plan-mode.mjs`，检查菜单入口和直接入口、滑动中原菜单可见且不能点击、短滑取消、连续两次右滑、展开和滚动位置、焦点以及编辑和待提交保护。
 - 构建后在 `frontend` 运行 `node --test tests/workspace/session-menu.mjs`，覆盖两行预览、展开后常用位置、拖动、键盘调整、独立保存、空列表和小屏编辑。项目根目录运行 `PYTHONPATH=backend:tests .venv/bin/python -B scripts/probe-browser-receipts.py -v BrowserProbe.test_session_menu_between_mobile_and_desktop`，通过临时 TLS 服务和模拟目标核对同一账号双向同步、并发冲突和零原生操作。浏览器选择沿用 `PLAYWRIGHT_BROWSER`。
 - 构建后在 `frontend` 运行 `node --test --test-concurrency=1 tests/workspace/plan-mode.mjs tests/workspace/task-progress.mjs tests/workspace/session-scope.mjs tests/workspace/connections.mjs`，验证浮窗与输入区模式开关同步、按入口逐级右滑返回、浮窗位置和草稿保护、阶段编号、完成勾选、上次阶段折叠、终止时保留未完成项、任务目标、弹窗关闭与回执交接、置顶配色和分割线。后端在仓库根目录运行 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_collaboration test_plan_proposals test_plan_workflow test_task_progress test_sessions test_goal_files test_goal_attachments test_goal_replacement test_plan_tool test_plan_tool_api test_plan_release_api test_plan_release_scan test_history_channel`，使用合成会话和模拟原生文件系统，覆盖长目标确认、重放、授权隔离、回读校验和并发变更。重新制定目标另测旧操作指纹兼容、版本冲突、空闲核验、在途消息、原生队列和派发前状态变化。另用计划工具设置验证隔离读通道、固定写入键、版本冲突、账号切换、待核对回执和重复点击。「应用到原会话」另覆盖活动目标、待交互、排队、旧扫描、跨端占用、等待时出现新任务、卸载后手动恢复与草稿保留。真实协议配合模拟模型的结果见[计划工具设置的隔离验证](mobile-plan-goal-flow.md#计划工具设置的隔离验证)。
 - 构建后在 `frontend` 运行 `node --test --test-name-pattern=flowcharts tests/workspace-domains.mjs` 可单独验证流程图。覆盖普通消息和未闭合代码块零绘图资源、增量完成、主题切换、源文复制、横竖屏适应、历史消息、非法内容、外部资源、切换目标取消以及绘图线程不可用。

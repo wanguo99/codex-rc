@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowReactive,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
 import type { ModeSwitch, usePlanMode } from './planMode'
@@ -244,7 +253,12 @@ function resetEditor() {
 }
 // This history lives only while this session's panel is open. Keep geometry,
 // not a copy of a proposal or a goal that could have changed on another device.
-const trail: ('plan' | 'goal')[] = []
+const trail = shallowReactive<('plan' | 'goal')[]>([])
+const parentTask = computed(() => {
+  // A saved plan remains readable if a peer released the thread, but a goal needs a live subscription.
+  const parent = trail.at(-1)
+  return parent === 'goal' && !props.thread.attached ? undefined : parent
+})
 const scroll = new Map<TaskSection, number>()
 const swipe = chatSwipe(
   () =>
@@ -259,10 +273,7 @@ const swipe = chatSwipe(
       ? section.value
       : undefined,
   () => {
-    const parent = trail.at(-1)
-    // A peer may have released this thread during the visit. A saved plan
-    // is still readable but a goal requires a live subscription.
-    if (parent === 'plan' || (parent === 'goal' && props.thread.attached)) navigate(parent)
+    if (parentTask.value) navigate(parentTask.value)
     else props.back?.()
   },
   'task',
@@ -454,7 +465,8 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 <template>
   <component
     :is="section === 'plan' ? PlanWindow : WorkspaceModal"
-    :class="{ 'compact-plan': section === 'plan' && compactPlan }"
+    class="task-layer"
+    :class="{ 'compact-plan': section === 'plan' && compactPlan, 'task-root': !parentTask }"
     :style="section === 'plan' ? planPosition : undefined"
     @position="planPosition = $event"
     v-on="swipe"
@@ -614,11 +626,11 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   </component>
 </template>
 
-<style scoped>
+<style>
 .plan-size {
   display: none;
 }
-.mobile-layout .dialog-header .outline {
+.mobile-layout .task-layer .dialog-header .outline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -633,13 +645,13 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dialog-header button,
-.progress-body :deep(button) {
+.task-layer .dialog-header button,
+.progress-body button {
   min-height: 44px;
   min-width: 44px;
   font-size: 14px;
 }
-.dialog-header .dialog-close {
+.task-layer .dialog-header .dialog-close {
   font-size: 22px;
 }
 .progress-body {
@@ -650,7 +662,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   align-content: start;
   font-size: 14px;
 }
-.progress-body :deep(.task-line),
+.progress-body .task-line,
 .agent-row {
   display: flex;
   align-items: center;
@@ -658,10 +670,10 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   gap: 8px;
   flex-wrap: wrap;
 }
-.progress-body :deep(.plan-actions button) {
+.progress-body .plan-actions button {
   flex: 1 1 110px;
 }
-.progress-body :deep(.task-card) {
+.progress-body .task-card {
   display: grid;
   gap: 8px;
   background: var(--surface-soft);
@@ -669,11 +681,11 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   border-radius: 12px;
   padding: 14px;
 }
-.progress-body :deep(.task-status) {
+.progress-body .task-status {
   font-weight: 600;
   color: var(--chat-link);
 }
-.progress-body :deep(.task-sample) {
+.progress-body .task-sample {
   border-left: 3px solid var(--chat-link);
   padding: 4px 12px;
   user-select: text;
@@ -685,7 +697,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   flex-wrap: nowrap;
 }
 .agent-name,
-.progress-body :deep(.clipped) {
+.progress-body .clipped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--lines, 4);
@@ -697,10 +709,10 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 .agent-row > :last-child {
   flex: none;
 }
-.progress-body :deep(.task-text) {
+.progress-body .task-text {
   white-space: pre-wrap;
 }
-.progress-body :deep(summary) {
+.progress-body summary {
   font-weight: 600;
   cursor: pointer;
   line-height: 44px;

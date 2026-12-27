@@ -65,7 +65,7 @@ function moveByKey(event: KeyboardEvent) {
   </div>
 </template>
 
-<style scoped>
+<style>
 .plan-layer {
   position: fixed;
   z-index: 22;
@@ -75,10 +75,10 @@ function moveByKey(event: KeyboardEvent) {
     max(8px, env(safe-area-inset-left));
   height: calc(var(--app-height, 100dvh) - var(--top) - max(8px, env(safe-area-inset-bottom)));
 }
-.plan-layer[inert] {
+.session-layers[inert] .plan-layer {
   visibility: hidden;
 }
-:global(.rc-keyboard-open .mobile-layout .plan-layer) {
+.rc-keyboard-open .mobile-layout .plan-layer {
   max-height: max(72px, calc(var(--app-height) - var(--top) - 174px));
 }
 .plan-window {
@@ -94,7 +94,7 @@ function moveByKey(event: KeyboardEvent) {
   top: clamp(0px, var(--plan-y, 60px), 100% - var(--h));
   box-shadow: var(--shadow-popup);
 }
-.plan-window :deep(.dialog-header) {
+.plan-window .dialog-header {
   flex: none;
   align-items: center;
   padding: 8px 12px;
@@ -103,16 +103,16 @@ function moveByKey(event: KeyboardEvent) {
   touch-action: none;
   user-select: none;
 }
-.plan-window :deep(.dialog-header:active) {
+.plan-window .dialog-header:active {
   cursor: grabbing;
 }
-.plan-window :deep(.dialog-header)::before {
+.plan-window .dialog-header::before {
   content: '';
   flex: 0 0 10px;
   height: 20px;
   background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.5px) 0 0 / 5px 5px;
 }
-.plan-window :deep(.dialog-body) {
+.plan-window .dialog-body {
   padding: 12px;
   overscroll-behavior: contain;
 }
@@ -121,22 +121,22 @@ function moveByKey(event: KeyboardEvent) {
   --w: 100%;
   --h: max(min(100%, 160px), calc(100% - 52px));
 }
-.mobile-layout .plan-window :deep(.dialog-header) {
+.mobile-layout .plan-window .dialog-header {
   padding: 4px 8px;
   gap: 5px;
 }
-.mobile-layout .plan-window :deep(.dialog-header h2) {
+.mobile-layout .plan-window .dialog-header h2 {
   margin: 0;
   font-size: 16px;
 }
-.mobile-layout .plan-window :deep(.dialog-header .outline) {
+.mobile-layout .plan-window .dialog-header .outline {
   padding-inline: 8px;
 }
-.mobile-layout .plan-window :deep(.dialog-body) {
+.mobile-layout .plan-window .dialog-body {
   padding: 8px;
   gap: 8px;
 }
-.mobile-layout .plan-window :deep(.task-card) {
+.mobile-layout .plan-window .task-card {
   padding: 8px;
   gap: 4px;
 }

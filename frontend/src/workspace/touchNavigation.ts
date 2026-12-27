@@ -19,6 +19,8 @@ export function chatSwipe(
   // The open menu uses the same animation in reverse.
   const closing = !preview
   let frame: HTMLElement | undefined
+  let width = 0
+  let progress = 0
   let direction = 0
   let timer = 0
   function reset() {
@@ -26,10 +28,12 @@ export function chatSwipe(
     timer = 0
     origin = undefined
     direction = 0
+    progress = 0
     if (!frame) return
     delete frame.dataset.swipe
     frame.style.removeProperty('--swipe')
     frame.style.removeProperty('--slide-time')
+    if (task) frame.style.removeProperty('--task-width')
     frame = undefined
     preview?.(false)
   }
@@ -40,7 +44,9 @@ export function chatSwipe(
     origin = undefined
     if (!frame || !direction) return reset()
     const back = direction > 0
-    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : commit ? 210 : 160
+    // A panel already dragged most of the way offscreen needs only a short finish.
+    const finish = task ? Math.round(210 * (1 - progress)) : 210
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : commit ? finish : 160
     frame.style.setProperty('--slide-time', duration + 'ms')
     frame.style.setProperty('--swipe', commit !== closing ? '1' : '0')
     timer = window.setTimeout(() => {
@@ -97,17 +103,20 @@ export function chatSwipe(
         if ((closing && (rail ? dx > 0 : dx < 0)) || Math.abs(dx) < 1.5 * dy) return reset()
         direction = Math.sign(dx)
         const container = e.currentTarget as HTMLElement
-        frame = rail || task ? container : container.parentElement!
+        // Task and menu share a gesture frame, so the original menu can appear under the moving panel.
+        frame = rail ? container : container.parentElement!
+        if (task) {
+          const panel = container.querySelector('.dialog')
+          width = Math.max(1, innerWidth - (panel?.getBoundingClientRect().left ?? 0))
+          frame.style.setProperty('--task-width', width + 'px')
+        } else if (rail) {
+          width = frame.querySelector<HTMLElement>('.rail-drawer')?.offsetWidth || innerWidth
+        } else width = direction > 0 && !closing ? innerWidth : Math.min(340, innerWidth - 28)
         frame.dataset.swipe = rail ? 'rail' : task ? 'task' : direction > 0 && !closing ? 'back' : 'menu'
         if (direction < 0) preview?.(true)
       }
       if (e.cancelable) e.preventDefault()
-      const width = rail
-        ? frame!.querySelector<HTMLElement>('.rail-drawer')?.offsetWidth || innerWidth
-        : direction > 0 && !closing
-          ? innerWidth
-          : Math.min(340, innerWidth - 28)
-      const progress = Math.min(1, Math.max(0, (direction * dx) / width))
+      progress = Math.min(1, Math.max(0, (direction * dx) / width))
       frame!.style.setProperty('--swipe', String(closing ? 1 - progress : progress))
     },
     touchend(e: TouchEvent) {
