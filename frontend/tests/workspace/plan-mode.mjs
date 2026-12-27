@@ -300,7 +300,7 @@ async function nextModeSnapshot(page) {
 }
 
 for (const width of [320, 1280]) {
-  test('Plan: three stacked actions share mode with the composer and preserve the draft ' + width, () =>
+  test('Plan: three compact actions share one row and preserve the draft ' + width, () =>
     withWorkspaceFixture(
       async (ctx) => {
         ctx.controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
@@ -319,7 +319,22 @@ for (const width of [320, 1280]) {
           goal.boundingBox(),
           planDialog.getByRole('heading', { name: '手机端工作计划', exact: true }).boundingBox(),
         ])
-        assert.ok(first.y + first.height <= second.y && second.y + second.height <= third.y)
+        assert.ok(first.x + first.width <= second.x && second.x + second.width <= third.x)
+        for (const box of [second, third]) {
+          assert.equal(box.y, first.y)
+          assert.equal(box.height, first.height)
+          assert.ok(Math.abs(box.width - first.width) < 1)
+        }
+        const controls = planDialog.getByRole('region', { name: '计划操作' })
+        assert.ok((await controls.boundingBox()).height <= 92)
+        assert.ok(
+          await controls
+            .locator('button:visible')
+            .evaluateAll(
+              (buttons) => buttons.length === 3 && buttons.every((el) => el.scrollWidth <= el.clientWidth),
+            ),
+        )
+        assert.equal(await controls.getByRole('status').count(), 0)
         assert.ok(third.y + third.height <= heading.y && third.y + third.height <= page.viewportSize().height)
         assert.ok(await planDialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
         if (width === 320) {
@@ -1105,7 +1120,7 @@ test('Plan tool: reopen an unknown save and review the current setting without a
     assert.equal(patches.length, 1)
   }, viewport))
 
-async function openPlanRelease(ctx, enabled = true) {
+async function openPlanRelease(ctx, enabled = true, onRead) {
   const scope = { targetId: 'east', epoch: ctx.versions.east.epoch, threadId: 'shared' }
   const view = { ...scope, state: 'ready', enabled, revision: 'd'.repeat(64), pendingOperationId: null }
   const reads = []
@@ -1125,6 +1140,7 @@ async function openPlanRelease(ctx, enabled = true) {
     if (request.method() === 'GET') {
       assert.equal(url.searchParams.get('epoch'), scope.epoch)
       reads.push(view.revision)
+      await onRead?.()
       return route.fulfill({ json: view })
     }
     assert.equal(request.method(), 'POST')
@@ -1161,7 +1177,7 @@ test('Plan release: explicit preflight, cancellation and one confirmed POST with
     const copy = await panel.locator('.plan-tool').innerText()
     assert.match(copy, /开启.*所有 RC\s*页面.*这一条会话/s)
     assert.match(copy, /MCP 连接.*临时状态.*手动恢复/s)
-    assert.match(copy, /其他终端.*2 分钟.*恢复监控/s)
+    assert.match(copy, /其他终端.*退出同一会话.*其他 RC 账号.*75 秒.*恢复监控/s)
     await assertPlanToolLocked(panel)
     assert.ok(await button(panel, '更新计划').isDisabled())
     await button(panel, '取消').tap()
@@ -1184,6 +1200,85 @@ test('Plan release: explicit preflight, cancellation and one confirmed POST with
       expectedRevision: view.revision,
     })
     assert.equal(await apply.count(), 0)
+    await close()
+  }, viewport))
+
+for (const size of [
+  { width: 375, height: 570 },
+  { width: 740, height: 320 },
+  { width: 1280, height: 625 },
+]) {
+  test('Plan release: visible confirmation above a short plan window at ' + size.width, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        const { panel, apply, confirm, reads, posts, close } = await openPlanRelease(ctx)
+        const review = page.getByRole('dialog', { name: '确认应用计划工具', exact: true })
+        const cancel = button(review, '取消')
+        const checkChoices = async () => {
+          await review.waitFor()
+          await review.getByText(ctx.a.title, { exact: true }).waitFor()
+          // A Playwright click would scroll an offscreen footer into view and hide this regression.
+          for (const control of [cancel, confirm]) {
+            assert.ok(
+              await control.evaluate((el) => {
+                const { left, top, width, height, right, bottom } = el.getBoundingClientRect()
+                return (
+                  top >= 0 &&
+                  left >= 0 &&
+                  bottom <= innerHeight &&
+                  right <= innerWidth &&
+                  document.elementFromPoint(left + width / 2, top + height / 2) === el
+                )
+              }),
+            )
+          }
+          assert.ok(await cancel.evaluate((el) => document.activeElement === el))
+          assert.deepEqual(posts, [])
+        }
+        await apply.tap()
+        await checkChoices()
+        await page.keyboard.press('Escape')
+        await review.waitFor({ state: 'hidden' })
+        assert.ok(await panel.isVisible())
+        assert.ok(await apply.evaluate((el) => document.activeElement === el))
+        await apply.tap()
+        await checkChoices()
+        await page.touchscreen.tap(3, 3)
+        await review.waitFor({ state: 'hidden' })
+        assert.equal(reads.length, 2)
+        assert.deepEqual(posts, [])
+        await close()
+      },
+      { viewport: size, hasTouch: true },
+    ),
+  )
+}
+
+test('Plan release: invalidating a slow inspection explains the cancellation without a late dialog', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const entered = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    const { panel, apply, confirm, posts, close } = await openPlanRelease(ctx, true, () => {
+      entered.resolve()
+      return resume.promise
+    })
+    try {
+      await apply.tap()
+      await entered.promise
+      await panel.getByText('正在核对会话…', { exact: true }).waitFor()
+      ctx.a.goalRevision = 1
+      ctx.versions.east.revision++
+      ctx.publish()
+      await panel.getByText(/会话或设置已变化，本次未提交/).waitFor({ timeout: 15000 })
+    } finally {
+      resume.resolve()
+    }
+    assert.equal(await confirm.count(), 0)
+    await apply.tap()
+    await confirm.waitFor()
+    await button(panel, '取消').tap()
+    assert.deepEqual(posts, [])
     await close()
   }, viewport))
 
@@ -1215,6 +1310,7 @@ test('Plan release: no confirmation for blocked, changed or out-of-scope preflig
     ctx.versions.east.revision++
     ctx.publish()
     await confirm.waitFor({ state: 'detached', timeout: 15000 })
+    await panel.getByText(/会话或设置已变化，本次未提交/).waitFor()
     await apply.waitFor()
     await close()
     assert.deepEqual(posts, [])
@@ -1675,6 +1771,21 @@ test('Plan release: retry an immediate unload lookup after a transient 503 on th
     assert.equal(lifecycleWrites.length, 1)
     assert.equal(lifecycleWrites[0].path, '/api/v2/targets/east/threads/shared/resume')
     assert.deepEqual(commandWrites, [])
+  }, viewport))
+
+test('Plan release: the open panel explains a retained session when another subscriber stays', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { panel, apply, confirm, posts, close } = await openPlanRelease(ctx)
+    await apply.tap()
+    await confirm.tap()
+    await panel.getByText(/已暂停本会话/).waitFor()
+    publishRelease(ctx, 'waiting')
+    await panel.getByText(/正在等待 Codex 卸载会话/).waitFor({ timeout: 15000 })
+    publishRelease(ctx, 'attached')
+    await panel.getByText(/未能卸载.*恢复监控.*旧设置/).waitFor({ timeout: 15000 })
+    assert.equal(await button(ctx.page, '恢复会话').count(), 0)
+    assert.equal(posts.length, 1)
+    await close()
   }, viewport))
 
 test('Plan release: waiting on another client ends without auto-submitting or dropping an edited draft', () =>

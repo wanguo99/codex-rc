@@ -71,6 +71,7 @@ const history = ref<HistoryPage>()
 const busy = ref(false)
 const writing = ref('')
 const error = ref('')
+const releaseInterrupted = ref(false)
 const change = ref<GoalChange['change']>()
 const review = ref('')
 // Keep the exact proposal the user saw and their edits while a receipt is outstanding.
@@ -232,6 +233,14 @@ watch(refreshGoal, (needed, _, cleanup) => {
   }, 500)
   cleanup(() => window.clearTimeout(timer))
 })
+// A peer can keep the native instance alive past RC's waiting period.
+// Keep the outcome in the open panel after the workspace toast disappears.
+watch(
+  () => props.thread.planReleasePending,
+  (waiting, previous) => {
+    releaseInterrupted.value = !!previous && !waiting && props.thread.attached
+  },
+)
 watch(
   () => props.thread.attached,
   (attached) => {
@@ -509,6 +518,10 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
           thread.attachNote ||
           (section === 'plan' ? '当前只读。恢复会话后可更新工作计划。' : '请先接入会话。')
         }}
+      </p>
+      <p v-else-if="releaseInterrupted && section === 'plan'" role="status">
+        会话未能卸载，RC 已恢复监控，计划工具可能仍沿用旧设置。请检查其他终端、桌面客户端和共用此 SSH 的其他
+        RC 账号，退出同一会话后再试。
       </p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-if="busy" role="status">{{ writing || '正在处理…' }}</p>

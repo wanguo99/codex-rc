@@ -289,8 +289,12 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await plan.focus()
     await page.keyboard.press('ArrowDown')
     const moved = await plan.boundingBox()
-    await body.evaluate((el) => (el.scrollTop = 78))
-    await button(plan, '创建目标').tap()
+    // The goal button is now in the first row. Tap its visible lower half
+    // without letting locator.tap() scroll the panel back to the top.
+    const offset = 24
+    await body.evaluate((el, top) => (el.scrollTop = top), offset)
+    const create = await button(plan, '创建目标').boundingBox()
+    await page.touchscreen.tap(create.x + create.width / 2, create.y + create.height * 0.75)
     const objective = goal.getByLabel('目标内容', { exact: true })
     await objective.waitFor()
     await swipe(objective, 65, 150)
@@ -304,7 +308,10 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await button(plan, '放大工作计划').waitFor()
     await button(plan, '创建目标').waitFor()
     assert.deepEqual(await plan.boundingBox(), moved)
-    await page.waitForFunction(() => document.querySelector('.plan-window .dialog-body')?.scrollTop > 50)
+    await page.waitForFunction(
+      (top) => document.querySelector('.plan-window .dialog-body')?.scrollTop === top,
+      offset,
+    )
     await back(plan)
     await plan.waitFor({ state: 'detached' })
     assert.equal(await menu.count(), 0)
@@ -324,9 +331,9 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await preview.scrollIntoViewIfNeeded()
     await drag(preview, 70, 160)
     await button(plan, '创建目标').waitFor()
-    const hint = plan.getByText('任务目标', { exact: true })
-    await hint.scrollIntoViewIfNeeded()
-    await drag(hint, 70, 160)
+    const heading = plan.getByRole('heading', { name: '合成方案' })
+    await heading.scrollIntoViewIfNeeded()
+    await drag(heading, 70, 160)
     await menu.waitFor()
     assert.ok(await button(common, '工作计划').evaluate((el) => document.activeElement === el))
     await button(upper, '复制会话 ID').waitFor()

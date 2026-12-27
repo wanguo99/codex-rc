@@ -29,15 +29,15 @@ const request = computed(() => (locked.value || sent.value ? undefined : props.r
 const revision = computed(() =>
   discussing.value ? props.thread.proposalRevision : props.thread.planRevision,
 )
-function hint() {
+const hint = computed(() => {
   if (sending.value) return '正在发送计划请求'
   if (sent.value) return '已发送，等待 Codex 回复'
   if (result.value) return result.value
-  if (discussing.value && props.thread.activeTurnId) return '本轮结束后可用'
+  if (props.busy || props.mode?.changing || releasing.value) return ''
+  if (discussing.value && props.thread.activeTurnId) return '本轮结束后可请求计划'
   if (!props.requestPlan) return '请核对会话模式、待办和权限'
-  if (discussing.value) return props.hasPlan ? '发消息修订方案' : '发消息生成方案'
-  return props.thread.activeTurnId ? '追加消息核对进度' : '发消息整理阶段清单'
-}
+  return ''
+})
 async function update() {
   const send = request.value
   if (!send) return
@@ -71,54 +71,33 @@ watch(
 </script>
 
 <template>
-  <section class="task-card" aria-label="计划操作">
+  <section class="plan-controls" aria-label="计划操作">
     <div class="plan-row">
-      <div>
-        <strong>Plan 模式</strong>
-        <p class="muted">
-          {{
-            !thread.collaborationMode
-              ? thread.modeRevision
-                ? '可开启方案讨论'
-                : '模式待核对'
-              : discussing
-                ? '已开启 · 只讨论方案'
-                : '已关闭 · 普通模式'
-          }}
-        </p>
-      </div>
       <button
         type="button"
         class="outline plan-mode"
+        :title="discussing ? '退出方案讨论，切回普通模式' : '只讨论方案，不执行任务'"
         :disabled="!mode?.enabled || locked || !writable"
         @click="mode?.toggle()"
       >
         {{ mode?.changing ? '切换中…' : discussing ? '关闭 Plan' : '开启 Plan' }}
       </button>
-    </div>
-    <div class="plan-row">
-      <div>
-        <strong>工作计划</strong>
-        <p class="muted" role="status">{{ hint() }}</p>
-      </div>
       <button
         type="button"
         class="plan-request"
+        :title="
+          discussing ? '发消息整理方案' : thread.activeTurnId ? '追加消息核对进度' : '发消息整理阶段清单'
+        "
         :class="preview ? 'outline' : 'primary'"
         :disabled="!request"
         @click="update"
       >
         {{ sending ? '正在发送…' : hasPlan ? '更新计划' : '生成计划' }}
       </button>
-    </div>
-    <div class="plan-row">
-      <div>
-        <strong>任务目标</strong>
-        <p class="muted">{{ preview ? '带入最新方案，确认后创建' : '先查看目标，再确认操作' }}</p>
-      </div>
       <button
         type="button"
         class="plan-goal"
+        :title="preview ? '带入最新方案，确认后创建' : '先查看目标，再确认操作'"
         :class="preview ? 'primary' : 'outline'"
         :disabled="locked"
         @click="emit('goal', preview)"
@@ -126,6 +105,7 @@ watch(
         {{ preview ? '创建目标' : '创建或执行' }}
       </button>
     </div>
+    <p v-if="hint" class="muted" role="status">{{ hint }}</p>
     <PlanToolSettings
       ref="settings"
       v-model:releasing="releasing"
@@ -140,18 +120,20 @@ watch(
 <style scoped>
 .plan-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5em;
-  align-items: center;
-  gap: 8px;
-}
-.plan-row + .plan-row {
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 .plan-row button {
-  padding-inline: 4px;
+  padding: 4px 2px;
+  line-height: 1.3;
 }
-.plan-row p {
-  font-size: 12px;
+@media (min-width: 761px) and (pointer: fine) {
+  .plan-row button {
+    min-height: 36px;
+  }
+}
+.plan-controls > p {
+  margin-top: 6px;
+  font-size: 13px;
 }
 </style>

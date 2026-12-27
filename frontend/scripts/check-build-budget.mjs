@@ -78,7 +78,9 @@ const menuEditor = 10_500
 // initial workspace. Only the waiting status and manual restore need both.
 // Three plan actions, including the separate discussion request and receipt state.
 const planControls = 8_700 + 350 + 1_700
-const planRelease = 5_000
+// The short-screen review dialog, cancellation feedback and unload guidance
+// are loaded only after opening the tool settings for an attached thread.
+const planRelease = 5_000 + 2_000
 // Guards, receipts, live wait, scoped history lookup and the synced stage order selector.
 const planIntegration = 5_000 + 1_800 + 1_600 + 650
 const planGrowth =
@@ -123,7 +125,7 @@ const checks = {
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },
   planControls: { actual: sum(['planControls']), max: 4_400 + 100 + 750 },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
-  planRelease: { actual: sum(['PlanRelease']), max: 2_500 },
+  planRelease: { actual: sum(['PlanRelease']), max: 2_500 + 1_100 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
   nonTerminalWithoutTasksRaw: {
     actual:

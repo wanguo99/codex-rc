@@ -1422,7 +1422,7 @@ watch([selected, archived, current, releaseNote], ([ref, cold, row, note]) => {
     if (managedRow.value && sameSelection(managedRow.value)) closeManagement()
     showToast('原会话已卸载，请点击「恢复会话」。')
   } else if (row.thread.attached) {
-    showToast('会话仍在使用，RC 已恢复监控。计划工具设置可能尚未生效。')
+    showToast('会话未卸载，RC 已恢复监控。请在其他终端退出这条会话后重试。')
   } else return
   waitingKey = ''
 })

@@ -34,6 +34,9 @@ class PlanReleaseScanTests(unittest.IsolatedAsyncioTestCase):
             summary = next(row for row in m.state()["threads"] if row["id"] == T)
             self.assertTrue(summary["planReleasePending"])
             self.assertIn("卸载", summary["attachNote"])
+            self.assertIn("其他终端", summary["attachNote"])
+            self.assertIn("恢复会话", summary["attachNote"])
+            self.assertIn("75 秒", summary["attachNote"])
             self.assertFalse(summary["attached"] or summary["canSend"])
             self.assertTrue(self.state.idle_plan_release)
             self.assertFalse(self.state.facts().direct_input_ready)
@@ -164,8 +167,13 @@ class PlanReleaseScanTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_other_client_still_holds_idle_thread_after_timeout(self):
         m, rpc = self.manager, self.native
-        m.begin_plan_release(self.state)
-        with patch("codex_rc.session_scan.monotonic", return_value=self.state.plan_release_until + 1):
+        with patch("codex_rc.sessions.monotonic", return_value=1000):
+            m.begin_plan_release(self.state)
+        with patch("codex_rc.session_scan.monotonic", return_value=1074.99):
+            await m.scan()
+        self.assertTrue(m.plan_release_pending(T))
+        self.assertEqual(rpc.attached, [])
+        with patch("codex_rc.session_scan.monotonic", return_value=1075):
             await m.scan()
         await m.scan()
         self.assertEqual(rpc.attached, [T])
