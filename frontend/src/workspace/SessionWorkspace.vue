@@ -57,12 +57,13 @@ import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
 import { useOperationHistory } from './operationHistory'
-import { useAssetRefresh } from './assetRefresh'
+import { useAssetRefresh } from '../application/runtime/useAssetRefresh'
+import { useWorkspaceRecovery } from '../application/runtime/useWorkspaceRecovery'
 import { useSessionDrafts } from './draftsStore'
 import { useOutgoingMessages } from './outgoingMessages'
 import { composerText } from '../domain/composer'
 import { recentInputs, extendInputs } from '../composerHistory'
-import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from '../api'
+import { ApiError } from '../api'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import SessionRow from '../SessionRow.vue'
 import { useScopedPreferences } from './preferencesStore'
@@ -284,7 +285,7 @@ const runtime = useWorkspaceRuntime({
   begin: () => pausePaginationForRefresh(),
   read: readWorkspace,
   finish: (success) => finishPaginationRefresh(success),
-  defer: deferRefresh,
+  defer: () => recovery.defer(),
   report,
 })
 const { refresh, schedule, loading, refreshing } = runtime
@@ -440,7 +441,32 @@ const preparingTargets = computed(
       }),
     ),
 )
-const streamIssue = ref<ConnectionIssue | null>(null)
+const recovery = useWorkspaceRecovery(props.adapter.recovery, {
+  runtime,
+  versions,
+  selected: () => selected.value,
+  writeReady: () => props.identityWriteReady(props.identity),
+  degraded: () => emit('degraded'),
+  invalidateControl() {
+    commands.control.value = null
+  },
+  refreshControl: () => void commands.refresh(true),
+  disconnectPending: (keep) => disconnectPending(keep),
+  refreshPending(scope) {
+    if (interactionConnected(scope)) queuePendingRefresh(scope)
+  },
+  interrupted(updating) {
+    transcriptSync.disconnected(updating)
+    liveActivity.value = null
+    usage.disconnected()
+  },
+  reconnected() {
+    void checkAssets()
+    void refreshMutes()
+  },
+  connected: () => transcriptSync.connected(),
+})
+const { streamIssue, probing, recovering } = recovery
 const updating = () => streamIssue.value === 'update'
 const {
   search,
@@ -509,15 +535,6 @@ watch([filter, targetFilter, mobile], () => {
 let toastTimer = 0
 const toast = ref('')
 const preferenceError = ref('')
-const probing = ref(false)
-const recovering = ref(false)
-function connectionLost() {
-  emit('degraded')
-  recovering.value = true
-}
-function connectionRestored() {
-  recovering.value = false
-}
 const error = ref('')
 const reader = useTranscriptReader(
   props.adapter,
@@ -1977,7 +1994,7 @@ async function readWorkspace(refreshSignal: AbortSignal) {
   }
   // A fresh authorized environment list confirms the Web connection. Device
   // failures are independent and never wait on a peer's native request.
-  confirmReadConnection()
+  props.adapter.recovery.confirmReadConnection()
   const priority = rememberedSession?.target ?? requestedNotification?.target ?? selected.value?.target
   function denyTarget(target: string) {
     deniedTargets.add(target)
@@ -2167,7 +2184,7 @@ async function readWorkspace(refreshSignal: AbortSignal) {
     completedDepths.set(scopeKey(page), depth)
     loading.value = false
     const pagePrefs = prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
-    confirmReadConnection()
+    props.adapter.recovery.confirmReadConnection()
     const notification = requestedNotification
     if (notification?.target === target && !requested.archived && !requested.search) {
       requestedNotification = null
@@ -2254,11 +2271,6 @@ async function readWorkspace(refreshSignal: AbortSignal) {
     reader.reset()
   return pageFailures.length === 0 && currentRefresh()
 }
-let missedRefresh = false
-function deferRefresh() {
-  probing.value = true
-  missedRefresh = true
-}
 const transcriptSubscription = useTranscriptSubscription({
   selected,
   archived,
@@ -2271,23 +2283,6 @@ const transcriptSubscription = useTranscriptSubscription({
 })
 const { liveActivity, showExecution, toggleExecution } = transcriptSubscription
 
-function verifyForeground() {
-  // The authenticated pong establishes liveness, not the validity of an
-  // earlier control snapshot. Preserve drafts and in-flight response locks.
-  if (!probing.value || document.visibilityState === 'hidden') return
-  disconnectPending(true)
-  commands.control.value = null
-  probing.value = false
-  if (missedRefresh) {
-    missedRefresh = false
-    schedule()
-  }
-  const scope = selected.value
-  if (scope && versions.value?.[scope.target]?.epoch === scope.epoch) void commands.refresh(true)
-  for (const [target, { epoch }] of Object.entries(versions.value ?? {})) {
-    if (interactionConnected({ target, epoch })) queuePendingRefresh({ target, epoch })
-  }
-}
 const realtime = useWorkspaceRealtime(props.adapter, props.identity, transcriptSubscription, {
   versions,
   catalog,
@@ -2301,9 +2296,7 @@ const realtime = useWorkspaceRealtime(props.adapter, props.identity, transcriptS
     resetForReconnect()
   },
   applyPendingVersions,
-  refreshPending(scope) {
-    if (document.visibilityState === 'visible' && interactionConnected(scope)) queuePendingRefresh(scope)
-  },
+  ...recovery.events,
   pruneEnvironmentData(next, scopes) {
     outgoing.value = outgoing.value.filter(
       (item) => !next[item.scope.target] || next[item.scope.target].epoch === item.scope.epoch,
@@ -2312,70 +2305,35 @@ const realtime = useWorkspaceRealtime(props.adapter, props.identity, transcriptS
     prefs.prune(scopes)
     usage.prune(scopes)
   },
-  probing() {
-    probing.value = true
-  },
-  connected() {
-    if (probing.value) verifyForeground()
-    if (streamIssue.value) {
-      // A second disconnect can invalidate the identity while a slow catalog
-      // is still loading. Let the scheduled recovery verify it without waiting.
-      if (!props.identityWriteReady(props.identity)) runtime.cancel()
-      void checkAssets()
-      void refreshMutes()
-    }
-    streamIssue.value = null
-    transcriptSync.connected()
-  },
-  disconnected(issue) {
-    // A retry may fail before the replacement server has opened its listener.
-    if (!streamIssue.value || issue === 'update') streamIssue.value = issue
-    transcriptSync.disconnected(issue === 'update')
-    disconnectPending(probing.value)
-    liveActivity.value = null
-    emit('degraded')
-    usage.disconnected()
-  },
-  responsive: verifyForeground,
-  schedule(connectionChanged) {
-    if (document.visibilityState === 'hidden') {
-      deferRefresh()
-      return
-    }
-    if (connectionChanged) {
-      schedule()
-      return
-    }
-    runtime.scheduleLive(Object.keys(versions.value ?? {}).length)
-  },
 })
-const checkAssets = useAssetRefresh(() =>
-  Boolean(
-    streamIssue.value ||
-    recovering.value ||
-    serviceUpdates.progressOpen.value ||
-    props.shellModal ||
-    props.connectionsLocked ||
-    activePanel.value ||
-    workspaceModalOpen.value ||
-    batchMode.value ||
-    messageSearchOpen.value ||
-    commandBusy.value ||
-    lifecycleBusy.value ||
-    batchBusy.value ||
-    projectFileProgress.value !== null ||
-    attachmentReading.value ||
-    composerInput.value?.composing ||
-    drafts.hasDraft() ||
-    hasAnswerDraft() ||
-    outgoing.value.some((item) => item.state !== 'confirmed'),
-  ),
+const checkAssets = useAssetRefresh(
+  () =>
+    Boolean(
+      streamIssue.value ||
+      recovering.value ||
+      serviceUpdates.progressOpen.value ||
+      props.shellModal ||
+      props.connectionsLocked ||
+      activePanel.value ||
+      workspaceModalOpen.value ||
+      batchMode.value ||
+      messageSearchOpen.value ||
+      commandBusy.value ||
+      lifecycleBusy.value ||
+      batchBusy.value ||
+      projectFileProgress.value !== null ||
+      attachmentReading.value ||
+      composerInput.value?.composing ||
+      drafts.hasDraft() ||
+      hasAnswerDraft() ||
+      outgoing.value.some((item) => item.state !== 'confirmed'),
+    ),
+  props.adapter.recovery,
 )
 function mountWorkspace(signal: AbortSignal) {
   layoutMedia.addEventListener('change', updateViewport, { signal })
   window.addEventListener('keydown', stopShortcut, { signal })
-  window.addEventListener(READ_CONNECTION_LOST, connectionLost, { signal })
-  window.addEventListener(READ_CONNECTION_RESTORED, connectionRestored, { signal })
+  recovery.observe(signal)
   signal.addEventListener('abort', observeViewport(updateViewport), { once: true })
   updateViewport()
   realtime.start()

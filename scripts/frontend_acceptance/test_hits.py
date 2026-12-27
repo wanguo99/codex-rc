@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from condition_assertions import strip_probe
 from hits import delta_cases, read_run, relocation, source_line
-from run_browser import digest, log_digests
+from run_browser import digest, log_digests, workspace_entries
 
 
 class EvidenceTests(TestCase):
@@ -36,6 +36,17 @@ class EvidenceTests(TestCase):
 
     def save(self):
         (self.lab / "run.json").write_text(json.dumps(self.record))
+
+    def test_selection_registers_workspace_helpers(self):
+        folder = self.copy.parent / "workspace"
+        folder.mkdir()
+        entry = folder / "availability.mjs"
+        entry.write_text("import {\n  assertPressure,\n} from './read-pressure.mjs'\n")
+        extra = folder / "unrelated.mjs"
+        extra.write_text("import { other } from '../read-pressure.mjs'\n")
+        for ref in ("availability", "read-pressure"):
+            refs = {f"frontend/tests/workspace/{ref}.mjs"}
+            self.assertEqual(workspace_entries([extra, entry], folder.parent, refs), [entry])
 
     def test_good_run(self):
         _, hits = read_run(self.lab)

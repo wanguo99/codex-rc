@@ -69,6 +69,39 @@ UPDATES = {
 }
 
 
+def recovery_callbacks(text: str) -> str:
+    # Keep the archived call recorder and 12 assertion anchors. Replace the
+    # retired SFC-only bootstrap with composition of the extracted functions.
+    lines = text.splitlines(keepends=True)
+    if "workspaceSync()" not in lines[8] or "compileFunction(" not in lines[137]:
+        raise ValueError("Review changed proof-late-sync setup")
+    lines[:15] = [
+        "import { assert, test } from './harness.mjs'\n",
+        "import { bindRuntime } from './recovery-fixture.mjs'\n",
+    ] + ["\n"] * 13
+    lines[137:143] = [
+        "  const { event, touch, holdRead } = bindRuntime(t, context, events)\n",
+        "  mount()\n",
+        "  await Promise.resolve()\n",
+    ] + ["\n"] * 3
+    text = "".join(lines)
+    text = text.replace("function fixture() {", "async function fixture(t) {")
+    text = text.replace("    touch,", "    touch, holdRead,")
+    text = text.replace("', () => {\n  const { event,", "', async (t) => {\n  const { event, holdRead,")
+    text = text.replace("= fixture()", "= await fixture(t)")
+    text = text.replace("  fire()\n", "  await fire()\n").replace("  touch()\n", "  await touch()\n")
+    text = text.replace("c.showExecution.value = true", "c.toggleExecution()")
+    # The new scheduler aborts only a real pending read. Keep one pending
+    # for the two original abort assertions. Stop now aborts before UI cleanup.
+    text = text.replace("  flush()\n  event.connected()", "  holdRead(); flush()\n  event.connected()", 1)
+    text = text.replace("  event.schedule(true)\n  flush()", "  holdRead(); event.schedule(true)\n  flush()")
+    text = text.replace(
+        "    ['frame'],\n    ['fitViewport'],\n    ['cancelPendingReads'],\n    ['abort'],",
+        "    ['abort'],\n    ['clear', 2],\n    ['frame'],\n    ['fitViewport'],",
+    ).replace("    ['cancelPagination'],", "    ['cancelPendingReads'], ['cancelPagination'],")
+    return text.replace("    ['close'],\n    ['clear', 2],", "    ['close'],\n")
+
+
 def adapt(tests: Path):
     changes = {}
     # Older isolated mounts lack the stage order supplied by the workspace.
@@ -91,10 +124,23 @@ def adapt(tests: Path):
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
     scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
     http_adapter = (tests.parent / "run/frontend/src/adapters/http/readSlots.ts").exists()
+    recovery = (tests.parent / "run/frontend/src/application/runtime/useWorkspaceRecovery.ts").exists()
     realtime = (tests.parent / "run/frontend/src/adapters/events/transcript.ts").exists()
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = original
+        if recovery and path.name == "proof-late-sync.test.mjs":
+            helper = "recovery-fixture.mjs"
+            (tests / helper).write_bytes(Path(__file__).with_name(helper).read_bytes())
+            text = recovery_callbacks(text)
+        if recovery and path.name == "system-assets.test.mjs":
+            text = text.replace(
+                "await import('/src/workspace/assetRefresh.ts')",
+                "await import('/src/application/runtime/useAssetRefresh.ts'); "
+                "const { recoveryPort } = await import('/src/adapters/http/recovery.ts')",
+            ).replace(
+                "useAssetRefresh(() => !!window.busy)", "useAssetRefresh(() => !!window.busy, recoveryPort)"
+            )
         if realtime:
             # Subscription downgrade needs an authorized target on both
             # handshakes. Removed and replaced targets have separate recovery tests.

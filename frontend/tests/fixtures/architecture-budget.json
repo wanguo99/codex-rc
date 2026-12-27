@@ -33,7 +33,6 @@
   "workspace/appearanceStore.ts :: generated DTO": 1,
   "workspace/appearanceStore.ts :: imports request": 1,
   "workspace/appearanceStore.ts :: uses request": 2,
-  "workspace/assetRefresh.ts :: network fetch": 1,
   "workspace/PlanRelease.vue :: concrete adapter adapters/planRelease.ts": 1,
   "workspace/PlanToolSettings.vue :: concrete adapter adapters/planTool.ts": 1,
   "workspace/readingPositions.ts :: generated DTO": 1,

@@ -104,6 +104,19 @@ def filter_cases(rows, owner, priority):
     }
 
 
+def workspace_entries(files: list[Path], directory: Path, refs: set[str]) -> list[Path]:
+    """Assertions in a helper run through the importing test, never by running the helper alone."""
+    prefix = "frontend/tests/"
+    selected = []
+    for path in files:
+        folder = path.parent.relative_to(directory).as_posix()
+        dependencies = re.findall(r"""(?:\bfrom|\bimport)\s+['"]\./([\w-]+\.mjs)['"]""", path.read_text())
+        paths = {prefix + folder + "/" + name for name in [path.name, *dependencies]}
+        if paths & refs:
+            selected.append(path)
+    return selected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -184,7 +197,10 @@ def main():
             files = sorted(directory.rglob("*.test.mjs"))
         if args.priority or args.owner:
             refs = filter_cases(rows, args.owner, args.priority)
-            files = [p for p in files if prefix + p.relative_to(directory).as_posix() in refs]
+            if args.suite == "workspace":
+                files = workspace_entries(files, directory, refs)
+            else:
+                files = [p for p in files if prefix + p.relative_to(directory).as_posix() in refs]
         if args.match:
             files = [p for p in files if any(q in p.name for q in args.match.split(","))]
         require(files, "No matching tests")
