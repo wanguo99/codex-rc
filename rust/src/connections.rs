@@ -39,6 +39,7 @@ pub const OFFLINE: Fault = Fault(StatusCode::CONFLICT, "TARGET_OFFLINE", "请先
 
 #[derive(Default)]
 pub struct Hub {
+    pub(crate) watchers: crate::events::Watchers,
     live: Mutex<HashMap<String, Arc<Live>>>,
     owner_tokens: Mutex<HashMap<String, CancellationToken>>,
     opening: Arc<Mutex<HashSet<String>>>,
@@ -49,6 +50,7 @@ pub struct Hub {
 
 pub struct Live {
     pub target: Target,
+    journal: Arc<crate::operations::Journal>,
     enrollment_empty: Option<bool>,
     // A label edit invalidates old selection tokens without replacing SSH.
     revision: AtomicI64,
@@ -71,11 +73,15 @@ pub struct Live {
 
 impl Drop for Live {
     fn drop(&mut self) {
-        self.closed.cancel();
-        self.rpc.closed.cancel();
+        self.close();
     }
 }
 impl Live {
+    fn close(&self) {
+        self.closed.cancel();
+        self.rpc.closed.cancel();
+        self.journal.disconnected(&self.target.id, &self.epoch);
+    }
     pub fn revision(&self) -> i64 {
         self.revision.load(Ordering::Acquire)
     }
@@ -92,8 +98,7 @@ impl Live {
     }
     pub fn invalidate(&self) {
         self.invalid.store(true, Ordering::Release);
-        self.closed.cancel();
-        self.rpc.closed.cancel();
+        self.close();
     }
     pub fn wake(&self) {
         wake(&self.changes)
@@ -169,8 +174,7 @@ impl Hub {
         }
         let mut connections = self.live.lock().unwrap_or_else(|e| e.into_inner());
         for (_, live) in connections.drain() {
-            live.closed.cancel();
-            live.rpc.closed.cancel();
+            live.close();
         }
         !self.owner_tokens.is_poisoned() && !self.live.is_poisoned()
     }
@@ -241,15 +245,14 @@ impl Hub {
         if let Some(l) = entries.get(id)
             && epoch.is_none_or(|s| s == l.epoch)
         {
-            l.closed.cancel();
-            l.rpc.closed.cancel();
+            l.close();
             entries.remove(id);
             wake(&self.changes);
             return Ok(true);
         }
         Ok(false)
     }
-    fn phase<'a>(
+    pub(crate) fn phase<'a>(
         &self,
         id: &str,
         online: bool,
@@ -433,11 +436,10 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
     let signals = app.hub.changes.clone();
     let changed = invalid.clone();
     let token = closed.clone();
-    let writer = app.writer.clone();
+    let journal = app.journal.clone();
     let target = t.id.clone();
     let rescan = Arc::new(Notify::new());
     let trigger = rescan.clone();
-    let settlements = app.tasks.settlements.clone();
     let rpc = Rpc::open(stream, &app.tasks.connections, &app.stop, move |frame| {
         // Keep evidence received before shutdown, but a detached transport
         // can no longer settle an interaction for a retired target.
@@ -463,13 +465,9 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
         if let Ok(mut book) = events.lock()
             && book.event(frame)
         {
-            crate::operations::resolved(
-                &settlements,
-                &writer,
-                &target,
-                std::mem::take(&mut book.resolved),
-                &signals,
-            );
+            for (thread, submission) in book.resolved.drain(..) {
+                journal.resolved(&target, &thread, submission);
+            }
             wake(&signals);
         }
     })
@@ -503,6 +501,7 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
     };
     let mut l = Live {
         target: t.clone(),
+        journal: app.journal.clone(),
         enrollment_empty: None,
         revision: AtomicI64::new(t.revision),
         epoch,

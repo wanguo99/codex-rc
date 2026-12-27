@@ -1,12 +1,12 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::{sync::oneshot, time::Instant};
 
-const TARGET: usize = 4;
-const OWNER: usize = 12;
+pub(crate) const TARGET: usize = 4;
+pub(crate) const OWNER: usize = 12;
 const TOTAL: usize = 32;
 const WAIT: Duration = Duration::from_millis(1500);
 
@@ -85,6 +85,14 @@ impl Budget {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(super) fn count_active(&self, owner: &str, counts: &mut HashMap<String, usize>) {
+        for scope in &self.state().active {
+            if scope.owner == owner {
+                *counts.entry(scope.target.clone()).or_default() += 1;
+            }
+        }
     }
 
     pub(super) async fn acquire(

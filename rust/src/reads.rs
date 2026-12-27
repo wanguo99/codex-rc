@@ -16,6 +16,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use budget::{Budget, Limit};
+pub(crate) use budget::{OWNER as OWNER_LIMIT, TARGET as TARGET_LIMIT};
 use diagnostics::{Log, Tag};
 pub use diagnostics::{RequestId, view};
 use serde_json::Value;
@@ -29,6 +30,18 @@ pub struct Reads {
 }
 
 impl Reads {
+    // A diagnostic probe never joins the interactive read queue.
+    pub(crate) async fn try_native(&self, owner: &str, target: &str) -> Option<impl Drop> {
+        self.native.acquire(owner, target, false).await.ok()
+    }
+
+    pub(crate) fn in_flight(&self, owner: &str) -> std::collections::HashMap<String, usize> {
+        let mut counts = std::collections::HashMap::new();
+        self.native.count_active(owner, &mut counts);
+        self.snapshots.count_active(owner, &mut counts);
+        counts
+    }
+
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(
             !Arc::ptr_eq(&self.native, &self.snapshots),
@@ -202,6 +215,23 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn diagnostics_count_only_active_owner_permits_from_both_budgets() {
+        let reads = Reads::default();
+        let native = reads.try_native("owner", "one").await.unwrap();
+        let snapshot = reads
+            .snapshots
+            .acquire("owner", "one", false)
+            .await
+            .unwrap();
+        let _other = reads.try_native("peer", "two").await.unwrap();
+        let counts = reads.in_flight("owner");
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts["one"], 2);
+        drop((native, snapshot));
+        assert!(reads.in_flight("owner").is_empty());
+    }
 
     #[test]
     fn preflight_rejects_shared_read_pools() {

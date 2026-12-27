@@ -1,11 +1,15 @@
 //! One receipt per target/operation. Commit before dispatch and never replay
 //! a write after a timeout, crash or an ambiguous transport failure.
 mod admission;
+mod diagnostics;
 mod fingerprint;
+#[cfg(test)]
+mod fixture;
 mod history;
 mod limits;
 mod phase;
 mod receipts;
+mod recovery;
 mod writer;
 pub(crate) use admission::Journal;
 use phase::WriteFault;
@@ -228,6 +232,7 @@ impl Intent {
         target: &str,
     ) -> Result<Value, WriteFault> {
         let lease = app.journal.enter()?;
+        app.journal.verify_storage(app).await?;
         let scope = Arc::new(Scope::read(app, user, target).await?);
         let retry = {
             let wrong_epoch = scope.live().is_ok_and(|entry| entry.epoch != self.epoch);
@@ -281,9 +286,15 @@ impl Intent {
         };
         let changed = matches!(result, Err(INTERACTION_CHANGED)) && state == "rejected";
         let created = result.ok().flatten();
+        let registry = app.journal.clone();
+        let (id, executor) = (target.to_owned(), lease.id.clone());
         app.writer
-            .run(move |db| Box::pin(async move { dispatch.finish(db, state, created).await }))
+            .guarded(
+                move |db| Box::pin(async move { dispatch.finish(db, state, created).await }),
+                move || registry.failed(&id, Some(&executor)),
+            )
             .await?;
+        drop(lease);
         l.book()?.changed();
         l.wake();
         let receipt = Scope::record(app, user, target, &self.op).await?;
@@ -472,6 +483,7 @@ impl Dispatch {
 
     async fn verify(&self, db: &mut SqliteConnection) -> Api<()> {
         self.current()?;
+        self.app.journal.ensure_healthy()?;
         let t = targets::lookup(db, &self.user, &self.l.target.id).await?;
         t.binding.check(&self.app.cfg, &self.user.id)?;
         if !self.l.matches(&t) || t.manually_offline() {
@@ -545,13 +557,6 @@ impl Dispatch {
         Ok(())
     }
 
-    fn mark(&self) -> Api<()> {
-        self.current()?;
-        self.sent
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map_err(|_| STALE)?;
-        Ok(())
-    }
     fn guard(self: &Arc<Self>, mark: impl FnOnce(&Self) -> Api<()> + Send + 'static) -> Guard {
         let check = self.clone();
         let current = self.clone();
@@ -560,7 +565,7 @@ impl Dispatch {
         })
     }
     fn plain(self: &Arc<Self>) -> Guard {
-        self.guard(Self::mark)
+        self.guard(|dispatch| dispatch.mark(false))
     }
     fn message(self: &Arc<Self>, version: u64) -> Guard {
         self.guard(move |dispatch| {
@@ -569,7 +574,7 @@ impl Dispatch {
             if t.version != version || !t.can_input() {
                 return Err(STALE);
             }
-            dispatch.mark()?;
+            dispatch.mark(false)?;
             t.dispatching = true;
             Ok(())
         })
@@ -591,7 +596,7 @@ impl Dispatch {
                 return Err(INTERACTION_CHANGED);
             }
             let pending = t.pending.get_mut(&key).ok_or(STALE)?;
-            dispatch.mark()?;
+            dispatch.mark(true)?;
             pending.operation = Some(crate::interaction::Submission {
                 operation: dispatch.op.clone(),
                 executor: dispatch.executor.clone(),
@@ -824,31 +829,9 @@ async fn create(
     submit(app, user, target, String::new(), "create", None, body).await
 }
 
-pub fn resolved(
-    settlements: &tokio_util::task::TaskTracker,
-    writer: &Writer,
-    target: &str,
-    rows: Vec<(String, crate::interaction::Submission)>,
-    changes: &tokio::sync::watch::Sender<u64>,
-) {
-    if rows.is_empty() {
-        return;
-    }
-    let (writer, target, changes) = (writer.clone(), target.to_owned(), changes.clone());
-    settlements.spawn(async move {
-        let _ = writer.run(move |db| Box::pin(async move {
-            for (thread,op) in rows {
-            sqlx::query("UPDATE central_operations SET state='confirmed',updated_at=? WHERE target_id=? AND thread_id=?
-                AND operation_id=? AND executor_id=? AND origin_epoch=? AND action='interaction' AND state IN ('submitting','awaiting_confirmation','unknown')")
-                .bind(now()).bind(&target).bind(thread).bind(op.operation).bind(op.executor).bind(op.epoch).execute(&mut *db).await?;
-            }
-            Ok(())
-        })).await;
-        crate::connections::wake(&changes);
-    });
-}
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/diagnostics", get(diagnostics::snapshot))
         .route("/targets/{target}/threads", post(create))
         .route("/targets/{target}/threads/{id}/resume", post(resume))
         .route("/targets/{target}/threads/{id}/messages", post(send))

@@ -17,6 +17,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 const MAX_PENDING: usize = 16;
+const SAMPLE_LIMIT: usize = 64;
 const QUEUE_TIMEOUT: Duration = Duration::from_millis(1500);
 const LOCK_TIMEOUT: Duration = Duration::from_millis(1500);
 const UNAVAILABLE: Fault = Fault(
@@ -33,6 +34,34 @@ struct Timing {
     wakeup: Duration,
 }
 
+// Return only the timing record with the worker result. The caller records
+// its own wakeup delay, or Tokio drops the result for an abandoned caller.
+// Neither the queue permit nor the database gate waits for the caller to poll.
+struct Sample {
+    channel: Arc<Channel>,
+    requested: Instant,
+    timing: Timing,
+}
+
+impl Drop for Sample {
+    fn drop(&mut self) {
+        let mut timing = std::mem::take(&mut self.timing);
+        timing.wakeup = self
+            .requested
+            .elapsed()
+            .saturating_sub(timing.queue + timing.lock + timing.transaction);
+        let mut samples = self
+            .channel
+            .timings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if samples.len() == SAMPLE_LIMIT {
+            samples.pop_front();
+        }
+        samples.push_back(timing);
+    }
+}
+
 struct Channel {
     options: SqliteConnectOptions,
     closing: CancellationToken,
@@ -43,6 +72,17 @@ struct Channel {
 
 #[derive(Clone)]
 pub(crate) struct Writer(Arc<Channel>);
+
+// A terminal write must close admission before the queue moves on, even if
+// its caller is cancelled or hasn't yet been polled after the worker exits.
+struct OnFailure<F: FnOnce()>(Option<F>);
+impl<F: FnOnce()> Drop for OnFailure<F> {
+    fn drop(&mut self) {
+        if let Some(report) = self.0.take() {
+            report();
+        }
+    }
+}
 
 impl Writer {
     pub(crate) fn new(pool: &SqlitePool, stop: CancellationToken) -> Self {
@@ -59,7 +99,7 @@ impl Writer {
             closing: stop.child_token(),
             slots: Arc::new(Semaphore::new(MAX_PENDING)),
             gate: Arc::new(Gate::new(())),
-            timings: Mutex::new(VecDeque::with_capacity(64)),
+            timings: Mutex::new(VecDeque::with_capacity(SAMPLE_LIMIT)),
         }))
     }
 
@@ -68,6 +108,15 @@ impl Writer {
         T: Send + 'static,
         F: for<'a> FnOnce(&'a mut SqliteConnection) -> BoxFuture<'a, Api<T>> + Send + 'static,
     {
+        self.guarded(f, || {}).await
+    }
+
+    pub(super) async fn guarded<T, F>(&self, f: F, report: impl FnOnce() + Send + 'static) -> Api<T>
+    where
+        T: Send + 'static,
+        F: for<'a> FnOnce(&'a mut SqliteConnection) -> BoxFuture<'a, Api<T>> + Send + 'static,
+    {
+        let on_failure = OnFailure(Some(report));
         let requested = Instant::now();
         let channel = self.0.clone();
         if channel.closing.is_cancelled() {
@@ -91,6 +140,7 @@ impl Writer {
         let _cancel_on_drop = cancelled.clone().drop_guard();
         tokio::spawn(async move {
             let (_slot, _gate) = (slot, gate);
+            let mut on_failure = on_failure;
             let started = Instant::now();
             let mut timing = Timing {
                 queue: started - requested,
@@ -101,19 +151,21 @@ impl Writer {
             } else {
                 write(&channel.options, &cancelled, started, &mut timing, f).await
             };
-            timing.wakeup = requested
-                .elapsed()
-                .saturating_sub(timing.queue + timing.lock + timing.transaction);
-            if let Ok(mut samples) = channel.timings.lock() {
-                if samples.len() == 64 {
-                    samples.pop_front();
-                }
-                samples.push_back(timing);
+            if result.is_ok() {
+                on_failure.0 = None;
             }
-            result
+            drop(on_failure);
+            (
+                result,
+                Sample {
+                    channel,
+                    requested,
+                    timing,
+                },
+            )
         })
         .await
-        .unwrap_or(Err(UNAVAILABLE))
+        .map_or(Err(UNAVAILABLE), |(result, _sample)| result)
     }
 
     pub(crate) async fn close(&self) {
@@ -144,9 +196,10 @@ async fn write<T, F>(
 where
     F: for<'a> FnOnce(&'a mut SqliteConnection) -> BoxFuture<'a, Api<T>>,
 {
-    let mut db = SqliteConnection::connect_with(options)
-        .await
-        .map_err(|_| UNAVAILABLE)?;
+    let mut db = SqliteConnection::connect_with(options).await.map_err(|_| {
+        timing.lock = started.elapsed();
+        UNAVAILABLE
+    })?;
     let result = async {
         // COMMIT runs on the SQLite thread. Recheck cancellation there as well,
         // including a cancellation after submitting COMMIT to the worker.
@@ -182,15 +235,18 @@ where
                 tx.commit().await.map(|()| value).map_err(|_| UNAVAILABLE)
             }
             other => {
-                tx.rollback().await.map_err(|_| UNAVAILABLE)?;
-                Err(other.err().unwrap_or(UNAVAILABLE))
+                let error = other.err().unwrap_or(UNAVAILABLE);
+                match tx.rollback().await {
+                    Ok(()) => Err(error),
+                    Err(_) => Err(UNAVAILABLE),
+                }
             }
         };
         timing.transaction = acquired.elapsed();
         result
     }
     .await;
-    if timing.lock.is_zero() {
+    if timing.lock.is_zero() && timing.transaction.is_zero() {
         timing.lock = started.elapsed();
     }
     // SQLx close waits for the dedicated SQLite worker's shutdown acknowledgement.
@@ -322,6 +378,67 @@ mod tests {
         assert!(writer.0.timings.lock().unwrap()[0].lock >= Duration::from_millis(350));
         drop(reader);
         assert_eq!(entries(&pool).await, [1]);
+    }
+
+    #[tokio::test]
+    async fn failure_blocks_dispatch_before_the_caller_wakes_or_the_gate_reopens() {
+        let (_root, _pool, writer) = fixture().await;
+        let reporting = writer.clone();
+        let (send, mut received) = tokio::sync::oneshot::channel();
+        let mut first = Box::pin(writer.guarded(
+            |_| Box::pin(async { Err::<(), _>(UNAVAILABLE) }),
+            move || send.send(reporting.0.gate.try_lock().is_err()).unwrap(),
+        ));
+        assert!(futures_util::poll!(&mut first).is_pending());
+        pending(&writer, 0).await;
+        assert!(received.try_recv().unwrap());
+        assert!(first.await.is_err());
+        writer
+            .guarded(
+                |_| Box::pin(async { Ok(()) }),
+                || panic!("successful write"),
+            )
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn one_sample_separates_queue_lock_transaction_and_caller_wakeup() {
+        let (_dir, pool, writer) = fixture().await;
+        let gate = writer.0.gate.lock().await;
+        let lock = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let start = Instant::now();
+        let mut request = Box::pin(writer.run(|db| {
+            Box::pin(async move {
+                sqlx::query("INSERT INTO journal VALUES (1)")
+                    .execute(db)
+                    .await?;
+                sleep(Duration::from_millis(60)).await;
+                Ok(())
+            })
+        }));
+        assert!(futures_util::poll!(&mut request).is_pending());
+        sleep(Duration::from_millis(40)).await;
+        drop(gate);
+        assert!(futures_util::poll!(&mut request).is_pending());
+        sleep(Duration::from_millis(120)).await;
+        lock.rollback().await.unwrap();
+
+        // Withhold the caller's next poll until the independent worker has
+        // committed, closed its connection and released both permits.
+        pending(&writer, 0).await;
+        assert!(writer.0.gate.try_lock().is_ok());
+        assert_eq!(entries(&pool).await, [1]);
+        sleep(Duration::from_millis(50)).await;
+        request.await.unwrap();
+        let samples = writer.0.timings.lock().unwrap();
+        assert_eq!(samples.len(), 1);
+        let sample = &samples[0];
+        assert!(sample.queue >= Duration::from_millis(40));
+        assert!(sample.lock >= Duration::from_millis(90));
+        assert!(sample.transaction >= Duration::from_millis(60));
+        assert!(sample.wakeup >= Duration::from_millis(50));
+        assert!(sample.queue + sample.lock + sample.transaction + sample.wakeup <= start.elapsed());
     }
 
     #[tokio::test]
@@ -479,6 +596,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_closers_drain_an_abandoned_transaction_and_discard_the_queue() {
+        let (_dir, pool, writer) = fixture().await;
+        let (leader, release) = pause_in_transaction(&writer).await;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let queued = insert(&writer, 1, &calls);
+        pending(&writer, 2).await;
+        leader.abort();
+        assert!(leader.await.unwrap_err().is_cancelled());
+        let mut first = Box::pin(writer.close());
+        let mut second = Box::pin(writer.close());
+        assert!(futures_util::poll!(&mut first).is_pending());
+        assert!(futures_util::poll!(&mut second).is_pending());
+        assert_eq!(queued.await.unwrap(), Err(UNAVAILABLE));
+        assert!(writer.0.gate.try_lock().is_err());
+        release.send(()).unwrap();
+        timeout(Duration::from_secs(1), async {
+            tokio::join!(first, second)
+        })
+        .await
+        .unwrap();
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        assert_eq!(writer.0.slots.available_permits(), MAX_PENDING);
+        assert!(writer.0.gate.try_lock().is_ok());
+        let lock = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        lock.rollback().await.unwrap();
+        assert!(entries(&pool).await.is_empty());
+        let samples = writer.0.timings.lock().unwrap();
+        assert_eq!(samples.len(), 1);
+        assert!(!samples[0].transaction.is_zero());
+    }
+
+    #[tokio::test]
     async fn errors_rollback_and_history_only_keeps_64_timings() {
         let (_dir, pool, writer) = fixture().await;
         let result: Api<()> = writer
@@ -514,16 +663,24 @@ mod tests {
             .await;
         assert!(result.is_err());
         assert!(entries(&pool).await.is_empty());
+        assert_eq!(writer.0.timings.lock().unwrap().len(), 2);
         for i in 0..65 {
             assert_eq!(
                 writer
-                    .run(move |_| Box::pin(async move { Ok(i) }))
+                    .run(move |_| Box::pin(async move {
+                        if i == 64 {
+                            sleep(Duration::from_millis(25)).await;
+                        }
+                        Ok(i)
+                    }))
                     .await
                     .unwrap(),
                 i
             );
         }
-        assert_eq!(writer.0.timings.lock().unwrap().len(), 64);
+        let samples = writer.0.timings.lock().unwrap();
+        assert_eq!(samples.len(), 64);
+        assert!(samples.back().unwrap().transaction >= Duration::from_millis(25));
     }
 
     #[tokio::test]

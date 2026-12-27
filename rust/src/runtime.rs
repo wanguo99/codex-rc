@@ -61,6 +61,7 @@ async fn serve(
     control: &Control,
     servers: &mut Servers,
 ) -> Result<()> {
+    crate::operations::Journal::start(app);
     connections::restart(app)
         .await
         .map_err(|_| anyhow!("Cannot read recovery policy"))?;
@@ -130,6 +131,7 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
         drain(&app.tasks.settlements).await;
     })
     .await;
+    let receipts = app.journal.drain(app).await;
     app.writer.close().await;
     let pools = timeout_at(Instant::now() + CLEANUP, async {
         tokio::join!(app.store.personal.close(), app.store.db.close());
@@ -138,6 +140,7 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
     anyhow::ensure!(closed, "Unable to finish connection cleanup");
     anyhow::ensure!(!matches!(drained, Ok(false)), "HTTPS shutdown failed");
     workers.context("Service workers did not finish")?;
+    receipts.map_err(|_| anyhow!("Unable to settle pending operations"))?;
     pools.context("Database shutdown timed out")?;
     Ok(())
 }

@@ -20,6 +20,7 @@ impl Scope {
         let target = targets::get(app, user, target).await?;
         target.binding.check(&app.cfg, &user.id)?;
         let entry = app.hub.current(&target)?;
+        app.journal.reconcile(app, Some(&target.id)).await?;
         let verified = if let Some(l) = &entry {
             matches!(
                 tokio::time::timeout(Duration::from_secs(5), l.identity()).await,

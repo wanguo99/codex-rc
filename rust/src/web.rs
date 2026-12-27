@@ -195,7 +195,7 @@ pub struct Core {
     pub hub: crate::connections::Hub,
     pub trust: crate::trust::Trust,
     pub store: Store,
-    pub journal: crate::operations::Journal,
+    pub journal: Arc<crate::operations::Journal>,
     pub writer: crate::operations::Writer,
     pub limits: Limits,
     pub reads: crate::reads::Reads,

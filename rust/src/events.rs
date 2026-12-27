@@ -3,7 +3,7 @@
 use crate::{
     auth::{self, User},
     connections, targets,
-    web::{AUTH, Api, App, BAD, DENIED, STALE, header_value},
+    web::{AUTH, Api, App, BAD, DENIED, INTERNAL, STALE, header_value},
 };
 use axum::{
     extract::{
@@ -15,11 +15,61 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::time::{Instant, interval, timeout};
 
 const TRANSPORT_LIMIT: usize = 128 * 1024;
 const WORKBENCH_CHARS: usize = 2048;
+
+pub(crate) const OWNER_LIMIT: usize = 12;
+
+#[derive(Default)]
+pub(crate) struct Watchers(Arc<Mutex<Vec<(String, String)>>>);
+
+struct StreamLease {
+    watchers: Arc<Mutex<Vec<(String, String)>>>,
+    device: String,
+}
+
+impl Watchers {
+    pub(crate) fn count(&self, owner: &str) -> Api<usize> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|_| INTERNAL)?
+            .iter()
+            .filter(|(u, _)| u == owner)
+            .count())
+    }
+
+    fn enter(&self, owner: &str, device: &str) -> Api<StreamLease> {
+        let mut online = self.0.lock().map_err(|_| INTERNAL)?;
+        if online.len() >= 64
+            || online.iter().filter(|(u, _)| u == owner).count() >= OWNER_LIMIT
+            || online.iter().filter(|(_, d)| d == device).count() >= 4
+        {
+            // The reference closes with 1013 before accepting the upgrade.
+            return Err(DENIED);
+        }
+        online.push((owner.to_owned(), device.to_owned()));
+        Ok(StreamLease {
+            watchers: self.0.clone(),
+            device: device.to_owned(),
+        })
+    }
+}
+
+impl Drop for StreamLease {
+    fn drop(&mut self) {
+        let mut online = self.watchers.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(index) = online.iter().position(|(_, d)| d == &self.device) {
+            online.swap_remove(index);
+        }
+    }
+}
 
 pub async fn upgrade(
     State(app): State<App>,
@@ -38,6 +88,7 @@ pub async fn upgrade(
     user.recheck(&app).await?;
     app.limits.take(format!("events:{}", user.device), 30, 60)?;
     // Include upgrades handed to hyper even before its callback starts.
+    let stream = app.hub.watchers.enter(&user.id, &user.device)?;
     let workbench = app.workbenches.token();
     let writer = app.update.register();
     Ok(ws
@@ -45,6 +96,7 @@ pub async fn upgrade(
         .max_frame_size(TRANSPORT_LIMIT)
         .max_message_size(TRANSPORT_LIMIT)
         .on_upgrade(move |mut socket| async move {
+            let _stream = stream;
             let _workbench = workbench;
             let _writer = writer;
             let updating = tokio::select! {
@@ -293,6 +345,29 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn concurrent_stream_limits_release_on_drop() {
+        let streams = Watchers::default();
+        let mut active = Vec::new();
+        for owner in 0..16 {
+            let key = owner.to_string();
+            for _ in 0..4 {
+                active.push(streams.enter(&key, &key).unwrap());
+            }
+            assert!(streams.enter(&key, &key).is_err());
+            assert_eq!(streams.count(&key).unwrap(), 4);
+        }
+        assert!(streams.enter("next", "new").is_err());
+        active.clear();
+        for device in 0..OWNER_LIMIT {
+            active.push(streams.enter("owner", &device.to_string()).unwrap());
+        }
+        assert!(streams.enter("owner", "new").is_err());
+        assert_eq!(streams.count("next").unwrap(), 0);
+        active.pop();
+        assert!(streams.enter("owner", "new").is_ok());
+    }
+
     #[test]
     fn send_notice_before_restart_close_only_to_authorized_workbenches() {
         let close = |code| {

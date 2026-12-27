@@ -473,10 +473,23 @@ impl Book {
             return false;
         };
         if frame.get("id").is_some() {
-            if t.pending.values().any(|v| v.raw_id == frame["id"]) {
-                return false;
-            }
-            if p["threadId"] == id
+            if let Some(old) = t.pending.values_mut().find(|v| v.raw_id == frame["id"]) {
+                if p["threadId"] != id || (old.method == method && old.params == *p) {
+                    return false;
+                }
+                // A replacement retains the public key and the submitted
+                // flag, but cannot confirm the previous native request.
+                let submitted = old.sending || old.operation.take().is_some();
+                old.sending = submitted;
+                if let Some(mut request) = Request::parse(&frame) {
+                    request.key.clone_from(&old.key);
+                    request.sending = submitted;
+                    *old = request;
+                } else {
+                    old.sending = true;
+                    t.uncertain = true;
+                }
+            } else if p["threadId"] == id
                 && t.pending.len() < 32
                 && let Some(request) = Request::parse(&frame)
             {
@@ -486,6 +499,9 @@ impl Book {
             }
             t.version += 1;
         } else if method == "serverRequest/resolved" {
+            if p["threadId"] != id {
+                return false;
+            }
             let Some(key) = t
                 .pending
                 .iter()

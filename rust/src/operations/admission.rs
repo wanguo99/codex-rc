@@ -3,12 +3,13 @@
 use super::*;
 use std::{collections::HashSet, sync::Mutex};
 
-const CAPACITY: i64 = 10_000;
+pub(super) const CAPACITY: i64 = 10_000;
 const SUBMITTING: i64 = 4;
 
 #[derive(Default)]
 pub(crate) struct Journal {
-    active: Mutex<HashSet<String>>,
+    pub(super) active: Mutex<HashSet<String>>,
+    pub(super) recovery: recovery::Recovery,
 }
 
 pub(super) struct Lease<'a> {
@@ -184,6 +185,7 @@ impl Intent {
         if self.existing(db, app, user, scope).await? {
             return Ok(true);
         }
+        app.journal.ensure_healthy()?;
         // Only an older, already recorded Rust receipt may refer to an
         // opaque interaction key. New requests use the v2 UUID shape.
         if let Write::Answer(key, _) = &self.write
