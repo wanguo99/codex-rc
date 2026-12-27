@@ -10,10 +10,11 @@ function start(e: TouchEvent) {
 export function chatSwipe(
   scope: () => string | undefined,
   action: (back: boolean) => void,
-  mode?: 'rail' | ((open: boolean) => void),
+  mode?: 'rail' | 'task' | ((open: boolean) => void),
 ) {
   const rail = mode === 'rail'
-  const preview = rail ? undefined : mode
+  const task = mode === 'task'
+  const preview = typeof mode === 'function' ? mode : undefined
   let origin: (NonNullable<ReturnType<typeof start>> & { key: string }) | undefined
   // The open menu uses the same animation in reverse.
   const closing = !preview
@@ -55,6 +56,10 @@ export function chatSwipe(
       if (
         !key ||
         !(e.target instanceof Element) ||
+        (task &&
+          e.target.closest(
+            'input,textarea,select,button,label,a,summary,[contenteditable],[role=slider],.plan-window .dialog-header',
+          )) ||
         (rail &&
           (!e.target.closest('.rail-drawer,.rail-scrim') ||
             e.target.closest('select,input,textarea,[role=slider]'))) ||
@@ -92,8 +97,8 @@ export function chatSwipe(
         if ((closing && (rail ? dx > 0 : dx < 0)) || Math.abs(dx) < 1.5 * dy) return reset()
         direction = Math.sign(dx)
         const container = e.currentTarget as HTMLElement
-        frame = rail ? container : container.parentElement!
-        frame.dataset.swipe = rail ? 'rail' : direction > 0 && !closing ? 'back' : 'menu'
+        frame = rail || task ? container : container.parentElement!
+        frame.dataset.swipe = rail ? 'rail' : task ? 'task' : direction > 0 && !closing ? 'back' : 'menu'
         if (direction < 0) preview?.(true)
       }
       if (e.cancelable) e.preventDefault()

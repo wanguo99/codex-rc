@@ -78,9 +78,12 @@ const planGrowth =
   composerAllowance + progressAllowance - 19_000 + planIntegration + planControls + planRelease
 const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
 const mobileRailSwipe = 650 // Reuse the chat gesture handler, including the drawer and backdrop transitions.
-// Keep the read-only list controller separate from the lazy terminal emulator.
+// Keep the read-only menu controller separate from the lazy terminal emulator.
 const terminalInventory = 2_800
-const terminalControls = 6_000 + terminalInventory
+// The mobile keyboard ships only in SshTerminal. Keep the initial workspace
+// and aggregate non-terminal caps unchanged.
+const terminalKeyboard = 7_000
+const terminalControls = 6_000 + terminalInventory + terminalKeyboard
 const terminalList = 6_700
 // Ordered WSS recovery, a bounded history window and reloadable page metadata.
 const recoveryWindow = 11_800
@@ -98,16 +101,17 @@ const additions =
   recoveryWindow +
   timelineAndDiagnostics +
   deletionAndRecovery
-// Track the draggable checklist separately from savings in the session list.
-// Allocate its chunk separately without raising any aggregate limit.
-const planWindow = 3_000 + 700 // Mobile reading layout and compact toggle.
+// Local allowances for the checklist, compact mode and preserving the reading
+// position on return. Pending writes in the controls also suspend swipe-back.
+// None of these per-chunk allowances increase aggregate limits.
+const planWindow = 3_000 + 700 + 1_000
 const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
-  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 },
-  planControlsRaw: { actual: groups.get('planControls').raw, max: planControls },
-  planControls: { actual: sum(['planControls']), max: 4_400 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 },
+  planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },
+  planControls: { actual: sum(['planControls']), max: 4_400 + 100 },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
   planRelease: { actual: sum(['PlanRelease']), max: 2_500 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
@@ -136,7 +140,7 @@ const checks = {
   terminalListRaw: { actual: groups.get('terminalControls').raw, max: terminalList },
   terminalList: { actual: sum(['terminalControls']), max: 3_100 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
-  terminal: { actual: sum(['SshTerminal']), max: 95_000 },
+  terminal: { actual: sum(['SshTerminal']), max: 95_000 + 2_500 },
   terminalRaw: { actual: groups.get('SshTerminal').raw, max: 355_000 + terminalControls },
   notificationsRaw: { actual: groups.get('NotificationPanel').raw, max: 6_000 },
   notifications: { actual: sum(['NotificationPanel']), max: 3_300 },
@@ -163,7 +167,7 @@ const checks = {
   },
   pageJsCssRaw: {
     actual: jsCssRaw - groups.get('flowchartWorker').raw,
-    max: 1_660_000 + planGrowth + terminalList + recoveryWindow + terminalInventory,
+    max: 1_660_000 + planGrowth + terminalList + recoveryWindow + terminalInventory + terminalKeyboard,
   },
   flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
   flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },

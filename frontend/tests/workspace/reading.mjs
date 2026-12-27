@@ -665,7 +665,7 @@ for (const scenario of ['tail', 'scrolled', 'bookmark', 'archived']) {
 
 for (const status of [429, 503]) {
   test('transcript: prefetch failures wait for manual pagination · ' + status, () =>
-    withOpeningHistory(status, async ({ page, button, latest, received, cursors, release }) => {
+    withOpeningHistory(status, async ({ page, pane, button, latest, received, cursors, release }) => {
       release()
       await button.and(page.locator(':enabled')).waitFor()
       if (status === 503)
@@ -674,7 +674,15 @@ for (const status of [429, 503]) {
       assert.equal(await latest.isVisible(), true)
       assert.equal(await received.count(), 0)
       await page.getByText(/更早记录暂未加载/).waitFor()
-      await page.getByRole('button', { name: '重试读取' }).click()
+      const retry = page.getByRole('button', { name: '重试读取' })
+      // Bringing the button into view must not issue a request before activation.
+      await retry.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await pane.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      assert.deepEqual(cursors, [firstOlder])
+      assert.equal(await retry.isEnabled(), true)
+      await retry.click()
       await received.waitFor()
       assert.equal(await page.getByText(/更早记录暂未加载/).count(), 0)
       assert.deepEqual(cursors, [firstOlder, firstOlder])

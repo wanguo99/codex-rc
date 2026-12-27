@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { controlOnlyMessage, terminalSocket, inspectTerminal, type prepareTerminal } from './terminalSocket'
 import FullscreenIcon from './FullscreenIcon.vue'
+import TerminalKeyboard from './TerminalKeyboard.vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -58,7 +59,9 @@ const preview = ref('')
 const snapshot = ref<string>()
 const output = ref<HTMLTextAreaElement>()
 const needsReview = (text: string) => /[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7f]/.test(text)
-let clipboardVersion = 0
+// Paste and resume share the same input stream. Either operation, a later
+// keystroke or a keyboard switch retires any earlier asynchronous input.
+let inputVersion = 0
 const pageId = props.page
 const paneId = crypto.randomUUID()
 const fit = new FitAddon()
@@ -100,11 +103,15 @@ const placement = computed(() =>
   compact.value ? viewport.value : maximized.value ? undefined : position.value,
 )
 const modifier = ref('')
-const auxiliary = ['Ctrl+C', 'Esc', '↑', '回车', 'Tab', 'Ctrl', 'Alt', '←', '↓', '→']
+const keyboardMode = ref<'read' | 'command' | 'system'>('read')
+const management = ref(false)
 const keys: Record<string, string> = {
   'Ctrl+C': '\x03',
   Esc: '\x1b',
   Tab: '\t',
+  Home: '\x1b[H',
+  End: '\x1b[F',
+  退格: '\x7f',
   '←': '\x1b[D',
   '↑': '\x1b[A',
   '↓': '\x1b[B',
@@ -125,18 +132,21 @@ function input(data: string) {
 function virtualEnter() {
   // Never submit a partial IME candidate or open the soft keyboard just to close it.
   if (composing || commitTimer !== undefined) return
-  clipboardVersion++
   modifier.value = ''
   flushKeyboard()
   input('\r')
   if (!compact.value) focus()
 }
 function shortcut(key: string) {
+  if (!canType() || composing || commitTimer !== undefined) return
   if (key === '回车') return virtualEnter()
-  focus()
+  if (key === 'Ctrl' || key === 'Alt') {
+    inputVersion++
+    modifier.value = modifier.value === key ? '' : key
+    return
+  }
   if (key === 'Ctrl+C') modifier.value = ''
-  if (keys[key]) input(keys[key])
-  else modifier.value = modifier.value === key ? '' : key
+  input(keys[key] ?? key)
 }
 function historyEntry() {
   if (compact.value && !hidden.value && history.state?.terminalPage !== pageId)
@@ -146,8 +156,11 @@ function pop() {
   if (history.state?.terminalPage === pageId && !history.state?.directoryPicker) history.back()
 }
 function viewportChanged() {
-  if (!mobile.matches) resetKeyboard()
-  compact.value = mobile.matches
+  if (compact.value !== mobile.matches) {
+    dismissControls()
+    compact.value = mobile.matches
+    if (compact.value) term.blur()
+  }
   const v = window.visualViewport
   viewport.value = {
     left: (v?.offsetLeft ?? 0) + 'px',
@@ -234,22 +247,38 @@ function preserveSelection(event: MouseEvent) {
   if (held || document.activeElement === keyboard.value) event.preventDefault()
   event.stopPropagation()
 }
-function tapScreen(event: MouseEvent) {
-  if (!compact.value || held || composing) return
-  const field = keyboard.value
-  if (field && document.activeElement === field) {
-    const row = (event.target as Element).closest('.xterm-rows > div')
-    if (!row?.textContent?.trim() || event.target === row) field.blur()
-    return
-  }
-  openKeyboard()
+function canType() {
+  return ready.value && !hidden.value && !props.blocked && !preview.value && snapshot.value === undefined
 }
-function openKeyboard() {
-  const selection = window.getSelection()
-  if (selection && !selection.isCollapsed && host.value?.contains(selection.anchorNode)) return
-  if (!compact.value || !ready.value || props.blocked || preview.value || term.hasSelection()) return
-  // Focus in the actual tap handler. Mobile Safari may deny focus after an async render.
-  keyboard.value?.focus({ preventScroll: true })
+function switchKeyboard(mode: typeof keyboardMode.value) {
+  if (!compact.value || !canType() || composing || commitTimer !== undefined) return
+  inputVersion++
+  management.value = false
+  modifier.value = ''
+  keyboardMode.value = mode
+  if (mode === 'system') {
+    // Focus synchronously inside this gesture. No focus changes on a terminal tap or shortcut.
+    resetKeyboard()
+    keyboard.value?.focus({ preventScroll: true })
+  } else keyboard.value?.blur()
+}
+function dismissControls() {
+  inputVersion++
+  management.value = false
+  keyboardMode.value = 'read'
+  modifier.value = ''
+  keyboard.value?.blur()
+  resetKeyboard()
+}
+function toggleManagement() {
+  if (composing || commitTimer !== undefined) return
+  const open = !management.value
+  dismissControls()
+  management.value = open
+}
+function nativeBlur() {
+  if (keyboardMode.value === 'system') keyboardMode.value = 'read'
+  resetKeyboard()
 }
 function resetKeyboard() {
   clearTimeout(commitTimer)
@@ -257,9 +286,12 @@ function resetKeyboard() {
   composing = false
   if (keyboard.value) keyboard.value.value = ''
 }
+function nativeActive() {
+  return keyboardMode.value === 'system' && document.activeElement === keyboard.value && canType()
+}
 function flushKeyboard() {
   const field = keyboard.value
-  if (!field || composing || document.activeElement !== field) return
+  if (!field || composing || !nativeActive()) return
   const text = field.value
   field.value = ''
   if (!text) return
@@ -267,9 +299,9 @@ function flushKeyboard() {
   else input(text)
 }
 function beginComposition() {
-  // Retire a pending resume before the first committed character reaches send().
+  if (compact.value && !nativeActive()) return
+  // Composition begins before the first committed character reaches send().
   inputVersion++
-  clipboardVersion++
   composing = true
 }
 function commitComposition() {
@@ -286,7 +318,7 @@ function nativeInput(e: Event) {
   if (!(e as InputEvent).isComposing && commitTimer === undefined) flushKeyboard()
 }
 function beforeInput(e: InputEvent) {
-  if (composing || e.isComposing) return
+  if (!nativeActive() || composing || e.isComposing) return
   if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') {
     // A non-cancelable edit will arrive through input. Consume it there only.
     if (!e.cancelable) return
@@ -306,12 +338,13 @@ function beforeInput(e: InputEvent) {
   )[e.inputType]
   if (code && e.cancelable) {
     e.preventDefault()
+    if (commitTimer !== undefined) return
     flushKeyboard()
     input(code)
   }
 }
 function nativeKey(e: KeyboardEvent) {
-  if (composing || e.isComposing || e.keyCode === 229) return
+  if (!nativeActive() || composing || e.isComposing || e.keyCode === 229) return
   const code = (
     {
       Enter: '\r',
@@ -326,6 +359,7 @@ function nativeKey(e: KeyboardEvent) {
   )[e.key]
   if (code) {
     e.preventDefault()
+    if (commitTimer !== undefined) return
     flushKeyboard()
     input(code)
   } else if (e.ctrlKey && !e.metaKey && /^[a-z]$/i.test(e.key)) {
@@ -335,8 +369,9 @@ function nativeKey(e: KeyboardEvent) {
 }
 function focus() {
   if (snapshot.value !== undefined || hidden.value || props.blocked || preview.value) return
-  if (compact.value) openKeyboard()
-  else term.focus()
+  if (compact.value) {
+    if (document.activeElement !== keyboard.value) frame.value?.focus({ preventScroll: true })
+  } else term.focus()
 }
 function layout() {
   cancelAnimationFrame(animation)
@@ -379,13 +414,10 @@ function restoreFocus() {
 }
 function hide() {
   stopInspection()
-  inputVersion++
   cancelHold()
   snapshot.value = undefined
-  clipboardVersion++
-  resetKeyboard()
+  dismissControls()
   hidden.value = true
-  modifier.value = ''
   preview.value = ''
   term.blur()
 }
@@ -399,7 +431,7 @@ function show() {
   historyEntry()
   void nextTick(() => {
     layout()
-    if (!compact.value) focus()
+    focus()
   })
 }
 defineExpose({ show, hide })
@@ -407,10 +439,9 @@ function close() {
   stopInspection()
   cancelHold()
   snapshot.value = undefined
-  resetKeyboard()
+  dismissControls()
   const ws = socket
   socket = null
-  modifier.value = ''
   ready.value = false
   preview.value = ''
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'close' }))
@@ -451,37 +482,23 @@ function fail(code: string) {
   close()
 }
 const resuming = ref(false)
-let inputVersion = 0
 watch(
   () => props.blocked,
   (blocked) => {
     if (!blocked) return
     stopInspection()
-    // A pending clipboard read or resume must not deliver input after the dialog closes.
-    inputVersion++
-    clipboardVersion++
     cancelHold()
-    resetKeyboard()
-    modifier.value = ''
+    dismissControls()
     term.blur()
   },
 )
 async function resumeSession() {
   const id = props.resumeId
-  if (!id || !ready.value || resuming.value || composing || commitTimer !== undefined) return
-  clipboardVersion++
+  if (!id || !canType() || resuming.value || composing || commitTimer !== undefined) return
   modifier.value = ''
   const ws = socket
-  const version = inputVersion
-  const valid = () =>
-    socket === ws &&
-    ready.value &&
-    !hidden.value &&
-    !props.blocked &&
-    snapshot.value === undefined &&
-    !preview.value &&
-    props.resumeId === id &&
-    version === inputVersion
+  const version = ++inputVersion
+  const valid = () => socket === ws && canType() && props.resumeId === id && version === inputVersion
   const signal = AbortSignal.timeout(12000)
   resuming.value = true
   try {
@@ -608,6 +625,7 @@ function connect(defaultDirectory = false) {
       return
     }
     if (msg?.type === 'ready') {
+      management.value = false
       if (props.instance) term.reset()
       title.value = msg.user + '@' + msg.host + ':' + msg.port
       directory.value = msg.resumed ? '已接回持久终端' : (msg.cwd ?? '账号默认目录')
@@ -621,7 +639,7 @@ function connect(defaultDirectory = false) {
       }
       ready.value = true
       layout()
-      if (!compact.value) focus()
+      focus()
     } else if (msg?.type === 'ended') disconnect(true, msg.confirmedAt)
     else if (msg?.type === 'inventory') receiveInspection(msg.slots)
     else if (msg?.type === 'status') {
@@ -648,9 +666,8 @@ function connect(defaultDirectory = false) {
   else fail('connection')
 }
 function paste(text: string, fromButton = false) {
-  if (snapshot.value !== undefined || !ready.value || hidden.value || props.blocked || preview.value || !text)
-    return
-  clipboardVersion++
+  if (!canType() || !text || composing || commitTimer !== undefined) return
+  inputVersion++
   modifier.value = ''
   if (text.length > 262144) {
     note.value = '粘贴内容过长，请分段粘贴。'
@@ -683,6 +700,7 @@ function preserveSystemPaste(e: KeyboardEvent) {
 function onPaste(e: ClipboardEvent) {
   e.preventDefault()
   e.stopImmediatePropagation()
+  if (e.target === keyboard.value && !nativeActive()) return
   paste(e.clipboardData?.getData('text/plain') ?? '')
 }
 function confirmPaste(mode: 'cancel' | 'send') {
@@ -696,11 +714,8 @@ function confirmPaste(mode: 'cancel' | 'send') {
 }
 // Freeze the rendered buffer only. Preserve hard line breaks, not xterm's soft wraps.
 function selectOutput() {
-  inputVersion++
-  clipboardVersion++
-  resetKeyboard()
+  dismissControls()
   term.blur()
-  modifier.value = ''
   note.value = ''
   const buffer = term.buffer.active
   const lines: string[] = []
@@ -738,18 +753,17 @@ async function clipboard(copy: boolean, fromButton = true) {
       await navigator.clipboard.writeText(text)
       note.value = '已复制'
     } else {
+      if (!canType() || composing || commitTimer !== undefined) return
       // Safari does not always focus a tapped button. Keep the terminal as the input target.
       modifier.value = ''
       focus()
-      const version = ++clipboardVersion
+      const version = ++inputVersion
       const text = await navigator.clipboard.readText()
       if (
-        version !== clipboardVersion ||
+        version !== inputVersion ||
         !ws ||
         socket !== ws ||
-        hidden.value ||
-        props.blocked ||
-        preview.value ||
+        !canType() ||
         !frame.value?.contains(document.activeElement)
       )
         return
@@ -832,6 +846,7 @@ onBeforeUnmount(() => {
       ref="frame"
       v-show="!hidden"
       aria-label="SSH 终端"
+      :tabindex="compact ? -1 : undefined"
       class="ssh-terminal"
       :class="{ maximized: maximized && !compact, compact }"
       @focusout="modifier = ''"
@@ -846,6 +861,18 @@ onBeforeUnmount(() => {
     >
       <div class="terminal-content" :inert="!!preview">
         <header @pointerdown="drag">
+          <button
+            v-if="compact && ready"
+            type="button"
+            class="manage"
+            aria-label="终端管理"
+            :aria-expanded="management"
+            @pointerdown.prevent
+            @mousedown.prevent
+            @click="toggleManagement"
+          >
+            终端 {{ slotNumber }} {{ management ? '▴' : '▾' }}
+          </button>
           <strong :title="title">{{ title }}</strong>
           <button
             v-if="resumeId && ready && snapshot === undefined"
@@ -881,7 +908,15 @@ onBeforeUnmount(() => {
           >
             <FullscreenIcon :fullscreen="maximized" />
           </button>
-          <button type="button" aria-label="断开终端" :disabled="ending" @click="endCurrent">断开</button>
+          <button
+            v-if="!compact || !ready"
+            type="button"
+            aria-label="断开终端"
+            :disabled="ending"
+            @click="endCurrent"
+          >
+            断开
+          </button>
           <button type="button" aria-label="收起终端" title="收起终端，保持连接" @click="minimize">
             收起
           </button>
@@ -892,63 +927,66 @@ onBeforeUnmount(() => {
           <button type="button" @mousedown.prevent @click="clipboard(true)">复制选中</button>
           <button type="button" @click="returnToShell">返回终端</button>
         </div>
-        <div v-else class="tools">
-          <slot v-if="ready || error" />
-          <span :title="directory">{{
-            directory
-              ? directory === '已接回持久终端'
-                ? directory
-                : '起始目录 ' + directory
-              : error
-                ? '连接未建立'
-                : '正在连接 SSH…'
-          }}</span>
-          <button
-            v-if="!compact"
-            type="button"
-            :disabled="!ready"
-            @pointerdown.prevent
-            @mousedown.prevent
-            @click="virtualEnter"
-          >
-            回车
-          </button>
-        </div>
-        <div
-          v-if="snapshot === undefined && (inspectable || (error && instance && slots.length))"
-          class="inventory"
-        >
-          <details>
-            <summary>
-              {{
-                inspectionError ||
-                (selectedSlot
-                  ? '终端 ' +
-                    selectedSlot.slot +
-                    ' · ' +
-                    terminalLabels[selectedSlot.state] +
-                    ' · ' +
-                    terminalTime(selectedSlot.confirmedAt)
-                  : '正在核对持久终端…')
-              }}
-            </summary>
-            <div class="inventory-rows">
-              <div v-for="item of slots" :key="item.slot">
-                <span>终端 {{ item.slot }} · {{ terminalLabels[item.state] }}</span>
-                <span>上次确认 {{ terminalTime(item.confirmedAt) }}</span>
+        <div v-else-if="!compact || management || error" class="terminal-options">
+          <div v-if="compact && ready" class="manage-row">
+            <span>{{ title }}</span>
+            <button type="button" aria-label="断开终端" :disabled="ending" @click="endCurrent">断开</button>
+          </div>
+          <div class="tools">
+            <slot v-if="ready || error" />
+            <span :title="directory">{{
+              directory
+                ? directory === '已接回持久终端'
+                  ? directory
+                  : '起始目录 ' + directory
+                : error
+                  ? '连接未建立'
+                  : '正在连接 SSH…'
+            }}</span>
+            <button
+              v-if="!compact"
+              type="button"
+              :disabled="!ready"
+              @pointerdown.prevent
+              @mousedown.prevent
+              @click="virtualEnter"
+            >
+              回车
+            </button>
+          </div>
+          <div v-if="inspectable || (error && instance && slots.length)" class="inventory">
+            <details>
+              <summary>
+                {{
+                  inspectionError ||
+                  (selectedSlot
+                    ? '终端 ' +
+                      selectedSlot.slot +
+                      ' · ' +
+                      terminalLabels[selectedSlot.state] +
+                      ' · ' +
+                      terminalTime(selectedSlot.confirmedAt)
+                    : '正在核对持久终端…')
+                }}
+              </summary>
+              <div class="inventory-rows">
+                <div v-for="item of slots" :key="item.slot">
+                  <span>终端 {{ item.slot }} · {{ terminalLabels[item.state] }}</span>
+                  <span>上次确认 {{ terminalTime(item.confirmedAt) }}</span>
+                </div>
+                <small>仅显示前台活动。空闲不表示后台任务已完成。</small>
               </div>
-              <small>仅显示前台活动。空闲不表示后台任务已完成。</small>
-            </div>
-          </details>
-          <button
-            type="button"
-            :disabled="inspecting || ending"
-            aria-label="刷新终端状态"
-            @pointerdown.prevent
-            @click="refreshTerminals"
-          >
-            {{ inspecting ? '核对中' : '刷新' }}
-          </button>
+            </details>
+            <button
+              type="button"
+              :disabled="inspecting || ending"
+              aria-label="刷新终端状态"
+              @pointerdown.prevent
+              @click="refreshTerminals"
+            >
+              {{ inspecting ? '核对中' : '刷新' }}
+            </button>
+          </div>
         </div>
         <textarea
           v-if="snapshot !== undefined"
@@ -971,7 +1009,7 @@ onBeforeUnmount(() => {
           @touchcancel="cancelHold"
           @mousedown.capture="preserveSelection"
           @copy.capture="copyRows"
-          @click="tapScreen"
+          @click="management = false"
         ></div>
         <textarea
           v-if="compact && snapshot === undefined"
@@ -989,23 +1027,17 @@ onBeforeUnmount(() => {
           @input="nativeInput"
           @beforeinput="beforeInput"
           @keydown="nativeKey"
-          @blur="resetKeyboard"
+          @blur="nativeBlur"
         ></textarea>
-        <div v-if="compact && snapshot === undefined" class="aux">
-          <button
-            v-for="key in auxiliary"
-            :key="key"
-            :class="{ wide: key === 'Ctrl+C' || key === 'Esc' }"
-            type="button"
-            :aria-pressed="key === 'Ctrl' || key === 'Alt' ? modifier === key : undefined"
-            :disabled="!ready"
-            @pointerdown.prevent
-            @mousedown.prevent
-            @click="shortcut(key)"
-          >
-            {{ key }}
-          </button>
-        </div>
+        <TerminalKeyboard
+          v-if="compact && snapshot === undefined"
+          :key="keyboardMode"
+          :mode="keyboardMode"
+          :disabled="!ready"
+          :modifier="modifier"
+          @change="switchKeyboard"
+          @press="shortcut"
+        />
         <div
           v-if="error || ((note || preferenceError) && snapshot === undefined)"
           role="status"
@@ -1169,6 +1201,8 @@ header strong,
   flex: 1;
   min-height: 0;
   padding: 5px 8px;
+  /* The previous xterm grid can outlive a viewport resize until the next fit. */
+  overflow: clip;
 }
 .ssh-terminal button:not(.header-more) {
   background: transparent;
@@ -1186,7 +1220,8 @@ header strong,
   outline: 2px solid #8de4c2;
   outline-offset: -2px;
 }
-.terminal-content {
+.terminal-content,
+.terminal-options {
   display: contents;
 }
 .notice {
@@ -1285,8 +1320,45 @@ header strong,
   padding-inline: 6px;
   gap: 4px;
 }
-.compact header button {
-  min-height: 38px;
+.compact header button:not(.header-more) {
+  min-height: 40px;
+  padding-inline: 7px;
+}
+.compact header .manage:not(.header-more) {
+  padding-inline: 4px;
+  border: none;
+  color: #69e6ed;
+}
+.compact .terminal-options {
+  display: block;
+  max-height: 45%;
+  overflow: auto;
+  background: #141e2b;
+}
+.manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  padding: 5px 10px;
+}
+.manage-row button:not(.header-more) {
+  flex-shrink: 0;
+  color: #ffadbc;
+}
+.compact .tools {
+  flex-wrap: wrap;
+}
+.compact .tools span {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.compact .notice {
+  max-height: 25%;
+  overflow: auto;
+  padding: 6px;
 }
 header button,
 header span {
@@ -1317,27 +1389,5 @@ header span {
   height: 1px;
   opacity: 0;
   pointer-events: none;
-}
-.aux {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  background: #192330;
-}
-.aux button {
-  min-width: 0;
-  padding: 2px;
-  min-height: 34px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.aux button.wide {
-  grid-column: span 2;
-}
-.aux button[aria-pressed='true'] {
-  background: #8de4c2;
-  color: #101721;
 }
 </style>

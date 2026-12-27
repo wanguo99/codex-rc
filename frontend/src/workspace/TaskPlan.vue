@@ -4,8 +4,27 @@ import { copyText } from '../clipboard'
 import TaskProposal from './TaskProposal.vue'
 import type { PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
 
-const props = defineProps<{ data: SessionDetails; thread: ThreadSummary; busy: boolean }>()
+const props = defineProps<{
+  data: SessionDetails
+  thread: ThreadSummary
+  busy: boolean
+  expansion: Map<string, boolean>
+}>()
 const emit = defineEmits<{ goal: [proposal?: PlanProposal]; discuss: [] }>()
+// Restore the native details before the parent restores the reading position.
+// TaskProposal forwards the toggle listener to its root details element.
+function disclosure(role: string, id: string | null | undefined, initial = false) {
+  const key = role + ':' + id
+  if (!id) return { key, open: initial }
+  return {
+    key,
+    open: props.expansion.get(key) ?? initial,
+    onToggle(event: Event) {
+      const open = (event.currentTarget as HTMLDetailsElement).open
+      if (open !== initial || props.expansion.has(key)) props.expansion.set(key, open)
+    },
+  }
+}
 // A turn change can arrive before its detail read. Do not credit the old
 // list's completion count to the new turn, even briefly.
 const steps = computed(() => {
@@ -20,8 +39,8 @@ const active = computed(() =>
 )
 const lists = computed(() =>
   [
-    { label: '全部阶段', current: active.value, items: steps.value },
-    { label: '上次阶段', items: props.data.lastPlan?.steps ?? [] },
+    { label: '全部阶段', current: active.value, items: steps.value, turnId: props.data.plan?.turnId },
+    { label: '上次阶段', items: props.data.lastPlan?.steps ?? [], turnId: props.data.lastPlan?.turnId },
   ].filter((list) => list.items.length),
 )
 const done = computed(() => steps.value.filter((step) => step.status === 'completed').length)
@@ -71,7 +90,10 @@ async function copyExample() {
   <p v-else-if="thread.attached && (data.adoptedProposal || data.lastPlan?.steps.length)" class="muted">
     尚未收到本轮阶段进度。
   </p>
-  <details v-for="list in lists" :key="list.label" :open="list.current != null">
+  <details
+    v-for="list in lists"
+    v-bind="disclosure(list.current == null ? 'past' : 'current', list.turnId, list.current != null)"
+  >
     <summary tabindex="0">
       <span>{{ list.label }}</span>
       <span v-if="list.current == null && historyTime" class="history-time muted"
@@ -99,11 +121,16 @@ async function copyExample() {
       v-if="proposal"
       :proposal="proposal"
       :title="pending ? '上次方案' : '最新方案'"
-      :open="!steps.length"
+      v-bind="disclosure('proposal', proposal.revision, !steps.length)"
     >
       <p v-if="!pending && !canPreview" class="muted">方案版本待核对，请刷新后再设置目标。</p>
     </TaskProposal>
-    <TaskProposal v-if="data.adoptedProposal" :proposal="data.adoptedProposal" title="开工时的方案" />
+    <TaskProposal
+      v-if="data.adoptedProposal"
+      :proposal="data.adoptedProposal"
+      title="开工时的方案"
+      v-bind="disclosure('adopted', data.adoptedProposal.revision)"
+    />
     <template v-if="!lists.length && !proposal && !data.adoptedProposal && !pending">
       <section class="task-card">
         <strong>还没有方案</strong>

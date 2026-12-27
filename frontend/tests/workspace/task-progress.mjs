@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
+import { swipe, touchDrag } from './touch.mjs'
 import { openSessionMenu } from '../session-inspection.mjs'
 
 const mobile = { viewport: { width: 375, height: 667 }, hasTouch: true }
@@ -216,6 +217,118 @@ test('plan window: narrow touchscreen drag stays in bounds and back to list dism
     { ...mobile, terminal: true, viewport: { width: 320, height: 568 } },
   ))
 
+test('plan window: a right swipe follows the entry path and restores the compact plan and scroll', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    Object.assign(a, discussion)
+    const long = { ...proposal, text: proposal.text + '\n\n' + '继续讨论方案。\n\n'.repeat(25) }
+    const { calls } = await setup(ctx, () => ({ proposal: long, goal: { goal: null } }))
+    const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
+    const goal = page.getByRole('dialog', { name: '任务目标', exact: true })
+    const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
+    const body = plan.locator('.dialog-body')
+    const back = (panel) => swipe(panel.locator('.dialog-body'), 66, 184)
+    await button(page.locator('.chat-header'), '工作计划').tap()
+    await button(plan, '设置任务目标').waitFor()
+    await swipe(plan.locator('.task-title'), 65, 150)
+    await swipe(button(plan, '更新工作计划'), 65, 150)
+    await swipe(body, 65, 140, 145)
+    await swipe(body, 12, 155)
+    await swipe(body, 230, -152)
+    await swipe(body, 65, 143, 0, 'touchcancel')
+    await page.waitForTimeout(260)
+    assert.ok(await plan.isVisible())
+    await button(plan, '缩小工作计划').tap()
+    await plan.focus()
+    await page.keyboard.press('ArrowDown')
+    const moved = await plan.boundingBox()
+    await button(plan, '设置任务目标').tap()
+    const objective = goal.getByLabel('目标内容', { exact: true })
+    await objective.waitFor()
+    await swipe(objective, 65, 150)
+    await objective.fill('保留编辑中的目标')
+    await back(goal)
+    await page.waitForTimeout(250)
+    assert.equal(await objective.inputValue(), '保留编辑中的目标')
+    await objective.fill(long.text)
+    await objective.blur()
+    await back(goal)
+    await button(plan, '放大工作计划').waitFor()
+    await button(plan, '设置任务目标').waitFor()
+    assert.deepEqual(await plan.boundingBox(), moved)
+    await page.waitForFunction(() => document.querySelector('.plan-window .dialog-body')?.scrollTop > 50)
+    await back(plan)
+    await plan.waitFor({ state: 'detached' })
+    assert.equal(await menu.count(), 0)
+    assert.equal(await page.getByLabel('会话消息输入').inputValue(), draftText)
+    await openSessionMenu(page)
+    await menu.locator('summary').tap()
+    await button(menu, '工作计划').tap()
+    await button(plan, '设置任务目标').tap()
+    const drag = await touchDrag(page)
+    const preview = goal.getByText('根据工作计划创建目标', { exact: true })
+    await preview.scrollIntoViewIfNeeded()
+    await drag(preview, 70, 160)
+    await button(plan, '设置任务目标').waitFor()
+    const hint = plan.getByText('请先退出 Plan 模式再更新进度。', { exact: true })
+    await hint.scrollIntoViewIfNeeded()
+    await drag(hint, 70, 160)
+    await menu.waitFor()
+    assert.equal(await button(menu, '复制会话 ID').count(), 0)
+    await button(menu, '任务目标').tap()
+    await button(goal, '查看工作计划').tap()
+    await button(plan, '设置任务目标').waitFor()
+    await back(plan)
+    await button(goal, '查看工作计划').waitFor()
+    await back(goal)
+    await menu.waitFor()
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('plan window: returning from a goal restores expanded sections only for the same version and role', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    Object.assign(a, discussion)
+    const details = {
+      proposal: { ...proposal, text: proposal.text + '\n\n' + '方案正文。\n\n'.repeat(50) },
+      adoptedProposal: { ...proposal, revision: 'a'.repeat(64), text: '已经采用的方案' },
+      plan: { turnId: 'now', steps: [{ step: '当前步骤', status: 'completed' }] },
+      lastPlan: { turnId: 'past', steps: [{ step: '上次步骤', status: 'completed' }] },
+      goal: { goal: null },
+    }
+    const { calls } = await setup(ctx, () => details)
+    const panel = await open(page, '工作计划')
+    const body = panel.locator('.dialog-body')
+    const title = (name) => panel.getByText(name, { exact: true })
+    const expanded = (name) => title(name).evaluate((el) => el.closest('details').open)
+    for (const name of ['全部阶段', '上次阶段', '最新方案', '开工时的方案']) await title(name).tap()
+    const position = await body.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop
+    })
+    assert.ok(position > 500)
+    await button(panel, '设置任务目标').tap()
+    const goal = page.getByRole('dialog', { name: '任务目标', exact: true })
+    await goal.getByLabel('目标内容', { exact: true }).waitFor()
+    await swipe(goal.locator('.dialog-body'), 66, 184)
+    await button(panel, '设置任务目标').waitFor()
+    assert.equal(await expanded('全部阶段'), false)
+    for (const name of ['上次阶段', '最新方案', '开工时的方案']) assert.equal(await expanded(name), true)
+    assert.ok(Math.abs((await body.evaluate((el) => el.scrollTop)) - position) < 3)
+
+    details.adoptedProposal = details.proposal
+    details.proposal = { ...proposal, text: '新一版方案', revision: 'c'.repeat(64) }
+    details.lastPlan = details.plan
+    details.plan = { turnId: 'next', steps: [{ step: '另一轮步骤', status: 'completed' }] }
+    await button(panel, '刷新').tap()
+    await title('另一轮步骤').waitFor()
+    for (const name of ['上次阶段', '最新方案', '开工时的方案']) assert.equal(await expanded(name), false)
+    await close(page, panel, '工作计划')
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }, mobile))
+
 test('task progress: narrow menu groups, editable full proposal, no writes when returning to discussion', () =>
   withWorkspaceFixture(
     async (ctx) => {
@@ -239,6 +352,7 @@ test('task progress: narrow menu groups, editable full proposal, no writes when 
       assert.equal(positions[0].y, positions[1].y)
       assert.ok(positions[2].y > positions[0].y && positions[2].width >= 2 * positions[0].width - 1)
       const management = menu.locator('summary')
+      assert.ok((await management.boundingBox()).y < (await group.boundingBox()).y)
       await management.tap()
       assert.equal(await button(menu, '复制会话 ID').count(), 0)
       await button(group, '工作计划').tap()

@@ -1246,12 +1246,17 @@ watch(
 )
 const taskSection = ref<TaskSection>()
 const floatingPlan = computed(() => taskSection.value === 'plan')
+let directPlan = false
+function backFromTask() {
+  if (directPlan) closeManagement()
+  else taskSection.value = undefined
+}
 const closeSwipe = chatSwipe(
   () =>
     mobile.value &&
     mobileChat.value &&
     managedRow.value &&
-    !floatingPlan.value &&
+    (!taskSection.value || taskSection.value === 'children') &&
     !lifecycleBusy.value &&
     !managementCopying.value
       ? rowKey(managedRow.value)
@@ -1281,6 +1286,7 @@ const canViewPlan = computed(
 watch(
   management,
   () => {
+    directPlan = false
     taskSection.value = undefined
   },
   { flush: 'sync' },
@@ -1300,7 +1306,10 @@ watch(
 function viewPlan(event: MouseEvent) {
   if (!current.value || !canViewPlan.value || floatingPlan.value) return
   openManagement(current.value, event)
-  if (management.value) taskSection.value = 'plan'
+  if (management.value) {
+    directPlan = true
+    taskSection.value = 'plan'
+  }
 }
 function discussPlan() {
   const row = managedRow.value
@@ -1760,6 +1769,10 @@ const {
   rememberTerminal,
 } = useTerminalWorkspace({
   current,
+  inspection: computed(() => {
+    const row = managedRow.value
+    return row && sameSelection(row) && !managementAction.value && !taskSection.value ? row : undefined
+  }),
   versions,
   environments,
   archived,
@@ -2766,8 +2779,6 @@ onBeforeUnmount(() => {
               v-for="row in group.rows"
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
-              :terminal-state="terminalLabel(row)"
-              @refresh-terminal="refreshTerminal(row)"
               :thread="row.thread"
               :search-excerpt="scans.get(rowKey(row))?.excerpt"
               :attention="rowAttention(row)"
@@ -3015,11 +3026,9 @@ onBeforeUnmount(() => {
             v-if="statusThread"
             :thread="statusThread"
             :retry="transcript?.turns.find((turn) => turn.id === statusThread?.activeTurnId)?.retryProgress"
-            :enabled="planMode.enabled.value"
-            :changing="planMode.changing.value"
+            :control="planMode.control.value"
             :notice="planMode.notice.value"
             @dismiss="planMode.notice.value = ''"
-            @toggle="planMode.toggle"
             @plan="viewPlan"
           />
           <ComposerInput
@@ -3320,7 +3329,8 @@ onBeforeUnmount(() => {
               reviewGoal: commands.reviewKnown,
               environment: menuRow.label,
               requestPlan: inputReady && planMode.canRequestSteps(menuRow) ? requestPlan : undefined,
-              planStartAllowed: sameSelection(menuRow) && planMode.enabled.value,
+              mode: sameSelection(menuRow) ? planMode.control.value : undefined,
+              back: mobile && mobileChat && !activePanel && !drawerOpen ? backFromTask : undefined,
               startPlan: planMode.startPlan,
             }
           : undefined
@@ -3339,6 +3349,8 @@ onBeforeUnmount(() => {
       :pending="managementPending"
       :can-copy="lifecycleScopeAvailable(menuRow)"
       :can-inspect="!!current && rowKey(current) === rowKey(menuRow)"
+      :terminal-state="sameSelection(menuRow) ? terminalLabel(menuRow) : undefined"
+      @refresh-terminal="refreshTerminal"
       :preferences="
         prefs.editable(menuRow)
           ? {

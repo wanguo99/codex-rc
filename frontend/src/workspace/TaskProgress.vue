@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
-import type { usePlanMode } from './planMode'
+import type { ModeSwitch, usePlanMode } from './planMode'
 import { goalFields } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type {
@@ -21,6 +21,7 @@ import TaskPlan from './TaskPlan.vue'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 import PlanWindow from './PlanWindow.vue'
+import { chatSwipe } from './touchNavigation'
 
 export type TaskContext = {
   adapter: WorkspaceAdapter
@@ -31,7 +32,8 @@ export type TaskContext = {
   reviewGoal: (scope: SessionRef, result: CommandRecord) => void
   environment: string
   requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal) => Promise<string>
-  planStartAllowed: boolean
+  mode?: ModeSwitch
+  back?: () => void
   startPlan: ReturnType<typeof usePlanMode>['startPlan']
 }
 const props = defineProps<
@@ -46,6 +48,9 @@ const section = defineModel<TaskSection>('section', { required: true })
 const readable = computed(() => props.thread.attached || section.value === 'plan')
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const compactPlan = ref(false)
+const planPosition = ref<Record<string, string>>()
+const planActions = useTemplateRef('planActions')
+const expansion = new Map<string, boolean>()
 const heading = ref<HTMLElement>()
 const body = ref<HTMLElement>()
 const data = ref<SessionDetails>()
@@ -77,7 +82,7 @@ const startBlocked = computed(() => {
   if (!thread.collaborationMode) return '当前模式待核对，暂时无法开始。'
   if (thread.pendingCount || thread.needsAttention) return '请先处理会话中的待交互请求。'
   if (thread.activeTurnId || thread.status === 'active') return '请等当前轮结束再开始。'
-  return props.planStartAllowed && props.writable() ? '' : '暂时无法开始，请核对会话状态和操作权限。'
+  return props.mode?.enabled && props.writable() ? '' : '暂时无法开始，请核对会话状态和操作权限。'
 })
 const agents = computed(() => {
   const active: Agent[] = []
@@ -203,21 +208,51 @@ function resetEditor() {
   change.value = undefined
   objective.value = ''
 }
+// This history lives only while this session's panel is open. Keep geometry,
+// not a copy of a proposal or a goal that could have changed on another device.
+const trail: ('plan' | 'goal')[] = []
+const scroll = new Map<TaskSection, number>()
+const swipe = chatSwipe(
+  () =>
+    props.back &&
+    section.value !== 'children' &&
+    !planActions.value?.pending &&
+    !props.mode?.changing &&
+    !busy.value &&
+    !review.value &&
+    !change.value &&
+    (!draft.value || objective.value === draft.value.text)
+      ? section.value
+      : undefined,
+  () => {
+    const parent = trail.at(-1)
+    // A peer may have released this thread during the visit. A saved plan
+    // is still readable but a goal requires a live subscription.
+    if (parent === 'plan' || (parent === 'goal' && props.thread.attached)) navigate(parent)
+    else props.back?.()
+  },
+  'task',
+)
 function navigate(next: 'plan' | 'goal', proposal?: PlanProposal) {
-  if (busy.value || review.value || change.value || !props.thread.attached) return
+  if (busy.value || review.value || change.value || (next === 'goal' && !props.thread.attached)) return
   if (proposal && (proposal.truncated || !proposal.revision || !proposal.text.trim())) return
+  if (section.value === 'children') return
+  scroll.set(section.value, body.value?.scrollTop ?? 0)
+  if (!proposal && next === trail.at(-1)) trail.pop()
+  else trail.push(section.value)
   launch.value = undefined
   draft.value = proposal
   objective.value = proposal?.text ?? ''
   data.value = undefined
   section.value = next
 }
-watch(section, () => {
-  void read()
-  void nextTick(() => {
-    body.value?.scrollTo(0, 0)
-    heading.value?.focus({ preventScroll: true })
-  })
+watch(section, async (next) => {
+  const loading = read()
+  await nextTick()
+  heading.value?.focus({ preventScroll: true })
+  await loading
+  await nextTick()
+  if (section.value === next) body.value?.scrollTo(0, scroll.get(next) ?? 0)
 })
 function show(agent?: Agent) {
   request?.abort()
@@ -375,6 +410,9 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   <component
     :is="section === 'plan' ? PlanWindow : WorkspaceModal"
     :class="{ 'compact-plan': section === 'plan' && compactPlan }"
+    :style="section === 'plan' ? planPosition : undefined"
+    @position="planPosition = $event"
+    v-on="swipe"
     :label="label"
     :return-to="returnTo"
     @close="emit('close')"
@@ -476,6 +514,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         </template>
         <TaskPlan
           v-else-if="section === 'plan'"
+          :expansion="expansion"
           :data="data"
           :thread="thread"
           :busy="busy"
@@ -483,6 +522,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
           @discuss="emit('discuss')"
         >
           <PlanActions
+            ref="planActions"
             v-if="thread.attached"
             :scope="scope"
             :received-steps="
@@ -491,6 +531,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
             :thread="thread"
             :environment="environment"
             :request-plan="requestPlan"
+            :mode="mode"
             :busy="busy"
             :writable="writable()"
           />
@@ -532,8 +573,10 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
 .plan-size {
   display: none;
 }
-.mobile-layout .plan-size {
+.mobile-layout .dialog-header .outline {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .task-title {
   min-width: 0;

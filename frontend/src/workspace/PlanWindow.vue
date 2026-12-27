@@ -2,7 +2,7 @@
 import { onMounted, useTemplateRef } from 'vue'
 
 const props = defineProps<{ label: string; returnTo?: HTMLElement | null }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; position: [value?: Record<string, string>] }>()
 const panel = useTemplateRef<HTMLElement>('panel')
 
 onMounted(() => {
@@ -11,9 +11,8 @@ onMounted(() => {
     panel.value?.focus({ preventScroll: true })
 })
 
-function move(el: HTMLElement, x: number, y: number) {
-  el.style.setProperty('--plan-x', x + 'px')
-  el.style.setProperty('--plan-y', y + 'px')
+function move(x: number, y: number) {
+  emit('position', { '--plan-x': x + 'px', '--plan-y': y + 'px' })
 }
 function dragHandle(event: Event) {
   const target = event.target as Element
@@ -26,7 +25,7 @@ function drag(event: PointerEvent) {
   const y = el.offsetTop - event.clientY
   el.setPointerCapture(event.pointerId)
   el.onpointermove = (next) => {
-    if (next.pointerId === event.pointerId) move(el, x + next.clientX, y + next.clientY)
+    if (next.pointerId === event.pointerId) move(x + next.clientX, y + next.clientY)
   }
   el.onlostpointercapture = (end) => {
     if (end.pointerId === event.pointerId) el.onpointermove = el.onlostpointercapture = null
@@ -36,11 +35,9 @@ function moveByKey(event: KeyboardEvent) {
   const el = event.currentTarget as HTMLElement
   const { key } = event
   if (key === 'Home') {
-    el.style.removeProperty('--plan-x')
-    el.style.removeProperty('--plan-y')
+    emit('position')
   } else if (key.startsWith('Arrow')) {
     move(
-      el,
       el.offsetLeft + (key === 'ArrowLeft' ? -24 : key === 'ArrowRight' ? 24 : 0),
       el.offsetTop + (key === 'ArrowUp' ? -24 : key === 'ArrowDown' ? 24 : 0),
     )

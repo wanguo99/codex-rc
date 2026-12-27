@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { sessionKey } from '../domain/scope'
 import SessionMenuFrame from './SessionMenuFrame.vue'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
@@ -20,9 +20,11 @@ const props = defineProps<{
   error: string
   canCopy: boolean
   canInspect: boolean
+  terminalState?: { text: string; refreshable: boolean; busy: boolean }
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
 }>()
 const viewingProgress = defineModel<TaskSection>('section')
+const managementOpen = ref(true)
 const tools = {
   search: ['查找消息', 'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0'],
   details: ['会话详情', 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 11v5m0-8h.01'],
@@ -43,6 +45,7 @@ const emit = defineEmits<{
   copyId: []
   copyResume: []
   inspect: ['search' | 'details']
+  refreshTerminal: []
   action: [MenuLifecycleAction]
   check: []
   pin: []
@@ -81,23 +84,7 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
     :busy="busy"
     @close="emit('close')"
   >
-    <section v-if="progress" class="menu-grid interactions" aria-label="常用交互">
-      <h3 class="menu-wide">常用交互</h3>
-      <button
-        v-for="tool in interactions"
-        :key="tool"
-        type="button"
-        class="menu-action"
-        :class="{ 'menu-wide': tool === 'children' || !thread.attached }"
-        :disabled="busy"
-        @click="viewingProgress = tool"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tools[tool][1]" /></svg>
-        {{ tools[tool][0] }}
-      </button>
-    </section>
-
-    <details open>
+    <details :open="managementOpen" @toggle="managementOpen = ($event.target as HTMLDetailsElement).open">
       <summary tabindex="0">会话管理</summary>
       <div
         v-if="preferences || organizationActions.length"
@@ -171,6 +158,36 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
         </button>
       </div>
     </details>
+
+    <section v-if="progress" class="menu-grid interactions" aria-label="常用交互">
+      <h3 class="menu-wide">常用交互</h3>
+      <button
+        v-for="tool in interactions"
+        :key="tool"
+        type="button"
+        class="menu-action"
+        :class="{ 'menu-wide': tool === 'children' || !thread.attached }"
+        :disabled="busy"
+        @click="viewingProgress = tool"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tools[tool][1]" /></svg>
+        {{ tools[tool][0] }}
+      </button>
+      <button
+        v-if="terminalState"
+        type="button"
+        class="menu-action menu-wide terminal-summary"
+        :disabled="busy || !terminalState.refreshable || terminalState.busy"
+        :aria-label="(terminalState.refreshable ? '刷新终端状态，' : '') + terminalState.text"
+        :aria-busy="terminalState.busy"
+        @click="emit('refreshTerminal')"
+      >
+        <svg v-if="terminalState.refreshable" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-2 7M20 5v6h-6" />
+        </svg>
+        {{ terminalState.busy ? '正在核对终端…' : terminalState.text }}
+      </button>
+    </section>
     <p v-if="preferences?.notice" class="menu-feedback muted small">{{ preferences.notice }}</p>
     <p v-if="notice" class="menu-feedback muted small" role="status">{{ notice }}</p>
     <p v-if="error" class="menu-feedback error" role="alert">{{ error }}</p>
@@ -202,8 +219,9 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
   grid-column: 1/-1;
 }
 .interactions {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 8px;
 }
 h3,
 summary {
@@ -275,14 +293,16 @@ summary {
     gap: 4px;
   }
   .menu-grid + .menu-grid,
-  .menu-section {
+  .menu-section,
+  .interactions {
     margin-top: 4px;
   }
   .menu-section {
-    padding-top: 4px;
+    border-top: 0;
+    padding-top: 0;
   }
   .interactions {
-    padding-bottom: 4px;
+    padding-top: 4px;
   }
   h3 {
     line-height: 1.3;
