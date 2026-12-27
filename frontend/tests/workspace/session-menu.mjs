@@ -52,6 +52,7 @@ test('session menu: mobile fills the viewport and exposes every available action
       [390, 844],
       [320, 568],
       [568, 320],
+      [844, 390],
       [375, 667],
       [375, 812],
       [412, 915],
@@ -75,6 +76,22 @@ test('session menu: mobile fills the viewport and exposes every available action
         await assertReachable(lower.locator('[data-action]'))
       }
       await assertMobileMenuPosition(menu)
+      // A short viewport should scroll the upper list, not squeeze the
+      // second line of a long label out of its button.
+      const clipped = await menu.locator('button[data-action]').evaluateAll((buttons) => {
+        const sizes = buttons.map((el) => parseFloat(getComputedStyle(el).fontSize))
+        const errors = []
+        for (const scale of [1.25, 1.5]) {
+          buttons.forEach((el, i) => (el.style.fontSize = sizes[i] * scale + 'px'))
+          for (const el of buttons) {
+            if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+              errors.push([el.dataset.action, scale])
+          }
+        }
+        buttons.forEach((el) => el.style.removeProperty('font-size'))
+        return errors
+      })
+      assert.deepEqual(clipped, [], JSON.stringify({ width, height, clipped }))
     }
     assert.deepEqual(ctx.lifecycleWrites, [])
   }, mobile))

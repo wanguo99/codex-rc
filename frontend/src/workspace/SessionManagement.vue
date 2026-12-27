@@ -351,8 +351,12 @@ async function save(actions: SessionAction[]) {
   overflow-y: auto;
 }
 .mobile-layout .menu-grid {
-  grid-auto-rows: minmax(clamp(44px, 6.6dvh, 60px), auto);
+  /* The scrollable grid must grow a row when a label wraps at larger text sizes. */
+  grid-auto-rows: max-content;
   gap: clamp(4px, 1dvh, 9px);
+}
+.mobile-layout .menu-grid .menu-action {
+  min-height: clamp(44px, 6.6dvh, 60px);
 }
 .mobile-layout .interactions {
   margin-block: 1.6dvh clamp(0px, 100dvh - 500px, 8dvh);
