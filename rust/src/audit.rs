@@ -12,8 +12,9 @@ pub struct Policy {
 }
 
 impl Policy {
-    pub fn from_env() -> Result<Self> {
+    pub fn from_env(days: Option<i64>, capacity: Option<i64>) -> Result<Self> {
         fn number(name: &str, default: i64, range: RangeInclusive<i64>) -> Result<i64> {
+            ensure!(range.contains(&default), "Invalid setting {name}");
             let Some(value) = env::var_os(name) else {
                 return Ok(default);
             };
@@ -24,8 +25,12 @@ impl Policy {
                 .with_context(|| format!("{name} must be an integer in {range:?}"))
         }
         Ok(Self {
-            days: number("CODEX_RC_AUDIT_DAYS", 30, 1..=3650)?,
-            capacity: number("CODEX_RC_AUDIT_CAPACITY", 10_000, 100..=1_000_000)?,
+            days: number("CODEX_RC_AUDIT_DAYS", days.unwrap_or(30), 1..=3650)?,
+            capacity: number(
+                "CODEX_RC_AUDIT_CAPACITY",
+                capacity.unwrap_or(10_000),
+                100..=1_000_000,
+            )?,
         })
     }
 

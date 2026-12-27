@@ -86,7 +86,7 @@ async def web_checks(state, port, initial, tls):
         assert "wss://rc.example" in response.headers["content-security-policy"]
         for host in ("bad.invalid", f"localhost:{port}"):
             response = await client.get(path, headers={"Host": host, **forwarded})
-            assert response.status_code == 403
+            assert response.status_code == 400
         for origins in ([], [public, url], ["https://bad.invalid"], ["null"]):
             response = await client.post(
                 API + "auth/login",

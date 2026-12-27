@@ -148,7 +148,7 @@ impl Intent {
                 if !form.files.is_empty() || !form.images.is_empty() || form.follow_current {
                     return Err(crate::stubs::UNAVAILABLE);
                 }
-                if text.is_empty() || text.chars().count() > 64000 {
+                if text.is_empty() || text.chars().count() > app.cfg.message_limits.message_chars {
                     return Err(BAD);
                 }
                 catalog::review(l, &thread).await?;
@@ -398,6 +398,21 @@ async fn submit(
     key: Option<String>,
     mut body: Value,
 ) -> Api {
+    if action == "interaction"
+        && body.is_object()
+        && !body["contextVersion"].as_str().is_some_and(|value| {
+            value.len() == 64
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        })
+    {
+        return Err(crate::web::Fault(
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            "INTERACTION_VERSION_REQUIRED",
+            "缺少有效的交互版本，请刷新后重新选择。",
+        ));
+    }
     let op = body["operationId"]
         .as_str()
         .and_then(|s| uuid::Uuid::parse_str(s).ok())

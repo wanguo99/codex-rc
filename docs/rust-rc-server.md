@@ -49,6 +49,12 @@
 
 `--check` 和 `doctor` 用于已初始化的目录，检查时不发起 SSH 登录。不要通过环境变量把它指向其他服务的状态库。
 
+### 配置优先级和 HTTP 限制
+
+支持的环境变量优先于同名 TOML 配置，例如 `CODEX_RC_PORT`、`CODEX_RC_ORIGINS` 和 `CODEX_RC_HSTS_SECONDS`。环境变量中的相对路径按启动目录解析。请始终用 `--data-dir` 或 `config_dir` 指定 Rust 独立目录。如果环境中已有 `CODEX_RC_CENTRAL_DIR`，它必须与显式目录一致，不能单独选择状态库。仅允许原有的 `central` 声明，旧模式和 Local 直连配置会阻止启动。
+
+`hsts_seconds` 的范围为 0 至 63072000 秒，默认 0 时不发送 HSTS。普通写请求最多 128 KiB，消息请求最多 18 MiB。部署信息中的 `messageLimits` 反映实际设置。可通过 `max_message_chars` 降低文字上限。附件和项目文件接口仍有未实现部分，提前检查体积和登录状态不会启用上传功能。
+
 ### 本机审计
 
 服务启动时读取 `CODEX_RC_AUDIT_DAYS`（1 至 3650，默认 30）和 `CODEX_RC_AUDIT_CAPACITY`（100 至 1000000，默认 10000），按时间和数量裁剪审计记录。调低任一限制前请先核对保留需求。`--check` 只校验配置，不应用新策略。

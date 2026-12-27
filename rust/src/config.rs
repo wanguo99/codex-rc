@@ -1,3 +1,4 @@
+mod overrides;
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
 use ipnet::Ipv4Net;
@@ -39,6 +40,18 @@ pub enum Command {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Settings {
+    mode: Option<String>,
+    audit_retention_days: Option<i64>,
+    audit_capacity: Option<i64>,
+    hsts_seconds: Option<u32>,
+    initial_password_policy: Option<String>,
+    public_registration: bool,
+    max_message_chars: Option<usize>,
+    max_image_count: Option<usize>,
+    max_image_source_bytes: Option<usize>,
+    max_file_count: Option<usize>,
+    max_text_file_bytes: Option<usize>,
+    max_project_file_bytes: Option<usize>,
     config_dir: Option<PathBuf>,
     port: Option<u16>,
     lan_host: Option<Ipv4Addr>,
@@ -65,6 +78,8 @@ pub struct SelfGrant {
 }
 
 pub struct Config {
+    pub hsts_seconds: u32,
+    pub message_limits: overrides::MessageLimits,
     pub audit: crate::audit::Policy,
     pub dir: PathBuf,
     pub port: u16,
@@ -113,24 +128,42 @@ pub fn endpoint(value: &str) -> Result<SocketAddrV4> {
     Ok(ep)
 }
 
+fn valid_path(path: &Path) -> Result<()> {
+    let s = path.to_string_lossy();
+    ensure!(
+        !s.trim().is_empty() && !s.contains(['\0', '\r', '\n']),
+        "Expected a non-empty path"
+    );
+    Ok(())
+}
+
 pub fn resolve(base: &Path, path: PathBuf) -> Result<PathBuf> {
-    if let Ok(suffix) = path.strip_prefix("~") {
-        return Ok(std::env::home_dir()
+    valid_path(&path)?;
+    let absolute = if let Ok(suffix) = path.strip_prefix("~") {
+        std::env::home_dir()
             .context("Home directory unavailable")?
-            .join(suffix));
+            .join(suffix)
+    } else {
+        base.join(path)
+    };
+    // Do not canonicalize an entire path, which would mask symlinks before
+    // the private file checks. Only collapse existing ordinary directories.
+    let mut result = PathBuf::new();
+    for component in absolute.components() {
+        if component == std::path::Component::ParentDir {
+            ensure!(
+                !cfg!(windows) && result.symlink_metadata()?.is_dir() && result.pop(),
+                "Invalid parent component"
+            );
+        } else {
+            result.push(component);
+        }
     }
-    Ok(base.join(path))
+    Ok(result)
 }
 
 fn state_path(path: &Path) -> Result<()> {
-    ensure!(
-        path.file_name().is_some()
-            && !path
-                .components()
-                .any(|c| c == std::path::Component::ParentDir),
-        "Invalid state directory"
-    );
-    Ok(())
+    crate::platform::validate_state_path(path)
 }
 
 fn implicit_config(dir: &Path) -> Result<Option<PathBuf>> {
@@ -182,18 +215,7 @@ fn https_origin(raw: &str) -> Result<String> {
 
 impl Config {
     pub fn load(args: &Cli) -> Result<Self> {
-        for name in [
-            "CODEX_RC_MODE",
-            "CODEX_RC_LOCAL_SOCKET",
-            "CODEX_RC_SOCKET",
-            "CODEX_RC_CENTRAL_DIR",
-            "CODEX_RC_CONFIG_DIR",
-        ] {
-            ensure!(
-                std::env::var_os(name).is_none(),
-                "Unset legacy or external state settings before running the isolated service."
-            );
-        }
+        overrides::validate_environment()?;
         let cwd = std::env::current_dir()?;
         let argument = args
             .data_dir
@@ -201,11 +223,11 @@ impl Config {
             .map(|p| resolve(&cwd, p))
             .transpose()?;
         let profile = match (&args.config, &argument) {
-            (Some(path), _) => Some(cwd.join(path)),
+            (Some(path), _) => Some(resolve(&cwd, path.clone())?),
             (None, Some(dir)) => implicit_config(dir)?,
             (None, None) => None,
         };
-        let (raw, base) = if let Some(path) = profile {
+        let (mut raw, base) = if let Some(path) = profile {
             let value = if args.config.is_none() {
                 std::str::from_utf8(&crate::platform::read(&path)?)?.to_owned()
             } else {
@@ -223,7 +245,7 @@ impl Config {
             (Settings::default(), cwd.clone())
         };
         let file_path = |p| resolve(&base, p);
-        let from_config = raw.config_dir.map(file_path).transpose()?;
+        let from_config = raw.config_dir.take().map(file_path).transpose()?;
         if let (Some(a), Some(b)) = (&argument, &from_config) {
             ensure!(a == b, "--data-dir and config_dir must agree");
         }
@@ -231,6 +253,16 @@ impl Config {
             .or(from_config)
             .context("An isolated --data-dir or config_dir is required")?;
         state_path(&dir)?;
+        if cfg!(target_os = "linux")
+            && let Some(socket) = &mut raw.self_ssh_socket
+        {
+            *socket = resolve(&base, PathBuf::from(&*socket))?
+                .into_os_string()
+                .into_string()
+                .map_err(|_| anyhow::anyhow!("Invalid self SSH socket"))?;
+        }
+        raw.apply(&cwd, &dir)?;
+        let message_limits = raw.message_limits()?;
         let port = raw.port.unwrap_or(6202);
         ensure!(port >= 1024, "Port must be unprivileged");
         let mut origins = raw
@@ -307,7 +339,9 @@ impl Config {
             "First-use networks need ssh_direct_only"
         );
         Ok(Self {
-            audit: crate::audit::Policy::from_env()?,
+            hsts_seconds: raw.hsts_seconds.unwrap_or_default(),
+            message_limits,
+            audit: crate::audit::Policy::from_env(raw.audit_retention_days, raw.audit_capacity)?,
             dir,
             port,
             lan: raw.lan_host,

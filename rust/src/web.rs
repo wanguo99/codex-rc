@@ -35,7 +35,11 @@ pub const BAD: Fault = Fault(
 );
 pub const AUTH: Fault = Fault(StatusCode::UNAUTHORIZED, "SESSION_REQUIRED", "请重新登录。");
 pub const DENIED: Fault = Fault(StatusCode::FORBIDDEN, "FORBIDDEN", "当前身份没有该权限。");
-pub const MISSING: Fault = Fault(StatusCode::NOT_FOUND, "NOT_FOUND", "未找到授权对象。");
+pub const MISSING: Fault = Fault(
+    StatusCode::NOT_FOUND,
+    "HTTP_404",
+    "运行环境或登记记录不可用。",
+);
 pub const STALE: Fault = Fault(
     StatusCode::CONFLICT,
     "STALE_SCOPE",
@@ -83,7 +87,11 @@ impl From<sqlx::Error> for Fault {
             sqlx::Error::Database(ref e) if e.is_unique_violation() => {
                 Fault(StatusCode::CONFLICT, "DUPLICATE", "已存在相同登记。")
             }
-            _ => INTERNAL,
+            _ => Fault(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "HTTP_503",
+                "Codex RC 数据服务暂不可用。",
+            ),
         }
     }
 }
@@ -163,7 +171,32 @@ pub fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     values.next().is_none().then_some(v)
 }
 
-async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
+const NORMAL_BYTES: u64 = 128 * 1024;
+const MESSAGE_BYTES: usize = 18 * 1024 * 1024;
+const TOO_LARGE: Fault = Fault(
+    StatusCode::PAYLOAD_TOO_LARGE,
+    "HTTP_413",
+    "Request body is too large",
+);
+const METHOD: Fault = Fault(
+    StatusCode::METHOD_NOT_ALLOWED,
+    "HTTP_405",
+    "Method not allowed",
+);
+
+async fn authorize_request(app: &App, req: Request, next: Next) -> Api<Response> {
+    let path = req.uri().path();
+    let read = matches!(*req.method(), Method::GET | Method::HEAD);
+    if !(read
+        || matches!(*req.method(), Method::POST | Method::PATCH | Method::DELETE)
+        || (*req.method() == Method::PUT
+            && matches!(
+                path,
+                "/api/v2/prompts" | "/api/v2/appearance" | "/api/v2/notifications"
+            )))
+    {
+        return Err(METHOD);
+    }
     let valid_host = header_value(req.headers(), "host").is_some_and(|host| {
         app.cfg.origins.iter().any(|v| {
             v.strip_prefix("https://")
@@ -171,17 +204,90 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
         })
     });
     if !valid_host {
-        return DENIED.into_response();
+        return Err(Fault(
+            StatusCode::BAD_REQUEST,
+            "HTTP_400",
+            "Invalid host header",
+        ));
     }
-    if !matches!(*req.method(), Method::GET | Method::HEAD)
-        || req.headers().contains_key(header::UPGRADE)
-    {
+    if !read || req.headers().contains_key(header::UPGRADE) {
         let origin = header_value(req.headers(), "origin");
         if !app.cfg.origins.iter().any(|v| Some(v.as_str()) == origin) {
-            return DENIED.into_response();
+            return Err(Fault(
+                StatusCode::FORBIDDEN,
+                "HTTP_403",
+                "Access from an untrusted origin is not allowed.",
+            ));
         }
     }
-    let mut response = next.run(req).await;
+    if !read {
+        if req.headers().contains_key(header::TRANSFER_ENCODING) {
+            return Err(TOO_LARGE);
+        }
+        let length = if req.headers().contains_key(header::CONTENT_LENGTH) {
+            header_value(req.headers(), "content-length")
+                .and_then(|s| s.parse::<u64>().ok())
+                .ok_or(TOO_LARGE)?
+        } else {
+            0
+        };
+        let upload = if req.method() == Method::POST {
+            match path.split('/').collect::<Vec<_>>().as_slice() {
+                ["", "api", "v2", "targets", target, "threads", thread, kind]
+                    if !target.is_empty() && !thread.is_empty() =>
+                {
+                    *kind
+                }
+                _ => "",
+            }
+        } else {
+            ""
+        };
+        let max = match upload {
+            "project-files" => app.cfg.message_limits.project_file_bytes as u64,
+            "messages" => MESSAGE_BYTES as u64,
+            _ => NORMAL_BYTES,
+        };
+        if length > max {
+            return Err(TOO_LARGE);
+        }
+        if upload == "project-files" || length > NORMAL_BYTES {
+            let user = auth::identity(app, req.headers()).await?;
+            let actor = user
+                .filter(|u| header_value(req.headers(), "x-rc-device") == Some(&u.device))
+                .ok_or(Fault(StatusCode::UNAUTHORIZED, "HTTP_401", "请先登录。"))?;
+            if actor.must_change {
+                return Err(Fault(
+                    StatusCode::FORBIDDEN,
+                    "HTTP_403",
+                    "请先修改初始密码。",
+                ));
+            }
+        }
+    }
+    let response = next.run(req).await;
+    // Axum extractor errors can contain invalid fields and raw input. Replace
+    // framework text before it reaches the browser, retaining typed API errors.
+    if response.status().is_client_error()
+        && !response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|v| v.as_bytes().starts_with(b"application/json"))
+    {
+        return Err(match response.status() {
+            StatusCode::NOT_FOUND => MISSING,
+            StatusCode::METHOD_NOT_ALLOWED => METHOD,
+            StatusCode::PAYLOAD_TOO_LARGE => TOO_LARGE,
+            _ => INVALID_BODY,
+        });
+    }
+    Ok(response)
+}
+
+async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
+    let mut response = authorize_request(&app, req, next)
+        .await
+        .unwrap_or_else(IntoResponse::into_response);
     let headers = response.headers_mut();
     for (name, value) in [
         ("cache-control", "no-store"),
@@ -194,6 +300,13 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
         ),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
+    }
+    if app.cfg.hsts_seconds > 0 {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_str(&format!("max-age={}", app.cfg.hsts_seconds))
+                .expect("numeric HSTS duration"),
+        );
     }
     let ws = app
         .cfg
@@ -258,9 +371,9 @@ async fn asset(uri: Uri, headers: HeaderMap) -> Response {
     response
 }
 
-async fn deployment() -> Json<Value> {
+async fn deployment(State(app): State<App>) -> Json<Value> {
     Json(json!({"apiVersion":2,"sshTerminal":false,
-        "messageLimits":{"messageChars":64000,"imageCount":10,"imageSourceBytes":20000000,"fileCount":10,"textFileBytes":1048576,"projectFileBytes":1073741824},
+        "messageLimits":app.cfg.message_limits,
         "coreSessionsOnly":true}))
 }
 
@@ -303,7 +416,7 @@ pub fn routes(app: App) -> Router {
     Router::new()
         .nest("/api/v2", api)
         .fallback(get(asset))
-        .layer(DefaultBodyLimit::max(1024 * 1024))
+        .layer(DefaultBodyLimit::max(MESSAGE_BYTES))
         .layer(middleware::from_fn_with_state(app.clone(), protect))
         .with_state(app)
 }

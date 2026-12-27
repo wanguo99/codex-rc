@@ -220,9 +220,31 @@ async fn respond(
     Ok(([(HEADER, "true")], Json(body)).into_response())
 }
 
+// Detect outdated workbenches without accepting or registering a batch.
+async fn pending_batch(
+    State(app): State<App>,
+    user: User,
+    Path(target): Path<String>,
+    Json(body): Json<Value>,
+) -> Api {
+    if body.is_object() && body.get("batchId").is_none() {
+        return Err(Fault(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "BATCH_ID_REQUIRED",
+            "缺少批次 ID，请刷新页面后重新核对。",
+        ));
+    }
+    targets::get(&app, &user, &target).await?;
+    Err(UNAVAILABLE)
+}
+
 pub fn routes() -> Router<App> {
     let mut router = Router::new();
     for (method, path, reply) in STUBS {
+        if *path == "/targets/{target}/batch" {
+            router = router.route(path, axum::routing::post(pending_batch));
+            continue;
+        }
         // These writes validate the invitation budget but cannot issue a code yet.
         if *method == Method::POST && *path == "/admin/account-tickets" {
             router = router.route(path, axum::routing::post(crate::accounts::pending_ticket));
