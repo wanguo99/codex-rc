@@ -192,7 +192,7 @@ test('deployment discovery accepts API v2 and refuses retired modes', async (t) 
   })
   const signal = new AbortController().signal
   replies = { '/api/v2/deployment': { apiVersion: 2, messageLimits: { imageCount: 5 } } }
-  assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 } })
+  assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 }, sshTerminal: false })
   for (const invalid of [
     { apiVersion: 1 },
     { apiVersion: '2' },

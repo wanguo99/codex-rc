@@ -285,3 +285,66 @@ test('lifecycle: delete diagnostics only include verified unloaded side chats af
     assert.deepEqual(lifecycleWrites[0].body.savedSideChatIds, ['side-1', 'side-2'])
   })
 })
+
+for (const action of ['create', 'rename'])
+  test('lifecycle: a failed ' + action + ' dialog import unblocks the list without a write', () =>
+    loggedIn(async ({ page, sessionRow, created, row, versions, publish, lifecycleWrites }) => {
+      const title = '会话操作测试'
+      created.push({ target: 'west', thread: row('created-1', title) })
+      versions.west.revision++
+      publish()
+      const entry = sessionRow(title)
+      await entry.waitFor()
+      const start = page.getByRole('button', { name: '新建会话', exact: true })
+      const more = entry.locator('.row-more')
+      if (action === 'rename') await more.click()
+      // Block only a script imported after the fixture has fully loaded.
+      let release
+      const gate = new Promise((resolve) => (release = resolve))
+      await page.route('**/*.js', async (route) => {
+        await gate
+        await route.abort()
+      })
+      const loading = page.getByRole('dialog', { name: '正在加载会话操作' })
+      try {
+        const trigger =
+          action === 'create' ? start : entry.getByRole('button', { name: '重命名', exact: true })
+        await trigger.click()
+        await loading.waitFor({ timeout: 5000 })
+      } finally {
+        release()
+      }
+      await page.getByText('会话操作加载失败，请刷新页面后重试。', { exact: true }).waitFor({ timeout: 5000 })
+      await loading.waitFor({ state: 'detached' })
+      await more.click()
+      await entry.getByRole('button', { name: '重命名', exact: true }).waitFor()
+      assert.deepEqual(lifecycleWrites, [])
+    }),
+  )
+
+test('lifecycle: cancelling a pending dialog ignores a late script failure', () =>
+  loggedIn(async ({ page, lifecycleWrites }) => {
+    let release
+    const gate = new Promise((resolve) => (release = resolve))
+    await page.route('**/*.js', async (route) => {
+      await gate
+      await route.abort()
+    })
+    const opening = page.getByRole('button', { name: '新建会话', exact: true })
+    const loading = page.getByRole('dialog', { name: '正在加载会话操作' })
+    const failure = page.waitForEvent('requestfailed', (request) => request.resourceType() === 'script')
+    try {
+      await opening.click()
+      await loading.getByRole('button', { name: '取消' }).click()
+      await loading.waitFor({ state: 'detached' })
+    } finally {
+      release()
+    }
+    await failure
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    assert.equal(await page.getByText('会话操作加载失败，请刷新页面后重试。').count(), 0)
+    assert.ok(await opening.evaluate((el) => document.activeElement === el))
+    assert.deepEqual(lifecycleWrites, [])
+  }))

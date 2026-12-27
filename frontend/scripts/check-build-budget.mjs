@@ -189,8 +189,7 @@ async function countBytes(dir) {
   return total
 }
 checks.cleanDist = { actual: await countBytes(root), max: 3_400_000 }
-// The original counters cover four logical groups. FE0 measures the prior
-// overrun separately and caps it at the observed baseline until FE1 reduces it.
+// Count every synchronous dependency, even when Vite creates new shared chunks.
 const indirect = incremental.difference(protectedFiles)
 const full = {
   workspace: measure(incremental.difference(controllers)),
@@ -204,9 +203,5 @@ const overruns = Object.entries(full).filter(([name, bytes]) => bytes > checks[n
 for (const [name, bytes] of overruns)
   console.warn('OVER BUDGET (full dependency tree)', name, bytes, checks[name].max)
 assert.ok(measure(indirect) <= 3974, 'Unbudgeted workspace dependencies grew since FE0')
-if (process.argv.includes('--full')) assert.deepEqual(overruns, [], 'Full workspace budgets exceeded')
-console.log(
-  overruns.length
-    ? 'PASS prior budgets only; full dependency budget outstanding'
-    : 'PASS all clean-build size budgets',
-)
+assert.deepEqual(overruns, [], 'Full workspace budgets exceeded')
+console.log('PASS all clean-build size budgets')

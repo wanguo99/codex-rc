@@ -13,7 +13,7 @@ import {
 } from 'vue'
 import { useTranscriptSync } from './transcriptSync'
 import { useTerminalWorkspace } from './terminalWorkspace'
-import { sshTerminalEnabled } from '../adapters/deployment'
+import { useTerminalEnabled } from '../shared/browser/deployment'
 import UpdateProgress from './UpdateProgress.vue'
 import { useServiceUpdates } from './serviceUpdates'
 import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
@@ -70,8 +70,7 @@ import type { EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
 import type { LifecycleAction, LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
-import WorkspaceDialog from '../WorkspaceDialog.vue'
-import LifecycleDialog from '../LifecycleDialog.vue'
+import { useDialogLoader } from './dialogLoader'
 import SessionManagement from './SessionManagement.vue'
 import { useChatFullscreen } from './chatFullscreen'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
@@ -115,6 +114,7 @@ const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
 const SettingsDialog = defineAsyncComponent(() => import('../SettingsDialog.vue'))
 
+const sshTerminalEnabled = useTerminalEnabled()
 const props = defineProps<{
   adapter: WorkspaceAdapter
   identity: IdentityContext
@@ -1242,6 +1242,18 @@ const {
   },
   schedule,
 })
+const WorkspaceDialog = useDialogLoader(
+  () => creationOpen.value,
+  () => import('../WorkspaceDialog.vue'),
+  closeCreate,
+  showToast,
+)
+const LifecycleDialog = useDialogLoader(
+  () => !!(managedRow.value && managementAction.value),
+  () => import('../LifecycleDialog.vue'),
+  closeManagementAction,
+  showToast,
+)
 // A new authorized map or a completed scan can arrive while history (or an
 // older read-only control response) is still in flight. Recheck just this
 // selection once per version instead of waiting for the next catalogue poll.
@@ -1805,6 +1817,7 @@ const {
   reportTerminal,
   rememberTerminal,
 } = useTerminalWorkspace({
+  sshTerminalEnabled,
   current,
   inspection: computed(() => {
     const row = managedRow.value
@@ -3331,14 +3344,24 @@ onBeforeUnmount(() => {
         <button type="button" class="primary interrupt-confirm" @click="confirmInterrupt">确认停止</button>
       </footer>
     </WorkspaceModal>
+    <WorkspaceModal
+      v-if="(creationOpen && !WorkspaceDialog) || (managedRow && managementAction && !LifecycleDialog)"
+      label="正在加载会话操作"
+      @close="creationOpen ? closeCreate() : closeManagementAction()"
+    >
+      <div class="dialog-body" role="status">正在加载会话操作…</div>
+      <footer class="dialog-footer">
+        <button class="outline" @click="creationOpen ? closeCreate() : closeManagementAction()">取消</button>
+      </footer>
+    </WorkspaceModal>
     <WorkspaceDialog
-      v-if="creationOpen"
+      v-if="creationOpen && WorkspaceDialog"
       :scoped="directorySource"
       @records="openCreationRecords"
       @close="closeCreate"
     />
     <LifecycleDialog
-      v-if="managedRow && managementAction"
+      v-if="managedRow && managementAction && LifecycleDialog"
       :key="rowKey(managedRow)"
       :inspect="inspectDeletion"
       :thread="managedRow.thread"
@@ -3356,7 +3379,7 @@ onBeforeUnmount(() => {
       @done="closeManagement"
     />
     <SessionManagement
-      v-else-if="menuRow"
+      v-else-if="menuRow && !managementAction"
       :key="rowKey(menuRow) + ':' + Number(swipePreview)"
       :section="swipePreview && swipePlan ? 'plan' : taskSection"
       @update:section="taskSection = $event"

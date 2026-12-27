@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { watch, ref, useId, nextTick, defineAsyncComponent } from 'vue'
-import { sshTerminalEnabled } from './adapters/deployment'
+import { useTerminalEnabled } from './shared/browser/deployment'
 import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
 import ProjectFeedback from './ProjectFeedback.vue'
@@ -28,6 +28,7 @@ const categories = {
   通知: 'M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4',
   更新: 'M20 10a8 8 0 0 0-14-3L4 10m0-6v6h6M4 14a8 8 0 0 0 14 3l2-3m0 6v-6h-6',
 }
+const sshTerminalEnabled = useTerminalEnabled()
 const tabs = (Object.keys(categories) as (keyof typeof categories)[]).filter(
   (tab) => tab !== '终端' || sshTerminalEnabled,
 )

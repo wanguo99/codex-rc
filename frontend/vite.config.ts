@@ -119,7 +119,8 @@ function shareJavaScriptGrammar(): Plugin {
 }
 
 // KaTeX stores each glyph as [depth, height, italic, skew, width].
-// Keep every original number and array, but omit trailing zero arguments.
+// Encode the exact values by frequency so the common metrics get short indexes.
+// Glyph arrays stay independent, including glyphs with identical dimensions.
 function compactMetrics(): Plugin {
   return {
     name: 'codex-rc-compact-metrics',
@@ -129,20 +130,29 @@ function compactMetrics(): Plugin {
       if (!id.endsWith('/katex/dist/katex.mjs')) return
       const declaration = /var fontMetricsData = (\{[\s\S]*?\n\});/
       const literal = source.match(declaration)?.[1]
-      if (!literal || source.includes('rcGlyph')) this.error('Review KaTeX metrics after updating KaTeX')
+      if (!literal || /rcGlyph|rcValues/.test(source)) this.error('Review KaTeX metrics after updating KaTeX')
+      const glyphs = Object.values(JSON.parse(literal) as Record<string, Record<string, number[]>>).flatMap(
+        (font) => Object.values(font),
+      )
+      const counts = new Map<number, number>()
+      for (const glyph of glyphs) {
+        if (!Array.isArray(glyph) || glyph.length !== 5 || !glyph.every(Number.isFinite))
+          this.error('Unexpected KaTeX glyph')
+        for (const v of glyph) if (v !== 0) counts.set(v, (counts.get(v) ?? 0) + 1)
+      }
+      const values = [0, ...[...counts].sort((a, b) => b[1] - a[1]).map(([v]) => v)]
+      const index = new Map(values.map((v, i) => [v, i]))
       const table = literal.replace(/\[[^\]]+\]/g, (glyph) => {
-        const values = JSON.parse(glyph)
-        if (values.length !== 5 || !values.every(Number.isFinite)) this.error('Unexpected KaTeX glyph')
-        const [depth, height, italic, skew, width] = glyph
-          .slice(1, -1)
-          .split(',')
-          .map((v) => v.trim())
-        const args = [width, height, depth, italic, skew]
-        while (args.length > 1 && args.at(-1) === '0') args.pop()
+        const [depth, height, italic, skew, width] = JSON.parse(glyph) as number[]
+        const args = [width, height, depth, italic, skew].map((v) => index.get(v))
+        while (args.length > 1 && args.at(-1) === 0) args.pop()
         return 'rcGlyph(' + args.join(',') + ')'
       })
-      const factory = 'function rcGlyph(w,h=0,d=0,i=0,s=0){return [d,h,i,s,w]}'
-      return source.replace(declaration, factory + 'var fontMetricsData = ' + table + ';')
+      const factory =
+        'const rcValues=' +
+        JSON.stringify(values) +
+        ';function rcGlyph(w,h=0,d=0,i=0,s=0){return [rcValues[d],rcValues[h],rcValues[i],rcValues[s],rcValues[w]]}'
+      return source.replace(declaration, () => factory + 'var fontMetricsData = ' + table + ';')
     },
   }
 }

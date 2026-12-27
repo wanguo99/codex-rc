@@ -14,8 +14,6 @@
   "app/RecoverySettings.vue :: generated DTO": 1,
   "app/RecoverySettings.vue :: imports request": 1,
   "app/RecoverySettings.vue :: uses request": 2,
-  "AppearancePanel.vue :: concrete adapter adapters/deployment.ts": 1,
-  "connectionHealth.ts :: generated DTO": 1,
   "domain/catalog.ts :: domain dependency sessionSorting.ts": 2,
   "domain/composer.ts :: domain dependency generated-api-v2.ts": 1,
   "domain/fileAttachments.ts :: browser type File": 1,
@@ -49,7 +47,5 @@
   "workspace/serviceUpdates.ts :: generated DTO": 1,
   "workspace/serviceUpdates.ts :: imports request": 1,
   "workspace/serviceUpdates.ts :: uses request": 1,
-  "workspace/SessionWorkspace.vue :: concrete adapter adapters/deployment.ts": 1,
-  "workspace/terminalSocket.ts :: network WebSocket": 1,
-  "workspace/terminalWorkspace.ts :: concrete adapter adapters/deployment.ts": 1
+  "workspace/terminalSocket.ts :: network WebSocket": 1
 }

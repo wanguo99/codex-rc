@@ -89,9 +89,12 @@ def adapt(tests: Path):
         }
     """
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
+    scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = original
+        if scoped_deployment and path.name == "proof-early-startup.test.mjs":
+            text = text.replace("mod.sshTerminalEnabled", "value.sshTerminal")
         for old, new in UPDATES.get(path.name.removesuffix(".test.mjs"), []):
             if old not in text:
                 raise ValueError(f"Review obsolete fixture override in {path.name}")

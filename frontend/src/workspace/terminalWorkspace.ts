@@ -1,5 +1,4 @@
 import { defineAsyncComponent, ref, shallowReactive, watch, type Ref } from 'vue'
-import { sshTerminalEnabled } from '../adapters/deployment'
 import type { EnvironmentSummary } from '../domain/environment'
 import {
   currentScope,
@@ -13,6 +12,7 @@ import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
 import { describeTerminals, useTerminalReports } from './terminalStatus'
 
 type Options = {
+  sshTerminalEnabled: boolean
   current: Readonly<Ref<Row | undefined>>
   inspection: Readonly<Ref<Row | undefined>>
   environments: Readonly<Ref<EnvironmentSummary[]>>
@@ -27,6 +27,7 @@ type Options = {
 /** The workbench owns the authorization signals. Terminal windows, pending
  * connections and observation lifetimes stay together in this controller. */
 export function useTerminalWorkspace(options: Options) {
+  const { sshTerminalEnabled } = options
   const { current, environments, versions, archived, workspaceModalOpen, showToast } = options
   const terminalReports = useTerminalReports(versions)
   watch(() => options.inspection.value && rowKey(options.inspection.value), terminalReports.cancel)

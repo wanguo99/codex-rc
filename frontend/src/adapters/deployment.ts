@@ -1,18 +1,20 @@
+import type { Deployment, DeploymentPort } from '../ports/deployment'
+
 export class DeploymentIncompatible extends Error {
   constructor() {
     super('无法识别部署或 API 版本不兼容，请重新检测。')
   }
 }
 
-export let sshTerminalEnabled = false
-
-type Deployment = { messageLimits: unknown }
-
 async function readMarker(path: string, signal: AbortSignal, credentials: RequestCredentials = 'omit') {
   const response = await fetch(path, { credentials, cache: 'no-store', signal })
   if (response.status === 404) return null
   if ([502, 503, 504].includes(response.status)) throw new Error('Codex RC 服务暂不可用')
-  if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
+  if (
+    !response.ok ||
+    response.headers.get('X-RC-Stub') === 'true' ||
+    !response.headers.get('content-type')?.includes('application/json')
+  )
     throw new DeploymentIncompatible()
   try {
     const value: unknown = await response.json()
@@ -30,8 +32,7 @@ export async function discoverDeployment(signal: AbortSignal): Promise<Deploymen
     !('modes' in marker) &&
     (marker.sshTerminal === undefined || typeof marker.sshTerminal === 'boolean')
   ) {
-    sshTerminalEnabled = marker.sshTerminal === true
-    return { messageLimits: marker.messageLimits }
+    return { messageLimits: marker.messageLimits, sshTerminal: marker.sshTerminal === true }
   }
   throw new DeploymentIncompatible()
 }
@@ -48,4 +49,10 @@ export async function supportsSharedLogin(signal: AbortSignal) {
   )
     throw new DeploymentIncompatible()
   return session.sharedLogin === true
+}
+
+export const probeDeployment: DeploymentPort = async (signal) => {
+  const [deployment, shared] = await Promise.all([discoverDeployment(signal), supportsSharedLogin(signal)])
+  if (!shared) throw new DeploymentIncompatible()
+  return deployment
 }

@@ -29,6 +29,12 @@ CURRENT = {
     "V2919": {133: "assert.equal(await toggle.innerText(), '关闭 Plan')"},
 }
 
+# A revised contract assertion has the same valid deployment input and
+# includes the new fail-closed terminal default. Bind to the entire expression.
+UPDATED = {
+    "V4958": "assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 }, sshTerminal: false })",
+}
+
 
 def source_line(anchor, line):
     """Translate the inventory runner's line back to the archived source."""
@@ -154,6 +160,7 @@ def reconcile(rows, labs):
     anchors = index(r for r in read("evidence/runtime/anchors.jsonl") if r.get("id") in selected)
     require(anchors.keys() == references.keys() == selected, "Missing runtime mappings")
     found = {}
+    replacements = set(CURRENT)
     delta = delta_cases()
     extra = {}
     builds = set()
@@ -166,6 +173,15 @@ def reconcile(rows, labs):
             path = ref["source"].rsplit(":", 1)[0]
             if path.startswith(HISTORY) != (meta["suite"] == "history"):
                 continue
+            if vid in UPDATED:
+                lines = (lab / "run" / path).read_text().splitlines()
+                candidates = [i for i, s in enumerate(lines, 1) if s.strip() == UPDATED[vid]]
+                if len(candidates) == 1:
+                    location = f"{path}:{candidates[0]}"
+                    if hits[location]:
+                        found.setdefault(vid, set()).add((lab.name, location))
+                        replacements.add(vid)
+                    continue
             if vid in CURRENT:
                 lines = (lab / "tests" / path.removeprefix(HISTORY)).read_text().splitlines()
                 if all(
@@ -186,7 +202,7 @@ def reconcile(rows, labs):
     for row in rows:
         refs = [vid for vid, (kind, _) in row["baseline"]["references"].items() if kind == "断言"]
         checks = {
-            ("replacement:" + vid if vid in CURRENT else vid): sorted(found[vid])
+            ("replacement:" + vid if vid in replacements else vid): sorted(found[vid])
             for vid in refs
             if vid in found
         }
