@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { isKnownTime } from './sessionSorting'
+import { isKnownTime } from './domain/sessionSorting'
 import { observeVisibility } from './observeVisibility'
 const props = defineProps<{ time?: number | null; kind: string }>()
 const emit = defineEmits<{ visible: [boolean] }>()

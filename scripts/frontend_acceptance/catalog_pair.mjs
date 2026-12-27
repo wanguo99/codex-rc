@@ -14,6 +14,11 @@ async function run(page, writes, activate) {
   const requests = []
   const activeResponses = new Map()
   const firstResponses = new Map()
+  // A workbench snapshot can refresh the first page between waiting for its
+  // button and dispatching the next request. Keep the issued opaque cursors
+  // for that target, limited to responses received before the dispatch.
+  const issued = new Map()
+  const before = new Map()
   const fields = (url) => new URL(url).searchParams
   const first = new RegExp('/api/v2/targets/[^/]+/threads\\?')
   const active = new RegExp('/api/v2/targets/[^/]+/active-threads$')
@@ -21,13 +26,19 @@ async function run(page, writes, activate) {
   const response = (resp) => {
     if (resp.status() !== 200) return
     if (active.test(resp.url())) activeResponses.set(identity(resp), resp)
-    if (first.test(resp.url()) && !fields(resp.url()).has('cursor')) firstResponses.set(identity(resp), resp)
+    if (first.test(resp.url()) && !fields(resp.url()).has('cursor')) {
+      const target = identity(resp)
+      firstResponses.set(target, resp)
+      if (!issued.has(target)) issued.set(target, [])
+      issued.get(target).push(resp)
+    }
   }
   page.on('response', response)
   await page.route(first, async (route) => {
     const url = route.request().url()
     requests.push(url)
     const cursor = fields(url).has('cursor')
+    if (cursor) before.set(url, [...(issued.get(identity(route.request())) ?? [])])
     if (cursor && requests.filter((s) => fields(s).has('cursor')).length === 1) await advance.pending
     if (!cursor) await history.pending
     await route.fallback()
@@ -106,7 +117,6 @@ async function run(page, writes, activate) {
     }
     for (const [index, { t, epoch, key }] of live.entries()) {
       const path = list + '/' + encodeURIComponent(t.id) + '/threads?'
-      const { nextCursor } = await firstResponses.get(t.id).json()
       const next = page.waitForResponse(
         (res) => res.url().startsWith(path) && fields(res.url()).has('cursor'),
       )
@@ -124,10 +134,23 @@ async function run(page, writes, activate) {
       const res = await next
       const data = await res.json()
       const q = fields(res.url())
+      const issuedHere = await Promise.all(
+        before.get(res.url()).map(async (response) => {
+          const page = await response.json()
+          const query = fields(response.url())
+          return (
+            page.targetId === t.id &&
+            page.epoch === epoch &&
+            !!page.nextCursor &&
+            page.nextCursor === q.get('cursor') &&
+            ['limit', 'search', 'archived'].every((name) => query.get(name) === q.get(name))
+          )
+        }),
+      )
       check(
         narrow ? 'W08-059' : 'W08-058',
         res.ok() &&
-          q.get('cursor') === nextCursor &&
+          issuedHere.some(Boolean) &&
           q.get('limit') === '30' &&
           q.get('search') === '' &&
           q.get('archived') === 'false' &&

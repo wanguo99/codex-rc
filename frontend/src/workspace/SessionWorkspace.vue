@@ -47,12 +47,10 @@ import { useOutgoingMessages } from './outgoingMessages'
 import { composerText } from '../domain/composer'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError } from '../api'
-import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
+import { SORT_OPTIONS, type SortMode } from '../domain/sessionSorting'
 import SessionRow from '../SessionRow.vue'
-import { useScopedPreferences } from './preferencesStore'
 import { isLifecycleBatch } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
-import type { Organization } from '../domain/preferences'
 import type { LifecycleAction, LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
 import { useDialogLoader } from './dialogLoader'
@@ -88,19 +86,21 @@ import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
 import {
   captureSessionAlerts,
   useCatalogCoordinator,
+  useSessionList,
+  useScopedPreferences,
+  useCatalogActions,
   useCatalogScan,
   resultTarget,
   useSessionCatalog,
   rowKey,
   type SessionRowRef as Row,
 } from '../features/catalog'
-import { useSessionList } from './sessionListStore'
 import { useSessionReorder } from './sessionReorderStore'
 import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
 import { useSessionManagement } from './sessionManagementStore'
 import { matchesSession } from '../appearance'
 import { useSessionInteractions } from './sessionInteractionStore'
-import { catalogFailure, workspaceReadReason } from './readFailure'
+import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
 import { useProjectFileUpload } from './projectFileUpload'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
@@ -319,24 +319,27 @@ async function writeForTargets<T>(targets: EnvironmentScope[], send: () => Promi
   if (!identityCurrent() || !targets.every(currentRowScope)) throw new Error('身份或连接已变化。')
   return result
 }
-const prefs = useScopedPreferences({
-  async readPreferences(scope, signal) {
-    if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
-    const snapshot = await props.adapter.readPreferences(scope, signal)
-    if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
-    if (
-      scopeKey(snapshot) === scopeKey(scope) &&
-      currentRowScope(scope) &&
-      (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
-    )
-      observeInputAccount(scope, snapshot.scope)
-    return snapshot
+const prefs = useScopedPreferences(
+  {
+    async readPreferences(scope, signal) {
+      if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
+      const snapshot = await props.adapter.readPreferences(scope, signal)
+      if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
+      if (
+        scopeKey(snapshot) === scopeKey(scope) &&
+        currentRowScope(scope) &&
+        (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
+      )
+        observeInputAccount(scope, snapshot.scope)
+      return snapshot
+    },
+    writePreferences: (current, data) =>
+      writeForTargets([current], () => props.adapter.writePreferences(current, data)),
+    writeSessionOrder: (pinned, order) =>
+      writeForTargets([...order.keys()], () => props.adapter.writeSessionOrder(pinned, order)),
   },
-  writePreferences: (current, data) =>
-    writeForTargets([current], () => props.adapter.writePreferences(current, data)),
-  writeSessionOrder: (pinned, order) =>
-    writeForTargets([...order.keys()], () => props.adapter.writeSessionOrder(pinned, order)),
-})
+  catalogFailure,
+)
 // Publish live data immediately, but wait for this account's first ordering
 // before showing a new connection in the list. Failed reads fall back to the catalog.
 const preparingTargets = computed(
@@ -403,6 +406,7 @@ const {
 } = useSessionList({
   canNotify,
   searchSource: {
+    classify: catalogFailure,
     read: (row, terms, signal) => props.adapter.searchHistory(row, terms, signal),
     current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
     expired: expire,
@@ -421,6 +425,7 @@ const {
   manualRank: prefs.manualRank,
   inputTime,
   timeSource: {
+    retryDelay: messageTimeRetryDelay,
     updating,
     read: (row, isArchived, signal) => props.adapter.readMessageTime(row, isArchived, signal),
     current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
@@ -442,7 +447,11 @@ watch([filter, targetFilter, mobile], () => {
 
 let toastTimer = 0
 const toast = ref('')
-const preferenceError = ref('')
+const { preferenceError, changePreference, markSeen, togglePin } = useCatalogActions(
+  prefs,
+  currentRow,
+  () => runtime.active,
+)
 const error = ref('')
 const reader = useTranscriptReader(
   props.adapter,
@@ -1368,23 +1377,6 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
   void open({ target: scope.target, epoch: scope.epoch, threadId })
   schedule()
 }
-async function changePreference(row: SessionRef, apply: (data: Organization) => void) {
-  preferenceError.value = ''
-  if (!currentRow(row) || !prefs.editable(row) || !runtime.active) return false
-  try {
-    return await prefs.change(row, apply)
-  } catch (e) {
-    preferenceError.value = (e as Error).message
-    return false
-  }
-}
-function togglePin(row: Row) {
-  void changePreference(row, (data) => {
-    data.pins = data.pins.includes(row.threadId)
-      ? data.pins.filter((id) => id !== row.threadId)
-      : [...data.pins, row.threadId]
-  })
-}
 const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReorder({
   batchMode,
   archived,
@@ -1753,19 +1745,6 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
     if (!runtime.active || signal.aborted || rememberedSession !== locator) return
     if (e instanceof ApiError && [403, 404].includes(e.status)) dismissOpenSession()
     else report(e)
-  }
-}
-function markSeen(ref: SessionRef) {
-  const row = currentRow(ref)
-  if (
-    runtime.active &&
-    row &&
-    document.visibilityState === 'visible' &&
-    prefs.loaded(row) &&
-    row.thread.lastAgentVersion &&
-    prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
-  ) {
-    void prefs.markSeen(ref, row.thread.lastAgentVersion, () => currentRow(ref)?.thread.lastAgentVersion)
   }
 }
 const {

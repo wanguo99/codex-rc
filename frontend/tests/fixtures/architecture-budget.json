@@ -1,5 +1,4 @@
 {
-  "domain/catalog.ts :: domain dependency sessionSorting.ts": 2,
   "domain/composer.ts :: domain dependency generated-api-v2.ts": 1,
   "domain/fileAttachments.ts :: browser type File": 1,
   "ModelPermissionsDialog.vue :: imports request": 1,

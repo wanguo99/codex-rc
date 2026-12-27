@@ -8,7 +8,7 @@ import {
   type SessionRef,
 } from '../../domain/scope'
 import type { ThreadSummary } from '../../domain/session'
-import { isKnownTime } from '../../sessionSorting'
+import { isKnownTime } from '../../domain/sessionSorting'
 
 export type SessionRowRef = SessionRef & {
   muted?: boolean

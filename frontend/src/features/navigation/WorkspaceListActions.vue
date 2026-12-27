@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { media } from '../../shared/browser/media'
 import { onBeforeUnmount, ref } from 'vue'
-import type { SortMode } from '../../sessionSorting'
+import type { SortMode } from '../../domain/sessionSorting'
 
 defineProps<{
   mobile: boolean

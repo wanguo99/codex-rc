@@ -1,9 +1,8 @@
 import { computed, onScopeDispose, shallowReactive, shallowRef, triggerRef, watch, type Ref } from 'vue'
-import { ApiError, readRetryDelay } from '../api'
-import type { SessionRef } from '../domain/scope'
-import type { SessionTimes } from '../domain/session'
-import { isKnownTime, type SortMode } from '../sessionSorting'
-import { rowKey, type SessionRowRef as Row } from '../features/catalog'
+import type { SessionRef } from '../../domain/scope'
+import type { SessionTimes } from '../../domain/session'
+import { isKnownTime, type SortMode } from '../../domain/sessionSorting'
+import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
 export type SessionTimeSource = {
   updating: () => boolean
@@ -11,6 +10,7 @@ export type SessionTimeSource = {
   current: (row: Row, signal: AbortSignal) => boolean
   // Local key from the verified workspace. No identity request per row.
   identityKey: () => string
+  retryDelay(error: unknown): number | undefined
 }
 type Entry = { row: Row; key: string; archived: boolean }
 type Failure = { count: number; exhausted: boolean; timer?: ReturnType<typeof setTimeout> }
@@ -111,14 +111,9 @@ export function useSessionMessageTimes(
       trimCache()
     } catch (error) {
       if (!current()) return
-      const wait = readRetryDelay(error)
-      const transient =
-        !!wait ||
-        (error instanceof ApiError && (error.transientRead || [502, 503, 504].includes(error.status))) ||
-        error instanceof TypeError ||
-        (error instanceof DOMException && error.name === 'TimeoutError')
+      const wait = source.retryDelay(error)
       const count = (retries.get(key)?.count ?? 0) + 1
-      const retry: Failure = { count, exhausted: !transient || count > 2 }
+      const retry: Failure = { count, exhausted: wait === undefined || count > 2 }
       if (!retry.exhausted)
         retry.timer = setTimeout(
           () => {

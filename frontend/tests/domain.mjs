@@ -24,7 +24,7 @@ import {
 } from '../src/domain/environment.ts'
 import { operationBlocked, confirmedCreation } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
-import { useSessionFilters } from '../src/sessionFilters.ts'
+import { useSessionFilters } from '../src/features/catalog/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'

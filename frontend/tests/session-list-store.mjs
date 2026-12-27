@@ -20,7 +20,7 @@ test.after(() => vite.close())
 const { useSessionCatalog, rowKey, captureSessionAlerts } = await vite.ssrLoadModule(
   '/src/features/catalog/sessionCatalogStore.ts',
 )
-const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
+const { useScopedPreferences } = await vite.ssrLoadModule('/src/features/catalog/preferencesStore.ts')
 const { appearancePort } = await vite.ssrLoadModule('/src/adapters/v2/appearance.ts')
 const { useWorkspaceAppearance } = await vite.ssrLoadModule(
   '/src/features/settings/useWorkspaceAppearance.ts',
@@ -31,8 +31,8 @@ const { useTranscriptSubscription } = await vite.ssrLoadModule(
 )
 const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/application/realtime/workspaceSync.ts')
 const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment.ts')
-const { useSessionList } = await vite.ssrLoadModule('/src/workspace/sessionListStore.ts')
-const { catalogFailure } = await vite.ssrLoadModule('/src/workspace/readFailure.ts')
+const { useSessionList } = await vite.ssrLoadModule('/src/features/catalog/sessionListStore.ts')
+const { catalogFailure, messageTimeRetryDelay } = await vite.ssrLoadModule('/src/workspace/readFailure.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/features/catalog/sessionPaginationStore.ts')
 const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
 const { useSessionManagement } = await vite.ssrLoadModule('/src/workspace/sessionManagementStore.ts')
@@ -50,7 +50,7 @@ const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
 const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
-const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/sessionGroups.ts')
+const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/domain/sessionGroups.ts')
 const { useSessionDrafts } = await vite.ssrLoadModule('/src/workspace/draftsStore.ts')
 
 const east = { target: 'east', epoch: 'first' }
@@ -85,7 +85,7 @@ const quietTimes = {
   identityKey: () => 'first-owner',
   current: (_row, signal) => !signal.aborted,
 }
-function state(t, timeSource = quietTimes, prefs) {
+function state(t, timeSource = quietTimes, prefs, searchSource) {
   const scope = effectScope()
   t.after(() => scope.stop())
   return scope.run(() => {
@@ -94,6 +94,7 @@ function state(t, timeSource = quietTimes, prefs) {
     const appearance = ref(defaults())
     const canNotify = (row) => !appearance.value.mutedSessions.some(matchesSession(row))
     const list = useSessionList({
+      searchSource,
       appearance,
       canNotify,
       environments: ref([east, west].map((scope) => ({ ...scope, label: scope.target }))),
@@ -105,7 +106,7 @@ function state(t, timeSource = quietTimes, prefs) {
       editable: prefs?.editable ?? (() => true),
       manualRank: prefs?.manualRank,
       inputTime: catalog.inputTime,
-      timeSource,
+      timeSource: { retryDelay: messageTimeRetryDelay, ...timeSource },
     })
     return { ...catalog, ...list, preferences, scope, appearance, canNotify }
   })
@@ -587,6 +588,81 @@ test('pagination deduplicates in-flight loads, preserves earlier rows, and rejec
   assert.equal(p.requestedDepth(west), 3)
 })
 
+test('W09-039–045: message searches cancel on scope change, isolate equal IDs and discard obsolete excerpts', async (t) => {
+  const source = {
+    classify: catalogFailure,
+    current: (_row, signal) => !signal.aborted,
+    forbidden: (row) => events.push(['forbidden', row.target]),
+    expired: () => events.push(['expired']),
+    read(row, query, signal) {
+      const pending = Promise.withResolvers()
+      requests.push({ row, query, signal, ...pending })
+      return pending.promise
+    },
+  }
+  const requests = [],
+    events = []
+  const s = state(t, quietTimes, undefined, source)
+  s.catalog.value = [ready(page(east, [thread('same', 20)])), ready(page(west, [thread('same', 10)]))]
+  s.search.value = 'test history'
+  s.submitSearch()
+  const first = s.searchMessages()
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].row.target, east.target)
+  s.targetFilter.value = west.target
+  assert.equal(requests[0].signal.aborted, true)
+  requests[0].resolve({ matches: [{ excerpt: 'obsolete' }] })
+  await first
+  assert.equal(s.searchBusy.value, false)
+  assert.equal(s.scans.size, 0)
+  assert.deepEqual(s.visibleRows.value, [])
+  const current = s.searchMessages()
+  assert.equal(requests[1].row.target, west.target)
+  assert.deepEqual(requests[1].query, { text: 'test history', cursor: null, archived: false, keywords: true })
+  requests[1].resolve({ matches: [{ excerpt: 'verified' }], partialCount: 1 })
+  await current
+  assert.match(s.searchStatus.value, /部分/)
+  assert.deepEqual(
+    s.visibleRows.value.map((row) => row.target),
+    [west.target],
+  )
+  s.targetFilter.value = ''
+  const rejected = s.searchMessages()
+  requests[2].reject(new ApiError('fixture', 403))
+  await t.waitFor(() => assert.equal(requests.length, 4))
+  requests[3].reject(new ApiError('fixture', 401))
+  await rejected
+  assert.deepEqual(events, [['forbidden', east.target], ['expired']])
+  assert.equal(s.scans.size, 1)
+  assert.equal(s.searchBusy.value, false)
+  s.clearSearch()
+  assert.equal(s.scans.size, 0)
+})
+
+test('W09-053/056: changing one target preference invalidates only its saved ranks and pins', (t) => {
+  const s = state(t)
+  s.catalog.value = [
+    ready(page(east, [thread('a', 20), thread('b', 10)])),
+    ready(page(west, [thread('a', 20), thread('b', 10)])),
+  ]
+  s.sort.value = 'manual'
+  const names = () =>
+    s.groups.value.map((group) => [group.pinned, group.rows.map((r) => r.target + '/' + r.threadId)])
+  s.preferences.value.east.pins = ['b']
+  s.preferences.value.west.manualOrder = ['b', 'a']
+  assert.deepEqual(names(), [
+    [true, ['east/b']],
+    [false, ['east/a', 'west/b', 'west/a']],
+  ])
+  s.preferences.value.west.manualOrder.reverse()
+  assert.deepEqual(names(), [
+    [true, ['east/b']],
+    [false, ['east/a', 'west/a', 'west/b']],
+  ])
+  s.preferences.value.east.pins = []
+  assert.deepEqual(names(), [[false, ['east/a', 'west/a', 'east/b', 'west/b']]])
+})
+
 test('pins outrank pending sessions across devices even with manual order or matching IDs', (t) => {
   const s = state(t)
   s.preferences.value.east.pins = ['pin-a', 'pin-b']
@@ -705,7 +781,7 @@ async function scopedPreferences(t, port) {
   await renderToString(
     createSSRApp({
       setup() {
-        prefs = useScopedPreferences(port)
+        prefs = useScopedPreferences(port, catalogFailure)
         return () => null
       },
     }),

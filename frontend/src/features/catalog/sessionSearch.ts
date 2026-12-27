@@ -1,11 +1,17 @@
 import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
-import { ApiError } from '../api'
-import type { WorkspaceAdapter } from '../adapters/ports'
-import { rowKey, type SessionRowRef as Row } from '../features/catalog'
+import type { CatalogFailure } from './catalogSource'
+import type { HistorySearchPage } from '../../domain/session'
+import type { SessionRef } from '../../domain/scope'
+import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
 type Scan = { cursor: string | null; excerpt?: string; partial: boolean }
 export type SearchSource = {
-  read: WorkspaceAdapter['searchHistory']
+  read(
+    row: SessionRef,
+    query: { text: string; cursor: string | null; archived: boolean; keywords: true },
+    signal: AbortSignal,
+  ): Promise<HistorySearchPage>
+  classify: CatalogFailure
   current: (row: Row, signal: AbortSignal) => boolean
   expired: () => void
   forbidden: (row: Row) => void
@@ -94,11 +100,12 @@ export function useSessionSearch(
             })
         } catch (e) {
           if (ctl.signal.aborted || !source.current(row, ctl.signal)) break
-          if (e instanceof ApiError && e.status === 401) {
+          const failure = source.classify(e)
+          if (failure === 'expired') {
             source.expired()
             break
           }
-          if (e instanceof ApiError && [403, 404].includes(e.status)) source.forbidden(row)
+          if (failure === 'denied') source.forbidden(row)
           if (keys.value.has(key)) scans.set(key, { cursor: null, partial: true })
         }
       }

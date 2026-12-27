@@ -6,7 +6,7 @@ import type { ModelChoice, ModelOption } from './domain/usage'
 import type { LifecyclePort } from './adapters/ports'
 import type { DirectorySelection } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
-import { directoryName } from './sessionGroups'
+import { directoryName } from './domain/sessionGroups'
 import { useDialogFocus } from './shared/accessibility/dialogFocus'
 
 const DirectoryBrowser = defineAsyncComponent(() => import('./workspace/DirectoryBrowser.vue'))

@@ -1,17 +1,23 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
-import type { Appearance } from '../appearance'
-import { filterRows, sortRows, sections, showsAttention, showsUnread, type Filter } from '../domain/catalog'
-import type { CatalogQuery, EnvironmentSummary } from '../domain/environment'
-import type { Organization } from '../domain/preferences'
-import type { SortMode } from '../sessionSorting'
-import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
-import { rowKey, type SessionRowRef as Row } from '../features/catalog'
+import {
+  filterRows,
+  sortRows,
+  sections,
+  showsAttention,
+  showsUnread,
+  type Filter,
+} from '../../domain/catalog'
+import type { CatalogQuery, EnvironmentSummary } from '../../domain/environment'
+import type { Organization } from '../../domain/preferences'
+import type { SortMode } from '../../domain/sessionSorting'
+import { useSessionFilters, type SessionFilterGroup } from './sessionFilters'
+import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 import { useSessionMessageTimes, type SessionTimeSource } from './sessionMessageTimes'
 import { useSessionSearch, type SearchSource } from './sessionSearch'
 
 type Options = {
   searchSource: SearchSource
-  appearance: Ref<Appearance>
+  appearance: Ref<{ sessionSort: SortMode }>
   canNotify: (row: Row) => boolean
   environments: Ref<EnvironmentSummary[]>
   refs: Readonly<Ref<Row[]>>

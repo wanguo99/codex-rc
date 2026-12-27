@@ -1,4 +1,4 @@
-import { isSortMode, type SortMode } from './sessionSorting'
+import { isSortMode, type SortMode } from './domain/sessionSorting'
 import { isThemePreference, PUBLIC_THEME } from './shared/browser/documentTheme'
 import {
   CHAT_BUTTONS,

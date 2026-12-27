@@ -1,9 +1,9 @@
 import type { DragSlot } from '../rowDrag'
 import { shallowRef, watch, type Ref, type WatchSource } from 'vue'
 import type { SessionRef } from '../domain/scope'
-import type { SortMode } from '../sessionSorting'
+import type { SortMode } from '../domain/sessionSorting'
 import { rowKey, type SessionRowRef as Row } from '../features/catalog'
-import type { useScopedPreferences } from './preferencesStore'
+import type { useScopedPreferences } from '../features/catalog'
 
 type Options = {
   batchMode: Readonly<Ref<boolean>>

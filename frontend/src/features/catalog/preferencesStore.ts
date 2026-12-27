@@ -1,20 +1,21 @@
 import { onBeforeUnmount, ref, shallowReactive } from 'vue'
-import { ApiError } from '../api'
-import { scopeKey, sessionRefKey, type SessionRef, type EnvironmentScope as Scope } from '../domain/scope'
+import type { CatalogFailure } from './catalogSource'
+import type { SessionRowRef as Row } from './sessionCatalogStore'
+import { scopeKey, sessionRefKey, type SessionRef, type EnvironmentScope as Scope } from '../../domain/scope'
 import {
   emptyOrganization,
   type Organization,
   type PreferencePort,
   type SessionOrder,
   type PreferenceSnapshot as View,
-} from '../domain/preferences'
+} from '../../domain/preferences'
 const empty = emptyOrganization()
 const key = scopeKey
 const ACCOUNT_RETRY_MS = 30_000
 const INITIAL_ORDER_WAIT_MS = 250
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
-export function useScopedPreferences(port: PreferencePort) {
+export function useScopedPreferences(port: PreferencePort, classify: CatalogFailure) {
   const records = ref<Record<string, View>>({})
   const notices = ref<Record<string, string>>({})
   const busy = ref<Record<string, boolean>>({})
@@ -135,7 +136,7 @@ export function useScopedPreferences(port: PreferencePort) {
     } catch (e) {
       if (active)
         failure =
-          e instanceof ApiError && e.status === 409
+          classify(e) === 'conflict'
             ? '其他设备已更新偏好，已刷新，请重新应用本次修改。'
             : e instanceof Error
               ? e.message
@@ -280,4 +281,46 @@ export function useScopedPreferences(port: PreferencePort) {
     prune,
     key,
   }
+}
+
+// Only the latest visible reply can be marked read. Pending approvals have an
+// independent lifecycle and are never acknowledged by a preference edit.
+export function useCatalogActions(
+  prefs: ReturnType<typeof useScopedPreferences>,
+  currentRow: (ref: SessionRef) => Row | undefined,
+  active: () => boolean,
+) {
+  const preferenceError = ref('')
+  async function changePreference(row: SessionRef, apply: (data: Organization) => void) {
+    preferenceError.value = ''
+    if (!currentRow(row) || !prefs.editable(row) || !active()) return false
+    try {
+      return await prefs.change(row, apply)
+    } catch (e) {
+      preferenceError.value = (e as Error).message
+      return false
+    }
+  }
+  function togglePin(row: Row) {
+    void changePreference(row, (data) => {
+      data.pins = data.pins.includes(row.threadId)
+        ? data.pins.filter((id) => id !== row.threadId)
+        : [...data.pins, row.threadId]
+    })
+  }
+  function markSeen(ref: SessionRef) {
+    const row = currentRow(ref)
+    if (
+      active() &&
+      row &&
+      document.visibilityState === 'visible' &&
+      prefs.loaded(row) &&
+      row.thread.lastAgentVersion &&
+      prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
+    ) {
+      void prefs.markSeen(ref, row.thread.lastAgentVersion, () => currentRow(ref)?.thread.lastAgentVersion)
+    }
+  }
+
+  return { preferenceError, changePreference, togglePin, markSeen }
 }

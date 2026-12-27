@@ -1,4 +1,4 @@
-import { compareThreads, compareNames, isAbnormal, type SortMode } from '../sessionSorting'
+import { compareThreads, compareNames, isAbnormal, type SortMode } from './sessionSorting'
 import type { EnvironmentScope } from './scope'
 import type { ThreadSummary } from './session'
 import { applyScopedManualOrder } from './manualOrder'
@@ -25,7 +25,7 @@ export type CatalogPreference = {
   manualOrder: string[]
   seen: Record<string, string | null>
 }
-export type { SortMode } from '../sessionSorting'
+export type { SortMode } from './sessionSorting'
 export type Filter = 'all' | 'attention' | 'archived' | 'active' | 'loaded' | 'unloaded' | 'unread' | 'error'
 export type Section<T> = {
   id: 'pinned:flat' | 'flat'
@@ -61,14 +61,31 @@ export function sortRows<T extends CatalogRow>(
   manualRank?: (r: T) => number | undefined,
   editable: (r: T) => boolean = () => true,
 ): T[] {
-  const rank = (r: T) => {
-    const i = pref(r).manualOrder.indexOf(r.thread.id)
-    return i < 0 ? Number.MAX_SAFE_INTEGER : i
+  // Derive each row's tier once per snapshot. The comparison step must not
+  // rescan a target's saved pins or manual order on every comparison.
+  const pinned = new Set<T>()
+  const localRanks = new Map<T, number>()
+  const accounts = new Map<CatalogPreference, { pins: Set<string>; ranks: Map<string, number> }>()
+  for (const row of rows) {
+    const organization = pref(row)
+    let index = accounts.get(organization)
+    if (!index) {
+      const ranks = new Map<string, number>()
+      if (mode === 'manual')
+        organization.manualOrder.forEach((id, i) => {
+          if (!ranks.has(id)) ranks.set(id, i)
+        })
+      index = { pins: new Set(organization.pins), ranks }
+      accounts.set(organization, index)
+    }
+    if (index.pins.has(row.thread.id)) pinned.add(row)
+    const rank = index.ranks.get(row.thread.id)
+    if (rank !== undefined) localRanks.set(row, rank)
   }
   const sorted = [...rows].sort((a, b) => {
+    const tier = Number(pinned.has(b)) - Number(pinned.has(a))
+    if (tier) return tier
     const pending = Number(showsAttention(b)) - Number(showsAttention(a))
-    const pinned = Number(pref(b).pins.includes(b.thread.id)) - Number(pref(a).pins.includes(a.thread.id))
-    if (pinned) return pinned
     if (pending) return pending
     return (
       compareThreads(a, b, mode, (r) => r.thread, time) ||
@@ -79,11 +96,10 @@ export function sortRows<T extends CatalogRow>(
   if (mode !== 'manual') return sorted
   // Restore older per-target orders first, then combine editable slots across
   // accounts. Pending and read-only rows keep their places during a drag.
-  const pinned = (r: T) => pref(r).pins.includes(r.thread.id)
   const local = applyScopedManualOrder(
     sorted,
-    (r) => (showsAttention(r) ? null : JSON.stringify([r.target, r.epoch, pinned(r)])),
-    rank,
+    (r) => (showsAttention(r) ? null : JSON.stringify([r.target, r.epoch, pinned.has(r)])),
+    (r) => localRanks.get(r) ?? Number.MAX_SAFE_INTEGER,
   )
   if (!manualRank) return local
   return applyScopedManualOrder(
@@ -92,8 +108,8 @@ export function sortRows<T extends CatalogRow>(
       if (showsAttention(r) || !editable(r)) return null
       // A filtered first move leaves hidden legacy rows with only a local slot.
       // Keep that slot, but let genuinely new rows follow ranked sessions.
-      if (manualRank(r) === undefined && pref(r).manualOrder.includes(r.thread.id)) return null
-      return String(pinned(r))
+      if (manualRank(r) === undefined && localRanks.has(r)) return null
+      return String(pinned.has(r))
     },
     (r) => manualRank(r) ?? Number.MAX_VALUE,
   )

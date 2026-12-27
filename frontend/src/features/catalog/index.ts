@@ -7,3 +7,7 @@ export {
 } from './sessionCatalogStore'
 export { useCatalogCoordinator } from './useCatalogCoordinator'
 export { useCatalogScan } from './useCatalogScan'
+
+export { useSessionList } from './sessionListStore'
+export { useScopedPreferences, useCatalogActions } from './preferencesStore'
+export type { SessionFilterGroup, SessionFilterKind, SessionFilterSelection } from './sessionFilters'

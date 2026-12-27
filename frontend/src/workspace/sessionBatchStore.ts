@@ -8,10 +8,10 @@ import {
 } from '../domain/lifecycle'
 import type { Organization } from '../domain/preferences'
 import { scopeKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
-import type { SessionFilterSelection } from '../sessionFilters'
+import type { SessionFilterSelection } from '../features/catalog'
 import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
 import type { useLifecycle } from './lifecycleStore'
-import type { useScopedPreferences } from './preferencesStore'
+import type { useScopedPreferences } from '../features/catalog'
 import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 
 export const lifecycleBatchLabels = { archive: '归档', unarchive: '恢复归档', delete: '永久删除' } as const
