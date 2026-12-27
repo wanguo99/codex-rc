@@ -1,0 +1,101 @@
+"""Negative controls for branch evidence. Runtime results are never edited."""
+
+import json
+from pathlib import Path
+import tempfile
+from unittest import TestCase, main
+from unittest.mock import patch
+
+from condition_assertions import strip_probe
+from hits import delta_cases, read_run, relocation, source_line
+from run_browser import digest, log_digests
+
+
+class EvidenceTests(TestCase):
+    def setUp(self):
+        private = tempfile.TemporaryDirectory()
+        self.addCleanup(private.cleanup)
+        self.lab = Path(private.name)
+        self.copy = self.lab / "run/frontend/tests/example.mjs"
+        self.copy.parent.mkdir(parents=True)
+        (self.lab / "tests").mkdir()
+        (self.lab / "tools").mkdir()
+        self.copy.write_text("other\nassert.equal(a,b)\nnew\n")
+        (self.lab / "assertions.jsonl").write_text('{"frontend/tests/example.mjs:2": 1}\n')
+        self.record = {
+            "exitCode": 0,
+            "frontend": digest(self.lab / "run/frontend"),
+            "source": digest(self.lab / "run/frontend/src"),
+            "assets": digest(self.lab / "run/frontend/dist"),
+            "tests": digest(self.lab / "tests"),
+            "tools": digest(self.lab / "tools"),
+            "logs": log_digests(self.lab),
+            "assertionLines": 1,
+        }
+        self.save()
+
+    def save(self):
+        (self.lab / "run.json").write_text(json.dumps(self.record))
+
+    def test_good_run(self):
+        _, hits = read_run(self.lab)
+        self.assertEqual(hits["frontend/tests/example.mjs:2"], 1)
+
+    def test_delta_locations(self):
+        self.assertEqual(len(delta_cases()), 44)
+
+    def test_runtime_coordinates(self):
+        self.assertEqual(source_line({"id": "V0270", "source": "a:586", "actual": "a:587"}, 587), 586)
+        with self.assertRaisesRegex(ValueError, "expanded range"):
+            source_line({"id": "new", "source": "a:4-5", "actual": "a:4-6"}, 4)
+
+    def test_modified_helper(self):
+        (self.lab / "tools/example.js").write_text("throw Error()")
+        with self.assertRaisesRegex(ValueError, "helper"):
+            read_run(self.lab)
+
+    def test_swapped_assertion(self):
+        (self.lab / "assertions.jsonl").write_text('{"frontend/tests/example.mjs:3": 1}\n')
+        with self.assertRaisesRegex(ValueError, "modified"):
+            read_run(self.lab)
+
+    def test_probe_anchors(self):
+        path = "docs/web-feature-inventory/tests/startup.test.mjs"
+        original = "工作台资源未加载"
+        suffix = "; await proof.startup(page, reloadLink(page))"
+        self.assertEqual(strip_probe(path, 155, original + suffix), original)
+        self.assertEqual(strip_probe(path, 154, original + suffix), original + suffix)
+        self.assertEqual(strip_probe(path, 155, "changed" + suffix), "changed" + suffix)
+
+    def test_incomplete_or_failed(self):
+        for code in (None, 1):
+            self.record["exitCode"] = code
+            self.save()
+            with self.assertRaisesRegex(ValueError, "green"):
+                read_run(self.lab)
+
+    def test_modified_test(self):
+        self.copy.write_text("throw Error()")
+        with self.assertRaisesRegex(ValueError, "snapshot"):
+            read_run(self.lab)
+
+    def test_truncated_observations(self):
+        (self.lab / "assertions.jsonl").write_text("")
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            read_run(self.lab)
+
+    def test_move_and_rewrite(self):
+        with patch("hits.original", return_value=["assert.equal(a,b)", "old"]):
+            self.assertEqual(relocation(self.lab, "frontend/tests/example.mjs", "base"), {1: 2})
+
+    def test_duplicate_moves_need_unique_context(self):
+        old = ["start", "assert.ok(x)", "end", "repeat", "assert.ok(x)"]
+        self.copy.write_text("insert\nstart\nassert.ok(x)\nend\nother\nassert.ok(x)\n")
+        with patch("hits.original", return_value=old):
+            moves = relocation(self.lab, "frontend/tests/example.mjs", "base")
+            self.assertEqual(moves[2], 3)
+            self.assertNotIn(5, moves)
+
+
+if __name__ == "__main__":
+    main()

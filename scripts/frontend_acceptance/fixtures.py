@@ -1,0 +1,112 @@
+"""Branch fixture overrides. Retain original paths and line numbers for auditing."""
+
+from pathlib import Path
+from current_controls import PLAN_CONTROLS
+
+# Explicitly opt into the menu behaviour that was the default in older builds.
+MENU = "{ personal: { revision: 1, settings: { chatSwipeLeft: 'menu' } }, ...phone }"
+UPDATES = {
+    # The toolbar's disclosure precedes the rich text in the current slot.
+    **{
+        name: [("p.locator('details').first()", "p.locator('details:not(.plan-tool)').first()")]
+        for name in ("proof-mid-render", "render-charts", "render-markup")
+    },
+    "planning-tools": [("/可用性尚未核实/", "/尚未收到阶段清单，无法确认工具是否生效/")],
+    "review-plan-dismiss": [("touch ? phone : {}", "touch ? " + MENU + " : {}")],
+    # The new top action would auto-scroll into view before a pointer click.
+    # Focus first, scroll to the end, then activate with Enter so that the
+    # original assertions still exercise an actual non-zero restore.
+    "review-mid": [
+        ("button(p, '查看' + name)", "button(p, name === '任务目标' ? '创建或执行' : '查看' + name)"),
+        (
+            "const planTop = (await scrollDown()",
+            "await action('任务目标').focus(); const planTop = (await scrollDown()",
+        ),
+        ("await action('任务目标').click()", "await p.keyboard.press('Enter')"),
+    ],
+    "refresh-plan-return": [
+        # The mode toggle is now a button. Continue checking input and label
+        # gesture boundaries alongside the existing synthetic select/textarea.
+        ("'.dialog-header', 'input', 'label', 'summary'", "'.dialog-header', 'summary'"),
+        ("'<select></select><textarea>", "'<input><label>模式</label><select></select><textarea>"),
+    ],
+    "refresh-terminal-guards": [("    phone,\n    (ws, frame)", "    " + MENU + ",\n    (ws, frame)")],
+    # The browser hides <details> before the Vue toggle handler has unmounted
+    # the conditional content. Wait for the latter before checking the label.
+    "decisions-approval": [("await gone(content)", "await content.waitFor({ state: 'detached' })")],
+    "refresh-menu-frame": [("}, phone))", "}, " + MENU + "))")],
+    "probes-plans": [("    phone,\n    details,", "    " + MENU + ",\n    details,")],
+    "planning-stages": [
+        (
+            "'已完成',\n    '进行中',\n    '待开始',\n    '上次进行中',\n    '未知',",
+            "'未知',\n    '上次进行中',\n    '待开始',\n    '进行中',\n    '已完成',",
+        ),
+        ("'设置任务目标'", "'创建目标'"),
+    ],
+    **PLAN_CONTROLS,
+    "paths-early-navigation": [
+        ("const compact = { ...phone,", "const compact = { ..." + MENU + ","),
+    ],
+    "auto-gestures": [
+        ("'chatMenu'", "'chatForward'"),
+        ("'previewMenu'", "'previewForward'"),
+    ],
+    "early-navigation": [
+        ("const handset = { ...phone, ...desk }", "const handset = { ..." + MENU + ", ...desk }")
+    ],
+    "navigation": [("}, phone))", "}, " + MENU + "))")],
+    "planning-mode": [
+        (
+            "await p.getByText(/新开一轮核对进度/).waitFor()",
+            "assert.equal(await action.getAttribute('title'), '发消息整理阶段清单')",
+        ),
+        (
+            "await p.getByText(/向当前轮发送进度请求/).waitFor()",
+            "assert.equal(await action.getAttribute('title'), '追加消息核对进度')",
+        ),
+        ("已发送，等待 Codex 上报", "已发送，等待 Codex 回复"),
+    ],
+}
+
+
+def adapt(tests: Path):
+    changes = {}
+    # Older isolated mounts lack the stage order supplied by the workspace.
+    harness = tests / "harness.mjs"
+    entry = "window.props=Vue.reactive(props)"
+    content = harness.read_text()
+    setup = """
+        if (path.endsWith("ComposerStatus.vue")) props.buttons ??= ["plan","terminal","planMode"];
+        if (path.endsWith("TaskProgress.vue")) props.stageSort ??= {value:"reverse"};
+        if (path.endsWith("TaskPlan.vue")) {
+            props.sort ??= {value:"reverse"};
+            const actions = (await import("/src/workspace/PlanActions.vue")).default;
+            slots.default = args => Vue.h(actions, {
+                ...args, thread: window.props.thread, writable: true, busy: window.props.busy,
+                scope: { target:"fixture", epoch:"current", threadId:"fixture" },
+                environment:"fixture", onGoal: value => window.calls.push(["goal", value])
+            });
+        }
+    """
+    harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
+    for path in sorted(tests.rglob("*.test.mjs")):
+        original = path.read_text()
+        text = original
+        for old, new in UPDATES.get(path.name.removesuffix(".test.mjs"), []):
+            if old not in text:
+                raise ValueError(f"Review obsolete fixture override in {path.name}")
+            text = text.replace(old, new)
+        # PlanActions now distinguishes initial generation and subsequent updates.
+        text = text.replace("'更新工作计划'", "/^(生成计划|更新计划)$/")
+        text = text.replace("'设置任务目标'", "/^(创建或执行|创建目标)$/")
+        text = text.replace("'查看任务目标'", "'创建或执行'")
+        if text != original:
+            changes[str(path.relative_to(tests))] = [
+                n
+                for n, (before, after) in enumerate(
+                    zip(original.splitlines(), text.splitlines(), strict=True), 1
+                )
+                if before != after
+            ]
+            path.write_text(text)
+    return changes

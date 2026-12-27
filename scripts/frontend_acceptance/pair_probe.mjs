@@ -35,7 +35,8 @@ async function login(narrow) {
       if (new URL(socket.url()).pathname !== '/api/v2/events') return
       socket.on('framereceived', ({ payload }) => {
         const frame = JSON.parse(payload)
-        if (frame.type === 'mutes.changed' && frame.revision === 1) report.peerNotification = true
+        if (frame.type === 'mutes.changed' && frame.schemaVersion === 2 && frame.revision === 1)
+          report.peerNotification = true
       })
     })
   }
@@ -138,6 +139,11 @@ async function preferences(desktop, phone) {
   await panel.getByRole('combobox', { name: '手机会话左滑' }).selectOption('menu')
   for (const name of ['工作计划按钮', 'Plan 模式开关'])
     await panel.getByRole('switch', { name, exact: true }).uncheck()
+  const editorRequests = []
+  const record = (request) => {
+    if (request.url() === settingsPath) editorRequests.push(request.method())
+  }
+  desktop.on('request', record)
   const peer = success ? readSettings(phone) : null
   const [reply] = await Promise.all([
     desktop.waitForResponse((r) => r.url() === settingsPath && r.request().method() === 'PUT'),
@@ -153,13 +159,19 @@ async function preferences(desktop, phone) {
   assert.equal(await (success ? failed : saved).count(), 0)
   await button(panel, '关闭设置').click()
   await panel.waitFor({ state: 'hidden' })
+  // Count any automatic H015 read separately from the manual reopen below.
+  report.beforeReopen = editorRequests.slice()
+  if (!success) assert.deepEqual(report.beforeReopen, ['PUT'])
   const after = await open()
+  desktop.off('request', record)
+  report.afterReopen = editorRequests.slice()
   if (success) {
     assert.equal(after.revision, 1)
     assert.deepEqual(after.settings, { popupExceptions: [], ...report.appearance.settings })
     assert.deepEqual(await (await peer).json(), after)
     assert.ok(report.peerNotification)
   } else {
+    assert.deepEqual(report.afterReopen, ['PUT', 'GET'])
     assert.deepEqual(after, before)
     assert.equal(report.peerNotification, false)
   }

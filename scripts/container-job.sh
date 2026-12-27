@@ -60,6 +60,9 @@ if [[ $1 == test ]]; then
     npm --prefix frontend run "$task" 2>&1 | tee "$out/$report.tap" || { touch "$out/$report.failed"; exit 1; }
   }
   run_tap_suite test:operations operations
+  run_tap_suite test:delta delta
+  run_tap_suite test:review review
+  PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/frontend_acceptance/pair_legacy.py
   PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal
   PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/probe-browser-receipts.py
   PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error scripts/frontend_acceptance/pair_probe.py

@@ -23,7 +23,7 @@ receipts = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(receipts)
 
 
-async def observe(origin, password, username, mode, titles):
+async def observe(origin, password, username, mode, titles, initial):
     """Use stdin/stdout for the credentials and request models, never the report."""
     process = await asyncio.create_subprocess_exec(
         "node",
@@ -42,10 +42,16 @@ async def observe(origin, password, username, mode, titles):
             await process.wait()
     report = json.loads(output)
     orders = report.pop("orders")
-    for item in orders:
+    assert len(orders) == 4
+    for attempt, item in enumerate(orders):
         order = SessionOrderWrite.model_validate(item["body"])
         assert not order.pinned and len(order.targets) == len(titles)
         assert {t.targetId: set(t.positions) for t in order.targets} == {k: set(v) for k, v in titles.items()}
+        for target in order.targets:
+            view = initial[target.targetId]
+            assert view["writable"] and view["epoch"] == target.connectionEpoch
+            assert view["scope"] == target.scope
+            assert target.revision == view["revision"] + (attempt if mode == "python" else 0)
         positions = {
             pos: titles[t.targetId][thread] for t in order.targets for thread, pos in t.positions.items()
         }
@@ -74,7 +80,12 @@ class PythonPair(receipts.BrowserProbe):
             titles[alpha][OTHER] = "another"
         else:
             titles[beta] = {T: "beta"}
-        report = await observe(self.origin, self.secret, "fixture-one", self.mode, titles)
+        initial = {}
+        for target in titles:
+            response = await self.a.get(f"/api/v2/targets/{target}/preferences")
+            self.assertEqual(response.status_code, 200)
+            initial[target] = response.json()
+        report = await observe(self.origin, self.secret, "fixture-one", self.mode, titles, initial)
         for wire in self.wires.values():
             self.assertFalse(wire.responses)
             self.assertFalse(
@@ -147,7 +158,8 @@ async def rust_pair(binary, count):
                         return [success(await client.get(path)) for path in paths]
 
                     before = await read()
-                    report = await observe(origin, password, "admin", "rust", titles)
+                    views = dict(zip(titles, before[1:], strict=True))
+                    report = await observe(origin, password, "admin", "rust", titles, views)
                     assert before == await read()
                     for host in fixtures:
                         assert not host.responses
