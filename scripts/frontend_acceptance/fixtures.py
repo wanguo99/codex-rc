@@ -17,6 +17,14 @@ UPDATES = {
     },
     "planning-tools": [("/可用性尚未核实/", "/尚未收到阶段清单，无法确认工具是否生效/")],
     "review-plan-dismiss": [("touch ? phone : {}", "touch ? " + MENU + " : {}")],
+    # WebKit can report scrollTop = 71 on its way to 72. The next assertion
+    # requires the last preview to be fully visible, so wait for the exact end.
+    "review-late": [
+        (
+            "stack.scrollTop + stack.clientHeight >= stack.scrollHeight - 1",
+            "stack.scrollTop + stack.clientHeight >= stack.scrollHeight",
+        ),
+    ],
     # The new top action would auto-scroll into view before a pointer click.
     # Focus first, scroll to the end, then activate with Enter so that the
     # original assertions still exercise an actual non-zero restore.
@@ -243,6 +251,62 @@ def adapt(tests: Path):
         text = revise(tests, path, original)
         text = management_fixtures.adapt(source, path, text)
         engine = os.environ.get("PLAYWRIGHT_BROWSER")
+        if path.name == "review-order-transitions.test.mjs":
+            # The slot can be present a frame before order is painted.
+            wait = "await slot.waitFor()"
+            if text.count(wait) != 1:
+                raise ValueError("Review row drag slot wait")
+            text = text.replace(
+                wait,
+                wait + "; await p.waitForFunction(() => "
+                "document.querySelector('.session-dragging[data-drag-slot]')?.style.order === '1')",
+            )
+            if engine in ("webkit", "firefox"):
+                original_driver = "await p.context().newCDPSession(p)"
+                if text.count(original_driver) != 1:
+                    raise ValueError("Review held pointer driver")
+                helper = tests.parent / "tools/held-pointer.mjs"
+                shutil.copyfile(Path(__file__).with_name(helper.name), helper)
+                text = text.replace(
+                    original_driver, "await (await import('../../tools/held-pointer.mjs')).heldPointer(p)"
+                )
+        if path.name == "proof-mid-editor.test.mjs" and engine == "firefox":
+            # Gecko ignores clipboardData in the synthetic mobile menu events.
+            # This leaves the preceding native Ctrl+V and undo path unchanged.
+            event = "new ClipboardEvent('paste', { clipboardData: data, cancelable: true, bubbles: true })"
+            if text.count(event) != 1:
+                raise ValueError("Review synthetic menu paste")
+            text = text.replace(event, f"Object.defineProperty({event}, 'clipboardData', {{ value: data }})")
+        if path.name == "refresh-menu-frame.test.mjs" and engine == "firefox":
+            # Gecko quantizes dynamic viewport lengths to layout units. Use
+            # an independent CSS ruler in this engine, retaining both 0.01px
+            # limits and all five viewport sizes from the baseline.
+            reference = "const grid = css('.all-actions .menu-grid')"
+            if text.count(reference) != 1:
+                raise ValueError("Review menu viewport measurements")
+            text = text.replace(
+                reference,
+                reference + "; const ruler = document.createElement('div'); "
+                "ruler.style.cssText='all:initial;position:fixed;display:grid;"
+                "gap:clamp(4px,1dvh,9px);min-height:clamp(44px,6.6dvh,60px)';"
+                "document.body.append(ruler);const measure=getComputedStyle(ruler);"
+                "const unitGap=parseFloat(measure.gap),unitButton=parseFloat(measure.minHeight);ruler.remove()",
+            ).replace("gap: parseFloat(grid.gap)", "unitGap,unitButton,gap: parseFloat(grid.gap)")
+            text = text.replace("Math.min(9, Math.max(4, height * 0.01))", "metrics.unitGap")
+            text = text.replace("Math.min(60, Math.max(44, height * 0.066))", "metrics.unitButton")
+        if path.name == "refresh-menu-frame.test.mjs" and engine in ("webkit", "firefox"):
+            # The isolated non-Chromium contexts cannot grant clipboard-read.
+            # Keep the actual copy click and check the last value written on
+            # this page, without reading from the machine's clipboard.
+            copy = "await button(upper, '复制会话 ID').click()"
+            if text.count(copy) != 1:
+                raise ValueError("Review session menu clipboard probe")
+            text = text.replace(
+                copy,
+                "await p.evaluate(() => { let last; Object.defineProperty(navigator,'clipboard',"
+                "{configurable:true,value:{writeText:async value=>{last=value},readText:async()=>last}}) }); "
+                + copy,
+            )
         if path.name == "review-menu-keys.test.mjs" and engine == "webkit":
             # WebKit sends a compatibility mouse click after a real touch. Record
             # the trusted pointerdown on the exact same button, retaining the

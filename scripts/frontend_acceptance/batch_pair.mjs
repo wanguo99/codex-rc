@@ -60,9 +60,9 @@ async function run(page, writes, activate) {
       '仅按当前目标、代次、原会话号和归档状态发起一次只读占用核验',
     )
     if (mode === 'rust') {
-      await dialog.getByText(/无法完整核对会话占用状态/).waitFor()
+      await dialog.getByRole('alert').filter({ hasText: '检查失败，请核对连接和服务版本后复查。' }).waitFor()
       check(
-        'W10-115.' + (i ? 'recheck' : 'first'),
+        'W10-107.' + (i ? 'recheck' : 'first'),
         reply.headers()['x-rc-stub'] === 'true' &&
           data.activeReferenceCount === null &&
           data.reason === 'unverifiable' &&
@@ -70,7 +70,7 @@ async function run(page, writes, activate) {
           data.items.length === 0 &&
           !(await button(dialog, '确认删除').count()) &&
           !(await dialog.getByRole('checkbox').count()),
-        'Rust 占位诊断中数量未知，禁止确认和选择依赖',
+        'Rust 占位诊断被拒，显示检查失败，禁止确认和选择依赖',
       )
     } else {
       await dialog.getByText(/未发现占用/).waitFor()
