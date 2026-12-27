@@ -11,6 +11,8 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
+import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
+import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
 import { useTranscriptSync } from './transcriptSync'
 import { useTerminalWorkspace } from './terminalWorkspace'
 import { useTerminalEnabled } from '../shared/browser/deployment'
@@ -22,14 +24,12 @@ import {
   summarizeDeviceConnections,
   type CatalogPage,
   type DeviceConnectionState,
-  type EnvironmentSummary,
 } from '../domain/environment'
 import {
   scopeKey,
   sessionKey,
   identityKey,
   type IdentityContext,
-  type EnvironmentVersions,
   type SessionLink,
   type SessionRef,
 } from '../domain/scope'
@@ -238,11 +238,12 @@ const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
-const connected = computed(() => environments.value.some((env) => env.connection === 'online'))
+const environment = useEnvironmentRuntime(props, discardInputs)
+const { environments, onlineEnvironments, environmentLoaded, versions, targetRevision } = environment
+const connected = computed(() => onlineEnvironments.value.length > 0)
 // The avatar describes the last verified device overview, not browser transport health.
 const accountConnectionState = computed(() => summarizeDeviceConnections(environments.value))
 let requestedNotification: SessionLink | null = null
-let stopObservingViewport: (() => void) | undefined
 const viewportFrame = workspaceViewport(mobile, drawerOpen, railViewportStyle)
 function updateViewport() {
   mobile.value = layoutMedia.matches
@@ -274,6 +275,19 @@ function toggleListSearch() {
     void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
   }
 }
+const runtime = useWorkspaceRuntime({
+  mount: mountWorkspace,
+  poll: pollWorkspace,
+  release: releaseWorkspace,
+  probing: () => probing.value,
+  begin: () => pausePaginationForRefresh(),
+  read: readWorkspace,
+  finish: (success) => finishPaginationRefresh(success),
+  defer: deferRefresh,
+  report,
+})
+const { refresh, schedule, loading, refreshing } = runtime
+
 function showEnvironment(target: string, create = false) {
   dismissOpenSession()
   sessionFilters.showDevices(target)
@@ -316,7 +330,7 @@ defineExpose({
 })
 function openCreate() {
   if (
-    active &&
+    runtime.active &&
     createTargets.value.length &&
     !recovering.value &&
     !lifecycleBusy.value &&
@@ -374,8 +388,6 @@ function configureConnections(event: MouseEvent) {
   connectionEntry = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null
   navigate('connections')
 }
-const environments = ref<EnvironmentSummary[]>([])
-const onlineEnvironments = computed(() => environments.value.filter((env) => env.connection === 'online'))
 const {
   catalog,
   refs,
@@ -388,7 +400,6 @@ const {
   inputTime,
 } = useSessionCatalog(label)
 const pending = ref<PendingIndexSnapshot[]>([])
-const versions = ref<EnvironmentVersions | null>(null)
 let rememberedSession = readOpenSession(props.identity)
 const scanning = ref(false)
 const scanResult = ref<'complete' | 'incomplete' | null>(null)
@@ -428,7 +439,6 @@ const preparingTargets = computed(
       }),
     ),
 )
-const refreshing = ref(false)
 const streamIssue = ref<ConnectionIssue | null>(null)
 const updating = () => streamIssue.value === 'update'
 const {
@@ -498,7 +508,6 @@ watch([filter, targetFilter, mobile], () => {
 let toastTimer = 0
 const toast = ref('')
 const preferenceError = ref('')
-const loading = ref(true)
 const probing = ref(false)
 const recovering = ref(false)
 function connectionLost() {
@@ -508,7 +517,6 @@ function connectionLost() {
 function connectionRestored() {
   recovering.value = false
 }
-const environmentLoaded = ref(false)
 const error = ref('')
 const reader = useTranscriptReader(
   props.adapter,
@@ -596,7 +604,6 @@ const {
   previewQueued,
   updateMessage,
 } = useOutgoingMessages(reader, archived)
-let active = true
 const commands = useCommands(
   props.adapter,
   props.identity,
@@ -676,7 +683,7 @@ const transcriptSync = useTranscriptSync({
 function clearDeviceData() {
   reader.flushPosition()
   reader.clearCache()
-  inputAccounts.clear()
+  environment.clearAccounts()
   clearReadingPositions()
   dismissOpenSession()
   invalidateAttachmentReads()
@@ -727,7 +734,6 @@ function invalidateAttachmentReads() {
 }
 // A rejected preview may still own its original upload and resend command.
 // Retire the input together with the draft, never the operation journal.
-const inputAccounts = new Map<string, string | null>()
 function discardInputs(target: string) {
   forgetTerminalTarget(target)
   // An account can change before the next directory projection. Do not offer a
@@ -743,9 +749,7 @@ function discardInputs(target: string) {
   }
 }
 function observeInputAccount(scope: EnvironmentScope, account: string | null) {
-  const { target } = scope
-  if (inputAccounts.has(target) && inputAccounts.get(target) !== account) discardInputs(target)
-  inputAccounts.set(target, account)
+  environment.observeAccount(scope, account)
   drafts.observeAccount(scope, account)
 }
 watch([() => selected.value && rowKey(selected.value), archived], invalidateAttachmentReads, {
@@ -761,7 +765,7 @@ function chooseAttachment(replace: number | null = null) {
   }
 }
 function sameSelection(scope: SessionRef) {
-  return active && !!selected.value && rowKey(selected.value) === rowKey(scope) && !archived.value
+  return runtime.active && !!selected.value && rowKey(selected.value) === rowKey(scope) && !archived.value
 }
 function removeAttachment(index: number, image: boolean) {
   const scope = selected.value
@@ -849,7 +853,7 @@ function openCreationRecords(target?: string) {
 }
 const operationTargets = computed(() => environments.value.filter((env) => env.manageable))
 const authorizedOperationTarget = (id: string) =>
-  active && operationTargets.value.some((env) => env.target === id)
+  runtime.active && operationTargets.value.some((env) => env.target === id)
 const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
 const messageInput = computed(() => composerText(draft.value, images.value.length ? 'image' : 'message'))
 const inputReady = computed(
@@ -1076,15 +1080,7 @@ function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
     ),
   )
 }
-let refreshScope: AbortController | undefined
-let refreshTimer: number | undefined
-let refreshDue = Infinity
-let lastRefreshStarted = -Infinity
-const LIVE_WORKSPACE_REFRESH_MS = 6000
-const LIVE_REFRESH_PER_TARGET_MS = 1500
-let interval: number | undefined
 let stream: ReturnType<typeof props.adapter.subscribe> | undefined
-let refreshAgain = false
 const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
 const preferenceNotices = computed(() =>
   catalog.value.flatMap((result) => {
@@ -1133,7 +1129,7 @@ const createTargets = computed(() =>
 )
 function lifecycleScopeAvailable(scope: EnvironmentScope) {
   return (
-    active &&
+    runtime.active &&
     currentRowScope(scope) &&
     (!versions.value || versions.value[scope.target]?.epoch === scope.epoch) &&
     environments.value.some(
@@ -1490,7 +1486,7 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
 }
 async function changePreference(row: SessionRef, apply: (data: Organization) => void) {
   preferenceError.value = ''
-  if (!currentRow(row) || !prefs.editable(row) || !active) return false
+  if (!currentRow(row) || !prefs.editable(row) || !runtime.active) return false
   try {
     return await prefs.change(row, apply)
   } catch (e) {
@@ -1596,7 +1592,7 @@ async function scan() {
         await props.adapter.scanCatalog(scope)
       }),
     )
-    if (!active) return
+    if (!runtime.active) return
     scanResult.value = results.some((result) => result.status === 'rejected') ? 'incomplete' : 'complete'
     if (scanResult.value === 'complete') {
       scanTimer = window.setTimeout(() => {
@@ -1630,14 +1626,13 @@ const {
     props.adapter.readCatalogPage(scope, query, cursor, signal),
   currentRowScope,
   identityCurrent,
-  refreshInProgress: () => !!refreshScope,
+  refreshInProgress: () => refreshing.value,
   report,
   denyTarget: denyLiveTarget,
 })
 function clearDeniedTarget(target: string, manageable: Set<string>) {
   manageable.delete(target)
-  inputAccounts.delete(target)
-  discardInputs(target)
+  environment.forget(target)
   drafts.prune({}, manageable)
   denyPendingTarget(target)
   replaceCatalog(target, { kind: 'unavailable', target })
@@ -1646,11 +1641,8 @@ function clearDeniedTarget(target: string, manageable: Set<string>) {
 }
 function denyLiveTarget(target: string) {
   // A refresh started before the denial may still hold an authorized projection.
-  refreshScope?.abort()
-  clearDeniedTarget(
-    target,
-    new Set(environments.value.filter((env) => env.manageable).map((env) => env.target)),
-  )
+  runtime.cancel()
+  clearDeniedTarget(target, environment.manageableTargets())
   schedule()
 }
 watch(
@@ -1659,7 +1651,7 @@ watch(
     clearDepths()
     catalog.value = []
     cancelPagination()
-    refreshScope?.abort()
+    runtime.cancel()
     schedule()
   },
   { flush: 'sync' },
@@ -1742,7 +1734,7 @@ const {
   commands,
   readInteractions: (scope, signal) => props.adapter.readInteractions(scope, signal),
   readPendingIndex: (scope, signal, onBusy) => props.adapter.readPendingIndex(scope, signal, onBusy),
-  isActive: () => active,
+  isActive: () => runtime.active,
   identityCurrent,
   writeReady,
   expire,
@@ -1775,29 +1767,25 @@ function label(target: string) {
   return environments.value.find((env) => env.target === target)?.label ?? target
 }
 function expire() {
-  if (!active) return
-  active = false
-  cancelPendingReads()
-  refreshScope?.abort()
-  cancelPagination()
+  if (!runtime.active) return
+  runtime.stop()
   reader.clearCache()
-  reader.reset()
-  stream?.close()
   prefs.prune([])
-  usage.prune([])
   drafts.clear()
   outgoing.value = []
   clearInteractionPresentation()
   emit('expired')
 }
 function identityCurrent(signal?: AbortSignal) {
-  return active && props.identityCurrent(props.identity, signal)
+  return runtime.active && props.identityCurrent(props.identity, signal)
 }
 function writeReady(signal?: AbortSignal) {
-  return active && !probing.value && !recovering.value && props.identityWriteReady(props.identity, signal)
+  return (
+    runtime.active && !probing.value && !recovering.value && props.identityWriteReady(props.identity, signal)
+  )
 }
 async function verifyClipboard(signal: AbortSignal) {
-  if (!active || signal.aborted) return false
+  if (!runtime.active || signal.aborted) return false
   const verified = await props.verifySensitive(props.identity, signal)
   return verified && identityCurrent(signal)
 }
@@ -1859,9 +1847,6 @@ function forgetForbidden(scope: SessionRef) {
   error.value = '会话授权已变化，正在重新核对目录。'
   schedule()
 }
-function targetRevision(scope: EnvironmentScope) {
-  return environments.value.find((item) => item.target === scope.target)?.configRevision
-}
 function saveLayout(scope: SessionRef) {
   saveOpenSession(props.identity, scope, archived.value, {
     account: prefs.accountScope(scope),
@@ -1877,7 +1862,7 @@ watch(
   ],
   () => {
     const scope = selected.value
-    if (!scope || rememberedSession || !active || !currentRowScope(scope)) return
+    if (!scope || rememberedSession || !runtime.active || !currentRowScope(scope)) return
     const saved = readOpenSession(props.identity)
     if (saved && rowKey(saved) === rowKey(scope)) saveLayout(scope)
   },
@@ -1906,7 +1891,7 @@ function backToList() {
   mobileChat.value = false
 }
 watch(selected, (scope) => {
-  if (!scope && active) {
+  if (!scope && runtime.active) {
     restoredRow.value = null
     if (!rememberedSession) backToList()
     else mobileChat.value = false
@@ -1941,7 +1926,7 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
       if (saved.fullscreen) fullscreen.value = true
     }
   } catch (e) {
-    if (!active || signal.aborted || rememberedSession !== locator) return
+    if (!runtime.active || signal.aborted || rememberedSession !== locator) return
     if (e instanceof ApiError && [403, 404].includes(e.status)) dismissOpenSession()
     else report(e)
   }
@@ -1949,7 +1934,7 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
 function markSeen(ref: SessionRef) {
   const row = currentRow(ref)
   if (
-    active &&
+    runtime.active &&
     row &&
     document.visibilityState === 'visible' &&
     prefs.loaded(row) &&
@@ -1959,392 +1944,320 @@ function markSeen(ref: SessionRef) {
     void prefs.markSeen(ref, row.thread.lastAgentVersion, () => currentRow(ref)?.thread.lastAgentVersion)
   }
 }
-async function refresh() {
-  if (!active) return
-  if (refreshScope) {
-    refreshAgain = true
-    return
-  }
-  lastRefreshStarted = performance.now()
-  pausePaginationForRefresh()
-  const ctl = (refreshScope = new AbortController())
-  refreshing.value = true
+async function readWorkspace(refreshSignal: AbortSignal) {
   const requested = catalogQuery.value
-  const initial = !environmentLoaded.value
   const currentRefresh = () =>
-    !ctl.signal.aborted &&
-    identityCurrent(ctl.signal) &&
+    !refreshSignal.aborted &&
+    identityCurrent(refreshSignal) &&
     requested.search === catalogQuery.value.search &&
     requested.archived === catalogQuery.value.archived
   const completedDepths = new Map<string, number>()
-  let catalogRefreshSucceeded = false
   const pageFailures: string[] = []
   const deniedTargets = new Set<string>()
-  try {
-    if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
-    const env = await props.adapter.listEnvironments(ctl.signal)
-    if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
-    const allowed = new Set(env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target))
-    const manageable = new Set(env.filter((item) => item.manageable).map((item) => item.target))
-    if (
-      initial &&
-      Object.keys(versions.value ?? {}).some((target) => !env.some((item) => item.target === target))
-    )
-      refreshAgain = true
-    for (const previous of environments.value) {
-      const replacement = env.find((item) => item.target === previous.target && item.manageable)
-      if (!replacement || replacement.configRevision !== previous.configRevision) {
-        inputAccounts.delete(previous.target)
-        discardInputs(previous.target)
+  const access = await environment.refresh(refreshSignal, currentRefresh)
+  if (!access || !currentRefresh()) return
+  const { allowed, manageable, scopeValid } = access
+  if (access.missed) schedule()
+  drafts.prune({}, manageable)
+  catalog.value = catalog.value.filter((item) => allowed.has(resultTarget(item)))
+  pending.value = pending.value.filter((index) => allowed.has(index.target))
+  const chosen = selected.value
+  if (
+    chosen &&
+    (!allowed.has(chosen.target) ||
+      (versions.value?.[chosen.target] && versions.value[chosen.target].epoch !== chosen.epoch))
+  )
+    resetForReconnect()
+  if (rememberedSession && !manageable.has(rememberedSession.target)) dismissOpenSession()
+  if (targetFilter.value && !environments.value.some((item) => item.target === targetFilter.value))
+    targetFilter.value = ''
+  for (const target of allowed) {
+    if (!catalog.value.some((item) => resultTarget(item) === target))
+      replaceCatalog(target, { kind: 'loading', target })
+  }
+  // A fresh authorized environment list confirms the Web connection. Device
+  // failures are independent and never wait on a peer's native request.
+  confirmReadConnection()
+  const priority = rememberedSession?.target ?? requestedNotification?.target ?? selected.value?.target
+  function denyTarget(target: string) {
+    deniedTargets.add(target)
+    clearDeniedTarget(target, manageable)
+    loading.value = false
+  }
+  async function readTarget(target: string) {
+    const targetCtl = new AbortController()
+    const signal = AbortSignal.any([refreshSignal, targetCtl.signal, AbortSignal.timeout(12000)])
+    const known = versions.value?.[target]
+    let indexScope = known ? { target, epoch: known.epoch } : null
+    // Known epochs allow pending state and first page to be fetched in
+    // parallel. Both endpoints independently authorize the current owner.
+    let indexRead = indexScope ? readIndex(indexScope, signal) : null
+    let page: CatalogPage | null = null
+    let activePage: CatalogPage | null = null
+    let lastProjection: CatalogPage | null = null
+    let retainedHistory = false
+    let earlySelection: string | null = null
+    let depth = 1
+    function failedHistory(cause: unknown) {
+      pageFailures.push(label(target) + ' · 历史目录暂不可用（' + workspaceReadReason(cause) + '）')
+      // Only a transient failure can reuse passive history from this authorized
+      // epoch and query. New pages win, and the next read starts at page one.
+      const transient =
+        cause instanceof ApiError
+          ? cause.status === 0 || cause.status === 429 || cause.status >= 500
+          : cause instanceof DOMException && cause.name === 'TimeoutError'
+      if (
+        transient &&
+        lastProjection &&
+        (!page || (scopeKey(page) === scopeKey(lastProjection) && completedDepth(lastProjection) > depth))
+      ) {
+        page = page ? { ...mergeActiveCatalog(lastProjection, page), nextCursor: null } : lastProjection
+        depth = completedDepth(lastProjection)
+        retainedHistory = true
       }
     }
-    environments.value = env
-    drafts.prune({}, manageable)
-    environmentLoaded.value = true
-    catalog.value = catalog.value.filter((item) => allowed.has(resultTarget(item)))
-    pending.value = pending.value.filter((index) => allowed.has(index.target))
-    const chosen = selected.value
-    if (
-      chosen &&
-      (!allowed.has(chosen.target) ||
-        (versions.value?.[chosen.target] && versions.value[chosen.target].epoch !== chosen.epoch))
-    )
-      resetForReconnect()
-    if (
-      rememberedSession &&
-      !env.some((item) => item.target === rememberedSession!.target && item.manageable)
-    )
-      dismissOpenSession()
-    if (targetFilter.value && !env.some((item) => item.target === targetFilter.value)) targetFilter.value = ''
-    for (const target of allowed) {
-      if (!catalog.value.some((item) => resultTarget(item) === target))
-        replaceCatalog(target, { kind: 'loading', target })
-    }
-    // A fresh authorized environment list confirms the Web connection. Device
-    // failures are independent and never wait on a peer's native request.
-    confirmReadConnection()
-    const priority = rememberedSession?.target ?? requestedNotification?.target ?? selected.value?.target
-    const scopeValid = (scope: EnvironmentScope) =>
-      allowed.has(scope.target) && (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
-    function denyTarget(target: string) {
-      deniedTargets.add(target)
-      clearDeniedTarget(target, manageable)
-      loading.value = false
-    }
-    async function readTarget(target: string) {
-      const targetCtl = new AbortController()
-      const signal = AbortSignal.any([ctl.signal, targetCtl.signal, AbortSignal.timeout(12000)])
-      const known = versions.value?.[target]
-      let indexScope = known ? { target, epoch: known.epoch } : null
-      // Known epochs allow pending state and first page to be fetched in
-      // parallel. Both endpoints independently authorize the current owner.
-      let indexRead = indexScope ? readIndex(indexScope, signal) : null
-      let page: CatalogPage | null = null
-      let activePage: CatalogPage | null = null
-      let lastProjection: CatalogPage | null = null
-      let retainedHistory = false
-      let earlySelection: string | null = null
-      let depth = 1
-      function failedHistory(cause: unknown) {
-        pageFailures.push(label(target) + ' · 历史目录暂不可用（' + workspaceReadReason(cause) + '）')
-        // Only a transient failure can reuse passive history from this authorized
-        // epoch and query. New pages win, and the next read starts at page one.
-        const transient =
-          cause instanceof ApiError
-            ? cause.status === 0 || cause.status === 429 || cause.status >= 500
-            : cause instanceof DOMException && cause.name === 'TimeoutError'
-        if (
-          transient &&
-          lastProjection &&
-          (!page || (scopeKey(page) === scopeKey(lastProjection) && completedDepth(lastProjection) > depth))
-        ) {
-          page = page ? { ...mergeActiveCatalog(lastProjection, page), nextCursor: null } : lastProjection
-          depth = completedDepth(lastProjection)
-          retainedHistory = true
-        }
-      }
-      // The loaded projection is independent of the native historical catalog.
-      // Empty/search/archive views retain the authoritative native pagination.
-      if (!requested.archived && !requested.search) {
-        try {
-          activePage = await props.adapter.readActiveCatalog(target, signal)
-          if (!currentRefresh() || !scopeValid(activePage)) return
-          if (!indexScope || indexScope.epoch !== activePage.epoch) {
-            indexScope = { target, epoch: activePage.epoch }
-            indexRead = readIndex(indexScope, signal)
-          }
-          const activity = await indexRead
-          if (!currentRefresh() || !scopeValid(activePage)) return
-          if (activity && !currentIndexRead(activity, !activity.index)) {
-            schedule()
-            return
-          }
-          if (activity?.error instanceof ApiError && [401, 403, 404].includes(activity.error.status))
-            throw activity.error
-          if (
-            activity?.index &&
-            (activePage.rows.length || currentRowScope(activePage)) &&
-            (await props.revalidateRecovery(props.identity, ctl.signal)) &&
-            currentRefresh() &&
-            scopeValid(activePage)
-          ) {
-            publishIndex(activity)
-            // With zero unload delay (or a suspended phone) we can miss the
-            // intermediate waiting state. A complete live list still tells
-            // us when the selected ID has just left this exact connection.
-            const prior = current.value
-            if (
-              prior?.loaded &&
-              scopeKey(prior) === scopeKey(activePage) &&
-              loadedState(activePage, prior.threadId) === false
-            ) {
-              unloadedKey = rowKey(prior)
-              restoredRow.value = null
-            }
-            // Retain only prior passive history for this still-authorized epoch
-            // until the new bounded native page arrives; do not keep stale live state.
-            const old = catalog.value.find((item) => item.kind === 'ready' && resultTarget(item) === target)
-            const passive =
-              old?.kind === 'ready' && old.page.epoch === activePage.epoch
-                ? old.page.rows.filter(
-                    (row) =>
-                      row.status === 'notLoaded' &&
-                      !old.page.loadedIds.includes(row.id) &&
-                      !activePage!.loadedIds.includes(row.id),
-                  )
-                : []
-            lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
-            replaceCatalog(target, { kind: 'ready', page: lastProjection })
-            loading.value = false
-            const activePrefs = prefs.pull(activePage, versions.value?.[target]?.preferencesRevision ?? 0)
-            if (
-              rememberedSession?.target === target &&
-              activePage.loadedIds.includes(rememberedSession.threadId)
-            ) {
-              if (rememberedSession.epoch !== activePage.epoch) await activePrefs
-              await restoreOpenSession(activePage, signal)
-              earlySelection = selected.value ? rowKey(selected.value) : null
-            }
-          }
-        } catch (error) {
-          if (!currentRefresh()) return
-          if (error instanceof ApiError && error.status === 401) throw error
-          if (error instanceof ApiError && [403, 404].includes(error.status)) {
-            denyTarget(target)
-            targetCtl.abort()
-            return
-          }
-          activePage = null
-        }
-      }
+    // The loaded projection is independent of the native historical catalog.
+    // Empty/search/archive views retain the authoritative native pagination.
+    if (!requested.archived && !requested.search) {
       try {
-        page = await props.adapter.readTargetCatalog(target, requested, signal)
-        if (!currentRefresh()) return
-        if (!scopeValid(page)) {
+        activePage = await props.adapter.readActiveCatalog(target, signal)
+        if (!currentRefresh() || !scopeValid(activePage)) return
+        if (!indexScope || indexScope.epoch !== activePage.epoch) {
+          indexScope = { target, epoch: activePage.epoch }
+          indexRead = readIndex(indexScope, signal)
+        }
+        const activity = await indexRead
+        if (!currentRefresh() || !scopeValid(activePage)) return
+        if (activity && !currentIndexRead(activity, !activity.index)) {
           schedule()
           return
         }
-        if (!indexScope || indexScope.epoch !== page.epoch) {
-          indexScope = { target, epoch: page.epoch }
-          indexRead = readIndex(indexScope, signal)
-        }
-        const count = requestedDepth(page)
-        try {
-          await continueCatalog(
-            page,
-            count,
-            (scope, cursor) => props.adapter.readCatalogPage(scope, requested, cursor, signal),
-            (next) => {
-              page = next
-              depth++
-            },
-            () => currentRefresh() && !!page && scopeValid(page),
-          )
-        } catch (error) {
-          if (error instanceof ApiError && [401, 403, 404].includes(error.status)) throw error
-          failedHistory(error)
+        if (activity?.error instanceof ApiError && [401, 403, 404].includes(activity.error.status))
+          throw activity.error
+        if (
+          activity?.index &&
+          (activePage.rows.length || currentRowScope(activePage)) &&
+          (await props.revalidateRecovery(props.identity, refreshSignal)) &&
+          currentRefresh() &&
+          scopeValid(activePage)
+        ) {
+          publishIndex(activity)
+          // With zero unload delay (or a suspended phone) we can miss the
+          // intermediate waiting state. A complete live list still tells
+          // us when the selected ID has just left this exact connection.
+          const prior = current.value
+          if (
+            prior?.loaded &&
+            scopeKey(prior) === scopeKey(activePage) &&
+            loadedState(activePage, prior.threadId) === false
+          ) {
+            unloadedKey = rowKey(prior)
+            restoredRow.value = null
+          }
+          // Retain only prior passive history for this still-authorized epoch
+          // until the new bounded native page arrives; do not keep stale live state.
+          const old = catalog.value.find((item) => item.kind === 'ready' && resultTarget(item) === target)
+          const passive =
+            old?.kind === 'ready' && old.page.epoch === activePage.epoch
+              ? old.page.rows.filter(
+                  (row) =>
+                    row.status === 'notLoaded' &&
+                    !old.page.loadedIds.includes(row.id) &&
+                    !activePage!.loadedIds.includes(row.id),
+                )
+              : []
+          lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
+          replaceCatalog(target, { kind: 'ready', page: lastProjection })
+          loading.value = false
+          const activePrefs = prefs.pull(activePage, versions.value?.[target]?.preferencesRevision ?? 0)
+          if (
+            rememberedSession?.target === target &&
+            activePage.loadedIds.includes(rememberedSession.threadId)
+          ) {
+            if (rememberedSession.epoch !== activePage.epoch) await activePrefs
+            await restoreOpenSession(activePage, signal)
+            earlySelection = selected.value ? rowKey(selected.value) : null
+          }
         }
       } catch (error) {
-        if (ctl.signal.aborted || !currentRefresh()) return
+        if (!currentRefresh()) return
         if (error instanceof ApiError && error.status === 401) throw error
         if (error instanceof ApiError && [403, 404].includes(error.status)) {
           denyTarget(target)
           targetCtl.abort()
           return
         }
-        if (activePage) failedHistory(error)
-        page ??= activePage
+        activePage = null
       }
-      if (activePage && page && activePage !== page && activePage.epoch === page.epoch)
-        page = mergeActiveCatalog(activePage, page)
-      const result = indexRead ? await indexRead : null
+    }
+    try {
+      page = await props.adapter.readTargetCatalog(target, requested, signal)
       if (!currentRefresh()) return
-      // A history timeout can expire the shared deadline after the index was
-      // verified. Keep the existing index and still check its authorization.
-      if (result && !currentIndexRead(result, !result.index || retainedHistory)) {
+      if (!scopeValid(page)) {
         schedule()
         return
       }
-      if (result?.error instanceof ApiError && result.error.status === 401) throw result.error
-      if (result?.error instanceof ApiError && [403, 404].includes(result.error.status))
-        deniedTargets.add(target)
-      if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
-      if (deniedTargets.has(target)) {
-        denyTarget(target)
-        return
+      if (!indexScope || indexScope.epoch !== page.epoch) {
+        indexScope = { target, epoch: page.epoch }
+        indexRead = readIndex(indexScope, signal)
       }
-      if (page && !scopeValid(page)) {
-        schedule()
-        return
-      }
-      if (indexScope && !scopeValid(indexScope)) {
-        schedule()
-        return
-      }
-      if (result) publishIndex(result)
-      else pending.value = pending.value.filter((index) => index.target !== target)
-      const before = selected.value
-      if (!page) {
-        replaceCatalog(target, { kind: 'unavailable', target })
-        if (before?.target === target && !indexScope) resetForReconnect()
-        loading.value = false
-        return
-      }
-      replaceCatalog(target, { kind: 'ready', page })
-      completedDepths.set(scopeKey(page), depth)
-      loading.value = false
-      const pagePrefs = prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
-      confirmReadConnection()
-      const notification = requestedNotification
-      if (notification?.target === target && !requested.archived && !requested.search) {
-        requestedNotification = null
-        targetFilter.value = target
-        const row = refs.value.find(
-          (entry) =>
-            entry.target === target && entry.threadId === notification.threadId && entry.loaded === true,
+      const count = requestedDepth(page)
+      try {
+        await continueCatalog(
+          page,
+          count,
+          (scope, cursor) => props.adapter.readCatalogPage(scope, requested, cursor, signal),
+          (next) => {
+            page = next
+            depth++
+          },
+          () => currentRefresh() && !!page && scopeValid(page),
         )
-        if (row && currentRowScope(row)) {
-          void open(row)
-          return
-        }
+      } catch (error) {
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) throw error
+        failedHistory(error)
       }
-      // Only the selected target's own authorized page/index is needed to
-      // restore its history. A slow peer cannot hold this operation open.
-      if (rememberedSession?.target === target) {
-        if (rememberedSession.epoch !== page.epoch) await pagePrefs
-        await restoreOpenSession(page, signal)
+    } catch (error) {
+      if (refreshSignal.aborted || !currentRefresh()) return
+      if (error instanceof ApiError && error.status === 401) throw error
+      if (error instanceof ApiError && [403, 404].includes(error.status)) {
+        denyTarget(target)
+        targetCtl.abort()
+        return
       }
-      if (
-        before?.target === target &&
-        before.epoch === page.epoch &&
-        !current.value &&
-        (waitingKey || unloadedKey)
-      ) {
-        // A long-running session can fall well beyond the first saved page
-        // the moment it leaves the active list. Read just that original ID.
-        // Keep the locator across transient errors so the next ordinary
-        // directory refresh can retry. Never carry it to another selection.
-        const valid = () =>
-          currentRefresh() && sameSelection(before) && (waitingKey || unloadedKey) === rowKey(before)
-        try {
-          const row = await locateSaved(before, false, signal, valid)
-          if (row === null && valid()) waitingKey = unloadedKey = ''
-        } catch (error) {
-          if (valid()) {
-            if (error instanceof ApiError && [403, 404].includes(error.status)) forgetForbidden(before)
-            else failedHistory(error)
-          }
-        }
-      }
-      if (!currentRefresh()) return
-      if (
-        before?.target === target &&
-        selected.value &&
-        rowKey(selected.value) === rowKey(before) &&
-        rowKey(before) !== earlySelection
-      ) {
-        if (before.epoch !== page.epoch) reader.reset()
-        else if (current.value) {
-          if (archived.value) void open(before, true)
-          void commands.refresh()
-          pullUsage()
-        }
-      }
+      if (activePage) failedHistory(error)
+      page ??= activePage
     }
-    await runCatalogRefresh(allowed, priority, currentRefresh, readTarget)
+    if (activePage && page && activePage !== page && activePage.epoch === page.epoch)
+      page = mergeActiveCatalog(activePage, page)
+    const result = indexRead ? await indexRead : null
     if (!currentRefresh()) return
-    for (const target of deniedTargets) allowed.delete(target)
-    const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
-    prefs.prune(preferenceScopes)
-    usage.prune([...preferenceScopes, ...pending.value].filter(scopeValid))
-    const authorizedVersions: EnvironmentVersions = Object.fromEntries(
-      Object.entries(versions.value ?? {}).filter(([target]) => allowed.has(target)),
-    )
-    for (const scope of preferenceScopes)
-      authorizedVersions[scope.target] = { epoch: scope.epoch, revision: 0 }
-    outgoing.value = outgoing.value.filter(
-      (item) =>
-        allowed.has(item.scope.target) &&
-        (!authorizedVersions[item.scope.target] ||
-          authorizedVersions[item.scope.target].epoch === item.scope.epoch),
-    )
-    drafts.prune(authorizedVersions, manageable)
-    pruneSelection()
-    const live = new Set(preferenceScopes.map(scopeKey))
-    commitDepths(completedDepths, live)
-    catalogRefreshSucceeded = pageFailures.length === 0
-    rememberInputTimes(live)
-    error.value = pageFailures.join(' · ')
-    if (
-      requestedNotification &&
-      !env.some((item) => item.target === requestedNotification?.target && item.manageable)
-    )
-      requestedNotification = null
-    if (
-      chosen &&
-      selected.value &&
-      rowKey(chosen) === rowKey(selected.value) &&
-      (!allowed.has(chosen.target) ||
-        (authorizedVersions[chosen.target] && authorizedVersions[chosen.target].epoch !== chosen.epoch))
-    )
-      reader.reset()
-  } catch (e) {
-    if (active && !ctl.signal.aborted) {
-      ctl.abort()
-      report(e)
+    // A history timeout can expire the shared deadline after the index was
+    // verified. Keep the existing index and still check its authorization.
+    if (result && !currentIndexRead(result, !result.index || retainedHistory)) {
+      schedule()
+      return
     }
-  } finally {
-    if (refreshScope === ctl) {
-      refreshScope = undefined
-      refreshing.value = false
-      finishPaginationRefresh(catalogRefreshSucceeded && currentRefresh())
+    if (result?.error instanceof ApiError && result.error.status === 401) throw result.error
+    if (result?.error instanceof ApiError && [403, 404].includes(result.error.status))
+      deniedTargets.add(target)
+    if (!(await props.revalidateRecovery(props.identity, refreshSignal)) || !currentRefresh()) return
+    if (deniedTargets.has(target)) {
+      denyTarget(target)
+      return
+    }
+    if (page && !scopeValid(page)) {
+      schedule()
+      return
+    }
+    if (indexScope && !scopeValid(indexScope)) {
+      schedule()
+      return
+    }
+    if (result) publishIndex(result)
+    else pending.value = pending.value.filter((index) => index.target !== target)
+    const before = selected.value
+    if (!page) {
+      replaceCatalog(target, { kind: 'unavailable', target })
+      if (before?.target === target && !indexScope) resetForReconnect()
       loading.value = false
-      if (refreshAgain) {
-        refreshAgain = false
-        schedule()
+      return
+    }
+    replaceCatalog(target, { kind: 'ready', page })
+    completedDepths.set(scopeKey(page), depth)
+    loading.value = false
+    const pagePrefs = prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
+    confirmReadConnection()
+    const notification = requestedNotification
+    if (notification?.target === target && !requested.archived && !requested.search) {
+      requestedNotification = null
+      targetFilter.value = target
+      const row = refs.value.find(
+        (entry) =>
+          entry.target === target && entry.threadId === notification.threadId && entry.loaded === true,
+      )
+      if (row && currentRowScope(row)) {
+        void open(row)
+        return
+      }
+    }
+    // Only the selected target's own authorized page/index is needed to
+    // restore its history. A slow peer cannot hold this operation open.
+    if (rememberedSession?.target === target) {
+      if (rememberedSession.epoch !== page.epoch) await pagePrefs
+      await restoreOpenSession(page, signal)
+    }
+    if (
+      before?.target === target &&
+      before.epoch === page.epoch &&
+      !current.value &&
+      (waitingKey || unloadedKey)
+    ) {
+      // A long-running session can fall well beyond the first saved page
+      // the moment it leaves the active list. Read just that original ID.
+      // Keep the locator across transient errors so the next ordinary
+      // directory refresh can retry. Never carry it to another selection.
+      const valid = () =>
+        currentRefresh() && sameSelection(before) && (waitingKey || unloadedKey) === rowKey(before)
+      try {
+        const row = await locateSaved(before, false, signal, valid)
+        if (row === null && valid()) waitingKey = unloadedKey = ''
+      } catch (error) {
+        if (valid()) {
+          if (error instanceof ApiError && [403, 404].includes(error.status)) forgetForbidden(before)
+          else failedHistory(error)
+        }
+      }
+    }
+    if (!currentRefresh()) return
+    if (
+      before?.target === target &&
+      selected.value &&
+      rowKey(selected.value) === rowKey(before) &&
+      rowKey(before) !== earlySelection
+    ) {
+      if (before.epoch !== page.epoch) reader.reset()
+      else if (current.value) {
+        if (archived.value) void open(before, true)
+        void commands.refresh()
+        pullUsage()
       }
     }
   }
-}
-function schedule() {
-  scheduleRefresh(250)
+  await runCatalogRefresh(allowed, priority, currentRefresh, readTarget)
+  if (!currentRefresh()) return
+  for (const target of deniedTargets) allowed.delete(target)
+  const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
+  prefs.prune(preferenceScopes)
+  usage.prune([...preferenceScopes, ...pending.value].filter(scopeValid))
+  const authorizedVersions = access.authorizedVersions(preferenceScopes)
+  outgoing.value = outgoing.value.filter(
+    (item) =>
+      allowed.has(item.scope.target) &&
+      (!authorizedVersions[item.scope.target] ||
+        authorizedVersions[item.scope.target].epoch === item.scope.epoch),
+  )
+  drafts.prune(authorizedVersions, manageable)
+  pruneSelection()
+  const live = new Set(preferenceScopes.map(scopeKey))
+  commitDepths(completedDepths, live)
+  rememberInputTimes(live)
+  error.value = pageFailures.join(' · ')
+  if (requestedNotification && !manageable.has(requestedNotification.target)) requestedNotification = null
+  if (
+    chosen &&
+    selected.value &&
+    rowKey(chosen) === rowKey(selected.value) &&
+    (!allowed.has(chosen.target) ||
+      (authorizedVersions[chosen.target] && authorizedVersions[chosen.target].epoch !== chosen.epoch))
+  )
+    reader.reset()
+  return pageFailures.length === 0 && currentRefresh()
 }
 let missedRefresh = false
-function scheduleRefresh(delay: number) {
-  const due = performance.now() + delay
-  if (!active || (refreshTimer !== undefined && refreshDue <= due)) return
-  clearTimeout(refreshTimer)
-  refreshDue = due
-  refreshTimer = window.setTimeout(() => {
-    refreshTimer = undefined
-    refreshDue = Infinity
-    if (document.visibilityState === 'hidden') {
-      probing.value = true
-      missedRefresh = true
-      return
-    }
-    void refresh()
-  }, delay)
+function deferRefresh() {
+  probing.value = true
+  missedRefresh = true
 }
 const executionSessions = ref(new Set<string>())
 const liveActivity = ref<LiveActivity | null>(null)
@@ -2385,10 +2298,10 @@ const event = createWorkspaceEventHandler({
   selected,
   refreshMutes,
   identityCurrent,
-  initialReadInFlight: () => !environmentLoaded.value && !!refreshScope,
+  initialReadInFlight: () => !environmentLoaded.value && refreshing.value,
   resetSelection() {
     // A catalog started before the epoch change holds the old binding revision.
-    refreshScope?.abort()
+    runtime.cancel()
     resetForReconnect()
   },
   receiveTranscript(event) {
@@ -2409,10 +2322,7 @@ const event = createWorkspaceEventHandler({
     outgoing.value = outgoing.value.filter(
       (item) => !next[item.scope.target] || next[item.scope.target].epoch === item.scope.epoch,
     )
-    drafts.prune(
-      next,
-      new Set(environments.value.filter((item) => item.manageable).map((item) => item.target)),
-    )
+    drafts.prune(next, environment.manageableTargets())
     prefs.prune(scopes)
     usage.prune(scopes)
   },
@@ -2424,7 +2334,7 @@ const event = createWorkspaceEventHandler({
     if (streamIssue.value) {
       // A second disconnect can invalidate the identity while a slow catalog
       // is still loading. Let the scheduled recovery verify it without waiting.
-      if (!props.identityWriteReady(props.identity)) refreshScope?.abort()
+      if (!props.identityWriteReady(props.identity)) runtime.cancel()
       void checkAssets()
       void refreshMutes()
     }
@@ -2443,17 +2353,14 @@ const event = createWorkspaceEventHandler({
   responsive: verifyForeground,
   schedule(connectionChanged) {
     if (document.visibilityState === 'hidden') {
-      probing.value = true
-      missedRefresh = true
+      deferRefresh()
       return
     }
     if (connectionChanged) {
       schedule()
       return
     }
-    const targets = Object.keys(versions.value ?? {}).length
-    const interval = Math.max(LIVE_WORKSPACE_REFRESH_MS, LIVE_REFRESH_PER_TARGET_MS * targets)
-    scheduleRefresh(Math.max(250, lastRefreshStarted + interval - performance.now()))
+    runtime.scheduleLive(Object.keys(versions.value ?? {}).length)
   },
 })
 const checkAssets = useAssetRefresh(() =>
@@ -2487,50 +2394,41 @@ watch(
   [() => (!mobile.value || mobileChat.value ? selectedExecutionKey.value : ''), archived, showExecution],
   () => syncLiveSelection(),
 )
-onMounted(() => {
-  layoutMedia.addEventListener('change', updateViewport)
-  window.addEventListener('keydown', stopShortcut)
-  window.addEventListener(READ_CONNECTION_LOST, connectionLost)
-  window.addEventListener(READ_CONNECTION_RESTORED, connectionRestored)
-  stopObservingViewport = observeViewport(updateViewport)
+function mountWorkspace(signal: AbortSignal) {
+  layoutMedia.addEventListener('change', updateViewport, { signal })
+  window.addEventListener('keydown', stopShortcut, { signal })
+  window.addEventListener(READ_CONNECTION_LOST, connectionLost, { signal })
+  window.addEventListener(READ_CONNECTION_RESTORED, connectionRestored, { signal })
+  signal.addEventListener('abort', observeViewport(updateViewport), { once: true })
   updateViewport()
   stream = props.adapter.subscribe(props.identity, event)
   syncLiveSelection()
-  void refresh()
-  interval = window.setInterval(() => {
-    if (document.visibilityState !== 'visible' || probing.value) return
-    retryMutes()
-    transcriptSync.poll()
-    schedule()
-    if (quotaRecovery.value) {
-      void commands.refresh()
-      pullUsage()
-    }
-    for (const result of catalog.value)
-      if (result.kind === 'ready' && versions.value?.[result.page.target]?.preferencesRevision === undefined)
-        void prefs.pull(result.page, 0, true)
-  }, 10000)
-})
-onBeforeUnmount(() => {
-  layoutMedia.removeEventListener('change', updateViewport)
-  window.removeEventListener('keydown', stopShortcut)
-  window.removeEventListener(READ_CONNECTION_LOST, connectionLost)
-  window.removeEventListener(READ_CONNECTION_RESTORED, connectionRestored)
-  stopObservingViewport?.()
+}
+function pollWorkspace() {
+  retryMutes()
+  transcriptSync.poll()
+  schedule()
+  if (quotaRecovery.value) {
+    void commands.refresh()
+    pullUsage()
+  }
+  for (const result of catalog.value)
+    if (result.kind === 'ready' && versions.value?.[result.page.target]?.preferencesRevision === undefined)
+      void prefs.pull(result.page, 0, true)
+}
+function releaseWorkspace() {
   viewportFrame.cancel()
   fitViewport()
-  active = false
   cancelPendingReads()
-  refreshScope?.abort()
   cancelPagination()
   usage.prune([])
   reader.reset()
   stream?.close()
-  clearTimeout(refreshTimer)
   clearTimeout(scanTimer)
   clearTimeout(toastTimer)
-  clearInterval(interval)
-})
+}
+onMounted(runtime.start)
+onBeforeUnmount(runtime.stop)
 </script>
 <template>
   <WorkspaceFrame

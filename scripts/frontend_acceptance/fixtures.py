@@ -108,6 +108,30 @@ def adapt(tests: Path):
                 "{ body: { loginVersion: 'v' } },\n      {},",
                 "{ body: { loginVersion: 'v', authenticated: false } },\n      { body: { authenticated: true } },",
             )
+        if http_adapter and path.name == "late-sync.test.mjs":
+            # Supply the target envelope and Fetch headers. Reads now attach
+            # their listener to the caller/device composite. Observe both
+            # signals with the same counters, preserving every assertion.
+            text = text.replace("ok: true,", "ok: true, headers: new Headers(),", 1)
+            text = text.replace("return { value: mode }", "return { value: mode, items: [] }")
+            text = text.replace("'invalid' : '{}'", """'invalid' : '{"items":[]}'""")
+            text = (
+                text.replace(
+                    "const add = signal.addEventListener.bind(signal),",
+                    "function observe(signal) { const add = signal.addEventListener.bind(signal),",
+                )
+                .replace(
+                    "let before,",
+                    "} observe(signal); const any = AbortSignal.any; AbortSignal.any = signals => { "
+                    "const combined = any.call(AbortSignal, signals); "
+                    "if (signals.includes(signal)) observe(combined); return combined }; let before,",
+                    1,
+                )
+                .replace(
+                    "report.push({ before, after:",
+                    "AbortSignal.any = any; report.push({ before, after:",
+                )
+            )
         for old, new in UPDATES.get(path.name.removesuffix(".test.mjs"), []):
             if old not in text:
                 raise ValueError(f"Review obsolete fixture override in {path.name}")

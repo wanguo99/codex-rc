@@ -1,5 +1,6 @@
 import type { ContentField } from '../domain/session'
-import type { EnvironmentSummary, CatalogQuery, CatalogPage } from '../domain/environment'
+import type { EnvironmentPort } from '../ports/environment'
+import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
 import type { LiveTranscript } from '../liveTranscript'
 import type {
@@ -105,8 +106,7 @@ export type TranscriptQuery = {
   onBusy?: () => void
 }
 
-export interface WorkspaceReadPort {
-  listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
+export interface WorkspaceReadPort extends EnvironmentPort {
   scanCatalog(scope: EnvironmentScope): Promise<void>
   readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
