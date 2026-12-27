@@ -1,5 +1,40 @@
 # Rust 后端进度与专项验证
 
+## 2026-12-28 · P0-00 隔离基线
+
+准备批次完成，未核销产品功能。基准为主线产品 `ee625a36`、清单 `96bfb982` 和后端 `e568f091`。下方迁入时的数量与证据保留，当前待补数量由[检查工具](../../scripts/rust_inventory.py)按各行最新状态统计。下一批从 P0-01A（001–005）开始。
+
+### 复现与判定
+
+使用含上述提交的完整 Git 历史、Python 3.13 开发环境、Node.js 22 和 Playwright Chromium。在独立副本按[试用指南](../rust-rc-server.md#开发与构建)先构建工作台与 Rust，确保两端配对同一份 `frontend/dist`。仅传本次构建的本地程序和资源目录，不接受远程服务地址。
+
+```bash
+.venv/bin/python -B scripts/rust_inventory.py
+.venv/bin/python -B scripts/rust_inventory.py --p0
+.venv/bin/python -B scripts/rust_inventory.py --tasks
+PYTHONPATH=backend:scripts .venv/bin/python -B -m unittest scripts.test_rust_inventory scripts.test_rust_diff
+PYTHONPATH=backend:tests .venv/bin/python -B scripts/rust_diff.py rust/target/release/codex-rc --dist frontend/dist
+```
+
+- 前三个命令分别输出汇总、154 行 P0 场景、942 行迁移任务。场景含主线条件、流程、失败保护和验收预期，执行结论另记。校验 1,442 个编号、1,497 条前置和 137 条联验引用。F01-052、F02-009、F23-022 缺常规测试定位。
+- [差异运行器](../../scripts/rust_diff.py)隔离两套 HOME、CODEX_HOME、证书、状态库、浏览器和各自两个合成 SSH 目标。对每端分别启动、首次改密、重启和回读。退出码 0 表示本次对照场景通过，2 表示仍命中列明的差距，1 表示出现其他失败或执行异常。按 JSON 的 `failures`、`errors`、`knownGaps` 分开查阅。成功范围不包含全部功能。
+
+### Linux x64 实测
+
+在临时克隆复用锁定依赖缓存，断网构建 Rust 1.101.0、原版工作台 0.0.5 与 Rust 0.0.4。Rust 可执行文件 SHA-256 为 `98ceb2608e0665ae3bb87c7555f2779cbe2b4dc20331ae51deda6665fd07b9c6`，两端实际首页均为 `5d6993ae740a407c48076cff3ea2b5f6be11377cf6a01c8b0a2d293928370a79`。未使用工作树中旧的静态构建。
+
+| 路径 | Python | Rust |
+| --- | --- | --- |
+| 114 个 HTTP 操作匿名探测 | 合法 H114 返回 401。55 个其他空输入先触发模型或参数校验，422 仅证明拒绝 | H114 返回 405，其他符合原版冒烟的入口期望 |
+| 首次改密、旧设备与工作台 | 旧设备 401，收到快照与心跳回复 | 同左 |
+| H016 通过原版工作台改主题，提交全部 16 个字段 | 200，修订 0→1，重启后为 1 | 422，界面提示未保存，重启后仍为 0 |
+| H114 合法单目标、跨目标请求 | 均 200，修订分别增加 1 和 1+1 | 均 405，修订无变化 |
+| 两次登录与一次改密，重启前的 login 审计数 | 2 | 3，改密重新签发多记一次，跟进 F02-041 |
+
+完整对照退出 2，未出现额外失败。两端 SQLite 完整性和外键检查通过，合成目标只出现初始化、账号及目录读取，原生写入、交互回答和操作登记均为零。初次浏览器探针误拦截回环地址，修正后重跑全部场景。早期 H114 空请求在 Python 返回 422，改用通过输入模型的匿名请求后确认 401。
+
+格式、Clippy、18 项 Rust 单测、空库 schema 25 比对、12 项检查工具单测以及原版身份调用预算、协调器、Chromium 固定夹具通过。原版 `test-rust-server.py --browser --native --proxies` 在匿名 H114 失败，后续用例未执行。独立 `scripts/test-rust-native.sh` 使用断网容器与 Codex CLI 0.180.0，双客户端同线程、提问重放、解决同步、重连审批取消、WSS 正文、历史手动恢复通过。Windows、macOS 原生实机和长稳未验。
+
 **940 项原有任务，另有 2 项分支补充。** [先看新增的左滑和按钮偏好](#new-tasks)，再查[原任务顺序](#queue)。
 
 [逐项进度](backend.jsonl) · [按域定位](#domains) · [按编号筛选](#query) · [组合验证](#paired) · [维护步骤](#upkeep) · [历史复验](#history)

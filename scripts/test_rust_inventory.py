@@ -1,0 +1,122 @@
+"""Read-only regression tests for the Rust migration inventory."""
+
+from copy import deepcopy
+from graphlib import CycleError
+import unittest
+from unittest.mock import patch
+
+if __package__:
+    from . import rust_inventory as inventory
+else:
+    import rust_inventory as inventory
+
+
+class InventoryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.queue, states, features = inventory.scenarios()
+        cls.summary = inventory.summarize(cls.queue, states, features)
+
+    def test_scope_and_order(self):
+        report = self.summary
+        self.assertEqual(report["features"], 1442)
+        self.assertEqual(report["tasks"], 942)
+        self.assertEqual(list(report["priorities"].values()), [154, 136, 110, 123, 147, 150, 122])
+        ordered = [r["order"] for r in self.queue.values() if r["order"] is not None]
+        self.assertEqual(ordered, list(range(1, 941)))
+        for key in ("F21-140", "F21-141"):
+            task = self.queue[key]
+            self.assertEqual((task["priority"], task["wave"], task["order"]), ("P5", 8, None))
+            self.assertEqual(task["operations"], ["E08", "H015", "H016"])
+            self.assertIn("W24-794", task["interactions"])
+
+    def test_topology_and_active_interactions(self):
+        expected = dict(
+            depends=1497,
+            internal=1366,
+            external=131,
+            externalFeatures=56,
+            joint=137,
+            longestChain=17,
+            interactiveFeatures=523,
+            interactions=3641,
+        )
+        for name, value in expected.items():
+            self.assertEqual(self.summary[name], value, name)
+        self.assertNotIn("W19-346", self.queue["F12-021"]["interactions"])
+
+    def test_p0_scenarios(self):
+        report = self.summary["P0"]
+        self.assertEqual(list(report["waves"].values()), [22, 40, 22, 37, 23, 6, 3, 1])
+        self.assertEqual(report["noDirectChecks"], ["F01-052", "F02-009", "F23-022"])
+        self.assertEqual(report["operations"], {"H": 45, "P": 2})
+        self.assertEqual(report["interactions"], 402)
+        self.assertEqual(report["interactiveFeatures"], 64)
+        self.assertEqual((report["internal"], report["external"], report["externalFeatures"]), (162, 37, 16))
+        for row in self.queue.values():
+            if row["priority"] == "P0":
+                self.assertTrue(all(row[k] for k in ("when", "flow", "failure", "accept", "definition")))
+                self.assertEqual(bool(row["checks"]), row["directChecks"])
+
+    def test_duplicate_id(self):
+        with self.assertRaisesRegex(ValueError, "重复编号"):
+            inventory.index([{"id": "F01-003"}] * 2, "test")
+
+    def test_changed_baseline(self):
+        with patch.object(inventory, "git", return_value=b"frontend/index.html"):
+            with self.assertRaisesRegex(ValueError, "基线变化"):
+                inventory.check_baseline()
+
+    def test_append_only_progress(self):
+        item = {
+            "date": "2026-12-27",
+            "commit": inventory.START,
+            "inventoryCommit": inventory.CATALOG,
+            "status": "部分实现",
+            "locations": ["rust/src/preferences.rs"],
+            "difference": "模拟",
+            "remaining": "待核对",
+            "evidence": {"method": "静态核对"},
+            "plan": {"wave": 8},
+        }
+        original = {"F21-140": {"updates": [item]}}
+        current = deepcopy(original)
+        next_update = {**item, "status": "已实现"}
+        del next_update["plan"]
+        current["F21-140"]["updates"].append(next_update)
+        inventory.check_history(original, current)
+        next_update["status"] = "无此状态"
+        with self.assertRaisesRegex(ValueError, "未知实施状态"):
+            inventory.check_history(original, current)
+        current["F21-140"]["updates"].pop(0)
+        with self.assertRaisesRegex(ValueError, "修改了导入字段"):
+            inventory.check_history(original, current)
+
+    def test_invalid_test_reference(self):
+        with self.assertRaisesRegex(ValueError, "测试定位越界"):
+            inventory.check_tests({"F": {"checks": ["tests/test_account_tickets.py:999999"]}}, {"F": {}})
+
+    def test_dependency_errors_and_mutual_joint(self):
+        rows = {
+            "a": dict(priority="P0", wave=1, depends=[], joint=["b"]),
+            "b": dict(priority="P0", wave=2, depends=["a"], joint=["a"]),
+        }
+        self.assertEqual(inventory.dependencies(rows, rows)["joint"], 2)
+        rows["a"]["depends"] = ["b"]
+        with self.assertRaises(CycleError):
+            inventory.dependencies(rows, rows)
+        rows["a"]["depends"] = ["missing"]
+        with self.assertRaisesRegex(ValueError, "未知编号"):
+            inventory.dependencies(rows, rows)
+        rows["a"]["depends"] = []
+        rows["a"]["wave"] = 2
+        with self.assertRaisesRegex(ValueError, "逆序"):
+            inventory.dependencies(rows, rows)
+        rows["a"]["priority"] = "P4"
+        rows["b"]["priority"] = "P5"
+        with self.assertRaisesRegex(ValueError, "逆序"):
+            inventory.dependencies(rows, rows)
+
+
+if __name__ == "__main__":
+    unittest.main()
