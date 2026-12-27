@@ -1,0 +1,629 @@
+{
+  "main": "d2af81d9159e3eeb0ee86b1509e659b1e5fa479b",
+  "rust": "f4d785161a6d06728099bbe0b018d40918ca5da7",
+  "day": "2026-12-27",
+  "environment": "Linux x86_64，Python 3.13，Node.js 22，Codex CLI 0.180.0",
+  "definitions": {
+    "PY": {
+      "count": 1001,
+      "sha256": "d2d96a35fcb81027a90b35cdfe2265e59455da91ab145d0f6f88943395ccf69d"
+    },
+    "RCPT": {
+      "count": 6,
+      "sha256": "39b0f7d42effc4df0d765b57fbac6e49e63a73579fb450a3f8465dbfb8ccf135"
+    },
+    "RS": {
+      "count": 18,
+      "sha256": "ea30684e5e8f8c5b6f23a52ac03e85a85bd846a8eb901b928dcc79f743902f08"
+    },
+    "SW": {
+      "count": 1,
+      "sha256": "94648d3aea12607d3bb71d1414cc0941b352edf3ad1eae5825ee1663ace427b3"
+    },
+    "WEB": {
+      "count": 178,
+      "sha256": "d8bdca2a7ffa63faa8f5926f2162d649076960beb9d9c3ec1ed0aa340971c6b8"
+    },
+    "WSUI": {
+      "count": 262,
+      "sha256": "4f3c8a0cbd40e0e8ce1a8a25901a541c55e42ceacba95e6c873e2f0ab0da8d32"
+    }
+  },
+  "skipped": [
+    "tests/test_windows_platform.py:101",
+    "tests/test_windows_platform.py:108",
+    "tests/test_windows_platform.py:120",
+    "tests/test_windows_platform.py:132",
+    "tests/test_windows_platform.py:146",
+    "tests/test_windows_platform.py:34",
+    "tests/test_windows_platform.py:46",
+    "tests/test_windows_platform.py:62",
+    "tests/test_windows_platform.py:84"
+  ],
+  "tapExecutions": {
+    "WEB": 202,
+    "WSUI": 374,
+    "SW": 1
+  },
+  "touchAttempts": {
+    "site": "frontend/tests/workspace/session-selection.mjs:109",
+    "earlierBatch": {
+      "main": "3e168c4a9ef2823a4bfc2e56483a28da658ba13c",
+      "rust": "7632e88863b6398a95fdb1135be60ec3ed4ed2d8",
+      "logs": [
+        "workspace",
+        "touch",
+        "touch-series",
+        "wsui-repeat"
+      ]
+    },
+    "firstFull": {
+      "passed": 373,
+      "failed": 1
+    },
+    "targeted": {
+      "passed": 1
+    },
+    "series": {
+      "passed": 9,
+      "failed": 1
+    },
+    "paging": [
+      {
+        "historyReads": 0,
+        "rows": 3,
+        "fixedThreeMatch": true,
+        "pinnedAfterReload": true,
+        "writes": 1,
+        "status": 200
+      },
+      {
+        "historyReads": 1,
+        "rows": 4,
+        "fixedThreeMatch": false,
+        "pinnedAfterReload": true,
+        "writes": 1,
+        "status": 200
+      }
+    ],
+    "byFile": {
+      "files": 34,
+      "passed": 374,
+      "failed": 0
+    },
+    "currentSerial": {
+      "passed": 374,
+      "failed": 0
+    }
+  },
+  "mobileChecks": {
+    "chromium": 3,
+    "webkit": 3,
+    "firefox": 3
+  },
+  "packagingChecks": 27,
+  "receiptAttempts": {
+    "chromium": {
+      "tests": 6,
+      "passed": 6
+    },
+    "webkit": {
+      "tests": 6,
+      "passed": 6
+    },
+    "firefox": {
+      "tests": 6,
+      "passed": 6
+    }
+  },
+  "extraBrowser": {
+    "webkit": {
+      "tests": 17,
+      "passed": 16,
+      "cdpSkipped": 1
+    },
+    "firefox": {
+      "tests": 17,
+      "passed": 16,
+      "cdpSkipped": 1
+    }
+  },
+  "supplementary": {
+    "stockSmoke": "failed",
+    "anonymous": {
+      "deviations": {
+        "PATCH /api/v2/session-order": 405
+      },
+      "tested": 114
+    },
+    "order": [
+      {
+        "gesture": "keyboard",
+        "rereads": 1,
+        "restored": true,
+        "reversed": true,
+        "status": 405,
+        "stub": false,
+        "targets": 1,
+        "unchanged": true
+      },
+      {
+        "gesture": "drag",
+        "rereads": 1,
+        "restored": true,
+        "reversed": true,
+        "status": 405,
+        "stub": false,
+        "targets": 1,
+        "unchanged": true
+      },
+      {
+        "gesture": "keyboard",
+        "rereads": 2,
+        "restored": true,
+        "reversed": true,
+        "status": 405,
+        "stub": false,
+        "targets": 2,
+        "unchanged": true
+      },
+      {
+        "gesture": "drag",
+        "rereads": 2,
+        "restored": true,
+        "reversed": true,
+        "status": 405,
+        "stub": false,
+        "targets": 2,
+        "unchanged": true
+      }
+    ],
+    "offlineUpgrade": [
+      {
+        "exit": 1,
+        "personal": false,
+        "source": 20
+      },
+      {
+        "exit": 1,
+        "personal": true,
+        "source": 20
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": false,
+        "schema": 25,
+        "source": 21
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": true,
+        "schema": 25,
+        "source": 21
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": false,
+        "schema": 25,
+        "source": 22
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": true,
+        "schema": 25,
+        "source": 22
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": false,
+        "schema": 25,
+        "source": 23
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": true,
+        "schema": 25,
+        "source": 23
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": false,
+        "schema": 25,
+        "source": 24
+      },
+      {
+        "backupVerified": true,
+        "exit": 0,
+        "isolated": true,
+        "overwriteRefused": true,
+        "personal": true,
+        "schema": 25,
+        "source": 24
+      },
+      {
+        "exit": 1,
+        "personal": false,
+        "source": 25
+      },
+      {
+        "exit": 1,
+        "personal": true,
+        "source": 25
+      }
+    ],
+    "limits": [
+      {
+        "id": "F21-120",
+        "case": "before_read",
+        "passed": true,
+        "status": 409,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-120",
+        "case": "during_read",
+        "passed": true,
+        "status": 503,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-121",
+        "case": "cached_scope",
+        "passed": true,
+        "status": 409,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-123",
+        "case": "hidden_order",
+        "passed": true,
+        "status": 409,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-123",
+        "case": "hidden_ranks",
+        "passed": true,
+        "status": 409,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-126",
+        "case": "last_observation",
+        "passed": true,
+        "status": 409,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-126",
+        "case": "last_signed_out",
+        "passed": true,
+        "status": 409,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-130",
+        "case": "rank_overflow",
+        "passed": true,
+        "status": 409,
+        "unchanged": true,
+        "noWake": true
+      },
+      {
+        "id": "F21-131",
+        "case": "legacy_slot",
+        "passed": true,
+        "status": 200,
+        "newFirst": true,
+        "hiddenUnmoved": true
+      }
+    ],
+    "timeout": [
+      {
+        "id": "F21-120",
+        "case": "total_deadline",
+        "passed": true,
+        "status": 503,
+        "elapsedMs": 20008,
+        "singleTargetPhases": 4,
+        "cancelledLastRecheck": true,
+        "readbackUnchanged": true,
+        "rejectedUnchanged": true,
+        "rejectedNoWake": true,
+        "slotsReleased": true
+      },
+      {
+        "id": "F21-120",
+        "case": "shared_slots",
+        "passed": true,
+        "status": 429,
+        "waitMs": 772,
+        "writeRetryAfter": false,
+        "busyReadStatus": 429,
+        "readRetryAfter": 1,
+        "freeReadStatus": 200,
+        "reverseStatus": 200,
+        "rejectedUnchanged": true,
+        "rejectedNoWake": true,
+        "slotsReleased": true
+      }
+    ]
+  },
+  "appearanceCompatibility": {
+    "compatible": false,
+    "cases": [
+      {
+        "id": "F16-040",
+        "key": "syncReading",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-001",
+        "key": "theme",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-008",
+        "key": "chatWidth",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-009",
+        "key": "statusFields",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-010",
+        "key": "statusFields",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-011",
+        "key": "renderAllMessages",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F22-022",
+        "key": "autoInteractionPopup",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F22-027",
+        "key": "notifications",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F22-028",
+        "key": "pushFollowsPopup",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F20-036",
+        "key": "confirmSystemPaste",
+        "revision": null,
+        "skipped": "tab-hidden",
+        "status": null
+      },
+      {
+        "id": "F20-036",
+        "key": "terminalPasteEnter",
+        "revision": null,
+        "skipped": "tab-hidden",
+        "status": null
+      }
+    ],
+    "finalRevision": 1,
+    "status": {
+      "stale_legacy": 409,
+      "stale_stock": 422,
+      "stock": 422,
+      "without_sessionMenuActions": 422,
+      "without_sessionMenuActions_sessionMenuOrder": 200,
+      "without_sessionMenuOrder": 422
+    }
+  },
+  "portableUpgrade": {
+    "commit": "d2af81d9159e3eeb0ee86b1509e659b1e5fa479b",
+    "previousCommit": "7fa96714d54d730f1570d2d35424c5fe467e33a7",
+    "retained": 28
+  },
+  "predecessor": {
+    "chain": [
+      "427337c0b49abecf028c422afda2b1af59576fa2",
+      "7fa96714d54d730f1570d2d35424c5fe467e33a7",
+      "d2af81d9159e3eeb0ee86b1509e659b1e5fa479b"
+    ],
+    "id": "F24-161",
+    "rawMatch": true,
+    "rejected": [
+      "old_commit",
+      "old_digest",
+      "baseline_digest",
+      "missing",
+      "duplicate",
+      "other_build",
+      "other_position",
+      "extra_byte"
+    ],
+    "stampedMatch": true,
+    "unchanged": true
+  },
+  "tapExpansion": {
+    "frontend/tests/commercial-ui/composer.test.mjs:422": 2,
+    "frontend/tests/commercial-ui/composer.test.mjs:60": 4,
+    "frontend/tests/commercial-ui/composer.test.mjs:645": 4,
+    "frontend/tests/commercial-ui/interaction-version.test.mjs:178": 3,
+    "frontend/tests/commercial-ui/receipts.test.mjs:160": 3,
+    "frontend/tests/commercial-ui/receipts.test.mjs:25": 3,
+    "frontend/tests/commercial-ui/receipts.test.mjs:332": 2,
+    "frontend/tests/commercial-ui/receipts.test.mjs:375": 3,
+    "frontend/tests/reading-positions.mjs:103": 3,
+    "frontend/tests/reading-positions.mjs:133": 3,
+    "frontend/tests/reading-positions.mjs:221": 4,
+    "frontend/tests/reading-positions.mjs:69": 2,
+    "frontend/tests/workspace/catalog-availability.mjs:24": 4,
+    "frontend/tests/workspace/connections.mjs:202": 5,
+    "frontend/tests/workspace/delivery.mjs:57": 4,
+    "frontend/tests/workspace/delivery.mjs:9": 4,
+    "frontend/tests/workspace/echo-identity.mjs:157": 2,
+    "frontend/tests/workspace/echo-identity.mjs:267": 2,
+    "frontend/tests/workspace/echo-identity.mjs:43": 6,
+    "frontend/tests/workspace/execution-search.mjs:174": 2,
+    "frontend/tests/workspace/execution-search.mjs:241": 2,
+    "frontend/tests/workspace/execution-search.mjs:86": 2,
+    "frontend/tests/workspace/execution-search.mjs:9": 2,
+    "frontend/tests/workspace/history-availability.mjs:142": 2,
+    "frontend/tests/workspace/history-availability.mjs:168": 2,
+    "frontend/tests/workspace/history-availability.mjs:231": 3,
+    "frontend/tests/workspace/interaction-delivery.mjs:217": 2,
+    "frontend/tests/workspace/interaction-delivery.mjs:219": 2,
+    "frontend/tests/workspace/interaction-delivery.mjs:225": 4,
+    "frontend/tests/workspace/interaction-delivery.mjs:255": 7,
+    "frontend/tests/workspace/mobile-creation.mjs:10": 2,
+    "frontend/tests/workspace/notifications.mjs:165": 2,
+    "frontend/tests/workspace/notifications.mjs:59": 2,
+    "frontend/tests/workspace/notifications.mjs:9": 2,
+    "frontend/tests/workspace/operation-receipts.mjs:11": 5,
+    "frontend/tests/workspace/operation-receipts.mjs:112": 6,
+    "frontend/tests/workspace/operation-receipts.mjs:16": 6,
+    "frontend/tests/workspace/operation-receipts.mjs:20": 2,
+    "frontend/tests/workspace/personal-sync.mjs:299": 2,
+    "frontend/tests/workspace/personal-sync.mjs:444": 5,
+    "frontend/tests/workspace/plan-mode.mjs:127": 5,
+    "frontend/tests/workspace/plan-mode.mjs:1317": 2,
+    "frontend/tests/workspace/plan-mode.mjs:1454": 2,
+    "frontend/tests/workspace/plan-mode.mjs:242": 2,
+    "frontend/tests/workspace/plan-mode.mjs:310": 2,
+    "frontend/tests/workspace/plan-mode.mjs:396": 4,
+    "frontend/tests/workspace/plan-mode.mjs:646": 3,
+    "frontend/tests/workspace/plan-mode.mjs:730": 5,
+    "frontend/tests/workspace/plan-mode.mjs:895": 2,
+    "frontend/tests/workspace/plan-mode.mjs:914": 3,
+    "frontend/tests/workspace/reading.mjs:1000": 2,
+    "frontend/tests/workspace/reading.mjs:631": 4,
+    "frontend/tests/workspace/reading.mjs:667": 2,
+    "frontend/tests/workspace/reading.mjs:694": 2,
+    "frontend/tests/workspace/service-updates.mjs:117": 2,
+    "frontend/tests/workspace/service-updates.mjs:7": 2,
+    "frontend/tests/workspace/session-actions.mjs:91": 2,
+    "frontend/tests/workspace/session-preferences.mjs:9": 2,
+    "frontend/tests/workspace/session-selection.mjs:32": 2,
+    "frontend/tests/workspace/target-changes.mjs:157": 2,
+    "frontend/tests/workspace/target-changes.mjs:89": 2,
+    "frontend/tests/workspace/target-changes.mjs:9": 2,
+    "frontend/tests/workspace/task-progress.mjs:1244": 2,
+    "frontend/tests/workspace/terminal.mjs:131": 2,
+    "frontend/tests/workspace/terminal.mjs:228": 3,
+    "frontend/tests/workspace/terminal.mjs:67": 3,
+    "frontend/tests/workspace/timeline-cache.mjs:274": 9
+  },
+  "soak": {
+    "elapsedSeconds": 300.009,
+    "users": 5,
+    "targets": 10,
+    "browserClients": 10,
+    "counts": {
+      "isolation": 108,
+      "faults": 7,
+      "revocations": 9,
+      "staleWrites": 27,
+      "runtimeRestarts": 2,
+      "catalog": 1551,
+      "transcript": 1551,
+      "events": 600
+    },
+    "delivery": {
+      "injected": 440,
+      "pending": 0,
+      "frames": 466,
+      "initialFrames": 30,
+      "offlineTargets": 14,
+      "expected": 880,
+      "matched": 600,
+      "coalesced": 280,
+      "duplicates": 0,
+      "timeouts": 0,
+      "unexpected": 0
+    },
+    "errors": []
+  },
+  "checks": [
+    "appearance",
+    "asgi",
+    "browser",
+    "budget",
+    "clean-build",
+    "contract",
+    "diagnostics",
+    "draft-chromium",
+    "draft-firefox",
+    "draft-webkit",
+    "exports",
+    "isolated",
+    "limits-extended",
+    "more-firefox",
+    "more-webkit",
+    "native",
+    "openssh",
+    "order",
+    "paging-order",
+    "portable",
+    "predecessor",
+    "python",
+    "quality",
+    "recovery",
+    "rust",
+    "samples",
+    "schema",
+    "serial-current",
+    "shared",
+    "smoke",
+    "supplement",
+    "timeout",
+    "upgrade",
+    "web-domain",
+    "worker",
+    "workspace-domains"
+  ],
+  "accessibilityIncomplete": [
+    "color-contrast",
+    "label-content-name-mismatch"
+  ]
+}

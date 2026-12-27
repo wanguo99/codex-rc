@@ -370,6 +370,7 @@ class WebTests(unittest.TestCase):
             mutedSessions=[],
             sessionMenuActions=["plan", "goal", "children", "copyResume"],
             sessionMenuOrder="pin rename mute copyId search details plan goal children copyResume unarchive delete".split(),
+            planStageOrder="reverse",
             pushFollowsPopup=False,
             terminalPasteEnter=False,
             confirmSystemPaste=False,
@@ -381,6 +382,7 @@ class WebTests(unittest.TestCase):
         del legacy["mutedSessions"]
         del legacy["sessionMenuActions"]
         del legacy["sessionMenuOrder"]
+        del legacy["planStageOrder"]
         del legacy["pushFollowsPopup"]
         with patch("codex_rc.server.appearance.read", return_value=dict(revision=3, settings=legacy)):
             self.assertEqual(
@@ -422,6 +424,9 @@ class WebTests(unittest.TestCase):
             dict(mutedSessions=[dict(target="target-a", threadId="")]),
             dict(mutedSessions=[dict(target="target-a", threadId="one", userId="other")]),
             dict(pushFollowsPopup="false"),
+            dict(planStageOrder="invalid"),
+            dict(planStageOrder=None),
+            dict(planStageOrder=1),
         ]:
             bad = dict(revision=4, settings={**settings, **invalid})
             self.assertEqual(a.put(path, json=bad, headers=HEADERS).status_code, 422)
@@ -431,6 +436,7 @@ class WebTests(unittest.TestCase):
             statusFields=[],
             popupExceptions=[dict(target="target-a", threadId="one")],
             mutedSessions=[dict(target="target-b", threadId="one")],
+            planStageOrder="unfinished",
             pushFollowsPopup=True,
         )
         self.assertEqual(

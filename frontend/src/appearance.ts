@@ -39,6 +39,7 @@ function menuActions(value: unknown, all = false): SessionAction[] {
     : [...(all ? SESSION_ACTIONS : DEFAULT_SESSION_ACTIONS)]
 }
 
+export type PlanStageOrder = 'reverse' | 'forward' | 'unfinished'
 export type StatusField =
   | 'model'
   | 'effort'
@@ -60,6 +61,7 @@ export interface Appearance {
   renderAllMessages: boolean
   sessionSort: SortMode
   autoInteractionPopup: boolean
+  planStageOrder: PlanStageOrder
   mutedSessions: SessionScope[]
   pushFollowsPopup: boolean
   syncReading: boolean
@@ -94,6 +96,7 @@ export function defaults(): Appearance {
     renderAllMessages: false,
     sessionSort: 'recent',
     autoInteractionPopup: true,
+    planStageOrder: 'reverse',
     mutedSessions: [],
     pushFollowsPopup: false,
     syncReading: true,
@@ -131,6 +134,10 @@ export function loadAppearance(key = KEY): Appearance {
       mutedSessions: readSessions(oldMutes ? data.popupExceptions : data.mutedSessions),
       pushFollowsPopup: data.pushFollowsPopup === true,
       autoInteractionPopup: data.autoInteractionPopup !== false,
+      planStageOrder:
+        data.planStageOrder === 'forward' || data.planStageOrder === 'unfinished'
+          ? data.planStageOrder
+          : 'reverse',
       syncReading: data.syncReading !== false,
       confirmSystemPaste: data.confirmSystemPaste !== false,
       notifications: Array.isArray(data.notifications)

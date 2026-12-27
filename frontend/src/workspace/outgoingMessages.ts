@@ -30,7 +30,7 @@ type Preview = OutgoingMessage & {
   expectedTurnId?: string | null
   requestKey?: string
   textOnly: boolean
-  planUpdate?: boolean
+  planUpdate?: SubmissionPreview['planUpdate']
 }
 
 type PreviewOptions = Pick<Preview, 'textOnly' | 'expectedTurnId' | 'message' | 'requestKey' | 'planUpdate'>

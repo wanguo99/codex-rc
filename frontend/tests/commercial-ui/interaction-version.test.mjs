@@ -89,6 +89,8 @@ test('same key and visible content with a new version stops the first click, the
       .getByText(/本次操作未发送/)
       .waitFor()
     assert.equal(data.writes.length, 0)
+    // The refusal can render while the replacement context is still being checked.
+    await accept.and(page.locator(':enabled')).waitFor()
     await Promise.all([
       page.waitForResponse(writePath),
       accept.evaluate((el) => {

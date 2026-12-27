@@ -2969,6 +2969,13 @@ export interface components {
       mutedSessions?: components['schemas']['PopupException'][]
       /** Notifications */
       notifications?: ('approval' | 'question' | 'complete' | 'failure')[]
+      /**
+       * Planstageorder
+       * @description Work plan stage display order. Omit to keep the saved order.
+       * @default reverse
+       * @enum {string}
+       */
+      planStageOrder: 'reverse' | 'forward' | 'unfinished'
       /** Popupexceptions */
       popupExceptions?: components['schemas']['PopupException'][]
       /**

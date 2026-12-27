@@ -1,0 +1,23 @@
+{"source":"backend/codex_rc/server/repository.py:293-308","baseline":"main","kind":"历史结构","reason":"迁移 19 保留旧本地绑定、操作、偏好导入和来源表，现行服务只允许经 SSH 接入，没有 Local 运行入口"}
+{"source":"backend/codex_rc/server/repository.py:318-342","baseline":"main","kind":"历史结构","reason":"迁移 21 保留工单表及索引，在线工单已撤下，公开项目反馈另见 F24-001"}
+{"source":"backend/codex_rc/server/repository.py:757-773","baseline":"main","kind":"测试辅助","reason":"add_placeholder 仅写未配置目标和授权元数据，调用者为夹具，不提供登记或建连能力"}
+{"source":"rust/src/schema.sql:222-235","baseline":"backend","kind":"历史结构","reason":"沿用主线旧本地表的建库格式，未启用本机直连"}
+{"source":"rust/src/schema.sql:243-265","baseline":"backend","kind":"历史结构","reason":"沿用已退役工单表的建库格式，不代表提供工单读写"}
+{"source":"frontend/src/workspace/timelineCache.ts:134-139","baseline":"main","kind":"测试观测","reason":"缓存条目数和占用字节的只读断言入口，调用者为领域测试，无独立界面行为"}
+{"source":"backend/codex_rc/session_commands.py:19-19","baseline":"main","kind":"类型辅助","reason":"仅在静态类型检查时导入会话管理器，不增加运行行为"}
+{"source":"backend/codex_rc/session_scan.py:19-19","baseline":"main","kind":"类型辅助","reason":"仅在静态类型检查时导入会话管理器，不增加运行行为"}
+{"source":"backend/codex_rc/sessions.py:40-50","baseline":"main","kind":"模块导出","reason":"模块导出的公共符号清单，底层行为由对应实现核销"}
+{"source":"frontend/src/EnvironmentConnection.vue:8-8","baseline":"main","kind":"类型辅助","reason":"生成的 API 类型泛型索引，无独立运行行为"}
+{"source":"frontend/src/EnvironmentEnrollment.vue:7-7","baseline":"main","kind":"类型辅助","reason":"生成的 API 类型泛型索引，无独立运行行为"}
+{"source":"frontend/src/api.ts:4-4","baseline":"main","kind":"类型辅助","reason":"生成的 API 类型泛型索引，无独立运行行为"}
+{"source":"frontend/src/app/ManagementPanel.vue:16-16","baseline":"main","kind":"类型辅助","reason":"生成的 API 类型泛型索引，无独立运行行为"}
+{"source":"tests/test_catalog_events.py:232-236","baseline":"main","kind":"退役行为断言","reason":"旧 /api/v2/push 的 GET、POST 和 DELETE 返回 404，应用不创建旧推送状态。现行通知入口为 F22-006 和 F22-008"}
+{"source":"tests/test_transport.py:1235-1253","baseline":"main","kind":"测试专用通道","reason":"仅 tests/unix_transport_fixture.py 中的本机 Unix 传输测试，实际服务无直连入口，相关登录、断连和主机验证另算"}
+{"source":"rust/src/config.rs:24-26","baseline":"backend","kind":"Rust 扩展","reason":"--list-stubs 为 Rust 单独的兼容性检查参数，主线无同名管理命令"}
+{"source":"rust/src/main.rs:52-55","baseline":"backend","kind":"Rust 扩展","reason":"单独导出尚未补齐的路由，导出后不打开状态目录，不计为主线产品能力"}
+{"source":"rust/src/main.rs:2-23","baseline":"backend","kind":"模块装配","reason":"Rust 入口声明模块，行为在模块内部的处理和调用处登记"}
+{"source":"rust/src/connections.rs:1095-1095","baseline":"backend","kind":"Rust 扩展","reason":"独立的 macOS 目标登记路由没有主线同名接口，不计入主线操作"}
+{"source":"rust/src/probes/macos.sh:1-15","baseline":"backend","kind":"Rust 扩展","reason":"为 Apple Silicon 目标探测标准后台，主线没有相应原生目标，实机待验证"}
+{"source":"examples/rust-rc.toml:17-17","baseline":"backend","kind":"Rust 扩展","reason":"macOS 专用已核验主机列表，在主线未配置"}
+{"source":"rust/src/stubs.rs:115-126","baseline":"backend","kind":"Rust 扩展","reason":"仅用于列出兼容性占位，后面的部分支持声明逐项关联 HTTP 和事件"}
+{"source":"rust/src/stubs.rs:247-263","baseline":"backend","kind":"测试专用","reason":"核对 Rust 占位表的路由唯一性和写操作拒绝，不证明主线业务可用"}

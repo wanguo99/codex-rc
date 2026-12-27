@@ -96,10 +96,29 @@ class PersonalSyncTests(CatalogFixture):
         self.assertEqual(settings["sessionMenuActions"], [])
         self.assertEqual(settings["sessionMenuOrder"], order)
 
-    async def test_previous_server_can_read_and_write_appearance_without_losing_the_menu(self):
+    async def test_plan_stage_order_defaults_on_an_existing_database_and_survives_legacy_clients(self):
+        await self.setting(0, False)
+        with personal_db(self.app.state.repository.path) as db:
+            db.execute("DROP TABLE plan_preferences")
+        initial = (await self.a.get(APPEARANCE)).json()
+        self.assertEqual(initial["settings"]["planStageOrder"], "reverse")
+        initial["settings"]["planStageOrder"] = "unfinished"
+        saved = await self.a.put(APPEARANCE, json=initial)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        await self.setting(2, True)
+        current = (await self.a.get(APPEARANCE)).json()
+        self.assertEqual(current["settings"]["planStageOrder"], "unfinished")
+        self.assertTrue(current["settings"]["syncReading"])
+        current["settings"]["planStageOrder"] = "reverse"
+        self.assertEqual((await self.a.put(APPEARANCE, json=current)).status_code, 200)
+        self.assertEqual((await self.a.get(APPEARANCE)).json()["settings"]["planStageOrder"], "reverse")
+
+    async def test_previous_server_can_read_and_write_appearance_without_losing_new_preferences(self):
         scope = self.identity.workspace_id, self.identity.user_id
         order = list(reversed(MENU_ORDER))
-        settings = dict(SETTINGS, sessionMenuOrder=order, sessionMenuActions=["goal", "plan"])
+        settings = dict(
+            SETTINGS, sessionMenuOrder=order, sessionMenuActions=["goal", "plan"], planStageOrder="forward"
+        )
         saved = await self.a.put(APPEARANCE, json=dict(revision=0, settings=settings))
         self.assertEqual(saved.status_code, 200)
         with personal_db(self.app.state.repository.path) as db:
@@ -107,6 +126,7 @@ class PersonalSyncTests(CatalogFixture):
             data = json.loads(row[0])
             self.assertNotIn("sessionMenuActions", data["settings"])
             self.assertNotIn("sessionMenuOrder", data["settings"])
+            self.assertNotIn("planStageOrder", data["settings"])
             # The previous executable knows only the appearance row and its revision.
             data["revision"] += 1
             data["settings"]["chatWidth"] = 80
@@ -118,6 +138,7 @@ class PersonalSyncTests(CatalogFixture):
         self.assertEqual(view["settings"]["chatWidth"], 80)
         self.assertEqual(view["settings"]["sessionMenuActions"], ["goal", "plan"])
         self.assertEqual(view["settings"]["sessionMenuOrder"], order)
+        self.assertEqual(view["settings"]["planStageOrder"], "forward")
 
     async def test_failed_menu_storage_does_not_commit_any_part_of_the_settings_change(self):
         await self.setting(0, False)

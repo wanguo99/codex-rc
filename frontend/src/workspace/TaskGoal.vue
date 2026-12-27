@@ -293,10 +293,12 @@ function confirmChange() {
       </template>
       <strong v-else-if="change">确认{{ labels[change] }}？</strong>
       <template v-if="choices">
-        <p v-if="stale || (draft && startBlocked)" role="status" class="caution">
-          {{ startBlocked || '目标已变化，请核对后再提交。' }}
-        </p>
-        <p v-else-if="launchBlock" role="status" class="caution">{{ launchBlock }}</p>
+        <!-- A pending goal temporarily locks mode changes. The parent shows its progress. -->
+        <template v-if="!busy">
+          <p v-if="draft && startBlocked" role="status" class="caution">{{ startBlocked }}</p>
+          <p v-else-if="stale" role="status" class="caution">目标已变化，请核对后再提交。</p>
+          <p v-else-if="launchBlock" role="status" class="caution">{{ launchBlock }}</p>
+        </template>
         <p class="muted">
           {{ draft && planMode ? '两种方式都会退出 Plan 模式。' : '' }}选择「仅创建目标」会保存为暂停状态。
         </p>

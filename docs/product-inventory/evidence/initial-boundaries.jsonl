@@ -1,0 +1,34 @@
+{"source":"frontend/tests/fixture-assets.mjs:22","features":"F11-023,F11-027,F24-103","kind":"间接关联","limit":"只验证夹具可原样接收二进制请求，未执行工程写入、设备复核或集成流水线"}
+{"source":"frontend/tests/fixture-assets.mjs:45","features":"F24-103","kind":"间接关联","limit":"只验证夹具静态快照和资源响应，未执行集成流水线"}
+{"source":"frontend/tests/fixture-assets.mjs:9","features":"F01-038,F13-001,F24-104","kind":"间接关联","limit":"只对照夹具与契约中的字段和默认值，未向运行中的服务读取部署信息或执行契约生成"}
+{"source":"frontend/tests/live-transcript.mjs:268","features":"F24-134","kind":"间接关联","limit":"构建产物的链接展示检查，未直接验证依赖替换范围"}
+{"source":"frontend/tests/live-transcript.mjs:279","features":"F24-134","kind":"间接关联","limit":"仅核对裸地址和邮件保持纯文本"}
+{"source":"frontend/tests/live-transcript.mjs:357","features":"F24-135","kind":"间接关联","limit":"仅检查 JavaScript 高亮产物，未模拟依赖工厂前缀变化"}
+{"source":"frontend/tests/live-transcript.mjs:359","features":"F24-135","kind":"间接关联","limit":"仅检查 TypeScript 关键字高亮，未模拟依赖工厂前缀变化"}
+{"source":"frontend/tests/workspace/session-selection.mjs:109","features":"F09-065,F09-069,F21-030,F22-036","kind":"局部覆盖","limit":"原版整组等待固定三行超时，十次重复有一次同样超时。历史分页对照显示置顶顺序可正确但另有第四行，不能仅凭此断言判断换位结果"}
+{"source":"rust/src/config.rs:298","features":"F01-002","kind":"局部覆盖","limit":"验证未指定目录时 Rust 拒绝启动，与主线默认目录行为有意不同"}
+{"source":"rust/src/config.rs:298","features":"F01-013,F01-014","kind":"局部覆盖","limit":"核对默认端口、无局域网监听和配置解析，实际套接字监听另验"}
+{"source":"rust/src/config.rs:298","features":"F05-029,F05-060","kind":"间接关联","limit":"核对默认关闭与无效配置，未执行可信主机与账号授权"}
+{"source":"rust/src/config.rs:298","features":"F05-034","kind":"局部覆盖","limit":"验证过宽地址范围被拒绝，未枚举所有允许的私网"}
+{"source":"rust/src/crypto.rs:134","features":"F06-014","kind":"局部覆盖","limit":"验证所有者和目标变化后无法读取，未模拟凭据轮换"}
+{"source":"rust/src/directories.rs:411","features":"F11-010,F11-011","kind":"间接关联","limit":"仅验证 Windows 路径规范化与禁用名称，未通过 SFTP 枚举盘符或筛选目录"}
+{"source":"rust/src/interaction.rs:277","features":"F15-036","kind":"间接关联","limit":"仅覆盖无绑定或含保密问题时拒绝，未验证普通问题的有效回答"}
+{"source":"rust/src/interaction.rs:277","features":"F15-038","kind":"局部覆盖","limit":"验证 Rust 禁用保密作答的现状，未实现主线遮罩输入"}
+{"source":"rust/src/rpc.rs:282","features":"F07-033,F07-040,F08-032","kind":"间接关联","limit":"仅检查账号和绑定摘要，未验证恢复调度、终止或按连接代次隔离写记录"}
+{"source":"rust/src/sessions.rs:490","features":"F09-052","kind":"局部覆盖","limit":"仅检查后到的实时轮次优先于恢复快照"}
+{"source":"rust/src/sessions.rs:490","features":"F16-008","kind":"间接关联","limit":"验证实时轮次与旧快照的顺序，未验证预取限额、失败或中断"}
+{"source":"rust/src/store.rs:232","features":"F01-011,F01-017,F01-020","kind":"间接关联","limit":"覆盖空目录首次引导、重复打开与缺失标记，未逐项验证权限、中断续作或一次性口令"}
+{"source":"rust/src/store.rs:232","features":"F01-019,F01-046","kind":"局部覆盖","limit":"验证首次建库、持久标记与重新打开，未模拟旧版数据库或凭据库损坏"}
+{"source":"rust/src/trust.rs:397","features":"F05-045,F24-124","kind":"间接关联","limit":"只比较两个 macOS 登录名的持久路径，未向数据库插入重复绑定或触发唯一索引"}
+{"source":"rust/src/trust.rs:415","features":"F05-033","kind":"局部覆盖","limit":"按合成平台验证本机授权规则，未在 Windows 实机运行"}
+{"source":"rust/src/trust.rs:452","features":"F05-027,F05-032","kind":"间接关联","limit":"仅核对 Windows 登录名规范化和 macOS 非法名称，未验证 Linux 路径或系统探测"}
+{"source":"rust/src/web.rs:288","features":"F07-010","kind":"局部覆盖","limit":"普通预算耗尽后仍可使用自动恢复预算，未覆盖窗口过期和重试调度"}
+{"source":"scripts/probe-browser-receipts.py:126","features":"F21-133","kind":"局部覆盖","limit":"隔离双端实测其他页面重新读回次序，未断言推送帧数或跨真实网络时序"}
+{"source":"tests/test_personal_sync.py:35","features":"F21-109","kind":"局部覆盖","limit":"用 SQLite 授权器在建表途中拒绝一条语句，验证无半成品及可重建。没有模拟真实断电"}
+{"source":"tests/test_session_order.py:122","features":"F21-130","kind":"局部覆盖","limit":"验证新序位不与其他目标冲突及旧隐藏行保留。安全整数上限由 LIMIT 单列"}
+{"source":"tests/test_session_order.py:241","features":"F21-120","kind":"间接关联","limit":"这里只验证目录失败时返回 503 且不恢复会话，未实际耗尽名额或等待 20 秒"}
+{"source":"tests/test_session_order.py:255","features":"F21-133","kind":"局部覆盖","limit":"第二条写入失败时核对无部分发布与修订变化，未统计实际发送的 WSS 帧"}
+{"source":"tests/test_session_order.py:292","features":"F21-133","kind":"局部覆盖","limit":"短锁释放后核对各目标的修订变化，不以此推算实际 WSS 发送次数"}
+{"source":"tests/test_session_order.py:323","features":"F21-133","kind":"局部覆盖","limit":"并发保存验证只有一个胜方和一致的偏好版本，不能推定实际通知次数"}
+{"source":"tests/test_session_order.py:85","features":"F21-133","kind":"局部覆盖","limit":"对照排序响应、序位、修订和旧版偏好回读，不统计实际推送的 WSS 帧"}
+{"source":"tests/test_static_assets.py:12","features":"F24-098","kind":"间接关联","limit":"验证压缩协商权重与通配处理，未运行资源压缩与构建预算"}

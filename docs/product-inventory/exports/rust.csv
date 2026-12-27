@@ -1,0 +1,1441 @@
+﻿功能,业务域,功能名称,来源,原始状态,核对状态,现状与缺失,Rust 位置,实测与限制,相关批次,核查记录,历史专项,历史测试状态,迁移组,建议顺序
+F01-001,服务启动与配置,启动单一 HTTPS 服务,原始沿用,已实现,已实现,独立 CLI 在同一入口启动 HTTPS 与工作台,rust/src/config.rs:14 / rust/src/main.rs:65 / rust/src/main.rs:71 / rust/src/main.rs:117 / rust/src/main.rs:121,,,,,仅间接关联,P0,
+F01-002,服务启动与配置,默认状态目录,原始沿用,不适用,不适用,Rust 试用版刻意要求指定独立新目录，禁止自动打开原库,rust/src/config.rs:161,,,,,用例通过,P0,
+F01-003,服务启动与配置,隐式读取目录内配置,原始沿用,未实现,未实现,仅解析显式配置，未查找默认文件,rust/src/config.rs:137,,,,,无直接测试,P0,1
+F01-004,服务启动与配置,交叉核验状态目录,原始沿用,部分实现,部分实现,比较命令行和文件路径，拒绝外部状态环境，未沿用主线路径规范化比较,rust/src/config.rs:124 / rust/src/config.rs:152,,,,,无直接测试,P0,23
+F01-005,服务启动与配置,解析相对路径与主目录,原始沿用,部分实现,部分实现,支持基目录与波浪号展开，父级路径限制更严,rust/src/config.rs:113 / rust/src/config.rs:164,,,,,仅间接关联,P0,24
+F01-006,服务启动与配置,拒绝未支持的 TOML 项,原始沿用,部分实现,部分实现,严格反序列化，但支持字段少于主线，另有 Mac 主机文件,rust/src/config.rs:37 / rust/src/config.rs:139,,,,,用例通过,P0,25
+F01-007,服务启动与配置,环境变量优先级,原始沿用,未实现,未实现,未使用主线环境覆盖机制,rust/src/config.rs:123,,,,,无直接测试,P0,26
+F01-008,服务启动与配置,拒绝旧模式与本地直连,原始沿用,部分实现,部分实现,禁用旧模式参数和部分旧环境标记，兼容声明与检测键集合不同,rust/src/config.rs:124 / rust/src/config.rs:38,,,,,用例通过,P0,27
+F01-009,服务启动与配置,只读预检,原始沿用,已实现,已实现,跳过监听，还检查 Rust 标记、数据库、密钥和主机配置,rust/src/main.rs:67 / rust/src/main.rs:82 / rust/src/main.rs:84 / rust/src/store.rs:61 / rust/src/store.rs:111 / rust/src/store.rs:211,,,,,仅间接关联,P0,
+F01-010,服务启动与配置,普通用户运行,原始沿用,部分实现,部分实现,Unix 检查有效 UID，Windows 拒绝已提升的令牌，与旧适配显式管理员及系统 SID 检查方式不同，实机待验,rust/src/main.rs:64 / rust/src/platform/unix.rs:9 / rust/src/platform/windows.rs:100,,,,Windows 服务与当前用户,无直接测试,P0,2
+F01-011,服务启动与配置,私有状态目录和文件,原始沿用,部分实现,部分实现,Unix 校验所有者、权限和链接数，Windows 另行核验 ACL，历史适配差异及待验处见 F01-050,rust/src/store.rs:118 / rust/src/platform/unix.rs:25 / rust/src/platform/windows.rs:150,,,,Windows 服务与当前用户,仅间接关联,P0,28
+F01-012,服务启动与配置,互斥持有实例锁,原始沿用,已实现,已实现,独立 Rust 实例在同一私有目录使用专用锁文件互斥，预检不持锁，不与主线 Linux 目录锁互通,rust/src/store.rs:127 / rust/src/platform/mod.rs:38 / rust/src/platform/mod.rs:45,,,,Windows 服务与当前用户,用例通过,P0,
+F01-013,服务启动与配置,默认回环与显式端口,原始沿用,已实现,已实现,相同回环和非特权端口检查,rust/src/config.rs:171 / rust/src/config.rs:172 / rust/src/main.rs:70,,,,,用例通过,P0,
+F01-014,服务启动与配置,局域网第二监听器,原始沿用,已实现,已实现,增加私网监听，手机实机仍需核验,rust/src/config.rs:178 / rust/src/main.rs:70,,,,,用例通过,P0,
+F01-015,服务启动与配置,端口冲突与回滚,原始沿用,已实现,已实现,全部监听就绪后打开状态目录，失败退出,rust/src/main.rs:69 / rust/src/main.rs:71 / rust/src/main.rs:81,,,,,仅间接关联,P0,
+F01-016,服务启动与配置,交互首次启动,原始沿用,部分实现,部分实现,同样要求交互终端，只允许完全空的私有目录，已有目录内配置文件时也不初始化,rust/src/store.rs:96 / rust/src/store.rs:111 / rust/src/store.rs:123,,,,,用例通过,P0,63
+F01-017,服务启动与配置,首启中断续作,原始沿用,未实现,未实现,仅在成功后写实例标记，中途异常产生的非空目录不支持续作,rust/src/store.rs:119 / rust/src/store.rs:178,,,,,仅间接关联,P0,64
+F01-018,服务启动与配置,初始化会话及凭据密钥,原始沿用,已实现,已实现,分离生成并核验 Rust 标记和凭据密钥元数据,rust/src/store.rs:142 / rust/src/store.rs:143 / rust/src/store.rs:149 / rust/src/store.rs:193 / rust/src/crypto.rs:75,,,,,无直接测试,P0,
+F01-019,服务启动与配置,创建中央库与校验版本,原始沿用,部分实现,部分实现,使用同一空库 schema 25，仅接受自身标记的新库和当前版本，没有旧库接管,rust/src/store.rs:161 / rust/src/store.rs:183,,,,,用例通过,P0,65
+F01-020,服务启动与配置,首个管理员与一次性口令,原始沿用,已实现,已实现,新库创建默认管理员和工作区，另显示所有者编号,rust/src/store.rs:98 / rust/src/store.rs:170 / rust/src/store.rs:172 / rust/src/store.rs:205,,,,,仅套件通过,P0,
+F01-021,服务启动与配置,回环自签证书,原始沿用,部分实现,部分实现,首次生成含回环地址及 localhost 的证书并打印 SHA-256 指纹，主线显式设一年期限，Rust 使用库默认期限,rust/src/store.rs:134 / rust/src/store.rs:138 / rust/src/main.rs:83 / rust/src/tls.rs:34,,,,,仅间接关联,P0,66
+F01-022,服务启动与配置,自定义 HTTPS 证书对,原始沿用,已实现,已实现,接受显式证书对，额外检查叶证书有效期,rust/src/config.rs:187 / rust/src/tls.rs:11 / rust/src/tls.rs:17 / rust/src/tls.rs:35 / rust/src/tls.rs:45,,,,,无直接测试,P0,
+F01-023,服务启动与配置,局域网证书 IP 核验,原始沿用,部分实现,部分实现,验证 SAN，允许首启自动加入已配置的局域网地址，初始化约束不同,rust/src/store.rs:134 / rust/src/tls.rs:21,,,,,仅套件通过,P0,3
+F01-024,服务启动与配置,可信来源与 Host,原始沿用,部分实现,部分实现,仅允许固定回环和已配置 LAN，不能配置独立公网反代来源,rust/src/config.rs:173 / rust/src/web.rs:139,,,,,仅套件通过,P0,4
+F01-025,服务启动与配置,浏览器响应保护,原始沿用,部分实现,部分实现,主要响应头一致，早期拒绝路径与静态缓存策略存在差异，所列测试仅断言禁止缓存,rust/src/web.rs:147 / rust/src/web.rs:157 / rust/src/web.rs:160 / rust/src/web.rs:178,,,,,无直接测试,P0,29
+F01-026,服务启动与配置,可配置 HSTS,原始沿用,未实现,未实现,不支持该 TOML 字段及响应头,rust/src/config.rs:39 / rust/src/web.rs:159,,,,,无直接测试,P0,30
+F01-027,服务启动与配置,请求方法与分路径体积控制,原始沿用,部分实现,部分实现,路由方法约束和统一正文上限，未匹配上传分流规则,rust/src/web.rs:277 / rust/src/web.rs:279,,,,,无直接测试,P0,31
+F01-028,服务启动与配置,加载服务依赖与预检,原始沿用,部分实现,部分实现,共享应用状态，未覆盖主线完整执行器和读取预算预检,rust/src/main.rs:102 / rust/src/web.rs:241,,,,,无直接测试,P0,85
+F01-029,服务启动与配置,后台任务启动与逆序释放,原始沿用,部分实现,部分实现,可恢复已授权目标并取消服务，未含全套通知、指标及清理任务,rust/src/main.rs:112 / rust/src/main.rs:132,,,,,无直接测试,P0,122
+F01-030,服务启动与配置,受控关停与连接排空,原始沿用,部分实现,部分实现,支持信号、取消和五秒宽限，未见主线空闲 TLS 定向排空,rust/src/main.rs:38 / rust/src/main.rs:128,,,,,仅套件通过,P0,123
+F01-031,服务启动与配置,入口页面和登录路径,原始沿用,部分实现,部分实现,内嵌首页并复用路径，缺少资源时采用通用缺失响应,rust/src/web.rs:187 / rust/src/web.rs:193,,,,,仅套件通过,P0,67
+F01-032,服务启动与配置,旧版入口路径兼容,原始沿用,未实现,未实现,Rust 静态匹配表未提供上述旧入口,rust/src/web.rs:192,,,,,无直接测试,P0,86
+F01-033,服务启动与配置,静态清单与应用图标,原始沿用,部分实现,部分实现,提供清单和工作线程，图标按资源目录和实际文件查找，未采用主线三个图标名称的显式白名单，所列测试仅直接检查工作线程,rust/src/web.rs:194 / rust/src/web.rs:195 / rust/src/web.rs:198 / rust/src/web.rs:214,,,,版本切换与离线资源,无直接测试,P0,87
+F01-034,服务启动与配置,预压缩静态资源协商,原始沿用,部分实现,部分实现,支持两种编码和回退，未解析主线完整的权重和通配规则,rust/src/web.rs:202,,,,,无直接测试,P0,88
+F01-035,服务启动与配置,指纹资源缓存,原始沿用,部分实现,部分实现,提供 Vary，统一 no-store 未使用指纹长期缓存,rust/src/web.rs:160 / rust/src/web.rs:223,,,,,无直接测试,P0,89
+F01-036,服务启动与配置,页面启动占位,原始沿用,前端直接复用,前端直接复用,共用 HTML 初始节点和更新函数,,,,,,无直接测试,P0,
+F01-037,服务启动与配置,入口资源失败后有限重试,原始沿用,前端直接复用,前端直接复用,重试逻辑完全在前端,,,,,,无直接测试,P0,
+F01-038,服务启动与配置,部署标记及功能开关发现,原始沿用,部分实现,部分实现,返回 v2 与固定消息限制，终端始终关闭,rust/src/web.rs:234,,,,,仅套件通过,P0,68
+F01-039,服务启动与配置,启动并发检查与恢复,原始沿用,已实现,已实现,沿用同一启动流程，Rust 返回两项启动所需标记,rust/src/web.rs:234 / rust/src/auth.rs:148,,,,,仅套件通过,P0,
+F01-040,服务启动与配置,按部署限制消息正文字数,原始沿用,部分实现,部分实现,固定按 64000 个字符校验，不能按主线配置降低,rust/src/config.rs:38 / rust/src/web.rs:236 / rust/src/operations.rs:151,,,,,无直接测试,P0,90
+F01-041,服务启动与配置,按部署限制单条消息图片数,原始沿用,未实现,未实现,部署信息固定为十，未提供配置并拒绝带图片的发送,rust/src/config.rs:38 / rust/src/web.rs:236 / rust/src/operations.rs:148,,,,,无直接测试,P0,91
+F01-042,服务启动与配置,按部署限制单张图片大小,原始沿用,未实现,未实现,只声明默认额度，缺少单图限额配置和图片投递,rust/src/config.rs:38 / rust/src/web.rs:236 / rust/src/operations.rs:148,,,,,无直接测试,P0,92
+F01-043,服务启动与配置,按部署限制文本附件个数,原始沿用,未实现,未实现,只返回默认个数，缺少下调配置并拒绝文本附件投递,rust/src/config.rs:38 / rust/src/web.rs:236 / rust/src/operations.rs:148,,,,,无直接测试,P0,93
+F01-044,服务启动与配置,按部署限制文本附件合计字节数,原始沿用,未实现,未实现,固定返回默认值，未实现可调字节额度和文本附件投递,rust/src/config.rs:38 / rust/src/web.rs:236 / rust/src/operations.rs:148,,,,,无直接测试,P0,94
+F01-045,服务启动与配置,按部署限制工程文件上传大小,原始沿用,未实现,未实现,部署只返回默认上限，未实现此配置，上传路径为拒绝占位,rust/src/config.rs:38 / rust/src/web.rs:236 / rust/src/stubs.rs:104,,,,,无直接测试,P0,95
+F01-046,服务启动与配置,校验已安装状态和凭据库,原始沿用,部分实现,部分实现,重启核对自有标记、版本和凭据库，不能按主线加载无凭据库的实例,rust/src/store.rs:119 / rust/src/store.rs:183 / rust/src/store.rs:189 / rust/src/store.rs:193,,,,,用例通过,P0,69
+F01-047,服务启动与配置,私有文件独占创建和原子发布,原始沿用,部分实现,部分实现,有排他创建和文件同步，直接写入最终路径，未使用主线同目录暂存发布流程,rust/src/platform/mod.rs:19 / rust/src/platform/unix.rs:43 / rust/src/platform/windows.rs:209 / rust/src/store.rs:142,,,,,无直接测试,P0,32
+F01-048,服务启动与配置,读取前后核对私有文件,原始沿用,部分实现,部分实现,限制硬链接、权限及最多一 MiB，使用禁止跟随链接的打开方式，未见打开后同等描述符复核。所列测试仅检查凭据库密钥的权限拒绝,rust/src/platform/unix.rs:25 / rust/src/platform/unix.rs:52 / rust/src/platform/mod.rs:26,,,,,无直接测试,P0,70
+F01-049,服务启动与配置,历史 Windows 私有状态位置与卷限制,原始沿用,部分实现,部分实现,Rust 强制指定独立状态目录并检查文件属性，未沿用旧默认路径或固定 NTFS 卷要求,rust/src/config.rs:113 / rust/src/config.rs:161 / rust/src/platform/windows.rs:150,,,,Windows 服务与当前用户,无直接测试,P0,33
+F01-050,服务启动与配置,历史 Windows 私有权限及句柄核验,原始沿用,部分实现,部分实现,校验目录权限、文件所有者、重解析点及 SQLite 旁文件，未见同等父目录句柄链和链接计数核验，实机未验,rust/src/platform/windows.rs:127 / rust/src/platform/windows.rs:150 / rust/src/platform/windows.rs:184 / rust/src/platform/windows.rs:219 / rust/src/store.rs:51,,,,Windows 服务与当前用户,无直接测试,P0,71
+F01-051,服务启动与配置,历史 Windows 实例锁与监听排他,原始沿用,部分实现,部分实现,Rust 单目录文件锁和逐个监听绑定，未显式实现历史多目录身份去重或逐监听排他设置，尚需实机验证,rust/src/platform/mod.rs:38 / rust/src/platform/mod.rs:45 / rust/src/main.rs:71,,,,Windows 服务与当前用户,无直接测试,P0,72
+F01-052,服务启动与配置,统一 HTTP 服务容量与代理行为,原始沿用,部分实现,部分实现,使用连接对端和五秒宽限，事件流设八 KiB 上限，未设置相同的全服务并发与积压预算,rust/src/main.rs:71 / rust/src/main.rs:121 / rust/src/main.rs:124 / rust/src/main.rs:133 / rust/src/events.rs:39,,,,,无直接测试,P0,5
+F01-053,服务启动与配置,限制公开路由和自动跳转,原始沿用,已实现,已实现,仅注册显式接口和受限静态回退，未挂载在线文档或统一尾斜杠跳转，所列测试仅检查已撤路由,rust/src/web.rs:192 / rust/src/web.rs:196 / rust/src/web.rs:276 / rust/src/web.rs:278,,,,,无直接测试,P0,
+F01-054,服务启动与配置,统一输入、对象和数据库错误响应,原始沿用,部分实现,部分实现,统一应用错误格式及存储错误分类，部分状态码、校验错误和阶段字段与主线不同,rust/src/web.rs:25 / rust/src/web.rs:50 / rust/src/web.rs:71,,,,,无直接测试,P0,34
+F01-055,服务启动与配置,判断停服是否属于正式更新切换,原始沿用,未实现,未实现,停止时统一取消和排空，未识别主线准备切换事务,rust/src/main.rs:128 / rust/src/main.rs:132 / rust/src/events.rs:214,,,,,无直接测试,P0,124
+F02-001,Web 身份认证,无身份共享登录能力协商,原始沿用,部分实现,部分实现,识别工作台实际发送的 browser-login，返回未认证与共享登录可用，不签发 Cookie。其他非空值走普通身份读取,rust/src/auth.rs:148 / rust/src/auth.rs:151,,,,,仅套件通过,P0,35
+F02-002,Web 身份认证,初始化浏览器标识,原始沿用,已实现,已实现,匿名分支生成浏览器 Cookie 并查询对应版本,rust/src/auth.rs:129 / rust/src/auth.rs:162 / rust/src/auth.rs:164 / rust/src/auth.rs:171,,,,,仅套件通过,P0,
+F02-003,Web 身份认证,登录政策发现,原始沿用,部分实现,部分实现,只宣告保持时长和共享登录，账号恢复、凭票和开放注册能力均缺失,rust/src/auth.rs:165,,,,,无直接测试,P0,96
+F02-004,Web 身份认证,受限工作台延迟加载,原始沿用,已实现,已实现,返回改密标记并限制受保护入口,rust/src/auth.rs:155 / rust/src/auth.rs:120,,,,,仅套件通过,P0,
+F02-005,Web 身份认证,浏览器凭据选择与自动填充,原始沿用,前端直接复用,前端直接复用,与主线共用表单和自动填充逻辑,,,,,,无直接测试,P0,
+F02-006,Web 身份认证,登录密码显隐与清空,原始沿用,前端直接复用,前端直接复用,共用密码控件,,,,,,无直接测试,P0,
+F02-007,Web 身份认证,登录失败后重试,原始沿用,前端直接复用,前端直接复用,共享提交保护逻辑,,,,,,无直接测试,P0,
+F02-008,Web 身份认证,标准化用户名与口令核验,原始沿用,部分实现,部分实现,执行规范化与替代校验，未在登录体复现主线长度约束，验证时改按密码字节上限判断,rust/src/auth.rs:219 / rust/src/auth.rs:241 / rust/src/auth.rs:279 / rust/src/auth.rs:292 / rust/src/auth.rs:305 / rust/src/crypto.rs:61,,,,,仅套件通过,P0,97
+F02-009,Web 身份认证,登录计算并发控制,原始沿用,部分实现,部分实现,同样限制为两个并发，忙时直接拒绝而非等待,rust/src/main.rs:108 / rust/src/auth.rs:238,,,,,无直接测试,P0,125
+F02-010,Web 身份认证,登录频率限制,原始沿用,部分实现,部分实现,用户名和来源限制一致，全局为 100 次,rust/src/auth.rs:231,,,,,无直接测试,P0,126
+F02-011,Web 身份认证,登录成功升级旧口令摘要,原始沿用,未实现,未实现,仅核对已有摘要，签发时未升级摘要,rust/src/auth.rs:310 / rust/src/auth.rs:325,,,,,无直接测试,P0,127
+F02-012,Web 身份认证,同浏览器并发登录仲裁,原始沿用,已实现,已实现,立即事务比较版本和现有登录，成功时原子写入设备与新版本,rust/src/auth.rs:208 / rust/src/auth.rs:296 / rust/src/auth.rs:312 / rust/src/auth.rs:313 / rust/src/auth.rs:314,,,,,仅套件通过,P0,
+F02-013,Web 身份认证,登录提交时重核账号,原始沿用,部分实现,部分实现,写事务内比较用户、启用标志和摘要，主线提交后还会回读身份，Rust 提交后直接返回认证结果,rust/src/auth.rs:316 / rust/src/auth.rs:325 / rust/src/auth.rs:327 / rust/src/auth.rs:328,,,,,无直接测试,P0,128
+F02-014,Web 身份认证,端口隔离的浏览器 Cookie,原始沿用,已实现,已实现,两种 Cookie 名、端口与安全属性对齐,rust/src/auth.rs:66 / rust/src/auth.rs:72 / rust/src/auth.rs:79 / rust/src/auth.rs:82 / rust/src/auth.rs:214,,,,,无直接测试,P0,
+F02-015,Web 身份认证,会话有效期与保持登录,原始沿用,已实现,已实现,相同会话期限与零天禁用处理,rust/src/auth.rs:188 / rust/src/auth.rs:193 / rust/src/auth.rs:214 / rust/src/config.rs:196,,,,,无直接测试,P0,
+F02-016,Web 身份认证,首个默认管理员可信入口限制,原始沿用,不适用,不适用,试用版仅创建随机初始口令，不提供主线默认口令初始化路径,rust/src/store.rs:170,,,,,无直接测试,P0,
+F02-017,Web 身份认证,初始改密强制门槛,原始沿用,已实现,已实现,改密和退出为例外，其他业务拒绝,rust/src/auth.rs:120 / rust/src/auth.rs:156,,,,,仅套件通过,P0,
+F02-018,Web 身份认证,修改个人密码,原始沿用,部分实现,部分实现,具备校验和原子更新，错误状态及大小写折叠规则存在差异,rust/src/auth.rs:340 / rust/src/crypto.rs:48,,,,,仅套件通过,P0,6
+F02-019,Web 身份认证,改密后撤销所有旧设备并重新认证,原始沿用,部分实现,部分实现,Rust 在同一事务撤销并发放新登录，未使用主线分步签发冲突语义,rust/src/auth.rs:360 / rust/src/auth.rs:375 / rust/src/auth.rs:382,,,,,仅套件通过,P0,36
+F02-020,Web 身份认证,主动确认当前身份,原始沿用,占位实现,占位实现,明确拒绝操作，未改写设备状态,rust/src/stubs.rs:67,,,,,无直接测试,P0,7
+F02-021,Web 身份认证,跨设备会话并存与重启恢复,原始沿用,已实现,已实现,持久化摘要并联查有效用户、设备及所有者工作区,rust/src/auth.rs:86 / rust/src/auth.rs:96 / rust/src/auth.rs:194 / rust/src/auth.rs:200,,,,,无直接测试,P0,
+F02-022,Web 身份认证,清理过期设备和浏览器记录,原始沿用,部分实现,部分实现,创建和更新登录记录，未见同等过期清理,rust/src/auth.rs:194 / rust/src/auth.rs:208,,,,,无直接测试,P0,98
+F02-023,Web 身份认证,设备最近活跃时间,原始沿用,未实现,未实现,仅查询有效身份，未更新时间,rust/src/auth.rs:91,,,,,无直接测试,P0,8
+F02-024,Web 身份认证,请求级设备身份核验,原始沿用,已实现,已实现,提取器校验设备和登录状态，快照另行检查,rust/src/auth.rs:117 / rust/src/auth.rs:152,,,,,仅套件通过,P0,
+F02-025,Web 身份认证,设备与用户总请求频率限制,原始沿用,部分实现,部分实现,设备每分钟 900 次，缺少同一账号多设备聚合限制,rust/src/auth.rs:123,,,,,无直接测试,P0,9
+F02-026,Web 身份认证,身份快照完整性检查,原始沿用,前端直接复用,前端直接复用,前端独立验证快照结构,,,,,,无直接测试,P0,
+F02-027,Web 身份认证,合并并发身份读取,原始沿用,前端直接复用,前端直接复用,共用单页身份读取协调,,,,,,无直接测试,P0,
+F02-028,Web 身份认证,身份降级与写入保护,原始沿用,前端直接复用,前端直接复用,共用身份阶段机，接口仍须后端对象授权,,,,,,无直接测试,P0,
+F02-029,Web 身份认证,身份替换与晚到结果丢弃,原始沿用,前端直接复用,前端直接复用,前端上下文和过期检查保持一致,,,,,,无直接测试,P0,
+F02-030,Web 身份认证,身份失效后恢复,原始沿用,已实现,已实现,身份检查失败可触发相同前端恢复路径,rust/src/auth.rs:116 / rust/src/auth.rs:143,,,,,无直接测试,P0,
+F02-031,Web 身份认证,跨标签页登录变化通知,原始沿用,前端直接复用,前端直接复用,共用广播与存储监听代码,,,,,,无直接测试,P0,
+F02-032,Web 身份认证,历史条目绑定设备,原始沿用,前端直接复用,前端直接复用,共用设备比对、遮盖和重新进入按钮,,,,,,无直接测试,P0,
+F02-033,Web 身份认证,切回前台时遮盖私有页面,原始沿用,已实现,已实现,同一工作台核验 Rust 有效身份快照,rust/src/auth.rs:143 / rust/src/auth.rs:151 / rust/src/auth.rs:155,,,,,无直接测试,P0,
+F02-034,Web 身份认证,清理旧登录定位,原始沿用,前端直接复用,前端直接复用,浏览器处理相同,,,,,,无直接测试,P0,
+F02-035,Web 身份认证,释放旧身份私有状态,原始沿用,前端直接复用,前端直接复用,共用状态清理和受限页面逻辑,,,,,,无直接测试,P0,
+F02-036,Web 身份认证,显式退出当前设备,原始沿用,部分实现,部分实现,可撤销有效设备，已失效会话返回认证错误，主线仍返回已退出,rust/src/auth.rs:394 / rust/src/auth.rs:115,,,,,仅套件通过,P0,10
+F02-037,Web 身份认证,退出结果不明时只读核对,原始沿用,已实现,已实现,查询设备和退出响应足以支持前端三态核验,rust/src/auth.rs:151 / rust/src/auth.rs:155 / rust/src/auth.rs:394 / rust/src/auth.rs:409,,,,,无直接测试,P0,
+F02-038,Web 身份认证,刷新后继续核对退出,原始沿用,前端直接复用,前端直接复用,待退出标记和重试调度由共享前端处理,,,,,,无直接测试,P0,
+F02-039,Web 身份认证,登录和工作台地址随身份同步,原始沿用,前端直接复用,前端直接复用,共用身份监听和浏览器路径更新,,,,,,无直接测试,P0,
+F02-040,Web 身份认证,浏览器标签页标明当前 Web 账号,原始沿用,前端直接复用,前端直接复用,页面标题完全使用当前身份对象生成,,,,,,无直接测试,P0,
+F02-041,Web 身份认证,登录及个人认证动作的审计,原始沿用,部分实现,部分实现,签发设备时记录登录成功，未见主线登录拒绝、退出和改密的分项记录，单独确认身份为拒绝占位,rust/src/auth.rs:211 / rust/src/auth.rs:250 / rust/src/auth.rs:375 / rust/src/auth.rs:394 / rust/src/stubs.rs:67,,,,,无直接测试,P0,11
+F03-001,账号管理,查看个人资料,原始沿用,部分实现,部分实现,返回角色和固定工作区标签，未声明找回能力,rust/src/auth.rs:155,,,,,仅套件通过,P0,12
+F03-002,账号管理,清除本设备界面数据,原始沿用,前端直接复用,前端直接复用,复用清理动作与状态提示，无专用清理接口,,,,,,无直接测试,P0,
+F03-003,账号管理,管理员用户页切换,原始沿用,前端直接复用,前端直接复用,共用管理面板和安全清理逻辑,,,,,,无直接测试,P0,
+F03-004,账号管理,查询平台用户名单,原始沿用,部分实现,部分实现,校验管理员并限制排序和数量，离职字段固定为假,rust/src/auth.rs:418 / rust/src/auth.rs:415,,,,,仅套件通过,P0,13
+F03-005,账号管理,指定普通用户初始密码,原始沿用,部分实现,部分实现,支持手动建号和强制改密，容量错误返回忙碌且缺少随机策略判断,rust/src/auth.rs:436 / rust/src/auth.rs:452 / rust/src/store.rs:79,,,,,仅套件通过,P0,14
+F03-006,账号管理,显式创建额外管理员,原始沿用,部分实现,部分实现,手动创建支持指定角色，缺少单独的提权审计及随机生成入口,rust/src/auth.rs:445 / rust/src/auth.rs:463 / rust/src/stubs.rs:62,,,,,无直接测试,P0,37
+F03-007,账号管理,初始密码策略,原始沿用,未实现,未实现,配置无对应字段，会话固定报告手动策略,rust/src/config.rs:39 / rust/src/auth.rs:156 / rust/src/auth.rs:436,,,,,无直接测试,P0,38
+F03-008,账号管理,生成一次性初始密码,原始沿用,占位实现,占位实现,已登记为拒绝写入的占位接口,rust/src/stubs.rs:62,,,,,无直接测试,P0,39
+F03-009,账号管理,禁用账号及回收访问,原始沿用,部分实现,部分实现,可禁用其他用户并撤销设备，禁止操作自己，缺少此处即时停连和状态审计,rust/src/auth.rs:479 / rust/src/auth.rs:485 / rust/src/auth.rs:490,,,,,无直接测试,P0,40
+F03-010,账号管理,重新启用账号,原始沿用,部分实现,部分实现,支持启用其他未离职用户，缺专用冲突响应与状态审计,rust/src/auth.rs:485 / rust/src/auth.rs:494,,,,,无直接测试,P0,41
+F03-011,账号管理,防止失去最后一个可用管理员,原始沿用,部分实现,部分实现,启停通过禁止操作自己保护当前管理员，未实现同一套接替判断和其余变更,rust/src/auth.rs:479 / rust/src/stubs.rs:63 / rust/src/stubs.rs:64 / rust/src/stubs.rs:65,,,,,无直接测试,P0,15
+F03-012,账号管理,将普通账号提升为管理员,原始沿用,占位实现,占位实现,现有账号升权路由拒绝写入,rust/src/stubs.rs:64,,,,,无直接测试,P0,42
+F03-013,账号管理,将管理员降为普通用户,原始沿用,占位实现,占位实现,角色更新统一拒绝,rust/src/stubs.rs:64,,,,,无直接测试,P0,43
+F03-014,账号管理,变更角色后撤销旧授权,原始沿用,占位实现,占位实现,未执行角色变更和相应撤销,rust/src/stubs.rs:64,,,,,无直接测试,P0,73
+F03-015,账号管理,强制重设临时密码,原始沿用,占位实现,占位实现,未办理临时口令变更,rust/src/stubs.rs:65,,,,,无直接测试,P0,44
+F03-016,账号管理,永久关闭 Web 账号,原始沿用,占位实现,占位实现,未声明离职能力，接口拒绝写入,rust/src/stubs.rs:63 / rust/src/auth.rs:155,,,,,无直接测试,P0,45
+F03-017,账号管理,离职时回收环境并封存未决操作,原始沿用,占位实现,占位实现,无离职事务和后续连接清理,rust/src/stubs.rs:63,,,,,无直接测试,P0,99
+F03-018,账号管理,单独初始化首个管理员,原始沿用,未实现,未实现,仅提供 doctor 子命令，启动时建号不能独立调用此命令,rust/src/config.rs:32,,,,,无直接测试,P0,100
+F03-019,账号管理,离线交接平台管理权,原始沿用,未实现,未实现,无管理权转交子命令,rust/src/config.rs:32,,,,,无直接测试,P0,101
+F03-020,账号管理,离线紧急恢复管理员,原始沿用,未实现,未实现,无紧急恢复管理员命令,rust/src/config.rs:32,,,,,无直接测试,P0,102
+F03-021,账号管理,数据库限制最后管理员和离职状态,原始沿用,已实现,已实现,初始化库含相同约束，管理员就绪条件另行比较,rust/src/store.rs:161 / rust/src/schema.sql:215 / rust/src/schema.sql:218,,,,,无直接测试,P0,
+F03-022,账号管理,票据和自助凭据被动失效,原始沿用,已实现,已实现,Rust 新库附带同类触发器，发放和消费能力另计,rust/src/schema.sql:186 / rust/src/schema.sql:190 / rust/src/schema.sql:241,,,,,无直接测试,P0,
+F03-023,账号管理,按签发人查询定向票据,原始沿用,占位实现,占位实现,校验管理员后固定空列表,rust/src/stubs.rs:55 / rust/src/stubs.rs:197,,,,,无直接测试,P0,16
+F03-024,账号管理,创建指定用户名的邀请,原始沿用,占位实现,占位实现,拒绝创建邀请，无用户名预留,rust/src/stubs.rs:56,,,,,无直接测试,P0,46
+F03-025,账号管理,签发限时管理员恢复码,原始沿用,占位实现,占位实现,缺少管理员辅助找回签发,rust/src/stubs.rs:56,,,,,无直接测试,P0,47
+F03-026,账号管理,创建不限用户名的开放邀请,原始沿用,占位实现,占位实现,开放邀请写入已登记但拒绝,rust/src/stubs.rs:59,,,,,无直接测试,P0,48
+F03-027,账号管理,查看待用开放邀请,原始沿用,占位实现,占位实现,空列表占位，无真实待用记录,rust/src/stubs.rs:58 / rust/src/stubs.rs:197,,,,,无直接测试,P0,17
+F03-028,账号管理,控制邀请有效期和票据容量,原始沿用,占位实现,占位实现,未解析签发参数或控制容量,rust/src/stubs.rs:56 / rust/src/stubs.rs:59,,,,,无直接测试,P0,18
+F03-029,账号管理,撤销未消费票据,原始沿用,占位实现,占位实现,未持久撤销票据,rust/src/stubs.rs:57,,,,,无直接测试,P0,49
+F03-030,账号管理,敏感结果显示前核对身份,原始沿用,部分实现,部分实现,提供设备校验，缺少可供显示的签发结果,rust/src/auth.rs:151 / rust/src/stubs.rs:56 / rust/src/stubs.rs:62,,,,,无直接测试,P0,19
+F03-031,账号管理,复制、分享或隐藏注册链接和凭据,原始沿用,前端直接复用,前端直接复用,前端分享和隐藏逻辑完整，真实发放依赖相应接口,,,,,,无直接测试,P0,
+F03-032,账号管理,解析邀请深链接,原始沿用,部分实现,部分实现,客户端仍识别协议，Rust 会话未声明票据支持，消费入口拒绝,rust/src/auth.rs:155 / rust/src/auth.rs:161 / rust/src/stubs.rs:66,,,,,无直接测试,P0,50
+F03-033,账号管理,消费票据的有效性与并发控制,原始沿用,占位实现,占位实现,拒绝消费请求，没有一次性事务,rust/src/stubs.rs:66 / rust/src/stubs.rs:173,,,,,无直接测试,P0,51
+F03-034,账号管理,接受指定用户名邀请,原始沿用,占位实现,占位实现,无法用邀请建立账号,rust/src/stubs.rs:66,,,,,无直接测试,P0,74
+F03-035,账号管理,领取开放邀请时选择新用户名,原始沿用,占位实现,占位实现,无自选名称和预留冲突处理,rust/src/stubs.rs:66,,,,,无直接测试,P0,75
+F03-036,账号管理,用管理员恢复码重设密码,原始沿用,占位实现,占位实现,管理员恢复码消费未实现,rust/src/stubs.rs:66,,,,,无直接测试,P0,76
+F03-037,账号管理,开放注册入口及直达链接,原始沿用,占位实现,占位实现,未支持公开注册配置与能力，注册路由拒绝,rust/src/auth.rs:155 / rust/src/config.rs:39 / rust/src/stubs.rs:71,,,,,无直接测试,P0,129
+F03-038,账号管理,自主注册普通账号,原始沿用,占位实现,占位实现,未创建用户和工作区,rust/src/stubs.rs:71,,,,,无直接测试,P0,151
+F03-039,账号管理,注册后一次展示恢复码,原始沿用,占位实现,占位实现,无一次性注册结果,rust/src/stubs.rs:71,,,,,无直接测试,P0,152
+F03-040,账号管理,自助注册和找回独立限流,原始沿用,占位实现,占位实现,占位未执行自助请求限流,rust/src/stubs.rs:68 / rust/src/stubs.rs:71,,,,,无直接测试,P0,145
+F03-041,账号管理,查询当前找回方式,原始沿用,占位实现,占位实现,固定回应未配置且会话未声明能力,rust/src/stubs.rs:69 / rust/src/stubs.rs:198,,,,,无直接测试,P0,52
+F03-042,账号管理,设置或轮换自助恢复码,原始沿用,占位实现,占位实现,无真实恢复码生成或轮换,rust/src/stubs.rs:70,,,,,无直接测试,P0,53
+F03-043,账号管理,使用辅助问题找回,原始沿用,占位实现,占位实现,未配置问题及答案摘要,rust/src/stubs.rs:70,,,,,无直接测试,P0,54
+F03-044,账号管理,联合设置恢复码和问题,原始沿用,占位实现,占位实现,无法配置双凭据,rust/src/stubs.rs:70,,,,,无直接测试,P0,55
+F03-045,账号管理,按已设置方式核对自助找回,原始沿用,占位实现,占位实现,自助核验拒绝占位,rust/src/stubs.rs:68,,,,,无直接测试,P0,153
+F03-046,账号管理,自助重设密码并消费找回凭据,原始沿用,占位实现,占位实现,无密码更新或撤销结果,rust/src/stubs.rs:68,,,,,无直接测试,P0,154
+F03-047,账号管理,注册和找回表单的输入保护,原始沿用,前端直接复用,前端直接复用,同一表单逻辑，相关后端能力关闭时无入口,,,,,,无直接测试,P0,
+F03-048,账号管理,注册或重设完成后返回登录,原始沿用,前端直接复用,前端直接复用,复用返回登录动作，相关后端入口当前不可用,,,,,,无直接测试,P0,
+F03-049,账号管理,管理面板换页与失权清理,原始沿用,前端直接复用,前端直接复用,复用面板生命周期和读取结果核对,,,,,,无直接测试,P0,
+F03-050,账号管理,管理面板写入期间锁定,原始沿用,前端直接复用,前端直接复用,管理面板互斥逻辑由前端统一执行，后端操作支持情况逐项列出,,,,,,无直接测试,P0,
+F04-001,工作区与授权,随账号建立个人工作区,原始沿用,已实现,已实现,Rust 写入用户时同样建立工作区和所有者成员，额外建号方式见账号管理,rust/src/store.rs:77 / rust/src/store.rs:81 / rust/src/store.rs:86,,,,,仅套件通过,P0,
+F04-002,工作区与授权,从登录身份确定工作区,原始沿用,部分实现,部分实现,查询已核验工作区标识，展示名固定为个人工作区，未按库读取名称,rust/src/auth.rs:92 / rust/src/auth.rs:158,,,,,无直接测试,P0,20
+F04-003,工作区与授权,查询工作区列表,原始沿用,占位实现,占位实现,已登记拒绝读取，登录返回的单工作区未接通列表接口,rust/src/stubs.rs:111 / rust/src/stubs.rs:173,,,,,仅套件通过,P0,56
+F04-004,工作区与授权,查询本人工作区成员,原始沿用,占位实现,占位实现,异工作区返回不存在，本工作区仍拒绝占位,rust/src/stubs.rs:112 / rust/src/stubs.rs:167 / rust/src/stubs.rs:173,,,,,仅套件通过,P0,57
+F04-005,工作区与授权,事务内复核当前授权,原始沿用,部分实现,部分实现,按会话摘要、用户、工作区、设备及当前角色再次核验，缺少主线签发时刻变化对旧快照的单独拦截,rust/src/auth.rs:35 / rust/src/auth.rs:39 / rust/src/targets.rs:223 / rust/src/auth.rs:451,,,,,无直接测试,P0,58
+F04-006,工作区与授权,平台管理与目标访问分离,原始沿用,已实现,已实现,按当前用户和工作区关联授权，管理角色无额外目标读取路径,rust/src/targets.rs:18 / rust/src/targets.rs:23 / rust/src/targets.rs:210 / rust/src/targets.rs:222 / rust/src/web.rs:74,,,,,无直接测试,P0,
+F04-007,工作区与授权,区分目标可见性和可管理性,原始沿用,部分实现,部分实现,查询只选有效所有者绑定，返回值固定可管理，不提供主线只读或失效目标摘要,rust/src/targets.rs:19 / rust/src/targets.rs:23 / rust/src/targets.rs:193,,,,,无直接测试,P0,77
+F04-008,工作区与授权,目标操作核对所有者和绑定,原始沿用,部分实现,部分实现,已核验所有者和启用绑定，缺主线独立 Socket 认领策略校验,rust/src/targets.rs:18 / rust/src/targets.rs:23 / rust/src/targets.rs:222 / rust/src/connections.rs:209,,,,,仅套件通过,P0,103
+F04-009,工作区与授权,多个 Web 身份独立接入同一 SSH 账号,原始沿用,部分实现,部分实现,按用户和工作区分配独立目标，重名及别名检查只查本人已有目标，缺少主线跨用户冲突检查和独占策略,rust/src/targets.rs:56 / rust/src/targets.rs:161 / rust/src/connections.rs:796 / rust/src/connections.rs:800 / rust/src/schema.sql:305 / rust/src/schema.sql:307,,,,Apple Silicon 服务与跨平台目标,无直接测试,P0,104
+F04-010,工作区与授权,在线连接与当前请求双重授权,原始沿用,部分实现,部分实现,复核目标和绑定并校验可用性及可选代次，缺少主线专用密钥、候选密钥版本检查,rust/src/connections.rs:208 / rust/src/connections.rs:113 / rust/src/targets.rs:155,,,,,无直接测试,P0,130
+F04-011,工作区与授权,在线期间切换有效设备,原始沿用,部分实现,部分实现,验证中核对发起设备，在线后在同所有者和工作区按到期时间最晚选择，不再优先原设备,rust/src/auth.rs:509 / rust/src/auth.rs:520 / rust/src/connections.rs:467 / rust/src/connections.rs:542 / rust/src/connections.rs:549,,,,,无直接测试,P0,146
+F04-012,工作区与授权,记录权限撤销事件,原始沿用,已实现,已实现,新库包含相同四类撤销触发器，后续恢复策略按各入口评估,rust/src/schema.sql:195 / rust/src/schema.sql:200 / rust/src/schema.sql:205 / rust/src/schema.sql:210,,,,,无直接测试,P0,
+F04-013,工作区与授权,浏览器按工作区隔离本地记录,原始沿用,前端直接复用,前端直接复用,复用相同浏览器数据边界,,,,,,无直接测试,P0,
+F04-014,工作区与授权,目录和正文返回前复核访问权,原始沿用,部分实现,部分实现,普通目录及正文完成后复核，空白新会话快捷返回未走同一末次检查，跨目标聚合另有差异,rust/src/catalog.rs:375 / rust/src/catalog.rs:438 / rust/src/catalog.rs:477 / rust/src/connections.rs:113 / rust/src/targets.rs:222,,,,,无直接测试,P0,131
+F04-015,工作区与授权,账号与 SSH 授权变更和审计同事务,原始沿用,部分实现,部分实现,创建用户及移除目标有事务审计，启停用户路径未见同类审计写入，缺少独立运维撤销批准命令,rust/src/auth.rs:463 / rust/src/auth.rs:482 / rust/src/auth.rs:493 / rust/src/connections.rs:1073 / rust/src/connections.rs:1082,,,,,无直接测试,P0,78
+F05-001,SSH 环境管理,连接管理列表与刷新,原始沿用,部分实现,部分实现,可读已建目标，按创建时间排序，缺申请列表及待领批准项,rust/src/connections.rs:822 / rust/src/connections.rs:814 / rust/src/stubs.rs:73 / rust/src/trust.rs:383,,,,,无直接测试,P1,155
+F05-002,SSH 环境管理,按状态排序和统计连接,原始沿用,前端直接复用,前端直接复用,同一管理页按返回状态实时计算,,,,,,无直接测试,P1,
+F05-003,SSH 环境管理,搜索连接和恢复列表焦点,原始沿用,前端直接复用,前端直接复用,复用搜索、空态和焦点处理,,,,,,无直接测试,P1,
+F05-004,SSH 环境管理,显示目标详情与在线快捷入口,原始沿用,部分实现,部分实现,提供有效所有者目标详情，缺主线非可管理视图，终端受限标志固定为真,rust/src/connections.rs:830 / rust/src/targets.rs:192 / rust/src/targets.rs:23,,,,,无直接测试,P1,180
+F05-005,SSH 环境管理,获取部署登记能力,原始沿用,部分实现,部分实现,直接模式、自助和可保存密码固定为真，Windows 与首次确认按配置推断，另返回 macOS 能力,rust/src/trust.rs:383 / rust/src/trust.rs:387,,,,,无直接测试,P1,156
+F05-006,SSH 环境管理,自动填写设备名称与默认路径,原始沿用,前端直接复用,前端直接复用,复用默认填写和手动还原,,,,,,无直接测试,P1,
+F05-007,SSH 环境管理,变更目标时废止待确认请求,原始沿用,前端直接复用,前端直接复用,复用浏览器中止与过期结果保护,,,,,,无直接测试,P1,
+F05-008,SSH 环境管理,提交待核准 Linux 环境申请,原始沿用,占位实现,占位实现,只提供直接登记，申请路由拒绝写入,rust/src/stubs.rs:74 / rust/src/trust.rs:387,,,,,无直接测试,P1,181
+F05-009,SSH 环境管理,重复申请复用待办或已有批准,原始沿用,占位实现,占位实现,没有申请去重或返回批准的处理,rust/src/stubs.rs:74,,,,,无直接测试,P1,200
+F05-010,SSH 环境管理,查询并继续未完成登记,原始沿用,占位实现,占位实现,固定空列表，无法续办,rust/src/stubs.rs:73 / rust/src/stubs.rs:197,,,,,无直接测试,P1,201
+F05-011,SSH 环境管理,撤回待核准申请,原始沿用,占位实现,占位实现,未执行撤回动作,rust/src/stubs.rs:75,,,,,无直接测试,P1,202
+F05-012,SSH 环境管理,部署者离线核准目标,原始沿用,未实现,未实现,未提供独立核准命令，只有自助认证登记,rust/src/config.rs:32,,,,,无直接测试,P1,203
+F05-013,SSH 环境管理,核准与清理对应待办,原始沿用,部分实现,部分实现,可随自助登记插入已绑定记录，缺独立核准、复用及待办清理,rust/src/targets.rs:161 / rust/src/connections.rs:800 / rust/src/stubs.rs:74,,,,,无直接测试,P1,234
+F05-014,SSH 环境管理,列出可认领 SSH 绑定,原始沿用,部分实现,部分实现,由现有目标生成绑定视图，不能返回待认领批准,rust/src/connections.rs:814 / rust/src/trust.rs:261,,,,,无直接测试,P1,235
+F05-015,SSH 环境管理,按批准标识认领环境,原始沿用,占位实现,占位实现,手动认领接口拒绝写入,rust/src/stubs.rs:80,,,,,无直接测试,P1,255
+F05-016,SSH 环境管理,限制当前批准和目标数量,原始沿用,部分实现,部分实现,自助登记按可见目标限定六十四个，缺独立批准计数,rust/src/connections.rs:796 / rust/src/connections.rs:797,,,,,无直接测试,P1,236
+F05-017,SSH 环境管理,防止篡改批准和重复绑定,原始沿用,已实现,已实现,新库包含不可变及不可重用约束,rust/src/schema.sql:52 / rust/src/schema.sql:55 / rust/src/store.rs:161,,,,,无直接测试,P1,
+F05-018,SSH 环境管理,部署者撤销批准,原始沿用,未实现,未实现,支持网页移除本人目标，无按批准标识离线撤销命令,rust/src/config.rs:32 / rust/src/connections.rs:1050,,,,,无直接测试,P1,237
+F05-019,SSH 环境管理,验证 Socket 归属清单,原始沿用,未实现,未实现,无归属清单配置和解析命令,rust/src/config.rs:32 / rust/src/config.rs:39,,,,,无直接测试,P1,157
+F05-020,SSH 环境管理,只读评估现有 Socket 归属,原始沿用,未实现,未实现,无现有归属评估报告,rust/src/config.rs:32,,,,,无直接测试,P1,182
+F05-021,SSH 环境管理,独占激活 Socket 归属策略,原始沿用,未实现,未实现,未提供激活命令或认领查询路径,rust/src/config.rs:32 / rust/src/targets.rs:18,,,,,无直接测试,P1,204
+F05-022,SSH 环境管理,归属策略生效后限制连接,原始沿用,未实现,未实现,没有独立归属策略，按普通绑定验证,rust/src/trust.rs:383 / rust/src/targets.rs:23,,,,,无直接测试,P1,238
+F05-023,SSH 环境管理,读取部署固定主机公钥,原始沿用,部分实现,部分实现,支持独立平台表并拒绝冲突，另有 Mac 表，端点仅 IPv4，主线解析器也接受规范 IPv6,rust/src/trust.rs:52 / rust/src/trust.rs:89 / rust/src/trust.rs:105 / rust/src/config.rs:90,,,,,无直接测试,P1,183
+F05-024,SSH 环境管理,可信主机文件权限及规模,原始沿用,部分实现,部分实现,统一走平台私有文件读取，Unix 要求单硬链接且仅本人可读写，容量上限一 MiB,rust/src/trust.rs:90 / rust/src/platform/mod.rs:26 / rust/src/platform/unix.rs:25,,,,,无直接测试,P1,158
+F05-025,SSH 环境管理,加载用户已有 known_hosts,原始沿用,未实现,未实现,只读配置固定表和逐端点确认文件，无用户哈希主机与撤销记录逻辑,rust/src/trust.rs:89 / rust/src/trust.rs:159,,,,,无直接测试,P1,205
+F05-026,SSH 环境管理,装入系统回环 SSH 公钥,原始沿用,未实现,未实现,要求独立配置回环固定公钥，无系统公钥自动装入,rust/src/trust.rs:105 / rust/src/trust.rs:120,,,,,无直接测试,P1,206
+F05-027,SSH 环境管理,校验 Linux 登记端点与固定路径,原始沿用,部分实现,部分实现,Linux 直接登记生成固定路径，用户名额外忽略大小写拒绝 root，缺审批自定义路径和 IPv6,rust/src/trust.rs:36 / rust/src/trust.rs:177 / rust/src/trust.rs:249 / rust/src/trust.rs:256,,,,,用例通过,P1,159
+F05-028,SSH 环境管理,识别本机与普通系统用户,原始沿用,部分实现,部分实现,识别本机并校验 UID，要求原生平台回环地址，不接受本机其他地址作为入口,rust/src/trust.rs:132 / rust/src/trust.rs:236 / rust/src/trust.rs:241 / rust/src/platform/unix.rs:87,,,,,无直接测试,P1,184
+F05-029,SSH 环境管理,显式授权服务运行账号,原始沿用,部分实现,部分实现,同样要求明确指定所有者、固定端点和路径，增加原生 Windows 与 Mac 标志，Linux 路径映射不同,rust/src/config.rs:198 / rust/src/trust.rs:120 / rust/src/trust.rs:215 / rust/src/trust.rs:318,,,,Windows 服务与当前用户、Apple Silicon 服务与跨平台目标,用例通过,P1,207
+F05-030,SSH 环境管理,核验同账号控制路径及所有权,原始沿用,部分实现,部分实现,核验现有链接和 Socket 属主及类型，允许文件尚未出现，未复现规范路径与父目录权限检查,rust/src/trust.rs:253 / rust/src/platform/unix.rs:94 / rust/src/platform/unix.rs:103 / rust/src/ssh.rs:236,,,,Apple Silicon 服务与跨平台目标,无直接测试,P1,239
+F05-031,SSH 环境管理,允许启动后出现的原生同账号别名,原始沿用,部分实现,部分实现,允许目标缺失后出现，缺主线延迟别名目标和模式的约束,rust/src/platform/unix.rs:98 / rust/src/platform/unix.rs:106,,,,,无直接测试,P1,240
+F05-032,SSH 环境管理,区分 Windows 原生目标与 Linux 目标,原始沿用,部分实现,部分实现,按平台和登录名分流，Windows 主机可显式接入当前系统账号，Mac 预置公钥另有兼容分流,rust/src/trust.rs:188 / rust/src/trust.rs:230 / rust/src/trust.rs:307 / rust/src/connections.rs:786,,,,,仅套件通过,P1,160
+F05-033,SSH 环境管理,Windows 宿主遗留远端限制,原始沿用,部分实现,部分实现,Rust 保留本机判别但允许明确授权的当前 Windows 账号，采用 SID 复核，范围有意不同,rust/src/trust.rs:236 / rust/src/trust.rs:215 / rust/src/platform/windows.rs:104 / rust/src/ssh.rs:220,,,,,用例通过,P1,185
+F05-034,SSH 环境管理,限制首次确认私网范围,原始沿用,部分实现,部分实现,同样校验私有 IPv4 范围、网段总数和直接模式条件，Rust 未沿用主线 Windows 宿主禁用首次确认的限制,rust/src/config.rs:226 / rust/src/config.rs:231 / rust/src/config.rs:238,,,,,用例通过,P1,161
+F05-035,SSH 环境管理,限制可探测的首次 SSH 端点,原始沿用,部分实现,部分实现,实现网段、端口、本地地址和公钥过滤，未集成独立归属策略,rust/src/trust.rs:132 / rust/src/trust.rs:142 / rust/src/trust.rs:148 / rust/src/trust.rs:352,,,,,无直接测试,P1,186
+F05-036,SSH 环境管理,优先复用已核验主机类型,原始沿用,部分实现,部分实现,返回预配置或已学平台，缺用户主机记录的冲突判断，另可返回 Mac,rust/src/trust.rs:159 / rust/src/trust.rs:342,,,,,仅套件通过,P1,208
+F05-037,SSH 环境管理,首次探测并显示 Ed25519 指纹,原始沿用,部分实现,部分实现,获取公钥并复核用户，探测超时及平台推断策略不同,rust/src/trust.rs:348 / rust/src/trust.rs:356 / rust/src/trust.rs:379 / rust/src/ssh.rs:123 / rust/src/ssh.rs:55,,,,,仅套件通过,P1,209
+F05-038,SSH 环境管理,限制主机核验尝试和并发,原始沿用,部分实现,部分实现,按每分钟用户六次和地址四次限流，待确认最多一百二十八条，未见同等探测并发上限,rust/src/trust.rs:346 / rust/src/trust.rs:347 / rust/src/trust.rs:363,,,,,无直接测试,P1,162
+F05-039,SSH 环境管理,自动判断 SSH 服务平台,原始沿用,部分实现,部分实现,Linux 专用网段返回 Linux，自动网段一律返回未知，未解析服务版本,rust/src/trust.rs:345 / rust/src/trust.rs:379,,,,,无直接测试,P1,241
+F05-040,SSH 环境管理,未知平台时明确指定系统,原始沿用,部分实现,部分实现,允许自动网段明确选择系统，原工作台仅有 Linux 和 Windows 两项，Rust 自动探测未绑定已识别平台,rust/src/trust.rs:290 / rust/src/trust.rs:379 / rust/src/connections.rs:786,,,,,无直接测试,P1,256
+F05-041,SSH 环境管理,绑定首次确认的设备与两分钟有效期,原始沿用,部分实现,部分实现,同为两分钟，记录用户及设备但未显式绑定工作区，不匹配时也会先移除挑战,rust/src/trust.rs:366 / rust/src/trust.rs:375 / rust/src/trust.rs:283 / rust/src/trust.rs:285,,,,,仅套件通过,P1,242
+F05-042,SSH 环境管理,持久记录已确认的主机公钥,原始沿用,部分实现,部分实现,按端点新建独立 JSON 信任文件，已存在即拒绝，格式与同值并发语义不同,rust/src/trust.rs:128 / rust/src/trust.rs:295 / rust/src/trust.rs:299 / rust/src/trust.rs:168,,,,,仅套件通过,P1,257
+F05-043,SSH 环境管理,直接登记 Linux 设备,原始沿用,部分实现,部分实现,支持 Linux 登记，已核验 Mac 公钥也能经原界面 Linux 路由选择 Mac 代理，注册字段及验证路径有差异,rust/src/connections.rs:774 / rust/src/connections.rs:786 / rust/src/connections.rs:794 / rust/src/trust.rs:304,,,,,仅套件通过,P1,261
+F05-044,SSH 环境管理,直接登记 Windows 原生设备,原始沿用,部分实现,部分实现,可按 Windows 主机和账号登记，主机别名去重及本机接入规则与主线不同,rust/src/connections.rs:787 / rust/src/trust.rs:188 / rust/src/trust.rs:307 / rust/src/trust.rs:41,,,,,仅套件通过,P1,262
+F05-045,SSH 环境管理,禁止隐式重复和别名冲突,原始沿用,部分实现,部分实现,检查本人已有目标的地址或公钥与路径，未等价检查其他所有者的冲突别名,rust/src/connections.rs:796 / rust/src/connections.rs:800 / rust/src/targets.rs:210,,,,,仅间接关联,P1,258
+F05-046,SSH 环境管理,新登记并发占位和限流,原始沿用,部分实现,部分实现,每用户登记互斥，五分钟十二次和另一个按账号及端点的普通预算，容量只计活动连接,rust/src/connections.rs:792 / rust/src/connections.rs:793 / rust/src/connections.rs:419 / rust/src/connections.rs:431,,,,,无直接测试,P1,263
+F05-047,SSH 环境管理,核验原生目录后才发布目标,原始沿用,部分实现,部分实现,验证 SSH 和原生账号后扫描并提交，主线轻量目录探测与 Rust 扫描和账号读取顺序不同,rust/src/connections.rs:288 / rust/src/connections.rs:396 / rust/src/connections.rs:466 / rust/src/connections.rs:508,,,,,仅套件通过,P1,210
+F05-048,SSH 环境管理,区分登记失败阶段,原始沿用,部分实现,部分实现,有受控 SSH 与原生协议错误，缺主线各个 Windows 代理阶段等细分提示,rust/src/connections.rs:290 / rust/src/connections.rs:295 / rust/src/ssh.rs:132 / rust/src/rpc.rs:17,,,,,无直接测试,P1,243
+F05-049,SSH 环境管理,判断首次连接的目录是否为空,原始沿用,部分实现,部分实现,先看当前缓存，再额外请求一条目录并只判断行数，未区分有下一页的空页,rust/src/connections.rs:809 / rust/src/catalog.rs:281 / rust/src/catalog.rs:286,,,,,无直接测试,P1,244
+F05-050,SSH 环境管理,首次连接后选择继续或新建,原始沿用,前端直接复用,前端直接复用,复用点击跳转与优先级，依赖登记返回的空目录判断,,,,,,无直接测试,P1,
+F05-051,SSH 环境管理,更改连接名称及版本,原始沿用,部分实现,部分实现,支持版本并发检查，额外修改绑定名称，长度上限八十且无同等重命名审计,rust/src/connections.rs:1012 / rust/src/connections.rs:1028 / rust/src/connections.rs:1044 / rust/src/targets.rs:203,,,,,仅套件通过,P1,163
+F05-052,SSH 环境管理,确认并移除连接,原始沿用,部分实现,部分实现,禁用并清理本用户目标、恢复和授权，主线删除该目标全部授权，版本递增也不同,rust/src/connections.rs:1050 / rust/src/connections.rs:1054 / rust/src/connections.rs:1061 / rust/src/connections.rs:1083,,,,,仅套件通过,P1,164
+F05-053,SSH 环境管理,禁用绑定和目标时联动清理,原始沿用,已实现,已实现,新库保留同类联动清理触发器，部分记录的创建功能尚未接入,rust/src/schema.sql:117 / rust/src/schema.sql:130 / rust/src/schema.sql:142,,,,,无直接测试,P1,
+F05-054,SSH 环境管理,桌面及手机使用教程入口,原始沿用,前端直接复用,前端直接复用,原版教程直接复用，Rust 特有平台及配置差异不在教程中,,,,,,无直接测试,P1,
+F05-055,SSH 环境管理,Linux 目标准备教程,原始沿用,前端直接复用,前端直接复用,共用 Linux 说明和常见问题,,,,,,无直接测试,P1,
+F05-056,SSH 环境管理,Windows 原生及 WSL 接入教程,原始沿用,前端直接复用,前端直接复用,保留目标端教程，无 Rust Windows 宿主启动说明,,,,,,无直接测试,P1,
+F05-057,SSH 环境管理,FRP 跨网络访问教程,原始沿用,前端直接复用,前端直接复用,复用现有 FRP 帮助内容，未证明 Rust 实际部署结果,,,,,,无直接测试,P1,
+F05-058,SSH 环境管理,Tailscale 私网访问教程,原始沿用,前端直接复用,前端直接复用,直接使用主线教程，不代表已配置实际网络,,,,,,无直接测试,P1,
+F05-059,SSH 环境管理,复制教程命令,原始沿用,前端直接复用,前端直接复用,沿用同一命令展示与复制组件,,,,,,无直接测试,P1,
+F05-060,SSH 环境管理,强制直接登记与可信主机来源,原始沿用,部分实现,部分实现,开关用于同账号和首次确认配置校验，运行时直接模式始终为真，申请始终拒绝,rust/src/config.rs:204 / rust/src/config.rs:238 / rust/src/trust.rs:387 / rust/src/stubs.rs:74,,,,,仅间接关联,P1,211
+F05-061,SSH 环境管理,连接既有环境时重查主机绑定,原始沿用,部分实现,部分实现,使用固定主机和 SSH 鉴别，但未复现独立归属清单及可切换的登记策略,rust/src/connections.rs:226 / rust/src/connections.rs:238 / rust/src/trust.rs:230 / rust/src/trust.rs:235,,,,,无直接测试,P1,212
+F05-062,SSH 环境管理,历史归属清单的本机路径标记,原始沿用,不适用,不适用,Rust 首版独立建库且未接管历史归属清单,rust/src/config.rs:38 / rust/src/store.rs:119,,,,,无直接测试,P1,
+F05-063,SSH 环境管理,重启和网络范围变化后重查已确认主机,原始沿用,部分实现,部分实现,按当前可信网段重查持久端点，使用独立 JSON 记录且支持第三平台，加载时机不同,rust/src/trust.rs:142 / rust/src/trust.rs:159 / rust/src/trust.rs:168 / rust/src/trust.rs:171,,,,,无直接测试,P1,264
+F05-064,SSH 环境管理,窄屏连接列表与统计按钮,原始沿用,前端直接复用,前端直接复用,沿用连接管理和登记控件的响应式布局,,,,,,无直接测试,P1,
+F05-065,SSH 环境管理,软键盘下保持登记操作可见,原始沿用,前端直接复用,前端直接复用,沿用弹层、独立表单和底栏布局,,,,,,无直接测试,P1,
+F05-066,SSH 环境管理,打开新增设备表单、调整高级选项和安全退出,统一补判,,前端直接复用,表单显示、字段编辑、焦点循环和关闭均在共享浏览器中。环境申请的读取和提交仍有空列表与拒绝路径，不能由关窗推断登记状态。,rust/src/stubs.rs:73-75 / rust/src/stubs.rs:127,,,,,,P1,
+F06-001,SSH 凭据管理,单独初始化 SSH 凭据库,原始沿用,部分实现,部分实现,新目录启动时生成和校验密钥，缺独立初始化命令,rust/src/config.rs:32 / rust/src/store.rs:143 / rust/src/store.rs:165,,,,,无直接测试,P1,165
+F06-002,SSH 凭据管理,判定能否保存 SSH 密码,原始沿用,部分实现,部分实现,启动即要求有效的第一版密钥，运行时能力固定为真，缺主线降级处理,rust/src/store.rs:193 / rust/src/trust.rs:387 / rust/src/vault.rs:205,,,,,无直接测试,P1,187
+F06-003,SSH 凭据管理,核验凭据库主密钥和版本,原始沿用,部分实现,部分实现,启动时校验主密钥标记，仅接受活动版本一且无待处理轮换。运行中读密码筛选第一版记录，未逐次复核主密钥版本清单,rust/src/store.rs:193 / rust/src/store.rs:203 / rust/src/vault.rs:155,,,,,无直接测试,P1,188
+F06-004,SSH 凭据管理,读取目标凭据元信息,原始沿用,部分实现,部分实现,真实返回密码版本，当前和候选密钥固定为空，可保存状态固定为真,rust/src/connections.rs:840 / rust/src/vault.rs:200 / rust/src/stubs.rs:129,,,,,仅套件通过,P1,213
+F06-005,SSH 凭据管理,刷新凭据时保留用户选择,原始沿用,前端直接复用,前端直接复用,共享表单保持选择逻辑，专用密钥选项实际可用性取决于返回内容,,,,,,无直接测试,P1,
+F06-006,SSH 凭据管理,临时密码认证,原始沿用,部分实现,部分实现,支持临时密码且默认不存，Rust 按四千零九十六字节及空字符限制检查,rust/src/vault.rs:91 / rust/src/vault.rs:97 / rust/src/vault.rs:106 / rust/src/ssh.rs:136,,,,,仅套件通过,P1,166
+F06-007,SSH 凭据管理,切换认证方式和清除临时输入,原始沿用,前端直接复用,前端直接复用,前端复用临时输入清理,,,,,,无直接测试,P1,
+F06-008,SSH 凭据管理,从本机文件载入一次性私钥,原始沿用,前端直接复用,前端直接复用,共享同一文件读取与状态保护逻辑,,,,,,无直接测试,P1,
+F06-009,SSH 凭据管理,一次性 OpenSSH Ed25519 私钥验证,原始沿用,部分实现,部分实现,临时解密并检查 Ed25519，允许的私钥和口令体积较大，解析发生在 SSH 连接后,rust/src/vault.rs:110 / rust/src/vault.rs:117 / rust/src/vault.rs:126 / rust/src/ssh.rs:143 / rust/src/ssh.rs:152,,,,,仅套件通过,P1,167
+F06-010,SSH 凭据管理,约束临时私钥解析成本,原始沿用,部分实现,部分实现,有输入体积和解码后算法检查，未见主线解码前参数限制,rust/src/vault.rs:117 / rust/src/ssh.rs:146 / rust/src/ssh.rs:152,,,,,无直接测试,P1,189
+F06-011,SSH 凭据管理,私钥解析并发与限速,原始沿用,部分实现,部分实现,采用阻塞工作线程和通用连接限流，无主线专属私钥预算,rust/src/ssh.rs:146 / rust/src/connections.rs:431,,,,,无直接测试,P1,190
+F06-012,SSH 凭据管理,登记成功后记住密码,原始沿用,部分实现,部分实现,成功认证后随新目标入库，临时密码不保存。仅启动时检查主密钥清单，登记事务未再次核对活动版本,rust/src/vault.rs:103 / rust/src/connections.rs:468 / rust/src/connections.rs:476 / rust/src/vault.rs:186 / rust/src/vault.rs:192 / rust/src/store.rs:193,,,,,仅套件通过,P1,245
+F06-013,SSH 凭据管理,已登记环境更新保存密码,原始沿用,部分实现,部分实现,连接成功后重查目标与密码修订号，再于写事务内加密并更新，无主线预先准备密文和提交时检查活动主密钥版本的步骤,rust/src/connections.rs:470 / rust/src/connections.rs:476 / rust/src/vault.rs:186 / rust/src/vault.rs:192 / rust/src/vault.rs:194,,,,,无直接测试,P1,246
+F06-014,SSH 凭据管理,密码加密绑定目标和版本,原始沿用,部分实现,部分实现,第一版使用同类加密和上下文，未支持已轮换版本，未据此认定旧库可直接接管,rust/src/crypto.rs:80 / rust/src/crypto.rs:102 / rust/src/vault.rs:54 / rust/src/vault.rs:155,,,,,用例通过,P1,214
+F06-015,SSH 凭据管理,使用保存密码明确连接,原始沿用,部分实现,部分实现,核验修订标识、所有者、目标及绑定后解密连接。仅读版本一记录，未在解密事务中再次核对活动密钥清单,rust/src/vault.rs:133 / rust/src/vault.rs:147 / rust/src/vault.rs:155 / rust/src/ssh.rs:136 / rust/src/store.rs:193,,,,,无直接测试,P1,247
+F06-016,SSH 凭据管理,忘记已保存密码,原始沿用,部分实现,部分实现,版本校验删除后还显式关闭并递增目标恢复策略，未见主线忘记密码审计,rust/src/connections.rs:982 / rust/src/connections.rs:991 / rust/src/connections.rs:1000,,,,,仅套件通过,P1,248
+F06-017,SSH 凭据管理,生成连接专用 Ed25519 密钥,原始沿用,占位实现,占位实现,拒绝生成或保存专用密钥,rust/src/stubs.rs:84 / rust/src/stubs.rs:173,,,,,无直接测试,P1,215
+F06-018,SSH 凭据管理,只登记已有公钥,原始沿用,占位实现,占位实现,无公钥登记，读取接口也不提供当前公钥,rust/src/stubs.rs:84,,,,,无直接测试,P1,249
+F06-019,SSH 凭据管理,加密保管专用私钥,原始沿用,未实现,未实现,Rust 仅存储 SSH 密码，没有专用私钥加解密路径,rust/src/vault.rs:88 / rust/src/vault.rs:172,,,,,无直接测试,P1,216
+F06-020,SSH 凭据管理,用已登记专用密钥认证,原始沿用,占位实现,占位实现,识别 dedicated 输入但返回不可用，元信息无活动密钥,rust/src/vault.rs:88 / rust/src/stubs.rs:129,,,,,仅套件通过,P1,259
+F06-021,SSH 凭据管理,准备更换专用密钥,原始沿用,占位实现,占位实现,拒绝准备轮换，缺候选凭据存储,rust/src/stubs.rs:86,,,,,无直接测试,P1,265
+F06-022,SSH 凭据管理,显式验证候选密钥,原始沿用,占位实现,占位实现,识别 candidate 输入并明确拒绝,rust/src/vault.rs:88,,,,,仅套件通过,P1,267
+F06-023,SSH 凭据管理,验证成功才切换专用密钥,原始沿用,占位实现,占位实现,候选连接占位，凭据提交仅处理密码,rust/src/vault.rs:88 / rust/src/connections.rs:476,,,,,无直接测试,P1,268
+F06-024,SSH 凭据管理,取消密钥轮换,原始沿用,占位实现,占位实现,未处理候选删除与在验连接取消,rust/src/stubs.rs:85,,,,,无直接测试,P1,269
+F06-025,SSH 凭据管理,恢复前选择已验证的凭据,原始沿用,部分实现,部分实现,只支持保存密码，与恢复操作及版本绑定，无专用密钥路径,rust/src/targets.rs:134 / rust/src/targets.rs:149 / rust/src/vault.rs:88 / rust/src/vault.rs:170,,,,,无直接测试,P1,266
+F07-001,SSH 连接生命周期,账号菜单汇总设备状态,原始沿用,前端直接复用,前端直接复用,复用设备状态和菜单提示,,,,,,无直接测试,P1,
+F07-002,SSH 连接生命周期,无可用连接时引导设置,原始沿用,前端直接复用,前端直接复用,复用空态分流和点击进入连接管理,,,,,,无直接测试,P1,
+F07-003,SSH 连接生命周期,读取连接状态与目标身份,原始沿用,部分实现,部分实现,返回绑定、恢复版本和在线代次，但无连接进度字段及等待恢复代次,rust/src/connections.rs:836 / rust/src/connections.rs:180 / rust/src/targets.rs:196 / rust/src/trust.rs:261,,,,,仅套件通过,P1,191
+F07-004,SSH 连接生命周期,区分验证中、恢复等待和手动离线,原始沿用,部分实现,部分实现,能表示基础状态和手动离线，未投影等待恢复的进度及代次,rust/src/connections.rs:188 / rust/src/connections.rs:191 / rust/src/connections.rs:195 / rust/src/targets.rs:196,,,,,无直接测试,P1,217
+F07-005,SSH 连接生命周期,详情与连接卡片状态轮询,原始沿用,前端直接复用,前端直接复用,共用定时与响应作用域检查,,,,,,无直接测试,P1,
+F07-006,SSH 连接生命周期,连接详情的并发操作与焦点保护,原始沿用,前端直接复用,前端直接复用,复用请求中止、错误和焦点处理,,,,,,无直接测试,P1,
+F07-007,SSH 连接生命周期,按故障阶段展示连接诊断,原始沿用,前端直接复用,前端直接复用,复用四项诊断，返回字段的差异见状态接口,,,,,,无直接测试,P1,
+F07-008,SSH 连接生命周期,从详情发起连接验证,原始沿用,部分实现,部分实现,支持密码、保存密码和临时私钥，等待完整连接后返回受理，专用及候选密钥拒绝,rust/src/connections.rs:875 / rust/src/connections.rs:883 / rust/src/connections.rs:890,,,OBS-05,,仅套件通过,P1,250
+F07-009,SSH 连接生命周期,连接操作去重与健康复用,原始沿用,部分实现,部分实现,使用目标互斥和审计操作标识去重，重复提交或已在线时返回冲突，未返回原快照,rust/src/connections.rs:436 / rust/src/connections.rs:444 / rust/src/connections.rs:881 / rust/src/connections.rs:886,,,,,无直接测试,P1,260
+F07-010,SSH 连接生命周期,独立计算普通连接与自动恢复预算,原始沿用,部分实现,部分实现,两类数值一致，Rust 使用运行期用户、公钥和账号组合计数，主线按目标从持久表计算,rust/src/connections.rs:422 / rust/src/connections.rs:426 / rust/src/connections.rs:431,,,OBS-05,,用例通过,P1,168
+F07-011,SSH 连接生命周期,共享 SSH 容量限制,原始沿用,部分实现,部分实现,检查活动连接上限一百二十八，未把所有待验证登记和在途连接并入同一容量,rust/src/connections.rs:419 / rust/src/connections.rs:792,,,,,无直接测试,P1,169
+F07-012,SSH 连接生命周期,保存连接尝试与清理旧记录,原始沿用,部分实现,部分实现,记录连接审计和部分成功或终止结果，未见相同的一天清理与失败持久化规则,rust/src/targets.rs:181 / rust/src/connections.rs:448 / rust/src/connections.rs:477 / rust/src/connections.rs:603,,,,,无直接测试,P1,170
+F07-013,SSH 连接生命周期,核验中持续检查设备和授权,原始沿用,部分实现,部分实现,在建立步骤间及提交前检查，未见主线一秒循环或专用凭据版本检查,rust/src/connections.rs:289 / rust/src/connections.rs:294 / rust/src/connections.rs:396 / rust/src/connections.rs:467,,,,,无直接测试,P1,171
+F07-014,SSH 连接生命周期,按目标保持健康连接,原始沿用,已实现,已实现,监控按有效所有者会话检查，页面关闭不自行终止 SSH,rust/src/connections.rs:525 / rust/src/connections.rs:542 / rust/src/connections.rs:549 / rust/src/auth.rs:509,,,,,无直接测试,P1,
+F07-015,SSH 连接生命周期,一键使用已验证凭据重连,原始沿用,部分实现,部分实现,仅使用当前保存密码版本，无法使用专用密钥，已在线操作返回冲突,rust/src/connections.rs:851 / rust/src/connections.rs:858 / rust/src/connections.rs:867 / rust/src/connections.rs:886,,,,,仅套件通过,P1,270
+F07-016,SSH 连接生命周期,重连缺凭据时引导详情,原始沿用,部分实现,部分实现,无保存密码时返回约定错误码，密文失效和专用密钥不可用未完全归一,rust/src/connections.rs:858 / rust/src/vault.rs:147,,,,,仅套件通过,P1,271
+F07-017,SSH 连接生命周期,手动操作接替待恢复任务,原始沿用,部分实现,部分实现,新请求使用互斥，旧等待到期重新校验操作和目标，未显式删除先前定时器,rust/src/connections.rs:647 / rust/src/connections.rs:650 / rust/src/connections.rs:881,,,,,无直接测试,P1,272
+F07-018,SSH 连接生命周期,确认断开前获取最新代次,原始沿用,部分实现,部分实现,严格比较可选在线代次，未向验证中和等待中的连接提供可见代次,rust/src/connections.rs:903 / rust/src/connections.rs:916 / rust/src/connections.rs:923,,,,,仅套件通过,P1,218
+F07-019,SSH 连接生命周期,跨登录保持手动断开意图,原始沿用,部分实现,部分实现,持久写手动断开并清恢复代次，依赖最近尝试标识，重复请求和等待取消语义有别,rust/src/connections.rs:919 / rust/src/connections.rs:920 / rust/src/connections.rs:602 / rust/src/targets.rs:131,,,,,仅套件通过,P1,251
+F07-020,SSH 连接生命周期,成功登录或改密后恢复既有环境,原始沿用,部分实现,部分实现,登录或改密后调度真实恢复，仅支持合规保存密码及已记录的恢复对象,rust/src/auth.rs:327 / rust/src/auth.rs:378 / rust/src/connections.rs:680 / rust/src/connections.rs:693,,,,登录恢复与后台启动条件,仅套件通过,P1,273
+F07-021,SSH 连接生命周期,工作台重新订阅后筛选可恢复的 SSH 连接,原始沿用,部分实现,部分实现,有效工作台连接可触发检查，支持已验证保存密码，尚缺专用密钥等主线路径,rust/src/events.rs:26 / rust/src/events.rs:32 / rust/src/events.rs:42 / rust/src/connections.rs:687,,,,登录恢复与后台启动条件,仅套件通过,P1,274
+F07-022,SSH 连接生命周期,普通读取不发起 SSH,原始沿用,已实现,已实现,对应四个读取路径未执行连接或恢复，单独确认身份接口的可用性另计,rust/src/auth.rs:143 / rust/src/connections.rs:822 / rust/src/connections.rs:836 / rust/src/connections.rs:840,,,,,仅套件通过,P1,
+F07-023,SSH 连接生命周期,重启后偏好读取短暂等待恢复,原始沿用,未实现,未实现,直接要求在线目标，未见启动期间按目标等待机制,rust/src/preferences.rs:217 / rust/src/connections.rs:208,,,,,无直接测试,P1,276
+F07-024,SSH 连接生命周期,限制当前登录重复自动尝试,原始沿用,部分实现,部分实现,依据最后尝试、操作和摘要，暂态失败只登记运行期错误，未按设备创建时间重现主线规则,rust/src/targets.rs:134 / rust/src/connections.rs:693 / rust/src/connections.rs:714 / rust/src/connections.rs:598,,,,,无直接测试,P1,277
+F07-025,SSH 连接生命周期,区分登录恢复和掉线恢复的后台启动权限,原始沿用,部分实现,部分实现,Rust 仅登记、显式连接或获扩展授权时允许后台启动，默认登录恢复不启动,rust/src/connections.rs:298 / rust/src/connections.rs:300 / rust/src/connections.rs:714,,,,登录恢复与后台启动条件,无直接测试,P1,278
+F07-026,SSH 连接生命周期,按断线原因决定是否自动恢复,原始沿用,部分实现,部分实现,区分传输丢失和终止错误，恢复中还将忙碌视为可继续，故障分类有差异,rust/src/connections.rs:568 / rust/src/connections.rs:578 / rust/src/connections.rs:588 / rust/src/connections.rs:677,,,,,无直接测试,P1,275
+F07-027,SSH 连接生命周期,默认五次限时恢复,原始沿用,部分实现,部分实现,数值相同但每轮按相对延迟再次等待，忽略执行耗时时累计约三、八、二十三、五十三、一百一十三秒,rust/src/connections.rs:610 / rust/src/connections.rs:628 / rust/src/connections.rs:635 / rust/src/connections.rs:646,,,,跨网络持续运行,仅套件通过,P1,279
+F07-028,SSH 连接生命周期,恢复等待不能被登录绕过,原始沿用,已实现,已实现,恢复占位绑定目标和已验证操作，阻止并行登录重复启动,rust/src/connections.rs:145 / rust/src/connections.rs:580 / rust/src/connections.rs:696,,,,,仅套件通过,P1,
+F07-029,SSH 连接生命周期,每次重试重新核对原授权,原始沿用,部分实现,部分实现,核查目标、原操作、密码、恢复修订与代次，未包含主线专用密钥版本,rust/src/connections.rs:616 / rust/src/connections.rs:626 / rust/src/connections.rs:648 / rust/src/connections.rs:654 / rust/src/connections.rs:396,,,,,无直接测试,P1,281
+F07-030,SSH 连接生命周期,短暂恢复再掉线沿用原预算,原始沿用,部分实现,部分实现,沿用已用步骤并在监控观察到三十秒后重置，未形成同名耗尽错误和绝对期限,rust/src/connections.rs:557 / rust/src/connections.rs:593 / rust/src/connections.rs:628,,,,跨网络持续运行,无直接测试,P1,282
+F07-031,SSH 连接生命周期,恢复完成后替换连接代次,原始沿用,已实现,已实现,新建代次并作废原实例，移除时核对具体代次,rust/src/connections.rs:361 / rust/src/connections.rs:507 / rust/src/connections.rs:518 / rust/src/connections.rs:581,,,,,仅套件通过,P1,
+F07-032,SSH 连接生命周期,查看和修改恢复策略,原始沿用,部分实现,部分实现,三态及版本条件已实现，缺等待恢复代次和主线策略审计，版本初值来源不同,rust/src/connections.rs:936 / rust/src/connections.rs:954 / rust/src/connections.rs:967,,,,,仅套件通过,P1,280
+F07-033,SSH 连接生命周期,扩展恢复绑定已验证身份与凭据,原始沿用,部分实现,部分实现,实时核对身份及已登记摘要，仅支持经过验证的保存密码,rust/src/connections.rs:947 / rust/src/connections.rs:960 / rust/src/connections.rs:962 / rust/src/targets.rs:134,,,,,仅套件通过,P1,283
+F07-034,SSH 连接生命周期,持久关闭自动恢复,原始沿用,部分实现,部分实现,可持久关闭，等待到期复核策略，未见与主线一致的即时取消在验自动任务,rust/src/connections.rs:945 / rust/src/connections.rs:967 / rust/src/connections.rs:654 / rust/src/targets.rs:150,,,,,无直接测试,P1,284
+F07-035,SSH 连接生命周期,回到默认短时恢复,原始沿用,部分实现,部分实现,可切回默认，仍保留用于密码恢复的绑定摘要和原操作，等待任务依后续复核退出,rust/src/connections.rs:942 / rust/src/connections.rs:967 / rust/src/connections.rs:972,,,,,无直接测试,P1,285
+F07-036,SSH 连接生命周期,持久保存扩展故障进度,原始沿用,部分实现,部分实现,持久登记代次、步骤和到期时间，步骤在调用前内存递增，持久写入时点及条件有别,rust/src/connections.rs:613 / rust/src/connections.rs:637 / rust/src/connections.rs:656 / rust/src/connections.rs:665,,,,,无直接测试,P1,286
+F07-037,SSH 连接生命周期,延长退避并尊重五分钟窗口,原始沿用,部分实现,部分实现,五步后采用固定三百秒，无主线一百二十秒过渡、抖动或按历史窗口求较晚时刻,rust/src/connections.rs:610 / rust/src/connections.rs:633 / rust/src/connections.rs:635 / rust/src/connections.rs:668,,,,,无直接测试,P1,287
+F07-038,SSH 连接生命周期,扩展恢复跨服务重启,原始沿用,部分实现,部分实现,按有效登录和已验证密码继续，恢复延迟限定三百秒内，无专用密钥路径,rust/src/main.rs:112 / rust/src/connections.rs:732 / rust/src/connections.rs:739 / rust/src/connections.rs:748 / rust/src/connections.rs:633,,,,跨网络持续运行,仅套件通过,P1,288
+F07-039,SSH 连接生命周期,扩展故障仅一次后台启动占用,原始沿用,部分实现,部分实现,具备持久占用与操作审计，授权条件和重置时机依 Rust 密码恢复模型,rust/src/connections.rs:249 / rust/src/connections.rs:254 / rust/src/connections.rs:268 / rust/src/connections.rs:304 / rust/src/connections.rs:557,,,,登录恢复与后台启动条件,无直接测试,P1,289
+F07-040,SSH 连接生命周期,扩展恢复发现身份或绑定变化时终止,原始沿用,部分实现,部分实现,自动恢复均先核对原生摘要，明确连接不能保留原授权时将策略改为关闭,rust/src/connections.rs:353 / rust/src/connections.rs:356 / rust/src/connections.rs:484 / rust/src/connections.rs:488,,,,,仅套件通过,P1,290
+F07-041,SSH 连接生命周期,退役旧连接并记录终止原因,原始沿用,部分实现,部分实现,按代次移除和登记部分终止错误，暂态丢失主要记内存，未复现同一操作的审计时序,rust/src/connections.rs:578 / rust/src/connections.rs:581 / rust/src/connections.rs:598 / rust/src/connections.rs:603,,,,,无直接测试,P1,219
+F07-042,SSH 连接生命周期,按用户停止在途连接和恢复,原始沿用,部分实现,部分实现,监控可发现无有效登录，未见用户变更接口即时枚举并停止此前登记和等待任务,rust/src/auth.rs:490 / rust/src/connections.rs:542 / rust/src/connections.rs:549,,,,,无直接测试,P1,220
+F07-043,SSH 连接生命周期,关闭服务时取消登记和恢复,原始沿用,部分实现,部分实现,共享取消信号与优雅关闭已接入，未见与主线等价的全任务收集及附属写入排空,rust/src/main.rs:132 / rust/src/connections.rs:227 / rust/src/connections.rs:312 / rust/src/connections.rs:646,,,,,无直接测试,P1,221
+F07-044,SSH 连接生命周期,统一连接诊断用语,原始沿用,前端直接复用,前端直接复用,复用同一映射函数，独立后端返回不同文案时可能不命中,,,,,,无直接测试,P1,
+F07-045,SSH 连接生命周期,窄屏连接详情独立滚动,原始沿用,前端直接复用,前端直接复用,沿用独立详情弹层及窄屏样式,,,,,,无直接测试,P1,
+F08-001,Codex 后台接入,每个目标共用原生客户端,原始沿用,已实现,已实现,每目标维护共享 SSH、原生 RPC 和会话账本，另行比较只读通道,rust/src/connections.rs:288 / rust/src/connections.rs:323 / rust/src/connections.rs:380 / rust/src/connections.rs:386 / rust/src/connections.rs:416,,,,Apple Silicon 服务与跨平台目标,仅套件通过,P1,
+F08-002,Codex 后台接入,先验证固定主机再认证,原始沿用,已实现,已实现,自定义验证器核对公钥，认证仅走指定密码或密钥方式,rust/src/ssh.rs:68 / rust/src/ssh.rs:87 / rust/src/ssh.rs:97 / rust/src/ssh.rs:132,,,,,无直接测试,P1,
+F08-003,Codex 后台接入,SSH 建连超时和保活,原始沿用,已实现,已实现,保活周期、未响应次数及建连认证超时取值一致,rust/src/ssh.rs:55 / rust/src/ssh.rs:98 / rust/src/ssh.rs:99 / rust/src/ssh.rs:105 / rust/src/ssh.rs:137 / rust/src/ssh.rs:155,,,,,无直接测试,P1,
+F08-004,Codex 后台接入,Linux 固定 StreamLocal 通道,原始沿用,部分实现,部分实现,通过 SSH StreamLocal 打开固定路径，只有获准的服务同账号能使用自定义路径，普通账号尚无主线自定义路径核准流程,rust/src/ssh.rs:233 / rust/src/ssh.rs:236 / rust/src/ssh.rs:343 / rust/src/trust.rs:249 / rust/src/trust.rs:315 / rust/src/trust.rs:325,,,,,无直接测试,P1,192
+F08-005,Codex 后台接入,Windows 固定原生代理通道,原始沿用,已实现,已实现,固定 Windows 代理命令一致，另设 Mac 代理，模拟测试不能替代真实平台验证,rust/src/ssh.rs:242 / rust/src/ssh.rs:245 / rust/src/ssh.rs:251 / rust/src/ssh.rs:344,,,,Windows 服务与当前用户,仅套件通过,P1,
+F08-006,Codex 后台接入,SSH 私有流升级原生 WebSocket,原始沿用,已实现,已实现,直接以 SSH 通道流升级，按帧和消息设置三十二 MiB 上限,rust/src/ssh.rs:93 / rust/src/ssh.rs:258 / rust/src/ssh.rs:259 / rust/src/ssh.rs:260 / rust/src/ssh.rs:265,,,,,无直接测试,P1,
+F08-007,Codex 后台接入,原生链路心跳及关闭检测,原始沿用,部分实现,部分实现,每十五秒发送心跳，按最近收帧超过三十五秒判定，超时语义不同,rust/src/rpc.rs:189 / rust/src/rpc.rs:197 / rust/src/rpc.rs:232 / rust/src/rpc.rs:234,,,,,无直接测试,P1,172
+F08-008,Codex 后台接入,分类 SSH 和原生传输失败,原始沿用,部分实现,部分实现,有主机、认证、链路及通道错误区分，部分 Socket 和握手均归同一通道故障,rust/src/ssh.rs:109 / rust/src/ssh.rs:167 / rust/src/ssh.rs:238 / rust/src/connections.rs:677,,,,,无直接测试,P1,173
+F08-009,Codex 后台接入,限制后台探测与启动命令,原始沿用,部分实现,部分实现,命令由枚举选择，探测五秒、启动十秒，标准输出及错误合并计数,rust/src/ssh.rs:175 / rust/src/ssh.rs:196 / rust/src/ssh.rs:208 / rust/src/ssh.rs:335,,,,,用例通过,P1,174
+F08-010,Codex 后台接入,Linux 只在指定通道错误后探测,原始沿用,部分实现,部分实现,在 WebSocket 建立失败后统一判断是否探测，再核对输出路径和后缀，未先区分通道拒绝或握手错误,rust/src/connections.rs:295 / rust/src/connections.rs:300 / rust/src/ssh.rs:271 / rust/src/ssh.rs:276,,,,,无直接测试,P1,222
+F08-011,Codex 后台接入,证明 Linux 标准后台确实缺失,原始沿用,已实现,已实现,使用同等目录与路径检查并比较固定输出，触发范围差异另列,rust/src/probes/linux.sh:2 / rust/src/probes/linux.sh:12 / rust/src/probes/linux.sh:18 / rust/src/ssh.rs:277,,,,,无直接测试,P1,
+F08-012,Codex 后台接入,识别重启后的 Linux 原生悬空别名,原始沿用,已实现,已实现,Rust 探测脚本同样限制目标形式、目录和悬空状态,rust/src/probes/linux.sh:19 / rust/src/probes/linux.sh:24 / rust/src/probes/linux.sh:30,,,,,无直接测试,P1,
+F08-013,Codex 后台接入,Linux 经同一 SSH 尝试一次官方启动,原始沿用,部分实现,部分实现,同类固定启动和路径补充，Rust 要求命令成功后重试 WebSocket，结果不明时行为不同,rust/src/ssh.rs:288 / rust/src/ssh.rs:360 / rust/src/ssh.rs:368 / rust/src/connections.rs:309,,,,,无直接测试,P1,252
+F08-014,Codex 后台接入,Windows 代理失败后分阶段诊断,原始沿用,未实现,未实现,代理失败后按权限进入路径探测，未实现 CLI 与后台版本诊断序列,rust/src/connections.rs:295 / rust/src/ssh.rs:335 / rust/src/ssh.rs:350,,,,,无直接测试,P1,193
+F08-015,Codex 后台接入,证明 Windows 标准后台确实缺失,原始沿用,部分实现,部分实现,固定缺失脚本和标志检查存在，少了前置版本检查限制,rust/src/probes/windows.ps1:3 / rust/src/probes/windows.ps1:10 / rust/src/ssh.rs:283 / rust/src/connections.rs:300,,,,Windows 服务与当前用户,无直接测试,P1,223
+F08-016,Codex 后台接入,Windows 原生后台单次启动和代理复验,原始沿用,部分实现,部分实现,实现同一已认证连接启动和重新打开代理，校验位置及故障分类与主线不同,rust/src/ssh.rs:355 / rust/src/ssh.rs:288 / rust/src/connections.rs:303 / rust/src/connections.rs:309,,,,Windows 服务与当前用户,仅套件通过,P1,253
+F08-017,Codex 后台接入,后台启动前后复核对象授权,原始沿用,部分实现,部分实现,发送前持久记录并重新授权，固定启动与重开通道之间没有主线独立复核点,rust/src/connections.rs:303 / rust/src/connections.rs:304 / rust/src/connections.rs:308 / rust/src/ssh.rs:288 / rust/src/connections.rs:396,,,,Apple Silicon 服务与跨平台目标,无直接测试,P1,175
+F08-018,Codex 后台接入,按既有 SSH 打开项目文件子系统,原始沿用,已实现,已实现,复用现有 SSH 打开 SFTP，具体文件功能另按各项比较,rust/src/ssh.rs:295 / rust/src/connections.rs:208 / rust/src/connections.rs:211 / rust/src/directories.rs:288,,,,,无直接测试,P1,
+F08-019,Codex 后台接入,关闭目标通道时释放传输资源,原始沿用,部分实现,部分实现,使用取消令牌和资源释放，未实现主线独立历史通道及其回收,rust/src/connections.rs:167 / rust/src/connections.rs:172 / rust/src/rpc.rs:187 / rust/src/rpc.rs:194,,,,,无直接测试,P1,194
+F08-020,Codex 后台接入,原生客户端初始化和人工审批声明,原始沿用,已实现,已实现,主连接发送相同能力和完成通知，独立历史客户端另计,rust/src/rpc.rs:46 / rust/src/rpc.rs:51 / rust/src/rpc.rs:55 / rust/src/rpc.rs:60,,,,,无直接测试,P1,
+F08-021,Codex 后台接入,识别原生构建版本与 Codex 主目录,原始沿用,未实现,未实现,Rust 只验证初始化结果为对象，不保存构建版本和主目录,rust/src/rpc.rs:51 / rust/src/rpc.rs:57 / rust/src/rpc.rs:60,,,,,无直接测试,P1,176
+F08-022,Codex 后台接入,原生请求与响应关联,原始沿用,部分实现,部分实现,有唯一标识、队列和回复匹配，默认十五秒且响应未附主线统一到达序号,rust/src/rpc.rs:63 / rust/src/rpc.rs:75 / rust/src/rpc.rs:90 / rust/src/rpc.rs:208 / rust/src/rpc.rs:252,,,,,无直接测试,P1,177
+F08-023,Codex 后台接入,校验原生消息及隔离异常帧,原始沿用,部分实现,部分实现,部分坏帧会终止整个连接，参数及结果对象校验与主线不同,rust/src/rpc.rs:241 / rust/src/rpc.rs:245 / rust/src/rpc.rs:252 / rust/src/rpc.rs:256,,,,,无直接测试,P1,178
+F08-024,Codex 后台接入,原生发送前异步与同步复核,原始沿用,部分实现,部分实现,已实现操作单独做异步核验并在发送队列执行守卫，缺部分主线原生操作的完整检查链,rust/src/operations.rs:99 / rust/src/operations.rs:188 / rust/src/operations.rs:244 / rust/src/operations.rs:250 / rust/src/rpc.rs:212,,,,,无直接测试,P1,195
+F08-025,Codex 后台接入,归类原生已知拒绝原因,原始沿用,部分实现,部分实现,原生错误统一映射通用故障，缺主线细分原因,rust/src/rpc.rs:17 / rust/src/rpc.rs:253,,,,,无直接测试,P1,196
+F08-026,Codex 后台接入,以轻量原生目录验证接入,原始沿用,部分实现,部分实现,读取原生账号并扫描目录，额外空目录检查和验证顺序与主线不同,rust/src/connections.rs:353 / rust/src/connections.rs:397 / rust/src/catalog.rs:285,,,,,无直接测试,P1,197
+F08-027,Codex 后台接入,处理初始化期原生账号通知,原始沿用,部分实现,部分实现,普通账号变更通知直接取消连接，缺初始化期间同一链路三次重核,rust/src/connections.rs:323 / rust/src/connections.rs:332 / rust/src/connections.rs:353,,,,,无直接测试,P1,224
+F08-028,Codex 后台接入,区分工作区路由就绪和账号切换,原始沿用,部分实现,部分实现,仅检查 reason 字段，未同步限制 id 缺失和 authMode 范围,rust/src/connections.rs:332 / rust/src/connections.rs:333,,,,,无直接测试,P1,225
+F08-029,Codex 后台接入,原生 ChatGPT 双字段身份,原始沿用,部分实现,部分实现,读取相同字段及类型并检查非空，Rust 额外限制每个标识不超过 512 字节，超过时转补查,rust/src/rpc.rs:101 / rust/src/rpc.rs:114 / rust/src/rpc.rs:117 / rust/src/rpc.rs:147 / rust/src/rpc.rs:149,,,,原生登录、账户与外部依赖,仅套件通过,P1,198
+F08-030,Codex 后台接入,原生账号字段缺失时补查活动登录,原始沿用,部分实现,部分实现,同样校验唯一活动会话和字段一致性，使用统一调用超时,rust/src/rpc.rs:122 / rust/src/rpc.rs:128 / rust/src/rpc.rs:135 / rust/src/rpc.rs:140 / rust/src/rpc.rs:75,,,,原生登录、账户与外部依赖,无直接测试,P1,226
+F08-031,Codex 后台接入,明确未登录模式按连接代次隔离,原始沿用,已实现,已实现,识别明确空账号并生成仅本代次使用的操作作用域,rust/src/rpc.rs:105 / rust/src/rpc.rs:106 / rust/src/rpc.rs:107 / rust/src/connections.rs:378,,,,,仅套件通过,P1,
+F08-032,Codex 后台接入,API Key 模式按连接代次隔离,原始沿用,已实现,已实现,使用独立 ApiKey 类型和按代次的操作身份,rust/src/rpc.rs:106 / rust/src/rpc.rs:110 / rust/src/connections.rs:377,,,,,仅间接关联,P1,
+F08-033,Codex 后台接入,账号查询失败或信息模糊时禁止写入,原始沿用,部分实现,部分实现,同样拒绝未知身份，Rust 部分失败还直接作废连接或阻断初次接入,rust/src/rpc.rs:105 / rust/src/rpc.rs:114 / rust/src/connections.rs:96 / rust/src/operations.rs:99,,,,,无直接测试,P1,227
+F08-034,Codex 后台接入,身份缓存与实时核验分离,原始沿用,部分实现,部分实现,关键位置直接读取原生身份，缺主线双用途缓存、专用并发槽及过期结果语义,rust/src/connections.rs:96 / rust/src/connections.rs:564 / rust/src/operations.rs:130,,,,,无直接测试,P1,228
+F08-035,Codex 后台接入,收到账号变化退役已发布连接,原始沿用,部分实现,部分实现,作废活动令牌并阻止继续恢复，但路由就绪例外范围与主线不完全相同,rust/src/connections.rs:332 / rust/src/connections.rs:335 / rust/src/connections.rs:584,,,,,仅套件通过,P1,254
+F08-036,Codex 后台接入,发现无通知的原生身份变化,原始沿用,已实现,已实现,直接比较建立时固定账号，冲突即作废，监控也会复核,rust/src/connections.rs:96 / rust/src/connections.rs:101 / rust/src/connections.rs:104 / rust/src/operations.rs:99,,,,,仅套件通过,P1,
+F08-037,Codex 后台接入,按需建立独立历史只读通道,原始沿用,未实现,未实现,条目列表走原连接 RPC，未建立独立历史客户端,rust/src/connections.rs:380 / rust/src/connections.rs:386 / rust/src/catalog.rs:386,,,,,无直接测试,P1,179
+F08-038,Codex 后台接入,限制历史客户端原生方法和能力,原始沿用,未实现,未实现,只有主客户端并声明审批能力，未提供受限历史客户端,rust/src/rpc.rs:55 / rust/src/catalog.rs:386,,,,,无直接测试,P1,229
+F08-039,Codex 后台接入,核对主副通道原生账号,原始沿用,未实现,未实现,只有单客户端身份核验，无跨通道比对,rust/src/connections.rs:96 / rust/src/catalog.rs:386,,,,,无直接测试,P1,230
+F08-040,Codex 后台接入,隔离配置读取和单项队列探测,原始沿用,未实现,未实现,无同主目录与版本核验的独立配置及队列探测通道,rust/src/rpc.rs:57 / rust/src/catalog.rs:386,,,,,无直接测试,P1,231
+F08-041,Codex 后台接入,历史通道串行化与取消后释放,原始沿用,未实现,未实现,共用主 RPC 队列，未提供历史握手独占与迟到回收机制,rust/src/catalog.rs:386 / rust/src/rpc.rs:63,,,,,无直接测试,P1,232
+F08-042,Codex 后台接入,历史副通道超大响应独立分类,原始沿用,未实现,未实现,无独立副通道或专用历史超长错误分类,rust/src/rpc.rs:227 / rust/src/rpc.rs:239 / rust/src/catalog.rs:386,,,,,无直接测试,P1,233
+F08-043,Codex 后台接入,过滤原生事件的旧序号与重复序号,原始沿用,未实现,未实现,按接收顺序分发事件，没有主线事件与结果共享的递增序号及管理器双序号检查,rust/src/rpc.rs:251 / rust/src/rpc.rs:252 / rust/src/connections.rs:323 / rust/src/connections.rs:341,,,,,无直接测试,P1,199
+F09-001,会话发现与目录,按目标先发布活跃目录,原始沿用,部分实现,部分实现,Rust 提供投影和原始 ID，但固定 loadedComplete 为真，缺少扫描过期标记,rust/src/catalog.rs:326 / rust/src/catalog.rs:289,,,,,仅套件通过,P2,305
+F09-002,会话发现与目录,按账号发现已加载主会话,原始沿用,已实现,已实现,按批核对当前账号，主会话才加入订阅集合，子代理审批另列,rust/src/catalog.rs:41 / rust/src/catalog.rs:66 / rust/src/catalog.rs:201 / rust/src/sessions.rs:14,,,,,仅套件通过,P2,
+F09-003,会话发现与目录,会话允许列表裁剪,原始沿用,未实现,未实现,Rust 按目标和原生身份核实，未找到按会话允许列表裁剪的等价逻辑,rust/src/catalog.rs:201 / rust/src/catalog.rs:96,,,,,无直接测试,P2,298
+F09-004,会话发现与目录,扫描期间暂存完整快照,原始沿用,部分实现,部分实现,Rust 先求交集，随后逐条更新，未完整暂存所有元数据,rust/src/catalog.rs:201 / rust/src/catalog.rs:230 / rust/src/catalog.rs:238,,,,,无直接测试,P2,306
+F09-005,会话发现与目录,扫描与即时事件冲突处理,原始沿用,部分实现,部分实现,已有记录用版本比较，缺少主线完整的删除序号屏障处理,rust/src/catalog.rs:230 / rust/src/catalog.rs:237 / rust/src/catalog.rs:249,,,,,无直接测试,P2,317
+F09-006,会话发现与目录,自动订阅已验证会话,原始沿用,部分实现,部分实现,新对象经目录与绑定检查后附着，排队至原生写出时仅再检查连接取消状态，没有主线在此时对订阅和授权状态的完整复核,rust/src/catalog.rs:236 / rust/src/catalog.rs:258 / rust/src/catalog.rs:275 / rust/src/catalog.rs:168 / rust/src/rpc.rs:267,,,,,仅套件通过,P2,307
+F09-007,会话发现与目录,扫描失败的逐会话隔离,原始沿用,未实现,未实现,逐条读取错误会向上传播，未见同等的按会话隔离和提示过期机制,rust/src/catalog.rs:238 / rust/src/connections.rs:568,,,,,无直接测试,P2,308
+F09-008,会话发现与目录,扫描新鲜度超时,原始沿用,未实现,未实现,投影无相同的新鲜度到期状态,rust/src/catalog.rs:323,,,,,无直接测试,P2,309
+F09-009,会话发现与目录,周期与事件唤醒扫描,原始沿用,部分实现,部分实现,有周期扫描和事件唤醒，生命周期跟随目标连接，未按最后一个页面订阅释放,rust/src/connections.rs:536 / rust/src/connections.rs:565,,,,,无直接测试,P2,310
+F09-010,会话发现与目录,扫描监督退避与降级,原始沿用,未实现,未实现,Rust 扫描错误处理依赖连接级退出和恢复，缺少独立监督序列,rust/src/connections.rs:568,,,OBS-03,,无直接测试,P2,318
+F09-011,会话发现与目录,显式扫描与反馈,原始沿用,部分实现,部分实现,可手动扫描并返回增减数，不可读计数固定为零，未对齐部分失败,rust/src/catalog.rs:561 / rust/src/catalog.rs:201,,,,,仅套件通过,P2,319
+F09-012,会话发现与目录,已验证新建空白会话保留,原始沿用,部分实现,部分实现,可暂时保留已加载的新建记录，历史首屏不补入尚未索引的空白行,rust/src/catalog.rs:99 / rust/src/catalog.rs:224 / rust/src/catalog.rs:289,,,,,仅套件通过,P2,320
+F09-013,会话发现与目录,历史目录按账号分页,原始沿用,部分实现,部分实现,分页范围与默认值一致，排序使用 updated_at，未指定 useStateDbOnly 和 recency_at,rust/src/catalog.rs:338 / rust/src/catalog.rs:36 / rust/src/catalog.rs:360,,,,,仅套件通过,P2,311
+F09-014,会话发现与目录,历史页游标绑定,原始沿用,部分实现,部分实现,普通目录游标绑定分页参数和访问范围，未提供归档分支,rust/src/catalog.rs:353 / rust/src/tokens.rs:28 / rust/src/tokens.rs:60,,,,,无直接测试,P2,321
+F09-015,会话发现与目录,历史索引与实际加载交叉核实,原始沿用,部分实现,部分实现,主要按订阅簿覆盖索引，未逐页核对新鲜度和完整度,rust/src/catalog.rs:289 / rust/src/catalog.rs:323 / rust/src/catalog.rs:365,,,,,无直接测试,P2,322
+F09-016,会话发现与目录,首页补齐冷置顶,原始沿用,未实现,未实现,Rust 分页未增加置顶补读,rust/src/catalog.rs:355 / rust/src/catalog.rs:377,,,,,无直接测试,P2,323
+F09-017,会话发现与目录,跨目标聚合目录接口,原始沿用,占位实现,占位实现,聚合入口明确拒绝，前端逐目标读取可另行使用,rust/src/stubs.rs:110,,,,,无直接测试,P2,324
+F09-018,会话发现与目录,归档目录独立查询,原始沿用,占位实现,占位实现,archived=true 返回明确未实现,rust/src/catalog.rs:345,,,,,仅套件通过,P2,325
+F09-019,会话发现与目录,精确 ID 查询,原始沿用,未实现,未实现,Rust 将 ID 当作 searchTerm，无精确原生 ID 通道,rust/src/catalog.rs:356,,,,,无直接测试,P2,326
+F09-020,会话发现与目录,历史目录关键词与双游标,原始沿用,部分实现,部分实现,使用相同前端双游标，Rust 对长度按字节 512 限制，主线按 160 字符,rust/src/catalog.rs:350 / rust/src/catalog.rs:356,,,,,无直接测试,P2,327
+F09-021,会话发现与目录,多设备独立并发刷新,原始沿用,已实现,已实现,复用按设备独立读取，前端决定优先级与并发,rust/src/catalog.rs:326 / rust/src/catalog.rs:338,,,,,无直接测试,P2,
+F09-022,会话发现与目录,目录刷新期间保留旧页,原始沿用,部分实现,部分实现,前端保留逻辑复用，Rust 缺少主线快照与普通读的分级预算,rust/src/catalog.rs:326 / rust/src/catalog.rs:338,,,,,无直接测试,P2,328
+F09-023,会话发现与目录,持续更新时合并刷新,原始沿用,部分实现,部分实现,版本通知与索引可用，Rust 未提供完整待办不确定机制,rust/src/events.rs:169 / rust/src/catalog.rs:483,,,,,无直接测试,P2,329
+F09-024,会话发现与目录,滚动与手动继续加载,原始沿用,已实现,已实现,普通目录提供下一页游标，节流与触发逻辑共用,rust/src/catalog.rs:353 / rust/src/catalog.rs:376,,,,触摸排序用例的列表总数依赖,无直接测试,P2,
+F09-025,会话发现与目录,分页去重和旧结果排除,原始沿用,前端直接复用,前端直接复用,共用浏览器比较逻辑，但服务端返回的不同游标可对应同一原生位置，故不能推定跨端防循环效果，另见 F09-014,,,,,,无直接测试,P2,
+F09-026,会话发现与目录,刷新恢复显式分页深度,原始沿用,前端直接复用,前端直接复用,分页协调复用同一状态机,,,,,,无直接测试,P2,
+F09-027,会话发现与目录,跨设备同 ID 隔离,原始沿用,已实现,已实现,响应包含目标和代次，沿用原生 ID,rust/src/catalog.rs:323,,,,,仅套件通过,P2,
+F09-028,会话发现与目录,设备与状态二级筛选,原始沿用,前端直接复用,前端直接复用,复用互斥选择控件,,,,,,无直接测试,P2,
+F09-029,会话发现与目录,待交互与未读筛选分离,原始沿用,部分实现,部分实现,有待交互及偏好存储，摘要缺少相同的助手版本标记,rust/src/sessions.rs:210 / rust/src/preferences.rs:197,,,,,无直接测试,P2,330
+F09-030,会话发现与目录,活跃、运行中与未加载筛选,原始沿用,前端直接复用,前端直接复用,共享筛选条件，接口完整度另行核对,,,,,,无直接测试,P2,
+F09-031,会话发现与目录,异常会话筛选,原始沿用,前端直接复用,前端直接复用,复用异常枚举判定,,,,,,无直接测试,P2,
+F09-032,会话发现与目录,会话搜索防抖与取消,原始沿用,前端直接复用,前端直接复用,复用检索提交与清空逻辑,,,,,,无直接测试,P2,
+F09-033,会话发现与目录,按多字段搜索会话,原始沿用,前端直接复用,前端直接复用,目录中已有字段直接参与前端筛选,,,,,,无直接测试,P2,
+F09-034,会话发现与目录,对候选会话批量查正文,原始沿用,占位实现,占位实现,占位不扫描正文，返回未完整检查标记,rust/src/stubs.rs:97 / rust/src/stubs.rs:214,,,,,仅套件通过,P2,351
+F09-035,会话发现与目录,目录空态,原始沿用,前端直接复用,前端直接复用,默认列表和筛选空态共用,,,,,,无直接测试,P2,
+F09-036,会话发现与目录,置顶与待办排序层级,原始沿用,前端直接复用,前端直接复用,复用分层与同级排序规则,,,,,,无直接测试,P2,
+F09-037,会话发现与目录,按标题正反向排序,原始沿用,前端直接复用,前端直接复用,使用共享语言排序规则,,,,,,无直接测试,P2,
+F09-038,会话发现与目录,按工作目录名称排序,原始沿用,前端直接复用,前端直接复用,复用客户端跨平台路径处理,,,,,,无直接测试,P2,
+F09-039,会话发现与目录,按输入或消息时间双向排序,原始沿用,前端直接复用,前端直接复用,比较逻辑复用，原始时间准确性另列,,,,,,无直接测试,P2,
+F09-040,会话发现与目录,新空会话的首次排序,原始沿用,部分实现,部分实现,Rust 从 createdAt 填充 initialCreatedAt，未与主线一样仅限确认空白记录,rust/src/sessions.rs:207,,,,,无直接测试,P2,374
+F09-041,会话发现与目录,列表时钟入口与时间取值优先级,原始沿用,部分实现,部分实现,仅取最近轮次起止时间，与逐条消息时间不等价，归档请求被拒绝,rust/src/preferences.rs:388 / rust/src/preferences.rs:411,,,,,仅套件通过,P2,352
+F09-042,会话发现与目录,列表时钟缓存隔离与批量发布,原始沿用,前端直接复用,前端直接复用,复用前端的隔离键与批量更新逻辑,,,,,,无直接测试,P2,
+F09-043,会话发现与目录,会话详情概览,原始沿用,部分实现,部分实现,具备概览主要字段，更新时间取原生元数据，未见合并各轮开始和完成时间的同等逻辑,rust/src/sessions.rs:194 / rust/src/sessions.rs:204 / rust/src/sessions.rs:207,,,,,无直接测试,P2,331
+F09-044,会话发现与目录,分叉功能不可用说明,原始沿用,前端直接复用,前端直接复用,沿用不可用提示，不能将这项标成已经支持分叉,,,,,,无直接测试,P2,
+F09-045,会话发现与目录,列表时钟描述及缺失时间,原始沿用,前端直接复用,前端直接复用,时间呈现逻辑复用，时间数据供应另见 F09-041,,,,,,无直接测试,P2,
+F09-046,会话发现与目录,列表头像和状态提示,原始沿用,前端直接复用,前端直接复用,共享摘要显示逻辑，原生状态来源分别见目录和实时领域,,,,,,无直接测试,P2,
+F09-047,会话发现与目录,列表末条消息和搜索摘录,原始沿用,前端直接复用,前端直接复用,共享前端显示，搜索数据能力见 F09-034,,,,,,无直接测试,P2,
+F09-048,会话发现与目录,列表行快捷操作与返回,原始沿用,前端直接复用,前端直接复用,菜单状态直接复用，各操作另按授权及对应后端能力判断,,,,,,无直接测试,P2,
+F09-049,会话发现与目录,原生会话元数据准入检查,原始沿用,部分实现,部分实现,Rust 校验根会话状态、路径和基本字段，未按主线逐项验证时间、Git 分支和全部关系字段,rust/src/catalog.rs:77 / rust/src/catalog.rs:82 / rust/src/sessions.rs:26 / rust/src/sessions.rs:35,,,,,无直接测试,P2,291
+F09-050,会话发现与目录,原生分页完整性与循环保护,原始沿用,部分实现,部分实现,Rust 检查分页及成员集合，已加载最多三十二页，归属查询十六页，游标按字节限制且未同样拒绝纯空白,rust/src/catalog.rs:20 / rust/src/catalog.rs:45 / rust/src/catalog.rs:58 / rust/src/catalog.rs:71 / rust/src/catalog.rs:79 / rust/src/catalog.rs:88,,,,,无直接测试,P2,292
+F09-051,会话发现与目录,接入期间区分回调与缓冲事件,原始沿用,部分实现,部分实现,Rust 预登记线程以接收早到回调，未按主线为普通事件设置两阶段缓冲,rust/src/catalog.rs:161 / rust/src/catalog.rs:169 / rust/src/sessions.rs:240 / rust/src/sessions.rs:288,,,,,无直接测试,P2,332
+F09-052,会话发现与目录,按两次原生响应序号合并接入快照,原始沿用,部分实现,部分实现,Rust 按是否收到实时轮次播种快照，缺双序号边界及目标用量通知的独立合并，见 F18-092,rust/src/catalog.rs:183 / rust/src/sessions.rs:240 / rust/src/sessions.rs:253,,,,,用例通过,P2,353
+F09-053,会话发现与目录,接入时补取最新聊天与用户输入时间,原始沿用,未实现,未实现,Rust 用最新轮和已取条目播种，未见按该对候选单独补时间的请求,rust/src/catalog.rs:148 / rust/src/sessions.rs:253 / rust/src/sessions.rs:259,,,,,无直接测试,P2,354
+F09-054,会话发现与目录,自动接入失败后的有限重试,原始沿用,部分实现,部分实现,Rust 接入失败时移除临时记录并传播扫描错误，没有相同的按会话退避和未接入说明,rust/src/catalog.rs:194 / rust/src/catalog.rs:275 / rust/src/sessions.rs:208,,,,,无直接测试,P2,333
+F09-055,会话发现与目录,隔离提示到期清理,原始沿用,未实现,未实现,Rust 直接依据当前扫描维护线程集合，无隔离期限和定时提示清理机制,rust/src/catalog.rs:230 / rust/src/catalog.rs:238 / rust/src/catalog.rs:249,,,,,无直接测试,P2,334
+F09-056,会话发现与目录,补齐置顶时复用可信的活跃摘要,原始沿用,未实现,未实现,Rust 未补齐原生首屏以外的置顶项，普通列表的合并逻辑仅处理页内项目,rust/src/catalog.rs:289 / rust/src/catalog.rs:355 / rust/src/catalog.rs:377,,,,,无直接测试,P2,355
+F09-057,会话发现与目录,服务端会话摘要和最近消息预览,原始沿用,部分实现,部分实现,Rust 取索引预览且角色固定为用户，标题和预览按不同字节上限收缩，缺少助手版本字段,rust/src/sessions.rs:194 / rust/src/sessions.rs:204 / rust/src/sessions.rs:213,,,,,无直接测试,P2,312
+F09-058,会话发现与目录,用户输入时钟独立维护,原始沿用,部分实现,部分实现,摘要未维护逐条用户输入时间，补时接口使用最近轮次开始时间，无法反映该轮后续追加,rust/src/sessions.rs:207 / rust/src/sessions.rs:213 / rust/src/preferences.rs:411 / rust/src/preferences.rs:422,,,,,无直接测试,P2,335
+F09-059,会话发现与目录,按需加载会话弹窗及失效保护,原始沿用,前端直接复用,前端直接复用,共享工作台的代码分块、状态检查与错误呈现不依赖后端语言,,,,,,无直接测试,P2,
+F09-060,会话发现与目录,活跃会话补用最近一次真实输入时间,原始沿用,前端直接复用,前端直接复用,共享界面保存最近确认值，服务端时间来源的差异见 F09-058,,,,,,无直接测试,P2,
+F09-061,会话发现与目录,旧单目标手动顺序回填,原始沿用,前端直接复用,前端直接复用,共享函数可解释旧偏好，不依赖新的全局序位,,,,,,无直接测试,P2,
+F09-062,会话发现与目录,手动模式按分区合并跨账号序位,原始沿用,前端直接复用,前端直接复用,前端排序逻辑共享，Rust 目前只能使用预览及旧偏好，不能返回新版人工序位,,,,,,无直接测试,P2,
+F09-063,会话发现与目录,可移动同级行的准入,原始沿用,前端直接复用,前端直接复用,共享前端依据收到的资格判定，服务端重新核验和保存另计,,,,,,无直接测试,P2,
+F09-064,会话发现与目录,区分筛选遗漏的旧行和新行,原始沿用,前端直接复用,前端直接复用,浏览器分支共享，完整回读新旧混合数据仍依赖新版接口,,,,,,无直接测试,P2,
+F09-065,会话发现与目录,拖动期间冻结候选并复核落点,原始沿用,前端直接复用,前端直接复用,命中、预览、滚动和松手校验在共享前端处理,,,,,触摸排序用例的列表总数依赖,无直接测试,P2,
+F09-066,会话发现与目录,排序前等待已读等偏好写入,原始沿用,前端直接复用,前端直接复用,等待与放弃由共享浏览器执行，后续排序写入未接通,,,,,,无直接测试,P2,
+F09-067,会话发现与目录,等待中列表变化使移动失效,原始沿用,前端直接复用,前端直接复用,共享监听和等待后的校验不需要服务端提供取消接口,,,,,,无直接测试,P2,
+F09-068,会话发现与目录,在途移动去重与排序方式回退,原始沿用,前端直接复用,前端直接复用,同页防重与显示回退共享，不能据此认定 Rust 已保存位置,,,,,,无直接测试,P2,
+F09-069,会话发现与目录,跨目标顺序请求分组,原始沿用,未实现,未实现,Rust 没有注册整组排序路由。旧偏好入口不能消费该请求,rust/src/preferences.rs:190 / rust/src/preferences.rs:213 / rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/web.rs:274 / rust/src/web.rs:278,组合页单目标与跨目标换位均 405，界面回读并还原。,ORDER-NOW / PAIR-ORDER,OBS-01,触摸排序用例的列表总数依赖,无直接测试,P2,293
+F09-070,会话发现与目录,多目标写入前后核对当前身份,原始沿用,前端直接复用,前端直接复用,共享工作台在网络调用两侧校验，服务端鉴权和当前账号检查仍独立要求,,,,,,无直接测试,P2,
+F09-071,会话发现与目录,单项与整组写入共用目标占用,原始沿用,前端直接复用,前端直接复用,共享前端可协调本页操作，不代替跨页面服务端并发检查,,,,,,无直接测试,P2,
+F09-072,会话发现与目录,整组回包身份与修订核验,原始沿用,前端直接复用,前端直接复用,验证分支在共享代码中，排序成功回包还依赖未接通的新接口,,,,,,无直接测试,P2,
+F09-073,会话发现与目录,回执序位完整性与顺序检查,原始沿用,前端直接复用,前端直接复用,前端校验共享，Rust 未提供可成功验证的排序回包,,,,,,无直接测试,P2,
+F09-074,会话发现与目录,整组失败后的定向回读与提示,原始沿用,前端直接复用,前端直接复用,本地错误恢复与提示分支共享，Rust 缺少排序服务，正常整组冲突响应另需接入,,单目标重读一次，双目标各重读一次。该结果仅支持失败恢复。,ORDER-NOW / PAIR-ORDER,OBS-01,跨目标排序及隐藏顺序,无直接测试,P2,
+F09-075,会话发现与目录,含临时账号时整次移动只在内存预览,原始沿用,前端直接复用,前端直接复用,临时选择无需服务端写入，只有收到对应偏好状态时才进入此分支,,,,,,无直接测试,P2,
+F09-076,会话发现与目录,筛选重排保留隐藏的临时位置,原始沿用,前端直接复用,前端直接复用,浏览器合并逻辑共享，已验证子集能否保存另见 F09-082,,,,,跨目标排序及隐藏顺序,无直接测试,P2,
+F09-077,会话发现与目录,账号切换或目标退出时清除跨账号预览,原始沿用,前端直接复用,前端直接复用,共享前端负责清理本页临时位置，不改变持久库,,,,,,无直接测试,P2,
+F09-078,会话发现与目录,不同浏览器同步手动顺序，分别选择显示方式,原始沿用,未实现,未实现,Rust 有旧偏好修订提示，但缺少新序位与写入入口，无法跨设备同步新版手动顺序,rust/src/preferences.rs:190 / rust/src/preferences.rs:213 / rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/web.rs:274 / rust/src/web.rs:278 / rust/src/events.rs:156,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,OBS-01,跨目标排序及隐藏顺序,无直接测试,P2,299
+F09-079,会话发现与目录,打开会话保留原列表行外观,原始沿用,前端直接复用,前端直接复用,共享行组件和样式直接决定当前标记与背景,,,,,,无直接测试,P2,
+F09-080,会话发现与目录,批选色与键盘焦点独立显示,原始沿用,前端直接复用,前端直接复用,焦点与批选反馈均在浏览器实现，批量动作执行另计,,,,,,无直接测试,P2,
+F09-081,会话发现与目录,紧凑列表行与长文本省略,原始沿用,前端直接复用,前端直接复用,同一工作台样式可直接使用,,,,,,无直接测试,P2,
+F09-082,会话发现与目录,按当前筛选范围保存可见次序,原始沿用,未实现,未实现,共享界面可缩小候选范围，但 Rust 不能持久保存筛选后的移动,rust/src/preferences.rs:190 / rust/src/preferences.rs:213 / rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/web.rs:274 / rust/src/web.rs:278,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,OBS-01,,无直接测试,P2,300
+F09-083,会话发现与目录,预览换位保持当前聊天身份,原始沿用,前端直接复用,前端直接复用,选中状态保持由前端决定，实际订阅和消息读取另列,,,,,,无直接测试,P2,
+F09-084,会话发现与目录,读取会话摘要时验证字段并兼容可选内容,统一补判,,前端直接复用,解析和兼容判断由共享客户端完成。需分别提供正确及损坏的摘要，不代表所有 Rust 投影已齐全。,,,,,,,P2,
+F09-085,会话发现与目录,目录读取失败分设备提示并撤销过期可见内容,统一补判,,前端直接复用,保留上次目录、切换目标和撤销可见内容属于共享界面。能否区分临时错误与失权取决于服务返回。,,,,,,,P2,
+F10-001,会话生命周期,管理操作资格复核,原始沿用,部分实现,部分实现,Rust 提供列表及待办，部分可见管理按钮仍无可执行服务,rust/src/connections.rs:822 / rust/src/catalog.rs:483,,,,,无直接测试,P3,407
+F10-002,会话生命周期,空白新建会话,原始沿用,已实现,已实现,使用目录选择凭据后只提交 cwd 并验证创建结果,rust/src/operations.rs:264 / rust/src/operations.rs:271 / rust/src/operations.rs:375,,,,,仅套件通过,P3,
+F10-003,会话生命周期,创建结果身份和元数据核实,原始沿用,部分实现,部分实现,校验目录、唯一 ID 和 idle，未完整保留原生响应外层的设置与协作能力,rust/src/operations.rs:275 / rust/src/operations.rs:375,,,,,仅套件通过,P3,460
+F10-004,会话生命周期,创建后首次命名,原始沿用,占位实现,占位实现,创建能成功，后续独立命名明确拒绝,rust/src/operations.rs:275 / rust/src/stubs.rs:105,,,,,无直接测试,P3,489
+F10-005,会话生命周期,新建后配置模型,原始沿用,占位实现,占位实现,模型列表不可用，设置写入拒绝，不影响用目标默认值创建,rust/src/stubs.rs:88 / rust/src/stubs.rs:107,,,,,无直接测试,P3,490
+F10-006,会话生命周期,历史预览与显式恢复,原始沿用,已实现,已实现,确认不在加载集合后恢复，传原 ID 并请求初始轮次页,rust/src/operations.rs:254 / rust/src/catalog.rs:96 / rust/src/catalog.rs:168,,,,,仅套件通过,P3,
+F10-007,会话生命周期,恢复失败撤销临时登记,原始沿用,已实现,已实现,错误路径从订阅簿移除临时线程,rust/src/catalog.rs:176 / rust/src/catalog.rs:194,,,,,无直接测试,P3,
+F10-008,会话生命周期,已加载线程手动重新接入,原始沿用,未实现,未实现,Rust 对已有记录或仍加载的 ID 返回状态冲突，无此手动路径,rust/src/operations.rs:256,,,,,无直接测试,P3,408
+F10-009,会话生命周期,复制原始会话 ID,原始沿用,前端直接复用,前端直接复用,复用当前可见行的 ID 复制逻辑，归档视图能否取得行另列,,,,,,无直接测试,P3,
+F10-010,会话生命周期,生成终端恢复命令,原始沿用,已实现,已实现,主线 Linux 及 Windows 端点可用，Rust 扩展的 Mac 默认端点尚未被共享前端识别,rust/src/connections.rs:836 / rust/src/targets.rs:97 / rust/src/trust.rs:263 / rust/src/catalog.rs:483,,,,,无直接测试,P3,
+F10-011,会话生命周期,快捷重命名草稿保护,原始沿用,前端直接复用,前端直接复用,弹窗和焦点保护共用，实际写入能力另列,,,,,,无直接测试,P3,
+F10-012,会话生命周期,重命名活动和归档会话,原始沿用,占位实现,占位实现,重命名入口明确拒绝,rust/src/stubs.rs:105,,,,,无直接测试,P3,432
+F10-013,会话生命周期,归档单条会话,原始沿用,占位实现,占位实现,归档请求拒绝，收到其他客户端的归档通知另行处理,rust/src/stubs.rs:92,,,,,无直接测试,P3,433
+F10-014,会话生命周期,恢复归档,原始沿用,占位实现,占位实现,取消归档入口明确拒绝,rust/src/stubs.rs:109,,,,,无直接测试,P3,461
+F10-015,会话生命周期,永久删除确认与原生执行,原始沿用,占位实现,占位实现,删除入口拒绝，无原生副作用,rust/src/stubs.rs:91,,,,,无直接测试,P3,491
+F10-016,会话生命周期,删除前占用诊断与复查,原始沿用,占位实现,占位实现,固定返回计数未知、不可核验及截断标志,rust/src/stubs.rs:95 / rust/src/stubs.rs:212,,,,,仅套件通过,P3,434
+F10-017,会话生命周期,删除诊断核实派生关系,原始沿用,占位实现,占位实现,诊断和删除均未落地,rust/src/stubs.rs:95 / rust/src/stubs.rs:91,,,,,无直接测试,P3,409
+F10-018,会话生命周期,已加载引用和持久依赖去重,原始沿用,占位实现,占位实现,缺少原生关联查询与去重,rust/src/stubs.rs:95 / rust/src/stubs.rs:91,,,,永久删除只作合成验收,无直接测试,P3,435
+F10-019,会话生命周期,终端侧聊可选择性判定,原始沿用,占位实现,占位实现,没有返回可纳入删除的侧聊,rust/src/stubs.rs:95,,,,,无直接测试,P3,436
+F10-020,会话生命周期,逐个选择侧聊与二次复核,原始沿用,占位实现,占位实现,接口未支持选中侧聊的联合删除,rust/src/stubs.rs:91 / rust/src/stubs.rs:95,,,,,无直接测试,P3,462
+F10-021,会话生命周期,删除与归档发送前竞态保护,原始沿用,占位实现,占位实现,移除请求被提前拒绝，无真实派发前重查,rust/src/stubs.rs:91 / rust/src/stubs.rs:92,,,,永久删除只作合成验收,无直接测试,P3,410
+F10-022,会话生命周期,原生拒绝与未知结果区分,原始沿用,占位实现,占位实现,入口仅提供未实现的派发前拒绝,rust/src/stubs.rs:91,,,,永久删除只作合成验收,无直接测试,P3,437
+F10-023,会话生命周期,移除通知与本地状态同步,原始沿用,部分实现,部分实现,处理原生移除事件，缺少本端移除命令与完整序号屏障,rust/src/sessions.rs:413 / rust/src/catalog.rs:230,,,,,无直接测试,P3,411
+F10-024,会话生命周期,真实删除事件触发一次清理回调,原始沿用,未实现,未实现,移除实时会话后缺少主线专用删除回调，未启动关联清理,rust/src/sessions.rs:413 / rust/src/preferences.rs:197,,,,永久删除只作合成验收,无直接测试,P3,412
+F10-025,会话生命周期,批量选择与资格筛除,原始沿用,前端直接复用,前端直接复用,复用前端候选和按钮逻辑,,,,,,无直接测试,P3,
+F10-026,会话生命周期,批量归档,原始沿用,占位实现,占位实现,批处理入口明确拒绝,rust/src/stubs.rs:82,,,,,无直接测试,P3,463
+F10-027,会话生命周期,批量取消归档,原始沿用,占位实现,占位实现,未提供批量恢复,rust/src/stubs.rs:82,,,,,无直接测试,P3,492
+F10-028,会话生命周期,批量永久删除,原始沿用,占位实现,占位实现,无批量删除派发,rust/src/stubs.rs:82,,,,,无直接测试,P3,512
+F10-029,会话生命周期,批次清单原子登记与幂等,原始沿用,占位实现,占位实现,无批次清单登记,rust/src/stubs.rs:82,,,,,无直接测试,P3,413
+F10-030,会话生命周期,批内中止和跳过,原始沿用,占位实现,占位实现,未提供执行器与批次恢复逻辑,rust/src/stubs.rs:82,,,,,无直接测试,P3,438
+F10-031,会话生命周期,批次结果回读,原始沿用,占位实现,占位实现,查询入口返回未实现,rust/src/stubs.rs:83,,,,,无直接测试,P3,439
+F10-032,会话生命周期,会话管理菜单定位与退出,原始沿用,前端直接复用,前端直接复用,弹层和焦点处理共享,,,,,,无直接测试,P3,
+F10-033,会话生命周期,管理工具按接入状态分组,原始沿用,前端直接复用,前端直接复用,按当前上下文过滤和分组的视图复用。偏好能否保存、目标及终端操作分别按对应功能核对,,,,,,无直接测试,P3,
+F10-034,会话生命周期,拒绝删除原因短期回读,原始沿用,未实现,未实现,Rust 仅有统一回执投影及删除占位，未提供原因缓存,rust/src/operations.rs:34 / rust/src/stubs.rs:91,,,,,无直接测试,P3,464
+F10-035,会话生命周期,按批次原始成员逐个接纳,原始沿用,未实现,未实现,批次仅占位，中央单项登记没有对应的批次接纳步骤,rust/src/stubs.rs:82 / rust/src/operations.rs:107,,,,,无直接测试,P3,440
+F10-036,会话生命周期,按顺序验证批次全部回执,原始沿用,占位实现,占位实现,前端能检查结构，Rust 批次查询仍是占位,rust/src/stubs.rs:83,,,,,无直接测试,P3,441
+F10-037,会话生命周期,手机直接列出全部适用菜单操作,原始沿用,前端直接复用,前端直接复用,手机显示分支共用，服务端菜单设置持久化另见 F21-087,,,,,,无直接测试,P3,
+F10-038,会话生命周期,短横屏长目录与上下操作区均可滚动访问,原始沿用,前端直接复用,前端直接复用,布局共用，模拟视口未能覆盖实体设备的系统栏和安全区差异,,,,,手机输入与返回层级,无直接测试,P3,
+F10-039,会话生命周期,菜单按钮随大字和换行增高,原始沿用,前端直接复用,前端直接复用,布局由共享样式实现，模拟修改字号未覆盖所有系统级缩放方式,,,,,手机输入与返回层级,无直接测试,P3,
+F10-040,会话生命周期,全宽菜单手势跟手与剩余行程收尾,原始沿用,前端直接复用,前端直接复用,手势位移与收尾时长由共享工作台决定,,,,,手机输入与返回层级,无直接测试,P3,
+F10-041,会话生命周期,编辑菜单时标题右滑保护草稿,原始沿用,前端直接复用,前端直接复用,保护在前端执行，与菜单保存接口是否可用分开,,,,,手机输入与返回层级,无直接测试,P3,
+F11-001,目录与文件管理,从当前账号目录提取常用工作路径,原始沿用,部分实现,部分实现,按原生返回顺序去重并先过滤不可选择路径，排序及可见范围有差异,rust/src/directories.rs:184 / rust/src/directories.rs:201,,,,,仅套件通过,P3,401
+F11-002,目录与文件管理,首屏补上新建空白会话的目录,原始沿用,未实现,未实现,只查持久目录，没有补入本次创建记录的分支,rust/src/directories.rs:195 / rust/src/directories.rs:200,,,,,无直接测试,P3,425
+F11-003,目录与文件管理,常用目录继续加载和合并,原始沿用,部分实现,部分实现,能按当前目标续页，相同原生位置重新签发的游标可能变化，浏览器只比较返回字符串，无法可靠检出原生页不前进,rust/src/directories.rs:193 / rust/src/directories.rs:211 / rust/src/tokens.rs:50 / rust/src/tokens.rs:54,,,,,无直接测试,P3,426
+F11-004,目录与文件管理,选择常用目录并确认回填,原始沿用,前端直接复用,前端直接复用,共用选择器和搜索逻辑,,,,,,无直接测试,P3,
+F11-005,目录与文件管理,常用目录在创建前重查账号目录,原始沿用,已实现,已实现,同样先按 cwd 查当前账号的持久根会话，再核验文件系统,rust/src/directories.rs:160 / rust/src/directories.rs:167,,,,,仅套件通过,P3,
+F11-006,目录与文件管理,仅空白会话可证明的常用目录补查,原始沿用,未实现,未实现,目录未命中直接拒绝，没有针对新建空会话的回读,rust/src/directories.rs:164 / rust/src/directories.rs:169,,,,,无直接测试,P3,427
+F11-007,目录与文件管理,打开已授权 SSH 账号的主目录,原始沿用,已实现,已实现,从认证连接打开 SFTP，空导航位置解析为远端当前目录,rust/src/directories.rs:287 / rust/src/directories.rs:291 / rust/src/directories.rs:362,,,,Apple Silicon 服务与跨平台目标,仅套件通过,P3,
+F11-008,目录与文件管理,受限环境禁止任意目录浏览,原始沿用,部分实现,部分实现,连接和 SFTP 错误会失败，目录树入口未见同等指定会话限制,rust/src/directories.rs:287 / rust/src/directories.rs:288,,,,,无直接测试,P3,402
+F11-009,目录与文件管理,面包屑逐级导航与返回,原始沿用,已实现,已实现,区分目录导航与选择用途，返回有签名的祖先链和子项,rust/src/directories.rs:286 / rust/src/directories.rs:289 / rust/src/directories.rs:333,,,,,仅套件通过,P3,
+F11-010,目录与文件管理,Windows 虚拟根及本地盘符切换,原始沿用,已实现,已实现,支持盘符枚举、原生分隔符转换及根目录保护,rust/src/directories.rs:70 / rust/src/directories.rs:95 / rust/src/directories.rs:233 / rust/src/directories.rs:335,,,,,仅套件通过,P3,
+F11-011,目录与文件管理,只列安全的子目录,原始沿用,部分实现,部分实现,目录类型、数量与路径限制已具备，字符过滤和大小写排序细节不同,rust/src/directories.rs:27 / rust/src/directories.rs:89 / rust/src/directories.rs:249,,,,,仅间接关联,P3,428
+F11-012,目录与文件管理,显示或隐藏点号目录,原始沿用,前端直接复用,前端直接复用,沿用浏览器过滤，不扩大服务端范围,,,,,,无直接测试,P3,
+F11-013,目录与文件管理,目录树分页及目录变化检测,原始沿用,已实现,已实现,每页 80 项，按目录、摘要、页长隔离游标,rust/src/directories.rs:310 / rust/src/directories.rs:317 / rust/src/directories.rs:325,,,,,无直接测试,P3,
+F11-014,目录与文件管理,目录选择器切换时丢弃迟到请求,原始沿用,前端直接复用,前端直接复用,共享前端检查响应与当前身份和选择是否仍一致,,,,,,无直接测试,P3,
+F11-015,目录与文件管理,移动端目录选择器返回与焦点恢复,原始沿用,前端直接复用,前端直接复用,原选择器在窄屏设备独立管理返回动作,,,,,,无直接测试,P3,
+F11-016,目录与文件管理,进入目录即选中，确认后才允许创建会话,原始沿用,已实现,已实现,只为可选目录签发独立选择凭证,rust/src/directories.rs:102 / rust/src/directories.rs:354,,,,,仅套件通过,P3,
+F11-017,目录与文件管理,创建前核对浏览签名并重查目录权限,原始沿用,部分实现,部分实现,核验签名、规范路径和目录类型，选中后重查未见与主线相同的打开目录确认,rust/src/directories.rs:126 / rust/src/directories.rs:155 / rust/src/directories.rs:114,,,,,仅套件通过,P3,429
+F11-018,目录与文件管理,原生文件元数据最终核验,原始沿用,已实现,已实现,两条路径共用原生目录、文件和链接标记检查,rust/src/directories.rs:172 / rust/src/directories.rs:174,,,,,无直接测试,P3,
+F11-019,目录与文件管理,编辑或取消新建子目录,原始沿用,前端直接复用,前端直接复用,共用编辑、聚焦和取消逻辑,,,,,,无直接测试,P3,
+F11-020,目录与文件管理,在签名父目录下新建单级子目录,原始沿用,部分实现,部分实现,父目录验证和单级 mkdir 已实现，目录名字符规则有差异，父级只打开并关闭句柄，没有像主线那样实际尝试读取一项,rust/src/directories.rs:27 / rust/src/directories.rs:296 / rust/src/directories.rs:300 / rust/src/directories.rs:302 / rust/src/directories.rs:306 / rust/src/directories.rs:383,,,,,仅套件通过,P3,458
+F11-021,目录与文件管理,新建成功后进入子目录并登记操作,原始沿用,部分实现,部分实现,创建后可返回子目录页面，未见同等目录成功审计及专用部分成功反馈,rust/src/directories.rs:308 / rust/src/directories.rs:310 / rust/src/directories.rs:355,,,,,仅套件通过,P3,485
+F11-022,目录与文件管理,子目录创建结果不明时回读父目录,原始沿用,部分实现,部分实现,前端仍会处理传输中断，后端把 mkdir 失败统一映射为旧状态错误,rust/src/directories.rs:307 / rust/src/directories.rs:310,,,,,无直接测试,P3,486
+F11-023,目录与文件管理,独立上传文件到当前工程目录,原始沿用,占位实现,占位实现,该接口为拒绝写入的占位，不能向工程落盘,rust/src/stubs.rs:104,,,,,无直接测试,P3,511
+F11-024,目录与文件管理,超限附件改传工程前须确认,原始沿用,占位实现,占位实现,弹窗沿用，确认后的工程上传仍是拒绝占位,rust/src/stubs.rs:104,,,,,无直接测试,P3,521
+F11-025,目录与文件管理,工程文件批量预检与串行进度,原始沿用,前端直接复用,前端直接复用,前端预检与串行管理可复用，服务端写入见独立工程上传条目,,,,,,无直接测试,P3,
+F11-026,目录与文件管理,工程上传取消与切换会话清理,原始沿用,前端直接复用,前端直接复用,共用中止和状态隔离逻辑,,,,,,无直接测试,P3,
+F11-027,目录与文件管理,工程上传请求体与设备校验,原始沿用,占位实现,占位实现,没有该工程二进制写入协议的完整处理,rust/src/stubs.rs:104,,,,,无直接测试,P3,403
+F11-028,目录与文件管理,工程文件名解码与跨平台限制,原始沿用,占位实现,占位实现,无工程文件名校验与写入实现,rust/src/stubs.rs:104,,,,,无直接测试,P3,404
+F11-029,目录与文件管理,工程上传按目标和服务控制并发,原始沿用,占位实现,占位实现,无工程上传业务限额及专用超时逻辑,rust/src/stubs.rs:104,,,,,无直接测试,P3,430
+F11-030,目录与文件管理,限制工程上传到已接入会话工作目录,原始沿用,占位实现,占位实现,无当前工程及路径复核的上传处理器,rust/src/stubs.rs:104,,,,,无直接测试,P3,405
+F11-031,目录与文件管理,独占创建私有工程上传临时文件,原始沿用,占位实现,占位实现,无独占临时文件机制,rust/src/stubs.rs:104,,,,,无直接测试,P3,431
+F11-032,目录与文件管理,工程文件流式传输长度校验与授权复核,原始沿用,占位实现,占位实现,无流式写及中途授权复核,rust/src/stubs.rs:104,,,,,无直接测试,P3,459
+F11-033,目录与文件管理,最终发布前再次核对并禁止覆盖,原始沿用,占位实现,占位实现,无上传最终发布步骤,rust/src/stubs.rs:104,,,,,无直接测试,P3,487
+F11-034,目录与文件管理,失败或取消后仅清理自有临时文件,原始沿用,占位实现,占位实现,无自有临时文件清理逻辑,rust/src/stubs.rs:104,,,,,无直接测试,P3,488
+F11-035,目录与文件管理,工程上传回执与异常提示,原始沿用,占位实现,占位实现,无成功回执，拒绝占位无法验证实际落盘,rust/src/stubs.rs:104,,,,,无直接测试,P3,522
+F11-036,目录与文件管理,目录树读取失败后按原位置重试,原始沿用,前端直接复用,前端直接复用,共享浏览器错误处理和手动重试逻辑,,,,,,无直接测试,P3,
+F11-037,目录与文件管理,创建会话的跨平台路径准入,原始沿用,部分实现,部分实现,Rust 有平台路径和根目录限制，但缺少主线针对允许列表及同步状态的同一准入判断,rust/src/directories.rs:70 / rust/src/directories.rs:102 / rust/src/directories.rs:160,,,,,用例通过,P3,406
+F11-038,目录与文件管理,手动或定时刷新常用目录首屏,原始沿用,前端直接复用,前端直接复用,刷新条件和重置策略由同一工作台执行，实际候选来源差异见 F11-001 和 F11-002,,,,,,无直接测试,P3,
+F11-039,目录与文件管理,按项目名或路径筛选常用目录,原始沿用,前端直接复用,前端直接复用,复用浏览器内筛选和选择约束，不单独依赖搜索接口,,,,,,无直接测试,P3,
+F12-001,消息发送,空闲会话发送普通文本,原始沿用,已实现,已实现,明确支持文本启动和回写运行状态，连发、附件等扩展分列,rust/src/operations.rs:146 / rust/src/operations.rs:175 / rust/src/operations.rs:185 / rust/src/operations.rs:354,,,,,仅套件通过,P3,
+F12-002,消息发送,运行中追加指定轮次指令,原始沿用,已实现,已实现,按期望轮次追加纯文本且验证原生回传的轮次 ID,rust/src/operations.rs:163 / rust/src/operations.rs:179 / rust/src/operations.rs:359,,,,,仅套件通过,P3,
+F12-003,消息发送,跟随当前轮次连续发送,原始沿用,占位实现,占位实现,控制面固定关闭 serialMessages，显式 followCurrent 被拒绝,rust/src/catalog.rs:534 / rust/src/operations.rs:148 / rust/src/stubs.rs:139,,,,,仅套件通过,P3,465
+F12-004,消息发送,多设备并发发送,原始沿用,部分实现,部分实现,每连接串行并核对设备版本，缺少按会话共享的跟随顺序及重叠接续,rust/src/operations.rs:127 / rust/src/operations.rs:162 / rust/src/tokens.rs:12,,,,,无直接测试,P3,466
+F12-005,消息发送,消息发送前状态核验,原始沿用,部分实现,部分实现,有加载态、原生回读和写出前版本保护，直接输入字段缺省只按不为 false 判断，与主线明确为真有别,rust/src/operations.rs:154 / rust/src/operations.rs:164 / rust/src/operations.rs:320 / rust/src/sessions.rs:175,,,,,仅套件通过,P3,442
+F12-006,消息发送,重复操作去重,原始沿用,部分实现,部分实现,同一设备的相同原始请求命中既有记录，只发一次原生写入。指纹还包含设备和原始字段，另一设备提交相同兼容消息可能收到冲突而非原回执,rust/src/operations.rs:129 / rust/src/operations.rs:177 / rust/src/operations.rs:410 / rust/src/operations.rs:415,,,,,仅套件通过,P3,414
+F12-007,消息发送,请求结果未知时核对,原始沿用,已实现,已实现,支持已登记文本操作按 ID 读取、未知状态和前端核对，跨断线范围另列,rust/src/operations.rs:290 / rust/src/operations.rs:504,,,,,无直接测试,P3,
+F12-008,消息发送,发送失败后保留草稿,原始沿用,前端直接复用,前端直接复用,前端保留条件恢复和失败气泡两条路径,,,,,,无直接测试,P3,
+F12-009,消息发送,失败消息手动重发,原始沿用,部分实现,部分实现,纯文本重发可走新操作，带附件的失败消息仍不支持,rust/src/operations.rs:146 / rust/src/operations.rs:179 / rust/src/operations.rs:401,,,,,无直接测试,P3,443
+F12-010,消息发送,手动中断运行轮次,原始沿用,占位实现,占位实现,中断写路由明确为拒绝占位,rust/src/stubs.rs:98,,,,,无直接测试,P3,415
+F12-011,消息发送,发送文字的 Unicode 计数与空白处理,原始沿用,部分实现,部分实现,支持修剪、空文本拒绝和固定上限，未按部署动态限制及图片例外处理,rust/src/operations.rs:147 / rust/src/operations.rs:151,,,,,无直接测试,P3,416
+F12-012,消息发送,回车发送与输入法保护,原始沿用,前端直接复用,前端直接复用,复用原输入组件和键盘处理,,,,,,无直接测试,P3,
+F12-013,消息发送,只在授权会话具备写入条件时启用发送,原始沿用,部分实现,部分实现,可发布已接入会话的控制信息，错误状态、待交互可追加和串行能力与主线不同,rust/src/catalog.rs:520 / rust/src/sessions.rs:175 / rust/src/sessions.rs:209,,,,,无直接测试,P3,417
+F12-014,消息发送,按设备签发输入版本并在写出前复核,原始沿用,部分实现,部分实现,绑定设备、状态和线程版本，有写出前复核，未采用主线协作模式与最后输入字段,rust/src/tokens.rs:12 / rust/src/operations.rs:166 / rust/src/operations.rs:324,,,,,仅套件通过,P3,418
+F12-015,消息发送,防止计划讨论和执行模式串发,原始沿用,部分实现,部分实现,通用状态和版本有复查，缺少协作模式专用版本与排队校验,rust/src/tokens.rs:12 / rust/src/operations.rs:164 / rust/src/operations.rs:324,,,,,无直接测试,P3,467
+F12-016,消息发送,连发排队容量与等待上限,原始沿用,占位实现,占位实现,拒绝跟随模式，未提供该排队容量协议,rust/src/operations.rs:148 / rust/src/catalog.rs:534,,,,,无直接测试,P3,493
+F12-017,消息发送,重叠提交可接续刚完成的前一条消息,原始沿用,占位实现,占位实现,未提供基于上一条已接受轮次的接续,rust/src/operations.rs:148 / rust/src/stubs.rs:139,,,,,无直接测试,P3,494
+F12-018,消息发送,运行中待审批或待输入仍可补充说明,原始沿用,部分实现,部分实现,纯文本追加可用，但本地有待处理项或原生带等待标志时直接禁发，未知标志判断也不同,rust/src/sessions.rs:175 / rust/src/sessions.rs:185 / rust/src/operations.rs:162,,,,,无直接测试,P3,468
+F12-019,消息发送,原生系统错误后手动继续会话,原始沿用,未实现,未实现,可输入状态只覆盖空闲和活跃，缺少系统错误后的边界核验与显式继续,rust/src/sessions.rs:181 / rust/src/operations.rs:162,,,,,无直接测试,P3,469
+F12-020,消息发送,额度错误后的继续提示,原始沿用,未实现,未实现,控制响应没有 quotaRecovery，错误态也未开放明确新消息,rust/src/catalog.rs:532 / rust/src/sessions.rs:181,,,,,无直接测试,P3,470
+F12-021,消息发送,计划更新消息固定在已查看轮次,原始复核,部分实现,部分实现,普通消息可核验轮次。缺少方案与进度的请求种类、输入版本和模式共同复核，新轮次不能代替已查看的轮次。,rust/src/operations.rs:163 / rust/src/tokens.rs:12,,,,,无直接测试,P3,495
+F12-022,消息发送,提示词作为独立纯文本发送,原始沿用,已实现,已实现,普通文本和指定轮次消息路径可用，草稿隔离由共用前端完成。连续跟随能力另计,rust/src/operations.rs:146 / rust/src/operations.rs:175,,,,,无直接测试,P3,
+F12-023,消息发送,发送后即时预览与下一条编辑,原始沿用,前端直接复用,前端直接复用,原前端保留提交中状态、下一条编辑和预览隔离,,,,,,无直接测试,P3,
+F12-024,消息发送,按原生客户端标识合并发送气泡,原始沿用,已实现,已实现,写入 clientUserMessageId 并映射原生 clientId 或对应消息字段,rust/src/operations.rs:177 / rust/src/sessions.rs:79,,,,,无直接测试,P3,
+F12-025,消息发送,无客户端标识的纯文本回显保守匹配,原始沿用,前端直接复用,前端直接复用,沿用文本临时关联和保留未核对状态的逻辑,,,,,,无直接测试,P3,
+F12-026,消息发送,失败消息顺序与同文独立重试,原始沿用,前端直接复用,前端直接复用,共用预览顺序和失败状态管理,,,,,,无直接测试,P3,
+F12-027,消息发送,带附件重发时效与当前视图复核,原始沿用,前端直接复用,前端直接复用,保留过期判断和视图保护，实际附件提交能力见 F13,,,,,,无直接测试,P3,
+F12-028,消息发送,停止快捷键与确认层防误触,原始沿用,前端直接复用,前端直接复用,原前端快捷键和确认层可复用，中断接口另计,,,,,,无直接测试,P3,
+F12-029,消息发送,停止确认期间的轮次失效,原始沿用,前端直接复用,前端直接复用,复用原确认失效保护，服务端中断仍为占位,,,,,,无直接测试,P3,
+F12-030,消息发送,不携带输入版本的兼容消息,原始沿用,已实现,已实现,支持显式空轮次与指定轮次的无版本普通文本，连发差异另见 F12-003,rust/src/operations.rs:57 / rust/src/operations.rs:163 / rust/src/operations.rs:169 / rust/src/operations.rs:428,,,,,无直接测试,P3,
+F12-031,消息发送,确认后历史落盘延迟补读,原始沿用,前端直接复用,前端直接复用,定时调度与停止逻辑共享，历史和实时内容完整性分别核对,,,,,,无直接测试,P3,
+F12-032,消息发送,发送预览容量及清理,原始沿用,前端直接复用,前端直接复用,预览队列与操作日志独立，复用原工作台,,,,,,无直接测试,P3,
+F12-033,消息发送,长草稿输入框自适应高度,原始沿用,前端直接复用,前端直接复用,编辑器和文本测量均由复用的前端完成,,,,,,无直接测试,P3,
+F13-001,附件与图片,同步部署的消息及附件限制,原始沿用,部分实现,部分实现,返回与主线默认值相同的固定配置，未见动态调低机制，声明额度也不代表附件已支持,rust/src/web.rs:236 / rust/src/operations.rs:148,,,,,无直接测试,P3,419
+F13-002,附件与图片,消息附件多选与分类,原始沿用,前端直接复用,前端直接复用,共用本地预处理，不因选择就发请求,,,,,,无直接测试,P3,
+F13-003,附件与图片,粘贴事件截取文件并去重,原始沿用,前端直接复用,前端直接复用,保留剪贴板中混合来源的单次解析,,,,,,无直接测试,P3,
+F13-004,附件与图片,粘贴按钮读取图像和命名文件,原始沿用,前端直接复用,前端直接复用,原读取、优先级和文件名处理可直接复用,,,,,,无直接测试,P3,
+F13-005,附件与图片,读取附件期间切换会话或账号,原始沿用,前端直接复用,前端直接复用,共用读取失效与清理分支,,,,,,无直接测试,P3,
+F13-006,附件与图片,本地图片格式和源大小预检,原始沿用,前端直接复用,前端直接复用,前端可继续识别格式错误、损坏和数量异常,,,,,,无直接测试,P3,
+F13-007,附件与图片,大图缩放和分级压缩,原始沿用,前端直接复用,前端直接复用,共用本地图像调整与内存释放,,,,,,无直接测试,P3,
+F13-008,附件与图片,本地文本附件解码与类型检查,原始沿用,前端直接复用,前端直接复用,沿用浏览器本地格式检查，扩展名过滤是前端选择约束,,,,,,无直接测试,P3,
+F13-009,附件与图片,累计文本附件字节与数量,原始沿用,占位实现,占位实现,非空 files 一律拒绝，尚无累计附件预算的业务处理,rust/src/operations.rs:148 / rust/src/stubs.rs:139,,,,,无直接测试,P3,444
+F13-010,附件与图片,附件超限时只建议改传符合条件的原文件,原始沿用,前端直接复用,前端直接复用,共用超限筛选和取消流程，工程落盘另计,,,,,,无直接测试,P3,
+F13-011,附件与图片,待发图片缩略图与替换,原始沿用,前端直接复用,前端直接复用,复用原图片展示及替换逻辑,,,,,,无直接测试,P3,
+F13-012,附件与图片,分别移除待发送图片和文件,原始沿用,前端直接复用,前端直接复用,原界面支持两种移除以及触屏可达性,,,,,,无直接测试,P3,
+F13-013,附件与图片,图片大图预览和焦点恢复,原始沿用,前端直接复用,前端直接复用,复用同一查看器，历史图像数据供应另计,,,,,,无直接测试,P3,
+F13-014,附件与图片,大图按钮缩放与复位,原始沿用,前端直接复用,前端直接复用,前端按钮和尺寸监听保持可用,,,,,,无直接测试,P3,
+F13-015,附件与图片,大图指针缩放与拖动,原始沿用,前端直接复用,前端直接复用,保留原触屏及桌面交互,,,,,,无直接测试,P3,
+F13-016,附件与图片,发送前冻结文字与附件副本,原始沿用,前端直接复用,前端直接复用,冻结和恢复语义与主线一致，实际投递另计,,,,,,无直接测试,P3,
+F13-017,附件与图片,文本文件以独立文字片段投递,原始沿用,占位实现,占位实现,非空文件列表走明确拒绝，未转换为原生文本输入,rust/src/operations.rs:148 / rust/src/stubs.rs:139,,,,,仅套件通过,P3,471
+F13-018,附件与图片,纯图片启动与追加消息,原始沿用,占位实现,占位实现,所有带图片消息被拒绝，纯图路径未开放,rust/src/operations.rs:148 / rust/src/stubs.rs:139,,,,,无直接测试,P3,496
+F13-019,附件与图片,正文与文件及图片混合投递,原始沿用,占位实现,占位实现,当前仅构造一个文本输入，检测到附件整条拒绝,rust/src/operations.rs:148 / rust/src/operations.rs:177,,,,,仅套件通过,P3,513
+F13-020,附件与图片,发送图片前核实当前模型图像能力,原始沿用,占位实现,占位实现,图片消息直接拒绝，模型列表也只有占位响应,rust/src/operations.rs:148 / rust/src/stubs.rs:100,,,,,无直接测试,P3,445
+F13-021,附件与图片,服务器验证图片来源及真实栅格格式,原始沿用,占位实现,占位实现,未接入服务端光栅校验，全部图片输入被拒绝,rust/src/operations.rs:148 / rust/src/stubs.rs:139,,,,,无直接测试,P3,446
+F13-022,附件与图片,服务端图片纠正方向和重新编码,原始沿用,占位实现,占位实现,没有图片重编码及转发实现,rust/src/operations.rs:148 / rust/src/stubs.rs:139,,,,,无直接测试,P3,472
+F13-023,附件与图片,历史和实时正文仅标识原生图片位置,原始沿用,部分实现,部分实现,仅输出通用图片文字占位，未提供行号或预览索引,rust/src/sessions.rs:46 / rust/src/sessions.rs:58,,,,,无直接测试,P3,420
+F13-024,附件与图片,图片进入可见区域后按需只读加载,原始沿用,占位实现,占位实现,条目读取拒绝占位，无法取回会话图片,rust/src/stubs.rs:99 / rust/src/sessions.rs:58,,,,,无直接测试,P3,447
+F13-025,附件与图片,实时图片记录尚未持久化时有限补读,原始沿用,占位实现,占位实现,条目读取尚未实现，缺少这条限定的短暂重试,rust/src/stubs.rs:99,,,,,无直接测试,P3,473
+F13-026,附件与图片,历史图片生成受限缩略图并保留缺失位置,原始沿用,占位实现,占位实现,没有受限图片预览或按槽位返回的接口,rust/src/stubs.rs:99 / rust/src/sessions.rs:58,,,,,无直接测试,P3,474
+F13-027,附件与图片,历史图失败提示和手动重试,原始沿用,占位实现,占位实现,界面逻辑可复用，当前条目接口不能完成重试,rust/src/stubs.rs:99,,,,,无直接测试,P3,475
+F13-028,附件与图片,发送端图片在原生回显期间连续展示,原始沿用,前端直接复用,前端直接复用,前端关联机制保留，依赖可供应本地发送及原生图片的后端才能闭环,,,,,,无直接测试,P3,
+F13-029,附件与图片,上传和历史预览只调用声明的栅格解码器,原始沿用,占位实现,占位实现,Rust 拒绝图片发送和条目读取，没有相应的受限解码流程,rust/src/operations.rs:148 / rust/src/stubs.rs:99 / rust/src/stubs.rs:139,,,,,无直接测试,P3,421
+F14-001,实时监控,工作台实时连接握手,原始沿用,已实现,已实现,同时校验设备子协议和来源,rust/src/events.rs:26 / rust/src/web.rs:150,,,,,仅套件通过,P2,
+F14-002,实时监控,实时通道并发上限,原始沿用,部分实现,部分实现,按设备每分钟限制握手次数，未对应三层并发名额,rust/src/events.rs:36,,,,,无直接测试,P2,294
+F14-003,实时监控,只读客户端帧校验,原始沿用,部分实现,部分实现,白名单及帧限流已有，长度、额外字段、序号校验和关闭码不同,rust/src/events.rs:39 / rust/src/events.rs:114 / rust/src/events.rs:224,,,,,无直接测试,P2,295
+F14-004,实时监控,工作台握手后的升级分流与订阅登记,原始沿用,部分实现,部分实现,握手后调度恢复，尚缺与主线相同的升级分流和监听登记模型,rust/src/events.rs:42 / rust/src/connections.rs:706,,,,,无直接测试,P2,296
+F14-005,实时监控,所有者共享版本监听,原始沿用,部分实现,部分实现,共享唤醒计数，各 WSS 独立枚举目标和生成版本,rust/src/events.rs:144 / rust/src/events.rs:201,,,,跨网络持续运行,无直接测试,P2,301
+F14-006,实时监控,活动工作台调度目标发现,原始沿用,部分实现,部分实现,有目标恢复和在线事件循环，缺少按最后工作台注销联动的扫描管理,rust/src/events.rs:42 / rust/src/events.rs:200,,,,,无直接测试,P2,336
+F14-007,实时监控,逐次复核身份及目标权限,原始沿用,已实现,已实现,枚举和正文投递前均复核身份、目标绑定和代次。撤权后不再投递，具体关闭码差异见 F14-003,rust/src/targets.rs:210 / rust/src/targets.rs:222 / rust/src/auth.rs:35 / rust/src/events.rs:147 / rust/src/events.rs:181 / rust/src/connections.rs:113,,,,,无直接测试,P2,
+F14-008,实时监控,在线目标版本全量替换,原始沿用,已实现,已实现,能推送完整目标映射并省略未变更帧,rust/src/events.rs:155 / rust/src/events.rs:166,,,,,仅套件通过,P2,
+F14-009,实时监控,目录与待交互按版本刷新,原始沿用,已实现,已实现,提供控制、目录和偏好修订供共享前端判断，助手增量不递增目录版本,rust/src/events.rs:155 / rust/src/sessions.rs:399 / rust/src/sessions.rs:457 / rust/src/preferences.rs:273,,,,,无直接测试,P2,
+F14-010,实时监控,后台事件合并与保活检查,原始沿用,部分实现,部分实现,具有独立写超时、60 毫秒合并和十秒重检，主线延迟及观测不同,rust/src/events.rs:190 / rust/src/events.rs:203 / rust/src/events.rs:218,,,,,无直接测试,P2,302
+F14-011,实时监控,切回前台验证连接,原始沿用,已实现,已实现,核验用户后原样返回序号，保持文本选择,rust/src/events.rs:117 / rust/src/events.rs:225,,,,,仅套件通过,P2,
+F14-012,实时监控,断线与超时重建工作台,原始沿用,部分实现,部分实现,重连可获得映射，关闭时未传递主线细分原因,rust/src/events.rs:44 / rust/src/events.rs:166,,,,,无直接测试,P2,303
+F14-013,实时监控,可见标签页续约,原始沿用,占位实现,占位实现,仅接收布尔值，不维护可见性和投递抑制,rust/src/events.rs:128,,,,,无直接测试,P2,313
+F14-014,实时监控,勿扰、菜单与计划排序的跨页修订通知,原始复核,未实现,未实现,缺少向同主体其他页面发送外观修订的路径。勿扰、菜单和计划排序都无法触发相应的跨页刷新。,rust/src/events.rs:166,,,,,无直接测试,P2,314
+F14-015,实时监控,升级前通知与重启断开,原始沿用,未实现,未实现,停止时退出循环，没有更新通知帧,rust/src/events.rs:214 / rust/src/events.rs:44,,,,,无直接测试,P2,304
+F14-016,实时监控,单会话订阅与取消,原始沿用,部分实现,部分实现,正常订阅和取消可用，重复或乱序订阅导致连接结束而非忽略,rust/src/events.rs:129,,,,,仅套件通过,P2,337
+F14-017,实时监控,仅订阅核验过的已附加会话,原始沿用,部分实现,部分实现,限定当前所有者、在线目标、代次及已附加主会话，未见主线按会话允许列表和实时核验集合再过滤的逻辑,rust/src/events.rs:157 / rust/src/events.rs:160 / rust/src/sessions.rs:14 / rust/src/catalog.rs:210 / rust/src/catalog.rs:230,,,,,无直接测试,P2,356
+F14-018,实时监控,失去附加状态清空旧投影,原始沿用,部分实现,部分实现,选中对象消失后不主动发空重置，未按对象身份重建快照,rust/src/events.rs:160 / rust/src/events.rs:174,,,,,无直接测试,P2,375
+F14-019,实时监控,受限实时文本快照,原始沿用,部分实现,部分实现,限制最近两轮和每轮十五条，帧字节预算和空失败轮元数据不同,rust/src/sessions.rs:278 / rust/src/sessions.rs:346 / rust/src/events.rs:179,,,,,仅套件通过,P2,376
+F14-020,实时监控,实时增量和正文替换,原始沿用,部分实现,部分实现,支持后缀和改写，轮数变化一律重置，条目仅元数据变化时重发全文，未发送主线采用的空后缀,rust/src/events.rs:66 / rust/src/events.rs:93 / rust/src/events.rs:97 / rust/src/events.rs:177,,,,,用例通过,P2,386
+F14-021,实时监控,原生文本与目录更新分流,原始沿用,已实现,已实现,助手文本计数和目录版本分离，文本裁剪及迟到增量差异另见 F16-069,rust/src/sessions.rs:353 / rust/src/sessions.rs:379 / rust/src/sessions.rs:457 / rust/src/events.rs:161,,,,,用例通过,P2,
+F14-022,实时监控,原生重试进度和最终失败,原始沿用,未实现,未实现,有轮次状态和时间，没有对应重试及最终失败投影,rust/src/sessions.rs:320 / rust/src/events.rs:179,,,,,无直接测试,P2,377
+F14-023,实时监控,执行活动按需同步,原始沿用,未实现,未实现,订阅未处理 activity，正文帧无执行活动,rust/src/events.rs:129 / rust/src/events.rs:179,,,,,无直接测试,P2,378
+F14-024,实时监控,协作模式实时同步,原始沿用,未实现,未实现,仅推送轮次正文，未带 collaboration,rust/src/events.rs:179,,,,,无直接测试,P2,379
+F14-025,实时监控,协商增量恢复协议,原始沿用,未实现,未实现,不宣告恢复能力，工作台按旧模式接收,rust/src/events.rs:169 / rust/src/stubs.rs:144,,,,断线、恢复与历史重建,无直接测试,P2,392
+F14-026,实时监控,按流验证增量前驱,原始沿用,未实现,未实现,未生成序列或引用前驱,rust/src/events.rs:179,,,,,无直接测试,P2,397
+F14-027,实时监控,重置窗口与缺口识别,原始沿用,未实现,未实现,仅有 reset 布尔值，无 resetReason,rust/src/events.rs:178,,,,,无直接测试,P2,398
+F14-028,实时监控,浏览器拒绝损坏或过期帧,原始沿用,前端直接复用,前端直接复用,共享解析器与重订阅防重逻辑,,,,,,无直接测试,P2,
+F14-029,实时监控,实时关闭与订阅资源回收,原始沿用,部分实现,部分实现,连接结束释放局部流和通知接收器，缺少所有者级任务与可见性管理,rust/src/events.rs:43 / rust/src/events.rs:200 / rust/src/events.rs:228,,,,,无直接测试,P2,357
+F14-030,实时监控,兼容旧目标版本快照,原始沿用,前端直接复用,前端直接复用,沿用版本兼容逻辑，Rust 返回普通版本 2 映射,,,,,,无直接测试,P2,
+F14-031,实时监控,更新中断在途历史后的补读,原始沿用,未实现,未实现,浏览器分支存在，Rust 没有明确升级通知触发该分支,rust/src/events.rs:214,,,,断线、恢复与历史重建,无直接测试,P2,338
+F14-032,实时监控,实时快照缺失时定期同步在读历史,原始沿用,部分实现,部分实现,Web 定时同步仍可触发，历史页内容和授权视图存在 F16-001、F16-002 所列限制,rust/src/catalog.rs:421,,,,,无直接测试,P2,339
+F14-033,实时监控,前台探活后重新核验会话可写状态,原始沿用,部分实现,部分实现,同一前端会复核，Rust 控制读取限已接入会话，部分待办和控制字段未齐,rust/src/events.rs:122 / rust/src/catalog.rs:483 / rust/src/catalog.rs:520 / rust/src/catalog.rs:530,,,,,无直接测试,P2,297
+F15-001,人工交互,独立查询每个环境的待交互索引,原始沿用,部分实现,部分实现,只收集已接入待处理会话且固定 complete 为真，缺少部分索引语义,rust/src/catalog.rs:483 / rust/src/catalog.rs:489 / rust/src/catalog.rs:496,,,,,仅套件通过,P3,422
+F15-002,人工交互,区分真实阻塞、异步等待和未知状态,原始沿用,部分实现,部分实现,能表示已知等待和部分不确定状态，阻塞字段直接复用注意标志，未区分异步问题及子代理,rust/src/sessions.rs:202 / rust/src/sessions.rs:210 / rust/src/catalog.rs:489,,,,,无直接测试,P3,448
+F15-003,人工交互,短暂失去归属时发布脱敏提示,原始沿用,未实现,未实现,无脱敏待核验分支，索引只返回当前已接入记录且声明完整,rust/src/catalog.rs:486 / rust/src/catalog.rs:496,,,,,无直接测试,P3,449
+F15-004,人工交互,列表外待交互入口和手动定位,原始沿用,前端直接复用,前端直接复用,窗口与列表的定位逻辑直接复用,,,,,,无直接测试,P3,
+F15-005,人工交互,按事件修订调度待交互读取,原始沿用,已实现,已实现,Rust 返回目标修订，读取节流和旧结果过滤由共同前端完成,rust/src/catalog.rs:495 / rust/src/sessions.rs:399,,,,,无直接测试,P3,
+F15-006,人工交互,不完整索引期间保留已核对卡片并禁用,原始沿用,部分实现,部分实现,前端可处理读失败和不确定响应，Rust 索引未按主线报告 complete=false,rust/src/catalog.rs:496 / rust/src/catalog.rs:516,,,,,无直接测试,P3,450
+F15-007,人工交互,同会话交互视图共用只读请求,原始沿用,前端直接复用,前端直接复用,共用前端快照读取和逐字段比较,,,,,,无直接测试,P3,
+F15-008,人工交互,单会话交互只读核验,原始沿用,部分实现,部分实现,读取取自已接入线程表，写前另做原生核验，查询路径缺少主线的即时目录与账户复查,rust/src/catalog.rs:500 / rust/src/catalog.rs:505 / rust/src/operations.rs:196,,,,,仅套件通过,P3,451
+F15-009,人工交互,未接入会话查看交互状态,原始沿用,未实现,未实现,交互读取过滤掉未接入线程，没有未接入只读回退,rust/src/catalog.rs:507 / rust/src/catalog.rs:511,,,,,无直接测试,P3,452
+F15-010,人工交互,原生请求入队、重放去重和内容修订,原始沿用,部分实现,部分实现,按原生 ID 忽略重放并限制 32 项，同 ID 参数发生变化也被忽略，缺少主线修订处理,rust/src/interaction.rs:29 / rust/src/sessions.rs:425 / rust/src/sessions.rs:430,,,,,用例通过,P3,423
+F15-011,人工交互,按真实请求确认或撤回待交互,原始沿用,部分实现,部分实现,根会话按原生 ID 解决并确认操作，没有子代理路径隔离处理,rust/src/sessions.rs:438 / rust/src/sessions.rs:447 / rust/src/operations.rs:485,,,,,用例通过,P3,453
+F15-012,人工交互,按偏好选择全局浮层或会话内嵌,原始沿用,前端直接复用,前端直接复用,前端照已加载的显示偏好选择面板，偏好本身的新工作台保存受 F22-022 所列请求不兼容影响,,,,,,无直接测试,P3,
+F15-013,人工交互,跨会话交互卡片栈和前台切换,原始沿用,前端直接复用,前端直接复用,共享卡片队列和前台判定,,,,,,无直接测试,P3,
+F15-014,人工交互,关闭提示与重新打开原请求,原始沿用,前端直接复用,前端直接复用,共用页面级隐藏和手动再开逻辑,,,,,,无直接测试,P3,
+F15-015,人工交互,交互弹窗焦点进入与归还,原始沿用,前端直接复用,前端直接复用,前端焦点管理保持不变,,,,,,无直接测试,P3,
+F15-016,人工交互,长审批与软键盘下独立滚动,原始沿用,前端直接复用,前端直接复用,继承原有触屏和大文本布局,,,,,,无直接测试,P3,
+F15-017,人工交互,审批摘要与完整上下文分开显示,原始沿用,部分实现,部分实现,共用前端和部分审批字段，文件细节和 MCP 上下文未完全提供,rust/src/interaction.rs:48 / rust/src/interaction.rs:72 / rust/src/interaction.rs:179,,,,,无直接测试,P3,476
+F15-018,人工交互,根据请求类型和权限范围提示风险,原始沿用,前端直接复用,前端直接复用,共用类型与路径范围分级逻辑,,,,,,无直接测试,P3,
+F15-019,人工交互,审批选项预选、排序与显式决策,原始沿用,前端直接复用,前端直接复用,共享选项组件保持原有决策交互,,,,,,无直接测试,P3,
+F15-020,人工交互,折叠审批横幅快捷处理,原始沿用,前端直接复用,前端直接复用,共用快捷决策与详情展开,,,,,,无直接测试,P3,
+F15-021,人工交互,审批和答案选项的键盘导航,原始沿用,前端直接复用,前端直接复用,共用按键导航与可见性保护，不模拟终端输入,,,,,,无直接测试,P3,
+F15-022,人工交互,命令执行审批和本会话授权,原始沿用,已实现,已实现,完整普通命令支持可选决策过滤和原生 decision 回应,rust/src/interaction.rs:56 / rust/src/interaction.rs:128 / rust/src/interaction.rs:255 / rust/src/interaction.rs:264,,,,,仅套件通过,P3,
+F15-023,人工交互,终端输入与人工确认类审批,原始沿用,部分实现,部分实现,特殊类型可展示，两个分支都排除会话许可，与主线 writeStdin 显式可选时不同,rust/src/interaction.rs:67 / rust/src/interaction.rs:106 / rust/src/interaction.rs:133,,,,,无直接测试,P3,497
+F15-024,人工交互,网络访问审批按具体主机与协议核对,原始沿用,已实现,已实现,与主线一致检查网络上下文并禁用会话允许,rust/src/interaction.rs:107 / rust/src/interaction.rs:112 / rust/src/interaction.rs:133,,,,,无直接测试,P3,
+F15-025,人工交互,只给普通命令补齐精确匹配的工作目录,原始沿用,已实现,已实现,同轮同项、同命令且没有子审批标识时才补目录,rust/src/interaction.rs:115 / rust/src/interaction.rs:122 / rust/src/sessions.rs:215,,,,,用例通过,P3,
+F15-026,人工交互,文件修改审批显示有序变更和完整 Diff,原始沿用,部分实现,部分实现,可展示路径和 Diff 并回应，但未按主线显示变更类型和移动目标，版本未绑定完整变更结构,rust/src/interaction.rs:79 / rust/src/interaction.rs:96 / rust/src/interaction.rs:100 / rust/src/interaction.rs:264,,,,,无直接测试,P3,498
+F15-027,人工交互,审批上下文与聊天预览独立缓存,原始沿用,部分实现,部分实现,缓存最近四个命令或文件项，按单线程轮次和条目查找，未覆盖子代理及完整审批独立投影,rust/src/sessions.rs:215 / rust/src/sessions.rs:224 / rust/src/sessions.rs:231,,,,,无直接测试,P3,454
+F15-028,人工交互,审批上下文缺失时有限回读,原始沿用,未实现,未实现,只查会话内已有条目，没有缺失审批上下文的定向补读,rust/src/catalog.rs:512 / rust/src/sessions.rs:215,,,,,无直接测试,P3,477
+F15-029,人工交互,文件补丁变化和接入快照冲突保护,原始沿用,部分实现,部分实现,可接收新条目并更新视图，未见接入快照冲突校验及专用补丁事件处理,rust/src/sessions.rs:224 / rust/src/interaction.rs:80 / rust/src/interaction.rs:210,,,,,无直接测试,P3,478
+F15-030,人工交互,上下文缺失、超限及不支持请求的降级,原始沿用,部分实现,部分实现,超限删除展示字段并限制选项，仍生成视图版本，负向选择及长度单位与主线有差异,rust/src/interaction.rs:179 / rust/src/interaction.rs:201 / rust/src/interaction.rs:210,,,,,用例通过,P3,499
+F15-031,人工交互,权限申请只授权本轮或拒绝,原始沿用,部分实现,部分实现,标准请求有本轮同意或拒绝，要求非空 cwd 和非空已知权限集合，比主线过滤未知字段更严格,rust/src/interaction.rs:144 / rust/src/interaction.rs:148 / rust/src/interaction.rs:265,,,,,无直接测试,P3,500
+F15-032,人工交互,识别 MCP 工具同意与普通表单边界,原始沿用,未实现,未实现,原生交互分派仅处理命令、文件、权限和提问，未解析 MCP 工具审批,rust/src/interaction.rs:55 / rust/src/interaction.rs:177 / rust/src/interaction.rs:268,,,,,无直接测试,P3,455
+F15-033,人工交互,MCP 工具审批优先展示原生投影,原始沿用,未实现,未实现,没有 MCP 执行展示参数转换,rust/src/interaction.rs:48 / rust/src/interaction.rs:177,,,,,无直接测试,P3,501
+F15-034,人工交互,MCP 单次同意、持久同意与取消调用,原始沿用,未实现,未实现,没有 MCP action 及持久范围响应编码,rust/src/interaction.rs:263 / rust/src/interaction.rs:268,,,,,无直接测试,P3,502
+F15-035,人工交互,未知请求只提示在原客户端处理,原始沿用,已实现,已实现,未识别方法不能构造原生响应，显示回原终端的提示,rust/src/interaction.rs:50 / rust/src/interaction.rs:177 / rust/src/interaction.rs:268,,,,,无直接测试,P3,
+F15-036,人工交互,正式结构化提问的校验和原生回答,原始沿用,部分实现,部分实现,能回传普通单题与多题答案，但 Rust 按 128 字节限制题目标识，并额外拒绝首尾空白及控制符。有些主线允许的多字节 ID 会使整组不可答，保密问题另列,rust/src/interaction.rs:157 / rust/src/interaction.rs:165 / rust/src/sessions.rs:7 / rust/src/sessions.rs:10 / rust/src/interaction.rs:206 / rust/src/interaction.rs:225 / rust/src/interaction.rs:251,,,,共享线程的稀有交互边界,仅套件通过,P3,503
+F15-037,人工交互,单题选项与自定义输入,原始沿用,已实现,已实现,验证恰好一项且只能选已有标签或明确允许的其他答案,rust/src/interaction.rs:237 / rust/src/interaction.rs:245,,,,,仅套件通过,P3,
+F15-038,人工交互,保密提问使用遮罩输入,原始沿用,未实现,未实现,Rust 将保密问题标记为不完整并清空问题列表，不提供网页作答,rust/src/interaction.rs:169 / rust/src/interaction.rs:206,,,,,用例通过,P3,514
+F15-039,人工交互,阻塞多题拆卡与一次性提交,原始沿用,已实现,已实现,支持完整一批问题的验证和一次回包，拆卡由前端完成,rust/src/interaction.rs:229 / rust/src/interaction.rs:231 / rust/src/interaction.rs:251,,,,,无直接测试,P3,
+F15-040,人工交互,重选已确认答案与临时隐藏单题,原始沿用,前端直接复用,前端直接复用,共用多卡交互和可重选的本地草稿,,,,,,无直接测试,P3,
+F15-041,人工交互,交互改版时保护草稿和找回答案,原始沿用,前端直接复用,前端直接复用,原前端保留重新核对和显式找回逻辑,,,,,,无直接测试,P3,
+F15-042,人工交互,对待处理内容签发独立响应版本,原始沿用,部分实现,部分实现,校验展示内容摘要和活跃轮次，版本本身未显式绑定主线的设备身份、完整原生参数和来源路径,rust/src/interaction.rs:210 / rust/src/interaction.rs:222 / rust/src/operations.rs:218 / rust/src/operations.rs:332,,,,,仅套件通过,P3,456
+F15-043,人工交互,人工响应类型互斥与提交前复查,原始沿用,部分实现,部分实现,支持审批与答题的互斥和版本校验，异步关闭明确拒绝,rust/src/operations.rs:193 / rust/src/operations.rs:211 / rust/src/interaction.rs:222 / rust/src/interaction.rs:256,,,,,仅套件通过,P3,479
+F15-044,人工交互,传输写出前拦截已被原终端处理的响应,原始沿用,部分实现,部分实现,检查当前请求、待处理操作和轮次，缺少子代理归属以及完整原生上下文签名,rust/src/operations.rs:332 / rust/src/operations.rs:337 / rust/src/operations.rs:345,,,,,无直接测试,P3,504
+F15-045,人工交互,多设备对同一请求只能有一个有效应答,原始沿用,已实现,已实现,同一原生请求在写入前登记占用并核验，支持阻止重复交互,rust/src/operations.rs:115 / rust/src/operations.rs:225 / rust/src/operations.rs:244 / rust/src/operations.rs:337,,,,Apple Silicon 服务与跨平台目标、共享线程的稀有交互边界,仅套件通过,P3,
+F15-046,人工交互,正式请求回包后等待原生确认,原始沿用,已实现,已实现,正式响应区分等待确认与已确认，可按原生解决事件更新持久操作,rust/src/operations.rs:245 / rust/src/operations.rs:287 / rust/src/sessions.rs:447 / rust/src/operations.rs:485,,,,,仅套件通过,P3,
+F15-047,人工交互,交互结果未知和拒绝后的卡片复核,原始沿用,部分实现,部分实现,普通正式应答可核对未知结果，异步问题及其关闭回执仍缺失,rust/src/operations.rs:287 / rust/src/operations.rs:290 / rust/src/operations.rs:504,,,,,无直接测试,P3,424
+F15-048,人工交互,从原生异步消息识别非阻塞提问,原始沿用,未实现,未实现,只识别带请求 ID 的正式问答，未从异步消息生成独立待办,rust/src/sessions.rs:288 / rust/src/sessions.rs:425 / rust/src/interaction.rs:157,,,,,无直接测试,P3,480
+F15-049,人工交互,异步问题组更新、排序与整组淘汰,原始沿用,未实现,未实现,本地只维护正式请求集合，没有异步问题分组及更新规则,rust/src/sessions.rs:425 / rust/src/sessions.rs:430,,,,,无直接测试,P3,505
+F15-050,人工交互,重连接入时从原生历史重建异步问题,原始沿用,未实现,未实现,接入流程没有异步问题恢复,rust/src/sessions.rs:240 / rust/src/sessions.rs:288,,,,,无直接测试,P3,506
+F15-051,人工交互,识别终端中已发出的标准异步答案,原始沿用,未实现,未实现,正文读取不解析异步回答信封或维护已答标识,rust/src/sessions.rs:48 / rust/src/sessions.rs:288,,,,,无直接测试,P3,507
+F15-052,人工交互,异步题逐题回答并转换为普通输入,原始沿用,未实现,未实现,只回正式 JSON-RPC 请求，不生成异步问答的用户输入,rust/src/operations.rs:201 / rust/src/operations.rs:211 / rust/src/interaction.rs:225,,,,,无直接测试,P3,508
+F15-053,人工交互,异步答案以原生接受为确认边界,原始沿用,未实现,未实现,现有交互处理路径等待正式 RPC 确认，未实现异步答案单独确认,rust/src/operations.rs:245 / rust/src/operations.rs:287,,,,,无直接测试,P3,515
+F15-054,人工交互,异步答案本地预览与正式回显合并,原始沿用,前端直接复用,前端直接复用,前端可显示异步预览，实际发送依赖后端问题投影,,,,,,无直接测试,P3,
+F15-055,人工交互,同轮审批阻塞时显式排队异步答案,原始沿用,未实现,未实现,没有提供异步问题及阻塞期可用于排队的稳定签名,rust/src/sessions.rs:175 / rust/src/sessions.rs:425 / rust/src/interaction.rs:157,,,,,无直接测试,P3,516
+F15-056,人工交互,解除阻塞后的单次复核与取消排队,原始沿用,未实现,未实现,已有正式应答路径无法接续这种排队答案,rust/src/operations.rs:211 / rust/src/interaction.rs:225,,,,,无直接测试,P3,517
+F15-057,人工交互,显式关闭单个异步问题而不发送答案,原始沿用,占位实现,占位实现,显式拒绝 dismiss，未签发独立关闭版本,rust/src/operations.rs:193 / rust/src/operations.rs:194,,,,,仅套件通过,P3,509
+F15-058,人工交互,异步关闭仅覆盖当前版本且与作答互斥,原始沿用,占位实现,占位实现,无关闭业务，也没有题目改版后的关闭互斥,rust/src/operations.rs:193,,,,,无直接测试,P3,518
+F15-059,人工交互,已核验账号持久保存异步关闭标记,原始沿用,占位实现,占位实现,无关闭标记写入或裁剪路径,rust/src/operations.rs:193,,,,,无直接测试,P3,519
+F15-060,人工交互,无稳定账号时关闭标记限当前代次,原始沿用,占位实现,占位实现,无处理无账号关闭的内存路径,rust/src/operations.rs:193,,,,,无直接测试,P3,520
+F15-061,人工交互,重连接入时恢复已关闭问题,原始沿用,未实现,未实现,接入没有恢复已关闭异步问题的分支,rust/src/sessions.rs:240 / rust/src/sessions.rs:288,,,,,无直接测试,P3,523
+F15-062,人工交互,把已验证子代理审批投影到根会话,原始沿用,未实现,未实现,原生事件按已存在的目标线程查找，缺少子代理审批到根的桥接,rust/src/sessions.rs:422 / rust/src/sessions.rs:425 / rust/src/sessions.rs:14,,,,,无直接测试,P3,457
+F15-063,人工交互,子代理待审批缺请求时有限重接,原始沿用,未实现,未实现,没有针对等待子代理审批的重放探测和提示,rust/src/sessions.rs:422 / rust/src/catalog.rs:483,,,,,无直接测试,P3,481
+F15-064,人工交互,子代理上下文和解决事件按来源隔离,原始沿用,未实现,未实现,缺少跨层审批映射和来源路径的分支,rust/src/sessions.rs:215 / rust/src/sessions.rs:438,,,,,无直接测试,P3,482
+F15-065,人工交互,子代理审批真正发送前重查祖先关系,原始沿用,未实现,未实现,响应只能查当前线程正式请求，未验证子代理祖先链,rust/src/operations.rs:204 / rust/src/operations.rs:211 / rust/src/operations.rs:247,,,,,无直接测试,P3,483
+F15-066,人工交互,子代理退出或换归属后清理投影,原始沿用,未实现,未实现,只能移除当前线程本身，没有旧根投影清理分支,rust/src/sessions.rs:411 / rust/src/sessions.rs:422,,,,,无直接测试,P3,484
+F15-067,人工交互,独立折叠内嵌请求,原始沿用,前端直接复用,前端直接复用,复用前端按卡片维护的折叠状态,,,,,,无直接测试,P3,
+F15-068,人工交互,浮层和内嵌交互定期核对,原始沿用,前端直接复用,前端直接复用,调度和取消由共享浏览器代码完成,,,,,,无直接测试,P3,
+F15-069,人工交互,完整快照移除过期交互和排队答案,原始沿用,前端直接复用,前端直接复用,共享前端依据返回快照收回卡片，完整性信号差异另见 F15-006,,,,,共享线程的稀有交互边界,无直接测试,P3,
+F15-070,人工交互,提交中请求计数与可响应键分离,原始沿用,部分实现,部分实现,Rust 使用全部待办键派生计数和键列表，没有过滤已经提交的键或异步问题分支,rust/src/sessions.rs:202 / rust/src/sessions.rs:210 / rust/src/sessions.rs:211,,,,,无直接测试,P3,510
+F15-071,人工交互,待处理列表读失败的设备级提醒,原始沿用,前端直接复用,前端直接复用,前端告警阈值及文案沿用，后端重试指示差异见 F23-052,,,,,,无直接测试,P3,
+F16-001,历史与阅读,打开在线或未加载历史,原始沿用,部分实现,部分实现,普通历史核对可见性后按轮查询，无需恢复。已接入会话也先查目录，缺会话允许列表及读取期间移除序号复核,rust/src/catalog.rs:421 / rust/src/catalog.rs:431 / rust/src/catalog.rs:96 / rust/src/catalog.rs:477 / rust/src/connections.rs:113,,,OBS-03,,仅套件通过,P2,315
+F16-002,历史与阅读,显式读取归档历史正文,原始沿用,占位实现,占位实现,归档读取返回标记为占位的拒绝响应，普通历史另列,rust/src/catalog.rs:428 / rust/src/catalog.rs:429 / rust/src/stubs.rs:133,,,,断线、恢复与历史重建,仅套件通过,P2,358
+F16-003,历史与阅读,历史游标限定可见范围,原始沿用,部分实现,部分实现,普通页游标另绑设备，跨设备复用和归档支持有差异,rust/src/catalog.rs:432 / rust/src/tokens.rs:28 / rust/src/tokens.rs:60,,,,,无直接测试,P2,340
+F16-004,历史与阅读,合并前校验历史位置与投影版本,原始沿用,未实现,未实现,逐请求处理已签游标，缺按投影修订划分的历史合并键,rust/src/catalog.rs:432 / rust/src/catalog.rs:443 / rust/src/catalog.rs:465,,,,,无直接测试,P2,359
+F16-005,历史与阅读,离开页面时取消当前会话的读取,原始沿用,前端直接复用,前端直接复用,复用页面切换、在途请求取消和迟到结果过滤。Rust 服务端缺共享任务的读者引用和回收,,,,,,无直接测试,P2,
+F16-006,历史与阅读,接入时从只读通道补足最新轮,原始沿用,部分实现,部分实现,支持缺页补取，只有进行中的最新轮缺项才再取一页，未拆分独立历史通道,rust/src/catalog.rs:131 / rust/src/catalog.rs:148 / rust/src/catalog.rs:171,,,,,无直接测试,P2,341
+F16-007,历史与阅读,在已验证历史连接中恢复接入快照顺序,原始沿用,部分实现,部分实现,有单页当前轮初始化，缺跨页接入快照合并和独立身份核查,rust/src/catalog.rs:148 / rust/src/catalog.rs:386 / rust/src/sessions.rs:253,,,,,无直接测试,P2,360
+F16-008,历史与阅读,历史预取受限或中断时保留实时接入,原始沿用,部分实现,部分实现,失败时可保留附加并标记活跃轮不确定，缺少前两轮回补和逐轮截断标识,rust/src/catalog.rs:183 / rust/src/sessions.rs:240,,,,,仅间接关联,P2,361
+F16-009,历史与阅读,历史大帧减量重读,原始沿用,未实现,未实现,固定请求 16 项，缺少同位置减量,rust/src/catalog.rs:386,,,,,无直接测试,P2,362
+F16-010,历史与阅读,先读最近一轮再回溯,原始沿用,部分实现,部分实现,首页和续页均取一轮的单批条目，缺少更早两轮聚合,rust/src/catalog.rs:443 / rust/src/catalog.rs:449 / rust/src/catalog.rs:465,,,,,无直接测试,P2,342
+F16-011,历史与阅读,新建空会话兼容未落盘历史,原始沿用,部分实现,部分实现,有 fresh_empty 提前返回，未见按原生错误再核验的路径,rust/src/catalog.rs:438 / rust/src/sessions.rs:165,,,,,无直接测试,P2,343
+F16-012,历史与阅读,轮内分段和跨轮续读,原始沿用,部分实现,部分实现,支持轮内位置与 ID 校验，缺少等同的停滞游标保护,rust/src/catalog.rs:416 / rust/src/catalog.rs:456 / rust/src/catalog.rs:467,,,,,无直接测试,P2,363
+F16-013,历史与阅读,插入新轮后找回未读完的旧轮,原始沿用,部分实现,部分实现,锚点改变时直接返回过期，缺少有限回查,rust/src/catalog.rs:456,,,,,无直接测试,P2,380
+F16-014,历史与阅读,自适应条目读取预算,原始沿用,部分实现,部分实现,固定批量和数量校验，缺少按字节调节,rust/src/catalog.rs:386 / rust/src/catalog.rs:389,,,,,无直接测试,P2,344
+F16-015,历史与阅读,正文与工具活动分开读取,原始沿用,部分实现,部分实现,请求延迟输出和图片，投影仍含命令和文件条目，无同等活动提示,rust/src/catalog.rs:387 / rust/src/catalog.rs:466 / rust/src/sessions.rs:67,,,,,无直接测试,P2,345
+F16-016,历史与阅读,按轮与条目双键去重排序,原始沿用,部分实现,部分实现,单批逆序恢复，未见服务端同轮去重,rust/src/catalog.rs:393 / rust/src/catalog.rs:466,,,,,无直接测试,P2,381
+F16-017,历史与阅读,单条预览及整页响应限制,原始沿用,部分实现,部分实现,仅单条固定裁剪，无同等整页上限,rust/src/sessions.rs:76 / rust/src/catalog.rs:479,,,,,无直接测试,P2,382
+F16-018,历史与阅读,实时状态补足落盘消息,原始沿用,部分实现,部分实现,有原生时间，未合并服务内实时缓存和历史,rust/src/catalog.rs:399 / rust/src/catalog.rs:455 / rust/src/sessions.rs:88,,,,,无直接测试,P2,387
+F16-019,历史与阅读,补入无消息的失败尾轮,原始沿用,未实现,未实现,轮次投影无失败消息，缺少缓存补回,rust/src/catalog.rs:474 / rust/src/sessions.rs:88,,,,,无直接测试,P2,388
+F16-020,历史与阅读,首轮读完后的预取许可,原始沿用,未实现,未实现,所有历史响应固定 prefetchOlder 为 false,rust/src/catalog.rs:440 / rust/src/catalog.rs:479,,,,,无直接测试,P2,383
+F16-021,历史与阅读,按条目判定最新聊天与用户输入时间,原始沿用,部分实现,部分实现,仅用非归档最近轮起止时间近似，不能区分实际输入、回复及工具活动,rust/src/preferences.rs:395 / rust/src/preferences.rs:411 / rust/src/preferences.rs:422,,,,,无直接测试,P2,346
+F16-022,历史与阅读,选择待补时的目录行并限制并发,原始沿用,部分实现,部分实现,浏览器调度复用，归档和时间来源有差异,rust/src/preferences.rs:388 / rust/src/preferences.rs:422,,,,,无直接测试,P2,364
+F16-023,历史与阅读,补时请求超时重试和缓存淘汰,原始沿用,前端直接复用,前端直接复用,浏览器调度可用，真实时间精度见消息补读,,,,,,无直接测试,P2,
+F16-024,历史与阅读,查找当前已加载文字,原始沿用,前端直接复用,前端直接复用,已加载文字匹配逻辑原样使用,,,,,,无直接测试,P2,
+F16-025,历史与阅读,匹配导航和快捷键,原始沿用,前端直接复用,前端直接复用,无额外后端调用,,,,,,无直接测试,P2,
+F16-026,历史与阅读,目录命中和历史片段合并展示,原始沿用,前端直接复用,前端直接复用,合并与显示规则沿用，实际搜索命中依赖服务端,,,,,,无直接测试,P2,
+F16-027,历史与阅读,历史批查顺序和部分结果判定,原始沿用,占位实现,占位实现,实际扫描数为零，固定报告达到上限,rust/src/stubs.rs:97 / rust/src/stubs.rs:214,,,,,无直接测试,P2,347
+F16-028,历史与阅读,明确启动及停止单会话历史搜索,原始沿用,占位实现,占位实现,有路由及空响应，未进行真实查找,rust/src/stubs.rs:97 / rust/src/stubs.rs:214,,,,,无直接测试,P2,348
+F16-029,历史与阅读,原生历史字面及全部关键词匹配,原始沿用,占位实现,占位实现,无原生查找或匹配规则,rust/src/stubs.rs:214,,,,,无直接测试,P2,365
+F16-030,历史与阅读,历史命中类型、摘录和时间,原始沿用,占位实现,占位实现,固定空匹配和零部分计数,rust/src/stubs.rs:215,,,,,无直接测试,P2,366
+F16-031,历史与阅读,单次历史搜索资源边界,原始沿用,占位实现,占位实现,未读取原生历史,rust/src/stubs.rs:215,,,,,无直接测试,P2,367
+F16-032,历史与阅读,历史搜索签名游标和页数上限,原始沿用,占位实现,占位实现,始终 limitReached 为 true，没有有效续查游标,rust/src/stubs.rs:215,,,,,无直接测试,P2,368
+F16-033,历史与阅读,历史结果累计和去重,原始沿用,前端直接复用,前端直接复用,聚合逻辑可复用，真实结果仍依赖历史查询,,,,,,无直接测试,P2,
+F16-034,历史与阅读,定位历史搜索的指定命中,原始沿用,前端直接复用,前端直接复用,浏览器定位无额外请求,,,,,,无直接测试,P2,
+F16-035,历史与阅读,独立查看历史命中原文,原始沿用,占位实现,占位实现,详情读取明确拒绝,rust/src/stubs.rs:99,,,,,无直接测试,P2,384
+F16-036,历史与阅读,跨设备读取阅读位置,原始沿用,部分实现,部分实现,普通读取支持作用域及目录复核，归档及主线删除标记检查未齐,rust/src/preferences.rs:311 / rust/src/preferences.rs:331 / rust/src/preferences.rs:364,,,,,无直接测试,P2,316
+F16-037,历史与阅读,保存版本化阅读标记,原始沿用,部分实现,部分实现,非归档已校验并事务写入，ID 按字节计数且冲突代码不同,rust/src/preferences.rs:287 / rust/src/preferences.rs:345 / rust/src/preferences.rs:357,,,,,无直接测试,P2,349
+F16-038,历史与阅读,回到最新时清除远端阅读位置,原始沿用,部分实现,部分实现,支持空标记，但即使已空仍递增版本,rust/src/preferences.rs:358 / rust/src/preferences.rs:362,,,,,无直接测试,P2,369
+F16-039,历史与阅读,归档与普通阅读进度分开,原始沿用,占位实现,占位实现,显式拒绝归档进度读写，普通进度不会因此改变。已验证的是拒绝语义，归档进度本身仍不可用,rust/src/preferences.rs:315 / rust/src/preferences.rs:317 / rust/src/preferences.rs:332 / rust/src/stubs.rs:135 / rust/src/stubs.rs:136,,,,断线、恢复与历史重建,仅套件通过,P2,370
+F16-040,历史与阅读,关闭阅读同步保护旧进度,原始沿用,部分实现,部分实现,已有关闭标记时 Rust 返回通用 403，前端期待专用 409。单独关闭同步实测保存 422。设置错误未消除时远端同步还可能暂缓，未实测阅读写入,rust/src/preferences.rs:328 / rust/src/web.rs:32,组合页单改 syncReading 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,新版完整外观与旧客户端互写,无直接测试,P2,371
+F16-041,历史与阅读,并发位置冲突只保留更新滚动,原始沿用,部分实现,部分实现,服务端能拒绝旧版本，返回通用过期错误，无法触发专门的冲突协调,rust/src/preferences.rs:345 / rust/src/web.rs:34,,,,断线、恢复与历史重建,无直接测试,P2,372
+F16-042,历史与阅读,阅读回执丢失与重连,原始沿用,部分实现,部分实现,基本读写可配合，冲突及禁用错误协议未齐,rust/src/preferences.rs:340 / rust/src/preferences.rs:345,,,,,无直接测试,P2,373
+F16-043,历史与阅读,本标签页有限书签,原始沿用,前端直接复用,前端直接复用,本地隔离和恢复判断直接使用现有实现,,,,,,无直接测试,P2,
+F16-044,历史与阅读,账户或设置迟到时恢复进度,原始沿用,前端直接复用,前端直接复用,首次渲染和延迟恢复可复用，远端位置依赖对应 API,,,,,,无直接测试,P2,
+F16-045,历史与阅读,本地与远端阅读位置择取,原始沿用,部分实现,部分实现,普通远端位置有真实返回，归档不可用,rust/src/preferences.rs:340 / rust/src/preferences.rs:315,,,,,无直接测试,P2,350
+F16-046,历史与阅读,捕获消息内阅读锚点,原始沿用,前端直接复用,前端直接复用,几何采集与防抖不依赖后端实现,,,,,,无直接测试,P2,
+F16-047,历史与阅读,按屏宽恢复消息内位置,原始沿用,前端直接复用,前端直接复用,同宽及跨宽对齐算法直接复用,,,,,,无直接测试,P2,
+F16-048,历史与阅读,有界翻页找回阅读标记,原始沿用,部分实现,部分实现,普通页可顺序查，页粒度不同且无归档读取，给定深度可达范围不同,rust/src/catalog.rs:443 / rust/src/catalog.rs:479,,,,,无直接测试,P2,385
+F16-049,历史与阅读,在途翻页期间只保留最后一次导航,原始沿用,前端直接复用,前端直接复用,同一阅读器的导航排序、游标比较和取消逻辑可复用,,,,,,无直接测试,P2,
+F16-050,历史与阅读,不同历史读取方式共享重试上限,原始沿用,前端直接复用,前端直接复用,读取方式选择可复用，Rust 的普通 429 返回等待时长不同，见 F23-052,,,,,,无直接测试,P2,
+F16-051,历史与阅读,首屏失败后有界恢复,原始沿用,前端直接复用,前端直接复用,浏览器恢复判断原样沿用，需服务端正确区分失败类型,,,,,,无直接测试,P2,
+F16-052,历史与阅读,读取拒绝时收回视图,原始沿用,前端直接复用,前端直接复用,前端处理沿用，服务端需返回对应状态,,,,,,无直接测试,P2,
+F16-053,历史与阅读,首屏先绘制再预取一页,原始沿用,未实现,未实现,前端逻辑保留，但服务端从不发预取许可,rust/src/catalog.rs:479,,,,,无直接测试,P2,389
+F16-054,历史与阅读,向上滚动及手动加载更早记录,原始沿用,部分实现,部分实现,普通页支持续查，归档及主线分页粒度未齐,rust/src/catalog.rs:467 / rust/src/catalog.rs:476,,,,,无直接测试,P2,390
+F16-055,历史与阅读,时间线多段拼接和断点显示,原始沿用,前端直接复用,前端直接复用,拼接和断点展示可复用,,,,,,无直接测试,P2,
+F16-056,历史与阅读,断线缺口有限自动补页,原始沿用,部分实现,部分实现,普通页可供第一次补读，没有主线可选第二页提示,rust/src/catalog.rs:479,,,,,无直接测试,P2,399
+F16-057,历史与阅读,迟到历史与新实时内容对账,原始沿用,前端直接复用,前端直接复用,前端合并逻辑原样可用,,,,,,无直接测试,P2,
+F16-058,历史与阅读,活跃历史内存预算,原始沿用,前端直接复用,前端直接复用,本地预算逻辑独立于服务语言，重载依赖可用游标,,,,,,无直接测试,P2,
+F16-059,历史与阅读,裁剪保护视口、选择和焦点,原始沿用,前端直接复用,前端直接复用,视口和焦点保护直接沿用,,,,,,无直接测试,P2,
+F16-060,历史与阅读,已裁剪段手动重载,原始沿用,部分实现,部分实现,按原游标重载普通页可用，旧轮锚点改变时返回过期，未支持归档视图的重载,rust/src/catalog.rs:432 / rust/src/catalog.rs:456 / rust/src/catalog.rs:467,,,,,无直接测试,P2,393
+F16-061,历史与阅读,切换会话的有限内存快照,原始沿用,前端直接复用,前端直接复用,缓存实现原样复用，混入非聊天条目的响应不会进入此缓存,,,,,,无直接测试,P2,
+F16-062,历史与阅读,回访缓存前重新核验,原始沿用,前端直接复用,前端直接复用,浏览器使用现有控制读结果进行匹配，不增加请求。未提供有效账号或控制绑定时没有可复用的视图,,,,,,无直接测试,P2,
+F16-063,历史与阅读,追尾及手动阅读保持,原始沿用,前端直接复用,前端直接复用,视口逻辑原样使用,,,,,,无直接测试,P2,
+F16-064,历史与阅读,离开尾部后的新增消息计数,原始沿用,前端直接复用,前端直接复用,依赖现有消息键的本地计数逻辑复用,,,,,,无直接测试,P2,
+F16-065,历史与阅读,长回复内进度、跳首和拖动,原始沿用,前端直接复用,前端直接复用,滚动和键盘交互直接复用,,,,,,无直接测试,P2,
+F16-066,历史与阅读,服务端按真实 JSON 大小核算展示缓存,原始沿用,未实现,未实现,Rust 使用短轮次和单条文本限制，缺少按实际编码大小和整个会话条目数计量,rust/src/sessions.rs:265 / rust/src/sessions.rs:278 / rust/src/sessions.rs:346,,,,,无直接测试,P2,391
+F16-067,历史与阅读,优先回收旧轮与未受保护条目,原始沿用,部分实现,部分实现,只保留近两轮、各至多 15 条，命令和文件上下文另存，缺同等按活动和审批保护的分层回收,rust/src/sessions.rs:224 / rust/src/sessions.rs:267 / rust/src/sessions.rs:278 / rust/src/sessions.rs:346,,,,,无直接测试,P2,394
+F16-068,历史与阅读,极端缓存压力下缩短受保护项预览,原始沿用,部分实现,部分实现,另存部分审批上下文并固定裁剪文本，无受保护展示项按剩余预算再裁剪的阶段,rust/src/sessions.rs:76 / rust/src/sessions.rs:224 / rust/src/sessions.rs:230,,,,,无直接测试,P2,395
+F16-069,历史与阅读,拒绝跨越省略区或已完成条目的增量,原始沿用,部分实现,部分实现,仅处理助手增量并按 60000 字节边界追加，未按终态和截断位拒绝，未推进同等内容版本,rust/src/sessions.rs:353 / rust/src/sessions.rs:368 / rust/src/sessions.rs:373,,,,,无直接测试,P2,400
+F16-070,历史与阅读,重建服务端展示缓存时保留已知事实,原始沿用,未实现,未实现,Rust 有初次接入和后来事件优先判断，未按轮与条目补回缺失时间和实际模型,rust/src/sessions.rs:240 / rust/src/sessions.rs:253 / rust/src/sessions.rs:268 / rust/src/sessions.rs:343,,,,,无直接测试,P2,396
+F16-071,历史与阅读,聊天导航在阅读时自动收起,原始沿用,前端直接复用,前端直接复用,导航显隐与减弱动态效果逻辑随前端保留,,,,,,无直接测试,P2,
+F16-072,历史与阅读,滚到重试按钮时不自动重发失败页,原始沿用,前端直接复用,前端直接复用,复用失败游标判断。预取授权和普通分页的服务端限制分别见 F16-053、F16-054,,,,,,无直接测试,P2,
+F16-073,历史与阅读,分别查看历史读取和实时同步状态,统一补判,,前端直接复用,两种状态提示沿用共享界面，历史重试、实时恢复和网络诊断仍要分开验证。,,,,,,,P2,
+F17-001,内容展示,助手消息 Markdown 排版,原始沿用,前端直接复用,前端直接复用,排版与净化在浏览器执行,,,,,,无直接测试,P4,
+F17-002,内容展示,显式外链和远端图片降级,原始沿用,前端直接复用,前端直接复用,链接安全行为沿用现有组件,,,,,,无直接测试,P4,
+F17-003,内容展示,流式更新复用稳定内容块,原始沿用,前端直接复用,前端直接复用,流式排版在前端复用,,,,,,无直接测试,P4,
+F17-004,内容展示,代码高亮与大段降级,原始沿用,前端直接复用,前端直接复用,语言集合及阈值沿用,,,,,,无直接测试,P4,
+F17-005,内容展示,逐块复制代码与命令,原始沿用,前端直接复用,前端直接复用,代码或命令复制原样可用,,,,,,无直接测试,P4,
+F17-006,内容展示,系统剪贴板及旧浏览器降级,原始沿用,前端直接复用,前端直接复用,系统剪贴板使用取决于浏览器权限,,,,,,无直接测试,P4,
+F17-007,内容展示,宽表格横向阅读,原始沿用,前端直接复用,前端直接复用,表格布局由浏览器完成,,,,,,无直接测试,P4,
+F17-008,内容展示,表格独立阅读快照,原始沿用,前端直接复用,前端直接复用,对话框与限制原样可用,,,,,,无直接测试,P4,
+F17-009,内容展示,表格复制为 TSV,原始沿用,前端直接复用,前端直接复用,编码与复制在前端处理,,,,,,无直接测试,P4,
+F17-010,内容展示,行内及块级公式识别,原始沿用,前端直接复用,前端直接复用,公式识别逻辑直接复用,,,,,,无直接测试,P4,
+F17-011,内容展示,按需加载数学渲染并限制展开,原始沿用,前端直接复用,前端直接复用,按需加载、限制及降级沿用,,,,,,无直接测试,P4,
+F17-012,内容展示,识别闭合流程图围栏,原始沿用,前端直接复用,前端直接复用,识别和原始代码保留直接复用,,,,,,无直接测试,P4,
+F17-013,内容展示,流程图接近视口才渲染,原始沿用,前端直接复用,前端直接复用,懒加载和切换隔离沿用,,,,,,无直接测试,P4,
+F17-014,内容展示,流程图后台布局预算,原始沿用,前端直接复用,前端直接复用,资源限制与错误降级在前端,,,,,,无直接测试,P4,
+F17-015,内容展示,流程图 SVG 净化与错误展示,原始沿用,前端直接复用,前端直接复用,净化和渲染原样使用,,,,,,无直接测试,P4,
+F17-016,内容展示,流程图查看器与缩放,原始沿用,前端直接复用,前端直接复用,前端浏览器组件沿用,,,,,,无直接测试,P4,
+F17-017,内容展示,按轮次划分稳定聊天块,原始沿用,前端直接复用,前端直接复用,纯展示分块逻辑可用,,,,,,无直接测试,P4,
+F17-018,内容展示,长聊天虚拟渲染,原始沿用,前端直接复用,前端直接复用,虚拟渲染和全量渲染选项直接复用,,,,,,无直接测试,P4,
+F17-019,内容展示,保护展开内容和未定发送锚点,原始沿用,前端直接复用,前端直接复用,保护和视觉叠加逻辑原样使用,,,,,,无直接测试,P4,
+F17-020,内容展示,用户与助手消息分角色展示,原始沿用,部分实现,部分实现,有基本文本和状态，缺少重路由及部分格式投影,rust/src/sessions.rs:48 / rust/src/sessions.rs:76,,,,,无直接测试,P4,535
+F17-021,内容展示,已回答问题的用户消息排版,原始沿用,未实现,未实现,仅拼接原生输入片段，未见结构化回复格式化,rust/src/sessions.rs:52,,,,,无直接测试,P4,536
+F17-022,内容展示,计划提案正文以回复展示,原始沿用,部分实现,部分实现,历史保留原始 plan 类型，缺助手消息重映射，实时选择过滤掉计划且不处理计划增量,rust/src/sessions.rs:66 / rust/src/sessions.rs:76 / rust/src/sessions.rs:266 / rust/src/sessions.rs:339,,,,,无直接测试,P4,611
+F17-023,内容展示,超长正文预览和截断标记,原始沿用,部分实现,部分实现,文字按固定 60000 上限裁剪，输出延迟与分字段投影不齐,rust/src/sessions.rs:76 / rust/src/stubs.rs:108,,,,,无直接测试,P4,537
+F17-024,内容展示,按原生条目读取文字或输出,原始沿用,占位实现,占位实现,缺少原生单条读取与分片输出,rust/src/stubs.rs:99,,,,,无直接测试,P4,538
+F17-025,内容展示,逐次加载完整文字,原始沿用,占位实现,占位实现,文字分片 API 未接入,rust/src/stubs.rs:99,,,,,无直接测试,P4,572
+F17-026,内容展示,本地发送气泡隐藏临时图片行,原始沿用,前端直接复用,前端直接复用,临时气泡排版沿用，上传和回显能力另计,,,,,,无直接测试,P4,
+F17-027,内容展示,历史图片只读缩略图布局,原始沿用,前端直接复用,前端直接复用,已有图片的只读排版直接沿用，历史图片数据供给另计,,,,,,无直接测试,P4,
+F17-028,内容展示,图片加载中保留气泡高度,原始沿用,前端直接复用,前端直接复用,加载提示沿用，能否取得原生图片行号及预览另计,,,,,,无直接测试,P4,
+F17-029,内容展示,复用聊天节点时重新绑定图片读取,原始沿用,前端直接复用,前端直接复用,浏览器请求清理保持有效，实际读取依赖独立条目接口,,,,,,无直接测试,P4,
+F17-030,内容展示,图片查看器独立滚动及视口适配,原始沿用,前端直接复用,前端直接复用,大图视口适配直接沿用,,,,,,无直接测试,P4,
+F17-031,内容展示,最新轮实时执行开关,原始沿用,未实现,未实现,有文字订阅，无配套活动帧或活动读取,rust/src/events.rs:163 / rust/src/events.rs:179 / rust/src/stubs.rs:108,,,,,无直接测试,P4,539
+F17-032,内容展示,展开历史或归档执行记录,原始沿用,占位实现,占位实现,活动查询拒绝，未打通按需展开,rust/src/stubs.rs:108,,,,,无直接测试,P4,540
+F17-033,内容展示,轮次活动签名分页,原始沿用,占位实现,占位实现,无活动分页、签名或原生读取,rust/src/stubs.rs:108,,,,,无直接测试,P4,573
+F17-034,内容展示,活动续读及局部恢复,原始沿用,占位实现,占位实现,前端分页保留但接口拒绝,rust/src/stubs.rs:108,,,,,无直接测试,P4,574
+F17-035,内容展示,活动历史和实时预览合并,原始沿用,未实现,未实现,两种活动来源都缺失,rust/src/events.rs:179 / rust/src/stubs.rs:108,,,,,无直接测试,P4,575
+F17-036,内容展示,命令执行摘要和探索动作,原始沿用,占位实现,占位实现,普通条目能提取命令文字，专用活动读取及动作、退出码和输出缺失,rust/src/stubs.rs:108 / rust/src/sessions.rs:67,,,,,无直接测试,P4,576
+F17-037,内容展示,文件变更差异及行数,原始沿用,占位实现,占位实现,仅普通条目可取路径，差异正文和详情接口未实现,rust/src/stubs.rs:108 / rust/src/stubs.rs:99 / rust/src/sessions.rs:68,,,,,无直接测试,P4,577
+F17-038,内容展示,MCP 工具活动最小展示,原始沿用,占位实现,占位实现,活动读取缺失，普通条目也未投影该工具类型,rust/src/stubs.rs:108 / rust/src/sessions.rs:74,,,,,无直接测试,P4,578
+F17-039,内容展示,实时面板补齐已完成输出,原始沿用,占位实现,占位实现,无真实输出分片,rust/src/stubs.rs:99,,,,,无直接测试,P4,579
+F17-040,内容展示,历史输出手动分段,原始沿用,占位实现,占位实现,缺少历史输出详情读取,rust/src/stubs.rs:99,,,,,无直接测试,P4,580
+F17-041,内容展示,实时输出自动滚动,原始沿用,前端直接复用,前端直接复用,滚动策略可用，实际活动数据需后端提供,,,,,,无直接测试,P4,
+F17-042,内容展示,输出详情对话框,原始沿用,前端直接复用,前端直接复用,已有文字的查看交互直接复用,,,,,,无直接测试,P4,
+F17-043,内容展示,复制消息、命令、输出和差异,原始沿用,前端直接复用,前端直接复用,复制行为原样可用，活动类内容仍需真实数据,,,,,,无直接测试,P4,
+F17-044,内容展示,消息精确时间及展开,原始沿用,部分实现,部分实现,能投影原生毫秒，缺少主线范围校验及实时缓存补足,rust/src/catalog.rs:399 / rust/src/sessions.rs:76,,,,,无直接测试,P4,541
+F17-045,内容展示,列表时钟进入和离开视口,原始沿用,前端直接复用,前端直接复用,本地可见性和请求调度沿用现有组件,,,,,,无直接测试,P4,
+F17-046,内容展示,当前轮次工作时长,原始沿用,已实现,已实现,接入时由在途轮次补齐开始时间，原生轮次起止事件更新或清空，复用前端计时器,rust/src/sessions.rs:209 / rust/src/sessions.rs:255 / rust/src/sessions.rs:312 / rust/src/sessions.rs:315,,,,,无直接测试,P4,
+F17-047,内容展示,原生模型重连状态,原始沿用,未实现,未实现,实时轮次缺少重连进度,rust/src/sessions.rs:88 / rust/src/events.rs:179,,,,,无直接测试,P4,542
+F17-048,内容展示,已完成轮次耗时及完成时间,原始沿用,部分实现,部分实现,传递已有原生时刻及耗时，未见缺耗时按起止差补算,rust/src/sessions.rs:88,,,,,无直接测试,P4,543
+F17-049,内容展示,失败轮提示与敏感诊断过滤,原始沿用,部分实现,部分实现,仅返回状态，未见经筛选的原生失败说明,rust/src/sessions.rs:88,,,,,无直接测试,P4,544
+F17-050,内容展示,确认后导出已加载消息,原始沿用,前端直接复用,前端直接复用,导出机制直接复用，内容以实际取得的历史为限,,,,,,无直接测试,P4,
+F17-051,内容展示,详情执行摘要选轮,原始沿用,占位实现,占位实现,活动接口拒绝，轮次也无 hasActivity 字段,rust/src/stubs.rs:108 / rust/src/sessions.rs:88,,,,,无直接测试,P4,581
+F17-052,内容展示,会话详情窗口打开和关闭,原始沿用,前端直接复用,前端直接复用,标题和对话框操作沿用，具体分区数据依赖各自接口,,,,,,无直接测试,P4,
+F18-001,计划与目标,任务和子会话详情加载及刷新,原始沿用,部分实现,部分实现,仅返回普通会话摘要，任务与子会话固定空值，归档拒绝,rust/src/catalog.rs:538 / rust/src/catalog.rs:555 / rust/src/stubs.rs:137,,,,,无直接测试,P4,524
+F18-002,计划与目标,详情卡片中的目标与子会话,原始沿用,占位实现,占位实现,固定返回空 children 和 goal，主线数据卡片无法填充,rust/src/catalog.rs:557 / rust/src/stubs.rs:137,,,,,无直接测试,P4,545
+F18-003,计划与目标,按分区读取独立任务面板,原始沿用,占位实现,占位实现,忽略 section，各任务分区均返回空值，仅普通摘要有真实数据,rust/src/catalog.rs:410 / rust/src/catalog.rs:538 / rust/src/catalog.rs:557 / rust/src/stubs.rs:137,,,,,无直接测试,P4,546
+F18-004,计划与目标,子智能体目录范围与数量上限,原始沿用,未实现,未实现,没有查询后代目录，children 固定为空,rust/src/catalog.rs:557,,,,,无直接测试,P4,547
+F18-005,计划与目标,只认可授权的原生派生关系,原始沿用,未实现,未实现,缺少派生关系过滤和子会话授权读取,rust/src/catalog.rs:557 / rust/src/stubs.rs:93,,,,,无直接测试,P4,525
+F18-006,计划与目标,子智能体状态分组与历史折叠,原始沿用,未实现,未实现,浏览器分组逻辑保留，无真实目录来源,rust/src/catalog.rs:557,,,,,无直接测试,P4,582
+F18-007,计划与目标,子智能体只读对话,原始沿用,占位实现,占位实现,子会话正文路由拒绝访问，缺少只读历史流程,rust/src/stubs.rs:93,,,,,无直接测试,P4,583
+F18-008,计划与目标,子会话游标签名与重试,原始沿用,占位实现,占位实现,无子会话分页及范围验证,rust/src/stubs.rs:93,,,,,无直接测试,P4,612
+F18-009,计划与目标,子对话展示及返回目录,原始沿用,占位实现,占位实现,展示可复用但没有支持读取的数据源,rust/src/stubs.rs:93,,,,,无直接测试,P4,613
+F18-010,计划与目标,非模态工作计划窗口,原始沿用,前端直接复用,前端直接复用,窗口行为直接复用，内容由任务接口提供,,,,,,无直接测试,P4,
+F18-011,计划与目标,计划窗口手势及键盘定位,原始沿用,前端直接复用,前端直接复用,输入方式和坐标限制原样沿用,,,,,,无直接测试,P4,
+F18-012,计划与目标,原生阶段清单全量替换,原始沿用,未实现,未实现,无阶段通知投影，plan 固定为空,rust/src/sessions.rs:212 / rust/src/catalog.rs:557,,,,,无直接测试,P4,526
+F18-013,计划与目标,接入期间缓存阶段事件和轮次交接,原始沿用,未实现,未实现,缺少跨轮阶段快照及接入期间的清单回放,rust/src/catalog.rs:557,,,,,无直接测试,P4,548
+F18-014,计划与目标,清单进度、活动阶段和历史分组,原始复核,未实现,未实现,当前详情没有本轮或上轮阶段及确认时间，无法按原生状态高亮或供浏览器投影排序。,rust/src/catalog.rs:557,,,,,无直接测试,P4,549
+F18-015,计划与目标,工作计划变更后按需刷新,原始沿用,未实现,未实现,无版本投影或清单详情，自动刷新缺少触发字段,rust/src/sessions.rs:212 / rust/src/catalog.rs:557,,,,,无直接测试,P4,584
+F18-016,计划与目标,阶段记录按账户加密保存,原始沿用,未实现,未实现,没有同等计划历史存储及查询,rust/src/catalog.rs:557 / rust/src/stubs.rs:137,,,,,无直接测试,P4,550
+F18-017,计划与目标,阶段缓存和异步写入限额,原始沿用,未实现,未实现,无对应缓存、合并及持久化工作任务,rust/src/catalog.rs:557,,,,,无直接测试,P4,585
+F18-018,计划与目标,未加载或重连会话的历史清单,原始沿用,未实现,未实现,没有 lastPlan 来源或确认时间,rust/src/catalog.rs:557 / rust/src/stubs.rs:137,,,,,无直接测试,P4,586
+F18-019,计划与目标,原生方案生成中与最终稿,原始沿用,未实现,未实现,普通条目能读到计划文字，缺少提案状态机和最终稿,rust/src/sessions.rs:66 / rust/src/catalog.rs:557,,,,,无直接测试,P4,551
+F18-020,计划与目标,方案预览、截断和版本,原始沿用,未实现,未实现,缺少提案、版本及截断事实,rust/src/catalog.rs:557,,,,,无直接测试,P4,587
+F18-021,计划与目标,从已授权历史补回缺失提案,原始沿用,未实现,未实现,仅返回普通文字，不补建任务提案,rust/src/catalog.rs:466 / rust/src/catalog.rs:557,,,,,无直接测试,P4,588
+F18-022,计划与目标,开工时方案与后续新稿分离,原始沿用,未实现,未实现,缺少 adoptedProposal 及其与目标的关联,rust/src/catalog.rs:557,,,,,无直接测试,P4,589
+F18-023,计划与目标,空计划示例和继续讨论,原始沿用,前端直接复用,前端直接复用,本地示例复制和讨论入口原样沿用,,,,,,无直接测试,P4,
+F18-024,计划与目标,从当前方案进入可编辑目标,原始复核,未实现,未实现,没有完整提案及采纳版本，缺少目标读写。创建目标预览和创建或执行入口都依赖真实状态。,rust/src/catalog.rs:557 / rust/src/stubs.rs:96,,,,,无直接测试,P4,614
+F18-025,计划与目标,读取任务目标及能力,原始沿用,占位实现,占位实现,固定空目标分区，无法区分可创建的空目标和未支持,rust/src/catalog.rs:557 / rust/src/stubs.rs:137,,,,,无直接测试,P4,590
+F18-026,计划与目标,目标状态和资源使用面板,原始沿用,未实现,未实现,没有目标或使用量数据,rust/src/catalog.rs:557,,,,,无直接测试,P4,615
+F18-027,计划与目标,目标变化通知和草稿保护,原始沿用,未实现,未实现,缺少目标版本和变更通知处理,rust/src/sessions.rs:212 / rust/src/catalog.rs:557,,,,,无直接测试,P4,616
+F18-028,计划与目标,目标编辑分步确认与取消,原始沿用,占位实现,占位实现,面板基础逻辑可复用，目标接口拒写,rust/src/stubs.rs:96,,,,,无直接测试,P4,617
+F18-029,计划与目标,目标操作字段互斥和旧协议兼容,原始沿用,占位实现,占位实现,没有校验后的目标写入链路,rust/src/stubs.rs:96,,,,,无直接测试,P4,527
+F18-030,计划与目标,目标并发修改与同秒冲突,原始沿用,占位实现,占位实现,无版本比较与原生重读,rust/src/stubs.rs:96,,,,,无直接测试,P4,618
+F18-031,计划与目标,写入前核对已有目标操作,原始沿用,占位实现,占位实现,普通控制和操作查询存在，目标写入未支持,rust/src/stubs.rs:96,,,,,无直接测试,P4,619
+F18-032,计划与目标,仅创建暂停目标,原始沿用,占位实现,占位实现,未实现暂停创建,rust/src/stubs.rs:96,,,,,无直接测试,P4,637
+F18-033,计划与目标,显式创建并开始,原始沿用,占位实现,占位实现,缺少创建及后续启动协调,rust/src/stubs.rs:96,,,,,无直接测试,P4,649
+F18-034,计划与目标,省略创建方式的兼容路径,原始沿用,占位实现,占位实现,没有兼容或新版创建动作,rust/src/stubs.rs:96,,,,,无直接测试,P4,638
+F18-035,计划与目标,普通编辑已有目标,原始沿用,占位实现,占位实现,缺少编辑与关联更新,rust/src/stubs.rs:96,,,,,无直接测试,P4,639
+F18-036,计划与目标,暂停当前目标,原始沿用,占位实现,占位实现,无目标暂停,rust/src/stubs.rs:96,,,,,无直接测试,P4,640
+F18-037,计划与目标,恢复已暂停目标,原始沿用,占位实现,占位实现,无恢复目标能力,rust/src/stubs.rs:96,,,,,无直接测试,P4,641
+F18-038,计划与目标,清除任务目标,原始沿用,占位实现,占位实现,无目标清除,rust/src/stubs.rs:96,,,,,无直接测试,P4,642
+F18-039,计划与目标,目标回执核验及拒绝后保留草稿,原始沿用,占位实现,占位实现,缺少原生回包核验及目标现状,rust/src/stubs.rs:96 / rust/src/catalog.rs:557,,,,,无直接测试,P4,552
+F18-040,计划与目标,未知目标结果按原操作核对,原始沿用,占位实现,占位实现,虽有通用操作查询，缺少可核对的目标写入回执,rust/src/stubs.rs:96,,,,,无直接测试,P4,553
+F18-041,计划与目标,长目标分流与明确附件确认,原始沿用,占位实现,占位实现,没有长目标或文件操作,rust/src/stubs.rs:96,,,,,无直接测试,P4,554
+F18-042,计划与目标,目标附件受信位置识别,原始沿用,未实现,未实现,无目标附件路径与能力核验,rust/src/catalog.rs:557 / rust/src/stubs.rs:96,,,,,无直接测试,P4,528
+F18-043,计划与目标,附件绑定授权及回执,原始沿用,未实现,未实现,无附件专用授权及记录验证,rust/src/stubs.rs:96 / rust/src/catalog.rs:557,,,,,无直接测试,P4,591
+F18-044,计划与目标,长目标创建独立目录并回读,原始沿用,占位实现,占位实现,缺少原生附件写入及回读,rust/src/stubs.rs:96,,,,,无直接测试,P4,592
+F18-045,计划与目标,长目标正文受限读取,原始沿用,未实现,未实现,没有按受信附件读取目标正文,rust/src/catalog.rs:557,,,,,无直接测试,P4,593
+F18-046,计划与目标,附件不可用时隐藏引用并限制修改,原始沿用,未实现,未实现,没有目标引用降级及对应动作能力,rust/src/catalog.rs:557 / rust/src/stubs.rs:96,,,,,无直接测试,P4,594
+F18-047,计划与目标,文件操作后再次验证目标,原始沿用,未实现,未实现,没有文件完成后的二次核验,rust/src/catalog.rs:557 / rust/src/stubs.rs:96,,,,,无直接测试,P4,595
+F18-048,计划与目标,创建后优先观察原生启动,原始沿用,占位实现,占位实现,没有目标创建和启动观察,rust/src/stubs.rs:96,,,,,无直接测试,P4,620
+F18-049,计划与目标,启动前再次核对会话和末轮,原始沿用,占位实现,占位实现,无自动首轮的末轮与设置复核,rust/src/stubs.rs:96,,,,,无直接测试,P4,621
+F18-050,计划与目标,启动前核验原生输入队列,原始沿用,占位实现,占位实现,首次运行前的原生队列核验缺失,rust/src/stubs.rs:96,,,,,无直接测试,P4,622
+F18-051,计划与目标,确认空闲后只补发一次启动消息,原始沿用,占位实现,占位实现,已有普通新轮次发送，缺少目标启动入口及二次操作,rust/src/stubs.rs:96 / rust/src/operations.rs:176,,,,,无直接测试,P4,643
+F18-052,计划与目标,区分目标确认和实际启动结果,原始沿用,占位实现,占位实现,没有启动状态回传,rust/src/stubs.rs:96,,,,,无直接测试,P4,644
+F18-053,计划与目标,核验会话协作模式能力,原始沿用,占位实现,占位实现,固定返回不支持且无模式与版本,rust/src/stubs.rs:94 / rust/src/stubs.rs:209,,,,,无直接测试,P4,529
+F18-054,计划与目标,识别可信模式设置和初始版本,原始沿用,未实现,未实现,未构建协作模式版本和模板可信判断,rust/src/sessions.rs:212 / rust/src/stubs.rs:209,,,,,无直接测试,P4,555
+F18-055,计划与目标,显式切入或退出 Plan,原始沿用,占位实现,占位实现,设置接口拒绝写入,rust/src/stubs.rs:107,,,,,无直接测试,P4,645
+F18-056,计划与目标,切换前阻止活跃目标和并发变化,原始沿用,占位实现,占位实现,尚无模式切换守卫,rust/src/stubs.rs:107,,,,,无直接测试,P4,623
+F18-057,计划与目标,以原生通知确认切换结果,原始沿用,占位实现,占位实现,没有模式通知与写回执双重确认,rust/src/stubs.rs:107,,,,,无直接测试,P4,650
+F18-058,计划与目标,按方案开始前先退出 Plan,原始沿用,占位实现,占位实现,缺少按方案的切换和后续目标写入,rust/src/stubs.rs:107 / rust/src/stubs.rs:96,,,,,无直接测试,P4,661
+F18-059,计划与目标,按方案创建目标时验证两次写入的关联,原始沿用,占位实现,占位实现,缺少从方案到目标的版本关联,rust/src/stubs.rs:96,,,,,无直接测试,P4,662
+F18-060,计划与目标,空闲时发消息核对计划,原始复核,部分实现,部分实现,能空闲启动通用文本，但没有模式、阶段和计划版本来保护专用阶段核对，不能把新提案当作进度。,rust/src/operations.rs:176 / rust/src/catalog.rs:534 / rust/src/stubs.rs:209,,,,,无直接测试,P4,596
+F18-061,计划与目标,进行中请求逐阶段更新完整计划,原始复核,部分实现,部分实现,支持按轮次追加普通消息。没有协作模式与计划上下文，无法在原轮次可靠跟踪整份进度更新。,rust/src/operations.rs:181 / rust/src/catalog.rs:534 / rust/src/stubs.rs:209,,,,,无直接测试,P4,556
+F18-062,计划与目标,按需读取系统账号计划工具设置,原始复核,占位实现,占位实现,设置读取仍给出不可写和不支持状态，不能据此判断当前会话是否收到阶段清单。,rust/src/stubs.rs:89 / rust/src/stubs.rs:207,,,,,无直接测试,P4,530
+F18-063,计划与目标,隔离读取工具配置及用户层路径,原始沿用,占位实现,占位实现,没有针对工具配置的专用读取通道,rust/src/stubs.rs:207,,,,,无直接测试,P4,557
+F18-064,计划与目标,按层判断配置继承及覆盖,原始沿用,占位实现,占位实现,未计算配置层绑定、继承与覆盖原因,rust/src/stubs.rs:207,,,,,无直接测试,P4,558
+F18-065,计划与目标,确认开启或关闭账号计划工具,原始沿用,占位实现,占位实现,写入请求被拒绝,rust/src/stubs.rs:90,,,,,无直接测试,P4,597
+F18-066,计划与目标,按原生文件版本写单个布尔字段,原始沿用,占位实现,占位实现,缺少定点版本化配置写入,rust/src/stubs.rs:90,,,,,无直接测试,P4,598
+F18-067,计划与目标,保存后回读并区分生效状态,原始沿用,占位实现,占位实现,没有保存后的版本和生效核对,rust/src/stubs.rs:90,,,,,无直接测试,P4,624
+F18-068,计划与目标,计划工具未知结果恢复与人工核对,原始沿用,占位实现,占位实现,不产生配置回执，也无恢复入口数据,rust/src/stubs.rs:207 / rust/src/stubs.rs:90,,,,,无直接测试,P4,625
+F18-069,计划与目标,协调工具设置与应用操作,原始沿用,未实现,未实现,无两种计划操作的并发互斥,rust/src/stubs.rs:90 / rust/src/stubs.rs:103,,,,,无直接测试,P4,626
+F18-070,计划与目标,应用设置到原会话的只读预检,原始复核,占位实现,占位实现,预检固定不可用，无确认版本，无法向确认层提供本次风险和有效期。,rust/src/stubs.rs:102 / rust/src/stubs.rs:217,,,,,无直接测试,P4,646
+F18-071,计划与目标,核验原会话已持久保存及可直接输入,原始沿用,占位实现,占位实现,缺少释放前的持久性验证,rust/src/stubs.rs:102 / rust/src/stubs.rs:103,,,,,无直接测试,P4,651
+F18-072,计划与目标,核验目标、输入队列及生效设置,原始沿用,占位实现,占位实现,缺少退订所需目标、队列与配置一致性核验,rust/src/stubs.rs:102 / rust/src/stubs.rs:103,,,,,无直接测试,P4,652
+F18-073,计划与目标,单会话暂停订阅确认和取消,原始复核,占位实现,占位实现,暂停订阅请求被拒绝。关闭确认层可以在前端核对，实际提交和失效后重新预检仍缺。,rust/src/stubs.rs:103,,,,,无直接测试,P4,663
+F18-074,计划与目标,只退订当前 RC 客户端的指定会话,原始沿用,占位实现,占位实现,未调用单会话退订,rust/src/stubs.rs:103,,,,,无直接测试,P4,665
+F18-075,计划与目标,区分退订明确拒绝和未知结果,原始沿用,占位实现,占位实现,未区分退订失败及未知回执,rust/src/stubs.rs:103 / rust/src/stubs.rs:217,,,,,无直接测试,P4,666
+F18-076,计划与目标,等待卸载时限制会话操作,原始复核,未实现,未实现,缺失卸载等待状态及相应操作限制，需验证 75 秒窗口内不会误作已释放。,rust/src/catalog.rs:48 / rust/src/stubs.rs:103,,,,,无直接测试,P4,667
+F18-077,计划与目标,超时或出现活动后有条件恢复监控,原始复核,未实现,未实现,普通加载扫描无针对退订的 75 秒等待与活动提前恢复逻辑，也不提供对应恢复原因。,rust/src/catalog.rs:48 / rust/src/stubs.rs:103,,,,,无直接测试,P4,668
+F18-078,计划与目标,跨目录缺口保留退订约束,原始沿用,未实现,未实现,无单独退订状态跨扫描保留,rust/src/catalog.rs:48 / rust/src/stubs.rs:103,,,,,无直接测试,P4,669
+F18-079,计划与目标,卸载后保留选择并手动恢复原会话,原始沿用,部分实现,部分实现,通用原生恢复存在，缺少计划应用后的卸载识别与衔接,rust/src/catalog.rs:169 / rust/src/stubs.rs:103,,,,,无直接测试,P4,670
+F18-080,计划与目标,按实时模式版本复核控制快照,原始沿用,未实现,未实现,Rust 缺协作模式事件及控制摘要字段，无法使复核生效,rust/src/events.rs:179 / rust/src/sessions.rs:212 / rust/src/catalog.rs:533,,,,,无直接测试,P4,599
+F18-081,计划与目标,计划浮窗按钮与输入区开关同步模式,原始复核,占位实现,占位实现,浮窗为按钮，输入区为复选框。共享前端可切换展示，Rust 仍不提供模式快照和可写的模式变更。,rust/src/stubs.rs:107 / rust/src/catalog.rs:533,,,,计划同步回执偶发超时,无直接测试,P4,600
+F18-082,计划与目标,从聊天直接打开和明确关闭任务窗口,原始沿用,前端直接复用,前端直接复用,入口标记及关闭事件由工作台维护,,,,,,无直接测试,P4,
+F18-083,计划与目标,工作计划与任务目标逐层往返,原始沿用,前端直接复用,前端直接复用,仅复用分区导航，目标和计划正文仍需详情接口,,,,,,无直接测试,P4,
+F18-084,计划与目标,取消接入后跳过不可读的目标页,原始沿用,未实现,未实现,有页面退回逻辑，缺只读计划及解除接入后的分区数据,rust/src/catalog.rs:557,,,,,无直接测试,P4,627
+F18-085,计划与目标,移动任务窗口的右滑识别和回弹,原始沿用,前端直接复用,前端直接复用,手势、回弹和动画完全在浏览器内处理,,,,,手机输入与返回层级,无直接测试,P4,
+F18-086,计划与目标,在途操作和编辑阻止手势退出,原始沿用,前端直接复用,前端直接复用,由工作台已知状态决定能否滑动，各实际操作能力另计,,,,,,无直接测试,P4,
+F18-087,计划与目标,跨分区恢复计划位置、大小和阅读位置,原始沿用,前端直接复用,前端直接复用,几何位置及阅读状态无需服务端持久化,,,,,,无直接测试,P4,
+F18-088,计划与目标,按轮次和方案版本恢复折叠状态,原始沿用,前端直接复用,前端直接复用,按现有数据标识管理展开状态，标识与内容由计划接口供应,,,,,,无直接测试,P4,
+F18-089,计划与目标,校验原生目标用量通知,原始沿用,未实现,未实现,未消费原生目标通知，也没有按会话保存的用量候选,rust/src/sessions.rs:212 / rust/src/catalog.rs:557,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,628
+F18-090,计划与目标,同一目标的两项用量成对更新,原始沿用,未实现,未实现,Rust 详情不含目标，缺通知与读取结果的比较,rust/src/catalog.rs:557,,,,,无直接测试,P4,629
+F18-091,计划与目标,目标清除或重建时隔离旧用量,原始沿用,未实现,未实现,没有目标用量候选的生命周期处理,rust/src/sessions.rs:212 / rust/src/catalog.rs:557,,,,,无直接测试,P4,630
+F18-092,计划与目标,接入期间保留目标更新和清除顺序,原始沿用,未实现,未实现,Rust 没有接入时为目标事件单独处理读取边界,rust/src/sessions.rs:212 / rust/src/catalog.rs:557,,,,,无直接测试,P4,631
+F18-093,计划与目标,读取目标附件后采用复核时的用量,原始沿用,未实现,未实现,未实现目标附件复核及最新统计的返回,rust/src/catalog.rs:557,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,632
+F18-094,计划与目标,活跃目标用时本地递增和校准,原始沿用,前端直接复用,前端直接复用,本地计时逻辑可以复用，实际起算仍依赖目标数据,,,,,,无直接测试,P4,
+F18-095,计划与目标,轮次变化和返回前台后补读目标用量,原始沿用,未实现,未实现,工作台能安排补读，Rust 详情尚无可校准的目标状态及用量,rust/src/catalog.rs:557,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,633
+F18-096,计划与目标,静默补读让位于用户编辑和回执,原始沿用,未实现,未实现,浏览器取消逻辑已有，Rust 缺少真实目标详情和冲突语义,rust/src/catalog.rs:557,,,,,无直接测试,P4,634
+F18-097,计划与目标,区分重新制定目标和普通编辑,原始沿用,未实现,未实现,没有可信的当前目标、用量及版本，无法提供可用的重拟入口,rust/src/catalog.rs:557,,,,,无直接测试,P4,635
+F18-098,计划与目标,重新制定时查看原文、还原与确认,原始沿用,前端直接复用,前端直接复用,本地预填、对照和还原可以复用，提交及真实正文另需后端,,,,,,无直接测试,P4,
+F18-099,计划与目标,短屏重拟表单的阅读和确认,原始沿用,前端直接复用,前端直接复用,短屏样式和按钮尺寸不需要额外接口,,,,,,无直接测试,P4,
+F18-100,计划与目标,锁定重拟意图并在提交前双重核对,原始沿用,占位实现,占位实现,仍需可用控制快照、目标版本及受保护的编辑接口,rust/src/stubs.rs:96 / rust/src/catalog.rs:533,,,,,无直接测试,P4,647
+F18-101,计划与目标,显式重拟参数和版本必填校验,原始沿用,占位实现,占位实现,Rust 缺少重拟请求体、严格字段校验及业务转发,rust/src/stubs.rs:96,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,648
+F18-102,计划与目标,区分重拟重试与普通编辑的操作指纹,原始沿用,占位实现,占位实现,缺少目标操作接入既有回执和指纹机制,rust/src/stubs.rs:96,,,,,无直接测试,P4,653
+F18-103,计划与目标,重拟前排除本地在途消息和交互,原始沿用,占位实现,占位实现,未在目标编辑中检查本地活动及消息并发,rust/src/stubs.rs:96,,,,,无直接测试,P4,654
+F18-104,计划与目标,重拟核实原生最后一轮已经结束,原始沿用,占位实现,占位实现,没有重拟末轮元数据检查,rust/src/stubs.rs:96,,,,,无直接测试,P4,655
+F18-105,计划与目标,重拟排除原生队列与活动状态,原始沿用,占位实现,占位实现,缺少回查原生队列和会话状态的重拟路径,rust/src/stubs.rs:96,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,656
+F18-106,计划与目标,发送重拟请求前复核事件及输入变化,原始沿用,占位实现,占位实现,没有将事件序号和最终发送检查接到目标重拟,rust/src/stubs.rs:96,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,657
+F18-107,计划与目标,重拟仅替换已核验的活跃目标正文,原始沿用,占位实现,占位实现,没有受空闲条件约束的单次目标编辑和结果核验,rust/src/stubs.rs:96,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,658
+F18-108,计划与目标,重拟长目标在文件往返后再次核对空闲,原始沿用,占位实现,占位实现,没有跨文件读取和写入的条件复核,rust/src/stubs.rs:96,,,,原生目标重拟竞争与用量缺失,无直接测试,P4,659
+F18-109,计划与目标,窄屏浮窗的模式控件和操作布局,原始复核,前端直接复用,前端直接复用,共享界面提供三按钮布局、计划工具展开和窄屏交互。后端必须另行支持各按钮的读写条件。,,,,,,无直接测试,P4,
+F18-110,计划与目标,点击工作区非控件区域收起工作计划,统一补判,,前端直接复用,冒泡点击、选区保护和本地收起由工作台完成。已发消息的回执另行核对。,,,,,,,P4,
+F18-111,计划与目标,按显示偏好排列本轮和上次阶段,统一补判,,前端直接复用,阶段排序只改变共享页面投影。Rust 详情缺少本轮与上轮清单，持久偏好也未接通。,rust/src/stubs.rs:137 / rust/src/catalog.rs:557 / rust/src/preferences.rs:51-70,,,,,,P4,
+F18-112,计划与目标,在 Plan 模式生成或修订讨论方案,统一补判,,部分实现,有普通文本启动与指定轮次追加。缺少 Plan 模式、提案及其修订，不能正确选择生成或更新，也不能证明模式变化后能撤销提交。,rust/src/operations.rs:55-65 / rust/src/operations.rs:175-190 / rust/src/stubs.rs:94 / rust/src/stubs.rs:137-139 / rust/src/catalog.rs:557,NATIVE 证明通用消息可以启动和追加，未证明计划语义。,NATIVE,,,,P4,660
+F18-113,计划与目标,分开跟踪方案请求和进度请求的确认状态,统一补判,,部分实现,普通消息有发送和追加路径。缺少提案、整理中标志、原生阶段及确认时点，通用回执无法判定本轮是在核对方案还是进度。,rust/src/operations.rs:55-65 / rust/src/operations.rs:175-190 / rust/src/stubs.rs:137-139 / rust/src/catalog.rs:557,NATIVE 证明通用消息可以启动和追加，未证明计划语义。,NATIVE,,,,P4,664
+F18-114,计划与目标,目标创建期间只显示当前操作进度,统一补判,,前端直接复用,共享界面能按当前操作显示进度。目标写入和切换模式仍被拒绝，需使用可控延迟另测。,rust/src/stubs.rs:96 / rust/src/stubs.rs:106-107,,,,,,P4,
+F18-115,计划与目标,短屏确认应用计划工具与焦点恢复,统一补判,,前端直接复用,确认层的布局、取消和焦点恢复沿用共享组件。预检和实际暂停订阅仍走占位路径。,rust/src/stubs.rs:102-103,,,,,,P4,
+F19-001,模型与账户,读取单会话执行设置,原始沿用,占位实现,占位实现,接口返回空字段，尚未读取会话实际设置,rust/src/stubs.rs:106 / rust/src/stubs.rs:219,,,,,无直接测试,P4,531
+F19-002,模型与账户,状态栏模型及推理强度,原始沿用,部分实现,部分实现,有模型和强度摘要，未同步全部原生设置变化,rust/src/sessions.rs:149 / rust/src/sessions.rs:212,,,,,无直接测试,P4,559
+F19-003,模型与账户,并行加载模型和权限目录,原始沿用,占位实现,占位实现,模型和权限目录都返回空项,rust/src/stubs.rs:205 / rust/src/stubs.rs:206,,,,,无直接测试,P4,532
+F19-004,模型与账户,创建前枚举设备默认模型,原始沿用,占位实现,占位实现,无可用目录，不能验证真实默认选项,rust/src/stubs.rs:88 / rust/src/stubs.rs:205,,,,,无直接测试,P4,560
+F19-005,模型与账户,在创建对话框选择初始模型和推理强度,原始沿用,占位实现,占位实现,复用选择控件，但模型目录返回不可用和空列表，无法实际选择初始模型,rust/src/stubs.rs:88 / rust/src/stubs.rs:205,,,,,无直接测试,P4,561
+F19-006,模型与账户,会话按提供方查询模型,原始沿用,占位实现,占位实现,没有按提供方读取,rust/src/stubs.rs:100 / rust/src/stubs.rs:205,,,,,无直接测试,P4,562
+F19-007,模型与账户,模型分页与能力白名单,原始沿用,占位实现,占位实现,没有分页、隐藏过滤或能力投影,rust/src/stubs.rs:205,,,,,无直接测试,P4,563
+F19-008,模型与账户,原生查询按代次合并缓存,原始沿用,未实现,未实现,账号仅核验连接身份，其他目录及统计未取原生数据，无对应查询缓存,rust/src/catalog.rs:574 / rust/src/stubs.rs:203 / rust/src/stubs.rs:205,,,,,无直接测试,P4,564
+F19-009,模型与账户,切换模型联动推理选项,原始沿用,占位实现,占位实现,无原生目录或更新动作,rust/src/stubs.rs:100 / rust/src/stubs.rs:107,,,,,无直接测试,P4,601
+F19-010,模型与账户,Fast 服务档位开关,原始沿用,占位实现,占位实现,设置更新拒绝执行,rust/src/stubs.rs:107,,,,,无直接测试,P4,602
+F19-011,模型与账户,设置写入意图和重复提交,原始沿用,占位实现,占位实现,拒写，缺少设置指纹和结果对账,rust/src/stubs.rs:107,,,,,无直接测试,P4,565
+F19-012,模型与账户,单独保存后续轮次模型,原始沿用,占位实现,占位实现,缺少全部原生更新链路,rust/src/stubs.rs:107,,,,,无直接测试,P4,636
+F19-013,模型与账户,查询允许的命名权限模式,原始沿用,占位实现,占位实现,当前权限为空，无目录或策略判断,rust/src/stubs.rs:101 / rust/src/stubs.rs:206,,,,,无直接测试,P4,566
+F19-014,模型与账户,权限目录分页和旧版提示,原始沿用,占位实现,占位实现,固定空目录无法区分版本不支持和选择为空,rust/src/stubs.rs:206,,,,,无直接测试,P4,603
+F19-015,模型与账户,单独切换后续轮次权限,原始沿用,占位实现,占位实现,无命名权限写入,rust/src/stubs.rs:107,,,,,无直接测试,P4,604
+F19-016,模型与账户,同步终端或其他客户端设置,原始沿用,部分实现,部分实现,有部分摘要字段，未见设置通知合并和权限档位投影,rust/src/sessions.rs:149 / rust/src/sessions.rs:212,,,,,无直接测试,P4,567
+F19-017,模型与账户,记录并显示轮次重路由模型,原始沿用,未实现,未实现,摘要只有配置模型，缺少按轮记录与设置查询输出,rust/src/sessions.rs:212 / rust/src/stubs.rs:220,,,,,无直接测试,P4,568
+F19-018,模型与账户,按原生令牌用量估算上下文,原始沿用,未实现,未实现,未见令牌通知投影及上下文计算,rust/src/sessions.rs:212,,,,,无直接测试,P4,569
+F19-019,模型与账户,共享后台账户只读摘要,原始沿用,部分实现,部分实现,只映射 ChatGPT、API Key 和未登录三种身份，套餐固定为空,rust/src/catalog.rs:574 / rust/src/catalog.rs:583 / rust/src/stubs.rs:128,,,,,无直接测试,P4,533
+F19-020,模型与账户,账户活动统计和按日用量,原始沿用,占位实现,占位实现,固定不可用及空统计,rust/src/stubs.rs:81 / rust/src/stubs.rs:203,,,,原生登录、账户与外部依赖,无直接测试,P4,570
+F19-021,模型与账户,读取多组动态额度窗口,原始沿用,占位实现,占位实现,固定空目录且更新时间为零,rust/src/stubs.rs:87 / rust/src/stubs.rs:204,,,,原生登录、账户与外部依赖,无直接测试,P4,571
+F19-022,模型与账户,旧版单额度与不可用降级,原始沿用,占位实现,占位实现,只能模拟不可用，无法读取旧版数据,rust/src/stubs.rs:204,,,,,无直接测试,P4,605
+F19-023,模型与账户,额度刷新合并及变更通知,原始沿用,占位实现,占位实现,无原生额度订阅查询及缓存,rust/src/stubs.rs:87 / rust/src/stubs.rs:204,,,,,无直接测试,P4,606
+F19-024,模型与账户,仅为当前有效目标拉取额度,原始沿用,占位实现,占位实现,浏览器调度沿用，但服务端不提供有效额度,rust/src/stubs.rs:204,,,,,无直接测试,P4,607
+F19-025,模型与账户,保留上次有效额度并标旧,原始沿用,前端直接复用,前端直接复用,界面和缓存逻辑沿用，首次取得真实数值依赖额度接口,,,,,,无直接测试,P4,
+F19-026,模型与账户,状态栏剩余额度摘要,原始沿用,前端直接复用,前端直接复用,计算与交互沿用，实际数据源仍为占位,,,,,,无直接测试,P4,
+F19-027,模型与账户,额度重置时间与倒计时,原始沿用,前端直接复用,前端直接复用,格式化与可见性逻辑可直接复用,,,,,,无直接测试,P4,
+F19-028,模型与账户,全部额度详情,原始沿用,前端直接复用,前端直接复用,面板可复用，空额度时没有正常入口,,,,,,无直接测试,P4,
+F19-029,模型与账户,识别需核对额度的最新失败轮,原始沿用,未实现,未实现,控制快照未提供 quotaRecovery,rust/src/catalog.rs:534 / rust/src/stubs.rs:138,,,,,无直接测试,P4,534
+F19-030,模型与账户,区分额度耗尽、恢复及未知,原始沿用,未实现,未实现,没有恢复判定及控制返回值,rust/src/catalog.rs:534 / rust/src/stubs.rs:138,,,,,无直接测试,P4,608
+F19-031,模型与账户,额度异常期间前台定期复查,原始沿用,未实现,未实现,缺少恢复状态，无法触发提示后的对应核对流程,rust/src/catalog.rs:534 / rust/src/stubs.rs:138,,,,,无直接测试,P4,609
+F19-032,模型与账户,详情内模型与使用量,原始沿用,部分实现,部分实现,配置模型可见，缺重路由和上下文剩余估计,rust/src/sessions.rs:212 / rust/src/catalog.rs:555,,,,,无直接测试,P4,610
+F19-033,模型与账户,手动压缩尚不可用提示,原始沿用,前端直接复用,前端直接复用,复用同一不可用声明，未主张后端具备压缩能力,,,,,,无直接测试,P4,
+F19-034,模型与账户,目录缺少当前模型或推理值时保留原值,原始沿用,前端直接复用,前端直接复用,前端保留摘要原值，Rust 返回空目录时无法选择其他模型,,,,,,无直接测试,P4,
+F20-001,SSH 交互终端,按部署能力显示会话终端,原始沿用,未实现,未实现,部署固定声明 sshTerminal 为假且没有终端路由,rust/src/web.rs:235 / rust/src/stubs.rs:145,,,,独立终端,无直接测试,P5,689
+F20-002,SSH 交互终端,按需加载终端和预建握手,原始沿用,未实现,未实现,共享页面有延迟加载器，运行时无法协商终端 WSS,rust/src/stubs.rs:145,,,,,无直接测试,P5,708
+F20-003,SSH 交互终端,独立终端设备与身份握手,原始沿用,未实现,未实现,仅注册工作台事件通道,rust/src/stubs.rs:145 / rust/src/web.rs:263,,,,,无直接测试,P5,690
+F20-004,SSH 交互终端,终端首帧及页面容量,原始沿用,未实现,未实现,无终端首帧校验与页面计数,rust/src/stubs.rs:145,,,,,无直接测试,P5,709
+F20-005,SSH 交互终端,核验终端目标和服务账号边界,原始沿用,未实现,未实现,没有独立 PTY 授权链路,rust/src/stubs.rs:145,,,,,无直接测试,P5,710
+F20-006,SSH 交互终端,终端单独认证 SSH,原始沿用,未实现,未实现,工作台 SSH 连接没有复用为交互终端,rust/src/stubs.rs:145,,,,,无直接测试,P5,725
+F20-007,SSH 交互终端,Linux 会话目录启动,原始沿用,未实现,未实现,没有 PTY 启动和目录确认流程,rust/src/stubs.rs:145,,,,,无直接测试,P5,737
+F20-008,SSH 交互终端,Windows 临时终端与编码提示,原始沿用,未实现,未实现,Windows Codex 代理不提供独立 PTY,rust/src/stubs.rs:145,,,,,无直接测试,P5,738
+F20-009,SSH 交互终端,工作目录不可用时回退,原始沿用,未实现,未实现,没有目录失败原因和回退就绪帧,rust/src/stubs.rs:145,,,,,无直接测试,P5,751
+F20-010,SSH 交互终端,用户选择账号默认目录,原始沿用,未实现,未实现,无默认目录 PTY 模式。主线测试覆盖携带 defaultDirectory 的成功握手，未覆盖浏览器点击,rust/src/stubs.rs:145,,,,独立终端,无直接测试,P5,752
+F20-011,SSH 交互终端,终端就绪与临时会话告知,原始沿用,未实现,未实现,不提供 ready 控制帧,rust/src/stubs.rs:145,,,,,无直接测试,P5,753
+F20-012,SSH 交互终端,终端双向字节与背压,原始沿用,未实现,未实现,无终端二进制桥接,rust/src/stubs.rs:145,,,,独立终端,无直接测试,P5,739
+F20-013,SSH 交互终端,终端尺寸动态调整,原始沿用,未实现,未实现,无 resize 处理,rust/src/stubs.rs:145,,,,,无直接测试,P5,754
+F20-014,SSH 交互终端,无输入空闲告警和断开,原始沿用,未实现,未实现,无空闲计时与 idle 通知,rust/src/stubs.rs:145,,,,,无直接测试,P5,755
+F20-015,SSH 交互终端,终端在线持续复核,原始沿用,未实现,未实现,无交互通道持续复核,rust/src/stubs.rs:145,,,,,无直接测试,P5,756
+F20-016,SSH 交互终端,断开与终端审计,原始沿用,未实现,未实现,无终端错误映射或审计,rust/src/stubs.rs:145,,,,,无直接测试,P5,757
+F20-017,SSH 交互终端,持久终端命名空间,原始沿用,未实现,未实现,没有持久终端命名空间,rust/src/stubs.rs:145,,,,独立终端,无直接测试,P5,726
+F20-018,SSH 交互终端,持久能力探测和显式降级,原始沿用,未实现,未实现,没有 tmux 能力探测,rust/src/stubs.rs:145,,,,,无直接测试,P5,740
+F20-019,SSH 交互终端,默认接回或新建第一个终端,原始沿用,未实现,未实现,无托管终端选择器,rust/src/stubs.rs:145,,,,独立终端,无直接测试,P5,758
+F20-020,SSH 交互终端,多终端槽位与切换,原始沿用,未实现,未实现,共享组件无法连接服务端槽位,rust/src/stubs.rs:145,,,,,无直接测试,P5,773
+F20-021,SSH 交互终端,精确实例重连,原始沿用,未实现,未实现,缺少跨设备精确接回语义,rust/src/stubs.rs:145,,,,,无直接测试,P5,774
+F20-022,SSH 交互终端,关闭页面只脱离持久终端,原始沿用,未实现,未实现,没有脱离与持久实例语义,rust/src/stubs.rs:145,,,,,无直接测试,P5,775
+F20-023,SSH 交互终端,确认结束指定持久终端,原始沿用,未实现,未实现,无主动结束及确认帧,rust/src/stubs.rs:145,,,,,无直接测试,P5,776
+F20-024,SSH 交互终端,目录接口附带终端记录,原始沿用,未实现,未实现,目录无 terminalSlots 投影,rust/src/stubs.rs:145,,,,,无直接测试,P5,759
+F20-025,SSH 交互终端,终端状态持久化与冲突保护,原始沿用,未实现,未实现,无终端状态仓库,rust/src/stubs.rs:145,,,,,无直接测试,P5,741
+F20-026,SSH 交互终端,会话管理单次检查终端槽位,原始沿用,未实现,未实现,无脱离终端的状态查询,rust/src/stubs.rs:145,,,,,无直接测试,P5,786
+F20-027,SSH 交互终端,已接入窗格手动刷新,原始沿用,未实现,未实现,无连接内状态检查控制帧,rust/src/stubs.rs:145,,,,,无直接测试,P5,787
+F20-028,SSH 交互终端,终端前台状态轮询,原始沿用,未实现,未实现,没有前台活动探测和状态事件,rust/src/stubs.rs:145,,,,,无直接测试,P5,788
+F20-029,SSH 交互终端,终端浮窗收起和还原,原始沿用,前端直接复用,前端直接复用,收起与显示逻辑保留，Rust 关闭终端入口，当前无法进入,,,,,,无直接测试,P5,
+F20-030,SSH 交互终端,终端桌面拖动与最大化,原始沿用,前端直接复用,前端直接复用,共享布局存在，Rust 关闭终端入口,,,,,,无直接测试,P5,
+F20-031,SSH 交互终端,虚拟按键及修饰键,原始沿用,未实现,未实现,前端按键映射存在，缺少终端传输,rust/src/stubs.rs:145,,,,,无直接测试,P5,760
+F20-032,SSH 交互终端,手机输入法与回车保护,原始沿用,未实现,未实现,有输入法适配源码，无传输端,rust/src/stubs.rs:145,,,,,无直接测试,P5,761
+F20-033,SSH 交互终端,手动在终端恢复当前会话,原始沿用,未实现,未实现,命令构造器复用，缺少独立终端输入通道,rust/src/stubs.rs:145,,,,,无直接测试,P5,762
+F20-034,SSH 交互终端,系统粘贴保留原文及确认,原始沿用,未实现,未实现,系统粘贴拦截仍在组件中，终端发送不可用,rust/src/stubs.rs:145,,,,,无直接测试,P5,763
+F20-035,SSH 交互终端,按钮粘贴可追加一次回车,原始沿用,未实现,未实现,终端按钮路径依赖缺失的 PTY,rust/src/stubs.rs:145,,,,,无直接测试,P5,764
+F20-036,SSH 交互终端,终端粘贴偏好同步,原始复核,部分实现,部分实现,兼容格式可保存两个字段。当前核心模式未显示终端开关，主线完整外观还受三个新字段阻断。此项未实测开关保存。,rust/src/preferences.rs:51 / rust/src/preferences.rs:58 / rust/src/preferences.rs:86 / rust/src/web.rs:235,两个终端开关在核心模式中隐藏，保存仅有字段结构对照。,APPEAR-NOW / PAIR-APPEAR,OBS-02,新版完整外观与旧客户端互写,无直接测试,P5,807
+F20-037,SSH 交互终端,终端选字与复制,原始沿用,前端直接复用,前端直接复用,本地选字和冻结逻辑保留，Rust 关闭终端入口,,,,,,无直接测试,P5,
+F20-038,SSH 交互终端,终端面板随身份隔离清理,原始沿用,未实现,未实现,共享前端可以清理状态，Rust 缺终端授权和断连联动,rust/src/stubs.rs:145,,,,,无直接测试,P5,765
+F20-039,SSH 交互终端,桥接中拒绝非法控制帧,原始沿用,未实现,未实现,没有桥接中的文本控制解析,rust/src/stubs.rs:145,,,,,无直接测试,P5,766
+F20-040,SSH 交互终端,浏览器区分失效终端和未确认结束,原始沿用,前端直接复用,前端直接复用,客户端错误区分沿用，Rust 无终端路由，当前不可从工作台触达,,,,,,无直接测试,P5,
+F20-041,SSH 交互终端,检查结果失效和窗格替换保护,原始沿用,未实现,未实现,无连接内刷新及离线核对完整流程,rust/src/stubs.rs:145,,,,,无直接测试,P5,808
+F20-042,SSH 交互终端,浏览器拒绝矛盾的终端槽位记录,原始沿用,前端直接复用,前端直接复用,浏览器归并逻辑保留，Rust 当前没有对应槽位供给,,,,,,无直接测试,P5,
+F20-043,SSH 交互终端,无稳定账号的终端观察只留内存,原始沿用,未实现,未实现,没有终端状态投影或按账号能力区分的存储,rust/src/stubs.rs:145,,,,,无直接测试,P5,767
+F20-044,SSH 交互终端,目录终端观察按需核验身份,原始沿用,未实现,未实现,未在目录内按条件核查终端状态,rust/src/stubs.rs:145 / rust/src/web.rs:235,,,,,无直接测试,P5,768
+F20-045,SSH 交互终端,管理菜单中的终端状态和确认时间,原始沿用,前端直接复用,前端直接复用,菜单汇总和时间格式化可复用，Rust 当前不提供终端记录,,,,,,无直接测试,P5,
+F20-046,SSH 交互终端,浏览器暂存终端观察和检查结果,原始沿用,前端直接复用,前端直接复用,保留浏览器的有界缓存、竞态保护与清理路径，终端观察依赖尚未实现的后端,,,,,,无直接测试,P5,
+F20-047,SSH 交互终端,上层窗口打开时暂停终端输入,原始沿用,前端直接复用,前端直接复用,输入保护逻辑在前端，Rust 目前关闭终端入口,,,,,,无直接测试,P5,
+F20-048,SSH 交互终端,屏蔽终端输出触发的剪贴板和链接操作,原始沿用,前端直接复用,前端直接复用,模拟器注册逻辑原样存在，当前 Rust 终端不可接入,,,,,,无直接测试,P5,
+F20-049,SSH 交互终端,终端摘要固定在当前会话常用操作区,原始沿用,前端直接复用,前端直接复用,菜单条件及布局可复用，Rust 关闭终端且不返回槽位,,,,,,无直接测试,P5,
+F20-050,SSH 交互终端,终端检查按钮的忙碌反馈和无障碍名称,原始沿用,前端直接复用,前端直接复用,共享控件保留，Rust 关闭终端检查入口,,,,,,无直接测试,P5,
+F20-051,SSH 交互终端,离开会话管理时取消终端检查,原始沿用,前端直接复用,前端直接复用,浏览器具备取消和回包过滤逻辑，Rust 无可检查的终端连接,,,,,,无直接测试,P5,
+F20-052,SSH 交互终端,较新的终端观察压制迟到的失败提示,原始沿用,前端直接复用,前端直接复用,前端具备失败关联和提示条件，Rust 无终端状态查询,,,,,,无直接测试,P5,
+F20-053,SSH 交互终端,末个持久终端结束后撤下会话摘要,原始沿用,前端直接复用,前端直接复用,前端保留归并及隐藏行为，Rust 不提供终端实例观察,,,,,,无直接测试,P5,
+F20-054,SSH 交互终端,临时终端仅显示本地连接提示,原始沿用,前端直接复用,前端直接复用,本地提示逻辑可复用，Rust 当前不能建立临时终端,,,,,,无直接测试,P5,
+F20-055,SSH 交互终端,手机默认阅读终端输出,原始沿用,前端直接复用,前端直接复用,阅读与焦点处理在共享前端，Rust 当前无法开启终端,,,,,,无直接测试,P5,
+F20-056,SSH 交互终端,阅读模式直接发送常用按键,原始沿用,未实现,未实现,前端保留快捷键，Rust 没有把按键送入终端的桥接,rust/src/stubs.rs:145,,,,,无直接测试,P5,777
+F20-057,SSH 交互终端,阅读、命令和系统键盘原位切换,原始沿用,前端直接复用,前端直接复用,切换逻辑由页面承担，Rust 尚不能建立供切换使用的终端,,,,,,无直接测试,P5,
+F20-058,SSH 交互终端,命令键盘字母及单次大写,原始沿用,前端直接复用,前端直接复用,字母布局切换可复用，实际传输须先开放终端,,,,,,无直接测试,P5,
+F20-059,SSH 交互终端,命令键盘数字和两页符号,原始沿用,前端直接复用,前端直接复用,数字和标点布局可复用，Rust 终端入口关闭,,,,,,无直接测试,P5,
+F20-060,SSH 交互终端,命令键盘逐键输入及连续回车,原始沿用,未实现,未实现,浏览器完成按键编码，Rust 缺少 PTY 双向通道,rust/src/stubs.rs:145,,,,,无直接测试,P5,778
+F20-061,SSH 交互终端,扩展按键与光标定位,原始沿用,未实现,未实现,组件具备按键映射，Rust 还不能将序列交付终端,rust/src/stubs.rs:145,,,,,无直接测试,P5,779
+F20-062,SSH 交互终端,虚拟 Ctrl 加 V 走系统粘贴规则,原始沿用,前端直接复用,前端直接复用,组合键分流由共享组件处理，Rust 尚无可用终端,,,,,,无直接测试,P5,
+F20-063,SSH 交互终端,收起扩展按键撤销待用 Alt,原始沿用,前端直接复用,前端直接复用,按键状态在组件内处理，Rust 当前不能进入终端,,,,,手机输入与返回层级,无直接测试,P5,
+F20-064,SSH 交互终端,显式唤起手机系统键盘,原始沿用,前端直接复用,前端直接复用,前端可复用聚焦逻辑，Rust 尚无可打开的终端,,,,,,无直接测试,P5,
+F20-065,SSH 交互终端,系统键盘编辑与提交后收起,原始沿用,未实现,未实现,原生按键转换在客户端，Rust 缺终端字节传输,rust/src/stubs.rs:145,,,,,无直接测试,P5,780
+F20-066,SSH 交互终端,拒绝非活动输入框和失效按键事件,原始沿用,前端直接复用,前端直接复用,前端保留负向检查，Rust 禁用终端，不能据此认定已接通输入,,,,,,无直接测试,P5,
+F20-067,SSH 交互终端,候选输入期间锁定键盘切换与管理动作,原始沿用,前端直接复用,前端直接复用,候选保护由组件实现，Rust 关闭交互终端入口,,,,,手机输入与返回层级,无直接测试,P5,
+F20-068,SSH 交互终端,后续输入使迟到的粘贴和恢复失效,原始沿用,前端直接复用,前端直接复用,前端保留统一输入版本，Rust 暂无终端接收这些动作,,,,,,无直接测试,P5,
+F20-069,SSH 交互终端,管理按钮标明当前终端编号与展开状态,原始沿用,前端直接复用,前端直接复用,按钮名称及状态在共享组件中，Rust 没有终端就绪事件,,,,,手机输入与返回层级,无直接测试,P5,
+F20-070,SSH 交互终端,手机终端管理区与断开入口,原始沿用,前端直接复用,前端直接复用,共享组件保留管理布局及开关，Rust 尚无可用终端,,,,,,无直接测试,P5,
+F20-071,SSH 交互终端,手机按键分组、状态与焦点提示,原始沿用,前端直接复用,前端直接复用,无障碍属性和样式可复用，Rust 未启用终端,,,,,,无直接测试,P5,
+F20-072,SSH 交互终端,窄屏和横屏下的键盘与输出区重排,原始沿用,前端直接复用,前端直接复用,尺寸与样式处理在共享前端，Rust 无法实测交互窗格,,,,,,无直接测试,P5,
+F20-073,SSH 交互终端,跨越紧凑布局阈值时重置输入控件,原始沿用,前端直接复用,前端直接复用,布局切换由前端监听，Rust 当前无法建立终端,,,,,,无直接测试,P5,
+F20-074,SSH 交互终端,手机浏览器返回时收起终端,原始沿用,前端直接复用,前端直接复用,历史与焦点处理由共享页面提供，Rust 关闭终端入口,,,,,,无直接测试,P5,
+F20-075,SSH 交互终端,长目录和错误提示在终端内独立滚动,原始沿用,前端直接复用,前端直接复用,局部滚动样式随前端复用，Rust 没有终端状态供展示,,,,,,无直接测试,P5,
+F21-001,个人设置与多端协同,选择浅色和深色主题,原始复核,部分实现,部分实现,旧格式支持三种主题。主线仅修改主题也返回 422。完整外观中任一菜单字段或计划顺序字段都会被拒，旧格式只在省略三项后保存。,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:88,组合页单改 theme 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,新版完整外观与旧客户端互写,无直接测试,P5,789
+F21-002,个人设置与多端协同,跟随系统与浏览器配色,原始沿用,前端直接复用,前端直接复用,共享浏览器主题解析和监听,,,,,,无直接测试,P5,
+F21-003,个人设置与多端协同,首屏恢复设备配色,原始沿用,前端直接复用,前端直接复用,启动资源共用,,,,,,无直接测试,P5,
+F21-004,个人设置与多端协同,设备外观隔离与旧键认领,原始沿用,前端直接复用,前端直接复用,前端负责隔离设备布局,,,,,,无直接测试,P5,
+F21-005,个人设置与多端协同,读取账号级外观,原始复核,已实现,已实现,现有读取按同主体返回旧字段。菜单联读与计划顺序联读分别见 F21-090、F21-138。,rust/src/preferences.rs:23 / rust/src/preferences.rs:39,,,,,无直接测试,P5,
+F21-006,个人设置与多端协同,多端修改外观的版本冲突,原始复核,部分实现,部分实现,合法旧格式在事务内复核授权和修订。主线整包在进入修订检查前被拒，实测旧修订整包 422，省略菜单及计划顺序三个字段才是 409。,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:117 / rust/src/preferences.rs:120 / rust/src/preferences.rs:132,兼容请求写入并升至修订 1 后，过期整包 422，过期兼容格式 409。,APPEAR-NOW / PAIR-APPEAR,OBS-02,新版完整外观与旧客户端互写,无直接测试,P5,711
+F21-007,个人设置与多端协同,旧版外观转换,原始沿用,未实现,未实现,Rust 仅打开独立新库，读取时去掉版本字段，不转换历史配置,rust/src/preferences.rs:23,,,,,无直接测试,P5,691
+F21-008,个人设置与多端协同,编辑聊天内容宽度,原始沿用,部分实现,部分实现,Rust 旧格式校验相同范围。原版工作台单独将宽度从 90 改为 64 时，整包含菜单字段，实测 422 且回读修订未变,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:89,组合页单改 chatWidth 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,无直接测试,P5,790
+F21-009,个人设置与多端协同,状态栏项目显隐,原始沿用,部分实现,部分实现,Rust 旧格式识别九项。原版工作台单独隐藏模型状态实测 422，修订未变。具体模型和额度数据见 F19,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:90,组合页单改 statusFields 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,无直接测试,P5,791
+F21-010,个人设置与多端协同,状态栏项目调序,原始沿用,部分实现,部分实现,Rust 旧格式保留数组顺序。原版工作台单独下移推理强度实测 422，未写入新顺序,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:124,组合页单改 statusFields 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,无直接测试,P5,792
+F21-011,个人设置与多端协同,完整渲染已加载的会话消息,原始沿用,部分实现,部分实现,复用原版渲染，旧格式能保存开关。原版工作台单独开启完整渲染实测 422，设置回读为空,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:56 / rust/src/preferences.rs:123,组合页单改 renderAllMessages 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,无直接测试,P5,793
+F21-012,个人设置与多端协同,侧栏悬停预览,原始沿用,前端直接复用,前端直接复用,共享侧栏状态机,,,,,,无直接测试,P5,
+F21-013,个人设置与多端协同,固定或收起桌面侧栏,原始沿用,前端直接复用,前端直接复用,纯设备布局状态,,,,,,无直接测试,P5,
+F21-014,个人设置与多端协同,拖动会话列表分隔线,原始沿用,前端直接复用,前端直接复用,复用前端拖动与边界,,,,,,无直接测试,P5,
+F21-015,个人设置与多端协同,键盘调整列表宽度,原始沿用,前端直接复用,前端直接复用,键盘行为由共享组件处理,,,,,,无直接测试,P5,
+F21-016,个人设置与多端协同,聊天全屏与退出,原始复核,前端直接复用,前端直接复用,不依赖新后端操作,,,,,,无直接测试,P5,
+F21-017,个人设置与多端协同,当前页会话定位,原始沿用,前端直接复用,前端直接复用,定位逻辑在共享页面，后续重新授权另核对,,,,,,无直接测试,P5,
+F21-018,个人设置与多端协同,按原生账号读目标偏好,原始沿用,已实现,已实现,连接核验身份后按四重范围读回单目标偏好。新增的顶层排序字段不在此范围内,rust/src/connections.rs:369 / rust/src/preferences.rs:197 / rust/src/preferences.rs:216,,,,,仅套件通过,P5,
+F21-019,个人设置与多端协同,临时偏好不回灌,原始沿用,部分实现,部分实现,无作用域不可写，前端可以临时整理。Rust 固定建连时的账号范围，身份改变会令连接失效，缺少同代次从未核实状态恢复的路径,rust/src/preferences.rs:212 / rust/src/preferences.rs:218 / rust/src/connections.rs:96 / rust/src/connections.rs:366 / rust/src/connections.rs:388,,,,旧客户端修改和临时账号恢复,无直接测试,P5,671
+F21-020,个人设置与多端协同,限制列表模式只读偏好,原始沿用,未实现,未实现,可写标志取决于是否有账号范围，无会话允许列表门槛，也未注册排序入口,rust/src/preferences.rs:213 / rust/src/preferences.rs:237 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,672
+F21-021,个人设置与多端协同,优先显示目录而不阻塞偏好,原始沿用,部分实现,部分实现,前端延时开放相同，Rust 缺服务端等待恢复的读协调,rust/src/preferences.rs:216,,,,,无直接测试,P5,673
+F21-022,个人设置与多端协同,偏好并发排队与取消,原始沿用,未实现,未实现,有数据库连接池，无同等用户分队列、公平等待语义,rust/src/preferences.rs:216 / rust/src/preferences.rs:231,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,674
+F21-023,个人设置与多端协同,偏好版本冲突回滚,原始沿用,已实现,已实现,单目标事务检查修订并在提交后推进偏好版本，原前端重读冲突记录。未涵盖新增多目标事务,rust/src/preferences.rs:260 / rust/src/preferences.rs:264 / rust/src/preferences.rs:272 / rust/src/preferences.rs:273 / rust/src/events.rs:156 / rust/src/events.rs:169,,,,,无直接测试,P5,
+F21-024,个人设置与多端协同,首次引用会话的目录核对,原始沿用,部分实现,部分实现,Rust 校验数量、格式、身份和版本，未逐个核验新引用及去重,rust/src/preferences.rs:241 / rust/src/preferences.rs:242 / rust/src/preferences.rs:250,,,,,无直接测试,P5,675
+F21-025,个人设置与多端协同,删除与首次置顶竞争,原始沿用,未实现,未实现,Rust 没有对应删除标记和事务前交叉检查,rust/src/preferences.rs:264 / rust/src/preferences.rs:268,,,,,无直接测试,P5,712
+F21-026,个人设置与多端协同,置顶或取消单个会话,原始沿用,部分实现,部分实现,单目标置顶和变化提示存在，缺目录新增引用复核、冷置顶补读与换区序位处理,rust/src/preferences.rs:231 / rust/src/preferences.rs:273,,,,,无直接测试,P5,713
+F21-027,个人设置与多端协同,按可见消息版本自动已读,原始沿用,部分实现,部分实现,支持保存已读键值，实时摘要缺 lastAgentVersion，界面无法据此点亮未读或触发自动保存。新增引用核查也有差异，见 F09-029,rust/src/preferences.rs:246 / rust/src/preferences.rs:268 / rust/src/sessions.rs:204 / rust/src/sessions.rs:213,,,,旧客户端修改和临时账号恢复,无直接测试,P5,676
+F21-028,个人设置与多端协同,批量置顶与取消,原始沿用,部分实现,部分实现,已有单目标偏好提交及数量上限，缺新增引用核验和原序位保留逻辑,rust/src/preferences.rs:231,,,,,无直接测试,P5,727
+F21-029,个人设置与多端协同,批量标记已读,原始沿用,部分实现,部分实现,可以保存多个已读标记，摘要缺少 lastAgentVersion，所选行会写入空值，无法按实际版本清除未读。缺新增引用校验,rust/src/preferences.rs:247 / rust/src/sessions.rs:204 / rust/src/sessions.rs:213,,,,旧客户端修改和临时账号恢复,无直接测试,P5,692
+F21-030,个人设置与多端协同,拖动手动排序,原始沿用,未实现,未实现,界面可拖动。新版单目标和跨目标均走未注册的排序接口，现有单目标偏好接口不能完成该操作,rust/src/preferences.rs:190 / rust/src/preferences.rs:213 / rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/web.rs:274 / rust/src/web.rs:278,组合页单目标与跨目标换位均 405，界面回读并还原。,ORDER-NOW / PAIR-ORDER,OBS-01,跨目标排序及隐藏顺序、触摸排序用例的列表总数依赖,无直接测试,P5,816
+F21-031,个人设置与多端协同,键盘移动会话顺序,原始沿用,未实现,未实现,键盘事件仍可触发，但新版改用未注册的排序接口，无法让该次移动持久化,rust/src/preferences.rs:190 / rust/src/preferences.rs:213 / rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/web.rs:274 / rust/src/web.rs:278,组合页单目标与跨目标换位均 405，界面回读并还原。,ORDER-NOW / PAIR-ORDER,OBS-01,跨目标排序及隐藏顺序,无直接测试,P5,817
+F21-032,个人设置与多端协同,切换账户时清理偏好缓存,原始沿用,前端直接复用,前端直接复用,复用前端缓存清理与回执范围核查。排序提交能力单独判断,,,,,,无直接测试,P5,
+F21-033,个人设置与多端协同,删除后的延迟个人数据清理,原始沿用,未实现,未实现,Rust 暂无此清理队列和重启续作,rust/src/preferences.rs:197,,,,永久删除只作合成验收,无直接测试,P5,714
+F21-034,个人设置与多端协同,按 Web 主体同步常用提示词,原始沿用,已实现,已实现,按用户和工作区读取，空库返回空项和版本零,rust/src/preferences.rs:145 / rust/src/preferences.rs:148,,,,,无直接测试,P5,
+F21-035,个人设置与多端协同,从当前输入新增常用提示词,原始沿用,已实现,已实现,按字符数、条数和去重检查,rust/src/preferences.rs:159,,,,,无直接测试,P5,
+F21-036,个人设置与多端协同,提示词库布局自适应,原始沿用,前端直接复用,前端直接复用,共享弹窗排版,,,,,,无直接测试,P5,
+F21-037,个人设置与多端协同,提示词拖放和键盘重排,原始沿用,已实现,已实现,保持数组顺序，内容相同时不递增版本,rust/src/preferences.rs:176,,,,,无直接测试,P5,
+F21-038,个人设置与多端协同,移除单条提示词,原始沿用,已实现,已实现,保存更新后的数组,rust/src/preferences.rs:159,,,,,无直接测试,P5,
+F21-039,个人设置与多端协同,清空提示词库,原始沿用,已实现,已实现,支持按当前版本保存空集合,rust/src/preferences.rs:170,,,,,无直接测试,P5,
+F21-040,个人设置与多端协同,核对提示词保存结果,原始沿用,已实现,已实现,版本冲突拒绝，支持同值无变更,rust/src/preferences.rs:170 / rust/src/preferences.rs:173,,,,,无直接测试,P5,
+F21-041,个人设置与多端协同,选择收藏文本并触发提示词发送事件,原始沿用,前端直接复用,前端直接复用,编辑器门控与事件复用，实际消息投递见 F12-022,,,,,,无直接测试,P5,
+F21-042,个人设置与多端协同,同名会话独立保存输入,原始沿用,前端直接复用,前端直接复用,复用草稿容器,,,,,,无直接测试,P5,
+F21-043,个人设置与多端协同,发送预检前快照和有条件恢复,原始沿用,前端直接复用,前端直接复用,不依赖后端快照存储,,,,,,无直接测试,P5,
+F21-044,个人设置与多端协同,换代后的手动恢复草稿,原始沿用,已实现,已实现,Rust 返回作用域，前端决定是否允许恢复,rust/src/connections.rs:369 / rust/src/preferences.rs:216,,,,,无直接测试,P5,
+F21-045,个人设置与多端协同,目标撤权清理草稿,原始沿用,前端直接复用,前端直接复用,共享内存清理逻辑,,,,,,无直接测试,P5,
+F21-046,个人设置与多端协同,回看最近输入并继续编辑,原始沿用,前端直接复用,前端直接复用,复用输入历史与光标处理,,,,,,无直接测试,P5,
+F21-047,个人设置与多端协同,按需补读更旧输入,原始沿用,部分实现,部分实现,支持普通历史回读，归档及部分内容尚缺,rust/src/catalog.rs:421,,,,,无直接测试,P5,677
+F21-048,个人设置与多端协同,剪贴板按钮插入文字,原始沿用,前端直接复用,前端直接复用,本地插入，附件另列,,,,,,无直接测试,P5,
+F21-049,个人设置与多端协同,剪切全部输入,原始沿用,前端直接复用,前端直接复用,共享剪贴板与引用判断,,,,,,无直接测试,P5,
+F21-050,个人设置与多端协同,展开头像菜单与定位,原始沿用,前端直接复用,前端直接复用,菜单开合与定位在共享组件中完成,,,,,,无直接测试,P5,
+F21-051,个人设置与多端协同,账号菜单键盘操作,原始沿用,前端直接复用,前端直接复用,键盘事件处理纯浏览器,,,,,,无直接测试,P5,
+F21-052,个人设置与多端协同,工作台标签页键盘切换,原始沿用,前端直接复用,前端直接复用,共享标签组件,,,,,,无直接测试,P5,
+F21-053,个人设置与多端协同,模态窗口焦点循环,原始沿用,前端直接复用,前端直接复用,通用焦点工具,,,,,,无直接测试,P5,
+F21-054,个人设置与多端协同,关闭弹层恢复原触发器,原始沿用,前端直接复用,前端直接复用,不调用审批或提交接口,,,,,真实触屏与辅助技术,无直接测试,P5,
+F21-055,个人设置与多端协同,防止拖选误关遮罩,原始沿用,前端直接复用,前端直接复用,共享遮罩事件判断,,,,,,无直接测试,P5,
+F21-056,个人设置与多端协同,状态栏随宽度折叠与展开,原始沿用,前端直接复用,前端直接复用,前端复用观察器和布局,,,,,,无直接测试,P5,
+F21-057,个人设置与多端协同,工作台侧栏导航互斥,原始沿用,前端直接复用,前端直接复用,只负责切换已有面板，权限和数据独立核验,,,,,,无直接测试,P5,
+F21-058,个人设置与多端协同,系统设置分类导航,原始沿用,前端直接复用,前端直接复用,标签切换在浏览器完成，部署能力见 F01,,,,,,无直接测试,P5,
+F21-059,个人设置与多端协同,恢复默认外观草稿,原始沿用,前端直接复用,前端直接复用,草稿重置共用，保存受新字段兼容问题影响，见 F21-006,,,,,,无直接测试,P5,
+F21-060,个人设置与多端协同,设置保存成功反馈,原始沿用,前端直接复用,前端直接复用,成功提示条件直接复用，当前 Rust 无法接受新工作台的完整设置请求，见 F21-006,,,,,,无直接测试,P5,
+F21-061,个人设置与多端协同,桌面全屏隐藏或展开输入区,原始沿用,前端直接复用,前端直接复用,只更改工作台布局,,,,,,无直接测试,P5,
+F21-062,个人设置与多端协同,私有个人数据库独立存放,原始沿用,部分实现,部分实现,单独建立个人库的外观和阅读表，缺菜单及其他会话级投影。个人库建表未使用主库初始化事务,rust/src/store.rs:158 / rust/src/store.rs:173,,,,,无直接测试,P5,678
+F21-063,个人设置与多端协同,限制外观数据库并发,原始复核,部分实现,部分实现,已有异步数据库池，未见独立四槽与相同的快速失败策略。主线完整外观在字段解析时已被拒。,rust/src/preferences.rs:41 / rust/src/preferences.rs:117,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,693
+F21-064,个人设置与多端协同,会话删除清理的队列限额,原始沿用,未实现,未实现,无持久删除清理器,rust/src/preferences.rs:197,,,,,无直接测试,P5,694
+F21-065,个人设置与多端协同,持久登记跨库清理意图,原始沿用,未实现,未实现,未消费清理意图,rust/src/preferences.rs:197,,,,,无直接测试,P5,695
+F21-066,个人设置与多端协同,按项隔离损坏偏好并通报变更,原始沿用,未实现,未实现,只有普通偏好更新后的唤醒，未见按删除清理结果隔离损坏行并通知所属账号的处理,rust/src/preferences.rs:268 / rust/src/preferences.rs:274 / rust/src/sessions.rs:413,,,,,无直接测试,P5,715
+F21-067,个人设置与多端协同,退出时排空个人清理任务,原始沿用,未实现,未实现,关停只见取消信号与服务器排空，无个人数据清理队列及其排空,rust/src/main.rs:132 / rust/src/main.rs:134,,,,,无直接测试,P5,716
+F21-068,个人设置与多端协同,桌面全部操作的两行预览,原始沿用,前端直接复用,前端直接复用,共用折叠和显示逻辑，保存顺序见 F21-087,,,,,,无直接测试,P5,
+F21-069,个人设置与多端协同,常用操作随会话筛选,原始沿用,前端直接复用,前端直接复用,复用过滤与空态逻辑，跨端持久化另列,,,,,,无直接测试,P5,
+F21-070,个人设置与多端协同,两区共用操作状态与执行检查,原始沿用,前端直接复用,前端直接复用,两区共用入口判断，实际写入权限与回执分别见 F10、F22、F23,,,,,,无直接测试,P5,
+F21-071,个人设置与多端协同,手机全屏菜单定位与分区滚动,原始沿用,前端直接复用,前端直接复用,使用相同的响应式布局和滚动容器，设备实测另核,,,,,,无直接测试,P5,
+F21-072,个人设置与多端协同,分区进入编辑与返回原按钮,原始沿用,前端直接复用,前端直接复用,编辑切换与焦点归还由原组件负责,,,,,,无直接测试,P5,
+F21-073,个人设置与多端协同,添加和移除常用操作,原始沿用,前端直接复用,前端直接复用,增删只改界面草稿，服务端校验见 F21-086,,,,,,无直接测试,P5,
+F21-074,个人设置与多端协同,全部操作只排序且保留隐藏条目,原始沿用,前端直接复用,前端直接复用,共用固定全集编辑界面，完整性校验另列,,,,,,无直接测试,P5,
+F21-075,个人设置与多端协同,拖动菜单手柄预览和落位,原始沿用,前端直接复用,前端直接复用,触控或鼠标排序均用同一前端处理,,,,,,无直接测试,P5,
+F21-076,个人设置与多端协同,长菜单拖动到边缘自动滚动,原始沿用,前端直接复用,前端直接复用,原编辑器依据实际滚动位置调整排序，不要求后端支持,,,,,,无直接测试,P5,
+F21-077,个人设置与多端协同,取消菜单拖动和分层退出,原始沿用,前端直接复用,前端直接复用,原组件清理动画与监听，退出不提交本地编辑,,,,,,无直接测试,P5,
+F21-078,个人设置与多端协同,按键或点箭头移动菜单项,原始沿用,前端直接复用,前端直接复用,无需指针即可调整本地菜单顺序,,,,,,无直接测试,P5,
+F21-079,个人设置与多端协同,分区恢复默认与放弃菜单草稿,原始沿用,前端直接复用,前端直接复用,前端独立维护恢复默认和取消行为,,,,,,无直接测试,P5,
+F21-080,个人设置与多端协同,保存中锁定菜单编辑和保留失败反馈,原始沿用,前端直接复用,前端直接复用,锁定与失败提示共用，Rust 无法接收当前菜单保存请求,,,,,手机输入与返回层级,无直接测试,P5,
+F21-081,个人设置与多端协同,设备菜单缓存校验与回退,原始沿用,前端直接复用,前端直接复用,复用浏览器本地解析，不能据此认定服务器已保存菜单,,,,,,无直接测试,P5,
+F21-082,个人设置与多端协同,并发编辑保留冲突草稿,原始沿用,前端直接复用,前端直接复用,冲突展示和按钮禁用由界面负责，收到新版本的条件见 F21-093,,,,,,无直接测试,P5,
+F21-083,个人设置与多端协同,相同菜单草稿免重复写入,原始沿用,前端直接复用,前端直接复用,复用前端比较，当前 Rust 无法提供含菜单的权威设置，不能由此推断跨端同步有效,,,,,,无直接测试,P5,
+F21-084,个人设置与多端协同,保存单区时核对最新设置,原始复核,部分实现,部分实现,有旧格式修订比较。两个菜单字段或 planStageOrder 中任一出现就会在进入处理函数之前被拒绝。,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:120,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,OBS-02,新版完整外观与旧客户端互写,无直接测试,P5,794
+F21-085,个人设置与多端协同,菜单提交结果不明时回读核对,原始沿用,部分实现,部分实现,可读旧外观，但响应无权威菜单字段，现有前端合并后可能保留本机数组，无法可靠核对写入,rust/src/preferences.rs:23 / rust/src/preferences.rs:51 / rust/src/preferences.rs:86,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,新版完整外观与旧客户端互写,无直接测试,P5,795
+F21-086,个人设置与多端协同,校验常用操作的有序子集,原始沿用,未实现,未实现,Rust 没有此字段，合法列表也被拒绝，不能用非法载荷同样失败证明校验已实现,rust/src/preferences.rs:51 / rust/src/preferences.rs:52 / rust/src/preferences.rs:86,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,679
+F21-087,个人设置与多端协同,校验全部操作完整排列,原始沿用,未实现,未实现,无完整动作顺序模型，不能接受合法自定义排列,rust/src/preferences.rs:51 / rust/src/preferences.rs:86,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,680
+F21-088,个人设置与多端协同,旧客户端省略菜单字段时保留设置,原始沿用,未实现,未实现,旧格式可提交但无菜单默认、保留和显式清空语义,rust/src/preferences.rs:52 / rust/src/preferences.rs:123,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,新版完整外观与旧客户端互写,无直接测试,P5,742
+F21-089,个人设置与多端协同,分开存放菜单以兼容旧外观记录,原始沿用,未实现,未实现,Rust 独立新库未建立或联读 session_menus,rust/src/store.rs:173 / rust/src/preferences.rs:25 / rust/src/preferences.rs:125,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,717
+F21-090,个人设置与多端协同,菜单按 Web 用户与工作区隔离,原始沿用,未实现,未实现,仅旧外观按同样主体隔离，菜单表及两组设置均缺失,rust/src/store.rs:173 / rust/src/preferences.rs:25,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,728
+F21-091,个人设置与多端协同,菜单变更只向同主体通知新修订,原始复核,未实现,未实现,尚无按主体发送菜单、勿扰和计划排序修订的路径。其他目标状态通知不能触发等价刷新。,rust/src/preferences.rs:132 / rust/src/events.rs:166,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,新版完整外观与旧客户端互写,无直接测试,P5,796
+F21-092,个人设置与多端协同,菜单排序与提醒撤回分开处理,原始复核,未实现,未实现,缺少菜单与计划顺序变更信号，未按勿扰差集单独撤回提醒。,rust/src/preferences.rs:107 / rust/src/preferences.rs:132 / rust/src/events.rs:166,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,797
+F21-093,个人设置与多端协同,打开菜单时同步其他设备的顺序,原始沿用,未实现,未实现,Rust 缺少此事件和两组顺序的权威读取，页面共用不能完成跨设备刷新,rust/src/events.rs:166 / rust/src/preferences.rs:25,,,,,无直接测试,P5,809
+F21-094,个人设置与多端协同,从任务面板返回原菜单位置,原始沿用,前端直接复用,前端直接复用,保留原 DOM 和滚动位置由共享工作台完成,,,,,,无直接测试,P5,
+F21-095,个人设置与多端协同,滑动露出菜单时阻止点击穿透,原始沿用,前端直接复用,前端直接复用,由共享手势与页面层级控制，任务手势门槛另见 F18-085、F18-086,,,,,手机输入与返回层级,无直接测试,P5,
+F21-096,个人设置与多端协同,任务返回后恢复菜单焦点,原始沿用,前端直接复用,前端直接复用,前端可恢复焦点，触发器失效的跨设备变更另依赖 F21-093,,,,,,无直接测试,P5,
+F21-097,个人设置与多端协同,区分菜单二次右滑与直接进入任务,原始沿用,前端直接复用,前端直接复用,只处理导航层级，不发送原生管理请求,,,,,,无直接测试,P5,
+F21-098,个人设置与多端协同,新增会话引用遇短暂占用后单次提交,原始沿用,未实现,未实现,Rust 单次写主库，缺个人库删除标记检查及相应短暂退避,rust/src/preferences.rs:259 / rust/src/preferences.rs:268 / rust/src/preferences.rs:273,,,,,无直接测试,P5,729
+F21-099,个人设置与多端协同,重试前再查删除序号与持久标记,原始沿用,未实现,未实现,未接入删除记录，也无等待后再次检查的路径,rust/src/preferences.rs:264 / rust/src/preferences.rs:268 / rust/src/store.rs:173,,,,,无直接测试,P5,743
+F21-100,个人设置与多端协同,个人库等待后复核登录和目标归属,原始沿用,未实现,未实现,Rust 有常规目标查询，但不存在个人库占用后再次进入事务核验的路径,rust/src/preferences.rs:237 / rust/src/preferences.rs:261,,,,,无直接测试,P5,744
+F21-101,个人设置与多端协同,重试后验证同一连接和原生账号,原始沿用,未实现,未实现,正常提交有连接和身份校验，缺等待个人库后再核验原范围的分支,rust/src/preferences.rs:237 / rust/src/preferences.rs:259 / rust/src/preferences.rs:262,,,,,无直接测试,P5,745
+F21-102,个人设置与多端协同,个人库等待后拒绝覆盖新修订,原始沿用,未实现,未实现,Rust 普通写有版本比较，缺个人库释放锁后的第二次提交检查,rust/src/preferences.rs:264 / rust/src/preferences.rs:268,,,,,无直接测试,P5,746
+F21-103,个人设置与多端协同,只对个人库明确忙错误退避,原始沿用,未实现,未实现,Rust 写入偏好时未查个人库，无该错误分类,rust/src/preferences.rs:260 / rust/src/preferences.rs:268,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,718
+F21-104,个人设置与多端协同,个人库持续占用后停止尝试,原始沿用,未实现,未实现,Rust 未执行跨库删除检查和三次以内的退避,rust/src/preferences.rs:259 / rust/src/preferences.rs:268,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,730
+F21-105,个人设置与多端协同,编辑菜单不执行对应会话命令,原始沿用,部分实现,部分实现,旧外观写入与原生操作分离，但新菜单请求被拒绝，尚无法完成无副作用的保存,rust/src/preferences.rs:51 / rust/src/preferences.rs:86 / rust/src/preferences.rs:125,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,798
+F21-106,个人设置与多端协同,菜单和外观整笔提交或回滚,原始复核,未实现,未实现,当前事务仅保存旧外观，未在同一事务内更新菜单、计划排序及共享修订。任一步失败后的共同回滚无从验证。,rust/src/preferences.rs:117 / rust/src/preferences.rs:125 / rust/src/preferences.rs:132,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,OBS-02,新版完整外观与旧客户端互写,无直接测试,P5,781
+F21-107,个人设置与多端协同,窄屏编辑器保留可达的尾项和保存栏,原始沿用,前端直接复用,前端直接复用,响应式布局直接使用主线编辑器,,,,,,无直接测试,P5,
+F21-108,个人设置与多端协同,个人库中的菜单数据异常时拒绝读取,原始沿用,未实现,未实现,Rust 登录主体可读取旧外观 JSON，但未读取或验证独立菜单记录,rust/src/preferences.rs:20 / rust/src/preferences.rs:25 / rust/src/store.rs:173,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,747
+F21-109,个人设置与多端协同,空个人库建表一次提交,原始复核,部分实现,部分实现,已有独立个人库，只初始化外观和阅读表。缺少菜单、计划排序以及首次按需建表的同等事务边界。,rust/src/store.rs:158 / rust/src/store.rs:160 / rust/src/store.rs:173 / rust/src/store.rs:176 / rust/src/store.rs:177,,,,,无直接测试,P5,696
+F21-110,个人设置与多端协同,读取跨目标序位并兼容旧偏好,原始沿用,部分实现,部分实现,Rust 能读写旧偏好，未将新序位独立投影到响应顶层。旧库接管不在试用范围内,rust/src/preferences.rs:191 / rust/src/preferences.rs:197 / rust/src/preferences.rs:208 / rust/src/preferences.rs:213,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,719
+F21-111,个人设置与多端协同,只由服务端分配排序序位,原始沿用,部分实现,部分实现,Rust 的旧写入结构拒绝未知字段，但没有生成和保存服务器序位的排序接口,rust/src/preferences.rs:190 / rust/src/preferences.rs:224 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,731
+F21-112,个人设置与多端协同,单目标偏好编辑保留跨目标序位,原始沿用,未实现,未实现,Rust 写入时只序列化 pins、manualOrder 和 seen，没有从旧记录合并服务器序位,rust/src/preferences.rs:191 / rust/src/preferences.rs:268 / rust/src/preferences.rs:270,,,,,无直接测试,P5,732
+F21-113,个人设置与多端协同,置顶换区仅清除移动行的原序位,原始沿用,未实现,未实现,Rust 有置顶数组但没有跨区序位或按换区集合清理逻辑,rust/src/preferences.rs:191 / rust/src/preferences.rs:241 / rust/src/preferences.rs:268,,,,,无直接测试,P5,733
+F21-114,个人设置与多端协同,按允许列表裁剪四类会话偏好,原始沿用,未实现,未实现,Rust 未按允许列表裁剪已存集合，也没有序位投影,rust/src/preferences.rs:197 / rust/src/preferences.rs:208 / rust/src/preferences.rs:213,,,,,无直接测试,P5,681
+F21-115,个人设置与多端协同,首次偏好提交前重新核验原生身份,原始沿用,已实现,已实现,Rust 的单目标写入同样在主库事务前直接读取账号并比较建连身份，变化时使连接失效。多目标排序不在此结论内,rust/src/preferences.rs:237 / rust/src/preferences.rs:238 / rust/src/preferences.rs:259 / rust/src/preferences.rs:261 / rust/src/connections.rs:96 / rust/src/connections.rs:100 / rust/src/connections.rs:104 / rust/src/rpc.rs:101,,,,,无直接测试,P5,
+F21-116,个人设置与多端协同,自动已读等待在途排序回执,原始沿用,部分实现,部分实现,共享页面保留等待和去重逻辑，Rust 能写 seen，但缺少排序接口及触发自动已读所需的 lastAgentVersion,rust/src/preferences.rs:194 / rust/src/preferences.rs:246 / rust/src/preferences.rs:264 / rust/src/preferences.rs:425 / rust/src/sessions.rs:204 / rust/src/sessions.rs:213,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,818
+F21-117,个人设置与多端协同,排序请求的逐目标字段和容量,原始沿用,未实现,未实现,Rust 没有注册会话排序路由，普通偏好请求也没有逐目标 positions 模型,rust/src/preferences.rs:425 / rust/src/preferences.rs:430 / rust/src/stubs.rs:226,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,697
+F21-118,个人设置与多端协同,跨目标位置必须构成连续排列,原始沿用,未实现,未实现,现有 Rust 只限制单目标数组长度，没有合并位置或连续排列校验,rust/src/preferences.rs:191 / rust/src/preferences.rs:425 / rust/src/stubs.rs:226,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,720
+F21-119,个人设置与多端协同,排序前一次核准全部参与目标,原始沿用,未实现,未实现,Rust 只验证单目标偏好请求，缺在原生读取前对参与目标整组授权的入口,rust/src/preferences.rs:237 / rust/src/preferences.rs:425 / rust/src/stubs.rs:226,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,721
+F21-120,个人设置与多端协同,排序逐目标占用名额与整体超时,原始沿用,未实现,未实现,Rust 未提供逐目标申请和释放偏好名额的排序流程，数据库连接池也不能代替目标级排队,rust/src/preferences.rs:231 / rust/src/preferences.rs:425 / rust/src/stubs.rs:226,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,跨目标排序及隐藏顺序,无直接测试,P5,734
+F21-121,个人设置与多端协同,排序逐目标核对原生账号范围,原始沿用,未实现,未实现,Rust 现有单目标账号绑定可作为基础，但没有多目标范围核对和整体失败语义,rust/src/connections.rs:366 / rust/src/preferences.rs:238 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,748
+F21-122,个人设置与多端协同,按原修订核对排序分区,原始沿用,未实现,未实现,单目标修订比较无法核验多目标当前置顶成员及整组分区,rust/src/preferences.rs:242 / rust/src/preferences.rs:264 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,769
+F21-123,个人设置与多端协同,保留隐藏会话时核对每目标容量,原始沿用,未实现,未实现,Rust 只检查客户端单目标数组长度，未计算与已保存隐藏行合并后的容量,rust/src/preferences.rs:243 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,跨目标排序及隐藏顺序,无直接测试,P5,782
+F21-124,个人设置与多端协同,重新核对排序行的非归档目录归属,原始沿用,未实现,未实现,Rust 的单目标存储未逐行调用授权目录，新增排序接口也缺失,rust/src/preferences.rs:241 / rust/src/preferences.rs:425 / rust/src/stubs.rs:226,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,770
+F21-125,个人设置与多端协同,其他目标读取结束后再次核对所有账号,原始沿用,未实现,未实现,Rust 会为一个偏好写入核验当前身份，缺遍历多目标后重新检查整组身份的步骤,rust/src/connections.rs:96 / rust/src/preferences.rs:259 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,783
+F21-126,个人设置与多端协同,排序提交前复核连接与最后观测的账号,原始沿用,未实现,未实现,Rust 单目标提交只校验自身连接与数据库版本，未执行最后一轮整组观测比对,rust/src/preferences.rs:261 / rust/src/preferences.rs:262 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,跨目标排序及隐藏顺序,无直接测试,P5,799
+F21-127,个人设置与多端协同,排序核对已有序位的持久删除标记,原始沿用,未实现,未实现,Rust 未维护同等删除标记，也无整组排序写事务中的逐目标查询,rust/src/store.rs:173 / rust/src/preferences.rs:268 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,784
+F21-128,个人设置与多端协同,多目标排序整笔落库和并发冲突,原始沿用,未实现,未实现,Rust 的单目标事务不足以提供整组提交，主线排序路由未注册,rust/src/preferences.rs:260 / rust/src/preferences.rs:268 / rust/src/preferences.rs:272 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,OBS-01,跨目标排序及隐藏顺序,无直接测试,P5,810
+F21-129,个人设置与多端协同,只交换可见会话占用的排序位置,原始沿用,未实现,未实现,Rust 的 manualOrder 只描述一个目标内部的顺序，缺跨目标可见序位的交换,rust/src/preferences.rs:191 / rust/src/preferences.rs:243 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,跨目标排序及隐藏顺序,无直接测试,P5,749
+F21-130,个人设置与多端协同,在本账号最大序位后分配新位置,原始沿用,未实现,未实现,Rust 没有扫描同一 Web 主体各目标序位上界的逻辑，也未分配跨目标位置,rust/src/preferences.rs:197 / rust/src/preferences.rs:268 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,跨目标排序及隐藏顺序,无直接测试,P5,771
+F21-131,个人设置与多端协同,跨目标排序同步更新旧版目标内顺序,原始沿用,未实现,未实现,Rust 接受手工提供的旧数组，没有根据跨目标位置生成各自兼容顺序的过程,rust/src/preferences.rs:193 / rust/src/preferences.rs:243 / rust/src/preferences.rs:425,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,785
+F21-132,个人设置与多端协同,跨目标排序遇个人库忙时重查整组,原始沿用,未实现,未实现,Rust 缺排序入口及个人库删除核查，现有单目标主库写入没有整组重试语义,rust/src/preferences.rs:259 / rust/src/preferences.rs:260 / rust/src/preferences.rs:425 / rust/src/store.rs:173,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,无直接测试,P5,814
+F21-133,个人设置与多端协同,排序提交后按请求顺序回执并通知其他页面,原始沿用,未实现,未实现,Rust 已能推送单目标偏好变化，缺跨目标排序成功后的整组响应、逐目标修订和唤醒,rust/src/preferences.rs:273 / rust/src/preferences.rs:425 / rust/src/events.rs:156 / rust/src/events.rs:169,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,OBS-01,跨目标排序及隐藏顺序,无直接测试,P5,815
+F21-134,个人设置与多端协同,清理仅存排序序位的已删除会话,原始沿用,未实现,未实现,Rust 没有排序序位存储和匹配原生删除的个人偏好清理任务,rust/src/preferences.rs:191 / rust/src/preferences.rs:268 / rust/src/store.rs:173,,,,,无直接测试,P5,735
+F21-135,个人设置与多端协同,工作台短时提示替换和终端状态让位,统一补判,,前端直接复用,短提示计时和终端工具栏优先显示在共享界面执行。终端会话是否可用另判。,,,,,,,P5,
+F21-136,个人设置与多端协同,选择和保存工作计划阶段顺序,统一补判,,部分实现,浏览器可选择，Rust 只处理旧设置。主线选择计划顺序保存返回 422，修订未变，不能在刷新后稳定保留。,rust/src/preferences.rs:51-70 / rust/src/preferences.rs:82-89 / rust/src/preferences.rs:119-134,组合页单改 planStageOrder 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,,P5,800
+F21-137,个人设置与多端协同,侧栏按钮标题与主题提示,统一补判,,前端直接复用,侧栏标题和主题选项提示由共享界面提供。提示不验证主题保存。,,,,,,,P5,
+F21-138,个人设置与多端协同,独立存储计划排序并保留旧客户端未提交的字段,统一补判,,未实现,个人库未建立计划排序表，旧外观结构没有计划顺序字段。缺少同事务保存、缺省继承、显式非法值拒绝及旧修订保护组合。,rust/src/store.rs:172-178 / rust/src/preferences.rs:23-40 / rust/src/preferences.rs:51-70 / rust/src/preferences.rs:117-134,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,,P5,772
+F21-139,个人设置与多端协同,计划显示顺序变化触发同一账号跨页刷新,统一补判,,未实现,外观提交只返回本次读取结果，未按同一主体向其他页面发布计划顺序的 mutes.changed 修订，无法触发对应刷新。,rust/src/preferences.rs:119-134 / rust/src/preferences.rs:427 / rust/src/stubs.rs:143-150,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,,P5,811
+F22-001,通知与移动端,主屏安装入口,原始沿用,已实现,已实现,根路径资源随 Rust 程序内嵌，旧路径另列,rust/src/web.rs:193,,,,,无直接测试,P5,
+F22-002,通知与移动端,缓存公开启动页,原始沿用,前端直接复用,前端直接复用,同一浏览器安装脚本,,,,,,无直接测试,P5,
+F22-003,通知与移动端,激活时淘汰旧缓存,原始沿用,前端直接复用,前端直接复用,共享工作线程生命周期,,,,,,无直接测试,P5,
+F22-004,通知与移动端,断网访问启动页,原始沿用,前端直接复用,前端直接复用,离线仅提供公开外壳,,,,,,无直接测试,P5,
+F22-005,通知与移动端,静态资源缓存限制,原始沿用,前端直接复用,前端直接复用,静态缓存策略共用。跨版本测试验证正常资源留存，错误 MIME、跨源和 API 拦截仍需独立断言,,,,,版本切换与离线资源,无直接测试,P5,
+F22-006,通知与移动端,查询本设备通知渠道,原始沿用,占位实现,占位实现,Rust 固定返回双关闭及空公钥,rust/src/stubs.rs:76 / rust/src/stubs.rs:199,,,,,无直接测试,P5,682
+F22-007,通知与移动端,请求通知权限,原始沿用,前端直接复用,前端直接复用,权限判断共享。现有夹具仅返回授权成功，拒绝和工作线程未就绪仍需验证,,,,,通知订阅与外部投递,无直接测试,P5,
+F22-008,通知与移动端,订阅或更换系统推送,原始沿用,占位实现,占位实现,查询返回空公钥，写入被拒绝。共用前端可能在新订阅失败前先解绑不匹配的旧浏览器订阅，尚无实测,rust/src/stubs.rs:76 / rust/src/stubs.rs:77 / rust/src/stubs.rs:199,,,,通知订阅与外部投递,无直接测试,P5,698
+F22-009,通知与移动端,关闭系统推送,原始沿用,占位实现,占位实现,写入请求被拒绝,rust/src/stubs.rs:77,,,,,无直接测试,P5,699
+F22-010,通知与移动端,设置与移除 Bark 备用推送,原始沿用,占位实现,占位实现,不可保存或移除 Bark 配置,rust/src/stubs.rs:77,,,,,无直接测试,P5,700
+F22-011,通知与移动端,订阅持久化与归属,原始沿用,占位实现,占位实现,有兼容空库结构，无对应订阅读写流程,rust/src/stubs.rs:77,,,,,无直接测试,P5,683
+F22-012,通知与移动端,主动发送测试通知,原始沿用,占位实现,占位实现,Rust 不投递且拒绝测试操作,rust/src/stubs.rs:79,,,,,无直接测试,P5,701
+F22-013,通知与移动端,待办和轮次事件入队去重,原始沿用,未实现,未实现,未运行事件投递队列,rust/src/stubs.rs:199,,,,,无直接测试,P5,684
+F22-014,通知与移动端,前台页面抑制后台推送,原始沿用,未实现,未实现,接收布尔值但未维护前台表或执行投递筛选,rust/src/events.rs:128,,,,,无直接测试,P5,702
+F22-015,通知与移动端,投递前复核当前请求,原始沿用,未实现,未实现,仅见通知入口占位，未见出队后的会话和待办二次核对,rust/src/stubs.rs:76 / rust/src/main.rs:112,,,,通知订阅与外部投递,无直接测试,P5,703
+F22-016,通知与移动端,系统推送优先与备用渠道,原始沿用,未实现,未实现,仅返回关闭的渠道状态，未见 Web Push 与备用渠道的投递处理器,rust/src/stubs.rs:76 / rust/src/stubs.rs:199,,,,通知订阅与外部投递,无直接测试,P5,736
+F22-017,通知与移动端,失效推送订阅回收,原始沿用,未实现,未实现,订阅管理写入拒绝，没有投递响应及失效订阅回收逻辑,rust/src/stubs.rs:77 / rust/src/stubs.rs:199,,,,通知订阅与外部投递,无直接测试,P5,750
+F22-018,通知与移动端,通知显示时重新鉴权,原始沿用,占位实现,占位实现,浏览器可执行，但服务端核验尚不可用,rust/src/stubs.rs:78,,,,,无直接测试,P5,722
+F22-019,通知与移动端,从通知定位会话,原始沿用,占位实现,占位实现,没有有效票据或跳转解析,rust/src/stubs.rs:78,,,,,无直接测试,P5,723
+F22-020,通知与移动端,优先复用已打开的工作台,原始沿用,前端直接复用,前端直接复用,复用浏览器逻辑，Rust 尚不能产生有效系统通知,,,,,,无直接测试,P5,
+F22-021,通知与移动端,工作台回到前台后清除已显示通知,原始沿用,前端直接复用,前端直接复用,共享工作线程响应清理指令,,,,,,无直接测试,P5,
+F22-022,通知与移动端,全局前置和仅会话内提醒,原始沿用,部分实现,部分实现,Rust 旧格式支持此开关。新版原始页面将待处理交互改为仅会话内实测 422，重新打开设置修订仍为零,rust/src/preferences.rs:50 / rust/src/preferences.rs:57 / rust/src/preferences.rs:86 / rust/src/preferences.rs:124,组合页单改 autoInteractionPopup 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,新版完整外观与旧客户端互写,无直接测试,P5,801
+F22-023,通知与移动端,每会话开启和取消勿扰,原始沿用,部分实现,部分实现,旧格式可保存集合。新版两入口同走外观保存，菜单字段会被拒。尚缺投递失效和跨端修订广播,rust/src/preferences.rs:107 / rust/src/preferences.rs:125,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,新版完整外观与旧客户端互写,无直接测试,P5,802
+F22-024,通知与移动端,在设置中管理勿扰列表,原始沿用,部分实现,部分实现,旧格式支持读取和有版本约束的更新。新版取消同走外观整包提交，菜单字段被拒，且缺跨页失效通知,rust/src/preferences.rs:119,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,803
+F22-025,通知与移动端,跨设备勿扰更新与投递失效,原始沿用,未实现,未实现,没有 mutes.changed 广播和通知撤回。新增菜单同步也依赖这个事件，见 F21-091,rust/src/events.rs:169,,,,,无直接测试,P5,812
+F22-026,通知与移动端,勿扰归属与删除清理,原始沿用,未实现,未实现,Rust 旧格式只保存静音列表，缺少独立的账号归属和匹配清理。新版保存另有 F22-022 所述限制,rust/src/preferences.rs:116,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,,无直接测试,P5,813
+F22-027,通知与移动端,按事件类型订阅,原始沿用,部分实现,部分实现,Rust 旧格式可保存类型。新版工作台只取消任务完成通知实测 422，设置未更新。投递过滤另有缺口，未订阅真实通知,rust/src/preferences.rs:74 / rust/src/preferences.rs:105,组合页单改 notifications 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,无直接测试,P5,804
+F22-028,通知与移动端,推送跟随弹窗设置,原始沿用,部分实现,部分实现,旧格式能保存跟随开关。新版工作台只开启推送跟随弹窗实测 422，修订未变。投递时的跟随判断仍未实现,rust/src/preferences.rs:65,组合页单改 pushFollowsPopup 实测 422，修订保持 0。,APPEAR-NOW / PAIR-APPEAR,OBS-02,,无直接测试,P5,805
+F22-029,通知与移动端,手机和触屏横屏分栏切换,原始沿用,前端直接复用,前端直接复用,响应式布局完全复用,,,,,,无直接测试,P5,
+F22-030,通知与移动端,软键盘与可视视口联动,原始沿用,前端直接复用,前端直接复用,同一可视高度和缩放补偿逻辑,,,,,真实触屏与辅助技术,无直接测试,P5,
+F22-031,通知与移动端,极小高度保障输入和发送,原始沿用,前端直接复用,前端直接复用,共享界面布局和 CSS,,,,,,无直接测试,P5,
+F22-032,通知与移动端,手机侧栏开合,原始沿用,前端直接复用,前端直接复用,由页面手势控制,,,,,,无直接测试,P5,
+F22-033,通知与移动端,列表左滑快捷操作,原始沿用,前端直接复用,前端直接复用,手势入口相同，具体操作分别核对,,,,,,无直接测试,P5,
+F22-034,通知与移动端,下拉刷新会话列表,原始沿用,部分实现,部分实现,有手动扫描，归档目录拒绝,rust/src/catalog.rs:563 / rust/src/catalog.rs:345,,,,,无直接测试,P5,685
+F22-035,通知与移动端,聊天滑动返回和打开功能菜单,原始沿用,前端直接复用,前端直接复用,共享手势和动画取消逻辑,,,,,,无直接测试,P5,
+F22-036,通知与移动端,触屏滚动和长按重排区分,原始沿用,前端直接复用,前端直接复用,前端共享手势识别和预览。专用排序保存未接通，见 F21-030,,,,,触摸排序用例的列表总数依赖,无直接测试,P5,
+F22-037,通知与移动端,窄屏会话列表为交互卡片和底部安全区让位,原始沿用,前端直接复用,前端直接复用,复用尺寸观察和布局规则，实际待办类型见 F15,,,,,真实触屏与辅助技术,无直接测试,P5,
+F22-038,通知与移动端,修复 iOS 键盘换行误删前一字符,原始沿用,前端直接复用,前端直接复用,复用浏览器处理，测试为事件模拟，未在真实 iOS 键盘验证。键盘发送见 F12-012,,,,,真实触屏与辅助技术,无直接测试,P5,
+F22-039,通知与移动端,限制推送服务地址和公钥,原始沿用,占位实现,占位实现,仅返回拒绝，无对应校验和保存,rust/src/stubs.rs:77,,,,,无直接测试,P5,686
+F22-040,通知与移动端,限制单次渠道变更和来源,原始沿用,占位实现,占位实现,不执行增量更新,rust/src/stubs.rs:77,,,,,无直接测试,P5,687
+F22-041,通知与移动端,订阅冲突和过期后认领,原始沿用,占位实现,占位实现,无订阅生命周期管理,rust/src/stubs.rs:77,,,,,无直接测试,P5,704
+F22-042,通知与移动端,按需装入推送签名密钥,原始沿用,占位实现,占位实现,固定状态响应不加载真实服务密钥,rust/src/stubs.rs:76,,,,,无直接测试,P5,688
+F22-043,通知与移动端,构造受保护的系统通知,原始沿用,未实现,未实现,测试投递入口拒绝，通知公钥为空，未见真实推送请求构造,rust/src/stubs.rs:79 / rust/src/stubs.rs:199,,,,,无直接测试,P5,724
+F22-044,通知与移动端,限定推送网络出口和返回值,原始沿用,未实现,未实现,通知入口占位，未见向外部推送服务发请求的客户端及返回值检查,rust/src/stubs.rs:79 / rust/src/main.rs:112,,,,通知订阅与外部投递,无直接测试,P5,705
+F22-045,通知与移动端,有界通知跳转票据,原始沿用,占位实现,占位实现,未生成可用票据,rust/src/stubs.rs:78,,,,,无直接测试,P5,706
+F22-046,通知与移动端,通知后台任务故障隔离,原始沿用,未实现,未实现,服务初始化、重连及监听任务中未见后台通知投递队列及故障隔离,rust/src/main.rs:101 / rust/src/main.rs:112 / rust/src/main.rs:125,,,,,无直接测试,P5,707
+F22-047,通知与移动端,遵循系统减少动态效果设置,原始沿用,前端直接复用,前端直接复用,相同 CSS 与状态组件,,,,,,无直接测试,P5,
+F22-048,通知与移动端,防止触屏表单聚焦时页面放大,原始沿用,前端直接复用,前端直接复用,复用输入和缩放样式,,,,,,无直接测试,P5,
+F22-049,通知与移动端,输入区随容器变窄让出空间,原始沿用,前端直接复用,前端直接复用,复用原生容器查询,,,,,,无直接测试,P5,
+F22-050,通知与移动端,窄屏鼠标或键盘保留扫描按钮,原始沿用,前端直接复用,前端直接复用,布局复用，扫描操作依赖 F09,,,,,,无直接测试,P5,
+F22-051,通知与移动端,小宽度列表工具条换行,原始沿用,前端直接复用,前端直接复用,同一侧栏组件,,,,,,无直接测试,P5,
+F22-052,通知与移动端,审批选项随触摸和可用高度布局,原始沿用,前端直接复用,前端直接复用,相同 CSS 和组件,,,,,,无直接测试,P5,
+F22-053,通知与移动端,旧客户端写入外观时保留已有勿扰,原始沿用,部分实现,部分实现,接受的旧格式会清空旧例外，但缺省静音列表也反序列化为空并整体写回。含新增菜单字段的载荷在反序列化时就被拒绝,rust/src/preferences.rs:62 / rust/src/preferences.rs:63 / rust/src/preferences.rs:116 / rust/src/preferences.rs:123 / rust/src/preferences.rs:125,主线完整请求含三个新字段，任一保留均为 422。该探针只确认入口限制。,APPEAR-NOW / PAIR-APPEAR,,旧客户端修改和临时账号恢复、新版完整外观与旧客户端互写,无直接测试,P5,806
+F22-054,通知与移动端,普通发送时收起触屏输入键盘,原始沿用,前端直接复用,前端直接复用,复用输入框焦点控制，实际软键盘状态由设备决定,,,,,真实触屏与辅助技术,无直接测试,P5,
+F22-055,通知与移动端,手机列表把连接状态移入标题栏,原始沿用,前端直接复用,前端直接复用,位置选择随共享工作台复用，计划更新事件能否提前送达另见 F24-021,,,,,,无直接测试,P5,
+F22-056,通知与移动端,切换布局延续同一连接提示,原始沿用,前端直接复用,前端直接复用,共享组件可以保留节点与定时器，未验证 Rust 的计划重启消息推送,,,,,手机输入与返回层级,无直接测试,P5,
+F22-057,通知与移动端,窄屏状态避让扫描标记与筛选区,原始沿用,前端直接复用,前端直接复用,复用布局约束。现有自动化覆盖特定视口和主题，未代替真机大字体检查,,,,,,无直接测试,P5,
+F22-058,通知与移动端,按主题与减弱动态偏好显示连接状态,原始沿用,前端直接复用,前端直接复用,文字、样式及辅助属性原样保留，能显示哪些状态仍取决于服务事件,,,,,手机输入与返回层级,无直接测试,P5,
+F22-059,通知与移动端,键盘焦点可见性,统一补判,,前端直接复用,焦点轮廓和对比度由共享样式决定。键盘和真实辅助技术应分别验收。,,,,,,,P5,
+F23-001,操作可靠性与安全,生成审计流、递增事件序号与独立事件标识,原始沿用,已实现,已实现,新库初始化相应审计流、事件键及高位触发器，旧库迁移不在本项范围,rust/src/schema.sql:163 / rust/src/schema.sql:166 / rust/src/schema.sql:168 / rust/src/schema.sql:309,,,,,无直接测试,P0,
+F23-002,操作可靠性与安全,操作状态变化与审计同事务,原始沿用,已实现,已实现,具备新增和状态变化审计触发器，操作是否已实现按所属领域判断,rust/src/schema.sql:153 / rust/src/schema.sql:158 / rust/src/operations.rs:107,,,,,无直接测试,P0,
+F23-003,操作可靠性与安全,配置审计保留天数与容量,原始沿用,部分实现,部分实现,新库预设相同默认保留策略，未见两项可配置的运行时覆盖,rust/src/schema.sql:309 / rust/src/config.rs:39,,,,,无直接测试,P0,21
+F23-004,操作可靠性与安全,按时间和数量自动裁剪审计事件,原始沿用,部分实现,部分实现,插入和删除触发器保留，未见与主线一致的启动配置后立即裁剪,rust/src/schema.sql:168 / rust/src/schema.sql:171 / rust/src/schema.sql:174,,,,,无直接测试,P0,59
+F23-005,操作可靠性与安全,部署所有者只读导出审计,原始沿用,未实现,未实现,Rust 子命令只有 Doctor，缺少审计导出,rust/src/config.rs:31 / rust/src/config.rs:34,,,,,无直接测试,P0,22
+F23-006,操作可靠性与安全,审计顺序增量翻页,原始沿用,未实现,未实现,有审计序号索引，无用户可调用的增量导出,rust/src/config.rs:32 / rust/src/schema.sql:166,,,,,无直接测试,P0,60
+F23-007,操作可靠性与安全,校验导出检查点并报告保留缺口,原始沿用,未实现,未实现,有裁剪高位，无检查点核验和导出反馈,rust/src/config.rs:32 / rust/src/schema.sql:174,,,,,无直接测试,P0,79
+F23-008,操作可靠性与安全,审计导出字段白名单与标识脱敏,原始沿用,未实现,未实现,库中存在脱敏密钥字段，未实现导出转换,rust/src/config.rs:32 / rust/src/schema.sql:163,,,,,无直接测试,P0,61
+F23-009,操作可靠性与安全,审计导出携带运行风险计数,原始沿用,未实现,未实现,现有数据库包含记录，没有相同导出统计入口,rust/src/config.rs:32 / rust/src/schema.sql:150,,,,,无直接测试,P0,62
+F23-010,操作可靠性与安全,工作台登记唯一操作标识,原始沿用,已实现,已实现,已接入写操作解析 UUID 和连接代次，对已实现意图保留统一标识,rust/src/operations.rs:401 / rust/src/operations.rs:406 / rust/src/operations.rs:424,,,,,无直接测试,P0,
+F23-011,操作可靠性与安全,命令和生命周期分账，重载只恢复定位信息,原始复核,前端直接复用,前端直接复用,沿用设备级会话存储和本地上限,,,,,,无直接测试,P0,
+F23-012,操作可靠性与安全,批次成员定位整体保留,原始沿用,前端直接复用,前端直接复用,共用批次定位逻辑，后端批次能力见 F10,,,,,,无直接测试,P0,
+F23-013,操作可靠性与安全,回执结构和归属严格校验,原始沿用,前端直接复用,前端直接复用,原前端继续对回执做结构和动作级验证,,,,,,无直接测试,P0,
+F23-014,操作可靠性与安全,回执乱序合并和待核对阻塞,原始沿用,前端直接复用,前端直接复用,复用原有状态优先级和阻塞计算,,,,,,无直接测试,P0,
+F23-015,操作可靠性与安全,原生账号与连接代次限定写入范围,原始沿用,已实现,已实现,具有登录账号和无账号两种日志范围，并在登记前核验身份,rust/src/connections.rs:363 / rust/src/connections.rs:366 / rust/src/connections.rs:377 / rust/src/operations.rs:99,,,,,无直接测试,P0,
+F23-016,操作可靠性与安全,服务端按授权和原始意图区分重复请求,原始沿用,部分实现,部分实现,有重复及冲突检查，指纹额外包含设备和原始请求字段，主线使用规范化模型且有设置、删除和目标附件特例,rust/src/operations.rs:129 / rust/src/operations.rs:410 / rust/src/operations.rs:415,,,,,仅套件通过,P0,80
+F23-017,操作可靠性与安全,区分旧代次新操作和已有回执复查,原始沿用,部分实现,部分实现,提交路径先要求匹配当前代次再查已有操作，缺少主线先区分历史和新 ID 的处理,rust/src/operations.rs:406 / rust/src/operations.rs:407 / rust/src/operations.rs:129,,,,,无直接测试,P0,105
+F23-018,操作可靠性与安全,普通操作和批次 ID 相互保留,原始沿用,未实现,未实现,只登记独立操作，没有批次占位与冲突检查,rust/src/operations.rs:107 / rust/src/operations.rs:427,,,,,无直接测试,P0,106
+F23-019,操作可靠性与安全,每目标持久操作容量和禁止按时间重用 ID,原始沿用,未实现,未实现,仅有请求频率限制与数据库唯一性，未见等价的持久容量检查,rust/src/operations.rs:101 / rust/src/operations.rs:107 / rust/src/operations.rs:409,,,,,无直接测试,P0,107
+F23-020,操作可靠性与安全,阻塞同一会话的未决写入,原始沿用,部分实现,部分实现,串行锁限制同时执行，但检查已有记录只按操作 ID，未见等价的跨 ID 未核对冲突查询,rust/src/operations.rs:127 / rust/src/operations.rs:129 / rust/src/operations.rs:107,,,,,无直接测试,P0,108
+F23-021,操作可靠性与安全,计划工具设置与解除订阅互斥,原始沿用,未实现,未实现,未实现相应的两类中央操作和互斥检查,rust/src/operations.rs:427 / rust/src/stubs.rs:103,,,,,无直接测试,P0,132
+F23-022,操作可靠性与安全,限制同一目标在途操作数,原始沿用,部分实现,部分实现,按连接串行并有每分钟写入限流，未提供主线四项在途门槛,rust/src/operations.rs:127 / rust/src/operations.rs:409,,,,,无直接测试,P0,109
+F23-023,操作可靠性与安全,登记至完成使用执行标识保护,原始沿用,部分实现,部分实现,有事务登记和按状态及代次完成，未见 Python 的独立执行标识和活动集合校验,rust/src/operations.rs:101 / rust/src/operations.rs:107 / rust/src/operations.rs:292,,,,,无直接测试,P0,110
+F23-024,操作可靠性与安全,专用数据库写入队列与锁超时,原始沿用,部分实现,部分实现,使用异步数据库事务，未见主线单独写入门、队列容量和分阶段超时,rust/src/operations.rs:101 / rust/src/operations.rs:122,,,,,无直接测试,P0,111
+F23-025,操作可靠性与安全,取消写事务与关停排空,原始沿用,部分实现,部分实现,已接纳意图由独立任务继续，未见相同事务取消握手及专用排空机制,rust/src/operations.rs:446 / rust/src/operations.rs:447,,,,,无直接测试,P0,147
+F23-026,操作可靠性与安全,区分明确拒绝与投递后结果未知,原始沿用,部分实现,部分实现,区分已发送及等待确认，未覆盖删除、计划设置等已知原生拒绝特例,rust/src/operations.rs:138 / rust/src/operations.rs:287 / rust/src/operations.rs:310,,,,,无直接测试,P0,112
+F23-027,操作可靠性与安全,写入错误提供可核对的拒绝阶段,原始沿用,部分实现,部分实现,部分客户端错误带纠正标志，ID 冲突被排除，未完全区分主线未核验阶段及业务错误码,rust/src/web.rs:49 / rust/src/web.rs:52 / rust/src/operations.rs:28,,,,,无直接测试,P0,133
+F23-028,操作可靠性与安全,按原操作 ID 精确获取状态,原始沿用,部分实现,部分实现,可按用户、工作区、目标及原生账号精确查询。等待原生身份核验后，查询时缺少主线的有效设备与目标归属复核。账号变化时 Rust 返回 409，主线隐藏原记录并返回 404,rust/src/operations.rs:504 / rust/src/operations.rs:510 / rust/src/operations.rs:47 / rust/src/operations.rs:34 / rust/src/connections.rs:100 / rust/src/rpc.rs:27,,,,,仅套件通过,P0,113
+F23-029,操作可靠性与安全,未知操作的受限精确查询,原始沿用,未实现,未实现,要求在线连接和相同账号，未提供断线及受限回执分支,rust/src/operations.rs:509 / rust/src/operations.rs:47 / rust/src/operations.rs:50,,,,,无直接测试,P0,134
+F23-030,操作可靠性与安全,近期操作按会话或新建动作读取,原始沿用,部分实现,部分实现,近期和历史共用查询，默认 50 条且省略线程会返回所有动作,rust/src/operations.rs:544 / rust/src/operations.rs:552 / rust/src/operations.rs:564 / rust/src/operations.rs:598,,,,,无直接测试,P0,135
+F23-031,操作可靠性与安全,操作历史按目标、会话和状态筛选,原始沿用,部分实现,部分实现,支持状态和会话过滤，查询参数未限制为主线同一状态枚举，默认页长不同,rust/src/operations.rs:538 / rust/src/operations.rs:562 / rust/src/operations.rs:601,,,,,无直接测试,P0,136
+F23-032,操作可靠性与安全,操作历史稳定续页和刷新,原始沿用,部分实现,部分实现,按相同字段排序但以签名偏移分页，默认 50 条，新操作插入期间与主线锚点语义不同,rust/src/operations.rs:552 / rust/src/operations.rs:556 / rust/src/operations.rs:566 / rust/src/operations.rs:578,,,,,无直接测试,P0,148
+F23-033,操作可靠性与安全,本地回执只修正已返回的历史项,原始沿用,前端直接复用,前端直接复用,前端现有合并和视图范围限制继续生效,,,,,,无直接测试,P0,
+F23-034,操作可靠性与安全,操作历史兼容显示旧动作,原始沿用,前端直接复用,前端直接复用,可直接复用历史行标签，不代表 Rust 已有这些写入动作,,,,,,无直接测试,P0,
+F23-035,操作可靠性与安全,人工核对未知结果并解除阻塞,原始沿用,部分实现,部分实现,支持同账号在线未知回执审核，未见主线独立审核审计及受限范围处理,rust/src/operations.rs:517 / rust/src/operations.rs:525 / rust/src/operations.rs:529,,,,,无直接测试,P0,137
+F23-036,操作可靠性与安全,受限核对回执只释放唯一匹配的本机定位,原始沿用,前端直接复用,前端直接复用,共用本地核对逻辑，Rust 尚缺受限回执供应,,,,,,无直接测试,P0,
+F23-037,操作可靠性与安全,自动核对调度只读且有界,原始沿用,已实现,已实现,按 ID 可读在线状态，有限核查由共同浏览器执行,rust/src/operations.rs:504 / rust/src/web.rs:62,,,,,无直接测试,P0,
+F23-038,操作可靠性与安全,恢复启动时处理未完成操作,原始沿用,部分实现,部分实现,启动可将两类未结操作改为未知，没有批次成员恢复及相同的活跃执行保护,rust/src/store.rs:212,,,,,无直接测试,P0,114
+F23-039,操作可靠性与安全,提交后保留真实交互解决依据,原始沿用,部分实现,部分实现,精确 ID 事件触发异步数据库更新，未见执行器、代次条件或失败后保留证据重试,rust/src/sessions.rs:438 / rust/src/sessions.rs:447 / rust/src/operations.rs:485 / rust/src/operations.rs:497,,,,,无直接测试,P0,138
+F23-040,操作可靠性与安全,断线或等待确认超时转为未知,原始沿用,部分实现,部分实现,进程重启时转换，未见连接丢失或等待确认时限的持续处理,rust/src/operations.rs:287 / rust/src/store.rs:212,,,,,无直接测试,P0,139
+F23-041,操作可靠性与安全,原生迟到确认可修正未知但保留人工核对,原始沿用,部分实现,部分实现,允许未知变确认且不改审核字段，但更新条件未包含独立执行标识和原始代次,rust/src/operations.rs:497 / rust/src/operations.rs:498,,,,,无直接测试,P0,149
+F23-042,操作可靠性与安全,后台定期结算过期未决记录,原始沿用,未实现,未实现,启动转换和单次事件任务存在，未见统一周期核对或有界批次清扫,rust/src/store.rs:212 / rust/src/operations.rs:485,,,,,无直接测试,P0,140
+F23-043,操作可靠性与安全,写后存储故障阻止新的危险操作,原始沿用,未实现,未实现,独立写结果失败可报错，未见共享故障集合及新操作前的全局恢复判定,rust/src/operations.rs:292 / rust/src/operations.rs:497,,,,,无直接测试,P0,141
+F23-044,操作可靠性与安全,按目标统计操作容量并按账号汇总未决类别,原始沿用,占位实现,占位实现,私有诊断入口为拒绝占位，不能提供相应操作统计,rust/src/stubs.rs:72,,,,,无直接测试,P0,142
+F23-045,操作可靠性与安全,工作台控制面读取与会话接入状态,原始沿用,部分实现,部分实现,控制面只接收已接入会话，固定 attachmentPending 和 serialMessages 为假，未实现额度恢复提示,rust/src/catalog.rs:520 / rust/src/catalog.rs:530 / rust/src/catalog.rs:533,,,,,仅套件通过,P0,81
+F23-046,操作可靠性与安全,私有 HTTP 调用绑定设备与写入就绪状态,原始沿用,前端直接复用,前端直接复用,共用请求封装的设备和身份复核，服务端认证见 F02,,,,,,无直接测试,P0,
+F23-047,操作可靠性与安全,浏览器只对安全读取进行连接重试,原始沿用,前端直接复用,前端直接复用,原前端重试策略与状态访问分类直接复用,,,,,,无直接测试,P0,
+F23-048,操作可靠性与安全,浏览器按目标预留交互读取名额,原始沿用,前端直接复用,前端直接复用,共用前端按目标调度器,,,,,,无直接测试,P0,
+F23-049,操作可靠性与安全,后端目标、用户和全服务并发读取限额,原始沿用,未实现,未实现,通用频率计数存在，未见相当的按在途读取和所有者分组的并发名额,rust/src/web.rs:84 / rust/src/catalog.rs:421 / rust/src/catalog.rs:520,,,,,无直接测试,P0,82
+F23-050,操作可靠性与安全,读取名额短暂排队与交接取消,原始沿用,未实现,未实现,没有同等按读取等待者移交和取消的调度机制,rust/src/web.rs:84 / rust/src/catalog.rs:421,,,,,无直接测试,P0,115
+F23-051,操作可靠性与安全,内存快照与原生读取分开限额,原始沿用,部分实现,部分实现,可直接从线程表取部分投影，未见两个独立并发预算,rust/src/catalog.rs:326 / rust/src/catalog.rs:483 / rust/src/web.rs:84,,,,,无直接测试,P0,116
+F23-052,操作可靠性与安全,短暂读取拥堵与普通请求限流分开重试,原始沿用,部分实现,部分实现,Rust 通用 429 给五秒等待，不触发同一短读名额重试分支,rust/src/web.rs:62 / rust/src/web.rs:65,,,,,无直接测试,P0,117
+F23-053,操作可靠性与安全,相同目录和消息页并发合并,原始沿用,未实现,未实现,未见按相同授权范围和查询页合并在途读取的表,rust/src/catalog.rs:332 / rust/src/catalog.rs:421,,,,,无直接测试,P0,118
+F23-054,操作可靠性与安全,浏览器断开只取消当前读取,原始沿用,部分实现,部分实现,Rust 有独立请求处理，未见共享任务引用计数及最后读者退出逻辑,rust/src/catalog.rs:421 / rust/src/catalog.rs:520,,,,,无直接测试,P0,119
+F23-055,操作可靠性与安全,故障请求标识和受限日志采样,原始沿用,部分实现,部分实现,返回请求 ID，未见相同视图分类、限时采样与抑制计数,rust/src/web.rs:51,,,,,无直接测试,P0,83
+F23-056,操作可靠性与安全,记录持久写入分段耗时,原始沿用,未实现,未实现,无对应四段耗时记录和最近样本窗口,rust/src/operations.rs:101 / rust/src/operations.rs:122,,,,,无直接测试,P0,143
+F23-057,操作可靠性与安全,按异步任务隔离写操作的发送前检查,原始沿用,部分实现,部分实现,每条出站消息可有独立同步检查，未见主线锁外逐次账号核验及按任务绑定的异步处理,rust/src/rpc.rs:204 / rust/src/rpc.rs:212 / rust/src/operations.rs:99 / rust/src/operations.rs:310 / rust/src/operations.rs:320,,,,,无直接测试,P0,120
+F23-058,操作可靠性与安全,查回执时结算遗留状态,原始沿用,未实现,未实现,Rust 查询要求在线账号，没有读取时按目标结算失去执行器的操作,rust/src/operations.rs:509 / rust/src/operations.rs:550 / rust/src/operations.rs:562,,,,,无直接测试,P0,144
+F23-059,操作可靠性与安全,人工核对重复请求只记一次,原始沿用,部分实现,部分实现,只更新未知操作，但未约束首次核对，重复请求会改写时间且缺少独立核对审计,rust/src/operations.rs:525 / rust/src/operations.rs:529,,,,,无直接测试,P0,150
+F23-060,操作可靠性与安全,兼容旧请求的操作意图指纹,原始沿用,部分实现,部分实现,Rust 直接对原请求字段计算指纹，显式空列表与省略会不同，设置及批量删除尚未实现,rust/src/operations.rs:410 / rust/src/operations.rs:420 / rust/src/operations.rs:424,,,,,无直接测试,P0,121
+F23-061,操作可靠性与安全,读取故障按资源分类并隐藏原生错误,原始沿用,部分实现,部分实现,Rust 提供通用原生故障及请求 ID，没有主线细分的资源和读取链路诊断,rust/src/rpc.rs:17 / rust/src/web.rs:49 / rust/src/catalog.rs:21,,,,,无直接测试,P0,84
+F24-001,运维与发布,反馈与项目导航,原始沿用,前端直接复用,前端直接复用,四个入口均由客户端提供,,,,,,无直接测试,P6,
+F24-002,运维与发布,预览精简诊断,原始沿用,前端直接复用,前端直接复用,浏览器生成，展示的是 Web 包版本，Rust 服务包版本另见 F24-030,,,,,,无直接测试,P6,
+F24-003,运维与发布,复制诊断到剪贴板,原始沿用,前端直接复用,前端直接复用,共享复制工具,,,,,,无直接测试,P6,
+F24-004,运维与发布,授予版本管理入口,原始沿用,部分实现,部分实现,有会话与管理员角色，未下发管理更新能力，查询是固定值,rust/src/auth.rs:143 / rust/src/stubs.rs:60 / rust/src/stubs.rs:200,,,,,无直接测试,P6,819
+F24-005,运维与发布,读取服务更新状态,原始沿用,占位实现,占位实现,固定未托管且不可配置，没有实际检查,rust/src/stubs.rs:60 / rust/src/stubs.rs:200,,,,,无直接测试,P6,834
+F24-006,运维与发布,更新提示红点,原始沿用,占位实现,占位实现,无法从状态取得真实候选,rust/src/stubs.rs:60 / rust/src/stubs.rs:200,,,,,无直接测试,P6,847
+F24-007,运维与发布,配置版本检测周期,原始沿用,占位实现,占位实现,写设置被拒绝,rust/src/stubs.rs:61,,,,,无直接测试,P6,848
+F24-008,运维与发布,切换发布通道,原始沿用,占位实现,占位实现,后端不接受通道选择,rust/src/stubs.rs:61,,,,,无直接测试,P6,849
+F24-009,运维与发布,自动升级显式同意,原始沿用,占位实现,占位实现,无托管授权或策略写入,rust/src/stubs.rs:61,,,,,无直接测试,P6,850
+F24-010,运维与发布,并发升级策略冲突,原始沿用,占位实现,占位实现,没有策略版本控制,rust/src/stubs.rs:61,,,,,无直接测试,P6,851
+F24-011,运维与发布,手动立即检查,原始沿用,占位实现,占位实现,未接入发布检查,rust/src/stubs.rs:61,,,,,无直接测试,P6,852
+F24-012,运维与发布,检查响应丢失后核对,原始沿用,占位实现,占位实现,没有真实任务可核对,rust/src/stubs.rs:60 / rust/src/stubs.rs:200 / rust/src/stubs.rs:61,,,,,无直接测试,P6,853
+F24-013,运维与发布,展示签名包可安装性,原始沿用,占位实现,占位实现,固定未托管，无本地或远端候选,rust/src/stubs.rs:60 / rust/src/stubs.rs:200,,,,,无直接测试,P6,915
+F24-014,运维与发布,绑定发布版本提交安装,原始沿用,占位实现,占位实现,未受理安装请求,rust/src/stubs.rs:61,,,,,无直接测试,P6,929
+F24-015,运维与发布,绑定本地提交安装,原始沿用,占位实现,占位实现,未接入本地签名包,rust/src/stubs.rs:61,,,,,无直接测试,P6,930
+F24-016,运维与发布,升级投递幂等与互斥,原始沿用,占位实现,占位实现,没有持久更新队列,rust/src/stubs.rs:61,,,,,无直接测试,P6,835
+F24-017,运维与发布,即时唤醒更新服务,原始沿用,占位实现,占位实现,无写入口与更新服务,rust/src/stubs.rs:61,,,,,无直接测试,P6,854
+F24-018,运维与发布,安装进度与收起,原始沿用,占位实现,占位实现,无可读阶段或真实进度,rust/src/stubs.rs:60 / rust/src/stubs.rs:200,,,,,无直接测试,P6,855
+F24-019,运维与发布,安装中断后追踪回执,原始沿用,占位实现,占位实现,没有升级任务回执,rust/src/stubs.rs:60 / rust/src/stubs.rs:200 / rust/src/stubs.rs:61,,,,,无直接测试,P6,856
+F24-020,运维与发布,动态变更状态轮询间隔,原始沿用,占位实现,占位实现,固定空闲状态且无管理入口,rust/src/stubs.rs:60 / rust/src/stubs.rs:200,,,,,无直接测试,P6,885
+F24-021,运维与发布,区分服务重启与短暂网络提示,原始沿用,部分实现,部分实现,共享状态展示，服务端未发计划更新信号,rust/src/events.rs:214,,,,,无直接测试,P6,886
+F24-022,运维与发布,重连时核对前端指纹,原始沿用,已实现,已实现,标准入口返回相同共享页面，检查在浏览器执行,rust/src/web.rs:193,,,,,无直接测试,P6,
+F24-023,运维与发布,新前端等待空闲刷新,原始沿用,前端直接复用,前端直接复用,本地刷新保护没有额外接口,,,,,,无直接测试,P6,
+F24-024,运维与发布,公开存活探针,原始沿用,已实现,已实现,直接返回 ok 状态,rust/src/web.rs:244,,,,,无直接测试,P6,
+F24-025,运维与发布,公开就绪探针,原始沿用,部分实现,部分实现,检查管理员及停止信号，503 走通用故障响应，缺少主线 unavailable 形状,rust/src/web.rs:248 / rust/src/web.rs:44,,,,,无直接测试,P6,820
+F24-026,运维与发布,受限目标扫描与负载诊断,原始沿用,占位实现,占位实现,诊断端点明确拒绝,rust/src/stubs.rs:72,,,,,无直接测试,P6,821
+F24-027,运维与发布,未决操作数量诊断,原始沿用,占位实现,占位实现,无对应受控诊断实现,rust/src/stubs.rs:72,,,,,无直接测试,P6,822
+F24-028,运维与发布,从工具栏查看版本,原始沿用,前端直接复用,前端直接复用,两端同一前端显示 0.0.5，Rust 软件包仍标记 0.0.4。不能用侧栏版本认定后端，见 F24-030,,,,,,无直接测试,P6,
+F24-029,运维与发布,打开 GitHub 仓库快捷入口,原始沿用,前端直接复用,前端直接复用,静态链接与图标,,,,,,无直接测试,P6,
+F24-030,运维与发布,打印程序版本,原始沿用,部分实现,部分实现,提供 --version 和 --package-info，缺少 version 子命令。主线 Python 标记为 0.0.5，Rust 仍为 0.0.4，须分开核对提交与二进制摘要,rust/src/config.rs:12 / rust/src/main.rs:56 / rust/Cargo.toml:3,,,,,无直接测试,P6,823
+F24-031,运维与发布,离线诊断数据库和凭据,原始沿用,部分实现,部分实现,可读私有库和核验保管密钥，未提供相同的完整性、外键和轮换状态报告,rust/src/main.rs:65 / rust/src/store.rs:183 / rust/src/store.rs:193,,,,,无直接测试,P6,824
+F24-032,运维与发布,诊断证书和服务可达性,原始沿用,部分实现,部分实现,能检查 TLS 并报告目标个数，未执行在线双探针,rust/src/main.rs:82 / rust/src/main.rs:89,,,,,无直接测试,P6,825
+F24-033,运维与发布,定时发布运行观测,原始沿用,未实现,未实现,未找到相同的定时观测文件,rust/src/main.rs:98,,,,,无直接测试,P6,836
+F24-034,运维与发布,监测工作台事件停滞,原始沿用,未实现,未实现,有工作台流，无相同观测报告,rust/src/events.rs:214,,,,,无直接测试,P6,857
+F24-035,运维与发布,实例锁与服务一致性告警,原始沿用,未实现,未实现,缺少独立部署监测入口,rust/src/config.rs:32,,,,,无直接测试,P6,858
+F24-036,运维与发布,核验运行快照与会话扫描告警,原始沿用,未实现,未实现,无快照读取与扫描告警,rust/src/config.rs:32,,,,,无直接测试,P6,859
+F24-037,运维与发布,只读汇总失败的目标,原始沿用,未实现,未实现,没有同等离线失败汇总,rust/src/config.rs:32,,,,,无直接测试,P6,860
+F24-038,运维与发布,汇总无人核对的未知写入,原始沿用,未实现,未实现,没有持久未决操作监测命令,rust/src/config.rs:32,,,,,无直接测试,P6,861
+F24-039,运维与发布,证书到期预警,原始沿用,未实现,未实现,没有阈值告警命令,rust/src/config.rs:32,,,,,无直接测试,P6,862
+F24-040,运维与发布,备份新鲜度告警,原始沿用,未实现,未实现,无备份发布与时效检查,rust/src/config.rs:32,,,,,无直接测试,P6,887
+F24-041,运维与发布,机器可读健康报告,原始沿用,未实现,未实现,仅有 doctor 文本检查,rust/src/config.rs:32,,,,,无直接测试,P6,888
+F24-042,运维与发布,创建并验证私有在线快照,原始沿用,未实现,未实现,无在线备份命令,rust/src/config.rs:32,,,,,无直接测试,P6,837
+F24-043,运维与发布,管理单独的备份恢复密钥,原始沿用,未实现,未实现,缺少恢复密钥与封套生命周期,rust/src/config.rs:32,,,,,无直接测试,P6,826
+F24-044,运维与发布,备份只预演,原始沿用,未实现,未实现,没有备份预演,rust/src/config.rs:32,,,,,无直接测试,P6,863
+F24-045,运维与发布,验证备份可恢复性,原始沿用,未实现,未实现,无恢复演练,rust/src/config.rs:32,,,,,无直接测试,P6,864
+F24-046,运维与发布,暂存独立恢复目录,原始沿用,未实现,未实现,当前只支持独立新状态目录,rust/src/config.rs:32,,,,,无直接测试,P6,889
+F24-047,运维与发布,恢复时撤销登录和一次性材料,原始沿用,未实现,未实现,无恢复清理事务,rust/src/config.rs:32,,,,,无直接测试,P6,901
+F24-048,运维与发布,恢复时隔离未知写入,原始沿用,未实现,未实现,没有恢复隔离和回执衔接,rust/src/config.rs:32,,,,,无直接测试,P6,902
+F24-049,运维与发布,在隔离副本升级结构,原始沿用,未实现,未实现,只接受指定结构版本，缺少离线迁移链,rust/src/store.rs:183,,,,,无直接测试,P6,903
+F24-050,运维与发布,拒绝隐式接管旧数据库,原始沿用,部分实现,部分实现,核对当前版本与应用标记，直接使用已导出结构，未支持主线逐版升级,rust/src/store.rs:183 / rust/src/schema.sql:1,,,,,无直接测试,P6,827
+F24-051,运维与发布,查询恢复隔离状态,原始沿用,未实现,未实现,缺少恢复元数据查看,rust/src/config.rs:32,,,,,无直接测试,P6,904
+F24-052,运维与发布,预览恢复授权差异,原始沿用,未实现,未实现,无授权对账工具,rust/src/config.rs:32,,,,恢复对账与升级去重,无直接测试,P6,905
+F24-053,运维与发布,恢复时沿用账号撤销,原始沿用,未实现,未实现,无用户级恢复对账,rust/src/config.rs:32,,,,,无直接测试,P6,916
+F24-054,运维与发布,恢复时沿用环境撤权,原始沿用,未实现,未实现,无目标级恢复对账,rust/src/config.rs:32,,,,,无直接测试,P6,917
+F24-055,运维与发布,事务放行恢复副本,原始沿用,未实现,未实现,没有隔离检查点与放行操作,rust/src/config.rs:32,,,,恢复对账与升级去重,无直接测试,P6,931
+F24-056,运维与发布,查看密钥版本状态,原始沿用,未实现,未实现,只在启动时校验受支持的保管库版本,rust/src/config.rs:32,,,,,无直接测试,P6,828
+F24-057,运维与发布,离线轮换 Web 会话密钥,原始沿用,未实现,未实现,无离线会话密钥轮换命令,rust/src/config.rs:32 / rust/src/store.rs:143,,,,,无直接测试,P6,838
+F24-058,运维与发布,查看单文件包构建凭据,原始沿用,部分实现,部分实现,提供版本、结构和平台等摘要，缺少关联构建提交与 Web 文件树的同等校验信息,rust/src/main.rs:56,,,,,无直接测试,P6,839
+F24-059,运维与发布,导出内置静态资源,原始沿用,未实现,未实现,静态服务能返回资源，未提供整目录导出,rust/src/config.rs:13,,,,,无直接测试,P6,865
+F24-060,运维与发布,便携版定期查新,原始沿用,未实现,未实现,没有对应定时发现任务,rust/src/main.rs:98,,,,,无直接测试,P6,866
+F24-061,运维与发布,便携版版本发现与退避,原始沿用,未实现,未实现,没有发布信息拉取与缓存维护,rust/src/main.rs:98,,,,,无直接测试,P6,867
+F24-062,运维与发布,登记托管升级管理员,原始沿用,未实现,未实现,无配套托管安装入口,rust/src/config.rs:13,,,,,无直接测试,P6,840
+F24-063,运维与发布,授权特定本地发布者,原始沿用,未实现,未实现,无本地发布授权链,rust/src/config.rs:13,,,,,无直接测试,P6,841
+F24-064,运维与发布,匹配发布通道与版本次序,原始沿用,未实现,未实现,只报告编译版本，无候选版本选择,rust/src/main.rs:56,,,,,无直接测试,P6,868
+F24-065,运维与发布,托管检查 Atom 并回退 API,原始沿用,未实现,未实现,未包含托管版本检查,rust/src/main.rs:98,,,,,无直接测试,P6,869
+F24-066,运维与发布,托管检查限流与失败退避,原始沿用,未实现,未实现,无相应定时更新器,rust/src/main.rs:98,,,,,无直接测试,P6,890
+F24-067,运维与发布,本地和远端同时发现候选,原始沿用,未实现,未实现,没有候选选择器,rust/src/main.rs:98,,,,,无直接测试,P6,891
+F24-068,运维与发布,周期任务与手动检查分离,原始沿用,未实现,未实现,无托管工作器,rust/src/main.rs:98,,,,,无直接测试,P6,892
+F24-069,运维与发布,自动安装按最近一次尝试去重,原始沿用,未实现,未实现,无持久委托记录,rust/src/main.rs:98,,,,恢复对账与升级去重,无直接测试,P6,893
+F24-070,运维与发布,手动安装前重验身份,原始沿用,未实现,未实现,没有托管安装切换过程,rust/src/main.rs:98,,,,,无直接测试,P6,870
+F24-071,运维与发布,识别中断的升级任务,原始沿用,未实现,未实现,没有恢复更新任务的机制,rust/src/main.rs:98,,,,,无直接测试,P6,871
+F24-072,运维与发布,有界获取签名发布文件,原始沿用,未实现,未实现,无发布下载模块,rust/src/main.rs:98,,,,,无直接测试,P6,894
+F24-073,运维与发布,按实际下载量报告进度,原始沿用,未实现,未实现,无发布工作器,rust/src/main.rs:98,,,,,无直接测试,P6,906
+F24-074,运维与发布,制作受信任的增量发布包,原始沿用,未实现,未实现,仅输出 Rust 二进制及摘要，无可托管安装签名包,scripts/container-build-rust.sh:66,,,,,无直接测试,P6,872
+F24-075,运维与发布,校验发布签名与来源绑定,原始沿用,未实现,未实现,普通摘要文件无法提供此安装链,scripts/container-build-rust.sh:70,,,,正式版升级路径和回退,无直接测试,P6,907
+F24-076,运维与发布,核对归档及可执行文件绑定,原始沿用,未实现,未实现,缺少对应包的接收和核验流程,rust/src/main.rs:56,,,,,无直接测试,P6,908
+F24-077,运维与发布,独立核验受管服务和资源,原始沿用,未实现,未实现,存在开发验收脚本，无包内同等发布探针,rust/src/config.rs:13,,,,,无直接测试,P6,873
+F24-078,运维与发布,提取切换窗口日志摘要,原始沿用,未实现,未实现,无切换窗口摘要,rust/src/config.rs:13,,,,,无直接测试,P6,895
+F24-079,运维与发布,安装固定发布入口,原始沿用,未实现,未实现,未为 Rust 提供受管发布入口,scripts/container-build-rust.sh:66,,,,,无直接测试,P6,874
+F24-080,运维与发布,验证受信本地主线来源,原始沿用,未实现,未实现,构建时校验已提交源码，缺受管部署与调用方授权,scripts/container-build-rust.sh:23,,,,,无直接测试,P6,896
+F24-081,运维与发布,发布互斥与未完成事务阻断,原始沿用,未实现,未实现,独立构建目录不提供服务切换互斥,scripts/container-build-rust.sh:23,,,,,无直接测试,P6,897
+F24-082,运维与发布,识别纯文档与运行代码变更,原始沿用,未实现,未实现,没有按受管版本判断是否需要重新发布的流程,scripts/container-build-rust.sh:25,,,,,无直接测试,P6,909
+F24-083,运维与发布,复用本地依赖并验收精确候选,原始沿用,部分实现,部分实现,可离线构建并检查包摘要，缺旧包到新包的受管升级烟测,scripts/container-build-rust.sh:55 / scripts/container-build-rust.sh:68,,,,,无直接测试,P6,910
+F24-084,运维与发布,只读核对服务在途状态,原始沿用,未实现,未实现,本地预检不含受管在途发布保护,rust/src/main.rs:82,,,,,无直接测试,P6,911
+F24-085,运维与发布,准备回退程序和切换记录,原始沿用,未实现,未实现,仅发布到构建输出目录，无运行事务,scripts/container-build-rust.sh:73,,,,,无直接测试,P6,918
+F24-086,运维与发布,切换前验证独立备份,原始沿用,未实现,未实现,缺少部署前私有快照流程,rust/src/config.rs:32,,,,,无直接测试,P6,919
+F24-087,运维与发布,原子换包及成功后清理,原始沿用,未实现,未实现,无线上换包与健康验收,scripts/container-build-rust.sh:73,,,,,无直接测试,P6,932
+F24-088,运维与发布,故障回退与需人工恢复分流,原始沿用,未实现,未实现,缺少切换和回退控制,scripts/container-build-rust.sh:73,,,,恢复对账与升级去重,无直接测试,P6,933
+F24-089,运维与发布,旧源码部署一次性迁移,原始沿用,不适用,不适用,针对特定 Python 部署拓扑的一次迁移，首期独立数据目录不执行,rust/src/config.rs:32,,,,,无直接测试,P6,
+F24-090,运维与发布,盘点构建与历史发布保留范围,原始沿用,已实现,已实现,为仓库通用只读工具，分支沿用，同样受目录格式限制,scripts/inspect-build-artifacts.py:32 / scripts/inspect-build-artifacts.py:79,,,,,无直接测试,P6,
+F24-091,运维与发布,开发环境证书初始化,原始沿用,已实现,已实现,同一开发工具仍在，Rust 可显式配置证书路径,scripts/init-dev-config.py:12 / rust/src/config.rs:44 / rust/src/config.rs:45,,,,,无直接测试,P6,
+F24-092,运维与发布,本机只读检查共享后台额度,原始沿用,已实现,已实现,独立于服务实现的相同诊断工具可沿用,scripts/codex-daemon-limits-check.cjs:72,,,,原生登录、账户与外部依赖,无直接测试,P6,
+F24-093,运维与发布,显式启动本机共享后台登录助手,原始沿用,已实现,已实现,该独立脚本未变，未验证真实登录,scripts/codex-daemon-sign-in.cjs:8 / scripts/codex-daemon-sign-in.cjs:66,,,,原生登录、账户与外部依赖,无直接测试,P6,
+F24-094,运维与发布,容器只从提交构建,原始沿用,部分实现,部分实现,支持 prepare 和离线 build，未提供同等 package 与 update 流程,scripts/container-build-rust.sh:6 / scripts/container-build-rust.sh:22 / scripts/container-build-rust.sh:56,,,,,无直接测试,P6,829
+F24-095,运维与发布,复用经验证的 SQLite 构建源,原始沿用,不适用,不适用,Rust 由自身锁定依赖构建，不经过 Python 打包器的 SQLite 注入,rust/Cargo.toml:1 / scripts/container-build-rust.sh:64,,,,,无直接测试,P6,
+F24-096,运维与发布,核对源交付树,原始沿用,已实现,已实现,仓库级通用校验脚本仍在,scripts/check-release-source.py:1,,,,,无直接测试,P6,
+F24-097,运维与发布,构建后端和 Web 单程序,原始沿用,部分实现,部分实现,可离线编译并提供相同工作台，缺主线单文件发布证据和升级包装,scripts/container-build-rust.sh:60 / scripts/container-build-rust.sh:66 / rust/src/web.rs:188,,,,,无直接测试,P6,842
+F24-098,运维与发布,静态资源预压缩与体积预算,原始复核,部分实现,部分实现,页面沿用预压缩与分包。Rust 静态资源协商缺少主线 q 权重、通配规则和同等预算检查，组合构建通过不改变该结论。,scripts/container-build-rust.sh:61 / rust/src/web.rs:206 / rust/src/web.rs:225,,PAIR-BUILD,,,无直接测试,P6,843
+F24-099,运维与发布,保留上版不可变资源,原始沿用,未实现,未实现,普通 Rust 打包不生成相同跨版本保留清单,scripts/container-build-rust.sh:61,,,,版本切换与离线资源,无直接测试,P6,875
+F24-100,运维与发布,候选第三方组件与许可清单,原始沿用,未实现,未实现,没有为 Rust 依赖和两版静态资源生成等效归档清单,scripts/container-build-rust.sh:68,,,OBS-04,,无直接测试,P6,844
+F24-101,运维与发布,组装公开 Linux 归档,原始沿用,部分实现,部分实现,只提供程序和外部摘要，缺整套公开归档与内层清单,scripts/container-build-rust.sh:67 / scripts/container-build-rust.sh:70,,,OBS-04,,无直接测试,P6,876
+F24-102,运维与发布,手动构建与标签发布分流,原始沿用,未实现,未实现,Rust 只有开发构建脚本，未接该发行工作流,scripts/container-build-rust.sh:66,,,,,无直接测试,P6,898
+F24-103,运维与发布,提交前后端与协议质量检查,原始复核,部分实现,部分实现,已有格式、Clippy 和 Rust 单测。主线流水线仍面向 Python 和 Vue，缺少同等跨平台 Rust 组合及分组异常检查。,scripts/container-build-rust.sh:63 / scripts/container-build-rust.sh:65,,PAIR-BUILD,,,无直接测试,P6,845
+F24-104,运维与发布,生成并校验浏览器接口契约,原始沿用,部分实现,部分实现,Rust 对照同一契约抽查响应。排序 PATCH 未注册，原版冒烟的匿名请求期望 401，实际为 405。补测其他模型不能证明排序支持,scripts/rust_contract.py:76 / scripts/rust_stubs.py:65 / rust/src/web.rs:278,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,,仅套件通过,P6,877
+F24-105,运维与发布,检查原生协议版本,原始沿用,已实现,已实现,通用验证器仍可运行，协议覆盖范围不等同 Rust 功能支持,scripts/verify-protocol.py:8,,,,,无直接测试,P6,
+F24-106,运维与发布,主线只读 SSH 核验,原始沿用,部分实现,部分实现,原版冒烟在路由断言处提前结束。隔离补测单独调用原生和代理检查，包含创建临时会话与断开后保留，不能证明主线只读路径等价,scripts/test-rust-server.py:80 / scripts/test-rust-server.py:94 / scripts/rust_fixture.py:685,,,,,无直接测试,P6,830
+F24-107,运维与发布,跨浏览器回执与协同核验,原始沿用,部分实现,部分实现,Rust 有独立浏览器验证。原版前端在 Rust 上保存排序返回 405，整包外观写入返回 422，目标操作仍为占位。六项双端验证仅在 Python 上通过,scripts/rust-browser.mjs:1,组合包排序入口 405。入口受阻，未由此运行到本项的内部路径。,ORDER-NOW / PAIR-ORDER,,计划同步回执偶发超时,无直接测试,P6,831
+F24-108,运维与发布,事件投递独立探针,原始沿用,部分实现,部分实现,有事件验证，缺少等效诊断及投递探针,scripts/test-rust-server.py:154 / rust/src/events.rs:214,,,,跨网络持续运行,无直接测试,P6,832
+F24-109,运维与发布,多用户慢目标和故障负载验证,原始沿用,未实现,未实现,现有 Rust 冒烟不等同 ASGI 负载运行器,scripts/test-rust-server.py:154,,,OBS-03 / OBS-05,跨网络持续运行,无直接测试,P6,878
+F24-110,运维与发布,长稳投递链和基线核验,原始沿用,未实现,未实现,未找到 Rust 的同等长稳证据链,scripts/test-rust-server.py:154,,,OBS-03 / OBS-05,跨网络持续运行,无直接测试,P6,879
+F24-111,运维与发布,平台打包探测,原始沿用,部分实现,部分实现,Rust 有模拟代理和包检查，平台原生打包门禁尚不对等,scripts/test-rust-server.py:253 / scripts/container-build-rust.sh:68,,,,,仅套件通过,P6,880
+F24-112,运维与发布,合成快照跨环境移交演练,原始沿用,未实现,未实现,缺少相同快照接收与核对工具,rust/src/config.rs:32,,,,,无直接测试,P6,935
+F24-113,运维与发布,历史 Windows 窗口配置,原始沿用,不适用,不适用,首期 Rust CLI 已明确暂不做桌面窗口,rust/src/config.rs:13,,,,,无直接测试,P6,
+F24-114,运维与发布,历史 Windows 本机启停,原始沿用,不适用,不适用,按首期范围只提供命令行启动,rust/src/main.rs:50,,,,,无直接测试,P6,
+F24-115,运维与发布,历史窗口清除首次密码显示,原始沿用,不适用,不适用,不提供桌面密码区域,rust/src/config.rs:13,,,,,无直接测试,P6,
+F24-116,运维与发布,历史 Windows 安装和隔离探针,原始沿用,不适用,不适用,首期不交付窗口或图形安装器,scripts/container-build-rust.sh:1,,,,,无直接测试,P6,
+F24-117,运维与发布,开启离线凭据库主密钥轮换,原始沿用,未实现,未实现,只认初始版本且不接受待轮换状态,rust/src/config.rs:32 / rust/src/store.rs:193,,,,,无直接测试,P6,899
+F24-118,运维与发布,分批迁移三类 SSH 凭据,原始沿用,未实现,未实现,没有离线分批迁移和重入,rust/src/config.rs:32 / rust/src/store.rs:193,,,,,无直接测试,P6,912
+F24-119,运维与发布,到期停止与明确续期,原始沿用,未实现,未实现,未提供轮换时间窗管理,rust/src/config.rs:32,,,,,无直接测试,P6,920
+F24-120,运维与发布,凭据全部持久化后切换主密钥,原始沿用,未实现,未实现,缺版本切换和中断恢复,rust/src/config.rs:32 / rust/src/store.rs:193,,,,,无直接测试,P6,921
+F24-121,运维与发布,升级旧库时停用歧义 SSH 批准,原始沿用,未实现,未实现,新库没有旧数据迁移入口,rust/src/store.rs:183,,,,,无直接测试,P6,922
+F24-122,运维与发布,升级浏览器归属时整体失效旧设备,原始沿用,未实现,未实现,有新结构，缺旧登录清除迁移,rust/src/store.rs:183,,,,,无直接测试,P6,923
+F24-123,运维与发布,恢复对账时合并最新授权撤销时间,原始沿用,未实现,未实现,Rust 新库已有撤销触发器，缺少恢复副本对账与时间合并。现有测试检查撤权未恢复，未直接比较两个撤销时间,rust/src/schema.sql:195 / rust/src/schema.sql:210,,,,恢复对账与升级去重,无直接测试,P6,924
+F24-124,运维与发布,按 Web 所有者限定绑定唯一索引,原始沿用,部分实现,部分实现,新库包含目标索引，无原地或离线旧索引替换流程,rust/src/schema.sql:305 / rust/src/store.rs:183,,,,,仅间接关联,P6,925
+F24-125,运维与发布,拒绝退役的源码部署命令,原始沿用,已实现,已实现,Rust 仅枚举 Doctor 子命令，三个旧动词同样未注册,rust/src/config.rs:12 / rust/src/config.rs:32,,,,,无直接测试,P6,
+F24-126,运维与发布,构建和候选命令诊断检查,原始沿用,不适用,不适用,针对 Python 冻结工具和原维护命令，Rust 的构建流程另行核查,scripts/container-build-rust.sh:68,,,,,无直接测试,P6,
+F24-127,运维与发布,停服诊断避免回显控制台内容,原始沿用,未实现,未实现,未见对等的完整关停诊断和隐藏控制台断言,scripts/test-rust-server.py:253,,,,,无直接测试,P6,833
+F24-128,运维与发布,个人安装的用户级服务模板,原始沿用,未实现,未实现,Rust 构建未提供按其私有数据目录启动的同等用户服务模板,scripts/container-build-rust.sh:68,,,,,无直接测试,P6,881
+F24-129,运维与发布,托管安装的运行目录和停服策略,原始沿用,不适用,不适用,当前维护部署只适用于主线安装，Rust 隔离试用无接管要求,,,,,,无直接测试,P6,
+F24-130,运维与发布,独立 FRP 客户端模板,原始沿用,不适用,不适用,独立运维软件，不能将示例端口作为 Rust 默认值,,,,,,无直接测试,P6,
+F24-131,运维与发布,开发脚本选择解释器并转发参数,原始沿用,不适用,不适用,Python 开发辅助脚本，Rust 构建产物已有独立入口,,,,,,无直接测试,P6,
+F24-132,运维与发布,托管更新器的定时唤醒,原始沿用,未实现,未实现,无托管升级代理或独立定时器，升级状态只返回未托管的占位响应,rust/src/main.rs:112 / rust/src/stubs.rs:200,,,,,无直接测试,P6,913
+F24-133,运维与发布,按版本标签签署清单并分流发布,原始沿用,未实现,未实现,Rust 本地构建没有接入这条签名与正式发布流程,scripts/container-build-rust.sh:68,,,,正式版升级路径和回退,无直接测试,P6,926
+F24-134,运维与发布,前端构建精简裸链接解析器,原始沿用,前端直接复用,前端直接复用,前端构建链一致,,,,,,无直接测试,P6,
+F24-135,运维与发布,高亮语法共享与依赖更新检查,原始沿用,前端直接复用,前端直接复用,复用相同的模块变换,,,,,,无直接测试,P6,
+F24-136,运维与发布,构建精简公式度量与字体,原始沿用,前端直接复用,前端直接复用,原样使用相同公式构建逻辑,,,,,,无直接测试,P6,
+F24-137,运维与发布,样式作用域标识冲突保护,原始沿用,前端直接复用,前端直接复用,使用同一组件构建插件,,,,,,无直接测试,P6,
+F24-138,运维与发布,按工作台职责拆分浏览器资源,原始沿用,前端直接复用,前端直接复用,静态资源来自同一构建链。构建及预算已核，缺少独立断言逐个检验分块边界。旧版保留见 F24-099,,,,,版本切换与离线资源,无直接测试,P6,
+F24-139,运维与发布,辅助登录前检查账户状态,原始沿用,已实现,已实现,独立脚本未变化，无真实身份登录测试,scripts/codex-daemon-sign-in.cjs:81,,,,,无直接测试,P6,
+F24-140,运维与发布,限定原生登录链接及完成回查,原始沿用,已实现,已实现,复用相同的独立脚本，不作为 Web 后端登录能力,scripts/codex-daemon-sign-in.cjs:92,,,,,无直接测试,P6,
+F24-141,运维与发布,取消进行中的辅助登录,原始沿用,已实现,已实现,两份源码复用相同脚本，未操作真实后台,scripts/codex-daemon-sign-in.cjs:55,,,,,无直接测试,P6,
+F24-142,运维与发布,从维护工具和单文件进入离线升级准备,原始沿用,未实现,未实现,Rust 子命令只有 doctor，无备份迁移入口,rust/src/config.rs:27 / rust/src/config.rs:32,,,,,无直接测试,P6,846
+F24-143,运维与发布,限定离线升级来源和新目录,原始沿用,未实现,未实现,Rust 的私有目录校验只处理自身独立状态，缺少离线双路径验证,rust/src/config.rs:15 / rust/src/store.rs:118 / rust/src/store.rs:123,,,,,无直接测试,P6,882
+F24-144,运维与发布,持有停服实例锁并排除未放行来源,原始沿用,未实现,未实现,Rust 有自身实例锁，没有把锁和恢复放行状态用于旧库升级的流程,rust/src/config.rs:32 / rust/src/store.rs:127,,,,,无直接测试,P6,883
+F24-145,运维与发布,限定升级准备的数据库版本与完整性,原始沿用,未实现,未实现,Rust 仅接受当前结构，不提供 21 至 24 的逐版升级准备,rust/src/store.rs:26 / rust/src/store.rs:183 / rust/src/store.rs:189,,,,,无直接测试,P6,884
+F24-146,运维与发布,离线升级前拦截尚在提交或待确认的操作,原始沿用,未实现,未实现,Rust 不提供离线准备前按操作状态拦截的维护命令,rust/src/config.rs:32 / rust/src/store.rs:189,,,,,无直接测试,P6,900
+F24-147,运维与发布,从停服实例生成已验证备份并迁移临时副本,原始沿用,未实现,未实现,Rust 限独立标记目录，无 Python 备份恢复及迁移编排,rust/src/config.rs:32 / rust/src/store.rs:118 / rust/src/store.rs:189,,,,正式版升级路径和回退,无直接测试,P6,914
+F24-148,运维与发布,另行复制个人库和已提交的 WAL 内容,原始沿用,未实现,未实现,Rust 只在新实例初始化自身个人表，没有个人库快照迁移,rust/src/config.rs:32 / rust/src/store.rs:174,,,,正式版升级路径和回退,无直接测试,P6,927
+F24-149,运维与发布,个人库不可信或复制失败时停止升级,原始沿用,未实现,未实现,Rust 无旧个人库复制、校验与阻断发布流程,rust/src/config.rs:32 / rust/src/store.rs:174,,,,正式版升级路径和回退,无直接测试,P6,928
+F24-150,运维与发布,只允许授权零差异的升级副本通过预检,原始沿用,未实现,未实现,Rust 无旧库授权差异预检或据此控制发布的能力,rust/src/config.rs:32,,,,正式版升级路径和回退,无直接测试,P6,934
+F24-151,运维与发布,发布升级目录后维持隔离至明确放行,原始沿用,未实现,未实现,Rust 启动检查不等于离线发布与显式放行，仍拒绝未标记的既有实例,rust/src/config.rs:32 / rust/src/store.rs:123,,,,正式版升级路径和回退,无直接测试,P6,936
+F24-152,运维与发布,输出可核对的离线升级准备报告,原始沿用,未实现,未实现,Rust 的包信息说明程序和目标结构版本，没有实际来源、备份和隔离预检结果,rust/src/config.rs:32 / rust/src/main.rs:56,,,,,无直接测试,P6,937
+F24-153,运维与发布,按旧库版本选择候选包升级演练,原始沿用,未实现,未实现,Rust 容器构建未配置前版替换与离线结构演练,scripts/container-build-rust.sh:67 / scripts/container-build-rust.sh:68,,,,正式版升级路径和回退,无直接测试,P6,938
+F24-154,运维与发布,为两个 0.0.5 标签固定候选前版,原始沿用,未实现,未实现,Rust 构建以本次提交出包，没有按发行标签选择前版的流程,scripts/container-build-rust.sh:10 / scripts/container-build-rust.sh:56,,,,正式版升级路径和回退,无直接测试,P6,939
+F24-155,运维与发布,锁定工作台打包器与压缩器版本,原始沿用,前端直接复用,前端直接复用,Rust 离线安装相同锁文件并内嵌生成的工作台，未改变服务程序包版本,scripts/container-build-rust.sh:60 / scripts/container-build-rust.sh:61 / rust/src/web.rs:188,,,,,无直接测试,P6,
+F24-156,运维与发布,按当前环境解析 Python 审计范围,原始沿用,不适用,不适用,适用于主线 Python 锁文件。Rust 编译使用 Cargo 锁定依赖，此检查不能覆盖它们,scripts/container-build-rust.sh:50 / scripts/container-build-rust.sh:64,,,,,无直接测试,P6,
+F24-157,运维与发布,拒绝不完整或相互矛盾的依赖检查结果,原始沿用,不适用,不适用,Python 检查器的报告格式与返回码仅供该测试链使用，Rust 工具结果需独立核验,scripts/container-build-rust.sh:63,,,,,无直接测试,P6,
+F24-158,运维与发布,限时接受唯一已登记的 Pillow 告警,原始沿用,不适用,不适用,该限期处理只属于主线 Python 测试流程，不适用于 Rust 依赖，也不证明依赖已经修复,scripts/container-build-rust.sh:64,,,,,无直接测试,P6,
+F24-159,运维与发布,Linux 单文件打包排除未使用的图像计算模块,原始沿用,不适用,不适用,Rust 直接编译 CLI，未使用 PyInstaller 打包 Pillow。其图片能力仍见 F13-029,scripts/container-build-rust.sh:66 / rust/Cargo.toml:9,,,,,无直接测试,P6,
+F24-160,运维与发布,启动前复查 Linux 归档的图像模块与扩展,原始沿用,不适用,不适用,Rust 构建不产生这种 Python 归档，不能以此证明 Rust 二进制的依赖清单已核对,scripts/container-build-rust.sh:66 / scripts/container-build-rust.sh:68,,,,正式版升级路径和回退,无直接测试,P6,
+F24-161,运维与发布,核验带构建标记的前版首页,原始沿用,未实现,未实现,Rust 包信息未提供前版提交及首页摘要，缺少等价的前版打包内容核验,rust/src/main.rs:59 / scripts/container-build-rust.sh:68,,,,,无直接测试,P6,940

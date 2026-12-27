@@ -236,7 +236,6 @@ for (const failure of ['JSON 500', 'gateway HTML 502', '30s timeout']) {
         ctx.updateAttention(false, undefined, false)
         await loginWorkspace(ctx)
         const timeout = failure === '30s timeout'
-        if (timeout) await page.clock.install()
         await page.evaluate(() => {
           window.historyDisconnects = 0
           window.addEventListener('codex-rc:read-connection-lost', () => window.historyDisconnects++)
@@ -275,6 +274,7 @@ for (const failure of ['JSON 500', 'gateway HTML 502', '30s timeout']) {
           const started = page.waitForRequest(path)
           await sessionRow('项目 A').locator('.thread-row').click()
           await started
+          const checkAt = performance.now() + 25_500
           await controls.waitForLiveSelection('east', 'shared')
           sendLiveFrame(controls, true, [liveTurn])
           const pane = page.locator('.transcript')
@@ -292,14 +292,13 @@ for (const failure of ['JSON 500', 'gateway HTML 502', '30s timeout']) {
           }
           const warning = pane.getByRole('alert')
           const retry = warning.getByRole('button', { name: '重试读取', exact: true })
-          const second = page.waitForRequest(path)
+          const second = page.waitForRequest(path, timeout ? { timeout: 40_000 } : {})
           if (timeout) {
-            // Hold the first fetch beyond the server's 25s deadline. It must still be
-            // eligible to receive a classified response until the client's 30s timer.
-            await page.clock.fastForward(25500)
+            // Check between the 25s server and 30s client deadlines in real time.
+            // Advancing the page clock also expires unrelated workspace reads.
+            await page.waitForTimeout(Math.max(0, checkAt - performance.now()))
             assert.equal(await warning.count(), 0)
             assert.deepEqual(calls, [null])
-            await page.clock.fastForward(4600)
           } else first.resolve()
           await second
           await retry.waitFor()

@@ -45,7 +45,7 @@ import { clearReadingPositions, readingPositions } from './readingPositions'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import ComposerStatus from './ComposerStatus.vue'
-import { usePlanMode } from './planMode'
+import { usePlanMode, type PlanRequest } from './planMode'
 import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
@@ -855,12 +855,12 @@ const inputReady = computed(
     !attachmentReading.value &&
     !composerInput.value?.composing,
 )
-async function requestPlan(scope: SessionRef, text: string, signal: AbortSignal) {
-  if (!planMode.canRequestSteps(scope) || !inputReady.value || signal.aborted)
+async function requestPlan(scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) {
+  if (kind !== planMode.requestKind(scope) || !inputReady.value || signal.aborted)
     return '会话已变化，请重新核对。'
-  return (await send(text, signal)) ? '' : commandError.value || '请核对发送结果。'
+  return (await send(text, signal, kind)) ? '' : commandError.value || '请核对发送结果。'
 }
-function send(template?: string, planSignal?: AbortSignal) {
+function send(template?: string, planSignal?: AbortSignal, planUpdate?: PlanRequest) {
   const scope = selected.value
   const thread = commands.control.value?.thread
   const { text, valid } = template === undefined ? messageInput.value : composerText(template, 'prompt')
@@ -885,7 +885,7 @@ function send(template?: string, planSignal?: AbortSignal) {
     [text, ...documents.map(formatFileAttachment), ...attachments.map(() => '[image]')]
       .filter(Boolean)
       .join('\n'),
-    { expectedTurnId, textOnly: !attachments.length && !documents.length, message, planUpdate: !!planSignal },
+    { expectedTurnId, textOnly: !attachments.length && !documents.length, message, planUpdate },
     original?.restore,
   )
   const result = commands.submit(message, preview, planSignal)
@@ -935,7 +935,7 @@ function retryMessage() {
   const { expectedTurnId, inputVersion } = prompt
   if (
     item.planUpdate &&
-    (!planMode.canRequestSteps(item.scope) ||
+    (item.planUpdate !== planMode.requestKind(item.scope) ||
       expectedTurnId !== item.message.expectedTurnId ||
       inputVersion !== item.message.inputVersion)
   ) {
@@ -1319,6 +1319,25 @@ function viewPlan(event: MouseEvent) {
     taskSection.value = 'plan'
   }
 }
+function tapWorkspace(event: MouseEvent) {
+  const target = event.target
+  if (event.defaultPrevented || !(target instanceof Element)) return
+  const inTranscript = chat.value?.contains(target)
+  if (!inTranscript && !(floatingPlan.value && target.closest('.chat,.sessions,.tool-rail'))) return
+  if (
+    target.closest(
+      'button,a,input,textarea,select,label,summary,[contenteditable],[role=button],[role=switch],[role=link],[tabindex]:not(.transcript)',
+    ) ||
+    !window.getSelection()?.isCollapsed
+  )
+    return
+  // One tap dismisses the plan without also changing the mobile reading layout.
+  if (floatingPlan.value) {
+    if (!workspaceModalOpen.value && !activePanel.value && !drawerOpen.value) closeManagement(false)
+    return
+  }
+  if (!interactionDock.value?.dismissFront() && mobile.value) toggleFullscreen()
+}
 function discussPlan() {
   const row = managedRow.value
   closeManagement(false)
@@ -1403,7 +1422,7 @@ watch([selected, archived, current, releaseNote], ([ref, cold, row, note]) => {
     if (managedRow.value && sameSelection(managedRow.value)) closeManagement()
     showToast('原会话已卸载，请点击「恢复会话」。')
   } else if (row.thread.attached) {
-    showToast('会话仍在使用，RC 已恢复监控。计划工具设置可能尚未生效。')
+    showToast('会话未卸载，RC 已恢复监控。请在其他终端退出这条会话后重试。')
   } else return
   waitingKey = ''
 })
@@ -2492,6 +2511,7 @@ onBeforeUnmount(() => {
 <template>
   <WorkspaceFrame
     @pointerdown.capture="closeQuickActionsOutside"
+    @click="tapWorkspace"
     class="unified-reader"
     :class="{ 'chat-fullscreen': fullscreen, 'chat-reading': reading }"
     :inert="shellModal"
@@ -2932,7 +2952,6 @@ onBeforeUnmount(() => {
         />
         <WorkspaceTranscript
           :key="rowKey(selected)"
-          @read="interactionDock?.dismissFront() || (mobile && toggleFullscreen())"
           :reader="reader"
           :scope="selected"
           :archived="archived"
@@ -3337,7 +3356,8 @@ onBeforeUnmount(() => {
               changeGoal: commands.changeGoal,
               reviewGoal: commands.reviewKnown,
               environment: menuRow.label,
-              requestPlan: inputReady && planMode.canRequestSteps(menuRow) ? requestPlan : undefined,
+              planStageOrder: appearance.planStageOrder,
+              requestPlan: inputReady && planMode.requestKind(menuRow) ? requestPlan : undefined,
               mode: sameSelection(menuRow) ? planMode.control.value : undefined,
               back: mobile && mobileChat && !activePanel && !drawerOpen ? backFromTask : undefined,
               startPlan: planMode.startPlan,

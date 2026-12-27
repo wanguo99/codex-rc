@@ -24,9 +24,12 @@ class ReadPressureTests(CatalogFixture):
         self.budget = self.app.state.read_budget
         self.snapshots = self.app.state.snapshot_budget
 
-    async def wait_readers(self, count):
+    async def wait_readers(self, count, method):
+        # Budget admission and unrelated account probes can precede the paused RPC.
         async with asyncio.timeout(2):
-            while self.budget.targets.get(self.target, 0) != count or not self.wire.calls:
+            while self.budget.targets.get(self.target, 0) != count or not any(
+                name == method for name, _ in self.wire.calls
+            ):
                 await asyncio.sleep(0.005)
 
     async def test_restart_burst_uses_released_slots_without_rejecting_reads(self):
@@ -74,7 +77,7 @@ class ReadPressureTests(CatalogFixture):
         self.wire.pause_catalog = asyncio.Event()
         readers = [asyncio.create_task(self.a.get(self.base + "/threads")) for _ in range(4)]
         try:
-            await self.wait_readers(4)
+            await self.wait_readers(4, "thread/list")
             before = self.wire.calls.copy()
             activity = await self.a.get(self.base + "/pending")
             self.assertEqual(activity.status_code, 200)
@@ -232,7 +235,7 @@ class ReadPressureTests(CatalogFixture):
         async with self.browser(closed) as browser:
             reading = asyncio.create_task(browser.get(path))
             try:
-                await self.wait_readers(1)
+                await self.wait_readers(1, "thread/items/list")
                 closed.set()
                 await asyncio.wait_for(reading, 2)
                 self.assertFalse(self.budget.targets)
@@ -253,7 +256,7 @@ class ReadPressureTests(CatalogFixture):
             first = asyncio.create_task(browser.get(path))
             other = asyncio.create_task(self.a.get(path))
             try:
-                await self.wait_readers(2)
+                await self.wait_readers(2, "thread/list")
                 closed.set()
                 await asyncio.wait_for(first, 2)
                 self.assertFalse(other.done())
@@ -264,6 +267,7 @@ class ReadPressureTests(CatalogFixture):
                 closed.set()
                 await asyncio.gather(first, other, return_exceptions=True)
             self.assertEqual(other.result().status_code, 200)
+            self.assertEqual(sum(m == "thread/list" for m, _ in self.wire.calls), 1)
             self.assertFalse(self.budget.targets)
 
     async def test_two_devices_cancel_and_retry_one_throttled_shared_read(self):
@@ -287,7 +291,7 @@ class ReadPressureTests(CatalogFixture):
             first = asyncio.create_task(phone.get(path))
             others = [asyncio.create_task(desktop.get(path)) for _ in range(self.budget.target_limit - 1)]
             try:
-                await self.wait_readers(self.budget.target_limit)
+                await self.wait_readers(self.budget.target_limit, "thread/list")
                 with self.assertLogs("codex_rc.server.budget", "WARNING") as logs:
                     busy = await desktop.get(path)
                 self.assertEqual(busy.status_code, 429)
@@ -301,7 +305,7 @@ class ReadPressureTests(CatalogFixture):
                 self.assertEqual((await self.b.get(path)).status_code, 404)
                 await asyncio.sleep(int(busy.headers["retry-after"]))
                 others.append(asyncio.create_task(desktop.get(path)))
-                await self.wait_readers(self.budget.target_limit)
+                await self.wait_readers(self.budget.target_limit, "thread/list")
                 self.assertEqual(sum(m == "thread/list" for m, _ in self.wire.calls), 1)
             finally:
                 closed.set()
@@ -334,9 +338,9 @@ class ReadPressureTests(CatalogFixture):
         ):
             first = asyncio.create_task(phone.get(path))
             try:
-                await self.wait_readers(1)
+                await self.wait_readers(1, "thread/items/list")
                 second = asyncio.create_task(desktop.get(path))
-                await self.wait_readers(2)
+                await self.wait_readers(2, "thread/items/list")
                 self.assertEqual((await self.b.get(path)).status_code, 404)
                 closed.set()
                 await asyncio.wait_for(first, 2)
