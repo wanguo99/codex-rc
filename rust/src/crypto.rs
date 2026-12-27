@@ -45,6 +45,10 @@ pub fn ascii_json(wire: &str) -> String {
     out
 }
 
+const MEMORY: u32 = 65536;
+const ITERATIONS: u32 = 3;
+const LANES: u32 = 1;
+
 pub fn hash_password(password: &str) -> Result<String> {
     hash_with_minimum(password, 12)
 }
@@ -64,7 +68,8 @@ fn hash_with_minimum(password: &str, minimum: usize) -> Result<String> {
         (minimum..=256).contains(&password.chars().count()),
         "Invalid password length"
     );
-    let params = Params::new(65536, 3, 1, Some(32)).map_err(|_| anyhow!("KDF parameters"))?;
+    let params =
+        Params::new(MEMORY, ITERATIONS, LANES, Some(32)).map_err(|_| anyhow!("KDF parameters"))?;
     let salt = SaltString::encode_b64(&random::<16>()).map_err(|_| anyhow!("Password salt"))?;
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password(password.as_bytes(), &salt)
@@ -78,6 +83,22 @@ pub fn verify_password(encoded: &str, password: &str) -> bool {
             .verify_password(password.as_bytes(), &hash)
             .is_ok()
     })
+}
+
+/// Only for an already verified login. Keep stronger parameters and allow
+/// short legacy passwords to be rehashed without relaxing replacement policy.
+pub(crate) fn upgrade_verified(encoded: &str, password: &str) -> Result<Option<String>> {
+    let hash = PasswordHash::new(encoded).map_err(|_| anyhow!("Invalid verified hash"))?;
+    let current = hash.algorithm.as_str() == "argon2id"
+        && hash.version == Some(19)
+        && [("m", MEMORY), ("t", ITERATIONS), ("p", LANES)]
+            .into_iter()
+            .all(|(key, minimum)| hash.params.get_decimal(key).is_some_and(|v| v >= minimum));
+    if current {
+        Ok(None)
+    } else {
+        hash_with_minimum(password, 1).map(Some)
+    }
 }
 
 pub struct Secrets {
@@ -179,6 +200,31 @@ impl Secrets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_login_upgrade_preserves_stronger_settings_and_short_passwords() {
+        let password = token();
+        let short = &password[..5];
+        let encode = |memory, iterations| {
+            let params = Params::new(memory, iterations, 1, Some(32)).unwrap();
+            let salt = SaltString::encode_b64(&random::<16>()).unwrap();
+            Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+                .hash_password(short.as_bytes(), &salt)
+                .unwrap()
+                .to_string()
+        };
+        let old = encode(8192, 1);
+        assert!(verify_password(&old, short));
+        let updated = upgrade_verified(&old, short).unwrap().unwrap();
+        assert!(verify_password(&updated, short));
+        assert!(upgrade_verified(&updated, short).unwrap().is_none());
+        assert!(
+            upgrade_verified(&encode(65536, 4), short)
+                .unwrap()
+                .is_none()
+        );
+        assert!(hash_password(short).is_err());
+    }
 
     #[test]
     fn saved_credential_is_bound_to_owner_and_target() {

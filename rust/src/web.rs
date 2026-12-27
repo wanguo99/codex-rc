@@ -130,7 +130,9 @@ impl From<sqlx::Error> for Fault {
 pub struct Limits(Mutex<HashMap<String, VecDeque<Instant>>>);
 impl Limits {
     pub fn take(&self, key: String, max: usize, seconds: u64) -> Api<()> {
-        self.take_group([(key, max)], seconds)
+        self.check_group([(key, max)], Instant::now, |age| {
+            age >= Duration::from_secs(seconds)
+        })
     }
 
     /// Check all independent buckets first. A denied device or account must
@@ -140,8 +142,27 @@ impl Limits {
         limits: [(String, usize); N],
         seconds: u64,
     ) -> Api<()> {
+        self.take_group_at(limits, seconds, Instant::now)
+    }
+
+    pub(crate) fn take_group_at<const N: usize>(
+        &self,
+        limits: [(String, usize); N],
+        seconds: u64,
+        clock: impl FnOnce() -> Instant,
+    ) -> Api<()> {
+        // WebAuth.trim retains an attempt exactly at the edge of the window.
+        self.check_group(limits, clock, |age| age > Duration::from_secs(seconds))
+    }
+
+    fn check_group<const N: usize>(
+        &self,
+        limits: [(String, usize); N],
+        clock: impl FnOnce() -> Instant,
+        expired: impl Fn(Duration) -> bool,
+    ) -> Api<()> {
         let mut all = self.0.lock().map_err(|_| INTERNAL)?;
-        let now = Instant::now();
+        let now = clock();
         if all.len() + N > 4096 {
             all.retain(|_, q| {
                 q.back()
@@ -157,10 +178,7 @@ impl Limits {
         }
         for (key, max) in &limits {
             if let Some(q) = all.get_mut(key) {
-                while q
-                    .front()
-                    .is_some_and(|t| now.duration_since(*t) >= Duration::from_secs(seconds))
-                {
+                while q.front().is_some_and(|t| expired(now.duration_since(*t))) {
                     q.pop_front();
                 }
                 if q.len() >= *max {

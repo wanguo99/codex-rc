@@ -54,7 +54,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
     (Method::POST, "/auth/recover", Refuse),
-    (Method::POST, "/auth/register", Refuse),
     (Method::GET, "/diagnostics", Refuse),
     (Method::GET, "/environment-requests", EmptyList),
     (Method::POST, "/environment-requests", Refuse),
@@ -93,7 +92,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::PATCH, "/targets/{target}/threads/{id}/settings", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/turns/{turn_id}/activity", Refuse),
     (Method::POST, "/targets/{target}/threads/{id}/unarchive", Refuse),
-    (Method::GET, "/threads", Refuse),
 ];
 
 pub fn inventory() -> Value {
@@ -113,6 +111,7 @@ pub fn inventory() -> Value {
             {"method":"GET","path":"/api/v2/targets/{target}/credentials","missing":["active","candidate"]},
             {"method":"POST","path":"/api/v2/targets/{target}/connect","missing":["dedicated","candidate"]},
             {"method":"POST","path":"/api/v2/targets/{target}/reconnect","missing":["dedicated"]},
+            {"method":"GET","path":"/api/v2/threads","missing":["archived"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads","missing":["archived"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/transcript","missing":["archived"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/message-time","missing":["archived"]},
@@ -165,7 +164,7 @@ async fn respond(
         } else {
             l.identity().await?;
         }
-        l.check(&app, &user).await?;
+        l.recheck(&app, &user).await?;
         Some(l.epoch.clone())
     } else {
         None

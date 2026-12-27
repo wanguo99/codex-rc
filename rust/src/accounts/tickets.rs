@@ -1,9 +1,9 @@
 //! One-use directed and open invitations, and admin-assisted password resets.
-use super::{admin, audit, conflict, replace_password};
+use super::{admin, audit, canonical, conflict, invalid, replace_password, signup};
 use crate::{
     auth::{self, User},
     crypto,
-    store::{self, id, now},
+    store::{id, now},
     web::{Api, App, Fault, INTERNAL, INVALID_BODY},
 };
 use axum::{
@@ -109,16 +109,6 @@ async fn ticket_budget(db: &mut SqliteConnection, purpose: &str, username: &str)
         return Err(conflict("待使用凭据已达上限。"));
     }
     Ok(())
-}
-
-fn invalid(message: &'static str) -> Fault {
-    Fault(StatusCode::UNPROCESSABLE_ENTITY, "HTTP_422", message)
-}
-fn canonical(name: &str) -> Api<String> {
-    if !(3..=40).contains(&name.chars().count()) {
-        return Err(INVALID_BODY);
-    }
-    auth::normalize(name).map_err(|_| invalid("用户名需为 3–40 位字母、数字、点、下划线或短横线。"))
 }
 
 async fn issue(
@@ -273,34 +263,6 @@ async fn lookup(db: &mut SqliteConnection, name: &str, purpose: &str, digest: &s
     })
 }
 
-async fn accept_invite(
-    db: &mut SqliteConnection,
-    name: &str,
-    encoded: &str,
-    ticket: &str,
-) -> Api<String> {
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
-        .fetch_one(&mut *db)
-        .await?;
-    if count >= 1000 {
-        return Err(conflict("用户数量已达上限。"));
-    }
-    let occupied=sqlx::query(
-        "SELECT 1 FROM users WHERE username=? UNION ALL
-        SELECT 1 FROM account_tickets WHERE kind='invite' AND username=? AND id!=? AND expires>? LIMIT 1"
-    ).bind(name).bind(name).bind(ticket).bind(now()).fetch_optional(&mut *db).await?.is_some();
-    if occupied {
-        return Err(conflict("此用户名不可用，请选择其他用户名。"));
-    }
-    let subject = store::insert_user(db, name, encoded, "user").await?;
-    // Unlike an admin-created password, this password was chosen by the user.
-    sqlx::query("UPDATE users SET must_change_password=0 WHERE id=?")
-        .bind(&subject)
-        .execute(db)
-        .await?;
-    Ok(subject)
-}
-
 async fn consume(
     State(app): State<App>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -339,7 +301,7 @@ async fn consume(
     }
     let (subject, action) = if body.purpose == "invite" {
         (
-            accept_invite(&mut tx, &name, &encoded, &before.id).await?,
+            signup::insert(&mut tx, &name, &encoded, Some(&before.id)).await?,
             "account.invite.consume",
         )
     } else {

@@ -125,6 +125,22 @@ impl Live {
         }
         Ok(())
     }
+    /// A published reader must still own this exact transport. check() alone
+    /// is also used during discovery, before it enters the active registry.
+    /// A label change alone may advance the revision on the same Live. Match
+    /// the latest authorized binding and revision, never a stale Target clone.
+    pub async fn recheck(&self, app: &App, user: &User) -> Api<()> {
+        let target = targets::get(app, user, &self.target.id).await?;
+        target.binding.check(&app.cfg, &user.id)?;
+        if !app
+            .hub
+            .current(&target)?
+            .is_some_and(|entry| std::ptr::eq(self, entry.as_ref()))
+        {
+            return Err(STALE);
+        }
+        Ok(())
+    }
     pub async fn check_enrollment(&self, app: &App, user: &User) -> Api<()> {
         authorize(app, user, &self.target, Mode::Enroll).await?;
         Ok(())
@@ -265,20 +281,26 @@ impl Hub {
         })
     }
 
-    fn summary(&self, user: &User, item: &targets::Summary) -> Api<Value> {
+    pub(crate) fn online(&self, user: &User, item: &targets::Summary) -> Api<bool> {
         let Some(binding) = &item.binding_id else {
-            return Ok(item.view("offline"));
+            return Ok(false);
         };
-        let online = self.raw(&item.id)?.is_some_and(|live| {
+        Ok(self.raw(&item.id)?.is_some_and(|live| {
             live.target.owner == user.id
                 && live.target.workspace == user.workspace
                 && live.target.binding.id == *binding
                 && live.revision() == item.revision
                 && live.usable()
-        });
+        }))
+    }
+
+    fn summary(&self, user: &User, item: &targets::Summary) -> Api<Value> {
+        if item.binding_id.is_none() {
+            return Ok(item.view("offline"));
+        }
         let (state, _) = self.phase(
             &item.id,
-            online,
+            self.online(user, item)?,
             item.operation.as_deref(),
             item.error.as_deref(),
         )?;
@@ -673,7 +695,10 @@ where
 }
 
 fn monitor(app: App, live: Arc<Live>, previous: usize) {
+    // Never keep serving snapshots if the synchronization task was aborted.
+    let watching = live.closed.clone().drop_guard();
     background(app, |app| async move {
+        let _watching = watching;
         let start = Instant::now();
         let t = &live.target;
         let mut stable = false;

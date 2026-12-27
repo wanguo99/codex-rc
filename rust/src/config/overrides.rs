@@ -152,10 +152,7 @@ impl Settings {
         self.self_ssh_socket = setting("CODEX_RC_SELF_SSH_SOCKET", self.self_ssh_socket.take())?;
         self.self_ssh_endpoint =
             setting("CODEX_RC_SELF_SSH_ENDPOINT", self.self_ssh_endpoint.take())?;
-        ensure!(
-            !flag("CODEX_RC_PUBLIC_REGISTRATION", self.public_registration)?,
-            "Public registration is unavailable"
-        );
+        self.public_registration = flag("CODEX_RC_PUBLIC_REGISTRATION", self.public_registration)?;
         self.initial_password_policy = setting(
             "CODEX_RC_INITIAL_PASSWORD_POLICY",
             self.initial_password_policy.take(),

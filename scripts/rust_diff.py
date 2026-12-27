@@ -125,9 +125,11 @@ async def anonymous(client, *, reference):
                         }
                     ],
                 }
-            elif route in {"POST /api/v2/auth/logout", "POST /api/v2/auth/account-tickets/consume"} or (
-                reference and validates_first(contract, ops[method], route)
-            ):
+            elif route in {
+                "POST /api/v2/auth/logout",
+                "POST /api/v2/auth/account-tickets/consume",
+                "POST /api/v2/auth/register",
+            } or (reference and validates_first(contract, ops[method], route)):
                 expected = 422
                 validation.append(route)
             client.cookies.clear()

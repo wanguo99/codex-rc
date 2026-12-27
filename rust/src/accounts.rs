@@ -2,6 +2,7 @@
 //! follow from the platform role.
 mod lifecycle;
 mod recovery;
+mod signup;
 mod tickets;
 
 use crate::{
@@ -36,6 +37,17 @@ fn missing_user() -> Fault {
 
 fn conflict(message: &'static str) -> Fault {
     Fault(StatusCode::CONFLICT, "HTTP_409", message)
+}
+
+fn invalid(message: &'static str) -> Fault {
+    Fault(StatusCode::UNPROCESSABLE_ENTITY, "HTTP_422", message)
+}
+
+fn canonical(name: &str) -> Api<String> {
+    if !(3..=40).contains(&name.chars().count()) {
+        return Err(INVALID_BODY);
+    }
+    auth::normalize(name).map_err(|_| invalid("用户名需为 3–40 位字母、数字、点、下划线或短横线。"))
 }
 
 fn user_view(row: &SqliteRow) -> Value {
@@ -264,6 +276,7 @@ pub fn routes() -> Router<App> {
         .merge(lifecycle::routes())
         .route("/admin/users", get(users).post(create))
         .route("/admin/users/{id}", patch(change_user))
+        .merge(signup::routes())
         .merge(tickets::routes())
         .merge(recovery::routes())
 }

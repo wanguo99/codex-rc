@@ -15,7 +15,12 @@ use serde::Deserialize;
 use serde_json::json;
 use sqlx::{Row, SqliteConnection};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::time::Instant;
 use zeroize::Zeroizing;
+
+mod kdf;
+use kdf::Slot;
+pub(crate) use kdf::{encode, verify};
 
 const WRONG_DEVICE: Fault = Fault(
     StatusCode::UNAUTHORIZED,
@@ -56,7 +61,7 @@ impl BootstrapListener {
     }
 }
 
-fn rate_error(error: Fault, detail: &'static str) -> Fault {
+pub(crate) fn rate_error(error: Fault, detail: &'static str) -> Fault {
     if error == BUSY {
         Fault(StatusCode::TOO_MANY_REQUESTS, "HTTP_429", detail)
     } else {
@@ -166,6 +171,10 @@ pub async fn identity(app: &App, headers: &HeaderMap) -> Api<Option<User>> {
         return Ok(None);
     };
     let digest = app.store.keys.digest("session", token);
+    lookup_identity(app, digest).await
+}
+
+async fn lookup_identity(app: &App, digest: String) -> Api<Option<User>> {
     let row = sqlx::query(
         "SELECT u.id,u.username,u.platform_role,u.must_change_password,s.device_id,m.workspace_id,w.label,
             s.issued_at,COALESCE(d.last_seen,d.created_at) AS seen
@@ -239,6 +248,15 @@ async fn browser_version(conn: &mut SqliteConnection, key: &str) -> Api<String> 
     Ok(current.unwrap_or_else(|| crypto::sha256(key.as_bytes())))
 }
 
+fn session_policy(app: &App, view: &mut serde_json::Value) {
+    if app.cfg.remember_days != 30 {
+        view["rememberDays"] = json!(app.cfg.remember_days);
+    }
+    if app.cfg.public_registration {
+        view["publicRegistration"] = json!(true);
+    }
+}
+
 async fn session(
     State(app): State<App>,
     headers: HeaderMap,
@@ -262,9 +280,7 @@ async fn session(
             "accountTickets":true,"accountRecovery":true,"mustChangePassword":user.must_change,
             "user":{"id":user.id,"username":user.name,"platformRole":if user.admin{"admin"}else{"user"}},
             "workspace":{"id":user.workspace,"label":user.workspace_label},"deviceId":user.device});
-        if app.cfg.remember_days != 30 {
-            view["rememberDays"] = json!(app.cfg.remember_days);
-        }
+        session_policy(&app, &mut view);
         if user.admin {
             view["initialPasswordPolicy"] = json!(app.cfg.initial_password_policy);
             view["canOffboard"] = json!(true);
@@ -278,14 +294,17 @@ async fn session(
     let ver = browser_version(&mut *app.store.db.acquire().await?, &key).await?;
     let mut view =
         json!({"authenticated":false,"sharedLogin":true,"loginVersion":ver,"accountTickets":true});
-    if app.cfg.remember_days != 30 {
-        view["rememberDays"] = json!(app.cfg.remember_days);
-    }
+    session_policy(&app, &mut view);
     let mut response = Json(view).into_response();
     if current.is_none() {
         set_cookie(&mut response, &name, &browser, 0)?;
     }
     Ok(response)
+}
+
+enum Issue<'a> {
+    Login { upgraded: Option<&'a str> },
+    PasswordChange,
 }
 
 async fn issue(
@@ -295,12 +314,25 @@ async fn issue(
     user: &str,
     password_hash: &str,
     remember: bool,
-    login: bool,
+    purpose: Issue<'_>,
 ) -> Api<(Response, String)> {
     let key = app.store.keys.digest("browser", browser);
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let conn = &mut *tx;
     let time = now();
+    if sqlx::query("SELECT 1 FROM users WHERE id=? AND enabled=1 AND password_hash=?")
+        .bind(user)
+        .bind(password_hash)
+        .fetch_optional(&mut *conn)
+        .await?
+        .is_none()
+    {
+        return Err(Fault(
+            StatusCode::CONFLICT,
+            "HTTP_409",
+            "登录期间账户状态已变化，请使用当前密码重新登录。",
+        ));
+    }
     if browser_version(conn, &key).await? != expected_version
         || sqlx::query(
             "SELECT 1 FROM browser_logins b JOIN web_sessions s ON s.device_id=b.device_id
@@ -311,17 +343,11 @@ async fn issue(
         .fetch_optional(&mut *conn)
         .await?
         .is_some()
-        || sqlx::query("SELECT 1 FROM users WHERE id=? AND enabled=1 AND password_hash=?")
-            .bind(user)
-            .bind(password_hash)
-            .fetch_optional(&mut *conn)
-            .await?
-            .is_none()
     {
         return Err(Fault(
             StatusCode::CONFLICT,
             "HTTP_409",
-            "登录期间账户或浏览器状态已变化，请刷新。",
+            "此浏览器的登录已变化，请刷新，换账号前请先退出。",
         ));
     }
     let token = Zeroizing::new(crypto::token());
@@ -337,6 +363,16 @@ async fn issue(
         .bind(time)
         .execute(&mut *conn)
         .await?;
+    if let Issue::Login {
+        upgraded: Some(encoded),
+    } = purpose
+    {
+        sqlx::query("UPDATE users SET password_hash=? WHERE id=?")
+            .bind(encoded)
+            .bind(user)
+            .execute(&mut *conn)
+            .await?;
+    }
     sqlx::query("INSERT INTO devices(id,user_id,created_at) VALUES(?,?,?)")
         .bind(&device)
         .bind(user)
@@ -371,13 +407,27 @@ async fn issue(
     .bind(time - 30. * 86400.)
     .execute(&mut *conn)
     .await?;
-    if login {
-        audit(conn, Some((user, &device)), "login", "success").await?;
+    tx.commit().await?;
+    if matches!(purpose, Issue::Login { .. }) {
+        let identity = lookup_identity(app, digest)
+            .await?
+            .filter(|actor| actor.id == user && actor.device == device)
+            .ok_or(Fault(
+                StatusCode::UNAUTHORIZED,
+                "HTTP_401",
+                "账户状态已变化。",
+            ))?;
+        audit(
+            &mut *app.store.db.acquire().await?,
+            Some((&identity.id, &identity.device)),
+            "login",
+            "success",
+        )
+        .await?;
     }
     let mut response = Json(json!({"authenticated":true})).into_response();
     set_cookie(&mut response, &login_name(app), &token, age)?;
     set_cookie(&mut response, &browser_name(app), browser, age)?;
-    tx.commit().await?;
     Ok((response, device))
 }
 
@@ -420,36 +470,32 @@ async fn audit(
 }
 
 pub(crate) fn limit(app: &App, name: &str, addr: SocketAddr) -> Api<()> {
-    app.limits
-        .take_group(
+    limit_at(&app.limits, &app.store.keys, name, addr, Instant::now)
+}
+
+fn limit_at(
+    limits: &crate::web::Limits,
+    keys: &crypto::Secrets,
+    name: &str,
+    addr: SocketAddr,
+    clock: impl FnOnce() -> Instant,
+) -> Api<()> {
+    limits
+        .take_group_at(
             [
                 ("login".into(), 40),
-                (
-                    app.store
-                        .keys
-                        .digest("login-source", &addr.ip().to_string()),
-                    20,
-                ),
-                (app.store.keys.digest("login-name", name), 8),
+                (keys.digest("login-source", &addr.ip().to_string()), 20),
+                (keys.digest("login-name", name), 8),
             ],
             60,
+            clock,
         )
         .map_err(|e| rate_error(e, "登录尝试过多，请稍候。"))
 }
 
-pub(crate) async fn verify(app: &App, encoded: String, secret: String) -> Api<bool> {
-    let password = Zeroizing::new(secret);
-    let permit = app.kdf.clone().acquire_owned().await.map_err(|_| BUSY)?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = permit;
-        crypto::verify_password(&encoded, &password)
-    })
-    .await
-    .map_err(|_| INTERNAL)
-}
-
 async fn current_password(
     app: &App,
+    slot: &Slot,
     user: &User,
     password: String,
     action: &'static str,
@@ -458,7 +504,7 @@ async fn current_password(
         .bind(&user.id)
         .fetch_one(&app.store.db)
         .await?;
-    if !verify(app, hash.clone(), password).await? {
+    if !slot.verify(hash.clone(), Zeroizing::new(password)).await? {
         audit(
             &mut *app.store.db.acquire().await?,
             Some((&user.id, &user.device)),
@@ -475,24 +521,6 @@ async fn current_password(
     }
     Ok(hash)
 }
-pub(crate) async fn encode(app: &App, secret: String) -> Api<String> {
-    let permit = app.kdf.clone().acquire_owned().await.map_err(|_| BUSY)?;
-    let password = Zeroizing::new(secret);
-    tokio::task::spawn_blocking(move || {
-        let _slot = permit;
-        crypto::hash_password(&password)
-    })
-    .await
-    .map_err(|_| INTERNAL)?
-    .map_err(|_| {
-        Fault(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "INVALID_PASSWORD",
-            "密码需为 12–256 个字符。",
-        )
-    })
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Login {
@@ -531,18 +559,32 @@ async fn login(
     let name = normalize(&body.username).unwrap_or_default();
     limit(&app, &name, addr)?;
     let default_credential = name == "admin" && body.password == "admin";
+    let password = Zeroizing::new(body.password);
+    let slot = Slot::acquire(&app.kdf).await?;
     let row: Option<(String, String, bool)> = sqlx::query_as(
         "SELECT id,password_hash,must_change_password FROM users WHERE username=? AND enabled=1",
     )
     .bind(name)
     .fetch_optional(&app.store.db)
     .await?;
-    let encoded = row
-        .as_ref()
-        .map(|x| &x.1)
-        .unwrap_or(&app.dummy_password)
-        .clone();
-    if !verify(&app, encoded, body.password).await? || row.is_none() {
+    let (actor, encoded) = match row {
+        Some((id, hash, required)) => (Some((id, required)), hash),
+        None => (None, app.dummy_password.clone()),
+    };
+    let verified = slot
+        .run(move || {
+            if !crypto::verify_password(&encoded, &password) {
+                return Ok(None);
+            }
+            let Some((id, required)) = actor else {
+                return Ok(None);
+            };
+            listener.check(required, default_credential)?;
+            let upgraded = crypto::upgrade_verified(&encoded, &password).map_err(|_| INTERNAL)?;
+            Ok(Some((id, encoded, upgraded)))
+        })
+        .await?;
+    let Some((user, hash, upgraded)) = verified else {
         audit(
             &mut *app.store.db.acquire().await?,
             None,
@@ -555,11 +597,20 @@ async fn login(
             "HTTP_401",
             "用户名或密码不正确。",
         ));
-    }
-    let (user, hash, must_change) = row.ok_or(AUTH)?;
-    listener.check(must_change, default_credential)?;
-    let (response, device) =
-        issue(&app, browser, version, &user, &hash, body.remember, true).await?;
+    };
+    let (response, device) = issue(
+        &app,
+        browser,
+        version,
+        &user,
+        &hash,
+        body.remember,
+        Issue::Login {
+            upgraded: upgraded.as_deref(),
+        },
+    )
+    .await?;
+    drop(slot);
     crate::connections::upon_login(app, user, device);
     Ok(response)
 }
@@ -581,7 +632,8 @@ async fn confirm(
         return Err(INVALID_BODY);
     }
     limit(&app, &user.name, addr)?;
-    let hash = current_password(&app, &user, body.password, "identity.confirm").await?;
+    let slot = Slot::acquire(&app.kdf).await?;
+    let hash = current_password(&app, &slot, &user, body.password, "identity.confirm").await?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let updated = sqlx::query(
         "UPDATE web_sessions SET issued_at=? WHERE user_id=? AND device_id=? AND digest=?
@@ -677,7 +729,9 @@ async fn change(
     limit(&app, &user.name, addr)?;
     let unchanged = body.new_password == body.current_password;
     let default_credential = user.name == "admin" && body.current_password == "admin";
-    let hash = current_password(&app, &user, body.current_password, "password.change").await?;
+    let slot = Slot::acquire(&app.kdf).await?;
+    let hash =
+        current_password(&app, &slot, &user, body.current_password, "password.change").await?;
     listener.check(user.must_change, default_credential)?;
     if unchanged || matches_username(&body.new_password, &user.name) {
         return Err(Fault(
@@ -686,7 +740,7 @@ async fn change(
             "新密码不能与当前密码或用户名相同。",
         ));
     }
-    let replacement = encode(&app, body.new_password).await?;
+    let replacement = slot.encode(Zeroizing::new(body.new_password)).await?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     user.validate(&mut tx, true).await?;
     let updated = sqlx::query(
@@ -722,7 +776,7 @@ async fn change(
         &user.id,
         &replacement,
         body.remember,
-        false,
+        Issue::PasswordChange,
     )
     .await
     .map_err(|error| {
@@ -883,6 +937,38 @@ mod tests {
         assert!(!matches_username("username  ", "username"));
         assert!(!matches_username("username", "username2"));
         assert!(!matches_username("ı", "i"));
+    }
+
+    #[test]
+    fn login_limits_use_one_inclusive_minute_and_charge_only_admitted_attempts() {
+        use std::time::Duration;
+        let limits = crate::web::Limits::default();
+        let keys = crypto::Secrets::new(&crypto::random::<32>(), &crypto::random::<32>()).unwrap();
+        let start = Instant::now();
+        let take = |source, port, name: &str, at| {
+            let addr = SocketAddr::from(([127, 0, 0, source], port));
+            limit_at(&limits, &keys, name, addr, || at)
+        };
+        let rejected = Err(Fault(
+            StatusCode::TOO_MANY_REQUESTS,
+            "HTTP_429",
+            "登录尝试过多，请稍候。",
+        ));
+        for port in 1..=8 {
+            take(1, port, "alpha", start).unwrap();
+        }
+        assert_eq!(take(2, 1, "alpha", start), rejected);
+        for port in 9..=20 {
+            take(1, port, &format!("user-{port}"), start).unwrap();
+        }
+        assert_eq!(take(1, 21, "beta", start), rejected);
+        for port in 1..=20 {
+            take(2, port, &format!("user-{port}"), start).unwrap();
+        }
+        assert_eq!(take(3, 1, "beta", start), rejected);
+        let edge = start + Duration::from_secs(60);
+        assert_eq!(take(3, 1, "beta", edge), rejected);
+        take(1, 1, "alpha", edge + Duration::from_nanos(1)).unwrap();
     }
 
     #[test]

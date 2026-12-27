@@ -141,18 +141,6 @@ impl Refusal {
     }
 }
 
-async fn recheck(app: &App, user: &User, live: &Arc<Live>) -> Api<()> {
-    live.check(app, user).await?;
-    if !app
-        .hub
-        .current(&live.target)?
-        .is_some_and(|current| Arc::ptr_eq(&current, live) && current.epoch == live.epoch)
-    {
-        return Err(STALE);
-    }
-    Ok(())
-}
-
 pub async fn run(
     app: &App,
     user: &User,
@@ -172,10 +160,10 @@ pub async fn run(
         .map_err(Refusal::limited)?;
     let read = async {
         if permit.waited {
-            recheck(app, user, live).await?;
+            live.recheck(app, user).await?;
         }
         let result = operation.await?;
-        recheck(app, user, live).await?;
+        live.recheck(app, user).await?;
         Ok(result)
     };
     let bounded = async {

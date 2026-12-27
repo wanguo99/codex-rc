@@ -17,6 +17,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
+mod aggregate;
 mod control;
 mod quota;
 
@@ -373,23 +374,34 @@ async fn history(
     Query(form): Query<List>,
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    reads::run(&app, &user, &l, Kind::Native, async {
+    history_page(&app, &user, &l, form).await
+}
+
+async fn history_page(
+    app: &App,
+    user: &User,
+    l: &std::sync::Arc<Live>,
+    form: List,
+) -> ReadResponse {
+    reads::run(app, user, l, Kind::Native, async {
         if form.archived == Some(true) {
             return Err(crate::stubs::UNAVAILABLE);
         }
         let limit = form.limit.unwrap_or(30);
         let search = form.search.unwrap_or_default();
-        if !(1..=100).contains(&limit) || search.len() > 512 {
+        if !(1..=100).contains(&limit) || search.chars().count() > 160 {
             return Err(BAD);
         }
+        let search = search.trim().to_owned();
         let config = l.revision();
         let scope = json!(["list", limit, search]);
-        let cursor = crate::tokens::read(&app, &user, &l, &scope, form.cursor.as_deref())?;
+        let cursor = crate::tokens::read(app, user, l, &scope, form.cursor.as_deref())?;
         let mut params = listing(limit, cursor.clone());
         if !search.is_empty() {
             params["searchTerm"] = json!(search);
         }
         l.identity().await?;
+        l.recheck(app, user).await?;
         let revision = l.book()?.revision;
         let entry = l.clone();
         let key = reads::PageKey::Catalog {
@@ -419,10 +431,7 @@ async fn history(
                 Ok((project(&l, Some(rows), None)?, next))
             })
             .await?;
-        if l.revision() != config {
-            return Err(STALE);
-        }
-        view["nextCursor"] = json!(crate::tokens::issue(&app, &user, &l, &scope, next)?);
+        view["nextCursor"] = json!(crate::tokens::issue(app, user, l, &scope, next)?);
         Ok(Json(view))
     })
     .await
@@ -523,6 +532,9 @@ async fn transcript(
         let pos: Position = position.as_deref().map(serde_json::from_str).transpose()
             .map_err(|_| BAD)?.unwrap_or_default();
         review(&l, &id).await?;
+        // Each waiter revalidates independently after the native membership
+        // check, before either joining a shared read or returning a fresh turn.
+        l.recheck(&app, &user).await?;
         if query.cursor.is_none() && l.book()?.threads.get(&id).is_some_and(Thread::fresh_empty) {
             return Ok(Json(
                 json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":[],"nextCursor":null,"prefetchOlder":false}),
@@ -535,7 +547,6 @@ async fn transcript(
         let (turns,next)=l.pages.read(config,revision,key,async move {
             transcript_page(&entry,&thread,pos).await
         }).await?;
-        if l.revision()!=config {return Err(STALE);}
         let cursor = crate::tokens::issue(&app, &user, &l, &scope, next)?;
         Ok(Json(
             json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":turns,"nextCursor":cursor,"prefetchOlder":false}),
@@ -663,6 +674,7 @@ async fn account(State(app): State<App>, user: User, Path(target): Path<String>)
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/threads", get(aggregate::all))
         .route("/targets/{target}/account", get(account))
         .route("/targets/{target}/active-threads", get(active))
         .route("/targets/{target}/threads", get(history))

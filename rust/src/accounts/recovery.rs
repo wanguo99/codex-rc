@@ -1,5 +1,5 @@
 //! Signed-in recovery settings. Reading the configuration never returns credentials.
-use super::audit;
+use super::{audit, invalid};
 use crate::{
     auth::{self, User},
     crypto,
@@ -40,10 +40,6 @@ async fn read(State(app): State<App>, user: User) -> Api {
         }
         None => json!({"question":null,"method":null}),
     }))
-}
-
-fn invalid(message: &'static str) -> Fault {
-    Fault(StatusCode::UNPROCESSABLE_ENTITY, "HTTP_422", message)
 }
 
 impl Configure {

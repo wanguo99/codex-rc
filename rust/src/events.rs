@@ -231,7 +231,7 @@ impl Stream {
             let reset = change.is_none();
             let frame = json!({"type":"transcript.live","schemaVersion":2,"targetId":s.target,"epoch":s.epoch,
                 "threadId":s.thread_id,"subscription":self.subscription,"reset":reset,"turns":change.as_ref().unwrap_or(&turns)});
-            l.check(app, user).await?;
+            l.recheck(app, user).await?;
             send(socket, frame).await?;
             self.token_version = Some(version);
             self.sent = Some(turns);
