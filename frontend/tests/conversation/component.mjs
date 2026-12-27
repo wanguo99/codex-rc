@@ -1,6 +1,4 @@
 // A loopback-only SFC fixture. It has no backend and rejects all API and third-party requests.
-import { createServer as createHttpServer } from 'node:http'
-import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -10,6 +8,9 @@ export async function component(t, viewport = { width: 1280, height: 800 }) {
   const server = await createServer({
     root: fileURLToPath(new URL('../../', import.meta.url)),
     configFile: false,
+    // Other Node test workers can run with different dependency settings.
+    // Never let a concurrent server invalidate this page's optimized imports.
+    cacheDir: '.vite/conversation-' + process.pid,
     plugins: [
       vue(),
       {
@@ -22,20 +23,26 @@ export async function component(t, viewport = { width: 1280, height: 800 }) {
         },
       },
     ],
-    server: { middlewareMode: true, watch: null, ws: false, hmr: false },
-    optimizeDeps: { include: ['vue'] },
+    server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
+    optimizeDeps: {
+      include: [
+        'vue',
+        'markdown-it',
+        'dompurify',
+        'katex',
+        'highlight.js/lib/core',
+        ...['python', 'javascript', 'typescript', 'bash', 'json', 'xml', 'css', 'sql'].map(
+          (name) => 'highlight.js/lib/languages/' + name,
+        ),
+      ],
+      noDiscovery: true,
+    },
     logLevel: 'error',
     appType: 'custom',
   })
-  const http = createHttpServer((req, res) => server.middlewares(req, res))
-  t.after(async () => {
-    http.close()
-    http.closeAllConnections()
-    await server.close()
-  })
-  http.listen(0, '127.0.0.1')
-  await once(http, 'listening')
-  const origin = 'http://127.0.0.1:' + http.address().port
+  t.after(() => server.close())
+  await server.listen()
+  const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   const browser = await launchFixtureBrowser()
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport })

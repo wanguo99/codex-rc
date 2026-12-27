@@ -20,9 +20,13 @@ class ReaderTarget(Target):
             return {"data": [{"turnId": TURN, "item": item}]}
         return await super().rpc(ws, method, params)
 
+    def expected_reads(self, mode):
+        return ["answer"] if self.preview and mode == "python" else []
+
     def verify(self, mode):
-        preview = {"threadId": ACTIVE, "turnId": TURN, "itemIds": ["answer"]}
-        assert self.calls("thread/items/read") == ([preview] if self.preview and mode == "python" else [])
+        assert self.calls("thread/items/read") == [
+            {"threadId": ACTIVE, "turnId": TURN, "itemIds": [ident]} for ident in self.expected_reads(mode)
+        ]
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
         # Both catalogues request the timestamp of the unloaded synthetic row.

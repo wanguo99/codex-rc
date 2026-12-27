@@ -85,7 +85,12 @@ def prepare(lab, frontend):
     lines = harness.read_text().splitlines(keepends=True)
     require("join(lab, 'base')" in lines[11], "Unexpected historical bootstrap")
     lines[11] = f"assert.equal(readFileSync(join(lab, 'snapshot'), 'utf8'), '{stamp}')\n"
-    harness.write_text("".join(lines))
+    # Each Node test worker can warm up its own Vite dependencies concurrently.
+    # Reusing one cache makes simultaneous directory renames fail with EEXIST.
+    code = "".join(lines)
+    default_cache = "process.env.RC_INVENTORY_CACHE ?? 'default'"
+    require(code.count(default_cache) == 1, "Review Vite worker cache")
+    harness.write_text(code.replace(default_cache, "String(process.pid)"))
     return stamp, adapt(lab / "tests")
 
 
