@@ -12,6 +12,8 @@ const orderPath = origin + '/api/v2/session-order'
 const settingsPath = origin + '/api/v2/appearance'
 const report = { orders: [], moves: [], put: null, peerNotification: false }
 const writes = []
+const events = []
+const checkEmpty = success && count === 2
 let unexpected = false
 const rows = (page) => page.locator('.thread-list .thread-row.row-reorderable')
 const sort = (page) => page.getByLabel('会话排序', { exact: true })
@@ -35,6 +37,7 @@ async function login(narrow) {
       if (new URL(socket.url()).pathname !== '/api/v2/events') return
       socket.on('framereceived', ({ payload }) => {
         const frame = JSON.parse(payload)
+        if (frame.type === 'mutes.changed') events.push(frame)
         if (frame.type === 'mutes.changed' && frame.schemaVersion === 2 && frame.revision === 1)
           report.peerNotification = true
       })
@@ -44,6 +47,10 @@ async function login(narrow) {
     const req = route.request()
     const path = new URL(req.url())
     if (path.origin !== origin) return route.abort()
+    if (/\/terminals?(?:\/|$)/.test(path.pathname)) {
+      unexpected = true
+      return route.abort()
+    }
     if (req.method() === 'GET' || (path.pathname === '/api/v2/auth/login' && req.method() === 'POST'))
       return route.continue()
     const ordering = req.url() === orderPath && req.method() === 'PATCH'
@@ -161,7 +168,7 @@ async function preferences(desktop, phone) {
   await panel.waitFor({ state: 'hidden' })
   // Count any automatic H015 read separately from the manual reopen below.
   report.beforeReopen = editorRequests.slice()
-  if (!success) assert.deepEqual(report.beforeReopen, ['PUT'])
+  if (!success) assert.deepEqual(report.beforeReopen, ['PUT', 'GET'])
   const after = await open()
   desktop.off('request', record)
   report.afterReopen = editorRequests.slice()
@@ -171,11 +178,57 @@ async function preferences(desktop, phone) {
     assert.deepEqual(await (await peer).json(), after)
     assert.ok(report.peerNotification)
   } else {
-    assert.deepEqual(report.afterReopen, ['PUT', 'GET'])
+    assert.deepEqual(report.afterReopen, ['PUT', 'GET', 'GET'])
     assert.deepEqual(after, before)
     assert.equal(report.peerNotification, false)
   }
   report.revision = after.revision
+  if (checkEmpty) await checkEmptyButtons(desktop, phone, panel)
+}
+
+async function checkEmptyButtons(desktop, phone, panel) {
+  const names = ['工作计划按钮', 'SSH 终端按钮', 'Plan 模式开关']
+  const switches = (root, label) => root.getByRole('switch', { name: label, exact: true })
+  const save = async (root, peer, revision, expected) => {
+    const [response, remote] = await Promise.all([
+      root.waitForResponse((r) => r.url() === settingsPath && r.request().method() === 'PUT'),
+      readSettings(peer),
+      button(root, '保存设置').click(),
+    ])
+    assert.equal(response.status(), 200)
+    const input = response.request().postDataJSON()
+    assert.equal(input.revision, revision - 1)
+    assert.deepEqual(input.settings.chatButtons, expected)
+    const current = await response.json()
+    assert.equal(current.revision, revision)
+    assert.deepEqual(current.settings.chatButtons, expected)
+    assert.equal(remote.status(), 200)
+    assert.deepEqual(await remote.json(), current)
+    return current
+  }
+  await panel.getByRole('tab', { name: '交互', exact: true }).click()
+  await switches(panel, names[1]).uncheck()
+  const empty = await save(desktop, phone, 2, [])
+  assert.deepEqual(
+    events,
+    [1, 2].map((revision) => ({ type: 'mutes.changed', schemaVersion: 2, revision })),
+  )
+  await phone.close()
+  // Never seed this new browser context with local storage from either page.
+  const fresh = await login(false)
+  const dialog = fresh.getByRole('dialog', { name: '系统设置' })
+  const [initial] = await Promise.all([readSettings(fresh), button(fresh, '系统设置').click()])
+  assert.deepEqual(await initial.json(), empty)
+  await dialog.getByRole('tab', { name: '交互', exact: true }).click()
+  for (const name of names) assert.equal(await switches(dialog, name).isChecked(), false)
+  await button(dialog, '恢复默认').click()
+  for (const name of names) assert.ok(await switches(dialog, name).isChecked())
+  const reset = await save(fresh, desktop, 3, ['plan', 'terminal', 'planMode'])
+  report.emptyButtons = {
+    peer: empty.revision,
+    fresh: (await initial.json()).revision,
+    reset: reset.revision,
+  }
 }
 
 try {
@@ -189,7 +242,7 @@ try {
   await move(phone, 'drag', true)
   await preferences(desktop, phone)
   assert.equal(unexpected, false)
-  assert.deepEqual(writes, ['PATCH', 'PATCH', 'PATCH', 'PATCH', 'PUT'])
+  assert.deepEqual(writes, ['PATCH', 'PATCH', 'PATCH', 'PATCH', 'PUT', ...(checkEmpty ? ['PUT', 'PUT'] : [])])
   process.stdout.write(JSON.stringify(report))
 } finally {
   await browser.close()

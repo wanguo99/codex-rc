@@ -176,6 +176,7 @@ const {
   setTheme,
   clearDevice: clearAppearance,
 } = useWorkspaceAppearance(
+  props.adapter.appearance,
   props.identity,
   () => settingsPanel.value === 'settings',
   () => captureSessionAlerts(refs, pending),

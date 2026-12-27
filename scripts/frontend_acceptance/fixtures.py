@@ -129,6 +129,23 @@ def adapt(tests: Path):
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = original
+        if (
+            path.name == "system-storage.test.mjs"
+            and (tests.parent / "run/frontend/src/ports/appearance.ts").exists()
+        ):
+            # Explicit port injection. Keep original assertion lines. The new PUT
+            # reader requires a complete layout receipt, as returned by Python.
+            text = (
+                text.replace(
+                    "window.state = useWorkspaceAppearance(",
+                    "window.state = useWorkspaceAppearance(appearancePort,",
+                )
+                .replace(
+                    "const { useWorkspaceAppearance } =",
+                    "const {appearancePort} = await import('/src/adapters/v2/appearance.ts'); const { useWorkspaceAppearance } =",
+                )
+                .replace("resume(4, { theme: 'light', chatWidth: 85 })", "resume(4, records[3][1].settings)")
+            )
         if recovery and path.name == "proof-late-sync.test.mjs":
             helper = "recovery-fixture.mjs"
             (tests / helper).write_bytes(Path(__file__).with_name(helper).read_bytes())

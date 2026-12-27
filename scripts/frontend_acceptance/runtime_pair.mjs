@@ -595,6 +595,12 @@ async function expiry({ page, context, session, requests }) {
   stage = 'FE1-expiry'
   await button(page, '展开导航侧栏').click()
   await button(page, '用户管理').waitFor()
+  // A first version table may queue a 250 ms directory refresh after the
+  // replacement. Finish it with the old cookie before expiring admin/users.
+  await page.waitForFunction((url) => {
+    const last = performance.getEntriesByName(url).at(-1)
+    return last && performance.now() - last.responseEnd >= 500
+  }, api + 'targets')
   const initial = requests.sessions
   await context.clearCookies({ name: '__Host-rc-login-' + port })
   const [denied, rechecked] = await Promise.all([

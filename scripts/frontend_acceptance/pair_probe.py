@@ -7,6 +7,7 @@ Add --rust-binary PATH to check an isolated Rust build against its known gaps.
 import argparse
 import asyncio
 from contextlib import AsyncExitStack
+from dataclasses import replace
 import importlib.util
 import json
 from pathlib import Path
@@ -69,6 +70,12 @@ async def observe(origin, password, username, mode, titles, initial):
 
 
 class PythonPair(receipts.BrowserProbe):
+    async def setup_catalog(self, config, origin, owner_hash="hash"):
+        # Show the third preference switch only on a synthetic Python server.
+        # Opening terminals is outside this probe's permitted browser requests.
+        enabled = self.count == 2 and self.mode == "python"
+        await super().setup_catalog(replace(config, ssh_terminal_enabled=enabled), origin, owner_hash)
+
     async def pair(self):
         alpha, beta = self.ids
         titles = {alpha: {T: "alpha"}}
@@ -86,6 +93,11 @@ class PythonPair(receipts.BrowserProbe):
             self.assertEqual(response.status_code, 200)
             initial[target] = response.json()
         report = await observe(self.origin, self.secret, "fixture-one", self.mode, titles, initial)
+        if self.mode == "python" and self.count == 2:
+            self.assertEqual(report["emptyButtons"], {"peer": 2, "fresh": 2, "reset": 3})
+            final = (await self.a.get("/api/v2/appearance")).json()
+            self.assertEqual(final["revision"], 3)
+            self.assertEqual(final["settings"]["chatButtons"], ["plan", "terminal", "planMode"])
         for wire in self.wires.values():
             self.assertFalse(wire.responses)
             self.assertFalse(

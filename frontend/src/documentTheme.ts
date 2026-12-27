@@ -1,6 +1,6 @@
-export type ResolvedTheme = 'light' | 'dark'
-export type ThemePreference = ResolvedTheme | 'system'
-
+// Compiled separately as a classic script before the app or stylesheets load.
+import type { ResolvedTheme, ThemePreference } from './domain/appearance'
+export type { ResolvedTheme, ThemePreference } from './domain/appearance'
 export const PUBLIC_THEME: ResolvedTheme = 'dark'
 export const SYSTEM_THEME_QUERY = '(prefers-color-scheme: dark)'
 const preferenceKey = 'codexRcThemePreference'

@@ -46,6 +46,7 @@ function themeBootstrap(): Plugin {
       minify: true,
       treeShaking: true,
     })
+    if (/\b(?:require|import)\s*\(/.test(code)) throw new Error('Theme bootstrap must run without imports')
     return code
   }
   return {

@@ -21,6 +21,7 @@ const { useSessionCatalog, rowKey, captureSessionAlerts } = await vite.ssrLoadMo
   '/src/workspace/sessionCatalogStore.ts',
 )
 const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
+const { appearancePort } = await vite.ssrLoadModule('/src/adapters/v2/appearance.ts')
 const { useWorkspaceAppearance } = await vite.ssrLoadModule('/src/workspace/appearanceStore.ts')
 const { useWorkspaceRealtime } = await vite.ssrLoadModule('/src/application/realtime/useWorkspaceRealtime.ts')
 const { useTranscriptSubscription } = await vite.ssrLoadModule(
@@ -257,6 +258,8 @@ async function appearanceFixture(t) {
       body: options.body && JSON.parse(options.body),
       answer: (revision, mutedSessions, otherSettings = {}) =>
         resolve(Response.json({ revision, settings: { ...otherSettings, mutedSessions } })),
+      fail: (status) =>
+        resolve(status === 'lost' ? Promise.reject(new TypeError('offline')) : Response.json({}, { status })),
       busy: () => resolve(Response.json({}, { status: 429, headers: { 'Retry-After': '2' } })),
     })
     return promise
@@ -270,6 +273,7 @@ async function appearanceFixture(t) {
       setup() {
         const identity = { principalId: 'alice', workspaceId: 'site', deviceId: 'browser', generation: 1 }
         store = useWorkspaceAppearance(
+          appearancePort,
           identity,
           () => true,
           () => captureSessionAlerts(rows, pending),
@@ -404,7 +408,7 @@ test('an open settings panel cannot undo a remote mute and a local save ignores 
   const save = store.savePersonal({ mutedSessions: [] })
   await new Promise(setImmediate)
   const echo = store.refreshMutes(3)
-  calls[2].answer(3, [])
+  calls[2].answer(3, [], calls[2].body.settings)
   assert.equal(await save, true)
   await echo
   assert.equal(store.canNotify(scope), true)
@@ -2571,4 +2575,161 @@ test('realtime: a pending selection cannot cross identity replacement or reopen 
   assert.deepEqual(observations, [])
   assert.deepEqual([opens, closes], [1, 1])
   scope.stop()
+})
+
+for (const status of [409, 422, 503, 'lost', 'incomplete']) {
+  test(`settings: ${status} keeps the draft and reconciles exactly once without replay`, async (t) => {
+    const { store, calls } = await appearanceFixture(t)
+    const open = store.preparePanel()
+    calls[0].answer(1, [], { planStageOrder: 'unfinished', chatButtons: ['plan'] })
+    await open
+    const draft = {
+      ...store.appearance.value,
+      chatButtons: [],
+      chatSwipeLeft: 'menu',
+      sessionMenuActions: [],
+    }
+    const written = store.savePanel(draft)
+    await t.waitFor(() => assert.equal(calls.length, 2))
+    const { settings } = calls[1].body
+    assert.equal(calls[1].body.revision, 1)
+    assert.deepEqual(settings.chatButtons, [])
+    assert.deepEqual(settings.sessionMenuActions, [])
+    assert.equal(settings.sessionMenuOrder.length, 12)
+    assert.equal(settings.chatSwipeLeft, 'menu')
+    assert.equal(settings.planStageOrder, 'unfinished')
+    assert.equal(settings.railPinned, undefined)
+    assert.equal(await store.savePanel(draft), false)
+    if (status === 'incomplete') calls[1].answer(2, [], { chatSwipeLeft: 'menu' })
+    else calls[1].fail(status)
+    await new Promise(setImmediate)
+    assert.deepEqual(
+      calls.map((c) => c.method),
+      ['GET', 'PUT', 'GET'],
+    )
+    assert.equal(store.saving.value, true)
+    assert.equal(await store.savePanel(draft), false)
+    calls[2].answer(2, [], { chatButtons: ['terminal'] })
+    assert.equal(await written, false)
+    assert.match(store.syncError.value, status === 409 ? /其他设备/ : /未确认保存/)
+    assert.deepEqual(draft.chatButtons, [])
+    assert.deepEqual(store.appearance.value.chatButtons, ['terminal'])
+    assert.equal(store.saving.value, false)
+    assert.equal(await store.savePanel(draft), false)
+    assert.equal(calls.length, 3)
+  })
+}
+
+test('settings: a lower revision or malformed layout cannot replace a confirmed snapshot', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const initial = store.preparePanel()
+  calls[0].answer(9, [], { chatButtons: [], planStageOrder: 'unfinished' })
+  await initial
+  for (const [revision, bad] of [
+    [8, { chatButtons: ['plan'] }],
+    [10, { chatButtons: null }],
+    [11, { chatButtons: ['terminal', 'terminal'] }],
+    [11, { planStageOrder: 'invalid' }],
+    [11, { sessionMenuOrder: [] }],
+    [11, { sessionMenuActions: ['unsafe'] }],
+    [11, { chatSwipeLeft: 'invalid' }],
+    [-1, {}],
+    [1.2, {}],
+  ]) {
+    const reload = store.preparePanel()
+    calls.at(-1).answer(revision, [], bad)
+    await reload
+    assert.match(store.syncError.value, /同步失败/)
+    assert.deepEqual(store.appearance.value.chatButtons, [])
+    assert.equal(store.appearance.value.planStageOrder, 'unfinished')
+  }
+})
+
+test('settings: a rejected save and a concurrent E08 share the same readback', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const initial = store.preparePanel()
+  calls[0].answer(6, [])
+  await initial
+  const save = store.savePanel({ ...store.appearance.value, chatButtons: [] })
+  await new Promise(setImmediate)
+  const peer = store.refreshMutes(7)
+  calls[1].fail(409)
+  await new Promise(setImmediate)
+  assert.equal(calls.length, 3)
+  calls[2].answer(7, [], { chatButtons: ['terminal'] })
+  await peer
+  assert.equal(await save, false)
+  assert.match(store.syncError.value, /其他设备/)
+  assert.deepEqual(store.appearance.value.chatButtons, ['terminal'])
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['GET', 'PUT', 'GET'],
+  )
+})
+
+test('settings: a failed reconciliation does not retry in HTTP or in a pending revision handler', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const initial = store.preparePanel()
+  calls[0].answer(2, [])
+  await initial
+  const save = store.savePanel(store.appearance.value)
+  await new Promise(setImmediate)
+  const peer = store.refreshMutes(3)
+  calls[1].fail('lost')
+  await new Promise(setImmediate)
+  calls[2].fail(503)
+  await new Promise(setImmediate)
+  assert.equal(calls.length, 3)
+  assert.equal(await save, false)
+  await peer
+  assert.match(store.syncError.value, /未确认保存/)
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['GET', 'PUT', 'GET'],
+  )
+  store.retryMutes()
+  calls[3].answer(3, [])
+  await new Promise(setImmediate)
+  assert.equal(store.syncError.value, '')
+})
+
+test('settings: a legacy partial snapshot leaves device geometry and new account fields alone', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const initial = store.preparePanel()
+  calls[0].answer(1, [], { chatButtons: [], chatSwipeLeft: 'menu', sessionMenuActions: [] })
+  await initial
+  store.appearance.value.width = 370
+  const sync = store.refreshMutes(2)
+  calls[1].answer(2, [], { width: 300, theme: 'light', railPinned: true, sessionSort: 'manual' })
+  await sync
+  assert.deepEqual(store.appearance.value.chatButtons, [])
+  assert.deepEqual(store.appearance.value.sessionMenuActions, [])
+  assert.equal(store.appearance.value.chatSwipeLeft, 'menu')
+  assert.equal(store.appearance.value.width, 370)
+  assert.equal(store.appearance.value.theme, 'light')
+  assert.equal(store.appearance.value.railPinned, false)
+  assert.equal(store.appearance.value.sessionSort, 'recent')
+})
+
+test('settings: a late PUT after device replacement never starts a read with the next binding', async (t) => {
+  const { store, calls } = await appearanceFixture(t)
+  const initial = store.preparePanel()
+  calls[0].answer(2, [], { theme: 'dark' })
+  await initial
+  const save = store.savePanel({ ...store.appearance.value, theme: 'light' })
+  await new Promise(setImmediate)
+  assert.equal(calls.length, 2)
+  bindSessionDevice('second-device')
+  bindSessionDevice('browser')
+  calls[1].answer(3, [], calls[1].body.settings)
+  await new Promise(setImmediate)
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['GET', 'PUT'],
+  )
+  assert.equal(await save, false)
+  assert.equal(store.appearance.value.theme, 'dark')
+  await store.refreshMutes(4)
+  assert.equal(await store.savePanel(store.appearance.value), false)
+  assert.equal(calls.length, 2)
 })

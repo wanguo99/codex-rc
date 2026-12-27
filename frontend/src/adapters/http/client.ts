@@ -4,6 +4,11 @@ export { ApiError, definitelyNotSent, isStubResponse } from './reply'
 
 let scopeGeneration = 0
 let readLifetime = new AbortController()
+// Capture at mount. A continuation must not start a new read or mutation
+// after device replacement, even when the same device ID is bound again.
+export function deviceLifetime(): AbortSignal {
+  return readLifetime.signal
+}
 let sessionDevice: string | null = null
 let mutationReady: (() => boolean) | null = null
 export function bindMutationReadiness(handler: typeof mutationReady) {
