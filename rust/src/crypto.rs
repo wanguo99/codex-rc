@@ -138,6 +138,17 @@ impl Secrets {
         hex(hmac::sign(&self.session, wire.as_bytes()).as_ref())
     }
 
+    /// Bind a later goal attachment read to both the accepted request and
+    /// its exact UTF-8 text. Neither the path nor the text is journaled.
+    pub fn goal_fingerprint(&self, request: &str, objective: &str) -> String {
+        let mut ctx = hmac::Context::with_key(&self.session);
+        ctx.update(b"goal-text-v1\0");
+        ctx.update(request.as_bytes());
+        ctx.update(b"\0");
+        ctx.update(objective.as_bytes());
+        format!("g1:{request}:{}", hex(ctx.sign().as_ref()))
+    }
+
     pub fn seal(&self, aad: &[u8], plain: &[u8]) -> Result<([u8; 12], Vec<u8>)> {
         let nonce = random();
         let mut buf = plain.to_vec();

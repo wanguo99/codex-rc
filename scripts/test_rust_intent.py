@@ -77,6 +77,23 @@ async def interactions(host, db, key, actor, peer, base, operation):
 
     request = (await eventually(pending))[0]
     reply = f"{path}/{request['key']}/responses"
+    before = db.execute("SELECT count(*) FROM central_operations").fetchone()[0]
+    for fields, code in [
+        ({}, "WRITE_REJECTED"),
+        ({"choice": "decline", "dismiss": True}, "WRITE_REJECTED"),
+        ({"choice": "cancel", "answers": {}}, "WRITE_REJECTED"),
+        ({"choice": "invalid"}, "INVALID_REQUEST"),
+        ({"answers": {"part": ["x", "y"]}}, "INVALID_REQUEST"),
+        ({"answers": {"": ["x"]}}, "INVALID_REQUEST"),
+        ({"answers": {"part": ["x" * 8001]}}, "INVALID_REQUEST"),
+    ]:
+        invalid = operation(contextVersion=request["contextVersion"], **fields)
+        response = await actor.post(reply, json=invalid)
+        data = response.json()
+        check(response.status_code == 422 and data.get("code") == code, "malformed interaction")
+        check((data.get("phase"), data.get("nextAction")) == ("before_dispatch", "correct"), "phase")
+    check(db.execute("SELECT count(*) FROM central_operations").fetchone()[0] == before, "no receipt")
+    check(not host.responses, "invalid interaction not delivered")
     body = operation(contextVersion=request["contextVersion"], choice="decline")
     success(await actor.post(reply, json=body))
 

@@ -59,6 +59,7 @@ pub struct Live {
     pub scope: Option<String>,
     pub operation_scope: String,
     pub data: Arc<Mutex<Book>>,
+    pub pages: crate::reads::Pages,
     // Discovery and label changes replace shared state. Independent writes
     // use shared access, with thread-level exclusion in the durable journal.
     pub serial: RwLock<()>,
@@ -103,7 +104,9 @@ impl Live {
         }
         match self.rpc.identity().await {
             Ok(account) if account == self.account => {}
-            Err(error) if error.1 == rpc::LOST.1 || error.1 == BUSY.1 => return Err(error),
+            // A failed account query refuses this action but is not proof
+            // that a different principal owns the shared transport.
+            Err(error @ (rpc::LOST | rpc::NATIVE | BUSY)) => return Err(error),
             _ => {
                 self.invalidate();
                 return Err(rpc::ACCOUNT);
@@ -470,6 +473,7 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
         account,
         scope,
         data,
+        pages: Default::default(),
         serial: RwLock::new(()),
         rescan,
         closed,
@@ -672,11 +676,11 @@ fn monitor(app: App, live: Arc<Live>, previous: usize) {
                     .bind(&t.id).bind(&t.operation).execute(&app.store.db).await;
             }
             {
-                let result = async {
-                    live.identity().await?;
-                    catalog::scan(&app, &user, &live).await
-                }
-                .await;
+                let result = match live.identity().await {
+                    Err(rpc::NATIVE | BUSY) => continue,
+                    Err(error) => Err(error),
+                    Ok(()) => catalog::scan(&app, &user, &live).await,
+                };
                 if let Err(error) = result {
                     if error.1 != rpc::LOST.1 {
                         failure = error;

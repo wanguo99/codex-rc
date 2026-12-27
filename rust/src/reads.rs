@@ -1,6 +1,8 @@
 //! Per-request catalog admission. No application or network work under a budget lock.
 mod budget;
 mod diagnostics;
+mod pages;
+pub(crate) use pages::{Key as PageKey, Pages};
 
 use crate::{
     auth::User,

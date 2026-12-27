@@ -9,6 +9,7 @@ import re
 import secrets
 import signal
 import tempfile
+from time import monotonic
 from uuid import UUID, uuid4
 
 from websockets.exceptions import ConnectionClosed
@@ -16,6 +17,7 @@ from websockets.exceptions import ConnectionClosed
 from rust_cli import auth_check, free_port, start
 from rust_diff import private_environment
 from rust_fixture import ACTIVE, ENROLL, PIN_SETTING, Fixture, login, success
+from test_rust_accounts import rotate
 
 
 class Reads(Fixture):
@@ -37,7 +39,11 @@ class Reads(Fixture):
                     continue
                 params = frame.get("params", {})
                 reply = {"id": frame["id"]}
-                if method == "thread/list" and params.get("searchTerm") == self.private and self.pause:
+                if (
+                    method == "thread/list"
+                    and self.pause
+                    and params.get("searchTerm", "").startswith(self.private + "-")
+                ):
                     self.held.append((ws, reply, params))
                     continue
                 if method == "thread/items/list" and self.fault:
@@ -80,7 +86,7 @@ def failure(response, status, code, detail):
     return error["requestId"]
 
 
-async def exercise(client, host):
+async def exercise(client, other, host):
     value = success(await client.post(ENROLL, json=host.enrollment()))
     assert value["state"] == "online"
     path = "targets/" + value["targetId"]
@@ -88,17 +94,33 @@ async def exercise(client, host):
     transcript = f"{history}/{ACTIVE}/transcript"
 
     def query():
-        return asyncio.create_task(client.get(history, params={"search": host.private}))
+        # Identical pages may share native work. Reserve four distinct calls.
+        return asyncio.create_task(client.get(history, params={"search": f"{host.private}-{uuid4()}"}))
+
+    async def snapshots(epoch):
+        pending = success(await client.get(f"{path}/pending"))
+        active = success(await client.get(f"{path}/active-threads"))
+        assert pending["complete"] and pending["epoch"] == active["epoch"] == epoch
+        assert pending["targetId"] == active["targetId"] == value["targetId"]
+        assert [item["threadId"] for item in pending["items"] if item["pendingCount"]] == [ACTIVE]
+        assert active["loadedComplete"] and active["loadedIds"] == [ACTIVE]
+        assert [item["id"] for item in active["threads"] if item["attached"]] == [ACTIVE]
 
     host.pause = True
     readers = [query() for _ in range(4)]
     try:
         await host.wait_held(4)
+        assert len({params["searchTerm"] for _, _, params in host.held}) == 4
         before = len(host.calls("thread/list"))
-        for view in ("pending", "active-threads"):
-            assert (await client.get(f"{path}/{view}")).status_code == 200
+        await snapshots(value["connectionEpoch"])
+        for view in ("pending", "active-threads", "threads"):
+            hidden = await other.get(f"{path}/{view}")
+            assert hidden.status_code == 404 and ACTIVE not in hidden.text
         assert len(host.calls("thread/list")) == before
+        start_wait = monotonic()
         busy = await query()
+        elapsed = monotonic() - start_wait
+        assert 1.45 <= elapsed < 3, elapsed
         limited = failure(busy, 429, "HTTP_429", "环境读取请求过多")
         assert busy.headers.get("retry-after") == "1" and len(host.held) == 4
         queued = query()
@@ -111,6 +133,7 @@ async def exercise(client, host):
         # No upstream result was sent. Client cancellation alone must free
         # the permit, without closing the shared synthetic App Server socket.
         await host.wait_held(5)
+        assert len({params["searchTerm"] for _, _, params in host.held}) == 5
         host.pause = False
         while host.held:
             await host.release()
@@ -120,7 +143,9 @@ async def exercise(client, host):
         for task in readers:
             task.cancel()
         await asyncio.gather(*readers, return_exceptions=True)
-    print("PASS target admission, snapshot isolation, cancellation, late results and 429 retry hint")
+    print(
+        f"PASS target wait {elapsed:.3f}s, authorized snapshots, cancellation, late results and Retry-After 1"
+    )
 
     recorded = {limited: ("threads", "429", "target", "-")}
     for reason, detail, samples in [
@@ -160,6 +185,22 @@ async def exercise(client, host):
     print("PASS in-flight and queued readers cannot cross a connection epoch")
     reconnect = success(await client.post(path + "/reconnect", json={"operationId": str(uuid4())}))
     assert reconnect["connectionEpoch"] != value["connectionEpoch"]
+    # None of the old requests may take a slot on the replacement connection.
+    host.held.clear()
+    await snapshots(reconnect["connectionEpoch"])
+    readers = [query() for _ in range(4)]
+    try:
+        await host.wait_held(4)
+        assert len({params["searchTerm"] for _, _, params in host.held}) == 4
+        host.pause = False
+        while host.held:
+            await host.release()
+        for response in await asyncio.gather(*readers):
+            assert success(response)["epoch"] == reconnect["connectionEpoch"]
+    finally:
+        for task in readers:
+            task.cancel()
+        await asyncio.gather(*readers, return_exceptions=True)
     host.fault = "oversize"
     request_id = failure(await client.get(transcript), 409, "HTTP_409", "原终端")
     recorded[request_id] = ("transcript", "409", "-", "-")
@@ -188,7 +229,13 @@ async def check(binary, root):
         try:
             await asyncio.wait_for(process.stdout.readuntil(b"is available"), timeout=10)
             async with login(url, state, password) as client:
-                expected, stale = await exercise(client, host)
+                temporary = secrets.token_urlsafe(24)
+                success(
+                    await client.post("admin/users", json={"username": "outsider", "password": temporary})
+                )
+                async with login(url, state, temporary, "outsider") as other:
+                    await rotate(other, temporary, secrets.token_urlsafe(24))
+                    expected, stale = await exercise(client, other, host)
         finally:
             if process.returncode is None:
                 process.send_signal(signal.SIGINT)

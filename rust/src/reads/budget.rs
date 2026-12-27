@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::sync::oneshot;
+use tokio::{sync::oneshot, time::Instant};
 
 const TARGET: usize = 4;
 const OWNER: usize = 12;
@@ -27,12 +27,23 @@ struct Scope {
 struct Waiter {
     scope: Arc<Scope>,
     reply: oneshot::Sender<Permit>,
+    deadline: Instant,
 }
 #[derive(Default)]
 struct State {
     // At most 32 entries. Keep each reservation in exactly one collection.
     active: Vec<Arc<Scope>>,
     waiting: VecDeque<Waiter>,
+}
+
+impl State {
+    // A timeout future may not have been polled yet. Never hand a reservation
+    // to an expired waiter, or count it against a new caller's queue limit.
+    fn prune(&mut self) {
+        let now = Instant::now();
+        self.waiting
+            .retain(|w| !w.reply.is_closed() && w.deadline > now);
+    }
 }
 
 fn limit<'a>(scopes: impl Iterator<Item = &'a Arc<Scope>>, key: &Scope) -> Option<Limit> {
@@ -86,7 +97,7 @@ impl Budget {
             owner: owner.into(),
             target: target.into(),
         });
-        let receiver = {
+        let (receiver, deadline) = {
             let mut state = self.state();
             match limit(state.active.iter(), &scope) {
                 None => {
@@ -97,23 +108,31 @@ impl Budget {
                         waited: false,
                     });
                 }
-                Some(Limit::Target)
-                    if queue && limit(state.waiting.iter().map(|w| &w.scope), &scope).is_none() => {
+                Some(Limit::Target) if queue => {
+                    state.prune();
+                    if limit(state.waiting.iter().map(|w| &w.scope), &scope).is_some() {
+                        return Err(Limit::Target);
+                    }
                 }
                 Some(reason) => return Err(reason),
             }
             let (reply, receiver) = oneshot::channel();
+            let deadline = Instant::now() + WAIT;
             state.waiting.push_back(Waiter {
+                deadline,
                 scope: scope.clone(),
                 reply,
             });
-            receiver
+            (receiver, deadline)
         };
         let _queued = Queued(self, scope);
-        tokio::time::timeout(WAIT, receiver)
+        // Tokio polls a ready receiver first, even when its timer is due.
+        // Dropping a late permit hands the slot to the next eligible waiter.
+        tokio::time::timeout_at(deadline, receiver)
             .await
             .ok()
             .and_then(Result::ok)
+            .filter(|_| Instant::now() < deadline)
             .ok_or(Limit::Target)
     }
 }
@@ -123,11 +142,13 @@ impl Drop for Permit {
         let next = {
             let mut state = self.budget.state();
             state.active.retain(|s| !Arc::ptr_eq(s, &self.scope));
-            let index = state.waiting.iter().position(|w| {
-                !w.reply.is_closed() && limit(state.active.iter(), &w.scope).is_none()
-            });
+            state.prune();
+            let index = state
+                .waiting
+                .iter()
+                .position(|w| limit(state.active.iter(), &w.scope).is_none());
             index.map(|i| {
-                let Waiter { scope, reply } = state.waiting.remove(i).expect("queued reader");
+                let Waiter { scope, reply, .. } = state.waiting.remove(i).expect("queued reader");
                 state.active.push(scope.clone());
                 (
                     reply,
@@ -237,5 +258,105 @@ mod tests {
         };
         assert_eq!(operation.await, Err(crate::web::STALE));
         assert!(budget.state().active.is_empty());
+    }
+
+    #[tokio::test]
+    async fn expired_waiter_cannot_take_the_next_reservation() {
+        let budget = Arc::new(Budget::default());
+        let mut active = Vec::new();
+        for _ in 0..TARGET {
+            active.push(budget.acquire("owner", "target", true).await.unwrap());
+        }
+        let mut expired = Box::pin(budget.acquire("owner", "target", true));
+        let mut next = Box::pin(budget.acquire("owner", "target", true));
+        assert!(poll!(&mut expired).is_pending());
+        assert!(poll!(&mut next).is_pending());
+        // Simulate timer delivery lag. The old receiver still looks open.
+        budget.state().waiting[0].deadline = Instant::now();
+        drop(active.pop());
+        assert_eq!(expired.await.err(), Some(Limit::Target));
+        let permit = next.await.unwrap();
+        assert!(permit.waited);
+        assert!(budget.state().waiting.is_empty());
+        drop(permit);
+        drop(active);
+        assert!(budget.state().active.is_empty());
+    }
+
+    #[tokio::test]
+    async fn queued_owner_and_process_caps_are_separate_from_active_slots() {
+        let budget = Arc::new(Budget::default());
+        let owners: Vec<_> = (0..TOTAL).map(|i| format!("owner-{}", i / OWNER)).collect();
+        let targets: Vec<_> = (0..TOTAL)
+            .map(|i| format!("target-{}", i / TARGET))
+            .collect();
+        let mut active = Vec::new();
+        let mut waiting = Vec::new();
+        for (owner, target) in owners.iter().zip(&targets) {
+            active.push(budget.acquire(owner, target, true).await.unwrap());
+        }
+        for (index, target) in targets.iter().enumerate() {
+            if index == OWNER {
+                assert_eq!(
+                    budget.acquire(&owners[0], target, true).await.err(),
+                    Some(Limit::Target)
+                );
+            }
+            let mut waiter = Box::pin(budget.acquire(&owners[index], target, true));
+            assert!(poll!(&mut waiter).is_pending());
+            waiting.push(waiter);
+        }
+        assert_eq!(budget.state().waiting.len(), TOTAL);
+        let fresh = Scope {
+            owner: "fresh".into(),
+            target: "fresh".into(),
+        };
+        assert_eq!(
+            limit(budget.state().waiting.iter().map(|w| &w.scope), &fresh),
+            Some(Limit::Process)
+        );
+        drop(waiting);
+        drop(active);
+        assert!(budget.state().waiting.is_empty());
+        assert!(budget.state().active.is_empty());
+    }
+
+    #[tokio::test]
+    async fn full_snapshot_budget_never_queues_or_delays_native_reads() {
+        let reads = crate::reads::Reads::default();
+        let mut snapshots = Vec::new();
+        for _ in 0..TARGET {
+            snapshots.push(reads.snapshots.acquire("a", "x", false).await.unwrap());
+        }
+        let mut excess = Box::pin(reads.snapshots.acquire("a", "x", false));
+        assert!(matches!(
+            poll!(&mut excess),
+            Poll::Ready(Err(Limit::Target))
+        ));
+        assert!(reads.snapshots.state().waiting.is_empty());
+        let native = reads.native.acquire("a", "x", true).await.unwrap();
+        let peer = reads.snapshots.acquire("a", "y", false).await.unwrap();
+        assert!(!native.waited && !peer.waited);
+        drop((snapshots, native, peer));
+        assert!(reads.snapshots.state().active.is_empty());
+        assert!(reads.native.state().active.is_empty());
+    }
+
+    #[test]
+    fn retry_hints_distinguish_brief_contention_from_ordinary_throttles() {
+        use axum::{
+            http::{StatusCode, header::RETRY_AFTER},
+            response::IntoResponse,
+        };
+        for limit in [Limit::Target, Limit::Owner, Limit::Process] {
+            let response = crate::reads::Refusal::limited(limit).into_response();
+            assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+            assert_eq!(response.headers()[RETRY_AFTER], "1");
+        }
+        let ordinary =
+            crate::web::Fault(StatusCode::TOO_MANY_REQUESTS, "HTTP_429", "rate").into_response();
+        assert!(!ordinary.headers().contains_key(RETRY_AFTER));
+        let busy = crate::web::BUSY.into_response();
+        assert_eq!(busy.headers()[RETRY_AFTER], "5");
     }
 }

@@ -151,6 +151,13 @@ impl Intent {
         if self.existing(db, app, user, scope).await? {
             return Ok(true);
         }
+        // Only an older, already recorded Rust receipt may refer to an
+        // opaque interaction key. New requests use the v2 UUID shape.
+        if let Write::Answer(key, _) = &self.write
+            && uuid::Uuid::parse_str(key).is_err()
+        {
+            return Err(crate::web::INVALID_BODY);
+        }
         let l = scope.live()?;
         let t = &scope.target;
         if self.epoch != l.epoch {

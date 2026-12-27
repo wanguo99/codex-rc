@@ -46,7 +46,7 @@ impl Request {
             raw_id,
             method: method.into(),
             params: params.clone(),
-            key: crypto::token(),
+            key: crate::store::id(),
             operation: None,
             sending: false,
         })

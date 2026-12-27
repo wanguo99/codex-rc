@@ -1,6 +1,7 @@
 //! One receipt per target/operation. Commit before dispatch and never replay
 //! a write after a timeout, crash or an ambiguous transport failure.
 mod admission;
+mod fingerprint;
 mod limits;
 mod receipts;
 mod writer;
@@ -70,6 +71,48 @@ struct Answer {
     #[serde(default)]
     answers: Value,
     context_version: String,
+}
+
+impl Answer {
+    fn parse(fields: Value) -> Api<Self> {
+        use crate::web::INVALID_BODY;
+        let form: Self = serde_json::from_value(fields).map_err(|_| INVALID_BODY)?;
+        if !matches!(
+            form.choice.as_deref(),
+            None | Some("accept" | "acceptForSession" | "acceptAlways" | "decline" | "cancel")
+        ) {
+            return Err(INVALID_BODY);
+        }
+        if !form.answers.is_null() {
+            let answers = form.answers.as_object().ok_or(INVALID_BODY)?;
+            if answers.len() > 32
+                || answers.iter().any(|(key, values)| {
+                    !(1..=128).contains(&key.chars().count())
+                        || !values.as_array().is_some_and(|v| {
+                            v.len() == 1
+                                && v[0]
+                                    .as_str()
+                                    .is_some_and(|s| (1..=8000).contains(&s.chars().count()))
+                        })
+                })
+            {
+                return Err(INVALID_BODY);
+            }
+        }
+        if [form.choice.is_some(), !form.answers.is_null(), form.dismiss]
+            .into_iter()
+            .filter(|v| *v)
+            .count()
+            != 1
+        {
+            return Err(Fault(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "WRITE_REJECTED",
+                "请仅提交一项操作，选择审批、回答问题或关闭异步提问。",
+            ));
+        }
+        Ok(form)
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -270,7 +313,7 @@ impl Intent {
                 } else {
                     method
                 };
-                l.identity().await?;
+                dispatch.check_account().await?;
                 let response = l
                     .rpc
                     .guarded(method, args, Some(dispatch.message(version)))
@@ -326,7 +369,7 @@ impl Intent {
                     );
                     (req.raw_id.clone(), answer, fingerprint)
                 };
-                l.identity().await?;
+                dispatch.check_account().await?;
                 let answering = dispatch.clone();
                 app.writer
                     .run(move |db| Box::pin(async move { answering.reserve(db, claim).await }))
@@ -346,15 +389,15 @@ impl Intent {
                 {
                     return Err(STALE);
                 }
-                l.identity().await?;
+                dispatch.check_account().await?;
                 catalog::attach(l, thread, &meta, dispatch.plain()).await
             }
             Write::Create(form) => {
-                l.identity().await?;
+                dispatch.check_account().await?;
                 let cwd =
                     directories::selected(app, user, l, &form.cwd, form.directory_token.as_deref())
                         .await?;
-                l.identity().await?;
+                dispatch.check_account().await?;
                 let result = l
                     .rpc
                     .guarded("thread/start", json!({"cwd":cwd}), Some(dispatch.plain()))
@@ -379,6 +422,14 @@ struct Dispatch {
 }
 
 impl Dispatch {
+    async fn check_account(&self) -> Api<()> {
+        self.current()?;
+        tokio::time::timeout(std::time::Duration::from_secs(5), self.l.identity())
+            .await
+            .map_err(|_| rpc::LOST)??;
+        self.current()
+    }
+
     fn current(&self) -> Api<()> {
         if !self.l.usable()
             || self.app.stop.is_cancelled()
@@ -586,11 +637,7 @@ async fn submit(
             "缺少有效的交互版本，请刷新后重新选择。",
         ));
     }
-    let invalid = if action == "message" {
-        crate::web::INVALID_BODY
-    } else {
-        BAD
-    };
+    let invalid = crate::web::INVALID_BODY;
     let op = body["operationId"]
         .as_str()
         .and_then(|s| uuid::Uuid::parse_str(s).ok())
@@ -620,31 +667,39 @@ async fn submit(
         Write::Message(message)
     } else {
         let mut fields = body.clone();
-        let object = fields.as_object_mut().ok_or(BAD)?;
+        let object = fields.as_object_mut().ok_or(invalid)?;
         object.remove("connectionEpoch");
         object.remove("operationId");
         match action {
-            "interaction" => Write::Answer(
-                key.ok_or(BAD)?,
-                serde_json::from_value(fields).map_err(|_| BAD)?,
-            ),
-            "create" => Write::Create(serde_json::from_value(fields).map_err(|_| BAD)?),
+            "interaction" => Write::Answer(key.ok_or(invalid)?, Answer::parse(fields)?),
+            "create" => {
+                let form: Create = serde_json::from_value(fields).map_err(|_| invalid)?;
+                if !(1..=4096).contains(&form.cwd.chars().count())
+                    || form
+                        .directory_token
+                        .as_deref()
+                        .is_some_and(|s| !(1..=128).contains(&s.chars().count()))
+                {
+                    return Err(invalid);
+                }
+                Write::Create(form)
+            }
             "resume" if object.is_empty() => Write::Resume,
-            _ => return Err(BAD),
+            _ => return Err(invalid),
         }
     };
-    let mut parts = vec![
-        json!(user.workspace),
-        json!(user.id),
-        json!(target),
-        json!(thread),
-        json!(action),
+    let fingerprint = fingerprint::compute(
+        &app.store.keys,
+        (&user.workspace, &user.id),
+        &target,
+        &thread,
+        action,
         write.normalized(&op, &epoch),
-    ];
-    if let Write::Answer(key, _) = &write {
-        parts.push(json!(key));
-    }
-    let fingerprint = app.store.keys.json_digest(&Value::Array(parts));
+        match &write {
+            Write::Answer(key, _) => Some(key),
+            _ => None,
+        },
+    )?;
     let intent = Intent {
         epoch,
         original: body,

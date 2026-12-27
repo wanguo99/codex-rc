@@ -382,30 +382,48 @@ async fn history(
         if !(1..=100).contains(&limit) || search.len() > 512 {
             return Err(BAD);
         }
+        let config = l.revision();
         let scope = json!(["list", limit, search]);
         let cursor = crate::tokens::read(&app, &user, &l, &scope, form.cursor.as_deref())?;
-        let mut params = listing(limit, cursor);
+        let mut params = listing(limit, cursor.clone());
         if !search.is_empty() {
             params["searchTerm"] = json!(search);
         }
         l.identity().await?;
-        let result = l.rpc.call("thread/list", params).await?;
-        let (data, next) = page(&result)?;
-        if data.len() > limit {
-            return Err(NATIVE);
+        let revision = l.book()?.revision;
+        let entry = l.clone();
+        let key = reads::PageKey::Catalog {
+            search,
+            limit,
+            cursor,
+        };
+        let (mut view, next) = l
+            .pages
+            .read(config, revision, key, async move {
+                let l = entry;
+                let result = l.rpc.call("thread/list", params).await?;
+                let (data, next) = page(&result)?;
+                if data.len() > limit {
+                    return Err(NATIVE);
+                }
+                let mut rows = Vec::new();
+                for row in data {
+                    if !sessions::root(row) {
+                        continue;
+                    }
+                    if !sessions::valid(row, ident(&row["id"])?) {
+                        return Err(NATIVE);
+                    }
+                    rows.push(row.clone());
+                }
+                Ok((project(&l, Some(rows), None)?, next))
+            })
+            .await?;
+        if l.revision() != config {
+            return Err(STALE);
         }
-        let mut rows = Vec::new();
-        for row in data {
-            if !sessions::root(row) {
-                continue;
-            }
-            if !sessions::valid(row, ident(&row["id"])?) {
-                return Err(NATIVE);
-            }
-            rows.push(row.clone());
-        }
-        let cursor = crate::tokens::issue(&app, &user, &l, &scope, next)?;
-        Ok(Json(project(&l, Some(rows), cursor)?))
+        view["nextCursor"] = json!(crate::tokens::issue(&app, &user, &l, &scope, next)?);
+        Ok(Json(view))
     })
     .await
 }
@@ -451,6 +469,43 @@ struct Position {
     within: Option<(String, String)>,
 }
 
+async fn transcript_page(l: &Live, id: &str, pos: Position) -> Api<(Value, Option<String>)> {
+    let result=l.rpc.call("thread/turns/list",json!({"threadId":id,"limit":1,"itemsView":"notLoaded","cursor":pos.turns,"sortDirection":"desc"})).await?;
+    let (rows, next) = page(&result)?;
+    let mut next = next.map(|n| Position {
+        turns: Some(n),
+        within: None,
+    });
+    if rows.len() > 1 {
+        return Err(NATIVE);
+    }
+    let mut turns = Vec::new();
+    if let Some(row) = rows.first() {
+        let turn_id = ident(&row["id"])?;
+        let mut turn = sessions::turn(row)?;
+        let cursor = if let Some((anchor, cursor)) = pos.within {
+            if anchor != turn_id {
+                return Err(STALE);
+            }
+            Some(cursor)
+        } else {
+            None
+        };
+        if cursor.is_some() || row["items"].as_array().is_none_or(Vec::is_empty) {
+            let (rows, more) = items(l, id, turn_id, cursor).await?;
+            turn["items"] = json!(rows.iter().filter_map(sessions::item).collect::<Vec<_>>());
+            if let Some(cursor) = more {
+                next = Some(Position {
+                    turns: pos.turns,
+                    within: Some((turn_id.to_owned(), cursor)),
+                });
+            }
+        }
+        turns.push(turn);
+    }
+    Ok((Value::Array(turns), next.map(|s| json!(s).to_string())))
+}
+
 async fn transcript(
     State(app): State<App>,
     user: User,
@@ -462,52 +517,26 @@ async fn transcript(
         if query.archived == Some(true) {
             return Err(crate::stubs::UNAVAILABLE);
         }
-        review(&l, &id).await?;
+        let config=l.revision();
         let scope = json!(["transcript", id]);
-        let pos: Position = crate::tokens::read(&app, &user, &l, &scope, query.cursor.as_deref())?
-            .map(|s| serde_json::from_str(&s))
-            .transpose()
-            .map_err(|_| BAD)?
-            .unwrap_or_default();
+        let position=crate::tokens::read(&app, &user, &l, &scope, query.cursor.as_deref())?;
+        let pos: Position = position.as_deref().map(serde_json::from_str).transpose()
+            .map_err(|_| BAD)?.unwrap_or_default();
+        review(&l, &id).await?;
         if query.cursor.is_none() && l.book()?.threads.get(&id).is_some_and(Thread::fresh_empty) {
             return Ok(Json(
                 json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":[],"nextCursor":null,"prefetchOlder":false}),
             ));
         }
-        let result=l.rpc.call("thread/turns/list",json!({"threadId":id,"limit":1,"itemsView":"notLoaded","cursor":pos.turns,"sortDirection":"desc"})).await?;
-        let (rows, next) = page(&result)?;
-        let mut next = next.map(|n| Position {
-            turns: Some(n),
-            within: None,
-        });
-        if rows.len() > 1 {
-            return Err(NATIVE);
-        }
-        let mut turns = Vec::new();
-        if let Some(row) = rows.first() {
-            let turn_id = ident(&row["id"])?;
-            let mut turn = sessions::turn(row)?;
-            let cursor = if let Some((anchor, cursor)) = pos.within {
-                if anchor != turn_id {
-                    return Err(STALE);
-                }
-                Some(cursor)
-            } else {
-                None
-            };
-            if cursor.is_some() || row["items"].as_array().is_none_or(Vec::is_empty) {
-                let (rows, more) = items(&l, &id, turn_id, cursor).await?;
-                turn["items"] = json!(rows.iter().filter_map(sessions::item).collect::<Vec<_>>());
-                if let Some(cursor) = more {
-                    next = Some(Position {
-                        turns: pos.turns,
-                        within: Some((turn_id.to_owned(), cursor)),
-                    });
-                }
-            }
-            turns.push(turn);
-        }
-        let cursor = crate::tokens::issue(&app, &user, &l, &scope, next.map(|s| json!(s).to_string()))?;
+        let revision=l.book()?.revision;
+        let key=reads::PageKey::Transcript{thread:id.clone(),position};
+        let entry=l.clone();
+        let thread=id.clone();
+        let (turns,next)=l.pages.read(config,revision,key,async move {
+            transcript_page(&entry,&thread,pos).await
+        }).await?;
+        if l.revision()!=config {return Err(STALE);}
+        let cursor = crate::tokens::issue(&app, &user, &l, &scope, next)?;
         Ok(Json(
             json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":turns,"nextCursor":cursor,"prefetchOlder":false}),
         ))
