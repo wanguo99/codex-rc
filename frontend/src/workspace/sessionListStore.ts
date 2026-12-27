@@ -3,7 +3,6 @@ import type { Appearance } from '../appearance'
 import { filterRows, sortRows, sections, showsAttention, showsUnread, type Filter } from '../domain/catalog'
 import type { CatalogQuery, EnvironmentSummary } from '../domain/environment'
 import type { Organization } from '../domain/preferences'
-import { scopeKey } from '../domain/scope'
 import type { SortMode } from '../sessionSorting'
 import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
@@ -18,6 +17,8 @@ type Options = {
   refs: Readonly<Ref<Row[]>>
   initialArchived: boolean
   preference: (row: Row) => Organization
+  editable: (row: Row) => boolean
+  manualRank: (row: Row) => number | undefined
   inputTime: (row: Row) => number
   timeSource: SessionTimeSource
 }
@@ -59,22 +60,15 @@ export function useSessionList(options: Options) {
   } = useSessionSearch(candidates, query, archived, options.searchSource)
   watch([search, query, archived, filterSelection], reset, { flush: 'sync' })
   const { timedRows, clockVisible } = useSessionMessageTimes(filteredRows, archived, sort, options.timeSource)
-  const visibleRows = computed(() => sortRows(timedRows.value, preference, inputTime, sort.value))
+  const visibleRows = computed(() =>
+    sortRows(timedRows.value, preference, inputTime, sort.value, options.manualRank, options.editable),
+  )
   const groups = computed(() => sections(visibleRows.value, preference))
   const reorderPeers = computed(() => {
     const peers = new Map<string, Row[]>()
     for (const group of groups.value) {
-      const tiers = new Map<string, Row[]>()
-      for (const row of group.rows) {
-        if (showsAttention(row)) continue
-        const key = scopeKey(row)
-        const tier = tiers.get(key) ?? []
-        tier.push(row)
-        tiers.set(key, tier)
-      }
-      for (const tier of tiers.values()) {
-        for (const row of tier) peers.set(rowKey(row), tier)
-      }
+      const tier = group.rows.filter((row) => !showsAttention(row) && options.editable(row))
+      for (const row of tier) peers.set(rowKey(row), tier)
     }
     return peers
   })

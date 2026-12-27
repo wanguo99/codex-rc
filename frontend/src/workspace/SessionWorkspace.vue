@@ -388,6 +388,12 @@ let rememberedSession = readOpenSession(props.identity)
 const scanning = ref(false)
 const scanResult = ref<'complete' | 'incomplete' | null>(null)
 let scanTimer = 0
+async function writeForTargets<T>(targets: EnvironmentScope[], send: () => Promise<T>) {
+  if (!writeReady() || !targets.every(currentRowScope)) throw new Error('身份或连接已变化。')
+  const result = await send()
+  if (!identityCurrent() || !targets.every(currentRowScope)) throw new Error('身份或连接已变化。')
+  return result
+}
 const prefs = useScopedPreferences({
   async readPreferences(scope, signal) {
     if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
@@ -401,12 +407,10 @@ const prefs = useScopedPreferences({
       observeInputAccount(scope, snapshot.scope)
     return snapshot
   },
-  async writePreferences(current, data) {
-    if (!writeReady() || !currentRowScope(current)) throw new Error('身份或连接已变化。')
-    const result = await props.adapter.writePreferences(current, data)
-    if (!identityCurrent() || !currentRowScope(current)) throw new Error('身份或连接已变化。')
-    return result
-  },
+  writePreferences: (current, data) =>
+    writeForTargets([current], () => props.adapter.writePreferences(current, data)),
+  writeSessionOrder: (pinned, order) =>
+    writeForTargets([...order.keys()], () => props.adapter.writeSessionOrder(pinned, order)),
 })
 // Publish live data immediately, but wait for this account's first ordering
 // before showing a new connection in the list. Failed reads fall back to the catalog.
@@ -464,6 +468,8 @@ const {
   ),
   initialArchived: !!rememberedSession?.archived,
   preference: prefs.data,
+  editable: prefs.editable,
+  manualRank: prefs.manualRank,
   inputTime,
   timeSource: {
     updating,
@@ -1465,9 +1471,8 @@ const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReor
   sort,
   prefs,
   currentRow,
-  changePreference,
   showToast,
-  resetOn: [filter, targetFilter, query, batchMode],
+  resetOn: [filter, targetFilter, query, batchMode, sort],
 })
 // A verified pending index can arrive before the next catalogue page.
 // Only project badges here. Keep command eligibility on the native snapshot.
@@ -1908,10 +1913,7 @@ function markSeen(ref: SessionRef) {
     row.thread.lastAgentVersion &&
     prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
   ) {
-    const version = row.thread.lastAgentVersion
-    void changePreference(row, (data) => {
-      data.seen[row.threadId] = version
-    })
+    void prefs.markSeen(ref, row.thread.lastAgentVersion, () => currentRow(ref)?.thread.lastAgentVersion)
   }
 }
 async function refresh() {

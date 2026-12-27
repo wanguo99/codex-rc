@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 from importlib.metadata import version
@@ -21,6 +22,14 @@ def require_clean(result):
         result.check_returncode()
     if result.stderr.strip():
         raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip())
+
+
+def reject_image_math(archive):
+    """Check both bundled Python modules and shared libraries before starting the binary."""
+    modules = archive.open_embedded_archive("PYZ.pyz").toc
+    for name in (*modules, *archive.toc):
+        if re.search(r"(?:^|[./\\])(?:ImageMath|_imagingmath)(?:\.|$)", name):
+            raise RuntimeError("Unexpected Pillow ImageMath in the Linux executable")
 
 
 def main():
@@ -65,6 +74,8 @@ def main():
     if sys.platform == "linux":
         # Only the RC host adapter uses iphlpapi. Windows SSH is platform independent.
         extras += ["--exclude-module", "codex_rc.platform.windows"]
+        # ImageMath is unused and affected by CVE-2026-137940.
+        extras += ["--exclude-module", "PIL.ImageMath", "--exclude-module", "PIL._imagingmath"]
     example_digest = None
     if args.candidate:
         # Use the committed template bytes on both hosts, independent of the
@@ -128,6 +139,10 @@ def main():
     require_clean(bundle)
     suffix = ".exe" if sys.platform == "win32" else ""
     executable = output / (name + suffix)
+    if sys.platform == "linux":
+        from PyInstaller.archive.readers import CArchiveReader
+
+        reject_image_math(CArchiveReader(str(executable)))
     if args.desktop:
         if not executable.is_file() or not executable.stat().st_size:
             raise RuntimeError("The Windows desktop package was not created.")

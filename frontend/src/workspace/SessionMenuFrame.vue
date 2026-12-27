@@ -11,7 +11,6 @@ const props = defineProps<{
   anchor?: HTMLElement | null
   coveredBy?: HTMLButtonElement
   busy?: boolean
-  editing?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const { dialog, trap } = useDialogFocus()
@@ -69,7 +68,7 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
     class="modal-scrim session-menu-scrim"
     :inert="!!coveredBy"
     :aria-hidden="coveredBy ? true : undefined"
-    :class="{ 'session-menu-anchored': placement, 'session-menu-editing': editing }"
+    :class="{ 'session-menu-anchored': placement }"
     v-on="backdropEvents"
   >
     <section
@@ -167,20 +166,23 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
   }
 }
 .mobile-layout .session-menu-scrim {
-  padding: 14px;
-  /* Keep two rows of shortcuts within thumb reach, including on long screens. */
-  padding-bottom: max(14px, env(safe-area-inset-bottom), min(16dvh, calc(var(--app-height, 100dvh) - 510px)));
-  align-items: end;
+  padding: 0;
   backdrop-filter: none;
-}
-.mobile-layout .session-menu-scrim.session-menu-editing {
-  padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 .mobile-layout .session-menu-dialog {
   width: 100%;
-  max-width: 340px;
-  max-height: min(100%, calc(var(--app-height, 100dvh) - 32px));
-  border-radius: 16px;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.mobile-layout .session-menu-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 .mobile-layout .session-menu-dialog .dialog-close {
   min-width: 44px;

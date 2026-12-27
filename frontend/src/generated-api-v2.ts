@@ -591,6 +591,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/session-order': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Reorder Sessions
+     * @description Order a visible subset of one pin tier atomically. Returns targets in request order.
+     */
+    patch: operations['reorder_sessions_api_v2_session_order_patch']
+    trace?: never
+  }
   '/api/v2/ssh-host-check': {
     parameters: {
       query?: never
@@ -3126,6 +3146,13 @@ export interface components {
       data: components['schemas']['TargetPreferences']
       /** Epoch */
       epoch: string
+      /**
+       * Manualranks
+       * @description Server-assigned manual slots within the signed-in workspace. Only this target and account's IDs.
+       */
+      manualRanks?: {
+        [key: string]: number
+      }
       /** Revision */
       revision: number
       /** Scope */
@@ -3439,6 +3466,34 @@ export interface components {
       id: string
       /** Name */
       name?: string | null
+    }
+    /** SessionOrderTarget */
+    SessionOrderTarget: {
+      /** Connectionepoch */
+      connectionEpoch: string
+      /**
+       * Positions
+       * @description This target's thread IDs mapped to indices in the combined visible order.
+       */
+      positions: {
+        [key: string]: number
+      }
+      /** Revision */
+      revision: number
+      /** Scope */
+      scope: string
+      /** Targetid */
+      targetId: string
+    }
+    /** SessionOrderWrite */
+    SessionOrderWrite: {
+      /** Pinned */
+      pinned: boolean
+      /**
+       * Targets
+       * @description One entry per target. Together the positions must be exactly 0 through N-1 (2–2000 rows).
+       */
+      targets: components['schemas']['SessionOrderTarget'][]
     }
     /** SessionUser */
     SessionUser: {
@@ -9017,6 +9072,125 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PromptLibraryView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  reorder_sessions_api_v2_session_order_patch: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device': string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SessionOrderWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PreferenceView'][]
         }
       }
       /** @description Bad Request */

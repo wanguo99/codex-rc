@@ -2,10 +2,16 @@
 
 import asyncio
 import json
+import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
 from unittest.mock import patch
+
+from fastapi import HTTPException
 
 from catalog_fixture import CatalogFixture
 from codex_rc.server import appearance
@@ -23,6 +29,35 @@ SETTINGS = dict(
 )
 APPEARANCE = "/api/v2/appearance"
 MENU_ORDER = "pin rename mute copyId search details plan goal children copyResume unarchive delete".split()
+
+
+class PersonalSchemaTests(TestCase):
+    def test_interrupted_first_open_does_not_publish_a_partial_schema(self):
+        connect = sqlite3.connect
+
+        def interrupted(*args, **kwargs):
+            db = connect(*args, **kwargs)
+            db.set_authorizer(
+                lambda action, table, *_: (
+                    sqlite3.SQLITE_DENY
+                    if action == sqlite3.SQLITE_CREATE_TABLE and table == "reading"
+                    else sqlite3.SQLITE_OK
+                )
+            )
+            return db
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "state"
+            with patch.object(sqlite3, "connect", interrupted), self.assertRaises(HTTPException) as failure:
+                with personal_db(path):
+                    self.fail("partial schema exposed")
+            self.assertEqual(failure.exception.status_code, 503)
+            with closing(connect(path.with_name("state.personal.sqlite3"))) as db:
+                self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master").fetchone())
+            with personal_db(path) as writer:
+                writer.execute("BEGIN IMMEDIATE")
+                with personal_db(path, timeout=0) as reader:
+                    self.assertIsNone(reader.execute("SELECT 1 FROM thread_deletions").fetchone())
 
 
 class PersonalSyncTests(CatalogFixture):

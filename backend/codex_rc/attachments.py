@@ -25,9 +25,11 @@ def image_inputs(values: list[str], *, preview: bool = False) -> list[dict]:
             raw = base64.b64decode(match.group(2), validate=True)
             if not raw or len(raw) > MAX_IMAGE:
                 raise ValueError("图片过大。")
-            with Image.open(io.BytesIO(raw)) as image:
+            # Only probe the declared raster decoder, even for a disguised file.
+            expected = {"png": "PNG", "jpeg": "JPEG", "webp": "WEBP"}[match.group(1)]
+            with Image.open(io.BytesIO(raw), formats=(expected,)) as image:
                 if (
-                    image.format != {"png": "PNG", "jpeg": "JPEG", "webp": "WEBP"}[match.group(1)]
+                    image.format != expected
                     or image.width * image.height > MAX_PIXELS
                     or getattr(image, "n_frames", 1) != 1
                 ):

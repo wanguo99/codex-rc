@@ -41,6 +41,8 @@ export async function runAccountDevices(context) {
       api + '/auth/password',
       api + '/appearance',
       api + '/appearance',
+      api + '/session-order', // Pointer drag
+      api + '/session-order', // Keyboard move
       api + '/appearance',
       api + '/appearance',
       api + '/auth/logout',

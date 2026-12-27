@@ -96,6 +96,26 @@ done
 
 后端覆盖双设备审批、消息并发、读请求取消、恢复时钟和长输出读取成本。浏览器覆盖 MD0、A9、NS05、NS07、NS15、MR03、MR06、DA01、DA05、归档执行记录、分块追加、EX15 和输出分段的代表场景。执行记录 EX16 还需在两种引擎下运行下节的完整工作台。运行结果不替代[隔离原生核验](multi-device-coordination-plan.md#initial-capabilities)或 iPhone 真机证据。
 
+## 会话列表样式与跨设备手动排序
+
+从仓库根目录执行。浏览器测试需要先构建前端。使用临时数据库、合成目标和模拟浏览器，不发送真实 Codex 指令。
+
+```bash
+npm --prefix frontend run test:session-list
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_session_order
+for engine in chromium webkit firefox; do
+  PLAYWRIGHT_BROWSER="$engine" node --test frontend/tests/workspace/session-selection.mjs
+  PLAYWRIGHT_BROWSER="$engine" PYTHONPATH=backend:tests .venv/bin/python -B scripts/probe-browser-receipts.py \
+    -v BrowserProbe.test_session_order_between_mobile_and_desktop
+done
+```
+
+核对从对话返回后的普通行和置顶行在浅深主题下没有常驻高亮，批量勾选和未读提示仍可辨认。覆盖同 ID 跨目标移动、长按与滚动、键盘排序、筛选保位、只读与临时连接、偏好冲突回读和多目标写入回滚。原生触摸事件模拟仅在 Chromium 使用 CDP。
+
+分别延迟已读保存和排序保存，复测打开后立即拖动、拖动后立即读完并返回。验证排序版本递增，已读标记只写一次，新到的回复仍显示未读。用临时个人库模拟短时占用和中途撤权，另验证账号切换后，即使原账号身份仍在缓存里，旧页面的置顶请求也不能清除原有排名。
+
+双端测试在临时 TLS 服务上使用两个报告相同会话 ID 的模拟目标。电脑先选手动排序，手机拖动后核对电脑列表，再从电脑用方向键调整并核对手机。两端刷新后顺序仍应一致，数据库应分别记录两个目标的排名，模拟 Codex 不应收到恢复会话或启动任务的请求。
+
 ## 会话勿扰、置顶与延迟通知
 
 从仓库根目录执行。第一条只需要 Node.js，第二条使用后端测试依赖。最后一条需要先按下节安装浏览器并构建前端。
@@ -228,8 +248,9 @@ npm run quality:performance
 - `quality:budget` 仅统计干净 dist。基础启动上限为 10,000 B，登录相关独立资源 gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B，单个 JS 原始大小 507,000 B，干净构建合计 3,400,000 B。小于压缩门槛的文件按原始大小计。不要在包含旧版指纹的线上目录执行。
 - 浏览器页面的 JS/CSS 原始大小上限为 1,747,050 B，包含按需加载的流程图控件。绘图使用独立 Worker，原始上限为 155,000 B。预览控件与 Worker 合计 gzip 上限 68,000 B。计入 Worker 后全部 JS/CSS 原始上限为 1,891,050 B。剔除独立终端和图片查看器后的上限为 1,516,900 B。占用检查单独按需加载，原始上限 5,500 B，gzip 上限 2,900 B。 包含手机命令键盘的独立终端按需加载，原始上限 370,800 B，压缩传输上限 97,500 B。含消息与终端状态控制器的工作台合计压缩上限 200,000 B。
 - 子智能体、任务目标、工作计划共用按需加载模块，原始上限 41,500 B，压缩传输上限 14,900 B。菜单编辑器只在编辑或排序时加载，原始上限 10,500 B，压缩传输上限 4,900 B。输入区计时与模式切换单独计量，原始上限 8,000 B，压缩体积仍计入工作台 190,000 B 限额。更新步骤与账号设置由两个入口共用 `planControls` 按需模块，原始上限 9,300 B，压缩传输上限 4,500 B。「应用到原会话」的确认界面按需加载，原始上限 5,000 B，压缩传输上限 2,500 B。为等待状态、回执与按原 ID 查询预留 1,600 B。剔除任务进度、菜单编辑器、输入区计时与模式切换、计划设置与重新接入、终端和图片查看器后，原始大小上限 1,448,871 B。两项非终端预算都含移动侧栏手势的 650 B。详见[预算脚本](../frontend/scripts/check-build-budget.mjs)。
-- 构建后在 `frontend` 运行 `node --test --test-name-pattern="right swipe|scrolled menu" tests/workspace/task-progress.mjs tests/workspace/plan-mode.mjs`，检查菜单入口和直接入口、滑动中原菜单可见且不能点击、短滑取消、连续两次右滑、展开和滚动位置、焦点以及编辑和待提交保护。
-- 构建后在 `frontend` 运行 `node --test tests/workspace/session-menu.mjs`，覆盖两行预览、展开后常用位置、拖动、键盘调整、独立保存、空列表和小屏编辑。项目根目录运行 `PYTHONPATH=backend:tests .venv/bin/python -B scripts/probe-browser-receipts.py -v BrowserProbe.test_session_menu_between_mobile_and_desktop`，通过临时 TLS 服务和模拟目标核对同一账号双向同步、并发冲突和零原生操作。浏览器选择沿用 `PLAYWRIGHT_BROWSER`。
+- 构建后在 `frontend` 运行 `node --test --test-name-pattern="right swipe|scrolled menu" tests/workspace/task-progress.mjs tests/workspace/plan-mode.mjs`，检查菜单入口和直接入口、滑动中原菜单可见且不能点击、短滑取消、连续两次右滑、滚动位置、焦点以及编辑和待提交保护。
+- 构建后在 `frontend` 运行 `node --test tests/workspace/session-menu.mjs`，检查手机全屏菜单、电脑端两行预览与展开、常用按钮位置、拖动、键盘调整、独立保存、空列表和小屏编辑。项目根目录运行 `PYTHONPATH=backend:tests .venv/bin/python -B scripts/probe-browser-receipts.py -v BrowserProbe.test_session_menu_between_mobile_and_desktop`，通过临时 TLS 服务和模拟目标核对同一账号双向同步、并发冲突和零原生操作。浏览器选择沿用 `PLAYWRIGHT_BROWSER`。
+- 真机复测时，用合成会话分别从顶栏「…」和聊天页左滑进入菜单。检查竖屏、横屏和短屏下的安全区、长目录换行、滚动到最后一项和「常用操作」的单手点按。确认手机无需展开，纵向滑动不会触发返回。从菜单打开计划后右滑两次，应依次回到原菜单和原对话，滚动位置和草稿保留。
 - 构建后在 `frontend` 运行 `node --test --test-concurrency=1 tests/workspace/plan-mode.mjs tests/workspace/task-progress.mjs tests/workspace/session-scope.mjs tests/workspace/connections.mjs`，验证浮窗与输入区模式开关同步、按入口逐级右滑返回、浮窗位置和草稿保护、阶段编号、完成勾选、上次阶段折叠、终止时保留未完成项、任务目标、弹窗关闭与回执交接、置顶配色和分割线。后端在仓库根目录运行 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_collaboration test_plan_proposals test_plan_workflow test_task_progress test_sessions test_goal_files test_goal_attachments test_goal_replacement test_plan_tool test_plan_tool_api test_plan_release_api test_plan_release_scan test_history_channel`，使用合成会话和模拟原生文件系统，覆盖长目标确认、重放、授权隔离、回读校验和并发变更。重新制定目标另测旧操作指纹兼容、版本冲突、空闲核验、在途消息、原生队列和派发前状态变化。另用计划工具设置验证隔离读通道、固定写入键、版本冲突、账号切换、待核对回执和重复点击。「应用到原会话」另覆盖活动目标、待交互、排队、旧扫描、跨端占用、等待时出现新任务、卸载后手动恢复与草稿保留。真实协议配合模拟模型的结果见[计划工具设置的隔离验证](mobile-plan-goal-flow.md#计划工具设置的隔离验证)。
 - 构建后在 `frontend` 运行 `node --test --test-name-pattern=flowcharts tests/workspace-domains.mjs` 可单独验证流程图。覆盖普通消息和未闭合代码块零绘图资源、增量完成、主题切换、源文复制、横竖屏适应、历史消息、非法内容、外部资源、切换目标取消以及绘图线程不可用。
 - `quality:performance` 执行固定五场景各三次，保留原强制身份、请求顺序、授权、原生写入及分页断言，再核对每个样本请求预算：启动最多 24、发送最多 10、审批打开最多 20、确认最多 22、普通跨目标读取最多 16；健康启动身份一次，普通读写额外零次。报告中位和最大耗时，不将主机调度/公网页面等待时间作为固定硬阈值。交互几何与延迟仍用既有两个专项，保留 12 次无关 revision 变化最多 2 次详情读取的门槛。

@@ -52,9 +52,9 @@
     "openapi-typescript": "7.13.0",
     "playwright": "1.65.0",
     "prettier": "3.10.1",
-    "terser": "5.44.1",
+    "terser": "5.51.4",
     "typescript": "5.9.3",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "vue-tsc": "3.3.14"
   }
 }

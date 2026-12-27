@@ -45,7 +45,7 @@ export function chatSwipe(
     if (!frame || !direction) return reset()
     const back = direction > 0
     // A panel already dragged most of the way offscreen needs only a short finish.
-    const finish = task ? Math.round(210 * (1 - progress)) : 210
+    const finish = task || frame.dataset.swipe === 'menu' ? Math.round(210 * (1 - progress)) : 210
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : commit ? finish : 160
     frame.style.setProperty('--slide-time', duration + 'ms')
     frame.style.setProperty('--swipe', commit !== closing ? '1' : '0')
@@ -62,6 +62,8 @@ export function chatSwipe(
       if (
         !key ||
         !(e.target instanceof Element) ||
+        // The editor stops handle drags. Also protect its draft from swipes on the shared header.
+        (!mode && (e.currentTarget as Element).querySelector('.session-menu-editor')) ||
         (task &&
           e.target.closest(
             'input,textarea,select,button,label,a,summary,[contenteditable],[role=slider],.plan-window .dialog-header',
@@ -111,7 +113,7 @@ export function chatSwipe(
           frame.style.setProperty('--task-width', width + 'px')
         } else if (rail) {
           width = frame.querySelector<HTMLElement>('.rail-drawer')?.offsetWidth || innerWidth
-        } else width = direction > 0 && !closing ? innerWidth : Math.min(340, innerWidth - 28)
+        } else width = innerWidth
         frame.dataset.swipe = rail ? 'rail' : task ? 'task' : direction > 0 && !closing ? 'back' : 'menu'
         if (direction < 0) preview?.(true)
       }

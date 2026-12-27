@@ -150,6 +150,7 @@ export async function runSessionList(context) {
     const selectedBefore = await page.locator('.thread-entry.selected').getAttribute('data-session-key')
     await source.dragTo(sessionRow('项目 B'), { targetPosition: { x: 30, y: 45 } })
     assert.equal(preferenceWrites.length, 0)
+    assert.equal(context.sessionOrderWrites.length, 0)
     assert.equal(
       await page.locator('.thread-entry.selected').getAttribute('data-session-key'),
       selectedBefore,
@@ -159,6 +160,7 @@ export async function runSessionList(context) {
   await page.getByText('手动排序仅在本次连接中保留。', { exact: true }).waitFor()
   assert.equal(await sessionSort.inputValue(), 'manual')
   assert.equal(preferenceWrites.length, 0)
+  assert.equal(context.sessionOrderWrites.length, 0)
   await sessionSort.selectOption(initialSort)
   preferences.east = eastPreferences
   const refreshedPreferences = page.waitForResponse((response) =>

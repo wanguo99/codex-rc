@@ -2,7 +2,7 @@ import base64
 import io
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from PIL import Image
 from codex_rc.attachments import image_inputs
 from codex_rc.sessions import SessionManager, Conflict
@@ -12,6 +12,30 @@ from test_sessions import metadata
 
 
 class ImageTests(unittest.TestCase):
+    def test_declared_decoder_only_for_upload_and_preview(self):
+        for fmt in ("PNG", "JPEG", "WEBP"):
+            stream = io.BytesIO()
+            Image.new("RGB", (16, 16)).save(stream, format=fmt)
+            data = f"data:image/{fmt.lower()};base64," + base64.b64encode(stream.getvalue()).decode()
+            for preview in (False, True):
+                with (
+                    self.subTest(fmt=fmt, preview=preview),
+                    patch.object(Image, "open", wraps=Image.open) as opened,
+                ):
+                    self.assertTrue(
+                        image_inputs([data], preview=preview)[0]["url"].startswith("data:image/jpeg;")
+                    )
+                    self.assertEqual(opened.call_args.kwargs["formats"], (fmt,))
+
+    def test_disguised_tiff_never_reaches_tiff_decoder(self):
+        stream = io.BytesIO()
+        Image.new("RGB", (8, 8)).save(stream, format="TIFF")
+        raw = base64.b64encode(stream.getvalue()).decode()
+        with patch.dict(Image.OPEN, {"TIFF": (lambda *_: self.fail("TIFF decoder invoked"), None)}):
+            for fmt in ("png", "jpeg", "webp"):
+                with self.subTest(fmt=fmt), self.assertRaises(ValueError):
+                    image_inputs([f"data:image/{fmt};base64,{raw}"])
+
     def test_bounded_actual_raster_and_no_url(self):
         stream = io.BytesIO()
         Image.new("RGB", (16, 16), (12, 34, 56)).save(stream, format="PNG")

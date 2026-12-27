@@ -189,15 +189,10 @@
   color: var(--text);
   border-color: var(--button-border);
 }
-[data-theme='dark'] :is(.thread-entry .thread-row.selected, .thread-entry .thread-row:hover) {
-  background: transparent;
-  color: var(--text);
-}
 [data-theme='dark'] .option.chosen {
   background: var(--accent-bg);
   color: var(--text);
 }
-[data-theme='dark'] .thread-title,
 [data-theme='dark'] :is(.chat-heading h2, .dialog h2) {
   color: var(--text);
 }
@@ -369,12 +364,6 @@
 .chat-sub .chat-device,
 .live-label {
   color: var(--muted);
-}
-:root:not([data-theme='dark']) .avatar {
-  color: var(--chat-link);
-}
-:root:not([data-theme='dark']) .avatar-attention {
-  color: var(--danger);
 }
 :root:not([data-theme='dark']) .row-more,
 :root:not([data-theme='dark']) .header-more {

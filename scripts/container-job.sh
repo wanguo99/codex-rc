@@ -38,7 +38,7 @@ if [[ $1 == install ]]; then
 fi
 python -c 'import sqlite3; assert sqlite3.sqlite_version == "3.54.1"'
 if [[ $1 == test ]]; then
-  pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off
+  python -B scripts/audit-dependencies.py
   ruff check backend tests scripts
   ruff format --check backend tests scripts
   python -B -W error -m unittest discover -b -s tests -v

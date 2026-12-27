@@ -17,9 +17,17 @@ from ..rpc import RpcError
 from .appearance import read_appearance
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
-from .personal import personal_busy, personal_db, thread_deleted
+from .personal import PREFERENCE_RETRY_DELAYS, personal_busy, personal_db, thread_deleted
+from .session_order import SessionOrderWrite, write_session_order
 from .thread_store import ThreadStore
-from .thread_preferences import TargetPreferences, ThreadId, ThreadPreferenceCleanup
+from .thread_preferences import (
+    MAX_MANUAL_ORDER,
+    ManualRanks,
+    StoredPreferences,
+    TargetPreferences,
+    ThreadId,
+    ThreadPreferenceCleanup,
+)
 
 
 class PreferenceWrite(StrictBody):
@@ -36,6 +44,12 @@ class PreferenceView(BaseModel):
     revision: int
     writable: bool
     data: TargetPreferences
+    manualRanks: ManualRanks = Field(
+        default_factory=dict,
+        max_length=MAX_MANUAL_ORDER,
+        exclude_if=lambda ranks: not ranks,
+        description="Server-assigned manual slots within the signed-in workspace. Only this target and account's IDs.",
+    )
 
 
 class ReadingMark(StrictBody):
@@ -96,6 +110,22 @@ class PreferenceService:
         if any(manager.removed_at.get(ident, 0) > sequence for ident in identities):
             raise StaleScope("会话已变化，请刷新后重试。")
 
+    def check_write(self, owner, target, entry, epoch, ids, sequence):
+        self.check(owner, target, entry, epoch)
+        if entry.manager.allowlist:
+            raise Conflict("受限会话范围内不覆盖账户共享偏好。")
+        self.check_removals(entry.manager, ids, sequence)
+
+    async def recheck_write(self, owner, target, entry, expected, ids, sequence):
+        # Even a first write can outlive the account captured by a cached
+        # preference read. Revalidate again after any storage contention.
+        self.check_write(owner, target, entry, expected.connectionEpoch, ids, sequence)
+        identity = await entry.usage.account_identity(fresh=True)
+        self.check_write(owner, target, entry, expected.connectionEpoch, ids, sequence)
+        scope = self.scope_key(owner, target, ":".join(identity) if identity else None)
+        if not scope or not hmac.compare_digest(scope, expected.scope):
+            raise StaleScope("账户作用域已变化。")
+
     def stored(self, db, owner, target, scope):
         row = db.execute(
             """SELECT revision,data FROM central_preferences
@@ -103,9 +133,9 @@ class PreferenceService:
             (target, owner.workspace_id, owner.user_id, scope),
         ).fetchone()
         return (
-            (row["revision"], TargetPreferences.model_validate_json(row["data"], extra="ignore"))
+            (row["revision"], StoredPreferences.model_validate_json(row["data"], extra="ignore"))
             if row
-            else (0, TargetPreferences())
+            else (0, StoredPreferences())
         )
 
     def view(self, target, epoch, scope, revision, data):
@@ -115,7 +145,8 @@ class PreferenceService:
             "scope": scope,
             "revision": revision,
             "writable": scope is not None,
-            "data": data,
+            "data": TargetPreferences(pins=data.pins, manualOrder=data.manualOrder, seen=data.seen),
+            "manualRanks": data.manualRanks,
         }
 
     async def read(self, owner, target, entry, epoch):
@@ -123,7 +154,16 @@ class PreferenceService:
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
-            revision, data = self.stored(db, owner, target, scope) if scope else (0, TargetPreferences())
+            revision, data = self.stored(db, owner, target, scope) if scope else (0, StoredPreferences())
+        # A previously unrestricted connection may now list only some threads.
+        # Project all four collections consistently without rewriting the owner's data.
+        if allowed := entry.manager.allowlist:
+            data = StoredPreferences(
+                pins=[i for i in data.pins if i in allowed],
+                manualOrder=[i for i in data.manualOrder if i in allowed],
+                seen={i: v for i, v in data.seen.items() if i in allowed},
+                manualRanks={i: n for i, n in data.manualRanks.items() if i in allowed},
+            )
         return {
             **self.view(target, epoch, scope, revision, data),
             "writable": bool(scope and not entry.manager.allowlist),
@@ -157,10 +197,12 @@ class PreferenceService:
             revision, old = self.stored(db, owner, target, scope)
         if body.revision != revision:
             raise Conflict("其他设备已更新偏好，请刷新后重试。")
-        data = TargetPreferences(
+        changed_pins = set(old.pins) ^ set(body.data.pins)
+        data = StoredPreferences(
             pins=list(dict.fromkeys(body.data.pins)),
             manualOrder=list(dict.fromkeys(body.data.manualOrder)),
             seen=body.data.seen,
+            manualRanks={ident: rank for ident, rank in old.manualRanks.items() if ident not in changed_pins},
         )
         m = entry.manager
         verified = {
@@ -188,14 +230,13 @@ class PreferenceService:
                     for t in page.get("data", [])
                     if t.get("id") in ids and m.eligible(t) and not t.get("ephemeral")
                 )
-        self.check_removals(m, refs, sequence)
         if refs - valid:
             raise Conflict("部分会话不在当前账户的授权目录中。")
-        self.check(owner, target, entry, epoch)
         # The deletion check may collide with another connection initializing
         # the personal store. Release the repository lock before waiting. Never
         # repeat thread/list or replay a completed write.
-        for delay in (0.025, 0.05, None):
+        for delay in PREFERENCE_RETRY_DELAYS:
+            await self.recheck_write(owner, target, entry, body, refs, sequence)
             try:
                 self._commit_preferences(owner, target, scope, revision, data, added)
                 break
@@ -203,10 +244,6 @@ class PreferenceService:
                 if delay is None or not personal_busy(exc):
                     raise
             await asyncio.sleep(delay)
-            self.check(owner, target, entry, epoch)
-            if await self.scope(owner, target, entry, epoch) != scope:
-                raise StaleScope("账户作用域已变化。")
-            self.check_removals(m, refs, sequence)
         m.preferences_revision += 1
         m.changed()
         return self.view(target, epoch, scope, revision + 1, data)
@@ -214,25 +251,37 @@ class PreferenceService:
     def _commit_preferences(self, owner, target, scope, revision, data, added):
         with self.repo.db(write=True) as db:
             self.registry.require_active(db, owner)
-            self.registry.owned(db, owner, target)
-            current, _ = self.stored(db, owner, target, scope)
-            if current != revision:
-                raise Conflict("其他设备已更新偏好，请刷新后重试。")
+            self.checked_preferences(db, owner, target, scope, revision)
             # A cleanup writes the deletion marker before taking this same
             # writer lock. A late first pin must not sneak in after cleanup.
             if added:
                 with personal_db(self.repo.path, timeout=0) as personal:
-                    removed = personal.execute(
-                        "SELECT thread FROM thread_deletions WHERE target=? AND scope=?", (target, scope)
-                    )
-                    if not added.isdisjoint(row[0] for row in removed):
-                        raise StaleScope("会话已删除，请刷新。")
-            db.execute(
-                """INSERT INTO central_preferences VALUES (?,?,?,?,?,?)
-                ON CONFLICT(target_id,workspace_id,user_id,account_scope) DO UPDATE SET
-                revision=excluded.revision,data=excluded.data""",
-                (target, owner.workspace_id, owner.user_id, scope, revision + 1, data.model_dump_json()),
-            )
+                    self.check_deleted(personal, target, scope, added)
+            self.store(db, owner, target, scope, revision, data)
+
+    def checked_preferences(self, db, owner, target, scope, revision):
+        self.registry.owned(db, owner, target)
+        current, data = self.stored(db, owner, target, scope)
+        if current != revision:
+            raise Conflict("其他设备已更新偏好，请刷新后重试。")
+        return data
+
+    @staticmethod
+    def check_deleted(personal, target, scope, ids):
+        removed = personal.execute(
+            "SELECT thread FROM thread_deletions WHERE target=? AND scope=?", (target, scope)
+        )
+        if not ids.isdisjoint(row[0] for row in removed):
+            raise StaleScope("会话已删除，请刷新。")
+
+    @staticmethod
+    def store(db, owner, target, scope, revision, data):
+        db.execute(
+            """INSERT INTO central_preferences VALUES (?,?,?,?,?,?)
+            ON CONFLICT(target_id,workspace_id,user_id,account_scope) DO UPDATE SET
+            revision=excluded.revision,data=excluded.data""",
+            (target, owner.workspace_id, owner.user_id, scope, revision + 1, data.model_dump_json()),
+        )
 
     async def reading(self, owner, target, entry, epoch, ident, archived, expected, account, change):
         m = entry.manager
@@ -397,6 +446,16 @@ def install_preference_routes(app, service: PreferenceService, require):
     @app.patch("/api/v2/targets/{target_id}/preferences", response_model=PreferenceView)
     async def write(target_id: str, body: PreferenceWrite, request: Request):
         return await run(require(request), target_id, body)
+
+    @app.patch("/api/v2/session-order", response_model=list[PreferenceView])
+    async def reorder_sessions(body: SessionOrderWrite, request: Request):
+        """Order a visible subset of one pin tier atomically. Returns targets in request order."""
+        owner = require(request)
+        try:
+            async with asyncio.timeout(20):
+                return await write_session_order(service, owner, body, slots)
+        except (RpcError, ConnectionError, TimeoutError):
+            raise TargetReadUnavailable() from None
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/reading", response_model=ReadingView)
     async def get_reading(

@@ -6,7 +6,7 @@ import { commonSessionActions, openSessionMenu, sessionActionList } from './sess
 // The parent owns the temporary listener and injects events only in its in-memory Codex transport.
 const input = createInterface({ input: process.stdin })
 const lines = input[Symbol.asyncIterator]()
-const { origin, password, target, thread, scenario } = JSON.parse((await lines.next()).value)
+const { origin, password, target, otherTarget, thread, scenario } = JSON.parse((await lines.next()).value)
 assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
 const browser = await launchFixtureBrowser()
 const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -38,6 +38,10 @@ async function login(mobile = false) {
   await page.getByLabel('用户名', { exact: true }).fill('fixture-one')
   await page.getByLabel('密码', { exact: true }).fill(password)
   await button(page, '登录').click()
+  if (scenario === 'order-sync') {
+    await page.locator('.thread-list .thread-row.row-reorderable').nth(1).waitFor()
+    return page
+  }
   await page
     .locator('.thread-entry')
     .filter({ has: page.getByText('alpha', { exact: true }) })
@@ -60,6 +64,9 @@ async function menuSync(desktop, mobile) {
     section.locator('button[data-action]').evaluateAll((rows) => rows.map((r) => r.dataset.action))
   const original = await order(sessionActionList(wide))
   assert.deepEqual(original, ['pin', 'rename', 'mute', 'copyId'])
+  const all = await order(sessionActionList(phone))
+  assert.ok(all.length > original.length)
+  assert.deepEqual(all.slice(0, original.length), original)
   await button(phone, '编辑常用操作').tap()
   await button(phone, '添加会话勿扰').tap()
   await button(phone, '移除工作计划').tap()
@@ -84,13 +91,80 @@ async function menuSync(desktop, mobile) {
   await button(phone, '移除永久删除').waitFor()
   await button(phone, '取消').tap()
   assert.deepEqual(await order(commonSessionActions(phone)), ['plan', 'goal', 'children', 'copyResume'])
-  assert.deepEqual(await order(sessionActionList(phone)), ['rename', 'pin', 'mute', 'copyId'])
+  assert.deepEqual(await order(sessionActionList(phone)), ['rename', 'pin', ...all.slice(2)])
+  assert.deepEqual(await order(sessionActionList(wide)), ['rename', 'pin', 'mute', 'copyId'])
   assert.deepEqual(
     writes.map((write) => write.revision),
     [0, 1, 2],
   )
   assert.deepEqual(writes[1].settings.sessionMenuActions, custom)
   assert.deepEqual(writes[1].settings.sessionMenuOrder, writes[2].settings.sessionMenuOrder)
+}
+
+async function orderSync(desktop, mobile) {
+  const endpoint = origin + '/api/v2/session-order'
+  const writes = []
+  const clients = [desktop, mobile]
+  for (const page of clients) {
+    page.on('request', (request) => {
+      if (request.url() === endpoint) writes.push(page)
+    })
+  }
+  const waitForOrder = (names, mode = 'manual') =>
+    Promise.all(
+      clients.map((page) =>
+        page.waitForFunction(
+          ([expected, sort]) => {
+            const rows = document.querySelectorAll('.thread-list .thread-entry .session-title-text')
+            return (
+              document.querySelector('select[aria-label="会话排序"]')?.value === sort &&
+              rows.length === expected.length &&
+              expected.every((name, i) => rows[i].textContent.trim() === name)
+            )
+          },
+          [names, mode],
+        ),
+      ),
+    )
+  const names = ['alpha', 'beta']
+  await waitForOrder(names, 'recent')
+  // The sort selector is local to each device. The mobile drag will select
+  // manual for that device, while the desktop already displays manual order.
+  await desktop.getByLabel('会话排序', { exact: true }).selectOption('manual')
+  console.log('order-ready')
+  assert.equal((await lines.next()).value, 'order-start')
+
+  // Each target reports the same native ID. The receiving page stays on the
+  // list and must update without a focus event, manual refresh or reselection.
+  for (const [index, page] of [mobile, desktop].entries()) {
+    const rows = page.locator('.thread-list .thread-row.row-reorderable')
+    await rows.nth(1).waitFor()
+    const [response] = await Promise.all([
+      page.waitForResponse(endpoint),
+      page === mobile ? rows.first().dragTo(rows.nth(1)) : rows.first().press('ArrowDown'),
+    ])
+    assert.equal(response.status(), 200)
+    assert.equal(response.request().method(), 'PATCH')
+    const { pinned, targets } = response.request().postDataJSON()
+    assert.equal(pinned, false)
+    const order = index ? [target, otherTarget] : [otherTarget, target]
+    assert.equal(targets.length, 2)
+    const expected = Object.fromEntries(order.map((id, rank) => [id, { [thread]: rank }]))
+    assert.deepEqual(Object.fromEntries(targets.map((t) => [t.targetId, t.positions])), expected)
+    assert.deepEqual(
+      targets.map((t) => t.revision),
+      [index, index],
+    )
+    const saved = await response.json()
+    assert.deepEqual(Object.fromEntries(saved.map((v) => [v.targetId, v.manualRanks])), expected)
+    names.reverse()
+    await waitForOrder(names)
+    // Check persistence of the non-default order as well as the return move.
+    await Promise.all(clients.map((client) => client.reload()))
+    await waitForOrder(names)
+  }
+  assert.equal(writes.length, 2)
+  assert.ok(writes[0] === mobile && writes[1] === desktop)
 }
 
 async function goalSync(desktop, mobile) {
@@ -447,11 +521,12 @@ async function verifyReceipts(first, second) {
 try {
   const [first, second] = await Promise.all([
     login(),
-    login(scenario === 'plan-sync' || scenario === 'menu-sync' || scenario === 'goal-sync'),
+    login(['plan-sync', 'menu-sync', 'goal-sync', 'order-sync'].includes(scenario)),
   ])
   if (scenario === 'plan-sync') await planSync(first, second)
   else if (scenario === 'goal-sync') await goalSync(first, second)
   else if (scenario === 'menu-sync') await menuSync(first, second)
+  else if (scenario === 'order-sync') await orderSync(first, second)
   else if (scenario === 'send-race') await sendRace(first, second)
   else {
     assert.equal(scenario, 'receipts')
