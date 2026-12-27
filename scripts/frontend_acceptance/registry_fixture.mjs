@@ -23,17 +23,14 @@ const profile = (page) => page.getByRole('dialog', { name: '用户资料', exact
 const allowed = new Set(
   ['login', 'logout', 'password', 'register', 'recover', 'recovery-settings'].map((s) => auth + s),
 )
+const callerLocation = /\/((?:registry_fixture|[a-z0-9_]+_pair)\.mjs:(\d+)):/
 let stage = 'start'
 let browser
 let device
 
 function check(id, valid, scope) {
   stage = id
-  const ref = new Error().stack
-    .split('\n')[2]
-    .match(
-      /((?:registry_fixture|account_pair|administration_pair|connection_pair|catalog_pair|directory_pair|lifecycle_pair|batch_pair)\.mjs:\d+):/,
-    )[1]
+  const ref = new Error().stack.split('\n')[2].match(callerLocation)[1]
   assert.ok(valid)
   report.checks.push({ id, scope, ...device, check: 'scripts/frontend_acceptance/' + ref })
 }
@@ -59,6 +56,12 @@ async function fixture(touch, run, permit = () => false) {
       (req.method() !== 'GET' && !(req.method() === 'POST' && allowed.has(req.url())) && !permit(req))
     ) {
       blocked++
+      const path = new URL(req.url()).pathname
+      report.rejected = {
+        method: req.method(),
+        service: new URL(req.url()).origin === origin,
+        route: path.match(/\/(reading|preferences|history-search|pending|seen|read|state)$/)?.[1] ?? 'other',
+      }
       return route.abort()
     }
     if (req.method() !== 'GET') writes.push(req.url())
@@ -67,6 +70,7 @@ async function fixture(touch, run, permit = () => false) {
   const page = await context.newPage()
   page.on('pageerror', () => errors++)
   await run(page, writes, touch ? (el) => el.tap() : (el) => el.click())
+  if (errors || blocked) report.boundary = { errors, blocked }
   check('FE3.account.scope', !errors && !blocked, '只向隔离服务发出预期写请求，页面没有未捕获错误')
   await context.close()
   device = previous
@@ -93,11 +97,7 @@ async function pair(execute) {
     await execute()
   } catch (error) {
     report.failed = stage
-    report.line = Number(
-      error.stack?.match(
-        /(?:registry_fixture|account_pair|administration_pair|connection_pair|catalog_pair|directory_pair|lifecycle_pair|batch_pair)\.mjs:(\d+):/,
-      )?.[1] || 0,
-    )
+    report.line = Number(error.stack?.match(callerLocation)?.[2] || 0)
     report.kind =
       error instanceof assert.AssertionError
         ? 'assertion'
