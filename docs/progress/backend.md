@@ -1,5 +1,29 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-05a"></a>
+## 2026-12-28 · P0-05A 受控关停与更新通知
+
+`241055b` 对应 122–124。前 124 项中 107 项已实现，17 项部分实现，942 项尚有 835 项未完成。P0 还有 30 项未进入批次。
+
+- F01-029 启动和监听错误均经过统一清理。模拟恢复查询失败后原端口可重新绑定。监听器失败时仍然排空已接收的请求，停止连接任务，完成最后的结算，关闭写入器和两个连接池。尚未接入的操作恢复维护、通知、指标和清理任务分别随 P0-05D 及后续业务复核，此项部分实现。
+- F01-030 同一预算覆盖全部监听器。残缺 TLS 和不应答的空闲连接在本轮 Python 4.22 秒、Rust 0.01 秒内退出。在关停后 4.25 秒补齐已收到 100 Continue 的请求，两个实例均在 5 秒内返回 200 和正确的修订，退出耗时 4.53 与 4.28 秒。此处使用已支持的外观子集。真实回环 SSH 上的合成原生端收到消息后先等服务停止接受新连接再回复，重启后精确查询和原 ID 重试均为 confirmed，原生调用总计一次。
+- F01-055 仅在启动文件与旧文件标识一致、普通文件事务处于 prepared 且最多 4096 字节时通知。原版 Python 子进程模拟打包标志与路径，Rust 使用私有程序副本。双端各 15 组，包含两身份三路 WSS、慢读端、撤权、软链接、管道和异常事务。合法工作台收到 service.updating 和 1012。停滞写入的 350 毫秒预算另有 Rust 单测。未执行真实发布。
+
+### P0-05A 验证证据
+
+Linux x64 隔离调试程序 `241055bb1055ce34fd941999851015fcdc58433b` 的 SHA-256 为 `4e64b2bacb0eda4e4eb2995e530ba5ed6c6c6119df3618128d7f9fd05009b518`。格式、Clippy、95 项 Rust 单测、11 项 Python 基准、13 项清单及差异单测、schema、三项原版前端身份检查和隔离 Codex CLI 双客户端通过。差异运行器仅 H016、H114，退出 2。Windows x64 交叉构建、Apple Silicon 交叉检查及 Zig 补充链接均含测试程序，缺 Apple SDK 和两平台实机执行。可回退至 P0-04E 单文件，在独立合成目录重验。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_service_graph test_service_notice
+for t in shutdown notice write_queue delivery crash shared_reads final_guard offboard lifecycle; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+for t in startup installed; do .venv/bin/python -B "scripts/test_rust_$t.py" "$RC"; done
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-04e"></a>
 ## 2026-12-28 · P0-04E 读取合并和发送前复核
 
