@@ -1,6 +1,6 @@
 # Codex RC 前后端并行开发交接
 
-2026-12-27 并行工作开始时的共同产品基线为 `ad33b035`，包含主线 `427337c0`。两个工作目录是同一 Git 仓库的独立工作树。各自有代码、暂存区、依赖和构建目录，共享分支引用与 Git 对象。先读 [README](../README.md)、[文档索引](index.md)、[仓库约束](../AGENTS.md) 和 [Rust 试用指南](rust-rc-server.md)。
+2026-12-27 并行工作开始时的共同产品基线为 `ad33b035`，包含主线 `427337c0`。前后端分别克隆自同一远端，各自维护本地分支、暂存区、依赖和构建目录。先读 [README](../README.md)、[文档索引](index.md)、[仓库约束](../AGENTS.md) 和 [Rust 试用指南](rust-rc-server.md)。
 
 ## 前端分支基线更新（2026-12-27）
 
@@ -10,9 +10,20 @@
 
 ## 会话分工
 
+在前端目录执行以下命令，读取后端已推送的清单。用同一个提交号核对各文件，交接时记录该提交号。
+
+```bash
+git fetch origin feature/rust-rc-backend &&
+  backend_commit=$(git rev-parse --verify origin/feature/rust-rc-backend) &&
+  echo "$backend_commit" &&
+  git show "$backend_commit:docs/feature-inventory/gaps.md" &&
+  git show "$backend_commit:docs/feature-inventory/domains/F12.psv" &&
+  git show "$backend_commit:docs/feature-inventory/comparison/by-domain/F12.md"
+```
+
 | 打开的目录 | 保持检出的分支 | 当前交付 |
 | --- | --- | --- |
-| `rust-rc-backend` | `feature/rust-rc-server` | 主线和 Rust 的 24 个功能域对照、源码核销、测试证据、差距与后续迁移顺序。清单保存在此分支的 `docs/feature-inventory/`。本轮只做盘点和验证。 |
+| `rust-rc-backend` | `feature/rust-rc-backend` | 主线和 Rust 的 24 个功能域对照、源码核销、测试证据、差距与后续迁移顺序。清单保存在此分支的 `docs/feature-inventory/`。本轮只做盘点和验证。 |
 | `rust-rc-frontend` | `feature/rust-rc-frontend` | 独立开展前端工作，负责 Vue 工作台、交互、移动端、浏览器测试和前端适配。首先确认基线可用，按该会话收到的需求推进。分支名表示配合 Rust 服务端，前端基线是 Vue 3 和 TypeScript。 |
 
 启动会话时在所选目录执行以下命令，核对目录、分支及尚未提交的改动。
@@ -23,7 +34,7 @@ git status --short --branch
 git worktree list
 ```
 
-旧目录名 `codex-rc-win` 在本机是指向后端目录的兼容链接，不用于另开一份工作。两个会话分别提交自己的文件，不在另一工作树切换分支或操作其暂存区。代码对照以提交编号为准，避免使用他人尚未提交的文件。前端任务以新目录为准，后端验收继续使用主线原版工作台。
+两个会话分别提交自己的文件，不在另一工作树切换分支或操作其暂存区。代码对照以提交编号为准，避免使用他人尚未提交的文件。前端任务以新目录为准，后端验收继续使用主线原版工作台。
 
 ## 接口与联调
 

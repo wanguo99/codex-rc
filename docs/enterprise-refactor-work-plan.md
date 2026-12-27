@@ -88,7 +88,7 @@ Linux 离线容器以 `e606ce3` 为前一版，从已提交的源码独立构建
 
 ## 2026-12-27 Rust 分支开发基线更新
 
-`feature/rust-rc-server` 从 `8df3d523` 合入主线 `427337c0`，包含原分支点 `e35b29d7` 之后的 27 个主线提交。`frontend/`、`backend/` 和两个 v2 契约均与主线一致。Python 服务与 Web 保留主线版本 `0.0.5-rc.1`，Rust CLI 包版本仍为 `0.0.4`。Rust 继续使用独立新库。现阶段所有适配在 Rust 和独立测试脚本中完成，后端补齐后再安排前端更新。
+`feature/rust-rc-backend` 从 `8df3d523` 合入主线 `427337c0`，包含原分支点 `e35b29d7` 之后的 27 个主线提交。`frontend/`、`backend/` 和两个 v2 契约均与主线一致。Python 服务与 Web 保留主线版本 `0.0.5-rc.1`，Rust CLI 包版本仍为 `0.0.4`。Rust 继续使用独立新库。现阶段所有适配在 Rust 和独立测试脚本中完成，后端补齐后再安排前端更新。
 
 对主线 113 个 HTTP 操作逐一核对方法和路径。新增 57 个占位，另将原本固定返回空列表的环境申请查询纳入清单。58 个占位中，17 个返回可核对的空结果或不可用状态，41 个明确拒绝。15 个已知部分实现和 WebSocket 缺口另列。可用 [`--list-stubs`](rust-rc-server.md#pending-api) 查看。隔离测试核对了占位响应、跨账号访问限制、归档读写隔离和未派发写操作，另有 43 个非占位操作的成功样本通过类型校验，包含 Rust 的 Mac 扩展。
 
@@ -106,7 +106,7 @@ Rust 单元测试 18 项通过。Linux 断网容器中的双客户端验证了�
 
 三份试用包均已校验内外清单。Linux 交付程序另在一次性 Debian 13 断网容器中接入 OpenSSH 10.0p2 和官方 Codex 0.180.0 前台测试进程。使用临时密钥、指定的 Web 所有者和固定控制 Socket，验证 UID、StreamLocal、SFTP、原生目录检查及空会话创建。容器无额外权限，RC 和 sshd 以普通用户运行。这个单独的真实 SSH 专项只涉及合成账号，未连接现有 SSH 服务。
 
-`feature/rust-rc-server` 的范围见 [Rust 命令行服务试用指南](rust-rc-server.md)。Linux x64、Windows x64 和 Apple Silicon Mac 复用 Web 工作台，所有目标经核验 SSH。Windows 本机只允许启动账号，Mac 允许独立认证的多个普通用户。使用全新隔离目录，未接管 Python 数据、修改版本号或替换 7002。
+`feature/rust-rc-backend` 的范围见 [Rust 命令行服务试用指南](rust-rc-server.md)。Linux x64、Windows x64 和 Apple Silicon Mac 复用 Web 工作台，所有目标经核验 SSH。Windows 本机只允许启动账号，Mac 允许独立认证的多个普通用户。使用全新隔离目录，未接管 Python 数据、修改版本号或替换 7002。
 
 本地 Rust 测试、三目标 Clippy、schema 生成校验、v2 契约与前端构建通过。Python 回归运行 887 项，其中 9 项跳过。独立夹具校验了 40 个 HTTP 操作的成功响应，以及 Rust 测试库的账号口令、SSH 密码密文和恢复摘要与 Python 参考实现的一致性。断线时切换原生账号会在自动读取新目录前停止恢复。
 
