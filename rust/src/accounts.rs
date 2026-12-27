@@ -3,7 +3,7 @@
 use crate::{
     auth::{self, User},
     store::{self, now},
-    web::{Api, App, BAD, DENIED, Fault, MISSING},
+    web::{Api, App, BAD, Fault, INVALID_BODY},
 };
 use axum::{
     Json, Router,
@@ -15,11 +15,21 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 
+mod lifecycle;
+
 fn admin(user: &User) -> Api<()> {
     if !user.admin {
-        return Err(DENIED);
+        return Err(Fault(
+            StatusCode::FORBIDDEN,
+            "HTTP_403",
+            "当前用户无管理权限。",
+        ));
     }
     Ok(())
+}
+
+fn missing_user() -> Fault {
+    Fault(StatusCode::NOT_FOUND, "HTTP_404", "用户不可用。")
 }
 
 fn conflict(message: &'static str) -> Fault {
@@ -95,16 +105,36 @@ async fn create(
     input: Result<Json<NewUser>, JsonRejection>,
 ) -> Api<(StatusCode, Json<Value>)> {
     admin(&user)?;
-    let Json(body) = input.map_err(|_| BAD)?;
-    if !(3..=40).contains(&body.username.chars().count()) {
-        return Err(BAD);
+    let Json(body) = input.map_err(|_| INVALID_BODY)?;
+    if !(3..=40).contains(&body.username.chars().count())
+        || !(12..=256).contains(&body.password.chars().count())
+    {
+        return Err(INVALID_BODY);
     }
-    let name = auth::normalize(&body.username)?;
+    if app.cfg.initial_password_policy == "random" {
+        return Err(Fault(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "HTTP_422",
+            "当前策略要求生成随机初始密码。",
+        ));
+    }
+    let created = create_account(&app, &user, body).await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+async fn create_account(app: &App, user: &User, body: NewUser) -> Api<Value> {
+    let name = auth::normalize(&body.username).map_err(|_| {
+        Fault(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "HTTP_422",
+            "用户名需为 3–40 位字母、数字、点、下划线或短横线。",
+        )
+    })?;
     let role = match body.platform_role {
         Role::User => "user",
         Role::Admin => "admin",
     };
-    let hash = auth::encode(&app, body.password).await?;
+    let hash = auth::encode(app, body.password).await?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     user.validate(&mut tx, false).await?;
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
@@ -127,12 +157,12 @@ async fn create(
         .bind(&account)
         .fetch_one(&mut *tx)
         .await?;
-    audit(&mut tx, &user, "user.create", &account).await?;
+    audit(&mut tx, user, "user.create", &account).await?;
     if role == "admin" {
-        audit(&mut tx, &user, "platform.promote", &account).await?;
+        audit(&mut tx, user, "platform.promote", &account).await?;
     }
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(user_view(&data))))
+    Ok(user_view(&data))
 }
 
 // All disruptive admin changes must call this inside their write transaction.
@@ -164,18 +194,22 @@ async fn change_user(
     input: Result<Json<SetEnabled>, JsonRejection>,
 ) -> Api {
     admin(&user)?;
-    let Json(SetEnabled { enabled }) = input.map_err(|_| BAD)?;
+    let Json(SetEnabled { enabled }) = input.map_err(|_| INVALID_BODY)?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     user.validate(&mut tx, false).await?;
     let row = sqlx::query("SELECT * FROM users WHERE id=?")
         .bind(&subject)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or(MISSING)?;
+        .ok_or_else(missing_user)?;
     if enabled && row.get::<Option<f64>, _>("departed_at").is_some() {
         return Err(conflict("离职账号已关闭。"));
     }
     if enabled == row.get::<bool, _>("enabled") {
+        tx.commit().await?;
+        if !enabled {
+            app.hub.stop_user(&subject)?;
+        }
         return Ok(Json(user_view(&row)));
     }
     if !enabled && row.get::<String, _>("platform_role") == "admin" {
@@ -200,6 +234,27 @@ async fn change_user(
         app.hub.stop_user(&subject)?;
     }
     Ok(Json(user_view(&data)))
+}
+
+// Shared by temporary reset and credential recovery. Keep all changes in
+// the caller's authorization and audit transaction.
+async fn replace_password(
+    db: &mut SqliteConnection,
+    subject: &str,
+    encoded: &str,
+    temporary: bool,
+) -> Api<()> {
+    sqlx::query("DELETE FROM account_recovery WHERE user_id=?")
+        .bind(subject)
+        .execute(&mut *db)
+        .await?;
+    sqlx::query("UPDATE users SET password_hash=?,must_change_password=? WHERE id=?")
+        .bind(encoded)
+        .bind(temporary)
+        .bind(subject)
+        .execute(&mut *db)
+        .await?;
+    auth::revoke(db, subject).await
 }
 
 async fn tickets(State(app): State<App>, user: User) -> Api {
@@ -335,6 +390,7 @@ pub async fn pending_open(
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .merge(lifecycle::routes())
         .route("/admin/users", get(users).post(create))
         .route("/admin/users/{id}", patch(change_user))
         .route("/admin/account-tickets", get(tickets))

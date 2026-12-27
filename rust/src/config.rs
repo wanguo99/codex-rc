@@ -44,7 +44,6 @@ struct Settings {
     audit_retention_days: Option<i64>,
     audit_capacity: Option<i64>,
     hsts_seconds: Option<u32>,
-    initial_password_policy: Option<String>,
     public_registration: bool,
     max_message_chars: Option<usize>,
     max_image_count: Option<usize>,
@@ -59,6 +58,7 @@ struct Settings {
     tls_cert: Option<PathBuf>,
     tls_key: Option<PathBuf>,
     remember_days: Option<u32>,
+    initial_password_policy: Option<String>,
     ssh_known_hosts: Option<PathBuf>,
     windows_ssh_known_hosts: Option<PathBuf>,
     macos_ssh_known_hosts: Option<PathBuf>,
@@ -89,6 +89,7 @@ pub struct Config {
     pub key: PathBuf,
     pub generate_tls: bool,
     pub remember_days: u32,
+    pub initial_password_policy: String,
     pub linux_pins: Option<PathBuf>,
     pub windows_pins: Option<PathBuf>,
     pub mac_pins: Option<PathBuf>,
@@ -293,6 +294,13 @@ impl Config {
             !raw.ssh_terminal_enabled,
             "Interactive SSH terminal is not available in this build"
         );
+        let initial_password_policy = raw
+            .initial_password_policy
+            .unwrap_or_else(|| "manual".into());
+        ensure!(
+            matches!(initial_password_policy.as_str(), "manual" | "random"),
+            "initial_password_policy must be manual or random"
+        );
         let remember_days = raw.remember_days.unwrap_or(30);
         ensure!(remember_days <= 30, "remember_days exceeds 30");
         let own = match (
@@ -350,6 +358,7 @@ impl Config {
             key,
             generate_tls,
             remember_days,
+            initial_password_policy,
             own,
             linux_pins: raw.ssh_known_hosts.map(file_path).transpose()?,
             windows_pins: raw.windows_ssh_known_hosts.map(file_path).transpose()?,
@@ -422,6 +431,18 @@ mod tests {
             assert!(https_origin(invalid).is_err(), "{invalid}");
         }
         assert!(load("origins=[]").is_err());
+    }
+
+    #[test]
+    fn initial_password_policy_is_explicit() {
+        assert_eq!(load("").unwrap().initial_password_policy, "manual");
+        assert_eq!(
+            load("initial_password_policy='random'")
+                .unwrap()
+                .initial_password_policy,
+            "random"
+        );
+        assert!(load("initial_password_policy='auto'").is_err());
     }
 
     #[test]

@@ -161,12 +161,6 @@ impl Settings {
             self.initial_password_policy.take(),
         )?;
         ensure!(
-            self.initial_password_policy
-                .as_deref()
-                .is_none_or(|v| v == "manual"),
-            "Unsupported initial password policy"
-        );
-        ensure!(
             self.hsts_seconds.unwrap_or_default() <= 63_072_000,
             "Invalid HSTS duration"
         );

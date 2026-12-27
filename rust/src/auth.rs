@@ -191,17 +191,17 @@ async fn browser_version(conn: &mut SqliteConnection, key: &str) -> Api<String> 
     Ok(current.unwrap_or_else(|| crypto::sha256(key.as_bytes())))
 }
 
-#[derive(Deserialize)]
-struct SessionQuery {
-    capabilities: Option<String>,
-}
-
 async fn session(
     State(app): State<App>,
     headers: HeaderMap,
-    Query(query): Query<SessionQuery>,
+    Query(query): Query<Vec<(String, String)>>,
 ) -> Api<Response> {
-    if query.capabilities.as_deref() == Some("browser-login") {
+    if query
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "capabilities")
+        .is_some_and(|(_, value)| !value.is_empty())
+    {
         return Ok(Json(json!({"authenticated":false,"sharedLogin":true})).into_response());
     }
     if let Some(user) = identity(&app, &headers).await? {
@@ -210,21 +210,29 @@ async fn session(
         {
             return Err(WRONG_DEVICE);
         }
-        return Ok(Json(json!({"authenticated":true,"sharedLogin":true,"needsConfirmation":false,
-            "mustChangePassword":user.must_change, "rememberDays":app.cfg.remember_days,"initialPasswordPolicy":"manual",
+        let mut view = json!({"authenticated":true,"sharedLogin":true,"needsConfirmation":false,
+            "mustChangePassword":user.must_change,
             "user":{"id":user.id,"username":user.name,"platformRole":if user.admin{"admin"}else{"user"}},
-            "workspace":{"id":user.workspace,"label":user.workspace_label},"deviceId":user.device})).into_response());
+            "workspace":{"id":user.workspace,"label":user.workspace_label},"deviceId":user.device});
+        if app.cfg.remember_days != 30 {
+            view["rememberDays"] = json!(app.cfg.remember_days);
+        }
+        if user.admin {
+            view["initialPasswordPolicy"] = json!(app.cfg.initial_password_policy);
+            view["canOffboard"] = json!(true);
+        }
+        return Ok(Json(view).into_response());
     }
     let name = browser_name(&app);
     let current = cookie(&headers, &name);
     let browser = current.map(str::to_owned).unwrap_or_else(crypto::token);
     let key = app.store.keys.digest("browser", &browser);
     let ver = browser_version(&mut *app.store.db.acquire().await?, &key).await?;
-    let mut response = Json(
-        json!({"authenticated":false,"sharedLogin":true,"loginVersion":ver,
-        "rememberDays":app.cfg.remember_days}),
-    )
-    .into_response();
+    let mut view = json!({"authenticated":false,"sharedLogin":true,"loginVersion":ver});
+    if app.cfg.remember_days != 30 {
+        view["rememberDays"] = json!(app.cfg.remember_days);
+    }
+    let mut response = Json(view).into_response();
     if current.is_none() {
         set_cookie(&mut response, &name, &browser, 0)?;
     }
@@ -357,7 +365,7 @@ fn limit(app: &App, name: &str, addr: SocketAddr) -> Api<()> {
         .map_err(|e| rate_error(e, "登录尝试过多，请稍候。"))
 }
 
-async fn verify(app: &App, encoded: String, secret: String) -> Api<bool> {
+pub(crate) async fn verify(app: &App, encoded: String, secret: String) -> Api<bool> {
     let password = Zeroizing::new(secret);
     let permit = app.kdf.clone().acquire_owned().await.map_err(|_| BUSY)?;
     tokio::task::spawn_blocking(move || {
@@ -539,7 +547,7 @@ fn remember_change() -> bool {
 }
 
 // Usernames are ASCII. These are the non-ASCII full case folds to ASCII.
-fn matches_username(password: &str, name: &str) -> bool {
+pub(crate) fn matches_username(password: &str, name: &str) -> bool {
     let mut rest = name;
     for c in password.chars() {
         let folded = match c {

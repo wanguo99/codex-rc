@@ -39,7 +39,7 @@ def _serve():
             asyncio.get_running_loop().remove_reader(sys.stdin)
             self.should_exit = True
 
-    port, initial, dist = json.loads(sys.stdin.readline())
+    port, initial, dist, initial_password_policy = json.loads(sys.stdin.readline())
     state = Path.cwd()
     database = state / "central.sqlite3"
     frontend = Path(dist)
@@ -58,6 +58,7 @@ def _serve():
             state / "tls.key",
             frontend,
             port=port,
+            initial_password_policy=initial_password_policy,
             ssh_direct_only=True,
             ssh_hosts=hosts,
             ssh_user_known_hosts=state / "home" / ".ssh" / "known_hosts",
@@ -75,7 +76,9 @@ def _serve():
 
 
 @contextmanager
-def start_python(directory: Path, port: int, dist: Path) -> Iterator[tuple[str, Path, Path]]:
+def start_python(
+    directory: Path, port: int, dist: Path, *, initial_password_policy: str = "manual"
+) -> Iterator[tuple[str, Path, Path]]:
     """Start a new fixture or restart it, loading only the supplied synthetic SSH pins."""
     if not 1024 <= port <= 65535:
         raise ValueError("Expected an explicit unprivileged port")
@@ -108,7 +111,9 @@ def start_python(directory: Path, port: int, dist: Path) -> Iterator[tuple[str, 
         stderr=subprocess.DEVNULL,
     ) as process:
         try:
-            process.stdin.write(json.dumps([port, initial, str(dist.resolve())]).encode() + b"\n")
+            process.stdin.write(
+                json.dumps([port, initial, str(dist.resolve()), initial_password_policy]).encode() + b"\n"
+            )
             process.stdin.flush()
             if not select.select([process.stdout], [], [], 30)[0] or process.stdout.readline() != b"ready\n":
                 raise RuntimeError("Isolated Python service failed to start")
