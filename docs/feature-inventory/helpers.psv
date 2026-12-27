@@ -33,10 +33,13 @@ frontend/tests/workspace/plan-mode.mjs|计划配置与释放表单的共用路�
 frontend/tests/workspace/read-pressure.mjs|注入拥堵、迟到索引和拒绝，核对待办与历史保持
 frontend/tests/workspace/reading.mjs|控制历史首屏读取时机并检查阅读恢复
 frontend/tests/workspace/session-list.mjs|检查会话列表状态、快捷操作位置和滚动
+frontend/tests/workspace/session-menu.mjs|准备会话菜单操作、排序和跨设备合成样本
 frontend/tests/workspace/shell.mjs|检查桌面和移动导航、外观设置、账号菜单及焦点恢复
 frontend/tests/workspace/task-progress.mjs|模拟任务详情、面板边界和只读操作限制
+frontend/tests/workspace/terminal-keyboard.mjs|提供合成触摸终端连接并收集按键及控制帧
 frontend/tests/workspace/terminal.mjs|比较模拟 PTY 的按键输入
 frontend/tests/workspace/timeline-cache.mjs|注入开关会话的缓存场景并核对复用、失效与读取
+frontend/tests/workspace/touch.mjs|提供浏览器坐标命中与触摸拖动的合成序列
 tests/catalog_fixture.py|模拟 App Server 应答和目录夹具的调用前提
 tests/terminal_browser.py|提供隔离终端代理并核对客户端的握手与请求
 tests/test_account_tickets.py|为一次性票据测试建立身份并签发测试票据

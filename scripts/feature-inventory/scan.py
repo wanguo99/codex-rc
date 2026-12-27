@@ -359,7 +359,12 @@ def scan():
     keys, paths = http_contract(main)
     require((len(keys), len(paths)) == (BASE["operations"], BASE["paths"]), "OpenAPI baseline drift")
     units = tree_index(main, db)
-    extra = other.keys() - db.keys()
+    # Prior reports and their tools are tracked separately from the Rust product.
+    extra = {
+        p
+        for p in other.keys() - db.keys()
+        if not p.startswith(("scripts/feature-inventory/", "docs/feature-inventory/"))
+    }
     require(not db.keys() - other.keys(), "有主线文件从 Rust 树消失，必须显式审核")
     rs = tree_index(rust, extra)
     actual = Counter(

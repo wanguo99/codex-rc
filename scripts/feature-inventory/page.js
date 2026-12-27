@@ -32,6 +32,7 @@
   }
   const parts = {
     api: ['http', 'ws', 'native', 'public', 'db'],
+    files: ['files', 'commits', 'changes', 'delta', 'support'],
     evidence: ['runs', 'checks', 'pending', 'tests'],
   }
   const statuses = Object.keys(d.status)
@@ -39,6 +40,11 @@
   const gradeOptions = Object.keys(d.grade)
   const limit = 32
   const byId = new Map(d.rows.map((row, i) => [row[0], i]))
+  const upgrades = new Map(d.tables.delta.rows.map((row) => [row[0], row]))
+  const deltaOptions = Object.entries(stats.upgrade.categories)
+    .filter(([, count]) => count)
+    .map(([label, count]) => [label, label + ' · ' + fmt(count)])
+  deltaOptions.push(['未变', '条目未变 · ' + fmt(stats.upgrade.unchanged)])
   const statusBadge = (status) =>
     `<span class="badge s${statuses.indexOf(status)}" title="${esc(d.status[status])}"><i class="dot"></i>${esc(status)}</span>`
   const tokens = (text) =>
@@ -137,6 +143,10 @@
       q: (parsed.q || '').slice(0, 400),
       domain: domains.includes(parsed.domain) ? parsed.domain : '',
       status: statuses.includes(parsed.status) ? parsed.status : '',
+      delta:
+        ['features', 'gaps', 'review'].includes(page) && deltaOptions.some(([k]) => k === parsed.delta)
+          ? parsed.delta
+          : '',
       grade: page !== 'review' && gradeOptions.includes(parsed.grade) ? parsed.grade : '',
       source: page !== 'review' && ['main', 'rust'].includes(parsed.source) ? parsed.source : '',
       priority: page === 'gaps' && d.plan.some((x) => x[0] === parsed.priority) ? parsed.priority : '',
@@ -156,6 +166,7 @@
       'q',
       'domain',
       'status',
+      'delta',
       'grade',
       'source',
       'priority',
@@ -315,7 +326,7 @@
       intros[state.page] +
       revision +
       (state.page === 'features'
-        ? `<a class="topics-link" href="#review">逐项方案对照</a><a class="topics-link" href="#evidence?tab=pending">${stats.open} 组待核实场景</a>`
+        ? `<a class="topics-link" href="#features?delta=新增">新增 ${fmt(stats.upgrade.categories['新增'])} 项</a><a class="topics-link" href="#files?tab=commits">${stats.upgrade.commits} 次主线提交</a><a class="topics-link" href="#review">逐项方案对照</a><a class="topics-link" href="#evidence?tab=pending">${stats.open} 组待核实场景</a>`
         : '')
     $('footnote').textContent = '静态核销说明代码归属。用例结果、套件结果和实机验证分别记录。'
     $('q').value = state.q
@@ -385,21 +396,6 @@
           .join(''),
       )
       highlights += el('div', 'slab', paragraph(d.tables[topic].note))
-    } else if (state.page !== 'review') {
-      highlights = el(
-        'div',
-        'slab',
-        el(
-          'strong',
-          '',
-          esc(
-            fmt(stats.direct) +
-              ' 个单元关联编号，' +
-              fmt(stats.totalUnits - stats.direct) +
-              ' 个单元登记共用或独立用途',
-          ),
-        ) + paragraph(d.tables[topic].note),
-      )
     }
     // Review needs the result set including the query. Its header is built in filtered().
     if (state.page !== 'review') $('highlights').innerHTML = highlights
@@ -413,6 +409,7 @@
           'mobile-domain',
         ) +
         select('status', '全部实现状态', range) +
+        select('delta', '主线变化', deltaOptions) +
         (state.page === 'review'
           ? select(
               'project',
@@ -458,6 +455,7 @@
         if (state.page === 'gaps' && !d.gaps.includes(r[9])) return
         if (state.priority && stats.domain[domain].priority !== state.priority) return
         if (state.status && r[9] !== state.status) return
+        if (state.delta && (upgrades.get(id)?.[1] ?? '未变') !== state.delta) return
         if (state.grade && getGrade(id) !== state.grade) return
         if (state.page === 'review') {
           const item = review.reviews[id]
@@ -548,7 +546,7 @@
       case 'public':
         return [
           el('span', 'method', esc(r[1])) + code(r[2]),
-          r[9] ? '声明缺项　' + r[9] : [r[4], r[5]].filter(Boolean).join('  ') || r[0],
+          r[9] ? '差异　' + r[9] : [r[4], r[5]].filter(Boolean).join('  ') || r[0],
           tag(r[6]),
         ]
       case 'ws':
@@ -559,6 +557,14 @@
         return [title(r[1], 'v' + r[0]), r[3], tag(r[5] ? '历史保留' : '结构变更')]
       case 'files':
         return [code(r[1]), r[4], tag(r[0] + ' · ' + r[2]) + quiet(fmt(r[5]) + ' 单元')]
+      case 'commits':
+        return [title(r[2], r[0]), r[3], tag(r[1])]
+      case 'changes':
+        return [code(r[0]), r[4], tag(r[1]) + quiet(r[2])]
+      case 'delta':
+        return [title(r[2], r[0]), r[1] === 'Rust 判定变化' ? r[10] : r[7], tag(r[1]) + statusBadge(r[4])]
+      case 'support':
+        return [code(r[0]), r[2], tag(r[1])]
       case 'tests':
         return [title(r[3], r[1]), r[2], tag(r[6])]
       case 'runs':
@@ -651,6 +657,23 @@
       box('数据依赖', paragraph(row[7])),
       box('失败与保护', paragraph(row[8])),
     ]
+    const delta = upgrades.get(id)
+    if (d.observations[id]) {
+      details.unshift(box('Rust 隔离探针 · APPEAR', paragraph(d.observations[id]), true))
+    }
+    if (delta) {
+      const verdict = delta[3] && delta[3] !== delta[4] ? ` · Rust ${delta[3]} → ${delta[4]}` : ''
+      details.unshift(
+        box(
+          `本轮${delta[1]}${verdict}`,
+          paragraph(delta[5]) +
+            (delta[11] ? paragraph(delta[11]) : '') +
+            (delta[6] ? paragraph('原流程　' + delta[6]) : '') +
+            (delta[8] ? paragraph('原验收条件　' + delta[8]) : ''),
+          true,
+        ),
+      )
+    }
     const verdict = el(
       'div',
       'grid',
@@ -667,7 +690,7 @@
     const chips = [
       ['综合', aggregate],
       ['主线及共享前端', main],
-      ['Rust 专项', rust],
+      ['Rust 基线测试', rust],
     ]
       .map(([label, result]) => el('span', 'badge', esc(label + ' · ' + result)))
       .join('')
@@ -813,6 +836,7 @@
       tab,
       domain: '',
       status: '',
+      delta: '',
       priority: '',
       project: '',
       action: '',

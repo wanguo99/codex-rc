@@ -1,16 +1,16 @@
 {
-  "main": "427337c0b49abecf028c422afda2b1af59576fa2",
-  "rust": "ad33b0351e9084b7806a16ce6be93f3069f494e7",
+  "main": "7fa96714d54d730f1570d2d35424c5fe467e33a7",
+  "rust": "2b241cbf8354861323a7b387a25b6333dbb430d2",
   "day": "2026-12-27",
   "environment": "Linux x86_64，Python 3.13，Node.js 22，Codex CLI 0.180.0",
   "definitions": {
     "PY": {
-      "count": 944,
-      "sha256": "5196ae89497a0255fcc93a035cc24b343f11ab7a6046a441d3927953dc5a0614"
+      "count": 968,
+      "sha256": "c883b9453cbc860f561a418d52ff5724228cec52c7fd772c8116e9989d09ea0b"
     },
     "RCPT": {
-      "count": 3,
-      "sha256": "acfb3768bb0f2ae471f7f753c05ab2eb4212a96308441ec0f5c3f82476929b31"
+      "count": 5,
+      "sha256": "c011618aaca3b5be1c4683194484f3032ff3e30f6f51664bd9d41f5eff7f49a4"
     },
     "RS": {
       "count": 18,
@@ -25,8 +25,8 @@
       "sha256": "f6426cae6bd4ca4e83a0d3c01e9df2992d0a9be616d84a477889f57ac3735c9a"
     },
     "WSUI": {
-      "count": 226,
-      "sha256": "9705fc94a8fb8f89ca527c177b3c996504a0749827c9761e4ab0d96355d97302"
+      "count": 254,
+      "sha256": "b0b1fe3776d966af6b69a46a249eea91dd7ef97d0075d864ab56e86caefb58a5"
     }
   },
   "skipped": [
@@ -42,8 +42,112 @@
   ],
   "tapExecutions": {
     "WEB": 194,
-    "WSUI": 334,
+    "WSUI": 365,
     "SW": 1
+  },
+  "receiptAttempts": {
+    "first": {
+      "tests": 5,
+      "failed": [
+        "BrowserProbe.test_plan_mode_between_mobile_and_desktop"
+      ],
+      "timeoutMs": 12000
+    },
+    "targeted": {
+      "tests": 1,
+      "passed": 1
+    },
+    "rerun": {
+      "tests": 5,
+      "passed": 5
+    }
+  },
+  "appearanceCompatibility": {
+    "compatible": false,
+    "cases": [
+      {
+        "id": "F16-040",
+        "key": "syncReading",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-001",
+        "key": "theme",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-008",
+        "key": "chatWidth",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-009",
+        "key": "statusFields",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-010",
+        "key": "statusFields",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F21-011",
+        "key": "renderAllMessages",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F22-022",
+        "key": "autoInteractionPopup",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F22-027",
+        "key": "notifications",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F22-028",
+        "key": "pushFollowsPopup",
+        "revision": 0,
+        "status": 422
+      },
+      {
+        "id": "F20-036",
+        "key": "confirmSystemPaste",
+        "revision": null,
+        "skipped": "tab-hidden",
+        "status": null
+      },
+      {
+        "id": "F20-036",
+        "key": "terminalPasteEnter",
+        "revision": null,
+        "skipped": "tab-hidden",
+        "status": null
+      }
+    ],
+    "finalRevision": 1,
+    "status": {
+      "stale_legacy": 409,
+      "stale_stock": 422,
+      "stock": 422,
+      "without_sessionMenuActions": 422,
+      "without_sessionMenuActions_sessionMenuOrder": 200,
+      "without_sessionMenuOrder": 422
+    }
+  },
+  "portableUpgrade": {
+    "commit": "7fa96714d54d730f1570d2d35424c5fe467e33a7",
+    "previousCommit": "427337c0b49abecf028c422afda2b1af59576fa2",
+    "retained": 44
   },
   "tapExpansion": {
     "frontend/tests/commercial-ui/composer.test.mjs:422": 2,
@@ -84,34 +188,37 @@
     "frontend/tests/workspace/operation-receipts.mjs:112": 6,
     "frontend/tests/workspace/operation-receipts.mjs:16": 6,
     "frontend/tests/workspace/operation-receipts.mjs:20": 2,
-    "frontend/tests/workspace/personal-sync.mjs:298": 2,
-    "frontend/tests/workspace/personal-sync.mjs:443": 5,
-    "frontend/tests/workspace/plan-mode.mjs:1193": 2,
-    "frontend/tests/workspace/plan-mode.mjs:126": 5,
-    "frontend/tests/workspace/plan-mode.mjs:275": 4,
-    "frontend/tests/workspace/plan-mode.mjs:525": 3,
-    "frontend/tests/workspace/plan-mode.mjs:608": 5,
-    "frontend/tests/workspace/plan-mode.mjs:772": 2,
-    "frontend/tests/workspace/plan-mode.mjs:791": 3,
+    "frontend/tests/workspace/personal-sync.mjs:299": 2,
+    "frontend/tests/workspace/personal-sync.mjs:444": 5,
+    "frontend/tests/workspace/plan-mode.mjs:127": 5,
+    "frontend/tests/workspace/plan-mode.mjs:1317": 2,
+    "frontend/tests/workspace/plan-mode.mjs:1454": 2,
+    "frontend/tests/workspace/plan-mode.mjs:242": 2,
+    "frontend/tests/workspace/plan-mode.mjs:310": 2,
+    "frontend/tests/workspace/plan-mode.mjs:396": 4,
+    "frontend/tests/workspace/plan-mode.mjs:646": 3,
+    "frontend/tests/workspace/plan-mode.mjs:730": 5,
+    "frontend/tests/workspace/plan-mode.mjs:895": 2,
+    "frontend/tests/workspace/plan-mode.mjs:914": 3,
+    "frontend/tests/workspace/reading.mjs:1000": 2,
     "frontend/tests/workspace/reading.mjs:631": 4,
     "frontend/tests/workspace/reading.mjs:667": 2,
-    "frontend/tests/workspace/reading.mjs:686": 2,
-    "frontend/tests/workspace/reading.mjs:992": 2,
+    "frontend/tests/workspace/reading.mjs:694": 2,
     "frontend/tests/workspace/service-updates.mjs:117": 2,
     "frontend/tests/workspace/service-updates.mjs:7": 2,
     "frontend/tests/workspace/session-actions.mjs:91": 2,
-    "frontend/tests/workspace/session-preferences.mjs:8": 2,
+    "frontend/tests/workspace/session-preferences.mjs:9": 2,
     "frontend/tests/workspace/target-changes.mjs:157": 2,
     "frontend/tests/workspace/target-changes.mjs:89": 2,
     "frontend/tests/workspace/target-changes.mjs:9": 2,
-    "frontend/tests/workspace/task-progress.mjs:921": 2,
-    "frontend/tests/workspace/terminal.mjs:113": 2,
-    "frontend/tests/workspace/terminal.mjs:208": 3,
-    "frontend/tests/workspace/terminal.mjs:49": 3,
+    "frontend/tests/workspace/task-progress.mjs:1249": 2,
+    "frontend/tests/workspace/terminal.mjs:131": 2,
+    "frontend/tests/workspace/terminal.mjs:228": 3,
+    "frontend/tests/workspace/terminal.mjs:67": 3,
     "frontend/tests/workspace/timeline-cache.mjs:274": 9
   },
   "soak": {
-    "elapsedSeconds": 300.228,
+    "elapsedSeconds": 300.009,
     "users": 5,
     "targets": 10,
     "browserClients": 10,
@@ -121,14 +228,14 @@
       "revocations": 9,
       "staleWrites": 27,
       "runtimeRestarts": 2,
-      "catalog": 1532,
-      "transcript": 1532,
+      "catalog": 1561,
+      "transcript": 1560,
       "events": 600
     },
     "delivery": {
       "injected": 440,
       "pending": 0,
-      "frames": 462,
+      "frames": 472,
       "initialFrames": 30,
       "offlineTargets": 14,
       "expected": 880,
@@ -141,6 +248,7 @@
     "errors": []
   },
   "checks": [
+    "appearance",
     "asgi",
     "browser",
     "budget",
@@ -150,6 +258,7 @@
     "isolated",
     "native",
     "openssh",
+    "planretry",
     "portable",
     "python",
     "quality",
@@ -158,6 +267,7 @@
     "samples",
     "schema",
     "shared",
+    "shared-attempt1",
     "smoke",
     "web-domain",
     "worker",

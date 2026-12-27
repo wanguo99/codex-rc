@@ -14,6 +14,44 @@ from ledger import group, table
 
 RESULT = DOC / "results.json"
 TAP = {"WEB": "web-domain", "WSUI": "workspace", "SW": "worker"}
+TAP_EXECUTIONS = {"WEB": 194, "WSUI": 365, "SW": 1}
+PREVIOUS_MAIN = "427337c0b49abecf028c422afda2b1af59576fa2"
+PORTABLE_UPGRADE = {"commit": BASE["main"], "previousCommit": PREVIOUS_MAIN, "retained": 44}
+PLAN_SYNC = "BrowserProbe.test_plan_mode_between_mobile_and_desktop"
+RECEIPT_ATTEMPTS = {
+    "first": {"tests": 5, "failed": [PLAN_SYNC], "timeoutMs": 12000},
+    "targeted": {"tests": 1, "passed": 1},
+    "rerun": {"tests": 5, "passed": 5},
+}
+APPEARANCE_PROBE = {
+    "finalRevision": 1,
+    "status": {
+        "stale_legacy": 409,
+        "stale_stock": 422,
+        "stock": 422,
+        "without_sessionMenuActions": 422,
+        "without_sessionMenuOrder": 422,
+        "without_sessionMenuActions_sessionMenuOrder": 200,
+    },
+    "cases": [
+        {"id": code, "key": field, "revision": 0, "status": 422}
+        for code, field in (
+            ("F16-040", "syncReading"),
+            ("F21-001", "theme"),
+            ("F21-008", "chatWidth"),
+            ("F21-009", "statusFields"),
+            ("F21-010", "statusFields"),
+            ("F21-011", "renderAllMessages"),
+            ("F22-022", "autoInteractionPopup"),
+            ("F22-027", "notifications"),
+            ("F22-028", "pushFollowsPopup"),
+        )
+    ]
+    + [
+        {"id": "F20-036", "key": field, "revision": None, "status": None, "skipped": "tab-hidden"}
+        for field in ("confirmSystemPaste", "terminalPasteEnter")
+    ],
+}
 PHASES = "session-list shell catalog-chat preferences-commands interactions-settings lifecycle recovery-markers account-devices registration".split()
 STANDALONE = {
     "BROW": "tab-sessions theme feedback logout workspace-read workspace-platform workspace-landscape",
@@ -86,10 +124,12 @@ def tap_counts(log, sites):
     # A registration in a loop is counted once in the source, many times in TAP.
     # Accept only unambiguous literal matches or a unique longest constant prefix.
     tests = re.findall(r"^# Subtest: (.+)$", log, re.M)
+    totals = re.findall(r"^# tests (\d+)$", log, re.M)
     require(
-        len(tests)
-        == len(re.findall(r"^ok \d+ - ", log, re.M))
-        == sum(map(int, re.findall(r"^# pass (\d+)$", log, re.M))),
+        tests == re.findall(r"^ok \d+ - (.+)$", log, re.M)
+        and len(set(tests)) == len(tests) == sum(map(int, totals))
+        and totals == re.findall(r"^# pass (\d+)$", log, re.M)
+        and len(totals) == len(re.findall(r"^# duration_ms [\d.]+$", log, re.M)),
         "TAP 收口异常",
     )
     require(
@@ -111,11 +151,32 @@ def tap_counts(log, sites):
     return count
 
 
+def receipt_attempts(sites, first, targeted, final):
+    """Keep failed and repeated probes separate from the final suite outcome."""
+    require(len(sites) == 5 and PLAN_SYNC in sites.values(), "跨端探针定义变化")
+    for text, count, outcome in [(first, 5, "FAILED (failures=1)"), (targeted, 1, "OK"), (final, 5, "OK")]:
+        summaries = re.findall(r"^Ran (\d+) tests? in [\d.]+s\s+(\S[^\n]*)$", text, re.M)
+        require(
+            summaries == [(str(count), outcome)] and text.count("BrowserProbe.asyncSetUp()") == count,
+            f"跨端探针预期 {count} 项，结果应为 {outcome}",
+        )
+    require(
+        re.findall(r"^FAIL: (.+)$", first, re.M) == [f"{PLAN_SYNC.split('.')[-1]} (__main__.{PLAN_SYNC})"]
+        and "page.waitForResponse: Timeout 12000ms exceeded" in first
+        and "at planSync (" in first,
+        "跨端探针首轮失败并非已核对的计划同步超时",
+    )
+    return RECEIPT_ATTEMPTS
+
+
 def collect():
     """Import a completed local evidence batch. Raw files are never copied to the report."""
 
+    run_dir = WORK / "runs" / BASE["rust"]
+
+    @cache
     def log(name):
-        return read(WORK / "logs" / (name + ".log"))
+        return read(run_dir / "logs" / (name + ".log"))
 
     sites = definitions()
     py = log("python")
@@ -126,7 +187,7 @@ def collect():
     )
     skipped = {n for _, n, state in matches if state == "skipped"}
     require(
-        re.search(r"Ran 944 tests in [\d.]+s\s+OK \(skipped=9\)", py) and len(skipped) == 9,
+        re.search(r"Ran 968 tests in [\d.]+s\s+OK \(skipped=9\)\s*\Z", py) and len(skipped) == 9,
         "主线回归结果异常",
     )
     require(all(n.startswith("test_windows_platform.") for n in skipped), "需要核查新的跳过项")
@@ -142,7 +203,14 @@ def collect():
     counts = {
         k: tap_counts(log(v), sites[k] | sites["SW"] if k == "WSUI" else sites[k]) for k, v in TAP.items()
     }
-    require([sum(c.values()) for c in counts.values()] == [194, 334, 1], "前端 TAP 结果异常")
+    executions = {key: sum(group.values()) for key, group in counts.items()}
+    require(executions == TAP_EXECUTIONS, "前端 TAP 结果异常")
+    attempts = receipt_attempts(sites["RCPT"], log("shared-attempt1"), log("planretry"), log("shared"))
+    appearance = json.loads(log("appearance"))
+    appearance["cases"].sort(key=lambda row: (row["status"] is None, row["id"], row["key"]))
+    require(appearance == APPEARANCE_PROBE, "Rust 外观请求兼容性结果变化，请复查")
+    portable = [json.loads(line) for line in log("portable").splitlines() if line.startswith("{")]
+    require(portable == [PORTABLE_UPGRADE], "跨版本静态资源构建与基线不符")
     marker = {
         "browser": [
             "PASS shared login, explicit replacement",
@@ -167,19 +235,20 @@ def collect():
         ],
         "clean-build": [
             "All checks passed!",
-            "242 files already formatted",
+            "245 files already formatted",
             "All matched files",
             "--noUnusedParameters",
             "✓ built",
             "PASS local clean-build size budgets",
         ],
         "budget": ["PASS local request budgets"],
-        "web-domain": ["PASS identity migration budget"],
+        "web-domain": ["PASS identity migration budget: 19 calls/references in 17 sites"],
         "shared": [
-            "Ran 3 tests",
-            "OK",
+            "chromium PASS HTTPS simultaneous login, reload and logout",
+            "webkit PASS HTTPS simultaneous login, reload and logout",
             "chromium PASS HTTPS WSS SSH PTY",
             "webkit PASS HTTPS WSS SSH PTY",
+            "PASS: probe detects missing WSS delivery",
             "PASS: one-target failure",
             "PASS: event stream registration released",
         ],
@@ -209,7 +278,9 @@ def collect():
             "PASS: 18 v2",
         ],
         "openssh": ["PASS: isolated OpenSSH", "PASS: OpenSSH SFTP", "PASS: 13 v2"],
-        "portable": ["PASS immutable lazy asset", BASE["main"], "7ff7c7de", '"retained":26'],
+        "portable": [
+            "PASS immutable lazy asset, Service Worker, reconnect, scoped draft and new-version tab"
+        ],
     }
     for name, flags in marker.items():
         for flag in flags:
@@ -253,11 +324,20 @@ def collect():
         == Counter((g, i, t) for g in (1, 2, 3) for i in range(-5, 100) for t in (True, False)),
         "合成渲染样本数异常",
     )
-    soak = json.loads(read(WORK / "asgi-slow.json"))
+    soak = json.loads(read(run_dir / "asgi-slow.json"))
     require(soak["complete"] and not soak["errors"] and soak["observer"] == "ASGI", "短时测试不完整")
+    require(
+        soak["durationSeconds"] == 300
+        and soak["elapsedSeconds"] >= 300
+        and (soak["users"], soak["targets"], soak["browserClients"]) == (5, 10, 10)
+        and (soak["faultIntervalSeconds"], soak["restartEvery"], soak["slowTargetMs"]) == (30, 4, 250)
+        and (soak["counts"]["faults"], soak["counts"]["runtimeRestarts"]) == (7, 2),
+        "短时测试参数或注入次数与批次不符",
+    )
     delivery = soak["delivery"]
     require(
         not any(delivery[k] for k in ("duplicates", "timeouts", "unexpected", "pending"))
+        and (delivery["expected"], delivery["matched"], delivery["coalesced"]) == (880, 600, 280)
         and delivery["expected"] == delivery["matched"] + delivery["coalesced"],
         "投递统计异常",
     )
@@ -268,7 +348,10 @@ def collect():
         "environment": "Linux x86_64，Python 3.13，Node.js 22，Codex CLI 0.180.0",
         "definitions": {k: {"count": len(v), "sha256": digest(v)} for k, v in sorted(sites.items())},
         "skipped": sorted(p for p, n in sites["PY"].items() if n in skipped),
-        "tapExecutions": {k: sum(v.values()) for k, v in counts.items()},
+        "tapExecutions": executions,
+        "receiptAttempts": attempts,
+        "appearanceCompatibility": {"compatible": False, **appearance},
+        "portableUpgrade": portable[0],
         "tapExpansion": {
             ref: count for ref, count in sorted((counts["WEB"] + counts["WSUI"]).items()) if count > 1
         },
@@ -277,7 +360,19 @@ def collect():
             for k in ["elapsedSeconds", "users", "targets", "browserClients", "counts", "delivery", "errors"]
         },
         "checks": sorted(
-            marker.keys() | {"python", "rust", "worker", "workspace", "asgi", "recovery", "samples"}
+            marker.keys()
+            | {
+                "python",
+                "rust",
+                "worker",
+                "workspace",
+                "asgi",
+                "recovery",
+                "samples",
+                "appearance",
+                "shared-attempt1",
+                "planretry",
+            }
         ),
         "accessibilityIncomplete": sorted(
             {item["id"] for row in access for item in row.get("incomplete", [])}
@@ -307,6 +402,16 @@ class Evidence:
             require(info == {"count": len(sites), "sha256": digest(sites)}, f"测试定义变化 {runner}")
         self.skipped = set(data["skipped"])
         require(self.skipped <= expected["PY"].keys() and len(self.skipped) == 9, "跳过项异常")
+        require(
+            all(expected["PY"][p].startswith("test_windows_platform.") for p in self.skipped), "跳过平台异常"
+        )
+        require(data["tapExecutions"] == TAP_EXECUTIONS, "TAP 封存计数变化")
+        require(data["receiptAttempts"] == RECEIPT_ATTEMPTS, "跨端探针首轮、定向或重跑证据不符")
+        require(data["portableUpgrade"] == PORTABLE_UPGRADE, "跨版本静态资源证据不符")
+        require(
+            data["appearanceCompatibility"] == {"compatible": False, **APPEARANCE_PROBE},
+            "Rust 外观请求不兼容记录不符",
+        )
         self.expanded = data["tapExpansion"]
         available = expected["WEB"] | expected["WSUI"] | expected["SW"]
         require(self.expanded.keys() <= available.keys(), "缺少参数化位置")
@@ -374,13 +479,15 @@ class Evidence:
             if key == "SW":
                 return ["WSUI+SW", "通过", "工作台内通过，另单独复验"]
             if key == "RCPT":
-                return [key, "套件通过", "隔离探针全组通过"]
+                return [key, "套件通过", "首轮计划同步超时，定向复测和五项整组重跑通过"]
             count = self.expanded.get(ref, 1)
             if count > 1:
                 return [key, "参数组通过", f"按标题的唯一最长固定前缀匹配 {count} 项"]
             return [key, "通过", "按 TAP 标题关联" if key in TAP else "按模块及测试名称关联"]
         if p in self.entries:
             key = self.entries[p]
+            if key == "RCPT":
+                return [key, "套件通过", "五项重跑通过，首轮计划同步超时，未独立归因到单条断言"]
             return [key, "套件通过", "仅确认所在脚本，未归因到单条断言"]
         if p in self.imports:
             return ["+".join(sorted(self.imports[p])), "间接关联", "引入的辅助模块，未独立核验该分支"]

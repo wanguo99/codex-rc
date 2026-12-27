@@ -26,6 +26,7 @@
 | [findings.psv](findings.psv)、[pending.psv](pending.psv)、[priorities.psv](priorities.psv) | 交叉核查分歧、运行环境或证据缺口、建议迁移依赖。待核实场景可关联多项，不改写实现状态 |
 | [evidence-scope.psv](evidence-scope.psv) | 每行按测试声明首行（脚本为引用行）、编号组、范围、理由登记。“间接关联”降低该功能对此用例的证据等级，“局部覆盖”保留执行结果并限定断言范围，两者均保留原始用例结果 |
 | [runs.psv](runs.psv)、[results.json](results.json) | 本轮环境与执行摘要、测试定义摘要、跳过位置、参数化运行次数和去敏统计。只在取得新验证结果后更新 |
+| [本轮主线增量底稿](updates/7fa96714/)和[增量说明](updates/7fa96714.md) | 按提交、变更路径和稳定编号复核两版差异，逐项说明功能变化、Rust 影响及限制 |
 
 其他表格、压缩明细、统计 JSON、网页和本目录的 README、覆盖、差距、交叉核查报告都是生成物。不要单独改动。压缩表的每行以文件和起止行为定位依据，单元序号不跨版本复用。原始表达式、真实请求、正文、私有配置和完整日志不进入报告。
 
@@ -33,9 +34,12 @@
 
 从仓库根目录执行。本轮使用 Git、Python 3.13、Node.js 22。工具仅依赖 Python 标准库、Git 和前端锁文件已有的 TypeScript、Vue 编译器及 PostCSS。没有前端依赖时先在该工作树执行 `npm --prefix frontend ci`。浏览器自检另需本机已有的 Playwright 浏览器。
 
+需要保留本轮和上轮的 Git 历史。当前两棵产品树是主线 `7fa96714` 和后端合并提交 `2b241cbf`。增量核查还会读取第一父提交 `685d07e4` 上的清单、上轮两棵产品树和区间内的主线提交。只有最新文件的源码包无法复算。
+
 ```bash
-git cat-file -e '427337c0^{commit}'
-git cat-file -e 'ad33b035^{commit}'
+for ref in 7fa96714 2b241cbf 685d07e4 427337c0 ad33b035; do
+  git cat-file -e "$ref^{commit}" || exit 1
+done
 python3 -B scripts/feature-inventory/build.py --check
 python3 -B scripts/feature-inventory/build.py --expand
 ```
@@ -44,6 +48,7 @@ python3 -B scripts/feature-inventory/build.py --expand
 - 正常更新报告执行 `python3 -B scripts/feature-inventory/build.py`。`--check` 只校验交付文件与重新计算的内容逐字节相同。两种模式不会重新运行产品测试。
 - `python3 -B scripts/feature-inventory/ledger.py` 核销独立入口和所有单元，`python3 -B scripts/feature-inventory/bindings.py --verify` 只检查前端显式入口。要在本机对比同一受信任 Rust 构建的 `--list-stubs`，运行 `python3 -B scripts/feature-inventory/routes.py --binary "$RC_BIN"`。变量指向基线对应的本地二进制。
 - `python3 -B scripts/feature-inventory/evidence.py --verify-logs` 仅用于保留原始私有记录的验证工作树。普通读者可用封存摘要复算测试定义、展开数和关联，不会由此获得独立重跑证明。换基线后摘要不匹配会报错。核对 [evidence.py](../../scripts/feature-inventory/evidence.py) 的用例集、测试数量、运行标记和平台限制，按 [验证记录](crosscheck.md) 在独立环境取得新证据后更新。缺失证据应标记未运行，不得将旧记录换个提交号沿用。
+- 私有记录按后端完整提交号存放在 `.local/feature-inventory/runs/<提交号>/` 下，包含 `logs/` 和同级的 `asgi-slow.json`。额外的[外观验证](../../scripts/feature-inventory/probe_appearance.py)在临时目录以新测试账号启动含原版工作台的 Rust 构建。安装项目 Python 依赖、前端依赖和 Chromium 后，可执行 `PYTHONPATH=backend:scripts .venv/bin/python -B scripts/feature-inventory/probe_appearance.py "$RC_BIN"`。它对照主线模型、原版请求和删减字段的请求，核对返回码、写入版本与冲突结果。该观察单独登记，不计入产品测试通过数。
 - [独立反查](../../scripts/feature-inventory/reverse_check.py) 只用标准库和本地 Git 对象，重新比对导出物、固定基线和当前工作树的产品差异。应在与本次基线一致的后端工作树运行。
 - [离线网页自检](../../scripts/feature-inventory/check-page.mjs) 默认使用 Chromium、WebKit 和 Firefox。命令后可追加指定引擎名，如 `chromium`。直接打开本地文件，检查导航、精确查找、筛选、证据限制和下载表格，使用 Python 逐格比较导出结果。Chromium 另用 axe-core 做自动检查。
 
@@ -93,16 +98,29 @@ python3 -B scripts/feature-inventory/diff.py \
 
 1. 未指定的侧按固定提交处理。首次盘点前的提交没有清单，此时省略 `--previous` 与 `--strict-ids`。默认报告为 `.local/feature-inventory/diff.json`，可用 `--output review-delta.json` 另存。候选源码按已提交的树比较，重命名保守地报为删除加新增。
 2. 阅读两侧的 `files`，其中 `hunks.old` 和 `hunks.new` 是起始行及行数。`affected_ids` 为命中旧区间的编号，`candidate_ids` 为相邻或外围候选，`relocate_ids` 提醒旧行号可能漂移。复查 `exclusions`、`relocate_exclusions` 和新增文件。仅增量工具与清单目录单列在 `inventory_paths`，文档导航仍按受控文件报告。
-3. `catalog` 给出新增、删除、变更列、疑似复用、换号、逆序和非追加编号。`--strict-ids` 在删除、疑似复用或重排时退出码为 1，需人工复核。新增文件和新代码不会自动生成功能。内容调整保持原功能编号，新增行为追加新号。退役行为保留说明与依据，禁止将旧号分给另一个行为。
+3. `catalog` 给出新增、删除、变更列、疑似复用、换号、逆序和非追加编号。`--strict-ids` 在发现未复核的疑似复用、删除、换号、逆序或非追加编号时返回 1。新增文件和新代码不会自动生成功能。内容调整保持原功能编号，新增行为追加新号。退役行为保留说明与依据，禁止将旧号分给另一个行为。
 4. 更新固定提交与基数，重建扫描，复核新增交互、后台入口、路由、通道、原生协议、迁移、测试和例外。主线与 Rust 两树须保持原工作台、Python 和契约的一致性。若日后改变此范围，先明确新对照方法，再调整核销规则和验收检查。
 5. 按新证据重建报告并复核 Git 差异。完整核销后还应从导出物、契约和受控文件反向独立检查，不能只验证生成脚本能运行。
 
+### 复核本轮增量
+
+合并方向为 `main` → `feature/rust-rc-server`。[生成工具](../../scripts/feature-inventory/upgrade.py)从后端合并提交的第一父提交读取上版清单，并检查第二父提交是否等于固定主线。按主线短提交号建立 `updates/7fa96714/` 和同名 Markdown 说明，人工复核下列三组数据。
+
+- [提交表](updates/7fa96714/commits.psv)依 `git rev-list --reverse --topo-order 427337c0..7fa96714` 排列，六列依次为短提交号、类别、摘要、变化、功能编号组和限制。
+- [后端](updates/7fa96714/backend.psv)、[前端](updates/7fa96714/frontend.psv)、[测试](updates/7fa96714/tests.psv)、[文档](updates/7fa96714/docs.psv)共登记 111 个变动路径，每个路径只出现一次。四列依次为路径、功能编号组、变化、核对结论及边界。工具按 Git 对象检查遗漏、重复和归属提交。
+- [编号复核表](updates/7fa96714/numbering.psv)依次登记编号、前后两行的 SHA-256 和人工判断理由。先核对行为连续性，再用 [row_pair_digest](../../scripts/feature-inventory/diff.py) 计算旧行与新行顺序拼接的摘要。每行沿用竖线分列，末尾各有一个 LF，整体以 UTF-8 编码。`possible_reuse` 保留全部提示。只有新旧两行分别与复核时的内容完全相同，工具才沿用原结论。任一行变化须重审，删除、换号、逆序或非追加编号始终阻止通过。
+
+构建会生成[逐提交](updates/7fa96714-commits.csv)、[逐文件](updates/7fa96714-files.csv)、[逐功能](updates/7fa96714-features.csv)三份增量表。[支撑文件表](support-files.csv)单列后端合并提交里相对主线新增的旧清单和盘点工具，避免把它们重复计入产品功能。用下面的命令核对本轮两个固定提交与上版编号。
+
 ```bash
+python3 -B scripts/feature-inventory/diff.py \
+  --main-ref 7fa96714 --rust-ref 2b241cbf --previous 685d07e4 --strict-ids
 python3 -B scripts/feature-inventory/check_diff.py -v
 python3 -B scripts/feature-inventory/check_comparison.py -v
 python3 -B scripts/feature-inventory/build.py --check
 python3 -B scripts/feature-inventory/reverse_check.py
 node scripts/feature-inventory/check-page.mjs
-git diff --exit-code 427337c0 HEAD -- backend frontend tests docs/api-v2.json docs/events-v2.json
+git diff --exit-code 7fa96714 HEAD -- backend frontend tests docs/api-v2.json docs/events-v2.json
+git diff --exit-code 685d07e4 HEAD -- rust
 git diff --check
 ```

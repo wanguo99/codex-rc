@@ -15,10 +15,12 @@ from report_data import Report
 from reports import coverage, crosscheck, gaps, overview
 from scan import ensure_scan
 from tables import csv_bytes, datasets
+from upgrade import Upgrade
 from web_page import render
 
 
 def artifacts(report):
+    yield from report.upgrade.artifacts()
     yield from comparison_artifacts(report)
     for filename, (header, entries) in datasets(report).items():
         yield filename, csv_bytes(header, entries, filename.endswith(".gz"))
@@ -40,6 +42,8 @@ def build(check=False, rescan=False, expand=False, verify_logs=False):
     report = Report()
     report.comparison = Comparison(report.rows)
     report.comparison.verify()
+    report.upgrade = Upgrade(report)
+    report.stats["upgrade"] = report.upgrade.stats
     summary = report.stats
     changed = []
     expected = set()

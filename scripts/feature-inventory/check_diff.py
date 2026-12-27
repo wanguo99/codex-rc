@@ -122,6 +122,23 @@ class TestDiff(unittest.TestCase):
             self.assertEqual(result["files"][0]["hunks"], [])
             self.assertEqual(result["candidate_ids"], [A, B, C])
 
+    def test_review_matches_only_this_pair_and_never_waives_renumbering(self):
+        old = {A: entry(A, "一").split("|"), B: entry(B, "二").split("|")}
+        new = {**old, A: entry(A, "新版一").split("|")}
+        checks = {A: (diff.row_pair_digest(old[A], new[A]), "同一个动作在当前界面中调整了名称")}
+        result = diff.id_diff(old, new, checks)
+        self.assertFalse(result["blocked"])
+        self.assertEqual(result["possible_reuse"], [A])
+        self.assertEqual(result["reviewed"], {A: checks[A][1]})
+        self.assertTrue(diff.id_diff(old, {A: new[A]}, checks)["blocked"])
+        self.assertTrue(diff.id_diff(old, dict(reversed(new.items())), checks)["blocked"])
+        self.assertTrue(diff.id_diff(new, old, checks)["blocked"])
+        new[A][2] = "又调整了流程"
+        self.assertEqual(diff.id_diff(old, new, checks)["unreviewed"], [A])
+        swapped = {A: entry(A, "二").split("|"), B: entry(B, "一").split("|")}
+        checks = {k: (diff.row_pair_digest(old[k], swapped[k]), "不应放过编号互换") for k in old}
+        self.assertTrue(diff.id_diff(old, swapped, checks)["blocked"])
+
     def test_previous_and_strict_exit(self):
         base = self.revision({D: self.catalog.encode()})
         path = self.root / D

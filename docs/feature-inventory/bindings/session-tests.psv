@@ -71,10 +71,10 @@ tests/test_catalog_controls.py|411-481|F21-018,F21-023,F04-008
 tests/test_catalog_events.py|21-31|F14-001,F24-104
 tests/test_commercial_contract.py|30-45|F24-104,F10-031,F15-042
 tests/test_commercial_contract.py|47-59|F24-104
-tests/test_commercial_runtime_events.py|281-312|F09-006,F14-016,F15-001,F15-011
-tests/test_commercial_runtime_events.py|459-496|F24-026,F15-011,F09-010
-tests/test_commercial_runtime_events.py|498-521|F15-044,F15-042
-tests/test_commercial_runtime_events.py|523-536|F12-029,F09-008
+tests/test_commercial_runtime_events.py|335-366|F09-006,F14-016,F15-001,F15-011
+tests/test_commercial_runtime_events.py|513-550|F24-026,F15-011,F09-010
+tests/test_commercial_runtime_events.py|552-575|F15-044,F15-042
+tests/test_commercial_runtime_events.py|577-590|F12-029,F09-008
 tests/test_commercial_runtime_scan.py|194-219|F15-010,F15-011,F23-039
 tests/test_commercial_runtime_scan.py|221-238|F15-029,F15-030,F15-044
 tests/test_commercial_runtime_scan.py|240-276|F15-026,F15-029,F15-030

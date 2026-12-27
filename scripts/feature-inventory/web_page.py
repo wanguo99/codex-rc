@@ -17,6 +17,7 @@ from tables import (
     case_rows,
     REDACT,
 )
+from upgrade import COMMIT_HEAD, CHANGE_HEAD, DELTA_HEAD, SUPPORT_HEAD
 
 
 def view(title, note, head, rows, filters=(), refs=(), wide=()):
@@ -29,10 +30,12 @@ def payload(r):
     runs = [[key, *record] for key, record in r.proof.runs.items()]
     tests = list(case_rows(r))
     files = list(file_rows(r))
+    u = r.upgrade
+    baseline = u.stats["previousMain"][:8] + " → " + u.key
     tables = {
         "http": view(
             "HTTP v2",
-            "注册仅表示存在处理入口。显式部分按 Rust 声明的缺项列出，具体行为以对应功能为准。",
+            "注册只表示存在处理入口。显式部分按 Rust 自报分类，另列源码和实测差异。新版外观写入虽有注册，原版页面仍会收到 422。",
             INTERFACE_HEAD,
             api,
             [(1, "全部方法"), (6, "全部路由分类")],
@@ -77,12 +80,48 @@ def payload(r):
         ),
         "files": view(
             "文件核销",
-            "文件类别和用途覆盖两个固定版本。按文件名、领域或编号检索。代码单元的行号、归属及排除理由见同目录 code-units.csv.gz。",
+            f"{r.stats['direct']:,} 个单元关联功能编号，其余登记共用或独立用途。明细见 code-units.csv.gz。旧版清单与工具在「盘点资料」中单列。",
             FILE_HEAD,
             files,
             [(0, "全部基线"), (2, "全部文件类别")],
             [11],
             [1, 4, 10, 11, 12, 13],
+        ),
+        "commits": view(
+            "主线提交",
+            f"{baseline}。主线提交已合并进后端开发分支。按 Git 顺序列出实际行为与记录，历史部署和本轮验证分开。",
+            COMMIT_HEAD,
+            u.commits,
+            [(1, "全部提交类别")],
+            [4],
+            [3, 4, 5, 6],
+        ),
+        "changes": view(
+            "变更文件",
+            f"{baseline}。按文件名、提交号或功能编号搜索。每个文件列出主要功能，完整的源码关联见文件核销。",
+            CHANGE_HEAD,
+            u.changes,
+            [(1, "全部变动"), (2, "全部分组")],
+            [3],
+            [0, 3, 4, 5, 7, 8],
+        ),
+        "delta": view(
+            "功能变化",
+            f"{baseline}。按新增、Rust 判定、行为、评审和依据的顺序归类，每个编号只计一次。原流程和验收条件仅在变化时列出。",
+            DELTA_HEAD,
+            u.delta,
+            [(1, "全部变化"), (4, "全部实现状态")],
+            [0],
+            [5, 6, 7, 8, 9, 10, 11],
+        ),
+        "support": view(
+            "盘点资料",
+            "同步前已有的清单和工具按 Git 对象单列，避免把旧报告中的产品描述再次当作实现。",
+            SUPPORT_HEAD,
+            u.support,
+            [(1, "全部资料类型")],
+            [],
+            [0, 2, 3],
         ),
         "runs": view(
             "验证批次",
@@ -137,6 +176,7 @@ def payload(r):
         plan=r.plan,
         special={k: v for k, v in sorted(r.blockers.items()) if v},
         batches={key: record[1] for key, record in r.proof.runs.items()},
+        observations=r.observations,
         tables=tables,
     )
 

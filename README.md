@@ -10,9 +10,9 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
-本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。部分可见操作尚未实现，可用 [`--list-stubs` 查看清单](docs/rust-rc-server.md#pending-api)。请使用独立新目录和测试账号。Windows 与 macOS 已交叉编译，仍待实机验收。
+本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。请使用独立新目录和测试账号。本轮已在 Linux 隔离验证，Windows 和 macOS 仍待实机验收。
 
-按功能查看主线行为、Rust 支持范围和验收依据，请参阅[功能对照清单](docs/feature-inventory/README.md)和[与 Codex Gateway 等项目的方案对照](docs/feature-inventory/comparison/README.md)。下载[单文件网页](docs/feature-inventory/index.html)后可离线筛选。
+**试用限制**　当前 Rust 服务会拒绝新版工作台的外观设置保存请求，即使只改主题也会返回 HTTP 422。参阅[本次主线变化与兼容性](docs/feature-inventory/updates/7fa96714.md)和[待实现接口](docs/rust-rc-server.md#pending-api)。[功能清单](docs/feature-inventory/README.md)与[跨项目方案对照](docs/feature-inventory/comparison/README.md)提供逐项依据，也可下载[单文件网页](docs/feature-inventory/index.html)离线筛选。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。直接替换可执行文件无法完成升级。
 

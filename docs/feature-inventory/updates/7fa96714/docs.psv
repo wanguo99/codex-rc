@@ -1,0 +1,24 @@
+README.md|F18-081,F18-097,F20-057,F21-068,F22-055|补充重连提示、自定义菜单、计划开关、重拟和手机终端入口|入口概述不能证明 Rust 已具备相应服务能力
+docs/architecture-overview.md|F14-014,F18-090,F18-107,F20-049,F21-089,F21-098|说明目标用量、空闲重拟、菜单分表和修订通知、个人库等待及终端状态查询|菜单和外观同一修订。忙时只重查新增会话引用，重拟仍有原生自主执行边界
+docs/enterprise-refactor-work-plan.md|F18-093,F18-107,F21-088,F24-085,F24-107|记录主线历次构建、菜单旧版回退、隔离目标用量核对和发布交接|历史环境与本轮隔离探针分列，历史部署不代表 Rust 已上线
+docs/frontend-unification-progress.md|F18-083,F20-057,F21-094,F22-055,F24-107|补充移动终端、分层返回、菜单同步和状态提示的浏览器验收|回执超时与复测均需保留。视口模拟不替代手机实机
+docs/images/mobile-plan-flow/goal-redraft.png|F18-098,F18-099|新增短屏重拟目标时还原、取消及确认的图示|只能说明界面意图，空闲条件需后端复核
+docs/images/mobile-plan-flow/goal.png|F18-094,F18-097|更新活跃目标与统计的操作示例|图中示例计数不代表真实用量或计费
+docs/images/mobile-plan-flow/menu-back.png|F18-085,F21-094,F21-095|展示任务面板右滑时下层原菜单逐渐可见|静态截图无法验证取消滑动后的焦点或防穿透
+docs/images/mobile-plan-flow/menu-editor.png|F21-073,F21-075,F21-078|展示常用操作的加入、移除和排序|不能由截图判定保存成功或跨端一致
+docs/images/mobile-plan-flow/menu-order.png|F21-074,F21-078|展示全部操作的手柄和箭头调序|完整排列与隐藏条目另按服务端约束校验
+docs/images/mobile-plan-flow/menu.png|F21-068,F21-069|更新预览区与常用区的菜单示例|实际可见条目随授权、会话状态与个人设置变化
+docs/images/mobile-plan-flow/plan-window-desktop.png|F18-081,F18-087|更新桌面计划浮窗与输入区并存示例|定位、拖动和草稿保存需单独执行测试
+docs/images/mobile-plan-flow/plan-window-phone.png|F18-081,F18-082|更新手机顶栏计划入口和阶段浮窗|直接进入与从菜单进入有不同返回目的地
+docs/images/mobile-service/chat-notice-dark.png|F22-055,F22-058|新增深色聊天区的浮动服务提示图|锚点随工作台移动，不能用图片判断指针穿透
+docs/images/mobile-service/notice-dark.png|F22-055,F22-057,F22-058|展示深色列表标题栏的内嵌更新提示|间距和缩放边界按实际布局验证
+docs/images/mobile-service/notice-light.png|F22-055,F22-057,F22-058|展示浅色列表标题栏的内嵌更新提示|深浅主题对照不等同真实辅助技术验收
+docs/images/mobile-service/restored.png|F22-058,F24-021|展示计划更新后恢复确认状态|普通网络恢复直接隐藏，计时规则以组件为准
+docs/images/mobile-terminal/command.png|F20-057,F20-058,F20-069|新增手机终端命令键盘示例|输入法、组合键编码和终端写入仍需隔离测试
+docs/images/mobile-terminal/read.png|F20-055,F20-056|展示阅读输出和常用按键入口|进入阅读视图不代表独立 SSH 终端可用
+docs/mobile-plan-goal-flow.md|F18-081,F18-097,F18-107,F21-073,F21-094|更新开关、分层返回、菜单排序、目标统计及重拟的图文步骤|普通编辑与重拟分开验收，核对原生目标版本和副作用
+docs/mobile-session-decisions.md|F20-049,F20-057|移动终端状态查看由列表移到当前会话菜单，补充手机输入取舍|继续区分状态检查、收起与真正断开
+docs/mobile-session-development.md|F20-024,F20-049,F20-053|明确菜单内展示观察记录、独立刷新及结束后隐藏|目录仍可提供已有观察记录，刷新不应打开交互终端
+docs/testing.md|F18-085,F20-072,F21-075,F24-098,F24-107|更新构建体积上限和手势、菜单、键盘与目标的测试入口|验收命令仅说明应执行的项目，实际结果见运行记录
+docs/user-guide.md|F10-033,F16-072,F18-097,F20-057,F21-068,F22-055|补充失败后手动重试、菜单设置、目标重拟、手机终端和重连说明|列表段落残留旧固定位置描述，按后文自定义菜单及组件核实
+docs/usr-local-deployment-handoff.md|F24-083,F24-085,F24-087,F24-088|追加主线 Linux 构建发布与回退核对记录|仅指既有主线部署，本轮未操作维护服务或生产数据

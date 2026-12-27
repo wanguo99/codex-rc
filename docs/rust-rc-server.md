@@ -8,7 +8,9 @@
 | Windows x64 | `x86_64-pc-windows-gnu`，本机可用 MSVC 工具链构建 | 仅限启动 RC 的当前账号和指定 Web 所有者 |
 | macOS Apple Silicon | `aarch64-apple-darwin` | 可连接多个普通账号，RC 进程账号需要指定 Web 所有者 |
 
-三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。Linux 上已运行隔离测试。Windows 和 macOS 已交叉编译，原生实机验收仍待完成。当前 Mac 试用包的最低系统标记为 macOS 13.0。两端试用包均未做开发者签名或公证。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
+三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。本轮在 Linux 上构建和运行隔离测试。Windows 与 macOS 的交叉编译记录对应此前的 `427337c0` 工作台，两者仍待原生实机验收。此前 Mac 试用包的最低系统标记为 macOS 13.0。两端试用包均未做开发者签名或公证。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
+
+**已知兼容性问题**　配合主线 `7fa96714` 工作台使用时，设置面板保存会收到 HTTP 422。即使只改主题、正文宽度或交互提醒，也不能确认已保存。请参阅[实测范围](feature-inventory/updates/7fa96714.md)。
 
 ## 首次启动
 
@@ -117,11 +119,11 @@ self_ssh_socket = "windows-default"
 
 通过身份与对象检查后的占位响应带有 `X-RC-Stub: true`。额度、模型等查询返回不可用状态。会话列表支持筛选，搜索历史正文会提示有内容未能检查。删除诊断将活跃引用数保留为未知。未实现的写操作及无法安全给出空结果的查询返回 HTTP 422 和 `NOT_IMPLEMENTED`，并标记 `before_dispatch`，不会生成操作回执或调用原生写接口。工作台对 5xx 读取会按网络故障重试，因此这里使用明确的 4xx 响应。
 
-清单便于跟踪缺口。路由存在、接口有响应或前端显示按钮，都不能单独证明功能可用。当前核心范围见本页开头。
+清单仅汇总声明的占位与部分实现。`PUT /api/v2/appearance` 已有处理器，但 Rust 目前不识别原版工作台提交的 `sessionMenuActions` 和 `sessionMenuOrder`，会在字段解析时返回 422。此项未登记为占位，具体结果见[隔离探针](feature-inventory/crosscheck.md#原版设置面板兼容性)。旧外观读取、设备本地布局和会话置顶走各自路径。
 
 ## 开发与构建
 
-Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。工作台版本跟随主线，Rust 程序的包版本可用 `--package-info` 核对。
+Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5-rc.1`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息，无法据此确定内嵌前端的 Git 提交。复现时请同时记录程序和前端构建来源。
 
 同步主线时用 `git diff --exit-code main HEAD -- frontend/` 核对已提交的前端目录。按 [Rust 占位清单](../rust/src/stubs.rs) 逐项实现后，移除对应的占位登记，补充授权、成功、失败和操作核对测试。缺少的接口必须逐项处理，不为未知路径统一返回空数据。
 

@@ -87,7 +87,8 @@ async function exercise(name, width, colorScheme) {
       assert.equal(actual, width, name + ' ' + view + ' overflow')
     }
     async function openFirst(label) {
-      await page.locator('details summary').first().click()
+      const first = page.locator('#content details').first()
+      if (!(await first.evaluate((element) => element.open))) await first.locator('summary').first().click()
       await page.waitForSelector('details[open] .card-body > *')
       await fits(label)
     }
@@ -97,6 +98,28 @@ async function exercise(name, width, colorScheme) {
       await accessibility(page, 'features')
       await download(page)
     }
+    const categories = stats.upgrade.categories
+    await page.click('#lede a[href="#features?delta=新增"]')
+    await count(categories['新增'])
+    if (await page.isVisible('#select-domain')) await page.selectOption('#select-domain', 'F16')
+    else await page.click('#domains [data-val="F16"]')
+    await count(1)
+    await openFirst('new history retry')
+    assert.match(await page.innerText('details[open]'), /F16-072/)
+    await page.click('#clear')
+    await count(stats.features)
+    await page.selectOption('#select-delta', 'Rust 判定变化')
+    await count(categories['Rust 判定变化'])
+    await openFirst('status changes')
+    assert.match(await page.innerText('details[open]'), /已实现 → 部分实现/)
+    assert.match(await page.innerText('details[open]'), /Rust 隔离探针 · APPEAR/)
+    assert.match(await page.innerText('details[open]'), /theme 单项提交通过主线模型校验，Rust 返回 HTTP 422/)
+    await page.reload()
+    await count(categories['Rust 判定变化'])
+    await page.selectOption('#select-delta', '未变')
+    await count(stats.upgrade.unchanged)
+    await page.click('#clear')
+    await count(stats.features)
     await page.locator('#pagination button').nth(2).click()
     assert.match(page.url(), /n=2/)
     await page.reload()
@@ -224,7 +247,7 @@ async function exercise(name, width, colorScheme) {
       ),
     )
     for (const [view, tabs] of Object.entries({
-      files: ['files'],
+      files: ['files', 'commits', 'changes', 'delta', 'support'],
       api: ['http', 'ws', 'native', 'public', 'db'],
       evidence: ['runs', 'checks', 'pending', 'tests'],
     })) {
@@ -233,6 +256,25 @@ async function exercise(name, width, colorScheme) {
         if (i) await page.click(`[data-key=tab][data-val="${tab}"]`)
         await count(totals[tab])
         await openFirst(tab)
+        if (name === 'chromium' && view === 'files' && tab !== 'files') {
+          const stem = 'updates/' + stats.main.slice(0, 8)
+          const report = {
+            commits: stem + '-commits.csv',
+            changes: stem + '-files.csv',
+            delta: stem + '-features.csv',
+            support: 'support-files.csv',
+          }
+          await download(page, '', report[tab])
+          await accessibility(page, tab)
+        }
+        if (tab === 'changes') {
+          await page.selectOption('#select-kind', '新增')
+          await count(stats.upgrade.files['新增'])
+        }
+        if (tab === 'delta') {
+          await page.selectOption('#select-kind', 'Rust 判定变化')
+          await count(categories['Rust 判定变化'])
+        }
         if (tab === 'http') {
           await page.selectOption('#select-sub', '明确拒绝')
           await count(stats.http['明确拒绝'])
@@ -249,7 +291,7 @@ async function exercise(name, width, colorScheme) {
       name,
       width,
       colorScheme,
-      'PASS file URL, filters, evidence, navigation, 10 tables, comparisons, pinned sources, CSV and no external requests',
+      'PASS file URL, filters, deltas, evidence, navigation, 14 tables, comparisons, pinned sources, CSV and no external requests',
     )
   } finally {
     await browser.close()

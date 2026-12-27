@@ -1,0 +1,6 @@
+E001|gateway|app/components/chat/composer/ComposerModeStrip.vue:28-49;app/components/chat/composer/ComposerModeStrip.vue:55-62|目标用时本地递增|活跃目标按原始秒数加上距上次观测的非负时间差显示，Token 直接用原生数值，无预算显示无限|观测时间由另一处存储更新，不能证明新快照一定更新。RC 缺少预算时省略该行
+E002|gateway|app/stores/gateway-composer/actions/goals.ts:15-43;app/stores/gateway-composer/actions/goals.ts:102-120|按主机和会话存放目标观测值|读取时记录登录代次，返回后复核。更新时写目标和当前毫秒，空结果移除目标并更新观测时刻|整条替换未比较通知和读回计数，跨主机分组也未涵盖 RC 的授权及连接代次
+E003|gateway|app/composables/composer/useComposerGoalControls.ts:6-38;app/stores/gateway-composer/actions/goals.ts:48-67|在输入区编辑和串行保存目标|可将原文填入输入框的目标命令。保存与暂停等共用忙标志，保存正文时指定 active，响应通过登录代次核对后更新|直接套用会干扰聊天草稿，也不能表达只在空闲时替换且保留原生状态的意图
+E004|gateway|app/components/chat/composer/ComposerGoalDetailsDialog.vue:48-76;app/components/chat/composer/ComposerGoalDetailsDialog.vue:78-91|目标详情中的独立编辑稿|进入编辑和取消都取当前目标原文，禁止保存空白、去空后相同或在途的稿件，目标正文变化时重填草稿|若另一设备在编辑时已改正文，RC 要保留本机输入并标识过期，不能直接重填
+E005|codex|codex-rs/app-server/tests/suite/v2/thread_resume.rs:4077-4115;codex-rs/app-server/tests/suite/v2/thread_resume.rs:4128-4174|原生编辑沿用目标和累计用量|样例先记录目标耗时和超过预算的 Token，再编辑目标。断言身份、创建时间、预算、用量延续且状态为预算受限|该测试传入状态和预算，未模拟 RC 仅发送正文或并发写入。不能据此承诺替换后保持激活
+E006|codex|codex-rs/app-server-protocol/src/protocol/common.rs:2187-2188;codex-rs/app-server-protocol/src/protocol/v2/thread.rs:2579-2584|队列变化通知的可用信息|实验通知 thread/queue/changed 只提供会话标识，可以让之前的空队列检查失效|没有队列内容或版本，单条通知及通知缺失均不能证明当前队列为空

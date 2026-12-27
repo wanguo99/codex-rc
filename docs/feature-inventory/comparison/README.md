@@ -4,14 +4,15 @@
 
 **建议先让 Rust 对齐现有工作台，在会改变用户任务的地方单独核对原生语义。** 多设备与终端并行是 RC 的关键约束。先确保“谁能看、谁能写、发到了哪一轮、结果能否核对”，再考虑改前端或引入后台任务。当前建议保留共享工作台、官方 App Server 和按所有者独立认证的 SSH 连接。
 
-本次比较以主线 `427337c0`、Rust `ad33b035` 和下表固定版本为准。1,247 项逐项评审中，1,140 项引用外部实现，107 项独立判断。参考项目中标作“测试”的内容指源码中的用例或断言。本次没有运行这些项目，没有对其性能、兼容性或生产可靠性作实测背书。RC 原先的[验证记录与限制](../crosscheck.md)单独保留。
+本次比较以主线 `7fa96714`、Rust `2b241cbf` 和下表固定版本为准。1,349 项逐项评审中，1,230 项引用外部实现，119 项独立判断。参考项目中标作“测试”的内容指源码中的用例或断言。本次没有运行这些项目，没有对其性能、兼容性或生产可靠性作实测背书。RC 原先的[验证记录与限制](../crosscheck.md)单独保留。
 
 ## 建议先看的四个问题
 
 1. **发送和追加**　已加载不一定允许直接输入。终端先开轮时，原生启动也可能落入正在执行的轮次。先处理 [F12-005](by-domain/F12.md#f12-005) 与 [F12-001](by-domain/F12.md#f12-001)。[原生能力字段](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/v2/thread_data.rs#L277-L282) · [活动轮竞争用例](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server/tests/suite/v2/turn_start.rs#L752-L771)
 2. **Mac 共享会话**　借用 Gateway 的双用户协作与移除一方主机测试，分别验证 Web 授权和服务账号例外。参见 [F05-029](by-domain/F05.md#f05-029) 和 [F24-107](by-domain/F24.md#f24-107)。[双账号接入](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/tests/e2e/remote-thread-collaboration.spec.ts#L24-L46) · [移除一方后的连续输出](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/tests/e2e/remote-thread-collaboration.spec.ts#L69-L87)
 3. **主线自身的差异**　[F19-030](by-domain/F19.md#f19-030) 不能只凭百分比判断额度恢复。[F18-034](by-domain/F18.md#f18-034) 应区分保存目标与启动任务。[额度许可字段](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/v2/account.rs#L392-L399) · [新目标缺省状态](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server/src/request_processors/thread_goal_processor.rs#L138-L168)
-4. **原版前端兼容**　优先补 [F21-027](by-domain/F21.md#f21-027) 的消息版本、[F22-053](by-domain/F22.md#f22-053) 的字段缺省语义和 [F23-032](by-domain/F23.md#f23-032) 的稳定翻页，保留现有登录、设备、权限和代次检查。见[跨客户端已读判断](by-domain/F21.md#f21-027)与[复合排序锚点](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/state/src/runtime/thread_attachments.rs#L278-L315)。
+4. **原版前端兼容**　[F21-001](by-domain/F21.md#f21-001) 已在原版工作台复现外观保存 422。先补 [F21-084](by-domain/F21.md#f21-084) 的完整请求、[F21-088](by-domain/F21.md#f21-088) 和 [F22-053](by-domain/F22.md#f22-053) 的字段缺省语义，再查 [F21-027](by-domain/F21.md#f21-027) 的消息版本与 [F23-032](by-domain/F23.md#f23-032) 的稳定翻页。见[主线增量与复现结果](../updates/7fa96714.md)和[复合排序锚点](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/state/src/runtime/thread_attachments.rs#L278-L315)。
+5. **空闲重拟与跨端协作**　[F18-106](by-domain/F18.md#f18-106) 需要在最后写入前复查原生事件，[F18-107](by-domain/F18.md#f18-107) 仅提交一次目标编辑。[F18-090](by-domain/F18.md#f18-090) 的目标统计独立于普通消息和页面计时。针对菜单、目标和回执的跨端用例见 [F24-107](by-domain/F24.md#f24-107)。
 
 ## 24 个功能域
 
@@ -34,13 +35,13 @@
 | [F13 · 附件与图片](by-domain/F13.md) | P3 | 14 | 9 | 3 | 2 | 0 | 28 |
 | [F14 · 实时监控](by-domain/F14.md) | P2 | 9 | 21 | 2 | 1 | 0 | 33 |
 | [F15 · 人工交互](by-domain/F15.md) | P3 | 25 | 31 | 13 | 1 | 1 | 71 |
-| [F16 · 历史与阅读](by-domain/F16.md) | P2 | 26 | 38 | 4 | 3 | 0 | 71 |
+| [F16 · 历史与阅读](by-domain/F16.md) | P2 | 27 | 38 | 4 | 3 | 0 | 72 |
 | [F17 · 内容展示](by-domain/F17.md) | P4 | 27 | 20 | 1 | 4 | 0 | 52 |
-| [F18 · 计划与目标](by-domain/F18.md) | P4 | 3 | 65 | 8 | 2 | 2 | 80 |
+| [F18 · 计划与目标](by-domain/F18.md) | P4 | 13 | 84 | 8 | 2 | 2 | 109 |
 | [F19 · 模型与账户](by-domain/F19.md) | P4 | 4 | 23 | 5 | 1 | 1 | 34 |
-| [F20 · SSH 交互终端](by-domain/F20.md) | P5 | 9 | 32 | 2 | 3 | 2 | 48 |
-| [F21 · 个人设置与多端协同](by-domain/F21.md) | P5 | 43 | 17 | 2 | 4 | 1 | 67 |
-| [F22 · 通知与移动端](by-domain/F22.md) | P5 | 24 | 23 | 6 | 1 | 0 | 54 |
+| [F20 · SSH 交互终端](by-domain/F20.md) | P5 | 32 | 36 | 2 | 3 | 2 | 75 |
+| [F21 · 个人设置与多端协同](by-domain/F21.md) | P5 | 58 | 41 | 4 | 4 | 1 | 108 |
+| [F22 · 通知与移动端](by-domain/F22.md) | P5 | 27 | 24 | 6 | 1 | 0 | 58 |
 | [F23 · 操作可靠性与安全](by-domain/F23.md) | P0 | 15 | 39 | 6 | 1 | 0 | 61 |
 | [F24 · 运维与发布](by-domain/F24.md) | P6 | 30 | 33 | 2 | 0 | 76 | 141 |
 
@@ -48,28 +49,28 @@
 
 | 建议 | 项数 | 含义 |
 | --- | --- | --- |
-| 保留 | 392 | 当前做法与约束相符，维持相应行为和回归检查。 |
-| 补齐 | 596 | 主线已有可沿用的行为，Rust 仍需补实现或验收。 |
-| 调整 | 104 | 现有实现或直接移植存在具体问题，建议改变处理方式。 |
+| 保留 | 444 | 当前做法与约束相符，维持相应行为和回归检查。 |
+| 补齐 | 644 | 主线已有可沿用的行为，Rust 仍需补实现或验收。 |
+| 调整 | 106 | 现有实现或直接移植存在具体问题，建议改变处理方式。 |
 | 试验 | 29 | 结论依赖真实设备、协议版本或负载，先设计对照验证。 |
 | 暂缓 | 126 | 已有明确的范围限制或前置条件，满足条件后再评估。 |
 
 | 对照关系 | 项数 | 证据能说明什么 |
 | --- | --- | --- |
-| 同类 | 402 | 参考项目解决相近的用户问题，可直接比较做法。 |
-| 机制 | 466 | 借用能独立检验的局部实现，不能据此推断整个功能相同。 |
-| 边界 | 272 | 参考做法的身份、运行环境或副作用不同，需要明确限制。 |
-| 独立 | 107 | 本次没有采用外部实现作依据，只按 RC 的现有代码和约束判断。 |
+| 同类 | 412 | 参考项目解决相近的用户问题，可直接比较做法。 |
+| 机制 | 522 | 借用能独立检验的局部实现，不能据此推断整个功能相同。 |
+| 边界 | 296 | 参考做法的身份、运行环境或副作用不同，需要明确限制。 |
+| 独立 | 119 | 本次没有采用外部实现作依据，只按 RC 的现有代码和约束判断。 |
 
 “保留”只针对所述选择，原有缺口仍以功能清单为准。“暂缓”包含首期明确不做的桌面窗口、旧库接管和正式发布等项目。“试验”列出采用条件，不把预期收益写成实测结论。各项目的关联数可重叠，按项目筛选时任一直接引用命中即保留该功能。
 
 | 原 Rust 状态 | 保留 | 补齐 | 调整 | 试验 | 暂缓 | 合计 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 已实现 | 111 | 0 | 4 | 2 | 0 | 117 |
-| 部分实现 | 14 | 262 | 67 | 8 | 8 | 359 |
-| 占位实现 | 0 | 165 | 11 | 4 | 32 | 212 |
-| 未实现 | 0 | 169 | 21 | 7 | 74 | 271 |
-| 前端直接复用 | 261 | 0 | 1 | 8 | 5 | 275 |
+| 已实现 | 106 | 0 | 4 | 0 | 0 | 110 |
+| 部分实现 | 15 | 270 | 68 | 8 | 8 | 369 |
+| 占位实现 | 0 | 175 | 11 | 4 | 32 | 222 |
+| 未实现 | 0 | 199 | 21 | 7 | 74 | 301 |
+| 前端直接复用 | 317 | 0 | 2 | 10 | 5 | 334 |
 | 不适用 | 6 | 0 | 0 | 0 | 7 | 13 |
 
 | 已实现但仍建议复核的行为 | 建议 | 需要确认的事情 |
@@ -78,23 +79,21 @@
 | [F10-010](by-domain/F10.md#f10-010) 生成终端恢复命令 | 调整 | 既有前端只识别 Unix 路径与 Windows 默认端点，Rust 的 Mac 默认端点尚未覆盖。 |
 | [F12-001](by-domain/F12.md#f12-001) 空闲会话发送普通文本 | 调整 | 主线和 Rust 都在看到空闲时请求启动。其他终端可在核验后先开启一轮，原生服务可能把本次启动当成追加。 |
 | [F15-022](by-domain/F15.md#f15-022) 命令执行审批和本会话授权 | 调整 | 普通审批已按原生列表过滤，缺省时主线可能同时展示会话允许和拒绝，附加权限请求在官方终端的缺省集合更窄。 |
-| [F21-005](by-domain/F21.md#f21-005) 读取账号级外观 | 试验 | 回前台读取容易理解，但频繁切换窗口会重复读相同外观版本。 |
-| [F21-011](by-domain/F21.md#f21-011) 完整渲染已加载的会话消息 | 试验 | 完整渲染便于页内查找，长消息和工具块会增加布局耗时。虚拟化又影响查找范围。 |
 
 ## 参考项目
 
 | 参考项目与固定版本 | 主要对照内容 | 关联功能 | 证据 | 文件 | 行段 |
 | --- | --- | --- | --- | --- | --- |
-| [yunhaoli24/codex-gateway `fa1cd2b6`](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2) | 多主机 SSH、共享后台、实时工作台、通知与终端 | 698 | 199 | 188 | 370 |
-| [openai/codex `cc8ab2ea`](https://github.com/openai/codex/tree/cc8ab2ea5654c15673ca3095fee461c88429a0c3) | App Server、终端交互和共享 daemon 的版本基准 | 395 | 111 | 70 | 239 |
-| [sjtrny/codex-web `060250d2`](https://github.com/sjtrny/codex-web/tree/060250d2559e1b0ba11de3be72bbd838829b4eb1) | 共享会话、按需历史、阅读与静态资源 | 66 | 19 | 13 | 40 |
-| [DrA1ex/codex-web `3d8ee3ea`](https://github.com/DrA1ex/codex-web/tree/3d8ee3ea3b4a8ec539bc50ce0cf86ff4b5aab68c) | 消息排队、运行状态、额度与模拟回归 | 25 | 6 | 5 | 10 |
-| [Dimillian/CodexMonitor `dd61b9ab`](https://github.com/Dimillian/CodexMonitor/tree/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5) | Rust 和桌面客户端的工作区、跨进程事件与交互状态 | 89 | 29 | 34 | 63 |
-| [filebrowser/filebrowser `833d9088`](https://github.com/filebrowser/filebrowser/tree/833d908884d5c801f30f5c098d7977177eb3a36b) | 用户、目录范围、共享配置与文件操作的局部对照 | 42 | 15 | 9 | 25 |
-| [syncthing/syncthing `73826298`](https://github.com/syncthing/syncthing/tree/738262989860d2d51c46edaff31aa700831704db) | 跨平台发布、运行诊断、升级与事件传递的工程对照 | 72 | 20 | 13 | 36 |
+| [yunhaoli24/codex-gateway `fa1cd2b6`](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2) | 多主机 SSH、共享后台、实时工作台、通知与终端 | 756 | 209 | 195 | 389 |
+| [openai/codex `cc8ab2ea`](https://github.com/openai/codex/tree/cc8ab2ea5654c15673ca3095fee461c88429a0c3) | App Server、终端交互和共享 daemon 的版本基准 | 430 | 117 | 74 | 252 |
+| [sjtrny/codex-web `060250d2`](https://github.com/sjtrny/codex-web/tree/060250d2559e1b0ba11de3be72bbd838829b4eb1) | 共享会话、按需历史、阅读与静态资源 | 67 | 19 | 13 | 40 |
+| [DrA1ex/codex-web `3d8ee3ea`](https://github.com/DrA1ex/codex-web/tree/3d8ee3ea3b4a8ec539bc50ce0cf86ff4b5aab68c) | 消息排队、运行状态、额度与模拟回归 | 28 | 7 | 6 | 11 |
+| [Dimillian/CodexMonitor `dd61b9ab`](https://github.com/Dimillian/CodexMonitor/tree/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5) | Rust 和桌面客户端的工作区、跨进程事件与交互状态 | 111 | 32 | 36 | 67 |
+| [filebrowser/filebrowser `833d9088`](https://github.com/filebrowser/filebrowser/tree/833d908884d5c801f30f5c098d7977177eb3a36b) | 用户、目录范围、共享配置与文件操作的局部对照 | 45 | 16 | 10 | 26 |
+| [syncthing/syncthing `73826298`](https://github.com/syncthing/syncthing/tree/738262989860d2d51c46edaff31aa700831704db) | 跨平台发布、运行诊断、升级与事件传递的工程对照 | 73 | 20 | 13 | 36 |
 | [restic/restic `4ed79c0a`](https://github.com/restic/restic/tree/4ed79c0ab6c68dffb686b884f69b8ec9ade08b1e) | 备份预演、验证与恢复的工程对照 | 25 | 8 | 10 | 19 |
 
-共 407 条证据，引用 342 个源码文件中的行段 802 次。按仓库、提交、路径及行号去重后为 796 个不同区间。点击项目名可查看固定提交。下方的项目链接直达具体代码，同一条证据旁的数字表示补充位置。单项的完整用途、限制与关联编号见[证据表](evidence.csv)。锁定清单只包含定位、对象标识、行数和校验值。重新核验步骤见[维护说明](../AUTHORING.md)。
+共 428 条证据，引用 357 个源码文件中的行段 840 次。按仓库、提交、路径及行号去重后为 833 个不同区间。点击项目名可查看固定提交。下方的项目链接直达具体代码，同一条证据旁的数字表示补充位置。单项的完整用途、限制与关联编号见[证据表](evidence.csv)。锁定清单只包含定位、对象标识、行数和校验值。重新核验步骤见[维护说明](../AUTHORING.md)。
 
 ## 各项目最值得先看的做法
 
@@ -125,9 +124,9 @@
 
 每格都要核对已运行会话发现、状态同步、发送与指定轮次追加、审批与问答、历史手动恢复和受权目录新建。记录实际二进制、工作台摘要、原生命令版本与系统架构。每次退出 RC 后，原终端应仍可操作。未明确授权时不向真实会话发送消息或审批，永久删除只做模拟。
 
-## 21 个优先核对的跨功能问题
+## 26 个优先核对的跨功能问题
 
-以下选取 95 个不同编号。它们是便于联调的阅读顺序，原来的分期计划和实现状态不变。
+以下选取 135 个不同编号。它们是便于联调的阅读顺序，原来的分期计划和实现状态不变。
 
 ### 先核对
 
@@ -191,9 +190,29 @@ Gateway 的转交路径成功后清理待办。RC 还有终端与多位用户同
 
 **验证办法**　只用模拟数据构造孙会话在用、跨允许列表和引用未知三例，拒绝时原生删除调用次数必须为零。
 
+#### 7. 新版工作台保存主题返回 422
+
+[F21-001](by-domain/F21.md#f21-001) · [F21-084](by-domain/F21.md#f21-084) · [F21-085](by-domain/F21.md#f21-085) · [F21-088](by-domain/F21.md#f21-088) · [F21-091](by-domain/F21.md#f21-091) · [F21-092](by-domain/F21.md#f21-092) · [F22-022](by-domain/F22.md#f22-022)
+
+原版页面提交完整个人设置。Rust 已注册 PUT，却因任一菜单字段拒绝常规保存。两者同时省略才在隔离测试中写入。 [Codex Web · sjtrny · 区分配色选择与实际颜色](https://github.com/sjtrny/codex-web/blob/060250d2559e1b0ba11de3be72bbd838829b4eb1/static/theme.js#L4-L26) [2](https://github.com/sjtrny/codex-web/blob/060250d2559e1b0ba11de3be72bbd838829b4eb1/static/theme.js#L47-L75) · [Codex Gateway · 合并读取并保留变化信号](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/stores/gateway-config/sidebar-config-sync.ts#L5-L38) · [Codex Gateway · 按字段补齐不完整设置](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/shared/config.ts#L34-L52) [2](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/shared/config.ts#L54-L62) · [Codex Gateway · 配置持久化后按类别通知订阅用户](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/server/utils/gateway/config/user-config-mutation-service.ts#L17-L43) [2](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/server/utils/gateway/config/pinned-thread-events.ts#L3-L19)
+
+**建议**　保留字段白名单，补齐两区校验、缺省与显式清空、账户版本及原子回写。只发同主体修订，勿扰差异另算。核对时只采信本次服务端明确返回的字段。
+
+**验证办法**　未改页面只改主题须写一次且刷新保留，再用旧客户端省略菜单、清空常用区、交错两端提交、丢一次回执。菜单单改不撤通知。
+
+#### 8. 保守判断当前会话能否重拟目标
+
+[F18-100](by-domain/F18.md#f18-100) · [F18-103](by-domain/F18.md#f18-103) · [F18-104](by-domain/F18.md#f18-104) · [F18-105](by-domain/F18.md#f18-105) · [F18-106](by-domain/F18.md#f18-106) · [F18-107](by-domain/F18.md#f18-107) · [F18-108](by-domain/F18.md#f18-108)
+
+原生目标的修改可能触发后台自行执行。只有检查已加载的本地状态，无法排除未完成轮次、远端输入或附件期间变化。 [Codex Gateway · 在输入区编辑和串行保存目标](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/composables/composer/useComposerGoalControls.ts#L6-L38) [2](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/stores/gateway-composer/actions/goals.ts#L48-L67) · [OpenAI Codex CLI 0.180.0 · 原生编辑沿用目标和累计用量](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server/tests/suite/v2/thread_resume.rs#L4077-L4115) [2](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server/tests/suite/v2/thread_resume.rs#L4128-L4174) · [OpenAI Codex CLI 0.180.0 · 队列变化通知的可用信息](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/common.rs#L2187-L2188) [2](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L2579-L2584) · [OpenAI Codex CLI 0.180.0 · 原生排队输入查询](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/common.rs#L702-L707) [2](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L1061-L1078)
+
+**建议**　将普通编辑与重拟意图分开，版本、事件序号和空闲条件在写出前重验。RC 只提交一次明确编辑，不另发新任务或自动换用其他动作。
+
+**验证办法**　在末轮、队列和附件返回后分别注入新事件，核对无目标写入。成功路径只发一次原生编辑，单独记录后台自主动作。
+
 ### 核心联调
 
-#### 7. 让 Windows 当前用户与 Mac 多用户共用一套授权逻辑
+#### 9. 让 Windows 当前用户与 Mac 多用户共用一套授权逻辑
 
 [F05-028](by-domain/F05.md#f05-028) · [F05-029](by-domain/F05.md#f05-029) · [F05-033](by-domain/F05.md#f05-033) · [F05-045](by-domain/F05.md#f05-045) · [F08-001](by-domain/F08.md#f08-001) · [F24-107](by-domain/F24.md#f24-107)
 
@@ -203,7 +222,7 @@ Gateway 双账号用例覆盖独立认证、协作和移除一方主机后的连
 
 **验证办法**　验证一名 Web 用户访问两个 Mac 账号、两名用户访问同一普通账号、撤销一方后另一方继续，以及非指定所有者访问服务账号被拒。
 
-#### 8. 统一连接流程，保留平台差异
+#### 10. 统一连接流程，保留平台差异
 
 [F05-005](by-domain/F05.md#f05-005) · [F05-032](by-domain/F05.md#f05-032) · [F08-005](by-domain/F08.md#f08-005) · [F08-016](by-domain/F08.md#f08-016) · [F08-017](by-domain/F08.md#f08-017) · [F24-106](by-domain/F24.md#f24-106)
 
@@ -213,7 +232,7 @@ Linux 固定 Socket、Windows 受限代理和 Mac 代理的前提不同。现有
 
 **验证办法**　分别记录三个宿主去往三个目标的结果，覆盖已有后台、标准后台确实缺失和身份未核实。已运行后台不能被接管或重启。
 
-#### 9. 重连按掉线起点算，启动另做授权
+#### 11. 重连按掉线起点算，启动另做授权
 
 [F07-025](by-domain/F07.md#f07-025) · [F07-027](by-domain/F07.md#f07-027) · [F07-039](by-domain/F07.md#f07-039) · [F08-017](by-domain/F08.md#f08-017)
 
@@ -223,7 +242,7 @@ Rust 相对等待在忽略执行耗时时累积到 3、8、23、53、113 秒。�
 
 **验证办法**　用虚拟时钟覆盖慢尝试、快速再断、重启、手动断开和撤权。记录实际开始时点、原生启动次数与取消原因。
 
-#### 10. 先展示活跃目录，历史只在明确请求时恢复
+#### 12. 先展示活跃目录，历史只在明确请求时恢复
 
 [F09-001](by-domain/F09.md#f09-001) · [F09-002](by-domain/F09.md#f09-002) · [F10-006](by-domain/F10.md#f10-006) · [F16-001](by-domain/F16.md#f16-001)
 
@@ -233,7 +252,7 @@ Rust 相对等待在忽略执行耗时时累积到 3、8、23、53、113 秒。�
 
 **验证办法**　拖慢历史查询，先看到活跃和空闲线程。预览没有 resume，明确点击后恰好一次且没有新轮，新建空线程无需重复恢复。
 
-#### 11. 新建会话需要两层目录确认
+#### 13. 新建会话需要两层目录确认
 
 [F11-005](by-domain/F11.md#f11-005) · [F11-016](by-domain/F11.md#f11-016) · [F11-017](by-domain/F11.md#f11-017) · [F11-018](by-domain/F11.md#f11-018) · [F11-037](by-domain/F11.md#f11-037)
 
@@ -243,7 +262,7 @@ Rust 相对等待在忽略执行耗时时累积到 3、8、23、53、113 秒。�
 
 **验证办法**　选择后撤去目录权限、切换连接或让原生元数据不一致，创建调用应为零。正常路径只创建一次。
 
-#### 12. 增量事件、历史页和未读版本各有依据
+#### 14. 增量事件、历史页和未读版本各有依据
 
 [F09-029](by-domain/F09.md#f09-029) · [F14-018](by-domain/F14.md#f14-018) · [F14-019](by-domain/F14.md#f14-019) · [F14-020](by-domain/F14.md#f14-020) · [F14-021](by-domain/F14.md#f14-021) · [F21-027](by-domain/F21.md#f21-027) · [F21-029](by-domain/F21.md#f21-029)
 
@@ -253,7 +272,7 @@ Gateway 有界回放会区分缺口和完整数据。Rust 只限制条目数不�
 
 **验证办法**　同一线程生成长输出、换代后同 ID 重现、后台新回复与旧页已读交错。验证不串流、不清新消息、不丢待办。
 
-#### 13. 操作去重、读回与稳定翻页
+#### 15. 操作去重、读回与稳定翻页
 
 [F23-016](by-domain/F23.md#f23-016) · [F23-017](by-domain/F23.md#f23-017) · [F23-020](by-domain/F23.md#f23-020) · [F23-029](by-domain/F23.md#f23-029) · [F23-032](by-domain/F23.md#f23-032) · [F23-043](by-domain/F23.md#f23-043)
 
@@ -263,7 +282,7 @@ Gateway 有界回放会区分缺口和完整数据。Rust 只限制条目数不�
 
 **验证办法**　模拟响应丢失、跨代查证、同号异意图和翻页间插入新记录。确认写一次、查证不重发，未移动记录不漏。
 
-#### 14. 前端原样运行，后端区分未支持与空结果
+#### 16. 前端原样运行，后端区分未支持与空结果
 
 [F05-005](by-domain/F05.md#f05-005) · [F16-027](by-domain/F16.md#f16-027) · [F16-028](by-domain/F16.md#f16-028) · [F22-006](by-domain/F22.md#f22-006) · [F22-008](by-domain/F22.md#f22-008) · [F24-104](by-domain/F24.md#f24-104)
 
@@ -273,7 +292,7 @@ Gateway 有界回放会区分缺口和完整数据。Rust 只限制条目数不�
 
 **验证办法**　直接运行未改动的工作台，逐项注入不支持、真正空结果和临时失败，验证旧订阅与数据不丢，界面不误报成功。
 
-#### 15. 旧客户端缺字段时保留用户设置
+#### 17. 旧客户端缺字段时保留用户设置
 
 [F21-023](by-domain/F21.md#f21-023) · [F22-025](by-domain/F22.md#f22-025) · [F22-053](by-domain/F22.md#f22-053)
 
@@ -283,9 +302,29 @@ Rust 反序列化将未传的 mutedSessions 当成空数组。保存主题也可
 
 **验证办法**　两台设备先后操作，旧版本改主题不清静音，显式空数组可清空，冲突时重新读取。
 
+#### 18. 个人库忙时只重试还能重查的步骤
+
+[F15-059](by-domain/F15.md#f15-059) · [F21-024](by-domain/F21.md#f21-024) · [F21-098](by-domain/F21.md#f21-098) · [F21-099](by-domain/F21.md#f21-099) · [F21-100](by-domain/F21.md#f21-100) · [F21-101](by-domain/F21.md#f21-101) · [F21-102](by-domain/F21.md#f21-102) · [F21-103](by-domain/F21.md#f21-103) · [F21-104](by-domain/F21.md#f21-104)
+
+用户的置顶、已读等提交可能与个人库写入相遇。重跑整次操作会增加目录开销并掩盖删除和授权变化。 [OpenAI Codex CLI 0.180.0 · 限制 SQLite 重试范围](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/state/src/sqlite/busy_retry.rs#L23-L40) [2](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/state/src/sqlite/busy_retry.rs#L132-L166) · [OpenAI Codex CLI 0.180.0 · 用真实占用和 SQLite 错误码验证单次写入](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/state/src/sqlite/busy_retry.rs#L168-L187) [2](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/state/src/sqlite/retry_tests.rs#L39-L68) · [Codex Gateway · 按主机和会话更新置顶项](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/server/api/config/pinned-threads.post.ts#L8-L32) [2](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/stores/gateway-navigation/actions/thread-pinning.ts#L25-L46) · [Codex Gateway · 提交草稿后发布配置](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/server/utils/gateway/config/user-config-mutation-service.ts#L16-L51)
+
+**建议**　仅对明确的忙状态放开主锁短暂等待，重查同一身份、代次、删除及原修订，不重放既有原生读取。异步题关闭另守取得写入资格的边界。
+
+**验证办法**　逐一注入锁释放、持续占用、删除、撤权、账号和版本变化。观察原生目录只核对一次、冲突无额外写入、忙到上限即退出。
+
+#### 19. 区分原生目标用量与浏览器计时
+
+[F18-089](by-domain/F18.md#f18-089) · [F18-090](by-domain/F18.md#f18-090) · [F18-091](by-domain/F18.md#f18-091) · [F18-092](by-domain/F18.md#f18-092) · [F18-093](by-domain/F18.md#f18-093) · [F18-094](by-domain/F18.md#f18-094) · [F18-095](by-domain/F18.md#f18-095) · [F18-096](by-domain/F18.md#f18-096)
+
+重新接入和文件读取期间可能穿插通知。把不同目标的统计拼在一起，或将页面计时当作后台计费，会误导操作。 [OpenAI Codex CLI 0.180.0 · 目标快照和变化通知](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L914-L941) [2](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L1000-L1009) [3](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L2566-L2577) · [Codex Gateway · 按主机和会话存放目标观测值](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/stores/gateway-composer/actions/goals.ts#L15-L43) [2](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/stores/gateway-composer/actions/goals.ts#L102-L120) · [OpenAI Codex CLI 0.180.0 · 原生编辑沿用目标和累计用量](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server/tests/suite/v2/thread_resume.rs#L4077-L4115) [2](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/app-server/tests/suite/v2/thread_resume.rs#L4128-L4174)
+
+**建议**　仅在目标身份和版本可比时成对合并统计，清除或重建时隔离旧值。页面本地秒数在前台恢复和轮次变化后按原生值校准。
+
+**验证办法**　重放相同、迟到和跨目标通知，模拟令牌数缺失及实际为零两种响应，确认补读不覆盖编辑草稿或触发新轮次。
+
 ### 先做试验
 
-#### 16. 比较历史分页和原生搜索
+#### 20. 比较历史分页和原生搜索
 
 [F16-010](by-domain/F16.md#f16-010) · [F16-027](by-domain/F16.md#f16-027) · [F16-028](by-domain/F16.md#f16-028) · [F16-031](by-domain/F16.md#f16-031) · [F17-018](by-domain/F17.md#f17-018)
 
@@ -295,7 +334,7 @@ Rust 反序列化将未传的 mutedSessions 当成空数组。保存主题也可
 
 **验证办法**　固定中英文、长轮次、已归档与无权对象，比较命中、顺序、历史锚点、读取次数与首屏分位延迟。取消一个客户端不能影响其他读者。
 
-#### 17. 合并并发读，给交互留出名额
+#### 21. 合并并发读，给交互留出名额
 
 [F23-024](by-domain/F23.md#f23-024) · [F23-049](by-domain/F23.md#f23-049) · [F23-050](by-domain/F23.md#f23-050) · [F23-051](by-domain/F23.md#f23-051) · [F23-053](by-domain/F23.md#f23-053) · [F23-054](by-domain/F23.md#f23-054) · [F24-109](by-domain/F24.md#f24-109)
 
@@ -305,7 +344,7 @@ Gateway 合并同连接同路径的工作。RC 还要处理跨工作区、撤权
 
 **验证办法**　固定并发、慢目标和取消顺序，对照原生调用数、交互高分位延迟、队列上限和撤权后可见结果，最后一项必须为零。
 
-#### 18. 终端只借鉴输出节流
+#### 22. 终端只借鉴输出节流
 
 [F20-001](by-domain/F20.md#f20-001) · [F20-006](by-domain/F20.md#f20-006) · [F20-012](by-domain/F20.md#f20-012)
 
@@ -315,9 +354,19 @@ Gateway 对首次回显和大段输出区别处理。RC 约定终端默认关闭
 
 **验证办法**　仅用隔离终端，逐字节比较跨块字符和二进制，记录首键延迟、驻留字节和关闭回收。核对无输入重放、无正文保存。
 
+#### 23. 移动输入法和手势需要真机验收
+
+[F18-085](by-domain/F18.md#f18-085) · [F20-055](by-domain/F20.md#f20-055) · [F20-064](by-domain/F20.md#f20-064) · [F20-069](by-domain/F20.md#f20-069) · [F20-072](by-domain/F20.md#f20-072) · [F21-080](by-domain/F21.md#f21-080) · [F21-095](by-domain/F21.md#f21-095) · [F22-056](by-domain/F22.md#f22-056) · [F22-058](by-domain/F22.md#f22-058)
+
+桌面浏览器能覆盖视口与控件，但候选词提交、收起键盘、系统返回和辅助技术仍由设备参与。 [CodexMonitor · 终端标签标明当前选择和关闭对象](https://github.com/Dimillian/CodexMonitor/blob/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5/src/features/terminal/components/TerminalDock.tsx#L40-L75) · [CodexMonitor · 将终端重绘和请求焦点分开](https://github.com/Dimillian/CodexMonitor/blob/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5/src/features/terminal/hooks/useTerminalSession.ts#L171-L187) [2](https://github.com/Dimillian/CodexMonitor/blob/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5/src/features/terminal/hooks/useTerminalSession.ts#L367-L381) · [Codex Gateway · 折叠按钮的展开状态与忙碌反馈](https://github.com/yunhaoli24/codex-gateway/blob/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2/app/components/thread/IntermediateStepsToggle.vue#L18-L34) · [CodexMonitor · 合并可见视口事件](https://github.com/Dimillian/CodexMonitor/blob/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5/src/main.tsx#L47-L83) [2](https://github.com/Dimillian/CodexMonitor/blob/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5/src/styles/compact-phone.css#L48-L50) · [CodexMonitor · 全局减少动画并单独看待加载提示](https://github.com/Dimillian/CodexMonitor/blob/dd61b9abd37de5ded86e82b9fe8a83fd49d46fa5/src/styles/base.css#L257-L271)
+
+**建议**　在隔离终端记录输入字节数和事件次序。菜单返回、保存中的遮罩手势、连接提示迁移分别记录焦点和副作用，保持会话与终端通道独立。
+
+**验证办法**　手机横竖切换与输入法候选时折叠按键，验证没有多余回车。保存菜单时右滑，再切换列表与聊天，检查只有一个连接提示且焦点可恢复。
+
 ### 投用前
 
-#### 19. 通知按设备选择渠道，展示时再查授权
+#### 24. 通知按设备选择渠道，展示时再查授权
 
 [F22-013](by-domain/F22.md#f22-013) · [F22-016](by-domain/F22.md#f22-016) · [F22-018](by-domain/F22.md#f22-018) · [F22-019](by-domain/F22.md#f22-019) · [F22-045](by-domain/F22.md#f22-045)
 
@@ -327,7 +376,7 @@ Gateway 分开网页去重和外部投递，并顺序选择 Web Push 与 Bark。
 
 **验证办法**　前台与后台设备并存，模拟一台失败、途中撤权、对端处理及旧票据点击，不得误抑制其他设备或显示已失效内容。
 
-#### 20. 备份通过验证后仍需授权对账
+#### 25. 备份通过验证后仍需授权对账
 
 [F24-042](by-domain/F24.md#f24-042) · [F24-045](by-domain/F24.md#f24-045) · [F24-047](by-domain/F24.md#f24-047) · [F24-052](by-domain/F24.md#f24-052) · [F24-055](by-domain/F24.md#f24-055) · [F24-123](by-domain/F24.md#f24-123)
 
@@ -337,7 +386,7 @@ restic 展示了预演、完整性检查与恢复验证的分工。还原了全�
 
 **验证办法**　两份合成数据分别让撤销时间较新，最终都取较晚值。中断后保持隔离，旧设备与旧凭据无法重新获得权限。
 
-#### 21. 按实际候选校验三端交付
+#### 26. 按实际候选校验三端交付
 
 [F24-022](by-domain/F24.md#f24-022) · [F24-058](by-domain/F24.md#f24-058) · [F24-075](by-domain/F24.md#f24-075) · [F24-088](by-domain/F24.md#f24-088) · [F24-103](by-domain/F24.md#f24-103) · [F24-111](by-domain/F24.md#f24-111)
 

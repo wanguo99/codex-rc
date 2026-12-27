@@ -23,6 +23,8 @@ backend/codex_rc/desktop_service.py|历史保留|F01,F24|保留的 Windows 控�
 backend/codex_rc/domain.py|实现|F09,F12,F13,F14,F15,F16,F17,F18,F19,F23|会话与交互公共领域投影、资源预算及冲突
 backend/codex_rc/events.py|实现|F14,F20,F24|工作台和终端事件模型与契约导出
 backend/codex_rc/goal_files.py|实现|F18|任务目标、计划模式、提案和工具
+backend/codex_rc/goal_idle.py|实现|F18,F23|原目标空闲重拟的轮次、队列、事件序号和写前复查
+backend/codex_rc/goal_usage.py|实现|F18|目标版本、原生令牌量与用时通知的同目标核验
 backend/codex_rc/history_loading.py|实现|F16,F17|历史分页、缓存和正文查询
 backend/codex_rc/history_search.py|实现|F16,F17|历史分页、缓存和正文查询
 backend/codex_rc/http_contract.py|契约|F23,F24|HTTP 契约声明与响应类型，独立于业务操作核验
@@ -160,9 +162,13 @@ docs/getting-started.md|指南|F01,F24|使用说明、部署示例与导航，�
 docs/images/mobile-plan-flow/apply-original.png|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/composer.png|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/confirm.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/goal-redraft.png|文档插图|F18,F21,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/goal.png|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/long-goal-confirm.png|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/long-goal-view.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu-back.png|文档插图|F18,F21,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu-editor.png|文档插图|F18,F21,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu-order.png|文档插图|F18,F21,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/menu.png|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/pin-dark.png|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-flow/pin-light.png|文档插图|F18,F22|文档展示图，不包含可运行交互
@@ -178,6 +184,12 @@ docs/images/mobile-plan-flow/steps.png|文档插图|F18,F22|文档展示图，�
 docs/images/mobile-plan-flow/update-plan.png|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-proposal/goal.svg|文档插图|F18,F22|文档展示图，不包含可运行交互
 docs/images/mobile-plan-proposal/plan.svg|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-service/chat-notice-dark.png|文档插图|F14,F24|文档展示图，不包含可运行交互
+docs/images/mobile-service/notice-dark.png|文档插图|F14,F24|文档展示图，不包含可运行交互
+docs/images/mobile-service/notice-light.png|文档插图|F14,F24|文档展示图，不包含可运行交互
+docs/images/mobile-service/restored.png|文档插图|F14,F24|文档展示图，不包含可运行交互
+docs/images/mobile-terminal/command.png|文档插图|F20,F22|文档展示图，不包含可运行交互
+docs/images/mobile-terminal/read.png|文档插图|F20,F22|文档展示图，不包含可运行交互
 docs/images/single-service-implementation/keys.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
 docs/images/single-service-implementation/narrow.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
 docs/images/single-service-implementation/quota.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
@@ -211,6 +223,7 @@ docs/releases/v0.0.4-rc.2.md|发布记录|F24|版本记录描述各自历史快�
 docs/releases/v0.0.4.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
 docs/releases/v0.0.5-rc.1.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
 docs/remote-access-guide.md|指南|F01,F05,F07,F08,F20|访问指南与 SSH 授权边界
+docs/rust-parallel-handoff.md|指南|F24|两个工作树的协作、共享契约与验证约定
 docs/rust-rc-server.md|指南|F01,F05,F07,F08,F24|隔离 Rust 试验环境说明，对照编译、SSH 策略及已知限制
 docs/security-review.md|设计与历史|F04,F07,F12,F14,F15,F23|授权、一致性、写入和事件改造历史
 docs/session-authentication-refactor.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
@@ -285,7 +298,7 @@ frontend/src/QuotaDetailsDialog.vue|实现|F19|模型、推理、权限与额度
 frontend/src/QuotaResetStatus.vue|实现|F19|模型、推理、权限与额度显示
 frontend/src/ReleaseInstall.vue|实现|F24|项目反馈、更新展示与策略
 frontend/src/SessionClock.vue|实现|F09,F14,F18|列表行、运行状态与计时
-frontend/src/SessionRow.vue|实现|F09,F14,F18|列表行、运行状态与计时
+frontend/src/SessionRow.vue|实现|F09,F14,F18,F21,F22|列表行、运行状态、手势与快捷操作
 frontend/src/SessionStatusBar.vue|实现|F19,F21|会话状态字段和折叠
 frontend/src/SessionStatusDot.vue|实现|F09,F14,F18|列表行、运行状态与计时
 frontend/src/SettingsDialog.vue|实现|F21,F24|外观、设置分组和版本入口
@@ -315,7 +328,7 @@ frontend/src/app/RcApp.vue|实现|F01,F02,F03,F07,F14,F22|应用启动、身份�
 frontend/src/app/RecoveryQuestionFields.vue|实现|F03|注册申请、账号找回与用户管理
 frontend/src/app/RecoverySettings.vue|实现|F03|注册申请、账号找回与用户管理
 frontend/src/app/RemoteAccessTutorial.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
-frontend/src/app/ServiceNotice.vue|实现|F14,F24|切换与服务恢复状态提示
+frontend/src/app/ServiceNotice.vue|实现|F14,F22,F24|服务更新、重启及掉线提示与响应式主题
 frontend/src/app/StartupShell.vue|实现|F01,F02|启动与登录状态界面
 frontend/src/app/TutorialCommand.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
 frontend/src/app/TutorialPanel.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
@@ -385,18 +398,21 @@ frontend/src/workspace/FullscreenIcon.vue|静态资源|F21|全屏按钮图示，
 frontend/src/workspace/InteractionCenter.vue|实现|F15|待处理交互面板、快照和提交协调
 frontend/src/workspace/OperationHistoryPanel.vue|实现|F23|操作记录、写入回执及核验
 frontend/src/workspace/PlanActions.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/PlanModeSwitch.vue|实现|F18,F22|输入区和计划浮窗共用的计划模式开关
 frontend/src/workspace/PlanRelease.vue|实现|F18|计划、工具、提案、任务与目标状态
 frontend/src/workspace/PlanToolSettings.vue|实现|F18|计划、工具、提案、任务与目标状态
 frontend/src/workspace/PlanWindow.vue|实现|F18|计划、工具、提案、任务与目标状态
 frontend/src/workspace/ReplyNavigation.vue|实现|F16|按回复定位和历史窗口
 frontend/src/workspace/SessionManagement.vue|实现|F09,F10,F21,F22|会话管理、批量选择、偏好及菜单
-frontend/src/workspace/SessionMenuFrame.vue|实现|F09,F10,F21,F22|会话管理、批量选择、偏好及菜单
+frontend/src/workspace/SessionMenuEditor.vue|实现|F10,F21,F22|快捷项选择、拖动排序、恢复默认与保存
+frontend/src/workspace/SessionMenuFrame.vue|实现|F10,F18,F21,F22|菜单边界、操作来源、逐级返回和确认
 frontend/src/workspace/SessionWorkspace.vue|实现|F02,F07,F09,F10,F11,F12,F13,F14,F15,F16,F17,F18,F19,F20,F21,F22,F23,F24|工作台编排，按处理器、模板入口和调用位置细分
 frontend/src/workspace/SshTerminal.vue|实现|F20|终端、复用、跨设备与 SSH 通道
 frontend/src/workspace/TaskGoal.vue|实现|F18|计划、工具、提案、任务与目标状态
 frontend/src/workspace/TaskPlan.vue|实现|F18|计划、工具、提案、任务与目标状态
 frontend/src/workspace/TaskProgress.vue|实现|F18|计划、工具、提案、任务与目标状态
 frontend/src/workspace/TaskProposal.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/TerminalKeyboard.vue|实现|F20,F22|移动终端触控、命令与阅读键盘
 frontend/src/workspace/TerminalPane.vue|实现|F20|终端、复用、跨设备与 SSH 通道
 frontend/src/workspace/UpdateProgress.vue|实现|F24|版本更新、安装回执和构建指纹刷新
 frontend/src/workspace/WorkspaceChatHeader.vue|实现|F09,F10,F15,F18,F20,F21,F22|会话标题及功能快捷入口
@@ -448,7 +464,7 @@ frontend/src/workspace/terminalStatus.ts|实现|F20|终端、复用、跨设备�
 frontend/src/workspace/terminalWorkspace.ts|实现|F20|终端、复用、跨设备与 SSH 通道
 frontend/src/workspace/timelineBudget.ts|实现|F16|按回复定位和历史窗口
 frontend/src/workspace/timelineCache.ts|实现|F16|按回复定位和历史窗口
-frontend/src/workspace/touchNavigation.ts|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/touchNavigation.ts|实现|F18,F21,F22|分层手势、导航、触控区域与取消
 frontend/src/workspace/transcriptStore.ts|实现|F14,F16,F17|实时文本与历史渲染的共享视口
 frontend/src/workspace/transcriptSync.ts|实现|F14,F16,F17|实时文本与历史渲染的共享视口
 frontend/src/workspace/usageStore.ts|实现|F19|用量与额度刷新
@@ -549,6 +565,7 @@ frontend/tests/workspace/registration.mjs|测试|F02,F03|设备、账号管理�
 frontend/tests/workspace/service-updates.mjs|测试|F24|服务检查、安装、进度与响应丢失
 frontend/tests/workspace/session-actions.mjs|测试|F10,F11,F22|新建、命名、目录与会话操作
 frontend/tests/workspace/session-list.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/session-menu.mjs|测试|F10,F21,F22|操作次序、菜单选择和跨页偏好测试
 frontend/tests/workspace/session-preferences.mjs|测试|F21|外观、偏好、个人状态和提示词
 frontend/tests/workspace/session-scope.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
 frontend/tests/workspace/session-selection.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
@@ -556,8 +573,10 @@ frontend/tests/workspace/shared-preferences.mjs|测试|F21|外观、偏好、个
 frontend/tests/workspace/shell.mjs|测试|F05,F21,F22,F24|导航、教程、账号菜单及布局
 frontend/tests/workspace/target-changes.mjs|测试|F05,F06,F07|环境、凭据、连接变化与恢复
 frontend/tests/workspace/task-progress.mjs|测试|F18|计划、目标、子代理及进展
+frontend/tests/workspace/terminal-keyboard.mjs|测试|F20,F22|移动键盘、精确按键与缓冲输入测试
 frontend/tests/workspace/terminal.mjs|测试|F20|独立终端、复用与手机键盘
 frontend/tests/workspace/timeline-cache.mjs|测试|F16,F17|历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/touch.mjs|测试夹具|F18,F20,F21,F22|浏览器拖动与合成触摸序列
 frontend/tsconfig.json|构建|F24|编译、格式、依赖版本及命令配置
 frontend/vite.config.ts|构建|F24|编译、格式、依赖版本及命令配置
 packaging/builder/Dockerfile|构建|F24|仓库忽略、质量与构建命令，不直接执行会话
@@ -698,6 +717,7 @@ tests/test_extensions.py|测试|F09,F10,F11,F13,F16,F19|共享原生目录、新
 tests/test_github_update.py|测试|F24|发布构建证据、依赖、发布者授权和回退
 tests/test_goal_attachments.py|测试|F18|协作模式、计划、目标和代际变动
 tests/test_goal_files.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_goal_replacement.py|测试|F18,F23|重拟启动条件、写出竞态、原生空闲检查与版本不变性
 tests/test_goal_start.py|测试|F18|协作模式、计划、目标和代际变动
 tests/test_history_cache.py|测试|F16|历史加载、补页、缓存、只读通道与搜索
 tests/test_history_channel.py|测试|F16|历史加载、补页、缓存、只读通道与搜索

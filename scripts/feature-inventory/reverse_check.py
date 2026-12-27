@@ -4,6 +4,7 @@ import ast
 from collections import Counter, defaultdict
 import csv
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -18,6 +19,8 @@ HTTP = {"get", "put", "post", "patch", "delete", "head", "options", "trace"}
 GAPS = {"部分实现", "占位实现", "未实现", "待核实"}
 PRODUCT = ["backend", "tests", "frontend", "docs/api-v2.json", "docs/events-v2.json"]
 FORMULA = re.compile(r"^\s*[+\-=@＝＋－＠]")
+INVENTORY = ("docs/feature-inventory/", "scripts/feature-inventory/")
+LOCATIONS = {4: "frontend/src/", 5: "backend/codex_rc/", 10: "rust/src/", 12: ""}
 
 
 def check(test, why):
@@ -58,11 +61,14 @@ def read(name):
     return (DOC / name).read_text(encoding="utf-8")
 
 
-def records(name):
+def records(name, expected_header=None):
     path = DOC / name
     with (gzip.open if name.endswith(".gz") else open)(path, "rt", encoding="utf-8-sig", newline="") as fp:
         rows = csv.reader(fp, strict=True)
         header = next(rows)
+        check(all(v and not FORMULA.match(v) for v in header), f"{name}: unsafe header")
+        if expected_header is not None:
+            check(header == expected_header, f"{name}: HTML/CSV header mismatch")
         for n, row in enumerate(rows, 2):
             check(
                 len(row) == len(header) and all(not FORMULA.match(v) and len(v) < 32767 for v in row),
@@ -83,6 +89,14 @@ def split(ids):
     return set(ids.split(",")) if ids else set()
 
 
+def source_positions(col, value):
+    if value == "-":
+        return
+    for loc in value.split(";"):
+        path, line = loc.rsplit(":", 1)
+        yield path[1:] if path.startswith("^") else LOCATIONS[col] + path, int(line)
+
+
 def sources(base):
     main, rust = (tree(base[k]) for k in ("main", "rust"))
     check(len(main) == base["files"] and main.keys() <= rust.keys(), "tree drift")
@@ -95,11 +109,22 @@ def sources(base):
         ),
         "Rust source or product tools drift",
     )
+    # The merge includes the previous inventory. A path tracked on main always
+    # belongs to the original audit, even under one of these two directories.
+    support = {p: rust[p] for p in rust.keys() - main.keys() if p.startswith(INVENTORY)}
+    rust = {p: oid for p, oid in rust.items() if p not in support}
+    archive = unique(records("support-files.csv"))
+    check(len(support) == 170 and archive.keys() == support.keys(), "previous inventory coverage")
+    for path, (_, category, reason, oid) in archive.items():
+        check(category.strip() and reason.strip() and oid == support[path], f"support file {path}")
     files = unique(records("files.csv"), 1)
     check(files.keys() == rust.keys(), "missing or unexpected inventory files")
     for p, x in files.items():
         check(x[12:] == [main.get(p, ""), rust[p]] and all(x[2:5]), p)
-    print(f"Git: {len(main)} baseline, {len(rust) - len(main)} additions, product unchanged")
+    print(
+        f"Git: {len(main)} baseline, {len(rust) - len(main)} additions, "
+        f"{len(support)} previous inventory files checked separately, product unchanged"
+    )
     return files, blobs(rust | main)
 
 
@@ -137,19 +162,17 @@ def features(stats, page, content):
         check(row[15:18] + [row[19]] == page["meta"][code], code)
         locations = "; ".join(f"{p}:{i}" for p, i, *_ in page["cases"][code])
         check(row[13] == (locations or "无对应位置"), code)
-        for col, prefix in [(4, "frontend/src/"), (5, "backend/codex_rc/"), (10, "rust/src/"), (12, "")]:
+        for col in LOCATIONS:
             if x[col] == "-":
                 if col != 12:
                     check(row[col + 1] == "无对应位置", code)
                 continue
-            for loc in x[col].split(";"):
-                p, i = loc.rsplit(":", 1)
-                name = p[1:] if p.startswith("^") else prefix + p
+            for name, i in source_positions(col, x[col]):
                 check(
                     name in content
-                    and 1 <= int(i) <= content[name].count(b"\n") + 1
+                    and 1 <= i <= content[name].count(b"\n") + 1
                     and f"{name}:{i}" in row[col + 1],
-                    f"{code} {loc}",
+                    f"{code} {name}:{i}",
                 )
     gaps = unique(records("gaps.csv"), 2)
     check(
@@ -549,6 +572,160 @@ def audit_comparisons(items, page):
     print(f"Comparison: {len(items)} reviews, {len(facts)} evidence records, {len(focus)} topics reconciled")
 
 
+def published_table(page, key, name):
+    table = page["tables"][key]
+    exported = list(records(name, table["head"]))
+    check(exported == [list(map(str, row)) for row in table["rows"]], f"HTML/CSV rows: {name}")
+    return exported
+
+
+def update_history(folder, prior, current, commits, changes, items):
+    def linked(ids):
+        refs = ids.split(",")
+        return len(refs) == len(set(refs)) and set(refs) <= items.keys()
+
+    history = git("rev-list", "--reverse", "--parents", f"{prior}..{current}").decode().splitlines()
+    notes = [line.split("|") for line in read(f"{folder}/commits.psv").splitlines()]
+    check(len(history) == len(commits) == 11, "main update commit count")
+    unique(commits)
+    before = previous = tree(prior)
+    parent = prior
+    touched = defaultdict(list)
+    for entry, note, row in zip(history, notes, commits, strict=True):
+        revision, *parents = entry.split()
+        check(parents == [parent] and row[0] == revision[:8], f"main commit order: {revision}")
+        check(len(note) == 6 and row == [*note, revision] and all(row) and linked(row[4]), revision)
+        after = tree(revision)
+        for path in previous.keys() | after.keys():
+            if previous.get(path) != after.get(path):
+                touched[path].append(row[0])
+        previous, parent = after, revision
+    check(parent == current and before.keys() <= previous.keys(), "main update tip or deletion")
+    paths = sorted(p for p in previous if before.get(p) != previous[p])
+    check(len(paths) == 111 and [row[0] for row in changes] == paths, "main update file coverage")
+    groups = {"backend": "后端及契约", "frontend": "前端及构建", "tests": "测试及探针", "docs": "文档及配图"}
+    file_notes = (
+        [label, *line.split("|")]
+        for sheet, label in groups.items()
+        for line in read(f"{folder}/{sheet}.psv").splitlines()
+    )
+    notes = unique(file_notes, 1)
+    check(notes.keys() == set(paths), "file review coverage")
+    for path, change, group, ids, summary, limit, commits_here, old, new in changes:
+        check(notes[path] == [group, path, ids, summary, limit] and linked(ids) and summary and limit, path)
+        check(change == ("修改" if path in before else "新增"), f"file status: {path}")
+        check(commits_here.split(",") == touched[path], f"commit links: {path}")
+        check((old, new) == (before.get(path, ""), previous[path]), f"file objects: {path}")
+    return before
+
+
+def update_features(folder, snapshot, prior, items, content, delta):
+    def previous_sheets(prefix):
+        return unique(
+            line.split("|")
+            for name, data in snapshot.items()
+            if name.startswith(f"docs/feature-inventory/{prefix}/")
+            for line in data.decode().splitlines()
+        )
+
+    old = previous_sheets("domains")
+    earlier = previous_sheets("comparison/reviews")
+    reviews = unique(comparison_rows("reviews/F*.psv"))
+    check(old.keys() == earlier.keys() <= items.keys() == reviews.keys(), "previous feature coverage")
+    affected = sorted(k for k in items if old.get(k) != items[k] or earlier.get(k) != reviews[k])
+    check([row[0] for row in delta] == affected, "missing or extra feature/review changes")
+    reasons = unique(line.split("|") for line in read(f"{folder}/numbering.psv").splitlines())
+    fields = next(csv.reader(io.StringIO(read("features.csv"))))[2:15]
+
+    def references(row):
+        for col in LOCATIONS:
+            for path, line in source_positions(col, row[col]):
+                yield col, path, line
+
+    # Resolve both sides from their respective Git blobs, including unchanged
+    # references in a modified row. Compare the text at the old and new line.
+    paths = {p for k in affected if k in old for _, p, _ in references(old[k])}
+    historic = blobs({p: prior[p] for p in paths})
+
+    def signatures(data):
+        texts = {}
+
+        def text(row):
+            for col, path, line in references(row):
+                if path not in texts:
+                    texts[path] = data[path].decode().splitlines()
+                check(1 <= line <= len(texts[path]), f"{row[0]}: {path}:{line}")
+                yield col, path, texts[path][line - 1]
+
+        return text
+
+    original, updated = signatures(historic), signatures(content)
+    for row in delta:
+        key = row[0]
+        new = items[key]
+        prior_row = old.get(key, [""] * 14)
+        revised = earlier.get(key) != reviews[key]
+        changed = [i for i in range(1, 14) if prior_row[i] != new[i]]
+        names = [fields[i - 1] for i in changed] + (["方案评审"] if revised else [])
+        if key not in old:
+            category, names = "新增", ["新增功能与评审"]
+        elif 9 in changed:
+            category = "Rust 判定变化"
+        elif set(changed) & {1, 2, 3, 6, 7, 8, 13}:
+            category = "行为或验收修订"
+        elif 11 in changed or revised:
+            category = "实现或评审修订"
+        else:
+            same = list(original(prior_row)) == list(updated(new))
+            category = "仅行号变化" if same else "依据变化"
+        reason = ""
+        if key in old and (1 in changed or (2 in changed and 13 in changed)):
+            _, digest, reason = reasons.pop(key)
+            pair = "".join("|".join(r) + "\n" for r in (prior_row, new))
+            check(reason.strip() and hashlib.sha256(pair.encode()).hexdigest() == digest, f"ID review {key}")
+        check(row[1:6] == [category, new[1], prior_row[9], new[9], "、".join(names)], f"delta {key}")
+        prior_flow = prior_row[2] if 2 in changed else ""
+        prior_test = prior_row[13] if 13 in changed else ""
+        check(row[6:] == [prior_flow, new[2], prior_test, new[13], new[11], reason], f"delta detail {key}")
+    check(not reasons, "unused continuity review")
+
+
+def audit_updates(base, page, items, content):
+    folder = f"updates/{base['main'][:8]}"
+    support = published_table(page, "support", "support-files.csv")
+    commits = published_table(page, "commits", f"{folder}-commits.csv")
+    changes = published_table(page, "changes", f"{folder}-files.csv")
+    delta = published_table(page, "delta", f"{folder}-features.csv")
+    merge, *parents = git("rev-list", "-1", "--parents", base["rust"]).decode().split()
+    check(merge == base["rust"] and len(parents) == 2 and parents[1] == base["main"], "merge parents")
+    pattern = r"docs/feature-inventory/(?:baseline\.json|(?:domains|comparison/reviews)/F\d\d\.psv)"
+    snapshot = blobs({p: oid for p, oid in tree(parents[0]).items() if re.fullmatch(pattern, p)})
+    old = json.loads(snapshot["docs/feature-inventory/baseline.json"])
+    before = update_history(folder, old["main"], base["main"], commits, changes, items)
+    update_features(folder, snapshot, tree(old["rust"]) | before, items, content, delta)
+    stats = page["stats"]["upgrade"]
+    check(
+        [stats["previousInventory"], stats["previousMain"], stats["previousRust"]]
+        == [parents[0], old["main"], old["rust"]],
+        "update baseline statistics",
+    )
+    check(
+        stats["support"] == len(support)
+        and stats["commits"] == len(commits)
+        and stats["unchanged"] == len(items) - len(delta)
+        and stats["reviews"] == sum(bool(r[11]) for r in delta),
+        "update totals",
+    )
+    for label, values in [
+        ("files", [r[1] for r in changes]),
+        ("groups", [r[2] for r in changes]),
+        ("categories", [r[1] for r in delta]),
+        ("newStatus", [r[4] for r in delta if r[1] == "新增"]),
+    ]:
+        check(Counter(stats[label]) == Counter(values), f"update totals for {label}")
+    print(f"Update: {len(commits)} commits, {len(changes)} files, {len(delta)} changed or added features")
+
+
 def audit_outputs(page, stats):
     check(page["stats"] == stats, "HTML statistics")
     tables = page["tables"]
@@ -600,6 +777,7 @@ def main():
     cases = audit_units(stats, files, content, items, expected)
     audit_evidence(cases, items, page)
     audit_comparisons(items, page)
+    audit_updates(base, page, items, content)
     audit_outputs(page, stats)
 
 

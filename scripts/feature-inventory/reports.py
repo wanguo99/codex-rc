@@ -24,6 +24,10 @@ def feature(code):
 
 def overview(r):
     s = r.stats
+    u = s["upgrade"]
+    ref = "updates/" + r.upgrade.key
+    changes = u["categories"]
+    effects = md_table(["对照项目", "条目数"], [*changes.items(), ("原条目及评审未改", u["unchanged"])])
     distribution = md_table(
         ["Rust 判定", "条数", "含义"], ([k, s["status"][k], v] for k, v in STATUS_HINT.items())
     )
@@ -44,7 +48,21 @@ def overview(r):
 
 **哪些实现值得保留或改进？** [逐项方案对照](comparison/README.md)结合 Codex Gateway、官方 Codex 等 {len(r.comparison.projects)} 个项目，按相同编号列出取舍、推荐方案、源码与验证办法。先读 {len(r.comparison.focus)} 个跨功能问题，或直接下载[逐项建议表](comparison/recommendations.csv)和[证据反查表](comparison/evidence.csv)。建议与实现状态分开记录。
 
+## 本次主线更新
+
+主线从 `{u["previousMain"][:8]}` 快进到 `{r.upgrade.key}`。将这 {u["commits"]} 次主线提交合并进后端分支，合并提交 `{s["rust"][:8]}` 的第一父提交是原后端 `{u["previousInventory"][:8]}`，第二父提交是主线 `{r.upgrade.key}`。主线没有引入 Rust 代码。
+
+[逐提交说明]({ref}.md) · [提交表]({ref}-commits.csv) · [{len(r.upgrade.changes)} 个变更文件]({ref}-files.csv) · [{len(r.upgrade.delta)} 项功能及依据变化]({ref}-features.csv) · [编号复核]({ref}/numbering.psv)
+
+**优先关注新版外观保存。** 原版工作台只改主题也提交两组菜单数据，当前 Rust 处理器拒收请求并返回 HTTP 422。按新版请求复核后，{changes["Rust 判定变化"]} 项旧功能从「已实现」改为「部分实现」。见 [运行证据与限制](crosscheck.md) 和 [Rust 差距](gaps.md)。
+
+{effects}
+
+每个编号只计一次。使用上表顺序，优先标记 Rust 判定改变。仅行号变化要求前后引用的路径和对应行文本都相同。原条目未改仅说明该条结构化记录与评审未改，不能由此推断底层实现没有任何变动。
+
 ## 使用入口
+
+- [本轮新增](index.html#features?delta=新增)可与功能域、Rust 状态、验证或评审筛选组合使用。进入[代码核销](index.html#files?tab=commits)查看每次主线提交、文件变化及功能变化，点击编号可跳回完整条目。
 
 - 下载单个 `index.html`，在浏览器本地打开即可搜索，页面自带数据。GitHub 源文件预览不运行脚本。输入 `/` 聚焦搜索，也可在地址尾部加 `#F12-003` 定位一条。单独输入完整编号可精确定位，多词按同时命中筛选。展开查看操作条件、原生协议、实现位置、失败分支、测试和验收。
 - 在「[方案对照](index.html#review)」中组合筛选领域、Rust 状态、建议、参考项目、对照关系及重点问题。比如打开 `#review?project=gateway&action=调整` 查看引用 Gateway 的调整项。检索和导出均可离线完成，点击外部源码链接才访问 GitHub。
@@ -62,7 +80,7 @@ def overview(r):
 
 {grades}
 
-各列按同一批功能独立计算，不能相加。综合按最强已登记证据展示。主线列含独立前端和模拟后端。Rust 列只计算 Rust 专用文件中的静态测试关联，不把共享前端或 Python 通过结果算给 Rust。反向匹配的测试声明单独标记。用例自身通过时，若只核对了测试夹具或相邻行为，功能只记间接关联。[证据范围](evidence-scope.psv)逐项说明本轮复查确认的限制。
+各列按同一批功能独立计算，不能相加。综合按最强已登记证据展示。主线列含独立前端和模拟后端。Rust 列只计算固定快照中 Rust 专用文件的测试关联。额外的[外观兼容探针](crosscheck.md#原版设置面板兼容性)独立展示，不把共享前端或 Python 通过结果算给 Rust。反向匹配的测试声明单独标记。用例自身通过时，若只核对了测试夹具或相邻行为，功能只记间接关联。[证据范围](evidence-scope.psv)逐项说明本轮复查确认的限制。
 
 实现判定中的「待核实」只用于暂不能判断代码状态的条目。另有 **{s["open"]} 组运行条件或专项证据**待核实，见 [专项列表](crosscheck.md#待核实场景) 和 [逐项明细](open.csv)。其中包括尚未完成的 Windows 和 Apple Silicon 实机验证。
 
@@ -71,7 +89,7 @@ def overview(r):
 | 对象 | 固定提交 | 范围 |
 | --- | --- | --- |
 | 主线 | `{BASE["main"]}` | {s["files"]["main"]} 个受控文件，含文档、模板、资源和历史保留项 |
-| `feature/rust-rc-server` | `{BASE["rust"]}` | {s["files"]["rust"]} 个新增文件，公共路径比对 Git 对象 |
+| `feature/rust-rc-server` | `{BASE["rust"]}` | 增量扫描 {s["files"]["rust"]} 个文件，另列 [{u["support"]} 个旧清单及工具](support-files.csv)，公共路径比对 Git 对象 |
 
 [文件表](files.csv) · [接口入口](interfaces.csv) · [WebSocket](websocket.csv) · [原生协议](protocol.csv) · [数据库迁移](migrations.csv) · [控件与后台](controls.csv) · [测试用例](tests.csv) · [完整核销明细](code-units.csv.gz) · [机器统计](stats.json)
 
@@ -124,6 +142,10 @@ def gaps(r):
 固定 Rust 版本可以从命令行启动并托管原版工作台，已支持部分核心会话操作。以主线行为计，**{s["status"]["部分实现"]} 项部分实现、{s["status"]["占位实现"]} 项占位、{s["status"]["未实现"]} 项未实现、{s["status"]["待核实"]} 项实现状态待核实**，合计 {s["gaps"]} 项需继续处理。其余分为已有实现、前端直接复用和无需迁移。每一项的位置、原因和验收条件见表格或网页。未开展本轮之外的补功能或发布。
 
 ## 首期可用范围
+
+**本轮兼容性变化。** 先核对 {feature("F21-001")} 的 `PUT /api/v2/appearance`。旧字段可保存，新工作台携带任一菜单字段时 Rust 返回 422。建议保持严格校验，同时补齐两区列表、区分缺省与显式清空、同修订写入和按主体发出通知。需要结合 {feature("F21-085")}、{feature("F21-088")} 和 {feature("F21-092")} 验证丢回执、旧客户端与提醒撤回。该问题影响已交付的设置入口，建议在全面迁移个人功能前处理。
+
+本轮增加 {s["upgrade"]["categories"]["新增"]} 个行为编号。其中 {s["upgrade"]["newStatus"]["前端直接复用"]} 项属于可复用的页面行为。其余涉及 {feature("F18-095")} 的用量补读、{feature("F18-107")} 的空闲重拟、{feature("F21-098")} 的个人库忙时重试等。终端打开仍受 {feature("F20-001")} 限制。详见 [逐项变化](updates/{r.upgrade.key}-features.csv)。
 
 **优先核对多设备写入和原生交互边界。** Linux 隔离双客户端能够演示发送、指定轮次追加、审批、提问、手动恢复。仍需补齐目录及写出前授权复核、回执与重连语义、增量恢复、交互边界，并在两个新平台复验。真实 Windows 和 macOS 运行结论保留在[待核实场景](crosscheck.md#待核实场景)。
 
@@ -199,7 +221,8 @@ def coverage(r):
 
 {files}
 
-- 两棵树分别导出并逐文件对照 Git blob。主线所有文件都在文件表中，包括二进制资源、生成物和无提取单元的说明文件。Rust 侧新增文件单独扫描，主线同路径以主线版本为准，两个对象编号均列出。本基线还修改了忽略文件、README 和三份导航或交接文档，未改主线前后端及测试。
+- 两棵树分别导出并逐文件对照 Git blob。主线所有文件都在文件表中，包括二进制资源、生成物和无提取单元的说明文件。同路径以主线版本为准，列出双方对象。后端基线与主线的同名差异为忽略文件、README 和三份导航或交接文档，前后端及测试一致。
+- 后端基线共 {s["totalFiles"] + s["upgrade"]["support"]} 个文件。{s["files"]["main"]} 个主线文件与 {s["files"]["rust"]} 个增量文件参与功能盘点。其余 {s["upgrade"]["support"]} 个仅存在于后端分支的旧版盘点工具和资料[逐文件核对 Git 对象](support-files.csv)，避免对上版清单递归提取。另见[主线文件变化](updates/{r.upgrade.key}-files.csv)与[逐提交记录](updates/{r.upgrade.key}-commits.csv)。
 - 主线 `backend/` 有 {s["units"]["backend/"]:,} 个单元，{s["basis"]["backend/"].get("专用", 0)} 个位于保留或技术排除区段，其余都有关联编号。主线前端识别 {eligible["control"]} 个可操作元素或语义控件、{eligible["event"]} 个事件或双向绑定、{eligible["network"]} 个网络调用及其封装，共 {sum(eligible.values()):,} 处，{s["explicitControlBindings"]:,} 处有区段关联。一个控件可产生多处登记，一次 HTTP 请求也可能经过多个封装。Web Locks 的同名 request 只作浏览器协调调用登记。可见文案、条件、组件、存储、生命周期钩子、媒体规则和工作线程另行查验。
 - 按装饰器和 OpenAPI 对比 {s["httpPaths"]} 条路径，**{routes}/{BASE["operations"]}** 个 HTTP 操作全部关联。还检查了 8 个公开 GET、1 个静态挂载和 2 个 WebSocket 通道。Rust 扩展单独登记。详见 [接口表](interfaces.csv)。
 - 契约声明 {ws["events"]["types"]} 种工作台消息和 {ws["terminal"]["types"]} 种终端消息，加上控制及传输边界共 [记录 {len(r.channels)} 项](websocket.csv)。[原生协议表](protocol.csv) 登记 {len(r.protocol)} 个去重名称，含辅助脚本、探测名和消息标记。它与官方 schema 的抽样核验分母不同。
@@ -230,6 +253,9 @@ def coverage(r):
 
 
 def crosscheck(r):
+    probes = md_table(
+        ["编号", "操作", "Rust 隔离观察"], ([feature(k), r.by_id[k][1], v] for k, v in r.observations.items())
+    )
     run_rows = md_table(
         ["批次", "范围与环境", "结果", "命令或方法", "观察及限制"],
         (
@@ -277,9 +303,17 @@ def crosscheck(r):
 
 ## 验证批次
 
+两项结果需要单独看。原版工作台更改主题在隔离 Rust 服务复现 422，详见 [请求字段对照](updates/{r.upgrade.key}.md)。另一次主线计划同步探针等待设置回执 12 秒后超时，定向复测与整组重跑通过，首轮失败原因待查。下表保留三次记录，静态用例只统计一次。
+
 {run_rows}
 
 无障碍扫描保留的人工检查项为 {", ".join(f"`{key}`" for key in result["accessibilityIncomplete"])}。WebKit 运行在 Linux，未以此认定 Safari 或 macOS 实机验收通过。
+
+## 原版设置面板兼容性
+
+使用 [Chromium 交互](../../scripts/feature-inventory/probe-appearance.mjs) 和 [回读探针](../../scripts/feature-inventory/probe_appearance.py) 在合并后的 Linux 可执行文件上核验。每次只改一个设置，重开面板检查服务器结果。另用 HTTP 对照提交区分修订过期与字段拒收。仅测设置保存，未实际投递通知或操作真实会话。这组探针由盘点工具新增，不改变两棵固定 Git 树的测试注册数量及通过等级。
+
+{probes}
 
 ## 平台跳过位置
 

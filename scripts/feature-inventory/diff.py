@@ -4,6 +4,7 @@ import argparse
 from collections import Counter, defaultdict
 from contextlib import redirect_stdout
 from functools import cache
+import hashlib
 import io
 import os
 import re
@@ -94,7 +95,29 @@ def previous_rows(repo, ref):
     return result
 
 
-def id_diff(before, after):
+def row_pair_digest(before, after):
+    """A continuity review applies only to the exact two rows compared."""
+    return hashlib.sha256(("\n".join("|".join(r) for r in (before, after)) + "\n").encode()).hexdigest()
+
+
+def continuity(doc, base):
+    path = doc / "updates" / base["main"][:8] / "numbering.psv"
+    checked = {}
+    if path.is_file():
+        for line in read(path).splitlines():
+            key, digest, reason = line.split("|")
+            require(
+                key not in checked
+                and re.fullmatch(r"F\d{2}-\d{3,}", key)
+                and re.fullmatch(r"[0-9a-f]{64}", digest)
+                and len(reason.strip()) >= 12,
+                f"编号复核格式有误 {key}",
+            )
+            checked[key] = (digest, reason)
+    return checked
+
+
+def id_diff(before, after, checks=None):
     """A title move is a review signal. Identical wording alone cannot prove that IDs were reused."""
     modified, suspect, moved, out_of_order, non_append = [], [], [], [], []
     high, last = defaultdict(int), defaultdict(int)
@@ -123,15 +146,23 @@ def id_diff(before, after):
         if old - new and new - old:
             moved.append({"title": title, "from": sorted(old - new), "to": sorted(new - old)})
     deleted = sorted(before.keys() - after.keys())
+    accepted = {
+        key: checks[key][1]
+        for key in suspect
+        if checks and key in checks and checks[key][0] == row_pair_digest(before[key], after[key])
+    }
+    unresolved = [key for key in suspect if key not in accepted]
     return {
         "added": sorted(after.keys() - before.keys()),
         "modified": modified,
         "deleted": deleted,
         "possible_reuse": suspect,
+        "reviewed": accepted,
+        "unreviewed": unresolved,
         "possible_renumbering": moved,
         "out_of_order": out_of_order,
         "non_append": non_append,
-        "blocked": bool(deleted or suspect or moved or out_of_order or non_append),
+        "blocked": bool(deleted or unresolved or moved or out_of_order or non_append),
     }
 
 
@@ -275,7 +306,10 @@ def run(args, repo=ROOT, base=BASE, doc=DOC, get_ledger=inventory):
     if args.previous:
         ref = commit(repo, args.previous)
         current = rows((p.stem, read(p)) for p in sorted((doc / "domains").glob("F*.psv")))
-        report["catalog"] = {"previous": ref, **id_diff(previous_rows(repo, ref), current)}
+        report["catalog"] = {
+            "previous": ref,
+            **id_diff(previous_rows(repo, ref), current, continuity(doc, base)),
+        }
     primary = tree(repo, base["main"])
     for side in ("main", "rust"):
         target = commit(repo, getattr(args, side + "_ref") or base[side])
@@ -288,7 +322,9 @@ def main(argv=None):
     parser.add_argument("--main-ref", help="主线待核查的本地提交，默认固定基线")
     parser.add_argument("--rust-ref", help="Rust 待核查的本地提交，默认固定基线")
     parser.add_argument("--previous", help="与当前 domains 清单对照的历史清单所在 Git 提交")
-    parser.add_argument("--strict-ids", action="store_true", help="编号丢失、疑似复用或重排时返回 1")
+    parser.add_argument(
+        "--strict-ids", action="store_true", help="编号丢失、存在未复核的疑似复用或重排时返回 1"
+    )
     parser.add_argument("--output", default="diff.json", help=".local/feature-inventory/ 内的 JSON 文件名")
     args = parser.parse_args(argv)
     if args.strict_ids and not args.previous:
@@ -315,7 +351,8 @@ def main(argv=None):
     if args.previous:
         c = report["catalog"]
         print(
-            f"清单新增 {len(c['added'])}，修改 {len(c['modified'])}，删除 {len(c['deleted'])}，编号需复核 {c['blocked']}"
+            f"清单新增 {len(c['added'])}，修改 {len(c['modified'])}，删除 {len(c['deleted'])}，"
+            f"已复核 {len(c['reviewed'])}，编号存在未决项 {c['blocked']}"
         )
     print(output.relative_to(ROOT))
     return int(args.strict_ids and report["catalog"]["blocked"])

@@ -38,6 +38,25 @@ def joined(items):
     return ",".join(sorted(set(items)))
 
 
+def appearance_observations(summary, items):
+    """Expose post-merge browser observations without inflating the pinned test count."""
+    checks = defaultdict(list)
+    for row in summary["cases"]:
+        key = row["id"]
+        require(key in items, key)
+        if row.get("skipped"):
+            note = row["key"] + " 对应的终端页签隐藏，未验证保存"
+        else:
+            note = f"{row['key']} 单项提交通过主线模型校验，Rust 返回 HTTP {row['status']}，面板提示未确认保存，回读修订为 {row['revision']}"
+        checks[key].append(note)
+    codes = summary["status"]
+    checks["F21-006"].append(
+        f"提交同一过期修订，完整设置返回 HTTP {codes['stale_stock']}，仅省略两组菜单字段返回 HTTP {codes['stale_legacy']}，最终修订仍为 {summary['finalRevision']}"
+    )
+    require(all(items[k][9] != "已实现" for k in checks), "专项不兼容与实现状态矛盾")
+    return {k: "。".join(checks[k]) for k in sorted(checks)}
+
+
 def tally(values, keys):
     result = Counter(values)
     require(not result.keys() - set(keys), "出现未核实的统计值")
@@ -112,6 +131,11 @@ def interfaces(ledger):
     """Keep static declarations and executable behavior separate."""
     normal = stock()
     partial = {normal[shape(s["method"] + " " + s["path"])]: s["missing"] for s in ledger.stubs["partial"]}
+    # The registry describes route availability. Check payload compatibility separately.
+    partial["GET /api/v2/appearance"] = ["读取旧版外观，尚无两组菜单字段与联读，见 F21-090"]
+    partial["PUT /api/v2/appearance"] = [
+        "隔离工作台只改主题实测 422，任一新增菜单字段均被拒，见 F21-001 和 APPEAR"
+    ]
     for item in ledger.stubs["websocket"]:
         partial["WS " + item["path"]] = item.get("missing", [])
     rows = []
@@ -148,8 +172,12 @@ def interfaces(ledger):
             ]
         )
     extra = ledger.rust[EXTRA]
-    require('app.mount("/assets"' in source(PUBLIC_FILE)[651], "复核 /assets 挂载")
-    ids = ledger.ranges[PUBLIC_FILE][652] | ledger.anchors[PUBLIC_FILE][652]
+    mounts = [
+        i for i, line in enumerate(source(PUBLIC_FILE), 1) if 'app.mount("/assets", PublicAssets(' in line
+    ]
+    require(len(mounts) == 1, "复核 /assets 挂载")
+    mount = mounts[0]
+    ids = ledger.ranges[PUBLIC_FILE][mount] | ledger.anchors[PUBLIC_FILE][mount]
     require(bool(ids), "挂载未关联")
     rows.append(
         [
@@ -157,7 +185,7 @@ def interfaces(ledger):
             "挂载",
             "/assets",
             joined(ids),
-            PUBLIC_FILE + ":652",
+            f"{PUBLIC_FILE}:{mount}",
             "PublicAssets",
             "静态回退",
             RUST_WEB + ":195",
@@ -230,6 +258,7 @@ class Report:
         self.proof = Evidence(l)
         self.rows = l.rows
         self.by_id = {r[0]: r for r in self.rows}
+        self.observations = appearance_observations(self.proof.results["appearanceCompatibility"], self.by_id)
         self.findings = list(table("findings.psv", 6))
         self.open = list(table("pending.psv", 5))
         self.blockers = defaultdict(list)

@@ -1,0 +1,171 @@
+﻿路径,分类,归类理由,Git blob
+docs/feature-inventory/AUTHORING.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,29b65eb693d9931b02be7da86ec996b4b659661a
+docs/feature-inventory/README.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,1b16a4137ade7aa0958fd135deb8329ce872971d
+docs/feature-inventory/baseline.json,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,a25887892776fa6eff0f8f32223249622808fdb9
+docs/feature-inventory/bindings/access-core.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,96a5cfc3dbbec4fe5b0e2a0ee3b4089d1eb80356
+docs/feature-inventory/bindings/access-rust.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,1c7b3d94ebd1a6f99618156b5c6002230e8d9e4d
+docs/feature-inventory/bindings/access-tests.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,c3bdde0d37fd3afe58c83650211ea1f010458733
+docs/feature-inventory/bindings/access-view.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,67ac2aafb180a8a8762408e2fc5b033396f7917e
+docs/feature-inventory/bindings/access.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,6475c5933291002b7e6f7109d285cc18dbcd3b1e
+docs/feature-inventory/bindings/adapter-review.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,9e1c8f3f44600acef908610050337e0d4544284a
+docs/feature-inventory/bindings/backend.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,a48fb7d364c31fe4b7ebf55c743bf4a76386a2e6
+docs/feature-inventory/bindings/config.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,613e48b78a90d2e0dfb6eff74c3e2eb8fe6c0c5b
+docs/feature-inventory/bindings/identity.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,8e5883b4d175be17d3cd1109d30c1ab5c8c44f9c
+docs/feature-inventory/bindings/labels.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,dfb8d8cfcd289afd0ca2da4747bff33c5bf8ab52
+docs/feature-inventory/bindings/live-core.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,a2f12327f92d04081d2db89d7c1f02d28cd388ff
+docs/feature-inventory/bindings/live-tests.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,787381b182561d27ea1c7cd7bb58957a0daf553c
+docs/feature-inventory/bindings/live-view.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,bdfcb53ffc949308cb66e0e943a25441957b30d5
+docs/feature-inventory/bindings/live.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,bd40ad6b20a791b2a8b937183883b042998d099e
+docs/feature-inventory/bindings/operations.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,1c24949e21feb8eb9f9e44e00d953a31df9d7363
+docs/feature-inventory/bindings/review.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,f850ef8c904f7e4acd36fdee08f27728200e3618
+docs/feature-inventory/bindings/rust.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,f8f6de0d92765141c46da992aee7bc7b6042229c
+docs/feature-inventory/bindings/session-core.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2c06e8fbec6d0d515415288fa993bf8219c33a0e
+docs/feature-inventory/bindings/session-tests.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,9f2ece8c100a3f5785fd8ffe25eca36dca91dc3b
+docs/feature-inventory/bindings/session-view.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,5afaa48373e5ab0d8d69e323f1d523f4b1bf6ee7
+docs/feature-inventory/bindings/session.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,efe13c4227b43f880672ca65bcab0612c0e1ed3d
+docs/feature-inventory/bindings/shell-core.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,d9aaf89f83c9cbdc51b44072849050f8b7ebbb6d
+docs/feature-inventory/bindings/shell-tests.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,59a8299b5fc5210766a3e11484b74fb697715dee
+docs/feature-inventory/bindings/shell-view.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,c55d4c05c1264ec9d3c2f8ab28b975118515675f
+docs/feature-inventory/bindings/shell.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,1bd2fe22903a6c8baa1f547640cfdc59e4ef15fa
+docs/feature-inventory/bindings/stream-rust.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2764dc0507a8416dc7bcf2f85e8f82a54bd53bc1
+docs/feature-inventory/bindings/stream.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,5484b86e297e34e7296bcaa540975f23a6bacde0
+docs/feature-inventory/bindings/tools.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,bc07d30b09d975090013096641d442b87c89e61e
+docs/feature-inventory/bindings/workspace-rust.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,a4143280e66cfe0b8634b9d185ea6d8bbbe6294b
+docs/feature-inventory/bindings/workspace.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,ee0b2227ddd9ee1a9384cad6f08c9ed34e0a359c
+docs/feature-inventory/channels.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,afcf18864cfec330b475ae1e81e6b7bf5dd6dd2b
+docs/feature-inventory/code-units.csv.gz,历史清单与说明,前次清单及说明，不再次提取为产品功能,707e3876f7b2fe3a4906341c79c0a347fd2c65a6
+docs/feature-inventory/comparison/README.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,83bd9ff48e8afd02e69e2f6e755550cb897c9811
+docs/feature-inventory/comparison/by-domain/F01.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,8fff00e7965f13a02fb614d55d3cb89a79eecdb1
+docs/feature-inventory/comparison/by-domain/F02.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,e4067a0b1f0f8d5071ef4cbce7a012d5e5c4abe1
+docs/feature-inventory/comparison/by-domain/F03.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,b6ebadeab1581acd81dea7f7253d4465f3a87d7f
+docs/feature-inventory/comparison/by-domain/F04.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,db49fbd7c083f1091cd7fac984db1db8111d8e15
+docs/feature-inventory/comparison/by-domain/F05.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,7ed731156a5cbb8b2dbdcf7acb919d573dd6ccef
+docs/feature-inventory/comparison/by-domain/F06.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,e4310527a0ebdf112d2ea48e315046b00739030f
+docs/feature-inventory/comparison/by-domain/F07.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,c6a8f88def3a4e069a4c3f0dd7c55c2770551237
+docs/feature-inventory/comparison/by-domain/F08.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,dc0fc86ac24d6291486ea71d4ea1a7fb6c697ee6
+docs/feature-inventory/comparison/by-domain/F09.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,adc4884b4206e24a35529b7e5343a5f9490d9716
+docs/feature-inventory/comparison/by-domain/F10.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,4233d9ee9cc3aaccebce2d4c01198ae696e499a8
+docs/feature-inventory/comparison/by-domain/F11.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,e37118d77d7f5829785b7ae251640658ab0fcc98
+docs/feature-inventory/comparison/by-domain/F12.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,eb3b24d1cf0f05e13b81ef02f035609b86765e6e
+docs/feature-inventory/comparison/by-domain/F13.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,1b93555ef0bd75a00e4b691f67073be062b75d32
+docs/feature-inventory/comparison/by-domain/F14.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,c2d71b4698f2423ca53635be66f7b0a3b458191d
+docs/feature-inventory/comparison/by-domain/F15.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,4e9e4b616b6813ec59b7ae60abe691f15e9048e9
+docs/feature-inventory/comparison/by-domain/F16.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,b539ec906ba6bee41ee1b928f298ebb288fe77c6
+docs/feature-inventory/comparison/by-domain/F17.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,93a73eb7c05b5a50d96aa2e5901e13285f2ef74d
+docs/feature-inventory/comparison/by-domain/F18.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,0f140f835c36aa779d03d47338aa37875549fc2f
+docs/feature-inventory/comparison/by-domain/F19.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,6f0ad25ebff712be9587a4e646310a9b8e8b3a08
+docs/feature-inventory/comparison/by-domain/F20.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,2179951431111dac72b6fa569cdaa56bb1c211a9
+docs/feature-inventory/comparison/by-domain/F21.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,9e5753fccc8b686b78a031d23be05003ba5dd45d
+docs/feature-inventory/comparison/by-domain/F22.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,4984c9a91fcc020ea9933b33ede0b189e0fc7d4d
+docs/feature-inventory/comparison/by-domain/F23.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,078eedb69e555c91f524947331a7a6efa608e119
+docs/feature-inventory/comparison/by-domain/F24.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,e6da4f095866e6e4b4415b00f2e6bb79fbd50457
+docs/feature-inventory/comparison/evidence.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,7aa9c36cf959f632d3144d1673d7248f54356aaa
+docs/feature-inventory/comparison/evidence/A.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,1743395b9c8bee9396a5f1a2e625302178a4352c
+docs/feature-inventory/comparison/evidence/B.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,54a0d142d45564ed652538e3e3622544514d1c93
+docs/feature-inventory/comparison/evidence/C.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,8d8e2adc97f58b72729f9124d6393bee9ae76d11
+docs/feature-inventory/comparison/evidence/D.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,cecc9d47c4e173f474b70815477eedddffc7a6f9
+docs/feature-inventory/comparison/examples.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,b9feeec5410c99c61e315f551c9dcd396a0d2148
+docs/feature-inventory/comparison/focus.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,747e5269be12f38cbb3c111a719cb9854c8db22e
+docs/feature-inventory/comparison/projects.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,cc2cafff838854a27b1ba495458771f26052a416
+docs/feature-inventory/comparison/recommendations.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,966807c8c2927bdbe052677ab84fe6847707fc37
+docs/feature-inventory/comparison/reviews/F01.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,986bb96b9728ecea1073c7635174d45ffa13ccbe
+docs/feature-inventory/comparison/reviews/F02.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,10a20181e9c58744c71876ee7c461f17615e0c57
+docs/feature-inventory/comparison/reviews/F03.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,e7a00031c0a56f4c8e8a9ec75cad327757eb5b11
+docs/feature-inventory/comparison/reviews/F04.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,c54ec5fc92528e95e1cf6c88224f22ac18279b65
+docs/feature-inventory/comparison/reviews/F05.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,247e753d6ebf765c9b291041f3aa145209e80844
+docs/feature-inventory/comparison/reviews/F06.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,7d90fb16430b7e71ca077b80e0b3b463baaf3c9e
+docs/feature-inventory/comparison/reviews/F07.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,713273b0cac8cd42fc58822b6e909d7dd3b281c3
+docs/feature-inventory/comparison/reviews/F08.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2c51b48e4214c641d2b185007333e2b6dbcf7209
+docs/feature-inventory/comparison/reviews/F09.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,ad83176d1076ba556324ae8b63eb1480cc153c29
+docs/feature-inventory/comparison/reviews/F10.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,e8bcdfeced207ea931c3976e7b05d8aa1026b373
+docs/feature-inventory/comparison/reviews/F11.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,d6fa21a2217ac248da0056dd5d27253cb477566d
+docs/feature-inventory/comparison/reviews/F12.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,10afa3dba63d9caa55bae944fd194e64b55fa34d
+docs/feature-inventory/comparison/reviews/F13.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,f7189764889568a0b4ba342a955ac2f1da805eb9
+docs/feature-inventory/comparison/reviews/F14.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,6253c7dd2c95cfa03c4713bbc2f6997a22482d03
+docs/feature-inventory/comparison/reviews/F15.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,0a4f3dc8c9689b6d244a14a282dba29d7b55ad19
+docs/feature-inventory/comparison/reviews/F16.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,ffe35ade61ce11ea5c9d0a96933584a86006339a
+docs/feature-inventory/comparison/reviews/F17.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,9078fa8f457e704e20d460d0c4259534a306f521
+docs/feature-inventory/comparison/reviews/F18.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,c8a3225225ae6e2fa0d6280447089f1302cead9d
+docs/feature-inventory/comparison/reviews/F19.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,a2243712a611e8adb2e110dccfd5446b4ee3aa88
+docs/feature-inventory/comparison/reviews/F20.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2e25e16919365bc6d2e92bf95f71e894dd707341
+docs/feature-inventory/comparison/reviews/F21.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2a378dbc50fb9df7b70dddb87d8380048fe6840e
+docs/feature-inventory/comparison/reviews/F22.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,fbf3ecddf8ad7377223a9a3b926e8f51381f6b9f
+docs/feature-inventory/comparison/reviews/F23.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,be24a8fc796b3828ccc632020c6d1555555f429f
+docs/feature-inventory/comparison/reviews/F24.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2bbe20401781ba4ced3d338085e16ca5073a7727
+docs/feature-inventory/comparison/source-lock.json,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,c3f1fe75b701b4b7098f87a886b9db9dcbf80e7f
+docs/feature-inventory/comparison/stats.json,历史清单与说明,前次清单及说明，不再次提取为产品功能,dc0bd0cfdfb469b9ffd2f7e8ad4a468f4f9da1b9
+docs/feature-inventory/controls.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,5b05ee80e2b2c319ac0e43b46e710e0030b4111a
+docs/feature-inventory/coverage.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,ab877d9cb874b6c634a508bcb6898ea8cdd0103b
+docs/feature-inventory/crosscheck.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,580d116bec42eb7cfab85d484efaf7e0c344a9a6
+docs/feature-inventory/domains.json,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,ce9ef87e1db85f9dffc95359e7c8c3e8b2ba1cbe
+docs/feature-inventory/domains/F01.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,9e880a50d461f2063e200a2583934ef723bcb519
+docs/feature-inventory/domains/F02.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,4713cfae5ac6b7a017faf69afd12f924742bf022
+docs/feature-inventory/domains/F03.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,6bcf9d1107dee8895e5aa5d6ba8f639b4bd92e56
+docs/feature-inventory/domains/F04.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,f06bae4164e29ba675ee7e5bc319b6975ba91194
+docs/feature-inventory/domains/F05.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,e66626d8b884fad5c7a59295e62025cfe8d70673
+docs/feature-inventory/domains/F06.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,12a77e383171b5eae19fce5bc00cd63a7fc16564
+docs/feature-inventory/domains/F07.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,a7b86a3a4ee274a0cbd809a793efd41b220592ec
+docs/feature-inventory/domains/F08.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,47e196bc3d1acd0c6655cf8893705158d7beae37
+docs/feature-inventory/domains/F09.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,c12004b9abe64bf70e7acf6e634a9ad2d7afbb05
+docs/feature-inventory/domains/F10.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2a708779aa473cc857287e4ff46d1b414d791990
+docs/feature-inventory/domains/F11.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,9fcd02308e5604c8c01c91f081b0fe75d37bd617
+docs/feature-inventory/domains/F12.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,ce57f017500e00404e5e3446f4e396f6369f3ec1
+docs/feature-inventory/domains/F13.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,c33bc5ba951a5dd051996ee48bddfa1480c93f35
+docs/feature-inventory/domains/F14.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,dbd4c1fd95da39bfcfdbed311ce6847113f18565
+docs/feature-inventory/domains/F15.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,340587cb00ff84192c39a1dfad3508db1e0d03c2
+docs/feature-inventory/domains/F16.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,71215f83938667a40f5f3ecc341057bfaaaf0655
+docs/feature-inventory/domains/F17.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,188a7e9a31e9b1a9e10b379d316ae154c773d583
+docs/feature-inventory/domains/F18.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,99f5b5bb4f850ef9cc37711040ded34743f0c163
+docs/feature-inventory/domains/F19.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,fd8fc367cca23d1b967d1b1a4e0c392b3ed80d66
+docs/feature-inventory/domains/F20.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,1bf956e500d1ba56c2d3b423b64eed7696344906
+docs/feature-inventory/domains/F21.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,0ed5bde36232de9f328fd0452f40ecaf5cfba349
+docs/feature-inventory/domains/F22.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,2cc3a5ce20a406e48a5141be75e567f8ef7c9a55
+docs/feature-inventory/domains/F23.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,69130570651e7226a7ee5f87306c59d5d783c09f
+docs/feature-inventory/domains/F24.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,7b84da9844e5ffa24de9457741d9f0d369a9e542
+docs/feature-inventory/evidence-scope.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,5837538ea25a205d23ce2cbda87c51d71c4f20a7
+docs/feature-inventory/evidence.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,84724bc79fcc9e7ebe0e146cdab31b02c03259ab
+docs/feature-inventory/exclusions.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,6c1d4b3e85c59d409bbb853f197b75f898444aa1
+docs/feature-inventory/features.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,308abb50d06c2d7c5f4600f87a54cff333af6ce4
+docs/feature-inventory/files.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,a60b561bdd0797de4f513d82fb7f19c0c59e4acb
+docs/feature-inventory/findings.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,147e26cbac39a0deefe0eb3d2806392a4565a4f9
+docs/feature-inventory/gaps.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,2438d7731f5afffd50bc5998a4edc0a73afa6a88
+docs/feature-inventory/gaps.md,历史清单与说明,前次清单及说明，不再次提取为产品功能,c19223a4631ae1d18be20643558e59aecd451676
+docs/feature-inventory/helpers.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,eea1ac1e3053495cd1a1186591a8361840237ac4
+docs/feature-inventory/index.html,历史清单与说明,前次清单及说明，不再次提取为产品功能,d230bd3006c90eccd48c50d888ecbd8a3a24d34e
+docs/feature-inventory/interfaces.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,a7f7be190abb4439f6398571658b1d78eddd1dde
+docs/feature-inventory/migrations.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,c472a99e3185d96219e1eb270c2d8c7f1a130aeb
+docs/feature-inventory/migrations.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,864e736c2398d610f0813f48679c6327e40dfe45
+docs/feature-inventory/open.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,e9440ad35a3bf8ae26d5470dc5ba2d19cb0e76fb
+docs/feature-inventory/pending.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,dc6b2c807a9e8557ba764956c8075145dc4f2679
+docs/feature-inventory/priorities.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,68fd68b15077b23a5ad7a78f5f2be9b9e5fbb27a
+docs/feature-inventory/protocol.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,54cd752f83afef28f05a62221bd642f38aebb222
+docs/feature-inventory/protocol.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,f227c96e7f4b4ba4d2d7f78969b25e602b4285f3
+docs/feature-inventory/results.json,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,774cf45693997ea39f6c0e547371c0eed7aa5176
+docs/feature-inventory/runs.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,554235544fa059866ec32fbac3328abc54f65ccc
+docs/feature-inventory/scope.psv,历史清单数据,上版人工底稿或固定证据，保留用于增量复核,ef1efecce31f3ffa83e15c1b5659b6342f768a34
+docs/feature-inventory/stats.json,历史清单与说明,前次清单及说明，不再次提取为产品功能,88226516447bebfcb2874aa271e16451ca301fd7
+docs/feature-inventory/tests.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,316193b4e1bd9893f88b841ba59947c231f10312
+docs/feature-inventory/websocket.csv,历史清单与说明,前次清单及说明，不再次提取为产品功能,6c9c264e57a8d72dc939edc532b8d45d06b50e72
+scripts/feature-inventory/bindings.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,c999991ea18846a4b60d95cb69d0117ce5e24240
+scripts/feature-inventory/build.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,49e252063225d8537132868418339dce6c501f3a
+scripts/feature-inventory/catalog.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,278d7117e910e4580341d1dc45ff87b884ad49b5
+scripts/feature-inventory/check-page.mjs,盘点工具,构建或核查清单使用，不随 Rust 服务运行,5c21c30de06fa61252085f3204327b59522b69f6
+scripts/feature-inventory/check_comparison.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,384579c502b4fc3470f30cceb3ab31423eda56c4
+scripts/feature-inventory/check_diff.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,e9d9d1655157e616f198049e15ce3fabae863dc6
+scripts/feature-inventory/common.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,4bbc91011808a72877256a674e326337550f2b09
+scripts/feature-inventory/comparison.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,b91a42c79f2a37c507ce92145c6ae40ebde276ed
+scripts/feature-inventory/comparison_reports.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,9f812b8a2bcdc4f4c1332623633f85c9f1ac3cd3
+scripts/feature-inventory/diff.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,bc0e8efd62ce4559daa7797e27cdc445ddbe5339
+scripts/feature-inventory/evidence.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,aeb4b645a4b57e0e8ffb25277328f67eed31371f
+scripts/feature-inventory/ledger.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,cc63cb0c610630e3872134ed2ba87b7514120ea0
+scripts/feature-inventory/page.css,盘点工具,构建或核查清单使用，不随 Rust 服务运行,048c863fd94a2849239cacf02022352eda12bf14
+scripts/feature-inventory/page.js,盘点工具,构建或核查清单使用，不随 Rust 服务运行,79607e0c3737133e89e42eca54cda2aa6ead167a
+scripts/feature-inventory/report_data.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,221959ef4e9aeebef0f065a9b8fa263678dc20fa
+scripts/feature-inventory/reports.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,0602a49d10f6f73ad8dbcf20d9ee369852259144
+scripts/feature-inventory/reverse_check.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,0c12e6820ac92e4edf96166efcfc4cf3d4e2d47b
+scripts/feature-inventory/routes.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,3ced7b60d5fbe09ac2ed101a13db7d07ba446729
+scripts/feature-inventory/scan.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,1d7be695f9f12c890eb7e61f4ce1d9117d993dc5
+scripts/feature-inventory/tables.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,d3f3c987d331c48b52a7cad80e534f4f61c8cbcc
+scripts/feature-inventory/template.html,盘点工具,构建或核查清单使用，不随 Rust 服务运行,65e1aabe39ccc2f7081e0ce3bf5985039852aba6
+scripts/feature-inventory/web-scan.mjs,盘点工具,构建或核查清单使用，不随 Rust 服务运行,eef95f330ff123ac0bb14225e48687a188601128
+scripts/feature-inventory/web_page.py,盘点工具,构建或核查清单使用，不随 Rust 服务运行,57848b543cbc964196527316ee13e81f1a72095d

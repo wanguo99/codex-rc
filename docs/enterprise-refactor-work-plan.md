@@ -1,5 +1,13 @@
 # Codex RC 优化重构开发工作计划
 
+## 2026-12-27 后端开发分支同步主线与功能复核
+
+本地 `main` 从 `427337c0` 快进至 `origin/main` 的 `7fa96714`。在 `feature/rust-rc-server` 上将主线合并进后端分支，合并提交 `2b241cbf` 的父提交依次为原后端 `685d07e4`、主线 `7fa96714`。两份工作交接保留双方记录。主线前后端、测试及两个 v2 契约与后端分支相同，Rust 源码沿用第一父提交。`feature/rust-rc-frontend` 独立工作树未更新。没有向主线写入分支改动、接管旧库、变更版本或部署服务。
+
+[增量审查](feature-inventory/updates/7fa96714.md)覆盖 11 次提交、111 个文件。保留 1,247 个编号，增加 102 个，现有 [1,349 项功能](feature-inventory/README.md)及[逐项评审](feature-inventory/comparison/README.md)。737 个主线文件和 45 个增量文件共 125,412 个扫描单元，旧清单及工具 170 项另列。独立反查中 113 个 HTTP 操作、66 项 WebSocket 行为和 76 个原生协议名称均有关联。
+
+Linux 隔离环境下 Python 959 项通过，9 项因 Windows 平台跳过。Rust 18 项通过，使用内嵌原版工作台的程序核对接口、隔离 SSH、原生双客户端及浏览器。五分钟模拟故障运行仅代表该时间窗口。当前首要兼容性问题是原版设置面板提交两组菜单字段后 Rust 返回 422，范围与复现见[专项结果](feature-inventory/crosscheck.md#原版设置面板兼容性)。Windows 与 Apple Silicon 未做本轮原生验收。
+
 ## 2026-12-27 右滑返回与更新提示
 
 功能提交 `743dbdb0ddfada4dedf47f6ff525572b4c4df896`，基于 `cba60d3`。会话菜单在计划或目标下方保留，右滑逐级返回。服务更新、重启、网络恢复和重连成功的提示跟随主题。详见[手机交互与浏览器验收](frontend-unification-progress.md#2026-12-27-右滑返回与更新提示)。
