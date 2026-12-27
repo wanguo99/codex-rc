@@ -1,9 +1,10 @@
 // Local engineering guard. Only inspect a clean Vite dist, not retained
 // production assets from older clients.
 import assert from 'node:assert/strict'
-import { readdir, stat } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadGroups } from './build-dependencies.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const assetDir = join(root, 'assets')
@@ -13,50 +14,23 @@ assert.ok(
   mathFonts.length > 0 && mathFonts.every((name) => name.endsWith('.woff2')),
   'Expected only WOFF2 math fonts',
 )
-const known = [
-  'index',
-  'theme-bootstrap',
-  'startApp',
-  'RcApp',
-  'SessionWorkspace',
-  'composerStatus',
-  'transcriptStore',
-  'terminalControls',
-  'mathRenderer',
-  'SshTerminal',
-  'TaskProgress',
-  'SessionMenuEditor',
-  'planControls',
-  'PlanRelease',
-  'DeleteCheck',
-  'NotificationPanel',
-  'FlowchartPreview',
-  'ImageViewer',
-  'ReplyNavigation',
-  'flowchartWorker',
-]
-const groups = new Map()
+const chunks = JSON.parse(await readFile(new URL('../.vite/budget-graph.json', import.meta.url), 'utf8'))
+const sizes = new Map()
 let jsCssRaw = 0
 for (const name of names.filter((name) => /\.(?:js|css)$/.test(name))) {
   const raw = (await stat(join(assetDir, name))).size
   const encoded = name + '.gz'
   const wire = names.includes(encoded) ? (await stat(join(assetDir, encoded))).size : raw
-  const group = name === 'boot.js' ? 'boot' : (known.find((key) => name.startsWith(key + '-')) ?? name)
-  const entry = groups.get(group) ?? { raw: 0, gzip: 0, js: 0 }
-  entry.raw += raw
-  entry.gzip += wire
-  if (name.endsWith('.js')) {
-    assert.ok(raw <= 507_000, name + ' exceeds the 507 kB raw JS chunk budget')
-    entry.js++
-  }
-  groups.set(group, entry)
+  if (name.endsWith('.js')) assert.ok(raw <= 507_000, name + ' exceeds the 507 kB raw JS chunk budget')
+  sizes.set('assets/' + name, { raw, wire })
   jsCssRaw += raw
 }
-// Keep the shell, workspace, and on-demand renderers independently budgeted.
-for (const key of ['boot', ...known]) {
-  assert.equal(groups.get(key)?.js, 1, 'Expected one script for ' + key)
-}
-const sum = (keys) => keys.reduce((total, key) => total + groups.get(key).gzip, 0)
+const { byGroup, collect, measure, startup, login, incremental, controllers, protectedFiles } = loadGroups(
+  chunks,
+  sizes,
+)
+const sum = (keys) => measure(collect(keys))
+const groups = new Map([...byGroup].map(([key, files]) => [key, { raw: measure(files, 'raw') }]))
 const html = (await stat(join(root, 'index.html'))).size
 // The on-demand navigation chunk includes the existing jump controls.
 // Allow 3 kB for the slider in each aggregate that includes it.
@@ -143,8 +117,8 @@ const checks = {
   },
   replyNavigationRaw: { actual: groups.get('ReplyNavigation').raw, max: 4600 },
   replyNavigation: { actual: sum(['ReplyNavigation']), max: 2300 },
-  bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
-  loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
+  bootstrap: { actual: html + measure(startup), max: 10_000 },
+  loginShell: { actual: html + measure(login), max: 90_000 },
   workspace: { actual: sum(['SessionWorkspace', 'composerStatus']), max: 190_000 },
   // Both controllers load with the workspace. Keep the aggregate visible when
   // code moves between the independently budgeted chunks.
@@ -215,8 +189,24 @@ async function countBytes(dir) {
   return total
 }
 checks.cleanDist = { actual: await countBytes(root), max: 3_400_000 }
-console.log(JSON.stringify(checks, null, 2))
+// The original counters cover four logical groups. FE0 measures the prior
+// overrun separately and caps it at the observed baseline until FE1 reduces it.
+const indirect = incremental.difference(protectedFiles)
+const full = {
+  workspace: measure(incremental.difference(controllers)),
+  workspaceWithControllers: measure(incremental),
+}
+console.log(JSON.stringify({ ...checks, full, indirect: [...indirect] }, null, 2))
 for (const [name, { actual, max }] of Object.entries(checks)) {
   assert.ok(actual <= max, name + ' exceeds its local build budget')
 }
-console.log('PASS local clean-build size budgets')
+const overruns = Object.entries(full).filter(([name, bytes]) => bytes > checks[name].max)
+for (const [name, bytes] of overruns)
+  console.warn('OVER BUDGET (full dependency tree)', name, bytes, checks[name].max)
+assert.ok(measure(indirect) <= 3974, 'Unbudgeted workspace dependencies grew since FE0')
+if (process.argv.includes('--full')) assert.deepEqual(overruns, [], 'Full workspace budgets exceeded')
+console.log(
+  overruns.length
+    ? 'PASS prior budgets only; full dependency budget outstanding'
+    : 'PASS all clean-build size budgets',
+)

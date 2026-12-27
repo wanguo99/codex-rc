@@ -48,7 +48,11 @@ if [[ $1 == test ]]; then
   npm --prefix frontend run api:generate
   git diff --exit-code frontend/src/generated-api-v2.ts
   npm --prefix frontend audit --omit=dev
-  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets test:fixture-assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency test:accessibility; do
+  # quality:performance runs the auth baseline with three samples per scenario.
+  for task in format:check quality:architecture test:matrix test:build-dependencies \
+    test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets \
+    test:fixture-assets build quality:budget quality:performance test:timeline \
+    test:interaction-performance test:interaction-latency test:accessibility; do
     npm --prefix frontend run "$task" || { echo "::error file=frontend/package.json::Failed npm task: $task"; exit 1; }
   done
   run_tap_suite() {
@@ -58,6 +62,7 @@ if [[ $1 == test ]]; then
   run_tap_suite test:operations operations
   PLAYWRIGHT_BROWSER=chromium python -B -W error scripts/test-shared-login.py --terminal
   PYTHONPATH="$PYTHONPATH:tests" python -B -W error scripts/probe-browser-receipts.py
+  PYTHONPATH="$PYTHONPATH:tests:scripts" python -B -W error scripts/frontend_acceptance/pair_probe.py
   run_tap_suite test:workspace:domains workspace-domains
   npm --prefix frontend run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
   exit 0

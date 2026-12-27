@@ -1,7 +1,31 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, transformWithEsbuild, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+
+// Keep the build graph out of the server package. In particular, don't expose
+// Rollup's module paths or source identifiers as an HTTP asset.
+function budgetGraph(): Plugin {
+  return {
+    name: 'codex-rc-budget-graph',
+    apply: 'build',
+    async writeBundle(_, bundle) {
+      const chunks = Object.values(bundle)
+        .filter((item) => item.type === 'chunk')
+        .map((chunk) => ({
+          name: chunk.name,
+          file: chunk.fileName,
+          imports: chunk.imports,
+          css: [...(chunk.viteMetadata?.importedCss ?? [])],
+          entry: chunk.isEntry,
+          dynamic: chunk.isDynamicEntry,
+        }))
+      const directory = new URL('./.vite/', import.meta.url)
+      await mkdir(directory, { recursive: true })
+      await writeFile(new URL('budget-graph.json', directory), JSON.stringify(chunks))
+    },
+  }
+}
 
 function themeBootstrap(): Plugin {
   const filename = fileURLToPath(new URL('./src/documentTheme.ts', import.meta.url))
@@ -143,6 +167,7 @@ function mathFonts(): Plugin {
 const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
+    budgetGraph(),
     vue({
       features: {
         optionsAPI: false,

@@ -21,6 +21,11 @@ try {
   browser = await launchFixtureBrowser()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   const context = await browser.newContext({ serviceWorkers: 'block' })
+  const html = await (await context.request.get(origin)).text()
+  const modulePath = html.match(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/)?.[1]
+  assert.ok(modulePath, 'Expected one module entry in the built shell')
+  const entryPattern = new URL(modulePath, origin).href
+  const workspaceScripts = new Set()
   let name = 'fixture-restored'
   let deploymentUnavailable = false
   let expectPersistence = false,
@@ -97,13 +102,13 @@ try {
   })
   async function login(page, name, silentAutofill = false) {
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
-    const workspaceLoaded = () =>
-      page.evaluate(() =>
-        performance
-          .getEntriesByType('resource')
-          .some((entry) => /\/assets\/SessionWorkspace-[^/]+\.js$/.test(entry.name)),
+    const loaded = () =>
+      page.evaluate(
+        (scripts) =>
+          performance.getEntriesByType('resource').filter((entry) => scripts.includes(entry.name)).length,
+        [...workspaceScripts],
       )
-    assert.equal(await workspaceLoaded(), false, 'Login must not load the full session workspace')
+    assert.equal(await loaded(), 0, 'Login must not load private workspace scripts')
     assert.equal(await page.locator('form').getAttribute('method'), 'post')
     await page.getByLabel('用户名').fill(name)
     await page.getByLabel('密码', { exact: true }).fill('fixture-password')
@@ -119,7 +124,7 @@ try {
     if (silentAutofill)
       await page.getByLabel('密码', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
     await page.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
-    assert.equal(await workspaceLoaded(), true, 'The session workspace loads after authentication')
+    assert.ok(await loaded(), 'The session workspace loads after authentication')
     await page.waitForFunction((value) => document.title === value + ' · Codex RC', name)
   }
   // A valid tab can refresh with its own login.
@@ -129,8 +134,9 @@ try {
   // restore, and while the authenticated workspace module is being loaded.
   const originalViewport = legacy.viewportSize()
   await legacy.setViewportSize({ width: 390, height: 844 })
-  const entryPattern = '**/assets/index-*.js'
-  const workspacePattern = '**/assets/SessionWorkspace-*.js'
+  // Discover the private chunks by pausing identity, then holding all scripts
+  // fetched for the first authenticated render. Works with copied dist alone.
+  const workspacePattern = (url) => url.origin === origin && url.pathname.endsWith('.js')
   let releaseEntry, releaseIdentity, releaseWorkspace
   const entryGate = new Promise((resolve) => (releaseEntry = resolve))
   const workspaceGate = new Promise((resolve) => (releaseWorkspace = resolve))
@@ -139,13 +145,14 @@ try {
     await route.continue()
   }
   const holdWorkspace = async (route) => {
+    workspaceScripts.add(route.request().url())
     await workspaceGate
     await route.continue()
   }
   pauseIdentity = { slot: 'startup', until: new Promise((resolve) => (releaseIdentity = resolve)) }
   const identityStarted = new Promise((resolve) => (identityPaused = resolve))
   await legacy.route(entryPattern, holdEntry)
-  await legacy.route(workspacePattern, holdWorkspace)
+  let appStylesheet
   try {
     await Promise.all([legacy.waitForRequest(entryPattern), legacy.goto(origin, { waitUntil: 'commit' })])
     const initialLayout = await assertStartupLayout(legacy)
@@ -157,7 +164,12 @@ try {
     releaseEntry()
     await Promise.all([identityStarted, identityRequested])
     assert.deepEqual(await assertStartupLayout(legacy), initialLayout)
-    const workspaceRequested = legacy.waitForRequest(workspacePattern)
+    appStylesheet = await legacy
+      .locator('link[rel="stylesheet"]')
+      .first()
+      .evaluate((el) => el.href)
+    await legacy.route(workspacePattern, holdWorkspace)
+    const workspaceRequested = legacy.waitForRequest((request) => workspacePattern(new URL(request.url())))
     releaseIdentity()
     await workspaceRequested
     await legacy.waitForFunction(() => document.title === 'fixture-restored · Codex RC')
@@ -170,6 +182,7 @@ try {
     await legacy.unroute(entryPattern, holdEntry)
     await legacy.unroute(workspacePattern, holdWorkspace)
   }
+  assert.ok(workspaceScripts.size, 'Expected a separate authenticated workspace')
   await legacy.setViewportSize(originalViewport)
   await legacy.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
   await legacy.waitForFunction(() => document.title === 'fixture-restored · Codex RC')
@@ -290,7 +303,7 @@ try {
     })
   }
   async function assertStartupTheme(page, expected, url) {
-    const entry = '**/assets/index-*.js'
+    const entry = entryPattern
     let resume
     const delayed = new Promise((resolve) => (resume = resolve))
     const delayEntry = async (route) => {
@@ -326,7 +339,6 @@ try {
   await first.emulateMedia({ colorScheme: 'light' })
   await first.emulateMedia({ colorScheme: 'dark' })
   await assertTheme(first, 'light')
-  const appStylesheet = '**/assets/startApp-*.css'
   const failStylesheet = (route) => route.abort('failed')
   await first.route(appStylesheet, failStylesheet)
   try {

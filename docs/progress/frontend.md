@@ -4,6 +4,10 @@
 
 [逐项验收矩阵和 78 个子阶段](frontend-matrix.md)按编号关联主线定义、操作、前置条件、历史证据与最新进度。FE0.1–FE0.4 已核对版本、职责、双后端差距和 7,152 条生效交互的分工，首批 250 条可按条件导出。此处统计不计入新组件通过数。
 
+- FE0.6 [双客户端基线](frontend-dual-client.md)涵盖传输模拟、服务事件和两份隔离浏览器上下文。
+- FE0.7 [视觉与性能基线](frontend-performance.md)记录三内核共 60 张截图、实际请求、时间线、内存与可访问性结果。没有真机结论。
+- FE0.8 `npm --prefix frontend run quality:architecture` 核对源码依赖与[逐项存量](../../frontend/tests/fixtures/architecture-budget.json)。起点有 13 个非适配层文件直接引入 request，共 55 处调用。迁移时复核 `node frontend/scripts/check-architecture.mjs --inventory` 再收紧对应存量。身份入口保持独立审计。构建依赖复核显示工作台含控制器 203,227 B，超过既定上限 3,227 B，迁移后须通过 `npm --prefix frontend run quality:budget -- --full`。
+
 **7,152 条生效，6 条已替换。** [先看本轮变化](#changed)，再查[三批验收记录](#snapshots)。
 
 [逐项进度](frontend.jsonl) · [按域定位](#domains) · [按编号筛选](#query) · [组合验证](#paired) · [维护步骤](#upkeep) · [历史复验](#history)
