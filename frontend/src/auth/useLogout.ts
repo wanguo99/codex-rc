@@ -1,9 +1,10 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { logoutDevice, logoutKey, logoutRecord } from './browserStorage'
+import { logoutDevice, logoutKey, logoutRecord } from '../browserStorage'
+import type { LogoutExchange } from '../ports/identity'
 
 type Phase = 'sending' | 'unknown' | 'active' | 'replaced'
 
-export function useLogout(lock: () => void, finish: (replaced: boolean) => void) {
+export function useLogout(exchange: LogoutExchange, lock: () => void, finish: (replaced: boolean) => void) {
   const pending = ref<string | null>(null)
   try {
     pending.value = logoutDevice(JSON.parse(sessionStorage.getItem(logoutKey) ?? 'null'))
@@ -25,26 +26,6 @@ export function useLogout(lock: () => void, finish: (replaced: boolean) => void)
     finish(replaced)
   }
 
-  async function exchange(device: string, write: boolean) {
-    const endpoint = '/api/v2/auth/' + (write ? 'logout' : 'session')
-    const response = await fetch(endpoint, {
-      method: write ? 'POST' : 'GET',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(8000)]),
-      ...(write
-        ? { headers: { 'X-RC-Device': device, 'Content-Type': 'application/json' }, body: '{}' }
-        : {}),
-    })
-    if (!response.ok) throw new Error('unconfirmed')
-    const state = await response.json()
-    if (state.authenticated === false) return 'ended'
-    if (!write && state.authenticated === true && typeof state.deviceId === 'string') {
-      return state.deviceId === device ? 'active' : 'replaced'
-    }
-    throw new Error('unconfirmed')
-  }
-
   async function verify(write = false) {
     const device = pending.value
     if (!device || busy.value || lifetime.signal.aborted) return
@@ -53,14 +34,17 @@ export function useLogout(lock: () => void, finish: (replaced: boolean) => void)
       if (write) {
         phase.value = 'sending'
         try {
-          await exchange(device, true)
+          const result = await exchange(device, true, lifetime.signal)
+          if (result !== 'ended') throw new Error('unconfirmed')
           complete()
           return
         } catch {
           /* A lost response can follow a committed logout. Only retry the read. */
         }
       }
-      const result = await exchange(device, false)
+      if (lifetime.signal.aborted) return
+      const result = await exchange(device, false, lifetime.signal)
+      if (lifetime.signal.aborted) return
       if (result === 'ended') complete()
       else phase.value = result
     } catch {

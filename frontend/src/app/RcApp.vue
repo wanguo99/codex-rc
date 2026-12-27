@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { backdropDismiss } from '../backdropDismiss'
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import type { SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
 import { ApiV2Adapter } from '../adapters/apiV2'
@@ -11,7 +11,6 @@ import RecoverySettings from './RecoverySettings.vue'
 import type { AccountSeed } from './accountRecovery'
 
 import LogoutPending from '../LogoutPending.vue'
-import { useLogout } from '../useLogout'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
 import AccountProfile from '../AccountProfile.vue'
@@ -21,56 +20,39 @@ import { clearReadingPositions } from '../workspace/readingPositions'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { ManagementTab } from './ManagementPanel.vue'
-import {
-  request,
-  type ApiSchema,
-  AUTH_EXPIRED,
-  bindSessionDevice,
-  bindMutationReadiness,
-  resetReadConnection,
-} from '../api'
-import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } from '../browserLogin'
-import { createSessionCoordinator } from '../auth/sessionCoordinator'
-import { resetDocumentTheme } from '../documentTheme'
+import { identityPort, passwordEndpoint, promptEndpoint, readNotice } from '../adapters/v2/identity'
+import { useWebSession } from '../auth/useWebSession'
 
 const adapter = new ApiV2Adapter()
-const authSession = createSessionCoordinator(adapter, bindSessionDevice, clearScope)
-const auth = authSession.state
-// Keep the login and workspace URLs in the same entry scope. Replacing the
-// history entry preserves session anchors without leaving a stale login page.
-watch(auth, (state) => {
-  if (!state) return
-  const url = new URL(location.href)
-  const path = state.authenticated ? '/' : '/login'
-  if (url.pathname === path) return
-  url.pathname = path
-  history.replaceState(history.state, '', url)
-})
-bindMutationReadiness(() => !!auth.value?.identity && authSession.canWrite(auth.value.identity))
-const busy = ref(false)
-const error = ref('')
-const username = ref('')
-const password = ref('')
-const passwordVisible = ref(false)
-const passwordField = ref<HTMLInputElement>()
-watch(passwordField, (field) => {
-  if (!field) {
-    password.value = ''
-    passwordVisible.value = false
-  }
-})
-function togglePassword() {
-  syncCredentials()
-  passwordVisible.value = !passwordVisible.value
-}
-function syncCredentials() {
-  // Autofill can update DOM values without firing input events.
-  if (nameField.value) username.value = nameField.value.value
-  if (passwordField.value) password.value = passwordField.value.value
-}
-const keepLogin = ref(false)
-const offlineCheck = ref(false)
-const nameField = ref<HTMLInputElement>()
+const {
+  signal,
+  authSession,
+  auth,
+  busy,
+  error,
+  username,
+  password,
+  passwordVisible,
+  expired,
+  syncCredentials,
+  togglePassword,
+  keepLogin,
+  offlineCheck,
+  nameField,
+  replaced,
+  enterCurrent,
+  recheck,
+  loadIdentity,
+  login,
+  logoutPending,
+  logoutPhase,
+  logoutBusy,
+  retry,
+  check,
+  acceptNewIdentity,
+  logout,
+  passwordChanged,
+} = useWebSession(identityPort, { clearScope, clearNavigation })
 const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
@@ -90,41 +72,6 @@ const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus('passwordDialog')
 const { trap: trapRecovery } = useDialogFocus('recoveryDialog')
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
-const lifetime = new AbortController()
-const replaced = ref(false)
-function lockPage() {
-  authSession.invalidate()
-  replaced.value = true
-  resetDocumentTheme()
-}
-function enterCurrent() {
-  rememberDevice(null)
-  location.reload()
-}
-function cover(hidden: boolean) {
-  const root = document.getElementById('app')
-  if (root) {
-    root.inert = hidden
-    root.style.visibility = hidden ? 'hidden' : ''
-  }
-}
-async function recheck(cross = false) {
-  if (logoutPending.value || replaced.value) return
-  const previous = auth.value?.identity
-  if (!previous) return
-  if (cross) authSession.invalidate(previous)
-  cover(true)
-  try {
-    await authSession.restore(lifetime.signal)
-    offlineCheck.value = false
-  } catch {
-    // A failed transport says nothing about the cookie. Keep private UI covered until verified.
-    offlineCheck.value = !!auth.value?.identity
-    if (!offlineCheck.value) error.value = '暂时无法核验登录'
-  } finally {
-    cover(offlineCheck.value)
-  }
-}
 const account = computed(() => auth.value?.account)
 watch(
   account,
@@ -140,51 +87,8 @@ const promptScope = computed(() =>
     ? identityKey(auth.value.identity)
     : null,
 )
-const promptLibrary = usePromptLibrary(adapter.promptEndpoint, promptScope)
+const promptLibrary = usePromptLibrary(promptEndpoint, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
-async function readIdentity() {
-  const state = await authSession.restore(lifetime.signal)
-  if (state && (!state.identity || state.mustChangePassword)) {
-    clearOpenSession()
-    clearReadingPositions()
-  }
-}
-async function runAuth(action: () => Promise<void>) {
-  if (busy.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    await action()
-  } catch (e) {
-    if (!lifetime.signal.aborted) error.value = (e as Error).message
-  } finally {
-    busy.value = false
-  }
-}
-const loadIdentity = () => runAuth(readIdentity)
-async function login(event?: SubmitEvent) {
-  if (busy.value) return
-  const form = event?.currentTarget
-  // Password managers and browser form restoration can change live DOM fields
-  // without dispatching input events. Submit the displayed values, never stale refs.
-  if (!(form instanceof HTMLFormElement)) return
-  const fields = new FormData(form)
-  const name = String(fields.get('username') ?? '').trim()
-  const value = String(fields.get('password') ?? '')
-  username.value = name
-  password.value = value
-  passwordVisible.value = false
-  resetDocumentTheme()
-  await runAuth(async () => {
-    const remember = !!auth.value?.rememberDays && keepLogin.value
-    await authSession.login({
-      username: name,
-      password: value,
-      remember,
-    })
-    if (!auth.value?.mustChangePassword) keepLogin.value = false
-  })
-}
 function openTicket(seed: AccountSeed) {
   ticketFormVersion.value++
   ticketForm.value = seed
@@ -252,8 +156,8 @@ async function resolveNotice(ticket: unknown) {
     return
   const sequence = ++noticeSequence
   try {
-    const dest = await request<ApiSchema<'NotificationLink'>>('/api/v2/notifications/open/' + ticket)
-    if (sequence === noticeSequence && identity === workspaceKey.value && !lifetime.signal.aborted)
+    const dest = await readNotice(ticket, signal)
+    if (sequence === noticeSequence && identity === workspaceKey.value && !signal.aborted)
       notification.value = notificationLink(dest.target, dest.thread)
   } catch {
     // Leave the current session intact for expired or revoked links.
@@ -271,65 +175,17 @@ watch([workspace, notification], ([pane, link]) => {
 watch(account, (value) => {
   if (!value?.platformAdmin && managementPanel.value === 'users') managementPanel.value = null
 })
-function clearScope() {
-  if (offlineCheck.value) {
-    offlineCheck.value = false
-    cover(false)
-  }
-  noticeSequence++
+function clearNavigation() {
   clearOpenSession()
   clearReadingPositions()
+}
+function clearScope() {
+  noticeSequence++
+  clearNavigation()
   closeAccount()
   managementPanel.value = null
   managementLocked.value = false
   notification.value = null
-  resetReadConnection()
-}
-const {
-  pending: logoutPending,
-  phase: logoutPhase,
-  busy: logoutBusy,
-  begin: beginLogout,
-  retry,
-  check,
-  acceptNewIdentity,
-} = useLogout(
-  () => {
-    authSession.invalidate()
-    notifyLoginChange()
-  },
-  (changed) => {
-    if (changed) rememberDevice(null)
-    notifyLoginChange()
-    void loadIdentity()
-  },
-)
-watch(
-  [authSession.phase, logoutPending],
-  ([phase, pending]) => {
-    if (pending || phase === 'signed-out' || phase === 'restricted') resetDocumentTheme()
-  },
-  { immediate: true, flush: 'sync' },
-)
-
-function logout() {
-  const device = auth.value?.identity?.deviceId
-  if (device && !busy.value) beginLogout(device)
-}
-async function passwordChanged() {
-  keepLogin.value = false
-  rememberDevice(null)
-  notifyLoginChange()
-  closeAccount()
-  authSession.invalidate()
-  await nextTick()
-  await loadIdentity()
-}
-function expired() {
-  if (!auth.value?.authenticated) return
-  void authSession.recover().catch((e) => {
-    if (!lifetime.signal.aborted) error.value = (e as Error).message
-  })
 }
 // A copied invitation may change only the fragment of an already open login
 // page. Handle that navigation as well as a fresh page load, without retaining
@@ -356,7 +212,7 @@ function openInvitationFromHash() {
   }
 }
 onMounted(async () => {
-  const opts = { signal: lifetime.signal }
+  const opts = { signal }
   navigator.serviceWorker?.addEventListener?.(
     'message',
     (event) => {
@@ -364,39 +220,7 @@ onMounted(async () => {
     },
     opts,
   )
-  window.addEventListener(replacedEvent, lockPage, opts)
-  watchLoginChange(() => void recheck(true), lifetime.signal)
-  window.addEventListener(
-    'pagehide',
-    (e) => {
-      if (e.persisted && auth.value?.identity) cover(true)
-    },
-    opts,
-  )
-  window.addEventListener(
-    'pageshow',
-    (e) => {
-      if (e.persisted) void recheck()
-    },
-    opts,
-  )
-  document.addEventListener(
-    'visibilitychange',
-    () => {
-      if (document.visibilityState === 'visible') void recheck()
-    },
-    opts,
-  )
-  window.addEventListener(
-    'online',
-    () => {
-      if (offlineCheck.value) void recheck()
-      else if (!auth.value && !logoutPending.value && !replaced.value) void loadIdentity()
-    },
-    opts,
-  )
-  window.addEventListener(AUTH_EXPIRED, expired)
-  window.addEventListener('hashchange', openInvitationFromHash)
+  window.addEventListener('hashchange', openInvitationFromHash, opts)
   const hash = new URLSearchParams(location.hash.slice(1))
   const inviteName = hash.get('username') ?? ''
   const inviteCode = hash.get('code') ?? ''
@@ -412,6 +236,7 @@ onMounted(async () => {
   }
   if (logoutPending.value) return
   await loadIdentity()
+  if (signal.aborted) return
   if (!inviteLink) await resolveNotice(ticket)
   if (
     inviteLink &&
@@ -433,14 +258,6 @@ onMounted(async () => {
     openTicket({ flow: 'register' })
   }
 })
-onBeforeUnmount(() => {
-  lifetime.abort()
-  authSession.dispose()
-  bindMutationReadiness(null)
-  window.removeEventListener(AUTH_EXPIRED, expired)
-  window.removeEventListener('hashchange', openInvitationFromHash)
-})
-
 const backdropEvents = backdropDismiss(closeAccount)
 </script>
 
@@ -560,7 +377,7 @@ const backdropEvents = backdropDismiss(closeAccount)
       <p v-if="ticketAccepted && !ticketForm" role="status">密码已设置，请登录。</p>
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
-        :endpoint="adapter.passwordEndpoint"
+        :endpoint="passwordEndpoint"
         :initial="true"
         :remember="keepLogin && !!auth.rememberDays"
         @changed="passwordChanged"
@@ -708,7 +525,7 @@ const backdropEvents = backdropDismiss(closeAccount)
       </header>
       <div class="dialog-body">
         <PasswordChangeForm
-          :endpoint="adapter.passwordEndpoint"
+          :endpoint="passwordEndpoint"
           :initial="false"
           @changed="passwordChanged"
           @cancel="closeAccount"

@@ -16,7 +16,7 @@ let browser
 try {
   browser = await launchFixtureBrowser()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
-  for (const failure of ['lost reply', 'never arrived', 'new login']) {
+  for (const failure of ['lost reply', 'never arrived', 'new login', 'stub']) {
     const page = await browser.newPage({ serviceWorkers: 'block' })
     const original = 'fixture-original'
     let device = original
@@ -29,7 +29,7 @@ try {
       if (path === '/api/v2/auth/session') {
         if (url.searchParams.get('capabilities') === 'browser-login')
           return route.fulfill({ json: { authenticated: false, sharedLogin: true } })
-        if (offline) return route.abort()
+        if (offline) return failure === 'stub' ? unavailable(route) : route.abort()
         return route.fulfill({
           json: {
             authenticated: !!device,
@@ -47,7 +47,7 @@ try {
         if (writes === 1) {
           offline = true
           if (failure === 'lost reply') device = null
-          return route.abort()
+          return failure === 'stub' ? unavailable(route) : route.abort()
         }
         assert.equal(device, original)
         device = null
@@ -67,7 +67,7 @@ try {
     if (failure === 'new login') device = 'fixture-replacement'
     offline = false
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
-    if (failure === 'never arrived') {
+    if (failure === 'never arrived' || failure === 'stub') {
       await page.getByText('原设备仍已登录，请重试退出。').waitFor()
       assert.equal(writes, 1)
       await page.getByRole('button', { name: '重试退出' }).click()
@@ -90,4 +90,8 @@ try {
 } finally {
   await browser?.close()
   await server.close()
+}
+
+function unavailable(route) {
+  return route.fulfill({ headers: { 'X-RC-Stub': 'true' }, json: { authenticated: false } })
 }

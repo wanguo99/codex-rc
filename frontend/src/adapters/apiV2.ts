@@ -1,4 +1,3 @@
-import { detectReplacement, notifyLoginChange, rememberDevice } from '../browserLogin'
 import type { ContentField, TaskSection } from '../domain/session'
 import { ApiError, getWhenAvailable, request, opaqueId, uploadFile, type ApiSchema as Schema } from '../api'
 import { validContextVersion } from '../interactionWindows'
@@ -12,15 +11,7 @@ import {
 } from '../types'
 import { operationRecord, lifecycleRecord, batchResults, type OperationView } from './operationReceipts'
 import { parseVersions, subscribeEvents } from './events'
-import type {
-  InteractionSnapshot,
-  TranscriptQuery,
-  WorkspaceAdapter,
-  AuthState,
-  IdentityPort,
-  LoginInput,
-  WorkspaceEvent,
-} from './ports'
+import type { InteractionSnapshot, TranscriptQuery, WorkspaceAdapter, WorkspaceEvent } from './ports'
 import { mergeActiveCatalog, type CatalogQuery, type CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot, SessionOrder } from '../domain/preferences'
@@ -112,10 +103,8 @@ function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot
     },
   }
 }
-export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
+export class ApiV2Adapter implements WorkspaceAdapter {
   readonly lifecycleBatchLimit = 20
-  readonly passwordEndpoint = '/api/v2/auth/password'
-  readonly promptEndpoint = '/api/v2/prompts' as const
   async readPreferences(scope: EnvironmentScope, signal: AbortSignal) {
     return preferenceSnapshot(
       await getWorkspace<Schema<'PreferenceView'>>(targetPath(scope.target) + '/preferences', signal),
@@ -149,59 +138,6 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       AbortSignal.timeout(30_000),
     )
     return saved.map(preferenceSnapshot)
-  }
-  async identity(signal: AbortSignal): Promise<AuthState> {
-    // Serialize the initial Set-Cookie across same-origin pages. All later
-    // login decisions are independently serialized in the database.
-    const read = () => get<Schema<'SessionView'>>('/auth/session', signal)
-    const value = await navigator.locks.request('codex-rc.browser', { signal }, read)
-    signal.throwIfAborted()
-    detectReplacement(value.authenticated ? (value.deviceId ?? undefined) : undefined)
-    const identity =
-      value.authenticated === true &&
-      typeof value.user?.id === 'string' &&
-      !!value.user.id &&
-      typeof value.workspace?.id === 'string' &&
-      !!value.workspace.id &&
-      typeof value.deviceId === 'string' &&
-      !!value.deviceId
-        ? {
-            principalId: value.user.id,
-            workspaceId: value.workspace.id,
-            deviceId: value.deviceId,
-            generation: 0,
-          }
-        : null
-    return {
-      authenticated: value.authenticated,
-      mustChangePassword: !!value.mustChangePassword,
-      promptLibraryAccess: !!identity,
-      manageThreads: !!identity && !value.mustChangePassword,
-      deleteThreads: !!identity && !value.mustChangePassword,
-      accountTickets: value.accountTickets === true,
-      accountRecovery: value.accountRecovery === true,
-      publicRegistration: value.publicRegistration === true,
-      manageUpdates: value.manageUpdates === true,
-      canOffboard: value.canOffboard === true,
-      rememberDays: value.rememberDays ?? 30,
-      randomInitialPassword: value.initialPasswordPolicy === 'random',
-      identity,
-      account:
-        identity && value.user
-          ? {
-              name: value.user.username,
-              roleLabel: value.user.platformRole === 'admin' ? '平台管理员' : '普通用户',
-              workspace: value.workspace?.label,
-              canChangePassword: true,
-              platformAdmin: value.user.platformRole === 'admin',
-            }
-          : undefined,
-    }
-  }
-  async login(input: LoginInput) {
-    await request('/api/v2/auth/login', input)
-    rememberDevice(null)
-    notifyLoginChange()
   }
   async listEnvironments(signal: AbortSignal) {
     const result = await get<Schema<'TargetList'>>('/targets', signal)

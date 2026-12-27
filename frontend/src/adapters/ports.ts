@@ -37,29 +37,6 @@ import type {
   LifecycleSubject,
 } from '../domain/lifecycle'
 
-export type AuthState = {
-  authenticated: boolean
-  mustChangePassword: boolean
-  promptLibraryAccess: boolean
-  manageThreads: boolean
-  deleteThreads: boolean
-  accountTickets?: boolean
-  accountRecovery?: boolean
-  publicRegistration?: boolean
-  manageUpdates?: boolean
-  canOffboard?: boolean
-  rememberDays?: number
-  randomInitialPassword?: boolean
-  identity: IdentityContext | null
-  account?: {
-    name: string
-    roleLabel: string
-    workspace?: string
-    canChangePassword: boolean
-    platformAdmin?: boolean
-  }
-}
-export type LoginInput = { username: string; password: string; remember: boolean }
 export type PendingSummary = {
   threadId: string
   title: string
@@ -119,13 +96,6 @@ export interface LifecyclePort {
   submitLifecycleBatch(batch: LifecycleBatch, archived: boolean): Promise<LifecycleBatchResult[]>
   readLifecycleBatch(batch: LifecycleBatch, signal: AbortSignal): Promise<LifecycleBatchResult[]>
   readResumeEndpoint(scope: EnvironmentScope, signal: AbortSignal): Promise<ResumeEndpoint>
-}
-
-export interface IdentityPort {
-  readonly passwordEndpoint: string
-  readonly promptEndpoint: '/api/v2/prompts'
-  identity(signal: AbortSignal): Promise<AuthState>
-  login(input: LoginInput): Promise<void>
 }
 
 export type TranscriptQuery = {

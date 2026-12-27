@@ -1,4 +1,5 @@
 import { createApp, h, ref } from 'vue'
+import { identityPort } from '../../src/adapters/v2/identity'
 import { ApiV2Adapter } from '../../src/adapters/apiV2'
 import { type SessionRef } from '../../src/domain/scope'
 import type { OperationState } from '../../src/domain/operation'
@@ -12,7 +13,7 @@ import { createSessionCoordinator } from '../../src/auth/sessionCoordinator'
 import { ApiError, bindSessionDevice, bindMutationReadiness, request } from '../../src/api'
 
 const adapter = new ApiV2Adapter()
-const auth = createSessionCoordinator(adapter, bindSessionDevice)
+const auth = createSessionCoordinator(identityPort, bindSessionDevice)
 const identity = (await auth.restore(AbortSignal.timeout(10000)))!.identity!
 const scope = { target: 'fixture', epoch: 'epoch', threadId: 'thread' }
 const sources = ref<RequestSource[]>([])
