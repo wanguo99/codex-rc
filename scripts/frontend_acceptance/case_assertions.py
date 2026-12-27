@@ -1,5 +1,7 @@
 """Supplement a shared assertion with its exact loop input and observable output."""
 
+from functools import cache
+from importlib import import_module
 import json
 import os
 import re
@@ -81,58 +83,109 @@ CASES = {
 }
 
 
+HERE = Path(__file__).parent
+
+
+@cache
+def groups():
+    # The empty key preserves original FE2 file names, line numbers and logs.
+    result = {"": (SITES, CASES)}
+    assigned = set(CASES)
+    folder = HERE / "case_groups"
+    names = {p.stem for p in folder.glob("*.py")} - {"__init__"}
+    require(names == {p.stem for p in folder.glob("*.mjs")} - {"check"}, "Unpaired case group")
+    for name in sorted(names):
+        require(re.fullmatch("[a-z][a-z0-9_]*", name), f"Invalid case group {name}")
+        module = import_module(f"case_groups.{name}")
+        require(module.SITES and module.CASES, f"Empty case group {name}")
+        require(not assigned.intersection(module.CASES), f"Duplicate cases in {name}")
+        assigned.update(module.CASES)
+        result[name] = module.SITES, module.CASES
+    return result
+
+
+def filename(group):
+    return Path("case_groups", group + ".mjs") if group else Path("case-probes.mjs")
+
+
+def namespace(group):
+    return f"detail_{group}" if group else "detail"
+
+
 def strip_case(path, number, line):
-    if not path.startswith(HISTORY):
+    if not path.startswith(HISTORY) or "; await detail" not in line:
         return line
     name = path.removeprefix(HISTORY).removesuffix(".test.mjs")
-    site = SITES.get(name, {}).get(number)
-    if not site or site[0] not in line:
-        return line
-    return line.removesuffix(f"; await detail.{site[1]}")
+    for group, (sites, _) in reversed(groups().items()):
+        site = sites.get(name, {}).get(number)
+        if site and site[0] in line:
+            line = line.removesuffix(f"; await {namespace(group)}.{site[1]}")
+    return line
 
 
 def add_cases(tests):
     lab = tests.parent
     tools = lab / "tools"
     require(tests.name == "tests" and (tools / "observe.mjs").is_file(), "Missing private lab")
-    helper = tools / "case-probes.mjs"
     changes = {}
-    for name, sites in SITES.items():
-        path = tests / f"{name}.test.mjs"
-        lines = path.read_text().splitlines()
-        for number, (guard, call) in sites.items():
-            line = lines[number - 1]
-            require(guard in line, f"Review {name}:{number}")
-            require("await detail." not in line, "Duplicate probe")
-            lines[number - 1] += f"; await detail.{call}"
-        lines.append(f"import * as detail from '{os.path.relpath(helper, path.parent)}'")
-        path.write_text("\n".join(lines) + "\n")
-        changes[str(path.relative_to(lab))] = sorted(sites)
-    shutil.copyfile(Path(__file__).with_name(helper.name), helper)
-    return changes
+    if len(groups()) > 1:
+        shared = Path("case_groups", "check.mjs")
+        (tools / shared).parent.mkdir(exist_ok=True)
+        shutil.copyfile(HERE / shared, tools / shared)
+    for group, (files, _) in groups().items():
+        helper = tools / filename(group)
+        alias = namespace(group)
+        for name, sites in files.items():
+            require(re.fullmatch(r"[\w/-]+", name) and not name.startswith("/"), "Invalid case path")
+            path = tests / f"{name}.test.mjs"
+            lines = path.read_text().splitlines()
+            for number, (guard, call) in sites.items():
+                require(type(number) is int and 0 < number <= len(lines), f"Invalid site {name}:{number}")
+                line = lines[number - 1]
+                require(guard and guard in line, f"Review {name}:{number}")
+                require(f"await {alias}." not in line, "Duplicate probe")
+                lines[number - 1] += f"; await {alias}.{call}"
+            lines.append(f"import * as {alias} from '{os.path.relpath(helper, path.parent)}'")
+            path.write_text("\n".join(lines) + "\n")
+            changes.setdefault(str(path.relative_to(lab)), set()).update(sites)
+        shutil.copyfile(HERE / filename(group), helper)
+    return {path: sorted(numbers) for path, numbers in changes.items()}
+
+
+def allowed_lines(tools, group):
+    path = filename(group)
+    helper = tools / path
+    require(helper.is_file() and helper.read_bytes() == (HERE / path).read_bytes(), "Probe changed")
+    # Do not accept a real ID paired with a different export or helper.
+    allowed = {}
+    keys = set()
+    for number, text in enumerate(helper.read_text().splitlines(), 1):
+        if text.startswith("export "):
+            keys = set()
+        keys.update(re.findall(r"W[0-9]{2}-[0-9]{3}", text))
+        if text.strip().startswith("check("):
+            allowed[number] = keys
+    require(set().union(*allowed.values()) == groups()[group][1], f"Review registered cases in {path}")
+    return allowed
 
 
 def read_cases(lab, meta, found):
     log = lab / "cases.jsonl"
     if not log.exists():
         return
-    helper = lab / "tools/case-probes.mjs"
     require(meta.get("cases") and meta["suite"] == "history", "Unexpected case log")
-    require(helper.read_bytes() == Path(__file__).with_name(helper.name).read_bytes(), "Probe changed")
-    lines = helper.read_text().splitlines()
-    # Reject a valid ID paired with a different branch's check line.
-    allowed = {}
-    group = set()
-    for number, text in enumerate(lines, 1):
-        if text.startswith("export "):
-            group = set()
-        group.update(re.findall(r"W[0-9]{2}-[0-9]{3}", text))
-        if text.strip().startswith("check("):
-            allowed[number] = group
-    require(set().union(*allowed.values()) == CASES, "Review registered cases")
+    tools = lab / "tools"
+    locations = {"": allowed_lines(tools, "")}
     for line in log.read_text().splitlines():
         case = json.loads(line)
         key, n = case["id"], case["line"]
-        require(type(n) is int and key in allowed.get(n, ()), "Invalid case")
-        location = f"scripts/frontend_acceptance/{helper.name}:{n}"
+        group = case.get("group", "")
+        require(isinstance(group, str) and group in groups(), "Unknown case group")
+        if group not in locations:
+            shared = Path("case_groups", "check.mjs")
+            source = tools / shared
+            require(source.is_file() and source.read_bytes() == (HERE / shared).read_bytes(), "Check changed")
+            locations[group] = allowed_lines(tools, group)
+        require(type(n) is int and key in locations[group].get(n, ()), "Invalid case")
+        location = f"scripts/frontend_acceptance/{filename(group)}:{n}"
         found.setdefault(key, set()).add((lab.name, location))
