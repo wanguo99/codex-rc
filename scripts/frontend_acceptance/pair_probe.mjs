@@ -36,6 +36,7 @@ async function login(narrow) {
   const page = await browser.newPage({
     viewport: narrow ? { width: 390, height: 844 } : { width: 1360, height: 840 },
     ignoreHTTPSErrors: true,
+    hasTouch: narrow && engine === 'chromium',
     serviceWorkers: 'block',
   })
   page.setDefaultTimeout(16000)
@@ -80,6 +81,47 @@ async function login(narrow) {
   return page
 }
 
+// Chromium exposes a browser input channel for a held contact. Keep the
+// narrow mouse path separate and do not label other engines' taps as drags.
+async function longPressMove(page, items) {
+  const cdp = await page.context().newCDPSession(page)
+  const source = items.first()
+  const target = items.nth(1)
+  const from = await source.locator('.thread-text').boundingBox()
+  const to = await target.boundingBox()
+  const x = from.x + 15
+  const y = from.y + 10
+  const endY = to.y + to.height - 8
+  assert.ok(endY < page.viewportSize().height)
+  const contact = await source.evaluateHandle((row) => {
+    const events = []
+    for (const type of ['pointerdown', 'pointerup'])
+      row.addEventListener(type, (e) => events.push([e.type, e.pointerType, e.isTrusted]), {
+        once: true,
+        capture: true,
+      })
+    return events
+  })
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await page.locator('.session-dragging').waitFor()
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 8, y: endY }] })
+    await page.waitForFunction(
+      (top) => document.querySelector('[data-drag-slot]')?.getBoundingClientRect().top > top,
+      from.y,
+    )
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    assert.deepEqual(await contact.jsonValue(), [
+      ['pointerdown', 'touch', true],
+      ['pointerup', 'touch', true],
+    ])
+    await page.locator('.drag-preview').waitFor({ state: 'detached' })
+  } finally {
+    await contact.dispose()
+    await cdp.detach()
+  }
+}
+
 async function move(page, action, narrow) {
   const before = await labels(page)
   assert.equal(new Set(before).size, 2)
@@ -93,11 +135,13 @@ async function move(page, action, narrow) {
   const items = rows(page)
   const [reply] = await Promise.all([
     page.waitForResponse(orderPath),
-    action === 'drag'
-      ? items.first().dragTo(items.nth(1))
-      : action === 'up'
-        ? items.nth(1).press('ArrowUp')
-        : items.first().press('ArrowDown'),
+    action === 'touch'
+      ? longPressMove(page, items)
+      : action === 'drag'
+        ? items.first().dragTo(items.nth(1))
+        : action === 'up'
+          ? items.nth(1).press('ArrowUp')
+          : items.first().press('ArrowDown'),
   ])
   await reply.finished()
   assert.equal(reply.status(), success ? 200 : 405)
@@ -252,9 +296,14 @@ try {
   await phone.reload()
   await rows(phone).nth(1).waitFor()
   await move(phone, 'drag', true)
+  if (engine === 'chromium') await move(phone, 'touch', true)
   await preferences(desktop, phone)
   assert.equal(unexpected, false)
-  assert.deepEqual(writes, ['PATCH', 'PATCH', 'PATCH', 'PATCH', 'PUT', ...(checkEmpty ? ['PUT', 'PUT'] : [])])
+  assert.deepEqual(writes, [
+    ...Array(engine === 'chromium' ? 5 : 4).fill('PATCH'),
+    'PUT',
+    ...(checkEmpty ? ['PUT', 'PUT'] : []),
+  ])
   process.stdout.write(JSON.stringify(report))
 } finally {
   await browser.close()

@@ -43,7 +43,7 @@ async def observe(origin, password, username, mode, titles, initial):
             await process.wait()
     report = json.loads(output)
     orders = report.pop("orders")
-    assert len(orders) == 4
+    assert len(orders) == (5 if report["engine"] == "chromium" else 4)
     for attempt, item in enumerate(orders):
         order = SessionOrderWrite.model_validate(item["body"])
         assert not order.pinned and len(order.targets) == len(titles)
