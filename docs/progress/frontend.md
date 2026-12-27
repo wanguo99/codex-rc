@@ -9,7 +9,7 @@
 - FE0.7 [视觉与性能基线](frontend-performance.md)记录三内核共 60 张截图、实际请求、时间线、内存与可访问性结果。没有真机结论。
 - FE0.8 `npm --prefix frontend run quality:architecture` 核对源码依赖与[逐项存量](../../frontend/tests/fixtures/architecture-budget.json)。起点有 13 个非适配层文件直接引入 request，共 55 处调用。迁移时复核 `node frontend/scripts/check-architecture.mjs --inventory` 再收紧对应存量。身份入口保持独立审计。构建依赖复核显示工作台含控制器 203,227 B，超过既定上限 3,227 B，迁移后须通过 `npm --prefix frontend run quality:budget -- --full`。
 
-- FE0.9 [交互断言快照](frontend-baseline.jsonl)保留 7,150 条本轮 JS 证据和 2 条仅适用旧客户端的单独入口。[44 条增量](frontend-delta.jsonl)逐号记录限制，[七条复核](frontend-review.md)中六条已复现缺陷。H114、偏好和旧客户端见[配对专项](frontend-dual-client.md)。这些结论均限定在迁移前。
+- FE0.9 [交互断言快照](frontend-baseline.jsonl)保留 7,150 条本轮 JS 证据和 2 条仅适用旧客户端的单独入口。[44 条增量](frontend-delta.jsonl)逐号记录限制，[七条复核](frontend-review.md)中六条已复现缺陷。H114、偏好和旧客户端见[配对专项](frontend-dual-client.md)。首批 250 个 W 关联 103 个 F，已按编号追加 `bfc1b09c` 代码、`b988da11` 测试的迁移前记录。244 条部分验证，6 条存在功能差距，新组件通过数仍为 0。
 
 **7,152 条生效，6 条已替换。** [先看本轮变化](#changed)，再查[三批验收记录](#snapshots)。
 
