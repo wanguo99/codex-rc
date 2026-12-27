@@ -351,7 +351,8 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       assert.ok(Date.now() - started >= 2700)
       assert.equal(ctx.scanWrites.length, 2)
       await sessionRow('项目 A').locator('.thread-row').click()
-      await input.waitFor()
+      // A returning draft stays hidden until the current session has been verified.
+      await input.and(page.locator(':enabled')).waitFor()
       assert.equal(await input.inputValue(), '手势草稿')
       assert.equal(ctx.commandWrites.length, 0)
       assert.equal(ctx.interactionWrites.length, 0)
