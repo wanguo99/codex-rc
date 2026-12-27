@@ -1,0 +1,222 @@
+//! Durable attempt admission. A pending row, not a successful dial, consumes
+//! the budget. Only the owner of that row may settle its verification.
+use super::{
+    Api, App, Fault, Mode, Proof, STALE, Target, User, admission::Slot, auth, authorize, now, rpc,
+    targets, vault,
+};
+use crate::web;
+use sqlx::SqliteConnection;
+use tokio_util::sync::CancellationToken;
+
+pub(super) struct Pending {
+    pub target: Target,
+    pub proof: Proof,
+    pub mode: Mode,
+    pub step: usize,
+    pub slot: Slot,
+    pub stopped: CancellationToken,
+}
+
+pub(super) async fn seen(app: &App, target: &Target, operation: &str) -> Api<bool> {
+    if target.operation.as_deref() == Some(operation) {
+        return Ok(true);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM connection_attempts WHERE target_id=? AND operation_id=?)",
+    )
+    .bind(&target.id)
+    .bind(operation)
+    .fetch_one(&app.store.db)
+    .await?)
+}
+
+async fn record(
+    db: &mut SqliteConnection,
+    target: &str,
+    operation: &str,
+    recovery: bool,
+    time: f64,
+) -> Api<()> {
+    // IDs of automatic attempts are minted by the server. HTTP operations are UUIDs.
+    let limit = if recovery { 5 } else { 4 };
+    let blocked: Option<f64> = sqlx::query_scalar(
+        "SELECT created_at FROM connection_attempts WHERE target_id=? AND created_at>?
+         AND error_code IS NOT 'manual_disconnect' AND (operation_id GLOB 'recovery-*')=?
+         ORDER BY created_at DESC,rowid DESC LIMIT 1 OFFSET ?",
+    )
+    .bind(target)
+    .bind(time - 300.)
+    .bind(recovery)
+    .bind(limit - 1)
+    .fetch_optional(&mut *db)
+    .await?;
+    if let Some(last) = blocked {
+        let seconds = (last + 300. - time).ceil().clamp(1., 300.) as usize;
+        return Err(vault::verification_limit("此 SSH 连接的", seconds));
+    }
+    sqlx::query(
+        "INSERT INTO connection_attempts(target_id,operation_id,created_at) VALUES (?,?,?)",
+    )
+    .bind(target)
+    .bind(operation)
+    .bind(time)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query("DELETE FROM connection_attempts WHERE target_id=? AND created_at<? AND
+        rowid NOT IN (SELECT rowid FROM connection_attempts WHERE target_id=? AND
+        (verified_at IS NOT NULL OR error_code='manual_disconnect') ORDER BY rowid DESC LIMIT 1) AND
+        (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))")
+        .bind(target).bind(time-86400.).bind(target).bind(target).execute(db).await?;
+    Ok(())
+}
+
+pub(super) async fn admit(
+    app: &App,
+    user: &User,
+    mut target: Target,
+    proof: Proof,
+    mode: Mode,
+    step: usize,
+) -> Api<Pending> {
+    let stopped = app.hub.owner_token(&user.id)?;
+    authorize(app, user, &target, mode).await?;
+    if app.hub.raw(&target.id)?.is_some_and(|l| l.usable()) {
+        return Err(STALE);
+    }
+    let slot = app.hub.admission.reserve(&target, &proof.op)?;
+    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    if mode == Mode::Enroll {
+        target.check_enrollment(&mut tx, user).await?;
+    } else {
+        if targets::lookup(&mut tx, user, &target.id).await? != target {
+            return Err(STALE);
+        }
+        record(&mut tx, &target.id, &proof.op, mode == Mode::Retry, now()).await?;
+        target = targets::lookup(&mut tx, user, &target.id).await?;
+        if target.operation.as_ref() != Some(&proof.op) {
+            return Err(STALE);
+        }
+    }
+    if matches!(mode, Mode::Enroll | Mode::Explicit) {
+        sqlx::query(
+            "INSERT INTO audit(user_id,device_id,action,object_id,outcome,operation_id,created_at)
+                    VALUES(?,?,'ssh.connect',?,'attempt',?,?)",
+        )
+        .bind(&user.id)
+        .bind(&user.device)
+        .bind(&target.id)
+        .bind(&proof.op)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?;
+    }
+    if stopped.is_cancelled() || app.stop.is_cancelled() {
+        return Err(STALE);
+    }
+    tx.commit().await?;
+    app.hub
+        .errors
+        .lock()
+        .map_err(|_| web::INTERNAL)?
+        .remove(&target.id);
+    super::wake(&app.hub.changes);
+    Ok(Pending {
+        target,
+        proof,
+        mode,
+        step,
+        slot,
+        stopped,
+    })
+}
+
+pub(super) async fn verified(
+    db: &mut SqliteConnection,
+    t: &Target,
+    operation: &str,
+    mode: Mode,
+) -> Api<()> {
+    if mode == Mode::Enroll {
+        return t.attempt(db, operation, None).await;
+    }
+    let changed = sqlx::query(
+        "UPDATE connection_attempts SET verified_at=? WHERE target_id=? AND operation_id=?
+         AND verified_at IS NULL AND error_code IS NULL",
+    )
+    .bind(now())
+    .bind(&t.id)
+    .bind(operation)
+    .execute(db)
+    .await?;
+    if changed.rows_affected() != 1 {
+        return Err(STALE);
+    }
+    Ok(())
+}
+
+fn error_code(error: Fault) -> &'static str {
+    match error {
+        auth::SESSION_CHANGED | web::AUTH | web::MISSING | web::DENIED | STALE => {
+            "authorization_changed"
+        }
+        rpc::ACCOUNT => "codex_account_changed",
+        other if other.1.starts_with("ssh_") || other.1.starts_with("codex_") => other.1,
+        _ => "codex_verification",
+    }
+}
+
+pub(super) async fn failed(app: &App, target: &str, operation: &str, error: Fault) -> Api<()> {
+    sqlx::query(
+        "UPDATE connection_attempts SET error_code=? WHERE target_id=? AND operation_id=?
+       AND verified_at IS NULL AND error_code IS NULL",
+    )
+    .bind(error_code(error))
+    .bind(target)
+    .bind(operation)
+    .execute(&app.store.db)
+    .await?;
+    super::wake(&app.hub.changes);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::Connection;
+    #[tokio::test]
+    async fn isolated_windows_count_pending_and_release_at_exact_boundary() {
+        let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE connection_attempts(target_id TEXT,operation_id TEXT,created_at REAL,verified_at REAL,error_code TEXT,PRIMARY KEY(target_id,operation_id))")
+            .execute(&mut db).await.unwrap();
+        for i in 0..5 {
+            record(&mut db, "a", &format!("recovery-{i}"), true, 10.)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            record(&mut db, "a", "recovery-denied", true, 11.).await,
+            Err(vault::verification_limit("此 SSH 连接的", 299))
+        );
+        for i in 0..4 {
+            record(&mut db, "a", &i.to_string(), false, 20. + i as f64)
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            record(&mut db, "a", "denied", false, 319.9).await,
+            Err(vault::verification_limit("此 SSH 连接的", 1))
+        );
+        record(&mut db, "b", "other", false, 30.).await.unwrap();
+        record(&mut db, "a", "recovery-ok", true, 310.)
+            .await
+            .unwrap();
+        record(&mut db, "a", "ordinary-ok", false, 320.)
+            .await
+            .unwrap();
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM connection_attempts")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(total, 12);
+    }
+}

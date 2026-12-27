@@ -4,12 +4,46 @@ use crate::{
     ssh::Credential,
     store::{id, now},
     targets::{self, Target},
-    web::{Api, App, BAD, DENIED, INTERNAL, STALE},
+    web::{Api, App, BAD, DENIED, Fault, INTERNAL, STALE},
 };
-use serde::Deserialize;
+use axum::http::StatusCode;
+use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection};
+use std::sync::OnceLock;
 use zeroize::Zeroizing;
+
+mod key_inputs;
+pub(crate) use key_inputs::{KeyInputs, enrollment_error};
+
+const WINDOW: usize = 300;
+const CANNOT_SAVE: Fault = Fault(
+    StatusCode::SERVICE_UNAVAILABLE,
+    "HTTP_503",
+    "加密凭据库不可用，无法记住 SSH 密码。",
+);
+
+// Fault accepts only static public strings. The finite window bounds the
+// cache and no submitted user data is included in a denial.
+pub(crate) fn verification_limit(label: &'static str, seconds: usize) -> Fault {
+    const LABELS: [&str; 6] = [
+        "此 SSH 连接的",
+        "当前账号的新增连接",
+        "此 SSH 主机的",
+        "服务器的新增连接",
+        "当前账号的私钥",
+        "服务器的私钥",
+    ];
+    static MESSAGES: [[OnceLock<String>; WINDOW]; LABELS.len()] =
+        [const { [const { OnceLock::new() }; WINDOW] }; LABELS.len()];
+    let Some(index) = LABELS.iter().position(|item| *item == label) else {
+        return crate::web::BUSY;
+    };
+    let wait = seconds.clamp(1, WINDOW);
+    let detail = MESSAGES[index][wait - 1]
+        .get_or_init(|| format!("{label}验证次数达到上限，请 {wait} 秒后重试。"));
+    Fault(StatusCode::TOO_MANY_REQUESTS, "HTTP_429", detail)
+}
 
 #[derive(Deserialize)]
 #[serde(
@@ -21,14 +55,17 @@ use zeroize::Zeroizing;
 pub enum Input {
     Password {
         operation_id: uuid::Uuid,
-        password: String,
+        #[serde(deserialize_with = "secret::<1024, _>")]
+        password: Zeroizing<String>,
         #[serde(default)]
         remember: bool,
     },
     PrivateKey {
         operation_id: uuid::Uuid,
-        private_key: String,
-        passphrase: Option<String>,
+        #[serde(deserialize_with = "secret::<16384, _>")]
+        private_key: Zeroizing<String>,
+        #[serde(default, deserialize_with = "phrase")]
+        passphrase: Option<Zeroizing<String>>,
     },
     SavedPassword {
         operation_id: uuid::Uuid,
@@ -36,19 +73,37 @@ pub enum Input {
     },
     // Recognize the two stock connect requests without ever looking up a key.
     Dedicated {
-        #[serde(rename = "operationId")]
-        _operation_id: uuid::Uuid,
+        operation_id: uuid::Uuid,
         #[serde(rename = "revision")]
         _revision: u64,
     },
     Candidate {
-        #[serde(rename = "operationId")]
-        _operation_id: uuid::Uuid,
+        operation_id: uuid::Uuid,
         #[serde(rename = "candidateId")]
         _candidate_id: uuid::Uuid,
         #[serde(rename = "revision")]
         _revision: u64,
     },
+}
+
+// Match the reference request model before any pin, budget or target lookup.
+// JSON strings count Unicode scalar values, not UTF-8 bytes.
+fn secret<'de, const MAX: usize, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Zeroizing<String>, D::Error> {
+    let value = Zeroizing::new(String::deserialize(d)?);
+    if value.is_empty() || value.chars().count() > MAX {
+        return Err(D::Error::custom("Invalid credential length"));
+    }
+    Ok(value)
+}
+
+fn phrase<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Zeroizing<String>>, D::Error> {
+    let value = Option::<String>::deserialize(d)?.map(Zeroizing::new);
+    if value.as_ref().is_some_and(|v| v.chars().count() > 1024) {
+        return Err(D::Error::custom("Invalid passphrase length"));
+    }
+    Ok(value)
 }
 
 fn password_aad(t: &Target, revision: &str) -> Vec<u8> {
@@ -83,65 +138,67 @@ pub struct Proof {
 }
 
 impl Input {
+    pub fn operation_id(&self) -> uuid::Uuid {
+        match self {
+            Self::Password { operation_id, .. }
+            | Self::PrivateKey { operation_id, .. }
+            | Self::SavedPassword { operation_id, .. }
+            | Self::Dedicated { operation_id, .. }
+            | Self::Candidate { operation_id, .. } => *operation_id,
+        }
+    }
+
     pub async fn resolve(self, app: &App, user: &User, t: &Target) -> Api<Proof> {
-        let (op, credential, save) = match self {
-            Input::Dedicated { .. } | Input::Candidate { .. } => {
+        let op = self.operation_id().to_string();
+        let (credential, storage) = match self {
+            Self::Dedicated { .. } | Self::Candidate { .. } => {
                 return Err(crate::stubs::UNAVAILABLE);
             }
-            Input::Password {
-                operation_id,
-                password,
-                remember,
+            Self::Password {
+                password, remember, ..
             } => {
-                let pw = Zeroizing::new(password);
-                if pw.is_empty() || pw.len() > 4096 || pw.contains('\0') {
-                    return Err(BAD);
-                }
-                (
-                    operation_id,
-                    Credential::Password(pw),
-                    if remember {
-                        Storage::Remember
-                    } else {
-                        Storage::Temporary
-                    },
-                )
+                let storage = if remember {
+                    app.store
+                        .check_vault_write(&mut *app.store.db.acquire().await?, &app.cfg.dir)
+                        .await
+                        .map_err(|_| CANNOT_SAVE)?;
+                    Storage::Remember
+                } else {
+                    Storage::Temporary
+                };
+                (Credential::Password(password), storage)
             }
-            Input::PrivateKey {
-                operation_id,
+            Self::PrivateKey {
                 private_key,
                 passphrase,
-            } => {
-                let key = Zeroizing::new(private_key);
-                let phrase = passphrase.map(Zeroizing::new);
-                if key.is_empty()
-                    || key.len() > 65536
-                    || phrase.as_ref().is_some_and(|s| s.len() > 4096)
-                {
-                    return Err(BAD);
-                }
-                (
-                    operation_id,
-                    Credential::Key(key, phrase),
-                    Storage::Temporary,
-                )
-            }
-            Input::SavedPassword {
-                operation_id,
-                revision,
-            } => {
+                ..
+            } => (
+                app.key_inputs
+                    .decode(app, user, private_key, passphrase)
+                    .await?,
+                Storage::Temporary,
+            ),
+            Self::SavedPassword { revision, .. } => {
                 if t.password.as_deref() != Some(&revision) {
                     return Err(STALE);
                 }
-                (operation_id, load(app, user, t).await?, Storage::Saved)
+                (load(app, user, t).await?, Storage::Saved)
             }
         };
         Ok(Proof {
-            op: op.to_string(),
+            op,
             credential,
-            storage: save,
+            storage,
         })
     }
+}
+
+// Public capability only. Startup verifies the key against vault_metadata.
+pub(crate) async fn available(app: &App) -> bool {
+    let dir = &app.cfg.dir;
+    crate::platform::check_private(dir, true).is_ok()
+        && crate::platform::read(&dir.join("vault-key")).is_ok_and(|key| key.len() == 32)
+        && app.store.vault_ready().await.unwrap_or(false)
 }
 
 pub async fn load(app: &App, user: &User, t: &Target) -> Api<Credential> {
@@ -183,6 +240,10 @@ pub async fn save(
     let Credential::Password(ref password) = proof.credential else {
         return Err(BAD);
     };
+    app.store
+        .check_vault_write(db, &app.cfg.dir)
+        .await
+        .map_err(|_| CANNOT_SAVE)?;
     let revision = id();
     let (nonce, ciphertext) = app
         .store

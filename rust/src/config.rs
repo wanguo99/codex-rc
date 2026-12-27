@@ -5,7 +5,7 @@ use ipnet::Ipv4Net;
 use serde::Deserialize;
 use std::{
     fs,
-    net::{Ipv4Addr, SocketAddrV4},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
 };
 
@@ -48,6 +48,8 @@ pub enum Command {
     Doctor,
     /// Set up the first Web administrator interactively, without starting HTTPS.
     InitAdmin,
+    /// Initialize or validate SSH credential storage in a stopped Rust profile.
+    InitVault,
     /// Transfer the platform role between existing Web users while stopped.
     TransferPlatformAdmin {
         #[arg(long)]
@@ -59,6 +61,13 @@ pub enum Command {
     RecoverPlatformAdmin {
         #[arg(long)]
         new_user: String,
+    },
+    /// Validate deployment-owned socket mappings and assess existing records without connecting.
+    CheckSocketOwners {
+        #[arg(long, requires = "known_hosts")]
+        inventory: Option<PathBuf>,
+        #[arg(long, requires = "inventory")]
+        known_hosts: Option<PathBuf>,
     },
     /// Revoke an approved SSH binding while the Rust service is stopped.
     RevokeTarget { approval_id: uuid::Uuid },
@@ -102,7 +111,7 @@ struct Settings {
 
 pub struct SelfGrant {
     pub owner: String,
-    pub endpoint: SocketAddrV4,
+    pub endpoint: SocketAddr,
     pub socket: String,
 }
 
@@ -120,6 +129,7 @@ pub struct Config {
     pub remember_days: u32,
     pub public_registration: bool,
     pub initial_password_policy: String,
+    pub direct_only: bool,
     pub linux_pins: Option<PathBuf>,
     pub windows_pins: Option<PathBuf>,
     pub mac_pins: Option<PathBuf>,
@@ -128,7 +138,7 @@ pub struct Config {
     pub own: Option<SelfGrant>,
 }
 
-fn valid_socket_path(value: &str) -> bool {
+pub(crate) fn valid_socket_path(value: &str) -> bool {
     value.len() <= 107
         && !value.chars().any(char::is_control)
         && value
@@ -136,27 +146,30 @@ fn valid_socket_path(value: &str) -> bool {
             .is_some_and(|path| path.split('/').all(|part| !matches!(part, "" | "." | "..")))
 }
 
-pub fn endpoint(value: &str) -> Result<SocketAddrV4> {
-    let ep = if let Some((host, port)) = value.rsplit_once(':') {
-        let host = match host.strip_prefix('[') {
-            Some(value) => value
-                .strip_suffix(']')
-                .context("Unbalanced SSH host brackets")?,
-            None => host,
-        };
-        ensure!(port.bytes().all(|b| b.is_ascii_digit()), "Invalid SSH port");
-        SocketAddrV4::new(host.parse()?, port.parse()?)
-    } else {
-        SocketAddrV4::new(value.parse()?, 22)
-    };
+pub fn address(value: &str, port: u16) -> Result<SocketAddr> {
+    let ip: IpAddr = value.parse().context("Expected a numeric SSH endpoint")?;
     ensure!(
-        ep.port() != 0
-            && !ep.ip().is_unspecified()
-            && !ep.ip().is_multicast()
-            && !ep.ip().is_broadcast(),
+        port != 0
+            && ip.to_string() == value
+            && !ip.is_unspecified()
+            && !ip.is_multicast()
+            && !matches!(ip, IpAddr::V4(v4) if v4.is_broadcast())
+            && !matches!(ip, IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some()),
         "Invalid SSH endpoint"
     );
-    Ok(ep)
+    Ok(SocketAddr::new(ip, port))
+}
+
+pub fn endpoint(value: &str) -> Result<SocketAddr> {
+    if let Some(bracketed) = value.strip_prefix('[') {
+        let (host, port) = bracketed
+            .split_once("]:")
+            .context("Unbalanced SSH host brackets")?;
+        ensure!(port.bytes().all(|b| b.is_ascii_digit()), "Invalid SSH port");
+        address(host, port.parse()?)
+    } else {
+        address(value, 22)
+    }
 }
 
 fn valid_path(path: &Path) -> Result<()> {
@@ -252,8 +265,13 @@ impl Config {
             .data_dir
             .clone()
             .or_else(|| {
-                args.admin_command()
-                    .and_then(|_| std::env::var_os("CODEX_RC_CENTRAL_DIR").map(PathBuf::from))
+                (args.admin_command().is_some()
+                    || matches!(
+                        args.command,
+                        Some(Command::InitVault | Command::CheckSocketOwners { .. })
+                    ))
+                .then(|| std::env::var_os("CODEX_RC_CENTRAL_DIR").map(PathBuf::from))
+                .flatten()
             })
             .map(|p| resolve(&cwd, p))
             .transpose()?;
@@ -344,7 +362,15 @@ impl Config {
         ) {
             (None, None, None) => None,
             (Some(owner), Some(addr), Some(socket)) if raw.ssh_direct_only => {
-                let ep = endpoint(&addr)?;
+                // Existing explicit self-SSH configurations also use IPv4:port.
+                let ep = if let Some((host, port)) = addr.split_once(':')
+                    && host.parse::<Ipv4Addr>().is_ok()
+                    && port.bytes().all(|c| c.is_ascii_digit())
+                {
+                    address(host, port.parse()?)?
+                } else {
+                    endpoint(&addr)?
+                };
                 ensure!(
                     ep.ip().is_loopback(),
                     "Self SSH requires a pinned loopback endpoint"
@@ -371,13 +397,14 @@ impl Config {
             .chain(&raw.ssh_auto_first_use_networks);
         ensure!(
             nets.clone().count() <= 16
-                && nets.clone().all(|n| n.network().is_private()
+                && nets.clone().all(|n| n.addr() == n.network()
+                    && n.network().is_private()
                     && n.broadcast().is_private()
                     && n.network().octets()[0] == n.broadcast().octets()[0]),
             "Invalid private SSH networks"
         );
         ensure!(
-            raw.ssh_direct_only || nets.count() == 0,
+            (raw.ssh_direct_only && !cfg!(windows)) || nets.count() == 0,
             "First-use networks need ssh_direct_only"
         );
         Ok(Self {
@@ -395,6 +422,7 @@ impl Config {
             public_registration: raw.public_registration,
             initial_password_policy,
             own,
+            direct_only: raw.ssh_direct_only,
             linux_pins: raw.ssh_known_hosts.map(file_path).transpose()?,
             windows_pins: raw.windows_ssh_known_hosts.map(file_path).transpose()?,
             mac_pins: raw.macos_ssh_known_hosts.map(file_path).transpose()?,
@@ -410,6 +438,9 @@ mod tests {
     #[test]
     fn fixed_socket_and_host_syntax() {
         assert!(valid_socket_path("/tmp/fixture.sock"));
+        assert!(valid_socket_path(&format!("/{}", "a".repeat(106))));
+        assert!(valid_socket_path(&format!("/{}", "字".repeat(35))));
+        assert!(!valid_socket_path(&format!("/{}", "字".repeat(36))));
         for invalid in [
             "/",
             "relative",
@@ -466,6 +497,57 @@ mod tests {
             assert!(https_origin(invalid).is_err(), "{invalid}");
         }
         assert!(load("origins=[]").is_err());
+    }
+
+    #[test]
+    fn first_use_requires_an_explicit_bounded_private_range() {
+        for ranges in [
+            "'10.0.0.1/24'",
+            "'192.168.0.0/15'",
+            "'10.0.0.0/7'",
+            "'172.15.0.0/16'",
+            "'224.0.0.1/32'",
+        ] {
+            assert!(
+                load(&format!(
+                    "ssh_direct_only=true\nssh_auto_first_use_networks=[{ranges}]"
+                ))
+                .is_err()
+            );
+        }
+        let nets = (0..16)
+            .map(|n| format!("'10.{n}.0.0/16'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let field = format!("ssh_first_use_networks=[{nets}]");
+        assert!(load(&field).is_err());
+        let direct = format!("ssh_direct_only=true\n{field}");
+        assert_eq!(load(&direct).is_ok(), !cfg!(windows));
+        assert!(
+            load(&format!(
+                "{direct}\nssh_auto_first_use_networks=['192.168.0.0/16']"
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn canonical_ipv6_for_fixed_endpoints_only() {
+        assert_eq!(
+            endpoint("2001:db8::1").unwrap(),
+            endpoint("[2001:db8::1]:22").unwrap()
+        );
+        assert_eq!(endpoint("[::1]:2201").unwrap().port(), 2201);
+        for ep in [
+            "::",
+            "::ffff:127.0.0.1",
+            "ff02::1",
+            "2001:0db8::1",
+            "fe80::1%eth0",
+            "[::1]:0",
+        ] {
+            assert!(endpoint(ep).is_err());
+        }
     }
 
     #[test]

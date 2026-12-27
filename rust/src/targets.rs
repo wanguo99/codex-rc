@@ -3,14 +3,14 @@ use crate::{
     auth::User,
     store::now,
     trust::{Binding, Os, Pin},
-    web::{Api, App, BAD, DENIED, MISSING, STALE},
+    web::{Api, App, DENIED, MISSING, STALE},
 };
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
-use std::net::{Ipv4Addr, SocketAddrV4};
 mod ownership;
-pub(crate) use ownership::has_policy;
+pub(crate) mod panel;
 use ownership::{Enrollment, Policy};
+pub(crate) use ownership::{check_socket_owners, has_policy};
 
 // The two projections share one authorization predicate. A visible grant
 // without an eligible binding must never yield the SSH destination or attempts.
@@ -19,7 +19,7 @@ macro_rules! granted_targets {
         concat!(
             "WITH granted AS (
               SELECT t.id,t.label,t.status,t.config_revision,t.created_at,g.role,g.workspace_id,g.user_id,
-                b.id AS binding_id,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
+                b.id AS binding_id,b.label AS approval_label,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
                 c.socket_id,a.operation_id,a.error_code,
                 CASE WHEN b.id IS NOT NULL THEN
                   (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id)
@@ -99,6 +99,7 @@ pub struct Target {
     pub workspace: String,
     pub owner: String,
     pub label: String,
+    approval_label: String,
     pub revision: i64,
     pub binding: Binding,
     pub operation: Option<String>,
@@ -125,11 +126,13 @@ pub struct Recovery {
 
 impl Target {
     pub fn new(user: &User, binding: Binding, label: String) -> Api<Self> {
+        let label = label_text(&label)?;
         Ok(Self {
             id: crate::store::id(),
             workspace: user.workspace.clone(),
             owner: user.id.clone(),
-            label: label_text(&label)?,
+            approval_label: label.clone(),
+            label,
             revision: 1,
             enrollment: None,
             binding,
@@ -151,16 +154,13 @@ impl Target {
             Os::Windows
         } else if socket == format!("macos-default:{login}") {
             Os::Macos
-        } else if socket.starts_with('/') {
+        } else if crate::config::valid_socket_path(&socket) {
             Os::Linux
         } else {
             return Err(DENIED);
         };
-        let ip: Ipv4Addr = row
-            .try_get::<String, _>("address")?
-            .parse()
+        let addr = crate::config::address(row.try_get("address")?, row.try_get("port")?)
             .map_err(|_| DENIED)?;
-        let addr = SocketAddrV4::new(ip, row.try_get("port")?);
         let binding = Binding {
             id: row.try_get("binding_id")?,
             addr,
@@ -188,6 +188,7 @@ impl Target {
         Ok(Self {
             id: row.try_get("id")?,
             label: row.try_get("label")?,
+            approval_label: row.try_get("approval_label")?,
             workspace: user.workspace.clone(),
             owner: user.id.clone(),
             revision: row.try_get("config_revision")?,
@@ -258,16 +259,23 @@ impl Target {
         Ok(())
     }
     pub fn status(&self, state: &str, epoch: Option<&str>, error: Option<&str>) -> Value {
-        json!({"targetId":self.id,"binding":self.binding.view(&self.id,&self.label),"state":state,"connectionEpoch":epoch,
+        json!({"targetId":self.id,"binding":self.binding.view(&self.id,&self.approval_label),"state":state,"connectionEpoch":epoch,
             "operationId":self.operation,"lastVerifiedAt":self.verified,"errorCode":error,"manuallyDisconnected":self.manually_offline(),
             "recoveryPolicy":self.recovery.policy,"recoveryRevision":self.recovery.revision})
     }
 }
 
 pub fn label_text(raw: &str) -> Api<String> {
+    if raw.is_empty() || raw.chars().count() > 120 {
+        return Err(crate::web::INVALID_BODY);
+    }
     let s = raw.trim();
-    if s.is_empty() || s.chars().count() > 80 || s.chars().any(char::is_control) {
-        return Err(BAD);
+    if s.is_empty() || s.chars().any(|c| c < ' ') {
+        return Err(crate::web::Fault(
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            "HTTP_422",
+            "环境名称无效。",
+        ));
     }
     Ok(s.to_owned())
 }

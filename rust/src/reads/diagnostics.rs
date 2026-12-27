@@ -99,6 +99,8 @@ impl Log {
             Some(Reason::Transport) => "transport",
             Some(Reason::Socket) => "ssh_socket_unavailable",
             Some(Reason::Proxy) => "ssh_windows_proxy_unavailable",
+            Some(Reason::Handshake) => "codex_handshake",
+            Some(Reason::Retiring) => "history_channel_busy",
             _ => "-",
         };
         eprintln!(

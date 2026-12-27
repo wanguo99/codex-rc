@@ -16,11 +16,12 @@ from websockets.exceptions import ConnectionClosed
 
 from rust_cli import auth_check, free_port, start
 from rust_diff import private_environment
-from rust_fixture import ACTIVE, ENROLL, PIN_SETTING, Fixture, login, success
+from rust_fixture import ACTIVE, ENROLL, PIN_SETTING, login, success
 from test_rust_accounts import rotate
+from test_rust_intent import IntentHost
 
 
-class Reads(Fixture):
+class Reads(IntentHost):
     def __init__(self, root):
         super().__init__(root)
         self.pause = False
@@ -156,7 +157,9 @@ async def exercise(client, other, host):
     ]:
         host.fault = reason
         for index in range(samples):
-            response = await client.get(transcript)
+            # The native read itself has a 20 s deadline. Observe the service's
+            # refusal instead of racing it with the same HTTP client deadline.
+            response = await client.get(transcript, timeout=26)
             request_id = failure(response, 503, "TARGET_READ_UNAVAILABLE", detail)
             assert host.private not in response.text
             if index < 2:
@@ -183,8 +186,16 @@ async def exercise(client, other, host):
             task.cancel()
         await asyncio.gather(*readers, return_exceptions=True)
     print("PASS in-flight and queued readers cannot cross a connection epoch")
-    reconnect = success(await client.post(path + "/reconnect", json={"operationId": str(uuid4())}))
-    assert reconnect["connectionEpoch"] != value["connectionEpoch"]
+    attempt = await client.post(path + "/reconnect", json={"operationId": str(uuid4())})
+    assert attempt.status_code == 202
+    reconnect = success(attempt)
+    assert reconnect["connectionEpoch"] and reconnect["connectionEpoch"] != value["connectionEpoch"]
+    async with asyncio.timeout(8):
+        status = reconnect
+        while status["state"] == "connecting":
+            await asyncio.sleep(0.05)
+            status = success(await client.get(path + "/status"))
+    assert status["state"] == "online" and status["connectionEpoch"] == reconnect["connectionEpoch"]
     # None of the old requests may take a slot on the replacement connection.
     host.held.clear()
     await snapshots(reconnect["connectionEpoch"])

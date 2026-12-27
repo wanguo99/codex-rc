@@ -21,6 +21,7 @@ use crate::{
 pub(crate) mod admin;
 mod bootstrap;
 mod revocation;
+mod vault_init;
 use bootstrap::{Setup, installed, present};
 type Initial = (String, Zeroizing<String>);
 
@@ -165,6 +166,10 @@ async fn verify_personal(path: &Path) -> Result<()> {
 }
 
 impl Store {
+    pub(crate) async fn vault_ready(&self) -> Result<bool> {
+        vault_init::ready(&mut *self.db.acquire().await?).await
+    }
+
     async fn check_schema(db: &mut SqliteConnection, minimum: i64) -> Result<i64> {
         let version: i64 = sqlx::query_scalar("PRAGMA user_version")
             .fetch_one(&mut *db)
@@ -259,13 +264,20 @@ impl Store {
 
     async fn verify_database(db: &SqlitePool, keys: &Secrets, require_admin: bool) -> Result<()> {
         let mut tx = db.begin().await?;
-        Self::check_schema(&mut tx, SCHEMA).await?;
-        check_integrity(&mut tx).await?;
+        Self::verify_layout(&mut tx, require_admin).await?;
+        Self::verify_vault(&mut tx, keys).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn verify_layout(db: &mut SqliteConnection, require_admin: bool) -> Result<()> {
+        Self::check_schema(db, SCHEMA).await?;
+        check_integrity(db).await?;
         // A version number alone does not establish that the authorization
         // and operation tables required by this build are present.
         let tables: Vec<String> =
             sqlx::query_scalar("SELECT name FROM sqlite_schema WHERE type='table'")
-                .fetch_all(&mut *tx)
+                .fetch_all(&mut *db)
                 .await?;
         for definition in include_str!("schema.sql").lines() {
             if let Some(name) = definition
@@ -291,11 +303,24 @@ impl Store {
             "SELECT target_id,batch_id,position,thread_id,operation_id,fingerprint,decision,updated_at FROM central_batch_members LIMIT 0",
         ] {
             sqlx::query(projection)
-                .execute(&mut *tx)
+                .execute(&mut *db)
                 .await
                 .context("Missing service dependency")?;
         }
-        let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL)").fetch_optional(&mut *tx).await?.context("Invalid key metadata")?;
+        let ready:i64=sqlx::query_scalar("SELECT count(*) FROM users WHERE platform_role='admin' AND enabled=1 AND departed_at IS NULL").fetch_one(&mut *db).await?;
+        ensure!(!require_admin || ready > 0, "Missing administrator");
+        ensure!(
+            sqlx::query("PRAGMA foreign_key_check")
+                .fetch_optional(&mut *db)
+                .await?
+                .is_none(),
+            "Database relation check failed"
+        );
+        Ok(())
+    }
+
+    async fn verify_vault(db: &mut SqliteConnection, keys: &Secrets) -> Result<()> {
+        let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL)").fetch_optional(db).await?.context("Invalid key metadata")?;
         ensure!(
             keys.open(
                 VAULT_CONTEXT,
@@ -306,16 +331,6 @@ impl Store {
                 == VAULT_MARK,
             "Failed to verify vault key"
         );
-        let ready:i64=sqlx::query_scalar("SELECT count(*) FROM users WHERE platform_role='admin' AND enabled=1 AND departed_at IS NULL").fetch_one(&mut *tx).await?;
-        ensure!(!require_admin || ready > 0, "Missing administrator");
-        ensure!(
-            sqlx::query("PRAGMA foreign_key_check")
-                .fetch_optional(&mut *tx)
-                .await?
-                .is_none(),
-            "Database relation check failed"
-        );
-        tx.commit().await?;
         Ok(())
     }
 

@@ -1,4 +1,6 @@
 //! A connection can only use a preconfigured host pin or a device-confirmed private host.
+mod budget;
+mod files;
 use crate::{
     auth::User,
     config::{Config, SelfGrant, endpoint},
@@ -13,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    net::{Ipv4Addr, SocketAddrV4, UdpSocket},
+    net::{IpAddr, SocketAddr, UdpSocket},
     path::Path,
     sync::Mutex,
     time::{Duration, Instant},
@@ -74,7 +76,7 @@ impl Pin {
 struct Challenge {
     device: String,
     owner: String,
-    endpoint: SocketAddrV4,
+    endpoint: SocketAddr,
     login: String,
     key: String,
     linux_only: bool,
@@ -84,10 +86,11 @@ struct Challenge {
 #[derive(Default)]
 pub struct Trust {
     pending: Mutex<HashMap<String, Challenge>>,
+    probes: Mutex<budget::Budget>,
 }
 
-fn read_pins(file: &Path, os: Os, into: &mut HashMap<SocketAddrV4, Pin>) -> Result<()> {
-    let text = platform::read(file)?;
+fn read_pins(file: &Path, os: Os, into: &mut HashMap<SocketAddr, Pin>) -> Result<()> {
+    let text = files::read(file)?;
     for line in std::str::from_utf8(&text)?.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -102,7 +105,16 @@ fn read_pins(file: &Path, os: Os, into: &mut HashMap<SocketAddrV4, Pin>) -> Resu
     }
     Ok(())
 }
-fn configured(cfg: &Config) -> Result<HashMap<SocketAddrV4, Pin>> {
+pub(crate) fn inventory_pins(path: &Path) -> Result<HashMap<SocketAddr, String>> {
+    let mut pins = HashMap::new();
+    read_pins(path, Os::Linux, &mut pins)?;
+    Ok(pins
+        .into_iter()
+        .map(|(addr, pin)| (addr, pin.key))
+        .collect())
+}
+
+fn configured(cfg: &Config) -> Result<HashMap<SocketAddr, Pin>> {
     let mut pins = HashMap::new();
     for (os, path) in [
         (Os::Linux, &cfg.linux_pins),
@@ -125,11 +137,11 @@ pub fn validate(cfg: &Config) -> Result<()> {
     }
     Ok(())
 }
-fn learned_path(cfg: &Config, addr: SocketAddrV4) -> std::path::PathBuf {
+fn learned_path(cfg: &Config, addr: SocketAddr) -> std::path::PathBuf {
     cfg.dir
         .join(format!("trusted-{}-{}.json", addr.ip(), addr.port()))
 }
-fn local(ip: Ipv4Addr) -> Api<bool> {
+fn local(ip: IpAddr) -> Api<bool> {
     if ip.is_loopback() {
         return Ok(true);
     }
@@ -139,13 +151,16 @@ fn local(ip: Ipv4Addr) -> Api<bool> {
         _ => Err(DENIED),
     }
 }
-fn network(cfg: &Config, addr: SocketAddrV4) -> Api<bool> {
+fn network(cfg: &Config, addr: SocketAddr) -> Api<bool> {
+    let SocketAddr::V4(addr) = addr else {
+        return Err(DENIED);
+    };
     let allows = |net: &ipnet::Ipv4Net| {
         net.contains(addr.ip())
             && (net.prefix_len() >= 31
                 || (*addr.ip() != net.network() && *addr.ip() != net.broadcast()))
     };
-    if addr.port() != 22 || local(*addr.ip())? {
+    if addr.port() != 22 || local((*addr.ip()).into())? {
         return Err(DENIED);
     }
     if cfg.auto_use.iter().any(allows) {
@@ -156,10 +171,13 @@ fn network(cfg: &Config, addr: SocketAddrV4) -> Api<bool> {
     }
     Err(DENIED)
 }
-fn existing(cfg: &Config, addr: SocketAddrV4) -> Api<Option<Pin>> {
+fn existing(cfg: &Config, addr: SocketAddr) -> Api<Option<Pin>> {
     let pins = configured(cfg).map_err(|_| DENIED)?;
     if let Some(pin) = pins.get(&addr) {
         return Ok(Some(pin.clone()));
+    }
+    if addr.is_ipv6() {
+        return Ok(None);
     }
     let path = learned_path(cfg, addr);
     if !path.try_exists().map_err(|_| DENIED)? {
@@ -178,7 +196,8 @@ pub fn login_name(name: &str, os: Os) -> Api<String> {
     let valid = (1..=64).contains(&name.len()) && name.as_bytes()[0].is_ascii_alphabetic()
         || (1..=64).contains(&name.len()) && name.starts_with('_');
     if !valid
-        || name.eq_ignore_ascii_case("root")
+        || name == "root"
+        || (os != Os::Linux && name.eq_ignore_ascii_case("root"))
         || !name
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
@@ -195,7 +214,7 @@ pub fn login_name(name: &str, os: Os) -> Api<String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
     pub id: String,
-    pub addr: SocketAddrV4,
+    pub addr: SocketAddr,
     pub pin: Pin,
     pub login: String,
     pub socket: String,
@@ -233,7 +252,7 @@ impl Binding {
             return Err(DENIED);
         }
         let pins = configured(cfg).map_err(|_| DENIED)?;
-        let same_machine = local(*self.addr.ip())?
+        let same_machine = local(self.addr.ip())?
             || pins
                 .iter()
                 .any(|(addr, p)| addr.ip().is_loopback() && p.key == known.key);
@@ -249,11 +268,18 @@ impl Binding {
         if !own && self.socket != known.os.socket(&self.login) {
             return Err(DENIED);
         }
+        if known.os == Os::Linux
+            && pins
+                .values()
+                .any(|pin| pin.os == Os::Windows && pin.key == known.key)
+        {
+            return Err(DENIED);
+        }
         #[cfg(unix)]
         if own && known.os == Os::Linux {
             platform::verify_self_socket(Path::new(&self.socket)).map_err(|_| DENIED)?;
         }
-        if known.os == Os::Linux && self.socket.len() > 107 {
+        if known.os == Os::Linux && !crate::config::valid_socket_path(&self.socket) {
             return Err(BAD);
         }
         Ok(own)
@@ -267,7 +293,7 @@ impl Binding {
 pub fn approve(
     app: &App,
     user: &User,
-    addr: SocketAddrV4,
+    addr: SocketAddr,
     login: &str,
     os: Os,
     confirmation: Option<String>,
@@ -287,7 +313,7 @@ pub fn approve(
             || item.endpoint != addr
             || item.login != login
             || item.until < Instant::now()
-            || ((item.linux_only || network(&app.cfg, addr)?) && os != Os::Linux)
+            || ((network(&app.cfg, addr)? || item.linux_only) && os != Os::Linux)
         {
             return Err(DENIED);
         }
@@ -331,7 +357,7 @@ pub fn approve(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Probe {
-    address: Ipv4Addr,
+    address: String,
     port: u16,
     linux_user: String,
 }
@@ -347,19 +373,36 @@ pub async fn require_first_use(app: &App, user: &User) -> Api<()> {
 }
 
 pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Probe>) -> Api {
-    let addr = SocketAddrV4::new(probe.address, probe.port);
+    let addr = crate::config::address(&probe.address, probe.port).map_err(|_| BAD)?;
     let login = login_name(&probe.linux_user, Os::Linux)?;
+    if !crate::config::valid_socket_path(&Os::Linux.socket(&login)) {
+        return Err(BAD);
+    }
     if let Some(pin) = existing(&app.cfg, addr)? {
         if pin.os != Os::Linux {
             require_first_use(&app, &user).await?;
         }
-        return Ok(Json(json!({"sshPlatform":pin.os})));
+        return Ok(Json(
+            json!({"sshPlatform":pin.os,"confirmationId":null,"fingerprint":null}),
+        ));
     }
     require_first_use(&app, &user).await?;
     let linux_only = network(&app.cfg, addr)?;
-    app.limits.take(format!("host:{}", user.id), 6, 60)?;
-    app.limits.take(format!("host:{addr}"), 4, 60)?;
-    let key = crate::ssh::discover(addr).await?;
+    let SocketAddr::V4(ipv4) = addr else {
+        return Err(DENIED);
+    };
+    let key = {
+        let _permit = budget::Slot::acquire(&app.trust.probes, &user.id, Instant::now)?;
+        tokio::time::timeout(Duration::from_secs(6), crate::ssh::discover(ipv4))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or(crate::web::Fault(
+                axum::http::StatusCode::BAD_GATEWAY,
+                "HTTP_502",
+                "无法获取 SSH 主机指纹，请核对设备地址和 SSH 服务。",
+            ))?
+    };
     let pins = configured(&app.cfg).map_err(|_| DENIED)?;
     if pins
         .iter()
@@ -400,13 +443,20 @@ pub async fn policy(State(app): State<App>, user: User) -> Api {
     let restricted = crate::targets::has_policy(&mut tx).await?;
     tx.commit().await?;
     let cfg = &app.cfg;
+    let pins = configured(cfg).map_err(|_| DENIED)?;
     let auto = !cfg.auto_use.is_empty();
-    Ok(Json(
-        json!({"selfService":true,"directOnly":true,"canRememberPassword":true,
-        "windowsAvailable":!restricted&&(cfg.windows_pins.is_some()||auto),
-        "macosAvailable":!restricted&&(cfg.mac_pins.is_some()||auto),
-        "firstUseAvailable":!restricted&&(auto||!cfg.first_use.is_empty())}),
-    ))
+    let can_remember = crate::vault::available(&app).await;
+    let mut policy = json!({
+        "selfService":cfg.direct_only || pins.values().any(|p|p.os==Os::Linux),
+        "directOnly":cfg.direct_only || cfg!(windows),
+        "canRememberPassword":can_remember,
+        "windowsAvailable":!restricted && (auto||pins.values().any(|p|p.os==Os::Windows)),
+        "firstUseAvailable":!restricted && (auto||!cfg.first_use.is_empty())
+    });
+    if !restricted && pins.values().any(|p| p.os == Os::Macos) {
+        policy["macosAvailable"] = json!(true);
+    }
+    Ok(Json(policy))
 }
 
 #[cfg(test)]
@@ -470,6 +520,10 @@ mod tests {
     #[test]
     fn reject_paths_and_ambiguous_logins() {
         assert_eq!(login_name("Test_User", Os::Windows).unwrap(), "test_user");
+        assert_eq!(login_name("ROOT", Os::Linux).unwrap(), "ROOT");
+        assert!(login_name("ROOT", Os::Windows).is_err());
+        assert!(login_name("alpha\\alpha", Os::Windows).is_err());
+        assert!(login_name("root", Os::Linux).is_err());
         for bad in [
             "",
             "root",

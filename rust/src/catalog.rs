@@ -443,7 +443,7 @@ async fn items(
     turn: &str,
     cursor: Option<String>,
 ) -> Api<(Vec<Value>, Option<String>)> {
-    let result=l.rpc.call("thread/items/list",json!({"threadId":id,"turnId":turn,"cursor":cursor,"limit":16,
+    let result=l.history.items(l,json!({"threadId":id,"turnId":turn,"cursor":cursor,"limit":16,
         "sortDirection":"desc","deferImages":true,"deferOutput":{"commandExecution":true,"mcpToolCall":true}})).await?;
     let (rows, next) = page(&result)?;
     if rows.len() > 16 {

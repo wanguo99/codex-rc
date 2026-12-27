@@ -1,18 +1,20 @@
 //! Read the deployment's already activated schema-25 socket inventory. Neither
 //! a configured host key nor a bare socket_claims row can establish ownership.
+mod inspect;
 use super::Target;
 use crate::{
     auth::User,
-    config::endpoint,
+    config::{endpoint, valid_socket_path as valid_path},
     trust::{Os, Pin, login_name},
     web::{Api, Fault, MISSING},
 };
 use axum::http::StatusCode;
+pub(crate) use inspect::check_socket_owners;
 use serde::Deserialize;
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 use std::{
     collections::{HashMap, HashSet},
-    net::{Ipv4Addr, SocketAddrV4},
+    net::SocketAddr,
 };
 
 const CONFLICT: Fault = Fault(
@@ -48,7 +50,7 @@ struct Owner {
 }
 pub(super) struct Policy {
     revision: String,
-    hosts: HashMap<SocketAddrV4, (String, String)>,
+    hosts: HashMap<SocketAddr, (String, String)>,
     paths: HashMap<String, HashMap<String, usize>>,
     owners: Vec<Owner>,
 }
@@ -65,25 +67,30 @@ fn uuid(value: &str) -> bool {
     uuid::Uuid::parse_str(value).is_ok_and(|id| id.to_string() == value)
 }
 
-fn valid_path(path: &str) -> bool {
-    path.len() <= 107
-        && !path.chars().any(char::is_control)
-        && path
-            .strip_prefix('/')
-            .is_some_and(|p| p.split('/').all(|s| !matches!(s, "" | "." | "..")))
-}
-
 impl Policy {
     fn parse(revision: String, data: &str, keys: &str) -> Option<Self> {
-        let Inventory { hosts, sockets } = serde_json::from_str(data).ok()?;
-        let pins: Vec<(Ipv4Addr, u16, String)> = serde_json::from_str(keys).ok()?;
+        let inventory = serde_json::from_str(data).ok()?;
+        let pins: Vec<(String, u16, String)> = serde_json::from_str(keys).ok()?;
         let mut pinned = HashMap::new();
         for (ip, port, key) in pins {
             let key = Pin::parse(Os::Linux, &key).ok()?.key;
-            if pinned.insert(SocketAddrV4::new(ip, port), key).is_some() {
+            if pinned
+                .insert(crate::config::address(&ip, port).ok()?, key)
+                .is_some()
+            {
                 return None;
             }
         }
+        Self::compile(revision, inventory, pinned, true)
+    }
+
+    fn compile(
+        revision: String,
+        inventory: Inventory,
+        mut pinned: HashMap<SocketAddr, String>,
+        exact: bool,
+    ) -> Option<Self> {
+        let Inventory { hosts, sockets } = inventory;
         let mut policy = Self {
             revision,
             hosts: HashMap::new(),
@@ -102,9 +109,6 @@ impl Policy {
                 return None;
             }
             for alias in host.endpoints {
-                if alias.contains(':') && !alias.starts_with('[') {
-                    return None;
-                }
                 let addr = endpoint(&alias).ok()?;
                 let key = pinned.remove(&addr)?;
                 if by_key
@@ -116,7 +120,7 @@ impl Policy {
                 policy.hosts.insert(addr, (host.id.clone(), key));
             }
         }
-        if !pinned.is_empty() || !uuid(&policy.revision) {
+        if (exact && !pinned.is_empty()) || !uuid(&policy.revision) {
             return None;
         }
         let mut ids = HashSet::new();
@@ -160,7 +164,7 @@ impl Policy {
     fn socket(
         &self,
         user: &User,
-        addr: SocketAddrV4,
+        addr: SocketAddr,
         key: &str,
         path: &str,
         login: &str,
@@ -178,11 +182,8 @@ impl Policy {
         let Some(claim) = row.try_get::<Option<&str>, _>("socket_id")? else {
             return Ok(false);
         };
-        let ip = row
-            .try_get::<&str, _>("address")?
-            .parse()
+        let addr = crate::config::address(row.try_get("address")?, row.try_get("port")?)
             .map_err(|_| MISSING)?;
-        let addr = SocketAddrV4::new(ip, row.try_get("port")?);
         let pin = Pin::parse(Os::Linux, row.try_get("host_key")?).map_err(|_| MISSING)?;
         Ok(self.socket(
             user,
@@ -211,6 +212,14 @@ pub(super) struct Enrollment {
 }
 
 impl Target {
+    pub(crate) fn enrollment_socket(&self) -> Option<&str> {
+        self.enrollment
+            .as_ref()?
+            .claim
+            .as_ref()
+            .map(|(_, socket_id)| socket_id.as_str())
+    }
+
     pub fn is_enrolling(&self) -> bool {
         self.enrollment.is_some()
     }
@@ -287,6 +296,7 @@ impl Target {
         if let Some((id, label)) = &plan.approval {
             self.binding.id.clone_from(id);
             self.label.clone_from(label);
+            self.approval_label.clone_from(label);
         }
         self.enrollment = Some(plan);
         Ok(())
@@ -316,7 +326,7 @@ impl Target {
             .bind(&b.id).bind(&self.workspace).bind(&self.owner).bind(&self.label)
             .bind(b.addr.ip().to_string()).bind(b.addr.port()).bind(&b.login).bind(b.persisted_socket())
             .bind(&b.pin.key).bind(&self.id).bind(time).execute(&mut *db).await?;
-        if let Some((_, socket)) = &plan.claim {
+        if let Some(socket) = self.enrollment_socket() {
             sqlx::query("INSERT INTO socket_claims(socket_id,binding_id) VALUES(?,?)")
                 .bind(socket)
                 .bind(&b.id)

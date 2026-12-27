@@ -15,8 +15,9 @@ from codex_rc.server.repository import StateRepository
 from rust_cli import free_port
 from rust_contract import finish
 from rust_diff import check, private_environment, start_python, start_rust
-from rust_fixture import ENROLL, Fixture, login, success
+from rust_fixture import ENROLL, login, success
 from test_rust_accounts import USERS, rotate
+from test_rust_intent import IntentHost
 
 
 @contextmanager
@@ -104,7 +105,7 @@ async def verify_web(actor, db, host, url, cert, actor_id):
 async def run(root, binary, dist):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
-    a, b = Fixture(root / "ssh-a"), Fixture(root / "ssh-b")
+    a, b = IntentHost(root / "ssh-a"), IntentHost(root / "ssh-b")
     async with a.listen(), b.listen():
         pins = root / "known_hosts"
         pins.write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in [a, b]))

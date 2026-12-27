@@ -17,15 +17,120 @@ async fn link() -> (Rpc, Peer, tokio::task::JoinHandle<()>) {
     let peer = WebSocketStream::from_raw_socket(peer, Role::Server, None).await;
     let (sender, rx) = mpsc::channel(8);
     let closed = CancellationToken::new();
-    let task = tokio::spawn(reader(client, rx, closed.clone(), |_| {
-        panic!("unexpected event")
-    }));
-    (Rpc { sender, closed }, peer, task)
+    let abandoned = Arc::new(Notify::new());
+    let task = tokio::spawn(reader(
+        client,
+        rx,
+        closed.clone(),
+        closed.clone(),
+        abandoned.clone(),
+        |_, _| panic!("unexpected event"),
+    ));
+    (
+        Rpc {
+            sender,
+            closed,
+            abandoned,
+            codex_home: None,
+            server_version: None,
+        },
+        peer,
+        task,
+    )
 }
 
 async fn next(peer: &mut Peer) -> Value {
     let msg = timeout(LIMIT, peer.next()).await.unwrap().unwrap().unwrap();
     serde_json::from_str(msg.to_text().unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn initialization_is_local_to_each_client_and_events_share_reply_order() {
+    use tokio_util::task::TaskTracker;
+    let tasks = TaskTracker::new();
+    let stop = CancellationToken::new();
+    for (history, init) in [
+        (
+            false,
+            json!({"codexHome":"/fixture/home","userAgent":"fixture/1.2.3 synthetic-host"}),
+        ),
+        (
+            true,
+            json!({"codexHome":false,"userAgent":"fixture/1.2.3-dev"}),
+        ),
+        (false, json!({})),
+    ] {
+        let (client, peer) = tokio::io::duplex(8192);
+        let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
+        let mut peer = WebSocketStream::from_raw_socket(peer, Role::Server, None).await;
+        let (notify, mut events) = mpsc::unbounded_channel();
+        let connect = Rpc::initialize(
+            client,
+            &tasks,
+            &stop,
+            &stop,
+            history,
+            CancellationToken::new(),
+            move |frame, seq| {
+                notify.send((frame, seq)).unwrap();
+            },
+        );
+        let (rpc, ()) = tokio::join!(connect, async {
+            let hello = next(&mut peer).await;
+            assert_eq!(hello["method"], "initialize");
+            let capabilities = &hello["params"]["capabilities"];
+            assert_eq!(capabilities["experimentalApi"], true);
+            assert_eq!(
+                capabilities.get("requiredHumanApproval"),
+                (!history).then_some(&Value::Bool(true))
+            );
+            let reply = json!({"id":hello["id"],"result":init});
+            peer.send(Message::Text(reply.to_string().into()))
+                .await
+                .unwrap();
+            assert_eq!(next(&mut peer).await, json!({"method":"initialized"}));
+        });
+        let rpc = rpc.unwrap();
+        if !init["codexHome"].is_string() {
+            assert!(rpc.codex_home.is_none() && rpc.server_version.is_none());
+            continue;
+        }
+        assert_eq!(rpc.codex_home.as_deref(), Some("/fixture/home"));
+        assert_eq!(rpc.server_version, Some((1, 2, 3)));
+        let (reply, ()) = tokio::join!(rpc.request("fixture/test", json!({}), None), async {
+            let request = next(&mut peer).await;
+            let id = &request["id"];
+            for malformed in [
+                json!([]),
+                json!({"id":{}}),
+                json!({"method":null}),
+                json!({"method":"account/updated","params":[]}),
+            ] {
+                peer.send(Message::Text(malformed.to_string().into()))
+                    .await
+                    .unwrap();
+            }
+            for frame in [
+                json!({"method":"notice"}),
+                json!({"method":"request","id":id,"params":{}}),
+                json!({"id":"expired","result":{}}),
+                json!({"id":id,"result":{"ok":true}}),
+            ] {
+                peer.send(Message::Binary(serde_json::to_vec(&frame).unwrap().into()))
+                    .await
+                    .unwrap();
+            }
+        });
+        assert_eq!(reply.unwrap(), (json!({"ok":true}), 5));
+        let (notice, seq) = events.try_recv().unwrap();
+        assert_eq!((notice["method"].as_str(), seq), (Some("notice"), 2));
+        let (request, seq) = events.try_recv().unwrap();
+        assert_eq!((request["method"].as_str(), seq), (Some("request"), 3));
+        assert!(events.try_recv().is_err());
+    }
+    stop.cancel();
+    tasks.close();
+    timeout(LIMIT, tasks.wait()).await.unwrap();
 }
 
 async fn finish(rpc: Rpc, mut peer: Peer, task: tokio::task::JoinHandle<()>) {
@@ -193,13 +298,15 @@ async fn successful_call_marks_once_and_receives_peer_response() {
         assert_eq!(frame["method"], "fixture");
         assert_eq!(frame["params"], json!({"id":1}));
         peer.send(Message::Text(
-            json!({"id":frame["id"],"result":"done"}).to_string().into(),
+            json!({"id":frame["id"],"result":{"done":true}})
+                .to_string()
+                .into(),
         ))
         .await
         .unwrap();
     };
     let (result, ()) = tokio::join!(call, respond);
-    assert_eq!(result.unwrap(), "done");
+    assert_eq!(result.unwrap(), json!({"done":true}));
     finish(rpc, peer, task).await;
 }
 

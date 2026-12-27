@@ -15,11 +15,15 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    sync::{mpsc, oneshot},
-    time::{Instant, interval, timeout, timeout_at},
+    sync::{Notify, mpsc, oneshot},
+    time::{Instant, timeout, timeout_at},
 };
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use tokio_util::sync::CancellationToken;
+mod history;
+mod wire;
+pub(crate) use history::History;
+use wire::reader;
 
 pub const NATIVE: Fault = Fault(
     StatusCode::BAD_GATEWAY,
@@ -36,7 +40,19 @@ pub const ACCOUNT: Fault = Fault(
     "NATIVE_ACCOUNT_CHANGED",
     "Codex 账号无法核验或已变化，请重新连接。",
 );
-type Response = (Api<Value>, Option<Reason>);
+pub const INIT: Fault = Fault(
+    StatusCode::BAD_GATEWAY,
+    "codex_initialize_failed",
+    "SSH 已连接，但 Codex 初始化失败。",
+);
+pub const INIT_IO: Fault = Fault(StatusCode::SERVICE_UNAVAILABLE, INIT.1, INIT.2);
+pub const INIT_TIMEOUT: Fault = Fault(
+    StatusCode::GATEWAY_TIMEOUT,
+    "codex_initialize_timeout",
+    "Codex 初始化超时，请确认目标后台正常。",
+);
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
+type Response = (Api<(Value, u64)>, Option<Reason>);
 type Reply = oneshot::Sender<Response>;
 
 pub struct Guard {
@@ -85,12 +101,14 @@ impl Guard {
 struct Pending {
     done: oneshot::Receiver<Response>,
     gate: Option<Arc<Mutex<()>>>,
+    abandoned: Arc<Notify>,
 }
 
 impl Drop for Pending {
     fn drop(&mut self) {
         let _hold = self.gate.as_ref().map(|gate| gate.lock());
         self.done.close();
+        self.abandoned.notify_one();
     }
 }
 
@@ -113,6 +131,42 @@ struct Outgoing {
 pub struct Rpc {
     sender: mpsc::Sender<Outgoing>,
     pub closed: CancellationToken,
+    abandoned: Arc<Notify>,
+    pub codex_home: Option<String>,
+    pub server_version: Option<(u32, u32, u32)>,
+}
+
+impl Drop for Rpc {
+    fn drop(&mut self) {
+        self.closed.cancel();
+    }
+}
+
+pub(crate) fn account_changed(frame: &Value) -> bool {
+    frame["method"] == "account/updated"
+        && !(frame.get("id").is_none()
+            && frame["params"]["reason"] == "workspaceRoutingReady"
+            && matches!(
+                frame["params"]["authMode"].as_str(),
+                Some("chatgpt" | "chatgptAuthTokens")
+            ))
+}
+
+fn version(agent: &str) -> Option<(u32, u32, u32)> {
+    let (name, rest) = agent.split_once('/')?;
+    if name.is_empty() || name.contains(char::is_whitespace) {
+        return None;
+    }
+    let mut parts = rest.split(char::is_whitespace).next()?.split('.');
+    let mut number = || {
+        let digits = parts.next()?;
+        if !(1..=6).contains(&digits.len()) || !digits.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse::<u32>().ok()
+    };
+    let build = (number()?, number()?, number()?);
+    parts.next().is_none().then_some(build)
 }
 
 impl Rpc {
@@ -120,26 +174,81 @@ impl Rpc {
         stream: Ws,
         tasks: &tokio_util::task::TaskTracker,
         stop: &CancellationToken,
-        on_event: impl FnMut(Value) + Send + 'static,
+        on_event: impl FnMut(Value, u64) + Send + 'static,
+    ) -> Api<Self> {
+        Self::initialize(
+            stream,
+            tasks,
+            stop,
+            stop,
+            false,
+            CancellationToken::new(),
+            on_event,
+        )
+        .await
+        .map_err(|failure| match failure {
+            LOST => INIT_IO,
+            NATIVE => INIT,
+            other => other,
+        })
+    }
+
+    async fn initialize<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
+        stream: WebSocketStream<S>,
+        tasks: &tokio_util::task::TaskTracker,
+        stop: &CancellationToken,
+        shutdown: &CancellationToken,
+        history: bool,
+        retired: CancellationToken,
+        on_event: impl FnMut(Value, u64) + Send + 'static,
     ) -> Api<Self> {
         let (sender, rx) = mpsc::channel(64);
         let closed = stop.child_token();
-        tasks.spawn(reader(stream, rx, closed.clone(), on_event));
-        let rpc = Self { sender, closed };
-        let init = rpc.call("initialize",json!({
+        let abandoned = Arc::new(Notify::new());
+        let reading = reader(
+            stream,
+            rx,
+            closed.clone(),
+            shutdown.clone(),
+            abandoned.clone(),
+            on_event,
+        );
+        let retire = retired.drop_guard();
+        tasks.spawn(async move {
+            let _retire = retire;
+            reading.await;
+        });
+        let mut rpc = Self {
+            sender,
+            closed,
+            abandoned,
+            codex_home: None,
+            server_version: None,
+        };
+        let mut capabilities = json!({"experimentalApi":true});
+        if !history {
+            capabilities["requiredHumanApproval"] = json!(true);
+        }
+        let params = json!({
             "clientInfo": {
                 "name": "codex-rc", "title": "Codex RC", "version": env!("CARGO_PKG_VERSION")
             },
-            "capabilities": {"experimentalApi": true, "requiredHumanApproval": true}
-        })).await?;
-        if !init.is_object() {
-            return Err(NATIVE);
-        }
+            "capabilities": capabilities
+        });
+        let init = rpc.call("initialize", params).await.map_err(|failure| {
+            if history && failure == INIT_TIMEOUT {
+                LOST
+            } else {
+                failure
+            }
+        })?;
         rpc.send(json!({"method":"initialized"}), None).await?;
+        rpc.codex_home = init["codexHome"].as_str().map(str::to_owned);
+        rpc.server_version = init["userAgent"].as_str().and_then(version);
         Ok(rpc)
     }
-    async fn send(&self, frame: Value, guard: Option<Guard>) -> Api<Value> {
-        self.send_until(frame, guard, Instant::now() + Duration::from_secs(15))
+    async fn send(&self, frame: Value, guard: Option<Guard>) -> Api<(Value, u64)> {
+        self.send_until(frame, guard, Instant::now() + DEFAULT_TIMEOUT)
             .await
     }
     async fn send_until(
@@ -147,12 +256,18 @@ impl Rpc {
         frame: Value,
         guard: Option<Guard>,
         deadline: Instant,
-    ) -> Api<Value> {
+    ) -> Api<(Value, u64)> {
         reads::note(None);
+        let timeout_error = if frame["method"] == "initialize" {
+            INIT_TIMEOUT
+        } else {
+            LOST
+        };
         let (reply, done) = oneshot::channel();
         let mut pending = Pending {
             done,
             gate: guard.as_ref().map(|g| g.gate.clone()),
+            abandoned: self.abandoned.clone(),
         };
         self.sender
             .try_send(Outgoing {
@@ -169,7 +284,7 @@ impl Rpc {
             .await
             .map_err(|_| {
                 reads::note(Some(Reason::Timeout));
-                LOST
+                timeout_error
             })?
             .map_err(|_| LOST)?;
         reads::note(reason);
@@ -184,6 +299,16 @@ impl Rpc {
         params: Value,
         guard: Option<Guard>,
     ) -> Api<Value> {
+        self.request(method, params, guard)
+            .await
+            .map(|(result, _)| result)
+    }
+    pub async fn request(
+        &self,
+        method: &'static str,
+        params: Value,
+        guard: Option<Guard>,
+    ) -> Api<(Value, u64)> {
         self.send(
             json!({"id":crate::store::id(),"method":method,"params":params}),
             guard,
@@ -279,121 +404,13 @@ impl Account {
 async fn deliver<S: AsyncRead + AsyncWrite + Unpin>(
     socket: &mut WebSocketStream<S>,
     msg: Message,
+    stop: &CancellationToken,
 ) -> bool {
-    matches!(
-        timeout(Duration::from_secs(5), socket.send(msg)).await,
-        Ok(Ok(()))
-    )
-}
-
-async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
-    mut ws: WebSocketStream<S>,
-    mut requests: mpsc::Receiver<Outgoing>,
-    stop: CancellationToken,
-    mut event: impl FnMut(Value),
-) {
-    use tokio_tungstenite::tungstenite::{
-        Error, error::CapacityError, protocol::frame::coding::CloseCode,
-    };
-    let _cancel = stop.clone().drop_guard();
-    let mut waiting: HashMap<String, (Reply, bool)> = HashMap::new();
-    let mut ping = interval(Duration::from_secs(15));
-    ping.tick().await;
-    let mut heard = Instant::now();
-    loop {
-        tokio::select! {
-            _ = stop.cancelled() => break,
-            _ = ping.tick() => {
-                waiting.retain(|_, (tx, _)| !tx.is_closed());
-                if heard.elapsed() > Duration::from_secs(35)
-                    || !deliver(&mut ws, Message::Ping(Default::default())).await
-                {
-                    break;
-                }
-            }
-            request = requests.recv() => {
-                let Some(Outgoing { frame, mut reply, guard, deadline }) = request else { break };
-                if reply.is_closed() {
-                    continue;
-                }
-                waiting.retain(|_, (tx, _)| !tx.is_closed());
-                if waiting.len() >= 128 {
-                    let _ = reply.send((Err(BUSY), None));
-                    continue;
-                }
-                let call_id = frame.get("method").and_then(|_| frame["id"].as_str());
-                let message = Message::Text(frame.to_string().into());
-                if let Some(guard) = guard {
-                    if let Err(error) = guard.prepare(&mut reply, &stop, deadline).await {
-                        let _ = reply.send((Err(error), None));
-                        continue;
-                    }
-                } else if reply.is_closed() || stop.is_cancelled() {
-                    continue;
-                }
-                if !deliver(&mut ws, message).await {
-                    break;
-                }
-                if let Some(id) = call_id {
-                    let page = matches!(frame["method"].as_str(), Some("thread/turns/list" | "thread/items/list"));
-                    waiting.insert(id.to_owned(), (reply, page));
-                } else {
-                    // Notifications and server-request replies have no peer response.
-                    let _ = reply.send((Ok(Value::Null), None));
-                }
-            }
-            received = ws.next() => {
-                if matches!(&received,Some(Ok(Message::Close(Some(frame)))) if frame.code==CloseCode::Size)
-                    || matches!(&received,Some(Err(Error::Capacity(CapacityError::MessageTooLong{..})))) {
-                    // A shared socket cannot identify which reply exceeded the
-                    // frame cap when multiple requests are outstanding.
-                    if waiting.len() == 1 && let Some((_, (reply, true)))=waiting.drain().next() {
-                        let _ = reply.send((Err(LOST), Some(Reason::TooLarge)));
-                    }
-                    break;
-                }
-                let Some(Ok(msg)) = received else { break };
-                heard = Instant::now();
-                let text = match msg {
-                    Message::Text(body) => body,
-                    Message::Pong(_) => continue,
-                    Message::Ping(_) => {
-                        if !matches!(timeout(Duration::from_secs(5), ws.flush()).await, Ok(Ok(()))) {
-                            break;
-                        }
-                        continue;
-                    }
-                    _ => break,
-                };
-                let Ok(frame) = serde_json::from_str::<Value>(&text) else { break };
-                if !frame.is_object() {
-                    break;
-                }
-                if let Some(method) = frame.get("method") {
-                    if !method.is_string()
-                        || frame.get("id").is_some_and(|v| !v.is_string() && !v.is_i64())
-                    {
-                        break;
-                    }
-                    event(frame);
-                } else if let Some(id) = frame["id"].as_str() && let Some((reply, _)) = waiting.remove(id) {
-                    let result = if let Some(error) = frame.get("error") {
-                        (Err(NATIVE), Some(wire_failure(error)))
-                    } else {
-                        (frame.get("result").cloned().ok_or(NATIVE), None)
-                    };
-                    let _ = reply.send(result);
-                }
-            }
-        }
+    tokio::select! {
+        biased;
+        _ = stop.cancelled() => false,
+        result = timeout(Duration::from_secs(5), socket.send(msg)) => matches!(result, Ok(Ok(()))),
     }
-    if !stop.is_cancelled() {
-        for (reply, _) in waiting.into_values() {
-            let _ = reply.send((Err(LOST), Some(Reason::Transport)));
-        }
-    }
-    stop.cancel();
-    let _ = timeout(Duration::from_secs(1), ws.close(None)).await;
 }
 
 pub fn guard_active(token: CancellationToken) -> Guard {
@@ -409,6 +426,36 @@ pub fn guard_active(token: CancellationToken) -> Guard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_routing_notice_can_keep_the_account_binding() {
+        let mut frame = json!({"method":"account/updated", "params":{"reason":"workspaceRoutingReady","authMode":"chatgpt"}});
+        assert!(!account_changed(&frame));
+        frame["params"]["authMode"] = json!("chatgptAuthTokens");
+        assert!(!account_changed(&frame));
+        frame["id"] = json!(1);
+        assert!(account_changed(&frame));
+        frame.as_object_mut().unwrap().remove("id");
+        frame["params"]["authMode"] = json!("apiKey");
+        assert!(account_changed(&frame));
+    }
+
+    #[test]
+    fn native_build_is_three_bounded_ascii_components() {
+        assert_eq!(version("fixture/0.180.1 host"), Some((0, 180, 1)));
+        assert_eq!(version("fixture/001.2.999999"), Some((1, 2, 999999)));
+        for agent in [
+            "bad name/0.1.2",
+            "/0.1.2",
+            "name/1.2",
+            "name/1.2.3.4",
+            "name/1.2.3-preview",
+            "name/1.2.1234567",
+            "name/1.2.３",
+        ] {
+            assert_eq!(version(agent), None);
+        }
+    }
 
     #[test]
     fn recovery_stays_bound_to_the_verified_account() {

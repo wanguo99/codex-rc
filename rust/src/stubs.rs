@@ -31,7 +31,6 @@ pub const HEADER: &str = "x-rc-stub";
 #[serde(rename_all = "snake_case")]
 enum Reply {
     Refuse,
-    EmptyList,
     Updates,
     Notifications,
     Usage,
@@ -53,7 +52,6 @@ use Reply::*;
 const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
-    (Method::GET, "/environment-requests", EmptyList),
     (Method::POST, "/environment-requests", Refuse),
     (Method::DELETE, "/environment-requests/{request_id}", Refuse),
     (Method::GET, "/notifications", Notifications),
@@ -105,7 +103,6 @@ pub fn inventory() -> Value {
         "routes":routes,
         "partial":[
             {"method":"GET","path":"/api/v2/diagnostics","missing":["scan"]},
-            {"method":"GET","path":"/api/v2/approved-bindings","missing":["unclaimed"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/credentials","missing":["active","candidate"]},
             {"method":"POST","path":"/api/v2/targets/{target}/connect","missing":["dedicated","candidate"]},
@@ -170,7 +167,6 @@ async fn respond(
     };
     let body = match reply {
         Refuse => return Err(UNAVAILABLE),
-        EmptyList => json!({"items":[]}),
         Notifications => json!({"enabled":false,"bark":false,"publicKey":""}),
         Updates => json!({"managed":false,"configurable":false,"channel":"stable","state":"idle",
             "error":null,"installable":false,"currentCommit":null,"checkedAt":null,"latest":null,

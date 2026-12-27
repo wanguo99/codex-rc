@@ -68,6 +68,21 @@ async fn main() -> Result<()> {
         return export.run().await;
     }
     let cfg = Config::load(&args)?;
+    if let Some(config::Command::InitVault) = args.command {
+        anyhow::ensure!(!args.check, "init-vault does not support --check");
+        store::Store::init_vault(&cfg).await?;
+        println!("Codex RC credential vault initialized.");
+        return Ok(());
+    }
+    if let Some(config::Command::CheckSocketOwners {
+        inventory,
+        known_hosts,
+    }) = args.command
+    {
+        anyhow::ensure!(!args.check, "Specify only the socket ownership command");
+        return targets::check_socket_owners(&cfg, inventory.as_deref(), known_hosts.as_deref())
+            .await;
+    }
     if let Some(command) = args.admin_command() {
         anyhow::ensure!(
             !args.check,

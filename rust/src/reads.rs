@@ -68,6 +68,8 @@ pub enum Reason {
     Transport,
     Socket,
     Proxy,
+    Handshake,
+    Retiring,
     TooLarge,
 }
 
@@ -135,6 +137,8 @@ impl Refusal {
                 Reason::Transport => "历史消息读取连接暂时不可用，请稍后重试。",
                 Reason::Socket => "历史消息读取通道无法打开 Codex 控制套接字，请稍后重试。",
                 Reason::Proxy => "历史消息读取通道无法打开 Codex 代理，请稍后重试。",
+                Reason::Handshake => "历史消息读取通道与 Codex 握手未完成，请稍后重试。",
+                Reason::Retiring => "历史消息读取通道仍在释放，请稍后重试。",
                 Reason::TooLarge => unreachable!(),
             }
         } else {
@@ -194,7 +198,10 @@ pub async fn run(
                 rpc::NATIVE => reported.unwrap_or(Reason::InvalidResponse),
                 // Explicit disconnect can drop the RPC sender before the
                 // cancellation branch is polled. Keep that a stale epoch.
-                rpc::LOST if reported.is_none() && live.closed.is_cancelled() => {
+                rpc::LOST
+                    if live.closed.is_cancelled()
+                        && matches!(reported, None | Some(Reason::Transport)) =>
+                {
                     return STALE.into();
                 }
                 rpc::LOST => reported.unwrap_or(Reason::Transport),
@@ -202,7 +209,9 @@ pub async fn run(
                 crate::ssh::CHANNEL if live.target.binding.pin.os == crate::trust::Os::Windows => {
                     Reason::Proxy
                 }
-                crate::ssh::CHANNEL => Reason::Socket,
+                crate::ssh::CHANNEL | crate::ssh::SOCKET_IO => Reason::Socket,
+                crate::ssh::PROXY => Reason::Proxy,
+                crate::ssh::HANDSHAKE | crate::ssh::HANDSHAKE_IO => Reason::Handshake,
                 crate::ssh::LINK => Reason::Transport,
                 _ => return fault.into(),
             };

@@ -1,0 +1,189 @@
+//! Offline initialization of an empty vault in an installed Rust profile.
+use super::*;
+
+pub(super) async fn ready(db: &mut SqliteConnection) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*)=1 AND count(CASE WHEN id=1 AND active=1 AND pending IS NULL THEN 1 END)=1
+         FROM vault_manifest",
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+async fn empty_vault(db: &mut SqliteConnection) -> Result<bool> {
+    ensure!(
+        ready(db).await?,
+        "Unsupported or pending vault key rotation"
+    );
+    let empty: bool = sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM vault_metadata)")
+        .fetch_one(&mut *db)
+        .await?;
+    if empty {
+        let safe: bool = sqlx::query_scalar(
+            "SELECT NOT EXISTS(SELECT 1 FROM target_credentials WHERE ciphertext IS NOT NULL)
+              AND NOT EXISTS(SELECT 1 FROM target_passwords)
+              AND NOT EXISTS(SELECT 1 FROM candidate_credentials)",
+        )
+        .fetch_one(db)
+        .await?;
+        ensure!(
+            safe,
+            "Existing credentials require their original vault key"
+        );
+    }
+    Ok(empty)
+}
+
+impl Store {
+    pub(crate) async fn check_vault_write(
+        &self,
+        db: &mut SqliteConnection,
+        dir: &Path,
+    ) -> Result<()> {
+        platform::check_private(dir, true)?;
+        ensure!(installed(dir)?, "Incomplete Rust state directory");
+        // An offline key replacement must not make a server with stale
+        // in-memory keys publish credentials that its successor cannot open.
+        Self::verify_vault(db, &installed_keys(dir)?).await?;
+        Self::verify_vault(db, &self.keys).await
+    }
+
+    pub async fn init_vault(config: &Config) -> Result<()> {
+        let dir = &config.dir;
+        platform::check_private(dir, true)?;
+        ensure!(
+            installed(dir)?,
+            "An installed Rust state directory is required"
+        );
+        let _lock = platform::lock(dir)?;
+        ensure!(installed(dir)?, "Incomplete Rust state directory");
+        let session = platform::read(&dir.join("session-key"))?;
+        let stamp = Secrets::state_stamp(&session, MARKER)?;
+        ensure!(
+            platform::read(&dir.join(MARKER))?.as_slice() == stamp.as_bytes(),
+            "State identity mismatch"
+        );
+        let key = dir.join("vault-key");
+        let existing = present(&key)?;
+        let path = dir.join(DB_FILE);
+        let inspected = pool(&path, false, true).await?;
+        let mut tx = inspected.begin().await?;
+        Self::verify_layout(&mut tx, true).await?;
+        if !empty_vault(&mut tx).await? {
+            ensure!(existing, "Missing original vault key");
+            Self::verify_vault(&mut tx, &installed_keys(dir)?).await?;
+            tx.commit().await?;
+            inspected.close().await;
+            return Ok(());
+        }
+        tx.commit().await?;
+        inspected.close().await;
+
+        let db = pool(&path, false, false).await?;
+        let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+        Self::verify_layout(&mut tx, true).await?;
+        ensure!(
+            empty_vault(&mut tx).await?,
+            "Vault changed during initialization"
+        );
+        if !existing {
+            // No overwrite. If the SQL commit fails, the next explicit
+            // init-vault can reuse this private key for the still-empty vault.
+            let bytes = Zeroizing::new(crypto::random::<32>());
+            platform::write_new(&key, bytes.as_slice())?;
+        }
+        let keys = installed_keys(dir)?;
+        let (nonce, encrypted) = keys.seal(VAULT_CONTEXT, VAULT_MARK)?;
+        sqlx::query("INSERT INTO vault_metadata VALUES(1,?,?)")
+            .bind(nonce.to_vec())
+            .bind(encrypted)
+            .execute(&mut *tx)
+            .await?;
+        Self::verify_vault(&mut tx, &keys).await?;
+        tx.commit().await?;
+        db.close().await;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Cli;
+    use clap::Parser;
+    use sqlx::Connection;
+
+    #[tokio::test]
+    async fn unmarked_data_and_pending_rotation_never_allow_a_new_key() -> Result<()> {
+        let mut db = SqliteConnection::connect("sqlite::memory:").await?;
+        sqlx::raw_sql(
+            "CREATE TABLE vault_manifest(id,active,pending);
+             CREATE TABLE vault_metadata(id);
+             CREATE TABLE target_credentials(ciphertext);
+             CREATE TABLE target_passwords(ciphertext);
+             CREATE TABLE candidate_credentials(ciphertext);
+             INSERT INTO vault_manifest VALUES (1,1,2)",
+        )
+        .execute(&mut db)
+        .await?;
+        assert!(empty_vault(&mut db).await.is_err());
+        sqlx::query("UPDATE vault_manifest SET pending=NULL")
+            .execute(&mut db)
+            .await?;
+        sqlx::query("INSERT INTO target_credentials VALUES(NULL)")
+            .execute(&mut db)
+            .await?;
+        assert!(empty_vault(&mut db).await?);
+        for statement in [
+            "INSERT INTO target_credentials VALUES (X'01')",
+            "INSERT INTO target_passwords VALUES (X'01')",
+            "INSERT INTO candidate_credentials VALUES (X'01')",
+        ] {
+            let mut tx = db.begin().await?;
+            sqlx::query(statement).execute(&mut *tx).await?;
+            assert!(empty_vault(&mut tx).await.is_err());
+            tx.rollback().await?;
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn interrupted_vault_init_reuses_the_published_key_and_checks_live_material() -> Result<()>
+    {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path().join("profile");
+        let args = Cli::try_parse_from(["rc", "--data-dir", dir.to_str().unwrap(), "init-vault"])?;
+        let cfg = Config::load(&args)?;
+        assert!(Store::init_vault(&cfg).await.is_err());
+        assert!(!dir.exists());
+        let (store, _) = Store::prepare(&cfg, false, true).await?;
+        let path = dir.join("vault-key");
+        let old = platform::read(&path)?;
+        let mut db = store.db.acquire().await?;
+        store.check_vault_write(&mut db, &dir).await?;
+        fs::rename(&path, dir.join("original"))?;
+        assert!(store.check_vault_write(&mut db, &dir).await.is_err());
+        sqlx::raw_sql(
+            "DELETE FROM vault_metadata;
+             CREATE TRIGGER fail_marker BEFORE INSERT ON vault_metadata
+             BEGIN SELECT RAISE(ABORT,'fixture'); END;",
+        )
+        .execute(&mut *db)
+        .await?;
+        drop(db);
+        store.db.close().await;
+        store.personal.close().await;
+        drop(store);
+
+        assert!(Store::init_vault(&cfg).await.is_err());
+        let published = platform::read(&path)?;
+        assert!(published.len() == 32 && published != old);
+        let db = pool(&dir.join(DB_FILE), false, false).await?;
+        sqlx::query("DROP TRIGGER fail_marker").execute(&db).await?;
+        db.close().await;
+        Store::init_vault(&cfg).await?;
+        assert!(published == platform::read(&path)?);
+        Store::prepare(&cfg, true, false).await?;
+        Ok(())
+    }
+}
