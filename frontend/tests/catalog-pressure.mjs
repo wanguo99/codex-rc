@@ -10,6 +10,8 @@ const count = 500
 // The inputs are local dist directories. Alternate A/B and B/A to limit warm-up bias.
 assert.equal(engine, 'chromium', 'Heap readings in this fixture require Chromium CDP')
 const runs = Number(process.env.RC_CATALOG_SAMPLES ?? 1)
+// Separate diagnostic runs from the timing baseline. Collecting garbage changes frame delays.
+const collect = process.env.RC_CATALOG_GC === '1'
 assert.ok(Number.isSafeInteger(runs) && runs > 0)
 const builds = [
   ...process.argv.slice(2).map((p) => resolve(p)),
@@ -21,7 +23,10 @@ async function measure(index) {
     async (c) => {
       const { page, targets, preferences, versions, row } = c
       const cdp = await page.context().newCDPSession(page)
-      const heap = () => cdp.send('Runtime.getHeapUsage').then((r) => r.usedSize)
+      async function heap() {
+        if (collect) await cdp.send('HeapProfiler.collectGarbage')
+        return (await cdp.send('Runtime.getHeapUsage')).usedSize
+      }
       c.updateAttention(false, undefined, false)
       for (const [id, scope] of [
         ['north', 'c'],
@@ -196,6 +201,7 @@ async function measure(index) {
       const sample = {
         index,
         iteration: records[index].length + 1,
+        collect,
         heap1,
         heap2,
         heapDelta: heap2 - heap1,
@@ -220,6 +226,7 @@ for (const [index, group] of records.entries()) {
     JSON.stringify({
       index,
       samples: runs,
+      collect,
       engine,
       firstRows: median((s) => s.firstRows),
       firstFrameMs: median((s) => s.first),
