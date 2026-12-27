@@ -115,7 +115,10 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
     }
     s.popup_exceptions.clear();
     let mut db = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
-    user.recheck(&app).await?;
+    // Always lock personal before central. Hold the authorization snapshot
+    // against concurrent revocation until the personal write has committed.
+    let mut authority = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    user.validate(&mut authority, false).await?;
     let view = appearance(&mut db, &user).await?;
     if view["revision"] != change.revision {
         return Err(STALE);
@@ -130,6 +133,7 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         .await?;
     let result = appearance(&mut db, &user).await?;
     db.commit().await?;
+    authority.rollback().await?;
     Ok(Json(result))
 }
 
@@ -354,11 +358,18 @@ async fn reading(
     }) {
         return Err(BAD);
     }
-    l.check(app, user).await?;
+    let mut authority = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    let current = targets::lookup(&mut authority, user, target).await?;
+    current.binding.check(&app.cfg, &user.id)?;
+    if !l.matches(&current) || current.manually_offline() || !l.usable() || app.stop.is_cancelled()
+    {
+        return Err(STALE);
+    }
     sqlx::query("INSERT OR REPLACE INTO reading(target,scope,thread,archived,revision,mark) VALUES(?,?,?,0,?,?)")
         .bind(target).bind(&query.scope).bind(thread).bind(revision+1)
         .bind(position.mark.as_ref().map(|v|json!(v).to_string())).execute(&mut *db).await?;
     db.commit().await?;
+    authority.rollback().await?;
     Ok(Json(json!({"revision":revision+1,"mark":position.mark})))
 }
 async fn read_position(

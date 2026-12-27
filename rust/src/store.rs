@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use sqlx::{
-    Row, SqliteConnection, SqlitePool,
+    Row, Sqlite, SqliteConnection, SqlitePool, Transaction,
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 use zeroize::Zeroizing;
@@ -92,22 +92,22 @@ pub async fn insert_user(
 }
 
 impl Store {
-    async fn check_schema(db: &SqlitePool) -> Result<()> {
+    async fn check_schema(db: &mut SqliteConnection, minimum: i64) -> Result<i64> {
         let version: i64 = sqlx::query_scalar("PRAGMA user_version")
-            .fetch_one(db)
+            .fetch_one(&mut *db)
             .await?;
         let app: i64 = sqlx::query_scalar("PRAGMA application_id")
             .fetch_one(db)
             .await?;
         ensure!(
-            version == SCHEMA && app == 0x43524332,
+            (minimum..=SCHEMA).contains(&version) && app == 0x43524332,
             "Unsupported database. No upgrade attempted."
         );
-        Ok(())
+        Ok(version)
     }
 
     /// Check the Rust state boundary without initializing the server or opening the personal DB.
-    pub async fn audit_db(path: &Path) -> Result<SqlitePool> {
+    pub async fn audit_db(path: &Path) -> Result<(Transaction<'static, Sqlite>, i64)> {
         let dir = path.parent().context("Missing database directory")?;
         ensure!(
             path == dir.join(DB_FILE)
@@ -123,8 +123,11 @@ impl Store {
             "State identity mismatch"
         );
         let db = pool(path, false, true).await?;
-        Self::check_schema(&db).await?;
-        Ok(db)
+        // Only the read-only CLI accepts older marked states. Migration 15 added
+        // the stream. Pin the schema check and the whole export to one snapshot.
+        let mut tx = db.begin().await?;
+        let schema = Self::check_schema(&mut tx, 15).await?;
+        Ok((tx, schema))
     }
 
     pub async fn open(config: &Config, check: bool) -> Result<Self> {
@@ -220,7 +223,7 @@ impl Store {
         } else {
             None
         };
-        Self::check_schema(&db).await?;
+        Self::check_schema(&mut *db.acquire().await?, SCHEMA).await?;
         let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE active=1 AND pending IS NULL)").fetch_optional(&db).await?.context("Invalid key metadata")?;
         if keys
             .open(

@@ -43,7 +43,7 @@ pub async fn upgrade(
         .max_message_size(TRANSPORT_LIMIT)
         .on_upgrade(move |mut socket| async move {
             connections::restore(app.clone(), user.clone());
-            let _ = serve(&app, &user, &mut socket).await;
+            let _ = serve(&app, user, &mut socket).await;
             let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(None))).await;
         })
         .into_response())
@@ -200,7 +200,7 @@ async fn send(socket: &mut WebSocket, value: Value) -> Api<()> {
     .map_err(|_| STALE)
 }
 
-async fn serve(app: &App, user: &User, socket: &mut WebSocket) -> Api<()> {
+async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
     let mut changes = app.hub.changes.subscribe();
     let mut stream = Stream::default();
     let mut tick = interval(Duration::from_secs(10));
@@ -209,7 +209,8 @@ async fn serve(app: &App, user: &User, socket: &mut WebSocket) -> Api<()> {
     loop {
         if dirty {
             changes.borrow_and_update();
-            stream.publish(app, user, socket).await?;
+            user.refresh_stream(app).await?;
+            stream.publish(app, &user, socket).await?;
             dirty = false;
             last = Instant::now();
         }
@@ -224,7 +225,7 @@ async fn serve(app: &App, user: &User, socket: &mut WebSocket) -> Api<()> {
             frame = socket.recv() => match frame {
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                 Some(Ok(Message::Text(raw))) if raw.chars().take(WORKBENCH_CHARS+1).count() <= WORKBENCH_CHARS => {
-                    user.recheck(app).await?;
+                    user.refresh_stream(app).await?;
                     if user.limit(app).is_err() {
                         let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(Some(CloseFrame {
                             code: 1013, reason: "".into()

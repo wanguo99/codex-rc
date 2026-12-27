@@ -6,7 +6,7 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, FromRequestParts, Query, State, rejection::JsonRejection},
+    extract::{ConnectInfo, FromRequestParts, Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -58,30 +58,38 @@ impl User {
     }
 
     pub async fn recheck(&self, app: &App) -> Api<()> {
-        self.check_session(&mut *app.store.db.acquire().await?, false, false)
+        self.validate(&mut *app.store.db.acquire().await?, false)
             .await
     }
     pub async fn validate(&self, db: &mut SqliteConnection, allow_change: bool) -> Api<()> {
-        self.check_session(db, allow_change, true).await
+        self.check_session(db, allow_change, true).await.map(|_| ())
+    }
+    // A voluntary confirmation refreshes the same session. A new WSS message may
+    // use its current timestamp, but never adopt a new device, login or role.
+    pub async fn refresh_stream(&mut self, app: &App) -> Api<()> {
+        self.issued_at = self
+            .check_session(&mut *app.store.db.acquire().await?, false, false)
+            .await?;
+        Ok(())
     }
     async fn check_session(
         &self,
         db: &mut SqliteConnection,
         allow_change: bool,
         exact: bool,
-    ) -> Api<()> {
-        let ok=sqlx::query("SELECT 1 FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
+    ) -> Api<f64> {
+        sqlx::query_scalar("SELECT s.issued_at FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
             JOIN users u ON s.user_id=u.id JOIN memberships m ON m.user_id=u.id
             JOIN workspaces w ON w.id=m.workspace_id AND w.owner_id=u.id
             WHERE s.digest=? AND u.id=? AND d.id=? AND m.workspace_id=? AND u.enabled=1
             AND d.revoked_at IS NULL AND s.expires_at>? AND (u.must_change_password=0 OR ?)
-            AND (u.platform_role='admin')=? AND (?=0 OR s.issued_at=?)")
+            AND u.username=? AND u.platform_role=? AND u.must_change_password=?
+            AND (?=0 OR s.issued_at=?)")
             .bind(&self.digest).bind(&self.id).bind(&self.device).bind(&self.workspace)
-            .bind(now()).bind(allow_change).bind(self.admin).bind(exact).bind(self.issued_at).fetch_optional(db).await?;
-        if ok.is_none() {
-            return Err(AUTH);
-        }
-        Ok(())
+            .bind(now()).bind(allow_change).bind(&self.name)
+            .bind(if self.admin {"admin"} else {"user"}).bind(self.must_change)
+            .bind(exact).bind(self.issued_at).fetch_optional(db).await?
+            .ok_or(Fault(StatusCode::FORBIDDEN, "HTTP_403", "授权已变化，请重新登录。"))
     }
 }
 
@@ -618,6 +626,7 @@ async fn change(
     }
     let replacement = encode(&app, body.new_password).await?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    user.validate(&mut tx, true).await?;
     let updated = sqlx::query(
         "UPDATE users SET password_hash=?,must_change_password=0 WHERE id=? AND enabled=1 AND password_hash=?
         AND EXISTS(SELECT 1 FROM devices d JOIN web_sessions s ON s.device_id=d.id AND s.user_id=d.user_id
@@ -710,8 +719,27 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> Api {
     Ok(Json(json!({"authenticated":false})))
 }
 
+async fn workspaces(State(app): State<App>, user: User) -> Api {
+    user.recheck(&app).await?;
+    Ok(Json(
+        json!({"items":[{"id":user.workspace,"label":user.workspace_label}]}),
+    ))
+}
+
+async fn members(State(app): State<App>, user: User, Path(workspace): Path<String>) -> Api {
+    user.recheck(&app).await?;
+    if workspace != user.workspace {
+        return Err(Fault(StatusCode::NOT_FOUND, "HTTP_404", "工作区不可用。"));
+    }
+    Ok(Json(
+        json!({"items":[{"userId":user.id,"username":user.name,"role":"owner"}]}),
+    ))
+}
+
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/workspaces", get(workspaces))
+        .route("/workspaces/{workspace_id}/members", get(members))
         .route("/auth/session", get(session))
         .route("/auth/login", post(login))
         .route("/auth/password", post(change))

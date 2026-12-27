@@ -5,7 +5,7 @@ use crate::{
     catalog,
     connections::live,
     targets,
-    web::{Api, App, DENIED, Fault, MISSING},
+    web::{Api, App, DENIED, Fault},
 };
 use axum::{
     Json, Router,
@@ -94,8 +94,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/targets/{target}/threads/{id}/turns/{turn_id}/activity", Refuse),
     (Method::POST, "/targets/{target}/threads/{id}/unarchive", Refuse),
     (Method::GET, "/threads", Refuse),
-    (Method::GET, "/workspaces", Refuse),
-    (Method::GET, "/workspaces/{workspace_id}/members", Refuse),
 ];
 
 pub fn inventory() -> Value {
@@ -148,12 +146,6 @@ async fn respond(
 ) -> Api<Response> {
     if path.starts_with("/admin/") && !user.admin {
         return Err(DENIED);
-    }
-    if params
-        .get("workspace_id")
-        .is_some_and(|id| *id != user.workspace)
-    {
-        return Err(MISSING);
     }
     let target = params.get("target");
     if reply == Refuse {

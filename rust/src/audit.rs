@@ -119,15 +119,25 @@ fn event(row: &SqliteRow, key: &hmac::Key) -> Result<Value> {
 impl Export {
     pub async fn run(self) -> Result<()> {
         let path = config::resolve(&env::current_dir()?, self.database.clone())?;
-        let db = Store::audit_db(&path).await?;
-        let mut tx = db.begin().await?;
-        let page = self.page(&mut tx).await?;
+        let (mut tx, schema) = Store::audit_db(&path).await?;
+        let page = self.page(&mut tx, schema).await?;
         tx.rollback().await?;
         println!("{page}");
         Ok(())
     }
 
-    async fn page(&self, db: &mut SqliteConnection) -> Result<Value> {
+    async fn page(&self, db: &mut SqliteConnection, schema: i64) -> Result<Value> {
+        // Migration 22 introduced batch reservations. A newer state with a missing
+        // ledger must not silently understate usage. Do not accept views as tables.
+        let (required, batches): (i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE name IN ('audit_stream','audit','central_operations','native_interaction_claims')),
+                    count(*) FILTER (WHERE name='central_batch_members')
+             FROM sqlite_master WHERE type='table'",
+        ).fetch_one(&mut *db).await?;
+        ensure!(
+            required == 4 && (batches == 1) == (schema >= 22),
+            "Invalid audit schema"
+        );
         let info = sqlx::query(
             "SELECT stream,high,purged,days,capacity,redaction_key FROM audit_stream WHERE id=1",
         )
@@ -161,7 +171,9 @@ impl Export {
             }
         }
 
-        let events = sqlx::query("SELECT seq,event_key,action,outcome,
+        let events = sqlx::query("SELECT seq,event_key,
+            CASE WHEN typeof(action)='text' THEN action ELSE 'other' END AS action,
+            CASE WHEN typeof(outcome)='text' THEN outcome ELSE 'other' END AS outcome,
             CASE WHEN typeof(created_at) IN ('integer','real') THEN CAST(created_at AS REAL) END AS at,
             user_id AS actor,device_id AS device,object_id AS object,operation_id AS operation
             FROM audit WHERE seq>? ORDER BY seq LIMIT ?")
@@ -173,15 +185,20 @@ impl Export {
             .collect::<Result<Vec<_>>>()?;
         let next = items.last().map(|item| &item["sequence"]);
         // Reserved members without a matching operation also occupy a slot for that target.
-        let (count, unresolved, shared, peak): (i64, i64, i64, i64) = sqlx::query_as(
+        let peak_sql = if batches == 1 {
             "WITH usage AS (
                 SELECT target_id, count(*) AS n FROM central_operations GROUP BY target_id
-                UNION ALL
-                SELECT target_id, count(*) FROM central_batch_members WHERE decision!='admitted' GROUP BY target_id
-             ) SELECT (SELECT count(*) FROM audit),
-                      (SELECT count(*) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL),
-                      (SELECT count(*) FROM native_interaction_claims),
-                      (SELECT coalesce(max(used),0) FROM (SELECT sum(n) AS used FROM usage GROUP BY target_id))"
+                UNION ALL SELECT target_id, count(*) FROM central_batch_members
+                WHERE decision!='admitted' GROUP BY target_id
+             ) SELECT coalesce(max(used),0) FROM (SELECT sum(n) AS used FROM usage GROUP BY target_id)"
+        } else {
+            "SELECT coalesce(max(n),0) FROM (SELECT count(*) AS n FROM central_operations GROUP BY target_id)"
+        };
+        let peak: i64 = sqlx::query_scalar(peak_sql).fetch_one(&mut *db).await?;
+        let (count, unresolved, shared): (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM audit),
+                    (SELECT count(*) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL),
+                    (SELECT count(*) FROM native_interaction_claims)"
         ).fetch_one(db).await?;
         Ok(json!({
             "stream": stream, "items": items, "nextAfter": next.cloned().unwrap_or_else(|| json!(self.after)),

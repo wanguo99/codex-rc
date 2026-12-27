@@ -65,6 +65,8 @@
 ./codex-rc export-audit --database ~/.codex-rc-rust-test/central.sqlite3 --limit 100
 ```
 
+翻页时沿用上页的 `stream` 和 `nextAfter`，分别传给 `--stream` 和 `--after`。有事件时还可用 `--last-event` 传入末项的 `eventId`。遇到 `retentionGap` 须标记历史缺口。只读导出接受具备 Rust 私有标记和所需审计表的结构版本 15 至 25，版本 22 起必须有批次成员表。服务及 `--check` 仍要求版本 25。
+
 ## 配置 SSH
 
 即使目标与 RC 在同一台机器上，也需要 SSH 服务、已核实的 Ed25519 主机公钥、系统账号认证以及目标账号可使用的 Codex CLI。新建时浏览目录需要该账号能访问 SFTP。目标端先确认既有终端使用的是共享 App Server。RC 只接入该后台，不直接打开本机控制 Socket。
@@ -135,7 +137,9 @@ self_ssh_socket = "windows-default"
 | `partial` | 已有实现中仍待补齐的部分，例如附件、按当前轮次连发、归档阅读位置、专用密钥连接和逐题关闭异步提问。 |
 | `websocket` | 实时增量恢复协议和独立终端的支持边界。 |
 
-主线有 94 条 HTTP v2 路径、114 个操作。Rust 注册了 113 个，含 14 个类型化占位、31 个明确拒绝、15 个登记为部分实现的操作。`PATCH /api/v2/session-order` 缺少路由，也不在 `--list-stubs` 中。即使只在一个 SSH 账号内换位，工作台也会调用此方法。四次拖动或键盘换位实测均为 405，重新读取后恢复原序。见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+主线有 94 条 HTTP v2 路径、114 个操作。Rust 注册了 113 个，含 14 个类型化占位、29 个明确拒绝、15 个登记为部分实现的操作。`PATCH /api/v2/session-order` 缺少路由，也不在 `--list-stubs` 中。即使只在一个 SSH 账号内换位，工作台也会调用此方法。四次拖动或键盘换位实测均为 405，重新读取后恢复原序。见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+
+工作区与成员查询仅返回当前用户的个人工作区和唯一所有者。平台管理员也不能列出其他工作区成员。写入前会在事务内复核角色、设备、工作区及登录签发时间。
 
 管理员可创建、停用和重新启用账号，变更角色、重设临时密码或永久关闭账号。角色变更会撤销原设备和相关授权。永久关闭后不能重新启用。服务会保护最后一名已完成初次改密的可用管理员。创建用户时，`initial_password_policy` 默认 `manual`，改成 `random` 后只能生成初始密码。生成结果只在创建响应中返回一次。
 
