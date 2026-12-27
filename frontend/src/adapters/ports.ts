@@ -1,8 +1,8 @@
 import type { ContentField } from '../domain/session'
 import type { EnvironmentPort } from '../ports/environment'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
-import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
-import type { LiveTranscript } from '../liveTranscript'
+import type { SessionRef, EnvironmentScope } from '../domain/scope'
+import type { RealtimePort } from '../ports/realtime'
 import type {
   CommandControl,
   CommandRecord,
@@ -62,19 +62,6 @@ export type InteractionSnapshot = {
   pending: Pending[]
   operations: CommandRecord[]
 }
-export type ConnectionIssue = 'update' | 'restart' | 'network'
-export type WorkspaceEvent =
-  | { kind: 'versions'; versions: EnvironmentVersions }
-  | { kind: 'mutes'; revision: number }
-  | { kind: 'disconnected'; issue: ConnectionIssue }
-  | { kind: 'probing' }
-  | { kind: 'responsive' }
-  | ({ kind: 'transcript' } & LiveTranscript)
-export type WorkspaceEvents = {
-  close(): void
-  selectTranscript(scope: SessionRef | null, activity: boolean, force?: boolean): void
-}
-
 export interface LifecyclePort {
   readCreationModels(scope: EnvironmentScope, signal: AbortSignal): Promise<ModelCatalog>
   readonly lifecycleBatchLimit: number
@@ -106,7 +93,7 @@ export type TranscriptQuery = {
   onBusy?: () => void
 }
 
-export interface WorkspaceReadPort extends EnvironmentPort {
+export interface WorkspaceReadPort extends EnvironmentPort, RealtimePort {
   scanCatalog(scope: EnvironmentScope): Promise<void>
   readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
@@ -166,7 +153,6 @@ export interface WorkspaceReadPort extends EnvironmentPort {
     signal: AbortSignal,
     onBusy?: () => void,
   ): Promise<PendingIndexSnapshot>
-  subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): WorkspaceEvents
 }
 
 export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions' | 'readCollaboration'> {

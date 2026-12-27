@@ -1,5 +1,5 @@
 import { computed, provide, watch, type Ref } from 'vue'
-import type { ConnectionIssue } from '../adapters/ports'
+import type { ConnectionIssue } from '../ports/realtime'
 import { conversationHealth } from '../connectionHealth'
 import type { EnvironmentVersions, SessionRef } from '../domain/scope'
 import type { OutgoingMessage } from './outgoingMessages'

@@ -1,14 +1,14 @@
 import type { Ref } from 'vue'
-import type { ConnectionIssue, WorkspaceEvent } from '../adapters/ports'
-import type { EnvironmentCatalogResult } from '../domain/environment'
+import type { ConnectionIssue, WorkspaceEvent } from '../../ports/realtime'
+import type { EnvironmentCatalogResult } from '../../domain/environment'
 import {
   currentScope,
   type EnvironmentScope,
   type EnvironmentVersions,
   type SessionRef,
-} from '../domain/scope'
+} from '../../domain/scope'
 
-type SyncOptions = {
+export type SyncOptions = {
   versions: Ref<EnvironmentVersions | null>
   catalog: Ref<EnvironmentCatalogResult[]>
   selected: Readonly<Ref<SessionRef | null>>

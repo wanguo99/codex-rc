@@ -18,7 +18,7 @@ import { useTerminalWorkspace } from './terminalWorkspace'
 import { useTerminalEnabled } from '../shared/browser/deployment'
 import UpdateProgress from './UpdateProgress.vue'
 import { useServiceUpdates } from './serviceUpdates'
-import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
+import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
   summarizeDeviceConnections,
@@ -35,10 +35,11 @@ import {
 } from '../domain/scope'
 import { exportLoadedTranscript } from '../transcript'
 import { connectionText } from '../connectionText'
-import type { LiveActivity } from '../liveTranscript'
+import type { ConnectionIssue } from '../ports/realtime'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
-import { createWorkspaceEventHandler } from './workspaceSync'
+import { useTranscriptSubscription } from '../application/realtime/useTranscriptSubscription'
+import { useWorkspaceRealtime } from '../application/realtime/useWorkspaceRealtime'
 import { fitViewport, workspaceViewport } from './workspaceViewport'
 import { observeViewport } from '../viewport'
 import { clearReadingPositions, readingPositions } from './readingPositions'
@@ -1080,7 +1081,6 @@ function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
     ),
   )
 }
-let stream: ReturnType<typeof props.adapter.subscribe> | undefined
 const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
 const preferenceNotices = computed(() =>
   catalog.value.flatMap((result) => {
@@ -2259,21 +2259,17 @@ function deferRefresh() {
   probing.value = true
   missedRefresh = true
 }
-const executionSessions = ref(new Set<string>())
-const liveActivity = ref<LiveActivity | null>(null)
-const selectedExecutionKey = computed(() => {
-  const scope = selected.value
-  return scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : ''
+const transcriptSubscription = useTranscriptSubscription({
+  selected,
+  archived,
+  visible: () => !mobile.value || mobileChat.value,
+  acceptLive: reader.acceptLive,
+  clearLive: reader.clearLive,
+  syncMode(scope, hint) {
+    if (!probing.value && document.visibilityState === 'visible') commands.syncMode(scope, hint)
+  },
 })
-const showExecution = computed(
-  () => !archived.value && executionSessions.value.has(selectedExecutionKey.value),
-)
-function toggleExecution() {
-  const key = selectedExecutionKey.value
-  if (!key) return
-  if (showExecution.value) executionSessions.value.delete(key)
-  else executionSessions.value.add(key)
-}
+const { liveActivity, showExecution, toggleExecution } = transcriptSubscription
 
 function verifyForeground() {
   // The authenticated pong establishes liveness, not the validity of an
@@ -2292,7 +2288,7 @@ function verifyForeground() {
     if (interactionConnected({ target, epoch })) queuePendingRefresh({ target, epoch })
   }
 }
-const event = createWorkspaceEventHandler({
+const realtime = useWorkspaceRealtime(props.adapter, props.identity, transcriptSubscription, {
   versions,
   catalog,
   selected,
@@ -2303,16 +2299,6 @@ const event = createWorkspaceEventHandler({
     // A catalog started before the epoch change holds the old binding revision.
     runtime.cancel()
     resetForReconnect()
-  },
-  receiveTranscript(event) {
-    if (event.collaboration && !probing.value && document.visibilityState === 'visible')
-      commands.syncMode(event.scope, event.collaboration)
-    if (showExecution.value && event.activity !== undefined) liveActivity.value = event.activity
-    if (!event.reset && !event.turns.length) return
-    if (!reader.acceptLive(event)) {
-      reader.clearLive()
-      syncLiveSelection(true)
-    }
   },
   applyPendingVersions,
   refreshPending(scope) {
@@ -2385,15 +2371,6 @@ const checkAssets = useAssetRefresh(() =>
     outgoing.value.some((item) => item.state !== 'confirmed'),
   ),
 )
-function syncLiveSelection(force = false) {
-  const scope = !archived.value && (!mobile.value || mobileChat.value) ? selected.value : null
-  liveActivity.value = null
-  stream?.selectTranscript(scope, !!scope && showExecution.value, force)
-}
-watch(
-  [() => (!mobile.value || mobileChat.value ? selectedExecutionKey.value : ''), archived, showExecution],
-  () => syncLiveSelection(),
-)
 function mountWorkspace(signal: AbortSignal) {
   layoutMedia.addEventListener('change', updateViewport, { signal })
   window.addEventListener('keydown', stopShortcut, { signal })
@@ -2401,8 +2378,7 @@ function mountWorkspace(signal: AbortSignal) {
   window.addEventListener(READ_CONNECTION_RESTORED, connectionRestored, { signal })
   signal.addEventListener('abort', observeViewport(updateViewport), { once: true })
   updateViewport()
-  stream = props.adapter.subscribe(props.identity, event)
-  syncLiveSelection()
+  realtime.start()
 }
 function pollWorkspace() {
   retryMutes()
@@ -2423,7 +2399,7 @@ function releaseWorkspace() {
   cancelPagination()
   usage.prune([])
   reader.reset()
-  stream?.close()
+  realtime.stop()
   clearTimeout(scanTimer)
   clearTimeout(toastTimer)
 }

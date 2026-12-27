@@ -212,7 +212,8 @@ export default defineConfig({
           // Vue core, DOM rendering and the SFC helper all load at login.
           // Group them so lazy components share a single runtime import.
           if (id.includes('/node_modules/@vue/') || id === '\0plugin-vue:export-helper') return 'vue'
-          if (/\/src\/(transcript|liveTranscript)\.ts$/.test(id)) return 'transcript'
+          if (/\/src\/(transcript|domain\/liveTranscript|adapters\/events\/frames)\.ts$/.test(id))
+            return 'transcript'
           // Both the connection sheet and the plan dialog load these on demand.
           if (
             /\/src\/(?:workspace\/(?:PlanActions|PlanToolSettings)\.vue|adapters\/planTool\.ts)(?:\?|$)/.test(

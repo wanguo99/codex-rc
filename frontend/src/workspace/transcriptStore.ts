@@ -12,7 +12,7 @@ import {
   mergePages,
   overlayLiveTurns,
   type LiveTranscript,
-} from '../liveTranscript'
+} from '../domain/liveTranscript'
 import type { readingPositions, ReadingMark } from './readingPositions'
 import { createTimelineCache, type TimelineBinding } from './timelineCache'
 import { useHistoryWindow } from './historyWindow'

@@ -72,7 +72,7 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   const feed = subscribeEvents(
     '/api/v2/events',
     [],
-    (value) => value,
+    (value) => ({ east: { epoch: 'original', revision: value.revision } }),
     (event) => {
       events.push(event.kind)
       if (event.kind === 'disconnected') issues.push(event.issue)

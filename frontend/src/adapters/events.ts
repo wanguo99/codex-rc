@@ -1,7 +1,6 @@
-import type { EnvironmentVersions, SessionRef } from '../domain/scope'
-import { sessionKey } from '../domain/scope'
-import { matchesLiveScope, nextLivePosition, parseLiveTranscript, type LivePosition } from '../liveTranscript'
-import type { ConnectionIssue, WorkspaceEvent } from './ports'
+import type { EnvironmentVersions } from '../domain/scope'
+import type { ConnectionIssue, WorkspaceEvent, WorkspaceEvents } from '../ports/realtime'
+import { createTranscriptSubscription } from './events/transcript'
 
 const PROBE_TIMEOUT_MS = 2000
 const CONNECT_TIMEOUT_MS = 10000
@@ -32,42 +31,15 @@ export function subscribeEvents(
   protocols: string[],
   parse: (value: unknown) => EnvironmentVersions | null,
   listener: (event: WorkspaceEvent) => void,
-) {
+): WorkspaceEvents {
   let active = true
   let socket: WebSocket | null = null
   let timer: number | undefined
   let probeTimer: number | undefined
   let probeSequence = 0
-  let selected: SessionRef | null = null
-  let activity = false
-  let subscription = 0
-  let awaitingReset = false
-  let recovery: boolean | undefined
-  let position: LivePosition | undefined
-  const key = (scope: SessionRef | null) =>
-    scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : ''
-  function sendSelection() {
-    if (!socket || socket.readyState !== WebSocket.OPEN || !subscription || recovery === undefined) return
-    socket.send(
-      JSON.stringify({
-        type: 'transcript.subscribe',
-        subscription,
-        scope: selected,
-        ...(activity && { activity }),
-        ...(recovery && { transcriptRecoveryV1: true }),
-      }),
-    )
-  }
-  function selectTranscript(scope: SessionRef | null, includeActivity: boolean, force = false) {
-    if (!force && key(scope) === key(selected) && includeActivity === activity) return
-    if (force && awaitingReset && key(scope) === key(selected) && includeActivity === activity) return
-    awaitingReset = force
-    position = undefined
-    selected = scope ? { target: scope.target, epoch: scope.epoch, threadId: scope.threadId } : null
-    activity = includeActivity
-    subscription++
-    sendSelection()
-  }
+  const transcript = createTranscriptSubscription((message) => {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(message)
+  }, listener)
   function cancelProbe() {
     clearTimeout(probeTimer)
     probeTimer = undefined
@@ -77,6 +49,7 @@ export function subscribeEvents(
     // Invalidate the old callbacks before close. A suspended socket can deliver
     // queued messages and a late close after its replacement is already usable.
     socket = null
+    transcript.disconnected()
     clearTimeout(renewal)
     clearTimeout(timer)
     cancelProbe()
@@ -128,9 +101,6 @@ export function subscribeEvents(
   function connect() {
     if (!active || socket) return
     clearTimeout(timer)
-    // A replacement socket can reach an older server with strict client frames.
-    recovery = position = undefined
-    awaitingReset = false
     const stream = new WebSocket(
       (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + path,
       protocols,
@@ -160,35 +130,14 @@ export function subscribeEvents(
           }
           return
         }
-        if (value?.type === 'transcript.live') {
-          if (recovery === undefined) return
-          const live = parseLiveTranscript(value, subscription, selected)
-          if (!live) {
-            // A dropped delta invalidates its tail. Request one fresh snapshot
-            // on this socket and ignore any further patches until it arrives.
-            if (matchesLiveScope(value, subscription, selected)) selectTranscript(selected, activity, true)
-            return
-          }
-          if (awaitingReset && !live.reset) return
-          const next = recovery && nextLivePosition(position, value, live)
-          if (next === 'skip') return
-          if (next === 'resubscribe') return selectTranscript(selected, activity, true)
-          if (next && next.resetReason) live.resetReason = next.resetReason
-          const receiving = subscription
-          awaitingReset = false
-          listener({ kind: 'transcript', ...live })
-          // A rejected text delta synchronously requests a fresh subscription.
-          if (next && subscription === receiving) position = next
-        } else {
-          const versions = parse(value)
-          if (versions) {
-            clearTimeout(timer)
-            listener({ kind: 'versions', versions })
-            if (recovery === undefined) {
-              recovery = value.schemaVersion === 2 && value.transcriptRecoveryV1 === true
-              sendSelection()
-            }
-          }
+        if (value?.type === 'transcript.live') return transcript.receive(value)
+        const versions = parse(value)
+        if (versions) {
+          clearTimeout(timer)
+          transcript.targetsChanged(
+            versions,
+            value.schemaVersion === 2 && value.transcriptRecoveryV1 === true,
+          )
         }
       } catch {
         /* malformed event is not authoritative */
@@ -209,7 +158,7 @@ export function subscribeEvents(
   window.addEventListener('pagehide', pageHidden)
   window.addEventListener('online', foreground)
   return {
-    selectTranscript,
+    selectTranscript: transcript.selectTranscript,
     close() {
       if (!active) return
       active = false
@@ -222,6 +171,7 @@ export function subscribeEvents(
       cancelProbe()
       socket?.close()
       socket = null
+      transcript.disconnected()
     },
   }
 }

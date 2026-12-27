@@ -91,9 +91,31 @@ def adapt(tests: Path):
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
     scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
     http_adapter = (tests.parent / "run/frontend/src/adapters/http/readSlots.ts").exists()
+    realtime = (tests.parent / "run/frontend/src/adapters/events/transcript.ts").exists()
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = original
+        if realtime:
+            # Subscription downgrade needs an authorized target on both
+            # handshakes. Removed and replaced targets have separate recovery tests.
+            if path.name == "sync.test.mjs":
+                text = text.replace(
+                    "current.frame({ type: 'targets.changed', targets: {} })",
+                    "current.frame({ type: 'targets.changed', targets: versions.targets })",
+                )
+            text = text.replace(
+                "/src/workspace/workspaceSync.ts", "/src/application/realtime/workspaceSync.ts"
+            )
+            if "/src/liveTranscript.ts" in text:
+                text = "".join(
+                    line.replace(
+                        "/src/liveTranscript.ts",
+                        "/src/adapters/events/frames.ts"
+                        if "nextLivePosition" in line or "parseLiveTranscript" in line
+                        else "/src/domain/liveTranscript.ts",
+                    )
+                    for line in text.splitlines(keepends=True)
+                )
         if scoped_deployment and path.name == "proof-early-startup.test.mjs":
             text = text.replace("mod.sshTerminalEnabled", "value.sshTerminal")
         if http_adapter and path.name == "sync-reads.test.mjs":

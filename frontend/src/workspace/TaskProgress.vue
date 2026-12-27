@@ -25,7 +25,7 @@ import type {
 } from '../domain/session'
 import { definitelyNotSent, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 import { operationBlocked, operationSettled, type CommandRecord } from '../domain/operation'
-import { mergePages } from '../liveTranscript'
+import { mergePages } from '../domain/liveTranscript'
 import TaskGoal from './TaskGoal.vue'
 import TaskPlan from './TaskPlan.vue'
 import PlanActions from './PlanActions.vue'

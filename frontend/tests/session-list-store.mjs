@@ -22,7 +22,11 @@ const { useSessionCatalog, rowKey, captureSessionAlerts } = await vite.ssrLoadMo
 )
 const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
 const { useWorkspaceAppearance } = await vite.ssrLoadModule('/src/workspace/appearanceStore.ts')
-const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/workspace/workspaceSync.ts')
+const { useWorkspaceRealtime } = await vite.ssrLoadModule('/src/application/realtime/useWorkspaceRealtime.ts')
+const { useTranscriptSubscription } = await vite.ssrLoadModule(
+  '/src/application/realtime/useTranscriptSubscription.ts',
+)
+const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/application/realtime/workspaceSync.ts')
 const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment.ts')
 const { useSessionList } = await vite.ssrLoadModule('/src/workspace/sessionListStore.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/workspace/sessionPaginationStore.ts')
@@ -2484,4 +2488,87 @@ test('target read scheduling reserves interactive capacity, releases on cancel a
   const release = await low
   release()
   three()
+})
+
+test('realtime: a pending selection cannot cross identity replacement or reopen a retired connection', async () => {
+  const scope = effectScope()
+  const auth = { principalId: 'test', deviceId: 'device', generation: 1, workspaceId: null }
+  const selected = ref({ ...east, threadId: 'shared' })
+  const archived = ref(false)
+  const visible = ref(true)
+  const frames = []
+  const observations = []
+  let opens = 0,
+    closes = 0,
+    receive,
+    current = true
+  const port = {
+    subscribe(identity, callback) {
+      assert.equal(identity, auth)
+      opens++
+      receive = callback
+      return {
+        close() {
+          closes++
+        },
+        selectTranscript: (...args) => frames.push(args),
+      }
+    },
+  }
+  const subscription = scope.run(() =>
+    useTranscriptSubscription({
+      selected,
+      archived,
+      visible: () => visible.value,
+      syncMode: (_, hint) => observations.push(hint.mode),
+      acceptLive: (event) => {
+        observations.push(event.scope.target)
+        return false
+      },
+      clearLive: () => observations.push('clear'),
+    }),
+  )
+  const runtime = useWorkspaceRealtime(port, auth, subscription, {
+    selected,
+    versions: ref(null),
+    catalog: ref([]),
+    identityCurrent: () => current,
+    refreshMutes: () => observations.push('mutes'),
+  })
+  runtime.start()
+  runtime.start()
+  const active = selected.value
+  const event = { kind: 'transcript', scope: active, reset: true, turns: [], collaboration: { mode: 'plan' } }
+  assert.deepEqual(frames, [[active, false, false]])
+  receive(event)
+  assert.deepEqual(observations.splice(0), ['plan', 'east', 'clear'])
+  assert.deepEqual(frames.at(-1), [active, false, true])
+  subscription.toggleExecution()
+  await nextTick()
+  assert.deepEqual(frames.at(-1), [active, true, false])
+  visible.value = false
+  receive(event)
+  await nextTick()
+  assert.deepEqual(frames.at(-1), [null, false, false])
+  selected.value = { ...west, threadId: 'shared' }
+  visible.value = true
+  receive(event)
+  await nextTick()
+  assert.deepEqual(frames.at(-1), [selected.value, false, false])
+  const before = frames.length
+  selected.value = { ...west, threadId: 'other' }
+  current = false
+  receive({ kind: 'mutes', revision: 1 })
+  await nextTick()
+  assert.equal(frames.length, before)
+  assert.equal(closes, 1)
+  runtime.stop()
+  runtime.stop()
+  current = true
+  runtime.start()
+  receive(event)
+  receive({ kind: 'mutes', revision: 2 })
+  assert.deepEqual(observations, [])
+  assert.deepEqual([opens, closes], [1, 1])
+  scope.stop()
 })

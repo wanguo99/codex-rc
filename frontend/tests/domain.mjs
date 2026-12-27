@@ -40,8 +40,8 @@ import {
   prependSegment,
   mergePages,
   overlayLiveTurns,
-  parseLiveTranscript,
-} from '../src/liveTranscript.ts'
+} from '../src/domain/liveTranscript.ts'
+import { parseLiveTranscript } from '../src/adapters/events/frames.ts'
 import {
   lifecycleEligible,
   lifecyclePermission,

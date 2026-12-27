@@ -10,7 +10,7 @@ import {
   validContextVersion,
 } from '../interactionWindows'
 import type { CommandPort } from '../adapters/ports'
-import type { LiveCollaboration } from '../liveTranscript'
+import type { LiveCollaboration } from '../domain/liveTranscript'
 import {
   operationBlocked,
   operationKey,

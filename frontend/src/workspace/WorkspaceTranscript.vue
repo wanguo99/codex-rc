@@ -19,7 +19,7 @@ import { createTranscriptBlocks, withDeliveries, recordCount, VIRTUALIZE_AFTER }
 import { sessionKey, type SessionRef } from '../domain/scope'
 import type { ActivityPage, ItemContentPage } from '../domain/session'
 import type { OutgoingMessage } from './outgoingMessages'
-import type { LiveActivity } from '../liveTranscript'
+import type { LiveActivity } from '../domain/liveTranscript'
 import type { useTranscriptReader } from './transcriptStore'
 
 const ReplyNavigation = defineAsyncComponent(() => import('./ReplyNavigation.vue'))
