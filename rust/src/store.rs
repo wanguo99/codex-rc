@@ -287,6 +287,8 @@ impl Store {
             "SELECT workspace_id, user_id, target_id, role FROM target_grants LIMIT 0",
             "SELECT id, workspace_id, status, config_revision FROM targets LIMIT 0",
             "SELECT workspace_id, user_id, target_id, thread_id, operation_id, action, fingerprint, state, account_scope, actor_device, origin_epoch, executor_id, updated_at, reviewed_at FROM central_operations LIMIT 0",
+            "SELECT target_id,batch_id,workspace_id,user_id,actor_device,account_scope,origin_epoch,executor_id,action,fingerprint,item_count,created_at FROM central_batches LIMIT 0",
+            "SELECT target_id,batch_id,position,thread_id,operation_id,fingerprint,decision,updated_at FROM central_batch_members LIMIT 0",
         ] {
             sqlx::query(projection)
                 .execute(&mut *tx)
@@ -384,7 +386,24 @@ impl Store {
         if !check {
             let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
             config.audit.configure(&mut tx).await?;
-            sqlx::query("UPDATE central_operations SET state='unknown', updated_at=? WHERE state IN ('submitting','awaiting_confirmation')").bind(now()).execute(&mut *tx).await?;
+            // The instance lock is held and this process has no active executors.
+            // Unfinished submissions may have reached the peer. Only pending
+            // batch members are known never to have been admitted.
+            let restarted = now();
+            sqlx::query(
+                "UPDATE central_operations SET state='unknown', updated_at=?
+                 WHERE state IN ('submitting','awaiting_confirmation')",
+            )
+            .bind(restarted)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE central_batch_members SET decision='skipped', updated_at=?
+                 WHERE decision='pending'",
+            )
+            .bind(restarted)
+            .execute(&mut *tx)
+            .await?;
             tx.commit().await?;
         }
         Ok(Self {

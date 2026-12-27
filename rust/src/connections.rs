@@ -393,7 +393,7 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
     let signals = app.hub.changes.clone();
     let changed = invalid.clone();
     let token = closed.clone();
-    let pool = app.store.db.clone();
+    let writer = app.writer.clone();
     let target = t.id.clone();
     let rescan = Arc::new(Notify::new());
     let trigger = rescan.clone();
@@ -423,7 +423,7 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
             && book.event(frame)
         {
             crate::operations::resolved(
-                &pool,
+                &writer,
                 &target,
                 std::mem::take(&mut book.resolved),
                 &signals,

@@ -144,17 +144,15 @@ impl Intent {
         db: &mut SqliteConnection,
         app: &App,
         user: &User,
-        l: &Live,
+        scope: &Scope,
         executor: &str,
-    ) -> Api<Option<Value>> {
-        let t = targets::lookup(db, user, &l.target.id).await?;
-        t.binding.check(&app.cfg, &user.id)?;
-        if !l.matches(&t) || t.manually_offline() || !l.usable() || app.stop.is_cancelled() {
-            return Err(STALE);
+    ) -> Api<bool> {
+        scope.authorize(db, app, user).await?;
+        if self.existing(db, app, user, scope).await? {
+            return Ok(true);
         }
-        if let Some(view) = self.existing(db, app, user, l).await? {
-            return Ok(Some(view));
-        }
+        let l = scope.live()?;
+        let t = &scope.target;
         if self.epoch != l.epoch {
             return Err(Fault(
                 STALE.0,
@@ -202,7 +200,7 @@ impl Intent {
         .bind(executor)
         .execute(db)
         .await?;
-        Ok(None)
+        Ok(false)
     }
 }
 

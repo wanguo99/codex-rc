@@ -2,7 +2,11 @@
 //! a write after a timeout, crash or an ambiguous transport failure.
 mod admission;
 mod limits;
+mod receipts;
+mod writer;
 pub(crate) use admission::Journal;
+use receipts::{Scope, operation, review};
+pub(crate) use writer::Writer;
 
 use crate::{
     auth::User,
@@ -41,41 +45,6 @@ fn view(row: &SqliteRow) -> Value {
         "action":row.get::<String,_>("action"),"state":row.get::<String,_>("state"),
         "threadId":if thread.is_empty(){None}else{Some(thread)},"reviewed":row.get::<Option<f64>,_>("reviewed_at").is_some(),
         "updatedAt":row.get::<f64,_>("updated_at")})
-}
-
-fn require_owner(row: &SqliteRow, user: &User, l: &Live) -> Api<()> {
-    if row.get::<&str, _>("workspace_id") != user.workspace
-        || row.get::<&str, _>("user_id") != user.id
-        || row.get::<Option<&str>, _>("account_scope") != Some(&l.operation_scope)
-    {
-        return Err(MISSING);
-    }
-    Ok(())
-}
-
-async fn lookup(
-    db: &mut SqliteConnection,
-    user: &User,
-    l: &Live,
-    op: &str,
-) -> Api<Option<SqliteRow>> {
-    // A hidden row must not fall through to a new dispatch or reveal its
-    // existence through the unique constraint at claim time.
-    let row = sqlx::query("SELECT * FROM central_operations WHERE target_id=? AND operation_id=?")
-        .bind(&l.target.id)
-        .bind(op)
-        .fetch_optional(db)
-        .await?;
-    if let Some(row) = &row {
-        require_owner(row, user, l)?;
-    }
-    Ok(row)
-}
-
-async fn receipt(app: &App, user: &User, l: &Live, op: &str) -> Api<SqliteRow> {
-    lookup(&mut *app.store.db.acquire().await?, user, l, op)
-        .await?
-        .ok_or(MISSING)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -147,8 +116,8 @@ impl Intent {
         db: &mut SqliteConnection,
         app: &App,
         user: &User,
-        l: &Live,
-    ) -> Api<Option<Value>> {
+        scope: &Scope,
+    ) -> Api<bool> {
         // A batch can reserve both its own ID and member IDs before any
         // operation exists. A single write may never consume that reservation.
         let reserved = sqlx::query(
@@ -156,17 +125,22 @@ impl Intent {
              JOIN central_batches b USING(target_id,batch_id) WHERE m.target_id=?1 AND m.operation_id=?2
              UNION ALL SELECT workspace_id,user_id,account_scope FROM central_batches
              WHERE target_id=?1 AND batch_id=?2 LIMIT 1")
-             .bind(&l.target.id).bind(&self.op).fetch_optional(&mut *db).await?;
+             .bind(&scope.target.id).bind(&self.op).fetch_optional(&mut *db).await?;
         if let Some(row) = reserved {
-            require_owner(&row, user, l)?;
+            if row.get::<&str, _>("user_id") != user.id
+                || row.get::<&str, _>("workspace_id") != user.workspace
+                || !scope.includes(&row)
+            {
+                return Err(MISSING);
+            }
             return Err(Fault(
                 CONFLICT.0,
                 CONFLICT.1,
                 "此标识已由批次保留，请核对原批次。",
             ));
         }
-        let Some(row) = lookup(db, user, l, &self.op).await? else {
-            return Ok(None);
+        let Some(row) = scope.lookup(db, user, &self.op).await? else {
+            return Ok(false);
         };
         let saved: &str = row.get("fingerprint");
         if saved != self.fingerprint {
@@ -182,7 +156,7 @@ impl Intent {
                 user.workspace,
                 user.id,
                 device,
-                l.target.id,
+                scope.target.id,
                 self.action,
                 self.thread,
                 key,
@@ -192,48 +166,65 @@ impl Intent {
                 return Err(CONFLICT);
             }
         }
-        Ok(Some(view(&row)))
+        Ok(true)
     }
 
-    async fn run(&self, app: &App, user: &User, l: &Arc<Live>) -> Api<Value> {
+    async fn run(self: Arc<Self>, app: &App, user: &User, target: &str) -> Api<Value> {
         let lease = app.journal.enter()?;
+        let scope = Arc::new(Scope::read(app, user, target).await?);
+        let retry = {
+            let (state, actor, scope, intent, executor) = (
+                app.clone(),
+                user.clone(),
+                scope.clone(),
+                self.clone(),
+                lease.id.clone(),
+            );
+            app.writer
+                .run(move |db| {
+                    Box::pin(
+                        async move { intent.claim(db, &state, &actor, &scope, &executor).await },
+                    )
+                })
+                .await?
+        };
+        if retry {
+            return Scope::record(app, user, target, &self.op).await;
+        }
+        let l = scope.live()?;
         let dispatch = Arc::new(Dispatch {
             app: app.clone(),
             user: user.clone(),
             l: l.clone(),
-            revision: l.revision(),
+            revision: scope.target.revision,
             executor: lease.id.clone(),
             op: self.op.clone(),
             thread: self.thread.clone(),
             sent: AtomicBool::new(false),
             claim: std::sync::OnceLock::new(),
         });
-        l.check(app, user).await?;
-        l.identity().await?;
-        let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-        let previous = self.claim(&mut db, app, user, l, &lease.id).await?;
-        db.commit().await?;
-        if previous.is_some() {
-            // No wait behind another native request when retrying a receipt.
-            l.identity().await?;
-            l.check(app, user).await?;
-            return Ok(view(&receipt(app, user, l, &self.op).await?));
-        }
-        let result = {
+        let result = tokio::time::timeout(std::time::Duration::from_secs(35), async {
             let _shared = l.serial.read().await;
-            self.execute(app, user, l, &dispatch).await
-        };
+            let result = self.execute(app, user, l, &dispatch).await?;
+            dispatch.current()?;
+            l.check(app, user).await?;
+            Ok(result)
+        })
+        .await
+        .unwrap_or(Err(rpc::LOST));
         let state = match &result {
             Ok(_) if matches!(self.write, Write::Answer(..)) => "awaiting_confirmation",
             Ok(_) => "confirmed",
             Err(_) if !dispatch.sent.load(Ordering::Acquire) => "rejected",
             Err(_) => "unknown",
         };
-        dispatch.finish(state, result.ok().flatten()).await?;
+        let created = result.ok().flatten();
+        app.writer
+            .run(move |db| Box::pin(async move { dispatch.finish(db, state, created).await }))
+            .await?;
         l.book()?.changed();
         l.wake();
-        user.recheck(app).await?;
-        Ok(view(&receipt(app, user, l, &self.op).await?))
+        Scope::record(app, user, target, &self.op).await
     }
 
     async fn execute(
@@ -336,7 +327,10 @@ impl Intent {
                     (req.raw_id.clone(), answer, fingerprint)
                 };
                 l.identity().await?;
-                dispatch.reserve(claim).await?;
+                let answering = dispatch.clone();
+                app.writer
+                    .run(move |db| Box::pin(async move { answering.reserve(db, claim).await }))
+                    .await?;
                 l.rpc
                     .reply(
                         id,
@@ -421,21 +415,23 @@ impl Dispatch {
         Ok(())
     }
 
-    async fn reserve(&self, fingerprint: String) -> Api<()> {
-        let mut db = self.app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-        self.verify(&mut db).await?;
+    async fn reserve(&self, db: &mut SqliteConnection, fingerprint: String) -> Api<()> {
+        self.verify(db).await?;
         let result=sqlx::query("INSERT OR IGNORE INTO native_interaction_claims(fingerprint,origin,operation_id,created_at)
             VALUES(?,'central',?,?)").bind(&fingerprint).bind(&self.op).bind(now()).execute(&mut *db).await?;
         if result.rows_affected() != 1 {
             return Err(STALE);
         }
         self.claim.set(fingerprint).map_err(|_| INTERNAL)?;
-        db.commit().await?;
         Ok(())
     }
 
-    async fn finish(&self, state: &str, created: Option<String>) -> Api<()> {
-        let mut db = self.app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    async fn finish(
+        &self,
+        db: &mut SqliteConnection,
+        state: &str,
+        created: Option<String>,
+    ) -> Api<()> {
         let result = sqlx::query(
             "UPDATE central_operations SET state=?,updated_at=?,thread_id=coalesce(?,thread_id)
              WHERE target_id=? AND operation_id=? AND state='submitting' AND executor_id=?
@@ -458,7 +454,7 @@ impl Dispatch {
         if result.rows_affected() == 0 {
             self.app
                 .journal
-                .reconcile_one(&mut db, &self.l.target.id, &self.op)
+                .reconcile_one(db, &self.l.target.id, &self.op)
                 .await?;
         } else if state == "rejected"
             && let Some(claim) = self.claim.get()
@@ -466,7 +462,6 @@ impl Dispatch {
             sqlx::query("DELETE FROM native_interaction_claims WHERE fingerprint=? AND origin='central' AND operation_id=?")
                 .bind(claim).bind(&self.op).execute(&mut *db).await?;
         }
-        db.commit().await?;
         Ok(())
     }
 
@@ -612,7 +607,6 @@ async fn submit(
     let message = (action == "message")
         .then(|| Message::parse(&body, &app.cfg))
         .transpose()?;
-    let l = live(&app, &user, &target, None).await?;
     app.limits
         .take(format!("write:{}:{}", user.id, target), 90, 60)?;
     // Older Rust request keys are opaque tokens. Normalize UUID keys
@@ -661,7 +655,7 @@ async fn submit(
         write,
     };
     // A browser closing the tab cannot cancel an admitted operation or make it replayable.
-    tokio::spawn(async move { intent.run(&app, &user, &l).await.map(Json) })
+    tokio::spawn(async move { Arc::new(intent).run(&app, &user, &target).await.map(Json) })
         .await
         .map_err(|_| INTERNAL)?
 }
@@ -671,9 +665,9 @@ async fn send(
     user: User,
     Path((target, thread)): Path<(String, String)>,
     body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<Value>, crate::web::MessageFault> {
+) -> Result<Json<Value>, crate::web::WriteFault> {
     let Json(body) = body.map_err(|error| {
-        crate::web::MessageFault(if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        crate::web::WriteFault(if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
             crate::web::TOO_LARGE
         } else {
             crate::web::INVALID_BODY
@@ -681,35 +675,44 @@ async fn send(
     })?;
     submit(app, user, target, thread, "message", None, body)
         .await
-        .map_err(crate::web::MessageFault)
+        .map_err(crate::web::WriteFault)
 }
 async fn respond(
     State(app): State<App>,
     user: User,
     Path((target, thread, key)): Path<(String, String, String)>,
-    Json(body): Json<Value>,
-) -> Api {
-    submit(app, user, target, thread, "interaction", Some(key), body).await
+    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Value>, crate::web::WriteFault> {
+    let Json(body) = body.map_err(|_| crate::web::WriteFault(crate::web::INVALID_BODY))?;
+    submit(app, user, target, thread, "interaction", Some(key), body)
+        .await
+        .map_err(crate::web::WriteFault)
 }
 async fn resume(
     State(app): State<App>,
     user: User,
     Path((target, thread)): Path<(String, String)>,
-    Json(body): Json<Value>,
-) -> Api {
-    submit(app, user, target, thread, "resume", None, body).await
+    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Value>, crate::web::WriteFault> {
+    let Json(body) = body.map_err(|_| crate::web::WriteFault(crate::web::INVALID_BODY))?;
+    submit(app, user, target, thread, "resume", None, body)
+        .await
+        .map_err(crate::web::WriteFault)
 }
 async fn create(
     State(app): State<App>,
     user: User,
     Path(target): Path<String>,
-    Json(body): Json<Value>,
-) -> Api {
-    submit(app, user, target, String::new(), "create", None, body).await
+    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<Value>, crate::web::WriteFault> {
+    let Json(body) = body.map_err(|_| crate::web::WriteFault(crate::web::INVALID_BODY))?;
+    submit(app, user, target, String::new(), "create", None, body)
+        .await
+        .map_err(crate::web::WriteFault)
 }
 
 pub fn resolved(
-    pool: &sqlx::SqlitePool,
+    writer: &Writer,
     target: &str,
     rows: Vec<(String, crate::interaction::Submission)>,
     changes: &tokio::sync::watch::Sender<u64>,
@@ -717,46 +720,19 @@ pub fn resolved(
     if rows.is_empty() {
         return;
     }
-    let (pool, target, changes) = (pool.clone(), target.to_owned(), changes.clone());
+    let (writer, target, changes) = (writer.clone(), target.to_owned(), changes.clone());
     tokio::spawn(async move {
-        for (thread, op) in rows {
-            let _=sqlx::query("UPDATE central_operations SET state='confirmed',updated_at=? WHERE target_id=? AND thread_id=?
+        let _ = writer.run(move |db| Box::pin(async move {
+            for (thread,op) in rows {
+            sqlx::query("UPDATE central_operations SET state='confirmed',updated_at=? WHERE target_id=? AND thread_id=?
                 AND operation_id=? AND executor_id=? AND origin_epoch=? AND action='interaction' AND state IN ('submitting','awaiting_confirmation','unknown')")
-                .bind(now()).bind(&target).bind(thread).bind(op.operation).bind(op.executor).bind(op.epoch).execute(&pool).await;
-        }
+                .bind(now()).bind(&target).bind(thread).bind(op.operation).bind(op.executor).bind(op.epoch).execute(&mut *db).await?;
+            }
+            Ok(())
+        })).await;
         crate::connections::wake(&changes);
     });
 }
-async fn operation(
-    State(app): State<App>,
-    user: User,
-    Path((target, op)): Path<(String, uuid::Uuid)>,
-) -> Api {
-    let l = live(&app, &user, &target, None).await?;
-    l.identity().await?;
-    l.check(&app, &user).await?;
-    Ok(Json(view(
-        &receipt(&app, &user, &l, &op.to_string()).await?,
-    )))
-}
-async fn review(
-    State(app): State<App>,
-    user: User,
-    Path((target, op)): Path<(String, uuid::Uuid)>,
-) -> Api {
-    let l = live(&app, &user, &target, None).await?;
-    l.identity().await?;
-    l.check(&app, &user).await?;
-    let op = op.to_string();
-    let row = receipt(&app, &user, &l, &op).await?;
-    if row.get::<String, _>("state") != "unknown" {
-        return Err(STALE);
-    }
-    sqlx::query("UPDATE central_operations SET reviewed_at=? WHERE target_id=? AND user_id=? AND workspace_id=? AND operation_id=? AND state='unknown'")
-        .bind(now()).bind(&target).bind(&user.id).bind(&user.workspace).bind(&op).execute(&app.store.db).await?;
-    Ok(Json(view(&receipt(&app, &user, &l, &op).await?)))
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct List {

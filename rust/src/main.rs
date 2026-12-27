@@ -159,6 +159,7 @@ async fn main() -> Result<()> {
     };
     stop.cancel();
     control.graceful_shutdown(Some(Duration::from_secs(5)));
+    app.writer.close().await;
     while let Some(r) = servers.join_next().await {
         r??;
     }

@@ -62,25 +62,30 @@ impl IntoResponse for Fault {
     }
 }
 
-/// Message validation reports whether the client can correct the input
+/// Operation errors report whether the client can correct the input
 /// immediately or must first consult the operation journal.
-pub struct MessageFault(pub Fault);
-impl IntoResponse for MessageFault {
+pub struct WriteFault(pub Fault);
+impl IntoResponse for WriteFault {
     fn into_response(self) -> Response {
         self.0.render(true)
     }
 }
 
 impl Fault {
-    fn render(self, message: bool) -> Response {
+    fn render(self, write: bool) -> Response {
         let id = uuid::Uuid::new_v4();
         let mut payload = json!({"detail":self.2,"code":self.1,"requestId":id});
         let ordinary =
             self.1.starts_with("HTTP_") || self.1 == "AUTH_REQUIRED" || self == INVALID_BODY;
-        if self.1 == "OPERATION_ID_CONFLICT" || (message && self.1 == "HTTP_422") {
+        if self.1 == "OPERATION_ID_CONFLICT"
+            || (write
+                && (self.1.starts_with("HTTP_")
+                    || self == STALE
+                    || self.0.is_server_error() && self.1 != "WRITE_CAPACITY"))
+        {
             payload["phase"] = json!("unverified");
             payload["nextAction"] = json!("reconcile");
-        } else if (message && self == INVALID_BODY)
+        } else if (write && self == INVALID_BODY)
             || self.1 == "WRITE_CAPACITY"
             || (self.0.is_client_error() && !ordinary)
         {
@@ -178,6 +183,7 @@ pub struct Core {
     pub trust: crate::trust::Trust,
     pub store: Store,
     pub journal: crate::operations::Journal,
+    pub writer: crate::operations::Writer,
     pub limits: Limits,
     pub reads: crate::reads::Reads,
     pub kdf: Arc<Semaphore>,
@@ -191,17 +197,20 @@ impl App {
     pub fn assemble(cfg: Config, store: Store) -> anyhow::Result<Self> {
         let reads = crate::reads::Reads::default();
         reads.validate()?;
+        let stop = CancellationToken::new();
+        let writer = crate::operations::Writer::new(&store.db, stop.clone());
         Ok(Self(Arc::new(Core {
             cfg,
             store,
             journal: Default::default(),
+            writer,
             hub: Default::default(),
             trust: Default::default(),
             limits: Default::default(),
             reads,
             kdf: Arc::new(Semaphore::new(2)),
             dummy_password: crate::crypto::hash_password(&crate::crypto::token())?,
-            stop: CancellationToken::new(),
+            stop,
         })))
     }
 }
