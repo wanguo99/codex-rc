@@ -80,7 +80,10 @@ impl Fault {
         if self.1 == "OPERATION_ID_CONFLICT" || (message && self.1 == "HTTP_422") {
             payload["phase"] = json!("unverified");
             payload["nextAction"] = json!("reconcile");
-        } else if (message && self == INVALID_BODY) || (self.0.is_client_error() && !ordinary) {
+        } else if (message && self == INVALID_BODY)
+            || self.1 == "WRITE_CAPACITY"
+            || (self.0.is_client_error() && !ordinary)
+        {
             payload["phase"] = json!("before_dispatch");
             payload["nextAction"] = json!("correct");
         }
@@ -93,7 +96,7 @@ impl Fault {
                 .headers_mut()
                 .insert(crate::stubs::HEADER, HeaderValue::from_static("true"));
         }
-        if self.0 == StatusCode::TOO_MANY_REQUESTS && !ordinary {
+        if self.0 == StatusCode::TOO_MANY_REQUESTS && !ordinary && self.1 != "WRITE_BUSY" {
             response
                 .headers_mut()
                 .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
@@ -174,6 +177,7 @@ pub struct Core {
     pub hub: crate::connections::Hub,
     pub trust: crate::trust::Trust,
     pub store: Store,
+    pub journal: crate::operations::Journal,
     pub limits: Limits,
     pub reads: crate::reads::Reads,
     pub kdf: Arc<Semaphore>,
@@ -190,6 +194,7 @@ impl App {
         Ok(Self(Arc::new(Core {
             cfg,
             store,
+            journal: Default::default(),
             hub: Default::default(),
             trust: Default::default(),
             limits: Default::default(),

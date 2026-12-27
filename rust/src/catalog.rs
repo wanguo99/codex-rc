@@ -603,7 +603,7 @@ async fn details(
 async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        let _guard = l.serial.lock().await;
+        let _guard = l.serial.write().await;
         let before = l.book()?.threads.keys().cloned().collect::<HashSet<_>>();
         l.identity().await?;
         scan(&app, &user, &l).await?;

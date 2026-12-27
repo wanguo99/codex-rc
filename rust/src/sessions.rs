@@ -442,7 +442,7 @@ pub struct Book {
     pub revision: u64,
     pub catalog: u64,
     pub preferences: u64,
-    pub resolved: Vec<(String, String)>,
+    pub resolved: Vec<(String, crate::interaction::Submission)>,
 }
 impl Book {
     pub fn changed(&mut self) {

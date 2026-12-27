@@ -1,0 +1,235 @@
+//! In-memory WebSocket peer. A final sentinel proves no denied frame was
+//! delivered and that cancellation released the reader for the next request.
+use super::*;
+use std::{
+    future::pending,
+    sync::atomic::{AtomicBool, Ordering},
+};
+use tokio::io::DuplexStream;
+use tokio_tungstenite::tungstenite::protocol::Role;
+
+const LIMIT: Duration = Duration::from_secs(3);
+type Peer = WebSocketStream<DuplexStream>;
+
+async fn link() -> (Rpc, Peer, tokio::task::JoinHandle<()>) {
+    let (client, peer) = tokio::io::duplex(8192);
+    let client = WebSocketStream::from_raw_socket(client, Role::Client, None).await;
+    let peer = WebSocketStream::from_raw_socket(peer, Role::Server, None).await;
+    let (sender, rx) = mpsc::channel(8);
+    let closed = CancellationToken::new();
+    let task = tokio::spawn(reader(client, rx, closed.clone(), |_| {
+        panic!("unexpected event")
+    }));
+    (Rpc { sender, closed }, peer, task)
+}
+
+async fn next(peer: &mut Peer) -> Value {
+    let msg = timeout(LIMIT, peer.next()).await.unwrap().unwrap().unwrap();
+    serde_json::from_str(msg.to_text().unwrap()).unwrap()
+}
+
+async fn finish(rpc: Rpc, mut peer: Peer, task: tokio::task::JoinHandle<()>) {
+    timeout(
+        LIMIT,
+        rpc.reply(json!(7), json!("end"), guard_active(rpc.closed.clone())),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(next(&mut peer).await, json!({"id":7,"result":"end"}));
+    rpc.closed.cancel();
+    timeout(LIMIT, task).await.unwrap().unwrap();
+}
+
+fn blocked() -> (Guard, oneshot::Receiver<()>) {
+    let (started, ready) = oneshot::channel();
+    let guard = Guard::checked(
+        async move {
+            started.send(()).unwrap();
+            pending().await
+        },
+        || panic!("blocked guard was marked"),
+    );
+    (guard, ready)
+}
+
+#[tokio::test]
+async fn caller_drop_cancels_local_check_and_skips_queued_requests() {
+    let (rpc, peer, task) = link().await;
+    let (guard, ready) = blocked();
+    let mut first = Box::pin(rpc.reply(json!(1), Value::Null, guard));
+    assert!(futures_util::poll!(&mut first).is_pending());
+    timeout(LIMIT, ready).await.unwrap().unwrap();
+    let guard = Guard::checked(async { panic!("cancelled request checked") }, || panic!());
+    let mut queued = Box::pin(rpc.reply(json!(2), Value::Null, guard));
+    assert!(futures_util::poll!(&mut queued).is_pending());
+    drop(queued);
+    drop(first);
+    finish(rpc, peer, task).await;
+}
+
+#[tokio::test]
+async fn sender_timeout_cancels_check_before_dispatch() {
+    let (rpc, peer, task) = link().await;
+    let (guard, ready) = blocked();
+    let mut request = Box::pin(rpc.send_until(
+        json!({"id":3}),
+        Some(guard),
+        Instant::now() + Duration::from_millis(100),
+    ));
+    assert!(futures_util::poll!(&mut request).is_pending());
+    timeout(LIMIT, ready).await.unwrap().unwrap();
+    assert_eq!(request.await, Err(LOST));
+    finish(rpc, peer, task).await;
+}
+
+#[tokio::test]
+async fn stop_interrupts_check_without_a_delivery() {
+    let (rpc, mut peer, task) = link().await;
+    let (guard, ready) = blocked();
+    let mut request = Box::pin(rpc.reply(json!(1), Value::Null, guard));
+    assert!(futures_util::poll!(&mut request).is_pending());
+    timeout(LIMIT, ready).await.unwrap().unwrap();
+    rpc.closed.cancel();
+    assert_eq!(timeout(LIMIT, request).await.unwrap(), Err(LOST));
+    timeout(LIMIT, task).await.unwrap().unwrap();
+    assert!(matches!(peer.next().await, Some(Ok(Message::Close(_)))));
+}
+
+#[tokio::test]
+async fn queued_check_observes_terminal_state_and_rejects_before_mark() {
+    let (rpc, peer, task) = link().await;
+    let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql("CREATE TABLE journal(state TEXT); INSERT INTO journal VALUES('submitting')")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (guard, ready) = blocked();
+    let mut first = Box::pin(rpc.reply(json!(1), Value::Null, guard));
+    assert!(futures_util::poll!(&mut first).is_pending());
+    timeout(LIMIT, ready).await.unwrap().unwrap();
+    let read = db.clone();
+    let guard = Guard::checked(
+        async move {
+            let state: String = sqlx::query_scalar("SELECT state FROM journal")
+                .fetch_one(&read)
+                .await
+                .unwrap();
+            if state != "submitting" {
+                return Err(STALE);
+            }
+            Ok(())
+        },
+        || panic!("terminal operation marked"),
+    );
+    let mut queued = Box::pin(rpc.guarded("fixture", Value::Null, Some(guard)));
+    assert!(futures_util::poll!(&mut queued).is_pending());
+    sqlx::query("UPDATE journal SET state='confirmed'")
+        .execute(&db)
+        .await
+        .unwrap();
+    drop(first);
+    assert_eq!(timeout(LIMIT, queued).await.unwrap(), Err(STALE));
+    db.close().await;
+    finish(rpc, peer, task).await;
+}
+
+#[tokio::test]
+async fn checks_deadline_stop_and_final_mark_even_after_async_success() {
+    let (rpc, peer, task) = link().await;
+    let guard = Guard::checked(async { Ok(()) }, || Err(STALE));
+    assert_eq!(rpc.reply(json!(4), Value::Null, guard).await, Err(STALE));
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert_eq!(
+        rpc.reply(json!(5), Value::Null, guard_active(cancelled))
+            .await,
+        Err(STALE)
+    );
+    // Simulate the sender's deadline passing while its timer has not yet been polled.
+    let (mut reply, _done) = oneshot::channel();
+    let guard = Guard::checked(async { Ok(()) }, || panic!("expired request marked"));
+    assert_eq!(
+        guard.prepare(&mut reply, &rpc.closed, Instant::now()).await,
+        Err(LOST)
+    );
+    let stop = CancellationToken::new();
+    let cancel = stop.clone();
+    let guard = Guard::checked(
+        async move {
+            cancel.cancel();
+            Ok(())
+        },
+        || panic!("stopped request marked"),
+    );
+    assert_eq!(
+        guard
+            .prepare(&mut reply, &stop, Instant::now() + LIMIT)
+            .await,
+        Err(LOST)
+    );
+    finish(rpc, peer, task).await;
+}
+
+#[tokio::test]
+async fn successful_call_marks_once_and_receives_peer_response() {
+    let (rpc, mut peer, task) = link().await;
+    let marked = Arc::new(AtomicBool::new(false));
+    let sent = marked.clone();
+    let guard = Guard::checked(
+        async {
+            tokio::task::yield_now().await;
+            Ok(())
+        },
+        move || {
+            assert!(!sent.swap(true, Ordering::Release));
+            Ok(())
+        },
+    );
+    let call = rpc.guarded("fixture", json!({"id":1}), Some(guard));
+    let respond = async {
+        let frame = next(&mut peer).await;
+        assert!(marked.load(Ordering::Acquire));
+        assert_eq!(frame["method"], "fixture");
+        assert_eq!(frame["params"], json!({"id":1}));
+        peer.send(Message::Text(
+            json!({"id":frame["id"],"result":"done"}).to_string().into(),
+        ))
+        .await
+        .unwrap();
+    };
+    let (result, ()) = tokio::join!(call, respond);
+    assert_eq!(result.unwrap(), "done");
+    finish(rpc, peer, task).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancellation_during_mark_cannot_observe_unsent() {
+    let (rpc, mut peer, task) = link().await;
+    let marked = Arc::new(AtomicBool::new(false));
+    let sent = marked.clone();
+    let (enter, entered) = oneshot::channel();
+    let (begin, cancelling) = std::sync::mpsc::channel();
+    let (end, cancelled) = std::sync::mpsc::channel();
+    let guard = Guard::checked(async { Ok(()) }, move || {
+        enter.send(()).unwrap();
+        cancelling.recv_timeout(LIMIT).unwrap();
+        // Simulate a caller losing its budget between the reader's final
+        // reply check and the operation's synchronous sent.store().
+        assert_eq!(
+            cancelled.recv_timeout(Duration::from_millis(30)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        );
+        sent.store(true, Ordering::Release);
+        Ok(())
+    });
+    let mut call = Box::pin(rpc.reply(json!(8), json!("committed"), guard));
+    assert!(futures_util::poll!(&mut call).is_pending());
+    timeout(LIMIT, entered).await.unwrap().unwrap();
+    begin.send(()).unwrap();
+    drop(call);
+    let _ = end.send(());
+    assert!(marked.load(Ordering::Acquire));
+    assert_eq!(next(&mut peer).await, json!({"id":8,"result":"committed"}));
+    finish(rpc, peer, task).await;
+}

@@ -1,6 +1,8 @@
 //! One receipt per target/operation. Commit before dispatch and never replay
 //! a write after a timeout, crash or an ambiguous transport failure.
+mod admission;
 mod limits;
+pub(crate) use admission::Journal;
 
 use crate::{
     auth::User,
@@ -193,79 +195,67 @@ impl Intent {
         Ok(Some(view(&row)))
     }
 
-    async fn claim(
+    async fn run(&self, app: &App, user: &User, l: &Arc<Live>) -> Api<Value> {
+        let lease = app.journal.enter()?;
+        let dispatch = Arc::new(Dispatch {
+            app: app.clone(),
+            user: user.clone(),
+            l: l.clone(),
+            revision: l.revision(),
+            executor: lease.id.clone(),
+            op: self.op.clone(),
+            thread: self.thread.clone(),
+            sent: AtomicBool::new(false),
+            claim: std::sync::OnceLock::new(),
+        });
+        l.check(app, user).await?;
+        l.identity().await?;
+        let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+        let previous = self.claim(&mut db, app, user, l, &lease.id).await?;
+        db.commit().await?;
+        if previous.is_some() {
+            // No wait behind another native request when retrying a receipt.
+            l.identity().await?;
+            l.check(app, user).await?;
+            return Ok(view(&receipt(app, user, l, &self.op).await?));
+        }
+        let result = {
+            let _shared = l.serial.read().await;
+            self.execute(app, user, l, &dispatch).await
+        };
+        let state = match &result {
+            Ok(_) if matches!(self.write, Write::Answer(..)) => "awaiting_confirmation",
+            Ok(_) => "confirmed",
+            Err(_) if !dispatch.sent.load(Ordering::Acquire) => "rejected",
+            Err(_) => "unknown",
+        };
+        dispatch.finish(state, result.ok().flatten()).await?;
+        l.book()?.changed();
+        l.wake();
+        user.recheck(app).await?;
+        Ok(view(&receipt(app, user, l, &self.op).await?))
+    }
+
+    async fn execute(
         &self,
         app: &App,
         user: &User,
-        l: &Live,
-        request: Option<&str>,
-    ) -> Api<Option<Value>> {
-        l.identity().await?;
-        l.check(app, user).await?;
-        let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-        let t = targets::lookup(&mut db, user, &l.target.id).await?;
-        if !l.matches(&t) || t.manually_offline() || !l.usable() {
-            return Err(STALE);
-        }
-        if let Some(view) = self.existing(&mut db, app, user, l).await? {
-            return Ok(Some(view));
-        }
-        let time = now();
-        sqlx::query("INSERT INTO central_operations
-            (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,created_at,updated_at,account_scope,actor_device,origin_epoch)
-            VALUES(?,?,?,?,?,?,?,'submitting',?,?,?,?,?)")
-            .bind(&t.id).bind(&user.workspace).bind(&user.id).bind(&self.op).bind(&self.thread).bind(self.action)
-            .bind(&self.fingerprint).bind(time).bind(time).bind(&l.operation_scope).bind(&user.device).bind(&l.epoch).execute(&mut *db).await?;
-        if let Some(request) = request {
-            let result=sqlx::query("INSERT OR IGNORE INTO native_interaction_claims(fingerprint,origin,operation_id,created_at)
-                VALUES(?,'central',?,?)").bind(request).bind(&self.op).bind(time).execute(&mut *db).await?;
-            if result.rows_affected() != 1 {
-                return Err(STALE);
-            }
-        }
-        db.commit().await?;
-        Ok(None)
-    }
-
-    async fn run(&self, app: &App, user: &User, l: &Arc<Live>) -> Api<Value> {
-        let _serial = l.serial.lock().await;
-        l.check(app, user).await?;
-        let existing = self
-            .existing(&mut *app.store.db.acquire().await?, app, user, l)
-            .await;
-        if !matches!(existing, Ok(None)) {
-            l.identity().await?;
-            l.check(app, user).await?;
-            return existing?.ok_or(MISSING);
-        }
-        // The epoch and device-bound input are admission checks for new
-        // writes. An identical, authorized retry only reads the receipt.
-        if self.epoch != l.epoch {
-            return Err(STALE);
-        }
-        let mut thread = self.thread.clone();
-        let mut waiting = false;
-        let sent = Arc::new(AtomicBool::new(false));
-        let dispatch = Dispatch {
-            l: l.clone(),
-            op: self.op.clone(),
-            thread: thread.clone(),
-            sent: sent.clone(),
-        };
-        let result = match &self.write {
+        l: &Arc<Live>,
+        dispatch: &Arc<Dispatch>,
+    ) -> Api<Option<String>> {
+        dispatch.validate().await?;
+        let thread = &self.thread;
+        match &self.write {
             Write::Message(form) => {
                 let text = &form.text;
-                if !form.files.is_empty() || !form.images.is_empty() || form.follow_current {
-                    return Err(crate::stubs::UNAVAILABLE);
-                }
-                catalog::review(l, &thread).await?;
-                if !catalog::loaded(l).await?.contains(&thread) {
+                catalog::review(l, thread).await?;
+                if !catalog::loaded(l).await?.contains(thread) {
                     return Err(STALE);
                 }
-                let meta = catalog::read(l, &thread).await?;
+                let meta = catalog::read(l, thread).await?;
                 let version = {
                     let book = l.book()?;
-                    let t = book.threads.get(&thread).ok_or(MISSING)?;
+                    let t = book.threads.get(thread).ok_or(MISSING)?;
                     if !t.can_input()
                         || t.active != form.expected_turn_id
                         || meta["canAcceptDirectInput"] == false
@@ -289,24 +279,19 @@ impl Intent {
                 } else {
                     method
                 };
-                if let Some(view) = self.claim(app, user, l, None).await? {
-                    return Ok(view);
-                }
+                l.identity().await?;
                 let response = l
                     .rpc
                     .guarded(method, args, Some(dispatch.message(version)))
                     .await;
-                message_result(l, &thread, form.expected_turn_id.as_deref(), response)
+                message_result(l, thread, form.expected_turn_id.as_deref(), response)
             }
             Write::Answer(key, form) => {
-                if form.dismiss {
-                    return Err(crate::stubs::UNAVAILABLE);
-                }
-                catalog::review(l, &thread).await?;
-                if !catalog::loaded(l).await?.contains(&thread) {
+                catalog::review(l, thread).await?;
+                if !catalog::loaded(l).await?.contains(thread) {
                     return Err(STALE);
                 }
-                let meta = catalog::read(l, &thread).await?;
+                let meta = catalog::read(l, thread).await?;
                 if meta["status"]["type"] != "active" {
                     return Err(STALE);
                 }
@@ -314,7 +299,7 @@ impl Intent {
                     let book = l.book()?;
                     let t = book
                         .threads
-                        .get(&thread)
+                        .get(thread)
                         .filter(|t| t.attached)
                         .ok_or(STALE)?;
                     let req = t.pending.get(key).ok_or(STALE)?;
@@ -350,10 +335,8 @@ impl Intent {
                     );
                     (req.raw_id.clone(), answer, fingerprint)
                 };
-                if let Some(view) = self.claim(app, user, l, Some(&claim)).await? {
-                    return Ok(view);
-                }
-                waiting = true;
+                l.identity().await?;
+                dispatch.reserve(claim).await?;
                 l.rpc
                     .reply(
                         id,
@@ -363,93 +346,166 @@ impl Intent {
                     .await
             }
             Write::Resume => {
-                let meta = catalog::review(l, &thread).await?;
-                if l.book()?.threads.contains_key(&thread)
-                    || catalog::loaded(l).await?.contains(&thread)
+                let meta = catalog::review(l, thread).await?;
+                if l.book()?.threads.contains_key(thread)
+                    || catalog::loaded(l).await?.contains(thread)
                 {
                     return Err(STALE);
                 }
-                if let Some(view) = self.claim(app, user, l, None).await? {
-                    return Ok(view);
-                }
-                catalog::attach(l, &thread, &meta, dispatch.plain()).await
+                l.identity().await?;
+                catalog::attach(l, thread, &meta, dispatch.plain()).await
             }
             Write::Create(form) => {
                 l.identity().await?;
                 let cwd =
                     directories::selected(app, user, l, &form.cwd, form.directory_token.as_deref())
                         .await?;
-                if let Some(view) = self.claim(app, user, l, None).await? {
-                    return Ok(view);
-                }
+                l.identity().await?;
                 let result = l
                     .rpc
                     .guarded("thread/start", json!({"cwd":cwd}), Some(dispatch.plain()))
                     .await;
-                match result {
-                    Ok(response) => match created(l, &response["thread"], &cwd) {
-                        Ok(id) => {
-                            thread = id;
-                            Ok(())
-                        }
-                        Err(e) => Err(e),
-                    },
-                    Err(e) => Err(e),
-                }
+                return created(l, &result?["thread"], &cwd).map(Some);
             }
-        };
-        let state = match result {
-            Ok(()) if waiting => "awaiting_confirmation",
-            Ok(()) => "confirmed",
-            Err(_) if !sent.load(Ordering::Acquire) => "rejected",
-            Err(_) => "unknown",
-        };
-        sqlx::query("UPDATE central_operations SET state=?,updated_at=?,thread_id=? WHERE target_id=? AND operation_id=?
-            AND user_id=? AND workspace_id=? AND origin_epoch=? AND state='submitting'")
-            .bind(state).bind(now()).bind(&thread).bind(&l.target.id).bind(&self.op).bind(&user.id).bind(&user.workspace)
-            .bind(&l.epoch).execute(&app.store.db).await?;
-        l.book()?.changed();
-        l.wake();
-        user.recheck(app).await?;
-        Ok(view(&receipt(app, user, l, &self.op).await?))
+        }?;
+        Ok(None)
     }
 }
 
 struct Dispatch {
+    app: App,
+    user: User,
     l: Arc<Live>,
+    revision: i64,
+    executor: String,
     op: String,
     thread: String,
-    sent: Arc<AtomicBool>,
+    sent: AtomicBool,
+    claim: std::sync::OnceLock<String>,
 }
+
 impl Dispatch {
-    fn mark(&self) -> Api<()> {
-        if !self.l.usable() {
+    fn current(&self) -> Api<()> {
+        if !self.l.usable()
+            || self.app.stop.is_cancelled()
+            || self.l.revision() != self.revision
+            || !self.app.journal.active(&self.executor)?
+        {
             return Err(STALE);
         }
-        self.sent.store(true, Ordering::Release);
         Ok(())
     }
-    fn plain(self) -> Guard {
-        Box::new(move || self.mark())
+
+    async fn verify(&self, db: &mut SqliteConnection) -> Api<()> {
+        self.current()?;
+        let t = targets::lookup(db, &self.user, &self.l.target.id).await?;
+        t.binding.check(&self.app.cfg, &self.user.id)?;
+        if !self.l.matches(&t) || t.manually_offline() {
+            return Err(STALE);
+        }
+        sqlx::query("SELECT 1 FROM central_operations
+            WHERE target_id=? AND operation_id=? AND executor_id=? AND state='submitting'
+            AND workspace_id=? AND user_id=? AND origin_epoch=? AND account_scope=? AND actor_device=?")
+            .bind(&t.id).bind(&self.op).bind(&self.executor).bind(&self.user.workspace)
+            .bind(&self.user.id).bind(&self.l.epoch).bind(&self.l.operation_scope)
+            .bind(&self.user.device).fetch_optional(db).await?.ok_or(STALE)?;
+        Ok(())
     }
-    fn message(self, version: u64) -> Guard {
-        Box::new(move || {
-            let mut book = self.l.book()?;
-            let t = book.threads.get_mut(&self.thread).ok_or(STALE)?;
+
+    // This is also called from the RPC reader. A network call here would
+    // depend on the very same reader to complete.
+    async fn validate(&self) -> Api<()> {
+        let mut tx = self.app.store.db.begin().await?;
+        self.verify(&mut tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn reserve(&self, fingerprint: String) -> Api<()> {
+        let mut db = self.app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+        self.verify(&mut db).await?;
+        let result=sqlx::query("INSERT OR IGNORE INTO native_interaction_claims(fingerprint,origin,operation_id,created_at)
+            VALUES(?,'central',?,?)").bind(&fingerprint).bind(&self.op).bind(now()).execute(&mut *db).await?;
+        if result.rows_affected() != 1 {
+            return Err(STALE);
+        }
+        self.claim.set(fingerprint).map_err(|_| INTERNAL)?;
+        db.commit().await?;
+        Ok(())
+    }
+
+    async fn finish(&self, state: &str, created: Option<String>) -> Api<()> {
+        let mut db = self.app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+        let result = sqlx::query(
+            "UPDATE central_operations SET state=?,updated_at=?,thread_id=coalesce(?,thread_id)
+             WHERE target_id=? AND operation_id=? AND state='submitting' AND executor_id=?
+             AND workspace_id=? AND user_id=? AND origin_epoch=? AND account_scope=?
+             AND (? IS NULL OR (action='create' AND thread_id=''))",
+        )
+        .bind(state)
+        .bind(now())
+        .bind(&created)
+        .bind(&self.l.target.id)
+        .bind(&self.op)
+        .bind(&self.executor)
+        .bind(&self.user.workspace)
+        .bind(&self.user.id)
+        .bind(&self.l.epoch)
+        .bind(&self.l.operation_scope)
+        .bind(&created)
+        .execute(&mut *db)
+        .await?;
+        if result.rows_affected() == 0 {
+            self.app
+                .journal
+                .reconcile_one(&mut db, &self.l.target.id, &self.op)
+                .await?;
+        } else if state == "rejected"
+            && let Some(claim) = self.claim.get()
+        {
+            sqlx::query("DELETE FROM native_interaction_claims WHERE fingerprint=? AND origin='central' AND operation_id=?")
+                .bind(claim).bind(&self.op).execute(&mut *db).await?;
+        }
+        db.commit().await?;
+        Ok(())
+    }
+
+    fn mark(&self) -> Api<()> {
+        self.current()?;
+        self.sent
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| STALE)?;
+        Ok(())
+    }
+    fn guard(self: &Arc<Self>, mark: impl FnOnce(&Self) -> Api<()> + Send + 'static) -> Guard {
+        let check = self.clone();
+        let current = self.clone();
+        Guard::checked(async move { check.validate().await }, move || {
+            mark(&current)
+        })
+    }
+    fn plain(self: &Arc<Self>) -> Guard {
+        self.guard(Self::mark)
+    }
+    fn message(self: &Arc<Self>, version: u64) -> Guard {
+        self.guard(move |dispatch| {
+            let mut book = dispatch.l.book()?;
+            let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
             if t.version != version || !t.can_input() {
                 return Err(STALE);
             }
-            self.mark()?;
+            dispatch.mark()?;
             t.dispatching = true;
             Ok(())
         })
     }
-    fn answer(self, key: String, version: String) -> Guard {
-        Box::new(move || {
-            let mut book = self.l.book()?;
-            let t = book.threads.get_mut(&self.thread).ok_or(STALE)?;
+    fn answer(self: &Arc<Self>, key: String, version: String) -> Guard {
+        self.guard(move |dispatch| {
+            let mut book = dispatch.l.book()?;
+            let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
             let req = t.pending.get(&key).ok_or(STALE)?;
             if req.operation.is_some()
+                || req.sending
                 || t.context(req)["contextVersion"] != version
                 || t.active
                     .as_deref()
@@ -457,10 +513,15 @@ impl Dispatch {
             {
                 return Err(STALE);
             }
-            self.mark()?;
-            t.pending.get_mut(&key).ok_or(STALE)?.operation = Some(self.op.clone());
+            let pending = t.pending.get_mut(&key).ok_or(STALE)?;
+            dispatch.mark()?;
+            pending.operation = Some(crate::interaction::Submission {
+                operation: dispatch.op.clone(),
+                executor: dispatch.executor.clone(),
+                epoch: dispatch.l.epoch.clone(),
+            });
             book.changed();
-            self.l.wake();
+            dispatch.l.wake();
             Ok(())
         })
     }
@@ -650,7 +711,7 @@ async fn create(
 pub fn resolved(
     pool: &sqlx::SqlitePool,
     target: &str,
-    rows: Vec<(String, String)>,
+    rows: Vec<(String, crate::interaction::Submission)>,
     changes: &tokio::sync::watch::Sender<u64>,
 ) {
     if rows.is_empty() {
@@ -660,8 +721,8 @@ pub fn resolved(
     tokio::spawn(async move {
         for (thread, op) in rows {
             let _=sqlx::query("UPDATE central_operations SET state='confirmed',updated_at=? WHERE target_id=? AND thread_id=?
-                AND operation_id=? AND action='interaction' AND state IN ('submitting','awaiting_confirmation','unknown')")
-                .bind(now()).bind(&target).bind(thread).bind(op).execute(&pool).await;
+                AND operation_id=? AND executor_id=? AND origin_epoch=? AND action='interaction' AND state IN ('submitting','awaiting_confirmation','unknown')")
+                .bind(now()).bind(&target).bind(thread).bind(op.operation).bind(op.executor).bind(op.epoch).execute(&pool).await;
         }
         crate::connections::wake(&changes);
     });

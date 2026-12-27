@@ -12,12 +12,18 @@ const FILE: &str = "item/fileChange/requestApproval";
 const QUESTION: &str = "item/tool/requestUserInput";
 const PERMISSION: &str = "item/permissions/requestApproval";
 
+pub struct Submission {
+    pub operation: String,
+    pub executor: String,
+    pub epoch: String,
+}
+
 pub struct Request {
     pub raw_id: Value,
     pub method: String,
     pub params: Value,
     pub key: String,
-    pub operation: Option<String>,
+    pub operation: Option<Submission>,
     pub sending: bool,
 }
 

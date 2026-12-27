@@ -155,10 +155,7 @@ async def control(host, actor, binary):
             "expectedTurnId": None,
         },
     )
-    if binary:
-        check(write.status_code == 409, ("stale control write", write.status_code))
-    else:
-        check(success(write)["state"] == "rejected", "missing stale control receipt")
+    check(success(write)["state"] == "rejected", "missing stale control receipt")
     check(len(host.calls("thread/resume")) == 1, "unexpected attachment")
     check(not host.calls("turn/start") and not host.calls("turn/steer"), "unexpected dispatch")
 

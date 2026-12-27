@@ -92,20 +92,19 @@ async def interactions(host, db, key, actor, peer, base, operation):
     check(len(host.responses) == 1, "interaction dispatched once")
 
 
-async def versioned(host, db, key, actor, peer, base, operation, rust):
+async def versioned(host, db, key, actor, peer, base, operation):
     path = f"{base}/threads/{ACTIVE}"
     version = success(await actor.get(path + "/control"))["inputVersion"]
     other = success(await peer.get(path + "/control"))["inputVersion"]
     check(version != other, "device scoped input")
     body = operation(text="Fixture continuation", inputVersion=version, expectedTurnId=TURN)
     # A peer can look up a receipt but cannot use the original device's
-    # input version for a new send. Admission/rejection timing still differs.
+    # input version for a new send. A refusal after admission is durable.
     fresh = dict(body, operationId=str(uuid4()))
     refused = await peer.post(path + "/messages", json=fresh)
-    if rust:
-        check(refused.status_code == 409 and row(db, fresh) is None, "Rust pre-admission refusal")
-    else:
-        check(success(refused)["state"] == "rejected", "Python rejected receipt")
+    rejected = success(refused)
+    check(rejected["state"] == "rejected" and row(db, fresh)["state"] == "rejected", "durable refusal")
+    check(success(await actor.post(path + "/messages", json=fresh)) == rejected, "no replay after refusal")
     check(not host.calls("turn/steer"), "foreign input version did not dispatch")
     sent = success(await actor.post(path + "/messages", json=body))
     check(sent["state"] == "confirmed", "versioned message")
@@ -173,7 +172,7 @@ async def exercise(host, db, key, actor, peer, outsider, rust):
         return {"operationId": str(uuid4()), "connectionEpoch": target["connectionEpoch"], **fields}
 
     await interactions(host, db, key, actor, peer, base, operation)
-    await versioned(host, db, key, actor, peer, base, operation, rust)
+    await versioned(host, db, key, actor, peer, base, operation)
     resume = operation()
     resumed = success(await actor.post(thread + "/resume", json=resume))
     verify(db, key, "resume", SAVED, resume)
@@ -260,4 +259,3 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
             asyncio.run(run(Path(tmp), binary, args.dist))
     finish()
-    print("Known difference: fresh foreign-device input version yields Rust 409 vs Python rejected receipt.")

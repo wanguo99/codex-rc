@@ -7,12 +7,18 @@ use crate::{
 use axum::http::StatusCode;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use std::{collections::HashMap, time::Duration};
-use tokio::{
-    sync::{mpsc, oneshot},
-    time::{Instant, interval, timeout},
+use std::{
+    collections::HashMap,
+    pin::Pin,
+    sync::{Arc, Mutex},
+    time::Duration,
 };
-use tokio_tungstenite::tungstenite::Message;
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    sync::{mpsc, oneshot},
+    time::{Instant, interval, timeout, timeout_at},
+};
+use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use tokio_util::sync::CancellationToken;
 
 pub const NATIVE: Fault = Fault(
@@ -30,8 +36,63 @@ pub const ACCOUNT: Fault = Fault(
     "NATIVE_ACCOUNT_CHANGED",
     "Codex 账号无法核验或已变化，请重新连接。",
 );
-pub type Guard = Box<dyn FnOnce() -> Api<()> + Send>;
-type Reply = oneshot::Sender<(Api<Value>, Option<Reason>)>;
+type Response = (Api<Value>, Option<Reason>);
+type Reply = oneshot::Sender<Response>;
+
+pub struct Guard {
+    check: Pin<Box<dyn Future<Output = Api<()>> + Send>>,
+    mark: Box<dyn FnOnce() -> Api<()> + Send>,
+    gate: Arc<Mutex<()>>,
+}
+
+impl Guard {
+    /// The reader runs this local check after dequeueing and serialization.
+    /// Never issue another RPC from the check. The mark must be synchronous.
+    pub fn checked(
+        check: impl Future<Output = Api<()>> + Send + 'static,
+        mark: impl FnOnce() -> Api<()> + Send + 'static,
+    ) -> Self {
+        Self {
+            check: Box::pin(check),
+            mark: Box::new(mark),
+            gate: Arc::new(Mutex::new(())),
+        }
+    }
+
+    async fn prepare(
+        self,
+        reply: &mut Reply,
+        stop: &CancellationToken,
+        deadline: Instant,
+    ) -> Api<()> {
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => return Err(LOST),
+            _ = reply.closed() => return Err(LOST),
+            result = self.check => result?,
+        }
+        let _hold = self.gate.lock().map_err(|_| LOST)?;
+        if reply.is_closed() || stop.is_cancelled() || Instant::now() >= deadline {
+            return Err(LOST);
+        }
+        (self.mark)()
+    }
+}
+
+// A timeout or dropped caller must close the receiver before a later mark,
+// or wait for a mark already in progress to publish the sent flag. The gate
+// never spans an asynchronous check, delivery, or the wait for a response.
+struct Pending {
+    done: oneshot::Receiver<Response>,
+    gate: Option<Arc<Mutex<()>>>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        let _hold = self.gate.as_ref().map(|gate| gate.lock());
+        self.done.close();
+    }
+}
 
 fn wire_failure(error: &Value) -> Reason {
     if error["code"].as_i64() == Some(-32601)
@@ -46,6 +107,7 @@ struct Outgoing {
     frame: Value,
     reply: Reply,
     guard: Option<Guard>,
+    deadline: Instant,
 }
 
 pub struct Rpc {
@@ -72,19 +134,33 @@ impl Rpc {
         Ok(rpc)
     }
     async fn send(&self, frame: Value, guard: Option<Guard>) -> Api<Value> {
+        self.send_until(frame, guard, Instant::now() + Duration::from_secs(15))
+            .await
+    }
+    async fn send_until(
+        &self,
+        frame: Value,
+        guard: Option<Guard>,
+        deadline: Instant,
+    ) -> Api<Value> {
         reads::note(None);
         let (reply, done) = oneshot::channel();
+        let mut pending = Pending {
+            done,
+            gate: guard.as_ref().map(|g| g.gate.clone()),
+        };
         self.sender
             .try_send(Outgoing {
                 frame,
                 reply,
                 guard,
+                deadline,
             })
             .map_err(|e| match e {
                 mpsc::error::TrySendError::Closed(_) => LOST,
                 mpsc::error::TrySendError::Full(_) => BUSY,
             })?;
-        let (result, reason) = timeout(Duration::from_secs(15), done)
+        let (result, reason) = timeout_at(deadline, &mut pending.done)
             .await
             .map_err(|_| {
                 reads::note(Some(Reason::Timeout));
@@ -195,15 +271,18 @@ impl Account {
     }
 }
 
-async fn deliver(socket: &mut Ws, msg: Message) -> bool {
+async fn deliver<S: AsyncRead + AsyncWrite + Unpin>(
+    socket: &mut WebSocketStream<S>,
+    msg: Message,
+) -> bool {
     matches!(
         timeout(Duration::from_secs(5), socket.send(msg)).await,
         Ok(Ok(()))
     )
 }
 
-async fn reader(
-    mut ws: Ws,
+async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
+    mut ws: WebSocketStream<S>,
     mut requests: mpsc::Receiver<Outgoing>,
     stop: CancellationToken,
     mut event: impl FnMut(Value),
@@ -228,7 +307,7 @@ async fn reader(
                 }
             }
             request = requests.recv() => {
-                let Some(Outgoing { frame, reply, guard }) = request else { break };
+                let Some(Outgoing { frame, mut reply, guard, deadline }) = request else { break };
                 if reply.is_closed() {
                     continue;
                 }
@@ -237,12 +316,17 @@ async fn reader(
                     let _ = reply.send((Err(BUSY), None));
                     continue;
                 }
-                if let Some(check) = guard && let Err(error) = check() {
-                    let _ = reply.send((Err(error), None));
+                let call_id = frame.get("method").and_then(|_| frame["id"].as_str());
+                let message = Message::Text(frame.to_string().into());
+                if let Some(guard) = guard {
+                    if let Err(error) = guard.prepare(&mut reply, &stop, deadline).await {
+                        let _ = reply.send((Err(error), None));
+                        continue;
+                    }
+                } else if reply.is_closed() || stop.is_cancelled() {
                     continue;
                 }
-                let call_id = frame.get("method").and_then(|_| frame["id"].as_str());
-                if !deliver(&mut ws, Message::Text(frame.to_string().into())).await {
+                if !deliver(&mut ws, message).await {
                     break;
                 }
                 if let Some(id) = call_id {
@@ -308,7 +392,7 @@ async fn reader(
 }
 
 pub fn guard_active(token: CancellationToken) -> Guard {
-    Box::new(move || {
+    Guard::checked(async { Ok(()) }, move || {
         if token.is_cancelled() {
             Err(STALE)
         } else {
@@ -343,3 +427,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod delivery_tests;

@@ -30,7 +30,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::{Mutex as AsyncMutex, Notify, watch},
+    sync::{Notify, RwLock, watch},
     time::{Instant, sleep, timeout},
 };
 use tokio_util::sync::CancellationToken;
@@ -59,7 +59,9 @@ pub struct Live {
     pub scope: Option<String>,
     pub operation_scope: String,
     pub data: Arc<Mutex<Book>>,
-    pub serial: AsyncMutex<()>,
+    // Discovery and label changes replace shared state. Independent writes
+    // use shared access, with thread-level exclusion in the durable journal.
+    pub serial: RwLock<()>,
     rescan: Arc<Notify>,
     pub closed: CancellationToken,
     pub invalid: Arc<AtomicBool>,
@@ -468,7 +470,7 @@ async fn establish(app: &App, user: &User, t: &mut Target, proof: &Proof, mode: 
         account,
         scope,
         data,
-        serial: AsyncMutex::new(()),
+        serial: RwLock::new(()),
         rescan,
         closed,
         invalid,
@@ -653,7 +655,7 @@ fn monitor(app: App, live: Arc<Live>, previous: usize) {
                 retryable = false;
                 break;
             };
-            let Ok(_guard) = live.serial.try_lock() else {
+            let Ok(_guard) = live.serial.try_write() else {
                 continue;
             };
             if let Err(error) = live.check(&app, &user).await {
@@ -1132,7 +1134,7 @@ async fn rename(
     let lease = app.hub.lease(&target)?;
     let current = app.hub.current(&owned)?;
     let _guard = match &current {
-        Some(l) => Some(l.serial.lock().await),
+        Some(l) => Some(l.serial.write().await),
         None => None,
     };
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
