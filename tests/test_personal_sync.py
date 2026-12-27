@@ -113,11 +113,43 @@ class PersonalSyncTests(CatalogFixture):
         self.assertEqual((await self.a.put(APPEARANCE, json=current)).status_code, 200)
         self.assertEqual((await self.a.get(APPEARANCE)).json()["settings"]["planStageOrder"], "reverse")
 
+    async def test_chat_controls_on_existing_database_allow_independent_and_empty_choices(self):
+        await self.setting(0, False)
+        database = self.app.state.repository.path
+        with personal_db(database) as db:
+            db.execute("DROP TABLE chat_controls")
+        default = (await self.a.get(APPEARANCE)).json()["settings"]
+        self.assertEqual(default["chatSwipeLeft"], "plan")
+        self.assertEqual(default["chatButtons"], ["plan", "terminal", "planMode"])
+        for revision, controls in enumerate([dict(chatButtons=[]), dict(chatSwipeLeft="menu")], 1):
+            change = dict(revision=revision, settings=dict(SETTINGS, **controls))
+            saved = await self.a.put(APPEARANCE, json=change)
+            self.assertEqual(saved.status_code, 200, saved.text)
+        # A legacy save omits both fields, unlike explicitly hiding every button.
+        await self.setting(3, True)
+        settings = (await self.a.get(APPEARANCE)).json()["settings"]
+        self.assertEqual(settings["chatSwipeLeft"], "menu")
+        self.assertEqual(settings["chatButtons"], [])
+        self.assertTrue(settings["syncReading"])
+        await self.b.put(APPEARANCE, json=dict(revision=0, settings=SETTINGS))
+        self.assertEqual((await self.b.get(APPEARANCE)).json()["settings"], default | {"syncReading": True})
+        other = replace(self.identity, workspace_id="another-workspace")
+        change = appearance.AppearanceChange(revision=0, settings=SETTINGS)
+        other_settings = appearance.account_appearance(database, other, change).settings
+        self.assertEqual(other_settings.chatSwipeLeft, "plan")
+        self.assertEqual(other_settings.chatButtons, default["chatButtons"])
+        self.assertEqual((await self.a.get(APPEARANCE)).json()["settings"], settings)
+
     async def test_previous_server_can_read_and_write_appearance_without_losing_new_preferences(self):
         scope = self.identity.workspace_id, self.identity.user_id
         order = list(reversed(MENU_ORDER))
         settings = dict(
-            SETTINGS, sessionMenuOrder=order, sessionMenuActions=["goal", "plan"], planStageOrder="forward"
+            SETTINGS,
+            sessionMenuOrder=order,
+            sessionMenuActions=["goal", "plan"],
+            planStageOrder="forward",
+            chatSwipeLeft="menu",
+            chatButtons=["planMode"],
         )
         saved = await self.a.put(APPEARANCE, json=dict(revision=0, settings=settings))
         self.assertEqual(saved.status_code, 200)
@@ -127,6 +159,8 @@ class PersonalSyncTests(CatalogFixture):
             self.assertNotIn("sessionMenuActions", data["settings"])
             self.assertNotIn("sessionMenuOrder", data["settings"])
             self.assertNotIn("planStageOrder", data["settings"])
+            self.assertNotIn("chatSwipeLeft", data["settings"])
+            self.assertNotIn("chatButtons", data["settings"])
             # The previous executable knows only the appearance row and its revision.
             data["revision"] += 1
             data["settings"]["chatWidth"] = 80
@@ -139,6 +173,21 @@ class PersonalSyncTests(CatalogFixture):
         self.assertEqual(view["settings"]["sessionMenuActions"], ["goal", "plan"])
         self.assertEqual(view["settings"]["sessionMenuOrder"], order)
         self.assertEqual(view["settings"]["planStageOrder"], "forward")
+        self.assertEqual(view["settings"]["chatSwipeLeft"], "menu")
+        self.assertEqual(view["settings"]["chatButtons"], ["planMode"])
+
+    async def test_failed_chat_controls_write_rolls_back_other_preferences_and_revision(self):
+        await self.setting(0, True)
+        before = (await self.a.get(APPEARANCE)).json()
+        with personal_db(self.app.state.repository.path) as db:
+            db.execute("""CREATE TRIGGER fail_controls BEFORE INSERT ON chat_controls
+                          BEGIN SELECT RAISE(ABORT, 'simulated failure'); END""")
+        settings = dict(
+            SETTINGS, chatButtons=[], chatSwipeLeft="menu", planStageOrder="forward", sessionMenuActions=[]
+        )
+        result = await self.a.put(APPEARANCE, json=dict(revision=1, settings=settings))
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual((await self.a.get(APPEARANCE)).json(), before)
 
     async def test_failed_menu_storage_does_not_commit_any_part_of_the_settings_change(self):
         await self.setting(0, False)
@@ -261,11 +310,13 @@ class PersonalSyncTests(CatalogFixture):
                 self.assertEqual((await self.a.get(path)).status_code, 503)
 
     async def test_concurrent_appearance_cas_commits_once(self):
-        async def save(theme):
-            data = dict(revision=0, settings=dict(SETTINGS, theme=theme))
+        async def save(theme, swipe, buttons):
+            data = dict(
+                revision=0, settings=dict(SETTINGS, theme=theme, chatSwipeLeft=swipe, chatButtons=buttons)
+            )
             return await self.a.put(APPEARANCE, json=data)
 
-        responses = await asyncio.gather(save("dark"), save("light"))
+        responses = await asyncio.gather(save("dark", "plan", ["plan"]), save("light", "menu", []))
         self.assertEqual(sorted(r.status_code for r in responses), [200, 409])
         view = (await self.a.get(APPEARANCE)).json()
         self.assertEqual(view, next(r.json() for r in responses if r.status_code == 200))

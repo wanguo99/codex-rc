@@ -29,6 +29,9 @@ SessionMenuAction = Literal[
     "delete",
 ]
 DEFAULT_MENU_ORDER = get_args(SessionMenuAction)
+ChatButton = Literal["plan", "terminal", "planMode"]
+DEFAULT_CHAT_BUTTONS = get_args(ChatButton)
+LAYOUT_FIELDS = {"sessionMenuActions", "sessionMenuOrder", "planStageOrder", "chatSwipeLeft", "chatButtons"}
 
 
 def default_session_menu_actions() -> list[SessionMenuAction]:
@@ -82,6 +85,18 @@ class PersonalSettings(StrictBody):
     planStageOrder: Literal["reverse", "forward", "unfinished"] = Field(
         default="reverse", description="Work plan stage display order. Omit to keep the saved order."
     )
+    chatSwipeLeft: Literal["plan", "menu"] = Field(
+        default="plan", description="Mobile chat left-swipe destination. Omit to keep the saved choice."
+    )
+    chatButtons: list[ChatButton] = Field(
+        default_factory=lambda: list(DEFAULT_CHAT_BUTTONS),
+        max_length=len(DEFAULT_CHAT_BUTTONS),
+        json_schema_extra={"uniqueItems": True},
+        description=(
+            "Visible chat controls. Defaults to all three. An empty list hides them all. "
+            "Omit to keep the saved selection. Does not change permissions or the active mode."
+        ),
+    )
     pushFollowsPopup: StrictBool = False
     terminalPasteEnter: StrictBool
     syncReading: StrictBool = True
@@ -98,7 +113,7 @@ class PersonalSettings(StrictBody):
             return False
         return not self.pushFollowsPopup or self.autoInteractionPopup
 
-    @field_validator("statusFields", "sessionMenuActions", "sessionMenuOrder")
+    @field_validator("statusFields", "sessionMenuActions", "sessionMenuOrder", "chatButtons")
     @classmethod
     def unique_fields(cls, fields):
         if len(set(fields)) != len(fields):
@@ -142,18 +157,17 @@ def appearance_with_changes(
                 # Older clients omit fields they do not know. An explicitly
                 # empty shortcut list is a real edit, not an omitted value.
                 if view.settings:
-                    for name in ("mutedSessions", "sessionMenuActions", "sessionMenuOrder", "planStageOrder"):
+                    for name in (*LAYOUT_FIELDS, "mutedSessions"):
                         if name not in change.settings.model_fields_set:
                             setattr(change.settings, name, getattr(view.settings, name))
-                previous_actions = (
-                    view.settings.sessionMenuActions if view.settings else default_session_menu_actions()
-                )
-                previous_order = view.settings.sessionMenuOrder if view.settings else list(DEFAULT_MENU_ORDER)
-                previous_stages = view.settings.planStageOrder if view.settings else "reverse"
-                layout_changed = (
-                    change.settings.sessionMenuActions != previous_actions
-                    or change.settings.sessionMenuOrder != previous_order
-                    or change.settings.planStageOrder != previous_stages
+                layout_changed = any(
+                    getattr(change.settings, name)
+                    != (
+                        getattr(view.settings, name)
+                        if view.settings
+                        else PersonalSettings.model_fields[name].get_default(call_default_factory=True)
+                    )
+                    for name in LAYOUT_FIELDS
                 )
                 change.settings.popupExceptions = []  # Accept legacy clients without retaining overrides.
                 before = (
@@ -219,7 +233,7 @@ def _store(db, identity, view, *, importing=False):
     # Previous executables reject unknown appearance fields. Keep newer
     # preferences alongside settings, under the same transaction and revision.
     key = identity.workspace_id, identity.user_id
-    data = view.model_dump(exclude={"settings": {"sessionMenuActions", "sessionMenuOrder", "planStageOrder"}})
+    data = view.model_dump(exclude={"settings": LAYOUT_FIELDS})
     stored = db.execute(
         sql + " INTO appearance VALUES(?,?,?)",
         (*key, json.dumps({**data, "statusFieldsVersion": 2})),
@@ -233,6 +247,10 @@ def _store(db, identity, view, *, importing=False):
             "INSERT OR REPLACE INTO plan_preferences(workspace,user,stage_order) VALUES(?,?,?)",
             (*key, view.settings.planStageOrder),
         )
+        db.execute(
+            "INSERT OR REPLACE INTO chat_controls(workspace,user,swipe_left,buttons) VALUES(?,?,?,?)",
+            (*key, view.settings.chatSwipeLeft, json.dumps(view.settings.chatButtons)),
+        )
     return stored
 
 
@@ -240,9 +258,10 @@ def read_appearance(db, database, identity, *, import_legacy=False):
     """Read inside the caller's transaction, including when checking a reading-position write."""
     key = (identity.workspace_id, identity.user_id)
     row = db.execute(
-        """SELECT a.data, m.shortcuts, m.action_order, p.stage_order FROM appearance a
+        """SELECT a.data, m.shortcuts, m.action_order, p.stage_order, c.swipe_left, c.buttons FROM appearance a
            LEFT JOIN session_menus m USING (workspace,user)
-           LEFT JOIN plan_preferences p USING (workspace,user) WHERE a.workspace=? AND a.user=?""",
+           LEFT JOIN plan_preferences p USING (workspace,user)
+           LEFT JOIN chat_controls c USING (workspace,user) WHERE a.workspace=? AND a.user=?""",
         key,
     ).fetchone()
     try:
@@ -261,6 +280,8 @@ def read_appearance(db, database, identity, *, import_legacy=False):
                 )
             if row[3] is not None:
                 data["settings"]["planStageOrder"] = row[3]
+            if row[4] is not None:
+                data["settings"].update(chatSwipeLeft=row[4], chatButtons=json.loads(row[5]))
         if data and isinstance(data.get("settings"), dict) and "chatMargin" in data["settings"]:
             # A pixel margin has no unique percentage without the old viewport.
             data["settings"].pop("chatMargin")

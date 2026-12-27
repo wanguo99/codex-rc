@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
-import { swipe } from './touch.mjs'
+import { swipe, touchDrag } from './touch.mjs'
 import { onNextMessagePreflight } from './message-preflight.mjs'
 import { sendLiveFrame } from '../live-transcript.mjs'
 import { allSessionActions, commonSessionActions, openSessionMenu } from '../session-inspection.mjs'
@@ -26,6 +26,7 @@ async function mount(ctx, options = {}) {
   ctx.updateAttention(false, undefined, false)
   const scope = { targetId: 'east', epoch: versions.east.epoch, threadId: 'shared' }
   const writes = []
+  const sections = []
   const plan = { proposal }
   let goal = null
   const update = (patch) => {
@@ -54,6 +55,7 @@ async function mount(ctx, options = {}) {
   })
   await page.route(base + '/details?*', (route) => {
     const section = new URL(route.request().url()).searchParams.get('section')
+    sections.push(section)
     return route.fulfill({
       json: {
         ...scope,
@@ -115,8 +117,110 @@ async function mount(ctx, options = {}) {
     await button(planDialog, '创建目标').tap()
     return target.getByLabel('目标内容', { exact: true })
   }
-  return { input, toggle, writes, start, target, planDialog, plan, update, preview }
+  return { input, toggle, writes, sections, start, target, planDialog, plan, update, preview }
 }
+
+test('Plan: default chat swipe previews without reading, then opens the plan and returns directly to the draft', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { input, planDialog, sections, update, writes } = await mount(ctx)
+    const transcript = page.locator('.chat .transcript')
+    const menu = page.getByRole('dialog', { name: '会话管理' })
+    const settled = () => page.locator('.workspace[data-swipe]').waitFor({ state: 'detached' })
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop > 300)
+    const top = await transcript.evaluate((el) => {
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }))
+      el.scrollTop -= 200
+      el.dispatchEvent(new Event('scroll'))
+      return el.scrollTop
+    })
+    await swipe(input, 275, -175)
+    await swipe(transcript, 275, -24)
+    await settled()
+    await swipe(transcript, 275, -172, 0, 'hold')
+    const preview = page.locator('[inert] .plan-window')
+    await preview.waitFor()
+    const box = await preview.boundingBox()
+    assert.ok(box.x > 0 && box.x < viewport.viewport.width && box.x + box.width > viewport.viewport.width)
+    assert.equal(await planDialog.count(), 0)
+    assert.equal(await page.locator('.session-menu-dialog').count(), 0)
+    update({ planRevision: 'b'.repeat(64), title: '项目 A · 进度更新' })
+    await preview.getByText('项目 A · 进度更新', { exact: true }).waitFor()
+    assert.equal(await preview.getByText('刷新', { exact: true }).count(), 1)
+    await transcript.dispatchEvent('touchcancel')
+    await settled()
+    await preview.waitFor({ state: 'detached' })
+    assert.deepEqual(sections, [])
+    const drag = await touchDrag(page)
+    await drag(transcript, 275, -172)
+    const title = planDialog.getByRole('heading', { name: '手机端工作计划' })
+    await title.scrollIntoViewIfNeeded()
+    assert.deepEqual(sections, ['plan'])
+    assert.equal(await menu.count(), 0)
+    await drag(title, 70, 160)
+    await planDialog.waitFor({ state: 'detached' })
+    assert.equal(await menu.count(), 0)
+    assert.ok(await transcript.isVisible())
+    assert.ok(Math.abs((await transcript.evaluate((el) => el.scrollTop)) - top) < 3)
+    assert.equal(await input.inputValue(), draft)
+    assert.deepEqual(writes, [])
+    assert.deepEqual(ctx.commandWrites, [])
+  }, viewport))
+
+test('Plan: personal chat controls hide independently without changing the mode or blocking menu and swipe access', async () => {
+  const personal = { revision: 0, settings: null }
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, controls } = ctx
+      const { input, toggle, planDialog, update, writes } = await mount(ctx, {
+        thread: { collaborationMode: 'plan' },
+      })
+      const header = page.locator('.chat-header')
+      const plan = button(header, '工作计划')
+      const terminal = button(header, 'SSH 终端')
+      const proposal = button(page, '查看计划')
+      async function show(chatButtons) {
+        personal.settings = { chatButtons }
+        controls.eventSocket.send(
+          JSON.stringify({ type: 'mutes.changed', schemaVersion: 2, revision: ++personal.revision }),
+        )
+        for (const [key, item] of [
+          ['plan', plan],
+          ['plan', proposal],
+          ['terminal', terminal],
+          ['planMode', toggle],
+        ])
+          await item.waitFor({ state: chatButtons.includes(key) ? 'visible' : 'hidden' })
+      }
+      assert.ok(await toggle.isChecked())
+      await terminal.waitFor()
+      await show(['terminal', 'planMode'])
+      await show(['plan', 'planMode'])
+      await show(['plan', 'terminal'])
+      await show([])
+      await swipe(page.locator('.chat .transcript'), 275, -175)
+      await button(planDialog, '关闭 Plan').waitFor()
+      await button(planDialog, '关闭工作计划').tap()
+      const menu = await openSessionMenu(page)
+      await button(commonSessionActions(menu), '工作计划').tap()
+      await button(planDialog, '关闭 Plan').waitFor()
+      await button(planDialog, '关闭工作计划').tap()
+      await planDialog.waitFor({ state: 'detached' })
+      update({ status: 'active', activeTurnId: 'work' })
+      await page
+        .locator('.composer-status')
+        .getByText(/Codex 正在处理/)
+        .waitFor()
+      assert.equal(await toggle.count(), 0)
+      assert.equal(await input.inputValue(), draft)
+      assert.deepEqual(writes, [])
+      assert.deepEqual(ctx.commandWrites, [])
+    },
+    { ...viewport, personal, terminal: true },
+  )
+})
 
 for (const [mode, outcome, feedback] of [
   ['paused', null, '已暂停'],

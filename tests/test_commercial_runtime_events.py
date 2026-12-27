@@ -221,17 +221,28 @@ class RuntimeEvents(CatalogFixture):
             await expect_revision(6)
             current = (await peer.get(APPEARANCE)).json()["settings"]
             self.assertEqual(current["planStageOrder"], "forward")
+            await save(peer, 6, [], chatSwipeLeft="menu")
+            await expect_revision(7)
+            await save(self.a, 6, [], 409, chatSwipeLeft="plan", chatButtons=[])
+            await save(self.a, 7, [], chatButtons=[])
+            await expect_revision(8)
+            current = (await peer.get(APPEARANCE)).json()["settings"]
+            self.assertEqual(current["chatSwipeLeft"], "menu")
+            self.assertEqual(current["chatButtons"], [])
+            self.assertEqual(current["planStageOrder"], "forward")
+            await save(peer, 8, [], chatButtons=[])
+            await self.expect_no_appearance_update(streams[0])
             notify.assert_not_called()
 
             # One combined settings write must retire only the changed mute.
             await save(
                 peer,
-                6,
+                9,
                 ["goal"],
                 sessionMenuOrder=MENU_ORDER,
                 mutedSessions=[dict(target=self.alpha.target, threadId=T)],
             )
-            await expect_revision(7)
+            await expect_revision(10)
             notify.assert_called_once()
             self.assertEqual(notify.call_args.args[1], {(self.alpha.target, T)})
         await self.expect_no_appearance_update(other)

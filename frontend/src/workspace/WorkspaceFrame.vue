@@ -14,8 +14,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   chatBack: []
-  chatMenu: []
-  previewMenu: [open: boolean]
+  chatForward: []
+  previewForward: [open: boolean]
   closeRail: []
   'update:listWidth': [width: number]
 }>()
@@ -30,8 +30,8 @@ const swipe = chatSwipe(
     props.mobile && props.mobileChat && !props.contentInactive && !drawerOpen.value
       ? props.chatScope
       : undefined,
-  (back) => (back ? emit('chatBack') : emit('chatMenu')),
-  (open) => emit('previewMenu', open),
+  (back) => (back ? emit('chatBack') : emit('chatForward')),
+  (open) => emit('previewForward', open),
 )
 const railExpanded = computed(() => !props.mobile && props.railOpen)
 const sessions = ref<HTMLElement | null>(null)
