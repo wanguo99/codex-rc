@@ -148,9 +148,6 @@ impl Intent {
                 if !form.files.is_empty() || !form.images.is_empty() || form.follow_current {
                     return Err(crate::stubs::UNAVAILABLE);
                 }
-                if text.is_empty() || text.chars().count() > app.cfg.message_limits.message_chars {
-                    return Err(BAD);
-                }
                 catalog::review(l, &thread).await?;
                 if !catalog::loaded(l).await?.contains(&thread) {
                     return Err(STALE);
@@ -441,7 +438,24 @@ async fn submit(
     fields.remove("operationId");
     let write = match action {
         "message" if fields.contains_key("expectedTurnId") => {
-            Write::Message(serde_json::from_value(body).map_err(|_| BAD)?)
+            let message: Message =
+                serde_json::from_value(body).map_err(|_| crate::web::INVALID_BODY)?;
+            let chars = message.text.trim().chars().count();
+            if chars > 64000 || (chars == 0 && message.images.is_empty()) {
+                return Err(crate::web::INVALID_BODY);
+            }
+            let limits = &app.cfg.message_limits;
+            if chars > limits.message_chars
+                || message.files.len() > limits.file_count
+                || message.images.len() > limits.image_count
+            {
+                return Err(Fault(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "HTTP_422",
+                    "消息或附件超过当前服务限制。",
+                ));
+            }
+            Write::Message(message)
         }
         "interaction" => Write::Answer(
             key.ok_or(BAD)?,

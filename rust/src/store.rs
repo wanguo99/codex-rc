@@ -1,11 +1,11 @@
 use std::{
     fs,
-    io::IsTerminal,
+    io::{IsTerminal, Write},
     path::Path,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use sqlx::{
     Row, Sqlite, SqliteConnection, SqlitePool, Transaction,
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
@@ -18,6 +18,10 @@ use crate::{
     platform,
 };
 
+mod bootstrap;
+use bootstrap::{Setup, installed, present};
+type Initial = (String, Zeroizing<String>);
+
 const DB_FILE: &str = "central.sqlite3";
 const PERSONAL: &str = "central.sqlite3.personal.sqlite3";
 const MARKER: &str = "rust-preview-v1";
@@ -29,7 +33,7 @@ pub struct Store {
     pub db: SqlitePool,
     pub personal: SqlitePool,
     pub keys: Secrets,
-    _lock: Option<fs::File>,
+    _lock: Option<platform::InstanceLock>,
 }
 
 pub fn now() -> f64 {
@@ -52,9 +56,7 @@ async fn pool(path: &Path, fresh: bool, check: bool) -> Result<SqlitePool> {
         let mut file = path.as_os_str().to_owned();
         file.push(suffix);
         let file = Path::new(&file);
-        if file.symlink_metadata().is_ok() {
-            platform::check_private(file, false)?;
-        }
+        present(file)?;
     }
     let options = SqliteConnectOptions::new()
         .filename(path)
@@ -62,8 +64,14 @@ async fn pool(path: &Path, fresh: bool, check: bool) -> Result<SqlitePool> {
         .create_if_missing(false)
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(3));
+    // Discardable setup images never expose partial state or hot journals.
+    let options = if fresh {
+        options.journal_mode(sqlx::sqlite::SqliteJournalMode::Memory)
+    } else {
+        options
+    };
     Ok(SqlitePoolOptions::new()
-        .max_connections(4)
+        .max_connections(if fresh { 1 } else { 4 })
         .connect_with(options)
         .await?)
 }
@@ -75,20 +83,74 @@ pub async fn insert_user(
     role: &str,
 ) -> Result<String, sqlx::Error> {
     let user = id();
+    insert_user_id(conn, &user, username, encoded, role).await?;
+    Ok(user)
+}
+
+async fn insert_user_id(
+    conn: &mut SqliteConnection,
+    user: &str,
+    username: &str,
+    encoded: &str,
+    role: &str,
+) -> Result<(), sqlx::Error> {
     let workspace = id();
     sqlx::query("INSERT INTO users(id,username,password_hash,platform_role,enabled,created_at,must_change_password) VALUES(?,?,?,?,1,?,1)")
-        .bind(&user).bind(username).bind(encoded).bind(role).bind(now()).execute(&mut *conn).await?;
+        .bind(user).bind(username).bind(encoded).bind(role).bind(now()).execute(&mut *conn).await?;
     sqlx::query("INSERT INTO workspaces VALUES(?,?,'个人工作区')")
         .bind(&workspace)
-        .bind(&user)
+        .bind(user)
         .execute(&mut *conn)
         .await?;
     sqlx::query("INSERT INTO memberships VALUES(?,?,'owner')")
         .bind(workspace)
-        .bind(&user)
+        .bind(user)
         .execute(&mut *conn)
         .await?;
-    Ok(user)
+    Ok(())
+}
+
+fn verify_marker(dir: &Path, keys: &Secrets) -> Result<()> {
+    ensure!(
+        platform::read(&dir.join(MARKER))?.as_slice()
+            == keys.digest("isolation", MARKER).as_bytes(),
+        "State identity mismatch"
+    );
+    Ok(())
+}
+
+async fn check_integrity(db: &mut SqliteConnection) -> Result<()> {
+    let result: String = sqlx::query_scalar("PRAGMA quick_check(1)")
+        .fetch_one(db)
+        .await?;
+    ensure!(result == "ok", "Database integrity check failed");
+    Ok(())
+}
+
+async fn verify_personal(path: &Path) -> Result<()> {
+    let db = pool(path, false, true).await?;
+    let mut tx = db.begin().await?;
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut *tx)
+        .await?;
+    let app: i64 = sqlx::query_scalar("PRAGMA application_id")
+        .fetch_one(&mut *tx)
+        .await?;
+    let tables:i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN ('appearance','reading')").fetch_one(&mut *tx).await?;
+    ensure!(
+        version == 0 && app == 0 && tables == 2,
+        "Invalid personal database"
+    );
+    check_integrity(&mut tx).await?;
+    sqlx::query("SELECT workspace,user,data FROM appearance LIMIT 0")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SELECT target,scope,thread,archived,revision,mark FROM reading LIMIT 0")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    db.close().await;
+    Ok(())
 }
 
 impl Store {
@@ -97,12 +159,23 @@ impl Store {
             .fetch_one(&mut *db)
             .await?;
         let app: i64 = sqlx::query_scalar("PRAGMA application_id")
-            .fetch_one(db)
+            .fetch_one(&mut *db)
             .await?;
         ensure!(
             (minimum..=SCHEMA).contains(&version) && app == 0x43524332,
             "Unsupported database. No upgrade attempted."
         );
+        let checkpoint: Option<String> = sqlx::query_scalar(
+            "SELECT type FROM sqlite_schema WHERE name='restore_checkpoint' COLLATE NOCASE",
+        )
+        .fetch_optional(&mut *db)
+        .await?;
+        if let Some(kind) = checkpoint {
+            ensure!(kind == "table", "Invalid restore checkpoint");
+            let released:bool=sqlx::query_scalar("SELECT COUNT(*)=1 AND COUNT(CASE WHEN id=1 AND state='released' AND length(checkpoint)>0 THEN 1 END)=1 FROM restore_checkpoint")
+                .fetch_one(db).await?;
+            ensure!(released, "Recovered data is isolated");
+        }
         Ok(version)
     }
 
@@ -117,6 +190,7 @@ impl Store {
             "Expected a private Rust service database"
         );
         platform::check_private(dir, true)?;
+        ensure!(installed(dir)?, "Incomplete Rust data directory");
         let stamp = Secrets::state_stamp(&platform::read(&dir.join("session-key"))?, MARKER)?;
         ensure!(
             platform::read(&dir.join(MARKER))?.as_slice() == stamp.as_bytes(),
@@ -132,19 +206,93 @@ impl Store {
 
     pub async fn open(config: &Config, check: bool) -> Result<Self> {
         let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-        let (store, bootstrap) = Self::prepare(config, check, interactive).await?;
-        if let Some((owner, password)) = bootstrap {
-            println!("Initial Web owner id: {owner}");
-            println!("Initial admin password (shown once): {}", password.as_str());
-        }
-        Ok(store)
+        Self::start(config, check, interactive, |initial| {
+            let mut output = std::io::stdout().lock();
+            if let Some((owner, password)) = initial {
+                writeln!(output, "Initial Web owner id: {owner}")?;
+                writeln!(
+                    output,
+                    "Initial admin password (shown once): {}",
+                    password.as_str()
+                )?;
+            } else {
+                writeln!(
+                    output,
+                    "Initial account already exists. Use offline administrator recovery if needed."
+                )?;
+            }
+            output.flush()?;
+            Ok(())
+        })
+        .await
     }
 
+    #[cfg(test)]
     async fn prepare(
         config: &Config,
         check: bool,
         interactive: bool,
-    ) -> Result<(Self, Option<(String, Zeroizing<String>)>)> {
+    ) -> Result<(Self, Option<Initial>)> {
+        let mut initial = None;
+        let store = Self::start(config, check, interactive, |created| {
+            initial = created;
+            Ok(())
+        })
+        .await?;
+        Ok((store, initial))
+    }
+
+    async fn verify_installed(db: &SqlitePool, keys: &Secrets) -> Result<()> {
+        let mut tx = db.begin().await?;
+        Self::check_schema(&mut tx, SCHEMA).await?;
+        check_integrity(&mut tx).await?;
+        // A version number alone does not establish that the authorization
+        // and operation tables required by this build are present.
+        let tables: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM sqlite_schema WHERE type='table'")
+                .fetch_all(&mut *tx)
+                .await?;
+        for definition in include_str!("schema.sql").lines() {
+            if let Some(name) = definition
+                .strip_prefix("CREATE TABLE ")
+                .and_then(|rest| rest.split([' ', '(']).next())
+            {
+                ensure!(
+                    tables.iter().any(|table| table == name),
+                    "Incomplete Rust schema"
+                );
+            }
+        }
+        let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL)").fetch_optional(&mut *tx).await?.context("Invalid key metadata")?;
+        ensure!(
+            keys.open(
+                VAULT_CONTEXT,
+                row.try_get("nonce")?,
+                row.try_get("key_check")?
+            )?
+            .as_slice()
+                == VAULT_MARK,
+            "Failed to verify vault key"
+        );
+        let ready:i64=sqlx::query_scalar("SELECT count(*) FROM users WHERE platform_role='admin' AND enabled=1 AND departed_at IS NULL").fetch_one(&mut *tx).await?;
+        ensure!(ready > 0, "Missing administrator");
+        ensure!(
+            sqlx::query("PRAGMA foreign_key_check")
+                .fetch_optional(&mut *tx)
+                .await?
+                .is_none(),
+            "Database relation check failed"
+        );
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn start(
+        config: &Config,
+        check: bool,
+        interactive: bool,
+        output: impl FnOnce(Option<Initial>) -> Result<()>,
+    ) -> Result<Self> {
         let dir = &config.dir;
         if !dir.try_exists()? {
             ensure!(
@@ -154,109 +302,71 @@ impl Store {
             platform::create_dir(dir)?;
         }
         platform::check_private(dir, true)?;
-        let marker = dir.join(MARKER);
-        let fresh = !marker.try_exists()?;
-        if fresh {
+        if !installed(dir)? {
             ensure!(
                 !check && interactive,
                 "First setup requires an interactive terminal"
             );
-            for entry in fs::read_dir(dir)? {
-                let entry = entry?;
-                ensure!(
-                    entry.file_name() == "central.toml",
-                    "Refusing to open an unmarked data directory"
-                );
-                platform::check_private(&entry.path(), false)?;
-            }
+            Setup::inspect(config)?;
         }
         let lock = if check {
             None
         } else {
             Some(platform::lock(dir)?)
         };
-        if fresh {
+        let (keys, pending) = if installed(dir)? {
+            let keys = Secrets::new(
+                &platform::read(&dir.join("session-key"))?,
+                &platform::read(&dir.join("vault-key"))?,
+            )?;
+            verify_marker(dir, &keys)?;
             if config.generate_tls {
-                let names = vec!["127.0.0.1".into(), "localhost".into()];
-                let pair = rcgen::generate_simple_self_signed(names)?;
-                platform::write_new(&config.key, pair.signing_key.serialize_pem().as_bytes())?;
-                platform::write_new(&config.cert, pair.cert.pem().as_bytes())?;
+                platform::check_private(&config.cert, false)?;
             }
-            platform::write_new(&dir.join("session-key"), &crypto::random::<32>())?;
-            platform::write_new(&dir.join("vault-key"), &crypto::random::<32>())?;
-        }
-        let keys = Secrets::new(
-            &platform::read(&dir.join("session-key"))?,
-            &platform::read(&dir.join("vault-key"))?,
-        )?;
-        let stamp = keys.digest("isolation", MARKER);
-        if !fresh {
-            ensure!(
-                platform::read(&marker)?.as_slice() == stamp.as_bytes(),
-                "State identity mismatch"
-            );
-        }
-        crate::tls::load(config)?;
-        let db = pool(&dir.join(DB_FILE), fresh, check).await?;
-        let personal = pool(&dir.join(PERSONAL), fresh, check).await?;
-        let bootstrap = if fresh {
-            let mut tx = db.begin().await?;
-            sqlx::raw_sql(include_str!("schema.sql"))
-                .execute(&mut *tx)
-                .await?;
-            let (nonce, encrypted) = keys.seal(VAULT_CONTEXT, VAULT_MARK)?;
-            sqlx::query("INSERT INTO vault_metadata VALUES(1,?,?)")
-                .bind(nonce.to_vec())
-                .bind(encrypted)
-                .execute(&mut *tx)
-                .await?;
-            let password = Zeroizing::new(crypto::token());
-            let hash = crypto::hash_password(&password)?;
-            let owner = insert_user(&mut tx, "admin", &hash, "admin").await?;
-            sqlx::raw_sql("CREATE TABLE appearance(workspace TEXT,user TEXT,data TEXT NOT NULL, PRIMARY KEY(workspace,user));
-                CREATE TABLE reading(target TEXT,scope TEXT,thread TEXT,archived INTEGER,
-                    revision INTEGER NOT NULL,mark TEXT,PRIMARY KEY(target,scope,thread,archived));")
-                .execute(&personal).await?;
-            tx.commit().await?;
-            platform::write_new(&marker, stamp.as_bytes())?;
-            Some((owner, password))
+            crate::tls::load(config)?;
+            verify_personal(&dir.join(PERSONAL)).await?;
+            (keys, None)
         } else {
-            None
+            ensure!(
+                !check && interactive,
+                "First setup requires an interactive terminal"
+            );
+            let setup = Setup::begin(config)?;
+            let (keys, stamp) = setup.materials(config)?;
+            let initial = setup.databases(dir, &keys, &stamp).await?;
+            (keys, Some((setup, initial)))
         };
-        Self::check_schema(&mut *db.acquire().await?, SCHEMA).await?;
-        let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE active=1 AND pending IS NULL)").fetch_optional(&db).await?.context("Invalid key metadata")?;
-        if keys
-            .open(
-                VAULT_CONTEXT,
-                row.try_get("nonce")?,
-                row.try_get("key_check")?,
-            )?
-            .as_slice()
-            != VAULT_MARK
-        {
-            bail!("Failed to verify vault key");
+        // No write-capable connection to an existing store before ownership,
+        // schema, release, vault and administrator checks complete read-only.
+        let path = dir.join(DB_FILE);
+        let inspected = pool(&path, false, true).await?;
+        Self::verify_installed(&inspected, &keys).await?;
+        if let Some((setup, initial)) = pending {
+            setup.verify_owner(&inspected).await?;
+            // An interrupted display must never replace the committed account
+            // or allow the password to be replayed from a file on restart.
+            output(initial)?;
+            setup.finish(dir, &keys)?;
         }
-        let ready: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM users WHERE platform_role='admin' AND enabled=1",
-        )
-        .fetch_one(&db)
-        .await?;
-        ensure!(ready > 0, "Missing administrator");
+        let db = if check {
+            inspected
+        } else {
+            inspected.close().await;
+            pool(&path, false, false).await?
+        };
+        let personal = pool(&dir.join(PERSONAL), false, check).await?;
         if !check {
             let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
             config.audit.configure(&mut tx).await?;
             sqlx::query("UPDATE central_operations SET state='unknown', updated_at=? WHERE state IN ('submitting','awaiting_confirmation')").bind(now()).execute(&mut *tx).await?;
             tx.commit().await?;
         }
-        Ok((
-            Self {
-                db,
-                personal,
-                keys,
-                _lock: lock,
-            },
-            bootstrap,
-        ))
+        Ok(Self {
+            db,
+            personal,
+            keys,
+            _lock: lock,
+        })
     }
 }
 

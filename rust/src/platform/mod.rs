@@ -26,6 +26,8 @@ fn write_staged(path: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Res
     ensure!(path.file_name().is_some(), "Invalid private file name");
     let parent = path.parent().context("Missing private file parent")?;
     check_private(parent, true)?;
+    #[cfg(windows)]
+    let _parents = windows::pin_parents(path, true)?;
     let staged = parent.join(format!(".private-write-{}", uuid::Uuid::new_v4().simple()));
     let mut file = create_file(&staged)?;
     let result = (|| {
@@ -50,6 +52,8 @@ fn write_staged(path: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Res
 }
 
 pub fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>> {
+    #[cfg(windows)]
+    let _parents = windows::pin_parents(path, false)?;
     let mut bytes = Zeroizing::new(Vec::new());
     let file = open_file(path, false)?;
     (&file).take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
@@ -61,9 +65,19 @@ pub fn read(path: &Path) -> Result<Zeroizing<Vec<u8>>> {
     Ok(bytes)
 }
 
-pub fn lock(directory: &Path) -> Result<File> {
+pub struct InstanceLock {
+    _file: File,
+    #[cfg(windows)]
+    _parents: Vec<File>,
+}
+
+pub fn lock(directory: &Path) -> Result<InstanceLock> {
     check_private(directory, true)?;
+    // One directory per Rust instance. The OS locks the file object, so the
+    // same directory reached via a case alias still contends on the same lock.
     let path = directory.join("rust-server.lock");
+    #[cfg(windows)]
+    let parents = windows::pin_parents(&path, true)?;
     let file = if path.try_exists()? {
         open_file(&path, true)?
     } else {
@@ -74,7 +88,11 @@ pub fn lock(directory: &Path) -> Result<File> {
     file.try_lock()
         .context("This state directory is already in use")?;
     check_open(&path, &file)?;
-    Ok(file)
+    Ok(InstanceLock {
+        _file: file,
+        #[cfg(windows)]
+        _parents: parents,
+    })
 }
 
 #[cfg(test)]
@@ -94,6 +112,48 @@ mod tests {
         validate_state_path(&dir)?;
         create_dir(&dir)?;
         Ok((tmp, dir))
+    }
+
+    #[test]
+    fn instance_lock_contends_across_processes_and_releases() -> Result<()> {
+        const CHILD: &str = "CODEX_RC_TEST_LOCK_CONTENDER";
+        #[cfg(windows)]
+        let alias = "STATE";
+        #[cfg(unix)]
+        let alias = "state";
+
+        if std::env::var_os(CHILD).is_some() {
+            let dir = std::env::current_dir()?.join(alias);
+            assert!(dir.join("rust-server.lock").is_file());
+            let error = lock(&dir).err().expect("contender acquired a second lock");
+            assert_eq!(error.to_string(), "This state directory is already in use");
+            println!("lock contention verified");
+            return Ok(());
+        }
+
+        let (tmp, dir) = private()?;
+        let held = lock(&dir)?;
+        let alias = dir.with_file_name(alias);
+        assert!(lock(&alias).is_err());
+        let output = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "platform::tests::instance_lock_contends_across_processes_and_releases",
+                "--nocapture",
+            ])
+            .current_dir(tmp.path())
+            .env(CHILD, "1")
+            .output()?;
+        assert!(
+            output.status.success()
+                && String::from_utf8_lossy(&output.stdout).contains("lock contention verified")
+        );
+        #[cfg(windows)]
+        assert!(fs::rename(&dir, dir.with_file_name("moved")).is_err());
+        drop(held);
+        let _reopened = lock(&alias)?;
+        assert_eq!(fs::read_dir(&dir)?.count(), 1);
+        Ok(())
     }
 
     #[test]

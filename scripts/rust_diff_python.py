@@ -20,6 +20,7 @@ def _serve():
     import uvicorn
     from codex_rc.__main__ import ServiceServer, server_options, tcp_listeners
     from codex_rc.instance import instance_locks
+    from codex_rc.message_limits import MessageLimits
     from codex_rc.passwords import hash_password
     from codex_rc.server.config import ServerConfig, initialize_private_directory
     from codex_rc.server.trusted_hosts import load_trusted_hosts
@@ -39,7 +40,7 @@ def _serve():
             asyncio.get_running_loop().remove_reader(sys.stdin)
             self.should_exit = True
 
-    port, initial, dist, initial_password_policy = json.loads(sys.stdin.readline())
+    port, initial, dist, initial_password_policy, message_limits = json.loads(sys.stdin.readline())
     state = Path.cwd()
     database = state / "central.sqlite3"
     frontend = Path(dist)
@@ -59,6 +60,7 @@ def _serve():
             frontend,
             port=port,
             initial_password_policy=initial_password_policy,
+            message_limits=MessageLimits(**message_limits),
             ssh_direct_only=True,
             ssh_hosts=hosts,
             ssh_user_known_hosts=state / "home" / ".ssh" / "known_hosts",
@@ -77,7 +79,12 @@ def _serve():
 
 @contextmanager
 def start_python(
-    directory: Path, port: int, dist: Path, *, initial_password_policy: str = "manual"
+    directory: Path,
+    port: int,
+    dist: Path,
+    *,
+    initial_password_policy: str = "manual",
+    message_limits: dict[str, int] | None = None,
 ) -> Iterator[tuple[str, Path, Path]]:
     """Start a new fixture or restart it, loading only the supplied synthetic SSH pins."""
     if not 1024 <= port <= 65535:
@@ -112,7 +119,10 @@ def start_python(
     ) as process:
         try:
             process.stdin.write(
-                json.dumps([port, initial, str(dist.resolve()), initial_password_policy]).encode() + b"\n"
+                json.dumps(
+                    [port, initial, str(dist.resolve()), initial_password_policy, message_limits or {}]
+                ).encode()
+                + b"\n"
             )
             process.stdin.flush()
             if not select.select([process.stdout], [], [], 30)[0] or process.stdout.readline() != b"ready\n":

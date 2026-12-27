@@ -29,11 +29,7 @@ use anyhow::{Context, Result};
 use axum_server::{Control, Handle};
 use clap::Parser;
 use config::{Cli, Config};
-use std::{
-    net::{Ipv4Addr, SocketAddr},
-    sync::Arc,
-    time::Duration,
-};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{sync::Semaphore, task::JoinSet};
 use tokio_util::sync::CancellationToken;
 use web::{App, Core};
@@ -84,18 +80,16 @@ async fn main() -> Result<()> {
         tls::load(&cfg)?;
     }
     let check = args.check || args.command.is_some();
-    let mut listeners = Vec::new();
-    if !check {
-        for ip in std::iter::once(Ipv4Addr::LOCALHOST).chain(cfg.lan) {
-            let listener = listener::bind(ip, cfg.port).with_context(|| {
-                format!(
-                    "Cannot bind HTTPS port {}. Check address or port conflict.",
-                    cfg.port
-                )
-            })?;
-            listeners.push(listener);
-        }
-    }
+    let listeners = if check {
+        Vec::new()
+    } else {
+        listener::bind_all(cfg.lan, cfg.port).with_context(|| {
+            format!(
+                "Cannot bind HTTPS port {}. Check address or port conflict.",
+                cfg.port
+            )
+        })?
+    };
     let store = store::Store::open(&cfg, check).await?;
     let (tls, fingerprint) = tls::load(&cfg)?;
     println!("HTTPS certificate SHA-256: {fingerprint}");

@@ -22,7 +22,7 @@ use windows_sys::Win32::{
         BY_HANDLE_FILE_INFORMATION, CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE,
         FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DELETE_CHILD,
         FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
-        FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TYPE_DISK, GetDriveTypeW,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, FILE_TYPE_DISK, GetDriveTypeW,
         GetFileInformationByHandle, GetFileType, GetVolumeInformationW, MOVEFILE_WRITE_THROUGH,
         MoveFileExW, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
     },
@@ -206,7 +206,23 @@ fn trusted(sid: &str, user: &str, private: bool) -> bool {
         ))
 }
 
-fn validate_handle(file: &File, user: &str, directory: bool, private: bool) -> Result<()> {
+#[derive(PartialEq, Eq)]
+struct FileId {
+    volume: u32,
+    index: u64,
+}
+
+fn check_kind(info: &BY_HANDLE_FILE_INFORMATION, directory: bool) -> Result<()> {
+    ensure!(
+        info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0
+            && (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) == directory
+            && (directory || info.nNumberOfLinks == 1),
+        "Invalid Windows state type or link"
+    );
+    Ok(())
+}
+
+fn validate_handle(file: &File, user: &str, directory: bool, private: bool) -> Result<FileId> {
     let handle = file.as_raw_handle();
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     let mut descriptor = null_mut();
@@ -220,12 +236,7 @@ fn validate_handle(file: &File, user: &str, directory: bool, private: bool) -> R
             "Expected a disk object"
         );
         check(GetFileInformationByHandle(handle, &mut info))?;
-        ensure!(
-            info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0
-                && (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) == directory
-                && (directory || info.nNumberOfLinks == 1),
-            "Invalid Windows state type or link"
-        );
+        check_kind(&info, directory)?;
         let error = GetSecurityInfo(
             handle,
             SE_FILE_OBJECT,
@@ -277,14 +288,20 @@ fn validate_handle(file: &File, user: &str, directory: bool, private: bool) -> R
             );
         }
     }
-    Ok(())
+    Ok(FileId {
+        volume: info.dwVolumeSerialNumber,
+        index: u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow),
+    })
 }
 
 const SHARING: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE;
 
-fn inspect(path: &Path) -> io::Result<File> {
+fn inspect(path: &Path, directory: bool) -> io::Result<File> {
+    // Use a traverse handle for directories so that the sharing restrictions
+    // apply to the entire chain, even when only metadata is being inspected.
+    let access = READ_CONTROL | FILE_READ_ATTRIBUTES | if directory { FILE_TRAVERSE } else { 0 };
     OpenOptions::new()
-        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES)
+        .access_mode(access)
         .share_mode(SHARING)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)
@@ -296,18 +313,24 @@ fn parents(path: &Path, user: &str, private_parent: bool) -> Result<Vec<File>> {
     let mut paths: Vec<_> = path.ancestors().skip(1).collect();
     let mut guards = Vec::new();
     while let Some(parent) = paths.pop() {
-        let handle = inspect(parent)?;
+        let handle = inspect(parent, true)?;
         validate_handle(&handle, user, true, private_parent && paths.is_empty())?;
         guards.push(handle);
     }
     Ok(guards)
 }
 
+// Callers keep this chain alive through a complete read, publication or
+// instance lifetime, including operations that use more than one file handle.
+pub(super) fn pin_parents(path: &Path, private: bool) -> Result<Vec<File>> {
+    parents(path, &current_sid()?, private)
+}
+
 pub fn validate_state_path(path: &Path) -> Result<()> {
     let user = current_sid()?;
     let _parents = parents(path, &user, false)?;
-    match inspect(path) {
-        Ok(file) => validate_handle(&file, &user, true, true),
+    match inspect(path, true) {
+        Ok(file) => validate_handle(&file, &user, true, true).map(|_| ()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
     }
@@ -349,18 +372,23 @@ pub fn create_dir(path: &Path) -> Result<()> {
     unsafe {
         check(CreateDirectoryW(name.as_ptr(), &attrs(&descriptor)))?;
     }
-    validate_handle(&inspect(path)?, &user, true, true)
+    validate_handle(&inspect(path, true)?, &user, true, true)?;
+    Ok(())
 }
 
 pub fn check_private(path: &Path, directory: bool) -> Result<()> {
     let user = current_sid()?;
     let _parents = parents(path, &user, false)?;
-    validate_handle(&inspect(path)?, &user, directory, true)
+    validate_handle(&inspect(path, directory)?, &user, directory, true)?;
+    Ok(())
 }
 
-pub(super) fn check_open(_path: &Path, file: &File) -> Result<()> {
-    // All file handles deny delete sharing, preventing replacement during reads.
-    validate_handle(file, &current_sid()?, false, true)
+pub(super) fn check_open(path: &Path, file: &File) -> Result<()> {
+    let user = current_sid()?;
+    let opened = validate_handle(file, &user, false, true)?;
+    let named = validate_handle(&inspect(path, false)?, &user, false, true)?;
+    ensure!(opened == named, "Private file was replaced");
+    Ok(())
 }
 
 pub(super) fn create_file(path: &Path) -> Result<File> {
@@ -496,5 +524,77 @@ fn rejects_broad_inheritable_directory_acl() -> Result<()> {
         check(CreateDirectoryW(name.as_ptr(), &attrs(&descriptor)))?;
     }
     assert!(validate_state_path(&path).is_err());
+    // Create an empty file via the OS to inherit the overbroad read grant.
+    let leaf = path.join("fixture");
+    File::create_new(&leaf)?;
+    assert!(validate_handle(&inspect(&leaf, false)?, &user, false, true).is_err());
+    assert!(super::read(&leaf).is_err());
     Ok(())
+}
+
+#[test]
+fn handle_identity_and_parent_guards_cover_the_whole_write() -> Result<()> {
+    let tmp = tempfile::tempdir_in(user_local_appdata()?)?;
+    let dir = tmp.path().join("private");
+    create_dir(&dir)?;
+    let first = dir.join("first");
+    let second = dir.join("second");
+    super::write_new(&first, b"one")?;
+    super::write_staged(&second, |file| {
+        use std::io::Write;
+        assert!(std::fs::rename(&dir, tmp.path().join("moved")).is_err());
+        file.write_all(b"two")?;
+        Ok(())
+    })?;
+    let file = open_file(&first, false)?;
+    check_open(&dir.join("FIRST"), &file)?;
+    assert!(check_open(&second, &file).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn sqlite_wal_and_shared_memory_inherit_private_permissions() -> Result<()> {
+    use sqlx::{
+        Connection, SqliteConnection,
+        sqlite::{SqliteConnectOptions, SqliteJournalMode},
+    };
+    let tmp = tempfile::tempdir_in(user_local_appdata()?)?;
+    let dir = tmp.path().join("private");
+    create_dir(&dir)?;
+    let path = dir.join("central.sqlite3");
+    super::write_new(&path, b"")?;
+    let options = SqliteConnectOptions::new()
+        .filename(&path)
+        .journal_mode(SqliteJournalMode::Wal);
+    let mut db = SqliteConnection::connect_with(&options).await?;
+    sqlx::query("CREATE TABLE fixture(value TEXT)")
+        .execute(&mut db)
+        .await?;
+    sqlx::query("INSERT INTO fixture VALUES('synthetic')")
+        .execute(&mut db)
+        .await?;
+    for suffix in ["", "-wal", "-shm"] {
+        check_private(&dir.join(format!("central.sqlite3{suffix}")), false)?;
+    }
+    db.close().await?;
+    Ok(())
+}
+
+#[test]
+fn rejects_reparse_metadata_for_files_and_directories() {
+    for directory in [false, true] {
+        let mut info = BY_HANDLE_FILE_INFORMATION {
+            dwFileAttributes: if directory {
+                FILE_ATTRIBUTE_DIRECTORY
+            } else {
+                0
+            },
+            nNumberOfLinks: 1,
+            ..Default::default()
+        };
+        assert!(check_kind(&info, directory).is_ok());
+        assert!(check_kind(&info, !directory).is_err());
+        info.dwFileAttributes |= FILE_ATTRIBUTE_REPARSE_POINT;
+        assert!(check_kind(&info, directory).is_err());
+    }
 }
