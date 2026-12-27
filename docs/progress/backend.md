@@ -1,0 +1,206 @@
+# Rust 后端进度与专项验证
+
+**940 项原有任务，另有 2 项分支补充。** [先看新增的左滑和按钮偏好](#new-tasks)，再查[原任务顺序](#queue)。
+
+[逐项进度](backend.jsonl) · [按域定位](#domains) · [按编号筛选](#query) · [组合验证](#paired) · [维护步骤](#upkeep) · [历史复验](#history)
+
+`feature/rust-rc-backend` 按 F 号维护 Rust 实现、源码、差距、技术评审、依赖与专项验证。产品定义和验收要求统一从[主线清单](../product-inventory/README.md)读取。本页和进度文件保留迁入时的证据，后续进展按编号追加到 `updates`。
+
+| 版本 | 核对对象 |
+| --- | --- |
+| 产品实现 | `ee625a36f66970bac240df47b4d9909e194d5e2a` |
+| 清单提交 | `96bfb9827022a14cb3f346e90b5b1b418ddf2cd9` |
+| 本分支核对版本 | `afe94fd98328178391e20cd119140586253b0c93` |
+| 原始盘点提交 | `76d85e7015d7fe3f1f1fc74097223794e509abca` |
+
+2026-12-27 首次迁移。前一次产品核对是 `014c2f5e`，对应清单 `1c5abab0`。`259a3a1e` 修正实例锁观测，`ee625a36` 调整阶段排序和聊天偏好。`b9857121` 同步产品清单，`0851b444` 更新部署交接，`96bfb982` 校正验收汇总。后三笔只涉及文档。
+
+每个编号一行，共 **1,442 行**。`definition` 相对本目录指向定义，`inventoryCommit` 固定导入版本。`changes` 和 `issues` 分别查[定义变更](../product-inventory/changes/definitions.jsonl)与[已知问题](../product-inventory/gaps/observed.jsonl)。[基线表](../product-inventory/baseline.json)列出各批源码和验证记录对应的版本。
+
+`acceptance` 仅保存主线[逐项验收](../product-inventory/acceptance/feature.jsonl)的快照。先看 `scope` 和 `revision`。带 `delta` 的条目按[本次增量](../product-inventory/changes/verification.jsonl)核对，`previous` 保存旧结论。其余证据按[原始运行批次](../product-inventory/evidence/runtime/runs.jsonl)复查。分支验收另记。
+
+<a id="new-tasks"></a>
+
+## 两项新增偏好如何排期
+
+[主线 Rust 快照](../product-inventory/gaps/rust-snapshot.jsonl)保留两项“待核对”。本次联验确认两项均**部分实现**。共享工作台已有控件，Rust 缺少字段解析、持久化与修订同步。`implementation` 保留历史值，当前结论在 `updates` 末项。原有 940 个任务保留序号，分支补充两项，按功能编号统计共 **942 项待补齐**，其中部分实现 376 项、占位实现 223 项、未实现 343 项。
+
+建议把两项安排在 P5 第 8 轮，与 [F21-136](../product-inventory/features/F21.md#f21-136) 一起联验。先处理 [F21-006](../product-inventory/features/F21.md#f21-006) 的冲突保护、[F21-138](../product-inventory/features/F21.md#f21-138) 的独立存储和 [F21-106](../product-inventory/features/F21.md#f21-106) 的整笔提交。两项可以并行，完成后合并核对 [F14-014](../product-inventory/features/F14.md#f14-014)、[F21-091](../product-inventory/features/F21.md#f21-091)、[F21-139](../product-inventory/features/F21.md#f21-139) 的同主体通知。具体决策和后续证据写入对应行。
+
+<a id="f21-140"></a>
+
+### [F21-140](../product-inventory/features/F21.md#f21-140) 手机会话左滑目标
+
+- 复查 `rust/src/preferences.rs` 的设置解析、读回和写入，及 `rust/src/store.rs` 的个人库。字段、默认值与省略规则见[聊天偏好契约](../product-inventory/contracts/chat-controls.jsonl)。
+- 先验证旧数据、变更为菜单、并发冲突与重登读回，再与 [F22-035](../product-inventory/features/F22.md#f22-035) 联验。覆盖 [W07-428](../product-inventory/interactions/W07-05.md#w07-428)、[W07-429](../product-inventory/interactions/W07-05.md#w07-429) 及 [W24-789](../product-inventory/interactions/W24-08.md#w24-789)。
+
+<a id="f21-141"></a>
+
+### [F21-141](../product-inventory/features/F21.md#f21-141) 聊天快捷控件显隐
+
+- 区分旧客户端省略、明确空数组、单项选择和恢复默认。与 [F20-001](../product-inventory/features/F20.md#f20-001) 核对终端能力关闭时的隐藏和已有偏好保留。控件显示不授予操作权限。
+- 复验 [W24-790](../product-inventory/interactions/W24-08.md#w24-790) 至 [W24-794](../product-inventory/interactions/W24-08.md#w24-794)。两项都要验证另一个设备按新修订回读、其他用户隔离、异常不产生部分写入。
+
+<a id="scope-review"></a>
+
+## 本次复核范围
+
+[主线增量](../product-inventory/reports/verification.md#preferences-delta)的 15 个 F 均已对照现有实现，连同排序、外观保存等联验对象共 28 项留有分支记录。`updates[].evidence.method` 区分实测、合成阶段、前置受阻和静态检查。[F24-035](../product-inventory/features/F24.md#f24-035) 的修复证据对应 `259a3a1e`，原 Rust 快照仍缺独立部署监测入口。浏览器复用范围和新偏好能否成功写入分别判断。
+
+<a id="queue"></a>
+
+## 原始判定和 940 项任务
+
+`implementation` 取自[同步时的 Rust 判定](../product-inventory/gaps/rust-snapshot.jsonl)。其 `commit` 指后端版本，Rust 树与 `f4d78516` 相同。`locations` 列出实现或查缺位置，`difference` 说明能力边界，`origin` 记录判定来源。仅有源码指针不能确认路径已打通。已实现只覆盖原审计范围，前端直接复用只覆盖浏览器负责的部分。
+
+| 判定 | 原始 | 增加 | 主线快照 | 入队 |
+| --- | --- | --- | --- | --- |
+| 已实现 | 111 | 0 | 111 | 否 |
+| 部分实现 | 371 | 3 | 374 | 是 |
+| 占位实现 | 223 | 0 | 223 | 是 |
+| 未实现 | 341 | 2 | 343 | 是 |
+| 前端直接复用 | 360 | 11 | 371 | 否 |
+| 不适用 | 18 | 0 | 18 | 否 |
+| 待核对 | 0 | 2 | 2 | 否 |
+
+[开发队列](../product-inventory/exports/development.csv)保留 [935 项原始差距](../product-inventory/gaps/original-935.jsonl)。新增 5 项中，[F18-112](../product-inventory/features/F18.md#f18-112)、[F18-113](../product-inventory/features/F18.md#f18-113)、[F21-136](../product-inventory/features/F21.md#f21-136) 部分实现，[F21-138](../product-inventory/features/F21.md#f21-138)、[F21-139](../product-inventory/features/F21.md#f21-139) 未实现。合计 **940 项**。其余编号的 `queue` 为 `null`，仍须按功能范围判断是否需要联验。
+
+| 优先组 | 前置组 | 项数 | 全局顺序 | 组内轮数 |
+| --- | --- | --- | --- | --- |
+| [P0 启动、身份与写入安全](../product-inventory/gaps/P0.md) | 起点 | 154 | 1–154 | 8 |
+| [P1 连接与原生账号](../product-inventory/gaps/P1.md) | P0 | 136 | 155–290 | 11 |
+| [P2 发现、阅读与实时订阅](../product-inventory/gaps/P2.md) | P1 | 110 | 291–400 | 10 |
+| [P3 会话操作与人工响应](../product-inventory/gaps/P3.md) | P2 | 123 | 401–523 | 6 |
+| [P4 计划、账户与内容展示](../product-inventory/gaps/P4.md) | P3 | 147 | 524–670 | 10 |
+| [P5 个人协同、移动端与终端](../product-inventory/gaps/P5.md) | P2,P3 | 148 | 671–818 | 12 |
+| [P6 安装、恢复与发布验收](../product-inventory/gaps/P6.md) | P4,P5 | 122 | 819–940 | 10 |
+
+从 [P0 第一轮](../product-inventory/gaps/P0.md#wave-1) 选题。`priority` 为优先组，`queue.origin` 区分原始与新增。`order` 和 `wave` 给出建议顺序与组内轮次，`depends` 列出前置功能，`joint` 列出联验对象。`queue.task` 到达[具体任务](../product-inventory/gaps/tasks.jsonl)对应的阅读页。`technicalReview` 保留原 [1,424 项建议](../product-inventory/gaps/recommendations.jsonl)的动作、关系、[外部证据编号](../product-inventory/gaps/reference-evidence.jsonl)和关联[专题](../product-inventory/gaps/focus.jsonl)。新增编号没有旧评审，选型参考[八个项目的技术评审](../product-inventory/reports/references.md)。
+
+## 历史、主线和 Rust 证据
+
+- `history` 保留[原始实现](../product-inventory/gaps/initial-rust.jsonl)及[旧测试判定](../product-inventory/evidence/initial-verdicts.jsonl)。`priorRust` 有 25 项用例通过、119 项仅套件通过、13 项仅间接关联、1,267 项无直接测试。`priorMain` 和 `priorOverall` 分别指原主线和当时的汇总结论。`special` 留下专项要求，`pending` 对应[旧待验证记录](../product-inventory/gaps/historical-checks.jsonl)中的类别。新增 18 个 F 的 `history` 为空。
+- 主线 `acceptance` 有 1,332 项部分验证、101 项仅静态核对、9 项环境受限。其中 32 个 F 的 `rust` 引用[具体 Rust 用例](../product-inventory/evidence/runtime/rust.jsonl)，通过范围限于所测路径。
+- `rustEvidence` 单列 Rust 观察。67 项关联运行批次，其中 48 项有 `limitedToEntry`，所列操作在入口即被阻断。与主线复测分开查阅。无记录的项不能推断为通过。
+- [OBS-01](../product-inventory/reports/gaps.md#obs-01) 关联 [F21-031](../product-inventory/features/F21.md#f21-031) 等功能。排序 [H114](../product-inventory/reports/protocols.md#h114) 返回 405，回读还原，未写入。复验需区分单目标和跨目标。
+
+<a id="paired"></a>
+
+## 2026-12-27 组合验证
+
+Linux x86_64 隔离容器使用 Rust 1.101.0，断网构建当前工作台与 Rust 试用版。Rust 实现核对版本 `afe94fd98328178391e20cd119140586253b0c93`。构建输入取自 `76d85e70` 的 Rust 和 `ee625a36` 的共享产品，两部分分别与分支核对版本逐对象一致。格式、Clippy 和 18 项 Rust 单测通过。浏览器使用 Chromium、临时账号、本机回环 HTTPS 和合成数据，涉及目标时使用隔离 SSH 夹具。未操作生产服务、真实会话或实机手机。
+
+<a id="session-order"></a>
+
+### 会话列表排序
+
+[H114](../product-inventory/reports/protocols.md#h114) 涉及的两行分别置于单目标与跨目标。每组执行键盘上移、下移以及两种视口的鼠标拖动。八次请求均返回 **405**。客户端按涉及目标回读一次，顺序恢复，服务记录不变。窄屏拖动使用鼠标事件，触屏手势另验。基础用例见[排序探针](../../scripts/feature-inventory/probe_order.py)，补测另换上移键和宽屏拖动。
+
+<a id="preferences"></a>
+
+### 左滑、快捷按钮和设置写入
+
+[H015 回读](../product-inventory/reports/protocols.md#h015)、[H016 保存](../product-inventory/reports/protocols.md#h016)与 [E08 通知](../product-inventory/reports/protocols.md#e08)按以下顺序联验。
+
+1. 在全新账号上逐一修改设置。选择左滑打开菜单、分别隐藏工作计划按钮和 Plan 模式开关，以及主题等共 12 次页面写入，全部返回 **422**，重新打开设置时修订仍为 0。试用版未启用交互终端，终端相关开关和两项粘贴控件没有执行界面验收。
+2. 以浏览器提交的设置为基础，对 `sessionMenuActions`、`sessionMenuOrder`、`planStageOrder`、`chatSwipeLeft` 和 `chatButtons` 五个字段逐一组合。31 种非空组合都返回 422。另测空按钮列表、只保留 Plan 模式、左滑打开菜单、未完成优先、正序，各以仅带该新字段及完整设置提交一次。10 次请求都符合主线输入模型，均被 Rust 拒绝。两个设备读回设置为空、修订为 0。
+3. 同时省略五个字段才写入成功，返回 200，修订升至 1。随后用旧修订提交完整设置返回 422，提交旧格式返回 409。用修订 1 同时提交菜单及空列表仍为 422。两端读回一致。省略字段只用于诊断。新偏好无法预先保存，旧客户端保留非默认值的情形仍待复核。
+4. 第二个设备的工作台 WSS 心跳正常。拒绝路径和旧格式写入后两秒的观察窗口内均未见 `mutes.changed`。当前 Rust 设置结构拒绝未知字段，成功写入新偏好后的跨设备通知无法验证。不能从失败请求推断成功路径的通知行为。
+
+<a id="stages"></a>
+
+### 工作计划阶段排序
+
+打开已接入的合成会话，Rust 返回的 `plan` 和 `lastPlan` 均为空，选择器没有出现。第二次仅向计划详情补入合成的上次阶段，设置接口仍直连同一个 Rust 服务。选择正序和未完成优先后，各发一次 PUT、收到 422、回读一次并恢复倒序，界面显示失败提示。没有额外恢复会话、启动或追加任务。
+
+[旧验证记录](../product-inventory/reports/gaps.md#obs-02)对应旧工作台的三个字段。此次按[当前控件](../product-inventory/contracts/chat-controls.jsonl)与[阶段排序](../product-inventory/contracts/plan-order.jsonl)调整隔离用例。第一次排序夹具的临时套接字路径过长，缩短后重跑。阶段用例将初次连接自动接入的会话单独计数，修正异步等待后完整重跑。上述结果只取完整批次。
+
+<a id="domains"></a>
+
+## 按域定位
+
+表中行号从 1 开始，指首次迁移的 [backend.jsonl](backend.jsonl)。域名跳到主线分册。跨版本定位请使用编号。这里列主线快照的状态，最新分支判定包含上文两项补充。
+
+| 业务域 | 行号 | 已实现 | 部分 | 占位 | 未实现 | 前端复用 | 不适用 | 待核对 | 入队 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [F01 服务启动与配置](../product-inventory/features/F01.md#f01-001) | 1–55 | 11 | 30 | 0 | 11 | 2 | 1 | 0 | 41 |
+| [F02 Web 身份认证](../product-inventory/features/F02.md#f02-001) | 56–96 | 11 | 12 | 1 | 2 | 14 | 1 | 0 | 15 |
+| [F03 账号管理](../product-inventory/features/F03.md#f03-001) | 97–146 | 2 | 9 | 28 | 4 | 7 | 0 | 0 | 41 |
+| [F04 工作区与授权](../product-inventory/features/F04.md#f04-001) | 147–161 | 3 | 9 | 2 | 0 | 1 | 0 | 0 | 11 |
+| [F05 SSH 环境管理](../product-inventory/features/F05.md#f05-001) | 162–227 | 2 | 36 | 5 | 8 | 14 | 1 | 0 | 49 |
+| [F06 SSH 凭据管理](../product-inventory/features/F06.md#f06-001) | 228–252 | 0 | 14 | 7 | 1 | 3 | 0 | 0 | 22 |
+| [F07 SSH 连接生命周期](../product-inventory/features/F07.md#f07-001) | 253–297 | 4 | 33 | 0 | 1 | 7 | 0 | 0 | 34 |
+| [F08 Codex 后台接入](../product-inventory/features/F08.md#f08-001) | 298–340 | 12 | 22 | 0 | 9 | 0 | 0 | 0 | 31 |
+| [F09 会话发现与目录](../product-inventory/features/F09.md#f09-001) | 341–425 | 4 | 24 | 3 | 12 | 42 | 0 | 0 | 39 |
+| [F10 会话生命周期](../product-inventory/features/F10.md#f10-001) | 426–466 | 4 | 3 | 20 | 4 | 10 | 0 | 0 | 27 |
+| [F11 目录与文件管理](../product-inventory/features/F11.md#f11-001) | 467–505 | 7 | 9 | 11 | 2 | 10 | 0 | 0 | 22 |
+| [F12 消息发送](../product-inventory/features/F12.md#f12-001) | 506–538 | 6 | 10 | 4 | 2 | 11 | 0 | 0 | 16 |
+| [F13 附件与图片](../product-inventory/features/F13.md#f13-001) | 539–567 | 0 | 2 | 12 | 0 | 15 | 0 | 0 | 14 |
+| [F14 实时监控](../product-inventory/features/F14.md#f14-001) | 568–600 | 6 | 15 | 1 | 9 | 2 | 0 | 0 | 25 |
+| [F15 人工交互](../product-inventory/features/F15.md#f15-001) | 601–671 | 9 | 19 | 4 | 21 | 18 | 0 | 0 | 44 |
+| [F16 历史与阅读](../product-inventory/features/F16.md#f16-001) | 672–744 | 0 | 30 | 9 | 7 | 27 | 0 | 0 | 46 |
+| [F17 内容展示](../product-inventory/features/F17.md#f17-001) | 745–796 | 1 | 6 | 11 | 4 | 30 | 0 | 0 | 21 |
+| [F18 计划与目标](../product-inventory/features/F18.md#f18-001) | 797–911 | 0 | 6 | 55 | 37 | 17 | 0 | 0 | 98 |
+| [F19 模型与账户](../product-inventory/features/F19.md#f19-001) | 912–945 | 0 | 4 | 18 | 6 | 6 | 0 | 0 | 28 |
+| [F20 SSH 交互终端](../product-inventory/features/F20.md#f20-001) | 946–1020 | 0 | 1 | 0 | 42 | 32 | 0 | 0 | 43 |
+| [F21 个人设置与多端协同](../product-inventory/features/F21.md#f21-001) | 1021–1161 | 11 | 24 | 0 | 51 | 53 | 0 | 2 | 75 |
+| [F22 通知与移动端](../product-inventory/features/F22.md#f22-001) | 1162–1220 | 1 | 7 | 13 | 10 | 28 | 0 | 0 | 30 |
+| [F23 操作可靠性与安全](../product-inventory/features/F23.md#f23-001) | 1221–1281 | 5 | 29 | 1 | 16 | 10 | 0 | 0 | 46 |
+| [F24 运维与发布](../product-inventory/features/F24.md#f24-001) | 1282–1442 | 12 | 20 | 18 | 84 | 12 | 15 | 0 | 122 |
+
+<a id="query"></a>
+
+## 按编号筛选
+
+在本分支仓库根目录运行。用 F 号查看最新分支记录，再按首次迁移顺序筛出 P0 第一轮的任务，并列出分支新增任务。是否已关闭要结合最新记录判断。
+
+```bash
+python3 -B - <<'PY'
+import json
+from pathlib import Path
+
+with Path("docs/progress/backend.jsonl").open(encoding="utf-8") as stream:
+    data = {r["id"]: r for r in map(json.loads, stream)}
+
+def current(row):
+    return row["updates"][-1] if row["updates"] else row["implementation"]
+
+print(current(data["F21-031"]))
+tasks = [r for r in data.values() if r["queue"] and r["priority"] == "P0" and r["queue"]["wave"] == 1]
+for r in sorted(tasks, key=lambda x: x["queue"]["order"]):
+    print(r["id"], current(r)["status"], r["queue"]["depends"], r["queue"]["task"])
+for r in data.values():
+    if not r["queue"] and current(r).get("plan"):
+        print(r["id"], current(r)["status"], current(r)["plan"]["task"])
+PY
+```
+
+<a id="upkeep"></a>
+
+## 继续维护
+
+1. 从编号进入 `definition`，核对[验收范围和版本](../product-inventory/MAINTENANCE.md)。变更涉及占位、复用或不适用时重新查责任边界。主线行为变化先回主线登记，再按新清单提交核对受影响的编号。
+2. 在对应行的 `updates` 数组末尾追加一次完整进度记录。填写 `date`、`inventoryCommit`、分支代码提交 `commit`、当前实现状态 `status`、源码或组件位置 `locations`、差距变化 `difference` 和未完成项 `remaining`。保留导入字段及以前记录。数组为空时以 `implementation` 为起点，之后读最后一条。
+3. 每次更新在 `evidence` 中记录命令或用例、版本、环境、范围、实测结果和证据位置。无实测时注明未验证及原因。用 `plan` 记优先组、前置项、迁移轮次和联验变化。用 `decision` 记候选方案、采纳理由、限制及评审出处。测试写清 Rust 版本、配对前端、账号与平台条件、成功及拒绝路径、持久化和回滚结果。仅命中占位或拒绝路径时保留相应差距。
+4. 同步下一版清单时按编号比较[定义增量](../product-inventory/changes/definitions.jsonl)及关联契约。新号单独加行，只填有来源的记录。保留旧号和旧版本的证据，在本页另记新增范围与迁移日期。复核每个编号只有一行，提交、源码、测试和定义均可查回。
+
+<a id="history"></a>
+
+## 历史清单复验
+
+[原始后端清单](../feature-inventory/README.md)固定主线 `d2af81d9` 和 Rust `f4d78516`。[原编写规则](../feature-inventory/AUTHORING.md)仅用于历史复验。保留原目录、原始证据与脚本，停止在该目录新增产品定义。旧工具依赖固定路径和文件内容，产品或测试变化后，旧结果只适用于原版本。
+
+[构建检查](../../scripts/feature-inventory/build.py)比对原始产物。[反查](../../scripts/feature-inventory/reverse_check.py)还核对检出目录中的产品，直接在同步后的目录使用会报告 `working product drift`。复验使用完整 Git 历史、Python 3.13 和 Node.js 22。下面的命令在新副本按锁文件安装 TypeScript、Vue 编译器等依赖，需要 npm 缓存或可用的包源。该检查不重跑产品测试。
+
+```bash
+set -eu
+mkdir -p .local
+audit=$(mktemp -d .local/rust-inventory.XXXXXXXX)
+git clone --local --no-checkout . "$audit"
+git -C "$audit" checkout --detach 76d85e7015d7fe3f1f1fc74097223794e509abca
+(cd "$audit" && npm --prefix frontend ci --ignore-scripts --no-audit --no-fund)
+(cd "$audit" && python3 -B scripts/feature-inventory/build.py --check)
+(cd "$audit" && python3 -B scripts/feature-inventory/reverse_check.py)
+```
+
+本次在全新副本中安装锁定依赖后，50 项产物逐字节一致，127,542 个静态单元均已分类，独立反查核对了 44,714 个源码位置。
