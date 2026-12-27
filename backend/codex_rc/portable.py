@@ -40,6 +40,7 @@ MAINTENANCE = (
     "backup",
     "verify-backup",
     "stage-restore",
+    "prepare-upgrade",
     "reconcile-restore",
     "key-status",
     "rotate-vault",

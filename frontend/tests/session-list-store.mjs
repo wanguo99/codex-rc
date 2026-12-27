@@ -1000,6 +1000,26 @@ async function reorderFixture(t, port = {}) {
   return { r, s, prefs, writes, notices, row, ids }
 }
 
+test('manual order preserves legacy slots while merging ranked accounts and new rows', async (t) => {
+  const { s, ids } = await reorderFixture(t, {
+    readPreferences: async (scope) => {
+      const local = scope.target === 'east'
+      return preferenceView(scope, {
+        data: { ...emptyOrganization(), manualOrder: local ? ['last', 'hidden', 'same'] : ['same'] },
+        manualRanks: local ? { last: 0, same: 2 } : { same: 1 },
+      })
+    },
+  })
+  s.catalog.value = [
+    ready(page(east, [thread('same', 5), thread('hidden', 4), thread('last', 2)])),
+    ready(page(west, [thread('new', 3), thread('same', 1)])),
+  ]
+  s.sort.value = 'manual'
+  assert.deepEqual(ids(), ['east/last', 'east/hidden', 'west/same', 'east/same', 'west/new'])
+  s.targetFilter.value = 'east'
+  assert.deepEqual(ids(), ['east/last', 'east/hidden', 'east/same'])
+})
+
 test('keyboard reorder shares authorized pin tiers across targets and keeps equal raw IDs distinct', async (t) => {
   const { r, s, prefs, writes, row, ids } = await reorderFixture(t)
   assert.equal(r.reorderable(row(west, 'ask')), false)

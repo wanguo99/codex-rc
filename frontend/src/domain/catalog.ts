@@ -88,7 +88,13 @@ export function sortRows<T extends CatalogRow>(
   if (!manualRank) return local
   return applyScopedManualOrder(
     local,
-    (r) => (showsAttention(r) || !editable(r) ? null : String(pinned(r))),
+    (r) => {
+      if (showsAttention(r) || !editable(r)) return null
+      // A filtered first move leaves hidden legacy rows with only a local slot.
+      // Keep that slot, but let genuinely new rows follow ranked sessions.
+      if (manualRank(r) === undefined && pref(r).manualOrder.includes(r.thread.id)) return null
+      return String(pinned(r))
+    },
     (r) => manualRank(r) ?? Number.MAX_VALUE,
   )
 }

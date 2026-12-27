@@ -151,6 +151,19 @@ def main(argv=None):
         except (ValueError, OSError, sqlite3.Error) as exc:
             print(str(exc) if isinstance(exc, ValueError) else "Private vault unavailable.", file=sys.stderr)
             return 1
+    if argv and argv[0] == "prepare-upgrade":
+        from .offline_upgrade import prepare_cli
+
+        try:
+            return prepare_cli(argv[1:])
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(
+                str(exc)
+                if isinstance(exc, ValueError)
+                else "Cannot prepare private upgrade: " + type(exc).__name__,
+                file=sys.stderr,
+            )
+            return 1
     if argv and argv[0] == "reconcile-restore":
         from .recovery import recovery_cli
 
@@ -206,6 +219,7 @@ def main(argv=None):
             "rotate-vault",
             "rotate-web-sessions",
             "stage-restore",
+            "prepare-upgrade",
             "version",
             "init-admin",
             *provisioning,

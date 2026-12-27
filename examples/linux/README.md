@@ -88,6 +88,7 @@ systemctl --user status codex-rc.service
 ## 6. 升级与排错
 
 - **先核对数据库版本**。在新目录解压、校验新版。使用原程序的 `doctor -c <配置文件>` 核对实际库版本，用新程序 `./codex-rc --package-info` 查看 `schemaVersion`。若两者不同，请先按[离线副本升级流程](https://github.com/wanguo99/codex-rc/blob/main/docs/central-m7-operations.md#offline-schema-23)核对适用范围、验证备份并演练恢复。不要直接替换程序或用旧程序打开升级后的库。
+- **从 v0.0.4 升级**。旧版在线更新器不能跨库。请在独立终端备份旧程序、配置和数据，确认没有在途操作后只停止 RC。用新版执行 `./codex-rc prepare-upgrade --data-dir "$SOURCE" --restore-dir "$NEW_PRIVATE_DIR"`，分别指定原状态目录和旧目录之外尚不存在的新目录，均使用绝对路径。保留原库停写，按[离线升级指南](https://github.com/wanguo99/codex-rc/blob/main/docs/central-m7-operations.md#offline-schema-23)核对结果、明确解除副本隔离、配置 TLS 并切换。升级后需要重新登录。
 - **相同数据库版本升级**。确认没有在途写入。停止旧 RC（前台按 Ctrl+C，用户服务执行 `systemctl --user stop codex-rc.service`），私下备份旧程序、配置和完整数据目录。保持原配置文件和数据目录不变，移除旧版启动命令的模式参数。按第 5 节安装的用户执行 `install -m 755 codex-rc ~/.local/bin/codex-rc`，再执行 `systemctl --user start codex-rc.service`。核验就绪状态、登录与页面资源后再清理旧程序。
 - **提示 Another Codex RC instance**。已有进程占用数据目录。用 `pgrep -a -x codex-rc` 和第 5 节的状态命令检查旧实例，不要删除数据目录或重启 Codex Daemon。
 - **网页打不开**。检查端口及监听地址。默认仅本机可访问。在服务主机执行 `curl -ksS --noproxy '*' https://127.0.0.1:6202/api/v2/health/ready`，预期 HTTP 200 和 `{"status":"ready"}`。按实际端口调整，-k 仅用于本机无凭据诊断。

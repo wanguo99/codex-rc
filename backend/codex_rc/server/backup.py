@@ -235,6 +235,22 @@ def stage_restore(
             shutil.rmtree(staged)
 
 
+def snapshot_database(source: Path, dest: Path):
+    """Take an exclusive private SQLite snapshot including committed WAL data."""
+    private_file(source)
+    with host.create_private_exclusive(dest):
+        pass
+    deadline = monotonic() + 60
+
+    def progress(status, remaining, total):
+        if monotonic() > deadline:
+            raise TimeoutError("Codex RC snapshot exceeded its time budget.")
+
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=5)) as src:
+        with closing(sqlite3.connect(dest)) as target:
+            src.backup(target, pages=128, sleep=0.05, progress=progress)
+
+
 def backup_state(directory: Path | None = None) -> Path:
     directory = (directory or state_directory()).absolute()
     validate_private_dir(directory)
@@ -251,17 +267,7 @@ def backup_state(directory: Path | None = None) -> Path:
     host.ensure_private_directory(stage)
     try:
         dest = stage / "central.sqlite3"
-        with host.create_private_exclusive(dest):
-            pass
-        deadline = monotonic() + 60
-
-        def progress(status, remaining, total):
-            if monotonic() > deadline:
-                raise TimeoutError("Codex RC snapshot exceeded its time budget.")
-
-        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=5)) as src:
-            with closing(sqlite3.connect(dest)) as target:
-                src.backup(target, pages=128, sleep=0.05, progress=progress)
+        snapshot_database(source, dest)
         version, has_vault = inspect_database(dest)
         if has_vault and "vault-key" not in keys:
             raise ValueError("Vault key is required to back up this database.")

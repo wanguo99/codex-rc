@@ -494,6 +494,41 @@ test('session slots: opening unread before a cross-account save finishes marks i
   )
 })
 
+test('session slots: first filtered move preserves a hidden legacy row after reload', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, preferences, sessionRow, deviceFilter, statusFilter, b, created, row } = ctx
+    page.setDefaultTimeout(5000)
+    ctx.updateAttention(false, undefined, false)
+    const middle = row('middle', '中间项')
+    const end = row('end', '尾项')
+    b.status = end.status = 'active'
+    created.push({ target: 'west', thread: middle }, { target: 'west', thread: end })
+    preferences.west.data.manualOrder = [b.id, middle.id, end.id]
+    await loginWorkspace(ctx, { expectedRows: 5 })
+    await page.getByLabel('会话排序', { exact: true }).selectOption('manual')
+    await deviceFilter.selectOption('west')
+    await waitForOrder(page, ['项目 B', '中间项', '尾项'])
+    await statusFilter.selectOption('active')
+    await waitForOrder(page, ['项目 B', '尾项'])
+    const [response] = await Promise.all([
+      page.waitForResponse('**/session-order'),
+      sessionRow('项目 B').locator('.thread-row').press('ArrowDown'),
+    ])
+    assert.equal(response.status(), 200)
+    await waitForOrder(page, ['尾项', '项目 B'])
+    assertSavedOrder(ctx, false, { west: { [end.id]: 0, [b.id]: 1 } })
+    assert.deepEqual(preferences.west.data.manualOrder, [end.id, middle.id, b.id])
+    assert.deepEqual(preferences.west.manualRanks, { [end.id]: 0, [b.id]: 1 })
+    await statusFilter.selectOption('all')
+    await deviceFilter.selectOption('west')
+    await waitForOrder(page, ['尾项', '中间项', '项目 B'])
+    await page.reload()
+    await deviceFilter.selectOption('west')
+    await waitForOrder(page, ['尾项', '中间项', '项目 B'])
+    assert.equal(ctx.sessionOrderWrites.length, 1)
+  })
+})
+
 test('session slots: filtered keyboard reorder keeps ranks outside the selected device', async () => {
   await withWorkspaceFixture(async (ctx) => {
     const { page, preferences, sessionRow, deviceFilter, a, a2, b } = ctx
