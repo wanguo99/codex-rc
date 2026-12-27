@@ -1,0 +1,762 @@
+.github/ISSUE_TEMPLATE/bug_report.yml|项目规范|F04,F23,F24|协作、安全、问题提交和发行限制，无产品运行分支
+.github/workflows/ci.yml|构建|F24|仓库忽略、质量与构建命令，不直接执行会话
+.github/workflows/linux-release.yml|构建|F24|仓库忽略、质量与构建命令，不直接执行会话
+.gitignore|构建|F24|仓库忽略、质量与构建命令，不直接执行会话
+AGENTS.md|项目规范|F04,F23,F24|协作、安全、问题提交和发行限制，无产品运行分支
+CHANGELOG.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+LICENSE|许可|F24|许可声明，无运行路径
+Makefile|构建|F24|仓库忽略、质量与构建命令，不直接执行会话
+README.md|指南|F01,F24|使用说明、部署示例与导航，需回查固定源码
+SECURITY.md|项目规范|F04,F23,F24|协作、安全、问题提交和发行限制，无产品运行分支
+backend/codex_rc/__init__.py|实现|F01,F24|包版本、进程编排与信号
+backend/codex_rc/__main__.py|实现|F01,F24|包版本、进程编排与信号
+backend/codex_rc/async_questions.py|实现|F15|异步问题、子会话审批和交互同步
+backend/codex_rc/attachments.py|实现|F12,F13|消息限额和附件校验
+backend/codex_rc/audit.py|实现|F23|审计导出、校验与轮转
+backend/codex_rc/child_approvals.py|实现|F15|异步问题、子会话审批和交互同步
+backend/codex_rc/cli.py|实现|F01,F03,F05,F06,F23,F24|统一运维命令调度与配置上下文
+backend/codex_rc/collaboration.py|实现|F18|任务目标、计划模式、提案和工具
+backend/codex_rc/config.py|实现|F01|服务配置解析和进程互斥
+backend/codex_rc/config_file.py|实现|F01|服务配置解析和进程互斥
+backend/codex_rc/desktop.py|历史保留|F01,F24|保留的 Windows 控制窗与子进程，主线不发行桌面服务
+backend/codex_rc/desktop_service.py|历史保留|F01,F24|保留的 Windows 控制窗与子进程，主线不发行桌面服务
+backend/codex_rc/domain.py|实现|F09,F12,F13,F14,F15,F16,F17,F18,F19,F23|会话与交互公共领域投影、资源预算及冲突
+backend/codex_rc/events.py|实现|F14,F20,F24|工作台和终端事件模型与契约导出
+backend/codex_rc/goal_files.py|实现|F18|任务目标、计划模式、提案和工具
+backend/codex_rc/history_loading.py|实现|F16,F17|历史分页、缓存和正文查询
+backend/codex_rc/history_search.py|实现|F16,F17|历史分页、缓存和正文查询
+backend/codex_rc/http_contract.py|契约|F23,F24|HTTP 契约声明与响应类型，独立于业务操作核验
+backend/codex_rc/instance.py|实现|F01|服务配置解析和进程互斥
+backend/codex_rc/lifecycle.py|实现|F10|生命周期约束与删除检查
+backend/codex_rc/message_limits.py|实现|F01,F12,F13|部署限额、消息和附件校验
+backend/codex_rc/monitor.py|实现|F24|运行指标及备份恢复、变更验收
+backend/codex_rc/passwords.py|实现|F02,F03|密码策略、摘要与验证
+backend/codex_rc/plan_proposals.py|实现|F18|任务目标、计划模式、提案和工具
+backend/codex_rc/plan_tool.py|实现|F18|任务目标、计划模式、提案和工具
+backend/codex_rc/platform/__init__.py|实现|F01,F24|运行系统分派、私有路径、锁与文件发布
+backend/codex_rc/platform/linux.py|实现|F01,F24|运行系统分派、私有路径、锁与文件发布
+backend/codex_rc/platform/windows.py|历史保留|F01,F24|保留 Windows 文件权限及用户态运行适配，非现行发行入口
+backend/codex_rc/portable.py|实现|F01,F03,F24|单文件服务初始化、预检及首次授权
+backend/codex_rc/prompt_library.py|实现|F21|个人提示词存取和版本
+backend/codex_rc/recovery.py|实现|F24|运行指标及备份恢复、变更验收
+backend/codex_rc/release_journal.py|实现|F24|运行指标及备份恢复、变更验收
+backend/codex_rc/release_probe.py|实现|F24|运行指标及备份恢复、变更验收
+backend/codex_rc/rpc.py|实现|F08,F14,F15|原生协议请求、进度和服务端反向请求
+backend/codex_rc/schemas.py|类型|F09,F10,F12,F13,F14,F15,F16,F18,F19|会话、消息、交互及查询的公共模型
+backend/codex_rc/server/__init__.py|基础设施|F01|服务包命名边界，业务入口在 web 模块
+backend/codex_rc/server/accounts.py|实现|F02,F03|账号生命周期、身份恢复与离职清理
+backend/codex_rc/server/appearance.py|实现|F21,F22|外观、个人设置、会话偏好与清理
+backend/codex_rc/server/auth.py|实现|F02,F04|登录、浏览器代次及对象身份复核
+backend/codex_rc/server/backup.py|实现|F24|私有快照、恢复准备及会话密钥
+backend/codex_rc/server/browser_login.py|实现|F02,F04|登录、浏览器代次及对象身份复核
+backend/codex_rc/server/budget.py|实现|F23|读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/catalog.py|实现|F09,F11,F15,F16,F17,F18,F19|目标目录、历史查询与详情 API
+backend/codex_rc/server/config.py|实现|F01,F05|服务端环境配置和 SSH 信任范围
+backend/codex_rc/server/connection_attempts.py|实现|F07|认证尝试、限流与绑定保护
+backend/codex_rc/server/connection_policy.py|实现|F07|认证尝试、限流与绑定保护
+backend/codex_rc/server/connections.py|实现|F04,F05,F06,F07,F08|授权环境生命周期总协调
+backend/codex_rc/server/controls.py|实现|F10,F11,F12,F15,F18,F19,F23|对象写操作与解析请求 API
+backend/codex_rc/server/device_recovery.py|实现|F07|保存 SSH 目标的恢复偏好、故障退避和后台启动占用
+backend/codex_rc/server/directory_tree.py|实现|F11|SFTP 目录、路径签名、项目文件写入
+backend/codex_rc/server/environments.py|实现|F05,F06,F07|目标登记、认证材料与连接管理 API
+backend/codex_rc/server/events.py|实现|F14,F22,F24|工作台事件、前台可见性与升级通知
+backend/codex_rc/server/first_use_ssh.py|实现|F05|首次主机身份确认、地址和信任记录
+backend/codex_rc/server/goal_attachments.py|实现|F18|目标附件、启动与计划历史和释放
+backend/codex_rc/server/goal_start.py|实现|F18|目标附件、启动与计划历史和释放
+backend/codex_rc/server/history_channel.py|实现|F16|只读历史专用通道
+backend/codex_rc/server/interaction_claims.py|实现|F15|人工响应占用与问题异步关闭
+backend/codex_rc/server/live_transcript.py|实现|F14|正文增量订阅、快照与推送
+backend/codex_rc/server/notifications.py|实现|F22|推送配置、通知队列与工单定位
+backend/codex_rc/server/offboarding.py|实现|F02,F03|账号生命周期、身份恢复与离职清理
+backend/codex_rc/server/operation_batches.py|实现|F23|读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_capacity.py|实现|F23|读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_execution.py|实现|F23|读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_journal.py|实现|F23|读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_recovery.py|实现|F23|读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_writer.py|实现|F23|读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/ownership.py|实现|F04,F05,F07|本机账号限定、目标授权与撤销
+backend/codex_rc/server/personal.py|实现|F21,F22|外观、个人设置、会话偏好与清理
+backend/codex_rc/server/plan_history.py|实现|F18|目标附件、启动与计划历史和释放
+backend/codex_rc/server/plan_release.py|实现|F18|目标附件、启动与计划历史和释放
+backend/codex_rc/server/preferences.py|实现|F21,F22|外观、个人设置、会话偏好与清理
+backend/codex_rc/server/project_files.py|实现|F11|SFTP 目录、路径签名、项目文件写入
+backend/codex_rc/server/provision.py|实现|F03,F05,F06|离线管理、授权与密钥初始化
+backend/codex_rc/server/question_dismissals.py|实现|F15|人工响应占用与问题异步关闭
+backend/codex_rc/server/registry.py|实现|F04,F05,F07|本机账号限定、目标授权与撤销
+backend/codex_rc/server/release_notices.py|实现|F24|更新检查、缓存和任务发布
+backend/codex_rc/server/repository.py|实现|F01,F02,F03,F04,F05,F06,F07,F21,F22,F23,F24|数据库初始化、迁移和账号事务，按表与方法归属
+backend/codex_rc/server/runtime.py|实现|F07,F08,F09,F14,F15|连接存续、目录扫描、事件与交互同步
+backend/codex_rc/server/schemas.py|类型|F02,F03,F05,F06,F07,F09,F10,F11,F12,F15,F16,F18,F19,F21,F22,F23|v2 请求、响应和验证字段
+backend/codex_rc/server/scoped_cursor.py|实现|F09,F16,F23|跨页查询游标的所有者和作用域约束
+backend/codex_rc/server/services.py|实现|F01,F04,F05,F07,F09,F10,F12,F15,F16,F18,F19,F23|授权服务编排、快照预算与资源释放
+backend/codex_rc/server/session_keys.py|实现|F24|私有快照、恢复准备及会话密钥
+backend/codex_rc/server/sftp_paths.py|实现|F11|SFTP 目录、路径签名、项目文件写入
+backend/codex_rc/server/ssh_connector.py|实现|F05,F06,F07,F08|SSH 认证、原生后台连接与主机校验
+backend/codex_rc/server/ssh_credentials.py|实现|F06,F24|凭据、保管与轮换
+backend/codex_rc/server/terminal.py|实现|F20|独立 SSH 终端、复用与状态
+backend/codex_rc/server/terminal_mux.py|实现|F20|独立 SSH 终端、复用与状态
+backend/codex_rc/server/terminal_status.py|实现|F20|独立 SSH 终端、复用与状态
+backend/codex_rc/server/thread_preferences.py|实现|F21,F22|外观、个人设置、会话偏好与清理
+backend/codex_rc/server/thread_store.py|实现|F09,F16,F21|线程级存储、阅读位置与归属
+backend/codex_rc/server/trusted_hosts.py|实现|F05|首次主机身份确认、地址和信任记录
+backend/codex_rc/server/update_state.py|实现|F24|更新检查、缓存和任务发布
+backend/codex_rc/server/updates.py|实现|F24|更新检查、缓存和任务发布
+backend/codex_rc/server/vault.py|实现|F06,F24|凭据、保管与轮换
+backend/codex_rc/server/vault_rotation.py|实现|F06,F24|凭据、保管与轮换
+backend/codex_rc/server/web.py|实现|F01,F02,F03,F04,F05,F07,F14,F21,F22,F23,F24|HTTP 服务生命周期、身份、公共入口与路由装配
+backend/codex_rc/server/web_identity.py|实现|F02,F04|登录、浏览器代次及对象身份复核
+backend/codex_rc/session_commands.py|实现|F10,F12,F15,F19|派发用户消息和控制、交互及设置
+backend/codex_rc/session_history.py|实现|F16,F17|历史分页、缓存和正文查询
+backend/codex_rc/session_scan.py|实现|F09,F14,F15|已加载目录、状态与原生订阅
+backend/codex_rc/sessions.py|实现|F09,F10,F12,F14,F15,F16,F18,F19|原生会话总协调和事件分流
+backend/codex_rc/static_assets.py|实现|F01,F24|公开资源、指纹与压缩响应
+backend/codex_rc/transport.py|实现|F08|SSH 原生传输、代理与通道
+backend/codex_rc/usage.py|实现|F19|账户、配额与用量读模型
+backend/codex_rc/workspaces.py|实现|F10,F11,F18|授权目录、新会话和目标操作
+docs/api-v2.json|生成契约|F23,F24|113 个 HTTP 操作另逐条关联，模型由导出器生成
+docs/architecture-overview.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/architecture-quality-baseline.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/architecture-quality-roadmap.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/auth-p0-a0-audit.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
+docs/auth-p0-a1-coordinator.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
+docs/auth-p0-a2-read-path.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
+docs/auth-p0-a3-write-path.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
+docs/auth-p0-a4-startup.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
+docs/auth-p0-a5-final.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
+docs/browser-login-and-ssh-terminal-plan.md|设计与历史|F02,F04,F05,F07,F08,F20|历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-account-environments.md|设计与历史|F02,F04,F05,F07,F08,F20|历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-development-validation.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/central-feature-matrix.md|设计与历史|F09,F10,F13,F15,F18,F19|历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/central-local-target.md|设计与历史|F02,F04,F05,F07,F08,F20|历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-m0-adr.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/central-m2-transport.md|设计与历史|F02,F04,F05,F07,F08,F20|历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-m3-foundation.md|设计与历史|F02,F04,F05,F07,F08,F20|历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-m6-workspace.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/central-m7-operations.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/central-m8-candidate.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/centralized-server-development-plan.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/commercial-optimization-plan.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/commercial-p0-verification.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/commercial-plan-a-writes.md|设计与历史|F04,F07,F12,F14,F15,F23|授权、一致性、写入和事件改造历史
+docs/commercial-plan-b-runtime.md|设计与历史|F04,F07,F12,F14,F15,F23|授权、一致性、写入和事件改造历史
+docs/commercial-plan-c-workspace.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/commercial-plan-d-delivery.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/commercial-readiness-assessment.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/commercial-readiness-review.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/conversation-timeline-design.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/data-consistency-audit.md|设计与历史|F04,F07,F12,F14,F15,F23|授权、一致性、写入和事件改造历史
+docs/deployment-reference.md|指南|F01,F24|使用说明、部署示例与导航，需回查固定源码
+docs/design.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/development-plan.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/enterprise-performance.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/enterprise-refactor-design.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/enterprise-refactor-work-plan.md|运维资料|F01,F23,F24|部署、验收与持续维护说明
+docs/events-v2.json|生成契约|F14,F20,F24|双向 WS 消息和关闭语义逐项核查
+docs/extension-development-plan.md|设计与历史|F09,F10,F13,F15,F18,F19|历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/extension-validation.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/frontend-unification-plan.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/frontend-unification-progress.md|运维资料|F01,F23,F24|部署、验收与持续维护说明
+docs/getting-started.md|指南|F01,F24|使用说明、部署示例与导航，需回查固定源码
+docs/images/mobile-plan-flow/apply-original.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/composer.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/confirm.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/goal.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/long-goal-confirm.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/long-goal-view.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/pin-dark.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/pin-light.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/plan-tool.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/plan-window-desktop.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/plan-window-phone.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/proposal.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/question-closed.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/release-confirm.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/stages-complete.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/stages-dark.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/steps.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/update-plan.png|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-proposal/goal.svg|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/mobile-plan-proposal/plan.svg|文档插图|F18,F22|文档展示图，不包含可运行交互
+docs/images/single-service-implementation/keys.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-implementation/narrow.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-implementation/quota.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-implementation/search-expanded.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-implementation/search-preview.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-implementation/search.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-implementation/terminal.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-review/keys.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-review/narrow.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-review/search.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/images/single-service-review/terminal.png|文档插图|F05,F16,F19,F20|文档展示图，不包含可运行交互
+docs/index.md|指南|F01,F24|使用说明、部署示例与导航，需回查固定源码
+docs/maintenance-refactor-plan.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/mobile-plan-goal-flow.md|指南|F18,F22|计划和目标交互流程，操作以当前页面为准
+docs/mobile-session-decisions.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/mobile-session-development.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/module-decoupling-development-plan.md|设计与历史|F01,F04,F08,F09,F14,F23|架构与演进背景，和运行分支分别核验
+docs/multi-device-coordination-plan.md|设计与历史|F04,F07,F12,F14,F15,F23|授权、一致性、写入和事件改造历史
+docs/operational-monitoring.md|运维资料|F01,F23,F24|部署、验收与持续维护说明
+docs/os-platform-abstraction-plan.md|设计与历史|F01,F08,F24|平台适配计划与曾有的桌面入口，区分运行服务与远端接入
+docs/reference-feature-analysis.md|设计与历史|F09,F10,F13,F15,F18,F19|历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/reference-projects.md|设计与历史|F09,F10,F13,F15,F18,F19|历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/release-checklist.md|运维资料|F01,F23,F24|部署、验收与持续维护说明
+docs/release-history.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.1.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.2.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.3-rc.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.3.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.4-rc.1.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.4-rc.2.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.4.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.5-rc.1.md|发布记录|F24|版本记录描述各自历史快照，不作为当前能力承诺
+docs/remote-access-guide.md|指南|F01,F05,F07,F08,F20|访问指南与 SSH 授权边界
+docs/rust-rc-server.md|指南|F01,F05,F07,F08,F24|隔离 Rust 试验环境说明，对照编译、SSH 策略及已知限制
+docs/security-review.md|设计与历史|F04,F07,F12,F14,F15,F23|授权、一致性、写入和事件改造历史
+docs/session-authentication-refactor.md|设计与历史|F02,F23|身份预算、分阶段变更和协调器决策
+docs/shared-release.md|运维资料|F01,F23,F24|部署、验收与持续维护说明
+docs/single-service-code-review.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/single-service-implementation.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/ssh-access.md|指南|F01,F05,F07,F08,F20|访问指南与 SSH 授权边界
+docs/support-tickets.md|设计与历史|F24|当前公开项目反馈入口和旧工单下线说明，文中 v24 对应下线当时
+docs/testing.md|运维资料|F01,F23,F24|部署、验收与持续维护说明
+docs/theme-browser-compatibility-plan.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/ui-workspace-design.md|设计与历史|F09,F12,F15,F16,F21,F22|前端、会话体验和移动端设计，按现行实现判定
+docs/user-guide.md|指南|F09,F10,F12,F15,F16,F18,F21,F22|用户可见行为与使用限制
+docs/usr-local-deployment-handoff.md|运维资料|F01,F23,F24|部署、验收与持续维护说明
+docs/validation.md|设计与历史|F23,F24|历史发布与优化阶段的核验边界
+docs/windows-desktop.md|设计与历史|F01,F08,F24|平台适配计划与曾有的桌面入口，区分运行服务与远端接入
+examples/central.toml|配置模板|F01,F05,F07,F20|监听、证书、SSH 范围和能力配置示例
+examples/linux/README.md|指南|F01,F24|使用说明、部署示例与导航，需回查固定源码
+examples/linux/codex-rc.service|配置模板|F01,F24|Linux 服务与反向代理示例，不改变实际部署
+examples/rust-rc.toml|配置模板|F01,F02,F05,F07,F08|Rust 隔离数据根、可信主机、平台与服务账号配置，不沿用主线实际部署
+examples/usr-local/central.toml|配置模板|F01,F05,F07,F20|监听、证书、SSH 范围和能力配置示例
+examples/usr-local/codex-rc-frpc.service|配置模板|F01,F24|Linux 服务与反向代理示例，不改变实际部署
+examples/usr-local/codex-rc.service|配置模板|F01,F24|Linux 服务与反向代理示例，不改变实际部署
+examples/usr-local/frpc.toml|配置模板|F01,F24|Linux 服务与反向代理示例，不改变实际部署
+frontend/.prettierrc.json|构建|F24|编译、格式、依赖版本及命令配置
+frontend/index.html|实现|F01|最初启动标识和入口模块
+frontend/package-lock.json|构建|F24|编译、格式、依赖版本及命令配置
+frontend/package.json|构建|F24|编译、格式、依赖版本及命令配置
+frontend/public/assets/boot.js|实现|F01|最初启动标识和入口模块
+frontend/public/assets/pele-license.txt|许可|F17,F20,F24|字体及终端第三方授权声明，无执行逻辑
+frontend/public/assets/xterm-license.txt|许可|F17,F20,F24|字体及终端第三方授权声明，无执行逻辑
+frontend/public/icons/icon-192.png|静态资源|F01,F22|安装图标和应用清单，无业务执行
+frontend/public/icons/icon-512.png|静态资源|F01,F22|安装图标和应用清单，无业务执行
+frontend/public/icons/icon.svg|静态资源|F01,F22|安装图标和应用清单，无业务执行
+frontend/public/manifest.webmanifest|静态资源|F01,F22|安装图标和应用清单，无业务执行
+frontend/public/sw.js|实现|F22|通知派发、点击与缓存管理
+frontend/scripts/check-build-budget.mjs|构建|F24|资源大小、预压缩与上个版本资源保留
+frontend/scripts/compress-assets.mjs|构建|F24|资源大小、预压缩与上个版本资源保留
+frontend/scripts/prepare-portable-release.mjs|构建|F24|资源大小、预压缩与上个版本资源保留
+frontend/scripts/retain-assets.mjs|构建|F24|资源大小、预压缩与上个版本资源保留
+frontend/src/AccountMenu.vue|实现|F21,F03,F02|账号菜单、个人资料与登录退出入口
+frontend/src/AccountProfile.vue|实现|F21,F03,F02|账号菜单、个人资料与登录退出入口
+frontend/src/AppearancePanel.vue|实现|F21,F24|外观、设置分组和版本入口
+frontend/src/ApprovalBody.vue|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/ApprovalText.vue|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/AttachmentPreview.vue|实现|F13|附件留存、预览、手势与恢复
+frontend/src/ChatItem.vue|实现|F17,F16,F18|单条消息及分轮活动展示
+frontend/src/ComposerInput.vue|实现|F12,F13,F21|发送区键入、粘贴与本地回忆
+frontend/src/DeleteCheck.vue|实现|F10,F11|会话生命周期、删除确认及工作目录
+frontend/src/EnvironmentConnection.vue|实现|F05,F06,F07|SSH 环境登记连接与密钥导入
+frontend/src/EnvironmentEnrollment.vue|实现|F05,F06,F07|SSH 环境登记连接与密钥导入
+frontend/src/FlowchartPreview.vue|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/GitHubIcon.vue|静态资源|F24|仓库跳转图标，无额外动作
+frontend/src/HistorySearchPanel.vue|实现|F16|历史定位、全文搜索和时间展示
+frontend/src/ImageViewer.vue|实现|F13|附件留存、预览、手势与恢复
+frontend/src/InteractionCloseButton.vue|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/InteractionDock.vue|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/InteractionOptions.vue|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/InteractionPanel.vue|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/LifecycleDialog.vue|实现|F10,F11|会话生命周期、删除确认及工作目录
+frontend/src/LogoutPending.vue|实现|F02,F03|退出过程中保护待办、密码变更、会话状态
+frontend/src/MessageContent.vue|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/MessageSearchPanel.vue|实现|F16|历史定位、全文搜索和时间展示
+frontend/src/MessageTimestamp.vue|实现|F16|历史定位、全文搜索和时间展示
+frontend/src/ModelPermissionsDialog.vue|实现|F19|模型、推理、权限与额度显示
+frontend/src/MoreDots.vue|静态资源|F09,F10|会话操作菜单图示，交互由父层处理
+frontend/src/NotificationPanel.vue|实现|F22|通知权限与开关
+frontend/src/OutputReview.vue|实现|F17,F16,F18|单条消息及分轮活动展示
+frontend/src/PasswordChangeForm.vue|实现|F02,F03|退出过程中保护待办、密码变更、会话状态
+frontend/src/PendingCard.vue|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/ProjectFeedback.vue|实现|F24|项目反馈、更新展示与策略
+frontend/src/QuotaDetailsDialog.vue|实现|F19|模型、推理、权限与额度显示
+frontend/src/QuotaResetStatus.vue|实现|F19|模型、推理、权限与额度显示
+frontend/src/ReleaseInstall.vue|实现|F24|项目反馈、更新展示与策略
+frontend/src/SessionClock.vue|实现|F09,F14,F18|列表行、运行状态与计时
+frontend/src/SessionRow.vue|实现|F09,F14,F18|列表行、运行状态与计时
+frontend/src/SessionStatusBar.vue|实现|F19,F21|会话状态字段和折叠
+frontend/src/SessionStatusDot.vue|实现|F09,F14,F18|列表行、运行状态与计时
+frontend/src/SettingsDialog.vue|实现|F21,F24|外观、设置分组和版本入口
+frontend/src/StatusStrip.vue|实现|F19,F21|会话状态字段和折叠
+frontend/src/TableReader.vue|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/ThreadDetails.vue|实现|F09,F10,F18,F19|会话详情和任务元数据
+frontend/src/ToolRail.vue|实现|F21,F22,F24|导航、主题、账号和版本快捷操作
+frontend/src/TranscriptBlock.vue|实现|F17,F16,F18|单条消息及分轮活动展示
+frontend/src/TurnActivity.vue|实现|F17,F16,F18|单条消息及分轮活动展示
+frontend/src/TurnCompletion.vue|实现|F17,F16,F18|单条消息及分轮活动展示
+frontend/src/UpdatePolicy.vue|实现|F24|项目反馈、更新展示与策略
+frontend/src/WorkingIndicator.vue|实现|F09,F14,F18|列表行、运行状态与计时
+frontend/src/WorkspaceDialog.vue|实现|F10,F11|会话生命周期、删除确认及工作目录
+frontend/src/adapters/apiV2.ts|实现|F02,F07,F09,F10,F11,F12,F13,F14,F15,F16,F18,F19,F21,F22,F23|多域 HTTP 与协议转换，由调用点进一步拆分
+frontend/src/adapters/deployment.ts|实现|F01,F02|浏览器入口、启动外壳与部署加载
+frontend/src/adapters/events.ts|实现|F14,F24|工作台事件、重连及服务变更帧
+frontend/src/adapters/operationReceipts.ts|实现|F23|回执核验与范围隔离
+frontend/src/adapters/planRelease.ts|实现|F18|计划工具与释放接口
+frontend/src/adapters/planTool.ts|实现|F18|计划工具与释放接口
+frontend/src/adapters/ports.ts|类型|F09,F14,F23|共享数据类型和端口声明，不单独发起业务请求
+frontend/src/api.ts|实现|F02,F23|HTTP 请求封装、设备和错误边界
+frontend/src/app/AccountTicketForm.vue|实现|F03|注册申请、账号找回与用户管理
+frontend/src/app/ConnectionTutorial.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
+frontend/src/app/EnvironmentManager.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
+frontend/src/app/ManagementPanel.vue|实现|F03|注册申请、账号找回与用户管理
+frontend/src/app/RcApp.vue|实现|F01,F02,F03,F07,F14,F22|应用启动、身份、工作台和全局对话框协调
+frontend/src/app/RecoveryQuestionFields.vue|实现|F03|注册申请、账号找回与用户管理
+frontend/src/app/RecoverySettings.vue|实现|F03|注册申请、账号找回与用户管理
+frontend/src/app/RemoteAccessTutorial.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
+frontend/src/app/ServiceNotice.vue|实现|F14,F24|切换与服务恢复状态提示
+frontend/src/app/StartupShell.vue|实现|F01,F02|启动与登录状态界面
+frontend/src/app/TutorialCommand.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
+frontend/src/app/TutorialPanel.vue|实现|F05,F07|连接列表及分平台接入、远程访问教程
+frontend/src/app/accountRecovery.ts|实现|F03|注册申请、账号找回与用户管理
+frontend/src/appearance.ts|实现|F21|外观模式与首屏主题
+frontend/src/approvalPresentation.ts|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/attachmentViewer.ts|实现|F13|附件留存、预览、手势与恢复
+frontend/src/auth/sessionCoordinator.ts|实现|F02|身份检查协调、合并和过期处理
+frontend/src/backdropDismiss.ts|实现|F21,F15,F22|弹层、可访问焦点与手势防误关
+frontend/src/browser-chrome.css|样式|F21,F22|响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/browserLogin.ts|实现|F02,F03|退出过程中保护待办、密码变更、会话状态
+frontend/src/browserStorage.ts|基础设施|F21,F16|按浏览器能力兜底的存储操作
+frontend/src/clipboard.ts|实现|F17,F21,F24|显式复制的共享剪贴板工具
+frontend/src/composerClipboard.ts|实现|F12,F13,F21|发送区键入、粘贴与本地回忆
+frontend/src/composerHistory.ts|实现|F12,F13,F21|发送区键入、粘贴与本地回忆
+frontend/src/connectionHealth.ts|实现|F07,F14|环境在线、降级和恢复状态解释
+frontend/src/connectionText.ts|实现|F07,F14|环境在线、降级和恢复状态解释
+frontend/src/dialogFocus.ts|实现|F21,F15,F22|弹层、可访问焦点与手势防误关
+frontend/src/documentTheme.ts|实现|F21|外观模式与首屏主题
+frontend/src/domain/catalog.ts|实现|F09,F14|目录、会话和状态投影
+frontend/src/domain/composer.ts|实现|F12|撰写区发送条件
+frontend/src/domain/environment.ts|实现|F05,F07|环境信息呈现与连接能力
+frontend/src/domain/fileAttachments.ts|实现|F13|附件类型和限定
+frontend/src/domain/lifecycle.ts|实现|F10|会话操作条件判定
+frontend/src/domain/manualOrder.ts|实现|F21|手动排序和偏好计算
+frontend/src/domain/operation.ts|实现|F04,F23|操作、身份与代次隔离
+frontend/src/domain/preferences.ts|实现|F21|手动排序和偏好计算
+frontend/src/domain/scope.ts|实现|F04,F23|操作、身份与代次隔离
+frontend/src/domain/session.ts|实现|F09,F14|目录、会话和状态投影
+frontend/src/domain/sessionStatus.ts|实现|F09,F14|目录、会话和状态投影
+frontend/src/domain/usage.ts|实现|F19|令牌与账户用量
+frontend/src/flowchart.ts|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/flowchartWorker.ts|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/generated-api-v2.ts|生成代码|F23|由主线 OpenAPI 生成，只声明类型，按契约单独核查
+frontend/src/interactionFocus.ts|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/interactionTone.ts|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/interactionWindows.ts|实现|F15|审批内容、结构化输入、暂存与交互焦点
+frontend/src/interruptShortcut.ts|实现|F12|键盘停止路径
+frontend/src/liveTranscript.ts|实现|F14,F16|增量合并与历史轮次投影
+frontend/src/main.ts|实现|F01,F02|浏览器入口、启动外壳与部署加载
+frontend/src/markdown.ts|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/mathRenderer.ts|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/messageSearch.ts|实现|F16|历史定位、全文搜索和时间展示
+frontend/src/observeVisibility.ts|实现|F16,F17|可见性观察与按视口渲染
+frontend/src/promptLibrary.ts|实现|F21|提示词、拖动与排序设置
+frontend/src/rowDrag.ts|实现|F21|提示词、拖动与排序设置
+frontend/src/sessionFilters.ts|实现|F09,F21|列表过滤、分组、选择、计算排序
+frontend/src/sessionGroups.ts|实现|F09,F21|列表过滤、分组、选择、计算排序
+frontend/src/sessionSelection.ts|实现|F09,F21|列表过滤、分组、选择、计算排序
+frontend/src/sessionSorting.ts|实现|F09,F21|列表过滤、分组、选择、计算排序
+frontend/src/sshKeyFile.ts|实现|F05,F06,F07|SSH 环境登记连接与密钥导入
+frontend/src/startApp.ts|实现|F01,F02|浏览器入口、启动外壳与部署加载
+frontend/src/startupShell.ts|实现|F01,F02|浏览器入口、启动外壳与部署加载
+frontend/src/style.css|样式|F21,F22|响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/tableClipboard.ts|实现|F17|安全富文本、公式、图表与表格阅读
+frontend/src/terminalResume.ts|实现|F20|终端恢复约束
+frontend/src/theme.css|样式|F21,F22|响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/transcript.ts|实现|F14,F16|增量合并与历史轮次投影
+frontend/src/turnTiming.ts|实现|F09,F14,F18|列表行、运行状态与计时
+frontend/src/types.ts|类型|F09,F14,F23|共享数据类型和端口声明，不单独发起业务请求
+frontend/src/useLogout.ts|实现|F02,F03|退出过程中保护待办、密码变更、会话状态
+frontend/src/viewport.ts|实现|F22|视口与键盘测量
+frontend/src/workspace-ui.css|样式|F21,F22|响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/workspace/ComposerStatus.vue|实现|F12,F13,F15|输入区任务、上传和等待状态
+frontend/src/workspace/DirectoryBrowser.vue|实现|F11|目录选择及项目文件传输
+frontend/src/workspace/FullscreenIcon.vue|静态资源|F21|全屏按钮图示，触发器在会话标题栏
+frontend/src/workspace/InteractionCenter.vue|实现|F15|待处理交互面板、快照和提交协调
+frontend/src/workspace/OperationHistoryPanel.vue|实现|F23|操作记录、写入回执及核验
+frontend/src/workspace/PlanActions.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/PlanRelease.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/PlanToolSettings.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/PlanWindow.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/ReplyNavigation.vue|实现|F16|按回复定位和历史窗口
+frontend/src/workspace/SessionManagement.vue|实现|F09,F10,F21,F22|会话管理、批量选择、偏好及菜单
+frontend/src/workspace/SessionMenuFrame.vue|实现|F09,F10,F21,F22|会话管理、批量选择、偏好及菜单
+frontend/src/workspace/SessionWorkspace.vue|实现|F02,F07,F09,F10,F11,F12,F13,F14,F15,F16,F17,F18,F19,F20,F21,F22,F23,F24|工作台编排，按处理器、模板入口和调用位置细分
+frontend/src/workspace/SshTerminal.vue|实现|F20|终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/TaskGoal.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/TaskPlan.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/TaskProgress.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/TaskProposal.vue|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/TerminalPane.vue|实现|F20|终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/UpdateProgress.vue|实现|F24|版本更新、安装回执和构建指纹刷新
+frontend/src/workspace/WorkspaceChatHeader.vue|实现|F09,F10,F15,F18,F20,F21,F22|会话标题及功能快捷入口
+frontend/src/workspace/WorkspaceFrame.vue|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspaceListActions.vue|实现|F09,F10,F21|列表头、查询、分组和创建入口
+frontend/src/workspace/WorkspaceListHeader.vue|实现|F09,F10,F21|列表头、查询、分组和创建入口
+frontend/src/workspace/WorkspaceModal.vue|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspacePanel.vue|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspaceSessionFilters.vue|实现|F09,F10,F21|列表头、查询、分组和创建入口
+frontend/src/workspace/WorkspaceTabs.vue|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspaceTranscript.vue|实现|F14,F16,F17|实时文本与历史渲染的共享视口
+frontend/src/workspace/appearanceStore.ts|实现|F21|外观、会话偏好、排序和草稿存取
+frontend/src/workspace/assetRefresh.ts|实现|F24|版本更新、安装回执和构建指纹刷新
+frontend/src/workspace/catalogRefresh.ts|实现|F09,F14|目录加载、核验、查找与分页
+frontend/src/workspace/chatFullscreen.ts|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/commandStore.ts|实现|F12,F15,F23|命令编排、乐观消息和回执衔接
+frontend/src/workspace/desktopRail.ts|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/draftsStore.ts|实现|F21|外观、会话偏好、排序和草稿存取
+frontend/src/workspace/historyWindow.ts|实现|F16|按回复定位和历史窗口
+frontend/src/workspace/interactionSnapshotReads.ts|实现|F15|待处理交互面板、快照和提交协调
+frontend/src/workspace/lifecycleStore.ts|实现|F10|生命周期请求和记录串联
+frontend/src/workspace/openSessionHistory.ts|实现|F16|按回复定位和历史窗口
+frontend/src/workspace/operationHistory.ts|实现|F23|操作记录、写入回执及核验
+frontend/src/workspace/operationJournal.ts|实现|F23|操作记录、写入回执及核验
+frontend/src/workspace/outgoingMessages.ts|实现|F12,F15,F23|命令编排、乐观消息和回执衔接
+frontend/src/workspace/planMode.ts|实现|F18|计划、工具、提案、任务与目标状态
+frontend/src/workspace/preferencesStore.ts|实现|F21|外观、会话偏好、排序和草稿存取
+frontend/src/workspace/prepareAttachments.ts|实现|F13|附件读取、转码及额度
+frontend/src/workspace/projectFileUpload.ts|实现|F11|目录选择及项目文件传输
+frontend/src/workspace/readFailure.ts|基础设施|F09,F14,F16,F23|共享读取失败分类和并发槽，不独立发起写操作
+frontend/src/workspace/readSlots.ts|基础设施|F09,F14,F16,F23|共享读取失败分类和并发槽，不独立发起写操作
+frontend/src/workspace/readingPositions.ts|实现|F16|按回复定位和历史窗口
+frontend/src/workspace/receiptChecks.ts|实现|F23|操作记录、写入回执及核验
+frontend/src/workspace/serviceUpdates.ts|实现|F24|版本更新、安装回执和构建指纹刷新
+frontend/src/workspace/sessionBatchStore.ts|实现|F09,F10,F21,F22|会话管理、批量选择、偏好及菜单
+frontend/src/workspace/sessionCatalogStore.ts|实现|F09,F14|目录加载、核验、查找与分页
+frontend/src/workspace/sessionDialogs.ts|实现|F09,F10,F21,F22|会话管理、批量选择、偏好及菜单
+frontend/src/workspace/sessionInspector.ts|实现|F09,F19|会话详情按需读取
+frontend/src/workspace/sessionInteractionStore.ts|实现|F15|待处理交互面板、快照和提交协调
+frontend/src/workspace/sessionListStore.ts|实现|F09,F14|目录加载、核验、查找与分页
+frontend/src/workspace/sessionManagementStore.ts|实现|F09,F10,F21,F22|会话管理、批量选择、偏好及菜单
+frontend/src/workspace/sessionMessageTimes.ts|实现|F16|按回复定位和历史窗口
+frontend/src/workspace/sessionPaginationStore.ts|实现|F09,F14|目录加载、核验、查找与分页
+frontend/src/workspace/sessionPresentation.ts|实现|F09,F14|目录加载、核验、查找与分页
+frontend/src/workspace/sessionReorderStore.ts|实现|F21|外观、会话偏好、排序和草稿存取
+frontend/src/workspace/sessionSearch.ts|实现|F09,F14|目录加载、核验、查找与分页
+frontend/src/workspace/terminalSocket.ts|实现|F20|终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/terminalStatus.ts|实现|F20|终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/terminalWorkspace.ts|实现|F20|终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/timelineBudget.ts|实现|F16|按回复定位和历史窗口
+frontend/src/workspace/timelineCache.ts|实现|F16|按回复定位和历史窗口
+frontend/src/workspace/touchNavigation.ts|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/transcriptStore.ts|实现|F14,F16,F17|实时文本与历史渲染的共享视口
+frontend/src/workspace/transcriptSync.ts|实现|F14,F16,F17|实时文本与历史渲染的共享视口
+frontend/src/workspace/usageStore.ts|实现|F19|用量与额度刷新
+frontend/src/workspace/workspaceSync.ts|实现|F14,F21|工作台事件同步与跨设备广播
+frontend/src/workspace/workspaceViewport.ts|实现|F21,F22|布局、导航、对话框、键盘焦点与手势
+frontend/tests/auth-call-inventory.mjs|测试|F02|身份调用预算、协调器和启动调度
+frontend/tests/auth-coordinator.mjs|测试|F02|身份调用预算、协调器和启动调度
+frontend/tests/auth-schedule-baseline.mjs|测试|F02|身份调用预算、协调器和启动调度
+frontend/tests/browser-receipts.mjs|测试|F12,F14,F23,F24|浏览器回执、切换断线和协作验证
+frontend/tests/clipboard-images.mjs|测试夹具|F13|剪贴板图片合成输入
+frontend/tests/commercial-ui/composer.test.mjs|测试|F12,F13|消息输入、快捷操作与附件
+frontend/tests/commercial-ui/domain.test.mjs|测试|F09,F14,F23|工作台领域与断线协议
+frontend/tests/commercial-ui/interaction-version.test.mjs|测试|F15|交互版本变化与迟到结果
+frontend/tests/commercial-ui/receipts.test.mjs|测试|F23|操作回执和核对界面
+frontend/tests/composer-geometry.mjs|测试夹具|F12,F22|撰写区几何可用性断言
+frontend/tests/domain.mjs|测试|F09,F10,F11,F12,F13,F15,F16,F23|工作台领域行为与协议转换
+frontend/tests/feedback.mjs|测试|F21,F24|反馈链接与隐私摘要
+frontend/tests/fixture-assets.mjs|测试|F01|构建资产夹具隔离
+frontend/tests/fixture-browser.mjs|测试夹具|F01,F02|浏览器及部署模拟
+frontend/tests/fixture-deployment.mjs|测试夹具|F01,F02|浏览器及部署模拟
+frontend/tests/fixtures/auth-call-budget.json|测试夹具|F02|身份预算数值
+frontend/tests/fixtures/browser-theme-sampling.html|测试夹具|F21|主题采样页面
+frontend/tests/fixtures/interaction-latency.html|测试夹具|F15|延迟与性能固定夹具
+frontend/tests/fixtures/interaction-latency.ts|测试夹具|F15|延迟与性能固定夹具
+frontend/tests/fixtures/interaction-performance.html|测试夹具|F15|延迟与性能固定夹具
+frontend/tests/fixtures/interaction-performance.ts|测试夹具|F15|延迟与性能固定夹具
+frontend/tests/interaction-latency.mjs|测试|F15|交互时延、反馈和裁剪预算
+frontend/tests/interaction-performance.mjs|测试|F15|交互时延、反馈和裁剪预算
+frontend/tests/katex-metrics.mjs|测试|F17|公式字体度量
+frontend/tests/live-transcript.mjs|测试|F14|正文增量与恢复
+frontend/tests/local-performance-budget.mjs|测试|F02,F12,F15|启动与业务请求预算
+frontend/tests/logout.mjs|测试|F02|跨标签、退出及共享登录
+frontend/tests/measure-browser.mjs|测试工具|F24|浏览器性能测量工具，非固定回归
+frontend/tests/notification-worker.mjs|测试|F22|通知工作线程在后台的行为
+frontend/tests/portable-upgrade.mjs|测试|F01,F24|不可变资源保留与版本切换
+frontend/tests/reading-positions.mjs|测试|F16|阅读位置、多端同步与时间线性能
+frontend/tests/retained-assets.mjs|测试|F01,F24|不可变资源保留与版本切换
+frontend/tests/session-filter.mjs|测试|F09,F10,F19,F21|列表、筛选、偏好与详情加载
+frontend/tests/session-inspection.mjs|测试|F09,F10,F16,F17,F18|会话详情和目标、导出已加载消息、历史查找与命中定位
+frontend/tests/session-list-store.mjs|测试|F09,F10,F19,F21|列表、筛选、偏好与详情加载
+frontend/tests/shared-login-https.mjs|测试|F02|跨标签、退出及共享登录
+frontend/tests/startup-layout.mjs|测试夹具|F01,F22|首屏布局工具
+frontend/tests/status-geometry.mjs|测试夹具|F19,F21|状态栏几何断言
+frontend/tests/tab-sessions.mjs|测试|F02|跨标签、退出及共享登录
+frontend/tests/terminal-https.mjs|测试|F20|HTTPS 后独立终端烟测
+frontend/tests/theme.mjs|测试|F21|主题切换、首帧与本地隔离
+frontend/tests/timeline-performance.mjs|测试|F16|阅读位置、多端同步与时间线性能
+frontend/tests/workspace-accessibility.mjs|测试|F15,F21,F22|焦点、可访问性与横屏工作台
+frontend/tests/workspace-domains.mjs|测试入口|F09,F14,F15,F16|工作台领域测试聚合入口，子用例独立核查
+frontend/tests/workspace-landscape.mjs|测试|F15,F21,F22|焦点、可访问性与横屏工作台
+frontend/tests/workspace-platform.mjs|测试|F02,F03,F05|平台和环境管理界面
+frontend/tests/workspace-read-samples.mjs|测试夹具|F09,F16,F17,F22|浏览器阅读样本，供脚本复用
+frontend/tests/workspace-read.mjs|测试|F09,F16,F17,F22|浏览器阅读、桌面和窄屏路径
+frontend/tests/workspace/accessible-controls.mjs|测试|F15,F21,F22|键盘、焦点与读屏操作
+frontend/tests/workspace/account-devices.mjs|测试|F02,F03|设备、账号管理与注册
+frontend/tests/workspace/appearance.mjs|测试|F21|外观、偏好、个人状态和提示词
+frontend/tests/workspace/catalog-availability.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-chat.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-paging.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-refresh.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-search.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/chat-refresh.mjs|测试|F14,F17,F24|聊天刷新、图表与升级版本切换
+frontend/tests/workspace/connection-status.mjs|测试|F05,F06,F07|环境、凭据、连接变化与恢复
+frontend/tests/workspace/connections.mjs|测试|F05,F06,F07|环境、凭据、连接变化与恢复
+frontend/tests/workspace/creation-name.mjs|测试|F10,F11,F22|新建、命名、目录与会话操作
+frontend/tests/workspace/delivery.mjs|测试|F12,F13,F23|消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/directory-browser.mjs|测试|F10,F11,F22|新建、命名、目录与会话操作
+frontend/tests/workspace/echo-identity.mjs|测试|F12,F13,F23|消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/execution-search.mjs|测试|F16,F17|历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/fixture-assets.mjs|测试夹具|F01,F02,F09,F14,F23|独立资产、协议与测试服务器，响应不可作真实接口证明
+frontend/tests/workspace/fixture.mjs|测试夹具|F01,F02,F09,F14,F23|独立资产、协议与测试服务器，响应不可作真实接口证明
+frontend/tests/workspace/flowcharts.mjs|测试|F17|工作台流程图的渲染与交互验证
+frontend/tests/workspace/history-activity.mjs|测试|F16,F17|历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/history-availability.mjs|测试|F16,F17|历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/history-window.mjs|测试|F16,F17|历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/interaction-delivery.mjs|测试|F15,F22|人工交互、移动端卡片与问题
+frontend/tests/workspace/interactions-settings.mjs|测试|F15,F22|人工交互、移动端卡片与问题
+frontend/tests/workspace/lifecycle.mjs|测试|F10,F11,F22|新建、命名、目录与会话操作
+frontend/tests/workspace/logged-in.mjs|测试|F02,F03|设备、账号管理与注册
+frontend/tests/workspace/login.mjs|测试|F02,F03|设备、账号管理与注册
+frontend/tests/workspace/message-preflight.mjs|测试|F12,F13,F23|消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/mobile-creation.mjs|测试|F10,F11,F22|新建、命名、目录与会话操作
+frontend/tests/workspace/mobile-interactions.mjs|测试|F15,F22|人工交互、移动端卡片与问题
+frontend/tests/workspace/multi-device.mjs|测试|F12,F15,F16,F21,F23|多个浏览器协同、草稿隔离和独立历史重试
+frontend/tests/workspace/notifications.mjs|测试|F22|通知开关与跨端入口
+frontend/tests/workspace/operation-receipts.mjs|测试|F10,F12,F23|操作记录和恢复标记
+frontend/tests/workspace/outgoing.mjs|测试|F12,F13,F23|消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/personal-sync.mjs|测试|F21|外观、偏好、个人状态和提示词
+frontend/tests/workspace/plan-mode.mjs|测试|F18|计划、目标、子代理及进展
+frontend/tests/workspace/preferences-commands.mjs|测试|F12,F19,F21,F23|命令、设置和操作历史
+frontend/tests/workspace/prompt-library.mjs|测试|F21|外观、偏好、个人状态和提示词
+frontend/tests/workspace/question-cards.mjs|测试|F15,F22|人工交互、移动端卡片与问题
+frontend/tests/workspace/read-pressure.mjs|测试|F09,F14,F16,F23|读取压力、恢复与节流
+frontend/tests/workspace/read-recovery.mjs|测试|F09,F14,F16,F23|读取压力、恢复与节流
+frontend/tests/workspace/reading.mjs|测试|F16,F17|历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/recovery-markers.mjs|测试|F10,F12,F23|操作记录和恢复标记
+frontend/tests/workspace/registration.mjs|测试|F02,F03|设备、账号管理与注册
+frontend/tests/workspace/service-updates.mjs|测试|F24|服务检查、安装、进度与响应丢失
+frontend/tests/workspace/session-actions.mjs|测试|F10,F11,F22|新建、命名、目录与会话操作
+frontend/tests/workspace/session-list.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/session-preferences.mjs|测试|F21|外观、偏好、个人状态和提示词
+frontend/tests/workspace/session-scope.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/session-selection.mjs|测试|F09,F14,F16|目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/shared-preferences.mjs|测试|F21|外观、偏好、个人状态和提示词
+frontend/tests/workspace/shell.mjs|测试|F05,F21,F22,F24|导航、教程、账号菜单及布局
+frontend/tests/workspace/target-changes.mjs|测试|F05,F06,F07|环境、凭据、连接变化与恢复
+frontend/tests/workspace/task-progress.mjs|测试|F18|计划、目标、子代理及进展
+frontend/tests/workspace/terminal.mjs|测试|F20|独立终端、复用与手机键盘
+frontend/tests/workspace/timeline-cache.mjs|测试|F16,F17|历史窗口、执行记录、搜索与阅读缓存
+frontend/tsconfig.json|构建|F24|编译、格式、依赖版本及命令配置
+frontend/vite.config.ts|构建|F24|编译、格式、依赖版本及命令配置
+packaging/builder/Dockerfile|构建|F24|仓库忽略、质量与构建命令，不直接执行会话
+packaging/notices/http_ece-1.2.1.LICENSE|许可|F24|许可声明，无运行路径
+packaging/windows/codex-rc.iss|历史保留|F01,F24|停用的 Windows 桌面安装配方，保留源码
+requirements-dev.txt|依赖|F24|运行、测试、探针与构建的版本约束
+requirements-package-probe.txt|依赖|F24|运行、测试、探针与构建的版本约束
+requirements-test.txt|依赖|F24|运行、测试、探针与构建的版本约束
+requirements.lock|依赖|F24|运行、测试、探针与构建的版本约束
+requirements.txt|依赖|F24|运行、测试、探针与构建的版本约束
+ruff.toml|构建|F24|仓库忽略、质量与构建命令，不直接执行会话
+rust/Cargo.lock|依赖|F24|Rust 构建、版本锁与依赖
+rust/Cargo.toml|依赖|F24|Rust 构建、版本锁与依赖
+rust/src/auth.rs|Rust 对照|F02,F03,F04|Web 身份验证与账号
+rust/src/catalog.rs|Rust 对照|F09,F14,F16,F18,F19|目录、会话读取与能力
+rust/src/config.rs|Rust 对照|F01,F24|CLI、监听、证书、平台私有存储和配置
+rust/src/connections.rs|Rust 对照|F07,F08|连接生命周期及平台特定探测
+rust/src/crypto.rs|Rust 对照|F02,F04,F06,F23|密钥、摘要、凭据与范围校验
+rust/src/directories.rs|Rust 对照|F10,F11|新会话目录和工作路径核验
+rust/src/events.rs|Rust 对照|F14|工作台与正文推送
+rust/src/interaction.rs|Rust 对照|F15|人工审批与问答适配
+rust/src/main.rs|Rust 对照|F01,F24|CLI、监听、证书、平台私有存储和配置
+rust/src/operations.rs|Rust 对照|F10,F12,F15,F19,F23|原生操作及回执处理
+rust/src/platform/mod.rs|Rust 对照|F01,F24|CLI、监听、证书、平台私有存储和配置
+rust/src/platform/unix.rs|Rust 对照|F01,F24|CLI、监听、证书、平台私有存储和配置
+rust/src/platform/windows.rs|Rust 对照|F01,F24|CLI、监听、证书、平台私有存储和配置
+rust/src/preferences.rs|Rust 对照|F16,F21,F22|偏好、阅读及个人数据
+rust/src/probes/linux.sh|Rust 对照|F07,F08|连接生命周期及平台特定探测
+rust/src/probes/macos.sh|Rust 对照|F07,F08|连接生命周期及平台特定探测
+rust/src/probes/windows.ps1|Rust 对照|F07,F08|连接生命周期及平台特定探测
+rust/src/rpc.rs|Rust 对照|F08,F14,F15|原生 RPC 与反向请求
+rust/src/schema.sql|生成代码|F01,F02,F03,F04,F05,F06,F07,F21,F23,F24|从主线生成数据库结构，不说明所有业务表已使用
+rust/src/sessions.rs|Rust 对照|F09,F10,F12,F14,F16,F17,F18,F19|会话、内容和扩展字段映射
+rust/src/ssh.rs|Rust 对照|F07,F08|连接生命周期及平台特定探测
+rust/src/store.rs|Rust 对照|F01,F02,F03,F04,F06,F23|私有数据库与账号初始化
+rust/src/stubs.rs|占位登记|F03,F05,F06,F07,F10,F11,F15,F16,F18,F19,F20,F21,F22,F23,F24|路由占位、部分实现清单与能力限制
+rust/src/targets.rs|Rust 对照|F04,F05,F06,F07|SSH 环境、主机信任及凭据绑定
+rust/src/tls.rs|Rust 对照|F01,F24|CLI、监听、证书、平台私有存储和配置
+rust/src/tokens.rs|Rust 对照|F02,F04,F06,F23|密钥、摘要、凭据与范围校验
+rust/src/trust.rs|Rust 对照|F04,F05,F06,F07|SSH 环境、主机信任及凭据绑定
+rust/src/vault.rs|Rust 对照|F02,F04,F06,F23|密钥、摘要、凭据与范围校验
+rust/src/web.rs|Rust 对照|F01,F02,F04,F23,F24|Web 路由、响应边界及静态资源
+scripts/assemble-linux-release.py|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/binary-release.py|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/build-image.sh|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/build-platform-probe.py|测试工具|F01,F24|平台打包与可恢复性检查，包括未发行平台
+scripts/build-portable-sqlite.py|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/build-update.sh|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/build-windows-installer.ps1|历史保留|F01,F24|已停用发行的 Windows 桌面安装器与历史测试
+scripts/check-api-compat.py|契约|F08,F14,F20,F24|接口和原生协议导出与兼容检查
+scripts/check-release-source.py|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/codex-daemon-limits-check.cjs|运维|F08,F19,F24|原生登录或额度诊断工具，独立于 Web 请求
+scripts/codex-daemon-sign-in.cjs|运维|F08,F19,F24|原生登录或额度诊断工具，独立于 Web 请求
+scripts/codex-rc|运维|F01,F24|统一开发入口、运行配置及私有初始化
+scripts/collect-release-notices.py|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/container-build-rust.sh|构建|F01,F24|Rust 跨平台构建及 schema 同步
+scripts/container-build.sh|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/container-job.sh|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/export-openapi.py|契约|F08,F14,F20,F24|接口和原生协议导出与兼容检查
+scripts/export-rust-schema.py|构建|F01,F24|Rust 跨平台构建及 schema 同步
+scripts/fixture_tls.py|测试夹具|F01|隔离 TLS 测试材料生成
+scripts/github-release.pub|静态资源|F24|固定发布验证公钥，无可执行行为
+scripts/github-update.py|运维|F24|托管更新和本地发布者绑定
+scripts/init-dev-config.py|运维|F01,F24|统一开发入口、运行配置及私有初始化
+scripts/inspect-build-artifacts.py|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/install-github-update.py|运维|F24|托管更新和本地发布者绑定
+scripts/install-shared-release.sh|运维|F24|托管更新和本地发布者绑定
+scripts/inventory-linux-candidate.py|构建|F24|Linux 候选、签名包、容器、构建与产物校验
+scripts/platform-central-entry.py|测试工具|F01,F24|平台打包与可恢复性检查，包括未发行平台
+scripts/platform-desktop-entry.py|历史保留|F01,F24|已停用发行的 Windows 桌面安装器与历史测试
+scripts/platform-package-probe.py|测试工具|F01,F24|平台打包与可恢复性检查，包括未发行平台
+scripts/platform-recovery-rehearsal.py|测试工具|F01,F24|平台打包与可恢复性检查，包括未发行平台
+scripts/portable-bundle-smoke.py|测试工具|F01,F24|平台打包与可恢复性检查，包括未发行平台
+scripts/probe-browser-receipts.py|测试工具|F02,F05,F07,F08,F14,F20,F23|浏览器、回执、事件流、SSH 与共享登录隔离验证
+scripts/probe-event-delivery.py|测试工具|F02,F05,F07,F08,F14,F20,F23|浏览器、回执、事件流、SSH 与共享登录隔离验证
+scripts/publish-central.py|运维|F24|托管更新和本地发布者绑定
+scripts/rust-browser.mjs|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/rust_cli.py|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/rust_contract.py|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/rust_fixture.py|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/rust_native.py|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/rust_proxy_host.py|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/rust_stubs.py|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/soak-asgi.py|测试工具|F07,F14,F23,F24|合成长稳负载、度量与证据采集
+scripts/soak_evidence.py|测试工具|F07,F14,F23,F24|合成长稳负载、度量与证据采集
+scripts/soak_fixture.py|测试工具|F07,F14,F23,F24|合成长稳负载、度量与证据采集
+scripts/soak_metrics.py|测试工具|F07,F14,F23,F24|合成长稳负载、度量与证据采集
+scripts/test-rust-native.sh|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/test-rust-server.py|测试工具|F01,F02,F05,F07,F08,F09,F10,F12,F14,F15,F23|独立 Rust 验证、模拟服务、代理和原生双客户端
+scripts/test-shared-login.py|测试工具|F02,F05,F07,F08,F14,F20,F23|浏览器、回执、事件流、SSH 与共享登录隔离验证
+scripts/test-windows-desktop-installer.ps1|历史保留|F01,F24|已停用发行的 Windows 桌面安装器与历史测试
+scripts/test-windows-native.ps1|历史保留|F01,F24|已停用发行的 Windows 桌面安装器与历史测试
+scripts/verify-isolated-ssh.py|测试工具|F02,F05,F07,F08,F14,F20,F23|浏览器、回执、事件流、SSH 与共享登录隔离验证
+scripts/verify-protocol.py|契约|F08,F14,F20,F24|接口和原生协议导出与兼容检查
+scripts/windows-state-isolation.py|历史保留|F01,F24|已停用发行的 Windows 桌面安装器与历史测试
+tests/browser_client.py|测试夹具|F02,F03|浏览器授权和 Web 账号夹具，供独立用例调用
+tests/catalog_fixture.py|测试夹具|F09,F10,F11,F13,F19|目录 API 与扩展协议夹具
+tests/extension_fixtures.py|测试夹具|F09,F10,F11,F13,F19|目录 API 与扩展协议夹具
+tests/plan_fixture.py|测试夹具|F18|计划模式模拟服务
+tests/terminal_browser.py|测试夹具|F20|独立浏览器终端夹具
+tests/test_account_tickets.py|测试|F02,F03|工单、口令、账户状态与审批
+tests/test_artifact_inventory.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_async_questions.py|测试|F15|审批和问答上下文、异步完成与关闭
+tests/test_audit_export.py|测试|F23|审计导出连续性、文件保护与保留策略
+tests/test_auth_route_gate.py|测试|F02,F04,F23|路由身份与授权边界
+tests/test_benchmark_metrics.py|测试|F23,F24|基准统计和长稳工具本身，不是长期运行结果
+tests/test_binary_release.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_build_diagnostics.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_catalog_authorization.py|测试|F02,F04,F23|路由身份与授权边界
+tests/test_catalog_controls.py|测试|F12,F13,F15,F19|消息、附件、交互与会话控制 API
+tests/test_catalog_events.py|测试|F09,F14,F15|目录事件、订阅和待交互同步
+tests/test_catalog_journal.py|测试|F23|回执范围、事务和崩溃恢复
+tests/test_catalog_lifecycle.py|测试|F10,F11,F23|生命周期接口、目录复核、操作登记和批次互斥
+tests/test_catalog_queries.py|测试|F09,F16,F19|目录查询、历史诊断与账户状态
+tests/test_child_approvals.py|测试|F15|审批和问答上下文、异步完成与关闭
+tests/test_collaboration.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_commercial_contract.py|测试|F23,F24|兼容接口与响应协议约束
+tests/test_commercial_runtime_authority.py|测试|F04,F07,F15|连接代次、凭据授权和请求有效性
+tests/test_commercial_runtime_events.py|测试|F09,F14,F15|目录事件、订阅和待交互同步
+tests/test_commercial_runtime_recovery.py|测试|F07,F08|连接尝试、限流、断开与后台恢复
+tests/test_commercial_runtime_scan.py|测试|F09,F14,F15|目录事件、订阅和待交互同步
+tests/test_commercial_writes_batches.py|测试|F10,F11,F23|生命周期接口、目录复核、操作登记和批次互斥
+tests/test_commercial_writes_diagnostics.py|测试|F24|受限诊断、更新提示和监测
+tests/test_commercial_writes_interactions.py|测试|F15|审批和问答上下文、异步完成与关闭
+tests/test_commercial_writes_receipts.py|测试|F23|回执范围、事务和崩溃恢复
+tests/test_commercial_writes_recovery.py|测试|F23|回执范围、事务和崩溃恢复
+tests/test_commercial_writes_storage.py|测试|F23,F24|旧存储、离线迁移与恢复隔离
+tests/test_commercial_writes_transactions.py|测试|F23|回执范围、事务和崩溃恢复
+tests/test_config_file.py|测试|F01|环境解析、单实例、启动与静态资源
+tests/test_connection_policy.py|测试|F07,F08|连接尝试、限流、断开与后台恢复
+tests/test_daemon_limits_check.py|测试|F19,F24|共享后台额度诊断脚本
+tests/test_daemon_start.py|测试|F07,F08|连接尝试、限流、断开与后台恢复
+tests/test_delete_diagnostics.py|测试|F10|仅用合成数据验证永久删除及活动引用
+tests/test_desktop_service.py|测试|F01,F24|遗留 Windows 桌面启动器和平台适配测试
+tests/test_device_commands.py|测试|F12,F23|多设备消息并发与操作幂等
+tests/test_directory_tree.py|测试|F11|目录树和项目上传失败清理
+tests/test_extensions.py|测试|F09,F10,F11,F13,F16,F19|共享原生目录、新建、图片及上下文能力
+tests/test_github_update.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_goal_attachments.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_goal_files.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_goal_start.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_history_cache.py|测试|F16|历史加载、补页、缓存、只读通道与搜索
+tests/test_history_channel.py|测试|F16|历史加载、补页、缓存、只读通道与搜索
+tests/test_history_loading.py|测试|F16|历史加载、补页、缓存、只读通道与搜索
+tests/test_history_read_budget.py|测试|F16|历史加载、补页、缓存、只读通道与搜索
+tests/test_history_transport.py|测试|F16|历史加载、补页、缓存、只读通道与搜索
+tests/test_instance_management.py|测试|F01|环境解析、单实例、启动与静态资源
+tests/test_lan.py|测试|F01|环境解析、单实例、启动与静态资源
+tests/test_linux_release.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_live_image_read.py|测试|F13,F14|实时图像延迟读取和增量合并
+tests/test_live_transcript.py|测试|F13,F14|实时图像延迟读取和增量合并
+tests/test_management.py|测试|F10,F19|会话管理与模型、目标账户边界
+tests/test_monitor.py|测试|F24|受限诊断、更新提示和监测
+tests/test_notifications.py|测试|F22|Web Push、Bark、通知流与勿扰
+tests/test_operation_crash.py|测试|F23|回执范围、事务和崩溃恢复
+tests/test_personal_sync.py|测试|F16,F21,F22|账号偏好与阅读标记的多端同步、并发和清理
+tests/test_plan_history.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_plan_proposals.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_plan_release_api.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_plan_release_scan.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_plan_tool.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_plan_tool_api.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_plan_workflow.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_portable.py|测试|F01|环境解析、单实例、启动与静态资源
+tests/test_portable_updates.py|测试|F24|受限诊断、更新提示和监测
+tests/test_preference_slots.py|测试|F16,F21,F22|账号偏好与阅读标记的多端同步、并发和清理
+tests/test_project_upload_failures.py|测试|F11|目录树和项目上传失败清理
+tests/test_protocol_schema.py|测试|F08,F16,F24|原生协议版本及分页字段验证器
+tests/test_question_dismissals.py|测试|F15|审批和问答上下文、异步完成与关闭
+tests/test_read_pressure.py|测试|F09,F16,F23|读预算、并发反馈与退避
+tests/test_reference_features.py|测试|F16|历史加载、补页、缓存、只读通道与搜索
+tests/test_registry_vault.py|测试|F04,F05,F06|绑定、凭据存取和密钥轮换
+tests/test_release_inventory.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_release_journal.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_release_notices.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_release_publisher.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_release_source.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_security.py|测试|F08,F15|原生账户变化与不完整审批
+tests/test_self_enrollment.py|测试|F05,F06,F07|首次主机确认、保存认证、重连及所有权
+tests/test_service_graph.py|测试|F01,F07,F23|服务依赖装配、异常退出和资源释放
+tests/test_service_notice.py|测试|F24|受限诊断、更新提示和监测
+tests/test_service_operations.py|测试|F01,F23,F24|备份、隔离恢复和服务读写预算
+tests/test_session_history.py|测试|F09,F12,F14,F15,F16|会话运行、待交互、原生历史与状态投影
+tests/test_sessions.py|测试|F09,F12,F14,F15,F16|会话运行、待交互、原生历史与状态投影
+tests/test_soak_harness.py|测试|F23,F24|基准统计和长稳工具本身，不是长期运行结果
+tests/test_socket_ownership.py|测试|F05,F06,F07|首次主机确认、保存认证、重连及所有权
+tests/test_sqlite_build_cache.py|测试|F24|发布构建证据、依赖、发布者授权和回退
+tests/test_ssh_access.py|测试|F05,F07,F08|真实或合成 SSH 通道、身份与平台策略
+tests/test_static_assets.py|测试|F01|环境解析、单实例、启动与静态资源
+tests/test_task_progress.py|测试|F18|协作模式、计划、目标和代际变动
+tests/test_terminal.py|测试|F20|终端身份、双向数据、复用与可用状态
+tests/test_terminal_mux.py|测试|F20|终端身份、双向数据、复用与可用状态
+tests/test_terminal_status.py|测试|F20|终端身份、双向数据、复用与可用状态
+tests/test_thread_cleanup.py|测试|F16,F21,F22|账号偏好与阅读标记的多端同步、并发和清理
+tests/test_thread_facts.py|测试|F09,F12,F14,F15,F16|会话运行、待交互、原生历史与状态投影
+tests/test_thread_store.py|测试|F20,F21,F22|线程投影范围、个人状态与跨库清理
+tests/test_transport.py|测试|F05,F07,F08|真实或合成 SSH 通道、身份与平台策略
+tests/test_web_accounts.py|测试|F01,F02,F03,F05,F21,F24|Web 账号、实例安全、设备、个人设置与服务升级
+tests/test_windows_platform.py|测试|F01,F24|遗留 Windows 桌面启动器和平台适配测试
+tests/test_windows_remote_policy.py|测试|F05,F07,F08|真实或合成 SSH 通道、身份与平台策略
+tests/unix_transport_fixture.py|测试夹具|F08|模拟已授权 Unix 通道
+tests/web_account_fixture.py|测试夹具|F02,F03|浏览器授权和 Web 账号夹具，供独立用例调用

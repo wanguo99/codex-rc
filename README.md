@@ -12,6 +12,8 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。部分可见操作尚未实现，可用 [`--list-stubs` 查看清单](docs/rust-rc-server.md#pending-api)。请使用独立新目录和测试账号。Windows 与 macOS 已交叉编译，仍待实机验收。
 
+按功能查看主线行为、Rust 支持范围和验收依据，请参阅[功能对照清单](docs/feature-inventory/README.md)。下载[单文件网页](docs/feature-inventory/index.html)后可离线筛选。
+
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。直接替换可执行文件无法完成升级。
 
 [快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)

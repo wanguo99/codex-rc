@@ -1,0 +1,750 @@
+'use strict'
+// Static, local report. Repository strings must enter the DOM via escape() or textContent.
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const d = JSON.parse($('inventory').textContent)
+  const stats = d.stats
+  const esc = (text) =>
+    String(text ?? '').replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    )
+  const fmt = (n) => new Intl.NumberFormat('en-US').format(n)
+  const el = (tag, cls, body) => `<${tag} class="${cls}">${body}</${tag}>`
+  const idEl = (txt) => el('span', 'id', esc(txt))
+  const code = (txt) => el('code', '', esc(txt))
+  const quiet = (txt) => el('span', 'quiet', esc(txt))
+  const optButton = (label, key, value, active = false, cls = '') =>
+    `<button type="button" data-key="${key}" data-val="${esc(value)}" class="${cls} ${active ? 'active' : ''}" aria-pressed="${active}">${label}</button>`
+  const pages = {
+    features: ['功能清单', '主线功能清单'],
+    api: ['接口协议', '接口与协议'],
+    files: ['代码核销', '文件与代码核销'],
+    gaps: ['迁移差距', 'Rust 迁移差距'],
+    evidence: ['验证记录', '验证与复查'],
+  }
+  const parts = {
+    api: ['http', 'ws', 'native', 'public', 'db'],
+    evidence: ['runs', 'checks', 'pending', 'tests'],
+  }
+  const statuses = Object.keys(d.status)
+  const domains = Object.keys(stats.domain)
+  const gradeOptions = Object.keys(d.grade)
+  const limit = 32
+  const byId = new Map(d.rows.map((row, i) => [row[0], i]))
+  const statusBadge = (status) =>
+    `<span class="badge s${statuses.indexOf(status)}" title="${esc(d.status[status])}"><i class="dot"></i>${esc(status)}</span>`
+  const tokens = (text) =>
+    el(
+      'div',
+      'tokens',
+      text
+        .split(';')
+        .map((s) => code(s.trim()))
+        .join(''),
+    )
+  const refs = (text) =>
+    el(
+      'div',
+      'linkset',
+      text
+        .split(',')
+        .filter((v) => byId.has(v))
+        .map(
+          (v) =>
+            `<button type="button" class="ref" title="${esc(d.rows[byId.get(v)][1])}" data-id="${esc(v)}">${esc(v)}</button>`,
+        )
+        .join(''),
+    )
+  const locs = (text, index = 12) =>
+    text === '-' || !text
+      ? ''
+      : text.split(';').map((txt) => {
+          const ref = txt.startsWith('^') ? txt.slice(1) : d.prefix[index] + txt
+          return ref
+        })
+  const pin = (key, note = '') =>
+    el(
+      'div',
+      'pin',
+      esc(key) +
+        (d.names[key] ? ' ' + el('span', '', esc(d.names[key])) : '') +
+        (note ? `<small>${esc(note)}</small>` : ''),
+    )
+  const pins = (text, index = 12) => {
+    const items = locs(text, index)
+    return items ? items.map((key) => pin(key)).join('') : quiet('无对应位置')
+  }
+  const box = (label, html, wide = false) =>
+    el('div', 'cell' + (wide ? ' double' : ''), el('h3', '', esc(label)) + html)
+  const paragraph = (s) => el('p', '', esc(s))
+  const field = (label, html, wide = false) =>
+    el('dl', 'field' + (wide ? ' wide' : ''), el('dt', '', esc(label)) + el('dd', '', html))
+  const goId = (id, txt = '查看单项') => `<a href="#${esc(id)}">${esc(txt)}</a>`
+  function proofBadge(id) {
+    const grade = getGrade(id)
+    const [, a, b] = d.meta[id]
+    const side =
+      state.source === 'rust'
+        ? 'Rust'
+        : state.source === 'main'
+          ? '主线'
+          : a === b
+            ? '两侧'
+            : b === grade
+              ? 'Rust'
+              : '主线'
+    const text = grade === '无直接测试' && !state.source ? grade : side + ' ' + grade
+    return el('span', 'grade', esc(text))
+  }
+  const listSearch = new Map()
+  const norm = (s) => s.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ')
+  const searchIndex = d.rows.map((row) => {
+    const id = row[0]
+    const pointers = [4, 5, 10, 12].flatMap((n) => locs(row[n], n) || [])
+    for (const [p, i] of d.cases[id]) pointers.push(p + ':' + i)
+    return norm(
+      [
+        ...row,
+        stats.domain[id.slice(0, 3)].name,
+        ...d.meta[id],
+        ...pointers.map((k) => k + ' ' + (d.names[k] || '')),
+        ...d.cases[id].map((ref) => ref[5]),
+        ...(d.special[id] || []),
+      ].join(' '),
+    )
+  })
+  let state
+  let matches = []
+  let topic = ''
+  let timer
+  function fromHash() {
+    const [screen, params = ''] = location.hash.slice(1).split(/\?(.*)/s)
+    const parsed = Object.fromEntries(new URLSearchParams(params))
+    const page = Object.hasOwn(pages, screen) ? screen : 'features'
+    const tab = parts[page]?.includes(parsed.tab) ? parsed.tab : (parts[page]?.[0] ?? page)
+    return {
+      page,
+      tab,
+      id: byId.has(screen) ? screen : '',
+      q: (parsed.q || '').slice(0, 400),
+      domain: domains.includes(parsed.domain) ? parsed.domain : '',
+      status: statuses.includes(parsed.status) ? parsed.status : '',
+      grade: gradeOptions.includes(parsed.grade) ? parsed.grade : '',
+      source: ['main', 'rust'].includes(parsed.source) ? parsed.source : '',
+      priority: d.plan.some((x) => x[0] === parsed.priority) ? parsed.priority : '',
+      kind: parsed.kind || '',
+      sub: parsed.sub || '',
+      n: Math.max(1, parseInt(parsed.n, 10) || 1),
+    }
+  }
+  function persist() {
+    const args = new URLSearchParams()
+    for (const key of ['tab', 'q', 'domain', 'status', 'grade', 'source', 'priority', 'kind', 'sub', 'n']) {
+      if (
+        !state[key] ||
+        (key === 'n' && state[key] === 1) ||
+        (key === 'tab' && (!parts[state.page] || state.tab === parts[state.page][0]))
+      )
+        continue
+      args.set(key, state[key])
+    }
+    const target = state.id || state.page + (args.size ? '?' + args : '')
+    try {
+      history.replaceState(null, '', '#' + target)
+    } catch {
+      /* Some file viewers disable history. Filtering still works. */
+    }
+  }
+  function featurePage() {
+    return state.page === 'features' || state.page === 'gaps'
+  }
+  function searchPool() {
+    if (featurePage()) return searchIndex
+    if (!listSearch.has(topic))
+      listSearch.set(
+        topic,
+        d.tables[topic].rows.map((row) => norm(row.join(' '))),
+      )
+    return listSearch.get(topic)
+  }
+  function select(key, label, options, extra = '') {
+    return `<select id="select-${key}" aria-label="${esc(label)}" class="${extra} ${state[key] ? 'applied' : ''}" data-filter="${key}"><option value="">${esc(label)}</option>${options
+      .map((item) => {
+        const [value, text] = Array.isArray(item) ? item : [item, item]
+        return `<option value="${esc(value)}" ${state[key] === value ? 'selected' : ''}>${esc(text)}</option>`
+      })
+      .join('')}</select>`
+  }
+  function updateHeader() {
+    const [, title] = pages[state.page]
+    document.title = title + ' · Codex RC'
+    $('title').textContent = title
+    $('nav').innerHTML = Object.entries(pages)
+      .map(
+        ([key, [name]]) =>
+          `<button type="button" data-page="${key}" ${key === state.page ? 'aria-current="page"' : ''}>${esc(name)}</button>`,
+      )
+      .join('')
+    $('day').textContent = d.day
+    const total = fmt(stats.features)
+    const intros = {
+      features: `${total} 项行为 · ${domains.length} 个功能域`,
+      gaps: `${fmt(stats.gaps)} 项需补齐或核实 · 按依赖顺序分组`,
+      api: `${stats.httpPaths} 条路径 · ${d.tables.http.rows.length} 个 HTTP 操作 · 2 条 WebSocket 通道`,
+      files: `主线 ${stats.files.main} 个文件 · Rust 新增 ${stats.files.rust} 个文件 · ${fmt(stats.totalUnits)} 个单元`,
+      evidence: `${fmt(stats.kinds.test)} 个测试注册位置 · ${stats.findings} 条交叉核查记录 · ${stats.open} 组待核实场景`,
+    }
+    const revision = el(
+      'span',
+      'revision',
+      '主线 ' + code(stats.main.slice(0, 8)) + '　Rust ' + code(stats.rust.slice(0, 8)),
+    )
+    $('lede').innerHTML =
+      intros[state.page] +
+      revision +
+      (state.page === 'features'
+        ? `<a class="topics-link" href="#evidence?tab=pending">${stats.open} 组待核实场景</a>`
+        : '')
+    $('footnote').textContent = '静态核销说明代码归属。用例结果、套件结果和实机验证分别记录。'
+    $('q').value = state.q
+    $('q').placeholder = featurePage() ? '搜索功能、接口、文件、函数或编号' : '搜索当前表格中的任意字段'
+    $('workspace').classList.toggle('wide', !featurePage())
+    let highlights = ''
+    if (state.page === 'features') {
+      const blocks = ['', ...statuses]
+        .map((status, i) => {
+          const count = status ? stats.status[status] : stats.features
+          const label =
+            el('span', 'label', (status ? '<i class="dot"></i>' : '') + esc(status || '全部功能')) +
+            el('strong', 'stat', fmt(count))
+          return optButton(
+            label,
+            'status',
+            status,
+            state.status === status,
+            'bucket ' + (status ? 's' + (i - 1) : ''),
+          )
+        })
+        .join('')
+      const stripe = statuses
+        .map((s, i) => (stats.status[s] ? `<span style="flex:${stats.status[s]}" class="s${i}"></span>` : ''))
+        .join('')
+      highlights = el('div', 'breakdown', el('div', 'buckets', blocks) + el('div', 'segments', stripe))
+    } else if (state.page === 'gaps') {
+      const stage = d.plan.find((x) => x[0] === state.priority)
+      const parts = d.plan.map(([key, name, domain]) => {
+        const num = domain.split(',').reduce((n, id) => n + stats.domain[id].gaps, 0)
+        return optButton(esc(key + ' ' + name + ' · ' + num), 'priority', key, state.priority === key)
+      })
+      highlights = el(
+        'div',
+        'switch',
+        optButton('全部阶段', 'priority', '', !state.priority) + parts.join(''),
+      )
+      highlights += stage
+        ? el(
+            'div',
+            'slab',
+            el(
+              'strong',
+              '',
+              esc(stage[0] + ' ' + stage[1] + '　' + (stage[3] === '-' ? '起始阶段' : '依赖 ' + stage[3])),
+            ) +
+              paragraph(stage[4]) +
+              paragraph('验收时，' + stage[5]),
+          )
+        : el(
+            'div',
+            'slab',
+            paragraph(
+              '按主线对齐的建议顺序。只列部分实现、占位、未实现和待核实项。阶段切换可查看前置条件及验收要求。',
+            ),
+          )
+    } else if (parts[state.page]) {
+      highlights = el(
+        'div',
+        'switch',
+        parts[state.page]
+          .map((key) => {
+            const t = d.tables[key]
+            return optButton(esc(t.title + ' · ' + fmt(t.rows.length)), 'tab', key, state.tab === key)
+          })
+          .join(''),
+      )
+      highlights += el('div', 'slab', paragraph(d.tables[topic].note))
+    } else {
+      highlights = el(
+        'div',
+        'slab',
+        el(
+          'strong',
+          '',
+          esc(
+            fmt(stats.direct) +
+              ' 个单元关联编号，' +
+              fmt(stats.totalUnits - stats.direct) +
+              ' 个单元登记共用或独立用途',
+          ),
+        ) + paragraph(d.tables[topic].note),
+      )
+    }
+    $('highlights').innerHTML = highlights
+    if (featurePage()) {
+      const range = state.page === 'gaps' ? d.gaps : statuses
+      $('options').innerHTML =
+        select(
+          'domain',
+          '全部功能域',
+          domains.map((k) => [k, k + ' ' + stats.domain[k].name]),
+          'mobile-domain',
+        ) +
+        select('status', '全部实现状态', range) +
+        select('source', '综合测试', [
+          ['main', '主线与共享前端'],
+          ['rust', 'Rust 专项'],
+        ]) +
+        select('grade', '全部测试结果', gradeOptions)
+    } else {
+      const table = d.tables[topic]
+      $('options').innerHTML = table.filters
+        .map(([i, title], k) => {
+          const values = [...new Set(table.rows.map((row) => row[i]).filter(Boolean))]
+          return select(k ? 'sub' : 'kind', title, values)
+        })
+        .join('')
+    }
+  }
+  function getGrade(id) {
+    return d.meta[id][state.source === 'rust' ? 2 : state.source === 'main' ? 1 : 0]
+  }
+  function filtered() {
+    const query = norm(state.q.trim())
+    const words = query.split(' ').filter(Boolean)
+    const exact = query.replace(/^#/, '').toUpperCase()
+    const singleId = featurePage() && byId.has(exact)
+    const index = searchPool()
+    const feature = featurePage()
+    const rows = feature ? d.rows : d.tables[topic].rows
+    const counts = Object.fromEntries(domains.map((k) => [k, 0]))
+    matches = []
+    rows.forEach((r, i) => {
+      if (singleId ? r[0] !== exact : !words.every((w) => index[i].includes(w))) return
+      if (feature) {
+        const id = r[0],
+          domain = id.slice(0, 3)
+        if (state.id && id !== state.id) return
+        if (state.page === 'gaps' && !d.gaps.includes(r[9])) return
+        if (state.priority && stats.domain[domain].priority !== state.priority) return
+        if (state.status && r[9] !== state.status) return
+        if (state.grade && getGrade(id) !== state.grade) return
+        counts[domain]++
+        if (state.domain && domain !== state.domain) return
+      } else if (
+        d.tables[topic].filters.some(([col], k) => {
+          const v = k ? state.sub : state.kind
+          return v && r[col] !== v
+        })
+      )
+        return
+      matches.push(i)
+    })
+    if (state.page === 'gaps')
+      matches.sort((a, b) => d.meta[d.rows[a][0]][3].localeCompare(d.meta[d.rows[b][0]][3]) || a - b)
+    if (feature) {
+      const scroll = $('domains').scrollTop
+      $('domains').innerHTML =
+        '<h2>功能域</h2>' +
+        ['', ...domains]
+          .map((k) => {
+            const count = k ? counts[k] : Object.values(counts).reduce((n, x) => n + x, 0)
+            const name = k ? el('span', 'code', k) + esc(stats.domain[k].name) : '全部功能域'
+            return optButton(name + el('span', 'num', fmt(count)), 'domain', k, state.domain === k)
+          })
+          .join('')
+      $('domains').scrollTop = scroll
+    } else $('domains').innerHTML = ''
+    $('export').disabled = !matches.length
+    $('summary').innerHTML =
+      (state.id ? '已定位 ' + esc(state.id) + ' · ' : '') +
+      '共 <b>' +
+      fmt(matches.length) +
+      '</b> 项' +
+      (state.domain ? '　' + esc(stats.domain[state.domain].name) : '')
+    $('context').textContent = feature
+      ? (state.source === 'rust' ? 'Rust 专项' : state.source === 'main' ? '主线及共享前端' : '综合测试') +
+        ' · 展开查看依据'
+      : '展开查看完整记录'
+  }
+
+  function entry(i) {
+    if (featurePage()) {
+      const row = d.rows[i]
+      const [id, title, description] = row
+      const lead = state.page === 'gaps' ? row[11] : description
+      return [idEl(id) + '<b>' + esc(title) + '</b>', lead, statusBadge(row[9]) + proofBadge(id)]
+    }
+    const r = d.tables[topic].rows[i]
+    const title = (s, sub = '') => idEl(sub) + '<b>' + esc(s) + '</b>'
+    const tag = (txt) => el('span', 'badge', esc(txt))
+    switch (topic) {
+      case 'http':
+      case 'public':
+        return [
+          el('span', 'method', esc(r[1])) + code(r[2]),
+          r[9] ? '声明缺项　' + r[9] : [r[4], r[5]].filter(Boolean).join('  ') || r[0],
+          tag(r[6]),
+        ]
+      case 'ws':
+        return [title(r[3], r[0]), r[5], tag(r[2])]
+      case 'native':
+        return [code(r[0]), r[3], tag(r[1])]
+      case 'db':
+        return [title(r[1], 'v' + r[0]), r[3], tag(r[5] ? '历史保留' : '结构变更')]
+      case 'files':
+        return [code(r[1]), r[4], tag(r[0] + ' · ' + r[2]) + quiet(fmt(r[5]) + ' 单元')]
+      case 'tests':
+        return [title(r[3], r[1]), r[2], tag(r[6])]
+      case 'runs':
+        return [title(r[2], r[0]), r[5], tag(r[1]) + tag(r[3])]
+      case 'checks':
+        return [title(r[2]), r[4], tag(r[0])]
+      case 'pending':
+        return [title(r[1]), r[3], tag(r[0])]
+      default:
+        throw new Error('Unknown table')
+    }
+  }
+  function featureDetails(row) {
+    const id = row[0]
+    const [aggregate, main, rust, priority] = d.meta[id]
+    const suite = d.cases[id]
+    const reviewed = d.special[id] || []
+    const context = el(
+      'div',
+      'meta',
+      esc(id.slice(0, 3) + ' ' + stats.domain[id.slice(0, 3)].name) +
+        el('span', 'badge', d.gaps.includes(row[9]) ? '迁移建议 ' + priority : '领域分组 ' + priority),
+    )
+    const details = [
+      box('触发与实际流程', paragraph(row[2])),
+      box('使用条件', paragraph(row[3])),
+      box('接口与协议', tokens(row[6]), true),
+      box('前端实现', pins(row[4], 4)),
+      box('Python 与工具实现', pins(row[5], 5)),
+      box('数据依赖', paragraph(row[7])),
+      box('失败与保护', paragraph(row[8])),
+    ]
+    const verdict = el(
+      'div',
+      'grid',
+      box(
+        'Rust 对照',
+        statusBadge(row[9]) + paragraph(row[11]) + (row[10] !== '-' ? pins(row[10], 10) : ''),
+      ) +
+        box(
+          '验收条件',
+          paragraph(row[13]) +
+            (reviewed.length ? el('div', 'proof', '待核实专项　' + esc(reviewed.join('、'))) : ''),
+        ),
+    )
+    const chips = [
+      ['综合', aggregate],
+      ['主线及共享前端', main],
+      ['Rust 专项', rust],
+    ]
+      .map(([label, result]) => el('span', 'badge', esc(label + ' · ' + result)))
+      .join('')
+    let evidence = el('div', 'pills', chips) + el('p', 'proof', esc(d.grade[aggregate]))
+    evidence += suite
+      .map(([p, i, runner, result, reverse, limit]) => {
+        const src = p + ':' + i
+        const role = runner
+          ? runner
+              .split('+')
+              .map((name) => d.batches[name] || name)
+              .join(' / ')
+          : '未记录运行批次'
+        return pin(
+          src,
+          (runner ? runner + ' · ' : '') +
+            role +
+            ' · ' +
+            result +
+            (reverse ? ' · 按用例反查' : '') +
+            (limit ? ' · ' + limit : ''),
+        )
+      })
+      .join('')
+    const links = [...new Set(row.join(' ').match(/F\d\d-\d{3,}/g) || [])].filter(
+      (v) => v !== id && byId.has(v),
+    )
+    const related = links.length ? el('h3', '', '关联功能') + refs(links.join(',')) : ''
+    const actions = el(
+      'div',
+      'actions',
+      (state.id
+        ? '<button type="button" class="small" data-page="features">返回全部功能</button>'
+        : goId(id, '定位单项 #' + id)) + optButton('同域功能', 'domain', id.slice(0, 3), false, 'small'),
+    )
+    return (
+      context +
+      el('h3', '', '主线行为') +
+      el('div', 'grid', details.join('')) +
+      el('h3', '', '迁移判定') +
+      verdict +
+      el('h3', '', '测试证据') +
+      el('div', 'cell', evidence) +
+      related +
+      actions
+    )
+  }
+  function tableDetails(i) {
+    const { rows, head, refs: refColumns, wide } = d.tables[topic]
+    const data = rows[i]
+    return el(
+      'div',
+      'grid',
+      head
+        .map((label, col) => {
+          const value = data[col]
+          let detail = value === '' ? '—' : esc(value)
+          if (refColumns.includes(col) && value) detail = refs(value)
+          else if (typeof value === 'string' && /位置|使用点|Git blob|路径|处理器/.test(label))
+            detail = code(value.replaceAll(';', '\n'))
+          return field(label, detail, wide.includes(col))
+        })
+        .join(''),
+    )
+  }
+  function fill(item) {
+    const body = item.querySelector('.card-body')
+    if (!body.childElementCount) {
+      const i = Number(item.dataset.row)
+      body.innerHTML = featurePage() ? featureDetails(d.rows[i]) : tableDetails(i)
+    }
+  }
+  function results() {
+    const total = Math.max(1, Math.ceil(matches.length / limit))
+    state.n = Math.min(total, Math.max(1, state.n))
+    const start = (state.n - 1) * limit
+    const records = matches.slice(start, start + limit)
+    $('content').innerHTML =
+      records
+        .map((i) => {
+          const [title, info, tags] = entry(i)
+          return `<details data-row="${i}"><summary>${el('div', 'summary-main', el('div', 'heading', title) + el('div', 'description', esc(info)))}${el('div', 'mini', tags)}</summary><div class="card-body"></div></details>`
+        })
+        .join('') ||
+      el(
+        'div',
+        'empty',
+        '<h2>没有匹配的记录</h2><p>试试更短的关键词，或取消部分筛选。</p><button type="button" class="small" data-clear>清除筛选</button>',
+      )
+    for (const item of $('content').querySelectorAll('details')) {
+      item.addEventListener('toggle', () => {
+        if (item.open) fill(item)
+      })
+      if (state.id || matches.length === 1) {
+        fill(item)
+        item.open = true
+      }
+    }
+    const n = state.n
+    const to = (label, page, disabled) =>
+      `<button type="button" data-go="${page}" class="small" ${disabled ? 'disabled' : ''}>${label}</button>`
+    $('pagination').hidden = total === 1
+    $('pagination').innerHTML =
+      to('首页', 1, n === 1) +
+      to('上一页', n - 1, n === 1) +
+      el('span', '', n + ' / ' + total) +
+      to('下一页', n + 1, n === total) +
+      to('末页', total, n === total)
+  }
+  function render({ head = true, scroll = false } = {}) {
+    clearTimeout(timer)
+    timer = undefined
+    topic = state.tab
+    if (head) updateHeader()
+    filtered()
+    results()
+    persist()
+    if (scroll) {
+      $('content').focus({ preventScroll: true })
+      const top = $('workspace').getBoundingClientRect().top + window.scrollY - 12
+      window.scrollTo(0, Math.max(0, top))
+    }
+  }
+  function sync() {
+    clearTimeout(timer)
+    state = fromHash()
+    render()
+  }
+  function navigate(page, id = '') {
+    const url = '#' + (id || page)
+    if (location.hash === url) sync()
+    else location.hash = url
+    window.scrollTo(0, 0)
+  }
+  function reset() {
+    const tab = state.tab
+    state = {
+      page: state.page,
+      tab,
+      domain: '',
+      status: '',
+      priority: '',
+      grade: '',
+      source: '',
+      kind: '',
+      sub: '',
+      q: '',
+      n: 1,
+      id: '',
+    }
+  }
+  function filter(key, val) {
+    clearTimeout(timer)
+    if (key === 'tab') {
+      reset()
+      state.tab = val
+    } else {
+      state[key] = val
+      state.n = 1
+      state.id = ''
+    }
+    render()
+  }
+  function exportCsv() {
+    const table = d.tables[topic]
+    const head = featurePage() ? d.featureHead : table.head
+    const related = (row, col) => {
+      const values = locs(row[col], col)
+      if (!values) return '无对应位置'
+      return values.map((k) => k + (d.names[k] ? ' (' + d.names[k] + ')' : '')).join('; ')
+    }
+    const lines = matches.map((i) => {
+      if (!featurePage()) return table.rows[i]
+      const row = [...d.rows[i]]
+      const id = row[0]
+      for (const n of [4, 5, 10]) row[n] = related(row, n)
+      row[12] = d.cases[id].map(([p, i]) => p + ':' + i).join('; ') || '无对应位置'
+      row.splice(1, 0, stats.domain[id.slice(0, 3)].name)
+      const proof = d.cases[id]
+        .map(
+          ([p, i, key, outcome, reverse, limit]) =>
+            p +
+            ':' +
+            i +
+            ' ' +
+            (key || '无批次') +
+            ' ' +
+            outcome +
+            (reverse ? '（反查）' : '') +
+            (limit ? ' · ' + limit : ''),
+        )
+        .join('; ')
+      const [all, main, rs, priority] = d.meta[id]
+      return [
+        ...row,
+        all,
+        main,
+        rs,
+        proof || '无直接测试',
+        priority,
+        d.gaps.includes(d.rows[i][9]) ? '是' : '否',
+        (d.special[id] || []).join('、'),
+      ]
+    })
+    const quote = (v) => {
+      let text = String(v)
+      if (/^\s*[=+\-@＝＋－＠]/u.test(text)) text = "'" + text
+      return '"' + text.replaceAll('"', '""') + '"'
+    }
+    const body = [head, ...lines].map((line) => line.map(quote).join(',')).join('\r\n') + '\r\n'
+    const url = URL.createObjectURL(new Blob(['\uFEFF', body], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.download = 'codex-rc-' + topic + '-' + lines.length + '.csv'
+    link.href = url
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 5000)
+  }
+  $('q').addEventListener('input', (e) => {
+    state.q = e.target.value
+    state.id = ''
+    state.n = 1
+    clearTimeout(timer)
+    timer = setTimeout(() => render({ head: false }), 80)
+  })
+  $('options').addEventListener('change', (event) => {
+    const key = event.target.dataset.filter
+    if (key) {
+      filter(key, event.target.value)
+      $('select-' + key)?.focus({ preventScroll: true })
+    }
+  })
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest('button')
+    if (!target) return
+    const { page, id, key, val, go } = target.dataset
+    if (page || id) {
+      navigate(page || 'features', id)
+      return
+    }
+    if (target.id === 'export') {
+      if (timer !== undefined) render({ head: false })
+      exportCsv()
+      return
+    }
+    if (target.id === 'clear' || target.hasAttribute('data-clear')) {
+      clearTimeout(timer)
+      reset()
+      render()
+      $('q').focus({ preventScroll: true })
+      return
+    }
+    if (go) {
+      state.n = Number(go)
+      render({ head: false, scroll: true })
+      return
+    }
+    if (key) {
+      const inside = target.closest('details')
+      if (inside) reset()
+      filter(key, val)
+      if (inside) {
+        $('workspace').scrollIntoView()
+        return
+      }
+      const next = Array.from(document.querySelectorAll('[data-key]')).find(
+        (el) => el.dataset.key === key && el.dataset.val === val,
+      )
+      next?.focus({ preventScroll: true })
+    }
+  })
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
+      e.preventDefault()
+      $('q').focus()
+      $('q').select()
+    }
+    if (e.key === 'Escape') {
+      const item = e.target.closest('details[open]')
+      if (item) {
+        item.open = false
+        item.querySelector('summary').focus()
+      } else if (document.activeElement === $('q') && state.q) {
+        e.preventDefault()
+        filter('q', '')
+        $('q').focus()
+      }
+    }
+  })
+  $('skip').addEventListener('click', (e) => {
+    e.preventDefault()
+    $('content').focus()
+  })
+  window.addEventListener('hashchange', sync)
+  sync()
+})()

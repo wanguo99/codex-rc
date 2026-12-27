@@ -10,6 +10,7 @@
 - [FRP 与 Tailscale 远程访问指南](remote-access-guide.md)：官方下载安装、HTTPS、配置示例与连接验证。
 - [前后端并行开发交接](rust-parallel-handoff.md)说明两个开发工作树的分工、接口核对与联调。
 - [Rust 命令行服务试用指南](rust-rc-server.md)介绍三平台构建、独立状态目录、本机 SSH、Mac 多账号和隔离验证。
+- [主线全功能盘点与 Rust 对照](feature-inventory/README.md)包含[离线网页](feature-inventory/index.html)、[功能表](feature-inventory/features.csv)、[差距与依赖顺序](feature-inventory/gaps.md)、[代码核销](feature-inventory/coverage.md)和[验证边界](feature-inventory/crosscheck.md)。
 - [Windows 目标接入](getting-started.md#windows-原生目标)说明如何从 Linux 服务接入 Windows 上的 Codex。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。

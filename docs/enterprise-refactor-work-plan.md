@@ -1,5 +1,11 @@
 # Codex RC 优化重构开发工作计划
 
+## 2026-12-27 主线功能对照与验收基线
+
+后端工作树以主线 `427337c0` 和 Rust `ad33b035` 为固定快照，按 24 个领域完成[功能盘点](feature-inventory/README.md)。[差距报告](feature-inventory/gaps.md)列出优先核验的核心会话路径及依赖，[核销报告](feature-inventory/coverage.md)记录源码归属，[交叉核查](feature-inventory/crosscheck.md)分别列出测试、保留项和实机缺口。同步新提交时按[维护步骤](feature-inventory/AUTHORING.md)核对原编号。
+
+本轮复核包含 Linux 隔离双客户端、原版工作台、SSH、恢复演练及约五分钟的模拟短测。Windows 和 Apple Silicon 实机、多平台完整互联与长稳仍需单独验证。未改产品、版本或生产部署。前后端会话按[并行交接](rust-parallel-handoff.md)协作。
+
 ## 2026-12-27 Rust 分支开发基线更新
 
 `feature/rust-rc-server` 从 `8df3d523` 合入主线 `427337c0`，包含原分支点 `e35b29d7` 之后的 27 个主线提交。`frontend/`、`backend/` 和两个 v2 契约均与主线一致。Python 服务与 Web 保留主线版本 `0.0.5-rc.1`，Rust CLI 包版本仍为 `0.0.4`。Rust 继续使用独立新库。现阶段所有适配在 Rust 和独立测试脚本中完成，后端补齐后再安排前端更新。

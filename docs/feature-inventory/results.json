@@ -1,0 +1,170 @@
+{
+  "main": "427337c0b49abecf028c422afda2b1af59576fa2",
+  "rust": "ad33b0351e9084b7806a16ce6be93f3069f494e7",
+  "day": "2026-12-27",
+  "environment": "Linux x86_64，Python 3.13，Node.js 22，Codex CLI 0.180.0",
+  "definitions": {
+    "PY": {
+      "count": 944,
+      "sha256": "5196ae89497a0255fcc93a035cc24b343f11ab7a6046a441d3927953dc5a0614"
+    },
+    "RCPT": {
+      "count": 3,
+      "sha256": "acfb3768bb0f2ae471f7f753c05ab2eb4212a96308441ec0f5c3f82476929b31"
+    },
+    "RS": {
+      "count": 18,
+      "sha256": "ea30684e5e8f8c5b6f23a52ac03e85a85bd846a8eb901b928dcc79f743902f08"
+    },
+    "SW": {
+      "count": 1,
+      "sha256": "94648d3aea12607d3bb71d1414cc0941b352edf3ad1eae5825ee1663ace427b3"
+    },
+    "WEB": {
+      "count": 170,
+      "sha256": "f6426cae6bd4ca4e83a0d3c01e9df2992d0a9be616d84a477889f57ac3735c9a"
+    },
+    "WSUI": {
+      "count": 226,
+      "sha256": "9705fc94a8fb8f89ca527c177b3c996504a0749827c9761e4ab0d96355d97302"
+    }
+  },
+  "skipped": [
+    "tests/test_windows_platform.py:101",
+    "tests/test_windows_platform.py:108",
+    "tests/test_windows_platform.py:120",
+    "tests/test_windows_platform.py:132",
+    "tests/test_windows_platform.py:146",
+    "tests/test_windows_platform.py:34",
+    "tests/test_windows_platform.py:46",
+    "tests/test_windows_platform.py:62",
+    "tests/test_windows_platform.py:84"
+  ],
+  "tapExecutions": {
+    "WEB": 194,
+    "WSUI": 334,
+    "SW": 1
+  },
+  "tapExpansion": {
+    "frontend/tests/commercial-ui/composer.test.mjs:422": 2,
+    "frontend/tests/commercial-ui/composer.test.mjs:60": 4,
+    "frontend/tests/commercial-ui/composer.test.mjs:645": 4,
+    "frontend/tests/commercial-ui/interaction-version.test.mjs:178": 3,
+    "frontend/tests/commercial-ui/receipts.test.mjs:160": 3,
+    "frontend/tests/commercial-ui/receipts.test.mjs:25": 3,
+    "frontend/tests/commercial-ui/receipts.test.mjs:332": 2,
+    "frontend/tests/commercial-ui/receipts.test.mjs:375": 3,
+    "frontend/tests/reading-positions.mjs:103": 3,
+    "frontend/tests/reading-positions.mjs:133": 3,
+    "frontend/tests/reading-positions.mjs:221": 4,
+    "frontend/tests/reading-positions.mjs:69": 2,
+    "frontend/tests/workspace/catalog-availability.mjs:24": 4,
+    "frontend/tests/workspace/connections.mjs:202": 5,
+    "frontend/tests/workspace/delivery.mjs:57": 4,
+    "frontend/tests/workspace/delivery.mjs:9": 4,
+    "frontend/tests/workspace/echo-identity.mjs:157": 2,
+    "frontend/tests/workspace/echo-identity.mjs:267": 2,
+    "frontend/tests/workspace/echo-identity.mjs:43": 6,
+    "frontend/tests/workspace/execution-search.mjs:174": 2,
+    "frontend/tests/workspace/execution-search.mjs:241": 2,
+    "frontend/tests/workspace/execution-search.mjs:86": 2,
+    "frontend/tests/workspace/execution-search.mjs:9": 2,
+    "frontend/tests/workspace/history-availability.mjs:142": 2,
+    "frontend/tests/workspace/history-availability.mjs:168": 2,
+    "frontend/tests/workspace/history-availability.mjs:231": 3,
+    "frontend/tests/workspace/interaction-delivery.mjs:217": 2,
+    "frontend/tests/workspace/interaction-delivery.mjs:219": 2,
+    "frontend/tests/workspace/interaction-delivery.mjs:225": 4,
+    "frontend/tests/workspace/interaction-delivery.mjs:255": 7,
+    "frontend/tests/workspace/mobile-creation.mjs:10": 2,
+    "frontend/tests/workspace/notifications.mjs:165": 2,
+    "frontend/tests/workspace/notifications.mjs:59": 2,
+    "frontend/tests/workspace/notifications.mjs:9": 2,
+    "frontend/tests/workspace/operation-receipts.mjs:11": 5,
+    "frontend/tests/workspace/operation-receipts.mjs:112": 6,
+    "frontend/tests/workspace/operation-receipts.mjs:16": 6,
+    "frontend/tests/workspace/operation-receipts.mjs:20": 2,
+    "frontend/tests/workspace/personal-sync.mjs:298": 2,
+    "frontend/tests/workspace/personal-sync.mjs:443": 5,
+    "frontend/tests/workspace/plan-mode.mjs:1193": 2,
+    "frontend/tests/workspace/plan-mode.mjs:126": 5,
+    "frontend/tests/workspace/plan-mode.mjs:275": 4,
+    "frontend/tests/workspace/plan-mode.mjs:525": 3,
+    "frontend/tests/workspace/plan-mode.mjs:608": 5,
+    "frontend/tests/workspace/plan-mode.mjs:772": 2,
+    "frontend/tests/workspace/plan-mode.mjs:791": 3,
+    "frontend/tests/workspace/reading.mjs:631": 4,
+    "frontend/tests/workspace/reading.mjs:667": 2,
+    "frontend/tests/workspace/reading.mjs:686": 2,
+    "frontend/tests/workspace/reading.mjs:992": 2,
+    "frontend/tests/workspace/service-updates.mjs:117": 2,
+    "frontend/tests/workspace/service-updates.mjs:7": 2,
+    "frontend/tests/workspace/session-actions.mjs:91": 2,
+    "frontend/tests/workspace/session-preferences.mjs:8": 2,
+    "frontend/tests/workspace/target-changes.mjs:157": 2,
+    "frontend/tests/workspace/target-changes.mjs:89": 2,
+    "frontend/tests/workspace/target-changes.mjs:9": 2,
+    "frontend/tests/workspace/task-progress.mjs:921": 2,
+    "frontend/tests/workspace/terminal.mjs:113": 2,
+    "frontend/tests/workspace/terminal.mjs:208": 3,
+    "frontend/tests/workspace/terminal.mjs:49": 3,
+    "frontend/tests/workspace/timeline-cache.mjs:274": 9
+  },
+  "soak": {
+    "elapsedSeconds": 300.228,
+    "users": 5,
+    "targets": 10,
+    "browserClients": 10,
+    "counts": {
+      "isolation": 108,
+      "faults": 7,
+      "revocations": 9,
+      "staleWrites": 27,
+      "runtimeRestarts": 2,
+      "catalog": 1532,
+      "transcript": 1532,
+      "events": 600
+    },
+    "delivery": {
+      "injected": 440,
+      "pending": 0,
+      "frames": 462,
+      "initialFrames": 30,
+      "offlineTargets": 14,
+      "expected": 880,
+      "matched": 600,
+      "coalesced": 280,
+      "duplicates": 0,
+      "timeouts": 0,
+      "unexpected": 0
+    },
+    "errors": []
+  },
+  "checks": [
+    "asgi",
+    "browser",
+    "budget",
+    "clean-build",
+    "contract",
+    "exports",
+    "isolated",
+    "native",
+    "openssh",
+    "portable",
+    "python",
+    "quality",
+    "recovery",
+    "rust",
+    "samples",
+    "schema",
+    "shared",
+    "smoke",
+    "web-domain",
+    "worker",
+    "workspace"
+  ],
+  "accessibilityIncomplete": [
+    "color-contrast",
+    "label-content-name-mismatch"
+  ]
+}

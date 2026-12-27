@@ -1,0 +1,73 @@
+# 功能条目维护约定
+
+以固定的 main 和 Rust 提交为证据。每个领域在 `domains/Fxx.psv`，UTF-8，每个独立验收行为一行，14 列用半角竖线分隔，不含表头、空行或说明行。标题与描述用中文，不写个人路径、凭据和测试数据。分支点、平台、实际未验证项和失败语义需可辨识。编号从 001 开始，新增只追加，后续不重排。
+
+```text
+编号|功能名|触发与实际流程|条件与适用范围|前端|Python|接口协议|数据依赖|失败与保护|Rust状态|Rust位置|Rust结论及差距|测试|验收条件
+```
+
+- 编号如 `F12-001`。Rust 状态严格选 `已实现`、`部分实现`、`占位实现`、`未实现`、`前端直接复用`、`不适用`、`待核实`。纯浏览器功能才可直接复用。未实现与不适用给出核查依据。
+- 前端、Python、Rust 位置列默认分别相对 `frontend/src/`、`backend/codex_rc/`、`rust/src/`。需要引用其他文件时用前缀 `^` 表示从仓库根目录开始。测试列始终相对仓库根目录，包括 `tests/`、`frontend/tests/`、`scripts/` 或 `rust/src/`。
+- 每个位置形如 `workspace/chatFullscreen.ts:25` 或 `server/web.py:389`。必须指向实现或对应测试的准确行，工具从该行定位上下文。多位置用半角分号分隔。无对应实现或无直接测试统一填 `-`。对照优先定位同一行为的前端入口、Python 处理、Rust 处理或明确占位及直接测试。不要用仅同域的测试冒充验证。
+- 接口协议列多个项目用半角分号分隔。HTTP 用主线 OpenAPI 的完整方法和路径如 `GET /api/v2/targets/{target_id}`，WS 用 `WS /api/v2/events` 或 `WS /api/v2/terminal` 并另列消息名，原生操作用 `RPC thread/list` 等。纯本地、脚本、内部流程写具体机制。每列都必须有内容。
+- 同一操作的成功、部分支持、不可用、条件门槛和替代路径根据独立验收需要拆分。不要从按钮或成功响应推断 Rust 行为。模拟、实机、源码推断分开；本清单记录测试定义位置，运行证据另外绑定。
+
+## 数据与产物
+
+行为说明、Rust 状态、测试位置和验收条件只在 `domains/Fxx.psv` 维护。按功能判断和按代码行核销是两个方向，反查时可以增加关联位置，不能偷偷改变实现结论。以下文件提供支撑证据。
+
+| 文件 | 需要维护的内容 |
+| --- | --- |
+| [baseline.json](baseline.json) 和 [domains.json](domains.json) | 两个完整 Git 提交号、主线受控文件和 HTTP 基数、功能域名称 |
+| [scope.psv](scope.psv) | 每个路径一行，列为路径、类别、主审领域和说明。主审领域不限制跨域引用 |
+| [bindings/](bindings/) | 每行用 `仓库相对路径\|首行-末行\|编号,编号` 记录闭区间，交叉区间合并编号。包含测试定义的区间也会参与证据反查 |
+| [exclusions.psv](exclusions.psv) 和 [helpers.psv](helpers.psv) | 逐段说明历史结构、技术排除和测试专用路径。单列没有独立行为断言的共用测试辅助用途 |
+| [channels.psv](channels.psv)、[protocol.psv](protocol.psv)、[migrations.psv](migrations.psv) | 通道与方向、原生方法或标记、按版本审核的数据结构。显式说明生成的触发器和外部 SQL 定义 |
+| [findings.psv](findings.psv)、[pending.psv](pending.psv)、[priorities.psv](priorities.psv) | 交叉核查分歧、运行环境或证据缺口、建议迁移依赖。待核实场景可关联多项，不改写实现状态 |
+| [evidence-scope.psv](evidence-scope.psv) | 每行按测试声明首行（脚本为引用行）、编号组、范围、理由登记。“间接关联”降低该功能对此用例的证据等级，“局部覆盖”保留执行结果并限定断言范围，两者均保留原始用例结果 |
+| [runs.psv](runs.psv)、[results.json](results.json) | 本轮环境与执行摘要、测试定义摘要、跳过位置、参数化运行次数和去敏统计。只在取得新验证结果后更新 |
+
+其他表格、压缩明细、统计 JSON、网页和本目录的 README、覆盖、差距、交叉核查报告都是生成物。不要单独改动。压缩表的每行以文件和起止行为定位依据，单元序号不跨版本复用。原始表达式、真实请求、正文、私有配置和完整日志不进入报告。
+
+## 在本地重新生成
+
+从仓库根目录执行。本轮使用 Git、Python 3.13、Node.js 22。工具仅依赖 Python 标准库、Git 和前端锁文件已有的 TypeScript、Vue 编译器及 PostCSS。没有前端依赖时先在该工作树执行 `npm --prefix frontend ci`。浏览器自检另需本机已有的 Playwright 浏览器。
+
+```bash
+git cat-file -e '427337c0^{commit}'
+git cat-file -e 'ad33b035^{commit}'
+python3 -B scripts/feature-inventory/build.py --check
+python3 -B scripts/feature-inventory/build.py --expand
+```
+
+- 新工作树自动从两棵固定 Git 树提取快照，缓存放在 `.local/feature-inventory/`。逐个文件重算 Git blob，发现已修改的快照就停止。扫描器或缓存变动会重建索引。`--rescan` 可强制重新扫描。`--expand` 额外展开 `.local/feature-inventory/code-units.csv`，便于用 Excel 查看。
+- 正常更新报告执行 `python3 -B scripts/feature-inventory/build.py`。`--check` 只校验交付文件与重新计算的内容逐字节相同。两种模式不会重新运行产品测试。
+- `python3 -B scripts/feature-inventory/ledger.py` 核销独立入口和所有单元，`python3 -B scripts/feature-inventory/bindings.py --verify` 只检查前端显式入口。要在本机对比同一受信任 Rust 构建的 `--list-stubs`，运行 `python3 -B scripts/feature-inventory/routes.py --binary "$RC_BIN"`。变量指向基线对应的本地二进制。
+- `python3 -B scripts/feature-inventory/evidence.py --verify-logs` 仅用于保留原始私有记录的验证工作树。普通读者可用封存摘要复算测试定义、展开数和关联，不会由此获得独立重跑证明。换基线后摘要不匹配会报错。核对 [evidence.py](../../scripts/feature-inventory/evidence.py) 的用例集、测试数量、运行标记和平台限制，按 [验证记录](crosscheck.md) 在独立环境取得新证据后更新。缺失证据应标记未运行，不得将旧记录换个提交号沿用。
+- [独立反查](../../scripts/feature-inventory/reverse_check.py) 只用标准库和本地 Git 对象，重新比对导出物、固定基线和当前工作树的产品差异。应在与本次基线一致的后端工作树运行。
+- [离线网页自检](../../scripts/feature-inventory/check-page.mjs) 默认使用 Chromium、WebKit 和 Firefox。命令后可追加指定引擎名，如 `chromium`。直接打开本地文件，检查导航、精确查找、筛选、证据限制和下载表格，使用 Python 逐格比较导出结果。Chromium 另用 axe-core 做自动检查。
+
+## 主线同步与稳定编号
+
+先比较再移动任何基线。下面以本地已有的 `main`、`feature/rust-rc-server` 和上次包含清单的 `HEAD` 为例。若上一版清单已在其他提交，`--previous` 指向那次提交。对比只读取本地 Git 对象和当前的结构化清单，不切换分支。
+
+```bash
+python3 -B scripts/feature-inventory/diff.py \
+  --main-ref main --rust-ref feature/rust-rc-server \
+  --previous HEAD --strict-ids
+```
+
+1. 未指定的侧按固定提交处理。首次盘点前的提交没有清单，此时省略 `--previous` 与 `--strict-ids`。默认报告为 `.local/feature-inventory/diff.json`，可用 `--output review-delta.json` 另存。候选源码按已提交的树比较，重命名保守地报为删除加新增。
+2. 阅读两侧的 `files`，其中 `hunks.old` 和 `hunks.new` 是起始行及行数。`affected_ids` 为命中旧区间的编号，`candidate_ids` 为相邻或外围候选，`relocate_ids` 提醒旧行号可能漂移。复查 `exclusions`、`relocate_exclusions` 和新增文件。仅增量工具与清单目录单列在 `inventory_paths`，文档导航仍按受控文件报告。
+3. `catalog` 给出新增、删除、变更列、疑似复用、换号、逆序和非追加编号。`--strict-ids` 在删除、疑似复用或重排时退出码为 1，需人工复核。新增文件和新代码不会自动生成功能。内容调整保持原功能编号，新增行为追加新号。退役行为保留说明与依据，禁止将旧号分给另一个行为。
+4. 更新固定提交与基数，重建扫描，复核新增交互、后台入口、路由、通道、原生协议、迁移、测试和例外。主线与 Rust 两树须保持原工作台、Python 和契约的一致性。若日后改变此范围，先明确新对照方法，再调整核销规则和验收检查。
+5. 按新证据重建报告并复核 Git 差异。完整核销后还应从导出物、契约和受控文件反向独立检查，不能只验证生成脚本能运行。
+
+```bash
+python3 -B scripts/feature-inventory/check_diff.py -v
+python3 -B scripts/feature-inventory/build.py --check
+python3 -B scripts/feature-inventory/reverse_check.py
+node scripts/feature-inventory/check-page.mjs
+git diff --exit-code 427337c0 HEAD -- backend frontend tests docs/api-v2.json docs/events-v2.json
+git diff --check
+```

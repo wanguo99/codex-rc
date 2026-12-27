@@ -4,6 +4,14 @@
 
 ## 会话分工
 
+后端分支的[功能对照入口](feature-inventory/README.md)按稳定编号记录两个基线。前端会话可在自己的工作树以只读方式查看已提交的清单，不必切换分支。每次交接记录所用的后端提交，避免把较晚的界面改动算进此次基线。
+
+```bash
+git rev-parse feature/rust-rc-server
+git show feature/rust-rc-server:docs/feature-inventory/gaps.md
+git show feature/rust-rc-server:docs/feature-inventory/domains/F12.psv
+```
+
 | 打开的目录 | 保持检出的分支 | 当前交付 |
 | --- | --- | --- |
 | `rust-rc-backend` | `feature/rust-rc-server` | 主线和 Rust 的 24 个功能域对照、源码核销、测试证据、差距与后续迁移顺序。清单保存在此分支的 `docs/feature-inventory/`。本轮只做盘点和验证。 |
