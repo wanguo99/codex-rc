@@ -1,12 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import type {
-  Approval,
-  EnrollmentPort,
-  Pending,
-  Registration,
-  SshInput,
-  SshPlatform,
-} from '../../ports/enrollment'
+import type { Approval, EnrollmentPort, Pending, Registration, SshPlatform } from '../../ports/enrollment'
 import { useHostConfirmation } from './useHostConfirmation'
 import { useSshInput } from './useSshInput'
 
@@ -146,19 +139,7 @@ export function useEnrollment(
         ? await inspect(endpoint, signal)
         : { platform: platform.value }
     if (!selection || signal.aborted) return false
-    const credential: SshInput =
-      method.value === 'password'
-        ? {
-            method: 'password',
-            password: secret.password.value,
-            remember: canRememberPassword.value && rememberPassword.value,
-          }
-        : {
-            method: 'private_key',
-            privateKey: secret.privateKey.value,
-            passphrase: secret.passphrase.value || null,
-          }
-    clearSecrets()
+    const credential = secret.take(method.value, canRememberPassword.value)
     dispatched = true
     const result = await port.enroll({ label, ...endpoint, ...selection, credential }, signal)
     if (signal.aborted) return false
@@ -191,7 +172,7 @@ export function useEnrollment(
   })
 
   return {
-    ...secret,
+    secret,
     ready,
     createFirst,
     busy,

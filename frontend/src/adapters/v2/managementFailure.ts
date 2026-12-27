@@ -4,6 +4,9 @@ export function managementFailure(error: unknown) {
   const status = error instanceof ApiError ? error.status : 0
   return {
     expired: status === 401,
+    missing: status === 404 && !isStubResponse(error),
+    needsCredentials:
+      error instanceof ApiError && !error.stub && error.code === 'SAVED_SSH_CREDENTIALS_UNAVAILABLE',
     inaccessible: status === 403 || status === 404,
     message:
       isStubResponse(error) ||

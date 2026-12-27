@@ -10,6 +10,11 @@ def setup(src: Path) -> str:
         if (["features/account/AccountTicketForm.vue","features/account/RecoverySettings.vue"].includes(path))
           props.port ??= (await import("/src/adapters/v2/account.ts")).accountPort;
         """
+    if (src / "features/connections/EnvironmentConnection.vue").is_file():
+        code += """
+        if (path === "features/connections/EnvironmentConnection.vue")
+          props.port ??= (await import("/src/adapters/v2/connections.ts")).connectionPort;
+        """
     return code
 
 
@@ -24,6 +29,7 @@ def adapt(src: Path, path: Path, text: str) -> str:
         ("features/account/AccountTicketForm.vue", ACCOUNT),
         ("features/administration/AdministrationView.vue", ADMIN),
         ("features/connections/EnvironmentEnrollment.vue", ENROLL),
+        ("features/connections/EnvironmentConnection.vue", RESPONSES),
     ):
         if not (src / marker).is_file():
             continue
@@ -142,6 +148,37 @@ ENROLL = {
         (
             "id: 'claimable', label:",
             "id: 'claimable',socketPath:'/fixture/control.sock',targetId:null,label:",
+        ),
+    ],
+}
+
+
+# The archived fixture used string key versions and returned the connection
+# status for every mutation. Provide integer versions and route-specific v2
+# receipts, leaving the request recorder untouched.
+RESPONSES = {
+    "auto-polling.test.mjs": [
+        ("'EnvironmentConnection.vue'", "'features/connections/EnvironmentConnection.vue'"),
+        ("lastVerifiedAt: 'stamp'", "lastVerifiedAt: 100"),
+        ("savedPassword: { id: 'fixture' }", "savedPassword: { revision: 'fixture' }"),
+    ],
+    "connection-auth.test.mjs": [
+        ("revision: 'key-one'", "revision: 1, kind: 'dedicated'"),
+    ],
+    "proof-early-connections.test.mjs": [
+        ("revision: 'dedicated-revision'", "revision: 1, kind: 'dedicated'"),
+    ],
+    "connection-fixture.mjs": [
+        ("revision: 'key-revision'", "revision: 1, kind: body.publicKey ? 'public_only' : 'dedicated'"),
+        ("revision: 'candidate-revision'", "revision: 2, kind: 'dedicated', hasPrivateKey: true"),
+        (
+            "if (!path && method === 'PATCH') target.label = body.label",
+            "if (!path && method === 'PATCH') { target.label = body.label; target.configRevision++; return json(target) }",
+        ),
+        (
+            "if (!path && method === 'DELETE') targets.shift()",
+            "if (!path && method === 'DELETE') targets.shift(); if (method === 'DELETE') return json({accepted:true}); "
+            "if (path === 'connect') return json({...status, operationId:body.operationId})",
         ),
     ],
 }

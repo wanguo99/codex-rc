@@ -170,7 +170,7 @@ def adapt(tests: Path):
     recovery = (tests.parent / "run/frontend/src/application/runtime/useWorkspaceRecovery.ts").exists()
     realtime = (tests.parent / "run/frontend/src/adapters/events/transcript.ts").exists()
     navigation = (tests.parent / "run/frontend/src/features/navigation/index.ts").exists()
-    for path in sorted(tests.rglob("*.test.mjs")):
+    for path in sorted([*tests.rglob("*.test.mjs"), *tests.glob("connection-fixture.mjs")]):
         original = path.read_text()
         text = revise(tests, path, original)
         text = management_fixtures.adapt(source, path, text)

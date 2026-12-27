@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { json } from 'node:stream/consumers'
 import { engine, launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
 
-const { port, mode, password } = await json(process.stdin)
+const { port, mode, password, narrow } = await json(process.stdin)
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535 && ['python', 'rust'].includes(mode))
 const origin = 'https://127.0.0.1:' + port
 const api = origin + '/api/v2/'
@@ -31,7 +31,7 @@ function check(id, valid, scope) {
   stage = id
   const ref = new Error().stack
     .split('\n')[2]
-    .match(/((?:registry_fixture|account_pair|administration_pair)\.mjs:\d+):/)[1]
+    .match(/((?:registry_fixture|account_pair|administration_pair|connection_pair)\.mjs:\d+):/)[1]
   assert.ok(valid)
   report.checks.push({ id, scope, ...device, check: 'scripts/frontend_acceptance/' + ref })
 }
@@ -92,7 +92,9 @@ async function pair(execute) {
   } catch (error) {
     report.failed = stage
     report.line = Number(
-      error.stack?.match(/(?:registry_fixture|account_pair|administration_pair)\.mjs:(\d+):/)?.[1] || 0,
+      error.stack?.match(
+        /(?:registry_fixture|account_pair|administration_pair|connection_pair)\.mjs:(\d+):/,
+      )?.[1] || 0,
     )
     report.kind =
       error instanceof assert.AssertionError
@@ -108,6 +110,7 @@ async function pair(execute) {
 }
 export {
   api,
+  narrow,
   auth,
   mode,
   password,

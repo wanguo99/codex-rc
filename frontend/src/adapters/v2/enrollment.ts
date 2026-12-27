@@ -1,14 +1,10 @@
+import { check, text } from './managementValue'
 import { managementFailure } from './managementFailure'
 import { sameOperationId } from '../../domain/operation'
 import { isStubResponse, opaqueId, request, type ApiSchema } from '../../api'
 import type { EnrollmentPort, Pending } from '../../ports/enrollment'
 
 const registrations = '/api/v2/environment-requests'
-const text = (value: unknown) => typeof value === 'string' && !!value.trim()
-
-function check(value: unknown): asserts value {
-  if (!value) throw new Error('响应无效，请刷新核对。')
-}
 
 // The server may compress an IPv6 address. Never resolve a hostname or
 // coerce a missing value into an endpoint.

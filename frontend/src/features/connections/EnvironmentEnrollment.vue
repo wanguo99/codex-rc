@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import SshSecretFields from './SshSecretFields.vue'
 import type { EnrollmentPort } from '../../ports/enrollment'
 import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
 import { useEnrollment } from './useEnrollment'
@@ -23,12 +24,7 @@ const {
   directForm,
   canRememberPassword,
   method,
-  rememberPassword,
-  password,
-  privateKey,
-  passphrase,
-  clearSecrets,
-  readKey,
+  secret,
   hostConfirmation,
   choice,
   confirmHost,
@@ -131,37 +127,12 @@ const {
           <template v-if="directForm">
             <h4>2. SSH 身份验证</h4>
             <label
-              >SSH 认证方式<select v-model="method" @change="clearSecrets()">
+              >SSH 认证方式<select v-model="method" @change="secret.clearSecrets()">
                 <option value="password">密码</option>
                 <option value="private_key">私钥</option>
               </select></label
             >
-            <label v-if="method === 'password'"
-              >SSH 密码<input v-model="password" type="password" required maxlength="1024" autocomplete="off"
-            /></label>
-            <template v-else>
-              <label class="enrollment-wide"
-                >OpenSSH Ed25519 私钥<textarea
-                  v-model="privateKey"
-                  rows="4"
-                  required
-                  maxlength="16384"
-                  autocomplete="off"
-                  spellcheck="false"
-                />
-              </label>
-              <label>上传私钥文件<input type="file" @change="readKey" /></label>
-              <label
-                >私钥解密口令（可选）<input
-                  v-model="passphrase"
-                  type="password"
-                  maxlength="1024"
-                  autocomplete="off"
-              /></label>
-            </template>
-            <label v-if="method === 'password' && canRememberPassword" class="remember-ssh enrollment-wide"
-              ><input v-model="rememberPassword" type="checkbox" />记住 SSH 密码（加密保存）</label
-            >
+            <SshSecretFields :secret="secret" :method="method" :can-remember="canRememberPassword" />
             <p class="muted small enrollment-wide">
               {{
                 firstUseAvailable && platform === 'linux'
@@ -366,35 +337,33 @@ const {
   background: var(--surface-soft);
   color: var(--text);
 }
-.enrollment-wide {
+.enrollment-form :deep(.enrollment-wide) {
   grid-column: 1/-1;
   margin: 0;
 }
-.enrollment-form label,
+.enrollment-form :deep(label),
 .enrollment-field {
   display: grid;
   gap: 5px;
   min-width: 0;
   font-size: 14px;
 }
-.enrollment-form input,
-.enrollment-form select,
-.enrollment-form textarea {
+.enrollment-form :deep(:is(input, select, textarea)) {
   font-size: 16px;
   min-width: 0;
   width: 100%;
 }
-.enrollment-form input:not([type='checkbox']),
+.enrollment-form :deep(input:not([type='checkbox'])),
 .enrollment-form select {
   min-height: 38px;
 }
-.enrollment-form .remember-ssh {
+.enrollment-form :deep(.remember-ssh) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
 }
-.enrollment-form .remember-ssh input {
+.enrollment-form :deep(.remember-ssh input) {
   width: auto;
   flex: none;
 }

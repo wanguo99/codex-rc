@@ -10,6 +10,70 @@ from pathlib import Path
 
 # Marker file, test path, source-line substitutions, replacement V references.
 REVIEWS = [
+    (
+        "features/connections/EnvironmentConnection.vue",
+        "proof-early-connections.test.mjs",
+        {
+            178: (
+                "assert.equal(await key.inputValue(), switchAway ? 'synthetic-current' : 'synthetic-original')",
+                "assert.equal(await key.inputValue(), 'synthetic-current')",
+            ),
+        },
+        {"V2231": [178]},
+    ),
+    (
+        "features/connections/EnvironmentConnection.vue",
+        "connection-auth.test.mjs",
+        {
+            84: (
+                "assert.equal(writes.at(-1).body.method, 'dedicated')",
+                "assert.equal(writes.at(-1).body.method, 'dedicated')",
+            ),
+            85: (
+                "assert.equal(writes.at(-1).body.revision, 'key-revision')",
+                "assert.equal(writes.at(-1).body.revision, 1)",
+            ),
+            90: (
+                "assert.deepEqual(writes.at(-1).body, { expectedRevision: 'key-revision' })",
+                "assert.deepEqual(writes.at(-1).body, { expectedRevision: 1 })",
+            ),
+            91: (
+                "assert.equal(await field(box, '授权新公钥后验证并替换').inputValue(), 'example-candidate')",
+                "assert.equal(await field(box, '授权新公钥后验证并替换').inputValue(), 'example-candidate')",
+            ),
+            100: ("assert.equal(op.path, 'connect')", "assert.equal(op.path, 'connect')"),
+            101: ("assert.equal(op.body.method, 'candidate')", "assert.equal(op.body.method, 'candidate')"),
+            102: (
+                "assert.equal(op.body.candidateId, 'candidate')",
+                "assert.equal(op.body.candidateId, 'candidate')",
+            ),
+            103: (
+                "assert.equal(op.body.revision, 'candidate-revision')",
+                "assert.equal(op.body.revision, 2)",
+            ),
+            104: (
+                "assert.equal(await box.locator('textarea[readonly]').inputValue(), 'example-candidate')",
+                "assert.equal(await box.locator('textarea[readonly]').inputValue(), 'example-candidate')",
+            ),
+            129: (
+                "assert.ok(await button(box, '保存名称').isDisabled())",
+                "assert.ok(await button(box, '保存名称').isDisabled())",
+            ),
+            134: (
+                "assert.deepEqual(writes.at(-1).body, { expectedRevision: 4, label: 'label-' + how })",
+                "assert.deepEqual(writes.at(-1).body, { expectedRevision: how === 'click' ? 4 : 5, label: 'label-' + how })",
+            ),
+        },
+        {
+            "V0292": [84, 85],
+            "V0293": [90],
+            "V0294": [90, 91],
+            "V0297": [100, 101, 102, 103, 104],
+            "V0301": [129, 134],
+            "V0302": [134],
+            "V0303": [134],
+        },
+    ),
     # The old fixture never left queued. Supply a final GET so closing the
     # progress window really does leave an idle workspace (W24-715).
     (

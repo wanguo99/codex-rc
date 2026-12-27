@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { EnvironmentEnrollment } from '../features/connections'
-import type { EnrollmentPort } from '../ports/enrollment'
-import EnvironmentConnection from '../EnvironmentConnection.vue'
-import type { components } from '../generated-api-v2'
+import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
+import EnvironmentConnection from './EnvironmentConnection.vue'
+import type { EnrollmentPort } from '../../ports/enrollment'
+import type { ConnectionPort, ManagedTarget as Target, ConnectionStatus } from '../../ports/connections'
 
-type Target = components['schemas']['TargetView']
 type View = 'all' | 'online' | 'pending' | 'failed'
 const props = defineProps<{
   enroll?: boolean
+  port: ConnectionPort
   enrollmentPort: EnrollmentPort
   targets: Target[]
   loading: boolean
@@ -19,7 +19,7 @@ const detailTarget = defineModel<string | null>('detailTarget', { required: true
 const emit = defineEmits<{
   refresh: []
   changed: []
-  status: [value: components['schemas']['ConnectionStatus']]
+  status: [value: ConnectionStatus]
   fail: [error: unknown]
   view: [target: string, create?: boolean]
 }>()
@@ -175,6 +175,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
         <EnvironmentConnection
           v-if="target.manageable && target.status !== 'disabled'"
           :target="target"
+          :port="port"
           :locked="locked"
           :open="detailTarget === target.id"
           @open="detailTarget ??= target.id"
@@ -183,6 +184,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
           @status="emit('status', $event)"
           @fail="emit('fail', $event)"
         >
+          <template #tools="input"><slot name="tools" v-bind="input" /></template>
           <template #actions>
             <button
               v-if="stateOf(target) === 'online'"

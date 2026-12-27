@@ -1,1 +1,2 @@
-export { default as EnvironmentEnrollment } from './EnvironmentEnrollment.vue'
+export { default as EnvironmentManager } from './EnvironmentManager.vue'
+export { useConnectionDirectory } from './useConnectionDirectory'

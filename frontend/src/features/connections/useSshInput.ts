@@ -1,5 +1,6 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { readSshKeyFile } from '../../sshKeyFile'
+import type { SshInput } from '../../ports/enrollment'
+import { readSshKeyFile } from './sshKeyFile'
 
 export function useSshInput(acceptsKey: () => boolean, error: Ref<string>) {
   const password = ref('')
@@ -33,6 +34,14 @@ export function useSshInput(acceptsKey: () => boolean, error: Ref<string>) {
       if (current()) error.value = readError = (cause as Error).message
     }
   }
+  function take(method: SshInput['method'], canRemember: boolean): SshInput {
+    const input =
+      method === 'password'
+        ? { method, password: password.value, remember: canRemember && rememberPassword.value }
+        : { method, privateKey: privateKey.value, passphrase: passphrase.value || null }
+    clearSecrets()
+    return input
+  }
   onBeforeUnmount(clearSecrets)
-  return { password, privateKey, passphrase, rememberPassword, clearSecrets, readKey }
+  return { password, privateKey, passphrase, rememberPassword, clearSecrets, readKey, take }
 }

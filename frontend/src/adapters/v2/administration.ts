@@ -1,3 +1,4 @@
+import { check, text } from './managementValue'
 import { managementFailure } from './managementFailure'
 import { isStubResponse, request, type ApiSchema } from '../../api'
 import type { AdministrationPort, ManagedUser, Ticket } from '../../ports/administration'
@@ -7,15 +8,10 @@ const tickets = '/api/v2/admin/account-tickets'
 const invites = '/api/v2/admin/open-invitations'
 const userPath = (id: string) => users + '/' + encodeURIComponent(id)
 
-function validate(ok: unknown): asserts ok {
-  if (!ok) throw new Error('响应无效，请刷新核对。')
-}
-
 const validCode = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_-]{32,128}$/.test(value)
-const text = (value: unknown) => typeof value === 'string' && !!value.trim()
 function user(row: ApiSchema<'UserView'>): ManagedUser {
   const { id, username, enabled, platformRole, departed = false, mustChangePassword = false } = row ?? {}
-  validate(
+  check(
     text(id) &&
       text(username) &&
       typeof enabled === 'boolean' &&
@@ -28,7 +24,7 @@ function user(row: ApiSchema<'UserView'>): ManagedUser {
 
 function ticket(row: ApiSchema<'TicketView'>): Ticket {
   const { id, username, purpose, expiresAt } = row ?? {}
-  validate(
+  check(
     text(id) &&
       (purpose === 'invite' || purpose === 'recovery') &&
       typeof username === 'string' &&
@@ -39,7 +35,7 @@ function ticket(row: ApiSchema<'TicketView'>): Ticket {
 }
 
 function items<T>(value: { items: T[] }) {
-  validate(Array.isArray(value.items))
+  check(Array.isArray(value.items))
   return value.items
 }
 
@@ -57,7 +53,7 @@ export const administrationPort: AdministrationPort = {
       if (isStubResponse(issued)) unavailable.push('定向邀请及恢复码')
       else
         for (const row of items(issued)) {
-          validate(text(row?.username))
+          check(text(row?.username))
           result.push(ticket(row))
         }
       if (isStubResponse(open)) unavailable.push('开放邀请')
@@ -74,7 +70,7 @@ export const administrationPort: AdministrationPort = {
         signal,
       ),
     )
-    validate(result.username === canonical(input.username) && result.platformRole === input.platformRole)
+    check(result.username === canonical(input.username) && result.platformRole === input.platformRole)
   },
   async generate(input, signal) {
     const result = await request<ApiSchema<'GeneratedUser'>>(
@@ -84,7 +80,7 @@ export const administrationPort: AdministrationPort = {
       signal,
     )
     const created = user(result.user)
-    validate(
+    check(
       created.username === canonical(input.username) &&
         created.platformRole === input.platformRole &&
         text(result.initialPassword),
@@ -100,7 +96,7 @@ export const administrationPort: AdministrationPort = {
         signal,
       ),
     )
-    validate(result.id === id && result.platformRole === platformRole)
+    check(result.id === id && result.platformRole === platformRole)
   },
   async setEnabled(id, enabled, signal) {
     const result = user(
@@ -111,11 +107,11 @@ export const administrationPort: AdministrationPort = {
         signal,
       ),
     )
-    validate(result.id === id && result.enabled === enabled)
+    check(result.id === id && result.enabled === enabled)
   },
   async offboard(id, signal) {
     const result = user(await request<ApiSchema<'UserView'>>(userPath(id) + '/offboard', {}, 'POST', signal))
-    validate(result.id === id && result.departed && !result.enabled)
+    check(result.id === id && result.departed && !result.enabled)
   },
   async temporaryPassword(id, password, signal) {
     const result = await request<ApiSchema<'AcceptedResponse'>>(
@@ -124,7 +120,7 @@ export const administrationPort: AdministrationPort = {
       'POST',
       signal,
     )
-    validate(result.accepted === true)
+    check(result.accepted === true)
   },
   async issue(input, signal) {
     const invite = 'expiresInSeconds' in input
@@ -135,7 +131,7 @@ export const administrationPort: AdministrationPort = {
         'POST',
         signal,
       )
-      validate(text(result.id) && Number.isFinite(result.expiresAt) && validCode(result.code))
+      check(text(result.id) && Number.isFinite(result.expiresAt) && validCode(result.code))
       return { username: '', code: result.code, expiresAt: result.expiresAt }
     }
     const purpose = invite ? 'invite' : 'recovery'
@@ -146,9 +142,7 @@ export const administrationPort: AdministrationPort = {
       signal,
     )
     const value = ticket(result)
-    validate(
-      value.username === canonical(input.username) && value.purpose === purpose && validCode(result.code),
-    )
+    check(value.username === canonical(input.username) && value.purpose === purpose && validCode(result.code))
     return { username: value.username, code: result.code, expiresAt: value.expiresAt }
   },
   async revoke(id, signal) {
@@ -158,7 +152,7 @@ export const administrationPort: AdministrationPort = {
       'DELETE',
       signal,
     )
-    validate(result.accepted === true)
+    check(result.accepted === true)
   },
   failure: managementFailure,
 }
