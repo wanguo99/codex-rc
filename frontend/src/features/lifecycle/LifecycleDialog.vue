@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { backdropDismiss } from './shared/browser/backdropDismiss'
+import { backdropDismiss } from '../../shared/browser/backdropDismiss'
 import { defineAsyncComponent, onMounted, ref } from 'vue'
-import type { DeleteDiagnostics, MenuLifecycleAction } from './domain/lifecycle'
-import type { ThreadSummary } from './types'
-import { useDialogFocus } from './shared/accessibility/dialogFocus'
+import type { DeleteDiagnostics, MenuLifecycleAction } from '../../domain/lifecycle'
+import type { ThreadSummary } from '../../domain/session'
+import { useDialogFocus } from '../../shared/accessibility/dialogFocus'
 const props = defineProps<{
   thread: ThreadSummary
   action: MenuLifecycleAction
@@ -14,7 +14,7 @@ const props = defineProps<{
   inspect: (signal: AbortSignal) => Promise<DeleteDiagnostics>
   perform: (name: string, savedSideChatIds?: string[]) => Promise<boolean>
 }>()
-const DeleteCheck = defineAsyncComponent(() => import('./DeleteCheck.vue'))
+const DeleteCheck = defineAsyncComponent(() => import('../../DeleteCheck.vue'))
 const inspecting = ref(false)
 const emit = defineEmits<{ close: []; done: []; records: [] }>()
 const { trap } = useDialogFocus()

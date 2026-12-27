@@ -232,10 +232,41 @@ def adapt(tests: Path):
     recovery = (tests.parent / "run/frontend/src/application/runtime/useWorkspaceRecovery.ts").exists()
     realtime = (tests.parent / "run/frontend/src/adapters/events/transcript.ts").exists()
     navigation = (tests.parent / "run/frontend/src/features/navigation/index.ts").exists()
-    for path in sorted([*tests.rglob("*.test.mjs"), *tests.glob("connection-fixture.mjs")]):
+    for path in sorted(
+        [
+            *tests.rglob("*.test.mjs"),
+            *tests.glob("connection-fixture.mjs"),
+            *tests.glob("terminal-fixture.mjs"),
+        ]
+    ):
         original = path.read_text()
         text = revise(tests, path, original)
         text = management_fixtures.adapt(source, path, text)
+        engine = os.environ.get("PLAYWRIGHT_BROWSER")
+        if path.name == "review-menu-keys.test.mjs" and engine == "webkit":
+            # WebKit sends a compatibility mouse click after a real touch. Record
+            # the trusted pointerdown on the exact same button, retaining the
+            # click's isTrusted, target, detail and all keyboard assertions.
+            setup = "window.activated = []"
+            kind = "event.detail === 0 ? 'keyboard' : event.pointerType"
+            if text.count(setup) != 1 or text.count(kind) != 1:
+                raise ValueError("Review menu pointer observation")
+            text = text.replace(
+                setup,
+                setup + "; let pointer; el.addEventListener('pointerdown', "
+                "e => { if (e.isTrusted) pointer = e.pointerType }, { once: true })",
+            ).replace(kind, "event.detail === 0 ? 'keyboard' : pointer")
+        if path.name == "terminal-fixture.mjs" and engine == "firefox":
+            # Firefox discards DataTransfer from a constructed ClipboardEvent.
+            # Give the isolated synthetic paste the same bytes as other engines.
+            dispatch = "node.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))"
+            if text.count(dispatch) != 1:
+                raise ValueError("Review terminal paste fixture")
+            text = text.replace(
+                dispatch,
+                "const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }); "
+                "Object.defineProperty(event, 'clipboardData', { value: clipboardData }); node.dispatchEvent(event)",
+            )
         if path.name == "review-editor-keys.test.mjs" and os.environ.get("PLAYWRIGHT_BROWSER") in (
             "firefox",
             "webkit",

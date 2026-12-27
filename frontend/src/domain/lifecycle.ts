@@ -2,6 +2,12 @@ import type { EnvironmentScope, SessionRef } from './scope'
 import type { ThreadSummary } from './session'
 import type { CommandRecord } from './operation'
 
+export class PriorLifecycleOperationError extends Error {
+  constructor() {
+    super('请先核对上次会话操作。')
+  }
+}
+
 export type LifecycleAction = 'rename' | 'archive' | 'unarchive' | 'delete'
 export type MenuLifecycleAction = Exclude<LifecycleAction, 'archive'>
 export type QuickLifecycleAction = Extract<LifecycleAction, 'rename' | 'delete'>

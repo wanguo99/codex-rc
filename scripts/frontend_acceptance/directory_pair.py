@@ -1,13 +1,8 @@
 """Disposable Linux directory selection, SFTP creation and native session checks."""
 
-import argparse
-import asyncio
-from pathlib import Path
-import tempfile
-
-from runtime_pair import probe
-from runtime_pair_targets import Target, server
-from rust_fixture import ACTIVE, ENROLL, SAVED, login, success
+from runtime_pair_targets import Target
+from rust_fixture import ACTIVE, SAVED
+from single_target import run_single
 
 
 class DirectoryTarget(Target):
@@ -34,7 +29,7 @@ class DirectoryTarget(Target):
             return {"thread": self.meta(thread)}
         return await super().rpc(ws, method, params)
 
-    def verify(self):
+    def verify(self, _mode):
         assert self.auth and set(self.paths) == {self.expected_path}
         assert len(self.created) == 1
         assert self.loaded == {ACTIVE, *self.created}
@@ -51,33 +46,5 @@ class DirectoryTarget(Target):
         assert {p.name for p in (self.file_root / "workspace").iterdir()} == {"session-dir", "example"}
 
 
-async def run(home, binary, narrow):
-    async with DirectoryTarget(home / "alpha").listen() as host:
-        pin = home / "known_hosts"
-        pin.write_bytes((host.root / "known_hosts").read_bytes())
-        pin.chmod(0o600)
-        async with server(home, pin, binary) as (port, root, password):
-            async with login(f"https://127.0.0.1:{port}", root, password) as client:
-                record = success(await client.post(ENROLL, json={**host.enrollment(), "label": host.account}))
-                assert record["state"] == "online" and record["connectionEpoch"]
-                await probe(
-                    "rust" if binary else "python",
-                    port,
-                    root / "tls.crt",
-                    password,
-                    "directory_pair.mjs",
-                    narrow=narrow,
-                )
-                host.verify()
-
-
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rust-binary", type=Path)
-    parser.add_argument("--narrow", action="store_true")
-    args = parser.parse_args()
-    if not __debug__:
-        parser.error("Run with assertions enabled")
-    binary = args.rust_binary.resolve(strict=True) if args.rust_binary else None
-    with tempfile.TemporaryDirectory(prefix="fe4-directory-") as directory:
-        asyncio.run(run(Path(directory), binary, args.narrow))
+    run_single(DirectoryTarget, "directory_pair.mjs", __doc__)

@@ -32,7 +32,7 @@ function check(id, valid, scope) {
   const ref = new Error().stack
     .split('\n')[2]
     .match(
-      /((?:registry_fixture|account_pair|administration_pair|connection_pair|catalog_pair|directory_pair)\.mjs:\d+):/,
+      /((?:registry_fixture|account_pair|administration_pair|connection_pair|catalog_pair|directory_pair|lifecycle_pair)\.mjs:\d+):/,
     )[1]
   assert.ok(valid)
   report.checks.push({ id, scope, ...device, check: 'scripts/frontend_acceptance/' + ref })
@@ -95,7 +95,7 @@ async function pair(execute) {
     report.failed = stage
     report.line = Number(
       error.stack?.match(
-        /(?:registry_fixture|account_pair|administration_pair|connection_pair|catalog_pair|directory_pair)\.mjs:(\d+):/,
+        /(?:registry_fixture|account_pair|administration_pair|connection_pair|catalog_pair|directory_pair|lifecycle_pair)\.mjs:(\d+):/,
       )?.[1] || 0,
     )
     report.kind =

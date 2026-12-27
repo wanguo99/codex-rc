@@ -35,7 +35,7 @@ const { useSessionList } = await vite.ssrLoadModule('/src/features/catalog/sessi
 const { catalogFailure, messageTimeRetryDelay } = await vite.ssrLoadModule('/src/workspace/readFailure.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/features/catalog/sessionPaginationStore.ts')
 const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
-const { useSessionManagement } = await vite.ssrLoadModule('/src/workspace/sessionManagementStore.ts')
+const { useSessionManagement } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionManagement.ts')
 const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sessionInteractionStore.ts')
 const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
   '/src/workspace/interactionSnapshotReads.ts',
@@ -3232,4 +3232,135 @@ test('manual ordering refuses a stale or misrouted preference view before a writ
       undefined,
     )
   }
+})
+
+// FE4.6. These ports are synthetic. A delayed confirmation may arrive after
+// selection or permission changes without granting access to the new view.
+test('creation: defaults, exact late receipt, and no model or rename replay after a stale selection', async () => {
+  const { useSessionCreation } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionCreation.ts')
+  const stale = Promise.withResolvers()
+  const calls = []
+  let current = true,
+    authorized = true
+  const choice = { directoryId: '/fixture/new', directoryToken: 'choice' }
+  const receipt = { action: 'create', resourceId: 'same', state: 'confirmed', id: 'this' }
+  const creation = useSessionCreation(
+    {
+      createTargets: ref([east, west]),
+      selectedEnvironment: ref('east'),
+      selected: ref(west),
+      lifecycleCurrent: () => authorized,
+      identityCurrent: () => authorized,
+      sameSelection: () => current,
+      readCreationModels: () => {
+        calls.push('models')
+        return stale.promise
+      },
+      lifecycle: {
+        pendingFor: () => [{ id: 'this' }],
+        async submit(command, valid, eligible) {
+          calls.push(command)
+          assert.ok(valid() && eligible())
+          current = false
+          return receipt
+        },
+        async inspect(subject, valid) {
+          assert.equal(valid(), true)
+          calls.push(subject)
+          return [{ ...receipt, id: 'other', resourceId: 'wrong' }, receipt]
+        },
+      },
+      openLifecycleResult: (scope, result) => calls.push([scope, result.resourceId]),
+      refreshCommandControl: () => calls.push('refresh'),
+      applyModel: () => calls.push('settings'),
+    },
+    ref(''),
+  ).value
+  assert.equal(creation.initialTarget, 'east')
+  assert.deepEqual(creation.pending(east), ['this'])
+  const ctl = new AbortController()
+  const first = creation.models(east, ctl.signal)
+  authorized = false
+  stale.resolve({ available: true, items: [] })
+  await assert.rejects(first, /登录身份已变化/)
+  await assert.rejects(creation.models(east, ctl.signal), /登录身份已变化/)
+  assert.deepEqual(calls, ['models'])
+  authorized = true
+  await creation.create(east, choice, '显式命名', { model: 'fixture' }, () => current)
+  assert.deepEqual(calls, ['models', { kind: 'create', scope: east, ...choice }])
+  current = true
+  await creation.check(east, 'this', () => current)
+  assert.deepEqual(calls.slice(2), [{ target: 'east', threadId: null }, [east, 'same']])
+})
+
+test('entry: only explicit attach or recovery for the same target, thread and epoch', async (t) => {
+  const { useSessionEntry } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionEntry.ts')
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const selected = ref({ ...east, threadId: 'same' })
+  const current = ref({ ...selected.value, loaded: true, thread: thread('same', 1) })
+  const control = ref({ thread: { attached: false }, attachmentPending: true })
+  const archived = ref(false)
+  const pending = ref([])
+  const calls = []
+  let switchWhileReading = false
+  const entry = scope.run(() =>
+    useSessionEntry(
+      {
+        selected,
+        current,
+        control,
+        archived,
+        lifecycleCurrent: () => true,
+        sameSelection: (row) => rowKey(row) === rowKey(selected.value),
+        lifecycle: {
+          busy: ref(false),
+          pendingFor: () => pending.value,
+          async submit(command, valid, eligible) {
+            assert.equal(command.kind, 'resume')
+            assert.ok(valid() && eligible())
+            calls.push(rowKey(command.scope))
+            if (switchWhileReading) selected.value = { ...west, threadId: 'same' }
+            return { state: 'confirmed', action: 'resume', resourceId: 'same' }
+          },
+        },
+        refreshCommandControl: async (force) => calls.push(['refresh', force]),
+        openLifecycleResult: (row, _, id) => calls.push(['open', rowKey(row), id]),
+        schedule() {},
+      },
+      ref(''),
+    ),
+  )
+  const key = rowKey(selected.value)
+  assert.ok(entry.sessionSyncing.value)
+  await entry.enterSession()
+  assert.deepEqual(calls, [])
+  control.value.attachmentPending = false
+  current.value.thread.attached = false
+  current.value.thread.planReleasePending = true
+  assert.ok(entry.releaseNote.value)
+  assert.equal(entry.sessionEntry.value, null)
+  current.value.thread.planReleasePending = false
+  assert.equal(entry.sessionEntry.value.action, 'attach')
+  assert.deepEqual(calls, [])
+  await entry.enterSession()
+  assert.deepEqual(calls, [key, ['refresh', true]])
+  current.value.loaded = false
+  current.value.thread.status = 'notLoaded'
+  current.value.thread.pendingUncertain = true
+  assert.equal(entry.sessionEntry.value, null)
+  current.value.thread.pendingUncertain = false
+  archived.value = true
+  assert.equal(entry.sessionEntry.value, null)
+  archived.value = false
+  assert.equal(entry.sessionEntry.value.action, 'resume')
+  pending.value = [{ id: 'pending' }]
+  await entry.enterSession()
+  assert.equal(calls.length, 2)
+  pending.value = []
+  await entry.enterSession()
+  assert.deepEqual(calls.slice(2), [key, ['open', key, 'same']])
+  switchWhileReading = true
+  await entry.enterSession()
+  assert.deepEqual(calls.slice(4), [key])
 })

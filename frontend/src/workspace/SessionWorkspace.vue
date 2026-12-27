@@ -97,7 +97,7 @@ import {
   type SessionRowRef as Row,
 } from '../features/catalog'
 import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
-import { useSessionManagement } from './sessionManagementStore'
+import { useSessionManagement, loadWorkspaceDialog, loadLifecycleDialog } from '../features/lifecycle'
 import { matchesSession } from '../appearance'
 import { useSessionInteractions } from './sessionInteractionStore'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
@@ -1173,15 +1173,10 @@ const {
   },
   schedule,
 })
-const WorkspaceDialog = useDialogLoader(
-  () => creationOpen.value,
-  () => import('../WorkspaceDialog.vue'),
-  closeCreate,
-  showToast,
-)
+const WorkspaceDialog = useDialogLoader(() => creationOpen.value, loadWorkspaceDialog, closeCreate, showToast)
 const LifecycleDialog = useDialogLoader(
   () => !!(managedRow.value && managementAction.value),
-  () => import('../LifecycleDialog.vue'),
+  loadLifecycleDialog,
   closeManagementAction,
   showToast,
 )

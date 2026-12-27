@@ -449,3 +449,50 @@ test('receipt reconciliation stops if a response outlives the identity or target
     }
   }
 })
+
+test('lifecycle: stale permission or operation reads cannot start another request', async (t) => {
+  const scope = { target: 'east', epoch: 'first', threadId: 'same' }
+  const entry = { target: scope.target, threadId: scope.threadId, action: 'resume', id: crypto.randomUUID() }
+  replaceGlobal(t, 'sessionStorage', { getItem: () => JSON.stringify([entry]), setItem: () => {} })
+  for (const expired of ['identity', 'target'])
+    for (const step of ['permission', 'list']) {
+      const calls = []
+      let valid = true
+      const response = (name, value) => {
+        calls.push(name)
+        if (step === name) valid = false
+        return Promise.resolve(value)
+      }
+      let lifecycle
+      await renderToString(
+        createSSRApp({
+          setup() {
+            lifecycle = useLifecycle(
+              {
+                readLifecyclePermissions: () => response('permission', { manage: true }),
+                readLifecycleOperations: () => response('list', []),
+                readLifecycleOperation: () => response('record', { ...entry, state: 'confirmed' }),
+                submitLifecycle: () => response('write', { ...entry, state: 'confirmed' }),
+              },
+              {},
+              () => true,
+              () => expired !== 'identity' || valid,
+              () => expired !== 'target' || valid,
+              () => {},
+              () => scope,
+            )
+            return () => null
+          },
+        }),
+      )
+      const current = () => expired !== 'target' || valid
+      const result =
+        step === 'permission'
+          ? lifecycle.submit({ kind: 'resume', scope }, current)
+          : lifecycle.inspect(scope, current)
+      await assert.rejects(result, /登录身份已变化/)
+      assert.deepEqual(calls, [step], expired + ' during ' + step)
+      assert.equal(lifecycle.pendingFor(scope).length, 1)
+      assert.equal(lifecycle.busy.value, false)
+    }
+})

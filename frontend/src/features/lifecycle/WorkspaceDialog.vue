@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { backdropDismiss } from './shared/browser/backdropDismiss'
+import { backdropDismiss } from '../../shared/browser/backdropDismiss'
 import { computed, ref, watch } from 'vue'
-import { DirectoryBrowser, useDirectoryPicker, type DirectorySource } from './features/directories'
-import type { ModelChoice, ModelOption } from './domain/usage'
-import type { LifecyclePort } from './adapters/ports'
-import type { DirectorySelection } from './domain/lifecycle'
-import { scopeKey, type EnvironmentScope } from './domain/scope'
-import { useDialogFocus } from './shared/accessibility/dialogFocus'
+import { DirectoryBrowser, useDirectoryPicker, type DirectorySource } from '../directories'
+import type { ModelChoice, ModelOption } from '../../domain/usage'
+import type { SessionManagementOptions } from './sessionActions'
+import type { DirectorySelection } from '../../domain/lifecycle'
+import { scopeKey, type EnvironmentScope } from '../../domain/scope'
+import { useDialogFocus } from '../../shared/accessibility/dialogFocus'
 
 const props = defineProps<{
   scoped: DirectorySource & {
     targets: (EnvironmentScope & { label: string })[]
     initialTarget: string
-    models: LifecyclePort['readCreationModels']
+    models: SessionManagementOptions['readCreationModels']
     create: (
       scope: EnvironmentScope,
       choice: DirectorySelection,

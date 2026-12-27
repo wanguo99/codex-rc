@@ -169,3 +169,90 @@ test('an explicit supplement cannot follow a replacement turn at preflight', () 
     assert.equal(commandWrites.length, 0)
     assert.equal(await input.inputValue(), '仅补充原来的任务')
   }))
+
+test('lifecycle: a double activation creates one request, preserves the form on refusal and waits for correction', async () => {
+  await loggedIn(async ({ page, lifecycleWrites, commandWrites }) => {
+    const pending = Promise.withResolvers()
+    const writes = []
+    let models = 0
+    await page.route('**/targets/west/models?*', (route) => {
+      if (++models === 1)
+        return route.fulfill({
+          status: 503,
+          json: { code: 'TARGET_READ_UNAVAILABLE', detail: '合成读取失败' },
+        })
+      return route.fallback()
+    })
+    await page.route('**/targets/west/threads', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      writes.push(route.request().postDataJSON())
+      if (writes.length !== 1) return route.fallback()
+      await pending.promise
+      return route.fulfill({
+        status: 409,
+        json: {
+          phase: 'before_dispatch',
+          code: 'BAD_DIRECTORY',
+          nextAction: 'correct',
+          detail: '请重新确认工作目录',
+        },
+      })
+    })
+    await page.getByRole('button', { name: '新建会话', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
+    const button = (name) => dialog.getByRole('button', { name, exact: true })
+    const target = dialog.getByLabel('新建会话连接')
+    await target.selectOption('west')
+    await dialog.getByText(/模型列表不可用/).waitFor()
+    assert.equal(models, 1)
+    await button('重试').click()
+    const model = dialog.getByLabel('初始模型')
+    await model.selectOption('fixture-next')
+    await model.selectOption('')
+    assert.equal(models, 2)
+    await button('工作目录').click()
+    await button('加载更多目录').click()
+    await dialog.getByRole('radio', { name: /west-page-two/ }).check()
+    await button('选择此目录').click()
+    const name = dialog.getByLabel('会话名（可选）')
+    const create = button('创建会话')
+    await name.fill('📚'.repeat(121))
+    assert.ok(await create.isDisabled())
+    await dialog.getByText(/最多 120 个字符/).waitFor()
+    await name.fill('📚'.repeat(120))
+    assert.ok(await create.isEnabled())
+    const post = page.waitForRequest(
+      (req) => req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/targets/west/threads'),
+    )
+    try {
+      await create.evaluate((el) => {
+        el.click()
+        el.click()
+      })
+      await post
+      assert.ok(await button('创建中…').isDisabled())
+      assert.ok(await target.isDisabled())
+      assert.ok(await button('关闭新建会话').isDisabled())
+      await page.keyboard.press('Escape')
+      assert.ok(await dialog.isVisible())
+    } finally {
+      pending.resolve()
+    }
+    await dialog.getByText('请重新确认工作目录').waitFor()
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].cwd, '/fixture/west-page-two')
+    assert.equal(await name.inputValue(), '📚'.repeat(120))
+    assert.equal(await target.inputValue(), 'west')
+    assert.equal(await model.inputValue(), '')
+    assert.equal(lifecycleWrites.length, 0)
+    assert.ok(await create.isEnabled())
+    await name.fill('  修订后的名称  ')
+    await create.click()
+    await page.getByRole('heading', { name: '修订后的名称', exact: true }).waitFor()
+    assert.equal(writes.length, 2)
+    assert.notEqual(writes[0].operationId, writes[1].operationId)
+    assert.equal(lifecycleWrites.length, 2)
+    assert.equal(lifecycleWrites[1].body.name, '修订后的名称')
+    assert.equal(commandWrites.length, 0)
+  })
+})

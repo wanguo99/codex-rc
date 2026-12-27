@@ -4,6 +4,7 @@ import { ApiError, definitelyNotSent, opaqueId } from '../api'
 import { connectionText } from '../connectionText'
 import { operationBlocked, operationKey, sameOperationId } from '../domain/operation'
 import {
+  PriorLifecycleOperationError,
   batchItemSettled,
   lifecyclePermission,
   lifecycleSubject,
@@ -17,12 +18,6 @@ import {
 import { scopeKey, type EnvironmentScope, type IdentityContext, type SessionRef } from '../domain/scope'
 import { useOperationJournal, type WaitingOperation } from './operationJournal'
 import { useReceiptChecks } from './receiptChecks'
-
-export class PriorLifecycleOperationError extends Error {
-  constructor() {
-    super('请先核对上次会话操作。')
-  }
-}
 
 type BatchReceipt = {
   batch: LifecycleBatch
@@ -104,7 +99,14 @@ export function useLifecycle(
     )
   }
   async function reconcile(subject: LifecycleSubject, signal: AbortSignal, current: () => boolean) {
+    // Permission, summary and exact receipt reads are separate awaits.
+    // Stop before the next request when identity or target changed meanwhile.
+    function verify() {
+      if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
+    }
+    verify()
     const records = await adapter.readLifecycleOperations(subject, signal)
+    verify()
     const known = new Map(records.map((record) => [operationKey(record.id), record]))
     const pending = await Promise.all(
       pendingFor(subject).map(async (entry): Promise<LifecycleRecord> => {
@@ -133,7 +135,7 @@ export function useLifecycle(
         }
       }),
     )
-    if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
+    verify()
     for (const result of pending) reviewKnown(subject, result)
     return { records, pending }
   }
@@ -142,7 +144,6 @@ export function useLifecycle(
     busy.value = true
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     try {
-      if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
       const result = await reconcile(subject, signal, current)
       if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
       return result.pending
