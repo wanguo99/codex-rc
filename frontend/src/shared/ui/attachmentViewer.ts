@@ -1,2 +1,4 @@
 import { defineAsyncComponent } from 'vue'
-export default defineAsyncComponent(() => import('./AttachmentPreview.vue'))
+
+export const loadAttachmentPreview = () => import('./AttachmentPreview.vue')
+export default defineAsyncComponent(loadAttachmentPreview)

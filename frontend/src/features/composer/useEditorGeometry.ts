@@ -112,12 +112,16 @@ export function useEditorGeometry(area: Ref<HTMLTextAreaElement | null>) {
       if (typeof ResizeObserver !== 'undefined') {
         let lastHeight = 0
         resizeObserver = new ResizeObserver(([entry]) => {
+          // WebKit can report a transient zero size during a lazy preview.
+          // Use the delivered box so we never force a new layout here.
+          const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
+          if (!width) return
           // Keep an end caret visible when the soft keyboard shrinks a multiline editor.
           const height = entry.contentRect.height
           if (height < lastHeight && document.activeElement === el && el.selectionStart === el.value.length)
             el.scrollTop = el.scrollHeight
           lastHeight = height
-          if (Math.abs(el.getBoundingClientRect().width - measuredWidth) > 0.5) scheduleResize()
+          if (Math.abs(width - measuredWidth) > 0.5) scheduleResize()
         })
         resizeObserver.observe(el)
       }

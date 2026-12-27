@@ -1,6 +1,7 @@
 import { onScopeDispose, ref, useTemplateRef, watch, type Ref } from 'vue'
 import { sessionRefKey as rowKey, type SessionRef } from '../../domain/scope'
 import type { ProjectFilePort } from '../../ports/projectFiles'
+import { loadAttachmentPreview } from '../../shared/ui/attachmentViewer'
 import type { useSessionDrafts } from './draftsStore'
 import { useProjectFileUpload } from './projectFileUpload'
 
@@ -73,6 +74,9 @@ export function useAttachments(
       const nextImages = [...drafts.attachments(scope)]
       const nextFiles = [...drafts.fileAttachments(scope)]
       const { overflow, error } = await prepareAttachments(picked, nextImages, nextFiles, replace, valid)
+      // Keep the editor stable while the first preview and its styles load.
+      // Never release a send or apply a selection that changed while waiting.
+      if ((nextImages.length || nextFiles.length) && valid()) await loadAttachmentPreview()
       if (!valid()) return
       drafts.updateImages(scope.target, scope.epoch, scope.threadId, nextImages)
       drafts.updateFiles(scope.target, scope.epoch, scope.threadId, nextFiles)

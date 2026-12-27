@@ -19,6 +19,7 @@ import type { readingPositions, ReadingMark } from './readingPositions'
 import { createTimelineCache, sameBinding, type TimelineBinding } from './timelineCache'
 import { useHistoryWindow } from './historyWindow'
 import { createReadingAnchor } from './readingAnchor'
+import { createFrameScheduler } from '../shared/browser/viewport'
 import { messageKey } from '../messageSearch'
 import { ApiError, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 
@@ -499,9 +500,10 @@ export function useTranscriptReader(
     [chat, content],
     ([viewport, messages], _previous, cleanup) => {
       if (!viewport || !messages) return
-      let active = true
-      const observer = new ResizeObserver(() => {
-        if (!active || adjusting || liveAdjusting || keepReplyStart(viewport)) return
+      // WebKit can briefly collapse the editor while a preview is loading.
+      // Read the updated geometry together on the next frame.
+      const layout = createFrameScheduler(() => {
+        if (adjusting || liveAdjusting || keepReplyStart(viewport)) return
         // Font or toolbar layout can settle in the same frame as a wheel
         // gesture. Handle the scroll even if resize is delivered first.
         if (viewport.scrollTop !== previousTop && manualScroll(viewport)) return scroll()
@@ -511,11 +513,12 @@ export function useTranscriptReader(
           rememberGeometry(viewport)
         }
       })
+      const observer = new ResizeObserver(layout.schedule)
       observer.observe(viewport)
       observer.observe(messages)
       cleanup(() => {
-        active = false
         observer.disconnect()
+        layout.cancel()
       })
     },
     { flush: 'post' },
