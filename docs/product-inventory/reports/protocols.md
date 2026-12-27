@@ -2,7 +2,7 @@
 
 [清单首页](../README.md) · [运行验证](verification.md) · [Rust 差距](gaps.md) · [固定提交](../baseline.json)
 
-按主线产品 `014c2f5e` 核对。Rust 对照取自 `f4d78516`，保留后端分支 `76d85e70` 的路由分类。合计 **140 个操作编号**。一个 WebSocket 编号可关联多条消息或控制行为，一个页面编号也可包含多个地址。
+原始全量核对使用 `014c2f5e`。本轮按 `ee625a36` 更新 [H015](#h015)、[H016](#h016)、[E08](#e08) 和相关交互归属。Rust 对照取自 `f4d78516`，保留后端分支 `76d85e70` 的路由分类。合计 **140 个操作编号**。一个 WebSocket 编号可关联多条消息或控制行为，一个页面编号也可包含多个地址。
 
 | 要查的内容 | 阅读入口 | 完整导出 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 
 会话换位从 [W09-106](../interactions/W09-02.md#w09-106) 或 [W09-107](../interactions/W09-02.md#w09-107) 查到 [F21-031](../features/F21.md#f21-031)。同层有可移动的相邻会话时，按上键或下键都走 [H114](#h114)。一笔请求可以涉及多个目标，成功后 [E04](#e04) 提示版本变化，其他页面按需通过 [H073](#h073) 重读。Rust 的 [H114](#h114) 路由未注册且未声明占位。原版、当前页面及组合包均复现单目标和跨目标排序 405，见 [OBS-01](gaps.md#obs-01)。
 
-选择未完成阶段优先显示，从 [W24-786](../interactions/W24-08.md#w24-786) 查到 [F21-136](../features/F21.md#f21-136)。[H016](#h016) 提交整份个人设置，包括常用操作 `sessionMenuActions`、全部操作顺序 `sessionMenuOrder` 和计划阶段顺序 `planStageOrder`。另一设备的 [W22-224](../interactions/W22-03.md#w22-224) 收到 [E08](#e08) 后按修订通过 [H015](#h015) 回读。显示阶段的 [W19-788](../interactions/W19-08.md#w19-788) 依赖 [H088](#h088) 的详情和 [H015](#h015) 的设置，本身不发请求。对照 Rust 的 [H016](#h016) 实现，普通完整设置被旧结构拒绝。两种菜单字段、`planStageOrder` 中任一出现均为 422，见 [OBS-02](gaps.md#obs-02)。详见[偏好的存储和缺省规则](#plan-order)。
+在工作计划的“全部阶段”或“上次阶段”右侧选择未完成优先，从 [W24-786](../interactions/W24-08.md#w24-786) 查到 [F21-136](../features/F21.md#f21-136)。[H016](#h016) 提交整份个人设置，包括常用操作 `sessionMenuActions`、全部操作顺序 `sessionMenuOrder`、阶段顺序 `planStageOrder` 及[两个聊天偏好](#chat-controls)。另一设备的 [W22-224](../interactions/W22-03.md#w22-224) 收到 [E08](#e08) 后按修订通过 [H015](#h015) 回读。显示阶段的 [W19-788](../interactions/W19-08.md#w19-788) 依赖 [H088](#h088) 的详情和 [H015](#h015) 的设置，本身不发请求。对照 Rust 的 [H016](#h016) 实现，普通完整设置被旧结构拒绝。两种菜单字段、`planStageOrder` 中任一出现均为 422，见 [OBS-02](gaps.md#obs-02)。详见[偏好的存储和缺省规则](#plan-order)。
 
 ### 如何读绑定和依赖
 
@@ -200,20 +200,20 @@
 
 #### H015　`GET /api/v2/appearance`
 
-按工作区和用户读取个人库中外观与修订，联查 `session_menus` 的常用操作及全部操作顺序，有外观记录但缺菜单字段时使用默认值。事务内复核登录，无记录时尝试导入同作用域旧设置并转换旧状态栏、宽度和勿扰字段，无设置返回 revision=0、settings=null。超并发上限或读取失败报错。同时联查 `plan_preferences.stage_order`，有外观但旧表无对应值时按 reverse 读取。
+按工作区和用户读取个人库中外观与修订，联查 `session_menus` 的常用操作及全部操作顺序，有外观记录但缺菜单字段时使用默认值。事务内复核登录，无记录时尝试导入同作用域旧设置并转换旧状态栏、宽度和勿扰字段，无设置返回 revision=0、settings=null。超并发上限或读取失败报错。同时联查 `plan_preferences.stage_order`，有外观但旧表无对应值时按 reverse 读取。 联查个人库 chat_controls，旧设置无该记录时默认左滑打开计划，三个聊天按钮均开启。
 
-- **业务归属**　[F14-014](../features/F14.md#f14-014)、[F20-036](../features/F20.md#f20-036)、[F21-005](../features/F21.md#f21-005)、[F21-007](../features/F21.md#f21-007)、[F21-063](../features/F21.md#f21-063)、[F21-085](../features/F21.md#f21-085)、[F21-088](../features/F21.md#f21-088)、[F21-089](../features/F21.md#f21-089)、[F21-090](../features/F21.md#f21-090)、[F21-093](../features/F21.md#f21-093)、[F21-106](../features/F21.md#f21-106)、[F21-108](../features/F21.md#f21-108)、[F21-136](../features/F21.md#f21-136)、[F21-138](../features/F21.md#f21-138)、[F21-139](../features/F21.md#f21-139)、[F22-024](../features/F22.md#f22-024)、[F22-025](../features/F22.md#f22-025)
-- 直接绑定 44（[W22-224](../interactions/W22-03.md#w22-224)）　·　上游依赖 699（[W19-788](../interactions/W19-08.md#w19-788)）
+- **业务归属**　[F14-014](../features/F14.md#f14-014)、[F20-036](../features/F20.md#f20-036)、[F21-005](../features/F21.md#f21-005)、[F21-007](../features/F21.md#f21-007)、[F21-063](../features/F21.md#f21-063)、[F21-085](../features/F21.md#f21-085)、[F21-088](../features/F21.md#f21-088)、[F21-089](../features/F21.md#f21-089)、[F21-090](../features/F21.md#f21-090)、[F21-093](../features/F21.md#f21-093)、[F21-106](../features/F21.md#f21-106)、[F21-108](../features/F21.md#f21-108)、[F21-136](../features/F21.md#f21-136)、[F21-138](../features/F21.md#f21-138)、[F21-139](../features/F21.md#f21-139)、[F21-140](../features/F21.md#f21-140)、[F21-141](../features/F21.md#f21-141)、[F22-024](../features/F22.md#f22-024)、[F22-025](../features/F22.md#f22-025)
+- 直接绑定 45（[W22-224](../interactions/W22-03.md#w22-224)）　·　上游依赖 706（[W19-788](../interactions/W19-08.md#w19-788)）
 - 已接入　·　[主线处理器](#routes-015) `create_app.get_appearance`　·　Rust 注册。读取为旧版外观。缺少两组菜单字段和计划顺序的同主体联读，见 [F21-090](../features/F21.md#f21-090)、[F21-138](../features/F21.md#f21-138)。
 
 <a id="h016"></a>
 
 #### H016　`PUT /api/v2/appearance`
 
-校验两组菜单、勿扰与 `planStageOrder`。常用项允许空，全部操作须含 12 个动作且不重复。计划排序只接受 reverse、forward、unfinished。复核登录与修订，旧客户端漏传上述字段则分别保留。外观、两项菜单与阶段顺序同事务写入，禁止新增已删除会话的勿扰关联。任一布局顺序或勿扰变化发 [E08](#e08)，仅实际勿扰变化使对应通知及跳转票据失效。
+校验两组菜单、勿扰与 `planStageOrder`。常用项允许空，全部操作须含 12 个动作且不重复。计划排序只接受 reverse、forward、unfinished。复核登录与修订，旧客户端漏传上述字段则分别保留。外观、两项菜单与阶段顺序同事务写入，禁止新增已删除会话的勿扰关联。任一布局顺序或勿扰变化发 [E08](#e08)，仅实际勿扰变化使对应通知及跳转票据失效。 chatSwipeLeft 只接受 plan、menu。chatButtons 是 plan、terminal、planMode 的无重复子集，可为空。旧客户端省略时逐项保留。两项与外观同事务更新，变化时发送 E08。
 
-- **业务归属**　[F16-040](../features/F16.md#f16-040)、[F20-036](../features/F20.md#f20-036)、[F21-001](../features/F21.md#f21-001)、[F21-006](../features/F21.md#f21-006)、[F21-008](../features/F21.md#f21-008)、[F21-009](../features/F21.md#f21-009)、[F21-010](../features/F21.md#f21-010)、[F21-011](../features/F21.md#f21-011)、[F21-063](../features/F21.md#f21-063)、[F21-084](../features/F21.md#f21-084)、[F21-085](../features/F21.md#f21-085)、[F21-086](../features/F21.md#f21-086)、[F21-087](../features/F21.md#f21-087)、[F21-088](../features/F21.md#f21-088)、[F21-089](../features/F21.md#f21-089)、[F21-090](../features/F21.md#f21-090)、[F21-091](../features/F21.md#f21-091)、[F21-092](../features/F21.md#f21-092)、[F21-105](../features/F21.md#f21-105)、[F21-106](../features/F21.md#f21-106)、[F21-108](../features/F21.md#f21-108)、[F21-136](../features/F21.md#f21-136)、[F21-138](../features/F21.md#f21-138)、[F21-139](../features/F21.md#f21-139)、[F22-022](../features/F22.md#f22-022)、[F22-023](../features/F22.md#f22-023)、[F22-024](../features/F22.md#f22-024)、[F22-026](../features/F22.md#f22-026)、[F22-027](../features/F22.md#f22-027)、[F22-028](../features/F22.md#f22-028)、[F22-053](../features/F22.md#f22-053)
-- 直接绑定 63（[W24-786](../interactions/W24-08.md#w24-786)）　·　上游依赖 97（[W07-278](../interactions/W07-03.md#w07-278)）
+- **业务归属**　[F16-040](../features/F16.md#f16-040)、[F20-036](../features/F20.md#f20-036)、[F21-001](../features/F21.md#f21-001)、[F21-006](../features/F21.md#f21-006)、[F21-008](../features/F21.md#f21-008)、[F21-009](../features/F21.md#f21-009)、[F21-010](../features/F21.md#f21-010)、[F21-011](../features/F21.md#f21-011)、[F21-063](../features/F21.md#f21-063)、[F21-084](../features/F21.md#f21-084)、[F21-085](../features/F21.md#f21-085)、[F21-086](../features/F21.md#f21-086)、[F21-087](../features/F21.md#f21-087)、[F21-088](../features/F21.md#f21-088)、[F21-089](../features/F21.md#f21-089)、[F21-090](../features/F21.md#f21-090)、[F21-091](../features/F21.md#f21-091)、[F21-092](../features/F21.md#f21-092)、[F21-105](../features/F21.md#f21-105)、[F21-106](../features/F21.md#f21-106)、[F21-108](../features/F21.md#f21-108)、[F21-136](../features/F21.md#f21-136)、[F21-138](../features/F21.md#f21-138)、[F21-139](../features/F21.md#f21-139)、[F21-140](../features/F21.md#f21-140)、[F21-141](../features/F21.md#f21-141)、[F22-022](../features/F22.md#f22-022)、[F22-023](../features/F22.md#f22-023)、[F22-024](../features/F22.md#f22-024)、[F22-026](../features/F22.md#f22-026)、[F22-027](../features/F22.md#f22-027)、[F22-028](../features/F22.md#f22-028)、[F22-053](../features/F22.md#f22-053)
+- 直接绑定 69（[W24-786](../interactions/W24-08.md#w24-786)）　·　上游依赖 97（[W07-278](../interactions/W07-03.md#w07-278)）
 - 已接入　·　[主线处理器](#routes-015) `create_app.put_appearance`　·　Rust 注册。普通完整设置被旧结构拒绝。两种菜单字段、`planStageOrder` 中任一出现均为 422，见 [OBS-02](gaps.md#obs-02)。
 
 <a id="h017"></a>
@@ -595,7 +595,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 按当前登录和目标所有权取已同步快照，只返回通过原生核验的非临时会话，保留原 threadId，扫描过期则标记加载集合不完整，不唤醒历史。
 
 - **业务归属**　[F09-001](../features/F09.md#f09-001)、[F09-021](../features/F09.md#f09-021)、[F09-022](../features/F09.md#f09-022)、[F09-043](../features/F09.md#f09-043)、[F09-057](../features/F09.md#f09-057)、[F09-058](../features/F09.md#f09-058)、[F09-084](../features/F09.md#f09-084)、[F20-024](../features/F20.md#f20-024)、[F23-051](../features/F23.md#f23-051)
-- 直接绑定 66（[W03-087](../interactions/W03.md#w03-087)）　·　上游依赖 732（[W07-009](../interactions/W07.md#w07-009)）
+- 直接绑定 66（[W03-087](../interactions/W03.md#w03-087)）　·　上游依赖 734（[W07-009](../interactions/W07.md#w07-009)）
 - 已接入　·　[主线处理器](#routes-045) `install_catalog_routes.active_threads`　·　Rust 注册。
 
 <a id="h053"></a>
@@ -887,7 +887,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 按当前账号分页 thread/list，游标绑定工作区、用户、目标、代次、搜索、归档和页长，默认 30 条。非归档首屏补新建项，无搜索时补置顶。用 thread/loaded/list 和 thread/read 核实活跃状态，合并终端标记，核验不全保留不完整标识。
 
 - **业务归属**　[F04-014](../features/F04.md#f04-014)、[F09-013](../features/F09.md#f09-013)、[F09-014](../features/F09.md#f09-014)、[F09-015](../features/F09.md#f09-015)、[F09-016](../features/F09.md#f09-016)、[F09-018](../features/F09.md#f09-018)、[F09-019](../features/F09.md#f09-019)、[F09-020](../features/F09.md#f09-020)、[F09-021](../features/F09.md#f09-021)、[F09-022](../features/F09.md#f09-022)、[F09-024](../features/F09.md#f09-024)、[F09-027](../features/F09.md#f09-027)、[F09-029](../features/F09.md#f09-029)、[F09-040](../features/F09.md#f09-040)、[F09-043](../features/F09.md#f09-043)、[F09-056](../features/F09.md#f09-056)、[F09-057](../features/F09.md#f09-057)、[F09-058](../features/F09.md#f09-058)、[F09-084](../features/F09.md#f09-084)、[F09-085](../features/F09.md#f09-085)、[F20-024](../features/F20.md#f20-024)、[F20-044](../features/F20.md#f20-044)、[F22-034](../features/F22.md#f22-034)、[F23-053](../features/F23.md#f23-053)
-- 直接绑定 115（[W03-087](../interactions/W03.md#w03-087)）　·　上游依赖 785（[W07-009](../interactions/W07.md#w07-009)）
+- 直接绑定 115（[W03-087](../interactions/W03.md#w03-087)）　·　上游依赖 787（[W07-009](../interactions/W07.md#w07-009)）
 - 已接入　·　[主线处理器](#routes-071) `install_catalog_routes.threads`　·　Rust 显式部分，声明缺项为 `archived`。
 
 [返回 HTTP 分组](#http) · [路由与实现](#routes)
@@ -974,7 +974,7 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 仅 section=goal 或未指定 section 主动核对目标。plan 只取阶段和关联方案。已接入时可经 thread/list、thread/goal/get 取子智能体、目标和采纳方案，目标附件仅凭匹配的已确认回执经 fs/readFile 核验展开，再次核对目标并显示复核时的计数。实时工作计划不足时查同账号缓存及加密 thread_plans，缺失或附件不可用单列。同目标修订、时间不倒退且两项计数均不回退、有一项增加时用同次原生通知的 tokensUsed 和 timeUsedSeconds，不拼接最大值或估算。
 
 - **业务归属**　[F18-001](../features/F18.md#f18-001)、[F18-002](../features/F18.md#f18-002)、[F18-003](../features/F18.md#f18-003)、[F18-004](../features/F18.md#f18-004)、[F18-005](../features/F18.md#f18-005)、[F18-006](../features/F18.md#f18-006)、[F18-012](../features/F18.md#f18-012)、[F18-014](../features/F18.md#f18-014)、[F18-015](../features/F18.md#f18-015)、[F18-018](../features/F18.md#f18-018)、[F18-020](../features/F18.md#f18-020)、[F18-021](../features/F18.md#f18-021)、[F18-022](../features/F18.md#f18-022)、[F18-024](../features/F18.md#f18-024)、[F18-025](../features/F18.md#f18-025)、[F18-026](../features/F18.md#f18-026)、[F18-027](../features/F18.md#f18-027)、[F18-039](../features/F18.md#f18-039)、[F18-042](../features/F18.md#f18-042)、[F18-045](../features/F18.md#f18-045)、[F18-046](../features/F18.md#f18-046)、[F18-047](../features/F18.md#f18-047)、[F18-084](../features/F18.md#f18-084)、[F18-090](../features/F18.md#f18-090)、[F18-093](../features/F18.md#f18-093)、[F18-095](../features/F18.md#f18-095)、[F18-096](../features/F18.md#f18-096)、[F18-097](../features/F18.md#f18-097)、[F19-017](../features/F19.md#f19-017)、[F19-032](../features/F19.md#f19-032)
-- 直接绑定 133（[W12-042](../interactions/W12.md#w12-042)）　·　上游依赖 417（[W12-045](../interactions/W12.md#w12-045)）
+- 直接绑定 134（[W12-042](../interactions/W12.md#w12-042)）　·　上游依赖 417（[W12-045](../interactions/W12.md#w12-045)）
 - 已接入　·　[主线处理器](#routes-081) `install_catalog_routes.details`　·　Rust 显式部分，声明缺项为 `archived`、`section`、`children`、`goal`、`plan`、`planConfirmedAt`、`lastPlan`、`lastPlanConfirmedAt`、`proposal`、`proposalPending`、`adoptedProposal`。
 
 <a id="h089"></a>
@@ -1397,15 +1397,15 @@ Windows 登记核验已固定或用户确认的主机及本地账号，接受密
 
 #### E08　`mutes.changed`
 
-同一工作区和用户的勿扰、常用操作、全部操作或计划阶段顺序变化时只发修订。修订尚未应用时浏览器等正在保存的请求结束后按需用 [H015](#h015) 重读，不传设置正文或会话编号，不切换目录与正文订阅。
+同一工作区和用户的勿扰、常用操作、全部操作、计划阶段顺序、手机左滑目标或聊天按钮变化时只发修订。修订尚未应用时浏览器等正在保存的请求结束后按需用 [H015](#h015) 重读，不传设置正文或会话编号，不切换目录与正文订阅。
 
-- **业务归属**　[F14-014](../features/F14.md#f14-014)、[F21-091](../features/F21.md#f21-091)、[F21-092](../features/F21.md#f21-092)、[F21-093](../features/F21.md#f21-093)、[F21-139](../features/F21.md#f21-139)、[F22-025](../features/F22.md#f22-025)
+- **业务归属**　[F14-014](../features/F14.md#f14-014)、[F21-091](../features/F21.md#f21-091)、[F21-092](../features/F21.md#f21-092)、[F21-093](../features/F21.md#f21-093)、[F21-139](../features/F21.md#f21-139)、[F21-140](../features/F21.md#f21-140)、[F21-141](../features/F21.md#f21-141)、[F22-025](../features/F22.md#f22-025)
 - **补充声明**　[F21-136](../features/F21.md#f21-136)
-- 直接绑定 10（[W22-224](../interactions/W22-03.md#w22-224)）　·　上游依赖 17（[W07-280](../interactions/W07-03.md#w07-280)）
+- 直接绑定 10（[W22-224](../interactions/W22-03.md#w22-224)）　·　上游依赖 22（[W07-280](../interactions/W07-03.md#w07-280)）
 
 | 消息或控制 | 类型与方向 | 行为及约束 | 对应功能 |
 | --- | --- | --- | --- |
-| `mutes.changed` | 契约类型 · RC → 浏览器 | 同一用户和工作区的勿扰、常用操作、全部操作或计划阶段顺序变化时推送外观修订。前端仅接受版本 2 与正安全整数，合并回读，不重建会话订阅。单改菜单或计划顺序不使通知失效。 | [F14-014](../features/F14.md#f14-014)、[F21-091](../features/F21.md#f21-091)、[F21-092](../features/F21.md#f21-092)、[F21-093](../features/F21.md#f21-093)、[F21-139](../features/F21.md#f21-139)、[F22-025](../features/F22.md#f22-025) |
+| `mutes.changed` | 契约类型 · RC → 浏览器 | 同一用户和工作区的勿扰、常用操作、全部操作、计划阶段顺序、手机左滑目标或聊天按钮变化时推送外观修订。前端仅接受版本 2 与正安全整数，合并回读，不重建会话订阅。单改布局不使通知失效。 | [F14-014](../features/F14.md#f14-014)、[F21-091](../features/F21.md#f21-091)、[F21-092](../features/F21.md#f21-092)、[F21-093](../features/F21.md#f21-093)、[F21-139](../features/F21.md#f21-139)、[F21-140](../features/F21.md#f21-140)、[F21-141](../features/F21.md#f21-141)、[F22-025](../features/F22.md#f22-025) |
 
 <a id="e09"></a>
 
@@ -2045,6 +2045,8 @@ xterm 只显示当前已绑定通道的输出。
 
 ### 个人库中的计划阶段顺序
 
+在工作计划的首个阶段标题右侧选择顺序，选择后直接保存。系统设置的恢复默认保留阶段顺序。
+
 `settings.planStageOrder` 为 `string`，默认 `reverse`。个人库 `plan_preferences`，以 workspace、user 定位 `stage_order`，不改变主库版本。该偏好独立于主库的 25 次迁移。
 
 | 字段值 | 显示规则 |
@@ -2055,11 +2057,24 @@ xterm 只显示当前已绑定通道的输出。
 
 - **旧客户端省略字段**　读取现有值后补齐，旧客户端不能重置已有选择。
 - **无效输入**　空值、非字符串与其他枚举均拒绝。浏览器缓存不兼容时回退到倒序。
-- **同一事务**　[H016](#h016) 在同一工作区和 Web 用户下保存外观、菜单、阶段顺序与修订。菜单保存在 `session_menus`，阶段顺序保存在 `plan_preferences`。见 [F21-089](../features/F21.md#f21-089)、[F21-090](../features/F21.md#f21-090)、[F21-106](../features/F21.md#f21-106)。
+- **同一事务**　[H016](#h016) 在同一工作区和 Web 用户下保存外观、菜单、阶段顺序、手机左滑目标、聊天按钮与修订。菜单保存在 `session_menus`，阶段顺序保存在 `plan_preferences`。见 [F21-089](../features/F21.md#f21-089)、[F21-090](../features/F21.md#f21-090)、[F21-106](../features/F21.md#f21-106)。
 - **另一端读取**　[E08](#e08) 只通知修订。另一端按需通过 [H015](#h015) 重新读取。阶段的显示顺序不会改变原生步骤编号、当前阶段和完成数。
 
 对应功能为 [F21-136](../features/F21.md#f21-136)、[F21-138](../features/F21.md#f21-138)、[F21-139](../features/F21.md#f21-139)、[F18-111](../features/F18.md#f18-111)。可用 [W24-784](../interactions/W24-08.md#w24-784)、[W24-785](../interactions/W24-08.md#w24-785)、[W24-786](../interactions/W24-08.md#w24-786) 核对三种选择，用 [W24-788](../interactions/W24-08.md#w24-788)、[W22-224](../interactions/W22-03.md#w22-224) 核对旧客户端保留字段和跨设备更新。
 
-[字段定义与源码位置](../contracts/plan-order.jsonl)保留完整约束，[操作导出](../exports/operations.csv)在 H015、H016 和 E08 行提供同一份字段定义。
+[字段定义与源码位置](../contracts/plan-order.jsonl)保留完整约束，[操作导出](../exports/operations.csv)在 H015、H016 和 E08 行提供三项个人偏好字段的定义。
 
 [返回清单首页](../README.md) · [HTTP](#http) · [通道](#websocket) · [路由](#routes) · [原生协议](#native)
+
+<a id="chat-controls"></a>
+
+### 会话左滑和快捷按钮
+
+[系统设置中的左滑目标](../features/F21.md#f21-140)与[三个快捷按钮](../features/F21.md#f21-141)共用外观修订。[H015](#h015) 读回，[H016](#h016) 提交。实际改动触发同一主体的 [E08](#e08)，只携带新修订。单独改变入口不撤回提醒，也不改变会话权限或 Plan 模式。
+
+| 字段 | 默认与取值 | 行为 |
+|---|---|---|
+| `settings.chatSwipeLeft` | `plan`（默认）或 `menu` | 手机左滑默认打开工作计划，无法查看时按现有权限打开会话菜单。 |
+| `settings.chatButtons` | 默认 `["plan","terminal","planMode"]` | 支持不重复的子集。空列表显式隐藏全部快捷控件。 |
+
+个人库 `chat_controls` 的 `swipe_left` 和 `buttons` 按工作区、用户保存。旧请求缺项时逐项保留，首次使用取默认。非法值、重复项或超过三项的字段拒绝。旧修订冲突不覆盖，任一写入失败整笔回滚。见[字段登记](../contracts/chat-controls.jsonl)和[旧客户端联验](../interactions/W24-08.md#w24-794)。

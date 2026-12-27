@@ -3,8 +3,11 @@ import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vu
 import {
   defaults,
   loadAppearance,
+  personalDefaults,
   saveAppearance,
   type Appearance,
+  type PlanStageOrder,
+  type StageSort,
   type SessionAction,
   type SessionMenuKey,
   type SessionScope,
@@ -13,43 +16,16 @@ import { appearanceKeys } from '../browserStorage'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext, SessionRef } from '../domain/scope'
 
-type PersonalPatch = Partial<ApiSchema<'PersonalSettings'>>
+type Personal = ApiSchema<'PersonalSettings'>
+type PersonalKey = keyof ReturnType<typeof personalDefaults>
+type PersonalPatch = Partial<Personal>
 type PersonalEdit = PersonalPatch | ((current: Appearance) => PersonalPatch | 'unchanged' | undefined)
 
 const sessionId = ({ target, threadId }: SessionScope) => JSON.stringify([target, threadId])
 
-function personal({
-  theme,
-  chatWidth,
-  statusFields,
-  sessionMenuActions,
-  sessionMenuOrder,
-  renderAllMessages,
-  autoInteractionPopup,
-  planStageOrder,
-  mutedSessions,
-  pushFollowsPopup,
-  terminalPasteEnter,
-  notifications,
-  syncReading,
-  confirmSystemPaste,
-}: Appearance): ApiSchema<'PersonalSettings'> {
-  return {
-    theme,
-    chatWidth,
-    statusFields,
-    sessionMenuActions,
-    sessionMenuOrder,
-    renderAllMessages,
-    autoInteractionPopup,
-    planStageOrder,
-    mutedSessions,
-    pushFollowsPopup,
-    terminalPasteEnter,
-    notifications,
-    syncReading,
-    confirmSystemPaste,
-  }
+const personalKeys = Object.keys(personalDefaults() satisfies Personal) as PersonalKey[]
+function personal(value: Appearance): Personal {
+  return Object.fromEntries(personalKeys.map((key) => [key, value[key]])) as Personal
 }
 
 type AlertCheck = (scope: SessionRef) => boolean
@@ -58,6 +34,7 @@ export function useWorkspaceAppearance(
   identity: IdentityContext,
   editing: () => boolean,
   captureAlerts: () => AlertCheck,
+  notify: (message: string) => void,
 ) {
   // Identity is verified before the workspace mounts. Keep the layout through a
   // device rotation for the same principal, scoped to this origin and workspace.
@@ -213,7 +190,28 @@ export function useWorkspaceAppearance(
     void savePersonal({ theme })
   }
   function savePanel(value: Appearance) {
-    return savePersonal(personal(value), panelRevision)
+    // Stage order is edited in the plan window, outside the Settings reset.
+    return savePersonal(
+      { ...personal(value), planStageOrder: appearance.value.planStageOrder },
+      panelRevision,
+    )
+  }
+  const pendingOrder = ref<PlanStageOrder>()
+  const stageSort = computed<StageSort>(() => ({
+    value: pendingOrder.value ?? appearance.value.planStageOrder,
+    change: loaded.value && !saving.value && !pendingOrder.value ? saveStageOrder : undefined,
+  }))
+  async function saveStageOrder(order: PlanStageOrder) {
+    // Preview immediately, cache only confirmed values. Reconcile a rejected
+    // or lost response once without replaying the write.
+    pendingOrder.value = order
+    if (!(await savePersonal({ planStageOrder: order }))) await refresh()
+    pendingOrder.value = undefined
+    if (
+      !disposed &&
+      (syncError.value || revision < muteRevision || appearance.value.planStageOrder !== order)
+    )
+      notify('阶段排序未能保存，请重试。')
   }
   async function saveMenuActions(key: SessionMenuKey, actions: SessionAction[], original: SessionAction[]) {
     // Check again after an in-flight settings read, using the same snapshot
@@ -263,6 +261,7 @@ export function useWorkspaceAppearance(
     readingRevision: () =>
       !disposed && loaded.value && !syncError.value && appearance.value.syncReading ? revision : undefined,
     savePanel,
+    stageSort,
     saveMenuActions,
     savePersonal,
     saving,

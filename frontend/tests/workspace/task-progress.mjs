@@ -17,6 +17,18 @@ const draftText = '保留未发送草稿'
 const base = '**/targets/east/threads/shared'
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const changes = /创建目标|编辑目标|暂停目标|恢复目标|清除目标/
+const stageOrder = (panel) => panel.getByRole('combobox', { name: '计划阶段顺序' })
+
+async function checkOrderPosition(panel, label) {
+  const select = stageOrder(panel)
+  await select.scrollIntoViewIfNeeded()
+  const box = await select.boundingBox()
+  const title = await panel.getByText(label, { exact: true }).boundingBox()
+  assert.ok(box.x > title.x + title.width)
+  assert.ok(Math.abs(box.y + box.height / 2 - title.y - title.height / 2) < 4)
+  assert.ok(box.height >= 44)
+  await fits(panel)
+}
 
 async function fits(panel) {
   assert.ok(
@@ -140,6 +152,7 @@ for (const touch of [false, true]) {
         const toggle = button(page.locator('.chat-header'), '工作计划')
         const plan = await open(page, '工作计划')
         await plan.getByRole('heading', { name: '合成方案' }).click()
+        assert.equal(await stageOrder(plan).count(), 0)
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
         const chat = page.getByRole('region', { name: '会话消息', exact: true })
         if (touch) await chat.tap({ position: { x: 2, y: 30 } })
@@ -651,6 +664,7 @@ test('task progress: last confirmed checklist stays historical after reopening a
     }))
     const panel = await open(page, '工作计划')
     await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
+    await checkOrderPosition(panel, '上次阶段')
     assert.equal(await panel.getByRole('progressbar').count(), 0)
     assert.equal(await panel.locator('[aria-current=step]').count(), 0)
     assert.ok(await panel.getByText('仅供回顾的开发阶段').isHidden())
@@ -689,6 +703,7 @@ for (const [order, expected] of [
         const panel = await open(page, '工作计划')
         await panel.getByText('当前阶段 3', { exact: true }).waitFor()
         await panel.getByText('已完成 2 / 5', { exact: true }).waitFor()
+        assert.equal(await stageOrder(panel).inputValue(), order)
         await panel.getByText('上次阶段', { exact: true }).tap()
         for (const label of ['本轮', '上次']) {
           const list = panel.getByRole('list', { name: label + '阶段', exact: true })
@@ -713,6 +728,75 @@ for (const [order, expected] of [
     ),
   )
 }
+
+test('task progress: sort beside the stage heading, sync devices and reconcile conflicting preferences', async () => {
+  const personal = { revision: 1, settings: { chatWidth: 64 } }
+  async function show(ctx) {
+    Object.assign(ctx.a, { status: 'active', activeTurnId: 'work' })
+    const steps = ['completed', 'inProgress', 'pending'].map((status, i) => ({ status, step: '检查 ' + i }))
+    await setup(ctx, () => ({ plan: { turnId: 'work', steps }, lastPlan: { turnId: 'past', steps } }))
+    const panel = await open(ctx.page, '工作计划')
+    await panel.getByText('当前阶段 2').waitFor()
+    await checkOrderPosition(panel, '全部阶段')
+    return panel
+  }
+  const first = (panel, name = '本轮阶段') => panel.getByRole('list', { name }).locator('li strong').first()
+  const ready = (panel) => stageOrder(panel).and(panel.locator('select:enabled')).waitFor()
+  await withWorkspaceFixture(
+    async (desktop) => {
+      const panel = await show(desktop)
+      const order = stageOrder(panel)
+      assert.equal(await order.inputValue(), 'reverse')
+      assert.deepEqual(await order.locator('option').allTextContents(), ['倒序', '正序', '未完成优先'])
+      await order.selectOption({ label: '正序' })
+      await ready(panel)
+      assert.equal(await first(panel).textContent(), '阶段 1')
+      assert.equal(personal.settings.planStageOrder, 'forward')
+      await withWorkspaceFixture(
+        async (phone) => {
+          const small = await show(phone)
+          const sort = stageOrder(small)
+          assert.equal(await sort.inputValue(), 'forward')
+          const toggle = small.getByText('全部阶段', { exact: true })
+          await toggle.tap()
+          await small.getByText('上次阶段', { exact: true }).tap()
+          await sort.selectOption({ label: '未完成优先' })
+          await ready(small)
+          assert.equal(await small.getByRole('list', { name: '本轮阶段' }).count(), 0)
+          assert.equal(await first(small, '上次阶段').textContent(), '阶段 2')
+          await toggle.tap()
+          assert.equal(await first(small).textContent(), '阶段 2')
+          assert.equal(personal.settings.planStageOrder, 'unfinished')
+          assert.equal(personal.settings.chatWidth, 64)
+          desktop.controls.eventSocket.send(
+            JSON.stringify({ type: 'mutes.changed', schemaVersion: 2, revision: personal.revision }),
+          )
+          await first(panel).filter({ hasText: '阶段 2' }).waitFor()
+          assert.equal(await order.inputValue(), 'unfinished')
+          noOtherWrites(phone)
+        },
+        { ...narrow, personal },
+      )
+
+      // Another client writes before its event reaches the desktop. A conflict
+      // must restore the server value, without replaying the stale edit.
+      personal.settings.chatWidth = 88
+      personal.revision++
+      await order.selectOption('reverse')
+      await desktop.page.getByText('阶段排序未能保存，请重试。').waitFor()
+      assert.equal(await order.inputValue(), 'unfinished')
+      assert.equal(await first(panel).textContent(), '阶段 2')
+      assert.equal(personal.revision, 4)
+      await order.selectOption('reverse')
+      await ready(panel)
+      assert.equal(await first(panel).textContent(), '阶段 3')
+      assert.equal(personal.settings.chatWidth, 88)
+      assert.equal(personal.revision, 5)
+      noOtherWrites(desktop)
+    },
+    { personal },
+  )
+})
 
 test('task progress: live stages require native completion even after a turn ends on a narrow phone', () =>
   withWorkspaceFixture(

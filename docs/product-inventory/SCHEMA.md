@@ -1,5 +1,11 @@
 # 数据字典与证据边界
 
+## ee625a36 增量字段
+
+- [当前主线](baseline.json)的 main、mainTree、mainFiles 对应该次产品提交（含此前已入库的清单文档）。分域、协议和验收记录有 revision 时按其完整提交核对，未改条目的主线指针仍按 `review014c2f5e` 查找。原始运行批次、分支专项和 Rust 快照按原版本查找。
+- [增量文件](sources/delta.jsonl)按产品提交列出相对路径、Git 对象、字节数、摘要、直接引用和未直接归属的用途。原 [746 个文件](sources/files.jsonl)、控件绑定、分段及计数是合入前的全量审计。遇到同文件的不同版本，先核对具体条目的 revision 与旧指针。
+- [手机会话偏好](contracts/chat-controls.jsonl)与[阶段顺序](contracts/plan-order.jsonl)按字段编号关联。操作 CSV 的个人偏好字段定义 JSON 使用数组。旧验收存于 previous，增量验证按 delta 指向[核对表](changes/verification.jsonl)。新增功能的“待核对”表示分支暂无本轮证据，原有 940 项任务保持原顺序。
+
 [返回清单](README.md) · [维护约定](MAINTENANCE.md) · [固定提交](baseline.json)
 
 功能按业务组织，交互按用户所在页面组织。[分类字典](domains.json)分别列出两组名称。前缀相同、数字相同或名称相近均不表示存在映射。通过稳定编号查找条目，顺序和行号只用于定位。
@@ -42,10 +48,10 @@ H001–H114 对应 HTTP。E00–E09 和 T00–T13 分别对应工作台和终端
 
 ## 来源和固定版本
 
-- [基线表](baseline.json)中的 mainTree 与 mainFiles 是合入前 Git 树及其文件数。initialMain 是创建清单工作区的提交。review 开头的版本为后续复核点。runtimeSnapshot 是本轮普通及控件观察使用的源码版本，相关文件与 main 一致。个别验证运行在更早快照，以每个批次的 product、tool 和 shared 为准。
+- [基线表](baseline.json)中的 review014c2f5eTree 与 review014c2f5eFiles 保留合入前的 Git 树及其文件数。initialMain 是创建清单工作区的提交。review 开头的版本为后续复核点。runtimeSnapshot 是本轮普通及控件观察使用的源码版本，相关文件与 review014c2f5e 一致。个别验证运行在更早快照，以每个批次的 product、tool 和 shared 为准。
 - frontend 指首次冻结。frontendVerification 为 7,118 条交互完成验收的交付提交。frontendAccepted 是包含增量说明的最终前端提交。frontendAddendum 是增量说明核对到的主线版本。旧归档 history 与验收产品 webSnapshot 保留各自版本。不能用文档提交替代当时的产品提交。
 - sourceFiles 中的 files 和 sha256 分别记录各份来源清单的条数和完整字节摘要。清单按 Git 路径逐条记载源文件的 blob、字节数、SHA-256。摘要包括 JSONL 最后一个换行。与当前分支的工作区无关。
-- 主线相对路径按 main 查找。`docs/web-feature-inventory/` 的分支测试按 frontendAccepted 查找。`rust/`、Rust 专用脚本及后端原始核查材料按 backend 或标明的 rustSnapshot 查找。历史条目和证据中的行号遵循其所属版本。最新位置与历史指针不混用。
+- 本轮增量中的主线路径按 revision 查找，未变的旧指针按 review014c2f5e 查找。`docs/web-feature-inventory/` 的分支测试按 frontendAccepted 查找。`rust/`、Rust 专用脚本及后端原始核查材料按 backend 或标明的 rustSnapshot 查找。历史条目和证据中的行号遵循其所属版本。最新位置与历史指针不混用。
 - [历史分段](evidence/history/segments.jsonl)与[完成稿分段](evidence/accepted/segments.jsonl)各按文件一条。groups 保留职责分组及交互编号。sites 的四列依次是起始行、终止行、类型和该位置的交互引用。bindings 和 platform 沿用前四列，末列只保留原始标注字符串的 UTF-8 字节 SHA-256，避免收录表达式。位置、类型及分组可直接查询。parts 七列依次为起始行、终止行、所属组起始行、原始字节数、SHA-256、引用及标签。按数组顺序累加字节数即可在对应 Git 文件中复算摘要。前端当前分段另见[源码覆盖报告](reports/coverage.md)。
 - 原始检查与评审保留原列名和当时的编号。后端原始证据按 initial 文件和 [backend](evidence/backend/) 查找。前端历史与完成稿在 [history](evidence/history/) 与 [accepted](evidence/accepted/) 查找，分别含条目、API、控件和执行证据。历史交付可追溯，当前的产品定义只编辑分域表。
 

@@ -599,11 +599,11 @@ select:focus-visible,
 [data-swipe='task'] > .task-layer.modal-scrim {
   background: color-mix(in srgb, var(--backdrop) calc(100% * var(--swipe)), transparent);
 }
-.mobile-layout[data-swipe='menu'] .session-menu-dialog,
+.mobile-layout[data-swipe='menu'] :is(.session-menu-dialog, .session-layers[aria-hidden] .plan-window),
 [data-swipe='task'] > .task-layer > .dialog {
   transform: translate3d(calc(var(--task-width, 100%) * (1 - var(--swipe))), 0, 0);
 }
-.mobile-layout[data-swipe] :is(.chat, .sessions, .session-menu-dialog, .session-menu-scrim),
+.mobile-layout[data-swipe] :is(.chat, .sessions, .session-menu-dialog, .session-menu-scrim, .plan-window),
 [data-swipe='task'] > .task-layer,
 [data-swipe='task'] > .task-layer > .dialog {
   transition:

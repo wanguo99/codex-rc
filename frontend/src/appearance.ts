@@ -40,6 +40,8 @@ function menuActions(value: unknown, all = false): SessionAction[] {
 }
 
 export type PlanStageOrder = 'reverse' | 'forward' | 'unfinished'
+export type StageSort = { value: PlanStageOrder; change?: (order: PlanStageOrder) => Promise<void> }
+const CHAT_BUTTONS = ['plan', 'terminal', 'planMode'] as const
 export type StatusField =
   | 'model'
   | 'effort'
@@ -54,6 +56,8 @@ export interface Appearance {
   theme: ThemePreference
   width: number
   chatWidth: number
+  chatSwipeLeft: 'plan' | 'menu'
+  chatButtons: (typeof CHAT_BUTTONS)[number][]
   railPinned: boolean
   statusFields: StatusField[]
   sessionMenuActions: SessionAction[]
@@ -84,17 +88,17 @@ export const LIST_WIDTH = { min: 240, max: 480, default: 348 }
 export const CHAT_WIDTH = { min: 50, max: 100, default: 90 }
 const KEY = 'codex-rc.appearance.v1'
 const PALETTE_VERSION = 2
-export function defaults(): Appearance {
+// Only these preferences belong in the shared account snapshot.
+export function personalDefaults(): Omit<Appearance, 'width' | 'railPinned' | 'sessionSort'> {
   return {
     theme: PUBLIC_THEME,
-    width: LIST_WIDTH.default,
     chatWidth: CHAT_WIDTH.default,
-    railPinned: false,
+    chatSwipeLeft: 'plan',
+    chatButtons: [...CHAT_BUTTONS],
     statusFields: [...STATUS_FIELDS],
     sessionMenuActions: [...DEFAULT_SESSION_ACTIONS],
     sessionMenuOrder: [...SESSION_ACTIONS],
     renderAllMessages: false,
-    sessionSort: 'recent',
     autoInteractionPopup: true,
     planStageOrder: 'reverse',
     mutedSessions: [],
@@ -104,6 +108,9 @@ export function defaults(): Appearance {
     notifications: ['approval', 'question', 'complete', 'failure'],
     terminalPasteEnter: true,
   }
+}
+export function defaults(): Appearance {
+  return { ...personalDefaults(), width: LIST_WIDTH.default, railPinned: false, sessionSort: 'recent' }
 }
 function layoutPreference(value: unknown, range: typeof LIST_WIDTH): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -123,6 +130,10 @@ export function loadAppearance(key = KEY): Appearance {
           : PUBLIC_THEME,
       width: layoutPreference(data.width, LIST_WIDTH),
       chatWidth: layoutPreference(data.chatWidth, CHAT_WIDTH),
+      chatSwipeLeft: data.chatSwipeLeft === 'menu' ? 'menu' : 'plan',
+      chatButtons: Array.isArray(data.chatButtons)
+        ? CHAT_BUTTONS.filter((key) => data.chatButtons.includes(key))
+        : [...CHAT_BUTTONS],
       railPinned: data.railPinned === true,
       sessionMenuActions: menuActions(data.sessionMenuActions),
       sessionMenuOrder: menuActions(data.sessionMenuOrder, true),

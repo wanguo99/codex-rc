@@ -9,7 +9,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
-import type { PlanStageOrder } from '../appearance'
+import type { StageSort } from '../appearance'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
 import type { ModeSwitch, usePlanMode, PlanRequest } from './planMode'
@@ -34,6 +34,7 @@ import PlanWindow from './PlanWindow.vue'
 import { chatSwipe } from './touchNavigation'
 
 export type TaskContext = {
+  preview?: boolean
   adapter: WorkspaceAdapter
   scope: SessionRef
   current: (signal?: AbortSignal) => boolean
@@ -41,7 +42,7 @@ export type TaskContext = {
   changeGoal: ReturnType<typeof useCommands>['changeGoal']
   reviewGoal: (scope: SessionRef, result: CommandRecord) => void
   environment: string
-  planStageOrder: PlanStageOrder
+  stageSort: StageSort
   requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) => Promise<string>
   mode?: ModeSwitch
   back?: () => void
@@ -152,7 +153,9 @@ function valid(signal: AbortSignal) {
   return !signal.aborted && !lifetime.signal.aborted && props.current(signal)
 }
 async function read(cursor: string | null = null, quiet = false) {
-  if (!readable.value) return
+  // Keep the header stable during a swipe. A preview never queries the
+  // thread, even if a revision arrives while the finger is still down.
+  if (props.preview || !readable.value) return
   request?.abort()
   request = new AbortController()
   const { signal } = request
@@ -587,7 +590,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         <TaskPlan
           v-else-if="section === 'plan'"
           :expansion="expansion"
-          :order="planStageOrder"
+          :sort="stageSort"
           :data="data"
           :thread="thread"
           v-slot="{ preview, hasPlan, receivedSteps }"

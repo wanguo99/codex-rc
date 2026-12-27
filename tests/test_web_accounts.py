@@ -371,6 +371,8 @@ class WebTests(unittest.TestCase):
             sessionMenuActions=["plan", "goal", "children", "copyResume"],
             sessionMenuOrder="pin rename mute copyId search details plan goal children copyResume unarchive delete".split(),
             planStageOrder="reverse",
+            chatSwipeLeft="plan",
+            chatButtons=["plan", "terminal", "planMode"],
             pushFollowsPopup=False,
             terminalPasteEnter=False,
             confirmSystemPaste=False,
@@ -383,6 +385,8 @@ class WebTests(unittest.TestCase):
         del legacy["sessionMenuActions"]
         del legacy["sessionMenuOrder"]
         del legacy["planStageOrder"]
+        del legacy["chatSwipeLeft"]
+        del legacy["chatButtons"]
         del legacy["pushFollowsPopup"]
         with patch("codex_rc.server.appearance.read", return_value=dict(revision=3, settings=legacy)):
             self.assertEqual(
@@ -427,6 +431,15 @@ class WebTests(unittest.TestCase):
             dict(planStageOrder="invalid"),
             dict(planStageOrder=None),
             dict(planStageOrder=1),
+            dict(chatSwipeLeft="terminal"),
+            dict(chatSwipeLeft=None),
+            dict(chatSwipeLeft=True),
+            dict(chatButtons=["plan", "plan"]),
+            dict(chatButtons=["menu"]),
+            dict(chatButtons=["plan", "terminal", "planMode", "plan"]),
+            dict(chatButtons=[1]),
+            dict(chatButtons="terminal"),
+            dict(chatButtons=None),
         ]:
             bad = dict(revision=4, settings={**settings, **invalid})
             self.assertEqual(a.put(path, json=bad, headers=HEADERS).status_code, 422)
@@ -437,6 +450,8 @@ class WebTests(unittest.TestCase):
             popupExceptions=[dict(target="target-a", threadId="one")],
             mutedSessions=[dict(target="target-b", threadId="one")],
             planStageOrder="unfinished",
+            chatSwipeLeft="menu",
+            chatButtons=["terminal"],
             pushFollowsPopup=True,
         )
         self.assertEqual(

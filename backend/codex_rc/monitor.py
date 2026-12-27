@@ -19,6 +19,7 @@ from .server.config import private_file, validate_private_dir
 INTERVAL = 15
 STALE_SECONDS = 45
 EVENT_STALL_SECONDS = 10
+LOCK_OBSERVATION_ATTEMPTS = 4
 RUNTIME_COUNTERS = (
     "scanRecoveries",
     "nativeAttachments",
@@ -147,13 +148,17 @@ def lock_owner(directory):
     """Observe Linux flock state without acquiring a competing startup lock."""
     st = directory.stat()
     expected = (os.major(st.st_dev), os.minor(st.st_dev), st.st_ino)
-    for line in Path("/proc/locks").read_text().splitlines():
-        parts = line.split()
-        if len(parts) < 8 or parts[1:4] != ["FLOCK", "ADVISORY", "WRITE"]:
-            continue
-        major, minor, inode = parts[5].split(":")
-        if (int(major, 16), int(minor, 16), int(inode)) == expected:
-            return int(parts[4])
+    # Unrelated locks disappearing between /proc/locks pages can skip a held lock.
+    # Reopen only on a miss. Read and parsing errors still reach the caller.
+    locks = Path("/proc/locks")
+    for _ in range(LOCK_OBSERVATION_ATTEMPTS):
+        for line in locks.read_text().splitlines():
+            parts = line.split()
+            if len(parts) < 8 or parts[1:4] != ["FLOCK", "ADVISORY", "WRITE"]:
+                continue
+            major, minor, inode = parts[5].split(":")
+            if (int(major, 16), int(minor, 16), int(inode)) == expected:
+                return int(parts[4])
     return None
 
 

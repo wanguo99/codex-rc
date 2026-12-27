@@ -75,7 +75,7 @@ function moveByKey(event: KeyboardEvent) {
     max(8px, env(safe-area-inset-left));
   height: calc(var(--app-height, 100dvh) - var(--top) - max(8px, env(safe-area-inset-bottom)));
 }
-.session-layers[inert] .plan-layer {
+.session-layers[inert]:not([aria-hidden]) .plan-layer {
   visibility: hidden;
 }
 .rc-keyboard-open .mobile-layout .plan-layer {

@@ -3779,6 +3779,31 @@
             "title": "Autointeractionpopup",
             "type": "boolean"
           },
+          "chatButtons": {
+            "description": "Visible chat controls. Defaults to all three. An empty list hides them all. Omit to keep the saved selection. Does not change permissions or the active mode.",
+            "items": {
+              "enum": [
+                "plan",
+                "terminal",
+                "planMode"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Chatbuttons",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "chatSwipeLeft": {
+            "default": "plan",
+            "description": "Mobile chat left-swipe destination. Omit to keep the saved choice.",
+            "enum": [
+              "plan",
+              "menu"
+            ],
+            "title": "Chatswipeleft",
+            "type": "string"
+          },
           "chatWidth": {
             "maximum": 100.0,
             "minimum": 50.0,
