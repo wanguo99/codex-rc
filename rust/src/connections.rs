@@ -133,6 +133,20 @@ impl Drop for Lease {
 }
 
 impl Hub {
+    pub fn stop_user(&self, subject: &str) -> Api<()> {
+        let mut live = self.live.lock().map_err(|_| INTERNAL)?;
+        live.retain(|_, connection| {
+            if connection.target.owner == subject {
+                connection.invalidate();
+                false
+            } else {
+                true
+            }
+        });
+        wake(&self.changes);
+        Ok(())
+    }
+
     fn lease(&self, id: &str) -> Api<Lease> {
         let mut locks = self.opening.lock().map_err(|_| INTERNAL)?;
         if locks.len() >= 32 || !locks.insert(id.to_owned()) {

@@ -1,8 +1,8 @@
 //! Independent Web identities and device-bound browser sessions.
 use crate::{
     crypto,
-    store::{self, id, now},
-    web::{AUTH, Api, App, BAD, BUSY, DENIED, Fault, INTERNAL, INVALID_BODY, header_value},
+    store::{id, now},
+    web::{AUTH, Api, App, BAD, BUSY, Fault, INTERNAL, INVALID_BODY, header_value},
 };
 use axum::{
     Json, Router,
@@ -12,7 +12,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::{Row, SqliteConnection};
 use std::net::SocketAddr;
 use zeroize::Zeroizing;
@@ -298,7 +298,7 @@ async fn issue(
     Ok((response, device))
 }
 
-fn normalize(name: &str) -> Api<String> {
+pub(crate) fn normalize(name: &str) -> Api<String> {
     let name = name.trim().to_ascii_lowercase();
     if !(3..=40).contains(&name.len())
         || !name.as_bytes()[0].is_ascii_alphanumeric()
@@ -390,7 +390,7 @@ async fn current_password(
     }
     Ok(hash)
 }
-async fn encode(app: &App, secret: String) -> Api<String> {
+pub(crate) async fn encode(app: &App, secret: String) -> Api<String> {
     let permit = app.kdf.clone().acquire_owned().await.map_err(|_| BUSY)?;
     let password = Zeroizing::new(secret);
     tokio::task::spawn_blocking(move || {
@@ -647,7 +647,7 @@ async fn change(
     Ok(response)
 }
 
-async fn revoke(conn: &mut SqliteConnection, user: &str) -> Api<()> {
+pub(crate) async fn revoke(conn: &mut SqliteConnection, user: &str) -> Api<()> {
     sqlx::query("UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL")
         .bind(now())
         .bind(user)
@@ -688,91 +688,6 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> Api {
     Ok(Json(json!({"authenticated":false})))
 }
 
-fn user_view(row: &sqlx::sqlite::SqliteRow) -> Value {
-    json!({"id":row.get::<String,_>("id"),"username":row.get::<String,_>("username"),
-        "platformRole":row.get::<String,_>("platform_role"),"enabled":row.get::<bool,_>("enabled"),
-        "createdAt":row.get::<f64,_>("created_at"),"mustChangePassword":row.get::<bool,_>("must_change_password"),"departed":false})
-}
-
-async fn users(State(app): State<App>, user: User) -> Api {
-    if !user.admin {
-        return Err(DENIED);
-    }
-    let rows = sqlx::query("SELECT * FROM users ORDER BY username LIMIT 1000")
-        .fetch_all(&app.store.db)
-        .await?;
-    Ok(Json(
-        json!({"items":rows.iter().map(user_view).collect::<Vec<_>>()}),
-    ))
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct NewUser {
-    username: String,
-    password: String,
-    platform_role: Option<String>,
-}
-async fn create(
-    State(app): State<App>,
-    user: User,
-    Json(body): Json<NewUser>,
-) -> Api<(StatusCode, Json<Value>)> {
-    if !user.admin {
-        return Err(DENIED);
-    }
-    let name = normalize(&body.username)?;
-    let role = body.platform_role.as_deref().unwrap_or("user");
-    if !matches!(role, "admin" | "user") {
-        return Err(BAD);
-    }
-    let hash = encode(&app, body.password).await?;
-    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-    user.validate(&mut tx, false).await?;
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
-        .fetch_one(&mut *tx)
-        .await?;
-    if count >= 1000 {
-        return Err(BUSY);
-    }
-    let account = store::insert_user(&mut tx, &name, &hash, role).await?;
-    let data = sqlx::query("SELECT * FROM users WHERE id=?")
-        .bind(&account)
-        .fetch_one(&mut *tx)
-        .await?;
-    sqlx::query("INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at) VALUES(?,?,'user.create',?,'success',?)")
-        .bind(&user.id).bind(&user.device).bind(account).bind(now()).execute(&mut *tx).await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(user_view(&data))))
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetEnabled {
-    enabled: bool,
-}
-async fn change_user(
-    State(app): State<App>,
-    user: User,
-    axum::extract::Path(subject): axum::extract::Path<String>,
-    Json(body): Json<SetEnabled>,
-) -> Api {
-    if !user.admin || subject == user.id {
-        return Err(DENIED);
-    }
-    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-    user.validate(&mut tx, false).await?;
-    let data =
-        sqlx::query("UPDATE users SET enabled=? WHERE id=? AND departed_at IS NULL RETURNING *")
-            .bind(body.enabled)
-            .bind(&subject)
-            .fetch_one(&mut *tx)
-            .await?;
-    if !body.enabled {
-        revoke(&mut tx, &subject).await?;
-    }
-    tx.commit().await?;
-    Ok(Json(user_view(&data)))
-}
-
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/auth/session", get(session))
@@ -780,8 +695,7 @@ pub fn routes() -> Router<App> {
         .route("/auth/password", post(change))
         .route("/auth/confirm", post(confirm))
         .route("/auth/logout", post(logout))
-        .route("/admin/users", get(users).post(create))
-        .route("/admin/users/{id}", axum::routing::patch(change_user))
+        .merge(crate::accounts::routes())
 }
 
 /// Re-evaluate the same owner and workspace for background recovery. An expired

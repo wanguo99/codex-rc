@@ -52,10 +52,8 @@ use Reply::*;
 // Rust path parameter names must match the registered sibling routes in axum.
 #[rustfmt::skip]
 const STUBS: &[(Method, &str, Reply)] = &[
-    (Method::GET, "/admin/account-tickets", EmptyList),
     (Method::POST, "/admin/account-tickets", Refuse),
     (Method::DELETE, "/admin/account-tickets/{ticket_id}", Refuse),
-    (Method::GET, "/admin/open-invitations", EmptyList),
     (Method::POST, "/admin/open-invitations", Refuse),
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
@@ -225,6 +223,15 @@ async fn respond(
 pub fn routes() -> Router<App> {
     let mut router = Router::new();
     for (method, path, reply) in STUBS {
+        // These writes validate the invitation budget but cannot issue a code yet.
+        if *method == Method::POST && *path == "/admin/account-tickets" {
+            router = router.route(path, axum::routing::post(crate::accounts::pending_ticket));
+            continue;
+        }
+        if *method == Method::POST && *path == "/admin/open-invitations" {
+            router = router.route(path, axum::routing::post(crate::accounts::pending_open));
+            continue;
+        }
         let filter = MethodFilter::try_from(method.clone()).expect("v2 HTTP method");
         router = router.route(
             path,

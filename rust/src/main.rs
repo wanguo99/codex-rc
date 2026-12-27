@@ -1,4 +1,5 @@
 //! Headless Codex RC for isolated, cross-platform testing.
+mod accounts;
 mod auth;
 mod catalog;
 mod config;
