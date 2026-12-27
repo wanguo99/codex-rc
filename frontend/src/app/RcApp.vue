@@ -20,10 +20,11 @@ import LogoutPending from '../LogoutPending.vue'
 import type WorkspaceComponent from '../workspace/SessionWorkspace.vue'
 import { clearOpenSession } from '../shared/browser/openSessionHistory'
 import { clearReadingPositions } from '../workspace/readingPositions'
-import { usePromptLibrary } from '../promptLibrary'
+import { usePromptLibrary } from '../application/queries/promptLibrary'
+import { promptPort } from '../adapters/v2/prompts'
 import { useDialogFocus } from '../shared/accessibility/dialogFocus'
 import type { ManagementTab } from './ManagementPanel.vue'
-import { identityPort, promptEndpoint } from '../adapters/v2/identity'
+import { identityPort } from '../adapters/v2/identity'
 import { TutorialPanel } from '../features/tutorial'
 import { useWebSession } from '../auth/useWebSession'
 
@@ -70,7 +71,13 @@ const SessionWorkspace = defineAsyncComponent({
   delay: 0,
 })
 const ManagementPanel = defineAsyncComponent(() => import('./ManagementPanel.vue'))
-const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
+// Vue forwards the async component ref to its loading and error shells too.
+// Neither shell owns a prompt library or can receive notification navigation.
+const workspaceView = ref<InstanceType<typeof WorkspaceComponent | typeof StartupShell> | null>(null)
+const workspace = computed(() => {
+  const view = workspaceView.value
+  return view && 'refresh' in view ? view : null
+})
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus('passwordDialog')
 const { trap: trapRecovery } = useDialogFocus('recoveryDialog')
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
@@ -89,7 +96,7 @@ const promptScope = computed(() =>
     ? identityKey(auth.value.identity)
     : null,
 )
-const promptLibrary = usePromptLibrary(promptEndpoint, promptScope)
+const promptLibrary = usePromptLibrary(promptPort, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
 function openTicket(seed: AccountSeed) {
   ticketFormVersion.value++
@@ -262,7 +269,7 @@ const backdropEvents = backdropDismiss(closeAccount)
   <SessionWorkspace
     v-else-if="auth?.identity && !auth.mustChangePassword"
     :key="workspaceKey"
-    ref="workspace"
+    ref="workspaceView"
     :identity="auth.identity"
     :adapter="adapter"
     :verify-sensitive="authSession.verifySensitive"

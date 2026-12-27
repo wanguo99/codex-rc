@@ -1,10 +1,7 @@
 {
-  "domain/composer.ts :: domain dependency generated-api-v2.ts": 1,
   "domain/fileAttachments.ts :: browser type File": 1,
   "ModelPermissionsDialog.vue :: imports request": 1,
   "ModelPermissionsDialog.vue :: uses request": 2,
-  "promptLibrary.ts :: imports request": 1,
-  "promptLibrary.ts :: uses request": 2,
   "types.ts :: generated DTO": 1,
   "workspace/PlanRelease.vue :: concrete adapter adapters/planRelease.ts": 1,
   "workspace/PlanToolSettings.vue :: concrete adapter adapters/planTool.ts": 1,

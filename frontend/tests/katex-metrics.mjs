@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -8,7 +8,24 @@ import katex from 'katex'
 import { build, normalizePath } from 'vite'
 import config from '../vite.config.ts'
 
-test('production KaTeX keeps every glyph and renders identical HTML and MathML', async (t) => {
+// Capture the arguments before any Unicode alias can be overwritten. Always
+// compare to the installed library and expose internal tables only in tests.
+function instrument(source) {
+  const registration = 'function defineSymbol(mode, font, group, replace, name, acceptUnicodeChar) {'
+  assert.ok(source.includes(registration))
+  return (
+    'export const registrations = []\n' +
+    source.replace(registration, registration + 'registrations.push([...arguments]);') +
+    '\nexport { symbols, fontMetricsData }'
+  )
+}
+
+function aliases(table) {
+  const entries = Object.values(table)
+  return entries.map((entry) => entries.indexOf(entry))
+}
+
+test('production KaTeX keeps every glyph, symbol registration and rendered result', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'rc-math-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const entry = fileURLToPath(import.meta.resolve('katex'))
@@ -16,6 +33,28 @@ test('production KaTeX keeps every glyph and renders identical HTML and MathML',
   const original = JSON.parse(source.match(/var fontMetricsData = (\{[\s\S]*?\n\});/)[1])
   const plugin = config.plugins.find((item) => item.name === 'codex-rc-compact-metrics')
   assert.ok(plugin)
+  for (const result of [null, { id: 'renamed/katex.mjs' }])
+    await assert.rejects(
+      plugin.buildStart.call({
+        resolve: async () => result,
+        error: (message) => {
+          throw new Error(message)
+        },
+      }),
+      /Expected the installed KaTeX module/,
+    )
+  const originalModule = join(root, 'original.mjs')
+  await writeFile(originalModule, instrument(source))
+  const stock = await import(pathToFileURL(originalModule))
+  assert.throws(() => plugin.transform('', normalizePath(entry)), /Review KaTeX symbol/)
+  assert.throws(
+    () => plugin.transform(source.replace('var version =', 'var changed ='), normalizePath(entry)),
+    /Review KaTeX symbol/,
+  )
+  assert.throws(
+    () => plugin.transform(source.replace('\ndefineSymbol(', '\nupgraded('), normalizePath(entry)),
+    /Review KaTeX symbol/,
+  )
   // Build the installed package only. Expose its private table in this temporary
   // test bundle so the assertion exercises the actual factory after minification.
   await build({
@@ -30,7 +69,8 @@ test('production KaTeX keeps every glyph and renders identical HTML and MathML',
         transform(code, id) {
           if (id !== normalizePath(entry)) return
           assert.match(code, /function rcGlyph\(/)
-          return code + '\nexport { fontMetricsData }'
+          assert.match(code, /function rcSymbols\(/)
+          return instrument(code)
         },
       },
     ],
@@ -47,6 +87,13 @@ test('production KaTeX keeps every glyph and renders identical HTML and MathML',
   })
   const compact = await import(pathToFileURL(join(root, 'out', 'metrics.mjs')))
   assert.deepEqual(compact.fontMetricsData, original)
+  assert.ok(stock.registrations.length > 600)
+  assert.deepEqual(compact.registrations, stock.registrations)
+  assert.deepEqual(compact.symbols, stock.symbols)
+  for (const mode of ['math', 'text']) {
+    assert.deepEqual(Object.keys(compact.symbols[mode]), Object.keys(stock.symbols[mode]))
+    assert.deepEqual(aliases(compact.symbols[mode]), aliases(stock.symbols[mode]))
+  }
   const glyphs = Object.values(compact.fontMetricsData).flatMap(Object.values)
   assert.ok(glyphs.length > 0)
   assert.equal(new Set(glyphs).size, glyphs.length)

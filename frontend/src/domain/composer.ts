@@ -1,7 +1,6 @@
-import type { components } from '../generated-api-v2'
 import type { ThreadSummary } from './session'
 
-export const limits: components['schemas']['MessageLimits'] = {
+export const limits = {
   messageChars: 64000,
   imageCount: 10,
   imageSourceBytes: 20_000_000,

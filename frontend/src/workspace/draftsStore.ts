@@ -25,15 +25,18 @@ const content = ({ text, images, files }: Content): Content => ({
 export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => string | null) {
   const drafts = ref(new Map<string, Draft>())
   const saved = ref<Record<string, Recovery>>({})
-  const read = (row: SessionRef | null) => (row ? drafts.value.get(keyOf(row)) : undefined)
+  // Discard is a separate callback. A changed account must be unable to read
+  // or freeze the old content even before that callback runs.
+  function read(row: SessionRef | null) {
+    if (!row) return
+    const entry = drafts.value.get(keyOf(row))
+    return entry?.account && entry.account !== accountScope(row) ? undefined : entry
+  }
   const draft = (row: SessionRef | null) => read(row)?.text ?? ''
   const attachments = (row: SessionRef | null) => read(row)?.images ?? []
   const fileAttachments = (row: SessionRef | null) => read(row)?.files ?? []
   function update(row: SessionRef, change: Partial<Content>) {
-    const previous = read(row)
-    const account = accountScope(row)
-    const entry = previous && (!previous.account || previous.account === account) ? previous : empty()
-    drafts.value.set(keyOf(row), { ...entry, ...change, account })
+    drafts.value.set(keyOf(row), { ...(read(row) ?? empty()), ...change, account: accountScope(row) })
   }
   function updateDraft(target: string, epoch: string, threadId: string, text: string) {
     update({ target, epoch, threadId }, { text })

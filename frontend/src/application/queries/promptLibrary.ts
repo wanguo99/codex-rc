@@ -1,8 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { READ_CONNECTION_RESTORED, request } from './api'
+import type { PromptPort, PromptSnapshot } from '../../ports/prompts'
 
-type Snapshot = { revision: number; items: string[] }
-export function usePromptLibrary(endpoint: '/api/v2/prompts', scope: Readonly<Ref<string | null>>) {
+export function usePromptLibrary(port: PromptPort, scope: Readonly<Ref<string | null>>) {
   const items = ref<string[]>([])
   const ready = ref(false)
   const busy = ref(false)
@@ -12,7 +11,7 @@ export function usePromptLibrary(endpoint: '/api/v2/prompts', scope: Readonly<Re
   let reader: AbortController | null = null
   let active = true
 
-  function apply(value: Snapshot) {
+  function apply(value: PromptSnapshot) {
     if (
       !Number.isInteger(value.revision) ||
       value.revision < 0 ||
@@ -30,12 +29,7 @@ export function usePromptLibrary(endpoint: '/api/v2/prompts', scope: Readonly<Re
     const started = generation
     const ctl = (reader = new AbortController())
     try {
-      const value = await request<Snapshot>(
-        endpoint,
-        undefined,
-        'GET',
-        AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]),
-      )
+      const value = await port.read(AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]))
       if (started === generation && !ctl.signal.aborted) apply(value)
     } catch {
       if (started === generation && !ctl.signal.aborted) {
@@ -54,7 +48,7 @@ export function usePromptLibrary(endpoint: '/api/v2/prompts', scope: Readonly<Re
     busy.value = true
     error.value = ''
     try {
-      const value = await request<Snapshot>(endpoint, { revision, items: next }, 'PUT')
+      const value = await port.save({ revision, items: next })
       if (started !== generation) return false
       apply(value)
       return true
@@ -95,12 +89,12 @@ export function usePromptLibrary(endpoint: '/api/v2/prompts', scope: Readonly<Re
   )
   onMounted(() => {
     window.addEventListener('online', refresh)
-    window.addEventListener(READ_CONNECTION_RESTORED, refresh)
+    window.addEventListener(port.restoredEvent, refresh)
   })
   onBeforeUnmount(() => {
     active = false
     window.removeEventListener('online', refresh)
-    window.removeEventListener(READ_CONNECTION_RESTORED, refresh)
+    window.removeEventListener(port.restoredEvent, refresh)
     reset()
   })
   return { items, ready, busy, error, refresh, save }

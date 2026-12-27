@@ -124,16 +124,53 @@ function shareJavaScriptGrammar(): Plugin {
   }
 }
 
+// Keep KaTeX's own registrations, in order. Share the repeated mode, font
+// and group only across adjacent calls with literal trailing arguments.
+function groupSymbols(source: string) {
+  const symbol =
+    /^defineSymbol\(((?:math|text), (?:main|ams), [a-z]+), ("(?:[^"\\]|\\.)*", "(?:[^"\\]|\\.)*"(?:, true)?)\);$/
+  const lines = source.split('\n')
+  let count = 0
+  for (let i = 0; i < lines.length; i++) {
+    const first = lines[i].match(symbol)
+    if (!first) continue
+    const rows = ['[' + first[2] + ']']
+    let next
+    while ((next = lines[i + rows.length]?.match(symbol)) && next[1] === first[1])
+      rows.push('[' + next[2] + ']')
+    if (rows.length >= 3) {
+      count += rows.length
+      lines.splice(i, rows.length, 'rcSymbols(' + first[1] + ',[' + rows.join(',') + ']);')
+    }
+  }
+  if (!source.includes('var version = "0.19.1";') || /rcSymbols/.test(source) || count !== 463)
+    throw new Error('Review KaTeX symbol registrations after updating KaTeX: ' + count)
+  return (
+    lines.join('\n') +
+    `
+    function rcSymbols(mode, font, group, rows) {
+      for (const row of rows) defineSymbol(mode, font, group, ...row)
+    }
+  `
+  )
+}
+
 // KaTeX stores each glyph as [depth, height, italic, skew, width].
 // Encode the exact values by frequency so the common metrics get short indexes.
 // Glyph arrays stay independent, including glyphs with identical dimensions.
 function compactMetrics(): Plugin {
+  const entry = '/katex/dist/katex.mjs'
   return {
     name: 'codex-rc-compact-metrics',
     enforce: 'pre',
     apply: 'build',
+    async buildStart() {
+      if (!(await this.resolve('katex'))?.id.endsWith(entry))
+        this.error('Expected the installed KaTeX module at ' + entry)
+    },
     transform(source, id) {
-      if (!id.endsWith('/katex/dist/katex.mjs')) return
+      if (!id.endsWith(entry)) return
+      source = groupSymbols(source)
       const declaration = /var fontMetricsData = (\{[\s\S]*?\n\});/
       const literal = source.match(declaration)?.[1]
       if (!literal || /rcGlyph|rcValues/.test(source)) this.error('Review KaTeX metrics after updating KaTeX')

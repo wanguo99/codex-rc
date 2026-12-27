@@ -1,5 +1,5 @@
-import type { Turn } from './types'
-import { composerText } from './domain/composer'
+import type { Turn } from '../../domain/session'
+import { composerText } from '../../domain/composer'
 
 export const INPUT_HISTORY_LIMIT = 10
 

@@ -93,5 +93,3 @@ export const identityPort: IdentityPort = {
     notifyLoginChange()
   },
 }
-
-export const promptEndpoint = '/api/v2/prompts'

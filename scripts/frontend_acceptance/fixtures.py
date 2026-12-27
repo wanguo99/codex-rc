@@ -169,6 +169,20 @@ def session_modules(source: Path):
     return changes
 
 
+def composer_modules(src: Path, text: str) -> str:
+    """Redirect only the private mounts. Preserve the historical test line numbers."""
+    if (src / "features/composer/ComposerInput.vue").exists():
+        text = text.replace("ComposerInput.vue", "features/composer/ComposerInput.vue").replace(
+            "/src/composerHistory.ts", "/src/features/composer/composerHistory.ts"
+        )
+        text = text.replace(
+            "const { usePromptLibrary } = await import('/src/promptLibrary.ts')",
+            "const { usePromptLibrary } = await import('/src/application/queries/promptLibrary.ts'); "
+            "const { promptPort } = await import('/src/adapters/v2/prompts.ts')",
+        ).replace("usePromptLibrary('/api/v2/prompts',", "usePromptLibrary(promptPort,")
+    return text
+
+
 def adapt(tests: Path):
     changes = {}
     # Older isolated mounts lack the stage order supplied by the workspace.
@@ -252,6 +266,41 @@ def adapt(tests: Path):
         text = revise(tests, path, original)
         text = management_fixtures.adapt(source, path, text)
         engine = os.environ.get("PLAYWRIGHT_BROWSER")
+        if path.name == "proof-mid-prompts.test.mjs":
+            # rowDrag coalesces neighboring layout changes in an animation frame.
+            move = "await p.mouse.move(end.x + 10, end.y + 10)"
+            if text.count(move) != 1:
+                raise ValueError("Review prompt drag example")
+            text = text.replace(move, move + "; await tick(p)")
+            if engine == "webkit":
+                wheel = "await p.mouse.wheel(0, 160)"
+                if text.count(wheel) != 1:
+                    raise ValueError("Review prompt scrolling example")
+                text = text.replace(
+                    wheel,
+                    "await list.evaluate(el=>el.addEventListener('scrollend',"
+                    "()=>window.rcPromptScrollEnd=true,{once:true}));"
+                    + wheel
+                    + ";await p.waitForFunction(()=>window.rcPromptScrollEnd);await tick(p)",
+                )
+        if path.name == "composer-prompts.test.mjs" and engine == "webkit":
+            # Some WebKit builds lack a native handle. Keep the real drag. Only
+            # report a limitation if a blank document fails it too. The separate
+            # composer-editor test exercises denied reads on all engines.
+            native = (
+                "test('the prompt textarea resizes vertically within the dialog "
+                "and a denied read can be retried', () =>"
+            )
+            measured = "const [, actual] = await geometry()"
+            if text.count(native) != 1 or text.count(measured) != 1:
+                raise ValueError("Review native prompt resize example")
+            helper = tests.parent / "tools/native-resize.mjs"
+            shutil.copyfile(Path(__file__).with_name(helper.name), helper)
+            text = text.replace(native, native.replace("() =>", "(t) =>")).replace(
+                measured,
+                measured + "; if (height === actual && !(await (await import('../tools/native-resize.mjs'))"
+                ".nativeResize(p))) return t.skip('No native textarea resize in an unstyled control document')",
+            )
         if path.name == "reading-motion.test.mjs" and engine == "firefox":
             # Only the intent test constructs a TouchEvent. Firefox exposes
             # that constructor in a touch context. Keep all native events.
@@ -413,6 +462,7 @@ def adapt(tests: Path):
                         "?{...init,signal:undefined}:init)}, " + key + "); "
                     )
                     text = text.replace(before, uncancellable + before)
+        text = composer_modules(tests.parent / "run/frontend/src", text)
         if shared:
             for old, new in (
                 ("workspace/WorkspaceModal", "shared/ui/WorkspaceModal"),

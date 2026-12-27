@@ -213,6 +213,10 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* Reordering a prompt changes its slot on each pointer frame. */
+  .template-option {
+    transition-property: none;
+  }
 }
 
 .content-truncated {
