@@ -1,4 +1,4 @@
-"""P0-01C. Compare account controls on newly bootstrapped loopback services."""
+"""P0-01C and P0-02C. Compare account controls on newly bootstrapped loopback services."""
 
 import argparse
 import asyncio
@@ -31,12 +31,12 @@ async def rotate(client, previous, password):
     return view
 
 
-async def provision(url, root, initial, passwords, candidate):
+async def provision(url, root, initial, passwords):
     async with login(url, root, initial) as actor:
         view = await rotate(actor, initial, passwords["admin"])
         check(view["user"]["platformRole"] == "admin", "profile")
-        check(bool(view.get("accountTickets")) != candidate, "ticket capability")
-        check(bool(view.get("accountRecovery")) != candidate, "recovery capability")
+        check(view.get("accountTickets") is True, "ticket capability")
+        check(view.get("accountRecovery") is True, "recovery capability")
         subject = USERS + "/" + view["user"]["id"]
         temporary = secrets.token_urlsafe(20)
         body = {"username": " Worker ", "password": temporary}
@@ -111,7 +111,7 @@ def seed_offline(path):
         return tickets
 
 
-async def ticket_checks(client, tickets, candidate):
+async def ticket_checks(client, tickets):
     result = await client.get(TICKETS)
     check("x-rc-stub" not in result.headers, "real list")
     check(
@@ -126,18 +126,22 @@ async def ticket_checks(client, tickets, candidate):
         success(await client.get(OPEN))["items"] == [dict(id=tickets[2][0], expiresAt=tickets[2][-1])],
         "open invite",
     )
+    foreign = await client.delete(TICKETS + "/" + tickets[4][0])
+    check(foreign.status_code == 404, "only the issuer can revoke")
     duplicate = {"username": "invited", "purpose": "invite"}
     check((await client.post(TICKETS, json=duplicate)).status_code == 409, "duplicate ticket")
+    replacement = success(await client.post(TICKETS, json=duplicate | {"username": "expired"}))
+    check(replacement["id"] != tickets[3][0], "expired name can be reissued")
+    current = success(await client.get(TICKETS))["items"]
+    check([row["id"] for row in current if row["username"] == "expired"] == [replacement["id"]], "reissued")
+    success(await client.delete(TICKETS + "/" + replacement["id"]))
     for value in (299, 2592001, 300.0, "300", True):
         response = await client.post(OPEN, json={"expiresInSeconds": value})
         check(response.status_code == 422 and response.json()["code"] == "INVALID_REQUEST", "strict duration")
     for value in (300, 2592000):
         response = await client.post(OPEN, json={"expiresInSeconds": value})
-        if candidate:
-            check(response.status_code == 422 and response.json()["code"] == "NOT_IMPLEMENTED", "no issue")
-        else:
-            check(response.status_code == 201, "reference issue")
-            success(await client.delete(TICKETS + "/" + response.json()["id"]))
+        check(response.status_code == 201, "open invitation")
+        success(await client.delete(TICKETS + "/" + response.json()["id"]))
 
 
 def fill_offline(path, issuer):
@@ -172,7 +176,7 @@ async def probe(root, binary, dist):
             return start_rust(root, port, binary) if binary else start_python(root, port, dist)
 
         with start() as (initial, cert, path):
-            await provision(url, cert.parent, initial, passwords, bool(binary))
+            await provision(url, cert.parent, initial, passwords)
         tickets = seed_offline(path)
         with start() as (_, cert, path):
             async with login(url, cert.parent, passwords["admin"]) as actor:
@@ -197,7 +201,7 @@ async def probe(root, binary, dist):
                     ),
                     "safe list fields",
                 )
-                await ticket_checks(actor, tickets, bool(binary))
+                await ticket_checks(actor, tickets)
                 failed = await actor.patch(USERS + "/" + users[3]["id"], json={"enabled": False})
                 check(failed.status_code == 503, "audit failure")
                 check(
@@ -263,7 +267,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="rc-acct-") as tmp:
             with private_environment(Path(tmp)):
                 asyncio.run(probe(Path(tmp), binary, args.dist.resolve(strict=True)))
-        print("PASS", "Rust (issuance still refused)" if binary else "Python reference")
+        print("PASS", "Rust" if binary else "Python reference")
     finish()
 
 

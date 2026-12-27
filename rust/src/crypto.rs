@@ -89,6 +89,14 @@ impl Secrets {
         Self::session_digest(&self.session, purpose, value)
     }
 
+    /// Account tickets and self-recovery codes have a separate wire domain.
+    pub fn account_digest(&self, purpose: &str, code: &str) -> String {
+        let mut ctx = hmac::Context::with_key(&self.session);
+        ctx.update(format!("codex-rc:account:{purpose}:").as_bytes());
+        ctx.update(code.as_bytes());
+        hex(ctx.sign().as_ref())
+    }
+
     fn session_digest(key: &hmac::Key, purpose: &str, value: &str) -> String {
         let mut ctx = hmac::Context::with_key(key);
         ctx.update(format!("codex-rc:central:{purpose}:").as_bytes());

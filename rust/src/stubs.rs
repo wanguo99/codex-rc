@@ -33,7 +33,6 @@ enum Reply {
     Refuse,
     EmptyList,
     Updates,
-    Recovery,
     Notifications,
     Usage,
     Limits,
@@ -52,15 +51,9 @@ use Reply::*;
 // Rust path parameter names must match the registered sibling routes in axum.
 #[rustfmt::skip]
 const STUBS: &[(Method, &str, Reply)] = &[
-    (Method::POST, "/admin/account-tickets", Refuse),
-    (Method::DELETE, "/admin/account-tickets/{ticket_id}", Refuse),
-    (Method::POST, "/admin/open-invitations", Refuse),
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
-    (Method::POST, "/auth/account-tickets/consume", Refuse),
     (Method::POST, "/auth/recover", Refuse),
-    (Method::GET, "/auth/recovery-settings", Recovery),
-    (Method::POST, "/auth/recovery-settings", Refuse),
     (Method::POST, "/auth/register", Refuse),
     (Method::GET, "/diagnostics", Refuse),
     (Method::GET, "/environment-requests", EmptyList),
@@ -188,7 +181,6 @@ async fn respond(
     let body = match reply {
         Refuse => return Err(UNAVAILABLE),
         EmptyList => json!({"items":[]}),
-        Recovery => json!({"method":null,"question":null}),
         Notifications => json!({"enabled":false,"bark":false,"publicKey":""}),
         Updates => json!({"managed":false,"configurable":false,"channel":"stable","state":"idle",
             "error":null,"installable":false,"currentCommit":null,"checkedAt":null,"latest":null,
@@ -239,15 +231,6 @@ pub fn routes() -> Router<App> {
     for (method, path, reply) in STUBS {
         if *path == "/targets/{target}/batch" {
             router = router.route(path, axum::routing::post(pending_batch));
-            continue;
-        }
-        // These writes validate the invitation budget but cannot issue a code yet.
-        if *method == Method::POST && *path == "/admin/account-tickets" {
-            router = router.route(path, axum::routing::post(crate::accounts::pending_ticket));
-            continue;
-        }
-        if *method == Method::POST && *path == "/admin/open-invitations" {
-            router = router.route(path, axum::routing::post(crate::accounts::pending_open));
             continue;
         }
         let filter = MethodFilter::try_from(method.clone()).expect("v2 HTTP method");

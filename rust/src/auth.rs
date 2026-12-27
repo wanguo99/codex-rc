@@ -58,18 +58,26 @@ impl User {
     }
 
     pub async fn recheck(&self, app: &App) -> Api<()> {
-        self.validate(&mut *app.store.db.acquire().await?, false)
+        self.check_session(&mut *app.store.db.acquire().await?, false, false)
             .await
     }
     pub async fn validate(&self, db: &mut SqliteConnection, allow_change: bool) -> Api<()> {
+        self.check_session(db, allow_change, true).await
+    }
+    async fn check_session(
+        &self,
+        db: &mut SqliteConnection,
+        allow_change: bool,
+        exact: bool,
+    ) -> Api<()> {
         let ok=sqlx::query("SELECT 1 FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
             JOIN users u ON s.user_id=u.id JOIN memberships m ON m.user_id=u.id
             JOIN workspaces w ON w.id=m.workspace_id AND w.owner_id=u.id
             WHERE s.digest=? AND u.id=? AND d.id=? AND m.workspace_id=? AND u.enabled=1
             AND d.revoked_at IS NULL AND s.expires_at>? AND (u.must_change_password=0 OR ?)
-            AND (u.platform_role='admin')=?")
+            AND (u.platform_role='admin')=? AND (?=0 OR s.issued_at=?)")
             .bind(&self.digest).bind(&self.id).bind(&self.device).bind(&self.workspace)
-            .bind(now()).bind(allow_change).bind(self.admin).fetch_optional(db).await?;
+            .bind(now()).bind(allow_change).bind(self.admin).bind(exact).bind(self.issued_at).fetch_optional(db).await?;
         if ok.is_none() {
             return Err(AUTH);
         }
@@ -211,7 +219,7 @@ async fn session(
             return Err(WRONG_DEVICE);
         }
         let mut view = json!({"authenticated":true,"sharedLogin":true,"needsConfirmation":false,
-            "mustChangePassword":user.must_change,
+            "accountTickets":true,"accountRecovery":true,"mustChangePassword":user.must_change,
             "user":{"id":user.id,"username":user.name,"platformRole":if user.admin{"admin"}else{"user"}},
             "workspace":{"id":user.workspace,"label":user.workspace_label},"deviceId":user.device});
         if app.cfg.remember_days != 30 {
@@ -228,7 +236,8 @@ async fn session(
     let browser = current.map(str::to_owned).unwrap_or_else(crypto::token);
     let key = app.store.keys.digest("browser", &browser);
     let ver = browser_version(&mut *app.store.db.acquire().await?, &key).await?;
-    let mut view = json!({"authenticated":false,"sharedLogin":true,"loginVersion":ver});
+    let mut view =
+        json!({"authenticated":false,"sharedLogin":true,"loginVersion":ver,"accountTickets":true});
     if app.cfg.remember_days != 30 {
         view["rememberDays"] = json!(app.cfg.remember_days);
     }
@@ -347,7 +356,7 @@ async fn audit(
     Ok(())
 }
 
-fn limit(app: &App, name: &str, addr: SocketAddr) -> Api<()> {
+pub(crate) fn limit(app: &App, name: &str, addr: SocketAddr) -> Api<()> {
     app.limits
         .take_group(
             [

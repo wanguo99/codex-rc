@@ -51,6 +51,7 @@ async fn generated(
         },
     )
     .await?;
+    user.recheck(&app).await?;
     Ok((
         StatusCode::CREATED,
         Json(json!({"user":account,"initialPassword":password.as_str()})),

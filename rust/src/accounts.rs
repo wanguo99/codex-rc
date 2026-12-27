@@ -1,9 +1,13 @@
 //! Platform accounts and issuer-scoped ticket metadata. No target privileges
 //! follow from the platform role.
+mod lifecycle;
+mod recovery;
+mod tickets;
+
 use crate::{
     auth::{self, User},
     store::{self, now},
-    web::{Api, App, BAD, Fault, INVALID_BODY},
+    web::{Api, App, Fault, INVALID_BODY},
 };
 use axum::{
     Json, Router,
@@ -14,8 +18,6 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
-
-mod lifecycle;
 
 fn admin(user: &User) -> Api<()> {
     if !user.admin {
@@ -257,166 +259,11 @@ async fn replace_password(
     auth::revoke(db, subject).await
 }
 
-async fn tickets(State(app): State<App>, user: User) -> Api {
-    admin(&user)?;
-    let rows = sqlx::query(
-        "SELECT id,username,kind,expires FROM account_tickets
-         WHERE issuer=? AND expires>? AND username!='!o:' || id ORDER BY expires",
-    )
-    .bind(&user.id)
-    .bind(now())
-    .fetch_all(&app.store.db)
-    .await?;
-    user.recheck(&app).await?;
-    let items: Vec<_> = rows
-        .iter()
-        .map(|row| {
-            json!({
-                "id": row.get::<String,_>("id"),
-                "username": row.get::<String,_>("username"),
-                "purpose": row.get::<String,_>("kind"),
-                "expiresAt": row.get::<f64,_>("expires")
-            })
-        })
-        .collect();
-    Ok(Json(json!({"items":items})))
-}
-
-async fn open_invitations(State(app): State<App>, user: User) -> Api {
-    admin(&user)?;
-    let rows = sqlx::query(
-        "SELECT id,expires FROM account_tickets
-         WHERE issuer=? AND expires>? AND kind='invite' AND username='!o:' || id ORDER BY expires",
-    )
-    .bind(&user.id)
-    .bind(now())
-    .fetch_all(&app.store.db)
-    .await?;
-    user.recheck(&app).await?;
-    let items: Vec<_> = rows
-        .iter()
-        .map(|row| {
-            json!({
-                "id": row.get::<String,_>("id"),
-                "expiresAt": row.get::<f64,_>("expires")
-            })
-        })
-        .collect();
-    Ok(Json(json!({"items":items})))
-}
-
-// Issuance remains explicitly unsupported until redemption is available.
-// Count only unexpired rows, never prune or reserve a name on a refused write.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct TicketRequest {
-    username: String,
-    purpose: String,
-    expires_in_seconds: Option<Value>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct OpenRequest {
-    expires_in_seconds: Option<Value>,
-}
-
-fn duration(purpose: &str, requested: Option<Value>) -> Api<u64> {
-    match (purpose, requested) {
-        ("recovery", None) => Ok(900),
-        ("invite", None) => Ok(86400),
-        ("invite", Some(value)) => value
-            .as_u64()
-            .filter(|n| (300..=30 * 86400).contains(n))
-            .ok_or(BAD),
-        _ => Err(BAD),
-    }
-}
-
-async fn ticket_budget(
-    db: &mut SqliteConnection,
-    purpose: &str,
-    username: Option<&str>,
-) -> Api<()> {
-    let row = sqlx::query(
-        "SELECT count(*) AS active, count(*) FILTER (WHERE kind=? AND username=?) AS duplicate
-         FROM account_tickets WHERE expires>?",
-    )
-    .bind(purpose)
-    .bind(username)
-    .bind(now())
-    .fetch_one(db)
-    .await?;
-    if row.get::<i64, _>("duplicate") > 0 {
-        return Err(conflict("该账号已有待使用凭据，请先撤销或等待过期。"));
-    }
-    if row.get::<i64, _>("active") >= 1000 {
-        return Err(conflict("待使用凭据已达上限。"));
-    }
-    Ok(())
-}
-
-pub async fn pending_ticket(
-    State(app): State<App>,
-    user: User,
-    input: Result<Json<TicketRequest>, JsonRejection>,
-) -> Api {
-    admin(&user)?;
-    let Json(body) = input.map_err(|_| crate::stubs::UNAVAILABLE)?;
-    if !(3..=40).contains(&body.username.chars().count()) {
-        return Err(BAD);
-    }
-    let name = auth::normalize(&body.username)?;
-    duration(&body.purpose, body.expires_in_seconds)?;
-    let mut tx = app.store.db.begin().await?;
-    user.validate(&mut tx, false).await?;
-    ticket_budget(&mut tx, &body.purpose, Some(&name)).await?;
-    Err(crate::stubs::UNAVAILABLE)
-}
-
-pub async fn pending_open(
-    State(app): State<App>,
-    user: User,
-    input: Result<Json<OpenRequest>, JsonRejection>,
-) -> Api {
-    admin(&user)?;
-    let Json(body) = input.map_err(|_| crate::stubs::UNAVAILABLE)?;
-    duration("invite", body.expires_in_seconds)?;
-    let mut tx = app.store.db.begin().await?;
-    user.validate(&mut tx, false).await?;
-    ticket_budget(&mut tx, "invite", None).await?;
-    Err(crate::stubs::UNAVAILABLE)
-}
-
 pub fn routes() -> Router<App> {
     Router::new()
         .merge(lifecycle::routes())
         .route("/admin/users", get(users).post(create))
         .route("/admin/users/{id}", patch(change_user))
-        .route("/admin/account-tickets", get(tickets))
-        .route("/admin/open-invitations", get(open_invitations))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_integer_invitation_durations_within_bounds_are_valid() {
-        assert_eq!(duration("invite", None).unwrap(), 86_400);
-        assert_eq!(duration("recovery", None).unwrap(), 900);
-        assert!(duration("recovery", Some(json!(900))).is_err());
-        for seconds in [300, 2_592_000] {
-            assert_eq!(duration("invite", Some(json!(seconds))).unwrap(), seconds);
-        }
-        for value in [
-            json!(299),
-            json!(2_592_001),
-            json!(300.0),
-            json!("300"),
-            json!(true),
-        ] {
-            assert!(duration("invite", Some(value)).is_err());
-        }
-    }
+        .merge(tickets::routes())
+        .merge(recovery::routes())
 }
