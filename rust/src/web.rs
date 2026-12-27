@@ -21,8 +21,13 @@ use crate::{auth, config::Config, store::Store};
 pub type Api<T = Json<Value>> = Result<T, Fault>;
 
 /// Only static, intentionally public messages cross this boundary.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fault(pub StatusCode, pub &'static str, pub &'static str);
+pub const INVALID_BODY: Fault = Fault(
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "INVALID_REQUEST",
+    "请求格式不正确。",
+);
 pub const BAD: Fault = Fault(
     StatusCode::UNPROCESSABLE_ENTITY,
     "INVALID_REQUEST",
@@ -49,7 +54,10 @@ pub const INTERNAL: Fault = Fault(
 impl IntoResponse for Fault {
     fn into_response(self) -> Response {
         let mut payload = json!({"detail":self.2,"code":self.1,"requestId":crate::store::id()});
-        if self.0.is_client_error() && self.1 != "OPERATION_ID_CONFLICT" {
+        // Authentication and input errors have no operation receipt or retry phase.
+        let ordinary =
+            self.1.starts_with("HTTP_") || self.1 == "AUTH_REQUIRED" || self == INVALID_BODY;
+        if self.0.is_client_error() && self.1 != "OPERATION_ID_CONFLICT" && !ordinary {
             payload["phase"] = json!("before_dispatch");
             payload["nextAction"] = json!("correct");
         }
@@ -59,7 +67,7 @@ impl IntoResponse for Fault {
                 .headers_mut()
                 .insert(crate::stubs::HEADER, HeaderValue::from_static("true"));
         }
-        if self.0 == StatusCode::TOO_MANY_REQUESTS {
+        if self.0 == StatusCode::TOO_MANY_REQUESTS && !ordinary {
             response
                 .headers_mut()
                 .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
@@ -84,28 +92,47 @@ impl From<sqlx::Error> for Fault {
 pub struct Limits(Mutex<HashMap<String, VecDeque<Instant>>>);
 impl Limits {
     pub fn take(&self, key: String, max: usize, seconds: u64) -> Api<()> {
+        self.take_group([(key, max)], seconds)
+    }
+
+    /// Check all independent buckets first. A denied device or account must
+    /// never consume another bucket's allowance.
+    pub fn take_group<const N: usize>(
+        &self,
+        limits: [(String, usize); N],
+        seconds: u64,
+    ) -> Api<()> {
         let mut all = self.0.lock().map_err(|_| INTERNAL)?;
         let now = Instant::now();
-        if all.len() >= 4096 {
+        if all.len() + N > 4096 {
             all.retain(|_, q| {
                 q.back()
                     .is_some_and(|t| now.duration_since(*t) < Duration::from_secs(300))
             });
-            if all.len() >= 4096 && !all.contains_key(&key) {
+            let new = limits
+                .iter()
+                .filter(|(key, _)| !all.contains_key(key))
+                .count();
+            if all.len() + new > 4096 {
                 return Err(BUSY);
             }
         }
-        let q = all.entry(key).or_default();
-        while q
-            .front()
-            .is_some_and(|t| now.duration_since(*t) >= Duration::from_secs(seconds))
-        {
-            q.pop_front();
+        for (key, max) in &limits {
+            if let Some(q) = all.get_mut(key) {
+                while q
+                    .front()
+                    .is_some_and(|t| now.duration_since(*t) >= Duration::from_secs(seconds))
+                {
+                    q.pop_front();
+                }
+                if q.len() >= *max {
+                    return Err(BUSY);
+                }
+            }
         }
-        if q.len() >= max {
-            return Err(BUSY);
+        for (key, _) in limits {
+            all.entry(key).or_default().push_back(now);
         }
-        q.push_back(now);
         Ok(())
     }
 }

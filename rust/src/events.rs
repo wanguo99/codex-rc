@@ -8,7 +8,7 @@ use crate::{
 use axum::{
     extract::{
         State,
-        ws::{Message, WebSocket, WebSocketUpgrade},
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     },
     http::HeaderMap,
     response::{IntoResponse, Response},
@@ -224,8 +224,13 @@ async fn serve(app: &App, user: &User, socket: &mut WebSocket) -> Api<()> {
             frame = socket.recv() => match frame {
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                 Some(Ok(Message::Text(raw))) if raw.chars().take(WORKBENCH_CHARS+1).count() <= WORKBENCH_CHARS => {
-                    app.limits.take(format!("frames:{}", user.device), 180, 60)?;
                     user.recheck(app).await?;
+                    if user.limit(app).is_err() {
+                        let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(Some(CloseFrame {
+                            code: 1013, reason: "".into()
+                        })))).await;
+                        return Ok(());
+                    }
                     dirty = stream.receive(socket, &raw).await?;
                 }
                 _ => return Ok(()),

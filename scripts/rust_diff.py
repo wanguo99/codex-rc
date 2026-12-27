@@ -125,7 +125,9 @@ async def anonymous(client, *, reference):
                         }
                     ],
                 }
-            elif reference and validates_first(contract, ops[method], route):
+            elif route == "POST /api/v2/auth/logout" or (
+                reference and validates_first(contract, ops[method], route)
+            ):
                 expected = 422
                 validation.append(route)
             client.cookies.clear()
@@ -369,10 +371,8 @@ def verify(report, candidate):
         else:
             failures.append("H114." + name)
     db = report.get("database", {})
-    # Two interactive logins. The preview also counts password rotation as login.
-    if candidate and db.get("auditedLogins") == 3:
-        gaps.append("F02-041.loginAfterRotation")
-    elif db.get("auditedLogins") != 2:
+    # Password rotation must not be counted as a third interactive login.
+    if db.get("auditedLogins") != 2:
         failures.append("database.loginAudit")
     if (db.get("schema"), db.get("users"), db.get("operations"), db.get("orderRevision")) != (
         25,

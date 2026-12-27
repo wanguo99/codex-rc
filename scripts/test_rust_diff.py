@@ -50,7 +50,7 @@ class DifferentialTests(unittest.TestCase):
                 "cross": {"status": 405, "revisionDelta": [0, 0]},
             },
             "restart": {"admin": True, "appearanceRevision": 0},
-            "database": {"schema": 25, "users": 1, "operations": 0, "orderRevision": 0, "auditedLogins": 3},
+            "database": {"schema": 25, "users": 1, "operations": 0, "orderRevision": 0, "auditedLogins": 2},
             "native": [
                 {"socket": True, "responses": 0, "calls": {"thread/list": 1, "account/read": 1}}
                 for _ in range(2)
@@ -60,10 +60,12 @@ class DifferentialTests(unittest.TestCase):
     def test_known_gaps_stay_visible(self):
         failures, gaps = verify(self.report, True)
         self.assertFalse(failures)
-        self.assertEqual(
-            set(gaps), {"H016", "H114.anonymous", "H114.single", "H114.cross", "F02-041.loginAfterRotation"}
-        )
+        self.assertEqual(set(gaps), {"H016", "H114.anonymous", "H114.single", "H114.cross"})
         self.assertTrue(verify(self.report, False)[0])
+
+    def test_rotation_counted_as_login_is_a_regression(self):
+        self.report["database"]["auditedLogins"] = 3
+        self.assertIn("database.loginAudit", verify(self.report, True)[0])
 
     def test_regressions_are_independent(self):
         self.report["H114"]["cross"]["revisionDelta"] = [1, 0]

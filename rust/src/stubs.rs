@@ -64,7 +64,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::PATCH, "/admin/users/{id}/role", Refuse),
     (Method::POST, "/admin/users/{id}/temporary-password", Refuse),
     (Method::POST, "/auth/account-tickets/consume", Refuse),
-    (Method::POST, "/auth/confirm", Refuse),
     (Method::POST, "/auth/recover", Refuse),
     (Method::GET, "/auth/recovery-settings", Recovery),
     (Method::POST, "/auth/recovery-settings", Refuse),
