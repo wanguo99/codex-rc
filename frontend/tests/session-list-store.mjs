@@ -260,6 +260,7 @@ async function appearanceFixture(t) {
   let store
   const rows = ref([])
   const pending = ref([])
+  const notices = []
   await renderToString(
     createSSRApp({
       setup() {
@@ -268,13 +269,41 @@ async function appearanceFixture(t) {
           identity,
           () => true,
           () => captureSessionAlerts(rows, pending),
+          (message) => notices.push(message),
         )
         return () => null
       },
     }),
   )
-  return { store, calls, rows, pending }
+  return { store, calls, rows, pending, notices }
 }
+
+test('stage sort previews once and reconciles a missing receipt without caching an unconfirmed value', async (t) => {
+  const { store, calls, notices } = await appearanceFixture(t)
+  const sort = store.stageSort
+  assert.equal(sort.value.change, undefined)
+  const read = store.refreshMutes()
+  calls[0].answer(7, [], { planStageOrder: 'forward' })
+  await read
+  const save = sort.value.change('unfinished')
+  assert.equal(sort.value.value, 'unfinished')
+  assert.equal(sort.value.change, undefined)
+  assert.equal(store.appearance.value.planStageOrder, 'forward')
+  await t.waitFor(() => assert.equal(calls.length, 2))
+  assert.equal(calls[1].body.settings.planStageOrder, 'unfinished')
+  calls[1].busy()
+  await t.waitFor(() => assert.equal(calls.length, 3))
+  assert.equal(sort.value.change, undefined)
+  calls[2].answer(8, [], { planStageOrder: 'unfinished' })
+  await save
+  assert.equal(store.appearance.value.planStageOrder, 'unfinished')
+  assert.equal(typeof sort.value.change, 'function')
+  assert.deepEqual(
+    calls.map((call) => call.method),
+    ['GET', 'PUT', 'GET'],
+  )
+  assert.deepEqual(notices, [])
+})
 
 test('newer mute events supersede an initial read before any approval can appear', async (t) => {
   const { store, calls } = await appearanceFixture(t)
@@ -903,7 +932,7 @@ test('RC users sharing an SSH login keep separate pins across updates and reconn
   await retryRead
 })
 
-test('saved session and plan sort choices survive obsolete layouts and ignore invalid values', (t) => {
+test('saved chat controls and sort choices survive obsolete layouts and ignore invalid values', (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const data = new Map()
   Object.defineProperty(globalThis, 'localStorage', {
@@ -915,6 +944,24 @@ test('saved session and plan sort choices survive obsolete layouts and ignore in
     else delete globalThis.localStorage
   })
   const key = 'fixture-layout'
+  const all = ['plan', 'terminal', 'planMode']
+  assert.deepEqual(defaults().chatButtons, all)
+  assert.equal(defaults().chatSwipeLeft, 'plan')
+  for (const [saved, swipe, buttons] of [
+    [{}, 'plan', all],
+    [{ chatSwipeLeft: 'menu', chatButtons: [] }, 'menu', []],
+    [{ chatSwipeLeft: 'plan', chatButtons: ['terminal'] }, 'plan', ['terminal']],
+    [{ chatSwipeLeft: 'invalid', chatButtons: true }, 'plan', all],
+    [{ chatButtons: ['plan', 'plan', 'invalid', null, 'planMode'] }, 'plan', ['plan', 'planMode']],
+  ]) {
+    data.set(key, JSON.stringify(saved))
+    const loaded = loadAppearance(key)
+    saveAppearance(loaded, key)
+    for (const value of [loaded, loadAppearance(key)]) {
+      assert.equal(value.chatSwipeLeft, swipe)
+      assert.deepEqual(value.chatButtons, buttons)
+    }
+  }
   for (const [order, expected] of [
     ['reverse', 'reverse'],
     ['forward', 'forward'],

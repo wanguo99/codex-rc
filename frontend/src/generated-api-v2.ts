@@ -2961,6 +2961,18 @@ export interface components {
     PersonalSettings: {
       /** Autointeractionpopup */
       autoInteractionPopup: boolean
+      /**
+       * Chatbuttons
+       * @description Visible chat controls. Defaults to all three. An empty list hides them all. Omit to keep the saved selection. Does not change permissions or the active mode.
+       */
+      chatButtons?: ('plan' | 'terminal' | 'planMode')[]
+      /**
+       * Chatswipeleft
+       * @description Mobile chat left-swipe destination. Omit to keep the saved choice.
+       * @default plan
+       * @enum {string}
+       */
+      chatSwipeLeft: 'plan' | 'menu'
       /** Chatwidth */
       chatWidth: number
       /** Confirmsystempaste */

@@ -164,6 +164,7 @@ const {
   retryMutes,
   readingRevision,
   savePanel,
+  stageSort,
   saveMenuActions,
   savePersonal,
   saving: savingSettings,
@@ -176,6 +177,7 @@ const {
   props.identity,
   () => settingsPanel.value === 'settings',
   () => captureSessionAlerts(refs, pending),
+  showToast,
 )
 let connectionEntry: HTMLButtonElement | null = null
 const activePanel = computed(
@@ -337,6 +339,9 @@ function navigate(action: RailAction) {
   const opensManagement = action === 'connections' || action === 'users' || action === 'tutorial'
   if (props.connectionsOpen && !opensManagement) emit('closeConnections')
   closeDrawer(action === 'sessions')
+  // Panels are centered beside the rail. A delayed hover collapse must not
+  // move a control between pointerdown and pointerup. A pinned rail stays open.
+  if (!mobile.value && action !== 'sessions') desktopRail.dismissPreview()
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
@@ -1271,7 +1276,7 @@ const closeSwipe = chatSwipe(
       : undefined,
   () => closeManagement(),
 )
-const previewMenu = ref(false)
+const swipePreview = ref(false)
 async function toggleMute(row: SessionRef) {
   const { target, threadId } = row
   const matches = matchesSession(row)
@@ -1287,10 +1292,16 @@ function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   const row = refs.value.find(matchesSession(scope))
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
 }
-const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
+const menuRow = computed(() => managedRow.value ?? (swipePreview.value ? current.value : undefined))
 const canViewPlan = computed(
   () => !!current.value && !archived.value && lifecycleScopeAvailable(current.value),
 )
+const swipePlan = computed(() => canViewPlan.value && appearance.value.chatSwipeLeft === 'plan')
+function chatForward() {
+  const anchor = chatHeader.value?.menuButton() ?? null
+  if (swipePlan.value) viewPlan(anchor)
+  else if (current.value) openManagement(current.value, anchor)
+}
 watch(
   management,
   () => {
@@ -1311,7 +1322,7 @@ watch(
     if (invalid) closeManagement(false)
   },
 )
-function viewPlan(event: MouseEvent) {
+function viewPlan(event: MouseEvent | HTMLElement | null) {
   if (!current.value || !canViewPlan.value || floatingPlan.value) return
   openManagement(current.value, event)
   if (management.value) {
@@ -2519,10 +2530,10 @@ onBeforeUnmount(() => {
     :chat-width="appearance.chatWidth"
     :mobile="mobile"
     :mobile-chat="mobileChat"
-    :chat-scope="current ? rowKey(current) : undefined"
+    :chat-scope="current ? rowKey(current) + (swipePlan ? 'plan' : 'menu') : undefined"
     @chat-back="backToList"
-    @preview-menu="!floatingPlan && (previewMenu = $event)"
-    @chat-menu="current && openManagement(current, chatHeader?.menuButton() ?? null)"
+    @preview-forward="swipePreview = $event && !floatingPlan"
+    @chat-forward="chatForward"
     :rail-open="railOpen"
     :content-inactive="workspaceModalOpen || !!activePanel"
     @close-rail="closeDrawer"
@@ -2886,10 +2897,16 @@ onBeforeUnmount(() => {
         :mobile="mobile"
         @fullscreen="toggleFullscreen"
         :thread="headerThread"
-        :plan="canViewPlan"
+        :plan="canViewPlan && appearance.chatButtons.includes('plan')"
         :plan-open="floatingPlan"
         @plan="floatingPlan ? closeManagement() : viewPlan($event)"
-        :terminal="sshTerminalEnabled && !!current && !archived && current.loaded !== false"
+        :terminal="
+          sshTerminalEnabled &&
+          appearance.chatButtons.includes('terminal') &&
+          !!current &&
+          !archived &&
+          current.loaded !== false
+        "
         @terminal="openTerminal"
         :initials="headerThread ? initials(headerThread) : ''"
         :status="current ? statusText(current.thread, selectedMuted) : '正在核对任务状态'"
@@ -3049,6 +3066,7 @@ onBeforeUnmount(() => {
           <ComposerStatus
             v-if="statusThread"
             :thread="statusThread"
+            :buttons="appearance.chatButtons"
             :retry="transcript?.turns.find((turn) => turn.id === statusThread?.activeTurnId)?.retryProgress"
             :control="planMode.control.value"
             :notice="planMode.notice.value"
@@ -3339,24 +3357,26 @@ onBeforeUnmount(() => {
     />
     <SessionManagement
       v-else-if="menuRow"
-      :key="rowKey(menuRow) + ':' + Number(previewMenu)"
-      v-model:section="taskSection"
+      :key="rowKey(menuRow) + ':' + Number(swipePreview)"
+      :section="swipePreview && swipePlan ? 'plan' : taskSection"
+      @update:section="taskSection = $event"
       v-on="closeSwipe"
-      :inert="previewMenu || (floatingPlan && (workspaceModalOpen || !!activePanel || drawerOpen))"
-      :aria-hidden="previewMenu || undefined"
+      :inert="swipePreview || (floatingPlan && (workspaceModalOpen || !!activePanel || drawerOpen))"
+      :aria-hidden="swipePreview || undefined"
       :mobile="mobile"
       :anchor="managementAnchor"
       :progress="
         !archived && lifecycleScopeAvailable(menuRow)
           ? {
               scope: menuRow,
+              preview: swipePreview,
               adapter: props.adapter,
               current: identityCurrent,
               writable: writeReady,
               changeGoal: commands.changeGoal,
               reviewGoal: commands.reviewKnown,
               environment: menuRow.label,
-              planStageOrder: appearance.planStageOrder,
+              stageSort,
               requestPlan: inputReady && planMode.requestKind(menuRow) ? requestPlan : undefined,
               mode: sameSelection(menuRow) ? planMode.control.value : undefined,
               back: mobile && mobileChat && !activePanel && !drawerOpen ? backFromTask : undefined,
@@ -3371,7 +3391,7 @@ onBeforeUnmount(() => {
       "
       :environment="menuRow.label"
       :archived="archived"
-      :actions="previewMenu ? actionsFor(menuRow) : managementActions"
+      :actions="swipePreview ? actionsFor(menuRow) : managementActions"
       :busy="lifecycleBusy || managementCopying"
       :notice="managementNotice"
       :error="managementError"

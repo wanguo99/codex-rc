@@ -1,5 +1,7 @@
 # Rust 差距、复现与开发顺序
 
+原有 940 项 Rust 任务与旧测试按原快照保留。主线 `ee625a36` 新增 [F21-140](../features/F21.md#f21-140)、[F21-141](../features/F21.md#f21-141)。分支联验需同时检查 [H015](protocols.md#h015)、[H016](protocols.md#h016)、[E08](protocols.md#e08) 的新字段、空列表和省略规则，以及 [F21-136](../features/F21.md#f21-136) 的直接保存。两项新定义的分支状态均为待核对。
+
 [清单首页](../README.md) · [可筛选的开发任务](../exports/development.csv) · [全部实现判定](../exports/rust.csv) · [运行报告](verification.md) · [技术评审](references.md)
 
 本次有 **940 项待开发或补齐**。其中 [935 项](../gaps/original-935.jsonl)来自原审计，5 项来自补记的功能。优先组、组内先后、需要联验的功能和验收要求已分列。建议从 P0 第一轮开始，先选编号查看主线行为和异常保护，再对照 Rust 现状。已实现、前端直接复用、不适用的条目也保留在总表中。

@@ -1438,3 +1438,5 @@
 {"id":"F24-159","status":"不适用","rust":["scripts/container-build-rust.sh:66","rust/Cargo.toml:9"],"difference":"Rust 直接编译 CLI，未使用 PyInstaller 打包 Pillow。其图片能力仍见 F13-029","origin":"原始沿用"}
 {"id":"F24-160","status":"不适用","rust":["scripts/container-build-rust.sh:66","scripts/container-build-rust.sh:68"],"difference":"Rust 构建不产生这种 Python 归档，不能以此证明 Rust 二进制的依赖清单已核对","origin":"原始沿用"}
 {"id":"F24-161","status":"未实现","rust":["rust/src/main.rs:59","scripts/container-build-rust.sh:68"],"difference":"Rust 包信息未提供前版提交及首页摘要，缺少等价的前版打包内容核验","origin":"原始沿用"}
+{"id":"F21-140","status":"待核对","rust":[],"difference":"主线新增定义。需在相应分支按当前字段、读写修订、兼容与回退场景重新验证。","origin":"主线增量","definitionCommit":"ee625a36f66970bac240df47b4d9909e194d5e2a"}
+{"id":"F21-141","status":"待核对","rust":[],"difference":"主线新增定义。需在相应分支按当前字段、读写修订、兼容与回退场景重新验证。","origin":"主线增量","definitionCommit":"ee625a36f66970bac240df47b4d9909e194d5e2a"}

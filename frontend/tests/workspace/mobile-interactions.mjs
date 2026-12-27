@@ -200,7 +200,32 @@ test('layout: long approval details scroll independently of every decision butto
   )
 })
 
-test('chat: mobile swipes open only the current menu or return to the list', async () => {
+test('chat: the default left swipe falls back to the menu for an archived thread', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page, created, row, statusFilter, sessionRow } = ctx
+      ctx.updateAttention(false, undefined, false)
+      created.push({
+        target: 'west',
+        archived: true,
+        thread: { ...row('created-1', '归档项目'), attached: false, status: 'notLoaded' },
+      })
+      await loginWorkspace(ctx)
+      await statusFilter.selectOption('archived')
+      await sessionRow('归档项目').locator('.thread-row').click()
+      const header = page.locator('.chat-header')
+      await header.getByText('归档项目', { exact: true }).waitFor()
+      assert.equal(await header.getByRole('button', { name: '工作计划' }).count(), 0)
+      await swipe(header, 264, -160)
+      const menu = page.getByRole('dialog', { name: '会话管理' })
+      await menu.getByRole('heading', { name: '归档项目' }).waitFor()
+      assert.equal(await menu.getByRole('button', { name: '工作计划' }).count(), 0)
+      assert.deepEqual(ctx.lifecycleWrites, [])
+    },
+    { hasTouch: true, viewport: { width: 375, height: 667 } },
+  ))
+
+test('chat: mobile swipes with the menu preference open only the current menu or return to the list', async () => {
   await withWorkspaceFixture(
     async (ctx) => {
       const { page, sessionRow } = ctx
@@ -358,6 +383,11 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       assert.equal(ctx.interactionWrites.length, 0)
       assert.equal(ctx.lifecycleWrites.length, 0)
     },
-    { terminal: true, hasTouch: true, viewport: { width: 375, height: 667 } },
+    {
+      terminal: true,
+      hasTouch: true,
+      viewport: { width: 375, height: 667 },
+      personal: { revision: 1, settings: { chatSwipeLeft: 'menu' } },
+    },
   )
 })

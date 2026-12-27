@@ -87,6 +87,9 @@ const planGrowth =
   composerAllowance + progressAllowance - 19_000 + planIntegration + planControls + planRelease
 const nonTerminal = jsCssRaw - groups.get('SshTerminal').raw - groups.get('ImageViewer').raw
 const mobileRailSwipe = 650 // Reuse the chat gesture handler, including the drawer and backdrop transitions.
+// Account controls for the chat shortcuts and the swipe destination, including
+// the inert plan preview. Keep all individual chunks and transfer caps fixed.
+const chatPreferences = 1_600
 // Keep the read-only menu controller separate from the lazy terminal emulator.
 const terminalInventory = 2_800
 // The mobile keyboard ships only in SshTerminal. Keep the initial workspace
@@ -101,6 +104,7 @@ const timelineAndDiagnostics = 6_000
 const deletionAndRecovery = 11_000
 const additions =
   menuEditor +
+  chatPreferences +
   progressAllowance +
   planControls +
   planRelease +
@@ -167,6 +171,7 @@ const checks = {
       1_396_000 +
       menuEditor +
       mobileRailSwipe +
+      chatPreferences +
       sliderAllowance +
       routingAllowance +
       progressAllowance +
@@ -184,6 +189,7 @@ const checks = {
     max:
       1_660_000 +
       planGrowth +
+      chatPreferences +
       terminalList +
       recoveryWindow +
       terminalInventory +

@@ -3,9 +3,11 @@ import PlanModeSwitch from './PlanModeSwitch.vue'
 import type { ModeSwitch } from './planMode'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import type { ThreadSummary } from '../domain/session'
+import type { Appearance } from '../appearance'
 
 defineProps<{
   thread: ThreadSummary
+  buttons: Appearance['chatButtons']
   retry?: string | null
   control: ModeSwitch
   notice: string
@@ -25,7 +27,7 @@ const emit = defineEmits<{ plan: [event: MouseEvent]; dismiss: [] }>()
       :retry-progress="retry"
     />
     <button
-      v-else-if="thread.proposalRevision || thread.proposalPending"
+      v-else-if="buttons.includes('plan') && (thread.proposalRevision || thread.proposalPending)"
       class="view-plan"
       type="button"
       @click="emit('plan', $event)"
@@ -45,7 +47,11 @@ const emit = defineEmits<{ plan: [event: MouseEvent]; dismiss: [] }>()
       </svg>
       {{ thread.proposalPending ? '方案整理中' : '查看计划' }}
     </button>
-    <PlanModeSwitch v-if="thread.attached" :thread="thread" :control="control" />
+    <PlanModeSwitch
+      v-if="thread.attached && buttons.includes('planMode')"
+      :thread="thread"
+      :control="control"
+    />
   </div>
 </template>
 
@@ -61,6 +67,9 @@ const emit = defineEmits<{ plan: [event: MouseEvent]; dismiss: [] }>()
 .composer-status .working {
   margin: 0;
   min-width: 0;
+}
+.composer-status:empty {
+  display: none;
 }
 .view-plan,
 .mode-note button {

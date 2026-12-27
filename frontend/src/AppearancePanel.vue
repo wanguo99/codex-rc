@@ -15,6 +15,11 @@ const props = defineProps<{
 }>()
 const NotificationPanel = defineAsyncComponent(() => import('./NotificationPanel.vue'))
 const kinds = { approval: '待审批', question: '待回答', complete: '任务完成', failure: '执行异常' }
+const chatLabels: Record<Appearance['chatButtons'][number], string> = {
+  plan: '工作计划按钮',
+  terminal: 'SSH 终端按钮',
+  planMode: 'Plan 模式开关',
+}
 const categories = {
   外观: 'M4 4h16v16H4zM4 10h16M10 10v10',
   交互: 'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5',
@@ -188,14 +193,6 @@ function move(key: StatusField, delta: number) {
           </button>
         </div>
       </details>
-      <label class="appearance-control">
-        计划阶段顺序
-        <select v-model="value.planStageOrder" aria-label="计划阶段顺序">
-          <option value="reverse">倒序</option>
-          <option value="forward">正序</option>
-          <option value="unfinished">未完成优先</option>
-        </select>
-      </label>
       <label class="appearance-checkbox">
         <input v-model="value.syncReading" type="checkbox" role="switch" />
         跨设备同步阅读进度
@@ -203,6 +200,23 @@ function move(key: StatusField, delta: number) {
       <label class="appearance-checkbox">
         <input v-model="value.renderAllMessages" type="checkbox" />
         完整渲染已加载消息（辅助阅读）
+      </label>
+      <label class="appearance-control">
+        手机会话左滑
+        <select v-model="value.chatSwipeLeft" aria-label="手机会话左滑">
+          <option value="plan">工作计划</option>
+          <option value="menu">会话菜单</option>
+        </select>
+      </label>
+      <strong>会话中显示</strong>
+      <label
+        v-for="(label, key) in chatLabels"
+        v-show="key !== 'terminal' || sshTerminalEnabled"
+        :key="key"
+        class="switch-row"
+      >
+        {{ label }}
+        <input type="checkbox" role="switch" v-model="value.chatButtons" :value="key" />
       </label>
     </section>
     <section
@@ -213,14 +227,14 @@ function move(key: StatusField, delta: number) {
       class="appearance-group"
       v-if="sshTerminalEnabled"
     >
-      <label class="paste-setting">
+      <label class="switch-row">
         系统粘贴前提示
         <input v-model="value.confirmSystemPaste" type="checkbox" role="switch" />
       </label>
       <p class="muted small">
         仅在系统粘贴或快捷键粘贴含换行或控制字符的内容时提示。关闭后可能直接执行命令。
       </p>
-      <label class="paste-setting">
+      <label class="switch-row">
         粘贴后自动回车
         <input v-model="value.terminalPasteEnter" type="checkbox" role="switch" />
       </label>
@@ -385,7 +399,7 @@ function move(key: StatusField, delta: number) {
   background: var(--field-bg);
   color: var(--field-text);
 }
-.paste-setting {
+.switch-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -393,7 +407,7 @@ function move(key: StatusField, delta: number) {
   min-height: 38px;
   cursor: pointer;
 }
-.paste-setting input {
+.switch-row input {
   appearance: none;
   display: flex;
   align-items: center;
@@ -407,14 +421,14 @@ function move(key: StatusField, delta: number) {
   color: var(--field-text);
   cursor: pointer;
 }
-.paste-setting input::before {
+.switch-row input::before {
   content: '';
   width: 16px;
   height: 16px;
   border-radius: 50%;
   background: currentColor;
 }
-.paste-setting input:checked {
+.switch-row input:checked {
   justify-content: flex-end;
   color: var(--panel);
   background: var(--chat-link);

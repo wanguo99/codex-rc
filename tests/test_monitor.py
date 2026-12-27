@@ -80,6 +80,30 @@ class MonitorTests(unittest.TestCase):
                     monitor.runtime_status(self.db, owner)
         self.assertIsNone(monitor.lock_owner(self.root))
 
+    def test_lock_observation_reopens_after_miss_and_stops_at_match(self):
+        st = self.root.stat()
+        device = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}"
+        other = f"1: FLOCK ADVISORY WRITE 33 {device}:{st.st_ino + 1} 0 EOF\n"
+        held = f"2: FLOCK ADVISORY WRITE 42 {device}:{st.st_ino} 0 EOF\n"
+        for misses in (0, 1, 3):
+            with (
+                self.subTest(misses=misses),
+                patch.object(Path, "read_text", side_effect=[other] * misses + [other + held]) as read,
+            ):
+                self.assertEqual(monitor.lock_owner(self.root), 42)
+                self.assertEqual(read.call_count, misses + 1)
+
+    def test_lock_observation_stops_after_four_misses(self):
+        with patch.object(Path, "read_text", return_value="") as read:
+            self.assertIsNone(monitor.lock_owner(self.root))
+            self.assertEqual(read.call_count, 4)
+
+    def test_lock_observation_propagates_read_error(self):
+        with patch.object(Path, "read_text", side_effect=["", PermissionError()]) as read:
+            with self.assertRaises(PermissionError):
+                monitor.lock_owner(self.root)
+            self.assertEqual(read.call_count, 2)
+
     def test_ledger_aggregation_never_writes_and_excludes_reviewed(self):
         digest = hashlib.sha256(self.db.read_bytes()).digest()
         result = monitor.unknown_operations(self.db)

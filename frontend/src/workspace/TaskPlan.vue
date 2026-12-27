@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { PlanStageOrder } from '../appearance'
+import type { PlanStageOrder, StageSort } from '../appearance'
 import { copyText } from '../clipboard'
 import TaskProposal from './TaskProposal.vue'
 import type { SessionDetails, ThreadSummary } from '../domain/session'
@@ -8,7 +8,7 @@ import type { SessionDetails, ThreadSummary } from '../domain/session'
 const props = defineProps<{
   data: SessionDetails
   thread: ThreadSummary
-  order: PlanStageOrder
+  sort: StageSort
   expansion: Map<string, boolean>
 }>()
 const emit = defineEmits<{ discuss: [] }>()
@@ -44,8 +44,8 @@ function rank({ status }: { status: string }) {
 }
 function ordered(items: NonNullable<SessionDetails['plan']>['steps']) {
   const rows = items.map((step, index) => ({ ...step, index }))
-  if (props.order === 'unfinished') return rows.sort((a, b) => rank(a) - rank(b))
-  return props.order === 'forward' ? rows : rows.reverse()
+  if (props.sort.value === 'unfinished') return rows.sort((a, b) => rank(a) - rank(b))
+  return props.sort.value === 'forward' ? rows : rows.reverse()
 }
 const lists = computed(() =>
   [
@@ -115,31 +115,45 @@ async function copyExample() {
   <p v-else-if="thread.attached && (data.adoptedProposal || data.lastPlan?.steps.length)" class="muted">
     尚未收到本轮阶段进度。
   </p>
-  <details
-    v-for="list in lists"
-    v-bind="disclosure(list.current == null ? 'past' : 'current', list.turnId, list.current != null)"
-  >
-    <summary tabindex="0">
-      <span>{{ list.label }}</span>
-      <span v-if="list.current == null && historyTime" class="history-time muted"
-        >历史 · 上次确认 {{ historyTime }}</span
-      >
-    </summary>
-    <ol :aria-label="list.current == null ? list.label : '本轮阶段'">
-      <li
-        v-for="step in list.items"
-        :key="step.index"
-        :value="step.index + 1"
-        :class="{ done: step.status === 'completed' }"
-        :aria-current="step.index === list.current ? 'step' : undefined"
-      >
-        <span aria-hidden="true">{{ step.status === 'completed' ? '✓' : '' }}</span>
-        <strong>阶段 {{ step.index + 1 }}</strong>
-        <small>{{ step.index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
-        <p class="task-text" dir="auto">{{ step.step }}</p>
-      </li>
-    </ol>
-  </details>
+  <div v-for="(list, i) in lists" :key="list.label" class="plan-steps">
+    <details
+      v-bind="disclosure(list.current == null ? 'past' : 'current', list.turnId, list.current != null)"
+    >
+      <summary tabindex="0">
+        <span>{{ list.label }}</span>
+        <span v-if="list.current == null && historyTime" class="history-time muted"
+          >历史 · 上次确认 {{ historyTime }}</span
+        >
+      </summary>
+      <ol :aria-label="list.current == null ? list.label : '本轮阶段'">
+        <li
+          v-for="step in list.items"
+          :key="step.index"
+          :value="step.index + 1"
+          :class="{ done: step.status === 'completed' }"
+          :aria-current="step.index === list.current ? 'step' : undefined"
+        >
+          <span aria-hidden="true">{{ step.status === 'completed' ? '✓' : '' }}</span>
+          <strong>阶段 {{ step.index + 1 }}</strong>
+          <small>{{ step.index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
+          <p class="task-text" dir="auto">{{ step.step }}</p>
+        </li>
+      </ol>
+    </details>
+    <select
+      v-if="i === 0"
+      class="outline"
+      aria-label="计划阶段顺序"
+      title="阶段排序方式"
+      :value="sort.value"
+      :disabled="!sort.change"
+      @change="sort.change?.(($event.target as HTMLSelectElement).value as PlanStageOrder)"
+    >
+      <option value="reverse">倒序</option>
+      <option value="forward">正序</option>
+      <option value="unfinished">未完成优先</option>
+    </select>
+  </div>
   <template v-if="thread.attached">
     <p v-if="pending" role="status">Codex 正在整理新方案…</p>
     <TaskProposal
@@ -165,7 +179,7 @@ async function copyExample() {
     <button type="button" class="outline" @click="emit('discuss')">继续讨论</button>
   </template>
 </template>
-<style scoped>
+<style>
 .plan-meter {
   display: flex;
   align-items: center;
@@ -173,22 +187,34 @@ async function copyExample() {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.history-time {
+.plan-steps .history-time {
   display: block;
   font-size: 13px;
   font-weight: 400;
 }
-progress {
+.plan-steps {
+  position: relative;
+}
+.plan-steps select {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 44px;
+  max-width: calc(100% - 6em);
+  font-size: 14px;
+  cursor: pointer;
+}
+.plan-meter progress {
   min-width: 0;
   flex: 1;
   height: 10px;
   accent-color: var(--success);
 }
-ol {
-  margin: 0;
+.plan-steps ol {
+  margin: 6px 0 0;
   padding: 0;
 }
-li {
+.plan-steps li {
   --stage: var(--muted);
   --tint: var(--surface-soft);
   position: relative;
@@ -199,13 +225,13 @@ li {
   padding: 0 2px 16px;
   color: var(--stage);
 }
-li:not(:last-child)::before {
+.plan-steps li:not(:last-child)::before {
   content: '';
   position: absolute;
   inset: 25px auto 2px 11px;
   border-left: 2px solid var(--border);
 }
-li span {
+.plan-steps li span {
   height: 20px;
   border: 2px solid;
   border-radius: 50%;
@@ -213,29 +239,29 @@ li span {
   line-height: 16px;
   font-weight: bold;
 }
-li p {
+.plan-steps li p {
   grid-column: 2 / 4;
   color: var(--text);
 }
-small {
+.plan-steps small {
   background: var(--tint);
   padding: 2px 9px;
   border-radius: 12px;
   font-size: 13px;
 }
-.done {
+.plan-steps .done {
   --stage: var(--success);
   --tint: var(--success-bg);
 }
-[aria-current] {
+.plan-steps [aria-current] {
   --stage: var(--chat-link);
   font-weight: 650;
 }
-[aria-current] span {
+.plan-steps [aria-current] span {
   box-shadow: inset 0 0 0 3px var(--dialog-bg);
 }
-.done span,
-[aria-current] span {
+.plan-steps .done span,
+.plan-steps [aria-current] span {
   background: var(--stage);
   border-color: var(--stage);
   color: var(--dialog-bg);

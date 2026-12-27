@@ -1,5 +1,9 @@
 # 源码覆盖与遗漏检查
 
+## ee625a36 变更文件
+
+本轮 [增量文件与摘要](../sources/delta.jsonl)（[CSV](../exports/source-delta.csv)）覆盖两次产品提交的 37 个变更文件。参见[左滑与按钮控件](../contracts/chat-controls.jsonl)、[阶段排序控件](../contracts/plan-order.jsonl)与[旧位置](../changes/prior-pointers.jsonl)。未对现版本重新生成全量控件探针或逐行扫描。以下是 `014c2f5e` 的固定全量审计。
+
 [清单首页](../README.md) · [文件索引](../exports/source-files.csv) · [事件绑定](../exports/web-bindings.csv) · [计数底稿](../sources/totals.json) · [运行结果](verification.md)
 
 核对提交为 `014c2f5eda702034bb99d0baa256d1490f14c9c3`。范围是该提交 Git 树中的全部 746 份文件，含配置、脚本、资料、工具和测试。当前新增的清单文档在范围之外。计数以静态位置为单位，一个控件可以产生多个位置，同一行也可以有多个不同的调用。

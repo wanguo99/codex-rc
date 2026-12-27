@@ -1,10 +1,12 @@
 # Codex RC 产品功能清单
 
-**1,440 项功能 · 7,144 条生效交互 · 140 个操作编号 · 940 项 Rust 开发任务**
+**1,442 项功能 · 7,152 条生效交互 · 140 个操作编号 · 940 项 Rust 开发任务**
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
 
-本清单描述 `main` 在 [`014c2f5e`](baseline.json) 的产品行为。主线维护需求、接口关系和验收条件。前端重构与 Rust 后端分别按编号更新实现进度。这里保留的[完成稿](reports/audit.md)和 [Rust 判定](exports/rust.csv)是固定版本的对照，后续进度以相应分支为准。
+本清单描述 `main` 在 [`ee625a36`](baseline.json) 的产品行为。主线维护需求、接口关系和验收条件。前端重构与 Rust 后端分别按编号更新实现进度。这里保留的[完成稿](reports/audit.md)和 [Rust 判定](exports/rust.csv)是固定版本的对照，后续进度以相应分支为准。
+
+本轮更新可从[阶段顺序](features/F21.md#f21-136)、[手机左滑](features/F21.md#f21-140)和[聊天按钮](features/F21.md#f21-141)查起。新增与修订的条目按[增量核对](reports/verification.md#preferences-delta)读取，旧版全量证据见[来源审计](reports/audit.md)。
 
 ## 从哪里开始
 
@@ -32,7 +34,7 @@
 
 ## 按业务找功能
 
-每项功能只维护一份定义。下表统计登记的实现位置。两端均有、仅前端、仅服务或工具三列相加等于功能数。最后两列分别表示有生效交互、进入 Rust 开发队列，两列各有 940 项，所指的编号集合不同。
+每项功能只维护一份定义。下表统计登记的实现位置。两端均有、仅前端、仅服务或工具三列相加等于功能数。最后两列分别表示有生效交互、进入 Rust 开发队列，分别为 942 项和原有 940 项。新增两项个人偏好待分支复核。
 
 | 业务域 | 功能 | 两端均有 | 仅前端 | 仅服务或工具 | 有交互 | Rust 任务 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -56,11 +58,11 @@
 | [F18 计划与目标](features/F18.md) | 115 | 87 | 19 | 9 | 99 | 98 |
 | [F19 模型与账户](features/F19.md) | 34 | 25 | 6 | 3 | 28 | 28 |
 | [F20 SSH 交互终端](features/F20.md) | 75 | 43 | 32 | 0 | 70 | 43 |
-| [F21 个人设置与多端协同](features/F21.md) | 139 | 79 | 53 | 7 | 109 | 75 |
+| [F21 个人设置与多端协同](features/F21.md) | 141 | 81 | 53 | 7 | 111 | 75 |
 | [F22 通知与移动端](features/F22.md) | 59 | 17 | 28 | 14 | 48 | 30 |
 | [F23 操作可靠性与安全](features/F23.md) | 61 | 30 | 10 | 21 | 26 | 46 |
 | [F24 运维与发布](features/F24.md) | 161 | 26 | 12 | 123 | 24 | 122 |
-| 合计 | 1,440 | 721 | 371 | 348 | 940 | 940 |
+| 合计 | 1,442 | 723 | 371 | 348 | 942 | 940 |
 
 [全部功能表](exports/features.csv) · [前后端关联](exports/links.csv) · [500 项没有直接生效交互的职责](mappings/independent.jsonl) · [仍需另核的 7 处关联边界](mappings/review.jsonl)
 
@@ -68,7 +70,7 @@
 
 ## 按页面找交互
 
-交互按页面单独编号。相同数字不代表相同业务。每 100 条分一册。原 7,118 条完整保留，补充 32 条，6 条旧交互标记已替换。全表 7,150 条，对应 8,386 条关联，其中 8,376 条生效。已替换的编号保留到后继的跳转。
+交互按页面单独编号。相同数字不代表相同业务。每 100 条分一册。原 7,118 条完整保留，补充 40 条，6 条旧交互标记已替换。全表 7,158 条，对应 8,398 条关联，其中 8,388 条生效。已替换的编号保留到后继的跳转。
 
 | 页面或场景 | 生效 | 已替换 | 分册起始序号 |
 |---|---:|---:|---|
@@ -78,7 +80,7 @@
 | [W04 用户管理](interactions/W04.md) | 119 | 0 | [001](interactions/W04.md) · [101](interactions/W04-02.md) |
 | [W05 设备登记](interactions/W05.md) | 105 | 0 | [001](interactions/W05.md) · [101](interactions/W05-02.md) |
 | [W06 连接管理](interactions/W06.md) | 178 | 0 | [001](interactions/W06.md) · [101](interactions/W06-02.md) |
-| [W07 工作台导航](interactions/W07.md) | 427 | 0 | [001](interactions/W07.md) · [101](interactions/W07-02.md) · [201](interactions/W07-03.md) · [301](interactions/W07-04.md) · [401](interactions/W07-05.md) |
+| [W07 工作台导航](interactions/W07.md) | 429 | 0 | [001](interactions/W07.md) · [101](interactions/W07-02.md) · [201](interactions/W07-03.md) · [301](interactions/W07-04.md) · [401](interactions/W07-05.md) |
 | [W08 会话发现](interactions/W08.md) | 134 | 0 | [001](interactions/W08.md) · [101](interactions/W08-02.md) |
 | [W09 会话整理](interactions/W09.md) | 268 | 0 | [001](interactions/W09.md) · [101](interactions/W09-02.md) · [201](interactions/W09-03.md) |
 | [W10 会话生命周期](interactions/W10.md) | 327 | 0 | [001](interactions/W10.md) · [101](interactions/W10-02.md) · [201](interactions/W10-03.md) · [301](interactions/W10-04.md) |
@@ -95,8 +97,8 @@
 | [W21 操作核对](interactions/W21.md) | 174 | 0 | [001](interactions/W21.md) · [101](interactions/W21-02.md) |
 | [W22 实时同步](interactions/W22.md) | 224 | 0 | [001](interactions/W22.md) · [101](interactions/W22-02.md) · [201](interactions/W22-03.md) |
 | [W23 独立终端](interactions/W23.md) | 676 | 0 | [001](interactions/W23.md) · [101](interactions/W23-02.md) · [201](interactions/W23-03.md) · [301](interactions/W23-04.md) · [401](interactions/W23-05.md) · [501](interactions/W23-06.md) · [601](interactions/W23-07.md) |
-| [W24 系统与扩展](interactions/W24.md) | 788 | 0 | [001](interactions/W24.md) · [101](interactions/W24-02.md) · [201](interactions/W24-03.md) · [301](interactions/W24-04.md) · [401](interactions/W24-05.md) · [501](interactions/W24-06.md) · [601](interactions/W24-07.md) · [701](interactions/W24-08.md) |
-| 合计 | 7,144 | 6 | [全部交互表](exports/interactions.csv) |
+| [W24 系统与扩展](interactions/W24.md) | 794 | 0 | [001](interactions/W24.md) · [101](interactions/W24-02.md) · [201](interactions/W24-03.md) · [301](interactions/W24-04.md) · [401](interactions/W24-05.md) · [501](interactions/W24-06.md) · [601](interactions/W24-07.md) · [701](interactions/W24-08.md) |
+| 合计 | 7,152 | 6 | [全部交互表](exports/interactions.csv) |
 
 ## 开发与验证边界
 
