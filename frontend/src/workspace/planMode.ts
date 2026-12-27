@@ -9,18 +9,21 @@ const introduction = '这条会话的其他客户端也会切到 Plan。直接�
 
 export type ModeSwitch = { enabled: boolean; changing: boolean; toggle: () => void }
 
-export function acceptsPlanUpdate(control: CommandControl | null) {
+export type PlanRequest = 'steps' | 'proposal'
+
+// Keep a discussion request separate from a progress check, including on retry.
+export function planRequestKind(control: CommandControl | null): PlanRequest | undefined {
   const t = control?.thread
-  return !!(
-    control?.inputVersion &&
-    // RC-created threads can have a verified initial settings revision
-    // without a mode name. A normal message does not apply a mode override.
-    t &&
+  if (!control?.inputVersion || !t || t.needsAttention || t.pendingCount) return
+  const idle = t.status === 'idle' && !t.activeTurnId
+  if (t.collaborationMode === 'plan')
+    return idle && t.modeRevision && !t.proposalPending && !t.flags.length ? 'proposal' : undefined
+  // New RC threads may have a verified revision before the first mode notification.
+  if (
     (t.collaborationMode === 'default' || (!t.collaborationMode && t.modeRevision)) &&
-    !t.needsAttention &&
-    !t.pendingCount &&
-    ((t.status === 'idle' && !t.activeTurnId) || (t.status === 'active' && t.activeTurnId))
+    (idle || (t.status === 'active' && t.activeTurnId))
   )
+    return 'steps'
 }
 
 // Only settings and the explicit goal write mutate the thread. The intervening
@@ -65,8 +68,8 @@ export function usePlanMode(
     )
   })
   const enabled = computed(() => idle.value && !changing.value && !starting.value)
-  function canRequestSteps(scope: SessionRef) {
-    return !changing.value && ready(scope) && acceptsPlanUpdate(commands.control.value)
+  function requestKind(scope: SessionRef) {
+    return !changing.value && ready(scope) ? planRequestKind(commands.control.value) : undefined
   }
   async function changeMode() {
     const thread = commands.control.value?.thread
@@ -185,5 +188,5 @@ export function usePlanMode(
       },
     }
   })
-  return { control, starting, notice, startPlan, canRequestSteps }
+  return { control, starting, notice, startPlan, requestKind }
 }

@@ -10,6 +10,7 @@ import { allSessionActions, commonSessionActions, openSessionMenu } from '../ses
 const base = '**/targets/east/threads/shared'
 const viewport = { viewport: { width: 375, height: 812 }, hasTouch: true }
 const button = (root, name) => root.getByRole('button', { name, exact: true })
+const modeAction = (panel, name) => button(panel, name).and(panel.locator('button.plan-mode:enabled'))
 const proposal = {
   text: '## 手机端工作计划\n\n1. 接入原生 Plan 模式，保留草稿。\n2. 核对方案后创建任务目标。\n3. 检查手机上的执行进度。\n\n**验收**　切换模式不发消息，确认开工只启动一次。',
   turnId: 'proposal-turn',
@@ -111,7 +112,7 @@ async function mount(ctx, options = {}) {
   const start = button(target, '按计划创建目标并开始')
   async function preview() {
     await button(page, '查看计划').tap()
-    await button(planDialog, '设置任务目标').tap()
+    await button(planDialog, '创建目标').tap()
     return target.getByLabel('目标内容', { exact: true })
   }
   return { input, toggle, writes, start, target, planDialog, plan, update, preview }
@@ -157,6 +158,52 @@ for (const [mode, outcome, feedback] of [
   )
 }
 
+test('Goal creation: switching mode and waiting for the goal receipt only show progress', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const leaving = Promise.withResolvers()
+    const creating = Promise.withResolvers()
+    const { preview, target, writes } = await mount(ctx, {
+      thread: { collaborationMode: 'plan' },
+      creationModes: true,
+      goalStart: 'observed',
+      onSwitch: () => leaving.promise,
+      onGoal: () => creating.promise,
+    })
+    const start = button(target, '创建并开始')
+    const warnings = target.locator('.caution, [role=alert]')
+    const objective = await preview()
+    try {
+      await start.tap()
+      await target.getByText(/正在退出 Plan/).waitFor()
+      assert.ok(await start.isDisabled())
+      assert.equal(await warnings.count(), 0, await target.innerText())
+      leaving.resolve()
+      await target.getByText(/正在创建目标并核对启动状态/).waitFor()
+      assert.ok(await button(target, '仅创建目标').isDisabled())
+      assert.equal(await warnings.count(), 0, await target.innerText())
+      assert.equal(await objective.inputValue(), proposal.text)
+    } finally {
+      leaving.resolve()
+      creating.resolve()
+    }
+    await target.getByText(/已收到新一轮启动事件/).waitFor()
+    assert.equal(writes.length, 2)
+    assert.deepEqual(ctx.commandWrites, [])
+  }, viewport))
+
+test('Goal creation: show a real start restriction before submitting', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { planDialog, target, writes } = await mount(ctx, {
+      thread: { collaborationMode: 'plan', status: 'active', activeTurnId: 'in-flight' },
+      creationModes: true,
+    })
+    await button(ctx.page.locator('.chat-header'), '工作计划').tap()
+    await button(planDialog, '创建目标').tap()
+    await target.getByText('请等当前轮结束再开始。').waitFor()
+    assert.ok(await button(target, '创建并开始').isDisabled())
+    assert.deepEqual(writes, [])
+  }, viewport))
+
 test('Goal creation: manual create verifies the idle thread and preserves the chat draft', () =>
   withWorkspaceFixture(async (ctx) => {
     const { input, writes, target } = await mount(ctx, { creationModes: true, goalStart: 'sent' })
@@ -168,6 +215,20 @@ test('Goal creation: manual create verifies the idle thread and preserves the ch
     assert.equal(writes.length, 1)
     assert.equal(writes[0].creationMode, 'start')
     assert.equal(await input.inputValue(), draft)
+    assert.deepEqual(ctx.commandWrites, [])
+  }, viewport))
+
+test('Plan: without a proposal the goal action opens manual creation without writing', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { input, writes, planDialog, plan, target } = await mount(ctx, {
+      thread: { proposalRevision: null },
+    })
+    plan.proposal = null
+    await button(ctx.page.locator('.chat-header'), '工作计划').tap()
+    await button(planDialog, '创建或执行').tap()
+    await button(target, '创建目标').waitFor()
+    assert.equal(await input.inputValue(), draft)
+    assert.deepEqual(writes, [])
     assert.deepEqual(ctx.commandWrites, [])
   }, viewport))
 
@@ -239,22 +300,27 @@ async function nextModeSnapshot(page) {
 }
 
 for (const width of [320, 1280]) {
-  test('Plan: floating and composer switches share one write and preserve the draft ' + width, () =>
+  test('Plan: three stacked actions share mode with the composer and preserve the draft ' + width, () =>
     withWorkspaceFixture(
       async (ctx) => {
         ctx.controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
         const { page } = ctx
         const { input, toggle, writes, planDialog } = await mount(ctx)
         await button(page.locator('.chat-header'), '工作计划').click()
-        const mode = planDialog.getByRole('checkbox', { name: 'Plan 模式' })
-        const update = button(planDialog, '更新工作计划')
-        await planDialog.locator('.plan-mode input:enabled:not(:checked)').waitFor()
+        const mode = modeAction(planDialog, '开启 Plan')
+        const update = button(planDialog, '更新计划')
+        const goal = button(planDialog, '创建目标')
+        await mode.waitFor()
+        assert.equal(await planDialog.getByRole('checkbox', { name: 'Plan 模式' }).count(), 0)
         assert.ok(await update.isEnabled())
-        const [left, right] = await Promise.all([
-          planDialog.locator('.plan-mode').boundingBox(),
+        const [first, second, third, heading] = await Promise.all([
+          mode.boundingBox(),
           update.boundingBox(),
+          goal.boundingBox(),
+          planDialog.getByRole('heading', { name: '手机端工作计划', exact: true }).boundingBox(),
         ])
-        assert.ok(left.x + left.width <= right.x && Math.abs(left.y - right.y) < 1)
+        assert.ok(first.y + first.height <= second.y && second.y + second.height <= third.y)
+        assert.ok(third.y + third.height <= heading.y && third.y + third.height <= page.viewportSize().height)
         assert.ok(await planDialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
         if (width === 320) {
           for (const label of ['缩小工作计划', '放大工作计划']) {
@@ -279,13 +345,13 @@ for (const width of [320, 1280]) {
           el.click()
           el.click()
         })
-        await planDialog.locator('.plan-mode input:checked:enabled').waitFor()
+        await modeAction(planDialog, '关闭 Plan').waitFor()
         assert.ok(await toggle.isChecked())
-        assert.ok(await update.isDisabled())
+        assert.ok(await update.isEnabled())
         assert.equal(writes.length, 1)
         if (width === 320) await button(planDialog, '缩小工作计划').tap()
         await toggle.click()
-        await planDialog.locator('.plan-mode input:not(:checked):enabled').waitFor()
+        await modeAction(planDialog, '开启 Plan').waitFor()
         assert.ok(await update.isEnabled())
         assert.deepEqual(
           writes.map((w) => w.collaborationMode),
@@ -314,17 +380,17 @@ for (const action of ['mode', 'update']) {
       const gate = Promise.withResolvers()
       const { planDialog, writes, input } = await mount(ctx, { onSwitch: () => gate.promise })
       await button(page.locator('.chat-header'), '工作计划').tap()
-      await planDialog.locator('.plan-mode input:enabled').waitFor()
+      await modeAction(planDialog, '开启 Plan').waitFor()
       try {
         if (action === 'mode') {
-          await planDialog.getByRole('checkbox', { name: 'Plan 模式' }).tap()
-          await planDialog.getByText('切换中…').waitFor()
+          await modeAction(planDialog, '开启 Plan').tap()
+          await button(planDialog, '切换中…').waitFor()
         } else {
           await onNextMessagePreflight(page, async (route) => {
             await gate.promise
             await route.fallback()
           })
-          await button(planDialog, '更新工作计划').tap()
+          await button(planDialog, '更新计划').tap()
           await button(planDialog, '正在发送…').waitFor()
         }
         await expectSwipeLocked(planDialog)
@@ -332,7 +398,7 @@ for (const action of ['mode', 'update']) {
       } finally {
         gate.resolve()
       }
-      if (action === 'mode') await planDialog.locator('.plan-mode input:checked:enabled').waitFor()
+      if (action === 'mode') await modeAction(planDialog, '关闭 Plan').waitFor()
       else await planDialog.getByText(/已发送/).waitFor()
       await swipe(planDialog.locator('.dialog-body'), 64, 165)
       await planDialog.waitFor({ state: 'detached' })
@@ -343,16 +409,16 @@ for (const action of ['mode', 'update']) {
   )
 }
 
-test('Plan: a peer changes both visible switches while the plan stays open', () =>
+test('Plan: a peer changes both the button and composer switch while the plan stays open', () =>
   withWorkspaceFixture(async (ctx) => {
     const { toggle, writes, planDialog } = await openPeerSession(ctx)
     await button(ctx.page.locator('.chat-header'), '工作计划').tap()
-    await planDialog.locator('.plan-mode input:enabled').waitFor()
+    await modeAction(planDialog, '开启 Plan').waitFor()
     otherDevice(ctx, 'plan', 'b'.repeat(32))
-    await planDialog.locator('.plan-mode input:checked:enabled').waitFor()
+    await modeAction(planDialog, '关闭 Plan').waitFor()
     assert.ok(await toggle.isChecked())
     otherDevice(ctx, 'default', 'c'.repeat(32))
-    await planDialog.locator('.plan-mode input:not(:checked):enabled').waitFor()
+    await modeAction(planDialog, '开启 Plan').waitFor()
     assert.equal(await toggle.isChecked(), false)
     assert.deepEqual(writes, [])
     assert.deepEqual(ctx.commandWrites, [])
@@ -638,10 +704,12 @@ test('Plan: switches isolate reused thread IDs, previous subscriptions and unkno
     }
   }, viewport))
 
-for (const [scenario, active, mode] of [
+for (const [scenario, active, mode, existingProposal = false] of [
   ['starts an idle turn without steps', false, 'default'],
   ['steers the active turn with existing steps', true, 'default'],
   ['steers a new RC thread before the first mode notification', true, null],
+  ['discusses a new proposal in Plan mode', false, 'plan'],
+  ['revises an existing proposal in Plan mode', false, 'plan', true],
 ]) {
   test('Plan: update request ' + scenario + ' and preserves the draft and file', () =>
     withWorkspaceFixture(async (ctx) => {
@@ -651,13 +719,13 @@ for (const [scenario, active, mode] of [
       const expectedTurnId = active ? 'fixture-active' : null
       const { input, writes, planDialog, plan, update } = await mount(ctx, {
         thread: {
-          proposalRevision: null,
+          proposalRevision: existingProposal ? proposal.revision : null,
           collaborationMode: mode,
           status: active ? 'active' : 'idle',
           activeTurnId: expectedTurnId,
         },
       })
-      plan.proposal = null
+      if (!existingProposal) plan.proposal = null
       if (active) plan.plan = { turnId: expectedTurnId, steps: [{ step: '已有步骤', status: 'inProgress' }] }
       const [picker] = await Promise.all([page.waitForEvent('filechooser'), button(page, '添加附件').tap()])
       const file = { name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('未发送的附件内容') }
@@ -666,10 +734,11 @@ for (const [scenario, active, mode] of [
       await attached.waitFor()
       await page.locator('button.send:enabled').waitFor()
       await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
-      const request = button(planDialog, '更新工作计划')
+      const request = button(planDialog, active || existingProposal ? '更新计划' : '生成计划')
       await request.waitFor()
       assert.ok(await request.isEnabled())
-      if (active) assert.ok(await planDialog.getByRole('checkbox', { name: 'Plan 模式' }).isDisabled())
+      if (active) assert.ok(await planDialog.locator('button.plan-mode').isDisabled())
+      assert.ok(await button(planDialog, existingProposal ? '创建目标' : '创建或执行').isVisible())
       assert.deepEqual(commandWrites, [])
       await Promise.all([
         page.waitForResponse(base + '/messages'),
@@ -685,33 +754,44 @@ for (const [scenario, active, mode] of [
       assert.equal(body.expectedTurnId, expectedTurnId)
       assert.notEqual(body.followCurrent, true)
       assert.equal(body.inputVersion, inputVersion)
-      for (const keyword of [
-        'update_plan',
-        'pending',
-        'in_progress',
-        'completed',
-        '每个阶段一项',
-        '完整清单',
-      ])
-        assert.ok(body.text.includes(keyword), keyword)
-      if (active) assert.ok(body.text.includes('每完成一个阶段就更新完整清单'))
+      if (mode === 'plan') {
+        assert.match(body.text, /方案/)
+        assert.match(body.text, /不执行/)
+        assert.doesNotMatch(body.text, /update_plan/)
+      } else {
+        for (const keyword of [
+          'update_plan',
+          'pending',
+          'in_progress',
+          'completed',
+          '每个阶段一项',
+          '完整清单',
+        ])
+          assert.ok(body.text.includes(keyword), keyword)
+        if (active) assert.ok(body.text.includes('每完成一个阶段就更新完整清单'))
+      }
       assert.ok(!body.text.includes(draft) && !body.text.includes(file.buffer.toString()))
       assert.ok(!('images' in body) && !('files' in body))
       // Confirmation of the message alone must not synthesize an updated plan.
       assert.doesNotMatch(await planDialog.innerText(), /计划已更新|已更新工作计划/)
       if (active) await planDialog.getByText('已完成 0 / 1').waitFor()
       else assert.equal(await planDialog.getByRole('progressbar').count(), 0)
-      plan.plan = {
-        turnId: 'fixture-active',
-        steps: [
-          { step: '核对输入', status: 'completed' },
-          { step: '真实上报的步骤', status: 'inProgress' },
-        ],
+      if (mode !== 'plan') {
+        plan.plan = {
+          turnId: 'fixture-active',
+          steps: [
+            { step: '核对输入', status: 'completed' },
+            { step: '真实上报的步骤', status: 'inProgress' },
+          ],
+        }
+        update({ planRevision: 'c'.repeat(64) })
+        await planDialog.getByText('已完成 1 / 2').waitFor()
       }
-      update({ planRevision: 'c'.repeat(64) })
-      await planDialog.getByText('已完成 1 / 2').waitFor()
       await button(planDialog, '关闭工作计划').tap()
-      await page.locator('.message.user').filter({ hasText: 'update_plan' }).waitFor()
+      await page
+        .locator('.message.user')
+        .filter({ hasText: mode === 'plan' ? '不执行' : 'update_plan' })
+        .waitFor()
       assert.equal(await input.inputValue(), draft)
       await attached.waitFor()
       assert.equal(commandWrites.length, 1)
@@ -720,42 +800,52 @@ for (const [scenario, active, mode] of [
   )
 }
 
-for (const scenario of [
-  'Plan mode',
-  'unverified mode',
-  'peer mode change',
-  'new input on the same turn',
-  'new pending interaction',
+for (const [scenario, mode, { active, unverified, missingInput, preflight }] of [
+  ['a running Plan discussion', 'plan', { active: true }],
+  ['unverified mode', null, { unverified: true }],
+  ['unverified Plan mode', 'plan', { unverified: true }],
+  ['missing input version in Plan mode', 'plan', { missingInput: true }],
+  ['peer entering Plan mode', 'default', { preflight: 'switch' }],
+  ['peer leaving Plan mode', 'plan', { preflight: 'switch' }],
+  ['new input on the same turn', 'default', { active: true, preflight: 'input' }],
+  ['new pending interaction', 'default', { preflight: 'pending' }],
+  ['new pending interaction in Plan mode', 'plan', { preflight: 'pending' }],
 ]) {
   test('Plan: update request blocked by ' + scenario, () =>
     withWorkspaceFixture(async (ctx) => {
       const { page, commandWrites, a, controls } = ctx
-      const unverified = scenario === 'unverified mode'
-      const blocked = scenario === 'Plan mode' || unverified
-      const active = scenario === 'new input on the same turn'
-      controls.controlStatusOverride = { inputVersion: 'a'.repeat(64), serialMessages: true }
+      controls.controlStatusOverride = {
+        inputVersion: missingInput ? null : 'a'.repeat(64),
+        serialMessages: true,
+      }
       const { input, writes, planDialog } = await mount(ctx, {
         thread: {
-          collaborationMode: unverified ? null : blocked ? 'plan' : 'default',
+          collaborationMode: mode,
           modeRevision: unverified ? null : initial,
           status: active ? 'active' : 'idle',
           activeTurnId: active ? 'original' : null,
         },
       })
       await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
-      const request = button(planDialog, '更新工作计划')
+      const request = button(planDialog, '更新计划')
       await request.waitFor()
-      if (blocked) {
-        await planDialog.getByText(unverified ? /核对会话模式/ : /退出 Plan/).waitFor()
-        if (unverified) await planDialog.locator('.plan-mode input:indeterminate:disabled').waitFor()
+      if (!preflight) {
+        if (unverified) {
+          await planDialog.getByText(/核对会话模式/).waitFor()
+          await planDialog.locator('button.plan-mode:disabled').waitFor()
+        }
         assert.ok(await request.isDisabled())
         await request.evaluate((el) => el.click())
       } else {
         await onNextMessagePreflight(page, async (route) => {
-          if (active) controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
-          else if (scenario === 'new pending interaction')
-            Object.assign(a, { pendingCount: 1, needsAttention: true })
-          else Object.assign(a, { collaborationMode: 'plan', modeRevision: '2'.repeat(32) })
+          if (preflight === 'input')
+            controls.controlStatusOverride = { inputVersion: 'b'.repeat(64), serialMessages: true }
+          else if (preflight === 'pending') Object.assign(a, { pendingCount: 1, needsAttention: true })
+          else
+            Object.assign(a, {
+              collaborationMode: mode === 'plan' ? 'default' : 'plan',
+              modeRevision: '2'.repeat(32),
+            })
           await route.fallback()
         })
         await request.tap()
@@ -1073,7 +1163,7 @@ test('Plan release: explicit preflight, cancellation and one confirmed POST with
     assert.match(copy, /MCP 连接.*临时状态.*手动恢复/s)
     assert.match(copy, /其他终端.*2 分钟.*恢复监控/s)
     await assertPlanToolLocked(panel)
-    assert.ok(await button(panel, '更新工作计划').isDisabled())
+    assert.ok(await button(panel, '更新计划').isDisabled())
     await button(panel, '取消').tap()
     assert.deepEqual(posts, [])
     view.revision = 'e'.repeat(64)
@@ -1296,6 +1386,8 @@ test('Plan: explicit toggle, preview, one confirmed goal and live execution step
     })
     await button(target, '查看工作计划').click()
     await planDialog.getByText('开工时的方案').waitFor()
+    await button(planDialog, '更新计划').waitFor()
+    await button(planDialog, '创建或执行').waitFor()
     plan.plan = {
       turnId: 'work',
       steps: [
@@ -1460,10 +1552,10 @@ for (const root of ['goal', 'plan']) {
       if (root === 'goal') {
         await button(common, '任务目标').tap()
         await button(target, '查看工作计划').tap()
-        await button(planDialog, '设置任务目标').waitFor()
+        await button(planDialog, '创建目标').waitFor()
       } else {
         await button(common, '工作计划').tap()
-        await button(planDialog, '设置任务目标').tap()
+        await button(planDialog, '创建目标').tap()
         await target.getByLabel('目标内容').waitFor()
       }
       publishRelease(ctx, 'waiting')

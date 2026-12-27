@@ -275,10 +275,10 @@ test('plan window: a right swipe follows the entry path and restores the compact
     const body = plan.locator('.dialog-body')
     const back = (panel) => swipe(panel.locator('.dialog-body'), 66, 184)
     await button(page.locator('.chat-header'), '工作计划').tap()
-    await button(plan, '设置任务目标').waitFor()
+    await button(plan, '创建目标').waitFor()
     assert.equal(await page.locator('.session-menu-dialog').count(), 0)
     await swipe(plan.locator('.task-title'), 65, 150)
-    await swipe(button(plan, '更新工作计划'), 65, 150)
+    await swipe(button(plan, '更新计划'), 65, 150)
     await swipe(body, 65, 140, 145)
     await swipe(body, 12, 155)
     await swipe(body, 230, -152)
@@ -289,7 +289,8 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await plan.focus()
     await page.keyboard.press('ArrowDown')
     const moved = await plan.boundingBox()
-    await button(plan, '设置任务目标').tap()
+    await body.evaluate((el) => (el.scrollTop = 78))
+    await button(plan, '创建目标').tap()
     const objective = goal.getByLabel('目标内容', { exact: true })
     await objective.waitFor()
     await swipe(objective, 65, 150)
@@ -301,7 +302,7 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await objective.blur()
     await back(goal)
     await button(plan, '放大工作计划').waitFor()
-    await button(plan, '设置任务目标').waitFor()
+    await button(plan, '创建目标').waitFor()
     assert.deepEqual(await plan.boundingBox(), moved)
     await page.waitForFunction(() => document.querySelector('.plan-window .dialog-body')?.scrollTop > 50)
     await back(plan)
@@ -313,7 +314,7 @@ test('plan window: a right swipe follows the entry path and restores the compact
     const upper = sessionActionList(menu)
     await button(upper, '工作计划').waitFor()
     await button(common, '工作计划').tap()
-    await button(plan, '设置任务目标').tap()
+    await button(plan, '创建目标').tap()
     await swipe(goal.locator('.dialog-body'), 66, 180, 0, 'hold')
     assert.equal(await page.locator('.session-menu-dialog').isVisible(), false)
     await goal.dispatchEvent('touchcancel')
@@ -322,8 +323,8 @@ test('plan window: a right swipe follows the entry path and restores the compact
     const preview = goal.getByText('根据工作计划创建目标', { exact: true })
     await preview.scrollIntoViewIfNeeded()
     await drag(preview, 70, 160)
-    await button(plan, '设置任务目标').waitFor()
-    const hint = plan.getByText('请先退出 Plan 模式再更新进度。', { exact: true })
+    await button(plan, '创建目标').waitFor()
+    const hint = plan.getByText('任务目标', { exact: true })
     await hint.scrollIntoViewIfNeeded()
     await drag(hint, 70, 160)
     await menu.waitFor()
@@ -331,7 +332,7 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await button(upper, '复制会话 ID').waitFor()
     await button(common, '任务目标').tap()
     await button(goal, '查看工作计划').tap()
-    await button(plan, '设置任务目标').waitFor()
+    await button(plan, '创建目标').waitFor()
     await back(plan)
     await button(goal, '查看工作计划').waitFor()
     await back(goal)
@@ -446,11 +447,13 @@ test('plan window: returning from a goal restores expanded sections only for the
       return el.scrollTop
     })
     assert.ok(position > 500)
-    await button(panel, '设置任务目标').tap()
+    // The action is now above the proposal. Activate it without Playwright
+    // scrolling the reading position back to the top before navigation.
+    await button(panel, '创建目标').evaluate((el) => el.click())
     const goal = page.getByRole('dialog', { name: '任务目标', exact: true })
     await goal.getByLabel('目标内容', { exact: true }).waitFor()
     await swipe(goal.locator('.dialog-body'), 66, 184)
-    await button(panel, '设置任务目标').waitFor()
+    await button(panel, '创建目标').waitFor()
     assert.equal(await expanded('全部阶段'), false)
     for (const name of ['上次阶段', '最新方案', '开工时的方案']) assert.equal(await expanded(name), true)
     assert.ok(Math.abs((await body.evaluate((el) => el.scrollTop)) - position) < 3)
@@ -506,7 +509,7 @@ test('task progress: narrow menu groups, editable full proposal, no writes when 
       await plan.getByRole('heading', { name: '合成方案' }).waitFor()
       assert.equal(await page.locator('main.chat[inert]').count(), 0)
       await fits(plan)
-      await button(plan, '设置任务目标').tap()
+      await button(plan, '创建目标').tap()
       const goal = page.getByRole('dialog', { name: '任务目标', exact: true })
       assert.equal(await goal.getAttribute('aria-modal'), 'true')
       assert.equal(await page.locator('main.chat[inert]').count(), 1)
@@ -549,7 +552,7 @@ test('task progress: current stages, prior stages, adopted plan and an incoming 
     const { calls, requests } = await setup(ctx, () => details)
     const plan = await open(page, '工作计划')
     await plan.getByText(/正在整理新方案/).waitFor()
-    assert.equal(await button(plan, '设置任务目标').count(), 0)
+    assert.equal(await button(plan, '创建目标').count(), 0)
     await plan.getByText('上次方案').click()
     await plan.getByRole('heading', { name: '合成方案' }).waitFor()
     await plan.getByText('开工时的方案').click()
@@ -573,7 +576,7 @@ test('task progress: current stages, prior stages, adopted plan and an incoming 
     })
     ctx.versions.east.revision++
     ctx.publish()
-    await button(plan, '设置任务目标').waitFor({ timeout: 15000 })
+    await button(plan, '创建目标').waitFor({ timeout: 15000 })
     assert.equal(await plan.locator('[aria-current=step]').count(), 0)
     assert.equal(await plan.getByRole('progressbar').count(), 0)
     assert.equal(await plan.getByText('当前执行项').count(), 0)
@@ -622,7 +625,9 @@ test('task progress: unloaded history shows the last checklist without resuming 
     await panel.getByText('上次检查记录').waitFor()
     assert.equal(await panel.getByRole('progressbar').count(), 0)
     assert.equal(
-      await panel.getByRole('button', { name: /更新工作计划|任务目标|继续讨论|应用到原会话/ }).count(),
+      await panel
+        .getByRole('button', { name: /生成计划|更新计划|创建目标|创建或执行|任务目标|继续讨论|应用到原会话/ })
+        .count(),
       0,
     )
     assert.equal(reads, 1)
@@ -652,6 +657,55 @@ test('task progress: last confirmed checklist stays historical after reopening a
     assert.deepEqual(requests, ['plan', 'plan'])
     noOtherWrites(ctx)
   }, mobile))
+
+for (const [order, expected] of [
+  ['reverse', [5, 4, 3, 2, 1]],
+  ['forward', [1, 2, 3, 4, 5]],
+  ['unfinished', [3, 2, 5, 1, 4]],
+]) {
+  test('task progress: preserve stage identities for current and historical lists in ' + order, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, a } = ctx
+        Object.assign(a, { status: 'active', activeTurnId: 'work' })
+        const steps = ['completed', 'pending', 'inProgress', 'completed', 'pending'].map((status, i) => ({
+          status,
+          step: '本轮工作 ' + (i + 1),
+        }))
+        const { requests, calls } = await setup(ctx, () => ({
+          plan: { turnId: 'work', steps },
+          lastPlan: {
+            turnId: 'past',
+            steps: steps.map(({ status }, i) => ({ status, step: '上次工作 ' + (i + 1) })),
+          },
+        }))
+        const panel = await open(page, '工作计划')
+        await panel.getByText('当前阶段 3', { exact: true }).waitFor()
+        await panel.getByText('已完成 2 / 5', { exact: true }).waitFor()
+        await panel.getByText('上次阶段', { exact: true }).tap()
+        for (const label of ['本轮', '上次']) {
+          const list = panel.getByRole('list', { name: label + '阶段', exact: true })
+          assert.deepEqual(
+            await list.locator('li strong').allTextContents(),
+            expected.map((n) => '阶段 ' + n),
+          )
+          assert.deepEqual(
+            await list.locator('li p').allTextContents(),
+            expected.map((n) => label + '工作 ' + n),
+          )
+          assert.deepEqual(
+            await list.locator('[aria-current=step] strong').allTextContents(),
+            label === '本轮' ? ['阶段 3'] : [],
+          )
+        }
+        assert.deepEqual(requests, ['plan'])
+        assert.deepEqual(calls, [])
+        noOtherWrites(ctx)
+      },
+      { ...mobile, personal: { revision: 1, settings: { planStageOrder: order } } },
+    ),
+  )
+}
 
 test('task progress: live stages require native completion even after a turn ends on a narrow phone', () =>
   withWorkspaceFixture(
@@ -688,7 +742,7 @@ test('task progress: live stages require native completion even after a turn end
         )
         assert.equal(await rows.count(), 3)
         for (let index = 0; index < steps.length; index++) {
-          const row = rows.nth(index)
+          const row = rows.nth(steps.length - 1 - index)
           const text = await row.innerText()
           assert.ok(text.includes('阶段 ' + (index + 1)))
           assert.ok(text.includes(steps[index].step))
@@ -707,7 +761,7 @@ test('task progress: live stages require native completion even after a turn end
       await verify(2, true)
       // Ending the turn is not a native completion event for its last stage.
       update({ status: 'idle', activeTurnId: null })
-      await rows.last().getByText('上次进行中').waitFor({ timeout: 15000 })
+      await rows.first().getByText('上次进行中').waitFor({ timeout: 15000 })
       await verify(2, false)
       steps[2].status = 'completed'
       update({ planRevision: 'c'.repeat(64) })
@@ -735,15 +789,15 @@ test('task progress: incomplete or stale proposals cannot start, no replacement 
     await button(goal, '查看工作计划').click()
     const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
     await plan.getByText(/方案内容已截断/).waitFor()
-    assert.equal(await button(plan, '设置任务目标').count(), 0)
+    assert.equal(await button(plan, '创建目标').count(), 0)
     details.proposal = { ...proposal, revision: 'c'.repeat(64) }
     await button(plan, '刷新').click()
     await plan.getByText(/方案版本待核对/).waitFor()
-    assert.equal(await button(plan, '设置任务目标').count(), 0)
+    assert.equal(await button(plan, '创建目标').count(), 0)
     details.proposal = proposal
     details.goal.goal = { status: 'complete', objective: '原有目标', updatedAt: 123 }
     await button(plan, '刷新').click()
-    await button(plan, '设置任务目标').click()
+    await button(plan, '创建目标').click()
     await goal.getByText('原有目标', { exact: true }).waitFor()
     assert.equal(await button(goal, '按计划创建目标并开始').count(), 0)
     assert.equal(await goal.getByLabel('目标内容').count(), 0)

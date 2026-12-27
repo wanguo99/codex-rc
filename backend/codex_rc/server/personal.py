@@ -49,6 +49,9 @@ def personal_db(database, *, timeout=1):
             db.execute("""CREATE TABLE IF NOT EXISTS session_menus(
                 workspace TEXT NOT NULL, user TEXT NOT NULL, shortcuts TEXT NOT NULL, action_order TEXT NOT NULL,
                 PRIMARY KEY(workspace,user))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS plan_preferences(
+                workspace TEXT NOT NULL, user TEXT NOT NULL, stage_order TEXT NOT NULL,
+                PRIMARY KEY(workspace,user))""")
             db.execute("""CREATE TABLE IF NOT EXISTS reading(
                 target TEXT, scope TEXT, thread TEXT, archived INTEGER,
                 revision INTEGER NOT NULL, mark TEXT, PRIMARY KEY(target,scope,thread,archived))""")

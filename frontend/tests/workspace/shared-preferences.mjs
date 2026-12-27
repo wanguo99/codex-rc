@@ -17,6 +17,11 @@ test('appearance: desktop and phone share settings without sharing window state'
       const dialog = page.getByRole('dialog', { name: '系统设置' })
       await dialog.getByLabel('主题', { exact: true }).selectOption('dark')
       await dialog.getByRole('slider').fill('64')
+      await dialog.getByRole('tab', { name: '交互', exact: true }).click()
+      const order = dialog.getByRole('combobox', { name: '计划阶段顺序' })
+      assert.equal(await order.inputValue(), 'reverse')
+      assert.deepEqual(await order.locator('option').allTextContents(), ['倒序', '正序', '未完成优先'])
+      await order.selectOption({ label: '正序' })
       await dialog.getByRole('tab', { name: '终端', exact: true }).click()
       await dialog.getByRole('switch', { name: '系统粘贴前提示' }).uncheck()
       await dialog.getByRole('button', { name: '保存设置' }).click()
@@ -29,6 +34,7 @@ test('appearance: desktop and phone share settings without sharing window state'
         'confirmSystemPaste',
         'mutedSessions',
         'notifications',
+        'planStageOrder',
         'pushFollowsPopup',
         'renderAllMessages',
         'sessionMenuActions',
@@ -38,6 +44,7 @@ test('appearance: desktop and phone share settings without sharing window state'
         'terminalPasteEnter',
         'theme',
       ])
+      assert.equal(personal.settings.planStageOrder, 'forward')
       await withWorkspaceFixture(
         async (phone) => {
           phone.updateAttention(false, undefined, false)
@@ -49,6 +56,10 @@ test('appearance: desktop and phone share settings without sharing window state'
           const settings = p.getByRole('dialog', { name: '系统设置' })
           assert.equal(await settings.getByRole('slider').inputValue(), '64')
           await settings.getByLabel('主题', { exact: true }).selectOption('light')
+          await settings.getByRole('tab', { name: '交互', exact: true }).click()
+          const phoneOrder = settings.getByRole('combobox', { name: '计划阶段顺序' })
+          assert.equal(await phoneOrder.inputValue(), 'forward')
+          await phoneOrder.selectOption({ label: '未完成优先' })
           await settings.getByRole('tab', { name: '终端', exact: true }).click()
           assert.equal(await settings.getByRole('switch', { name: '系统粘贴前提示' }).isChecked(), false)
           await settings.getByRole('button', { name: '保存设置' }).click()
@@ -61,6 +72,12 @@ test('appearance: desktop and phone share settings without sharing window state'
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
       assert.equal(await divider.getAttribute('aria-valuenow'), width)
+      assert.equal(personal.settings.planStageOrder, 'unfinished')
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      await dialog.getByRole('tab', { name: '交互', exact: true }).click()
+      assert.equal(await order.inputValue(), 'unfinished')
+      await dialog.getByRole('button', { name: '恢复默认' }).click()
+      assert.equal(await order.inputValue(), 'reverse')
       assert.equal(personal.revision, 2)
     },
     { personal, terminal: true },

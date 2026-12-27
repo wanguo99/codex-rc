@@ -23,7 +23,7 @@ import {
 import { sessionRefKey as key, type IdentityContext, type SessionRef } from '../domain/scope'
 import { useOperationJournal } from './operationJournal'
 import { useReceiptChecks } from './receiptChecks'
-import { acceptsPlanUpdate } from './planMode'
+import { planRequestKind, type PlanRequest } from './planMode'
 
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration }
@@ -34,7 +34,7 @@ function modeDiffers(control: CommandControl | null, hint: LiveCollaboration) {
 }
 
 export type SubmissionPreview = {
-  planUpdate?: boolean
+  planUpdate?: PlanRequest
   submitted: (id: string, turn?: string | null) => void
   refused: (inputChanged?: boolean) => void
 }
@@ -338,8 +338,8 @@ export function useCommands(
       // input version across a mode change, even if steering is supported.
       if (command.kind === 'message' && mode !== (t.collaborationMode ?? null))
         throw new MessageInputChanged('Plan 模式已变化，请核对后再发送。')
-      if (preview?.planUpdate && !acceptsPlanUpdate(fresh))
-        throw new MessageInputChanged('会话状态已变化，请核对后再更新步骤。')
+      if (preview?.planUpdate && preview.planUpdate !== planRequestKind(fresh))
+        throw new MessageInputChanged('会话状态已变化，请核对后再更新计划。')
       // Only an ordinary send may follow a running turn at preflight. A
       // stale idle view must never silently start a new turn after a fast reply.
       if (

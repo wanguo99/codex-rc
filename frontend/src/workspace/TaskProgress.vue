@@ -9,9 +9,10 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
+import type { PlanStageOrder } from '../appearance'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
-import type { ModeSwitch, usePlanMode } from './planMode'
+import type { ModeSwitch, usePlanMode, PlanRequest } from './planMode'
 import { goalFields, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type {
@@ -40,7 +41,8 @@ export type TaskContext = {
   changeGoal: ReturnType<typeof useCommands>['changeGoal']
   reviewGoal: (scope: SessionRef, result: CommandRecord) => void
   environment: string
-  requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal) => Promise<string>
+  planStageOrder: PlanStageOrder
+  requestPlan?: (scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) => Promise<string>
   mode?: ModeSwitch
   back?: () => void
   startPlan: ReturnType<typeof usePlanMode>['startPlan']
@@ -572,19 +574,19 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         <TaskPlan
           v-else-if="section === 'plan'"
           :expansion="expansion"
+          :order="planStageOrder"
           :data="data"
           :thread="thread"
-          :busy="busy"
-          @goal="navigate('goal', $event)"
+          v-slot="{ preview, hasPlan, receivedSteps }"
           @discuss="emit('discuss')"
         >
           <PlanActions
             ref="planActions"
-            v-if="thread.attached"
             :scope="scope"
-            :received-steps="
-              !!data.plan?.steps.length && (!thread.activeTurnId || thread.activeTurnId === data.plan.turnId)
-            "
+            :received-steps="receivedSteps"
+            :has-plan="hasPlan"
+            :preview="preview"
+            @goal="navigate('goal', $event)"
             :thread="thread"
             :environment="environment"
             :request-plan="requestPlan"

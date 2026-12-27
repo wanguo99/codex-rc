@@ -45,7 +45,7 @@ import { clearReadingPositions, readingPositions } from './readingPositions'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import ComposerStatus from './ComposerStatus.vue'
-import { usePlanMode } from './planMode'
+import { usePlanMode, type PlanRequest } from './planMode'
 import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
@@ -855,12 +855,12 @@ const inputReady = computed(
     !attachmentReading.value &&
     !composerInput.value?.composing,
 )
-async function requestPlan(scope: SessionRef, text: string, signal: AbortSignal) {
-  if (!planMode.canRequestSteps(scope) || !inputReady.value || signal.aborted)
+async function requestPlan(scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) {
+  if (kind !== planMode.requestKind(scope) || !inputReady.value || signal.aborted)
     return '会话已变化，请重新核对。'
-  return (await send(text, signal)) ? '' : commandError.value || '请核对发送结果。'
+  return (await send(text, signal, kind)) ? '' : commandError.value || '请核对发送结果。'
 }
-function send(template?: string, planSignal?: AbortSignal) {
+function send(template?: string, planSignal?: AbortSignal, planUpdate?: PlanRequest) {
   const scope = selected.value
   const thread = commands.control.value?.thread
   const { text, valid } = template === undefined ? messageInput.value : composerText(template, 'prompt')
@@ -885,7 +885,7 @@ function send(template?: string, planSignal?: AbortSignal) {
     [text, ...documents.map(formatFileAttachment), ...attachments.map(() => '[image]')]
       .filter(Boolean)
       .join('\n'),
-    { expectedTurnId, textOnly: !attachments.length && !documents.length, message, planUpdate: !!planSignal },
+    { expectedTurnId, textOnly: !attachments.length && !documents.length, message, planUpdate },
     original?.restore,
   )
   const result = commands.submit(message, preview, planSignal)
@@ -935,7 +935,7 @@ function retryMessage() {
   const { expectedTurnId, inputVersion } = prompt
   if (
     item.planUpdate &&
-    (!planMode.canRequestSteps(item.scope) ||
+    (item.planUpdate !== planMode.requestKind(item.scope) ||
       expectedTurnId !== item.message.expectedTurnId ||
       inputVersion !== item.message.inputVersion)
   ) {
@@ -3356,7 +3356,8 @@ onBeforeUnmount(() => {
               changeGoal: commands.changeGoal,
               reviewGoal: commands.reviewKnown,
               environment: menuRow.label,
-              requestPlan: inputReady && planMode.canRequestSteps(menuRow) ? requestPlan : undefined,
+              planStageOrder: appearance.planStageOrder,
+              requestPlan: inputReady && planMode.requestKind(menuRow) ? requestPlan : undefined,
               mode: sameSelection(menuRow) ? planMode.control.value : undefined,
               back: mobile && mobileChat && !activePanel && !drawerOpen ? backFromTask : undefined,
               startPlan: planMode.startPlan,

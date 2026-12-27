@@ -3810,6 +3810,17 @@
             "title": "Notifications",
             "type": "array"
           },
+          "planStageOrder": {
+            "default": "reverse",
+            "description": "Work plan stage display order. Omit to keep the saved order.",
+            "enum": [
+              "reverse",
+              "forward",
+              "unfinished"
+            ],
+            "title": "Planstageorder",
+            "type": "string"
+          },
           "popupExceptions": {
             "items": {
               "$ref": "#/components/schemas/PopupException"
