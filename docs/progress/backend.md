@@ -1,5 +1,33 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-04e"></a>
+## 2026-12-28 · P0-04E 读取合并和发送前复核
+
+`f95ebfb` 对应 115–121。前 121 项中 105 项已实现，16 项部分实现，942 项中尚有 837 项未完成。P0 剩 33 项未进入批次，尚未放行。
+
+- F23-050、051 原生和快照各自限制目标 4、所有者 12、进程 32 项。快照不排队。四个不同搜索挂起时仍能读已核验快照。Linux 单文件的第五个搜索等待 1.511 秒后收到 429 和一秒提示。验证交接前后取消、过期不接手、换代时已派发及等候中的旧请求失效。
+- F23-052 首轮登录刷新可能重新发起目录加载。专项等待原版工作台首次读取结束再点分页，连续三轮 Chromium 每轮的 1 秒、5 秒、无提示及 HTTP 日期场景分别收到 3、1、1、2 个同设备 GET。未发生交互或会话管理写入。浏览器使用原版模拟 API，服务端响应另验。
+- F23-053、054 限同一连接、账号、配置与目录修订、查询及页位置。两台设备各自授权、计额和签发游标。目录和消息同页只发一次原生请求。取消一方不影响另一方，全部取消不发中断。撤权不返回正文，相同故障仍有各自的请求 ID。
+- F23-057、060 目录核验后有意延迟最终账号读取，另一写任务可用同一连接完成。撤权、查询错误和真实 5 秒超时均阻止第一项派发，迟到结果不触发重发。账号变化作废连接。旧消息空附件、图文和交互历史回执按原意图核对。设置字段省略和显式清空、删除参数、长目标使用主线模型指纹向量验证。F23-060 保留部分实现，P3、P4 补实际附件、设置、删除与目标业务派发。
+
+### P0-04E 验证证据
+
+Linux x64 单文件 `f95ebfbf95fe99fb4b853ec667c20a0647472de1` 断网构建，SHA-256 为 `e49a3c0f2b18babc271911347cbadafa239d0c22648c153c01c1d48e14c141db`。通过格式、Clippy、85 项 Rust 单测、48 项 Python 基准、13 项清单和差异测试、schema、三项前端身份检查。Windows x64 和 Apple Silicon 交叉编译并链接程序及测试程序，后者为 Zig 补充链接，未使用 Apple SDK。两平台均无实机执行证据。
+
+原版 `scripts/test-rust-server.py --browser --native --proxies` 停在匿名空对象消费账号票据，旧断言期望 401，双端均为 422。保留旧脚本和失败结果。独立 `scripts/rust_diff.py` 对照原版 Web 和 114 个 HTTP 操作，差异仍仅 H016、H114，返回 2。独立隔离 Codex CLI 0.180.0 双客户端专项通过，覆盖 18 个 v2 路由模型。回退到 P0-04D 的 `d773467` 使用单独构建和该版本合成状态，不复用本轮实例目录。
+
+```bash
+export PYTHONPATH=backend:tests
+RC=".local/artifacts/f95ebfbf95fe99fb4b853ec667c20a0647472de1/rust/codex-rc"
+for t in shared_reads final_guard intent control write_queue limits admission delivery crash offboard admin_cli bindings scopes; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+.venv/bin/python -B scripts/test_rust_reads.py "$RC"
+node scripts/rust_read_retry.mjs "${DIST%/dist}"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+bash scripts/test-rust-native.sh "$RC"
+```
+
 <a id="p0-04d"></a>
 ## 2026-12-28 · P0-04D 专用写入、精确回执和崩溃恢复
 
