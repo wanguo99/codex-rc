@@ -76,7 +76,8 @@ pub async fn upgrade(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Api<Response> {
-    let user = auth::identity(&app, &headers).await?.ok_or(AUTH)?;
+    // Reject a stale login before upgrade, matching the workbench's HTTP 403.
+    let user = auth::identity(&app, &headers).await?.ok_or(DENIED)?;
     let protocols = header_value(&headers, "sec-websocket-protocol")
         .ok_or(DENIED)?
         .split(',')
@@ -99,16 +100,29 @@ pub async fn upgrade(
             let _stream = stream;
             let _workbench = workbench;
             let _writer = writer;
-            let updating = tokio::select! {
+            let finished = tokio::select! {
                 biased;
-                _ = app.update.notified() => true,
-                _ = app.draining.cancelled() => false,
-                _ = async {
+                _ = app.update.notified() => None,
+                _ = app.draining.cancelled() => Some(Ok(())),
+                result = async {
                     connections::restore(app.clone(), user.clone());
-                    let _ = serve(&app, user.clone(), &mut socket).await;
-                } => false,
+                    serve(&app, user.clone(), &mut socket).await
+                } => Some(result),
             };
-            if updating {
+            if let Some(result) = finished {
+                let close = match result {
+                    Err(auth::SESSION_CHANGED | AUTH | DENIED | BAD) => Some(1008),
+                    Err(fault) if fault.0 == axum::http::StatusCode::TOO_MANY_REQUESTS => {
+                        Some(1013)
+                    }
+                    _ => None,
+                };
+                let frame = close.map(|code| CloseFrame {
+                    code,
+                    reason: "".into(),
+                });
+                let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(frame))).await;
+            } else {
                 // Reuse this socket's sole writer. Leave immediately if the
                 // shared announcement deadline elapsed during revalidation.
                 tokio::select! {
@@ -120,8 +134,6 @@ pub async fn upgrade(
                     }
                     _ = app.draining.cancelled() => {}
                 }
-            } else {
-                let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(None))).await;
             }
         })
         .into_response())
@@ -328,14 +340,10 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                 Some(Ok(Message::Text(raw))) if raw.chars().take(WORKBENCH_CHARS+1).count() <= WORKBENCH_CHARS => {
                     user.refresh_stream(app).await?;
-                    if user.limit(app).is_err() {
-                        let _ = timeout(Duration::from_secs(1), socket.send(Message::Close(Some(CloseFrame {
-                            code: 1013, reason: "".into()
-                        })))).await;
-                        return Ok(());
-                    }
+                    user.limit(app)?;
                     dirty = stream.receive(socket, &raw).await?;
                 }
+                Some(Ok(Message::Binary(_) | Message::Text(_))) => return Err(BAD),
                 _ => return Ok(()),
             }
         }
