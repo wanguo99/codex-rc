@@ -56,11 +56,11 @@ if [[ $mode == test ]]; then
   mkdir -p "$logs"
   status=0
   docker run "${args[@]}" "$image" bash scripts/container-job.sh test || status=$?
-  for log in workspace-domains.tap browser.log; do
+  for log in operations.tap workspace-domains.tap browser.log; do
     if [[ -f $tmp/result/$log ]]; then cp "$tmp/result/$log" "$logs/"; fi
   done
   if [[ -n ${GITHUB_OUTPUT:-} ]]; then
-    for step in workspace browser; do
+    for step in operations workspace-domains browser; do
       if [[ -f $tmp/result/$step.failed ]]; then echo "failed=$step" >> "$GITHUB_OUTPUT"; fi
     done
   fi

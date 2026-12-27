@@ -187,6 +187,8 @@ PLAYWRIGHT_BROWSER=firefox npm run test:workspace:domains
 PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 ```
 
+GitHub CI 中 `test:operations` 或 `test:workspace:domains` 失败时，先看运行摘要里的失败用例名和栈位置。需要完整上下文时下载本次运行的 `operations-<重试序号>` 或 `workspace-domains-<重试序号>` 附件，搜索 `not ok `。这两组 TAP 报告保留七天。
+
 用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。入口按顺序导入测试模块，可直接运行单个文件，例如 `node --test tests/workspace/personal-sync.mjs`。覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
 
 完整工作台有状态流程拆为 `tests/workspace/` 下的九个阶段：`session-list` → `shell` → `catalog-chat` → `preferences-commands` → `interactions-settings` → `lifecycle` → `recovery-markers` → `account-devices` → `registration`。各场景接收显式公共上下文；模拟状态通过同一夹具管理。原完整流程、操作次数、安全及未知结果核对断言继续按原顺序执行；如需定位阶段，可通过以下命令运行指定阶段及必要的前序阶段：

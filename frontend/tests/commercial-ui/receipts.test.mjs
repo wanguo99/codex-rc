@@ -131,7 +131,7 @@ test('message receipt must match the original action, target, ID and thread', as
     await button(page, '发送').click()
     const check = button(page, '核对操作')
     await check.waitFor()
-    for (override of [
+    for (const mismatch of [
       { action: 'interrupt' },
       { action: '', state: 'rejected' },
       { action: null, state: 'rejected' },
@@ -139,13 +139,21 @@ test('message receipt must match the original action, target, ID and thread', as
       { targetId: 'west' },
       { operationId: '0'.repeat(32) },
     ]) {
+      override = mismatch
       await Promise.all([page.waitForResponse('**/targets/east/operations/*'), check.click()])
+      await check.and(page.locator(':enabled')).waitFor()
       await page.locator('.composer').getByText(record.operationId, { exact: true }).waitFor()
       assert.equal(await editor.inputValue(), '')
       assert.equal(await button(page, '发送失败').count(), 0)
       assert.equal(posts.length, 1)
     }
-    override = {}
+    // Background reads must still get a mismatch until the manual check actually starts.
+    await page.exposeFunction('allowMatchingReceipt', () => {
+      override = {}
+    })
+    await check.evaluate((el) =>
+      el.addEventListener('click', window.allowMatchingReceipt, { once: true, capture: true }),
+    )
     await check.click()
     await check.waitFor({ state: 'detached' })
     assert.equal(posts.length, 1)
