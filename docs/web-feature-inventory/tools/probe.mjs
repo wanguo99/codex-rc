@@ -1,5 +1,6 @@
 // Optional discovery pass, separate export, never used as regression evidence.
 // Add source coordinates in memory without touching the files or the API.
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { join, resolve, basename, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,9 +11,12 @@ const lab = resolve(process.env.RC_INVENTORY_LAB ?? process.argv[2] ?? '.')
 const root = join(lab, 'run/frontend')
 const load = createRequire(join(root, 'package.json'))
 const flag = join(lab, 'observation-only')
+const fingerprint = createHash('sha256')
+  .update(readFileSync(fileURLToPath(import.meta.url)))
+  .digest('hex')
 const assertLab = () => {
   assert.match(readFileSync(join(lab, 'base'), 'utf8'), /^462e8e2207b156f41b6f9bef44c13a683e8217d3\n$/)
-  assert.ok(existsSync(flag))
+  assert.equal(readFileSync(flag, 'utf8').trim(), fingerprint, 'Changed control probe')
 }
 
 export function markControls() {
@@ -46,8 +50,8 @@ export function markControls() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   assert.equal(process.cwd(), root)
-  assert.ok(!existsSync(join(root, 'dist')) || existsSync(flag), 'Use a separate catalog observation lab')
-  writeFileSync(flag, 'Only for UI observation\n')
+  assert.ok(!existsSync(join(root, 'dist')), 'Use a separate catalog observation lab')
+  writeFileSync(flag, fingerprint + '\n', { flag: 'wx' })
   assertLab()
   const { build } = load('vite')
   await build({ root, plugins: [markControls()] })
@@ -56,6 +60,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 const recorded = new Set()
 export async function observeControls(context) {
   assertLab()
+  if (process.env.RC_INVENTORY_SUITE === 'workspace') settleAvatarSwipe(context)
   const destination = join(lab, 'logs', 'observations.tsv')
   const suite = process.env.RC_INVENTORY_SUITE
   assert.match(suite, /^[a-z0-9:-]+$/)
@@ -196,4 +201,35 @@ export async function observeControls(context) {
       )
     }
   }, captures)
+}
+
+// The avatar swipe tests scrolling before a separate long-press drag. With
+// rapid CDP input, a fling can also request the next history page, changing
+// the three-row fixture. Let the finger rest before lifting after that swipe.
+// Keep the browser's own scroll, pagination, drag and order checks intact.
+function settleAvatarSwipe(context) {
+  const connect = context.newCDPSession.bind(context)
+  context.newCDPSession = async (page) => {
+    const session = await connect(page)
+    const send = session.send.bind(session)
+    let avatar = false
+    session.send = async (method, params) => {
+      if (method === 'Input.dispatchTouchEvent') {
+        const { type, touchPoints } = params
+        if (type === 'touchStart') {
+          avatar =
+            touchPoints.length === 1 &&
+            (await page.evaluate(
+              ({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.thread-entry .avatar'),
+              touchPoints[0],
+            ))
+        } else if (type === 'touchEnd' && avatar) {
+          avatar = false
+          await new Promise((resolve) => setTimeout(resolve, 150))
+        }
+      }
+      return send(method, params)
+    }
+    return session
+  }
 }

@@ -4,9 +4,9 @@
 
 ## 前端分支基线更新（2026-12-27）
 
-前端分支在 `9dcef1c2` 合入主线产品快照 `462e8e22`（v0.0.5），随后在 `28bfc346` 同步到 `6b5d8622`。最后一笔只更新部署交接记录。[本轮 Web 功能记录](web-feature-inventory/pending.jsonl)与[逐提交变化](web-feature-inventory/tools/changes.txt)以该快照为准。保留旧入口和接口编号，新增跨设备排序 H114。当前快照含 114 个 HTTP 操作及两条 WebSocket 通道。后端工作树与 Rust 实现进度由后端会话单独确认。
+前端分支在 `9dcef1c2` 合入主线产品快照 `462e8e22`（v0.0.5），随后在 `28bfc346` 同步到 `6b5d8622`。最后一笔只更新部署交接记录。[主线 Web 清单](web-feature-inventory/README.md)及[逐条记录](web-feature-inventory/entries.jsonl)覆盖 24 个功能域、7,118 条入口，保留原有 6,046 个编号。[24 次提交的变化](web-feature-inventory/changes.md)中新增跨设备排序 H114。快照含 114 个 HTTP 操作及两条 WebSocket 通道。后端工作树与 Rust 实现进度由后端会话单独确认。
 
-在前端工作树执行 `git diff --exit-code 6b5d8622 HEAD -- frontend/ backend/ tests/ docs/api-v2.json docs/events-v2.json` 可核对本轮盘点时的产品代码。阶段状态、隔离验证和重放见[续接说明](web-feature-inventory/HANDOFF.md)。
+在前端工作树执行 `git diff --exit-code 6b5d8622 HEAD -- frontend/ backend/ tests/ docs/api-v2.json docs/events-v2.json` 可核对本轮盘点时的产品代码。[验证及复现说明](web-feature-inventory/verification.md)区分同步断言、驱动检查、独立控件观察和 Python 路由命中。[源码核销](web-feature-inventory/sources.md)重放覆盖 332 个前端文件，移除 20,542 段后剩余文件为零。26 项清单工具自检与 Chromium、WebKit、Firefox 离线阅读检查通过。手机使用模拟视口和触控，真实设备、生产服务与长稳未在本轮验证。
 
 ## 会话分工
 

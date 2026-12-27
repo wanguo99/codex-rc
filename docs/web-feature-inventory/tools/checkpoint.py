@@ -1,4 +1,4 @@
-"""Check an interim inventory without reusing the previous release's runtime evidence."""
+"""Check static ownership in the draft or published inventory, ignoring runtime verdicts."""
 
 import argparse
 from collections import Counter
@@ -29,7 +29,10 @@ def main():
     lab = check_area(args.lab)
     require(not (lab / "observation-only").exists(), "Use the unmarked snapshot")
     draft = BOOK / "pending.jsonl"
-    require(draft.is_file() and not draft.is_symlink(), "Missing pending.jsonl")
+    if not args.capture and not draft.exists() and not draft.is_symlink():
+        draft = BOOK / "entries.jsonl"
+    require(draft.is_file() and not draft.is_symlink(), f"Missing or linked {draft.name}")
+    print(f"Static input: {draft.name}", flush=True)
     node(lab, "scan")
     if args.capture:
         node(lab, "evidence")
@@ -64,7 +67,7 @@ def main():
         result = replay(lab, rows, fresh=True)
         verify_replay(lab, result, blocks)
         print(dumps(result))
-    print("Static draft only. No test verdicts assigned.")
+    print("Static checks only. No test verdicts assigned.")
 
 
 if __name__ == "__main__":

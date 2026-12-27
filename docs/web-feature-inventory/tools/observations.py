@@ -105,7 +105,9 @@ def templates(scan):
 
 
 def read_log(lab, provisional=False):
-    require((lab / "observation-only").is_file(), "Use a separate marked build")
+    marker = lab / "observation-only"
+    require(marker.is_file() and not marker.is_symlink(), "Use a separate marked build")
+    require(marker.read_text().strip() == metadata()["probe"], "Changed control probe")
     rows = defaultdict(lambda: defaultdict(set))
     passed = {}
     for line in (lab / "logs/observations.tsv").read_text().splitlines():

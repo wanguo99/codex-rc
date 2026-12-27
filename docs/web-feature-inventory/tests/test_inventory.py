@@ -209,6 +209,19 @@ class Inventory(unittest.TestCase):
             with self.assertRaises(ValueError):
                 observations.validate(self.scan, data)
 
+    def test_observations_require_the_build_time_probe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp)
+            (lab / "logs").mkdir()
+            (lab / "logs/observations.tsv").write_text("")
+            marker = lab / "observation-only"
+            for stale in ["Only for UI observation", "0" * 64]:
+                marker.write_text(stale + "\n")
+                with self.assertRaisesRegex(ValueError, "Changed control probe"):
+                    observations.read_log(lab)
+            marker.write_text(observations.metadata()["probe"] + "\n")
+            self.assertEqual(observations.read_log(lab), ({}, {}))
+
     def test_changed_suite_or_missing_channel(self):
         for bad in [
             dict(self.results[1], passed=False),
