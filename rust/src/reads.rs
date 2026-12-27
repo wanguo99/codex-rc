@@ -1,0 +1,228 @@
+//! Per-request catalog admission. No application or network work under a budget lock.
+mod budget;
+mod diagnostics;
+
+use crate::{
+    auth::User,
+    connections::Live,
+    rpc,
+    web::{Api, App, Fault, STALE},
+};
+use axum::{
+    Json,
+    http::{HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use budget::{Budget, Limit};
+use diagnostics::{Log, Tag};
+pub use diagnostics::{RequestId, view};
+use serde_json::Value;
+use std::{cell::Cell, sync::Arc, time::Duration};
+
+#[derive(Default)]
+pub struct Reads {
+    native: Arc<Budget>,
+    snapshots: Arc<Budget>,
+    pub log: Log,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum Kind {
+    Native,
+    Snapshot,
+    Transcript,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Reason {
+    Timeout,
+    Rpc,
+    ItemsUnavailable,
+    InvalidResponse,
+    Identity,
+    Transport,
+    Socket,
+    Proxy,
+    TooLarge,
+}
+
+// Keep the native error type on this caller's future only. Shared RPC traffic
+// never carries a browser identity; write paths keep their existing Faults.
+tokio::task_local! {static RPC_FAILURE:Cell<Option<Reason>>;}
+
+pub fn note(reason: Option<Reason>) {
+    let _ = RPC_FAILURE.try_with(|slot| slot.set(reason));
+}
+
+#[derive(Debug)]
+pub struct Refusal(Fault, Tag);
+pub type Read = Result<Json<Value>, Refusal>;
+
+impl From<Fault> for Refusal {
+    fn from(fault: Fault) -> Self {
+        Self(fault, Tag::default())
+    }
+}
+
+impl IntoResponse for Refusal {
+    fn into_response(self) -> Response {
+        let mut response = self.0.into_response();
+        if self.1.limit.is_some() {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+        }
+        response.extensions_mut().insert(self.1);
+        response
+    }
+}
+
+impl Refusal {
+    fn limited(limit: Limit) -> Self {
+        Self(
+            Fault(
+                StatusCode::TOO_MANY_REQUESTS,
+                "HTTP_429",
+                "环境读取请求过多，请稍候。",
+            ),
+            Tag {
+                limit: Some(limit),
+                reason: None,
+            },
+        )
+    }
+    fn unavailable(kind: Kind, reason: Reason) -> Self {
+        if reason == Reason::TooLarge {
+            return Fault(
+                StatusCode::CONFLICT,
+                "HTTP_409",
+                "单条历史内容超过读取上限，请在原终端查看。",
+            )
+            .into();
+        }
+        let message = if kind == Kind::Transcript {
+            match reason {
+                Reason::Timeout => "历史消息读取超时，请稍后重试。",
+                Reason::Rpc => "历史消息暂时无法从 Codex 获取，请稍后重试。",
+                Reason::ItemsUnavailable => "历史消息暂不支持按条分页读取，请稍后重试。",
+                Reason::InvalidResponse => "历史消息返回格式异常，请稍后重试。",
+                Reason::Identity => "历史消息读取时未能核实 Codex 账号，请稍后重试。",
+                Reason::Transport => "历史消息读取连接暂时不可用，请稍后重试。",
+                Reason::Socket => "历史消息读取通道无法打开 Codex 控制套接字，请稍后重试。",
+                Reason::Proxy => "历史消息读取通道无法打开 Codex 代理，请稍后重试。",
+                Reason::TooLarge => unreachable!(),
+            }
+        } else {
+            "暂时无法读取此环境的 Codex 数据。"
+        };
+        Self(
+            Fault(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "TARGET_READ_UNAVAILABLE",
+                message,
+            ),
+            Tag {
+                limit: None,
+                reason: Some(reason),
+            },
+        )
+    }
+}
+
+async fn recheck(app: &App, user: &User, live: &Arc<Live>) -> Api<()> {
+    live.check(app, user).await?;
+    if !app
+        .hub
+        .current(&live.target)?
+        .is_some_and(|current| Arc::ptr_eq(&current, live) && current.epoch == live.epoch)
+    {
+        return Err(STALE);
+    }
+    Ok(())
+}
+
+pub async fn run(
+    app: &App,
+    user: &User,
+    live: &Arc<Live>,
+    kind: Kind,
+    operation: impl Future<Output = Api>,
+) -> Read {
+    let snapshot = kind == Kind::Snapshot;
+    let budget = if snapshot {
+        &app.reads.snapshots
+    } else {
+        &app.reads.native
+    };
+    let permit = budget
+        .acquire(&user.id, &live.target.id, !snapshot)
+        .await
+        .map_err(Refusal::limited)?;
+    let read = async {
+        if permit.waited {
+            recheck(app, user, live).await?;
+        }
+        let result = operation.await?;
+        recheck(app, user, live).await?;
+        Ok(result)
+    };
+    let bounded = async {
+        let result = tokio::select! {
+            biased;
+            result = tokio::time::timeout(Duration::from_secs(25), read) => {
+                result.map_err(|_| Refusal::unavailable(kind, Reason::Timeout))?
+            }
+            _ = live.closed.cancelled() => return Err(STALE.into()),
+            _ = app.stop.cancelled() => return Err(STALE.into()),
+        };
+        result.map_err(|fault| {
+            let reported = RPC_FAILURE.with(Cell::get);
+            let reason = match fault {
+                rpc::NATIVE => reported.unwrap_or(Reason::InvalidResponse),
+                // Explicit disconnect can drop the RPC sender before the
+                // cancellation branch is polled. Keep that a stale epoch.
+                rpc::LOST if reported.is_none() && live.closed.is_cancelled() => {
+                    return STALE.into();
+                }
+                rpc::LOST => reported.unwrap_or(Reason::Transport),
+                rpc::ACCOUNT if reported.is_some() => Reason::Identity,
+                crate::ssh::CHANNEL if live.target.binding.pin.os == crate::trust::Os::Windows => {
+                    Reason::Proxy
+                }
+                crate::ssh::CHANNEL => Reason::Socket,
+                crate::ssh::LINK => Reason::Transport,
+                _ => return fault.into(),
+            };
+            Refusal::unavailable(kind, reason)
+        })
+    };
+    RPC_FAILURE.scope(Cell::new(None), bounded).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn controlled_failure_messages_and_no_operation_receipt() {
+        for (reason, detail) in [
+            (Reason::Rpc, "从 Codex 获取"),
+            (Reason::Timeout, "读取超时"),
+            (Reason::InvalidResponse, "返回格式异常"),
+            (Reason::Identity, "核实 Codex 账号"),
+            (Reason::Socket, "控制套接字"),
+            (Reason::Proxy, "无法打开 Codex 代理"),
+            (Reason::Transport, "连接暂时不可用"),
+            (Reason::ItemsUnavailable, "按条分页"),
+        ] {
+            let refusal = Refusal::unavailable(Kind::Transcript, reason);
+            assert_eq!(refusal.0.0, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(refusal.0.1, "TARGET_READ_UNAVAILABLE");
+            assert!(refusal.0.2.starts_with("历史消息") && refusal.0.2.contains(detail));
+            assert_eq!(refusal.1.reason, Some(reason));
+        }
+        let huge = Refusal::unavailable(Kind::Transcript, Reason::TooLarge);
+        assert_eq!(huge.0.0, StatusCode::CONFLICT);
+        assert!(huge.0.2.contains("原终端"));
+    }
+}

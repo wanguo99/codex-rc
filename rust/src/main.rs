@@ -13,6 +13,7 @@ mod listener;
 mod operations;
 mod platform;
 mod preferences;
+mod reads;
 mod rpc;
 mod sessions;
 mod ssh;
@@ -126,6 +127,7 @@ async fn main() -> Result<()> {
         hub: Default::default(),
         trust: Default::default(),
         limits: Default::default(),
+        reads: Default::default(),
         kdf: Arc::new(Semaphore::new(2)),
         dummy_password: crypto::hash_password(&crypto::token())?,
         stop: stop.clone(),

@@ -1,5 +1,6 @@
 //! Personal UI data is separate from session contents. Mutations are CAS
 //! protected and account settings are never returned for a different target.
+use crate::reads::{self, Kind, Read as ReadResponse};
 use crate::{
     auth::User,
     catalog,
@@ -217,12 +218,19 @@ async fn preferences(db: &mut SqliteConnection, user: &User, l: &Live) -> Api<Va
         json!({"targetId":l.target.id,"epoch":l.epoch,"scope":l.scope,"writable":l.scope.is_some(),"revision":revision,"data":data}),
     )
 }
-async fn read_prefs(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
+async fn read_prefs(
+    State(app): State<App>,
+    user: User,
+    Path(target): Path<String>,
+) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    l.identity().await?;
-    Ok(Json(
-        preferences(&mut *app.store.db.acquire().await?, &user, &l).await?,
-    ))
+    reads::run(&app, &user, &l, Kind::Native, async {
+        l.identity().await?;
+        Ok(Json(
+            preferences(&mut *app.store.db.acquire().await?, &user, &l).await?,
+        ))
+    })
+    .await
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -307,19 +315,19 @@ struct Position {
 async fn reading(
     app: &App,
     user: &User,
-    target: &str,
+    l: &Live,
     thread: &str,
     query: Read,
     change: Option<Position>,
 ) -> Api {
-    let l = live(app, user, target, Some(&query.epoch)).await?;
+    let target = &l.target.id;
     if l.scope.as_ref() != Some(&query.scope) {
         return Err(STALE);
     }
     if query.archived {
         return Err(crate::stubs::UNAVAILABLE);
     }
-    catalog::review(&l, thread).await?;
+    catalog::review(l, thread).await?;
     let mut db = app
         .store
         .personal
@@ -377,8 +385,12 @@ async fn read_position(
     user: User,
     Path((target, thread)): Path<(String, String)>,
     Query(query): Query<Read>,
-) -> Api {
-    reading(&app, &user, &target, &thread, query, None).await
+) -> ReadResponse {
+    let l = live(&app, &user, &target, Some(&query.epoch)).await?;
+    reads::run(&app, &user, &l, Kind::Native, async {
+        reading(&app, &user, &l, &thread, query, None).await
+    })
+    .await
 }
 async fn save_position(
     State(app): State<App>,
@@ -387,7 +399,8 @@ async fn save_position(
     Query(query): Query<Read>,
     Json(form): Json<Position>,
 ) -> Api {
-    reading(&app, &user, &target, &thread, query, Some(form)).await
+    let l = live(&app, &user, &target, Some(&query.epoch)).await?;
+    reading(&app, &user, &l, &thread, query, Some(form)).await
 }
 
 #[derive(Deserialize)]
@@ -401,37 +414,40 @@ async fn times(
     user: User,
     Path((target, id)): Path<(String, String)>,
     Query(query): Query<TimeQuery>,
-) -> Api {
+) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    if query.archived {
-        return Err(crate::stubs::UNAVAILABLE);
-    }
-    catalog::review(&l, &id).await?;
-    if l.book()?
-        .threads
-        .get(&id)
-        .is_some_and(crate::sessions::Thread::fresh_empty)
-    {
-        return Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"lastInputAt":null,"lastMessageAt":null}),
-        ));
-    }
-    let result = l
-        .rpc
-        .call(
-            "thread/turns/list",
-            json!({"threadId":id,"limit":1,"itemsView":"notLoaded","sortDirection":"desc"}),
-        )
-        .await?;
-    let latest = catalog::page(&result)?.0.first();
-    let last = latest.and_then(|r| {
-        r["completedAt"]
-            .as_i64()
-            .or_else(|| r["startedAt"].as_i64())
-    });
-    Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"threadId":id,"lastInputAt":latest.and_then(|r|r["startedAt"].as_i64()),"lastMessageAt":last}),
-    ))
+    reads::run(&app, &user, &l, Kind::Native, async {
+        if query.archived {
+            return Err(crate::stubs::UNAVAILABLE);
+        }
+        catalog::review(&l, &id).await?;
+        if l.book()?
+            .threads
+            .get(&id)
+            .is_some_and(crate::sessions::Thread::fresh_empty)
+        {
+            return Ok(Json(
+                json!({"targetId":target,"epoch":l.epoch,"threadId":id,"lastInputAt":null,"lastMessageAt":null}),
+            ));
+        }
+        let result = l
+            .rpc
+            .call(
+                "thread/turns/list",
+                json!({"threadId":id,"limit":1,"itemsView":"notLoaded","sortDirection":"desc"}),
+            )
+            .await?;
+        let latest = catalog::page(&result)?.0.first();
+        let last = latest.and_then(|r| {
+            r["completedAt"]
+                .as_i64()
+                .or_else(|| r["startedAt"].as_i64())
+        });
+        Ok(Json(
+            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"lastInputAt":latest.and_then(|r|r["startedAt"].as_i64()),"lastMessageAt":last}),
+        ))
+    })
+    .await
 }
 pub fn routes() -> Router<App> {
     Router::new()

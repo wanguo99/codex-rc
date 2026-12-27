@@ -105,6 +105,8 @@ pub struct Thread {
     pub pending: BTreeMap<String, Request>,
     contexts: VecDeque<(String, String, Value)>,
     turns: VecDeque<Value>,
+    // Keep only the failed turn ID. Raw native error text stays out of projections.
+    quota_failure_turn: Option<String>,
     pub version: u64,
     pub tokens: u64,
     pub uncertain: bool,
@@ -125,6 +127,7 @@ impl Thread {
             pending: BTreeMap::new(),
             contexts: VecDeque::new(),
             turns: VecDeque::new(),
+            quota_failure_turn: None,
             version: 0,
             tokens: 0,
             uncertain: false,
@@ -182,6 +185,32 @@ impl Thread {
                 || (self.meta["status"]["type"] == "active" && self.active.is_some()))
             && !self.waiting()
     }
+    pub fn quota_retry_turn(&self) -> Option<&str> {
+        let id = self.quota_failure_turn.as_deref()?;
+        let status = &self.meta["status"];
+        let last = self.turns.back()?;
+        (self.attached
+            && status["type"] == "systemError"
+            && self.meta["canAcceptDirectInput"] == true
+            && self.active.is_none()
+            && self.pending.is_empty()
+            && !self.uncertain
+            && !self.dispatching
+            && (status["activeFlags"].is_null()
+                || status["activeFlags"].as_array().is_some_and(Vec::is_empty))
+            && last["id"] == id
+            && last["status"] == "failed")
+            .then_some(id)
+    }
+
+    fn record_quota_failure(&mut self, id: &str, native: &Value) {
+        if self.turns.back().is_some_and(|turn| turn["id"] == id) {
+            self.quota_failure_turn = (native["status"] == "failed"
+                && native["error"]["codexErrorInfo"] == "usageLimitExceeded")
+                .then(|| id.to_owned());
+        }
+    }
+
     fn waiting(&self) -> bool {
         self.meta["status"]["activeFlags"]
             .as_array()
@@ -265,10 +294,17 @@ impl Thread {
         let rows = live["items"].as_array_mut().unwrap();
         rows.retain(|item| item["type"] == "agentMessage" || item["type"] == "userMessage");
         rows.drain(0..rows.len().saturating_sub(15));
-        if !self.turns.iter().any(|t| t["id"] == turn_id) {
+        if let Some(existing) = self.turns.iter_mut().find(|t| t["id"] == turn_id) {
+            existing["status"] = live["status"].take();
+        } else if self.attached {
+            // A turn/start reply can precede its first notification. It is
+            // newer than the previous failed turn, unlike a resume snapshot.
+            *self.current(turn_id) = live;
+        } else {
             self.turns.push_front(live);
             self.turns.truncate(2);
         }
+        self.record_quota_failure(turn_id, first);
         Ok(())
     }
     fn current(&mut self, id: &str) -> &mut Value {
@@ -308,13 +344,17 @@ impl Thread {
                 self.observed_turn = true;
                 let opening = method == "turn/started";
                 if opening {
+                    self.quota_failure_turn = None;
                     self.active = Some(id.into());
                     self.started = t["startedAt"].as_i64();
                     self.meta["status"] = json!({"type":"active","activeFlags":[]});
                 } else if self.active.as_deref().is_none_or(|v| v == id) {
                     self.active = None;
                     self.started = None;
-                    self.meta["status"] = json!({"type":"idle"});
+                    // Native systemError can arrive before turn/completed.
+                    if self.meta["status"]["type"] != "systemError" {
+                        self.meta["status"] = json!({"type":"idle"});
+                    }
                 }
                 self.dispatching = false;
                 let live = self.current(id);
@@ -327,6 +367,9 @@ impl Thread {
                     if t[key].is_i64() {
                         live[key] = t[key].clone();
                     }
+                }
+                if !opening {
+                    self.record_quota_failure(id, t);
                 }
             }
             "item/started" | "item/completed" => {
@@ -387,9 +430,15 @@ impl Thread {
     }
 }
 
+// Each Live constructs a fresh Book. No observations cross connection epochs.
+pub(crate) type QuotaCache = tokio::sync::Mutex<Option<(std::time::Instant, &'static str)>>;
+
 #[derive(Default)]
 pub struct Book {
+    pub(crate) quota: std::sync::Arc<QuotaCache>,
     pub threads: HashMap<String, Thread>,
+    /// Fence a saved-row lookup if a native removal arrives during the read.
+    pub removals: u64,
     pub revision: u64,
     pub catalog: u64,
     pub preferences: u64,
@@ -413,6 +462,7 @@ impl Book {
             "thread/closed" | "thread/archived" | "thread/deleted"
         ) || (method == "thread/status/changed" && p["status"]["type"] == "notLoaded")
         {
+            self.removals = self.removals.wrapping_add(1);
             if self.threads.remove(id).is_some() {
                 self.changed();
                 return true;
@@ -469,6 +519,121 @@ mod tests {
     fn sample() -> Value {
         json!({"id":"sample","cwd":"/project","source":"cli","status":{"type":"idle"}})
     }
+    fn quota_failure() -> Value {
+        json!({"id":"failed","status":"failed","error":{
+            "codexErrorInfo":"usageLimitExceeded","message":"fixture-private-error"
+        }})
+    }
+
+    fn system_error() -> Value {
+        let mut meta = sample();
+        meta["status"] = json!({"type":"systemError"});
+        meta["canAcceptDirectInput"] = json!(true);
+        meta
+    }
+
+    #[test]
+    fn quota_requires_exact_failure_and_explicit_direct_input() {
+        let meta = system_error();
+        let mut failed = quota_failure();
+        let mut thread = Thread::new(&meta);
+        for other in [
+            Value::Null,
+            json!("other"),
+            json!({"usageLimitExceeded":{}}),
+        ] {
+            failed["error"]["codexErrorInfo"] = other;
+            failed["error"]["message"] = json!("usageLimitExceeded");
+            thread
+                .finish_attachment(&meta, Ok(Some(failed.clone())))
+                .unwrap();
+            assert_eq!(thread.quota_retry_turn(), None);
+        }
+        thread
+            .finish_attachment(&meta, Ok(Some(quota_failure())))
+            .unwrap();
+        assert_eq!(thread.quota_retry_turn(), Some("failed"));
+        let public = json!([thread.summary(), thread.live_turns()]).to_string();
+        assert!(
+            !public.contains("fixture-private-error") && !public.contains("usageLimitExceeded")
+        );
+        assert!(!thread.can_input());
+        for input in [Value::Null, json!(false)] {
+            thread.meta["canAcceptDirectInput"] = input;
+            assert_eq!(thread.quota_retry_turn(), None);
+        }
+        thread.update(&meta);
+        thread.attached = false;
+        assert_eq!(thread.quota_retry_turn(), None);
+        thread.attached = true;
+        thread.active = Some("other".into());
+        assert_eq!(thread.quota_retry_turn(), None);
+        thread.active = None;
+        thread.uncertain = true;
+        assert_eq!(thread.quota_retry_turn(), None);
+        thread.uncertain = false;
+        thread.dispatching = true;
+        assert_eq!(thread.quota_retry_turn(), None);
+        thread.dispatching = false;
+        for flag in ["waitingOnApproval", "waitingOnUserInput", "unknown"] {
+            thread.meta["status"]["activeFlags"] = json!([flag]);
+            assert_eq!(thread.quota_retry_turn(), None);
+        }
+    }
+
+    #[test]
+    fn newer_turn_reply_supersedes_the_previous_quota_failure() {
+        let meta = system_error();
+        let mut thread = Thread::new(&meta);
+        thread
+            .finish_attachment(&meta, Ok(Some(quota_failure())))
+            .unwrap();
+        assert_eq!(thread.quota_retry_turn(), Some("failed"));
+        thread.meta["status"] = json!({"type":"active"});
+        thread
+            .seed(&json!({"id":"next","status":"inProgress"}))
+            .unwrap();
+        thread.apply("thread/status/changed", &meta);
+        assert_eq!(thread.quota_retry_turn(), None);
+        let mut failed = quota_failure();
+        failed["id"] = json!("next");
+        thread.apply("turn/completed", &json!({"turn":failed}));
+        assert_eq!(thread.quota_retry_turn(), Some("next"));
+    }
+
+    #[test]
+    fn quota_follows_native_completion_and_pending_lifecycle() {
+        let mut book = Book::default();
+        let mut thread = Thread::new(&sample());
+        thread.attached = true;
+        thread.meta["canAcceptDirectInput"] = json!(true);
+        assert!(thread.apply("turn/completed", &json!({"turn":quota_failure()})));
+        assert_eq!(thread.quota_retry_turn(), None);
+        assert!(thread.apply("thread/status/changed", &system_error()));
+        assert_eq!(thread.quota_retry_turn(), Some("failed"));
+        book.threads.insert("sample".into(), thread);
+        assert!(book.event(
+            json!({"method":"item/tool/requestUserInput","id":3,"params":{"threadId":"sample"}})
+        ));
+        assert_eq!(book.threads["sample"].quota_retry_turn(), None);
+        assert!(book.event(
+            json!({"method":"serverRequest/resolved","params":{"threadId":"sample","requestId":3}})
+        ));
+        let thread = book.threads.get_mut("sample").unwrap();
+        assert_eq!(thread.quota_retry_turn(), Some("failed"));
+        assert!(thread.apply("turn/started", &json!({"turn":{"id":"new"}})));
+        assert!(thread.apply("thread/status/changed", &system_error()));
+        assert!(thread.apply("turn/completed", &json!({"turn":quota_failure()})));
+        assert_eq!(thread.quota_retry_turn(), None);
+        let mut other = quota_failure();
+        other["id"] = json!("new");
+        assert!(thread.apply("turn/completed", &json!({"turn":other})));
+        assert_eq!(thread.quota_retry_turn(), Some("new"));
+        other["status"] = json!("completed");
+        assert!(thread.apply("turn/completed", &json!({"turn":other})));
+        assert_eq!(thread.quota_retry_turn(), None);
+    }
+
     #[test]
     fn replay_is_idempotent_and_resolves_by_native_id() {
         let mut book = Book::default();

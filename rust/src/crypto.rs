@@ -114,7 +114,13 @@ impl Secrets {
     /// Match Python json.dumps(..., separators=(",", ":")) including
     /// ensure_ascii for the v2 preference and operation account scopes.
     pub fn account_scope(&self, parts: &[&str]) -> String {
-        let wire = ascii_json(&serde_json::json!(parts).to_string());
+        self.json_digest(&serde_json::json!(parts))
+    }
+
+    /// Python signs compact, ASCII-escaped JSON. serde_json::Value sorts
+    /// object keys recursively, as required by OperationJournal.fingerprint.
+    pub fn json_digest(&self, value: &serde_json::Value) -> String {
+        let wire = ascii_json(&value.to_string());
         hex(hmac::sign(&self.session, wire.as_bytes()).as_ref())
     }
 

@@ -17,9 +17,9 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{Row, sqlite::SqliteRow};
+use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -28,7 +28,7 @@ use std::sync::{
 const CONFLICT: Fault = Fault(
     StatusCode::CONFLICT,
     "OPERATION_ID_CONFLICT",
-    "操作编号已使用，请核对原操作。",
+    "操作 ID 对应的内容已变化。",
 );
 
 fn view(row: &SqliteRow) -> Value {
@@ -39,44 +39,70 @@ fn view(row: &SqliteRow) -> Value {
         "updatedAt":row.get::<f64,_>("updated_at")})
 }
 
-fn same_account(row: &SqliteRow, l: &Live) -> bool {
-    let scope: Option<String> = row.get("account_scope");
-    scope.as_deref() == Some(&l.operation_scope)
+fn require_owner(row: &SqliteRow, user: &User, l: &Live) -> Api<()> {
+    if row.get::<&str, _>("workspace_id") != user.workspace
+        || row.get::<&str, _>("user_id") != user.id
+        || row.get::<Option<&str>, _>("account_scope") != Some(&l.operation_scope)
+    {
+        return Err(MISSING);
+    }
+    Ok(())
 }
 
-async fn lookup(app: &App, user: &User, l: &Live, op: &str) -> Api<Option<SqliteRow>> {
-    let row=sqlx::query("SELECT * FROM central_operations WHERE target_id=? AND workspace_id=? AND user_id=? AND operation_id=?")
-        .bind(&l.target.id).bind(&user.workspace).bind(&user.id).bind(op).fetch_optional(&app.store.db).await?;
-    Ok(row.filter(|r| same_account(r, l)))
+async fn lookup(
+    db: &mut SqliteConnection,
+    user: &User,
+    l: &Live,
+    op: &str,
+) -> Api<Option<SqliteRow>> {
+    // A hidden row must not fall through to a new dispatch or reveal its
+    // existence through the unique constraint at claim time.
+    let row = sqlx::query("SELECT * FROM central_operations WHERE target_id=? AND operation_id=?")
+        .bind(&l.target.id)
+        .bind(op)
+        .fetch_optional(db)
+        .await?;
+    if let Some(row) = &row {
+        require_owner(row, user, l)?;
+    }
+    Ok(row)
 }
 
-#[derive(Deserialize)]
+async fn receipt(app: &App, user: &User, l: &Live, op: &str) -> Api<SqliteRow> {
+    lookup(&mut *app.store.db.acquire().await?, user, l, op)
+        .await?
+        .ok_or(MISSING)
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Message {
     text: String,
     expected_turn_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     input_version: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     follow_current: bool,
     #[serde(default)]
     images: Vec<Value>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     files: Vec<Value>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Answer {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     dismiss: bool,
     choice: Option<String>,
     #[serde(default)]
     answers: Value,
     context_version: String,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Create {
     cwd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     directory_token: Option<String>,
 }
 
@@ -86,7 +112,24 @@ enum Write {
     Resume,
     Create(Create),
 }
+
+impl Write {
+    fn normalized(&self, op: &str, epoch: &str) -> Value {
+        let mut body = match self {
+            Self::Message(message) => json!(message),
+            Self::Answer(_, answer) => json!(answer),
+            Self::Create(create) => json!(create),
+            Self::Resume => json!({}),
+        };
+        body["operationId"] = json!(op);
+        body["connectionEpoch"] = json!(epoch);
+        body
+    }
+}
+
 struct Intent {
+    epoch: String,
+    original: Value,
     op: String,
     action: &'static str,
     thread: String,
@@ -95,7 +138,66 @@ struct Intent {
 }
 
 impl Intent {
-    async fn claim(&self, app: &App, user: &User, l: &Live, request: Option<&str>) -> Api<()> {
+    async fn existing(
+        &self,
+        db: &mut SqliteConnection,
+        app: &App,
+        user: &User,
+        l: &Live,
+    ) -> Api<Option<Value>> {
+        // A batch can reserve both its own ID and member IDs before any
+        // operation exists. A single write may never consume that reservation.
+        let reserved = sqlx::query(
+            "SELECT b.workspace_id,b.user_id,b.account_scope FROM central_batch_members m
+             JOIN central_batches b USING(target_id,batch_id) WHERE m.target_id=?1 AND m.operation_id=?2
+             UNION ALL SELECT workspace_id,user_id,account_scope FROM central_batches
+             WHERE target_id=?1 AND batch_id=?2 LIMIT 1")
+             .bind(&l.target.id).bind(&self.op).fetch_optional(&mut *db).await?;
+        if let Some(row) = reserved {
+            require_owner(&row, user, l)?;
+            return Err(Fault(
+                CONFLICT.0,
+                CONFLICT.1,
+                "此标识已由批次保留，请核对原批次。",
+            ));
+        }
+        let Some(row) = lookup(db, user, l, &self.op).await? else {
+            return Ok(None);
+        };
+        let saved: &str = row.get("fingerprint");
+        if saved != self.fingerprint {
+            // Older Rust receipts signed the exact submitted JSON and the
+            // initiating device. Use only the already-authorized row's actor
+            // for that comparison. Never rebind, migrate or re-send a write.
+            let device = row.get::<Option<&str>, _>("actor_device").ok_or(CONFLICT)?;
+            let key = match &self.write {
+                Write::Answer(key, _) => Some(key),
+                _ => None,
+            };
+            let legacy = json!([
+                user.workspace,
+                user.id,
+                device,
+                l.target.id,
+                self.action,
+                self.thread,
+                key,
+                self.original
+            ]);
+            if app.store.keys.digest("operation", &legacy.to_string()) != saved {
+                return Err(CONFLICT);
+            }
+        }
+        Ok(Some(view(&row)))
+    }
+
+    async fn claim(
+        &self,
+        app: &App,
+        user: &User,
+        l: &Live,
+        request: Option<&str>,
+    ) -> Api<Option<Value>> {
         l.identity().await?;
         l.check(app, user).await?;
         let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
@@ -103,15 +205,15 @@ impl Intent {
         if !l.matches(&t) || t.manually_offline() || !l.usable() {
             return Err(STALE);
         }
+        if let Some(view) = self.existing(&mut db, app, user, l).await? {
+            return Ok(Some(view));
+        }
         let time = now();
-        let result=sqlx::query("INSERT OR IGNORE INTO central_operations
+        sqlx::query("INSERT INTO central_operations
             (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,created_at,updated_at,account_scope,actor_device,origin_epoch)
             VALUES(?,?,?,?,?,?,?,'submitting',?,?,?,?,?)")
             .bind(&t.id).bind(&user.workspace).bind(&user.id).bind(&self.op).bind(&self.thread).bind(self.action)
             .bind(&self.fingerprint).bind(time).bind(time).bind(&l.operation_scope).bind(&user.device).bind(&l.epoch).execute(&mut *db).await?;
-        if result.rows_affected() != 1 {
-            return Err(CONFLICT);
-        }
         if let Some(request) = request {
             let result=sqlx::query("INSERT OR IGNORE INTO native_interaction_claims(fingerprint,origin,operation_id,created_at)
                 VALUES(?,'central',?,?)").bind(request).bind(&self.op).bind(time).execute(&mut *db).await?;
@@ -120,18 +222,24 @@ impl Intent {
             }
         }
         db.commit().await?;
-        Ok(())
+        Ok(None)
     }
 
     async fn run(&self, app: &App, user: &User, l: &Arc<Live>) -> Api<Value> {
         let _serial = l.serial.lock().await;
         l.check(app, user).await?;
-        if let Some(row) = lookup(app, user, l, &self.op).await? {
+        let existing = self
+            .existing(&mut *app.store.db.acquire().await?, app, user, l)
+            .await;
+        if !matches!(existing, Ok(None)) {
             l.identity().await?;
-            if row.get::<String, _>("fingerprint") != self.fingerprint {
-                return Err(CONFLICT);
-            }
-            return Ok(view(&row));
+            l.check(app, user).await?;
+            return existing?.ok_or(MISSING);
+        }
+        // The epoch and device-bound input are admission checks for new
+        // writes. An identical, authorized retry only reads the receipt.
+        if self.epoch != l.epoch {
+            return Err(STALE);
         }
         let mut thread = self.thread.clone();
         let mut waiting = false;
@@ -144,7 +252,7 @@ impl Intent {
         };
         let result = match &self.write {
             Write::Message(form) => {
-                let text = form.text.trim();
+                let text = &form.text;
                 if !form.files.is_empty() || !form.images.is_empty() || form.follow_current {
                     return Err(crate::stubs::UNAVAILABLE);
                 }
@@ -179,7 +287,9 @@ impl Intent {
                 } else {
                     method
                 };
-                self.claim(app, user, l, None).await?;
+                if let Some(view) = self.claim(app, user, l, None).await? {
+                    return Ok(view);
+                }
                 let response = l
                     .rpc
                     .guarded(method, args, Some(dispatch.message(version)))
@@ -238,7 +348,9 @@ impl Intent {
                     );
                     (req.raw_id.clone(), answer, fingerprint)
                 };
-                self.claim(app, user, l, Some(&claim)).await?;
+                if let Some(view) = self.claim(app, user, l, Some(&claim)).await? {
+                    return Ok(view);
+                }
                 waiting = true;
                 l.rpc
                     .reply(
@@ -255,7 +367,9 @@ impl Intent {
                 {
                     return Err(STALE);
                 }
-                self.claim(app, user, l, None).await?;
+                if let Some(view) = self.claim(app, user, l, None).await? {
+                    return Ok(view);
+                }
                 catalog::attach(l, &thread, &meta, dispatch.plain()).await
             }
             Write::Create(form) => {
@@ -263,7 +377,9 @@ impl Intent {
                 let cwd =
                     directories::selected(app, user, l, &form.cwd, form.directory_token.as_deref())
                         .await?;
-                self.claim(app, user, l, None).await?;
+                if let Some(view) = self.claim(app, user, l, None).await? {
+                    return Ok(view);
+                }
                 let result = l
                     .rpc
                     .guarded("thread/start", json!({"cwd":cwd}), Some(dispatch.plain()))
@@ -293,7 +409,7 @@ impl Intent {
         l.book()?.changed();
         l.wake();
         user.recheck(app).await?;
-        Ok(view(&lookup(app, user, l, &self.op).await?.ok_or(MISSING)?))
+        Ok(view(&receipt(app, user, l, &self.op).await?))
     }
 }
 
@@ -415,32 +531,31 @@ async fn submit(
         .and_then(|s| uuid::Uuid::parse_str(s).ok())
         .ok_or(BAD)?
         .to_string();
-    let epoch = body["connectionEpoch"].as_str().ok_or(BAD)?;
-    let l = live(&app, &user, &target, Some(epoch)).await?;
+    let epoch = body["connectionEpoch"]
+        .as_str()
+        .filter(|s| (1..=128).contains(&s.chars().count()))
+        .ok_or(BAD)?
+        .to_owned();
+    let l = live(&app, &user, &target, None).await?;
     app.limits
         .take(format!("write:{}:{}", user.id, target), 90, 60)?;
-    let fingerprint = app.store.keys.digest(
-        "operation",
-        &json!([
-            user.workspace,
-            user.id,
-            user.device,
-            target,
-            action,
-            thread,
-            key,
-            body
-        ])
-        .to_string(),
-    );
+    // Older Rust request keys are opaque tokens. Normalize UUID keys
+    // exactly as the reference interaction endpoint does.
+    let key = key.map(|raw| {
+        uuid::Uuid::parse_str(&raw)
+            .map(|id| id.to_string())
+            .unwrap_or(raw)
+    });
+    let original = body.clone();
     let fields = body.as_object_mut().ok_or(BAD)?;
     fields.remove("connectionEpoch");
     fields.remove("operationId");
     let write = match action {
         "message" if fields.contains_key("expectedTurnId") => {
-            let message: Message =
+            let mut message: Message =
                 serde_json::from_value(body).map_err(|_| crate::web::INVALID_BODY)?;
-            let chars = message.text.trim().chars().count();
+            message.text = message.text.trim().to_owned();
+            let chars = message.text.chars().count();
             if chars > 64000 || (chars == 0 && message.images.is_empty()) {
                 return Err(crate::web::INVALID_BODY);
             }
@@ -465,7 +580,21 @@ async fn submit(
         "resume" if fields.is_empty() => Write::Resume,
         _ => return Err(BAD),
     };
+    let mut parts = vec![
+        json!(user.workspace),
+        json!(user.id),
+        json!(target),
+        json!(thread),
+        json!(action),
+        write.normalized(&op, &epoch),
+    ];
+    if let Write::Answer(key, _) = &write {
+        parts.push(json!(key));
+    }
+    let fingerprint = app.store.keys.json_digest(&Value::Array(parts));
     let intent = Intent {
+        epoch,
+        original,
         op,
         action,
         thread,
@@ -537,10 +666,9 @@ async fn operation(
 ) -> Api {
     let l = live(&app, &user, &target, None).await?;
     l.identity().await?;
+    l.check(&app, &user).await?;
     Ok(Json(view(
-        &lookup(&app, &user, &l, &op.to_string())
-            .await?
-            .ok_or(MISSING)?,
+        &receipt(&app, &user, &l, &op.to_string()).await?,
     )))
 }
 async fn review(
@@ -550,16 +678,15 @@ async fn review(
 ) -> Api {
     let l = live(&app, &user, &target, None).await?;
     l.identity().await?;
+    l.check(&app, &user).await?;
     let op = op.to_string();
-    let row = lookup(&app, &user, &l, &op).await?.ok_or(MISSING)?;
+    let row = receipt(&app, &user, &l, &op).await?;
     if row.get::<String, _>("state") != "unknown" {
         return Err(STALE);
     }
     sqlx::query("UPDATE central_operations SET reviewed_at=? WHERE target_id=? AND user_id=? AND workspace_id=? AND operation_id=? AND state='unknown'")
         .bind(now()).bind(&target).bind(&user.id).bind(&user.workspace).bind(&op).execute(&app.store.db).await?;
-    Ok(Json(view(
-        &lookup(&app, &user, &l, &op).await?.ok_or(MISSING)?,
-    )))
+    Ok(Json(view(&receipt(&app, &user, &l, &op).await?)))
 }
 
 #[derive(Deserialize)]
@@ -578,6 +705,7 @@ async fn list(
 ) -> Api {
     let l = live(&app, &user, &target, None).await?;
     l.identity().await?;
+    l.check(&app, &user).await?;
     let limit = form.limit.unwrap_or(50);
     if !(1..=100).contains(&limit) {
         return Err(BAD);

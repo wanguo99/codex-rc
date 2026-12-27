@@ -57,15 +57,22 @@ pub const INTERNAL: Fault = Fault(
 );
 impl IntoResponse for Fault {
     fn into_response(self) -> Response {
-        let mut payload = json!({"detail":self.2,"code":self.1,"requestId":crate::store::id()});
+        let id = uuid::Uuid::new_v4();
+        let mut payload = json!({"detail":self.2,"code":self.1,"requestId":id});
         // Authentication and input errors have no operation receipt or retry phase.
         let ordinary =
             self.1.starts_with("HTTP_") || self.1 == "AUTH_REQUIRED" || self == INVALID_BODY;
-        if self.0.is_client_error() && self.1 != "OPERATION_ID_CONFLICT" && !ordinary {
+        if self.1 == "OPERATION_ID_CONFLICT" {
+            payload["phase"] = json!("unverified");
+            payload["nextAction"] = json!("reconcile");
+        } else if self.0.is_client_error() && !ordinary {
             payload["phase"] = json!("before_dispatch");
             payload["nextAction"] = json!("correct");
         }
         let mut response = (self.0, Json(payload)).into_response();
+        response
+            .extensions_mut()
+            .insert(crate::reads::RequestId(id));
         if self.1 == crate::stubs::UNAVAILABLE.1 {
             response
                 .headers_mut()
@@ -153,6 +160,7 @@ pub struct Core {
     pub trust: crate::trust::Trust,
     pub store: Store,
     pub limits: Limits,
+    pub reads: crate::reads::Reads,
     pub kdf: Arc<Semaphore>,
     pub dummy_password: String,
     pub stop: CancellationToken,
@@ -285,9 +293,13 @@ async fn authorize_request(app: &App, req: Request, next: Next) -> Api<Response>
 }
 
 async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
+    let view = crate::reads::view(req.method(), req.extensions().get());
     let mut response = authorize_request(&app, req, next)
         .await
         .unwrap_or_else(IntoResponse::into_response);
+    if let Some(view) = view {
+        app.reads.log.record(view, &response);
+    }
     let headers = response.headers_mut();
     for (name, value) in [
         ("cache-control", "no-store"),

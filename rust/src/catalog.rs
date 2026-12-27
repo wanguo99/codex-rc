@@ -1,5 +1,6 @@
 //! Native membership, read-only history, and explicit attachment. A history
 //! page can never be used as an instruction to load a thread.
+use crate::reads::{self, Kind, Read as ReadResponse};
 use crate::{
     auth::User,
     connections::{Live, live},
@@ -16,6 +17,8 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
+mod control;
+mod quota;
 
 pub fn page(value: &Value) -> Api<(&[Value], Option<String>)> {
     let data = value["data"].as_array().ok_or(NATIVE)?;
@@ -323,9 +326,12 @@ fn project(l: &Live, rows: Option<Vec<Value>>, next: Option<String>) -> Api<Valu
         json!({"targetId":l.target.id,"epoch":l.epoch,"threads":threads,"nextCursor":next,"loadedIds":loaded,"loadedComplete":true}),
     )
 }
-async fn active(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
+async fn active(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    Ok(Json(project(&l, None, None)?))
+    reads::run(&app, &user, &l, Kind::Snapshot, async {
+        Ok(Json(project(&l, None, None)?))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -340,41 +346,43 @@ async fn history(
     user: User,
     Path(target): Path<String>,
     Query(form): Query<List>,
-) -> Api {
+) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    if form.archived == Some(true) {
-        return Err(crate::stubs::UNAVAILABLE);
-    }
-    let limit = form.limit.unwrap_or(30);
-    let search = form.search.unwrap_or_default();
-    if !(1..=100).contains(&limit) || search.len() > 512 {
-        return Err(BAD);
-    }
-    let scope = json!(["list", limit, search]);
-    let cursor = crate::tokens::read(&app, &user, &l, &scope, form.cursor.as_deref())?;
-    let mut params = listing(limit, cursor);
-    if !search.is_empty() {
-        params["searchTerm"] = json!(search);
-    }
-    l.identity().await?;
-    let result = l.rpc.call("thread/list", params).await?;
-    let (data, next) = page(&result)?;
-    if data.len() > limit {
-        return Err(NATIVE);
-    }
-    let mut rows = Vec::new();
-    for row in data {
-        if !sessions::root(row) {
-            continue;
+    reads::run(&app, &user, &l, Kind::Native, async {
+        if form.archived == Some(true) {
+            return Err(crate::stubs::UNAVAILABLE);
         }
-        if !sessions::valid(row, ident(&row["id"])?) {
+        let limit = form.limit.unwrap_or(30);
+        let search = form.search.unwrap_or_default();
+        if !(1..=100).contains(&limit) || search.len() > 512 {
+            return Err(BAD);
+        }
+        let scope = json!(["list", limit, search]);
+        let cursor = crate::tokens::read(&app, &user, &l, &scope, form.cursor.as_deref())?;
+        let mut params = listing(limit, cursor);
+        if !search.is_empty() {
+            params["searchTerm"] = json!(search);
+        }
+        l.identity().await?;
+        let result = l.rpc.call("thread/list", params).await?;
+        let (data, next) = page(&result)?;
+        if data.len() > limit {
             return Err(NATIVE);
         }
-        rows.push(row.clone());
-    }
-    l.check(&app, &user).await?;
-    let cursor = crate::tokens::issue(&app, &user, &l, &scope, next)?;
-    Ok(Json(project(&l, Some(rows), cursor)?))
+        let mut rows = Vec::new();
+        for row in data {
+            if !sessions::root(row) {
+                continue;
+            }
+            if !sessions::valid(row, ident(&row["id"])?) {
+                return Err(NATIVE);
+            }
+            rows.push(row.clone());
+        }
+        let cursor = crate::tokens::issue(&app, &user, &l, &scope, next)?;
+        Ok(Json(project(&l, Some(rows), cursor)?))
+    })
+    .await
 }
 
 async fn items(
@@ -423,116 +431,122 @@ async fn transcript(
     user: User,
     Path((target, id)): Path<(String, String)>,
     Query(query): Query<ReadQuery>,
-) -> Api {
+) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    if query.archived == Some(true) {
-        return Err(crate::stubs::UNAVAILABLE);
-    }
-    review(&l, &id).await?;
-    let scope = json!(["transcript", id]);
-    let pos: Position = crate::tokens::read(&app, &user, &l, &scope, query.cursor.as_deref())?
-        .map(|s| serde_json::from_str(&s))
-        .transpose()
-        .map_err(|_| BAD)?
-        .unwrap_or_default();
-    if query.cursor.is_none() && l.book()?.threads.get(&id).is_some_and(Thread::fresh_empty) {
-        return Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":[],"nextCursor":null,"prefetchOlder":false}),
-        ));
-    }
-    let result=l.rpc.call("thread/turns/list",json!({"threadId":id,"limit":1,"itemsView":"notLoaded","cursor":pos.turns,"sortDirection":"desc"})).await?;
-    let (rows, next) = page(&result)?;
-    let mut next = next.map(|n| Position {
-        turns: Some(n),
-        within: None,
-    });
-    if rows.len() > 1 {
-        return Err(NATIVE);
-    }
-    let mut turns = Vec::new();
-    if let Some(row) = rows.first() {
-        let turn_id = ident(&row["id"])?;
-        let mut turn = sessions::turn(row)?;
-        let cursor = if let Some((anchor, cursor)) = pos.within {
-            if anchor != turn_id {
-                return Err(STALE);
-            }
-            Some(cursor)
-        } else {
-            None
-        };
-        if cursor.is_some() || row["items"].as_array().is_none_or(Vec::is_empty) {
-            let (rows, more) = items(&l, &id, turn_id, cursor).await?;
-            turn["items"] = json!(rows.iter().filter_map(sessions::item).collect::<Vec<_>>());
-            if let Some(cursor) = more {
-                next = Some(Position {
-                    turns: pos.turns,
-                    within: Some((turn_id.to_owned(), cursor)),
-                });
-            }
+    reads::run(&app, &user, &l, Kind::Transcript, async {
+        if query.archived == Some(true) {
+            return Err(crate::stubs::UNAVAILABLE);
         }
-        turns.push(turn);
-    }
-    let cursor = crate::tokens::issue(&app, &user, &l, &scope, next.map(|s| json!(s).to_string()))?;
-    l.check(&app, &user).await?;
-    Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":turns,"nextCursor":cursor,"prefetchOlder":false}),
-    ))
+        review(&l, &id).await?;
+        let scope = json!(["transcript", id]);
+        let pos: Position = crate::tokens::read(&app, &user, &l, &scope, query.cursor.as_deref())?
+            .map(|s| serde_json::from_str(&s))
+            .transpose()
+            .map_err(|_| BAD)?
+            .unwrap_or_default();
+        if query.cursor.is_none() && l.book()?.threads.get(&id).is_some_and(Thread::fresh_empty) {
+            return Ok(Json(
+                json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":[],"nextCursor":null,"prefetchOlder":false}),
+            ));
+        }
+        let result=l.rpc.call("thread/turns/list",json!({"threadId":id,"limit":1,"itemsView":"notLoaded","cursor":pos.turns,"sortDirection":"desc"})).await?;
+        let (rows, next) = page(&result)?;
+        let mut next = next.map(|n| Position {
+            turns: Some(n),
+            within: None,
+        });
+        if rows.len() > 1 {
+            return Err(NATIVE);
+        }
+        let mut turns = Vec::new();
+        if let Some(row) = rows.first() {
+            let turn_id = ident(&row["id"])?;
+            let mut turn = sessions::turn(row)?;
+            let cursor = if let Some((anchor, cursor)) = pos.within {
+                if anchor != turn_id {
+                    return Err(STALE);
+                }
+                Some(cursor)
+            } else {
+                None
+            };
+            if cursor.is_some() || row["items"].as_array().is_none_or(Vec::is_empty) {
+                let (rows, more) = items(&l, &id, turn_id, cursor).await?;
+                turn["items"] = json!(rows.iter().filter_map(sessions::item).collect::<Vec<_>>());
+                if let Some(cursor) = more {
+                    next = Some(Position {
+                        turns: pos.turns,
+                        within: Some((turn_id.to_owned(), cursor)),
+                    });
+                }
+            }
+            turns.push(turn);
+        }
+        let cursor = crate::tokens::issue(&app, &user, &l, &scope, next.map(|s| json!(s).to_string()))?;
+        Ok(Json(
+            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":turns,"nextCursor":cursor,"prefetchOlder":false}),
+        ))
+    })
+    .await
 }
 
-async fn pending(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
+async fn pending(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    let book = l.book()?;
-    let mut rows = Vec::new();
-    for (id, t) in &book.threads {
-        let s = t.summary();
-        if !t.attached || s["needsAttention"] != true {
-            continue;
+    reads::run(&app, &user, &l, Kind::Snapshot, async {
+        let book = l.book()?;
+        let mut rows = Vec::new();
+        for (id, t) in &book.threads {
+            let s = t.summary();
+            if !t.attached || s["needsAttention"] != true {
+                continue;
+            }
+            rows.push(json!({"threadId":id,"title":s["title"],"attached":true,"pendingCount":s["pendingCount"],
+                "pendingKeys":s["pendingKeys"],"pendingUncertain":s["pendingUncertain"],"blockingAttention":s["blockingAttention"]}));
         }
-        rows.push(json!({"threadId":id,"title":s["title"],"attached":true,"pendingCount":s["pendingCount"],
-            "pendingKeys":s["pendingKeys"],"pendingUncertain":s["pendingUncertain"],"blockingAttention":s["blockingAttention"]}));
-    }
-    Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"revision":book.revision,"items":rows,"complete":true}),
-    ))
+        Ok(Json(
+            json!({"targetId":target,"epoch":l.epoch,"revision":book.revision,"items":rows,"complete":true}),
+        ))
+    })
+    .await
 }
 
 async fn interactions(
     State(app): State<App>,
     user: User,
     Path((target, id)): Path<(String, String)>,
-) -> Api {
+) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    let book = l.book()?;
-    let t = book
-        .threads
-        .get(&id)
-        .filter(|t| t.attached)
-        .ok_or(MISSING)?;
-    let requests = t.pending.values().map(|r| t.context(r)).collect::<Vec<_>>();
-    let s = t.summary();
-    Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"threadId":id,"attached":true,
-        "pending":requests,"needsAttention":s["needsAttention"],"pendingUncertain":s["pendingUncertain"]}),
-    ))
+    reads::run(&app, &user, &l, Kind::Native, async {
+        let book = l.book()?;
+        let t = book
+            .threads
+            .get(&id)
+            .filter(|t| t.attached)
+            .ok_or(MISSING)?;
+        let requests = t.pending.values().map(|r| t.context(r)).collect::<Vec<_>>();
+        let s = t.summary();
+        Ok(Json(
+            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"attached":true,
+            "pending":requests,"needsAttention":s["needsAttention"],"pendingUncertain":s["pendingUncertain"]}),
+        ))
+    })
+    .await
 }
 
 async fn control(
     State(app): State<App>,
     user: User,
     Path((target, id)): Path<(String, String)>,
-) -> Api {
+) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    let book = l.book()?;
-    let t = book
-        .threads
-        .get(&id)
-        .filter(|t| t.attached)
-        .ok_or(MISSING)?;
-    Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"thread":t.summary(),"attachmentPending":false,
-        "inputVersion":crate::tokens::input_version(&app,&user,&l,t),"serialMessages":false}),
-    ))
+    reads::run(
+        &app,
+        &user,
+        &l,
+        Kind::Native,
+        control::read(&app, &user, &target, &id, &l),
+    )
+    .await
 }
 
 async fn details(
@@ -540,48 +554,57 @@ async fn details(
     user: User,
     Path((target, id)): Path<(String, String)>,
     Query(query): Query<ReadQuery>,
-) -> Api {
+) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    if query.archived == Some(true) {
-        return Err(crate::stubs::UNAVAILABLE);
-    }
-    let row = review(&l, &id).await?;
-    let s = l
-        .book()?
-        .threads
-        .get(&id)
-        .filter(|t| t.attached)
-        .map_or_else(|| Thread::new(&row).summary(), Thread::summary);
-    Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"threadId":id,"thread":s,
-        "children":null,"goal":null,"plan":null,"lastPlan":null,"proposal":null,"adoptedProposal":null}),
-    ))
+    reads::run(&app, &user, &l, Kind::Native, async {
+        if query.archived == Some(true) {
+            return Err(crate::stubs::UNAVAILABLE);
+        }
+        let row = review(&l, &id).await?;
+        let s = l
+            .book()?
+            .threads
+            .get(&id)
+            .filter(|t| t.attached)
+            .map_or_else(|| Thread::new(&row).summary(), Thread::summary);
+        Ok(Json(
+            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"thread":s,
+            "children":null,"goal":null,"plan":null,"lastPlan":null,"proposal":null,"adoptedProposal":null}),
+        ))
+    })
+    .await
 }
 
-async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
+async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    let _guard = l.serial.lock().await;
-    let before = l.book()?.threads.keys().cloned().collect::<HashSet<_>>();
-    l.identity().await?;
-    scan(&app, &user, &l).await?;
-    let after = l.book()?.threads.keys().cloned().collect::<HashSet<_>>();
-    Ok(Json(
-        json!({"targetId":target,"epoch":l.epoch,"added":after.difference(&before).count(),
+    reads::run(&app, &user, &l, Kind::Native, async {
+        let _guard = l.serial.lock().await;
+        let before = l.book()?.threads.keys().cloned().collect::<HashSet<_>>();
+        l.identity().await?;
+        scan(&app, &user, &l).await?;
+        let after = l.book()?.threads.keys().cloned().collect::<HashSet<_>>();
+        Ok(Json(
+            json!({"targetId":target,"epoch":l.epoch,"added":after.difference(&before).count(),
         "removed":before.difference(&after).count(),"total":after.len(),"unreadable":0}),
-    ))
+        ))
+    })
+    .await
 }
 
-async fn account(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
+async fn account(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
-    l.identity().await?;
-    let name = match l.account {
-        Account::Chat(..) => Some("chatgpt"),
-        Account::ApiKey => Some("apiKey"),
-        Account::LoggedOut => None,
-    };
-    Ok(Json(
-        json!({"type":name,"plan":null,"updatedAt":now() as i64}),
-    ))
+    reads::run(&app, &user, &l, Kind::Native, async {
+        l.identity().await?;
+        let name = match l.account {
+            Account::Chat(..) => Some("chatgpt"),
+            Account::ApiKey => Some("apiKey"),
+            Account::LoggedOut => None,
+        };
+        Ok(Json(
+            json!({"type":name,"plan":null,"updatedAt":now() as i64}),
+        ))
+    })
+    .await
 }
 
 pub fn routes() -> Router<App> {

@@ -115,6 +115,14 @@ def audit_pages(binary, path):
         last_event=first["items"][0]["eventId"],
     )
     check(first["items"] + rest["items"] == page["items"], "pagination")
+    checkpoint = first["nextAfter"]
+    anchor = first["items"][0]["eventId"]
+    # A restore can replace the event at a previously issued sequence number.
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE audit SET event_key=? WHERE seq=?", (secrets.token_hex(16), checkpoint))
+    reject_checkpoint(binary, path, first["stream"], checkpoint, anchor)
+    reject_checkpoint(binary, path, secrets.token_hex(16), checkpoint, anchor)
+    reject_checkpoint(binary, path, first["stream"], page["nextAfter"] + 1, anchor)
     for args in (
         ("--stream", "wrong"),
         ("--after", "1", "--last-event", "wrong"),
@@ -124,6 +132,31 @@ def audit_pages(binary, path):
         ("--after", "-1"),
     ):
         cli(binary, "export-audit", "--database", path, *args, success=False)
+    return first
+
+
+def reject_checkpoint(binary, path, stream, sequence, anchor):
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        try:
+            export_page(db, after=sequence, stream=stream, last_event=anchor)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("reference unexpectedly accepted an invalid checkpoint")
+    cli(
+        binary,
+        "export-audit",
+        "--database",
+        path,
+        "--after",
+        str(sequence),
+        "--stream",
+        stream,
+        "--last-event",
+        anchor,
+        success=False,
+    )
 
 
 def audit_categories(binary, path):
@@ -347,7 +380,7 @@ async def probe(binary, root):
             page["diagnostics"]["retentionDays"] == 30 and page["diagnostics"]["capacity"] == 10000,
             "defaults",
         )
-    audit_pages(binary, path)
+    first = audit_pages(binary, path)
     audit_categories(binary, path)
     audit_pagination(binary, path)
     unsafe_paths(binary, path)
@@ -375,6 +408,15 @@ async def probe(binary, root):
                 info = data["diagnostics"]
                 check((info["retentionDays"], info["capacity"]) == (days, capacity), "persisted policy")
     check(data["retentionGap"] and info["auditEvents"] == 99, "startup age and capacity pruning")
+    resumed = compare_page(
+        binary,
+        path,
+        after=first["nextAfter"],
+        stream=first["stream"],
+        last_event=first["items"][0]["eventId"],
+    )
+    check(resumed["retentionGap"] and resumed["purgedThrough"] > first["nextAfter"], "purged anchor")
+    check(resumed["items"] == data["items"], "restart at the first retained event")
     check(data["purgedThrough"] > data["items"][-1]["sequence"], "late expired event purged on startup")
     audit_risk(binary, path, data["purgedThrough"])
     concurrent_reviews(binary, path)
@@ -389,7 +431,7 @@ def main():
         root = Path(directory)
         with private_environment(root):
             asyncio.run(probe(binary, root))
-    print("PASS F04-002, F23-003/004/005/006/008/009: workspace, audit retention, pagination, privacy, risk")
+    print("PASS F04-002, F23-003–009: workspace, audit retention, checkpoints, pagination, privacy, risk")
 
 
 if __name__ == "__main__":

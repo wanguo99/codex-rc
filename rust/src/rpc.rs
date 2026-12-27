@@ -1,5 +1,6 @@
 //! Internal App Server protocol. Never accepts an RPC method name from a browser.
 use crate::{
+    reads::{self, Reason},
     ssh::Ws,
     web::{Api, BUSY, Fault, STALE},
 };
@@ -30,7 +31,17 @@ pub const ACCOUNT: Fault = Fault(
     "Codex 账号无法核验或已变化，请重新连接。",
 );
 pub type Guard = Box<dyn FnOnce() -> Api<()> + Send>;
-type Reply = oneshot::Sender<Api<Value>>;
+type Reply = oneshot::Sender<(Api<Value>, Option<Reason>)>;
+
+fn wire_failure(error: &Value) -> Reason {
+    if error["code"].as_i64() == Some(-32601)
+        && error["message"] == "thread/items/list is not supported yet"
+    {
+        Reason::ItemsUnavailable
+    } else {
+        Reason::Rpc
+    }
+}
 struct Outgoing {
     frame: Value,
     reply: Reply,
@@ -61,6 +72,7 @@ impl Rpc {
         Ok(rpc)
     }
     async fn send(&self, frame: Value, guard: Option<Guard>) -> Api<Value> {
+        reads::note(None);
         let (reply, done) = oneshot::channel();
         self.sender
             .try_send(Outgoing {
@@ -72,10 +84,15 @@ impl Rpc {
                 mpsc::error::TrySendError::Closed(_) => LOST,
                 mpsc::error::TrySendError::Full(_) => BUSY,
             })?;
-        timeout(Duration::from_secs(15), done)
+        let (result, reason) = timeout(Duration::from_secs(15), done)
             .await
-            .map_err(|_| LOST)?
-            .map_err(|_| LOST)?
+            .map_err(|_| {
+                reads::note(Some(Reason::Timeout));
+                LOST
+            })?
+            .map_err(|_| LOST)?;
+        reads::note(reason);
+        result
     }
     pub async fn call(&self, method: &'static str, params: Value) -> Api<Value> {
         self.guarded(method, params, None).await
@@ -99,6 +116,13 @@ impl Rpc {
     }
 
     pub async fn identity(&self) -> Api<Account> {
+        let result = self.read_identity().await;
+        if matches!(result, Err(ACCOUNT | NATIVE)) {
+            reads::note(Some(Reason::Identity));
+        }
+        result
+    }
+    async fn read_identity(&self) -> Api<Account> {
         let state = self
             .call("account/read", json!({"refreshToken":false}))
             .await?;
@@ -184,8 +208,11 @@ async fn reader(
     stop: CancellationToken,
     mut event: impl FnMut(Value),
 ) {
+    use tokio_tungstenite::tungstenite::{
+        Error, error::CapacityError, protocol::frame::coding::CloseCode,
+    };
     let _cancel = stop.clone().drop_guard();
-    let mut waiting: HashMap<String, Reply> = HashMap::new();
+    let mut waiting: HashMap<String, (Reply, bool)> = HashMap::new();
     let mut ping = interval(Duration::from_secs(15));
     ping.tick().await;
     let mut heard = Instant::now();
@@ -193,7 +220,7 @@ async fn reader(
         tokio::select! {
             _ = stop.cancelled() => break,
             _ = ping.tick() => {
-                waiting.retain(|_, tx| !tx.is_closed());
+                waiting.retain(|_, (tx, _)| !tx.is_closed());
                 if heard.elapsed() > Duration::from_secs(35)
                     || !deliver(&mut ws, Message::Ping(Default::default())).await
                 {
@@ -205,12 +232,13 @@ async fn reader(
                 if reply.is_closed() {
                     continue;
                 }
+                waiting.retain(|_, (tx, _)| !tx.is_closed());
                 if waiting.len() >= 128 {
-                    let _ = reply.send(Err(BUSY));
+                    let _ = reply.send((Err(BUSY), None));
                     continue;
                 }
                 if let Some(check) = guard && let Err(error) = check() {
-                    let _ = reply.send(Err(error));
+                    let _ = reply.send((Err(error), None));
                     continue;
                 }
                 let call_id = frame.get("method").and_then(|_| frame["id"].as_str());
@@ -218,13 +246,23 @@ async fn reader(
                     break;
                 }
                 if let Some(id) = call_id {
-                    waiting.insert(id.to_owned(), reply);
+                    let page = matches!(frame["method"].as_str(), Some("thread/turns/list" | "thread/items/list"));
+                    waiting.insert(id.to_owned(), (reply, page));
                 } else {
                     // Notifications and server-request replies have no peer response.
-                    let _ = reply.send(Ok(Value::Null));
+                    let _ = reply.send((Ok(Value::Null), None));
                 }
             }
             received = ws.next() => {
+                if matches!(&received,Some(Ok(Message::Close(Some(frame)))) if frame.code==CloseCode::Size)
+                    || matches!(&received,Some(Err(Error::Capacity(CapacityError::MessageTooLong{..})))) {
+                    // A shared socket cannot identify which reply exceeded the
+                    // frame cap when multiple requests are outstanding.
+                    if waiting.len() == 1 && let Some((_, (reply, true)))=waiting.drain().next() {
+                        let _ = reply.send((Err(LOST), Some(Reason::TooLarge)));
+                    }
+                    break;
+                }
                 let Some(Ok(msg)) = received else { break };
                 heard = Instant::now();
                 let text = match msg {
@@ -249,15 +287,20 @@ async fn reader(
                         break;
                     }
                     event(frame);
-                } else if let Some(id) = frame["id"].as_str() && let Some(reply) = waiting.remove(id) {
-                    let result = if frame.get("error").is_some() {
-                        Err(NATIVE)
+                } else if let Some(id) = frame["id"].as_str() && let Some((reply, _)) = waiting.remove(id) {
+                    let result = if let Some(error) = frame.get("error") {
+                        (Err(NATIVE), Some(wire_failure(error)))
                     } else {
-                        frame.get("result").cloned().ok_or(NATIVE)
+                        (frame.get("result").cloned().ok_or(NATIVE), None)
                     };
                     let _ = reply.send(result);
                 }
             }
+        }
+    }
+    if !stop.is_cancelled() {
+        for (reply, _) in waiting.into_values() {
+            let _ = reply.send((Err(LOST), Some(Reason::Transport)));
         }
     }
     stop.cancel();
