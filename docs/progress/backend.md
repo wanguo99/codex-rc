@@ -1,5 +1,29 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-04c"></a>
+## 2026-12-28 · P0-04C 操作登记、并行限制与执行标识
+
+`c6fed11` 对应 105–110。前 110 项中 95 项已实现，15 项部分实现。942 项中尚有 847 项未完成，P0 还有 44 项未进入批次。P0 未放行。
+
+- F23-017、018 以合成 SSH 环境实际断开重连。旧代次与原意图可查原回执，新 ID 拒绝且无投递。未开始的批次和成员预留优先于旧代次判定，跨原生账号不显示回执。批次使用合成预留，实际批量动作随 P3 验证。
+- F23-019 累计普通操作及未接纳成员。第 10000 项成功，下一项返回 503 `WRITE_CAPACITY`。同一 ID 的已登记时间前后调整 35 天均不发生重复投递。另一个目标可独立登记。
+- F23-020、022 在四个会话同时等待合成原生回复时，旧 ID 可读，冲突会话 409，其他会话新 ID 429 `WRITE_BUSY`。另一目标仍正常。等待确认和未核对的未知结果跨原生账号保持互斥。原账号明确核对后保留未知结果并放行新 ID。
+- F23-023 登记、发送前及结算使用同一执行标识。注入发送前和回复前换标识，孤立执行转为未知，未覆盖其他执行的终态或写入新会话 ID。回执核对先于输入版本检查，跨设备新 ID 使用错误版本时两端均持久拒绝，原设备重试仍无投递。旧测试中期待 409 的分支仅在此次新增的迁移专项中更新，主线与原有冒烟脚本保持不变。
+
+### P0-04C 验证证据
+
+Linux x64 隔离调试程序 `c6fed11e16d14f51c86ba5f640fc504f6af9cabe` 通过格式、Clippy、66 项 Rust 单测、52 项 Python 基准、schema 和三项前端身份检查。Windows x64 和 Apple Silicon 交叉构建及测试程序链接通过，后者使用 Zig 补充链接，未使用 Apple SDK。两平台缺实机。原版 Chromium、合成 App Server 和隔离 Codex CLI 0.180.0 双客户端回归通过。差异运行器仅报告既有 H016 与 H114，返回 2。已登记的新写操作仍需 P0-04D 核验数据库锁和崩溃恢复。
+
+```bash
+export PYTHONPATH=backend:tests
+for t in admission intent control bindings offboard scopes late input_browser limits; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+.venv/bin/python -B scripts/test_rust_reads.py "$RC"
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-04b"></a>
 ## 2026-12-28 · P0-04B 登录、离职、离线管理和绑定归属
 
