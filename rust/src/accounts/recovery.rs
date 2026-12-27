@@ -42,13 +42,17 @@ async fn read(State(app): State<App>, user: User) -> Api {
     }))
 }
 
+pub(super) fn valid_question(question: Option<&str>) -> bool {
+    matches!(
+        question,
+        None | Some("imaginary-place" | "imaginary-character" | "personal-phrase")
+    )
+}
+
 impl Configure {
     fn validate(&self, admin: bool) -> Api<()> {
         if !matches!(self.method.as_str(), "code" | "question" | "both")
-            || !matches!(
-                self.question.as_deref(),
-                None | Some("imaginary-place" | "imaginary-character" | "personal-phrase")
-            )
+            || !valid_question(self.question.as_deref())
             || self
                 .answer
                 .as_ref()

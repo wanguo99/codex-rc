@@ -80,20 +80,7 @@ async fn register(
         return Err(Fault(StatusCode::NOT_FOUND, "HTTP_404", "自助注册未开放。"));
     }
     let name = canonical(&body.username)?;
-    app.limits
-        .take_group(
-            [
-                ("registration".into(), 20),
-                (
-                    app.store
-                        .keys
-                        .digest("register-source", &peer.ip().to_string()),
-                    5,
-                ),
-            ],
-            60,
-        )
-        .map_err(|e| auth::rate_error(e, "请求次数过多，请稍后重试。"))?;
+    super::budget::Action::Registration.take(&app, peer.ip())?;
     if auth::matches_username(&body.password, &name) {
         return Err(invalid("新密码不能与当前密码或用户名相同。"));
     }

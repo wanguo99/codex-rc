@@ -1,7 +1,9 @@
 //! Platform accounts and issuer-scoped ticket metadata. No target privileges
 //! follow from the platform role.
+mod budget;
 mod lifecycle;
 mod recovery;
+mod reset;
 mod signup;
 mod tickets;
 
@@ -279,4 +281,5 @@ pub fn routes() -> Router<App> {
         .merge(signup::routes())
         .merge(tickets::routes())
         .merge(recovery::routes())
+        .merge(reset::routes())
 }

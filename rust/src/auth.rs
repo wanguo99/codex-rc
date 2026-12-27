@@ -22,6 +22,11 @@ mod kdf;
 use kdf::Slot;
 pub(crate) use kdf::{encode, verify};
 
+pub(crate) const SESSION_CHANGED: Fault = Fault(
+    StatusCode::FORBIDDEN,
+    "HTTP_403",
+    "授权已变化，请重新登录。",
+);
 const WRONG_DEVICE: Fault = Fault(
     StatusCode::UNAUTHORIZED,
     "AUTH_REQUIRED",
@@ -126,7 +131,7 @@ impl User {
             .bind(now()).bind(allow_change).bind(&self.name)
             .bind(if self.admin {"admin"} else {"user"}).bind(self.must_change)
             .bind(exact).bind(self.issued_at).fetch_optional(db).await?
-            .ok_or(Fault(StatusCode::FORBIDDEN, "HTTP_403", "授权已变化，请重新登录。"))
+            .ok_or(SESSION_CHANGED)
     }
 }
 
@@ -864,22 +869,34 @@ pub fn routes() -> Router<App> {
         .merge(crate::accounts::routes())
 }
 
-/// Re-evaluate the same owner and workspace for background recovery. An expired
-/// device can never be used to extend a grant or authenticate a browser.
-pub async fn active(
-    app: &App,
-    owner: &str,
-    workspace: Option<&str>,
-    device: Option<&str>,
-) -> Api<User> {
+/// Only an already authorized target can fall back to a different device.
+/// The login callback must still refer to the exact device which triggered it.
+#[derive(Clone, Copy)]
+pub(crate) enum Device<'a> {
+    Login(&'a str),
+    Owner {
+        workspace: &'a str,
+        preferred: Option<&'a str>,
+    },
+}
+
+pub(crate) async fn active(db: &sqlx::SqlitePool, owner: &str, choice: Device<'_>) -> Api<User> {
+    let (workspace, required, preferred) = match choice {
+        Device::Login(device) => (None, Some(device), None),
+        Device::Owner {
+            workspace,
+            preferred,
+        } => (Some(workspace), None, preferred),
+    };
     let r=sqlx::query("SELECT u.username,u.platform_role,s.device_id,s.issued_at,s.digest,m.workspace_id,w.label
         FROM web_sessions s JOIN devices d ON d.user_id=s.user_id AND s.device_id=d.id
         JOIN users u ON u.id=s.user_id JOIN memberships m ON m.user_id=u.id
         JOIN workspaces w ON w.id=m.workspace_id AND w.owner_id=u.id
         WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND d.revoked_at IS NULL AND s.expires_at>?
         AND m.workspace_id=coalesce(?,m.workspace_id) AND d.id=coalesce(?,d.id)
-        ORDER BY s.expires_at DESC LIMIT 1")
-        .bind(owner).bind(now()).bind(workspace).bind(device).fetch_optional(&app.store.db).await?.ok_or(AUTH)?;
+        ORDER BY (d.id=?) DESC, s.issued_at DESC LIMIT 1")
+        .bind(owner).bind(now()).bind(workspace).bind(required).bind(preferred)
+        .fetch_optional(db).await?.ok_or(AUTH)?;
     Ok(User {
         id: owner.to_owned(),
         name: r.get("username"),
@@ -896,6 +913,75 @@ pub async fn active(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn online_device_preference_and_scope_do_not_create_a_login() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("schema.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO users(id, username, password_hash, platform_role, enabled, created_at)
+                VALUES ('u','one','','user',1,0), ('v','two','','admin',1,0);
+             INSERT INTO workspaces VALUES ('w','u','one'), ('x','v','two');
+             INSERT INTO memberships VALUES ('w','u','owner'), ('x','v','owner');
+             INSERT INTO devices(id,user_id,created_at) VALUES
+                ('original','u',0), ('long','u',0), ('recent','u',0), ('expired','u',0), ('other','v',0);
+             INSERT INTO web_sessions VALUES
+                ('a','u','original',1,unixepoch()+600),
+                ('b','u','long',2,unixepoch()+900),
+                ('c','u','recent',3,unixepoch()+300),
+                ('d','u','expired',4,unixepoch()-1),
+                ('e','v','other',5,unixepoch()+1200);"
+        ).execute(&db).await.unwrap();
+
+        let online = Device::Owner {
+            workspace: "w",
+            preferred: Some("original"),
+        };
+        let restart = Device::Owner {
+            workspace: "w",
+            preferred: None,
+        };
+        assert_eq!(active(&db, "u", online).await.unwrap().device, "original");
+        assert_eq!(active(&db, "u", restart).await.unwrap().device, "recent");
+        assert!(active(&db, "v", online).await.is_err());
+        assert!(active(&db, "u", Device::Login("other")).await.is_err());
+        // Keep the synthetic session in the table to verify device revocation
+        // even if the corresponding session has not yet been deleted.
+        sqlx::query("UPDATE devices SET revoked_at=unixepoch() WHERE id='original'")
+            .execute(&db)
+            .await
+            .unwrap();
+        assert!(active(&db, "u", Device::Login("original")).await.is_err());
+        assert_eq!(active(&db, "u", online).await.unwrap().device, "recent");
+        sqlx::query("UPDATE web_sessions SET expires_at=0 WHERE device_id='recent'")
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(active(&db, "u", online).await.unwrap().device, "long");
+        for change in [
+            "UPDATE users SET enabled=0 WHERE id='u'",
+            "UPDATE users SET enabled=1, must_change_password=1 WHERE id='u'",
+            "UPDATE users SET must_change_password=0 WHERE id='u'; DELETE FROM memberships WHERE user_id='u'",
+            "INSERT INTO memberships VALUES ('w','u','owner'); UPDATE web_sessions SET expires_at=0 WHERE device_id='long'",
+        ] {
+            sqlx::raw_sql(change).execute(&db).await.unwrap();
+            assert!(matches!(active(&db, "u", online).await, Err(AUTH)));
+        }
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM web_sessions")
+                .fetch_one(&db)
+                .await
+                .unwrap(),
+            5
+        );
+    }
 
     #[test]
     fn bootstrap_requires_physical_lan_or_loopback_only_deployment() {

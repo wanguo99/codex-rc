@@ -129,6 +129,7 @@ async def anonymous(client, *, reference):
                 "POST /api/v2/auth/logout",
                 "POST /api/v2/auth/account-tickets/consume",
                 "POST /api/v2/auth/register",
+                "POST /api/v2/auth/recover",
                 "POST /api/v2/targets/{target_id}/threads",
                 "POST /api/v2/targets/{target_id}/threads/{thread_id}/messages",
                 "POST /api/v2/targets/{target_id}/threads/{thread_id}/resume",

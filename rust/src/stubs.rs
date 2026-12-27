@@ -53,7 +53,6 @@ use Reply::*;
 const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
-    (Method::POST, "/auth/recover", Refuse),
     (Method::GET, "/environment-requests", EmptyList),
     (Method::POST, "/environment-requests", Refuse),
     (Method::DELETE, "/environment-requests/{request_id}", Refuse),
@@ -106,6 +105,7 @@ pub fn inventory() -> Value {
         "routes":routes,
         "partial":[
             {"method":"GET","path":"/api/v2/diagnostics","missing":["scan"]},
+            {"method":"POST","path":"/api/v2/auth/recover","missing":["credentialVerification","passwordReset"]},
             {"method":"GET","path":"/api/v2/approved-bindings","missing":["unclaimed"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/credentials","missing":["active","candidate"]},

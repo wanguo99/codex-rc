@@ -1,7 +1,7 @@
 //! A live SSH transport belongs to one validated target, never to a browser tab.
 //! Opening and replacing transports is serialized independently of the read API.
 use crate::{
-    auth::{self, User},
+    auth::{self, Device, User},
     catalog,
     rpc::{self, Account, Rpc},
     sessions::Book,
@@ -600,11 +600,7 @@ async fn connect(
     }
     let stopped = app.hub.owner_token(&user.id)?;
     let cancelled = if mode == Mode::Enroll {
-        Fault(
-            StatusCode::FORBIDDEN,
-            "HTTP_403",
-            "授权已变化，请重新登录。",
-        )
+        auth::SESSION_CHANGED
     } else {
         STALE
     };
@@ -612,6 +608,14 @@ async fn connect(
         biased;
         _ = stopped.cancelled() => return Err(cancelled),
         _ = app.stop.cancelled() => return Err(cancelled),
+        // A second device cannot take over an in-flight verification, even
+        // if the SSH peer stalls before the next authorization checkpoint.
+        error = async {
+            loop {
+                sleep(Duration::from_secs(1)).await;
+                if let Err(error) = user.recheck(app).await { break error; }
+            }
+        } => return Err(error),
         result = timeout(Duration::from_secs(90), establish(app, user, &mut t, &proof, mode)) =>
             result.map_err(|_| ssh::LINK)??,
     };
@@ -672,7 +676,7 @@ async fn connect(
             old.invalidate();
         }
     }
-    monitor(app.clone(), live.clone(), step);
+    monitor(app.clone(), live.clone(), user.device.clone(), step);
     live.wake();
     Ok(live)
 }
@@ -693,7 +697,19 @@ where
     });
 }
 
-fn monitor(app: App, live: Arc<Live>, previous: usize) {
+async fn active_owner(app: &App, t: &Target, preferred: &str) -> Api<User> {
+    auth::active(
+        &app.store.db,
+        &t.owner,
+        Device::Owner {
+            workspace: &t.workspace,
+            preferred: Some(preferred),
+        },
+    )
+    .await
+}
+
+fn monitor(app: App, live: Arc<Live>, device: String, previous: usize) {
     // Never keep serving snapshots if the synchronization task was aborted.
     let watching = live.closed.clone().drop_guard();
     background(app, |app| async move {
@@ -703,42 +719,68 @@ fn monitor(app: App, live: Arc<Live>, previous: usize) {
         let mut stable = false;
         let mut retryable = true;
         let mut failure = rpc::ACCOUNT;
-        loop {
-            tokio::select! {
-                _=live.closed.cancelled()=>break,
-                _=live.rpc.closed.cancelled()=>break,
-                _=sleep(Duration::from_secs(5))=>{},
-                _=live.rescan.notified()=> {
-                    sleep(Duration::from_millis(200)).await;
-                    if !live.usable() { break; }
+        // Device liveness is independent of the five-second discovery
+        // cadence, a busy writer, or a stalled native account/catalog read.
+        let lost_owner = async {
+            loop {
+                sleep(Duration::from_secs(1)).await;
+                if active_owner(&app, t, &device).await.is_err() {
+                    break;
                 }
             }
-            let Ok(user) = auth::active(&app, &t.owner, Some(&t.workspace), None).await else {
-                retryable = false;
-                break;
-            };
-            let Ok(_guard) = live.serial.try_write() else {
-                continue;
-            };
-            if let Err(error) = live.check(&app, &user).await {
-                retryable = live.rpc.closed.is_cancelled();
-                if !retryable && error.1 == DENIED.1 {
-                    failure = error;
-                    live.invalidate();
+        };
+        let discovery = async {
+            loop {
+                tokio::select! {
+                    _ = live.closed.cancelled() => break,
+                    _ = live.rpc.closed.cancelled() => break,
+                    _ = sleep(Duration::from_secs(5)) => {},
+                    _ = live.rescan.notified() => {
+                        sleep(Duration::from_millis(200)).await;
+                        if !live.usable() { break; }
+                    }
                 }
-                break;
-            }
-            if !stable && start.elapsed() >= Duration::from_secs(30) {
-                stable = true;
-                let _=sqlx::query("UPDATE target_recovery SET step=0,start_claimed=0 WHERE target_id=? AND operation_id=? AND policy='enabled'")
-                    .bind(&t.id).bind(&t.operation).execute(&app.store.db).await;
-            }
-            {
+                let Ok(user) = active_owner(&app, t, &device).await else {
+                    retryable = false;
+                    break;
+                };
+                let Ok(_guard) = live.serial.try_write() else {
+                    continue;
+                };
+                if let Err(error) = live.check(&app, &user).await {
+                    if error == auth::SESSION_CHANGED {
+                        // Re-select on the next pass. A logout between the two
+                        // checks is not evidence that the target was revoked.
+                        continue;
+                    }
+                    retryable = live.rpc.closed.is_cancelled();
+                    if !retryable && error.1 == DENIED.1 {
+                        failure = error;
+                        live.invalidate();
+                    }
+                    break;
+                }
+                if !stable && start.elapsed() >= Duration::from_secs(30) {
+                    stable = true;
+                    let _ = sqlx::query(
+                        "UPDATE target_recovery SET step=0,start_claimed=0
+                         WHERE target_id=? AND operation_id=? AND policy='enabled'",
+                    )
+                    .bind(&t.id)
+                    .bind(&t.operation)
+                    .execute(&app.store.db)
+                    .await;
+                }
                 let result = match live.identity().await {
                     Err(rpc::NATIVE | BUSY) => continue,
                     Err(error) => Err(error),
                     Ok(()) => catalog::scan(&app, &user, &live).await,
                 };
+                if result == Err(auth::SESSION_CHANGED) {
+                    // The selected device may have retired during discovery.
+                    // Never use it to attach. Re-check the owner from scratch.
+                    continue;
+                }
                 if let Err(error) = result {
                     if error.1 != rpc::LOST.1 {
                         failure = error;
@@ -748,6 +790,10 @@ fn monitor(app: App, live: Arc<Live>, previous: usize) {
                     break;
                 }
             }
+        };
+        tokio::select! {
+            _ = lost_owner => retryable = false,
+            _ = discovery => {}
         }
         let invalid = live.invalid.load(Ordering::Acquire);
         let lost = !live.closed.is_cancelled() && !app.stop.is_cancelled() && retryable && !invalid;
@@ -764,7 +810,14 @@ fn monitor(app: App, live: Arc<Live>, previous: usize) {
             let mut target = t.clone();
             target.revision = live.revision();
             drop(live);
-            let _ = recover(app, target, if stable { 0 } else { previous }, false).await;
+            let _ = recover(
+                app,
+                target,
+                device,
+                if stable { 0 } else { previous },
+                false,
+            )
+            .await;
         }
     });
 }
@@ -783,12 +836,18 @@ async fn block_recovery(app: &App, t: &Target, reason: Fault) -> Api<()> {
 
 const BACKOFF: [u64; 5] = [3, 5, 15, 30, 60];
 
-async fn recover(app: App, original: Target, mut step: usize, restart: bool) -> Api<()> {
+async fn recover(
+    app: App,
+    original: Target,
+    mut device: String,
+    mut step: usize,
+    restart: bool,
+) -> Api<()> {
     let generation = original.recovery.generation.clone().unwrap_or_else(id);
     let mut resume = restart;
     let stopped = app.hub.owner_token(&original.owner)?;
     loop {
-        let user = auth::active(&app, &original.owner, Some(&original.workspace), None).await?;
+        let user = active_owner(&app, &original, &device).await?;
         let t = targets::get(&app, &user, &original.id).await?;
         if !t.matches(&original)
             || !t.can_restore()
@@ -824,7 +883,7 @@ async fn recover(app: App, original: Target, mut step: usize, restart: bool) -> 
             _ = sleep(Duration::from_secs_f64(delay)) => {}
         }
         let _lease = app.hub.lease(&t.id)?;
-        let user = auth::active(&app, &t.owner, Some(&t.workspace), None).await?;
+        let user = active_owner(&app, &t, &device).await?;
         let current = targets::get(&app, &user, &t.id).await?;
         if !t.matches(&current)
             || !current.can_restore()
@@ -842,6 +901,7 @@ async fn recover(app: App, original: Target, mut step: usize, restart: bool) -> 
             storage: vault::Storage::Saved,
         };
         step += 1;
+        device.clone_from(&user.device);
         match connect(&app, &user, current.clone(), proof, Mode::Retry, step).await {
             Ok(_) => return Ok(()),
             Err(_) if stopped.is_cancelled() => return Ok(()),
@@ -859,7 +919,7 @@ fn transient(e: Fault) -> bool {
 }
 pub fn upon_login(app: App, owner: String, device: String) {
     background(app, |app| async move {
-        if let Ok(user) = auth::active(&app, &owner, None, Some(&device)).await {
+        if let Ok(user) = auth::active(&app.store.db, &owner, Device::Login(&device)).await {
             restore(app, user);
         }
     });
@@ -877,7 +937,7 @@ pub fn restore(app: App, user: User) {
                 continue;
             };
             if t.recovery.generation.is_some() && extended_valid(&t) {
-                resume_extended(app.clone(), t, slot);
+                resume_extended(app.clone(), t, user.device.clone(), slot);
                 continue;
             }
             let Ok(_lease) = app.hub.lease(&t.id) else {
@@ -901,11 +961,11 @@ pub fn restore(app: App, user: User) {
         }
     });
 }
-fn resume_extended(app: App, t: Target, slot: Lease) {
+fn resume_extended(app: App, t: Target, device: String, slot: Lease) {
     background(app, |app| async move {
         let _slot = slot;
         let step = t.recovery.step.max(0) as usize;
-        let _ = recover(app, t, step, true).await;
+        let _ = recover(app, t, device, step, true).await;
     });
 }
 
@@ -916,7 +976,16 @@ pub async fn restart(app: &App) -> Api<()> {
     .fetch_all(&app.store.db)
     .await?;
     for (owner, workspace, target) in owners {
-        let Ok(user) = auth::active(app, &owner, Some(&workspace), None).await else {
+        let Ok(user) = auth::active(
+            &app.store.db,
+            &owner,
+            Device::Owner {
+                workspace: &workspace,
+                preferred: None,
+            },
+        )
+        .await
+        else {
             continue;
         };
         let Ok(t) = targets::get(app, &user, &target).await else {
@@ -926,7 +995,7 @@ pub async fn restart(app: &App) -> Api<()> {
             continue;
         }
         if let Ok(slot) = app.hub.recovery_slot(&t) {
-            resume_extended(app.clone(), t, slot);
+            resume_extended(app.clone(), t, user.device.clone(), slot);
         }
     }
     Ok(())
