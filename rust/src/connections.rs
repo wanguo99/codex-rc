@@ -191,31 +191,67 @@ impl Hub {
         }
         Ok(false)
     }
-    fn show(&self, t: &Target, detail: bool) -> Api<Value> {
-        let live = self.current(t)?;
-        let err = self
-            .errors
-            .lock()
-            .map_err(|_| INTERNAL)?
-            .get(&t.id)
-            .copied();
-        let active = self.opening.lock().map_err(|_| INTERNAL)?.contains(&t.id);
-        let (state, error) = if live.is_some() {
-            ("online", None)
-        } else if t.manually_offline() {
-            ("offline", None)
-        } else if active {
-            ("connecting", None)
-        } else if let Some(e) = err.or(t.error.as_deref()) {
-            ("failed", Some(e))
-        } else {
-            ("offline", None)
-        };
-        if detail {
-            Ok(t.status(state, live.as_ref().map(|l| l.epoch.as_str()), error))
-        } else {
-            Ok(t.info(state))
+    fn phase<'a>(
+        &self,
+        id: &str,
+        online: bool,
+        operation: Option<&str>,
+        last_error: Option<&'a str>,
+    ) -> Api<(&'static str, Option<&'a str>)> {
+        if last_error == Some("manual_disconnect") {
+            return Ok(("offline", None));
         }
+        if online {
+            return Ok(("online", None));
+        }
+        let opening = self.opening.lock().map_err(|_| INTERNAL)?.contains(id);
+        let recovering = match operation {
+            Some(op) => self
+                .recovering
+                .lock()
+                .map_err(|_| INTERNAL)?
+                .contains(&format!("{id}:{op}")),
+            None => false,
+        };
+        if opening || recovering {
+            return Ok(("connecting", None));
+        }
+        let err = self.errors.lock().map_err(|_| INTERNAL)?.get(id).copied();
+        Ok(match err.or(last_error) {
+            Some(e) => ("failed", Some(e)),
+            None => ("offline", None),
+        })
+    }
+
+    fn summary(&self, user: &User, item: &targets::Summary) -> Api<Value> {
+        let Some(binding) = &item.binding_id else {
+            return Ok(item.view("offline"));
+        };
+        let online = self.raw(&item.id)?.is_some_and(|live| {
+            live.target.owner == user.id
+                && live.target.workspace == user.workspace
+                && live.target.binding.id == *binding
+                && live.revision() == item.revision
+                && live.usable()
+        });
+        let (state, _) = self.phase(
+            &item.id,
+            online,
+            item.operation.as_deref(),
+            item.error.as_deref(),
+        )?;
+        Ok(item.view(state))
+    }
+
+    fn show(&self, t: &Target) -> Api<Value> {
+        let live = self.current(t)?;
+        let (state, error) = self.phase(
+            &t.id,
+            live.is_some(),
+            t.operation.as_deref(),
+            t.error.as_deref(),
+        )?;
+        Ok(t.status(state, live.as_ref().map(|l| l.epoch.as_str()), error))
     }
 }
 
@@ -237,12 +273,30 @@ enum Mode {
     Retry,
 }
 
+// Until enrollment can validate the inventory and atomically issue a new
+// claim, a configured policy only permits already claimed bindings.
+async fn check_enrollment(db: &mut sqlx::SqliteConnection, user: &User) -> Api<()> {
+    user.validate(db, false).await?;
+    let needs_claim: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM socket_policy WHERE id=1)")
+            .fetch_one(db)
+            .await?;
+    if needs_claim {
+        return Err(Fault(
+            StatusCode::CONFLICT,
+            "HTTP_409",
+            "此环境已登记或不可用，请在环境列表核对。",
+        ));
+    }
+    Ok(())
+}
+
 async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> {
     if app.stop.is_cancelled() {
         return Err(STALE);
     }
     if mode == Mode::Enroll {
-        user.recheck(app).await?
+        check_enrollment(&mut *app.store.db.acquire().await?, user).await?;
     } else if &targets::get(app, user, &t.id).await? != t {
         return Err(STALE);
     }
@@ -256,8 +310,9 @@ async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> 
 /// the HTTP request while SSH is starting the daemon.
 async fn claim_start(app: &App, user: &User, t: &Target, op: &str, mode: Mode) -> Api<()> {
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
-    user.validate(&mut tx, false).await?;
-    if mode != Mode::Enroll && targets::lookup(&mut tx, user, &t.id).await? != *t {
+    if mode == Mode::Enroll {
+        check_enrollment(&mut tx, user).await?;
+    } else if targets::lookup(&mut tx, user, &t.id).await? != *t {
         return Err(STALE);
     }
     if matches!(mode, Mode::Retry | Mode::Login) {
@@ -805,6 +860,7 @@ async fn enroll(
     let addr = SocketAddrV4::new(form.address, form.port);
     let _lease = app.hub.lease(&format!("enroll:{}", user.id))?;
     app.limits.take(format!("enroll:{}", user.id), 12, 300)?;
+    check_enrollment(&mut *app.store.db.acquire().await?, &user).await?;
     let binding = trust::approve(&app, &user, addr, &login, os, form.confirmation_id)?;
     let t = Target::new(&user, binding, form.label)?;
     let all = targets::list(&app, &user).await?;
@@ -819,7 +875,7 @@ async fn enroll(
     }
     let proof = form.credential.resolve(&app, &user, &t).await?;
     let l = connect(&app, &user, t, proof, Mode::Enroll, 0).await?;
-    let mut view = app.hub.show(&l.target, true)?;
+    let mut view = app.hub.show(&l.target)?;
     view["catalogEmpty"] = json!(catalog::empty(&l).await.ok());
     l.check(&app, &user).await?;
     Ok((StatusCode::CREATED, Json(view)))
@@ -834,22 +890,23 @@ async fn bindings(State(app): State<App>, user: User) -> Api {
     Ok(Json(json!({"items":items})))
 }
 async fn list(State(app): State<App>, user: User) -> Api {
-    let items = targets::list(&app, &user)
+    let items = targets::visible(&app, &user, None)
         .await?
         .iter()
-        .map(|t| app.hub.show(t, false))
+        .map(|t| app.hub.summary(&user, t))
         .collect::<Api<Vec<_>>>()?;
     Ok(Json(json!({"items":items})))
 }
 async fn view(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
-    Ok(Json(
-        app.hub
-            .show(&targets::get(&app, &user, &target).await?, false)?,
-    ))
+    let item = targets::visible(&app, &user, Some(&target))
+        .await?
+        .pop()
+        .ok_or(Fault(StatusCode::NOT_FOUND, "HTTP_404", "运行环境不可用。"))?;
+    Ok(Json(app.hub.summary(&user, &item)?))
 }
 async fn status(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
     let t = targets::get(&app, &user, &target).await?;
-    Ok(Json(app.hub.show(&t, true)?))
+    Ok(Json(app.hub.show(&t)?))
 }
 async fn credentials(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
     Ok(Json(vault::state(
@@ -892,8 +949,8 @@ async fn begin(
     Path(target): Path<String>,
     Json(form): Json<Input>,
 ) -> Api<(StatusCode, Json<Value>)> {
-    let _lease = app.hub.lease(&target)?;
     let t = targets::get(&app, &user, &target).await?;
+    let _lease = app.hub.lease(&target)?;
     if matches!(form, Input::Dedicated { .. } | Input::Candidate { .. }) {
         return Err(crate::stubs::UNAVAILABLE);
     }
@@ -902,7 +959,7 @@ async fn begin(
     }
     let proof = form.resolve(&app, &user, &t).await?;
     match connect(&app, &user, t.clone(), proof, Mode::Explicit, 0).await {
-        Ok(l) => Ok((StatusCode::ACCEPTED, Json(app.hub.show(&l.target, true)?))),
+        Ok(l) => Ok((StatusCode::ACCEPTED, Json(app.hub.show(&l.target)?))),
         Err(e) => {
             if e.1 != BUSY.1 && e.1 != STALE.1 && e.1 != AUTH.1 {
                 block_recovery(&app, &t, e).await?;
@@ -1029,10 +1086,9 @@ async fn rename(
     Path(target): Path<String>,
     Json(form): Json<Rename>,
 ) -> Api {
-    let _lease = app.hub.lease(&target)?;
-    let current = app
-        .hub
-        .current(&targets::get(&app, &user, &target).await?)?;
+    let owned = targets::get(&app, &user, &target).await?;
+    let lease = app.hub.lease(&target)?;
+    let current = app.hub.current(&owned)?;
     let _guard = match &current {
         Some(l) => Some(l.serial.lock().await),
         None => None,
@@ -1057,6 +1113,7 @@ async fn rename(
     {
         l.revision.store(t.revision + 1, Ordering::Release);
     }
+    drop(lease);
     wake(&app.hub.changes);
     view(State(app), user, Path(target)).await
 }

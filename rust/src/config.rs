@@ -33,6 +33,8 @@ pub struct Cli {
 pub enum Command {
     /// Verify private state, SSH policy and local TLS readiness.
     Doctor,
+    /// Revoke an approved SSH binding while the Rust service is stopped.
+    RevokeTarget { approval_id: uuid::Uuid },
     /// Read a page of redacted events from an existing private Rust service database.
     ExportAudit(crate::audit::Export),
 }

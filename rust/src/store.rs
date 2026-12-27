@@ -19,6 +19,7 @@ use crate::{
 };
 
 mod bootstrap;
+mod revocation;
 use bootstrap::{Setup, installed, present};
 type Initial = (String, Zeroizing<String>);
 
@@ -117,6 +118,15 @@ fn verify_marker(dir: &Path, keys: &Secrets) -> Result<()> {
         "State identity mismatch"
     );
     Ok(())
+}
+
+fn installed_keys(dir: &Path) -> Result<Secrets> {
+    let keys = Secrets::new(
+        &platform::read(&dir.join("session-key"))?,
+        &platform::read(&dir.join("vault-key"))?,
+    )?;
+    verify_marker(dir, &keys)?;
+    Ok(keys)
 }
 
 async fn check_integrity(db: &mut SqliteConnection) -> Result<()> {
@@ -315,11 +325,7 @@ impl Store {
             Some(platform::lock(dir)?)
         };
         let (keys, pending) = if installed(dir)? {
-            let keys = Secrets::new(
-                &platform::read(&dir.join("session-key"))?,
-                &platform::read(&dir.join("vault-key"))?,
-            )?;
-            verify_marker(dir, &keys)?;
+            let keys = installed_keys(dir)?;
             if config.generate_tls {
                 platform::check_private(&config.cert, false)?;
             }

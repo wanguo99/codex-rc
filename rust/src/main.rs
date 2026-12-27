@@ -69,6 +69,15 @@ async fn main() -> Result<()> {
         return export.run().await;
     }
     let cfg = Config::load(&args)?;
+    if let Some(config::Command::RevokeTarget { approval_id }) = args.command {
+        anyhow::ensure!(
+            !args.check && (args.config.is_some() || args.data_dir.is_some()),
+            "Specify --data-dir or -c for offline revocation"
+        );
+        store::Store::revoke_target(&cfg, approval_id).await?;
+        println!("Binding revoked.");
+        return Ok(());
+    }
     trust::validate(&cfg)?;
     if cfg.generate_tls {
         anyhow::ensure!(

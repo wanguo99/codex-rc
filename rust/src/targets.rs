@@ -9,19 +9,85 @@ use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 use std::net::{Ipv4Addr, SocketAddrV4};
 
-const SELECT:&str="SELECT t.id,t.label,t.config_revision,b.id AS binding_id,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
-  a.operation_id,a.verified_at,a.error_code,
-  (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id) AS last_verified,
-  p.revision AS password_revision,p.updated_at AS password_updated,
-  coalesce(r.policy,'legacy') AS policy,coalesce(r.revision,0) AS recovery_revision,
-  r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.operation_id AS recovery_operation
-  FROM targets t JOIN target_grants g ON g.workspace_id=t.workspace_id AND g.target_id=t.id
-  JOIN approved_bindings b ON b.target_id=t.id AND b.workspace_id=g.workspace_id AND b.user_id=g.user_id
-  LEFT JOIN connection_attempts a ON a.rowid=(SELECT rowid FROM connection_attempts WHERE target_id=t.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
-  LEFT JOIN target_passwords p ON p.target_id=t.id AND p.binding_id=b.id AND p.user_id=g.user_id AND p.workspace_id=g.workspace_id
-  LEFT JOIN target_recovery r ON r.target_id=g.target_id AND r.user_id=g.user_id AND r.workspace_id=g.workspace_id
-  WHERE t.kind='ssh' AND t.status='unconfigured' AND g.role='owner' AND b.enabled=1
-  AND g.user_id=? AND g.workspace_id=? AND t.id=coalesce(?,t.id) ORDER BY t.created_at,t.id";
+// The two projections share one authorization predicate. A visible grant
+// without an eligible binding must never yield the SSH destination or attempts.
+macro_rules! granted_targets {
+    ($projection:literal) => {
+        concat!(
+            "WITH granted AS (
+              SELECT t.id,t.label,t.status,t.config_revision,t.created_at,g.role,g.workspace_id,g.user_id,
+                b.id AS binding_id,a.operation_id,a.error_code,
+                CASE WHEN b.id IS NOT NULL THEN
+                  (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id)
+                END AS last_verified
+              FROM targets t
+              JOIN target_grants g ON g.workspace_id=t.workspace_id AND g.target_id=t.id
+              JOIN memberships m ON m.workspace_id=t.workspace_id AND m.user_id=g.user_id
+              JOIN users u ON u.id=g.user_id AND u.enabled=1
+              LEFT JOIN approved_bindings b ON b.target_id=t.id AND b.workspace_id=g.workspace_id
+                AND b.user_id=g.user_id AND b.enabled=1 AND g.role='owner' AND t.status!='disabled'
+                AND (NOT EXISTS(SELECT 1 FROM socket_policy WHERE id=1)
+                    OR EXISTS(SELECT 1 FROM socket_claims WHERE binding_id=b.id))
+              LEFT JOIN connection_attempts a ON b.id IS NOT NULL AND a.rowid=(
+                SELECT rowid FROM connection_attempts WHERE target_id=t.id
+                ORDER BY created_at DESC,rowid DESC LIMIT 1)
+              WHERE t.kind='ssh' AND g.user_id=? AND g.workspace_id=? AND t.id=coalesce(?,t.id)
+            ) ",
+            $projection
+        )
+    };
+}
+
+const VISIBLE: &str = granted_targets!("SELECT * FROM granted ORDER BY label,id LIMIT 128");
+const OWNED: &str = granted_targets!(
+    "SELECT g.*,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
+      p.revision AS password_revision,p.updated_at AS password_updated,
+      coalesce(r.policy,'legacy') AS policy,coalesce(r.revision,0) AS recovery_revision,
+      r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.operation_id AS recovery_operation
+      FROM granted g JOIN approved_bindings b ON b.id=g.binding_id
+      LEFT JOIN target_passwords p ON p.target_id=g.id AND p.binding_id=b.id AND p.user_id=g.user_id AND p.workspace_id=g.workspace_id
+      LEFT JOIN target_recovery r ON r.target_id=g.id AND r.user_id=g.user_id AND r.workspace_id=g.workspace_id
+      ORDER BY g.created_at,g.id"
+);
+
+/// A UI summary cannot be used as a Target for any operation.
+pub struct Summary {
+    pub id: String,
+    pub revision: i64,
+    pub binding_id: Option<String>,
+    pub error: Option<String>,
+    pub operation: Option<String>,
+    label: String,
+    status: String,
+    role: String,
+    verified: Option<f64>,
+}
+
+impl Summary {
+    fn decode(row: SqliteRow) -> Api<Self> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            label: row.try_get("label")?,
+            status: row.try_get("status")?,
+            role: row.try_get("role")?,
+            revision: row.try_get("config_revision")?,
+            binding_id: row.try_get("binding_id")?,
+            verified: row.try_get("last_verified")?,
+            error: row.try_get("error_code")?,
+            operation: row.try_get("operation_id")?,
+        })
+    }
+
+    pub fn view(&self, state: &str) -> Value {
+        let manageable = self.binding_id.is_some();
+        // Same-account connections already require the configured Web owner.
+        // Deployment-level terminal availability is a separate capability.
+        json!({"id":self.id,"kind":"ssh","label":self.label,"status":self.status,"role":self.role,
+            "manageable":manageable,"configRevision":self.revision,"terminalRestricted":false,
+            "connectionState":if manageable {state} else {"offline"},
+            "lastVerifiedAt":if manageable {self.verified} else {None}})
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub struct Target {
@@ -189,10 +255,6 @@ impl Target {
             .bind(&self.id).bind(operation).bind(time).bind(error.is_none().then_some(time)).bind(error).execute(db).await?;
         Ok(())
     }
-    pub fn info(&self, state: &str) -> Value {
-        json!({"id":self.id,"kind":"ssh","label":self.label,"status":"unconfigured","role":"owner","manageable":true,
-            "configRevision":self.revision,"connectionState":state,"lastVerifiedAt":self.verified,"terminalRestricted":true})
-    }
     pub fn status(&self, state: &str, epoch: Option<&str>, error: Option<&str>) -> Value {
         json!({"targetId":self.id,"binding":self.binding.view(&self.id,&self.label),"state":state,"connectionEpoch":epoch,
             "operationId":self.operation,"lastVerifiedAt":self.verified,"errorCode":error,"manuallyDisconnected":self.manually_offline(),
@@ -207,21 +269,43 @@ pub fn label_text(raw: &str) -> Api<String> {
     }
     Ok(s.to_owned())
 }
-pub async fn list(app: &App, user: &User) -> Api<Vec<Target>> {
-    user.recheck(app).await?;
-    sqlx::query(SELECT)
+async fn rows(
+    app: &App,
+    user: &User,
+    query: &'static str,
+    target: Option<&str>,
+) -> Api<Vec<SqliteRow>> {
+    let mut tx = app.store.db.begin().await?;
+    user.validate(&mut tx, false).await?;
+    let rows = sqlx::query(query)
         .bind(&user.id)
         .bind(&user.workspace)
-        .bind(None::<&str>)
-        .fetch_all(&app.store.db)
+        .bind(target)
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(rows)
+}
+
+pub async fn visible(app: &App, user: &User, target: Option<&str>) -> Api<Vec<Summary>> {
+    rows(app, user, VISIBLE, target)
+        .await?
+        .into_iter()
+        .map(Summary::decode)
+        .collect()
+}
+
+pub async fn list(app: &App, user: &User) -> Api<Vec<Target>> {
+    rows(app, user, OWNED, None)
         .await?
         .into_iter()
         .map(|row| Target::decode(user, row))
         .collect()
 }
+
 pub async fn lookup(db: &mut SqliteConnection, user: &User, target: &str) -> Api<Target> {
     user.validate(db, false).await?;
-    let row = sqlx::query(SELECT)
+    let row = sqlx::query(OWNED)
         .bind(&user.id)
         .bind(&user.workspace)
         .bind(target)
@@ -230,7 +314,9 @@ pub async fn lookup(db: &mut SqliteConnection, user: &User, target: &str) -> Api
     Target::decode(user, row)
 }
 pub async fn get(app: &App, user: &User, target: &str) -> Api<Target> {
-    let t = lookup(&mut *app.store.db.acquire().await?, user, target).await?;
+    let mut tx = app.store.db.begin().await?;
+    let t = lookup(&mut tx, user, target).await?;
+    tx.commit().await?;
     if app.stop.is_cancelled() {
         return Err(STALE);
     }
