@@ -1,5 +1,30 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-04b"></a>
+## 2026-12-28 · P0-04B 登录、离职、离线管理和绑定归属
+
+`d45431f` 覆盖 096–104。前 104 项中 89 项已实现，15 项部分实现，942 项中尚有 853 项未完成。P0 余 50 项尚未进入批次，另有上述 15 项待补。P0 未放行。
+
+- F02-003 仍为部分实现。原版 Chromium 验证保持登录 0、7、30 天及管理员恢复码入口。Rust 尚未开放匿名自助找回和注册，留 P0-07～08。F02-008、022 核对用户名归一化、等价拒绝、超长口令、默认初始口令的可信监听入口。保持 33 个超龄活跃设备，清理过期会话以及无会话的旧设备和旧浏览器版本。故障回滚不影响原登录和推送。
+- F03-017 模拟延迟外键导致 COMMIT 失败，重试一次完成回收，重复调用无重复审计。关闭用户时封存未决操作、取消在途申请，保留同一 SSH 账号的其他 Web 连接。专用及候选密钥由夹具预置，未实测发钥。
+- F03-018～020 已提供[三条离线管理员命令](../rust-rc-server.md#离线管理-web-管理员)。Linux 伪终端验证手动双输、取消恢复回显、随机密码一次可见、独占锁、交接后双方重新登录、应急账号改密及整笔回滚。原有初始化中断恢复保留自选管理员。
+- F04-008、009 在已激活的合成清单上验证固定绑定、所有者、目录和归属记录。空目录查询或自动附着前撤权，不发布目标及密文。共享同一 SSH 账号时两名用户分别通过 SSH 认证，偏好、凭据和断开互不干扰。128 项已满时 Rust 在 SSH 之前拒绝，Python 可在 SSH 之后拒绝。无请求体断开 Python 200、Rust 422，原版带代次请求均成功，列入 P1 F07-018。清单激活、独立审批认领和完整并发限制留 P1。
+
+### P0-04B 验证证据
+
+Linux x64 使用隔离构建的 `d45431fb3d665c968523f7932002948c0ab5abd2` 调试程序和原版 Web，正式单文件随 P0-04E 里程碑再验。格式、Clippy、58 项 Rust 单测、96 项 Python 基准、13 项清单与差异运行器测试、schema 和三项前端身份检查通过。Windows x64 交叉编译、Apple Silicon 交叉检查和 Zig 补充链接含测试程序通过。未使用 Apple SDK，缺两平台实机运行。隔离 Codex CLI 0.180.0 双客户端专项通过，114 个 HTTP 操作的差异运行器仅报告既有 H016 和 H114，返回 2。F23 旧设备输入版本仍有 409 与 rejected 回执差异，进入 P0-04C 处理。
+
+以下 `RC` 和 `DIST` 分别指向该构建和原版隔离 Web 目录。
+
+```bash
+export PYTHONPATH=backend:tests
+for t in login admin_cli offboard bindings visible lifecycle roles revocation scopes intent control; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-04a"></a>
 ## 2026-12-28 · P0-04A 服务预检、原版工作台与部署限额
 
