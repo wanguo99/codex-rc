@@ -865,13 +865,13 @@ onBeforeUnmount(() => {
             v-if="compact && ready"
             type="button"
             class="manage"
-            aria-label="终端管理"
+            :aria-label="`终端 ${slotNumber} 管理`"
             :aria-expanded="management"
             @pointerdown.prevent
             @mousedown.prevent
             @click="toggleManagement"
           >
-            终端 {{ slotNumber }} {{ management ? '▴' : '▾' }}
+            终端 {{ slotNumber }} <span aria-hidden="true">{{ management ? '▴' : '▾' }}</span>
           </button>
           <strong :title="title">{{ title }}</strong>
           <button

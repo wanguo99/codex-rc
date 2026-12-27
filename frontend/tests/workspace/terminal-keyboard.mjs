@@ -134,7 +134,7 @@ test('terminal keyboard: typing or switching input discards a late paste and its
     await finish()
     await check(['late', '\r'])
     await page.setViewportSize({ width: 1280, height: 800 })
-    await key('终端管理').waitFor({ state: 'hidden' })
+    await key('终端 1 管理').waitFor({ state: 'hidden' })
     await key('粘贴').click()
     await page.keyboard.type('d')
     await finish()
@@ -149,7 +149,7 @@ test('terminal keyboard: composing text survives mode requests and stale events 
       el.value = 'pin'
       el.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
     })
-    await tap('命令键盘', '回车', '收起键盘', '↑', '终端管理')
+    await tap('命令键盘', '回车', '收起键盘', '↑', '终端 1 管理')
     assert.ok(await focused())
     await check([])
     await native.evaluate((el) => {
@@ -224,9 +224,9 @@ test('terminal keyboard: single-row viewing, narrow screen, landscape and termin
       await fit()
       await tap('ABC')
     }
-    await tap('终端管理')
+    await tap('终端 1 管理')
     await panel.getByText(/起始目录/).waitFor()
-    await tap('终端管理', '系统键盘')
+    await tap('终端 1 管理', '系统键盘')
     await fit()
     await tap('收起键盘')
     await fit()

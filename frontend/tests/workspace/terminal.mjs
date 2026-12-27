@@ -9,8 +9,8 @@ const resumeCommand = "codex resume --remote 'unix:///fixture/runtime/remote soc
 const inspectionWarning = '终端状态未知，已保留上次记录。'
 
 const key = (panel, name) => panel.getByRole('button', { name, exact: true })
-async function toggleMenu(panel) {
-  await key(panel, '终端管理').tap()
+async function toggleMenu(panel, slot = 1) {
+  await key(panel, `终端 ${slot} 管理`).tap()
 }
 
 async function terminalReport(page) {
@@ -324,7 +324,7 @@ for (const width of [1280, 375, 390]) {
         if (width >= 760) assert.equal(await endButtons.nth(-2).getAttribute('aria-label'), '断开终端')
         else {
           assert.equal(await key(panel, '断开终端').count(), 0)
-          assert.equal(await key(panel, '终端管理').getAttribute('aria-expanded'), 'false')
+          assert.equal(await key(panel, '终端 1 管理').getAttribute('aria-expanded'), 'false')
         }
         const expand = panel.getByRole('button', { name: '最大化终端' })
         if (width >= 760) {
@@ -644,7 +644,7 @@ test('terminal: only a confirmed end targets the selected persistent instance', 
       await toggleMenu(panel)
       await panel.getByText('已接回持久终端').waitFor()
       await panel.getByLabel('添加终端').click()
-      await toggleMenu(panel)
+      await toggleMenu(panel, 2)
       await panel.getByRole('button', { name: '终端 2', pressed: true }).waitFor()
       await panel.getByRole('button', { name: '终端 1' }).click()
       await panel.getByLabel('收起终端').click()
@@ -661,7 +661,7 @@ test('terminal: only a confirmed end targets the selected persistent instance', 
       await panel.waitFor({ state: 'hidden' })
       assert.deepEqual(ended, [instances[1]])
       await open.click()
-      await toggleMenu(panel)
+      await toggleMenu(panel, 2)
       await panel.getByRole('button', { name: '终端 2', pressed: true }).waitFor()
       assert.deepEqual(opened, [0, 2])
     },
@@ -703,9 +703,9 @@ test('terminal: manual reconnect keeps the exact instance and never replays PTY 
       await ctx.sessionRow('项目 A').click()
       await page.getByRole('button', { name: 'SSH 终端', exact: true }).click()
       const panel = page.getByRole('region', { name: 'SSH 终端' })
-      await toggleMenu(panel)
+      await toggleMenu(panel, 3)
       await panel.getByText('已接回持久终端').waitFor()
-      await toggleMenu(panel)
+      await toggleMenu(panel, 3)
       await panel.getByRole('button', { name: 'Esc', exact: true }).click()
       await page.waitForTimeout(150)
       assert.deepEqual(input, ['\x1b'])
@@ -713,7 +713,7 @@ test('terminal: manual reconnect keeps the exact instance and never replays PTY 
       await panel.getByRole('button', { name: '回车', disabled: true }).waitFor()
       assert.equal(await panel.getByRole('button', { name: '恢复会话' }).count(), 0)
       await panel.getByRole('button', { name: '接回终端' }).click()
-      await toggleMenu(panel)
+      await toggleMenu(panel, 3)
       await panel.getByRole('button', { name: '添加终端' }).waitFor()
       assert.deepEqual(opened, [
         [0, undefined],
