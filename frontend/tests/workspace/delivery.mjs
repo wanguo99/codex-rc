@@ -58,8 +58,51 @@ for (const mode of ['dock', 'inline', 'rejected', 'secret'])
     withWorkspaceFixture((ctx) => assertAnswerDelivery(ctx, mode)),
   )
 
-test('chat: confirmed messages and late replies synchronize without reloading the catalog', async () => {
-  await loggedIn(async ({ page, sessionRow, commandWrites }) => {
+// A first socket snapshot arriving after the HTTP catalog triggers its own
+// reconciliation. Start it before sending so even a slow CI worker can tell
+// this read apart from one caused by the message.
+async function withInitialReconciliation(overlap, run) {
+  let holdVersions = true
+  const catalog = '**/targets/east/threads?*'
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      const initial = page.waitForResponse(catalog)
+      await loginWorkspace(ctx)
+      assert.ok((await initial).ok())
+      const gate = Promise.withResolvers()
+      await page.route(
+        catalog,
+        async (route) => {
+          await gate.promise
+          await route.fallback()
+        },
+        { times: 1 },
+      )
+      try {
+        const started = page.waitForRequest(catalog)
+        // A socket that opens later will publish its own initial snapshot.
+        holdVersions = false
+        ctx.publish()
+        const request = await started
+        assert.equal(ctx.commandWrites.length, 0)
+        async function finish() {
+          gate.resolve()
+          assert.ok((await request.response())?.ok())
+        }
+        if (!overlap) await finish()
+        await run(ctx, overlap ? finish : undefined)
+        assert.equal(ctx.controls.mostSockets, 1)
+      } finally {
+        gate.resolve()
+      }
+    },
+    { holdVersions: () => holdVersions },
+  )
+}
+
+async function checkLateReply(overlap) {
+  await withInitialReconciliation(overlap, async ({ page, sessionRow, commandWrites }, finish) => {
     const prompt = '模拟延迟保存的新消息'
     let showEcho = false
     let continueReply = false
@@ -131,6 +174,7 @@ test('chat: confirmed messages and late replies synchronize without reloading th
       assert.equal(await transcript.getByText('此前输出', { exact: true }).count(), 1)
       assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
       await page.locator('.composer-stop').waitFor()
+      await finish?.()
       await page.clock.setFixedTime(new Date(Date.now() + 45_000))
       await transcript.evaluate((node) => (node.scrollTop = 100))
       await page.locator('.transcript:not(.follow-latest)').waitFor()
@@ -139,6 +183,7 @@ test('chat: confirmed messages and late replies synchronize without reloading th
       continueReply = true
       await transcript.getByText('合成输出仍在继续', { exact: true }).waitFor({ timeout: 6000 })
       assert.equal(catalogReads, 0)
+      assert.equal(await transcript.getByText('此前输出', { exact: true }).count(), 1)
       assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
       assert.equal(await page.getByText(/历史尚未同步/).count(), 0)
       showEcho = true
@@ -157,7 +202,12 @@ test('chat: confirmed messages and late replies synchronize without reloading th
       releaseCatalog()
     }
   })
-})
+}
+
+test('chat: confirmed messages and late replies synchronize without reloading the catalog', () =>
+  checkLateReply(false))
+test('chat: an overlapping startup refresh keeps messages and does not trigger another catalog read', () =>
+  checkLateReply(true))
 
 test('chat: stop confirmation stays in the viewport and applies only to the original turn', async () => {
   await loggedIn(async ({ page, sessionRow, a, versions, publish, commandWrites }) => {
