@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContentField } from './domain/session'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useTemplateRef } from 'vue'
+import { useTurnActivity } from './features/activity'
 import ChatItem from './ChatItem.vue'
 import type { Item, ActivityPage, ItemContentPage } from './types'
 
@@ -17,201 +18,20 @@ const props = defineProps<{
     signal: AbortSignal,
   ) => Promise<ItemContentPage>
 }>()
-const loaded = ref(false)
-const loading = ref(false)
-const error = ref('')
-const items = ref<Item[]>([])
-const cursor = ref<string | null>(null)
-const recent = ref<Item[]>([])
-const completeOutputs = ref(new Map<string, string>())
-const outputErrors = ref(new Map<string, string>())
-watch(
-  () => props.liveItems,
-  (snapshot) => {
-    recent.value = snapshot
-      ? [...new Map([...recent.value, ...snapshot].map((item) => [item.id, item])).values()].slice(-30)
-      : []
-  },
-  { immediate: true },
-)
-function longerPreview(live?: string, saved?: string) {
-  return saved && saved.startsWith(live ?? '') ? saved : live
-}
-const visibleItems = computed(() => {
-  const merged = new Map(items.value.map((item) => [item.id, item]))
-  for (const item of recent.value) {
-    const stored = merged.get(item.id)
-    // The persisted page can have a longer preview than the bounded live frame.
-    const text = longerPreview(item.text, stored?.text)
-    const output = longerPreview(item.output, stored?.output)
-    merged.set(item.id, {
-      ...stored,
-      ...item,
-      text,
-      output,
-      truncatedText:
-        text !== item.text ? stored?.truncatedText : (item.truncatedText ?? stored?.truncatedText),
-      truncatedOutput:
-        output !== item.output ? stored?.truncatedOutput : (item.truncatedOutput ?? stored?.truncatedOutput),
-    })
-  }
-  return [...merged.values()]
-})
-// Keep one selected output segment resident. A new segment replaces the previous one.
-const segment = ref<{ id: string; text: string; next: number | null; offset: number } | null>(null)
-const reading = ref('')
-async function readOutput(id: string) {
-  const read = props.loadContent
-  if (!read || !props.connected || outputRequest) return
-  const current = (outputRequest = new AbortController())
-  reading.value = id
-  outputErrors.value.clear()
-  const start = segment.value?.id === id ? (segment.value.next ?? 0) : 0
-  let offset: number | null = start
-  let text = ''
-  try {
-    for (let count = 0; count < 4 && offset !== null; count++) {
-      const page: ItemContentPage = await read(id, 'output', offset, current.signal)
-      if (current.signal.aborted) return
-      if (page.nextOffset !== null && page.nextOffset <= offset) throw new Error('输出分页位置未推进。')
-      text += page.text
-      offset = page.nextOffset
-    }
-    segment.value = { id, text, next: offset, offset: start }
-  } catch (e) {
-    if (!current.signal.aborted) outputErrors.value.set(id, (e as Error).message)
-  } finally {
-    if (outputRequest === current) {
-      outputRequest = null
-      reading.value = ''
-    }
-  }
-}
-const renderedItems = computed(() =>
-  visibleItems.value.map((item) => {
-    const selected = segment.value
-    if (selected?.id === item.id)
-      return { ...item, output: selected.text, truncatedOutput: selected.next !== null }
-    const output = completeOutputs.value.get(item.id)
-    return output === undefined ? item : { ...item, output, truncatedOutput: false }
-  }),
-)
-const outputView = ref<HTMLElement | null>(null)
-// The first live snapshot may already be present when the lazy panel mounts.
-watch(
-  outputView,
-  (view) => {
-    if (props.inlineOutput && view) view.scrollTop = view.scrollHeight
-  },
-  { flush: 'post' },
-)
-watch(renderedItems, async () => {
-  if (!props.inlineOutput) return
-  const before = outputView.value
-  if (before && before.scrollHeight - before.clientHeight - before.scrollTop > 16) return
-  await nextTick()
-  const view = outputView.value
-  if (view) view.scrollTop = view.scrollHeight
-})
-
-let outputRequest: AbortController | null = null
-function stopOutputs() {
-  reading.value = ''
-  outputRequest?.abort()
-  outputRequest = null
-}
-async function fillOutputs() {
-  const read = props.loadContent
-  if (!props.inlineOutput || !read || !props.connected || outputRequest) return
-  const current = new AbortController()
-  outputRequest = current
-  try {
-    // Read one output page at a time within the original turn/connection scope.
-    while (!current.signal.aborted) {
-      const next = visibleItems.value.find(
-        (item) =>
-          item.truncatedOutput &&
-          item.status !== 'inProgress' &&
-          item.status !== 'pending' &&
-          !completeOutputs.value.has(item.id) &&
-          !outputErrors.value.has(item.id),
-      )
-      if (!next) break
-      try {
-        let offset: number | null = 0
-        const parts: string[] = []
-        while (offset !== null) {
-          const page = await read(next.id, 'output', offset, current.signal)
-          if (current.signal.aborted) return
-          if (page.nextOffset !== null && page.nextOffset <= offset) throw new Error('输出分页位置未推进。')
-          parts.push(page.text)
-          offset = page.nextOffset
-        }
-        completeOutputs.value.set(next.id, parts.join(''))
-      } catch (e) {
-        if (!current.signal.aborted) outputErrors.value.set(next.id, (e as Error).message)
-      }
-    }
-  } finally {
-    if (outputRequest === current) outputRequest = null
-  }
-}
-watch(
-  [visibleItems, () => props.connected],
-  ([, connected]) => {
-    if (connected) void fillOutputs()
-    else {
-      stopOutputs()
-      outputErrors.value.clear()
-    }
-  },
-  { immediate: true },
-)
-onBeforeUnmount(stopOutputs)
-
-const visited = new Set<string>()
-let controller: AbortController | null = null
-function cancel() {
-  controller?.abort()
-  controller = null
-  loading.value = false
-}
-async function load(earlier = false) {
-  if (loading.value || !props.connected || (earlier && !cursor.value)) return
-  loading.value = true
-  const current = new AbortController()
-  controller = current
-  error.value = ''
-  try {
-    const previous = earlier ? cursor.value : null
-    const page = await props.loadPage(previous, current.signal)
-    if (current.signal.aborted) return
-    if (!previous) visited.clear()
-    if (previous && page.nextCursor && (page.nextCursor === previous || visited.has(page.nextCursor)))
-      throw new Error('执行记录分页游标未推进。')
-    if (previous) visited.add(previous)
-    const ordered = earlier ? [...page.items, ...items.value] : page.items
-    items.value = [...new Map(ordered.map((item) => [item.id, item])).values()]
-    cursor.value = page.nextCursor
-    loaded.value = true
-  } catch (e) {
-    if (!current.signal.aborted) error.value = (e as Error).message
-  } finally {
-    if (controller === current) {
-      controller = null
-      loading.value = false
-    }
-  }
-}
-
-watch(
-  () => props.connected,
-  (connected, _previous, onCleanup) => {
-    if (connected) void load()
-    onCleanup(cancel)
-  },
-  { immediate: true },
-)
+const {
+  loaded,
+  loading,
+  error,
+  cursor,
+  load,
+  retry,
+  visibleItems,
+  renderedItems,
+  segment,
+  reading,
+  readOutput,
+  outputErrors,
+} = useTurnActivity(props, useTemplateRef<HTMLElement>('outputView'))
 </script>
 
 <template>
@@ -224,9 +44,7 @@ watch(
       <button v-if="cursor" class="outline" :disabled="loading || !connected" @click="load(true)">
         加载更早执行记录
       </button>
-      <button v-if="error" class="outline" :disabled="loading || !connected" @click="load(!!cursor)">
-        重试
-      </button>
+      <button v-if="error" class="outline" :disabled="loading || !connected" @click="retry">重试</button>
     </div>
     <p v-if="loading && !visibleItems.length" class="muted small" role="status">正在加载执行记录…</p>
     <p v-if="error" class="error small" role="alert">{{ error }}</p>
@@ -246,7 +64,9 @@ watch(
           :inline-activity="inlineOutput || historical"
           :output-error="outputErrors.get(item.id)"
           :load-content="
-            loadContent ? (field, offset, signal) => loadContent!(item.id, field, offset, signal) : undefined
+            connected && loadContent
+              ? (field, offset, signal) => loadContent!(item.id, field, offset, signal)
+              : undefined
           "
         />
         <template v-if="historical && loadContent">

@@ -2702,6 +2702,7 @@ onBeforeUnmount(runtime.stop)
         <strong>{{ statusThread.title }}</strong>
         <p class="muted small">{{ label(detailRef.target) }} · {{ statusThread.cwd }}</p>
         <ThreadDetails
+          :key="sessionKey(detailRef.target, detailRef.epoch, detailRef.threadId)"
           :thread="statusThread"
           :connected="currentRowScope(detailRef)"
           :read-only="archived || !statusThread.attached"

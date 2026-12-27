@@ -16,7 +16,13 @@ function show() {
   <button ref="trigger" type="button" class="copy-tool" aria-haspopup="dialog" @click="show">
     查看输出详情
   </button>
-  <dialog ref="dialog" class="output-review" aria-label="输出详情" @keydown.esc.stop @close="open = false">
+  <dialog
+    ref="dialog"
+    class="output-review"
+    aria-label="输出详情"
+    @keydown.esc.stop
+    @close="open = !!dialog?.open"
+  >
     <button type="button" class="outline" autofocus @click="dialog?.close()">关闭详情</button>
     <slot v-if="open" />
   </dialog>

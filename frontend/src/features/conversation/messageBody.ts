@@ -30,10 +30,19 @@ export function useMessageBody(
   let copyGeneration = 0
   let contentRequest: AbortController | undefined
 
-  function clear(anchor?: string) {
+  function stopReading() {
     contentRequest?.abort()
     loading.value = false
     contentError.value = ''
+  }
+  watch(
+    () => !!props.loadContent,
+    (available) => {
+      if (!available) stopReading()
+    },
+  )
+  function clear(anchor?: string) {
+    stopReading()
     if (extra.value && anchor) publish(anchor)
     extra.value = undefined
     copyGeneration++
