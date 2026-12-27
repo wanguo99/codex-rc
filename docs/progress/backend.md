@@ -1,5 +1,27 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-01"></a>
+## 2026-12-28 · P1-01 环境准入与连接容量
+
+`8fb266e` 对应 155–179，25 项中 23 项已实现。F05-027 还需申请和离线核准自定义路径，F08-021 还需敏感读取的主目录与版本门槛。累计复核 179 项，160 项已实现，19 项部分实现。942 项尚余 782 项。前一回退点为 `9766dcb`。
+
+- 原版 Chromium 在两端登记合成 SSH，端口改变后清空密码与记住选择。刷新、查看会话、详情指纹和在线改名成功，连接代次不变。取消移除未发送删除，确认后只发送一次并清除保存的密码。申请和批准面板按所有者读取，含未认领批准。只读 Socket 清单检查与 Python 对照，冲突和不安全文件均拒绝。H044 公钥核验预算由 Python 模拟和 Rust 单测覆盖。
+- 普通验证与恢复分别使用每目标五分钟 4 和 5 次预算。5 条合成恢复历史不占普通名额，手动断开与最后核验跨清理保留。重复请求只认已有操作。两端均通过 127 个在线目标另加 1 个登记中目标，另一用户新登记和连接均 429、零拨号，释放后接入。阻塞初始化或目录读取时撤销设备、绑定或授权，未发布旧结果。
+- 临时密码、明文与口令保护的 OpenSSH Ed25519 私钥均实测。错口令、错算法和超限参数不会拨号。按两端 CLI 实测，`init-vault` 独立初始化已有私有状态目录中的空凭据库，缺少状态库的裸目录需先完成首启。已有标记或密文不允许替换丢失的原密钥。
+- 原生传输每端 15 个场景，含心跳 15 秒及 Pong 截止 15 秒、畸形帧、反序回复、固定探测和启动前后撤权。历史条目副通道共用已认证 SSH，凭据只验证一次，副通道失败不触发启动。修复停机退出超时及主动断开时 503 竞态后复跑，4 个在途和 1 个排队请求均 409。1009 超大回复两端均 409，Python 请求页长 4、2、1，Rust 当前直接以 16 请求，缩页留 F08-042。
+- Linux x64 离线开发构建通过 132 项 Rust 单测、格式、Clippy、schema、18 项工具测试、Ruff 及三项前端身份检查。关联 Python 15 个模块 237 项通过。Windows x64 交叉构建通过，另以内部双容器验证 H031 两次 201、重复 409、指定路径 422、Linux 错用公钥 403。Apple Silicon 校验及 Zig 补充链接通过，主程序与测试均为 arm64、最低 macOS 13，无动态查找补符号。缺官方 Apple SDK 和两平台实机。配对运行器退出 2，仅原 H016、H114 已知差距。H054、H101 仍为已登记占位。
+- 复现沿用 [P0 隔离方法](backend-p0.md)。在 `rust/` 内执行 `cargo fmt --check`、`cargo clippy --frozen --all-targets -- -D warnings`、`cargo test --frozen`、`cargo build --frozen`。根目录使用下列命令，`RC` 指向本轮程序，`DIST` 指向独立构建的原版工作台。下一轮 P1-02 核验申请、通道与账号识别。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_catalog_authorization test_commercial_runtime_recovery test_config_file test_connection_policy test_daemon_start test_history_channel test_history_transport test_plan_tool_api test_registry_vault test_self_enrollment test_service_operations test_socket_ownership test_ssh_access test_transport test_web_accounts
+for t in target_admission target_browser credential_setup connection_capacity connection_verify transport_start windows_fixture shared_reads roles bindings revocation device_switch online offboard p0_routes control diagnostics read_samples; do
+    .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+.venv/bin/python -B scripts/test_rust_reads.py "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-08"></a>
 ## 2026-12-28 · P0-08 密码重设与阶段验收
 
