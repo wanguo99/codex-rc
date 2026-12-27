@@ -1,0 +1,352 @@
+"""H031, F04-009 and F05-032. Two disposable Linux containers, no published ports."""
+
+import argparse
+import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager, closing
+import ipaddress
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import sqlite3
+import subprocess
+import sysconfig
+import tempfile
+import time
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = Path("/work")
+ENROLL = "enroll-windows-ssh"
+
+
+async def endpoint():
+    """Reuse the fixed-command recognizer. No process or shell runs on the target."""
+    from rust_fixture import ACTIVE, SAVED
+    from rust_proxy_host import Endpoint
+
+    os.umask(0o077)
+    (WORK / "secret").write_text(secrets.token_urlsafe(32))
+    (WORK / "actions").touch()
+    host = Endpoint("windows")
+    host.running.add("alpha")
+    async with AsyncExitStack() as stack:
+        info = await host.serve(stack)
+        active = host.users["alpha"]
+        active.saved = {ACTIVE, SAVED}
+        active.loaded.clear()
+        active.pending = None
+        active.running = False
+        rpc = active.rpc
+
+        async def catalog(ws, method, params):
+            # Python verifies pins against both active and archived catalogs.
+            if method == "thread/list" and params.get("archived") is True:
+                if not (params["currentAccountOnly"] and params["useStateDbOnly"]):
+                    raise AssertionError("Expected scoped archive metadata")
+                return {"data": []}
+            return await rpc(ws, method, params)
+
+        active.rpc = catalog
+        (WORK / "ready").write_text(json.dumps(info))
+        while not (WORK / "done").exists():
+            await asyncio.sleep(0.1)
+
+
+@asynccontextmanager
+async def service(root, port, rust):
+    """The stock start_python harness accepts only Linux loopback pins."""
+    from rust_diff import start_rust
+
+    if rust:
+        config = root / "test.toml"
+        config.write_text(
+            f"port={port}\nconfig_dir='state'\nssh_direct_only=true\nwindows_ssh_known_hosts='windows'\n"
+        )
+        config.chmod(0o600)
+        with start_rust(root, port, Path("/bin/codex-rc")) as started:
+            yield started
+        return
+
+    import uvicorn
+    from codex_rc.__main__ import ServiceServer, server_options, tcp_listeners
+    from codex_rc.instance import instance_locks
+    from codex_rc.passwords import hash_password
+    from codex_rc.server.config import ServerConfig, initialize_private_directory
+    from codex_rc.server.trusted_hosts import load_trusted_hosts
+    from codex_rc.server.vault import CredentialVault, initialize_vault_key
+    from codex_rc.server.web import create_app
+    from fixture_tls import certificate
+
+    # The unprivileged container UID need not have a passwd entry. AsyncSSH
+    # resolves a local display name independently of the explicit target login.
+    os.environ["USER"] = "fixture"
+    state = root / "reference"
+    state.mkdir(mode=0o700)
+    db = state / "central.sqlite3"
+    cert, key = certificate(state)
+    password = secrets.token_urlsafe(24)
+    config = ServerConfig(
+        db,
+        initialize_private_directory(state),
+        frozenset({f"https://127.0.0.1:{port}"}),
+        cert,
+        key,
+        Path("/dist"),
+        port=port,
+        ssh_direct_only=True,
+        ssh_user_known_hosts=state / "home" / ".ssh" / "known_hosts",
+        windows_ssh_hosts=load_trusted_hosts(root / "windows"),
+    )
+    options = server_options(config)
+    with instance_locks(db), tcp_listeners(("127.0.0.1",), port, options["backlog"]) as listeners:
+        app = create_app(config)
+        app.state.repository.bootstrap_admin("admin", hash_password(password), must_change_password=True)
+        registry = app.state.services.registry
+        CredentialVault(registry, initialize_vault_key(registry, state))
+        server = ServiceServer(uvicorn.Config(app, **options))
+        running = asyncio.create_task(server.serve(sockets=listeners))
+        try:
+            async with asyncio.timeout(10):
+                while not server.started:
+                    if running.done():
+                        raise RuntimeError("Reference service did not start")
+                    await asyncio.sleep(0.02)
+            yield password, cert, db
+        finally:
+            server.should_exit = True
+            await running
+
+
+async def compare_owners(admin, member, db, address, port):
+    from rust_diff import check
+    from rust_fixture import success
+
+    secret = (WORK / "secret").read_text()
+    server = dict(address=address, port=port)
+
+    def form():
+        credential = dict(operationId=str(uuid4()), method="password", password=secret, remember=True)
+        return dict(server, windowsUser="AlPhA", label="Windows fixture", credential=credential)
+
+    async def enroll(actor):
+        reply = await actor.post(ENROLL, json=form())
+        check(reply.status_code == 201 and "x-rc-stub" not in reply.headers, ("H031", reply.status_code))
+        result = success(reply)
+        binding = result["binding"]
+        check(result["state"] == "online" and result["catalogEmpty"] is False, "online catalog")
+        check(binding["sshPlatform"] == "windows" and binding["socketPath"] == "windows-default", "platform")
+        check(binding["linuxUser"] == "alpha" and secret not in reply.text, "normalized account")
+        return result
+
+    probe = success(await admin.post("ssh-host-check", json=dict(server, linuxUser="alpha")))
+    check(probe["sshPlatform"] == "windows", "platform pin")
+    extra = await admin.post(ENROLL, json=dict(form(), socketPath="custom"))
+    check(extra.status_code == 422, ("custom path", extra.status_code))
+    linux = form()
+    linux.pop("windowsUser")
+    wrong = await admin.post("enroll-ssh", json=dict(linux, linuxUser="alpha"))
+    check(wrong.status_code == 403, ("Linux with Windows pin", wrong.status_code))
+
+    first, second = await enroll(admin), await enroll(member)
+    left, right = first["targetId"], second["targetId"]
+    check(left != right and first["binding"]["id"] != second["binding"]["id"], "owner bindings")
+    check(first["connectionEpoch"] != second["connectionEpoch"], "private epochs")
+    duplicate = await member.post(ENROLL, json=form())
+    check(duplicate.status_code == 409, ("duplicate", duplicate.status_code))
+    scopes = set()
+    catalogs = []
+    owners = [(admin, left, right), (member, right, left)]
+    for index, (actor, own, other) in enumerate(owners):
+        for suffix in ("status", "credentials"):
+            check((await actor.get(f"targets/{other}/{suffix}")).status_code == 404, "foreign target")
+        path = f"targets/{own}"
+        credentials = await actor.get(path + "/credentials")
+        check(success(credentials)["savedPassword"] and secret not in credentials.text, "private password")
+        catalogs.append({row["id"] for row in success(await actor.get(path + "/threads"))["threads"]})
+        prefs = success(await actor.get(path + "/preferences"))
+        check(prefs["data"]["pins"] == [], "unexpected inherited preferences")
+        scopes.add(prefs["scope"])
+        update = dict(
+            connectionEpoch=prefs["epoch"],
+            revision=prefs["revision"],
+            scope=prefs["scope"],
+            data=dict(pins=[sorted(catalogs[index])[index]]),
+        )
+        success(await actor.patch(path + "/preferences", json=update))
+    check(
+        len(scopes) == 2 and len(catalogs[0]) == 2 and catalogs[0] == catalogs[1],
+        "private scope/shared catalog",
+    )
+    for index, (actor, own, _) in enumerate(owners):
+        readback = success(await actor.get(f"targets/{own}/preferences"))
+        check(readback["data"]["pins"] == [sorted(catalogs[0])[index]], "independent preference readback")
+    check(
+        db.execute("""SELECT count(DISTINCT user_id), count(DISTINCT workspace_id),
+                      count(DISTINCT binding_id), count(DISTINCT ciphertext) FROM target_passwords""").fetchone()
+        == (2, 2, 2, 2),
+        "owner-bound credentials",
+    )
+    success(
+        await admin.post(f"targets/{left}/disconnect", json=dict(connectionEpoch=first["connectionEpoch"]))
+    )
+    check(success(await member.get(f"targets/{right}/status"))["state"] == "online", "independent disconnect")
+    check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys")
+    print(
+        "H031 201 x2, duplicate 409, custom path 422, Linux with Windows pin", wrong.status_code, flush=True
+    )
+
+
+async def compare():
+    from rust_cli import free_port
+    from rust_contract import checked, finish
+    from rust_diff import check, private_environment
+    from rust_fixture import login, success
+    from test_rust_accounts import USERS, rotate
+
+    address = (WORK / "address").read_text()
+    info = json.loads((WORK / "ready").read_text())
+    expected = []
+    for rust in (False, True):
+        checked.clear()
+        print("Rust" if rust else "Python", flush=True)
+        with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+            root = Path(tmp)
+            pin = root / "windows"
+            pin.write_text(f"[{address}]:{info['port']} {info['pin']}\n")
+            pin.chmod(0o600)
+            port = free_port()
+            url = f"https://127.0.0.1:{port}"
+            async with service(root, port, rust) as (initial, cert, path):
+                async with login(url, cert.parent, initial) as admin:
+                    await rotate(admin, initial, secrets.token_urlsafe(24))
+                    password = secrets.token_urlsafe(24)
+                    success(await admin.post(USERS, json=dict(username="worker", password=password)))
+                    async with login(url, cert.parent, password, "worker") as member:
+                        await rotate(member, password, secrets.token_urlsafe(24))
+                        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+                            await compare_owners(admin, member, db, address, info["port"])
+            expected.extend(["windows alpha auth", "windows alpha proxy"] * 2)
+            check((WORK / "actions").read_text().splitlines() == expected, "unexpected SSH operation")
+            check(("POST", "/api/v2/enroll-windows-ssh") in checked, "missing enrollment contract")
+            finish()
+            print("PASS two owner sessions, private credentials, two fixed proxies, no daemon action")
+
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args], text=True, timeout=30).strip()
+
+
+def run(binary, dist):
+    if (
+        not binary.is_file()
+        or not (dist / "index.html").is_file()
+        or sysconfig.get_python_version() != "3.13"
+    ):
+        raise ValueError("Expected a Linux Rust binary, stock dist and the repository Python 3.13 venv")
+    deps = Path(sysconfig.get_paths()["purelib"])
+    name = "rc-windows-fixture-" + secrets.token_hex(8)
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        work, scripts = base / "work", base / "scripts"
+        work.mkdir(mode=0o700)
+        scripts.mkdir(mode=0o700)
+        for module in (
+            "test_rust_windows_fixture",
+            "rust_proxy_host",
+            "rust_fixture",
+            "rust_diff",
+            "rust_diff_python",
+            "rust_cli",
+            "rust_contract",
+            "fixture_tls",
+            "test_rust_accounts",
+        ):
+            shutil.copy(ROOT / "scripts" / f"{module}.py", scripts)
+        shutil.copy(ROOT / "rust/src/probes/windows.ps1", work)
+        common = [
+            "--pull=never",
+            "--network",
+            name,
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
+            "--tmpfs",
+            "/tmp:size=128m,mode=1777",
+            "--log-driver=none",
+            "-v",
+            f"{deps}:/deps:ro",
+            "-v",
+            f"{scripts}:/app/scripts:ro",
+            "-e",
+            "PYTHONPATH=/app/scripts:/app/backend:/deps",
+            "-e",
+            "HOME=/tmp",
+        ]
+        python = ["codex-rc-builder:local", "python", "-B", "-s", "-P", "-c"]
+        docker("network", "create", "--internal", name)
+        target = None
+        try:
+            target = docker(
+                "run",
+                "-d",
+                *common,
+                "-v",
+                f"{work}:/work",
+                *python,
+                "import asyncio; from test_rust_windows_fixture import endpoint; asyncio.run(endpoint())",
+            )
+            networks = json.loads(docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", target))
+            address = ipaddress.IPv4Address(networks[name]["IPAddress"])
+            if len(networks) != 1 or not address.is_private or address.is_loopback:
+                raise ValueError("Expected a private, non-loopback, single-network fixture")
+            (work / "address").write_text(str(address))
+            deadline = time.monotonic() + 12
+            while not (work / "ready").is_file():
+                if time.monotonic() > deadline:
+                    raise TimeoutError("Synthetic target did not start")
+                time.sleep(0.05)
+            # Keep the simulated daemon's Unix socket outside the RC container.
+            metadata = []
+            for item in ("address", "ready", "secret", "actions"):
+                metadata.extend(["-v", f"{work / item}:/work/{item}:ro"])
+            runner = docker(
+                "create",
+                *common,
+                *metadata,
+                "-v",
+                f"{binary}:/bin/codex-rc:ro",
+                "-v",
+                f"{ROOT}/backend/codex_rc:/app/backend/codex_rc:ro",
+                "-v",
+                f"{dist}:/dist:ro",
+                *python,
+                "import asyncio; from test_rust_windows_fixture import compare; asyncio.run(compare())",
+            )
+            try:
+                subprocess.run(["docker", "start", "-a", runner], timeout=100, check=True)
+                if docker("wait", runner) != "0":
+                    raise RuntimeError("Isolated Windows comparison failed")
+            finally:
+                docker("rm", "-f", runner)
+        finally:
+            try:
+                if target:
+                    (work / "done").touch()
+                    try:
+                        docker("wait", target)
+                    finally:
+                        docker("rm", "-f", target)
+            finally:
+                docker("network", "rm", name)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--dist", type=Path, required=True)
+    args = parser.parse_args()
+    run(args.binary.resolve(strict=True), args.dist.resolve(strict=True))
