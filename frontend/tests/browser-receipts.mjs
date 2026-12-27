@@ -12,6 +12,7 @@ const button = (root, name) => root.getByRole('button', { name, exact: true })
 const banner = (page) => page.getByRole('region', { name: '待处理交互', exact: true })
 const sessions = []
 let answered = 0
+let dismissed = 0
 async function login(mobile = false) {
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,
@@ -27,7 +28,10 @@ async function login(mobile = false) {
     return route.continue()
   })
   page.on('request', (req) => {
-    if (req.url().endsWith('/responses') && req.method() === 'POST') answered++
+    if (req.url().endsWith('/responses') && req.method() === 'POST') {
+      if (req.postDataJSON().dismiss === true) dismissed++
+      else answered++
+    }
   })
   await page.goto(origin)
   await page.getByLabel('用户名', { exact: true }).fill('fixture-one')
@@ -203,7 +207,8 @@ async function verifyReceipts(first, second) {
     }),
   )
   assert.equal(await input.inputValue(), 'colour draft')
-  await button(banner(first), '关闭待处理交互').click()
+  await button(banner(first), '关闭异步提问').waitFor()
+  await button(banner(first), '收起异步提问').click()
   await banner(first).waitFor({ state: 'detached' })
   await attention(first).waitFor()
   await button(banner(second), '输入').waitFor()
@@ -248,14 +253,14 @@ async function verifyReceipts(first, second) {
       box && box.y >= 0 && box.y + box.height <= viewport.height && box.x + box.width <= viewport.width,
     )
   }
-  async function childClosed(page) {
+  async function attentionCleared(page) {
     await banner(page).waitFor({ state: 'detached' })
     await attention(page).waitFor({ state: 'detached' })
   }
   await Promise.all(sessions.map(childVisible))
   assert.equal(answered, 1)
   console.log('child-visible')
-  await Promise.all(sessions.map(childClosed))
+  await Promise.all(sessions.map(attentionCleared))
   assert.equal(answered, 1)
   console.log('child-closed')
   await Promise.all(sessions.map(childVisible))
@@ -265,9 +270,34 @@ async function verifyReceipts(first, second) {
   assert.equal(response.status(), 200)
   assert.equal((await response.json()).state, 'awaiting_confirmation')
   console.log('child-answered')
-  await Promise.all(sessions.map(childClosed))
+  await Promise.all(sessions.map(attentionCleared))
   assert.equal(answered, 2)
   assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+
+  // The mobile client closes only the first question. Both devices must
+  // keep the sibling pending until the desktop closes it independently.
+  async function dismiss(page) {
+    const [reply] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/responses')),
+      button(stack(page), '关闭异步提问').click(),
+    ])
+    assert.equal(reply.request().postDataJSON().dismiss, true)
+    assert.equal((await reply.json()).state, 'confirmed')
+  }
+  console.log('dismiss-ready')
+  await Promise.all(sessions.map((page) => preview(page).filter({ hasText: 'Choose a shape' }).waitFor()))
+  await dismiss(second)
+  await Promise.all(
+    sessions.map(async (page) => {
+      await banner(page).getByText('Choose a shape', { exact: true }).waitFor()
+      await attention(page).waitFor()
+    }),
+  )
+  await dismiss(first)
+  await Promise.all(sessions.map(attentionCleared))
+  assert.equal(dismissed, 2)
+  assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+  console.log('dismissed')
 
   // Lose only the response at the browser boundary. The real server and DB complete the operation.
   const base = '/targets/' + target
@@ -321,6 +351,7 @@ async function verifyReceipts(first, second) {
   assert.equal(await draft.inputValue(), 'isolated synthetic draft')
   assert.equal(creates, 1)
   assert.equal(answered, 2)
+  assert.equal(dismissed, 2)
   console.log('update-notified')
 }
 

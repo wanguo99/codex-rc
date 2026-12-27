@@ -170,17 +170,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         onlyExplicitManualChunks: true,
-        // These names recur in each lazy import and its preload list. Keep
-        // readable filenames without repeating compiler-only suffixes.
-        chunkFileNames({ name }) {
-          if (name === '_plugin-vue_export-helper') return 'assets/vue-helper-[hash].js'
-          const base = name.replace(/(?:\.esm-bundler|\.vue_vue_type_\w+)$/, '')
-          return base !== name && /^[\w-]+$/.test(base)
-            ? 'assets/' + base + '-[hash].js'
-            : 'assets/[name]-[hash].js'
-        },
         manualChunks(id) {
-          if (id.endsWith('/src/transcript.ts')) return 'transcript'
+          if (/\/src\/(transcript|liveTranscript)\.ts$/.test(id)) return 'transcript'
           // Both the connection sheet and the plan dialog load these on demand.
           if (
             /\/src\/(?:workspace\/(?:PlanActions|PlanToolSettings)\.vue|adapters\/planTool\.ts)(?:\?|$)/.test(
@@ -194,7 +185,15 @@ export default defineConfig({
             )
           )
             return 'composerStatus'
-          if (/\/src\/workspace\/(transcriptStore|timelineCache)\.ts$/.test(id)) return 'transcriptStore'
+          if (
+            /\/src\/workspace\/(transcriptStore|timelineCache|historyWindow|timelineBudget|transcriptSync)\.ts$/.test(
+              id,
+            )
+          )
+            return 'transcriptStore'
+          // Status and window management are shared by the list and the lazy
+          // terminal pane. Keep xterm itself outside this small initial chunk.
+          if (/\/src\/workspace\/terminal(Workspace|Status|Socket)\.ts$/.test(id)) return 'terminalControls'
           if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
         },
       },

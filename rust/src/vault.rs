@@ -34,6 +34,21 @@ pub enum Input {
         operation_id: uuid::Uuid,
         revision: String,
     },
+    // Recognize the two stock connect requests without ever looking up a key.
+    Dedicated {
+        #[serde(rename = "operationId")]
+        _operation_id: uuid::Uuid,
+        #[serde(rename = "revision")]
+        _revision: u64,
+    },
+    Candidate {
+        #[serde(rename = "operationId")]
+        _operation_id: uuid::Uuid,
+        #[serde(rename = "candidateId")]
+        _candidate_id: uuid::Uuid,
+        #[serde(rename = "revision")]
+        _revision: u64,
+    },
 }
 
 fn password_aad(t: &Target, revision: &str) -> Vec<u8> {
@@ -70,6 +85,9 @@ pub struct Proof {
 impl Input {
     pub async fn resolve(self, app: &App, user: &User, t: &Target) -> Api<Proof> {
         let (op, credential, save) = match self {
+            Input::Dedicated { .. } | Input::Candidate { .. } => {
+                return Err(crate::stubs::UNAVAILABLE);
+            }
             Input::Password {
                 operation_id,
                 password,

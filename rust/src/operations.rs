@@ -66,6 +66,8 @@ struct Message {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Answer {
+    #[serde(default)]
+    dismiss: bool,
     choice: Option<String>,
     #[serde(default)]
     answers: Value,
@@ -143,12 +145,10 @@ impl Intent {
         let result = match &self.write {
             Write::Message(form) => {
                 let text = form.text.trim();
-                if text.is_empty()
-                    || text.chars().count() > 64000
-                    || !form.files.is_empty()
-                    || !form.images.is_empty()
-                    || form.follow_current
-                {
+                if !form.files.is_empty() || !form.images.is_empty() || form.follow_current {
+                    return Err(crate::stubs::UNAVAILABLE);
+                }
+                if text.is_empty() || text.chars().count() > 64000 {
                     return Err(BAD);
                 }
                 catalog::review(l, &thread).await?;
@@ -190,6 +190,9 @@ impl Intent {
                 message_result(l, &thread, form.expected_turn_id.as_deref(), response)
             }
             Write::Answer(key, form) => {
+                if form.dismiss {
+                    return Err(crate::stubs::UNAVAILABLE);
+                }
                 catalog::review(l, &thread).await?;
                 if !catalog::loaded(l).await?.contains(&thread) {
                     return Err(STALE);

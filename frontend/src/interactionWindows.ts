@@ -24,6 +24,7 @@ export type RequestWindowSnapshot = {
 
 export const APPROVAL_EAGER_TEXT_CHARS = 8192
 export const INTERACTION_REFRESH_MS = 3000
+export const UNKNOWN_INTERACTION = '操作结果待核对，请勿重复提交。'
 
 export function questionSummary(request?: Pending): string {
   const text = request?.questions?.[0]?.question ?? ''
@@ -89,10 +90,30 @@ export function validContextVersion(version: unknown): version is string {
   return typeof version === 'string' && /^[0-9a-f]{64}$/.test(version)
 }
 
+export function canDismissAsync(request?: Pending) {
+  return (
+    request?.method === 'agentMessage/asyncQuestion' &&
+    request.blocking === false &&
+    request.questions?.length === 1 &&
+    validContextVersion(request.dismissVersion) &&
+    !interactionPayloadIssue(request)
+  )
+}
+
+// A refreshed dismissal token must not invalidate an otherwise identical answer.
+export function sameAnswerRequest(left: Pending, right: Pending) {
+  const payload = (item: Pending) => JSON.stringify({ ...item, dismissVersion: undefined })
+  return payload(left) === payload(right)
+}
+
 export function interactionIssue(request: Pending) {
   if (request.method === 'mcpServer/elicitation/request' && request.approvalKind !== 'mcpTool')
     return '此 MCP 请求需要在原 Codex 客户端处理。'
-  if (!validContextVersion(request.contextVersion)) return '缺少有效的请求版本，请刷新后核对或返回原终端。'
+  if (!validContextVersion(request.contextVersion))
+    return canDismissAsync(request) ? '当前暂不能作答。' : '缺少有效的请求版本，请刷新后核对或返回原终端。'
+  return interactionPayloadIssue(request)
+}
+function interactionPayloadIssue(request: Pending) {
   const unsupported = '无法核验此请求，请在原终端处理。'
   if (!request.key || request.contextIssue === 'unsupported' || request.approvalKind === 'unknown')
     return unsupported

@@ -93,6 +93,9 @@ def create_app(
             if operational_metrics:
                 metrics = observe_runtime(config.database, events.operational_counts)
                 cleanup.push_async_callback(stop_task, asyncio.create_task(metrics))
+            # Start last: unwinding a failed startup must not launch a SQLite scan
+            # in a worker thread that cancellation of the coroutine cannot stop.
+            cleanup.push_async_callback(stop_task, asyncio.create_task(connections.thread_cleanup.maintain()))
             yield
 
     app = FastAPI(
@@ -344,13 +347,22 @@ def create_app(
         if appearance_slots.locked():
             raise HTTPException(429, "个人设置请求过多，请稍后重试。")
         async with appearance_slots:
+            owners = connections.thread_cleanup.mute_owners(identity, change.settings) if change else None
             view, changed = await run_in_threadpool(
-                appearance_with_mute_changes, config.database, identity, change, registry=registry
+                appearance_with_mute_changes,
+                config.database,
+                identity,
+                change,
+                registry=registry,
+                mute_owners=owners,
             )
         if changed:
-            notifications.mutes_changed(identity, changed)
-            events.mutes_changed(identity, view.revision)
+            mutes_changed(identity, changed, view.revision)
         return view
+
+    def mutes_changed(identity, changed, revision):
+        notifications.mutes_changed(identity, changed)
+        events.mutes_changed(identity, revision)
 
     @app.get("/api/v2/appearance", response_model=AppearanceView)
     async def get_appearance(request: Request):
@@ -595,6 +607,7 @@ def create_app(
         services.snapshot_budget,
         services.preferences.catalog_pins,
         services.operation_executor,
+        terminal_enabled=config.ssh_terminal_enabled,
     )
     events = install_catalog_events(
         app,
@@ -634,6 +647,7 @@ def create_app(
     app.state.operational_counts = events.operational_counts
     install_project_file_routes(app, connections, require)
     install_preference_routes(app, services.preferences, require)
+    connections.thread_cleanup.mutes_changed = mutes_changed
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 

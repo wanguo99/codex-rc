@@ -272,6 +272,7 @@ pub fn approve(
     os: Os,
     confirmation: Option<String>,
 ) -> Api<Binding> {
+    let confirmed_now = confirmation.is_some();
     let name = login_name(login, os)?;
     let pin = if let Some(code) = confirmation {
         let item = app
@@ -300,9 +301,13 @@ pub fn approve(
     } else {
         existing(&app.cfg, addr)?.ok_or(DENIED)?
     };
-    if pin.os != os {
+    // The stock workspace submits every non-Windows address to /enroll-ssh.
+    // Only an existing verified Mac pin may select the Mac proxy here.
+    // A first-use confirmation remains bound to its explicit platform.
+    if pin.os != os && (confirmed_now || os != Os::Linux || pin.os != Os::Macos) {
         return Err(DENIED);
     }
+    let os = pin.os;
     let mut binding = Binding {
         id: id(),
         addr,

@@ -58,7 +58,14 @@ async function setup(ctx, details, legacy = false) {
     // Older servers can still include unrelated fields in a scoped response.
     const content = legacy ? result : { [section]: result[section] }
     if (section === 'plan') {
-      for (const field of ['proposal', 'proposalPending', 'adoptedProposal', 'lastPlan']) {
+      for (const field of [
+        'proposal',
+        'proposalPending',
+        'adoptedProposal',
+        'lastPlan',
+        'planConfirmedAt',
+        'lastPlanConfirmedAt',
+      ]) {
         if (field in result) content[field] = result[field]
       }
     }
@@ -113,6 +120,102 @@ const discussion = {
   proposalRevision: proposal.revision,
 }
 
+test('plan window: desktop checklist leaves chat usable, moves, resets and closes on a scope change', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow } = ctx
+    const { calls, requests } = await setup(ctx, () => ({ proposal }))
+    const toggle = button(page.locator('.chat-header'), '工作计划')
+    const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
+    const input = page.getByLabel('会话消息输入')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    await toggle.click()
+    await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    assert.notEqual(await plan.getAttribute('aria-modal'), 'true')
+    assert.equal(await page.locator('.modal-scrim:visible').count(), 0)
+    const initial = await plan.boundingBox()
+    const bar = await plan.locator('.task-title').boundingBox()
+    await page.mouse.move(bar.x + 8, bar.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(bar.x - 192, bar.y + 90, { steps: 5 })
+    await page.mouse.up()
+    const moved = await plan.boundingBox()
+    assert.ok(Math.abs(initial.x - moved.x - 200) <= 1 && Math.abs(moved.y - initial.y - 80) <= 1)
+    await input.click()
+    await input.fill('边看计划边补充')
+    assert.ok(await plan.isVisible())
+    await button(plan, '刷新').click()
+    await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+    assert.deepEqual(await plan.boundingBox(), moved)
+    await plan.focus()
+    await page.keyboard.press('ArrowLeft')
+    assert.ok((await plan.boundingBox()).x < moved.x)
+    await page.keyboard.press('Home')
+    assert.deepEqual(await plan.boundingBox(), initial)
+    await page.keyboard.press('Escape')
+    await plan.waitFor({ state: 'hidden' })
+    assert.ok(await toggle.evaluate((el) => el === document.activeElement))
+    await toggle.click()
+    await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+    await toggle.click()
+    await plan.waitFor({ state: 'hidden' })
+    assert.equal(await input.inputValue(), '边看计划边补充')
+    await open(page, '工作计划')
+    await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await plan.waitFor({ state: 'detached' })
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    assert.deepEqual(requests, ['plan', 'plan', 'plan', 'plan'])
+    assert.deepEqual(calls, [])
+    noOtherWrites(ctx)
+  }))
+
+test('plan window: narrow touchscreen drag stays in bounds and back to list dismisses the plan', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      const { page } = ctx
+      const { requests } = await setup(ctx, () => ({ proposal }))
+      const toggle = button(page.locator('.chat-header'), '工作计划')
+      const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
+      await toggle.tap()
+      await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+      await fits(plan)
+      const expanded = await plan.boundingBox()
+      assert.ok(expanded.width >= 300 && expanded.height >= 490)
+      await button(plan, '缩小工作计划').tap()
+      const initial = await plan.boundingBox()
+      assert.ok(initial.height < expanded.height - 100)
+      const { x, y } = await plan.locator('.task-title').boundingBox()
+      if (page.context().browser().browserType().name() === 'chromium') {
+        const client = await page.context().newCDPSession(page)
+        const touch = (type, dy) =>
+          client.send('Input.dispatchTouchEvent', { type, touchPoints: dy ? [{ x: x + 5, y: y + dy }] : [] })
+        await touch('touchStart', 10)
+        await touch('touchMove', 70)
+        await touch('touchMove', 340)
+        await touch('touchEnd')
+        await client.detach()
+      } else {
+        await page.mouse.move(x + 5, y + 10)
+        await page.mouse.down()
+        await page.mouse.move(x + 5, y + 340, { steps: 5 })
+        await page.mouse.up()
+      }
+      const bottom = await plan.boundingBox()
+      assert.ok(bottom.y > initial.y + 70 && bottom.y + bottom.height <= 568)
+      await page.setViewportSize({ width: 568, height: 320 })
+      await page.waitForFunction(
+        () => document.querySelector('.plan-window')?.getBoundingClientRect().bottom <= 320,
+      )
+      await fits(plan)
+      await button(page, '返回会话列表').tap()
+      await plan.waitFor({ state: 'detached' })
+      assert.deepEqual(requests, ['plan'])
+      noOtherWrites(ctx)
+    },
+    { ...mobile, terminal: true, viewport: { width: 320, height: 568 } },
+  ))
+
 test('task progress: narrow menu groups, editable full proposal, no writes when returning to discussion', () =>
   withWorkspaceFixture(
     async (ctx) => {
@@ -141,9 +244,12 @@ test('task progress: narrow menu groups, editable full proposal, no writes when 
       await button(group, '工作计划').tap()
       const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
       await plan.getByRole('heading', { name: '合成方案' }).waitFor()
+      assert.equal(await page.locator('main.chat[inert]').count(), 0)
       await fits(plan)
       await button(plan, '设置任务目标').tap()
       const goal = page.getByRole('dialog', { name: '任务目标', exact: true })
+      assert.equal(await goal.getAttribute('aria-modal'), 'true')
+      assert.equal(await page.locator('main.chat[inert]').count(), 1)
       const input = goal.getByLabel('目标内容', { exact: true })
       const start = button(goal, '按计划创建目标并开始')
       assert.equal(await input.inputValue(), long.text)
@@ -219,6 +325,70 @@ test('task progress: current stages, prior stages, adopted plan and an incoming 
     noOtherWrites(ctx)
   }, mobile))
 
+test('task progress: unloaded history shows the last checklist without resuming or writing', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    let reads = 0
+    await page.route('**/targets/west/threads/older-id/details*', async (route) => {
+      assert.equal(route.request().method(), 'GET')
+      assert.equal(new URL(route.request().url()).searchParams.get('section'), 'plan')
+      reads++
+      await route.fulfill({
+        json: {
+          targetId: 'west',
+          epoch: ctx.versions.west.epoch,
+          threadId: 'older-id',
+          thread: { ...ctx.row('older-id', '历史项目'), attached: false, status: 'notLoaded' },
+          lastPlan: { turnId: 'older', steps: [{ step: '上次检查记录', status: 'completed' }] },
+          lastPlanConfirmedAt: Date.UTC(2026, 4, 24, 12),
+        },
+      })
+    })
+    await loginWorkspace(ctx)
+    await button(page, '加载更多会话 · west').click()
+    await ctx.sessionRow('历史项目').locator('.thread-row').click()
+    await button(page, '恢复会话').waitFor()
+    const menu = await openSessionMenu(page)
+    assert.equal(await button(menu, '任务目标').count(), 0)
+    await button(menu, '工作计划').click()
+    const panel = page.getByRole('dialog', { name: '工作计划', exact: true })
+    await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
+    assert.ok(await panel.getByText('上次检查记录').isHidden())
+    await panel.getByText('上次阶段', { exact: true }).click()
+    await panel.getByText('上次检查记录').waitFor()
+    assert.equal(await panel.getByRole('progressbar').count(), 0)
+    assert.equal(
+      await panel.getByRole('button', { name: /更新工作计划|任务目标|继续讨论|应用到原会话/ }).count(),
+      0,
+    )
+    assert.equal(reads, 1)
+    await fits(panel)
+    noOtherWrites(ctx)
+  }, mobile))
+
+test('task progress: last confirmed checklist stays historical after reopening and never counts as live progress', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page } = ctx
+    const { requests } = await setup(ctx, () => ({
+      lastPlan: { turnId: 'past', steps: [{ step: '仅供回顾的开发阶段', status: 'inProgress' }] },
+      lastPlanConfirmedAt: Date.UTC(2026, 4, 24, 12),
+    }))
+    const panel = await open(page, '工作计划')
+    await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
+    assert.equal(await panel.getByRole('progressbar').count(), 0)
+    assert.equal(await panel.locator('[aria-current=step]').count(), 0)
+    assert.ok(await panel.getByText('仅供回顾的开发阶段').isHidden())
+    await panel.getByText('上次阶段', { exact: true }).click()
+    await panel.getByText('仅供回顾的开发阶段').waitFor()
+    await panel.getByText('上次进行中', { exact: true }).waitFor()
+    await close(page, panel, '工作计划')
+    const reopened = await open(page, '工作计划')
+    await reopened.getByText(/历史 · 上次确认/).waitFor()
+    assert.ok(await reopened.getByText('仅供回顾的开发阶段').isHidden())
+    assert.deepEqual(requests, ['plan', 'plan'])
+    noOtherWrites(ctx)
+  }, mobile))
+
 test('task progress: live stages require native completion even after a turn ends on a narrow phone', () =>
   withWorkspaceFixture(
     async (ctx) => {
@@ -229,7 +399,10 @@ test('task progress: live stages require native completion even after a turn end
         { step: '复核结果', status: 'pending' },
       ]
       Object.assign(a, { status: 'active', activeTurnId: 'work', planRevision: 'a'.repeat(64) })
-      const { calls, requests } = await setup(ctx, () => ({ plan: { turnId: 'work', steps } }))
+      const { calls, requests } = await setup(ctx, () => ({
+        plan: { turnId: 'work', steps },
+        planConfirmedAt: Date.UTC(2026, 4, 24, 12),
+      }))
       const panel = await open(page, '工作计划')
       const rows = panel.locator('ol[aria-label="本轮阶段"] > li')
       function update(patch) {
@@ -239,6 +412,16 @@ test('task progress: live stages require native completion even after a turn end
       }
       async function verify(done, running) {
         await panel.getByText(`已完成 ${done} / 3`, { exact: true }).waitFor({ timeout: 15000 })
+        await panel.getByText(/最后更新.*2026/).waitFor()
+        const percent = panel.getByText(Math.floor((done * 100) / 3) + '%', { exact: true })
+        await percent.waitFor()
+        assert.ok(
+          await percent.evaluate((el) => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return range.getClientRects().length === 1
+          }),
+        )
         assert.equal(await rows.count(), 3)
         for (let index = 0; index < steps.length; index++) {
           const row = rows.nth(index)

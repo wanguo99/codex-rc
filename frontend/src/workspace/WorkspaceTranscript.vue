@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import type { ContentField } from '../domain/session'
-import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  useId,
+  watch,
+  watchEffect,
+} from 'vue'
 import ChatItem from '../ChatItem.vue'
 import TranscriptBlock from '../TranscriptBlock.vue'
 import TurnCompletion from '../TurnCompletion.vue'
 import { messageKey, type MessageMatch } from '../messageSearch'
-import { transcriptBlocks, withDeliveries, recordCount, VIRTUALIZE_AFTER } from '../transcript'
+import { createTranscriptBlocks, withDeliveries, recordCount, VIRTUALIZE_AFTER } from '../transcript'
 import { sessionKey, type SessionRef } from '../domain/scope'
 import type { ActivityPage, ItemContentPage } from '../domain/session'
 import type { OutgoingMessage } from './outgoingMessages'
@@ -62,6 +72,7 @@ function bindContent(node: unknown) {
 const scopeKey = computed(() =>
   JSON.stringify([sessionKey(props.scope.target, props.scope.epoch, props.scope.threadId), props.archived]),
 )
+const transcriptBlocks = createTranscriptBlocks()
 const blocks = computed(() => {
   const turns = transcript.value?.turns ?? []
   const active = props.activeTurnId
@@ -73,11 +84,35 @@ const blocks = computed(() => {
 })
 const latestBlock = computed(() => blocks.value.at(-1)?.key)
 const expanded = ref<string | null>(null)
+const expandedMessages = reactive(new Set<string>())
+function onExpandedText(key: string, text?: string) {
+  if (text === undefined) expandedMessages.delete(key)
+  else expandedMessages.add(key)
+  props.updateExpandedText(key, text)
+}
+watchEffect(() => {
+  const pins = new Set(expandedMessages)
+  if (props.messageMatch) pins.add(props.messageMatch.key)
+  if (expanded.value) {
+    const block = blocks.value.find((row) => row.key === expanded.value)
+    if (block?.items[0]) pins.add(messageKey(block.turn.id, block.items[0].id))
+  }
+  for (const delivery of props.outgoing) {
+    if (delivery.state === 'confirmed') continue
+    if (delivery.before) pins.add(delivery.before)
+    if (delivery.provisionalEcho) pins.add(delivery.provisionalEcho)
+  }
+  props.reader.extraPins.value = pins
+})
+onBeforeUnmount(() => {
+  props.reader.extraPins.value = new Set()
+})
 const panelPrefix = useId()
 watch(
   scopeKey,
   () => {
     expanded.value = null
+    expandedMessages.clear()
   },
   { flush: 'sync' },
 )
@@ -89,7 +124,7 @@ async function toggleHistory(key: string, event: MouseEvent) {
   expanded.value = next
   await nextTick()
   if (!button.isConnected || expanded.value !== next || !chat.value) return
-  chat.value.scrollTop += button.getBoundingClientRect().top - top
+  props.reader.positionNode(button, top)
   button.focus({ preventScroll: true })
 }
 // Placement is view-only. Failed or uncertain sends must not enter the
@@ -162,8 +197,11 @@ function tapText(event: MouseEvent) {
           :disabled="transcriptBusy"
           @click="reader.older"
         >
-          加载更早消息
+          {{ reader.trimmedTop.value ? '重新加载已收起的更早消息' : '加载更早消息' }}
         </button>
+        <small v-if="reader.historyLimited.value" class="muted" role="status"
+          >历史较长，已暂停自动加载。</small
+        >
         <p v-if="transcriptBusy && !transcript" class="muted" role="status">正在读取消息…</p>
         <template v-if="scope">
           <TranscriptBlock
@@ -185,14 +223,18 @@ function tapText(event: MouseEvent) {
                 :disabled="transcriptBusy"
                 @click="reader.fillGap(gaps.get(messageKey(block.turn!.id, item.id))!)"
               >
-                部分消息尚未同步 · 加载中间记录
+                {{
+                  reader.trimmedGaps.value.has(gaps.get(messageKey(block.turn.id, item.id))!)
+                    ? '重新加载已收起的记录'
+                    : '部分消息尚未同步 · 继续加载中间记录'
+                }}
               </button>
               <ChatItem
                 :item="item"
                 @delivery-action="deliveryAction"
                 :delivery="block.delivery"
                 :message-anchor="block.turn && messageKey(block.turn.id, item.id)"
-                @expanded-text="updateExpandedText"
+                @expanded-text="onExpandedText"
                 :match="block.key === matchedBlock && item.id === messageMatch?.itemId"
                 :actual-model="block.turn?.actualModel"
                 :load-content="block.turn && itemLoader(scope, block.turn.id, item.id)"

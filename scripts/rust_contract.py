@@ -2,13 +2,44 @@
 
 from functools import cache
 from pathlib import Path
+import re
 import tempfile
+from typing import Literal
 
 from fastapi.routing import APIRoute
 from pydantic import TypeAdapter, ValidationError
 
 from codex_rc.server.config import ServerConfig
+from codex_rc.server.schemas import ApprovalList, ApprovalView, ConnectionStatus, SSHHostConfirmation
 from codex_rc.server.web import create_app
+
+
+# Only the Rust server knows about Mac pins. Keep these extensions in the
+# isolated test client, without editing the Python API or generated web types.
+class MacBinding(ApprovalView):
+    sshPlatform: Literal["macos"]
+    socketPath: Literal["macos-default"]
+
+
+class MacStatus(ConnectionStatus):
+    binding: MacBinding
+
+
+class MacBindings(ApprovalList):
+    items: list[ApprovalView | MacBinding]
+
+
+class MacHost(SSHHostConfirmation):
+    sshPlatform: Literal["macos"]
+    confirmationId: None = None
+    fingerprint: None = None
+
+
+MAC_MODELS = {
+    ApprovalList: MacBindings,
+    ConnectionStatus: ConnectionStatus | MacStatus,
+    SSHHostConfirmation: SSHHostConfirmation | MacHost,
+}
 
 
 @cache
@@ -19,20 +50,26 @@ def routes():
         cfg = ServerConfig(
             p / "db", bytes(32), frozenset({"https://localhost:6202"}), p / "cert", p / "key", p
         )
-        return [
+        registered = [
             (
                 route.path,
                 route.path_regex,
                 route.methods,
                 route.status_code or 200,
-                TypeAdapter(route.response_model) if route.response_model else None,
+                TypeAdapter(MAC_MODELS.get(route.response_model, route.response_model))
+                if route.response_model
+                else None,
             )
             for route in create_app(cfg).routes
-            if isinstance(route, APIRoute)
+            if isinstance(route, APIRoute) and route.path.startswith("/api/v2/")
         ]
+        path = "/api/v2/enroll-macos-ssh"
+        registered.append((path, re.compile(re.escape(path)), {"POST"}, 201, TypeAdapter(MacStatus)))
+        return registered
 
 
 checked = set()
+placeholders = set()
 issues = set()
 
 
@@ -43,7 +80,8 @@ def validate(response):
     for path, pattern, methods, code, adapter in routes():
         if method not in methods or not pattern.fullmatch(response.request.url.path):
             continue
-        checked.add((method, path))
+        seen = placeholders if response.headers.get("x-rc-stub") == "true" else checked
+        seen.add((method, path))
         if response.status_code != code:
             issues.add((method, path, f"expected {code}, received {response.status_code}"))
         if adapter is not None:
@@ -72,6 +110,8 @@ def finish():
     if issues:
         raise AssertionError(sorted(issues))
     print(f"PASS: {len(checked)} v2 HTTP operations validated against the reference route models")
+    if placeholders:
+        print(f"PASS: {len(placeholders)} separately marked placeholder response shapes")
 
 
 def verify_test_store(root, fixture, password):

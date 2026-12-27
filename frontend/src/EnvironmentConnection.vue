@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { coreSessionsOnly } from './adapters/deployment'
 import { conversationHealth, connectionStages } from './connectionHealth'
 import { inject, computed, defineAsyncComponent, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { ApiError, request, opaqueId } from './api'
@@ -540,8 +539,7 @@ function remove() {
               <dt>SSH 地址</dt>
               <dd>
                 {{ status.binding.linuxUser }}@{{ status.binding.address }} · {{ status.binding.port
-                }}<template v-if="status.binding.sshPlatform === 'windows'"> · Windows 原生</template
-                ><template v-else-if="status.binding.sshPlatform === 'macos'"> · macOS</template>
+                }}<template v-if="status.binding.sshPlatform === 'windows'"> · Windows 原生</template>
               </dd>
             </div>
             <div>
@@ -558,12 +556,7 @@ function remove() {
             </div>
           </dl>
           <PlanToolSettings
-            v-if="
-              !coreSessionsOnly &&
-              status.state === 'online' &&
-              status.connectionEpoch &&
-              connectionState === 'online'
-            "
+            v-if="status.state === 'online' && status.connectionEpoch && connectionState === 'online'"
             :key="status.connectionEpoch"
             :scope="{ target: target.id, epoch: status.connectionEpoch }"
             :label="status.binding.linuxUser + '@' + status.binding.address"
@@ -605,7 +598,7 @@ function remove() {
                 </option>
                 <option value="password">输入 SSH 密码</option>
                 <option value="private_key">临时私钥</option>
-                <option v-if="!coreSessionsOnly" value="dedicated">专用密钥</option>
+                <option value="dedicated">专用密钥</option>
               </select></label
             >
             <label v-if="method === 'password'"

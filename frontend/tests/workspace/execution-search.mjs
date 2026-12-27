@@ -153,6 +153,17 @@ for (const width of [375, 1280]) {
         assert.ok(await entry.evaluate((el) => document.activeElement === el))
         assert.deepEqual(reads, ['true', 'true', 'true'])
         assert.equal(commandWrites.length + lifecycleWrites.length, 0)
+        // Flush any deferred save without waiting for the debounce timer.
+        // Keep search and activity panel navigation local to this view.
+        const saved = await page.evaluate(() => {
+          window.dispatchEvent(new Event('pagehide'))
+          return !!history.state?.codexRcReadingPositions?.some((entry) => entry.mark)
+        })
+        assert.equal(saved, false, 'Only a manual scroll can store the new reading position')
+        assert.equal(
+          ctx.writes.some((path) => path.endsWith('/reading')),
+          false,
+        )
       },
       { viewport: { width, height: 800 } },
     ),

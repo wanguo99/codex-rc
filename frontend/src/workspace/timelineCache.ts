@@ -1,9 +1,16 @@
 import type { HistoryPage } from '../domain/session'
 import type { SessionRef } from '../domain/scope'
 import type { ReadingMark } from './readingPositions'
+import type { PageBoundary } from './timelineBudget'
 
 export type TimelineBinding = { account: string; revision: number }
-type Snapshot = { pages: HistoryPage[]; depth: number; anchor: ReadingMark | null }
+type Snapshot = {
+  pages: HistoryPage[]
+  depth: number
+  anchor: ReadingMark | null
+  trimmed?: number[]
+  boundaries?: PageBoundary[]
+}
 type Entry = { ref: SessionRef; binding: TimelineBinding; bytes: Uint8Array }
 const KiB = 1024
 const MiB = KiB * KiB
@@ -15,6 +22,8 @@ const MAX_VIEWS = 10
 // No live decoder, operation states, expanded tool output, image bytes or Vue instances.
 const fields = [
   'pages',
+  'trimmed',
+  'boundaries',
   'depth',
   'anchor',
   'turn',

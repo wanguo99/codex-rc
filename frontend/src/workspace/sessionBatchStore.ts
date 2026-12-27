@@ -1,5 +1,5 @@
 import { computed, ref, watch, type Ref, type WatchSource } from 'vue'
-import type { Section, ViewMode } from '../domain/catalog'
+import type { Section } from '../domain/catalog'
 import {
   batchItemSettled,
   lifecycleEligible,
@@ -28,12 +28,10 @@ export const batchResultLabels = {
 type Options = {
   refs: Readonly<Ref<Row[]>>
   groups: Readonly<Ref<Section<Row>[]>>
-  view: Readonly<Ref<ViewMode>>
   archived: Readonly<Ref<boolean>>
   selectedEnvironment: Readonly<Ref<string>>
   query: Readonly<Ref<string>>
   filterSelection: Readonly<Ref<SessionFilterSelection>>
-  isCollapsed: (group: Section<Row>) => boolean
   lifecycle: Pick<
     ReturnType<typeof useLifecycle>,
     'busy' | 'pendingFor' | 'submitBatch' | 'checkBatch' | 'batches'
@@ -56,12 +54,10 @@ export function useSessionBatch(options: Options) {
   const {
     refs,
     groups,
-    view,
     archived,
     selectedEnvironment,
     query,
     filterSelection,
-    isCollapsed,
     lifecycle,
     prefs,
     lifecycleScopeAvailable,
@@ -138,9 +134,7 @@ export function useSessionBatch(options: Options) {
     )
   }
   const batchCandidates = computed(() =>
-    groups.value
-      .flatMap((group) => (view.value === 'directory' && isCollapsed(group) ? [] : group.rows))
-      .filter((row) => eligibleForBatch(row, batchAction.value)),
+    groups.value.flatMap((group) => group.rows).filter((row) => eligibleForBatch(row, batchAction.value)),
   )
   const batchTarget = computed(
     () => batchRows.value[0] ?? batchCandidates.value.find((row) => row.target === selectedEnvironment.value),

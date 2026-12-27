@@ -4,20 +4,11 @@ import { defaults, loadAppearance, saveAppearance, type Appearance, type Session
 import { appearanceKeys } from '../browserStorage'
 import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext, SessionRef } from '../domain/scope'
-import { isSortMode } from '../sessionSorting'
 
 type PersonalPatch = Partial<ApiSchema<'PersonalSettings'>>
 type PersonalEdit = PersonalPatch | ((current: Appearance) => PersonalPatch)
 
 const sessionId = ({ target, threadId }: SessionScope) => JSON.stringify([target, threadId])
-
-function readFolded(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value
-        .filter((id): id is string => typeof id === 'string' && /^cwd:[0-9a-f]{16}$/.test(id))
-        .slice(0, 2000)
-    : []
-}
 
 function personal({
   theme,
@@ -56,25 +47,19 @@ export function useWorkspaceAppearance(
 ) {
   // Identity is verified before the workspace mounts. Keep the layout through a
   // device rotation for the same principal, scoped to this origin and workspace.
-  const { key, foldedKey, claimedKey, layoutKey } = appearanceKeys(identity)
+  const { key, claimedKey } = appearanceKeys(identity)
   let initial = defaults()
-  let folds: string[] = []
   try {
     if (localStorage.getItem(key)) {
       initial = loadAppearance(key)
-      folds = readFolded(JSON.parse(localStorage.getItem(foldedKey) || '[]'))
     } else if (!localStorage.getItem(claimedKey)) {
       initial = loadAppearance()
-      const layout = JSON.parse(localStorage.getItem(layoutKey) || '{}')
-      if (layout.view === 'flat' || layout.view === 'directory') initial.sessionLayout = layout.view
-      if (isSortMode(layout.sort)) initial.sessionSort = layout.sort
       localStorage.setItem(claimedKey, '1')
     }
   } catch {
     // Invalid or unavailable device storage falls back to in-memory preferences.
   }
   const appearance = ref(initial)
-  const collapsed = ref(new Set(folds))
   const system = window.matchMedia(SYSTEM_THEME_QUERY)
   const systemDark = ref(system.matches)
   const theme = computed(() => resolveTheme(appearance.value.theme, systemDark.value))
@@ -215,31 +200,17 @@ export function useWorkspaceAppearance(
   watch(theme, applyDocumentTheme, { immediate: true, flush: 'sync' })
   watch(() => appearance.value.theme, rememberDocumentTheme, { immediate: true, flush: 'sync' })
   watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true, flush: 'sync' })
-  watch(
-    () => [...collapsed.value],
-    (values) => {
-      try {
-        localStorage.setItem(foldedKey, JSON.stringify(values.slice(-2000)))
-      } catch {
-        // Persistence is optional for device-only preferences.
-      }
-    },
-    { immediate: true, flush: 'sync' },
-  )
   onBeforeUnmount(() => system.removeEventListener('change', systemChanged))
   function clearDevice() {
     appearance.value = revision ? { ...defaults(), ...personal(appearance.value) } : defaults()
-    collapsed.value = new Set()
     try {
       localStorage.removeItem(key)
-      localStorage.removeItem(foldedKey)
     } catch {
       // The in-memory layout has already been cleared.
     }
   }
   return {
     appearance,
-    collapsed,
     theme,
     setTheme,
     clearDevice,

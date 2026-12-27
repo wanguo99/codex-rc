@@ -37,6 +37,7 @@ class TaskProgressTests(CatalogFixture):
         self.assertEqual(legacy["children"]["items"][0]["id"], OTHER)
         self.assertEqual(legacy["goal"]["goal"]["objective"], "fixture goal")
         self.assertEqual(legacy["plan"], {"turnId": "current", "steps": steps})
+        self.assertGreater(legacy["planConfirmedAt"], 0)
         calls = {"children": ["thread/list"], "goal": ["thread/goal/get"], "plan": []}
         for section, expected in calls.items():
             with self.subTest(section=section):
@@ -44,7 +45,10 @@ class TaskProgressTests(CatalogFixture):
                 response = await self.a.get(path, params={"section": section})
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertEqual([method for method, _ in self.wire.calls], expected)
-                self.assertEqual(response.json(), legacy | {key: None for key in calls if key != section})
+                expected_view = legacy | {key: None for key in calls if key != section}
+                if section != "plan":
+                    expected_view["planConfirmedAt"] = None
+                self.assertEqual(response.json(), expected_view)
 
     async def test_details_sections_enforce_authorization_attachment_and_enum(self):
         path = self.base + "/details"

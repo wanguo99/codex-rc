@@ -309,8 +309,11 @@ async fn reading(
     change: Option<Position>,
 ) -> Api {
     let l = live(app, user, target, Some(&query.epoch)).await?;
-    if query.archived || l.scope.as_ref() != Some(&query.scope) {
+    if l.scope.as_ref() != Some(&query.scope) {
         return Err(STALE);
+    }
+    if query.archived {
+        return Err(crate::stubs::UNAVAILABLE);
     }
     catalog::review(&l, thread).await?;
     let mut db = app
@@ -376,12 +379,22 @@ async fn save_position(
     reading(&app, &user, &target, &thread, query, Some(form)).await
 }
 
+#[derive(Deserialize)]
+struct TimeQuery {
+    #[serde(default)]
+    archived: bool,
+}
+
 async fn times(
     State(app): State<App>,
     user: User,
     Path((target, id)): Path<(String, String)>,
+    Query(query): Query<TimeQuery>,
 ) -> Api {
     let l = live(&app, &user, &target, None).await?;
+    if query.archived {
+        return Err(crate::stubs::UNAVAILABLE);
+    }
     catalog::review(&l, &id).await?;
     if l.book()?
         .threads

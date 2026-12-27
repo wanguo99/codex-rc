@@ -1,7 +1,15 @@
 export type SessionTimes = { lastMessageAt: number | null; lastInputAt: number | null }
 
+export type TerminalSlot = {
+  slot: number
+  instance: string
+  state: 'active' | 'idle' | 'unknown' | 'ended'
+  confirmedAt: number
+}
+
 export interface ThreadSummary {
   id: string
+  terminalSlots?: TerminalSlot[] | null
   title: string
   cwd: string
   model: string | null
@@ -87,6 +95,7 @@ export interface Question {
 export interface Pending {
   key: string
   contextVersion?: string | null
+  dismissVersion?: string | null
   method: string
   title: string
   reason: string
@@ -108,10 +117,10 @@ export interface Pending {
   environmentId?: string | null
   grantRoot?: string
 }
-export interface Answer {
-  choice?: string
-  answers?: Record<string, string[]>
-}
+export type Answer =
+  | { dismiss: true; choice?: never; answers?: never }
+  | { dismiss?: never; choice: string; answers?: never }
+  | { dismiss?: never; choice?: never; answers: Record<string, string[]> }
 export interface HistoryPage {
   prefetchOlder?: boolean
   turns: Turn[]
@@ -144,6 +153,7 @@ export type HistorySearchPage = {
 }
 export type GoalChange = {
   change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
+  creationMode?: 'paused' | 'start'
   expectedUpdatedAt?: number
   expectedRevision?: string
   expectedModeRevision?: string
@@ -163,12 +173,15 @@ export type PlanProposal = {
 export type SessionDetails = {
   plan?: { turnId: string; steps: { step: string; status: string }[] } | null
   lastPlan?: SessionDetails['plan']
+  planConfirmedAt?: number | null
+  lastPlanConfirmedAt?: number | null
   proposal?: PlanProposal | null
   adoptedProposal?: PlanProposal | null
   proposalPending?: boolean
   moreChildren?: boolean
   hasGoals?: boolean
   attachmentSupported?: boolean
+  creationModes?: boolean
   hasChildren?: boolean
   children: { id: string; title: string; role?: string | null; status?: string | null }[]
   goal: {

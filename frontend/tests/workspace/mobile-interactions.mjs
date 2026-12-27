@@ -1,58 +1,65 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { withWorkspaceFixture } from './fixture.mjs'
+import { engine } from '../fixture-browser.mjs'
+import { lastSessionTap, withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { loggedIn } from './logged-in.mjs'
 
-test('layout: pending approvals leave mobile navigation and the visible composer usable', async () => {
-  await loggedIn(async ({ page, sessionRow, interactionWrites, commandWrites }) => {
-    const stack = page.locator('.interaction-window-stack')
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 844 })
-      await stack.locator('.interaction-banner-title').getByText('项目 B · west', { exact: true }).waitFor()
-      await page.waitForFunction(() => {
-        const footer = document.querySelector('.session-view-tabs')
-        const dock = document.querySelector('.interaction-window-stack')
-        return dock && footer && dock.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top
-      })
-      for (const label of ['活跃会话', '目录列表', '全部会话']) {
-        const tab = page.getByRole('button', { name: label, exact: true })
-        await tab.click()
-        assert.equal(await tab.getAttribute('aria-pressed'), 'true')
+test('layout: pending approvals leave mobile filters, last session and composer usable', async () => {
+  await loggedIn(
+    async ({ page, sessionRow, statusFilter, deviceFilter, interactionWrites, commandWrites }) => {
+      const stack = page.locator('.interaction-window-stack')
+      assert.equal(await page.locator('.session-view-tabs').count(), 0)
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        await stack.locator('.interaction-banner-title').getByText('项目 B · west', { exact: true }).waitFor()
+        await statusFilter.selectOption('loaded')
+        assert.equal(await statusFilter.inputValue(), 'loaded')
+        await deviceFilter.selectOption('')
+        assert.equal(await page.getByLabel('筛选类型', { exact: true }).inputValue(), 'device')
       }
-    }
-    await page.setViewportSize({ width: 844, height: 390 })
-    await sessionRow('项目 A').locator('.thread-row').click()
-    const composer = page.getByRole('textbox', { name: '会话消息输入', exact: true })
-    await composer.fill('横屏未发送草稿')
-    await page.evaluate(() => {
-      const viewport = window.visualViewport
-      Object.defineProperties(viewport, {
-        height: { value: 225, configurable: true },
-        offsetTop: { value: 12, configurable: true },
+      await page.getByRole('button', { name: /加载更多会话/ }).click()
+      await sessionRow('历史项目').waitFor()
+      const cdp = engine === 'chromium' ? await page.context().newCDPSession(page) : null
+      const inset = cdp ? 34 : 0
+      await cdp?.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: inset } })
+      await page.setViewportSize({ width: 320, height: 490 })
+      await lastSessionTap(page, inset)
+      await stack.getByRole('button', { name: '同意本次', exact: true }).click({ trial: true })
+      await cdp?.detach()
+      await page.setViewportSize({ width: 844, height: 390 })
+      await sessionRow('项目 A').locator('.thread-row').click()
+      const composer = page.getByRole('textbox', { name: '会话消息输入', exact: true })
+      await composer.fill('横屏未发送草稿')
+      await page.evaluate(() => {
+        const viewport = window.visualViewport
+        Object.defineProperties(viewport, {
+          height: { value: 225, configurable: true },
+          offsetTop: { value: 12, configurable: true },
+        })
+        viewport.dispatchEvent(new Event('resize'))
       })
-      viewport.dispatchEvent(new Event('resize'))
-    })
-    await page.waitForFunction(() => {
-      const rect = document.querySelector('.workspace').getBoundingClientRect()
-      return Math.abs(rect.height - 225) < 2 && Math.abs(rect.top - 12) < 2
-    })
-    assert.equal(await composer.inputValue(), '横屏未发送草稿')
-    assert.ok(
-      await composer.evaluate((node) => {
-        const rect = node.getBoundingClientRect()
-        return node === document.activeElement && rect.top >= 12 && rect.bottom <= 237
-      }),
-    )
-    await page.evaluate(() => {
-      Object.defineProperty(window.visualViewport, 'scale', { value: 1.3, configurable: true })
-      window.visualViewport.dispatchEvent(new Event('resize'))
-    })
-    await page.waitForFunction(() => !document.documentElement.classList.contains('rc-mobile-viewport'))
-    assert.equal(await composer.inputValue(), '横屏未发送草稿')
-    assert.equal(interactionWrites.length, 0)
-    assert.equal(commandWrites.length, 0)
-  })
+      await page.waitForFunction(() => {
+        const rect = document.querySelector('.workspace').getBoundingClientRect()
+        return Math.abs(rect.height - 225) < 2 && Math.abs(rect.top - 12) < 2
+      })
+      assert.equal(await composer.inputValue(), '横屏未发送草稿')
+      assert.ok(
+        await composer.evaluate((node) => {
+          const rect = node.getBoundingClientRect()
+          return node === document.activeElement && rect.top >= 12 && rect.bottom <= 237
+        }),
+      )
+      await page.evaluate(() => {
+        Object.defineProperty(window.visualViewport, 'scale', { value: 1.3, configurable: true })
+        window.visualViewport.dispatchEvent(new Event('resize'))
+      })
+      await page.waitForFunction(() => !document.documentElement.classList.contains('rc-mobile-viewport'))
+      assert.equal(await composer.inputValue(), '横屏未发送草稿')
+      assert.equal(interactionWrites.length, 0)
+      assert.equal(commandWrites.length, 0)
+    },
+  )
 })
 
 test('layout: long approval details scroll independently of every decision button', async () => {
@@ -246,10 +253,7 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       }
       assert.equal(await menu.count(), 0)
       assert.equal(await input.inputValue(), '手势草稿')
-      const cdp =
-        page.context().browser().browserType().name() === 'chromium'
-          ? await page.context().newCDPSession(page)
-          : null
+      const cdp = engine === 'chromium' ? await page.context().newCDPSession(page) : null
       async function drag(target, x, dx, dy = 0) {
         if (!cdp) return swipe(target, x, dx, dy)
         const rect = await target.boundingBox()

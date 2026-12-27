@@ -36,7 +36,7 @@ for engine in chromium firefox webkit; do
 done
 ```
 
-双页探针按临时监听端口设置登录 Cookie，创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文订阅同一线程，验证同一条异步消息的两道题能分别切换。模拟终端按题号回答第二题，核对两页都只收起第二题，第一题和聊天草稿仍保留。模拟终端发送普通文字，核对两页都显示消息并保留第一题和待处理标记。在一页手动关闭卡片，另一页仍显示该题。验证重新打开可以继续编辑原草稿，且没有代发响应。终端按题号回答第一题后，两页同步清除待处理标记。另验证一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_harness.py](../tests/test_soak_harness.py) 覆盖，[短测](central-m7-operations.md)另行运行。
+双页探针按临时监听端口设置登录 Cookie，创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文订阅同一线程，验证同一条异步消息的两道题能分别切换。模拟终端按题号回答第二题，核对两页都只收起第二题，第一题和聊天草稿仍保留。模拟终端发送普通文字，核对两页都显示消息并保留第一题和待处理标记。在一页手动收起卡片，另一页仍显示该题。验证重新打开可以继续编辑原草稿，且没有代发响应。终端按题号回答第一题后，两页同步清除待处理标记。另发一组异步提问，在两页分别点击「关闭」。核对第一题关闭后两页仍显示第二题，最后一题关闭后两页的提示和红点消失，保留草稿且未增加原生答复或新轮次。另验证一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_harness.py](../tests/test_soak_harness.py) 覆盖，[短测](central-m7-operations.md)另行运行。
 
 另一个双页用例在设备 A 完成发送前核验后暂停其 HTTP 请求。设备 B 先启动并完成一轮，A 放行后只能取得拒绝回执。再次人工点击产生新操作 ID。验证原生端仅收到两次启动，没有误发补充指令。
 
@@ -131,6 +131,8 @@ npm run build
 | `npm run test:workspace:domains` | 按用例隔离浏览器、合成账号与服务的独立功能验证 |
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
 | `npm run test:timeline` | 模拟桌面和手机发送、回显节点复用、上翻定位及连续切换。默认每端发送 100 次，另验一次结果未知 |
+| `RC_TIMELINE_HEAP=1 npm run test:timeline` | Chromium 对同一批 20 个会话做三轮切换，每轮回收垃圾后采样 JS 堆、DOM、监听器和订阅。短测用于识别明显回退 |
+| `RC_TIMELINE_FULL_HISTORY=1 node --test tests/workspace/history-window.mjs` | 合成 220 页、超过 35 MiB 的历史，验证收起后重读、阅读锚点、选择保护与切回原会话 |
 | `npm run test:assets` | 静态资源保留，核对生产构建的 KaTeX 字形表、公式 HTML 和 MathML 输出 |
 | `npm run test:browser` | 标签页、主题、项目反馈、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |

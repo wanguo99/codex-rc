@@ -1,10 +1,12 @@
 # Codex RC 消息时间线与阅读体验开发设计
 
-2026-12-26 · 第二阶段候选待部署验证 · 设计基线 [Codex RC af856b9](https://github.com/wanguo99/codex-rc/tree/af856b9) · 参考 [Codex Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2)
+2026-12-27 · D5、D6 本地开发与隔离验证 · 设计基线 [Codex RC af856b9](https://github.com/wanguo99/codex-rc/tree/af856b9) · 参考 [Codex Gateway fa1cd2b](https://github.com/yunhaoli24/codex-gateway/tree/fa1cd2b66c8f7e55a93a5bfac9b7beeb6de5c6c2)
 
-本阶段覆盖 D0–D4 的主要交互路径。新增独立测量夹具、分段合并、发送气泡原地确认、首次读取恢复、上翻时新增消息计数、授权后恢复最近对话。使用现有 v2 接口和原生消息标识。当前实现见[架构说明](architecture-overview.md#按轮次和数据量读取历史)，验证记录见[前端实施记录](frontend-unification-progress.md)。参考项目只做静态源码和测试用例审阅，没有运行其服务或测试。
+前期已覆盖 D0–D4 的主要交互路径。新增独立测量夹具、分段合并、发送气泡原地确认、首次读取恢复、上翻时新增消息计数、授权后恢复最近对话。使用现有 v2 接口和原生消息标识。当前实现见[架构说明](architecture-overview.md#按轮次和数据量读取历史)，验证记录见[前端实施记录](frontend-unification-progress.md)。参考项目只做静态源码和测试用例审阅，没有运行其服务或测试。
 
-下文的完整记录索引、活跃窗口按字节回收、服务端事件回放、额外协议字段以及替换现有渲染器的方案仍为提案。当前实现保留分页片段，发送预览在本次选择内绑定稳定显示键。跨会话仅缓存可再核验的聊天投影。测试使用合成会话，真实部署和长稳结果单独记录。
+[本次开发与验证](mobile-session-development.md)覆盖 D5、D6。D5 通过 `transcriptRecoveryV1` 协商有限快照和有序增量，重连时优先展示最新消息，缺口自动补读至多两页。D6 给活动窗口设置独立的 4 MiB 软上限，只回收可重新核验的完整分页，保留阅读锚点和手动重载入口。离开会话时的短期缓存仍限制为最近 10 个会话、合计 20 MiB。
+
+下文保留设计时的基线、预期和备选方案。完整记录索引、跨连接服务端事件回放和替换渲染器仍属提案。发送预览在本次选择内绑定稳定显示键。测试使用合成会话，真实部署和长稳结果单独记录。
 
 后续确认见[手机远程会话管理需求](mobile-session-decisions.md)。普通发送按 RC 接收顺序提交，前条被接收后，下一条可补充到仍在运行的轮次。明确绑定轮次的指令仍须核对目标。
 

@@ -37,6 +37,7 @@
 
 ```bash
 ./codex-rc --package-info
+./codex-rc --list-stubs
 ./codex-rc -c rust-rc.toml --check
 ./codex-rc -c rust-rc.toml doctor
 ./codex-rc -c rust-rc.toml
@@ -67,6 +68,8 @@ macos_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.macos"
 
 连接远端设备时可以用相应的 `ssh_known_hosts`、`windows_ssh_known_hosts` 和 `macos_ssh_known_hosts`。仅对明确允许的私网，可选用 `ssh_auto_first_use_networks`，允许远端 SSH 22 端口首次确认。`ssh_first_use_networks` 仅限 Linux。首次确认先展示主机指纹，在另一可信渠道核对并选择正确系统后，RC 才进行 SSH 凭据认证。确认绑定当前 Web 账号、设备和 SSH 目标。本机必须预置公钥，不能走首次确认。
 
+**用主线工作台连接 Mac 前，请先登记 Mac 的主机公钥。** 目前工作台的平台提示和首次确认选项仅列出 Linux 和 Windows。已核验的 Mac 仍从「新增 SSH 连接」填写地址、端口和账号。Rust 根据该端点已有的 Mac 公钥绑定，使用 Mac 代理和固定的 `macos-default`。如果出现需要手选系统的指纹确认框，请取消并检查公钥配置。不要将新 Mac 确认为 Linux 或 Windows。主线的复制终端恢复命令功能暂不识别 Mac 默认端点。
+
 ### 允许启动 RC 的系统账号
 
 默认拒绝访问运行 RC 的系统账号。若要开放，除本机平台的主机公钥文件外，还要在示例中同时指定 Web 所有者、回环 SSH 端点和固定控制 Socket。以下是 Windows 的配置片段。将 UUID 换成指定 Web 账号的实际 ID，初始管理员的 ID 在首次启动时显示。
@@ -92,7 +95,7 @@ self_ssh_socket = "windows-default"
 - 手动连接优先复用已有共享后台。仅当固定探测确认标准路径的默认 Socket 缺失、授权仍有效时，才允许在同一 SSH 链路上尝试一次官方 `codex app-server daemon start`。后台无响应、公钥变化或权限不明时不得重启或接管后台。
 - 刷新和重新登录只会尝试恢复当前所有者已验证的连接。意外掉线默认按 3、5、15、30、60 秒退避，每一步检查有效的 Web 登录、授权、SSH 绑定和凭据版本。默认恢复不会启动后台。在「连接详情」显式启用扩展恢复后，才允许延长等待、服务重启后继续恢复和经确认缺失时的单次启动。手动断开持续生效。原生账号变化时请在「连接管理」核实后手动重连。
 - 已加载的会话要先通过当前账号的目录核验才能自动订阅。历史记录需要点击恢复，保持原 `threadId`，不会自动开始新任务。工作台只向当前订阅的会话推送正文。打开会话不会清除仍待处理的请求。遇到秘密输入或不支持的原生交互，请回到原终端处理。
-- 新建会话可选当前账号的常用目录，或通过 SFTP 浏览并在选定的非根目录下新建一级子目录。RC 对选择进行签名，在调用 `thread/start` 前用原生 `fs/getMetadata` 复核。此阶段限文本输入，未开放附件、归档删除、批量操作、模型设置和软件更新。
+- 新建会话可选当前账号的常用目录，或通过 SFTP 浏览并在选定的非根目录下新建一级子目录。RC 对选择进行签名，在调用 `thread/start` 前用原生 `fs/getMetadata` 复核。请留空可选会话名，沿用目标默认模型。改名是创建后的独立操作，尚未实现。若出现改名失败，先核对已创建的会话，避免重复创建。此阶段限文本输入。
 
 ## 手机访问
 
@@ -100,7 +103,27 @@ self_ssh_socket = "windows-default"
 
 初次生成的自签证书包含回环、`localhost` 和当时配置的私网地址。请在受信任渠道核对指纹，再按设备要求配置证书信任。设备无法信任自签证书时，请同时指定 `tls_cert` 和 `tls_key`，使用设备信任的证书链与匹配的私钥。证书或网卡变化后，先用 `--check` 核验。后来新增的私网地址必须包含在证书 SAN 中，程序不会自行更换已有证书或改用 HTTP。
 
+<a id="pending-api"></a>
+
+## 主线工作台与待实现功能
+
+工作台保持主线原样，菜单中可以看到尚未实现的功能。执行 `./codex-rc --list-stubs` 可直接输出 JSON，无需登录或初始化状态目录。Windows 使用 `.\codex-rc.exe --list-stubs`。
+
+| 清单字段 | 如何理解 |
+| --- | --- |
+| `routes` | 整个操作仍为占位。按 `method` 和 `path` 定位。`reply` 为 `refuse` 时拒绝执行，其余值对应一种空结果或不可用状态。 |
+| `partial` | 已有实现中仍待补齐的部分，例如附件、按当前轮次连发、归档阅读位置、专用密钥连接和逐题关闭异步提问。 |
+| `websocket` | 实时增量恢复协议和独立终端的支持边界。 |
+
+通过身份与对象检查后的占位响应带有 `X-RC-Stub: true`。额度、模型等查询返回不可用状态。会话列表支持筛选，搜索历史正文会提示有内容未能检查。删除诊断将活跃引用数保留为未知。未实现的写操作及无法安全给出空结果的查询返回 HTTP 422 和 `NOT_IMPLEMENTED`，并标记 `before_dispatch`，不会生成操作回执或调用原生写接口。工作台对 5xx 读取会按网络故障重试，因此这里使用明确的 4xx 响应。
+
+清单便于跟踪缺口。路由存在、接口有响应或前端显示按钮，都不能单独证明功能可用。当前核心范围见本页开头。
+
 ## 开发与构建
+
+Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。工作台版本跟随主线，Rust 程序的包版本可用 `--package-info` 核对。
+
+同步主线时用 `git diff --exit-code main HEAD -- frontend/` 核对已提交的前端目录。按 [Rust 占位清单](../rust/src/stubs.rs) 逐项实现后，移除对应的占位登记，补充授权、成功、失败和操作核对测试。缺少的接口必须逐项处理，不为未知路径统一返回空数据。
 
 仓库根目录下使用 Node.js 22、Rust 1.101.0（含 rustfmt、Clippy）及相应系统的 C 编译工具链。Windows 原生构建推荐安装 MSVC C++ 构建工具和 Windows SDK，Mac 使用 Xcode Command Line Tools。先生成工作台，再编译带静态文件的 CLI。不要将运行目录或私有的主机文件放进 `frontend/dist`。
 
@@ -141,7 +164,7 @@ bash scripts/test-rust-native.sh "$RC"
 - `--browser` 从真实 HTTPS 页面登录，打开会话、人工处理请求并发送消息。`--native` 使用独立的 Codex 配置和前台 App Server 验证创建与断开。`--proxies` 在 Docker 内部网络验证双地址 HTTPS、主机指纹确认、两种代理命令、缺失探测、多账号隔离及目录选择。Windows 和 macOS 目标由 Linux 测试程序模拟。
 - `test-rust-native.sh` 在禁用外部网络的容器内运行官方 Linux CLI、两个客户端和本地合成模型，检查运行中会话接入、问答和审批重放、原终端联动、追加消息与手动恢复。需要时用 `CODEX_BIN` 指定 Linux x64 原生可执行文件。测试不挂载个人 Codex 目录，不使用真实模型账号。
 - Rust 的中央库沿用 schema 25。`rust/src/schema.sql` 从 Python 空库迁移生成，`export-rust-schema.py --check` 校验一致性。试用目录以独立标记隔离，仅对新库验证，不支持旧数据接管、跨版本回滚迁移或两套服务共用目录。
-- Rust 通过 v2 `coreSessionsOnly` 宣告核心会话范围，工作台按能力显示操作。只有声明 `macosAvailable` 的部署才展示 macOS。现有 Python 服务保留原平台范围。v2 HTTP 仍使用[源契约](api-v2.json)生成前端类型，测试以 Python 路由模型核对实际成功响应。
+- [接口检查](../scripts/rust_stubs.py)按主线 OpenAPI 枚举 HTTP 方法与路径，在隔离服务核对路由、占位标记、设备与对象权限及写操作未派发。真实成功样本和占位样本分别校验计数。Rust 独有的 `enroll-macos-ssh` 和 `macos` 枚举扩展仅在 [Rust 验证脚本](../scripts/rust_contract.py) 中声明。浏览器测试位于 [scripts/rust-browser.mjs](../scripts/rust-browser.mjs)。
 
 ### 原生设备验收清单
 

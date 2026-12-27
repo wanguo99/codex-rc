@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
+import {
+  scopeKey,
+  sessionKey,
+  sessionRefKey,
+  interactionKey,
+  identityKey,
+  currentScope,
+} from '../src/domain/scope.ts'
 import {
   appearanceKeys,
   historyOwner,
@@ -21,7 +28,8 @@ import { useSessionFilters } from '../src/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary, quotaTimestamp } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
-import { transcriptBlocks } from '../src/transcript.ts'
+import { createTranscriptBlocks, transcriptBlocks } from '../src/transcript.ts'
+import { createTimelineBudget } from '../src/workspace/timelineBudget.ts'
 import { createTimelineCache } from '../src/workspace/timelineCache.ts'
 import {
   applyLivePatch,
@@ -61,7 +69,8 @@ test('same thread and request IDs stay distinct across environments and epochs',
   const west = { ...east, target: 'west' }
   const reconnected = { ...east, epoch: 'second' }
   const refs = [east, west, reconnected]
-  assert.equal(new Set(refs.map((r) => sessionKey(r.target, r.epoch, r.threadId))).size, 3)
+  assert.equal(new Set(refs.map(sessionRefKey)).size, 3)
+  for (const r of refs) assert.equal(sessionRefKey(r), sessionKey(r.target, r.epoch, r.threadId))
   assert.equal(new Set(refs.map((r) => interactionKey(r, 'same-request'))).size, 3)
   assert.notEqual(scopeKey(east), scopeKey(west))
   const versions = { east: { epoch: 'second', revision: 1 }, west: { epoch: 'first', revision: 3 } }
@@ -92,9 +101,7 @@ test('browser v1 keys retain their namespace, field order and device isolation',
   const another = { ...identity, deviceId: 'replacement' }
   assert.deepEqual(appearanceKeys(identity), {
     key: 'codex-rc.workspace.appearance.v1:["central","user","space"]',
-    foldedKey: 'codex-rc.workspace.folded.v1:["central","user","space"]',
     claimedKey: 'codex-rc.workspace.appearance-migrated.v1:central',
-    layoutKey: 'codex-rc-central-layout-v1',
   })
   assert.deepEqual(appearanceKeys(identity), appearanceKeys(another))
   assert.equal(historyOwner(identity), '["central","device","user","space"]')
@@ -314,6 +321,19 @@ test('compact quotas show only remaining percentages in window order', () => {
   assert.equal(quotaPercentSummary(null), '—')
 })
 
+test('home starts at all devices and explicit status choices remain available', () => {
+  const filters = useSessionFilters('all', 'all')
+  assert.deepEqual(filters.selection.value, { kind: 'device', value: '' })
+  filters.chooseKind('status')
+  assert.deepEqual(filters.selection.value, { kind: 'status', value: 'all' })
+  filters.chooseValue('unread')
+  filters.showDevices('east')
+  assert.equal(filters.status.value, 'all')
+  assert.equal(filters.device.value, 'east')
+  filters.showDevices()
+  assert.deepEqual(filters.selection.value, { kind: 'device', value: '' })
+})
+
 test('two-stage session filters expose exactly one active dimension', () => {
   const filters = useSessionFilters('archived', 'all')
   assert.equal(filters.status.value, 'archived')
@@ -322,14 +342,11 @@ test('two-stage session filters expose exactly one active dimension', () => {
   assert.deepEqual(filters.selection.value, { kind: 'device', value: '' })
   filters.chooseValue('fixture-device')
   assert.equal(filters.device.value, 'fixture-device')
-  filters.chooseKind('directory')
-  filters.chooseValue('/fixture/project')
+  filters.chooseKind('status')
   assert.equal(filters.device.value, '')
-  assert.equal(filters.directory.value, '/fixture/project')
-  filters.device.value = ''
-  assert.equal(filters.directory.value, '/fixture/project')
   filters.status.value = 'attention'
-  assert.equal(filters.directory.value, '')
+  filters.device.value = ''
+  assert.deepEqual(filters.selection.value, { kind: 'status', value: 'attention' })
   assert.equal(filters.status.value, 'attention')
 })
 
@@ -772,6 +789,132 @@ function untimedTurn(id, ...items) {
   }
 }
 const timelinePage = (nextCursor, ...turns) => ({ nextCursor, turns })
+
+function budgetTurn(id, text = '中'.repeat(490)) {
+  return { id, status: 'completed', items: [{ id: 'row', type: 'agentMessage', text }] }
+}
+
+test('active history evicts complete, reloadable pages, retaining the protected reading window', () => {
+  const budget = createTimelineBudget(6700)
+  const [a, b, c, d, e, f] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => budgetTurn(id))
+  budget.record(timelinePage(null, a, b), 'before-c')
+  budget.record(timelinePage('before-c', c, d), 'before-e')
+  const pages = [timelinePage(null, a, b, c, d, e, f)]
+  const pins = new Set([JSON.stringify(['a', 'row'])])
+  assert.ok(budget.overBudget(pages))
+  const cut = budget.trim(pages, pins)
+  assert.deepEqual(cut, [timelinePage(null, a, b), timelinePage('before-e', e, f)])
+  assert.ok(!budget.overBudget(cut))
+  assert.ok(budget.isTrimmed('before-e'))
+  assert.deepEqual(budget.trim(pages, new Set()), [timelinePage('before-c', c, d, e, f)])
+  assert.equal(pages[0].turns.length, 6)
+  budget.clear()
+  assert.equal(budget.isTrimmed('before-c'), false)
+  assert.equal(budget.trim(pages, new Set()), pages)
+  budget.restoreTrimmed(['before-c'])
+  assert.equal(budget.isTrimmed('before-c'), true)
+})
+
+test('active history excludes partial turns, new projections, live data and selected messages', () => {
+  const budget = createTimelineBudget(1)
+  const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((id) => budgetTurn(id))
+  budget.record(timelinePage(null, a, b), 'before-c')
+  const pages = [timelinePage(null, a, b, c, d, e)]
+  assert.equal(budget.trim(pages, new Set(['["b","row"]'])), pages)
+  const changed = [timelinePage(null, a, { ...b, items: [] }, c, d, e)]
+  assert.equal(budget.trim(changed, new Set()), changed)
+  for (const fields of [{ truncatedItems: true }, { status: 'inProgress' }, { items: [] }]) {
+    const piece = { ...b, ...fields }
+    const parts = [timelinePage(null, piece, c, d, e)]
+    budget.record(timelinePage(null, piece), 'before-c')
+    assert.equal(budget.trim(parts, new Set()), parts)
+  }
+  budget.record(timelinePage(null, d), 'before-e')
+  const tail = [timelinePage(null, d, e)]
+  assert.equal(budget.trim(tail, new Set()), tail)
+})
+
+test('paging towards older records grows a single reloadable gap, preserving both reading edges', () => {
+  const budget = createTimelineBudget(13_000)
+  const turn = (n) => budgetTurn('turn-' + n)
+  let pages = [timelinePage('before-0', turn(0), turn(1))]
+  for (let n = 2; n <= 440; n += 2) {
+    const prior = pages[0]
+    const older = timelinePage('before-' + n, turn(-n), turn(1 - n))
+    budget.record(older, prior.nextCursor)
+    const pins = new Set(['["turn-0","row"]', JSON.stringify(['turn-' + -n, 'row'])])
+    const next = [timelinePage(older.nextCursor, ...older.turns, ...prior.turns), ...pages.slice(1)]
+    pages = budget.trim(next, pins)
+    assert.ok(!budget.overBudget(pages))
+    assert.ok(pages.length <= 2)
+    assert.equal(pages[0].turns[0].id, 'turn-' + -n)
+    assert.equal(pages.at(-1).turns.at(-1).id, 'turn-1')
+    if (pages.length > 1) {
+      assert.ok(budget.isTrimmed(pages[1].nextCursor))
+      assert.equal(pages[1].nextCursor, 'before-' + -Number(pages[1].turns[0].id.slice(5)))
+    }
+  }
+})
+
+test('a parked reader restores only complete page boundaries from the matching snapshot', () => {
+  const budget = createTimelineBudget(1)
+  const [a, b, c, d, e, f] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => budgetTurn(id))
+  budget.record(timelinePage(null, a, b), 'before-c')
+  budget.record(timelinePage('before-c', c, d), 'before-e')
+  const pages = [timelinePage(null, a, b, c, { ...d }, e, f)]
+  const boundaries = budget.exportBoundaries(pages)
+  assert.deepEqual(boundaries, [[0, 0, 2, 'before-c']])
+  const restored = structuredClone(pages)
+  budget.clear()
+  budget.restoreBoundaries(restored, [
+    [-1, 0, 1, 'not-a-range'],
+    [0, -1, 1, 'negative'],
+    [0, 0, 7, 'too-long'],
+    ...boundaries,
+    [0, 1, 2, 'overlap'],
+    [0, 2, 2, 'before-c'],
+  ])
+  assert.deepEqual(budget.exportBoundaries(restored), boundaries)
+  assert.deepEqual(budget.trim(restored, new Set()), [timelinePage('before-c', c, d, e, f)])
+})
+
+test('a network gap cannot serve as the reload cursor for a cut or disappear into a trim', () => {
+  const budget = createTimelineBudget(1)
+  const [a, b, c, d, e, f] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => budgetTurn(id))
+  budget.record(timelinePage(null, a, b), 'before-missing')
+  budget.record(timelinePage('network', c, d), 'another-gap')
+  const pages = [timelinePage(null, a, b), timelinePage('network', c, d), timelinePage('evicted', e, f)]
+  budget.restoreTrimmed(['evicted'])
+  assert.equal(budget.trim(pages, new Set()), pages)
+  assert.ok(!budget.isTrimmed('network'))
+  budget.restoreTrimmed(['network'])
+  assert.deepEqual(budget.trim(pages, new Set()), [timelinePage('evicted', e, f)])
+  assert.ok(!budget.isTrimmed('network'))
+})
+
+test('a 36 MiB synthetic archive is reloadable without retaining the removed pages', () => {
+  const budget = createTimelineBudget()
+  const turns = Array.from({ length: 768 }, (_, i) => budgetTurn(String(i), 'x'.repeat(49152)))
+  for (let i = 0; i < 766; i += 2)
+    budget.record(timelinePage(i ? 'before' + i : null, turns[i], turns[i + 1]), 'before' + (i + 2))
+  const cut = budget.trim([timelinePage(null, ...turns)], new Set())
+  assert.equal(cut.length, 1)
+  assert.ok(!budget.overBudget(cut))
+  assert.equal(cut[0].nextCursor, 'before' + cut[0].turns[0].id)
+  assert.equal(cut[0].turns.at(-1), turns.at(-1))
+  assert.ok(cut[0].turns.length > 2 && cut[0].turns.length < 90)
+})
+
+test('a live delta reuses the same render blocks only for untouched turns in the same reader', () => {
+  const project = createTranscriptBlocks()
+  const old = budgetTurn('old')
+  const tail = budgetTurn('tail')
+  const before = project([old, tail])
+  const after = project([old, budgetTurn('tail', 'changed')])
+  assert.equal(before[0], after[0])
+  assert.notEqual(before[1], after[1])
+  assert.notEqual(before[0], createTranscriptBlocks()([old])[0])
+})
 const timelineIds = (ranges) => ranges.flatMap(({ turns }) => turns.map(({ id }) => id))
 
 test('a disjoint completed live reset without timestamps remains visible behind a gap', () => {

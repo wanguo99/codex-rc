@@ -14,7 +14,8 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
             const style = getComputedStyle(element)
             const rect = element.getBoundingClientRect()
             return {
-              position: style.position,
+              layout:
+                selector === '.thread-list' && style.position !== 'sticky' ? style.overflowY : style.position,
               color: style.backgroundColor,
               fillsWidth: Math.abs(rect.width - workspace.width) < 2,
               touchesEdge: Math.abs(i === 0 ? rect.top - workspace.top : rect.bottom - workspace.bottom) < 2,
@@ -23,15 +24,15 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
         },
         [top, bottom],
       )
-      assert.deepEqual(
-        edges,
-        Array(2).fill({
-          position: 'sticky',
-          color: theme === 'light' ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)',
-          fillsWidth: true,
-          touchesEdge: true,
-        }),
-      )
+      const expected = {
+        color: theme === 'light' ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)',
+        fillsWidth: true,
+        touchesEdge: true,
+      }
+      assert.deepEqual(edges, [
+        { ...expected, layout: 'sticky' },
+        { ...expected, layout: bottom === '.thread-list' ? 'auto' : 'sticky' },
+      ])
       assert.equal(await page.locator('.browser-chrome-edge').count(), 0)
     }
     async function assertTheme(theme) {
@@ -141,7 +142,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await page.setViewportSize({ width: 390, height: 844 })
     await page.locator('.workspace.mobile-layout').waitFor()
     await assertTheme('light')
-    await assertEdges('light', '.list-header', '.session-view-tabs')
+    await assertEdges('light', '.list-header', '.thread-list')
     await page.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
     const drawer = page.getByRole('dialog', { name: '导航侧栏', exact: true })
     await drawer
@@ -152,7 +153,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     assert.equal(await mobilePicker.inputValue(), 'system')
     await mobilePicker.selectOption('dark')
     await assertTheme('dark')
-    await assertEdges('dark', '.list-header', '.session-view-tabs')
+    await assertEdges('dark', '.list-header', '.thread-list')
     assert.equal(await mobilePicker.inputValue(), 'dark')
     await mobilePicker.selectOption('light')
     await assertTheme('light')

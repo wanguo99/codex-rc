@@ -43,8 +43,8 @@ export async function assertDelayedConfirmation() {
           await desktop.sessionRow('项目 A').click()
           const editor = page.getByLabel('会话消息输入')
           await editor.fill('合成草稿')
-          const banner = page.locator('.interaction-banner-main')
-          await banner.click()
+          const banner = page.locator('.interaction-banner-summary')
+          await banner.getByRole('button', { name: /展开待处理交互/ }).click()
           await page.locator('.request-card').waitFor()
           const pending = Promise.withResolvers(),
             release = Promise.withResolvers()

@@ -7,6 +7,7 @@ import PlanToolSettings from './PlanToolSettings.vue'
 const props = defineProps<
   Pick<TaskContext, 'scope' | 'environment' | 'requestPlan'> & {
     thread: ThreadSummary
+    receivedSteps: boolean
     busy: boolean
     writable: boolean
   }
@@ -70,6 +71,7 @@ watch(
       v-model:releasing="releasing"
       :scope="scope"
       :thread="scope.threadId === thread.id ? thread : undefined"
+      :received-steps="receivedSteps"
       :label="environment"
       :disabled="!writable || busy || sending"
     />

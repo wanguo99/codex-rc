@@ -23,7 +23,6 @@ from .schemas import (
     SSHHostConfirmation,
     SelfEnrollment,
     WindowsEnrollment,
-    MacosEnrollment,
     ConnectionStatus,
     PasswordConnect,
 )
@@ -105,12 +104,6 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         except ValueError:
             raise HTTPException(422, "请检查 SSH 用户和目标地址。") from None
         return await verify_enrollment(identity, body, binding)
-
-    @app.post("/api/v2/enroll-macos-ssh", response_model=ConnectionStatus, status_code=201)
-    async def enroll_macos(body: MacosEnrollment, request: Request):
-        """Requires macosAvailable. Only the isolated Rust server advertises this capability."""
-        require(request)
-        raise HTTPException(403, "当前部署未启用 macOS SSH 接入。")
 
     @app.post("/api/v2/enroll-windows-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll_windows(body: WindowsEnrollment, request: Request):

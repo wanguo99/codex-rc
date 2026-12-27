@@ -15,6 +15,8 @@ export async function runSessionList(context) {
     preferenceWrites,
   } = context
   await loginWorkspace(context)
+  assert.equal(await page.getByLabel('筛选类型', { exact: true }).inputValue(), 'device')
+  assert.equal(await page.getByLabel('筛选值', { exact: true }).inputValue(), '')
   const presenceDot = (title) => sessionRow(title).locator('.session-avatar-status')
   const assertPresence = async (title, tone, dark, light) => {
     const dot = presenceDot(title)

@@ -47,6 +47,9 @@ class Collaboration:
     model: str | None = None
     effort: str | None = None
     activity_seq: int = 0
+    # A goal notice rotates revision too. Distinguish that expected change
+    # from a same-mode settings write by another client during activation.
+    settings_seq: int = field(default=0, init=False)
     notification: asyncio.Future[str | None] | None = field(default=None, repr=False, compare=False)
 
     def invalidate(self, *, keep_mode: bool = False) -> None:
@@ -80,6 +83,7 @@ class Collaboration:
 
     def observe(self, settings: dict, *, resumed: bool = False) -> None:
         """Project a resume response or a complete settings notification."""
+        self.settings_seq += 1
         native = settings.get("collaborationMode")
         raw_mode = native.get("mode") if isinstance(native, dict) else None
         mode = raw_mode if raw_mode in ("default", "plan") else None

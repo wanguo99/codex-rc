@@ -93,7 +93,7 @@ flowchart TD
 
 ### 3.3 手机视口、安全区域及真实边缘
 
-- 优先将真实的工作台顶栏、底部会话视图导航和聊天输入/状态栏设计成与主题协调的实体背景区域，而非继续叠加独立覆盖色条。[WorkspaceListHeader.vue](../frontend/src/workspace/WorkspaceListHeader.vue)、[WorkspaceSessionTabs.vue](../frontend/src/workspace/WorkspaceSessionTabs.vue)、[WorkspaceChatHeader.vue](../frontend/src/workspace/WorkspaceChatHeader.vue) 为重点审计组件。
+- 工作台顶栏、聊天输入区与状态栏的背景随主题变化。重点检查[会话列表顶栏](../frontend/src/workspace/WorkspaceListHeader.vue)和[聊天顶栏](../frontend/src/workspace/WorkspaceChatHeader.vue)。早期方案中的底部标签栏已于 2026-12-27 移除，列表现在直接延伸至底部安全区域。
 - 对稳定参与取色的边缘区域使用不透明主题背景，避免颜色过渡中间值、滤镜、透明遮罩或底层反差色成为主要取色来源。确认真实边缘方案后移除不必要的 6px 取色条；只有真机对照证明有必要时保留最小的非交互兼容区域。
 - 保留 `viewport-fit=cover`，统一 `env(safe-area-inset-*)`、动态视口单位与 `visualViewport` 的职责。安全区只由实际容器消费一次，避免同时增大多个容器的底部留白；不得禁止正常用户缩放。
 - 验证列表/聊天切换、滚动、地址栏展开/收起、弹窗、横竖屏和键盘显示/隐藏。保持当前防输入框遮挡及页面偏移控制，不重构无关聊天组件；弹窗不得改变主要布局或导致主题状态跳变。

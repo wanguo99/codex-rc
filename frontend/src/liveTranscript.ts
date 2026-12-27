@@ -5,12 +5,48 @@ export type LiveItem = Omit<Item, 'text'> & { text?: string | null; delta?: stri
 export type LiveTurn = Omit<Turn, 'items'> & { items: LiveItem[] }
 export type LiveActivity = { turnId: string; items: Item[] }
 export type LiveCollaboration = { mode: 'plan' | 'default' | null; revision: string | null }
+type ResetReason = 'initial' | 'window' | 'gap' | 'reattach'
+export type LivePosition = { streamId: string; seq: number }
 export type LiveTranscript = {
   scope: SessionRef
   reset: boolean
+  resetReason?: ResetReason
   turns: LiveTurn[]
   activity?: LiveActivity | null
   collaboration?: LiveCollaboration
+}
+
+/** Check the wire predecessor, independently of HTTP and the rendered history.
+ * Commit the proposed position only after the consumer applies the frame. */
+export function nextLivePosition(
+  previous: LivePosition | undefined,
+  wire: Record<string, unknown>,
+  live: LiveTranscript,
+): (LivePosition & { resetReason?: ResetReason }) | 'skip' | 'resubscribe' {
+  const { streamId, seq, baseSeq, resetReason } = wire
+  if (
+    typeof streamId !== 'string' ||
+    !/^[0-9a-f]{32}$/.test(streamId) ||
+    typeof seq !== 'number' ||
+    !Number.isSafeInteger(seq) ||
+    seq < 1
+  )
+    return 'resubscribe'
+  if (previous && previous.streamId !== streamId) return 'resubscribe'
+  const text = live.reset || live.turns.length !== 0
+  if (previous && (seq < previous.seq || (seq === previous.seq && text))) return 'skip'
+  if (live.reset) {
+    if (baseSeq != null) return 'resubscribe'
+    if (!previous)
+      return resetReason === 'initial' && seq === 1 ? { streamId, seq, resetReason } : 'resubscribe'
+    if (resetReason !== 'window' && resetReason !== 'gap' && resetReason !== 'reattach') return 'resubscribe'
+    // A self-contained reset can replace a lost predecessor. Its reported
+    // window overlap only refers to the server's last send, not our last read.
+    return { streamId, seq, resetReason: seq === previous.seq + 1 ? resetReason : 'gap' }
+  }
+  if (!previous || resetReason != null || baseSeq !== previous.seq || seq !== previous.seq + (text ? 1 : 0))
+    return 'resubscribe'
+  return { streamId, seq }
 }
 
 export function matchesLiveScope(
@@ -403,7 +439,10 @@ export function reconcileTail(pages: HistoryPage[], page: HistoryPage, preserveL
   if (merged) {
     if (pages.length > 1 && coversStart(tail.turns, page.turns))
       return prependSegment(pages, pages.length - 1, page)
-    return [...pages.slice(0, -1), { ...tail, turns: merged }]
+    // A one-turn HTTP snapshot may cover only the last of two live turns.
+    // Its cursor still provides a way back through that overlap to the gap.
+    const nextCursor = pages.length > 1 ? (tail.nextCursor ?? page.nextCursor) : tail.nextCursor
+    return [...pages.slice(0, -1), { ...tail, nextCursor, turns: merged }]
   }
   // A delayed snapshot of an earlier segment must not be appended as a new tail.
   if (pages.slice(0, -1).some((part) => connects(part.turns, page.turns))) return pages

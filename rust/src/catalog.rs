@@ -341,10 +341,10 @@ async fn history(
     Path(target): Path<String>,
     Query(form): Query<List>,
 ) -> Api {
-    if form.archived == Some(true) {
-        return Err(BAD);
-    }
     let l = live(&app, &user, &target, None).await?;
+    if form.archived == Some(true) {
+        return Err(crate::stubs::UNAVAILABLE);
+    }
     let limit = form.limit.unwrap_or(30);
     let search = form.search.unwrap_or_default();
     if !(1..=100).contains(&limit) || search.len() > 512 {
@@ -424,10 +424,10 @@ async fn transcript(
     Path((target, id)): Path<(String, String)>,
     Query(query): Query<ReadQuery>,
 ) -> Api {
-    if query.archived == Some(true) {
-        return Err(BAD);
-    }
     let l = live(&app, &user, &target, None).await?;
+    if query.archived == Some(true) {
+        return Err(crate::stubs::UNAVAILABLE);
+    }
     review(&l, &id).await?;
     let scope = json!(["transcript", id]);
     let pos: Position = crate::tokens::read(&app, &user, &l, &scope, query.cursor.as_deref())?
@@ -541,10 +541,10 @@ async fn details(
     Path((target, id)): Path<(String, String)>,
     Query(query): Query<ReadQuery>,
 ) -> Api {
-    if query.archived == Some(true) {
-        return Err(BAD);
-    }
     let l = live(&app, &user, &target, None).await?;
+    if query.archived == Some(true) {
+        return Err(crate::stubs::UNAVAILABLE);
+    }
     let row = review(&l, &id).await?;
     let s = l
         .book()?

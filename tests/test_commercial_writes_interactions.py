@@ -367,6 +367,137 @@ class InteractionTests(WriteFixture):
         self.assertEqual(len(self.calls("turn/start")), 1)
         self.assertFalse(self.wire.responses)
 
+    def async_item(self, *titles):
+        item = {
+            "type": "agentMessage",
+            "id": "dismiss-prompt",
+            "delivery": "async",
+            "questions": [{"title": title, "options": ["A", "B"]} for title in titles],
+        }
+        self.event("item/completed", {"turnId": "initial", "item": item})
+
+    def dismissal(self, card):
+        self.assertRegex(card["dismissVersion"], r"^[0-9a-f]{64}$")
+        self.assertNotEqual(card["dismissVersion"], card["contextVersion"])
+        return self.path + "/" + card["key"] + "/responses", self.body(
+            contextVersion=card["dismissVersion"], dismiss=True
+        )
+
+    def no_native_replies(self):
+        for method in ("turn/start", "turn/steer", "turn/interrupt"):
+            self.assertFalse(self.calls(method))
+        self.assertFalse(self.wire.responses)
+
+    async def test_close_one_question_is_owner_visible_idempotent_and_never_answers(self):
+        self.async_item("Choose", "Choose")
+        first, second = (await self.a.get(self.path)).json()["pending"]
+        path, body = self.dismissal(second)
+        token = "synthetic-second-device"
+        self.repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
+        async with AsyncBrowserClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin},
+            cookies={COOKIE: token},
+        ) as peer:
+            wrong = await peer.post(path, json={**body, "operationId": str(uuid4())})
+            self.before_dispatch(wrong, "INTERACTION_CHANGED", 409)
+            result = await self.a.post(path, json=body)
+            self.assertEqual(result.json()["state"], "confirmed", result.text)
+            self.assertEqual((await self.a.post(path, json=body)).json(), result.json())
+            self.async_item("Choose", "Choose")
+            pending = (await peer.get(self.path)).json()["pending"]
+            self.assertEqual([item["key"] for item in pending], [first["key"]])
+            (row,) = (await peer.get(self.base + "/pending")).json()["items"]
+            self.assertEqual(row["pendingKeys"], [first["key"]])
+            path, body = self.dismissal(pending[0])
+            self.assertEqual((await peer.post(path, json=body)).json()["state"], "confirmed")
+        self.assertFalse((await self.a.get(self.path)).json()["needsAttention"])
+        self.assertEqual((await self.a.get(self.base + "/pending")).json()["items"], [])
+        self.assertFalse(self.state.answered_questions)
+        self.no_native_replies()
+
+    async def test_dismissal_does_not_consume_or_authorize_other_interactions(self):
+        self.approval()
+        self.async_item("Choose")
+        approval, card = (await self.a.get(self.path)).json()["pending"]
+        self.assertIsNone(approval.get("dismissVersion"))
+        self.assertTrue(card["responseDisabled"])
+        path, body = self.dismissal(card)
+        await self.changed(
+            self.path + "/" + approval["key"] + "/responses",
+            self.body(contextVersion=approval["contextVersion"], dismiss=True),
+        )
+        self.assertEqual((await self.a.post(path, json=body)).json()["state"], "confirmed")
+        self.assertEqual((await self.a.get(self.path)).json()["pending"], [approval])
+        self.event("serverRequest/resolved", {"requestId": 7})
+        self.event(QUESTION, {"questions": [{"id": "q", "header": "Fixture", "question": "Choose"}]}, id=18)
+        blocking = await self.pending()
+        self.assertIsNone(blocking.get("dismissVersion"))
+        await self.changed(*await self.request(dismiss=True))
+        self.assertEqual(await self.pending(), blocking)
+        self.no_native_replies()
+
+    async def test_dismissal_rejects_mixed_payloads_answer_versions_and_changed_questions(self):
+        self.async_item("First")
+        card = await self.pending()
+        path, body = self.dismissal(card)
+        answers = {card["questions"][0]["id"]: ["fixture"]}
+        for fields in ({"answers": answers}, {"choice": "cancel"}, {"dismiss": 1}, {"dismiss": "true"}):
+            response = await self.a.post(path, json={**body, **fields})
+            self.assertEqual(response.status_code, 422, response.text)
+        await self.changed(path, self.body(contextVersion=card["contextVersion"], dismiss=True))
+        await self.changed(path, self.body(contextVersion=card["dismissVersion"], answers=answers))
+        self.async_item("Updated")
+        await self.changed(path, body)
+        updated = await self.pending()
+        self.assertEqual(updated["questions"][0]["question"], "Updated")
+        self.assertNotEqual(updated["dismissVersion"], card["dismissVersion"])
+        self.no_native_replies()
+
+    async def test_no_answer_version_while_blocked_can_still_dismiss_only_the_async_question(self):
+        self.event(QUESTION, {"questions": [{"id": "q", "header": "Fixture", "question": "Choose"}]}, id=7)
+        self.async_item("Optional")
+        blocking, card = (await self.a.get(self.path)).json()["pending"]
+        self.assertIsNone(card["contextVersion"])
+        path, body = self.dismissal(card)
+        self.assertEqual((await self.a.post(path, json=body)).json()["state"], "confirmed")
+        self.assertEqual((await self.a.get(self.path)).json()["pending"], [blocking])
+        self.no_native_replies()
+
+    async def test_account_changed_during_dismissal_never_stores_a_skip_for_the_new_owner(self):
+        self.async_item("Choose")
+        path, body = self.dismissal(await self.pending())
+        call = self.entry.rpc.call
+
+        async def switch_after_read(method, *args, **kwargs):
+            result = await call(method, *args, **kwargs)
+            if method == "thread/list":
+                self.wire.account_id = "second-synthetic"
+            return result
+
+        store = self.runtime.thread_store
+        with patch.object(self.entry.rpc, "call", switch_after_read), patch.object(store, "dismiss") as close:
+            denied = await self.a.post(path, json=body)
+        self.assertIn(denied.status_code, (404, 409))
+        close.assert_not_called()
+        self.no_native_replies()
+
+    async def test_answer_and_dismissal_cannot_both_win(self):
+        self.async_item("Choose")
+        card = await self.pending()
+        path, body = self.dismissal(card)
+        answer = self.body(
+            contextVersion=card["contextVersion"], answers={card["questions"][0]["id"]: ["fixture"]}
+        )
+        closed, answered = await asyncio.gather(self.a.post(path, json=body), self.a.post(path, json=answer))
+        won = [r.json().get("state") == "confirmed" for r in (closed, answered)]
+        self.assertEqual(sum(won), 1, (closed.text, answered.text))
+        self.assertEqual(len(self.calls("turn/start")), int(won[1]))
+        self.assertFalse(self.calls("turn/steer"))
+        self.assertFalse(self.wire.responses)
+        self.assertFalse((await self.a.get(self.path)).json()["pending"])
+
     async def test_mcp_tool_approval_only_offers_and_sends_explicit_native_choices(self):
         for request_id, (choice, result) in enumerate(
             [

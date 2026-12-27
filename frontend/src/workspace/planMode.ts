@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { goalFields } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
+import type { GoalChange } from '../domain/session'
 import type { CommandControl } from '../domain/operation'
 import type { useCommands } from './commandStore'
 
@@ -99,6 +100,7 @@ export function usePlanMode(
     onGoalId: (id: string) => void,
     lifetime: AbortSignal,
     attachmentSupported = false,
+    creationMode?: GoalChange['creationMode'],
   ) {
     const fields = goalFields(objective, attachmentSupported)
     const signal = AbortSignal.any([lifetime, selection.signal])
@@ -150,12 +152,13 @@ export function usePlanMode(
         thread.proposalRevision !== proposalRevision
       )
         throw new Error((leaving ? '已退出 Plan。' : '') + '会话状态或方案已变化，未创建目标。')
-      // No fallback message or retry. The server verifies both revisions again
-      // under the thread lock immediately before the native goal/set.
+      // The server owns any explicitly requested start. A browser retry or
+      // receipt lookup must never create a second message.
       return await commands.changeGoal(
         scope,
         {
           change: 'create',
+          ...(creationMode ? { creationMode } : {}),
           ...fields,
           expectedModeRevision: thread.modeRevision,
           expectedProposalRevision: proposalRevision,

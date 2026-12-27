@@ -7,6 +7,7 @@ export async function runShell(context) {
     reads,
     api,
     statusFilter,
+    deviceFilter,
     openFullManagement,
     menu,
     initialBanner,
@@ -129,7 +130,7 @@ export async function runShell(context) {
   assert.equal(await mobileRail.count(), 0)
   assert.equal(await page.locator('.rail-scrim').count(), 0)
   assert.ok(await footerToggle.evaluate((node) => node === document.activeElement))
-  await list.getByRole('button', { name: '全部会话', exact: true }).click()
+  await list.locator('.list-heading h2').click()
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   await page.locator('.chat :is(.chat-empty, .transcript)').click({ position: { x: 5, y: 5 } })
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
@@ -142,31 +143,24 @@ export async function runShell(context) {
   assert.equal(await rail.getByRole('button', { name: '活跃会话', exact: true }).count(), 0)
   assert.equal(await rail.getByRole('button', { name: '用户管理', exact: true }).count(), 0)
   assert.ok(!reads.some((path) => path === api + '/admin/users'))
-  const listViews = page.getByRole('navigation', { name: '会话列表视图', exact: true })
-  assert.deepEqual(
-    await listViews
-      .getByRole('button')
-      .allTextContents()
-      .then((titles) => titles.map((title) => title.trim())),
-    ['全部会话', '活跃会话', '目录列表'],
-  )
-  const activeView = listViews.getByRole('button', { name: '活跃会话', exact: true })
+  assert.equal(await page.getByRole('navigation', { name: '会话列表视图', exact: true }).count(), 0)
   await statusFilter.selectOption('all')
   assert.deepEqual(await page.getByLabel('筛选值', { exact: true }).locator('option').allTextContents(), [
     '全部',
     '待交互',
+    '活跃会话',
     '运行中',
     '未读',
     '异常',
     '未加载',
     '已归档',
   ])
-  await activeView.click()
+  await statusFilter.selectOption('loaded')
   assert.equal(await statusFilter.inputValue(), 'loaded')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor()
-  assert.equal(await activeView.getAttribute('aria-pressed'), 'true')
-  await listViews.getByRole('button', { name: '全部会话', exact: true }).click()
+  await deviceFilter.selectOption('')
+  assert.equal(await page.getByLabel('筛选类型', { exact: true }).inputValue(), 'device')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
   assert.equal(await rail.getByRole('button', { name: '通知设置', exact: true }).count(), 0)
   assert.equal(await rail.getByRole('button', { name: '界面设置', exact: true }).count(), 0)
@@ -426,9 +420,9 @@ export async function runShell(context) {
   await page.setViewportSize({ width: 320, height: 800 })
   await assertCompactFilters()
   await assertListActionRow(true)
-  await page.getByRole('button', { name: '目录列表', exact: true }).click()
+  await statusFilter.selectOption('loaded')
   await assertListActionRow(true)
-  await page.getByRole('button', { name: '全部会话', exact: true }).click()
+  await deviceFilter.selectOption('')
   await page.setViewportSize({ width: 390, height: 800 })
   await assertListActionRow(true)
   const mobileCreate = page.locator('.list-header').getByRole('button', { name: '新建会话', exact: true })
@@ -512,7 +506,7 @@ export async function runShell(context) {
   await appearance.getByLabel('主题', { exact: true }).waitFor()
   assert.equal(await appearance.getByRole('tab').count(), 5)
   assert.equal(await appearance.getAttribute('aria-modal'), 'true')
-  assert.equal(await listViews.evaluate((el) => !!el.closest('[inert]')), true)
+  assert.equal(await page.locator('.session-filters').evaluate((el) => !!el.closest('[inert]')), true)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/workspace-settings-mobile.png' })
   await appearance.getByRole('button', { name: '关闭设置', exact: true }).click()
@@ -523,7 +517,6 @@ export async function runShell(context) {
     profile,
     rail,
     connections,
-    listViews,
     appearance,
     mobileRail,
   })

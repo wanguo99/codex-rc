@@ -1,14 +1,9 @@
 // Keep the normal browser journeys on the full v2 response. Malformed and
 // previous-version responses are supplied only by their individual tests.
-export function fixtureDeployment({
-  sshTerminal = false,
-  coreSessionsOnly = false,
-  messageLimits = {},
-} = {}) {
+export function fixtureDeployment({ sshTerminal = false, messageLimits = {} } = {}) {
   return {
     apiVersion: 2,
     sshTerminal,
-    coreSessionsOnly,
     messageLimits: {
       messageChars: 64000,
       imageCount: 10,

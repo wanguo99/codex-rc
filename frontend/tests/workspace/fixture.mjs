@@ -7,6 +7,34 @@ import { sessionFilter } from '../session-filter.mjs'
 import { fileURLToPath } from 'node:url'
 import { createFixtureAssetServer } from './fixture-assets.mjs'
 
+// Scroll only the actual list. A locator click can move the last row out from
+// under a fixed notification, masking a broken touch target on mobile.
+export async function lastSessionTap(page, inset = 0) {
+  await page.waitForFunction((inset) => {
+    const list = document.querySelector('.thread-list')
+    const dock = document.querySelector('.interaction-window-stack').getBoundingClientRect()
+    return (
+      list.scrollHeight > list.clientHeight &&
+      Math.abs(innerHeight - dock.bottom - Math.max(inset, 8)) < 2 &&
+      parseFloat(getComputedStyle(list).paddingBottom) >= dock.height + inset
+    )
+  }, inset)
+  await page.locator('.thread-list').evaluate((list) => (list.scrollTop = list.scrollHeight))
+  const target = await page
+    .locator('.thread-entry .thread-row')
+    .last()
+    .evaluate((row) => {
+      const rect = row.getBoundingClientRect()
+      const dock = document.querySelector('.interaction-window-stack').getBoundingClientRect()
+      const x = rect.left + 36
+      const y = rect.bottom - 5
+      const visible = rect.bottom <= dock.top && row.contains(document.elementFromPoint(x, y))
+      return { x, y, visible, title: row.querySelector('.session-title-text').innerText }
+    })
+  assert.ok(target.visible, 'The last session must be reachable above the notification stack')
+  return target
+}
+
 export async function withWorkspaceFixture(run, options = {}) {
   const root = options.assets ?? fileURLToPath(new URL('../../dist/', import.meta.url))
   const server = await createFixtureAssetServer(root)
@@ -938,6 +966,7 @@ export async function withWorkspaceFixture(run, options = {}) {
               request.method === 'agentMessage/asyncQuestion'
                 ? {
                     ...request,
+                    dismissVersion: undefined,
                     responseDisabled: false,
                     activeTurnId: (target === 'east' ? a : b).activeTurnId,
                   }
@@ -960,17 +989,41 @@ export async function withWorkspaceFixture(run, options = {}) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]
         const body = req.postDataJSON()
-        const versionKey = JSON.stringify([target, versions[target].epoch, id, path.split('/').at(-2)])
+        const key = path.split('/').at(-2)
+        const versionKey = JSON.stringify([target, versions[target].epoch, id, key])
+        const submitted = windowFixtures?.[target].find((request) => request.key === key)
         assert.match(body.contextVersion, /^[0-9a-f]{64}$/)
-        assert.equal(body.contextVersion, contextVersions.get(versionKey))
+        if (body.dismiss === true) {
+          assert.equal(req.method(), 'POST')
+          assert.deepEqual(Object.keys(body).sort(), [
+            'connectionEpoch',
+            'contextVersion',
+            'dismiss',
+            'operationId',
+          ])
+          assert.equal(submitted?.method, 'agentMessage/asyncQuestion')
+          assert.equal(submitted.blocking, false)
+          assert.equal(submitted.questions.length, 1)
+          assert.equal(body.contextVersion, submitted.dismissVersion)
+        } else {
+          assert.equal(body.contextVersion, contextVersions.get(versionKey))
+          assert.ok(!submitted?.responseDisabled)
+        }
         if (windowFixtures) {
-          const key = path.split('/').at(-2)
-          const submitted = windowFixtures[target].find((request) => request.key === key)
-          assert.ok(submitted && !submitted.responseDisabled)
+          assert.ok(submitted)
           assert.equal(body.connectionEpoch, versions[target].epoch)
           assert.equal(id, 'shared')
           windowWrites.push({ target, key, body })
           windowFixtures[target] = windowFixtures[target].filter((request) => request.key !== key)
+          if (body.dismiss === true) {
+            const remaining = windowFixtures[target]
+            Object.assign(target === 'east' ? a : b, {
+              needsAttention: remaining.length > 0,
+              blockingAttention: remaining.some((request) => request.blocking !== false),
+              pendingKeys: remaining.map((request) => request.key),
+              pendingCount: remaining.length,
+            })
+          }
           versions[target].revision++
           publish()
         } else {
@@ -1471,7 +1524,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
     const deviceFilter = sessionFilter(page, 'device')
     const statusFilter = sessionFilter(page, 'status')
-    const directoryFilter = sessionFilter(page, 'directory')
     async function assertCompactFilters() {
       const group = page.getByRole('group', { name: '会话筛选', exact: true })
       await group.waitFor()
@@ -1491,23 +1543,11 @@ export async function withWorkspaceFixture(run, options = {}) {
         }
       })
       assert.equal(layout.count, 2)
-      assert.deepEqual(layout.names, ['设备', '状态', '目录'])
+      assert.deepEqual(layout.names, ['设备', '状态'])
       assert.equal(layout.defaultValue, '全部')
       assert.ok(layout.row && layout.fits && layout.nonzero, JSON.stringify(layout))
-      assert.equal(await page.locator('.group-toolbar .session-view-toggle').count(), 0)
-      const tabs = page.getByRole('navigation', { name: '会话列表视图', exact: true })
-      assert.equal(await tabs.getByRole('button').count(), 3)
-      assert.ok(
-        await tabs.evaluate((el) => {
-          const bounds = el.getBoundingClientRect()
-          return [...el.querySelectorAll('button')].every((button) => {
-            const r = button.getBoundingClientRect()
-            return (
-              r.left >= bounds.left && r.right <= bounds.right && button.scrollWidth <= button.clientWidth + 1
-            )
-          })
-        }),
-      )
+      assert.equal(await page.locator('.session-view-toggle, .session-view-tabs').count(), 0)
+      assert.equal(await page.getByRole('button', { name: /^(全部会话|活跃会话|目录列表)$/ }).count(), 0)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
       if (process.env.CODEX_RC_SCREENSHOT_DIR)
         await group.screenshot({
@@ -1725,7 +1765,6 @@ export async function withWorkspaceFixture(run, options = {}) {
       sessionRow,
       deviceFilter,
       statusFilter,
-      directoryFilter,
       assertCompactFilters,
       origin,
       controls,

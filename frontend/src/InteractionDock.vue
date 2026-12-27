@@ -20,12 +20,15 @@ import type { CommandRecord, OperationState } from './domain/operation'
 import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
 import {
   INTERACTION_REFRESH_MS,
+  UNKNOWN_INTERACTION,
+  canDismissAsync,
   dismissQuestion,
   interactionCards,
   InteractionChanged,
   interactionIssue,
   questionSummary,
   reuseInteractionSnapshot,
+  sameAnswerRequest,
   sameRequestKeys,
 } from './interactionWindows'
 import type {
@@ -52,7 +55,6 @@ const props = defineProps<{
   canNotify: (scope: SessionRef) => boolean
   busy: boolean
   layoutKey?: string
-  aboveListNavigation?: boolean
 }>()
 const emit = defineEmits<{ resolved: []; denied: [scope: SessionRef, error: ApiError] }>()
 
@@ -161,6 +163,11 @@ function previewTitle(entry: Entry) {
   if (entry.request?.submitted || entry.response) return '已提交，等待确认'
   return title
 }
+function requestError(entry: Entry) {
+  return entry.response === 'unknown'
+    ? UNKNOWN_INTERACTION
+    : entry.request && entry.group.windowErrors.get(entry.request.key)
+}
 
 function panelRef(key: string, value: unknown) {
   if (value) panels.set(key, value as InstanceType<typeof InteractionPanel>)
@@ -262,7 +269,7 @@ watch(
   () =>
     [...groups.values()].flatMap((group) =>
       (group.snapshot?.pending ?? []).flatMap((item) =>
-        props.responseState(group.source.scope, item.key) === 'confirmed'
+        !item.dismissVersion && props.responseState(group.source.scope, item.key) === 'confirmed'
           ? [interactionKey(group.source.scope, item.key)]
           : [],
       ),
@@ -294,7 +301,6 @@ watch(
 )
 function canUseRequest(group: Group, request: Pending, status = group.lastStatus) {
   return (
-    !interactionIssue(request) &&
     !submitting.value &&
     !props.busy &&
     !group.mustVerify &&
@@ -331,12 +337,18 @@ function answer(group: Group, key: string, value: Answer) {
   const id = interactionKey(scope, key)
   if (
     !request ||
+    isDelivering(id) ||
     front.value?.group !== group ||
     front.value.request?.key !== key ||
     !canUseRequest(group, request, props.status(scope))
   )
     return
-  if (request.responseDisabled) {
+  if (value.dismiss) {
+    // Another pending approval may prevent a reply, but closing this
+    // individual question neither sends user input nor queues an answer.
+    if (canDismissAsync(request)) void submitAnswer(group, request, value)
+  } else if (interactionIssue(request)) return
+  else if (request.responseDisabled) {
     if (canDeferAnswer(group, request)) {
       restoreFocus(id)
       group.notices.delete(key)
@@ -364,7 +376,7 @@ function sendDeferredAnswer() {
     // unchanged. Everything else, including the signature, must still match.
     if (
       request.contextVersion !== current.contextVersion ||
-      JSON.stringify({ ...request, responseDisabled: current.responseDisabled }) !== JSON.stringify(current)
+      !sameAnswerRequest({ ...request, responseDisabled: current.responseDisabled }, current)
     ) {
       group.notices.set(request.key, '排队答案未发送，请按最新内容作答。')
       continue
@@ -379,14 +391,13 @@ async function submitAnswer(group: Group, request: Pending, value: Answer) {
   const groupKey = keyOf(scope)
   const { key } = request
   const id = interactionKey(scope, key)
+  const version = value.dismiss ? 'dismissVersion' : 'contextVersion'
   const current = () =>
     !stopped &&
     groups.get(groupKey) === group &&
     props.status(scope) === 'ready' &&
     group.source.keys.includes(key) &&
-    group.snapshot?.pending.some(
-      (item) => item.key === key && item.contextVersion === request.contextVersion,
-    ) === true
+    group.snapshot?.pending.some((item) => item.key === key && item[version] === request[version]) === true
   // Hide the card immediately while keeping the verified scope and draft alive.
   // Only a successful receipt or upstream resolution keeps it dismissed.
   restoreFocus(id)
@@ -401,26 +412,19 @@ async function submitAnswer(group: Group, request: Pending, value: Answer) {
     if (groups.get(groupKey) === group) {
       if (result.state === 'confirmed') {
         confirmed = true
-        hide(id)
+        // The signed receipt hides only this revision. An edit can reuse the ID.
+        if (!value.dismiss) hide(id)
         emit('resolved')
       } else if (result.state === 'awaiting_confirmation' || result.state === 'submitting') {
         // The pending index still shows the request until upstream resolves it.
-        hide(id)
-      } else if (result.state === 'unknown') {
-        group.windowErrors.set(key, '操作结果待核对，请勿重复提交。')
+        if (!value.dismiss) hide(id)
       }
     }
   } catch (error) {
     if (groups.get(groupKey) === group) {
       if (error instanceof InteractionChanged && props.responseState(scope, key) !== 'unknown')
         group.notices.set(key, error.message)
-      else
-        group.windowErrors.set(
-          key,
-          props.responseState(scope, key) === 'unknown'
-            ? '操作结果待核对，请勿重复提交。'
-            : (error as Error).message,
-        )
+      else group.windowErrors.set(key, (error as Error).message)
     }
   } finally {
     submitting.value = null
@@ -685,7 +689,6 @@ let observedWorkspace: Element | null = null
 let observedEditor: HTMLElement | null = null
 let observedComposer: HTMLElement | null = null
 let observedLayout: HTMLElement | null = null
-let observedNavigation: HTMLElement | null = null
 let stopObservingViewport: (() => void) | undefined
 let timer = 0
 let boundsPointer: number | null = null
@@ -719,13 +722,6 @@ function updateBounds() {
     if (observedComposer && observedComposer !== editor) observer?.observe(observedComposer)
     if (observedLayout && observedLayout !== observedComposer) observer?.observe(observedLayout)
   }
-  const navigation =
-    (props.aboveListNavigation && workspace?.querySelector<HTMLElement>('.session-view-tabs')) || null
-  if (observedNavigation !== navigation) {
-    if (observedNavigation) observer?.unobserve(observedNavigation)
-    observedNavigation = navigation
-    if (navigation) observer?.observe(navigation)
-  }
   const answering = answerInputOpen.value
   const reviewing = panelMode.value === 'approval'
   const choosing =
@@ -740,11 +736,10 @@ function updateBounds() {
   const left = fitted ? frame.left : viewport.left
   const right = fitted ? frame.right : left + viewport.width
   const viewportBottom = fitted ? frame.bottom : top + viewport.height
-  const rect = (navigation ?? editor)?.getBoundingClientRect()
-  const attachment =
-    answering || navigation
-      ? null
-      : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
+  const rect = editor?.getBoundingClientRect()
+  const attachment = answering
+    ? null
+    : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
   const anchor =
     (answering
       ? Math.min(viewportBottom, frame?.bottom ?? viewportBottom)
@@ -838,6 +833,20 @@ function popupMode({ scope }: RequestSource) {
   return props.canNotify(scope) ? Number(props.automatic(scope)) : '-'
 }
 watch(() => props.sources.map(popupMode).join(''), sync, { flush: 'post' })
+// Keep the last session reachable below a variable-height notification stack.
+// Only the mobile list uses this space, never the conversation or its composer.
+watch(stack, (node, _, onCleanup) => {
+  const list = node?.closest('.workspace')?.querySelector<HTMLElement>('.thread-list')
+  if (!node || !list) return
+  const size = new ResizeObserver(([entry]) => {
+    list.style.setProperty('--list-dock-height', Math.ceil(entry.contentRect.height) + 'px')
+  })
+  size.observe(node)
+  onCleanup(() => {
+    size.disconnect()
+    list.style.removeProperty('--list-dock-height')
+  })
+})
 onMounted(() => {
   observer = new ResizeObserver(scheduleBounds)
   observer.observe(document.documentElement)
@@ -912,11 +921,11 @@ defineExpose({ open, clear, dismissFront, isDelivering })
       :quick-request="entry.request"
       :quick-answer-disabled="!entry.request || !canUseRequest(entry.group, entry.request)"
       :status-text="
+        requestError(entry) ||
         (entry.request?.submitted && '已提交，等待确认') ||
-        (entry.request && interactionIssue(entry.request)) ||
-        (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
         (entry.request && entry.group.notices.get(entry.request.key)) ||
         entry.group.error ||
+        (entry.request && interactionIssue(entry.request)) ||
         (entry.response
           ? '已提交，等待确认'
           : entry.group.lastStatus === 'waiting'
@@ -939,9 +948,7 @@ defineExpose({ open, clear, dismissFront, isDelivering })
         <p v-if="entry.group.lastStatus === 'waiting'" class="muted">请求状态待核对，暂时无法提交。</p>
         <p v-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>
         <template v-if="entry.request">
-          <p v-if="entry.group.windowErrors.get(entry.request.key)" class="error" role="alert">
-            {{ entry.group.windowErrors.get(entry.request.key) }}
-          </p>
+          <p v-if="requestError(entry)" class="error" role="alert">{{ requestError(entry) }}</p>
           <p v-else-if="entry.group.notices.get(entry.request.key)" class="muted" role="status">
             {{ entry.group.notices.get(entry.request.key) }}
           </p>

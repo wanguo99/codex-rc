@@ -59,9 +59,7 @@ export function useSessionInspector(
       (el) => el.dataset.messageKey === match.key,
     )
     if (!node) return
-    const bounds = node.getBoundingClientRect()
-    const top = viewport.getBoundingClientRect().top
-    viewport.scrollTop += bounds.top - top - (viewport.clientHeight - bounds.height) / 2
+    reader.positionNode(node)
   }
   function stepMessage(direction: number) {
     const matches = messageMatches.value

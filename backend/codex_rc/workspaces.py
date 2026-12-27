@@ -297,6 +297,7 @@ class Workspaces:
         attachment_operation: str | None,
         before_file,
         before_send,
+        creation_mode: str | None = None,
     ):
         m = self.manager
         state = m.require(ident)
@@ -339,7 +340,7 @@ class Workspaces:
                     raise Conflict("任务目标已变化，请刷新。")
 
             check()
-            if from_plan:
+            if from_plan or creation_mode == "start":
                 await verify_native_idle(m, state)
                 check()
             current = (await self.goal(ident))["goal"]
@@ -376,7 +377,7 @@ class Workspaces:
                 # File operations span several round trips. Recheck even when
                 # a second client changed the goal without a notification.
                 check()
-                if from_plan:
+                if from_plan or creation_mode == "start":
                     await verify_native_idle(m, state)
                     check()
                 await self.verify_goal(ident, current)
@@ -384,6 +385,8 @@ class Workspaces:
             params = {"threadId": ident, "origin": "user"}
             if action in {"create", "edit"}:
                 params["objective"] = objective
+                if action == "create" and creation_mode:
+                    params["status"] = "paused" if creation_mode == "paused" else "active"
             elif action in {"pause", "resume"}:
                 if current.get("status") != ("active" if action == "pause" else "paused"):
                     raise Conflict("任务目标状态已变化。")
@@ -403,14 +406,24 @@ class Workspaces:
                 confirmed = isinstance(result, dict) and result.get("cleared") is True
             else:
                 confirmed = isinstance(goal, dict) and goal.get("threadId") == ident
-                if confirmed and (from_plan or attachment_operation or (attached_goal and action == "edit")):
+                if confirmed and (
+                    creation_mode or from_plan or attachment_operation or (attached_goal and action == "edit")
+                ):
                     # A settings or goal notification can precede the response.
                     # A subsequent clear/edit must not resurrect this proposal.
                     confirmed = goal.get("objective") == objective and (
                         state.goal_seq == goal_seq or state.proposals.matches_notice(goal)
                     )
+                if confirmed and creation_mode == "paused":
+                    confirmed = goal.get("status") == "paused"
             if not confirmed:
                 raise UncertainOperation("目标操作结果待核对。")
             if action in ("clear", "edit", "create"):
                 state.proposals.bind_goal(proposal, goal)
             m.changed()
+            if creation_mode == "start" and goal.get("status") == "active":
+                return {
+                    "objective": objective,
+                    "revision": _goal_revision(goal),
+                    "updatedAt": goal.get("updatedAt"),
+                }

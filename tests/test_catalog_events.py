@@ -410,7 +410,8 @@ class CatalogEventTests(CatalogFixture):
         self.assertEqual((rejected_origin["type"], rejected_origin["code"]), ("websocket.close", 1008))
         self.assertEqual((await first_frame(self.b, subprotocols=[]))["code"], 1008)
         self.assertEqual(
-            await first_frame(self.b), {"type": "targets.changed", "targets": {}, "schemaVersion": 2}
+            await first_frame(self.b),
+            {"type": "targets.changed", "targets": {}, "schemaVersion": 2, "transcriptRecoveryV1": True},
         )
         rejected_device = await first_frame(self.b, subprotocols=["codex-rc-v2", "device.foreign"])
         self.assertEqual((rejected_device["type"], rejected_device["code"]), ("websocket.close", 1008))

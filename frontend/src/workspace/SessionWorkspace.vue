@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  provide,
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
@@ -12,9 +11,9 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
-import { conversationHealth } from '../connectionHealth'
-import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
-import { coreSessionsOnly, sshTerminalEnabled } from '../adapters/deployment'
+import { useTranscriptSync } from './transcriptSync'
+import { useTerminalWorkspace } from './terminalWorkspace'
+import { sshTerminalEnabled } from '../adapters/deployment'
 import UpdateProgress from './UpdateProgress.vue'
 import { useServiceUpdates } from './serviceUpdates'
 import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
@@ -64,7 +63,6 @@ import { composerText } from '../domain/composer'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from '../api'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
-import GroupHeader from '../GroupHeader.vue'
 import SessionRow from '../SessionRow.vue'
 import { useScopedPreferences } from './preferencesStore'
 import { isLifecycleBatch } from '../sessionSelection'
@@ -86,13 +84,13 @@ import { useDesktopRail } from './desktopRail'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
+import type { TaskSection } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 import { chatSwipe, listGestures } from './touchNavigation'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
-import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {
@@ -170,7 +168,6 @@ const {
   saving: savingSettings,
   syncError,
   appearance,
-  collapsed,
   theme: resolvedTheme,
   setTheme,
   clearDevice: clearAppearance,
@@ -275,9 +272,8 @@ function toggleListSearch() {
 }
 function showEnvironment(target: string, create = false) {
   dismissOpenSession()
-  filter.value = 'all'
-  search.value = query.value = directoryFilter.value = ''
-  targetFilter.value = target
+  sessionFilters.showDevices(target)
+  search.value = query.value = ''
   mobileChat.value = false
   if (create && props.manageThreads) {
     creationOpen.value = true
@@ -300,9 +296,8 @@ function openNotification(link: SessionLink) {
   }
   dismissOpenSession()
   requestedNotification = link
-  filter.value = 'all'
+  sessionFilters.showDevices()
   search.value = query.value = ''
-  directoryFilter.value = ''
   void refresh()
 }
 defineExpose({
@@ -343,7 +338,7 @@ function navigate(action: RailAction) {
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
-      filter.value = 'all'
+      sessionFilters.showDevices()
       mobileChat.value = false
       break
     case 'connections':
@@ -436,10 +431,8 @@ const {
   sessionFilters,
   filter,
   targetFilter,
-  directoryFilter,
   filterSelection,
   sort,
-  view,
   list,
   archived,
   catalogQuery,
@@ -449,16 +442,11 @@ const {
   groups,
   reorderPeers,
   filterGroups,
-  isCollapsed,
-  toggleSection,
-  allFolded,
-  toggleAllSections,
   clearSearch,
   submitSearch,
   rowIsUnread,
 } = useSessionList({
   canNotify,
-  refreshing: computed(() => refreshing.value || preparingTargets.value.size > 0),
   searchSource: {
     read: (row, terms, signal) => props.adapter.searchHistory(row, terms, signal),
     current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
@@ -466,15 +454,13 @@ const {
     forbidden: forgetForbidden,
   },
   appearance,
-  collapsed,
   environments,
   refs: computed(() =>
     preparingTargets.value.size
       ? refs.value.filter((row) => !preparingTargets.value.has(row.target))
       : refs.value,
   ),
-  archiveEnabled: !coreSessionsOnly,
-  initialArchived: !coreSessionsOnly && !!rememberedSession?.archived,
+  initialArchived: !!rememberedSession?.archived,
   preference: prefs.data,
   inputTime,
   timeSource: {
@@ -492,7 +478,7 @@ function closeQuickActionsOutside(event: PointerEvent) {
   const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
   if (entry?.dataset.sessionKey !== quickActionsRow.value) quickActionsRow.value = null
 }
-watch([filter, directoryFilter, targetFilter, mobile], () => {
+watch([filter, targetFilter, mobile], () => {
   quickActionsRow.value = null
 })
 
@@ -661,62 +647,18 @@ const sendingBubble = computed(
     sendingMessage.value ||
     (commandBusy.value && visibleOutgoing.value.some((item) => item.state === 'submitting')),
 )
-const liveHistoryScope = computed(() => {
-  const scope = selected.value
-  return scope && !archived.value && (!mobile.value || mobileChat.value) && currentRowScope(scope)
-    ? scope
-    : null
-})
-provide(conversationHealth, (target, epoch) => {
-  const scope = liveHistoryScope.value
-  if (!scope || scope.target !== target || scope.epoch !== epoch) return
-  return {
-    live: streamIssue.value
-      ? '已中断，等待重连'
-      : probing.value
-        ? '核验中'
-        : reader.liveReady.value
-          ? '已收到实时快照'
-          : '等待快照',
-    history: reader.historyIssue.value
-      ? '读取失败，请返回对话重试'
-      : reader.busy.value
-        ? '读取中'
-        : reader.historyRead.value
-          ? '最近读取成功'
-          : '未读取',
-  }
-})
-const awaitingMessageId = computed(() =>
-  liveHistoryScope.value
-    ? visibleOutgoing.value.filter((item) => item.state === 'confirmed').at(-1)?.id
-    : undefined,
-)
-// The live stream usually reconciles the bubble before the first read. When
-// storage lags, retry only the selected history, then use the regular refresh.
-const historyRetryDelays = [700, 1800, 4500, 8000]
-watch(awaitingMessageId, (id, _previous, cleanup) => {
-  if (!id) return
-  let timer: number
-  let attempt = 0
-  let cancelled = false
-  function queue() {
-    if (cancelled || awaitingMessageId.value !== id || attempt >= historyRetryDelays.length) return
-    timer = window.setTimeout(
-      async () => {
-        const scope = liveHistoryScope.value
-        if (!scope || cancelled || awaitingMessageId.value !== id) return
-        if (document.visibilityState === 'visible') await reader.load(scope, 'sync')
-        if (!reader.liveReady.value) queue()
-      },
-      reader.liveReady.value ? 2000 : historyRetryDelays[attempt++],
-    )
-  }
-  cleanup(() => {
-    cancelled = true
-    clearTimeout(timer)
-  })
-  queue()
+const transcriptSync = useTranscriptSync({
+  scope() {
+    const scope = selected.value
+    return scope && !archived.value && (!mobile.value || mobileChat.value) && currentRowScope(scope)
+      ? scope
+      : null
+  },
+  reader,
+  visibleOutgoing,
+  streamIssue,
+  probing,
+  versions,
 })
 function clearDeviceData() {
   reader.flushPosition()
@@ -774,6 +716,11 @@ function invalidateAttachmentReads() {
 // Retire the input together with the draft, never the operation journal.
 const inputAccounts = new Map<string, string | null>()
 function discardInputs(target: string) {
+  forgetTerminalTarget(target)
+  // An account can change before the next directory projection. Do not offer a
+  // stale terminal instance during that interval, even if the epoch survives.
+  for (const row of refs.value) if (row.target === target) delete row.thread.terminalSlots
+  if (restoredRow.value?.target === target) delete restoredRow.value.thread.terminalSlots
   drafts.forgetTarget(target)
   outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
   if (selected.value?.target === target) {
@@ -1201,12 +1148,10 @@ const {
 } = useSessionBatch({
   refs,
   groups,
-  view,
   archived,
   selectedEnvironment,
   query,
   filterSelection,
-  isCollapsed,
   lifecycle,
   prefs,
   canDelete: () => props.deleteThreads,
@@ -1217,7 +1162,7 @@ const {
   applyLifecycleResult,
   preferenceError,
   schedule,
-  resetOn: [filter, targetFilter, query, directoryFilter],
+  resetOn: [filter, targetFilter, query],
   closeQuickActions: () => {
     quickActionsRow.value = null
   },
@@ -1299,9 +1244,16 @@ watch(
     if (key && !probing.value && document.visibilityState === 'visible') void commands.refresh(true)
   },
 )
+const taskSection = ref<TaskSection>()
+const floatingPlan = computed(() => taskSection.value === 'plan')
 const closeSwipe = chatSwipe(
   () =>
-    mobile.value && mobileChat.value && managedRow.value && !lifecycleBusy.value && !managementCopying.value
+    mobile.value &&
+    mobileChat.value &&
+    managedRow.value &&
+    !floatingPlan.value &&
+    !lifecycleBusy.value &&
+    !managementCopying.value
       ? rowKey(managedRow.value)
       : undefined,
   () => closeManagement(),
@@ -1323,18 +1275,32 @@ function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
 }
 const menuRow = computed(() => managedRow.value ?? (previewMenu.value ? current.value : undefined))
-const planShortcut = ref(false)
+const canViewPlan = computed(
+  () => !!current.value && !archived.value && lifecycleScopeAvailable(current.value),
+)
 watch(
   management,
-  (entry) => {
-    if (!entry) planShortcut.value = false
+  () => {
+    taskSection.value = undefined
   },
   { flush: 'sync' },
 )
+// A non-modal plan may stay open while the user navigates the workspace.
+watch(
+  () =>
+    floatingPlan.value &&
+    (!canViewPlan.value ||
+      !managedRow.value ||
+      !sameSelection(managedRow.value) ||
+      (mobile.value && !mobileChat.value)),
+  (invalid) => {
+    if (invalid) closeManagement(false)
+  },
+)
 function viewPlan(event: MouseEvent) {
-  if (!current.value || !lifecycleScopeAvailable(current.value)) return
+  if (!current.value || !canViewPlan.value || floatingPlan.value) return
   openManagement(current.value, event)
-  planShortcut.value = !!management.value
+  if (management.value) taskSection.value = 'plan'
 }
 function discussPlan() {
   const row = managedRow.value
@@ -1363,7 +1329,7 @@ const workspaceModalOpen = computed(
     !!quotaRef.value ||
     !!uploadOffer.value ||
     creationOpen.value ||
-    !!management.value ||
+    (!!management.value && !floatingPlan.value) ||
     !!detailRef.value ||
     !!historySearchRef.value ||
     !!recordContext.value ||
@@ -1455,11 +1421,9 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
   if (!threadId || !lifecycleCurrent(scope)) return
   creationOpen.value = false
   if (result.action !== 'create' || archived.value) {
-    const wasDevice = !!targetFilter.value
-    if (filter.value !== 'loaded') filter.value = 'all'
+    if (filter.value !== 'loaded') sessionFilters.showDevices(targetFilter.value ? scope.target : '')
     search.value = ''
     query.value = ''
-    if (wasDevice) targetFilter.value = scope.target
   }
   // The blank thread may be usable before the saved catalog first includes it.
   void open({ target: scope.target, epoch: scope.epoch, threadId })
@@ -1492,7 +1456,7 @@ const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReor
   currentRow,
   changePreference,
   showToast,
-  resetOn: [filter, targetFilter, query, directoryFilter, view, batchMode],
+  resetOn: [filter, targetFilter, query, batchMode],
 })
 // A verified pending index can arrive before the next catalogue page.
 // Only project badges here. Keep command eligibility on the native snapshot.
@@ -1516,11 +1480,6 @@ function rowAttention(row: Row) {
 function openRowInteraction(row: Row, event: MouseEvent) {
   const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
   if (item) chooseInteraction(item, event)
-}
-function selectSessionTab(tab: 'all' | 'active' | 'directory') {
-  if (batchBusy.value || lifecycleBusy.value) return
-  if (tab !== 'active') view.value = tab === 'directory' ? 'directory' : 'flat'
-  filter.value = tab === 'active' ? 'loaded' : 'all'
 }
 const scanScopes = computed(() =>
   catalog.value.flatMap((result) =>
@@ -1549,7 +1508,6 @@ const {
     !lifecycleBusy.value &&
     !props.connectionsLocked
       ? JSON.stringify([
-          view.value,
           archived.value,
           selectedEnvironment.value,
           scanScopes.value.map((s) => [s.target, s.epoch]),
@@ -1620,7 +1578,8 @@ const {
 })
 function clearDeniedTarget(target: string, manageable: Set<string>) {
   manageable.delete(target)
-  outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
+  inputAccounts.delete(target)
+  discardInputs(target)
   drafts.prune({}, manageable)
   denyPendingTarget(target)
   replaceCatalog(target, { kind: 'unavailable', target })
@@ -1679,7 +1638,7 @@ const usage = useUsage(async (scope, signal) => {
 const quota = computed(() => usage.value(selected.value))
 function pullUsage() {
   const scope = selected.value
-  if (!coreSessionsOnly && scope && !archived.value && currentRowScope(scope)) void usage.pull(scope)
+  if (scope && !archived.value && currentRowScope(scope)) void usage.pull(scope)
 }
 watch([selected, archived], pullUsage)
 const {
@@ -1788,12 +1747,31 @@ function report(e: unknown) {
   if (e instanceof ApiError && e.status === 401) expire()
   else error.value = (e as Error).message
 }
+const {
+  SshTerminal,
+  terminal,
+  terminalWindow,
+  terminalLabel,
+  refreshTerminal,
+  openTerminal,
+  forgetTerminal,
+  forgetTerminalTarget,
+  reportTerminal,
+  rememberTerminal,
+} = useTerminalWorkspace({
+  current,
+  versions,
+  environments,
+  archived,
+  workspaceModalOpen,
+  device: () => props.identity.deviceId,
+  valid: (row) => writeReady() && !!currentRow(row),
+  showToast,
+})
 function forgetForbidden(scope: SessionRef) {
   if (sameSelection(scope)) waitingKey = unloadedKey = ''
   reader.forget(scope)
-  if (terminalWindow.value) terminalWindow.value.closeScope(scope)
-  else if (terminal.value && rowKey(terminal.value) === rowKey(scope)) terminal.value = null
-  delete terminalStates.value[rowKey(scope)]
+  forgetTerminal(scope)
   if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
   const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
   catalog.value = catalog.value.map((result) => {
@@ -2341,7 +2319,6 @@ function verifyForeground() {
     if (interactionConnected({ target, epoch })) queuePendingRefresh({ target, epoch })
   }
 }
-let interruptedRead: SessionRef | null = null
 const event = createWorkspaceEventHandler({
   versions,
   catalog,
@@ -2392,26 +2369,14 @@ const event = createWorkspaceEventHandler({
       void refreshMutes()
     }
     streamIssue.value = null
-    const scope = interruptedRead
-    interruptedRead = null
-    if (
-      scope &&
-      scope === liveHistoryScope.value &&
-      versions.value?.[scope.target]?.epoch === scope.epoch &&
-      document.visibilityState === 'visible'
-    )
-      void reader.load(scope, 'gap')
+    transcriptSync.connected()
   },
   disconnected(issue) {
     // A retry may fail before the replacement server has opened its listener.
     if (!streamIssue.value || issue === 'update') streamIssue.value = issue
-    if (issue === 'update') {
-      if (reader.busy.value) interruptedRead = liveHistoryScope.value
-      reader.cancelRead()
-    }
+    transcriptSync.disconnected(issue === 'update')
     disconnectPending(probing.value)
     liveActivity.value = null
-    reader.clearLive()
     emit('degraded')
     usage.disconnected()
   },
@@ -2475,8 +2440,7 @@ onMounted(() => {
   interval = window.setInterval(() => {
     if (document.visibilityState !== 'visible' || probing.value) return
     retryMutes()
-    const scope = liveHistoryScope.value
-    if (scope && (!reader.liveReady.value || awaitingMessageId.value)) void reader.load(scope, 'sync')
+    transcriptSync.poll()
     schedule()
     if (quotaRecovery.value) {
       void commands.refresh()
@@ -2507,49 +2471,6 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   clearInterval(interval)
 })
-const SshTerminal = defineAsyncComponent({
-  loader: () => import('./SshTerminal.vue'),
-  onError(_, __, fail) {
-    terminal.value = null
-    showToast('终端加载失败，请刷新页面后重试。')
-    fail()
-  },
-})
-const terminal = ref<(SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }) | null>(
-  null,
-)
-watch(
-  terminal,
-  (scope, _, cleanup) => {
-    if (!scope) return
-    function cancelOpening() {
-      if (!terminalWindow.value) terminal.value = null
-    }
-    window.addEventListener('pagehide', cancelOpening)
-    cleanup(() => {
-      window.removeEventListener('pagehide', cancelOpening)
-      scope.pending.cancel()
-    })
-  },
-  { flush: 'sync' },
-)
-const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
-const terminalStates = ref<Record<string, string>>({})
-function openTerminal() {
-  const row = current.value
-  if (!row || !sshTerminalEnabled || archived.value || row.loaded === false || workspaceModalOpen.value)
-    return
-  const env = environments.value.find((item) => item.target === row.target)
-  if (env?.terminalRestricted) return showToast(controlOnlyMessage)
-  if (terminal.value && rowKey(terminal.value) === rowKey(row)) return terminalWindow.value?.show()
-  terminal.value = {
-    target: row.target,
-    threadId: row.threadId,
-    epoch: row.epoch,
-    label: env?.label || 'SSH 终端',
-    pending: prepareTerminal(props.identity.deviceId),
-  }
-}
 </script>
 <template>
   <WorkspaceFrame
@@ -2563,7 +2484,7 @@ function openTerminal() {
     :mobile-chat="mobileChat"
     :chat-scope="current ? rowKey(current) : undefined"
     @chat-back="backToList"
-    @preview-menu="previewMenu = $event"
+    @preview-menu="!floatingPlan && (previewMenu = $event)"
     @chat-menu="current && openManagement(current, chatHeader?.menuButton() ?? null)"
     :rail-open="railOpen"
     :content-inactive="workspaceModalOpen || !!activePanel"
@@ -2656,7 +2577,7 @@ function openTerminal() {
         :scan-disabled="scanDisabled"
         @toggle-search="toggleListSearch"
         @scan="scan"
-        :can-batch="!coreSessionsOnly"
+        can-batch
         :can-create="!!createTargets.length"
         :create-disabled="batchBusy || lifecycleBusy || recovering || connectionsLocked"
         @create="openCreate"
@@ -2664,11 +2585,8 @@ function openTerminal() {
         :batch-busy="batchBusy || lifecycleBusy"
         :sort="sort"
         :sort-options="SORT_OPTIONS"
-        :foldable="view === 'directory' && !!groups.length"
-        :folded="allFolded"
         @batch="batchMode = !batchMode"
         @sort="sort = ($event.target as HTMLSelectElement).value as SortMode"
-        @fold="toggleAllSections"
       >
         <template #search>
           <form
@@ -2827,15 +2745,7 @@ function openTerminal() {
           v-for="group in listSections"
           :key="group?.id ?? 'pending'"
           :aria-label="group ? undefined : '待处理交互列表'"
-          :class="
-            group
-              ? [
-                  'thread-group',
-                  view === 'directory' ? 'folder-section' : 'flat-section',
-                  { 'pinned-section': group.pinned },
-                ]
-              : 'reader-attention'
-          "
+          :class="group ? ['thread-group', { 'pinned-section': group.pinned }] : 'reader-attention'"
         >
           <template v-if="!group">
             <strong>待处理交互</strong>
@@ -2851,26 +2761,13 @@ function openTerminal() {
               >
             </button>
           </template>
-          <GroupHeader
-            v-else-if="view === 'directory'"
-            :label="(group.pinned ? '置顶 · ' : '') + group.label + ' · ' + (group.cwd || '未知目录')"
-            :path="group.cwd"
-            :count="group.rows.length"
-            :pending="group.rows.filter(rowAttention).length"
-            :collapsed="isCollapsed(group)"
-            :selected="group.rows.some((row) => selected && rowKey(selected) === rowKey(row))"
-            :foldable="true"
-            @toggle="toggleSection(group)"
-          />
-          <div
-            v-if="group && (view === 'flat' || !isCollapsed(group))"
-            :class="{ 'folder-children': view === 'directory' }"
-          >
+          <div v-else>
             <SessionRow
               v-for="row in group.rows"
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
-              :terminal-state="terminalStates[rowKey(row)]"
+              :terminal-state="terminalLabel(row)"
+              @refresh-terminal="refreshTerminal(row)"
               :thread="row.thread"
               :search-excerpt="scans.get(rowKey(row))?.excerpt"
               :attention="rowAttention(row)"
@@ -2890,12 +2787,9 @@ function openTerminal() {
                       pin: !archived
                         ? { disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)] }
                         : undefined,
-                      rename:
-                        !coreSessionsOnly && manageThreads
-                          ? {
-                              disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'rename'),
-                            }
-                          : undefined,
+                      rename: manageThreads
+                        ? { disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'rename') }
+                        : undefined,
                       delete:
                         !archived && deleteThreads
                           ? {
@@ -2948,11 +2842,6 @@ function openTerminal() {
           加载更多会话<span> · {{ label(page.target) }}</span>
         </button>
       </div>
-      <WorkspaceSessionTabs
-        :disabled="batchBusy || lifecycleBusy"
-        :view="filter === 'loaded' ? 'active' : view === 'directory' ? 'directory' : 'all'"
-        @select="selectSessionTab"
-      />
     </template>
     <template #chat>
       <WorkspaceChatHeader
@@ -2961,6 +2850,9 @@ function openTerminal() {
         :mobile="mobile"
         @fullscreen="toggleFullscreen"
         :thread="headerThread"
+        :plan="canViewPlan"
+        :plan-open="floatingPlan"
+        @plan="floatingPlan ? closeManagement() : viewPlan($event)"
         :terminal="sshTerminalEnabled && !!current && !archived && current.loaded !== false"
         @terminal="openTerminal"
         :initials="headerThread ? initials(headerThread) : ''"
@@ -2969,7 +2861,7 @@ function openTerminal() {
         :quick="!!(dockInteractions && selectedPending)"
         :cold="archived || current?.loaded === false"
         :live="!!versions && connected"
-        :menu-open="!!management"
+        :menu-open="!!management && !taskSection"
         @back="backToList"
         @quick="selectedPending && chooseInteraction(selectedPending, $event)"
         @menu="current && openManagement(current, $event)"
@@ -3120,7 +3012,7 @@ function openTerminal() {
             恢复上次草稿
           </button>
           <ComposerStatus
-            v-if="statusThread && !coreSessionsOnly"
+            v-if="statusThread"
             :thread="statusThread"
             :retry="transcript?.turns.find((turn) => turn.id === statusThread?.activeTurnId)?.retryProgress"
             :enabled="planMode.enabled.value"
@@ -3146,7 +3038,7 @@ function openTerminal() {
             "
             :can-send-template="inputReady"
             :message-state="messageInput"
-            :can-paste-files="!coreSessionsOnly && inputReady"
+            :can-paste-files="inputReady"
             @paste-files="pasteFiles"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
@@ -3154,7 +3046,7 @@ function openTerminal() {
             @keydown="composerKey"
             @send-template="send"
           >
-            <template v-if="!coreSessionsOnly" #attachment>
+            <template #attachment>
               <div class="attachment-split" @keydown.esc.stop.prevent="projectFileOptions = false">
                 <button
                   class="outline attach-button"
@@ -3189,7 +3081,7 @@ function openTerminal() {
                 </div>
               </div>
             </template>
-            <template v-if="!coreSessionsOnly" #stop
+            <template #stop
               ><button
                 v-if="commands.control.value?.thread.activeTurnId"
                 class="outline composer-stop"
@@ -3255,7 +3147,7 @@ function openTerminal() {
           class="reader-inline-interaction"
         />
         <SessionStatusBar
-          v-if="selected && !archived && statusThread && !coreSessionsOnly"
+          v-if="selected && !archived && statusThread"
           :key="rowKey(selected)"
           :thread="statusThread"
           :limits="quota.limits"
@@ -3412,13 +3304,13 @@ function openTerminal() {
     <SessionManagement
       v-else-if="menuRow"
       :key="rowKey(menuRow) + ':' + Number(previewMenu)"
-      :initial-section="planShortcut ? 'plan' : undefined"
+      v-model:section="taskSection"
       v-on="closeSwipe"
-      :inert="previewMenu"
+      :inert="previewMenu || (floatingPlan && (workspaceModalOpen || !!activePanel || drawerOpen))"
       :aria-hidden="previewMenu || undefined"
-      :anchor="mobile ? null : managementAnchor"
+      :anchor="mobile && !taskSection ? null : managementAnchor"
       :progress="
-        !coreSessionsOnly && !archived && menuRow.loaded !== false && lifecycleScopeAvailable(menuRow)
+        !archived && lifecycleScopeAvailable(menuRow)
           ? {
               scope: menuRow,
               adapter: props.adapter,
@@ -3440,13 +3332,13 @@ function openTerminal() {
       "
       :environment="menuRow.label"
       :archived="archived"
-      :actions="coreSessionsOnly ? [] : previewMenu ? actionsFor(menuRow) : managementActions"
+      :actions="previewMenu ? actionsFor(menuRow) : managementActions"
       :busy="lifecycleBusy || managementCopying"
       :notice="managementNotice"
       :error="managementError"
       :pending="managementPending"
       :can-copy="lifecycleScopeAvailable(menuRow)"
-      :can-inspect="!coreSessionsOnly && !!current && rowKey(current) === rowKey(menuRow)"
+      :can-inspect="!!current && rowKey(current) === rowKey(menuRow)"
       :preferences="
         prefs.editable(menuRow)
           ? {
@@ -3480,7 +3372,6 @@ function openTerminal() {
     <InteractionDock
       :ref="bindInteractionDock"
       :inert="drawerOpen || workspaceModalOpen || !!activePanel"
-      :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
         [
@@ -3582,7 +3473,8 @@ function openTerminal() {
     ref="terminalWindow"
     :scope="terminal"
     :versions="versions"
-    @status="(scope, state) => (terminalStates[rowKey(scope)] = state)"
+    @status="reportTerminal"
+    @inventory="rememberTerminal"
     :resume-id="
       !archived &&
       current?.target === terminal.target &&

@@ -17,6 +17,7 @@ import time
 from contextlib import contextmanager
 
 from rust_contract import finish, verify_test_store
+from rust_stubs import inventory
 from rust_cli import auth_check, free_port, start
 from rust_fixture import (
     Fixture,
@@ -41,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 async def browser_check(**data):
     browser = await asyncio.create_subprocess_exec(
-        "node", "frontend/tests/rust-server.mjs", stdin=subprocess.PIPE, cwd=ROOT
+        "node", "scripts/rust-browser.mjs", stdin=subprocess.PIPE, cwd=ROOT
     )
     await asyncio.wait_for(browser.communicate(json.dumps(data).encode()), 100)
     assert browser.returncode == 0
@@ -54,7 +55,8 @@ async def exercise(executable, profile, url, root, password, browser):
         with start(executable, profile) as second:
             assert not second
             path, epoch = await connection_check(host, url, root, password)
-            await session_check(host, url, root, password, path, epoch)
+            stubs = await asyncio.to_thread(inventory, executable, url, root)
+            await session_check(host, url, root, password, path, epoch, stubs)
             if browser:
                 host.running = True
                 await host.emit("turn/started", turn={"id": TURN, "status": "inProgress", "items": []})
@@ -313,14 +315,14 @@ async def proxy_smoke(executable, browser=False):
             if browser:
                 profile.write_text(
                     f"port={port}\nconfig_dir='mobile'\nssh_direct_only=true\n"
-                    f"ssh_auto_first_use_networks=['{address}/32']\n"
+                    "macos_ssh_known_hosts='macos'\nwindows_ssh_known_hosts='windows'\n"
                 )
                 with start(executable, profile) as initial:
                     password = auth_check(url, parent / "mobile", initial)
                     await browser_check(
                         url=url,
                         password=password,
-                        mac={"address": address, "password": secret, "pin": pin.get_fingerprint()},
+                        mac={"address": address, "password": secret},
                     )
 
 

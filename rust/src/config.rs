@@ -21,6 +21,9 @@ pub struct Cli {
     pub check: bool,
     #[arg(long)]
     pub package_info: bool,
+    /// Print the outstanding v2 HTTP routes as JSON without opening a data directory.
+    #[arg(long, conflicts_with_all = ["check", "package_info"])]
+    pub list_stubs: bool,
     #[command(subcommand)]
     pub command: Option<Command>,
 }

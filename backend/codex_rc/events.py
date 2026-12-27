@@ -28,6 +28,7 @@ class TranscriptSubscribe(ClientFrame):
     subscription: Sequence
     scope: TranscriptScope | None
     activity: bool = False
+    transcriptRecoveryV1: bool = False
 
 
 class WorkbenchVisibility(ClientFrame):
@@ -70,7 +71,7 @@ def client_message(raw: str) -> TranscriptSubscribe | WorkbenchPing | WorkbenchV
 
 
 def event_contract(version):
-    from .schemas import CommandActivity
+    from .schemas import CommandActivity, TerminalSlot
 
     class TargetVersion(BaseModel):
         epoch: str
@@ -82,6 +83,7 @@ def event_contract(version):
         type: Literal["targets.changed"]
         schemaVersion: Literal[2] = 2
         targets: dict[str, TargetVersion]
+        transcriptRecoveryV1: bool = False
 
     class LiveItem(BaseModel):
         id: str
@@ -138,6 +140,10 @@ def event_contract(version):
         threadId: str
         reset: bool
         turns: list[LiveTurn] = Field(max_length=2)
+        streamId: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+        seq: Sequence | None = None
+        baseSeq: Sequence | None = None
+        resetReason: Literal["initial", "window", "gap", "reattach"] | None = None
         activity: LiveActivity | None = None
         collaboration: LiveCollaboration | None = None
 
@@ -158,6 +164,15 @@ def event_contract(version):
             "x-visibility": "workbench.visibility reports this authenticated tab only. A visible tab renews every 20 seconds. Suppress automatic notifications for this device until hidden, disconnected or expired after 45 seconds.",
             "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
             "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
+            "x-transcript-recovery": (
+                "Only after targets.changed advertises transcriptRecoveryV1:true may a client opt in "
+                "with transcriptRecoveryV1:true on transcript.subscribe. Each subscription starts a "
+                "distinct streamId at seq 1 with a bounded reset. Resets carry resetReason and no "
+                "baseSeq. Text patches depend on baseSeq and advance seq by one. Metadata-only "
+                "updates keep seq equal to baseSeq. A missing predecessor requires a fresh "
+                "subscription. Delivery order never establishes native history continuity. "
+                "There is no cross-connection replay."
+            ),
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
             "x-collaboration": "The selected attached thread reports its collaboration mode and opaque revision on subscription and on change. A mode-only patch has reset=false and no turns. Missing or null collaboration provides no update. Recheck the selected control on a mismatch. A notification never authorizes a write.",
             "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes.",
@@ -187,6 +202,7 @@ def event_contract(version):
                 "slot?",
                 "instance?",
             ],
+            "inspect": ["targetId", "threadId", "epoch", "pageId"],
             "resize": ["cols", "rows"],
             "close": [],
             "end": ["instance"],
@@ -203,12 +219,21 @@ def event_contract(version):
                 "slot?",
                 "instances?",
                 "resumed?",
+                "inspect?",
             ],
             "error": ["code"],
             "idle": [],
-            "status": ["state"],
-            "ended": [],
+            "status": ["state", "slots?", "confirmedAt?"],
+            "inventory": ["slots"],
+            "ended": ["confirmedAt?"],
         },
+        "inspection": (
+            "As the first frame, scoped inspect reads managed slots without opening a PTY, "
+            "returns inventory and closes. After ready.inspect is true, inspect carries only "
+            "its type and uses the attached scope. Null slots mean a failed refresh. "
+            "Keep prior observations. confirmedAt uses Unix milliseconds."
+        ),
+        "slots": {"type": ["array", "null"], "maxItems": 4, "items": TerminalSlot.model_json_schema()},
         "binary": "PTY bytes after ready only. Input <= 65536 bytes per frame. No input replay. Slot 0 selects an existing managed terminal or creates the first one; slots 1-4 require an exact instance for reattachment. Close detaches; only end terminates a matching managed instance.",
     }
     return result

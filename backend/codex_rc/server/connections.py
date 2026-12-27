@@ -226,6 +226,10 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             ).rowcount:
                 raise HTTPException(409, "环境名称已变化，请刷新后重试。")
         repo.audit(identity, "target.rename", "success", target_id)
+        if current := connections.active.get(target_id):
+            # Subsequent native notifications must use the new configuration
+            # even if no browser has read this target since it was renamed.
+            connections.thread_store.scope(current)
         return connections.target_views(identity, target_id)[0]
 
     @app.delete("/api/v2/targets/{target_id}", response_model=AcceptedResponse)

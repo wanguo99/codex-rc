@@ -14,6 +14,7 @@ mod rpc;
 mod sessions;
 mod ssh;
 mod store;
+mod stubs;
 mod targets;
 mod tls;
 mod tokens;
@@ -48,6 +49,10 @@ async fn shutdown() -> std::io::Result<()> {
 #[tokio::main(worker_threads = 4)]
 async fn main() -> Result<()> {
     let args = Cli::parse();
+    if args.list_stubs {
+        println!("{}", stubs::inventory());
+        return Ok(());
+    }
     if args.package_info {
         println!(
             "{}",

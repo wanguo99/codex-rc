@@ -29,7 +29,6 @@ export interface Appearance {
   railPinned: boolean
   statusFields: StatusField[]
   renderAllMessages: boolean
-  sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
   mutedSessions: SessionScope[]
@@ -53,7 +52,6 @@ export const STATUS_FIELDS: StatusField[] = [
 export const LIST_WIDTH = { min: 240, max: 480, default: 348 }
 export const CHAT_WIDTH = { min: 50, max: 100, default: 90 }
 const KEY = 'codex-rc.appearance.v1'
-const LAYOUT_VERSION = 2
 const PALETTE_VERSION = 2
 export function defaults(): Appearance {
   return {
@@ -63,7 +61,6 @@ export function defaults(): Appearance {
     railPinned: false,
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
-    sessionLayout: 'flat',
     sessionSort: 'recent',
     autoInteractionPopup: true,
     mutedSessions: [],
@@ -97,12 +94,6 @@ export function loadAppearance(key = KEY): Appearance {
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
         : [...STATUS_FIELDS],
       renderAllMessages: data.renderAllMessages === true,
-      // The previous release saved the directory default even without a user choice.
-      // Migrate those legacy values once; subsequent explicit choices persist.
-      sessionLayout:
-        data.sessionLayoutVersion === LAYOUT_VERSION && data.sessionLayout === 'directory'
-          ? 'directory'
-          : 'flat',
       sessionSort: isSortMode(data.sessionSort) ? data.sessionSort : 'recent',
       mutedSessions: readSessions(oldMutes ? data.popupExceptions : data.mutedSessions),
       pushFollowsPopup: data.pushFollowsPopup === true,
@@ -124,7 +115,6 @@ export function saveAppearance(value: Appearance, key = KEY) {
       key,
       JSON.stringify({
         ...value,
-        sessionLayoutVersion: LAYOUT_VERSION,
         themePaletteVersion: PALETTE_VERSION,
       }),
     )

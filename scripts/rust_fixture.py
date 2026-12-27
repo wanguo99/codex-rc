@@ -393,11 +393,14 @@ def workbench(c, url, root, device):
     )
 
 
-async def session_check(host, url, root, password, path, epoch):
+async def session_check(host, url, root, password, path, epoch, stubs):
+    from rust_stubs import exercise_stubs
+
     async with login(url, root, password) as c:
         base = path + "/threads"
         live = base + "/" + ACTIVE
         target = path.split("/")[1]
+        await exercise_stubs(c, stubs, host, target, ACTIVE, epoch)
 
         def op(**fields):
             return {"operationId": str(uuid4()), "connectionEpoch": epoch, **fields}
@@ -777,10 +780,13 @@ async def proxy_check(url, root, password, address, ports, secret, work):
             del reader.headers["X-RC-Device"]
             reader.headers["X-RC-Device"] = success(await reader.get("auth/session"))["deviceId"]
             assert success(await reader.get("targets"))["items"] == []
+            assert (await reader.get("admin/account-tickets")).status_code == 403
+            assert (await reader.post("admin/users/generated", json={})).status_code == 403
             other = await enroll(reader, "macos", "alpha")
             for client, foreign in ((reader, first), (owner, other)):
-                for suffix in ("/active-threads", "/credentials", "/status", "/threads"):
+                for suffix in ("/active-threads", "/credentials", "/status", "/threads", "/limits"):
                     assert (await client.get(f"targets/{foreign['targetId']}" + suffix)).status_code == 404
+                assert (await client.post(f"targets/{foreign['targetId']}/batch", json={})).status_code == 404
             a, b = await asyncio.gather(view(owner, first), view(reader, other))
             r1, r2 = await asyncio.gather(owner.post(a[0], json=a[1]), reader.post(b[0], json=b[1]))
             assert sorted([r1.status_code, r2.status_code]) == [200, 409], (r1.status_code, r2.status_code)

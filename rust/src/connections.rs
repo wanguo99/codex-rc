@@ -771,6 +771,12 @@ async fn enroll(
     axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
     Json(form): Json<Enrollment>,
 ) -> Api<(StatusCode, Json<Value>)> {
+    if !matches!(
+        form.credential,
+        Input::Password { .. } | Input::PrivateKey { .. }
+    ) {
+        return Err(BAD);
+    }
     let (os, login) = match (
         uri.path().rsplit('/').next(),
         form.linux_user,
@@ -813,11 +819,6 @@ async fn bindings(State(app): State<App>, user: User) -> Api {
         .collect::<Vec<_>>();
     Ok(Json(json!({"items":items})))
 }
-async fn requests(_user: User) -> Api {
-    // This server accepts direct enrollment only.
-    Ok(Json(json!({"items":[]})))
-}
-
 async fn list(State(app): State<App>, user: User) -> Api {
     let items = targets::list(&app, &user)
         .await?
@@ -879,6 +880,9 @@ async fn begin(
 ) -> Api<(StatusCode, Json<Value>)> {
     let _lease = app.hub.lease(&target)?;
     let t = targets::get(&app, &user, &target).await?;
+    if matches!(form, Input::Dedicated { .. } | Input::Candidate { .. }) {
+        return Err(crate::stubs::UNAVAILABLE);
+    }
     if app.hub.current(&t)?.is_some() {
         return Err(STALE);
     }
@@ -1085,7 +1089,6 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/targets", get(list))
         .route("/approved-bindings", get(bindings))
-        .route("/environment-requests", get(requests))
         .route("/targets/{target}", get(view).patch(rename).delete(remove))
         .route("/enroll-ssh", post(enroll))
         .route("/enroll-windows-ssh", post(enroll))

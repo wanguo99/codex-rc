@@ -12,7 +12,6 @@ import {
 } from '../types'
 import { operationRecord, lifecycleRecord, batchResults, type OperationView } from './operationReceipts'
 import { parseVersions, subscribeEvents } from './events'
-import { coreSessionsOnly } from './deployment'
 import type {
   InteractionSnapshot,
   TranscriptQuery,
@@ -158,7 +157,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: !!identity,
       manageThreads: !!identity && !value.mustChangePassword,
-      deleteThreads: !coreSessionsOnly && !!identity && !value.mustChangePassword,
+      deleteThreads: !!identity && !value.mustChangePassword,
       accountTickets: value.accountTickets === true,
       accountRecovery: value.accountRecovery === true,
       publicRegistration: value.publicRegistration === true,
@@ -293,9 +292,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     const { sshPlatform, socketPath } = status.binding
     await this.readPendingIndex(scope, signal)
     if (sshPlatform === 'windows' && socketPath === 'windows-default') return { kind: 'windows-default' }
-    if (sshPlatform === 'macos' && socketPath === 'macos-default') return { kind: 'macos-default' }
-    if ((sshPlatform === 'linux' || !sshPlatform) && socketPath.startsWith('/'))
-      return { kind: 'unix', path: socketPath }
+    if (sshPlatform !== 'windows' && socketPath.startsWith('/')) return { kind: 'unix', path: socketPath }
     throw new Error('连接的 Socket 路径无效。')
   }
   async searchHistory(
@@ -327,7 +324,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
   ) {
     const path = '/api/v2' + threadPath(ref) + '/goal'
     const { id, value } = await submitOperation(path, ref, change, onId, 'PATCH')
-    return operationRecord(value, id, ref, 'goal')
+    return { ...operationRecord(value, id, ref, 'goal'), goalStart: value.goalStart ?? undefined }
   }
   async readCollaboration(ref: SessionRef, signal: AbortSignal) {
     const result = await get<Schema<'TargetCollaboration'>>(
@@ -351,10 +348,13 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       hasChildren: !!result.children,
       plan: result.plan,
       lastPlan: result.lastPlan,
+      planConfirmedAt: result.planConfirmedAt,
+      lastPlanConfirmedAt: result.lastPlanConfirmedAt,
       proposal: result.proposal,
       proposalPending: result.proposalPending,
       adoptedProposal: result.adoptedProposal,
       attachmentSupported: result.goal?.attachmentSupported === true,
+      creationModes: result.goal?.creationModes === true,
       goal: result.goal?.goal ?? null,
       unavailable: section ? section !== 'plan' && !result[section] : !result.children || !result.goal,
     }
@@ -679,7 +679,7 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
     return {
       ...control,
       targetRevision: environment?.configRevision,
-      settingsPermitted: permitted && !coreSessionsOnly,
+      settingsPermitted: permitted,
       approvalPermitted: permitted,
       permitted,
       operations,

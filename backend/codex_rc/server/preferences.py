@@ -17,7 +17,8 @@ from ..rpc import RpcError
 from .appearance import read_appearance
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
-from .personal import personal_db
+from .personal import personal_db, thread_deleted
+from .thread_store import ThreadStore
 from .thread_preferences import TargetPreferences, ThreadId, ThreadPreferenceCleanup
 
 
@@ -196,6 +197,15 @@ class PreferenceService:
             current, _ = self.stored(db, owner, target, scope)
             if current != revision:
                 raise Conflict("其他设备已更新偏好，请刷新后重试。")
+            # A cleanup writes the deletion marker before taking this same
+            # writer lock. A late first pin must not sneak in after cleanup.
+            if added := data.refs() - old.refs():
+                with personal_db(self.repo.path, timeout=0) as personal:
+                    removed = personal.execute(
+                        "SELECT thread FROM thread_deletions WHERE target=? AND scope=?", (target, scope)
+                    )
+                    if not added.isdisjoint(row[0] for row in removed):
+                        raise StaleScope("会话已删除，请刷新。")
             db.execute(
                 """INSERT INTO central_preferences VALUES (?,?,?,?,?,?)
                 ON CONFLICT(target_id,workspace_id,user_id,account_scope) DO UPDATE SET
@@ -230,6 +240,8 @@ class PreferenceService:
             with personal_db(self.repo.path, timeout=0) as db:
                 key = (target, scope, ident, archived)
                 db.execute("BEGIN IMMEDIATE" if change else "BEGIN")
+                if thread_deleted(db, target, scope, ident):
+                    raise StaleScope("会话已删除，请刷新。")
                 settings = read_appearance(db, self.repo.path, owner).settings
                 if settings and not settings.syncReading:
                     raise ReadingDisabled("已关闭跨设备阅读进度同步。")
@@ -317,6 +329,7 @@ class PreferenceSlots:
 
 def install_preference_routes(app, service: PreferenceService, require):
     connections = service.connections
+    connections.thread_store = ThreadStore(service)
     connections.thread_cleanup = ThreadPreferenceCleanup(connections, service.scope_key)
     slots = PreferenceSlots()
 

@@ -32,6 +32,8 @@ function evaluate() {
     return
   }
   if (el.contains(document.activeElement)) return
+  const selection = window.getSelection()
+  if (selection && !selection.isCollapsed && selection.containsNode(el, true)) return
   if (rendered.value) {
     measure()
     if (measured.value > 0) rendered.value = false

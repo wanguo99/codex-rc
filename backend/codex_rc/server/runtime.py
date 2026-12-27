@@ -31,6 +31,7 @@ from .repository import WebIdentity
 from .ssh_connector import SSHAppServerTransport
 from .ssh_credentials import temporary_credential
 from .schemas import PrivateKeyConnect
+from .thread_store import ThreadMemory
 
 
 class ConnectionLimit(Exception):
@@ -87,6 +88,7 @@ class ActiveConnection:
     verified_since: float = 0.0
     automatic: bool = False
     terminal_restricted: bool = False
+    thread_memory: ThreadMemory = field(default_factory=ThreadMemory, init=False, repr=False)
 
     def __post_init__(self):
         self.usage = Usage(self.manager)
@@ -112,8 +114,11 @@ class TargetConnections:
         self.on_connection_lost = lambda target: None
         self.on_notice = lambda *args: None
         self.thread_cleanup = None
+        self.thread_store = None
 
     def on_thread_deleted(self, target, ident):
+        if entry := self.active.get(target):
+            entry.thread_memory.discard(ident)
         if self.thread_cleanup:
             self.thread_cleanup.enqueue(target, ident)
 
@@ -337,6 +342,20 @@ class TargetConnections:
         manager.on_disconnect = disconnected
         manager.on_notice = lambda *args: self.on_notice(entry, *args)
         manager.on_thread_deleted = deleted
+        if self.thread_store:
+            self.thread_store.scope(entry)
+            manager.restore_dismissals = lambda state: self.thread_store.restore_dismissals(entry, state)
+
+            def plan(state):
+                if (
+                    self.active.get(target) is entry
+                    and entry.online
+                    and manager.synchronized
+                    and not entry.rpc.closed.is_set()
+                ):
+                    self.thread_store.plans.observe(entry, state)
+
+            manager.on_plan = plan
         if entry.online:
             manager.connected = manager.synchronized = True
         self.active[target] = entry
@@ -996,6 +1015,8 @@ class TargetConnections:
         await asyncio.gather(*(self.stop(t) for t in set(self.active) | set(self.recovering)))
         if self.thread_cleanup:
             await self.thread_cleanup.drain()
+        if self.thread_store:
+            await self.thread_store.plans.drain()
 
     def reader(self, owner, target):
         with self.registry.repo.db() as db:

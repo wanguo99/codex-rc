@@ -1,9 +1,11 @@
 // Live HTTP/WSS checks against scripts/test-rust-server.py's isolated binary.
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { createRequire } from 'node:module'
 import { stdin } from 'node:process'
 import { json } from 'node:stream/consumers'
 
+// Use the workspace's locked Playwright without modifying any web source or tests.
+const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
 const { url, password, mac } = await json(stdin)
 assert.match(url, /^https:\/\/127\.0\.0\.1:\d+$/)
 const browser = await chromium.launch()
@@ -24,12 +26,29 @@ try {
   if (mac) {
     await addMac(page)
     assert.deepEqual(errors, [])
-    console.log('PASS: mobile Chromium, Mac fingerprint confirmation, SFTP and new session')
+    console.log('PASS: stock mobile workspace, pre-pinned Mac, SFTP and new session')
   } else {
+    const limits = page.waitForResponse((r) => r.url().endsWith('/limits'))
     await page.locator('.thread-row').filter({ hasText: 'Live fixture' }).first().click({ timeout: 10000 })
     await page.getByText('Fixture reply appended', { exact: true }).first().waitFor({ timeout: 6000 })
-    assert.equal(await page.getByRole('button', { name: '批量管理' }).count(), 0)
-    assert.equal(await page.locator('.composer .attach-button').count(), 0)
+    assert.equal((await limits).status(), 200)
+    assert.equal((await (await limits).json()).available, false)
+    await page.getByRole('button', { name: '工作计划', exact: true }).waitFor()
+    const historyRow = page.locator('.thread-row').filter({ hasText: 'History fixture' }).first()
+    await historyRow.waitFor()
+    await page.getByRole('button', { name: '搜索会话', exact: true }).click()
+    const search = page.getByRole('textbox', { name: '搜索会话' })
+    await search.fill('Live fixture')
+    await search.press('Enter')
+    await historyRow.waitFor({ state: 'detached' })
+    await page.locator('.thread-row').filter({ hasText: 'Live fixture' }).waitFor()
+    const result = page.waitForResponse((r) => r.url().endsWith('/history-search'))
+    await page.getByRole('button', { name: '搜索历史消息' }).click()
+    assert.equal((await result).status(), 200)
+    assert.equal((await result).headers()['x-rc-stub'], 'true')
+    await page.getByText(/部分内容未能检查/).waitFor()
+    await search.press('Escape')
+    await historyRow.waitFor()
     const decline = page.getByRole('button', { name: '拒绝', exact: true }).first()
     const answer = page.waitForResponse((r) => r.url().endsWith('/responses'), { timeout: 8000 })
     await decline.click({ timeout: 6000 })
@@ -50,7 +69,6 @@ async function addMac(page) {
   const button = (root, name) => root.getByRole('button', { name, exact: true })
   const panel = dialog('连接管理')
   const form = dialog('新增 SSH 连接')
-  const trust = dialog('确认 SSH 主机')
   const requests = []
   page.on('request', (r) => {
     if (r.method() === 'POST') requests.push(new URL(r.url()).pathname)
@@ -61,23 +79,18 @@ async function addMac(page) {
   await form.getByLabel('主机 IP').fill(mac.address)
   await form.getByLabel('SSH 用户名').fill('bravo')
   await form.getByLabel('SSH 密码', { exact: true }).fill(mac.password)
+  const enrolled = page.waitForResponse((r) => r.url().endsWith('/enroll-ssh'))
   await button(form, '验证并连接').click()
-  await trust.getByText(mac.pin, { exact: true }).waitFor()
-  assert.equal(
-    requests.some((path) => path.includes('/enroll-')),
-    false,
-  )
-  const approve = button(trust, '信任并连接')
-  assert.ok(await approve.isDisabled())
-  await trust.getByLabel('目标系统').selectOption('macos')
-  await approve.click()
+  const { binding } = await (await enrolled).json()
+  assert.equal(binding.sshPlatform, 'macos')
+  assert.equal(binding.socketPath, 'macos-default')
   await panel.getByText('设备已就绪。', { exact: true }).waitFor()
-  assert.equal(requests.filter((path) => path.endsWith('/enroll-macos-ssh')).length, 1)
+  assert.equal(requests.filter((path) => path.endsWith('/enroll-ssh')).length, 1)
+  const models = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/models'))
   await button(panel, '新建会话').click()
   const creation = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
   await creation.waitFor()
-  assert.equal(await creation.getByLabel('会话名（可选）').count(), 0)
-  assert.equal(await creation.getByLabel('初始模型').count(), 0)
+  assert.equal((await (await models).json()).available, false)
   await button(creation, '工作目录').click()
   await button(creation, '浏览目录').click()
   await button(creation, 'work').click()

@@ -4,7 +4,13 @@ import unittest
 from itertools import compress, product
 from unittest.mock import AsyncMock, Mock
 
-from codex_rc.async_questions import ASYNC_QUESTION, parse_replies, question_identity
+from codex_rc.async_questions import (
+    ASYNC_QUESTION,
+    MAX_DISMISSALS,
+    DismissedQuestions,
+    parse_replies,
+    question_identity,
+)
 from codex_rc.domain import Conflict, ThreadState, display_item
 from codex_rc.sessions import SessionManager
 from codex_rc.rpc import RpcError
@@ -38,6 +44,55 @@ def response(text, ident="fixture-user"):
 
 
 class AsyncQuestionStateTests(unittest.TestCase):
+    def test_explicit_skip_is_independent_of_an_answer_and_one_question_only(self):
+        state = ThreadState(THREAD, meta(), attached=True)
+        prompt = question("first", ("Same title", "Same title"))
+        state.remember_async_item(prompt)
+        first, second = state.async_pending.values()
+        closed = DismissedQuestions(b"synthetic")
+        closed.remember(first.dismissal_marker(closed.key))
+        state.restore_dismissals(closed)
+        self.assertEqual(list(state.async_pending.values()), [second])
+        self.assertFalse(state.answered_questions)
+        self.assertEqual(state.summary()["pendingCount"], 1)
+        self.assertEqual(state.summary()["pendingKeys"], [second.key])
+        state.remember_async_item(prompt)
+        state.hydrate({"data": [{"id": "one", "items": [prompt, response("unrelated")]}]})
+        self.assertEqual(list(state.async_pending), [second.key])
+        state.remember_async_item(question("first", ("Same title", "Same title", "New")))
+        self.assertNotIn(first.key, state.async_pending)
+        self.assertEqual(len(state.async_pending), 2)
+        state.remember_async_item(prompt)
+        state.remember_async_item(response(second.reply_text({second.question["id"]: ["B"]})))
+        self.assertFalse(state.public_pending())
+        self.assertFalse(state.summary()["needsAttention"])
+        self.assertEqual(list(state.answered_questions), [second.question["id"]])
+        # A genuine reply from a different client is still recorded.
+        state.remember_async_item(response(first.reply_text({first.question["id"]: ["A"]})))
+        self.assertIn(first.question["id"], state.answered_questions)
+
+    def test_dismissal_follows_exact_prompt_and_options_and_is_bounded(self):
+        state = ThreadState(THREAD, meta(), attached=True)
+        prompt = question()
+        state.remember_async_item(prompt)
+        (req,) = state.async_pending.values()
+        closed = DismissedQuestions(b"fixture")
+        closed.remember(req.dismissal_marker(closed.key))
+        state.restore_dismissals(closed)
+        changed = question()
+        changed["questions"][0]["options"].reverse()
+        for edit in (question(titles=("Changed",)), changed):
+            state.remember_async_item(edit)
+            self.assertIn(req.key, state.async_pending)
+            state.remember_async_item(prompt)
+            self.assertFalse(state.async_pending)
+        state.remember_async_item(question("other"))
+        self.assertEqual(len(state.async_pending), 1)
+        for i in range(MAX_DISMISSALS):
+            closed.remember(i.to_bytes(32, "big"))
+        self.assertEqual(len(closed.markers), MAX_DISMISSALS)
+        self.assertFalse(closed.contains(req))
+
     def test_group_updates_keep_question_order_and_bound_whole_prompts(self):
         state = ThreadState(THREAD, meta(), attached=True)
         state.remember_async_item(question("first", ("One",)))

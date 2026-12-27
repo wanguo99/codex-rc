@@ -54,6 +54,11 @@ impl IntoResponse for Fault {
             payload["nextAction"] = json!("correct");
         }
         let mut response = (self.0, Json(payload)).into_response();
+        if self.1 == crate::stubs::UNAVAILABLE.1 {
+            response
+                .headers_mut()
+                .insert(crate::stubs::HEADER, HeaderValue::from_static("true"));
+        }
         if self.0 == StatusCode::TOO_MANY_REQUESTS {
             response
                 .headers_mut()
@@ -266,7 +271,8 @@ pub fn routes(app: App) -> Router {
         .merge(crate::catalog::routes())
         .merge(crate::operations::routes())
         .merge(crate::directories::routes())
-        .merge(crate::preferences::routes());
+        .merge(crate::preferences::routes())
+        .merge(crate::stubs::routes());
     Router::new()
         .nest("/api/v2", api)
         .fallback(get(asset))

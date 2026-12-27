@@ -16,23 +16,18 @@ const busy = ref(false)
 const addButton = ref<HTMLButtonElement>()
 let actionVersion = 0
 const selfService = ref(false)
-const platformNames = { linux: 'Linux', windows: 'Windows 原生', macos: 'macOS' }
-type Platform = keyof typeof platformNames
-const platforms = ref<Platform[]>(['linux'])
-const multiPlatform = computed(() => platforms.value.length > 1)
+const windowsAvailable = ref(false)
 const firstUseAvailable = ref(false)
-const hostConfirmation = ref<{ address: string; fingerprint: string; detected: Platform | 'unknown' } | null>(
-  null,
-)
-const choice = ref<'' | Platform>('')
+const hostConfirmation = ref<{ address: string; fingerprint: string; detected: string } | null>(null)
+const choice = ref<'' | 'linux' | 'windows'>('')
 let resolveHostConfirmation: ((accepted: boolean) => void) | undefined
 function confirmHost(accepted: boolean) {
   hostConfirmation.value = null
   resolveHostConfirmation?.(accepted)
   resolveHostConfirmation = undefined
 }
-const platform = ref<Platform>('linux')
-const directForm = computed(() => selfService.value || platform.value !== 'linux')
+const platform = ref<'linux' | 'windows'>('linux')
+const directForm = computed(() => selfService.value || platform.value === 'windows')
 const policyReady = ref(false)
 const canRememberPassword = ref(false)
 const rememberPassword = ref(false)
@@ -146,12 +141,9 @@ async function refresh() {
     approvals.value = policy.directOnly ? [] : bindings.items.filter((b) => !b.targetId)
     pending.value = requests.items
     selfService.value = policy.selfService
-    const available: Platform[] = ['linux']
-    if (policy.windowsAvailable) available.push('windows')
-    if (policy.macosAvailable) available.push('macos')
-    platforms.value = available
+    windowsAvailable.value = policy.windowsAvailable === true
     firstUseAvailable.value = policy.firstUseAvailable === true
-    if (!available.includes(platform.value)) platform.value = 'linux'
+    if (!windowsAvailable.value) platform.value = 'linux'
     canRememberPassword.value = policy.canRememberPassword ?? false
     if (!policyReady.value && props.enroll) open.value = true
     policyReady.value = true
@@ -189,9 +181,9 @@ function submit() {
       attempt.abort()
       const { signal } = (attempt = new AbortController())
       const { label, address, port, linuxUser } = form.value
-      let selected: Platform = platform.value
+      let windows = platform.value === 'windows'
       let confirmationId: string | undefined
-      if ((firstUseAvailable.value || multiPlatform.value) && selfService.value) {
+      if ((firstUseAvailable.value || windowsAvailable.value) && selfService.value) {
         const host = await request<Schema<'SSHHostConfirmation'>>(
           '/api/v2/ssh-host-check',
           {
@@ -203,8 +195,7 @@ function submit() {
           signal,
         )
         if (!active || signal.aborted) return
-        if (host.sshPlatform !== 'unknown') selected = host.sshPlatform ?? 'linux'
-        else if (!host.confirmationId || !host.fingerprint) throw new Error('无法确认 SSH 主机身份。')
+        windows = host.sshPlatform === 'windows'
         if (host.confirmationId && host.fingerprint) {
           choice.value = ''
           hostConfirmation.value = {
@@ -219,9 +210,8 @@ function submit() {
           )
             return
           if (host.sshPlatform === 'unknown') {
-            const chosen = choice.value as Platform | ''
-            if (!chosen || !platforms.value.includes(chosen)) return
-            selected = chosen
+            if (!choice.value) return
+            windows = String(choice.value) === 'windows'
           }
           confirmationId = host.confirmationId
         }
@@ -242,12 +232,12 @@ function submit() {
             }
       clearSecrets()
       const result = await request<Schema<'ConnectionStatus'>>(
-        '/api/v2/enroll-' + (selected === 'linux' ? '' : selected + '-') + 'ssh',
+        windows ? '/api/v2/enroll-windows-ssh' : '/api/v2/enroll-ssh',
         {
           label,
           address,
           port,
-          [selected + 'User']: linuxUser,
+          ...(windows ? { windowsUser: linuxUser } : { linuxUser }),
           confirmationId,
           credential,
         },
@@ -276,7 +266,7 @@ onMounted(refresh)
 </script>
 <template>
   <div class="enrollment-header">
-    <h3>{{ selfService || multiPlatform ? 'SSH 连接' : '连接登记' }}</h3>
+    <h3>{{ selfService || windowsAvailable ? 'SSH 连接' : '连接登记' }}</h3>
     <div class="enrollment-actions">
       <slot name="actions" :refresh-enrollment="refresh" :busy="busy" />
       <button
@@ -293,7 +283,7 @@ onMounted(refresh)
       </button>
     </div>
   </div>
-  <p v-if="policyReady && !selfService && !multiPlatform" class="muted small">
+  <p v-if="policyReady && !selfService && !windowsAvailable" class="muted small">
     申请授权后，再使用 SSH 验证连接。
   </p>
   <div v-if="ready" class="enrollment-notice">
@@ -332,11 +322,7 @@ onMounted(refresh)
         <fieldset :disabled="busy" class="enrollment-fields">
           <h4>1. 服务器连接信息</h4>
           <p v-if="selfService" class="muted small enrollment-wide">
-            {{
-              multiPlatform
-                ? '自动识别 ' + platforms.map((os) => platformNames[os]).join(' / ')
-                : '当前部署仅开放 Linux SSH 接入'
-            }}
+            {{ windowsAvailable ? '自动识别 Linux / Windows' : '当前部署仅开放 Linux SSH 接入' }}
           </p>
           <label
             >主机 IP<input
@@ -404,10 +390,11 @@ onMounted(refresh)
           <details class="enrollment-wide" :open="!directForm">
             <summary>高级设置</summary>
             <div class="enrollment-fields">
-              <label v-if="multiPlatform && !selfService">
+              <label v-if="windowsAvailable && !selfService">
                 <span id="enrollment-platform-label">连接类型</span>
                 <select v-model="platform" aria-labelledby="enrollment-platform-label">
-                  <option v-for="os in platforms" :key="os" :value="os">{{ platformNames[os] }}</option>
+                  <option value="linux">Linux</option>
+                  <option value="windows">Windows 原生</option>
                 </select>
               </label>
               <label
@@ -476,13 +463,11 @@ onMounted(refresh)
           >目标系统
           <select v-model="choice">
             <option value="" disabled>未识别，请选择</option>
-            <option v-for="os in platforms" :key="os" :value="os">{{ platformNames[os] }}</option>
+            <option value="linux">Linux</option>
+            <option value="windows">Windows 原生</option>
           </select>
         </label>
-        <p v-else>
-          目标系统 ·
-          {{ platformNames[hostConfirmation.detected] }}
-        </p>
+        <p v-else>目标系统 · {{ hostConfirmation.detected === 'windows' ? 'Windows 原生' : 'Linux' }}</p>
       </div>
       <div class="dialog-footer">
         <button type="button" class="outline" @click="confirmHost(false)">取消</button>

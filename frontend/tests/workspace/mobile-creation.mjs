@@ -3,15 +3,19 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 
-for (const source of ['全部会话', '活跃会话', '目录列表']) {
-  test('navigation: mobile create, return and refresh from ' + source, async () => {
+for (const [kind, value] of [
+  ['device', ''],
+  ['status', 'loaded'],
+]) {
+  test('navigation: mobile create, return and refresh from ' + kind + ' filter', async () => {
     await withWorkspaceFixture(
       async (ctx) => {
         const { page, lifecycleWrites, commandWrites } = ctx
         ctx.updateAttention(false)
         await loginWorkspace(ctx)
         const button = (name) => page.getByRole('button', { name, exact: true })
-        await button(source).click()
+        const filter = kind === 'status' ? ctx.statusFilter : ctx.deviceFilter
+        await filter.selectOption(value)
         await button('新建会话').click()
         const dialog = page.getByRole('dialog', { name: /^(新建会话|选择工作目录)$/ })
         await dialog.getByLabel('新建会话连接').selectOption('west')
@@ -39,8 +43,9 @@ for (const source of ['全部会话', '活跃会话', '目录列表']) {
         const heading = page.getByRole('heading', { name: '空白会话 1', exact: true })
         await heading.waitFor()
         await button('返回会话列表').click()
-        await button(source).waitFor()
-        assert.equal(await button(source).getAttribute('aria-pressed'), 'true')
+        await ctx.sessionRow('空白会话 1').waitFor()
+        assert.equal(await page.getByLabel('筛选类型', { exact: true }).inputValue(), kind)
+        assert.equal(await filter.inputValue(), value)
         await page.reload()
         await button('新建会话').waitFor()
         assert.equal(await heading.isVisible(), false)

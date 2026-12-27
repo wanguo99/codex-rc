@@ -22,9 +22,6 @@ await withWorkspaceFixture(async (context) => {
   controls.windowsDirectory = rawDirectory
   b.cwd = 'D:\\'
   await loginWorkspace(context)
-  await page.getByRole('button', { name: '目录列表', exact: true }).click()
-  await page.locator('.folder-header').getByTitle('D:\\', { exact: true }).waitFor()
-  await page.getByRole('button', { name: '全部会话', exact: true }).click()
 
   if (engine !== 'chromium') {
     await page.evaluate(() => {
@@ -36,6 +33,7 @@ await withWorkspaceFixture(async (context) => {
     })
   }
   await openFullManagement('项目 B')
+  await menu.getByText('D:\\', { exact: true }).waitFor()
   await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
   await menu.getByText('已复制终端恢复命令', { exact: true }).waitFor()
   assert.equal(

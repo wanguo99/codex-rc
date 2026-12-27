@@ -401,26 +401,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v2/enroll-macos-ssh': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Enroll Macos
-     * @description Requires macosAvailable. Only the isolated Rust server advertises this capability.
-     */
-    post: operations['enroll_macos_api_v2_enroll_macos_ssh_post']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/api/v2/enroll-ssh': {
     parameters: {
       query?: never
@@ -1694,7 +1674,7 @@ export interface components {
        * @default linux
        * @enum {string}
        */
-      sshPlatform: 'linux' | 'windows' | 'macos'
+      sshPlatform: 'linux' | 'windows'
       /** Targetid */
       targetId: string | null
     }
@@ -2140,11 +2120,6 @@ export interface components {
        * @constant
        */
       apiVersion: 2
-      /**
-       * Coresessionsonly
-       * @default false
-       */
-      coreSessionsOnly: boolean
       messageLimits: components['schemas']['MessageLimits']
       /**
        * Sshterminal
@@ -2256,11 +2231,6 @@ export interface components {
        * @default false
        */
       firstUseAvailable: boolean
-      /**
-       * Macosavailable
-       * @default false
-       */
-      macosAvailable: boolean
       /** Selfservice */
       selfService: boolean
       /**
@@ -2359,6 +2329,11 @@ export interface components {
       change: 'create' | 'edit' | 'pause' | 'resume' | 'clear'
       /** Connectionepoch */
       connectionEpoch: string
+      /**
+       * Creationmode
+       * @description Explicit paused creation or activation with one guarded idle-only start. Omit for native behavior.
+       */
+      creationMode?: ('paused' | 'start') | null
       /** Expectedmoderevision */
       expectedModeRevision?: string | null
       /** Expectedproposalrevision */
@@ -2389,6 +2364,11 @@ export interface components {
        * @default false
        */
       attachmentSupported: boolean
+      /**
+       * Creationmodes
+       * @default true
+       */
+      creationModes: boolean
       goal: components['schemas']['GoalView'] | null
     }
     /** GoalView */
@@ -2476,6 +2456,11 @@ export interface components {
       /** Contextversion */
       contextVersion: string
       /**
+       * Dismiss
+       * @description Close one RC async question without answering. Use its dismissVersion as contextVersion.
+       */
+      dismiss?: boolean
+      /**
        * Operationid
        * Format: uuid
        */
@@ -2487,6 +2472,11 @@ export interface components {
       approvalSource?: 'subAgent' | null
       /** Contextversion */
       contextVersion: string | null
+      /**
+       * Dismissversion
+       * @description Only for closing this async question in RC. Cannot authorize an answer or approval.
+       */
+      dismissVersion?: string | null
       /** Key */
       key: string
       /** Method */
@@ -2613,21 +2603,6 @@ export interface components {
       remember: boolean
       /** Username */
       username: string
-    }
-    /** MacosEnrollment */
-    MacosEnrollment: {
-      /** Address */
-      address: string
-      /** Confirmationid */
-      confirmationId?: string | null
-      /** Credential */
-      credential: components['schemas']['PasswordConnect'] | components['schemas']['PrivateKeyConnect']
-      /** Label */
-      label: string
-      /** Macosuser */
-      macosUser: string
-      /** Port */
-      port: number
     }
     /** MemberList */
     MemberList: {
@@ -2848,6 +2823,11 @@ export interface components {
         | 'queue_reorder'
         | 'queue_start'
       deleteBlock?: components['schemas']['DeleteBlockView'] | null
+      /**
+       * Goalstart
+       * @description First create-and-start response only. The durable receipt covers the goal write.
+       */
+      goalStart?: ('observed' | 'sent' | 'skipped' | 'unknown') | null
       /** Operationid */
       operationId: string
       /** Reviewed */
@@ -3329,7 +3309,7 @@ export interface components {
        * @default linux
        * @enum {string}
        */
-      sshPlatform: 'linux' | 'windows' | 'macos' | 'unknown'
+      sshPlatform: 'linux' | 'windows' | 'unknown'
     }
     /** SavedPasswordConnect */
     SavedPasswordConnect: {
@@ -3552,7 +3532,11 @@ export interface components {
       epoch: string
       goal: components['schemas']['GoalResponse'] | null
       lastPlan?: components['schemas']['TaskPlan'] | null
+      /** Lastplanconfirmedat */
+      lastPlanConfirmedAt?: number | null
       plan?: components['schemas']['TaskPlan'] | null
+      /** Planconfirmedat */
+      planConfirmedAt?: number | null
       proposal?: components['schemas']['PlanProposal'] | null
       /**
        * Proposalpending
@@ -3742,6 +3726,20 @@ export interface components {
        */
       password: string
     }
+    /** TerminalSlot */
+    TerminalSlot: {
+      /** Confirmedat */
+      confirmedAt: number
+      /** Instance */
+      instance: string
+      /** Slot */
+      slot: number
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'active' | 'idle' | 'unknown' | 'ended'
+    }
     /** TextAttachmentBody */
     TextAttachmentBody: {
       /** Content */
@@ -3834,6 +3832,8 @@ export interface components {
       source: string
       /** Status */
       status?: string | null
+      /** Terminalslots */
+      terminalSlots?: components['schemas']['TerminalSlot'][] | null
       /** Title */
       title: string
       /** Tokenusage */
@@ -7361,125 +7361,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['DiagnosticsView']
-        }
-      }
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Method Not Allowed */
-      405: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Content Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Unprocessable Content */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorResponse']
-        }
-      }
-    }
-  }
-  enroll_macos_api_v2_enroll_macos_ssh_post: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description Configured HTTPS origin. Required for every mutation and login. */
-        Origin: string
-        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
-        'X-RC-Device': string
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MacosEnrollment']
-      }
-    }
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ConnectionStatus']
         }
       }
       /** @description Bad Request */

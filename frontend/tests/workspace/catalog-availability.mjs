@@ -38,16 +38,19 @@ test('catalog pressure: access denial removes the affected target and its pendin
   loggedIn(assertAccessLost))
 
 test('catalog: active rows and paginated saved rows remain distinct', async () => {
-  await loggedIn(async ({ page, sessionRow, lifecycleWrites, deviceFilter }) => {
+  await loggedIn(async ({ page, sessionRow, lifecycleWrites, deviceFilter, statusFilter }) => {
     await page.getByRole('button', { name: /加载更多会话/ }).click()
     await sessionRow('历史项目').waitFor()
     await sessionRow('历史项目').locator('.avatar-status.cold').waitFor()
-    await page.getByRole('button', { name: '活跃会话', exact: true }).click()
+    await statusFilter.selectOption('loaded')
     await sessionRow('历史项目').waitFor({ state: 'detached' })
     await sessionRow('项目 A').waitFor()
     await sessionRow('项目 B').waitFor()
     await deviceFilter.selectOption('east')
     await sessionRow('项目 B').waitFor({ state: 'detached' })
+    await deviceFilter.selectOption('')
+    await sessionRow('项目 B').waitFor()
+    await sessionRow('历史项目').waitFor()
     assert.equal(lifecycleWrites.length, 0)
   })
 })
@@ -157,11 +160,15 @@ test('catalog: offscreen paginated history joins both input and message orders o
     await sort.selectOption('oldest')
     await order(['目录索引', '辅助项目', '历史项目', '项目 B', '项目 A', '时间未知'])
     await checkClock('项目 A', 40, '最后输入')
-    await page.getByRole('button', { name: '目录列表', exact: true }).click()
     await sort.selectOption('directory')
+    // /fixture/archive precedes /fixture/project in a single, ungrouped list.
+    const directoryOrder = await page.locator('.thread-entry .session-title-text').allTextContents()
+    assert.equal(directoryOrder.length, 18)
+    assert.deepEqual(directoryOrder.slice(-3), ['项目 A', '项目 B', '辅助项目'])
+    assert.equal(await page.locator('.folder-section, .folder-header').count(), 0)
     await checkClock('项目 A', 40, '最后输入')
     await sort.selectOption('message-recent')
-    await page.locator('.folder-section').first().getByText('目录索引', { exact: true }).waitFor()
+    await page.locator('.thread-entry').first().getByText('目录索引', { exact: true }).waitFor()
     assert.deepEqual(lookedUp.sort(), ['indexed', 'missing', 'saved'])
     assert.equal(await sessionRow('时间未知').locator('.time').innerText(), '—')
     lastReply = 100

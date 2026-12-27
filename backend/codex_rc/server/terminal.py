@@ -12,7 +12,7 @@ from uuid import UUID
 
 import asyncssh
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from ..domain import Conflict
 from ..rpc import RpcError
@@ -20,6 +20,7 @@ from .registry import SavedCredentialsUnavailable
 from .browser_login import session_token
 from .schemas import StrictBody
 from .terminal_mux import Managed, Refused, discover, namespace
+from .terminal_status import TerminalInventory, timestamp
 from .ssh_connector import open_pinned_ssh
 from .vault import CredentialVault, read_vault_key, VaultUnavailable
 
@@ -33,12 +34,19 @@ class Size(StrictBody):
     rows: int = Field(ge=1, le=300, strict=True)
 
 
-class Open(Size):
-    type: Literal["open"]
+class TerminalScope(StrictBody):
     targetId: str = Field(min_length=1, max_length=128)
     threadId: str = Field(min_length=1, max_length=128)
     epoch: str = Field(min_length=1, max_length=128)
     pageId: UUID
+
+
+class Inspect(TerminalScope):
+    type: Literal["inspect"]
+
+
+class Open(TerminalScope, Size):
+    type: Literal["open"]
     # Absent on older clients, which can only open a transient shell.
     slot: int | None = Field(default=None, ge=0, le=4, strict=True)
     instance: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
@@ -47,6 +55,9 @@ class Open(Size):
 
 class Resize(Size):
     type: Literal["resize"]
+
+
+INITIAL = TypeAdapter(Inspect | Open)
 
 
 def startup(cwd, windows, launch=None):
@@ -173,9 +184,10 @@ async def start_pty(ssh, body, cwd, windows, managed=None):
     return process, None, None
 
 
-async def bridge(ws, process, check, managed=None, ssh=None):
+async def bridge(ws, process, check, managed=None, *, inventory=None, initial=None):
     last = monotonic()
     warned = False
+    inspect = asyncio.Event()
 
     async def incoming():
         nonlocal last, warned
@@ -197,6 +209,9 @@ async def bridge(ws, process, check, managed=None, ssh=None):
                 if len(raw.encode()) > 4096:
                     raise Refused("frame")
                 control = json.loads(raw)
+                if inventory and control == {"type": "inspect"}:
+                    inspect.set()
+                    continue
                 if managed and control == {"type": "end", "instance": managed.instance}:
                     return True
                 if control == {"type": "close"}:
@@ -221,32 +236,33 @@ async def bridge(ws, process, check, managed=None, ssh=None):
                 warned = True
                 await asyncio.wait_for(ws.send_json({"type": "idle"}), STALL)
 
-    async def observe():
-        last_status = None
-        while True:
-            check()
-            try:
-                status = await managed.status(ssh)
-            except (asyncssh.Error, TimeoutError, OSError, Refused, ValueError):
-                status = "unknown"
-            check()
-            if last_status != status:
-                await asyncio.wait_for(ws.send_json({"type": "status", "state": status}), STALL)
-                last_status = status
-            await asyncio.sleep(8 if status == "unknown" else 4)
+    async def notify(message):
+        check()
+        await asyncio.wait_for(ws.send_json(message), STALL)
 
     tasks = [asyncio.create_task(fn()) for fn in (incoming, outgoing, monitor)]
-    if managed:
-        tasks.append(asyncio.create_task(observe()))
+    if managed and inventory:
+        tasks.append(asyncio.create_task(inventory.observe(managed, initial, inspect, notify)))
     try:
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()
-        return tasks[0] in done and tasks[0].result() is True
     finally:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+    if inventory and tasks[1] in done and tasks[0] not in done:
+        # An EOF can be a detach, a network failure or a shell exit. Only a
+        # successful discovery can report that the exact instance is gone.
+        slots = await inventory.refresh()
+        ended = next(
+            (row for row in slots or [] if row["instance"] == managed.instance and row["state"] == "ended"),
+            None,
+        )
+        if ended:
+            await notify(dict(type="ended", confirmedAt=ended["confirmedAt"]))
+    return tasks[0] in done and tasks[0].result() is True
 
 
 def install_terminal(app, config, auth, connections):
@@ -271,6 +287,7 @@ def install_terminal(app, config, auth, connections):
         await ws.accept(subprotocol=PROTOCOL)
         key = target = ssh = None
         result = "invalid"
+        audit_action = "terminal.close"
         try:
             auth.limit(owner)
             async with asyncio.timeout(15):
@@ -280,8 +297,10 @@ def install_terminal(app, config, auth, connections):
                 raw = initial.get("text") or ""
                 if len(raw.encode()) > 4096:
                     raise Refused("frame")
-                body = Open.model_validate_json(raw)
-                if body.instance and not body.slot:
+                body = INITIAL.validate_json(raw)
+                if isinstance(body, Inspect):
+                    audit_action = "terminal.inspect"
+                if isinstance(body, Open) and body.instance and not body.slot:
                     raise Refused("frame")
                 page = (owner.user_id, owner.device_id, body.pageId)
                 if page in pages or len(pages) >= 32 or sum(p[0] == owner.user_id for p in pages) >= 4:
@@ -296,12 +315,16 @@ def install_terminal(app, config, auth, connections):
                 binding = registry.resolve(owner, target, saved_restore="explicit")
                 if registry.terminal_restricted(binding, owner):
                     raise Refused("restricted")
+                if isinstance(body, Inspect) and binding.windows:
+                    raise Refused("platform")
                 scope = await manager.read_scope(body.threadId)
 
                 async def native_identity():
                     return await entry.usage.account_identity(fresh=True, allow_accountless=True)
 
                 account = await native_identity()
+                if not account:
+                    raise Refused("changed")
                 cwd = scope.state.metadata.get("cwd")
 
                 def revisions():
@@ -323,6 +346,8 @@ def install_terminal(app, config, auth, connections):
                     if (
                         revisions() != (password, private_key)
                         or registry.resolve(owner, target, saved_restore="explicit") != binding
+                        or entry.usage.observed_account_scope()
+                        != (":".join(account) if isinstance(account, tuple) else None)
                     ):
                         raise Refused("changed")
 
@@ -338,28 +363,53 @@ def install_terminal(app, config, auth, connections):
                 del credential
                 check()
                 managed = None
+                inventory = initial_slots = None
                 details = {}
+                if isinstance(body, Inspect) or (body.slot is not None and not binding.windows):
+                    space = namespace(vault_key, owner, binding, body, account)
+                    inventory = TerminalInventory(
+                        connections.thread_store,
+                        entry,
+                        body.threadId,
+                        space,
+                        ssh,
+                        check,
+                        native_identity,
+                        account,
+                    )
+                    if isinstance(body, Inspect):
+                        slots = await inventory.scan()
+                        check()
+                        await ws.send_json(dict(type="inventory", slots=slots))
+                        result = "closed"
+                        return
                 if body.slot is not None:
                     slots = None
                     if not binding.windows:
-                        space = namespace(vault_key, owner, binding, body, account)
                         if space in opening:
                             raise Refused("slot")
                         opening.add(space)
                         try:
+                            observed_at = timestamp()
                             slots = await discover(ssh, space)
                             check()
                             if slots is not None:
                                 managed = Managed.select(space, slots, body)
                                 slots[managed.slot] = managed.instance
                                 process, actual, issue = await start_pty(ssh, body, cwd, False, managed)
-                                details.update(slot=managed.slot, instances=slots, resumed=managed.existing)
+                                if not managed.existing:
+                                    # The mobile page can disappear as soon as the PTY is ready.
+                                    await inventory.record(managed, "unknown", observed_at, discovered=True)
+                                initial_slots = slots, observed_at
+                                details.update(
+                                    slot=managed.slot, instances=slots, resumed=managed.existing, inspect=True
+                                )
                         finally:
                             opening.discard(space)
                     details["persistent"] = managed is not None
                 if not managed:
                     if body.instance:
-                        raise Refused("slot")
+                        raise Refused("unsupported")
                     process, actual, issue = await start_pty(ssh, body, cwd, binding.windows)
                 check()
                 registry.repo.audit(owner, "terminal.open", "success", target)
@@ -375,14 +425,23 @@ def install_terminal(app, config, auth, connections):
                         **({"directoryIssue": issue} if issue else {}),
                     )
                 )
-            if await bridge(ws, process, check, managed, ssh):
+            if await bridge(
+                ws,
+                process,
+                check,
+                managed,
+                inventory=inventory if managed else None,
+                initial=initial_slots,
+            ):
                 check()
                 if not managed or await native_identity() != account:
                     raise Refused("changed")
                 check()
                 await managed.end(ssh)
                 registry.repo.audit(owner, "terminal.end", "success", target)
-                await ws.send_json({"type": "ended"})
+                ended = timestamp()
+                await inventory.record(managed, "ended", ended)
+                await ws.send_json({"type": "ended", "confirmedAt": ended})
             result = "closed"
         except HTTPException:
             result = "capacity"
@@ -408,7 +467,7 @@ def install_terminal(app, config, auth, connections):
             if key:
                 pages.discard(key)
             if target:
-                registry.repo.audit(owner, "terminal.close", result, target)
+                registry.repo.audit(owner, audit_action, result, target)
             with contextlib.suppress(WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
                 async with asyncio.timeout(2):
                     if result != "closed":
