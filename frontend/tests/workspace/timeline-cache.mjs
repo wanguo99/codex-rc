@@ -47,15 +47,15 @@ function scenario(mode) {
       const allowHistory = Promise.withResolvers()
       const controlDenied = mode === 'control denied' || mode === 'control forbidden with fresh history'
       let second = false
-      let newerConfiguration = false
-      // readCommandControl fetches /targets alongside /control and /operations.
-      // The catalog still knows the old revision and receives no refresh event.
-      if (mode === 'newer control configuration') {
+      const eastRevision = () => targets.find((item) => item.id === 'east').configRevision
+      const newerRevision = mode === 'newer control configuration' ? eastRevision() + 1 : undefined
+      // /targets first reports the new revision to readCommandControl. The
+      // mismatch schedules a catalog refresh even without a workspace event.
+      if (newerRevision !== undefined) {
         await page.route('**/api/v2/targets', (route) => {
           if (!second || route.request().method() !== 'GET') return route.fallback()
-          newerConfiguration = true
           const items = targets.map((target) =>
-            target.id === 'east' ? { ...target, configRevision: target.configRevision + 1 } : target,
+            target.id === 'east' ? { ...target, configRevision: newerRevision } : target,
           )
           return route.fulfill({ json: { items } })
         })
@@ -103,7 +103,7 @@ function scenario(mode) {
         await open('项目 A')
         await exact(cached).waitFor()
         await page.locator('.attach-button:enabled').waitFor()
-        const bound = () =>
+        const bound = (revision = eastRevision()) =>
           page.waitForFunction(
             ({ account, epoch, revision }) => {
               const opened = history.state?.codexRcOpenSession
@@ -118,7 +118,7 @@ function scenario(mode) {
             {
               account: preferences.east.scope,
               epoch: versions.east.epoch,
-              revision: targets.find((item) => item.id === 'east').configRevision,
+              revision,
             },
           )
         await bound()
@@ -190,7 +190,7 @@ function scenario(mode) {
         if (mode === 'hit' || mode === 'history denied')
           await page.evaluate(() => window.cacheObserver.disconnect())
         // The HTTP page may win the race. It authorizes only its own rows.
-        const historyFirst = mode === 'newer control configuration'
+        const historyFirst = newerRevision !== undefined
         if (historyFirst) {
           allowHistory.resolve()
           await exact(latest).waitFor()
@@ -201,9 +201,10 @@ function scenario(mode) {
         assert.equal((await checked).status(), controlDenied ? 403 : 200)
         if (!controlDenied) {
           await page.locator('.attach-button:enabled').waitFor()
-          await bound()
+          // The old locator is transient. Check the binding after the refresh
+          // and leave the leak observer active throughout the transition.
+          await bound(newerRevision)
         }
-        if (mode === 'newer control configuration') assert.ok(newerConfiguration)
         const aligned = () =>
           page.waitForFunction(
             () => Math.abs((document.querySelector('.transcript')?.scrollTop ?? 0) - 320) < 3,
