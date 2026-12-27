@@ -7,6 +7,8 @@ import type { useCommands } from './commandStore'
 
 const introduction = '这条会话的其他客户端也会切到 Plan。直接发消息讨论，确认方案后再开始开发。'
 
+export type ModeSwitch = { enabled: boolean; changing: boolean; toggle: () => void }
+
 export function acceptsPlanUpdate(control: CommandControl | null) {
   const t = control?.thread
   return !!(
@@ -66,7 +68,7 @@ export function usePlanMode(
   function canRequestSteps(scope: SessionRef) {
     return !changing.value && ready(scope) && acceptsPlanUpdate(commands.control.value)
   }
-  async function toggle() {
+  async function changeMode() {
     const thread = commands.control.value?.thread
     if (!enabled.value || !thread?.modeRevision) return
     const token = selection
@@ -171,5 +173,17 @@ export function usePlanMode(
       starting.value = false
     }
   }
-  return { enabled, changing, starting, notice, toggle, startPlan, canRequestSteps }
+  // Both switches share one in-flight write. A detached control must not
+  // carry a gesture over to the next session.
+  const control = computed<ModeSwitch>(() => {
+    const scope = selected.value
+    return {
+      enabled: enabled.value,
+      changing: changing.value,
+      toggle() {
+        if (scope && ready(scope)) void changeMode()
+      },
+    }
+  })
+  return { control, starting, notice, startPlan, canRequestSteps }
 }

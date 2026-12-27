@@ -7,8 +7,10 @@ import threading
 from unittest.mock import patch
 from uuid import uuid4
 
+from fastapi import HTTPException
+
 from codex_rc.server.personal import personal_db
-from codex_rc.server import thread_preferences
+from codex_rc.server import preferences, thread_preferences
 from codex_rc.domain import Conflict
 from test_commercial_writes_receipts import WriteFixture
 from test_sessions import T
@@ -74,6 +76,108 @@ class ThreadCleanupTests(WriteFixture):
 
     async def test_deleted_before_first_pin_commit_cannot_be_restored_by_stale_list(self):
         await self.delete_during_validation(reading=False)
+
+    async def pin_during_personal_lock(self, during=None):
+        path = self.base + "/preferences"
+        view = (await self.a.get(path)).json()
+        checking = asyncio.Event()
+
+        def observe(*args, **kwargs):
+            checking.set()
+            return personal_db(*args, **kwargs)
+
+        with patch.object(preferences, "personal_db", side_effect=observe) as opened:
+            with personal_db(self.repo.path) as blocker:
+                blocker.execute("BEGIN EXCLUSIVE")
+                attempt = asyncio.create_task(self.a.patch(path, json=self.pin_body(view)))
+                await asyncio.wait_for(checking.wait(), 2)
+                if during:
+                    during(blocker, view)
+            reply = await attempt
+        return reply, opened.call_count
+
+    async def test_first_pin_retries_short_contention_before_writing_once(self):
+        before = self.entry.manager.preferences_revision
+        reply, reads = await self.pin_during_personal_lock()
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reads, 2)
+        self.assertEqual(reply.json()["revision"], 1)
+        self.assertEqual(reply.json()["data"]["pins"], [T])
+        self.assertEqual(self.entry.manager.preferences_revision, before + 1)
+
+    async def test_first_pin_rechecks_deletion_record_after_contention(self):
+        def deleted(db, view):
+            db.execute(
+                "INSERT INTO thread_deletions VALUES (?,?,?,?,?,?,0)",
+                (
+                    self.target,
+                    view["scope"],
+                    T,
+                    self.identity.workspace_id,
+                    self.identity.user_id,
+                    self.epoch,
+                ),
+            )
+
+        reply, reads = await self.pin_during_personal_lock(deleted)
+        self.assertEqual((reply.status_code, reads), (409, 2))
+        with self.repo.db() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM central_preferences").fetchone())
+
+    async def test_first_pin_rechecks_revision_after_contention(self):
+        def peer_write(_db, view):
+            with self.repo.db(write=True) as auth:
+                auth.execute(
+                    """INSERT INTO central_preferences VALUES (?,?,?,?,1,'{}')""",
+                    (self.target, self.identity.workspace_id, self.identity.user_id, view["scope"]),
+                )
+
+        reply, reads = await self.pin_during_personal_lock(peer_write)
+        self.assertEqual((reply.status_code, reads), (409, 1))
+        view = (await self.a.get(self.base + "/preferences")).json()
+        self.assertEqual((view["revision"], view["data"]["pins"]), (1, []))
+
+    async def test_first_pin_rechecks_login_after_contention(self):
+        def revoke(_db, _view):
+            with self.repo.db(write=True) as auth:
+                auth.execute("DELETE FROM web_sessions WHERE user_id=?", (self.identity.user_id,))
+
+        reply, reads = await self.pin_during_personal_lock(revoke)
+        self.assertEqual((reply.status_code, reads), (403, 1))
+        with self.repo.db() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM central_preferences").fetchone())
+
+    async def test_first_pin_rechecks_account_after_contention(self):
+        def switch(_db, _view):
+            self.wire.account_id = "other-fixture-account"
+            self.entry.usage.cache.clear()
+
+        reply, reads = await self.pin_during_personal_lock(switch)
+        self.assertEqual((reply.status_code, reads), (409, 1))
+        with self.repo.db() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM central_preferences").fetchone())
+
+    async def test_first_pin_does_not_retry_unrelated_store_failures(self):
+        path = self.base + "/preferences"
+        body = self.pin_body((await self.a.get(path)).json())
+        error = HTTPException(503, "fixture failure")
+        error.__cause__ = sqlite3.OperationalError("fixture unavailable")
+        with patch.object(preferences, "personal_db", side_effect=error) as opened:
+            reply = await self.a.patch(path, json=body)
+        self.assertEqual((reply.status_code, opened.call_count), (503, 1))
+        self.assertEqual((await self.a.get(path)).json()["revision"], 0)
+
+    async def test_first_pin_rejects_persistent_contention_without_writing(self):
+        path = self.base + "/preferences"
+        body = self.pin_body((await self.a.get(path)).json())
+        with (
+            personal_db(self.repo.path) as blocker,
+            patch.object(preferences, "personal_db", wraps=personal_db) as opened,
+        ):
+            blocker.execute("BEGIN EXCLUSIVE")
+            reply = await self.a.patch(path, json=body)
+        self.assertEqual((reply.status_code, opened.call_count), (503, 3))
+        self.assertEqual((await self.a.get(path)).json()["revision"], 0)
 
     async def test_deleted_before_first_reading_commit_cannot_be_restored_by_stale_list(self):
         await self.delete_during_validation(reading=True)

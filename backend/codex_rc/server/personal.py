@@ -8,6 +8,13 @@ from contextlib import closing, contextmanager
 from fastapi import HTTPException
 
 
+def personal_busy(error: HTTPException) -> bool:
+    cause = error.__cause__
+    return (
+        isinstance(cause, sqlite3.Error) and getattr(cause, "sqlite_errorcode", None) == sqlite3.SQLITE_BUSY
+    )
+
+
 def _ensure_private(path):
     try:
         fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -31,6 +38,9 @@ def personal_db(database, *, timeout=1):
         with closing(sqlite3.connect(path, timeout=timeout)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS appearance(
                 workspace TEXT, user TEXT, data TEXT NOT NULL, PRIMARY KEY(workspace,user))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS session_menus(
+                workspace TEXT NOT NULL, user TEXT NOT NULL, shortcuts TEXT NOT NULL, action_order TEXT NOT NULL,
+                PRIMARY KEY(workspace,user))""")
             db.execute("""CREATE TABLE IF NOT EXISTS reading(
                 target TEXT, scope TEXT, thread TEXT, archived INTEGER,
                 revision INTEGER NOT NULL, mark TEXT, PRIMARY KEY(target,scope,thread,archived))""")

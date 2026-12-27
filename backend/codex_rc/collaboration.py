@@ -123,7 +123,7 @@ class Collaboration:
         return None
 
 
-def require_mode(state: ThreadState, mode: str | None, expected_revision: str) -> None:
+def require_idle(state: ThreadState) -> None:
     """Synchronous guard used under the thread lock and at actual dispatch."""
     from .domain import Conflict
 
@@ -135,6 +135,12 @@ def require_mode(state: ThreadState, mode: str | None, expected_revision: str) -
         or state.buffer is not None
     ):
         raise Conflict("请等待会话空闲并完成待处理交互。")
+
+
+def require_mode(state: ThreadState, mode: str | None, expected_revision: str) -> None:
+    from .domain import Conflict
+
+    require_idle(state)
     if (
         not expected_revision
         or state.collaboration.mode != mode
@@ -143,15 +149,14 @@ def require_mode(state: ThreadState, mode: str | None, expected_revision: str) -
         raise Conflict("会话模式或模型设置已变化，请刷新核对。")
 
 
-async def verify_native_idle(m: SessionManager, state: ThreadState) -> None:
+async def read_idle_thread(m: SessionManager, state: ThreadState) -> dict:
     """Verify current native thread metadata without waking or rejoining it."""
     from .domain import Conflict, ThreadFacts
     from .session_scan import read_thread
 
     rpc, epoch = m.ensure_connected(), m.epoch
     ident = state.id
-    revision = state.collaboration.verified_revision(state)
-    if not revision or not m.synchronized or m.require(ident) is not state:
+    if not m.synchronized or m.require(ident) is not state:
         raise Conflict("会话设置待核对。")
     latest = read_thread(await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}), ident)
     facts = ThreadFacts.observe(latest)
@@ -161,12 +166,25 @@ async def verify_native_idle(m: SessionManager, state: ThreadState) -> None:
         or not m.connected
         or not m.synchronized
         or m.require(ident) is not state
-        or state.collaboration.verified_revision(state) != revision
         or not m.eligible(latest)
         or latest.get("ephemeral")
         or facts.status != "idle"
         or facts.flags
         or not facts.can_accept_direct_input
+    ):
+        raise Conflict("会话状态或模型已变化，请刷新核对。")
+    return latest
+
+
+async def verify_native_idle(m: SessionManager, state: ThreadState) -> None:
+    from .domain import Conflict
+
+    revision = state.collaboration.verified_revision(state)
+    if not revision:
+        raise Conflict("会话设置待核对。")
+    latest = await read_idle_thread(m, state)
+    if (
+        state.collaboration.verified_revision(state) != revision
         or latest.get("model") != state.collaboration.model
         or "reasoningEffort" not in latest
         or latest["reasoningEffort"] != state.collaboration.effort

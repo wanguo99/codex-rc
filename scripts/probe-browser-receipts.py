@@ -23,7 +23,7 @@ from codex_rc.async_questions import AsyncQuestion
 from codex_rc.server.config import ServerConfig
 from codex_rc.passwords import hash_password
 from fixture_tls import certificate
-from plan_fixture import install_plan_wire
+from plan_fixture import install_plan_wire, native_goal
 from test_child_approvals import child_request, child_resolved, spawned
 from test_directory_tree import DirectoryListing
 from test_sessions import OTHER, T
@@ -106,6 +106,54 @@ class BrowserProbe(CatalogFixture):
             if child.returncode is None:
                 child.terminate()
                 await child.wait()
+
+    async def test_session_menu_between_mobile_and_desktop(self):
+        async with self.browsers("menu-sync") as child, asyncio.timeout(65):
+            self.assertEqual(await child.wait(), 0)
+        # Customizing shortcuts (even for delete) never dispatches a native action.
+        self.assertFalse(
+            any(
+                method.startswith("turn/")
+                or method in ("thread/delete", "thread/name/set", "thread/goal/set", "thread/settings/update")
+                for transport in self.wires.values()
+                for method, _ in transport.calls
+            )
+        )
+        with self.app.state.repository.db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_operations").fetchone()[0], 0)
+
+    async def test_goal_usage_and_idle_edit_between_mobile_and_desktop(self):
+        wire = self.wires["alpha"]
+        wire.queue_items = []
+        wire.goal = native_goal(objective="Original")
+
+        async def notify(**updates):
+            await wire.q.put(
+                json.dumps(
+                    {
+                        "method": "thread/goal/updated",
+                        "params": {"threadId": T, "goal": {**wire.goal, **updates}},
+                    }
+                )
+            )
+
+        async with self.browsers("goal-sync") as child, asyncio.timeout(65):
+            self.assertEqual(await child.stdout.readline(), b"goal-ready\n")
+            # The native read still reports zero for this same-second update.
+            await notify(tokensUsed=955, timeUsedSeconds=12)
+            self.assertEqual(await child.stdout.readline(), b"goal-edited\n")
+            self.assertEqual(wire.goal["objective"], "Revised")
+            await notify(tokensUsed=973, timeUsedSeconds=15)
+            self.assertEqual(await child.wait(), 0)
+        self.assertEqual(
+            [
+                (method, params)
+                for transport in self.wires.values()
+                for method, params in transport.calls
+                if method.startswith("turn/") or method in ("thread/goal/set", "thread/goal/clear")
+            ],
+            [("thread/goal/set", {"threadId": T, "origin": "user", "objective": "Revised"})],
+        )
 
     async def test_plan_mode_between_mobile_and_desktop(self):
         wire = self.wires["alpha"]

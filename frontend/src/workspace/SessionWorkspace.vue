@@ -164,6 +164,7 @@ const {
   retryMutes,
   readingRevision,
   savePanel,
+  saveMenuActions,
   savePersonal,
   saving: savingSettings,
   syncError,
@@ -230,6 +231,7 @@ const toolRail = ref<InstanceType<typeof ToolRail> | null>(null)
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const headerActions = useTemplateRef<HTMLElement>('headerActions')
+const listNotice = useTemplateRef<HTMLElement>('listNotice')
 const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
@@ -1246,12 +1248,17 @@ watch(
 )
 const taskSection = ref<TaskSection>()
 const floatingPlan = computed(() => taskSection.value === 'plan')
+let directPlan = false
+function backFromTask() {
+  if (directPlan) closeManagement()
+  else taskSection.value = undefined
+}
 const closeSwipe = chatSwipe(
   () =>
     mobile.value &&
     mobileChat.value &&
     managedRow.value &&
-    !floatingPlan.value &&
+    (!taskSection.value || taskSection.value === 'children') &&
     !lifecycleBusy.value &&
     !managementCopying.value
       ? rowKey(managedRow.value)
@@ -1281,6 +1288,7 @@ const canViewPlan = computed(
 watch(
   management,
   () => {
+    directPlan = false
     taskSection.value = undefined
   },
   { flush: 'sync' },
@@ -1300,7 +1308,10 @@ watch(
 function viewPlan(event: MouseEvent) {
   if (!current.value || !canViewPlan.value || floatingPlan.value) return
   openManagement(current.value, event)
-  if (management.value) taskSection.value = 'plan'
+  if (management.value) {
+    directPlan = true
+    taskSection.value = 'plan'
+  }
 }
 function discussPlan() {
   const row = managedRow.value
@@ -1760,6 +1771,10 @@ const {
   rememberTerminal,
 } = useTerminalWorkspace({
   current,
+  inspection: computed(() => {
+    const row = managedRow.value
+    return row && sameSelection(row) && !managementAction.value && !taskSection.value ? row : undefined
+  }),
   versions,
   environments,
   archived,
@@ -2553,6 +2568,7 @@ onBeforeUnmount(() => {
           />
         </template>
         <template v-if="mobile" #actions>
+          <div ref="listNotice" class="list-notice" />
           <div ref="headerActions" class="header-actions" />
         </template>
       </WorkspaceListHeader>
@@ -2766,8 +2782,6 @@ onBeforeUnmount(() => {
               v-for="row in group.rows"
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
-              :terminal-state="terminalLabel(row)"
-              @refresh-terminal="refreshTerminal(row)"
               :thread="row.thread"
               :search-excerpt="scans.get(rowKey(row))?.excerpt"
               :attention="rowAttention(row)"
@@ -3015,11 +3029,9 @@ onBeforeUnmount(() => {
             v-if="statusThread"
             :thread="statusThread"
             :retry="transcript?.turns.find((turn) => turn.id === statusThread?.activeTurnId)?.retryProgress"
-            :enabled="planMode.enabled.value"
-            :changing="planMode.changing.value"
+            :control="planMode.control.value"
             :notice="planMode.notice.value"
             @dismiss="planMode.notice.value = ''"
-            @toggle="planMode.toggle"
             @plan="viewPlan"
           />
           <ComposerInput
@@ -3173,11 +3185,14 @@ onBeforeUnmount(() => {
         />
       </div>
     </template>
-    <slot
+    <!-- Move the same live status across panes without restarting its reconnect timers. -->
+    <Teleport
       v-if="!serviceUpdates.progressOpen.value"
-      name="connectionNotice"
-      :issue="streamIssue ?? (recovering ? 'network' : null)"
-    />
+      :to="listNotice"
+      :disabled="!listNotice || mobileChat || drawerOpen || workspaceModalOpen || !!activePanel"
+    >
+      <slot name="connectionNotice" :issue="streamIssue ?? (recovering ? 'network' : null)" />
+    </Teleport>
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
     <div v-else-if="terminal && !terminalWindow" class="toast" role="status">正在打开 SSH 终端…</div>
     <HistorySearchPanel
@@ -3308,7 +3323,8 @@ onBeforeUnmount(() => {
       v-on="closeSwipe"
       :inert="previewMenu || (floatingPlan && (workspaceModalOpen || !!activePanel || drawerOpen))"
       :aria-hidden="previewMenu || undefined"
-      :anchor="mobile && !taskSection ? null : managementAnchor"
+      :mobile="mobile"
+      :anchor="managementAnchor"
       :progress="
         !archived && lifecycleScopeAvailable(menuRow)
           ? {
@@ -3320,7 +3336,8 @@ onBeforeUnmount(() => {
               reviewGoal: commands.reviewKnown,
               environment: menuRow.label,
               requestPlan: inputReady && planMode.canRequestSteps(menuRow) ? requestPlan : undefined,
-              planStartAllowed: sameSelection(menuRow) && planMode.enabled.value,
+              mode: sameSelection(menuRow) ? planMode.control.value : undefined,
+              back: mobile && mobileChat && !activePanel && !drawerOpen ? backFromTask : undefined,
               startPlan: planMode.startPlan,
             }
           : undefined
@@ -3339,6 +3356,16 @@ onBeforeUnmount(() => {
       :pending="managementPending"
       :can-copy="lifecycleScopeAvailable(menuRow)"
       :can-inspect="!!current && rowKey(current) === rowKey(menuRow)"
+      :favorites="appearance.sessionMenuActions"
+      :order="appearance.sessionMenuOrder"
+      :save-menu="saveMenuActions"
+      :settings-ready="appearanceLoaded"
+      :settings-busy="savingSettings"
+      :settings-error="syncError"
+      :muted="appearanceLoaded && isMuted(menuRow)"
+      @mute="toggleMute(menuRow)"
+      :terminal-state="sameSelection(menuRow) ? terminalLabel(menuRow) : undefined"
+      @refresh-terminal="refreshTerminal"
       :preferences="
         prefs.editable(menuRow)
           ? {
@@ -3356,19 +3383,7 @@ onBeforeUnmount(() => {
       @check="checkPendingManagement"
       @discuss="discussPlan"
       @close="closeManagement"
-    >
-      <label v-if="!archived" class="menu-action">
-        <input
-          type="checkbox"
-          role="switch"
-          :disabled="!appearanceLoaded || savingSettings"
-          :checked="appearanceLoaded && isMuted(menuRow)"
-          @click.prevent="toggleMute(menuRow)"
-        />
-        会话勿扰
-      </label>
-      <p v-if="syncError" role="alert">{{ syncError }}</p>
-    </SessionManagement>
+    />
     <InteractionDock
       :ref="bindInteractionDock"
       :inert="drawerOpen || workspaceModalOpen || !!activePanel"

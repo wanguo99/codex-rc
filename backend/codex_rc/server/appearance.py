@@ -4,7 +4,7 @@ import json
 from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import HTTPException
 from pydantic import Field, StrictBool, field_validator
@@ -12,6 +12,27 @@ from pydantic import Field, StrictBool, field_validator
 from .schemas import StrictBody
 from .personal import personal_db, thread_deleted
 from .update_state import read
+
+
+SessionMenuAction = Literal[
+    "pin",
+    "rename",
+    "mute",
+    "copyId",
+    "search",
+    "details",
+    "plan",
+    "goal",
+    "children",
+    "copyResume",
+    "unarchive",
+    "delete",
+]
+DEFAULT_MENU_ORDER = get_args(SessionMenuAction)
+
+
+def default_session_menu_actions() -> list[SessionMenuAction]:
+    return ["plan", "goal", "children", "copyResume"]
 
 
 class PopupException(StrictBody):
@@ -39,6 +60,25 @@ class PersonalSettings(StrictBody):
     autoInteractionPopup: StrictBool
     popupExceptions: list[PopupException] = Field(default_factory=list)
     mutedSessions: list[PopupException] = Field(default_factory=list)
+    sessionMenuActions: list[SessionMenuAction] = Field(
+        default_factory=default_session_menu_actions,
+        max_length=len(DEFAULT_MENU_ORDER),
+        json_schema_extra={"uniqueItems": True},
+        description=(
+            "Ordered session shortcuts. An empty list hides all shortcuts. Omit to keep the saved order. "
+            "Defaults to plan, goal, children, copyResume."
+        ),
+    )
+    sessionMenuOrder: list[SessionMenuAction] = Field(
+        default_factory=lambda: list(DEFAULT_MENU_ORDER),
+        min_length=len(DEFAULT_MENU_ORDER),
+        max_length=len(DEFAULT_MENU_ORDER),
+        json_schema_extra={"uniqueItems": True},
+        description=(
+            "All session actions, each exactly once. Defaults to the listed enum order. "
+            "Omit to keep the saved order. Independent of sessionMenuActions."
+        ),
+    )
     pushFollowsPopup: StrictBool = False
     terminalPasteEnter: StrictBool
     syncReading: StrictBool = True
@@ -55,11 +95,11 @@ class PersonalSettings(StrictBody):
             return False
         return not self.pushFollowsPopup or self.autoInteractionPopup
 
-    @field_validator("statusFields")
+    @field_validator("statusFields", "sessionMenuActions", "sessionMenuOrder")
     @classmethod
     def unique_fields(cls, fields):
         if len(set(fields)) != len(fields):
-            raise ValueError("Duplicate status field")
+            raise ValueError("Duplicate preference item")
         return fields
 
 
@@ -74,14 +114,14 @@ class AppearanceView(StrictBody):
 
 
 def account_appearance(database: Path, identity, change: AppearanceChange | None = None, *, registry=None):
-    view, _ = appearance_with_mute_changes(database, identity, change, registry=registry)
+    view, _, _ = appearance_with_changes(database, identity, change, registry=registry)
     return view
 
 
-def appearance_with_mute_changes(
+def appearance_with_changes(
     database: Path, identity, change: AppearanceChange | None, *, registry=None, mute_owners=None
 ):
-    """Compute affected sessions inside the same transaction as the settings write."""
+    """Compare mute membership and both menu lists in the settings transaction."""
     with personal_db(database, timeout=1 if change is not None else 0) as db:
         if change is not None:
             db.execute("BEGIN IMMEDIATE")
@@ -92,12 +132,24 @@ def appearance_with_mute_changes(
                 registry.require_active(auth, identity)
             view = read_appearance(db, database, identity, import_legacy=change is None)
             changed = set()
+            menu_changed = False
             if change is not None:
                 if change.revision != view.revision:
                     raise HTTPException(409, "其他设备已修改设置，请重新打开设置。")
-                if view.settings and "mutedSessions" not in change.settings.model_fields_set:
-                    # Older clients can still update unrelated preferences without clearing mutes.
-                    change.settings.mutedSessions = view.settings.mutedSessions
+                # Older clients omit fields they do not know. An explicitly
+                # empty shortcut list is a real edit, not an omitted value.
+                if view.settings:
+                    for name in ("mutedSessions", "sessionMenuActions", "sessionMenuOrder"):
+                        if name not in change.settings.model_fields_set:
+                            setattr(change.settings, name, getattr(view.settings, name))
+                previous_actions = (
+                    view.settings.sessionMenuActions if view.settings else default_session_menu_actions()
+                )
+                previous_order = view.settings.sessionMenuOrder if view.settings else list(DEFAULT_MENU_ORDER)
+                menu_changed = (
+                    change.settings.sessionMenuActions != previous_actions
+                    or change.settings.sessionMenuOrder != previous_order
+                )
                 change.settings.popupExceptions = []  # Accept legacy clients without retaining overrides.
                 before = (
                     {(s.target, s.threadId) for s in view.settings.mutedSessions} if view.settings else set()
@@ -120,7 +172,7 @@ def appearance_with_mute_changes(
                 view = AppearanceView(revision=view.revision + 1, settings=change.settings)
                 _store(db, identity, view)
             db.commit()
-            return view, changed
+            return view, changed, menu_changed
 
 
 def remove_deleted_mutes(db, path, owner, target, scope, threads):
@@ -159,20 +211,30 @@ def remove_deleted_mutes(db, path, owner, target, scope, threads):
 
 def _store(db, identity, view, *, importing=False):
     sql = "INSERT OR IGNORE" if importing else "INSERT OR REPLACE"
-    return db.execute(
+    # Previous executables reject unknown appearance fields. Keep the two
+    # lists alongside the settings, under the same transaction and revision.
+    key = identity.workspace_id, identity.user_id
+    data = view.model_dump(exclude={"settings": {"sessionMenuActions", "sessionMenuOrder"}})
+    stored = db.execute(
         sql + " INTO appearance VALUES(?,?,?)",
-        (
-            identity.workspace_id,
-            identity.user_id,
-            json.dumps({**view.model_dump(), "statusFieldsVersion": 2}),
-        ),
+        (*key, json.dumps({**data, "statusFieldsVersion": 2})),
     ).rowcount
+    if stored and view.settings:
+        db.execute(
+            "INSERT OR REPLACE INTO session_menus(workspace,user,shortcuts,action_order) VALUES(?,?,?,?)",
+            (*key, json.dumps(view.settings.sessionMenuActions), json.dumps(view.settings.sessionMenuOrder)),
+        )
+    return stored
 
 
 def read_appearance(db, database, identity, *, import_legacy=False):
     """Read inside the caller's transaction, including when checking a reading-position write."""
     key = (identity.workspace_id, identity.user_id)
-    row = db.execute("SELECT data FROM appearance WHERE workspace=? AND user=?", key).fetchone()
+    row = db.execute(
+        """SELECT a.data, m.shortcuts, m.action_order FROM appearance a
+           LEFT JOIN session_menus m USING (workspace,user) WHERE a.workspace=? AND a.user=?""",
+        key,
+    ).fetchone()
     try:
         if row:
             data = json.loads(row[0])
@@ -182,6 +244,10 @@ def read_appearance(db, database, identity, *, import_legacy=False):
             data = read(database.parent, name)
         if not isinstance(data, dict) or (row and not data):
             raise ValueError("Invalid appearance")
+        if row and row[1] is not None and isinstance(data.get("settings"), dict):
+            data["settings"].update(
+                sessionMenuActions=json.loads(row[1]), sessionMenuOrder=json.loads(row[2])
+            )
         if data and isinstance(data.get("settings"), dict) and "chatMargin" in data["settings"]:
             # A pixel margin has no unique percentage without the old viewport.
             data["settings"].pop("chatMargin")

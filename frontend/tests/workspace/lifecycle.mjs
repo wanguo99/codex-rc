@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
-import { assertSessionInspection } from '../session-inspection.mjs'
+import {
+  allSessionActions,
+  assertSessionInspection,
+  commonSessionActions,
+  openDeleteConfirmation,
+  openSessionMenu,
+  sessionActionList,
+} from '../session-inspection.mjs'
 import { engine, launchFixtureBrowser } from '../fixture-browser.mjs'
 
 export async function runLifecycle(context) {
@@ -128,10 +135,11 @@ export async function runLifecycle(context) {
     })
   }
   await prepareClipboard()
-  await menu.getByRole('button', { name: '复制会话 ID', exact: true }).click()
+  const actions = sessionActionList(menu)
+  await actions.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await menu.getByText('已复制会话 ID', { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'created-1')
-  await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
+  await commonSessionActions(menu).getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
   await menu.getByText('已复制终端恢复命令', { exact: true }).waitFor()
   assert.equal(
     await page.evaluate(() => navigator.clipboard.readText()),
@@ -139,11 +147,12 @@ export async function runLifecycle(context) {
   )
   if (engine !== 'chromium') await page.evaluate(() => delete navigator.clipboard)
   assert.equal(lifecycleWrites.length, 3)
-  await menu.getByRole('button', { name: '重命名', exact: true }).click()
+  await actions.getByRole('button', { name: '重命名', exact: true }).click()
   const rename = page.getByRole('dialog', { name: '重命名会话', exact: true })
   await rename.getByLabel('新名称').fill('合成重命名')
   await rename.getByRole('button', { name: '重命名会话', exact: true }).click()
   await openFullManagement('合成重命名')
+  await allSessionActions(menu)
   assert.equal(await menu.getByRole('button', { name: '归档', exact: true }).count(), 0)
   await menu.getByLabel('关闭会话管理').click()
   await showSessionList()
@@ -174,22 +183,22 @@ export async function runLifecycle(context) {
   await showSessionList()
   assert.equal(await statusFilter.inputValue(), 'archived')
   await openFullManagement('合成重命名')
+  const archivedActionsMenu = await allSessionActions(menu)
   assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
-  const archivedPrimary = menu.getByRole('group', { name: '查看与复制', exact: true })
   await prepareClipboard()
-  await archivedPrimary.getByRole('button', { name: '复制会话 ID', exact: true }).click()
+  await archivedActionsMenu.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await menu.getByText('已复制会话 ID', { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'created-1')
   if (engine !== 'chromium') await page.evaluate(() => delete navigator.clipboard)
-  await menu.getByRole('button', { name: '恢复归档', exact: true }).click()
+  await archivedActionsMenu.getByRole('button', { name: '恢复归档', exact: true }).click()
   const unarchive = page.getByRole('dialog', { name: '恢复归档', exact: true })
   await unarchive.getByRole('button', { name: '恢复归档', exact: true }).click()
   await managementRow('合成重命名').waitFor({ state: 'detached' })
   await statusFilter.selectOption('all')
   await sessionRow('合成重命名').getByTitle('已置顶').waitFor()
   await page.locator('.thread-entry .thread-row').filter({ hasText: '合成重命名' }).click()
-  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
-  await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+  await openSessionMenu(page)
+  await openDeleteConfirmation(menu)
   const remove = page.getByRole('dialog', { name: '永久删除会话', exact: true })
   await remove.getByRole('button', { name: '确认删除', exact: true }).waitFor()
   assert.deepEqual(
@@ -197,7 +206,7 @@ export async function runLifecycle(context) {
     ['rename', 'archive', 'unarchive'],
   )
   await remove.getByRole('button', { name: '取消', exact: true }).click()
-  await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+  await openDeleteConfirmation(menu)
   await remove.getByRole('button', { name: '确认删除', exact: true }).click()
   await managementRow('合成重命名').waitFor({ state: 'detached' })
   await page.locator('.workspace.mobile-chat').waitFor({ state: 'detached' })

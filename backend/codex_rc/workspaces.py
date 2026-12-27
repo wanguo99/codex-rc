@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 import time
 from pathlib import PurePosixPath, PureWindowsPath
@@ -11,6 +9,8 @@ from collections.abc import Awaitable, Callable
 
 from .collaboration import require_mode, verify_native_idle
 from .goal_files import DIRECT_LIMIT, GoalFileError, is_reference
+from .goal_idle import IdleGoalEdit
+from .goal_usage import GoalUsage, goal_revision
 from .session_scan import catalog_page, spawn_parent
 from .sessions import ReadScope, SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
@@ -18,14 +18,6 @@ from .lifecycle import DESCENDANT_SOURCES
 
 class GoalChanged(Conflict):
     """A same-thread native update invalidated an in-flight goal read."""
-
-
-def _goal_revision(goal: dict) -> str:
-    # Native updatedAt has second precision. Bind edits to the observed goal,
-    # excluding counters that may advance without changing the user's intent.
-    fields = ("threadId", "createdAt", "objective", "status", "tokenBudget")
-    payload = json.dumps([goal.get(key) for key in fields], separators=(",", ":"))
-    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def windows_workspace(cwd):
@@ -250,12 +242,20 @@ class Workspaces:
             raise Conflict("无法核对任务目标。")
         goal = result["goal"]
         if goal is None:
+            s.goal_usage = None
             s.proposals.bind_goal(None, None)
             return {"goal": None}
         if not isinstance(goal, dict) or not isinstance(goal.get("objective"), str):
             raise Conflict("无法核对任务目标。")
         if goal.get("threadId") != ident:
             raise Conflict("目标会话不匹配。")
+        # A goal update can arrive before the read model catches up. Only
+        # counters may come from the notice. Keep all write guards from /get.
+        notice = s.goal_usage
+        if notice and notice.advances(GoalUsage.read(ident, goal)):
+            goal = {**goal, "tokensUsed": notice.tokens, "timeUsedSeconds": notice.seconds}
+        else:
+            s.goal_usage = None
         objective = goal["objective"]
         oversized = len(objective) > DIRECT_LIMIT
         # Detect a malformed native reference before clipping could remove its suffix.
@@ -270,7 +270,7 @@ class Workspaces:
                 "objective": "" if hidden else objective[:DIRECT_LIMIT],
                 **({"attachment": "unavailable"} if hidden else {}),
                 "updatedAt": updated,
-                "revision": _goal_revision(goal) if updated is not None else None,
+                "revision": goal_revision(goal) if updated is not None else None,
             },
         }
 
@@ -281,6 +281,8 @@ class Workspaces:
             current and any(current[k] != expected[k] for k in ("updatedAt", "revision", "objective"))
         ):
             raise GoalChanged("任务目标已变化，请刷新核对。")
+        # Usage can advance within the same native timestamp and revision.
+        return current
 
     async def change_goal(
         self,
@@ -298,6 +300,7 @@ class Workspaces:
         before_file,
         before_send,
         creation_mode: str | None = None,
+        replace_if_idle: bool | None = None,
     ):
         m = self.manager
         state = m.require(ident)
@@ -310,6 +313,16 @@ class Workspaces:
                 for revision in (expected_mode_revision, expected_proposal_revision, expected_switch_revision)
             )
             proposal = state.proposals.proposal if from_plan else None
+            if replace_if_idle is not None and (
+                replace_if_idle is not True
+                or action != "edit"
+                or not expected_revision
+                or type(expected) is not int
+                or not objective
+                or creation_mode is not None
+            ):
+                raise Conflict("重新制定目标须核对原目标版本。")
+            replacement = IdleGoalEdit(m, state) if replace_if_idle else None
 
             def check():
                 if (
@@ -322,6 +335,8 @@ class Workspaces:
                     raise Conflict("任务目标所属会话已变化。")
                 if action in ("create", "resume") and state.collaboration.mode == "plan":
                     raise Conflict("请先退出 Plan 模式，再激活任务目标。")
+                if replacement:
+                    replacement.check()
                 if from_plan:
                     if (
                         action != "create"
@@ -339,12 +354,24 @@ class Workspaces:
                 if state.goal_seq != goal_seq:
                     raise Conflict("任务目标已变化，请刷新。")
 
-            check()
-            if from_plan or creation_mode == "start":
-                await verify_native_idle(m, state)
+            async def verify_thread():
                 check()
+                if replacement:
+                    await replacement.verify(check)
+                elif from_plan or creation_mode == "start":
+                    await verify_native_idle(m, state)
+                    check()
+
+            await verify_thread()
             current = (await self.goal(ident))["goal"]
             check()
+            if replacement and (
+                not current
+                or current.get("status") != "active"
+                or type(current.get("updatedAt")) is not int
+                or not current["objective"].strip()
+            ):
+                raise Conflict("只能重新制定已激活的目标。")
             attached_goal = current is not None and is_reference(current["objective"])
             if (
                 (current is None) != (action == "create")
@@ -376,10 +403,7 @@ class Workspaces:
                     raise Conflict("无法核验任务目标附件。") from None
                 # File operations span several round trips. Recheck even when
                 # a second client changed the goal without a notification.
-                check()
-                if from_plan or creation_mode == "start":
-                    await verify_native_idle(m, state)
-                    check()
+                await verify_thread()
                 await self.verify_goal(ident, current)
                 check()
             params = {"threadId": ident, "origin": "user"}
@@ -407,7 +431,11 @@ class Workspaces:
             else:
                 confirmed = isinstance(goal, dict) and goal.get("threadId") == ident
                 if confirmed and (
-                    creation_mode or from_plan or attachment_operation or (attached_goal and action == "edit")
+                    replacement
+                    or creation_mode
+                    or from_plan
+                    or attachment_operation
+                    or (attached_goal and action == "edit")
                 ):
                     # A settings or goal notification can precede the response.
                     # A subsequent clear/edit must not resurrect this proposal.
@@ -419,11 +447,13 @@ class Workspaces:
             if not confirmed:
                 raise UncertainOperation("目标操作结果待核对。")
             if action in ("clear", "edit", "create"):
+                if state.goal_seq == goal_seq or action == "clear":
+                    state.goal_usage = None
                 state.proposals.bind_goal(proposal, goal)
             m.changed()
             if creation_mode == "start" and goal.get("status") == "active":
                 return {
                     "objective": objective,
-                    "revision": _goal_revision(goal),
+                    "revision": goal_revision(goal),
                     "updatedAt": goal.get("updatedAt"),
                 }

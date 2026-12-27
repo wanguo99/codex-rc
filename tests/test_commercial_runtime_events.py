@@ -15,6 +15,7 @@ from browser_client import COOKIE
 from codex_rc.domain import Conflict
 from codex_rc.rpc import RpcError
 from plan_fixture import install_plan_wire, native_settings
+from test_personal_sync import APPEARANCE, MENU_ORDER, SETTINGS
 from test_sessions import APPROVAL, T
 
 
@@ -163,6 +164,74 @@ class RuntimeEvents(CatalogFixture):
             self.assertEqual(updated["targets"][self.beta.target]["preferencesRevision"], 0)
         self.assertEqual((await peer.get(path)).json()["data"]["pins"], [T])
 
+    async def expect_no_appearance_update(self, stream):
+        # The send loop answers probes before publishing invalidations.
+        # Two replies ensure that a full loop has completed since the save.
+        async with asyncio.timeout(4):
+            for sequence in (5, 6):
+                stream.ping(sequence)
+                while True:
+                    message = await stream.outgoing.get()
+                    self.assertEqual(message["type"], "websocket.send")
+                    frame = json.loads(message["text"])
+                    self.assertNotEqual(frame["type"], "mutes.changed")
+                    if frame["type"] == "workbench.pong":
+                        self.assertEqual(frame["sequence"], sequence)
+                        break
+
+    async def test_shortcut_order_syncs_to_both_devices_without_invalidating_reminders(self):
+        peer = self.peer()
+        streams = [await self.subscribe(client) for client in (self.a, peer)]
+        other = Workspace(self, self.b)
+        await other.event()
+        await self.attached()
+
+        async def save(client, revision, actions, status=200, **extra):
+            settings = dict(SETTINGS, sessionMenuActions=actions, **extra)
+            response = await client.put(APPEARANCE, json=dict(revision=revision, settings=settings))
+            self.assertEqual(response.status_code, status, response.text)
+
+        async def expect_revision(revision):
+            expected = {"type": "mutes.changed", "schemaVersion": 2, "revision": revision}
+            for stream in streams:
+                self.assertEqual(await stream.event("mutes.changed"), expected)
+
+        default = ["plan", "goal", "children", "copyResume"]
+        ordered = list(reversed(default))
+        service = self.app.state.notifications
+        with patch.object(service, "mutes_changed", wraps=service.mutes_changed) as notify:
+            await save(self.a, 0, default, sessionMenuOrder=MENU_ORDER)
+            await self.expect_no_appearance_update(streams[0])
+            await save(peer, 1, ordered)
+            await expect_revision(2)
+            await save(self.a, 1, [], 409)
+            self.assertEqual((await self.a.get(APPEARANCE)).json()["settings"]["sessionMenuActions"], ordered)
+            await save(self.a, 2, ordered)
+            await self.expect_no_appearance_update(streams[1])
+            order = list(reversed(MENU_ORDER))
+            await save(peer, 3, ordered, sessionMenuOrder=order)
+            await expect_revision(4)
+            await save(self.a, 3, [], 409, sessionMenuOrder=MENU_ORDER)
+            await save(self.a, 4, [])
+            await expect_revision(5)
+            current = (await peer.get(APPEARANCE)).json()["settings"]
+            self.assertEqual(current["sessionMenuActions"], [])
+            self.assertEqual(current["sessionMenuOrder"], order)
+            notify.assert_not_called()
+
+            # One combined settings write must retire only the changed mute.
+            await save(
+                peer,
+                5,
+                ["goal"],
+                sessionMenuOrder=MENU_ORDER,
+                mutedSessions=[dict(target=self.alpha.target, threadId=T)],
+            )
+            await expect_revision(6)
+            notify.assert_called_once()
+            self.assertEqual(notify.call_args.args[1], {(self.alpha.target, T)})
+        await self.expect_no_appearance_update(other)
+
     async def test_mute_changes_reach_only_the_owners_devices_without_revealing_sessions(self):
         peer = self.peer()
         first = await self.subscribe(self.a)
@@ -190,21 +259,6 @@ class RuntimeEvents(CatalogFixture):
             for stream in (first, second):
                 self.assertEqual(await stream.event("mutes.changed"), expected)
 
-        async def expect_no_mute(stream):
-            # The send loop answers probes before publishing invalidations.
-            # Two replies ensure that a full loop has completed since the save.
-            async with asyncio.timeout(4):
-                for sequence in (5, 6):
-                    stream.ping(sequence)
-                    while True:
-                        message = await stream.outgoing.get()
-                        self.assertEqual(message["type"], "websocket.send")
-                        frame = json.loads(message["text"])
-                        self.assertNotEqual(frame["type"], "mutes.changed")
-                        if frame["type"] == "workbench.pong":
-                            self.assertEqual(frame["sequence"], sequence)
-                            break
-
         await save(self.a, 0)
         await expect_revision(1)
         self.assertEqual(
@@ -215,10 +269,10 @@ class RuntimeEvents(CatalogFixture):
         settings["mutedSessions"] = []
         await save(self.a, 1, 409)
         # Neither a theme change nor a rejected stale edit should invalidate mutes.
-        await expect_no_mute(first)
+        await self.expect_no_appearance_update(first)
         await save(peer, 2)
         await expect_revision(3)
-        await expect_no_mute(other)
+        await self.expect_no_appearance_update(other)
 
     async def attached(self):
         await until(

@@ -9,6 +9,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 from typing import Annotated
 
 from ..message_limits import MAXIMUM
@@ -220,6 +221,11 @@ class DeleteDiagnosticsView(BaseModel):
 
 class GoalBody(OperationBody):
     change: Literal["create", "edit", "pause", "resume", "clear"]
+    replaceIfIdle: Literal[True] | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None,
+        exclude_if=lambda value: value is None,
+        description="Only for a versioned edit of an active goal on an idle thread. Does not start a turn.",
+    )
     creationMode: Literal["paused", "start"] | None = Field(
         None,
         exclude_if=lambda value: value is None,
@@ -249,8 +255,19 @@ class GoalBody(OperationBody):
         description="仅目标超过 4000 字符时必须明确传 true，确认在目标机保存完整目标附件。",
     )
 
+    @field_validator("replaceIfIdle", mode="before")
+    @classmethod
+    def explicit_replacement(cls, value):
+        if value is not True:
+            raise ValueError("重新制定目标时请明确确认。")
+        return value
+
     @model_validator(mode="after")
     def validate_change(self):
+        if self.replaceIfIdle and (
+            self.change != "edit" or not self.expectedRevision or self.expectedUpdatedAt is None
+        ):
+            raise ValueError("重新制定目标须核对原目标版本。")
         if "creationMode" in self.model_fields_set and (self.change != "create" or not self.creationMode):
             raise ValueError("仅创建目标时可选择启动方式。")
         proof = {"expectedModeRevision", "expectedProposalRevision", "expectedSwitchRevision"}

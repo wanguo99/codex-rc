@@ -17,7 +17,7 @@ from ..rpc import RpcError
 from .appearance import read_appearance
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
-from .personal import personal_db, thread_deleted
+from .personal import personal_busy, personal_db, thread_deleted
 from .thread_store import ThreadStore
 from .thread_preferences import TargetPreferences, ThreadId, ThreadPreferenceCleanup
 
@@ -170,10 +170,12 @@ class PreferenceService:
             and m.eligible(m.states[ident].metadata)
             and not m.states[ident].metadata.get("ephemeral")
         }
-        fresh = sorted(data.refs() - old.refs() - verified)
+        refs, existing = data.refs(), old.refs()
+        added = refs - existing
+        fresh = sorted(added - verified)
         if len(fresh) > 500:
             raise Conflict("待验证的会话偏好过多。")
-        valid = old.refs() | verified
+        valid = existing | verified
         for start in range(0, len(fresh), 100):
             ids = fresh[start : start + 100]
             for archived in (False, True):
@@ -186,11 +188,30 @@ class PreferenceService:
                     for t in page.get("data", [])
                     if t.get("id") in ids and m.eligible(t) and not t.get("ephemeral")
                 )
-        self.check_removals(m, data.refs(), sequence)
-        if data.refs() - valid:
+        self.check_removals(m, refs, sequence)
+        if refs - valid:
             raise Conflict("部分会话不在当前账户的授权目录中。")
-        # Recheck the actual account/connection and CAS inside the transaction, not just before upstream reads.
         self.check(owner, target, entry, epoch)
+        # The deletion check may collide with another connection initializing
+        # the personal store. Release the repository lock before waiting. Never
+        # repeat thread/list or replay a completed write.
+        for delay in (0.025, 0.05, None):
+            try:
+                self._commit_preferences(owner, target, scope, revision, data, added)
+                break
+            except HTTPException as exc:
+                if delay is None or not personal_busy(exc):
+                    raise
+            await asyncio.sleep(delay)
+            self.check(owner, target, entry, epoch)
+            if await self.scope(owner, target, entry, epoch) != scope:
+                raise StaleScope("账户作用域已变化。")
+            self.check_removals(m, refs, sequence)
+        m.preferences_revision += 1
+        m.changed()
+        return self.view(target, epoch, scope, revision + 1, data)
+
+    def _commit_preferences(self, owner, target, scope, revision, data, added):
         with self.repo.db(write=True) as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
@@ -199,7 +220,7 @@ class PreferenceService:
                 raise Conflict("其他设备已更新偏好，请刷新后重试。")
             # A cleanup writes the deletion marker before taking this same
             # writer lock. A late first pin must not sneak in after cleanup.
-            if added := data.refs() - old.refs():
+            if added:
                 with personal_db(self.repo.path, timeout=0) as personal:
                     removed = personal.execute(
                         "SELECT thread FROM thread_deletions WHERE target=? AND scope=?", (target, scope)
@@ -212,9 +233,6 @@ class PreferenceService:
                 revision=excluded.revision,data=excluded.data""",
                 (target, owner.workspace_id, owner.user_id, scope, revision + 1, data.model_dump_json()),
             )
-        m.preferences_revision += 1
-        m.changed()
-        return self.view(target, epoch, scope, revision + 1, data)
 
     async def reading(self, owner, target, entry, epoch, ident, archived, expected, account, change):
         m = entry.manager

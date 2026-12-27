@@ -2352,6 +2352,12 @@ export interface components {
        */
       operationId: string
       /**
+       * Replaceifidle
+       * @description Only for a versioned edit of an active goal on an idle thread. Does not start a turn.
+       * @constant
+       */
+      replaceIfIdle?: true
+      /**
        * Useattachment
        * @description 仅目标超过 4000 字符时必须明确传 true，确认在目标机保存完整目标附件。
        */
@@ -2952,6 +2958,42 @@ export interface components {
       pushFollowsPopup: boolean
       /** Renderallmessages */
       renderAllMessages: boolean
+      /**
+       * Sessionmenuactions
+       * @description Ordered session shortcuts. An empty list hides all shortcuts. Omit to keep the saved order. Defaults to plan, goal, children, copyResume.
+       */
+      sessionMenuActions?: (
+        | 'pin'
+        | 'rename'
+        | 'mute'
+        | 'copyId'
+        | 'search'
+        | 'details'
+        | 'plan'
+        | 'goal'
+        | 'children'
+        | 'copyResume'
+        | 'unarchive'
+        | 'delete'
+      )[]
+      /**
+       * Sessionmenuorder
+       * @description All session actions, each exactly once. Defaults to the listed enum order. Omit to keep the saved order. Independent of sessionMenuActions.
+       */
+      sessionMenuOrder?: (
+        | 'pin'
+        | 'rename'
+        | 'mute'
+        | 'copyId'
+        | 'search'
+        | 'details'
+        | 'plan'
+        | 'goal'
+        | 'children'
+        | 'copyResume'
+        | 'unarchive'
+        | 'delete'
+      )[]
       /** Statusfields */
       statusFields: (
         | 'model'

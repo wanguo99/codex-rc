@@ -139,6 +139,77 @@ test('chat: asset refresh waits for draft clearance and skips unchanged builds',
   })
 })
 
+async function checkNoticeTheme(notice, inline) {
+  assert.ok(
+    await notice.evaluate((el, inline) => {
+      const sample = document.createElement('span')
+      sample.style.backgroundColor = inline ? 'var(--surface-soft)' : 'var(--floating-bg)'
+      sample.style.color = inline ? 'var(--accent)' : 'var(--text)'
+      el.append(sample)
+      const style = getComputedStyle(el)
+      const expected = getComputedStyle(sample)
+      const matches = style.backgroundColor === expected.backgroundColor && style.color === expected.color
+      sample.remove()
+      return matches && style.pointerEvents === 'none' && el.getAttribute('role') === 'status'
+    }, inline),
+  )
+}
+
+test('chat: mobile list keeps update status inside the header and preserves it across layouts', async () => {
+  let held = false
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, controls } = ctx
+      page.setDefaultTimeout(6000)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      const filters = page.locator('.session-filters')
+      const before = await filters.boundingBox()
+      held = controls.interruptRead = true
+      controls.eventSocket.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
+      const inline = page.locator('.list-header .service-notice')
+      await inline.waitFor()
+      const original = await inline.elementHandle()
+      assert.deepEqual(await filters.boundingBox(), before)
+      for (const [width, height, theme] of [
+        [375, 812, 'light'],
+        [320, 568, 'dark'],
+        [844, 390, 'light'],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme)
+        await page.waitForFunction((w) => document.querySelector('.list-header')?.offsetWidth === w, width)
+        await checkNoticeTheme(inline, true)
+        assert.ok(
+          await inline.evaluate((el) => {
+            const r = el.getBoundingClientRect()
+            const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+            return (
+              r.left >= box('.list-heading h2').right &&
+              r.right <= box('.list-header .header-actions').left &&
+              r.bottom <= box('.session-filters').top &&
+              r.height <= 40 &&
+              el.scrollWidth <= el.clientWidth &&
+              getComputedStyle(el, '::before').animationName === 'none'
+            )
+          }),
+        )
+      }
+      await page.setViewportSize({ width: 1280, height: 800 })
+      const floating = page.locator('.workspace > .service-notice')
+      await floating.waitFor()
+      await checkNoticeTheme(floating, false)
+      await page.setViewportSize({ width: 375, height: 812 })
+      await inline.waitFor()
+      assert.ok(await original.evaluate((node) => node === document.querySelector('.service-notice')))
+      assert.equal(await page.locator('.service-notice').count(), 1)
+      assert.deepEqual(ctx.commandWrites, [])
+    },
+    { holdVersions: () => held, hasTouch: true, viewport: { width: 375, height: 812 } },
+  )
+})
+
 test('chat: a service update keeps the mobile draft and waits for a valid replacement stream', async () => {
   let held = false
   await withWorkspaceFixture(
@@ -189,11 +260,9 @@ test('chat: a service update keeps the mobile draft and waits for a valid replac
         first.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
         await updating.waitFor()
       })
-      assert.equal(await notice.evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
+      await checkNoticeTheme(notice, false)
       const box = await notice.boundingBox()
-      assert.ok(box.width >= 300 && box.height >= 54)
-      assert.equal(await notice.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 235, 194)')
-      assert.equal(await notice.evaluate((el) => getComputedStyle(el).color), 'rgb(83, 41, 0)')
+      assert.ok(box.width < 300 && box.height >= 32 && box.height <= 44)
       const header = await page.locator('.chat-header').boundingBox()
       assert.ok(box.y >= header.y + header.height && box.y + box.height <= before.y)
       assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width)

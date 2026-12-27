@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import PlanModeSwitch from './PlanModeSwitch.vue'
+import type { ModeSwitch } from './planMode'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import type { ThreadSummary } from '../domain/session'
 
 defineProps<{
   thread: ThreadSummary
   retry?: string | null
-  enabled: boolean
-  changing: boolean
+  control: ModeSwitch
   notice: string
 }>()
-const emit = defineEmits<{ toggle: []; plan: [event: MouseEvent]; dismiss: [] }>()
+const emit = defineEmits<{ plan: [event: MouseEvent]; dismiss: [] }>()
 </script>
 
 <template>
@@ -44,41 +45,13 @@ const emit = defineEmits<{ toggle: []; plan: [event: MouseEvent]; dismiss: [] }>
       </svg>
       {{ thread.proposalPending ? '方案整理中' : '查看计划' }}
     </button>
-    <label
-      v-if="thread.attached"
-      class="plan-mode"
-      :class="{ active: thread.collaborationMode === 'plan', disabled: !enabled }"
-      :title="
-        !thread.modeRevision
-          ? '无法核实原生设置，请在原终端核对模式。'
-          : '切换会影响同一会话的其他客户端，保留当前草稿。'
-      "
-    >
-      <input
-        type="checkbox"
-        aria-label="Plan 模式"
-        :checked="thread.collaborationMode === 'plan'"
-        :indeterminate="!thread.collaborationMode"
-        :disabled="!enabled"
-        @click.prevent="emit('toggle')"
-      />
-      {{
-        changing
-          ? '切换中…'
-          : thread.collaborationMode
-            ? 'Plan 模式'
-            : thread.modeRevision
-              ? '启用 Plan'
-              : 'Plan 待核对'
-      }}
-    </label>
+    <PlanModeSwitch v-if="thread.attached" :thread="thread" :control="control" />
   </div>
 </template>
 
 <style scoped>
 .composer-status,
 .mode-note,
-.plan-mode,
 .view-plan {
   display: flex;
   align-items: center;
@@ -89,7 +62,6 @@ const emit = defineEmits<{ toggle: []; plan: [event: MouseEvent]; dismiss: [] }>
   margin: 0;
   min-width: 0;
 }
-.plan-mode,
 .view-plan,
 .mode-note button {
   cursor: pointer;
@@ -101,27 +73,10 @@ const emit = defineEmits<{ toggle: []; plan: [event: MouseEvent]; dismiss: [] }>
   color: var(--chat-link);
 }
 .plan-mode {
-  flex: none;
   margin-left: auto;
-  color: var(--text);
-  padding-left: 6px;
 }
-.plan-mode input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--chat-link);
-}
-.plan-mode.active {
-  color: var(--chat-link);
-  font-weight: 600;
-}
-.plan-mode.disabled:not(.active),
 .mode-note {
   color: var(--muted);
-}
-.plan-mode.disabled {
-  cursor: default;
 }
 .mode-note button {
   margin-left: auto;

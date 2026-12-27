@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import { openSessionActions } from '../session-inspection.mjs'
 import { sendLiveFrame } from '../live-transcript.mjs'
 
 for (const width of [375, 1280])
@@ -131,8 +131,8 @@ for (const width of [375, 1280]) {
         await page.getByText('归档正文134', { exact: true }).waitFor()
         assert.equal(await page.locator('.turn-placeholder').count(), 0)
         assert.equal(await page.locator('.message.agent').count(), 135)
-        const menu = await openSessionMenu(page)
-        await menu.getByRole('button', { name: '查找消息', exact: true }).click()
+        const actions = await openSessionActions(page)
+        await actions.getByRole('button', { name: '查找消息', exact: true }).click()
         const query = page.getByLabel('查找已加载消息')
         await query.fill('归档正文')
         await page.getByText('135 / 135', { exact: true }).waitFor()

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { openSessionMenu, sessionActionList } from '../session-inspection.mjs'
 import test from 'node:test'
 import { sendLiveFrame } from '../live-transcript.mjs'
 import { withWorkspaceFixture } from './fixture.mjs'
@@ -16,9 +17,9 @@ for (const automatic of [true, false])
         updateAttention(false, undefined, false)
         await loginWorkspace(ctx)
         const menu = page.getByRole('dialog', { name: '会话管理' })
-        const toggle = menu.getByRole('switch', { name: '会话勿扰' })
+        const toggle = sessionActionList(menu).getByRole('button', { name: '会话勿扰', exact: true })
         const open = async () => {
-          await page.getByRole('button', { name: '当前会话更多操作' }).click()
+          await openSessionMenu(page)
           await toggle.waitFor()
         }
         const close = () => menu.getByRole('button', { name: '关闭会话管理' }).click()
@@ -39,7 +40,7 @@ for (const automatic of [true, false])
         assert.deepEqual(personal.settings.mutedSessions, [])
         await sessionRow('项目 A').locator('.thread-row').click()
         await open()
-        assert.equal(await toggle.isChecked(), false)
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
         await close()
         updateAttention(true)
         const stack = page.locator('.interaction-window-stack')
@@ -158,9 +159,9 @@ test('appearance: mute closes manual alerts and keeps live text and native reque
       await page.locator('.transcript').getByText('勿扰期间的实时正文').waitFor()
       assert.equal(await page.locator('.reader-inline-interaction, .header-interaction-link').count(), 0)
       assert.equal(await page.locator('.chat-header .waiting, .interaction-window-stack').count(), 0)
-      await page.getByRole('button', { name: '当前会话更多操作' }).click()
-      const mute = menu.getByRole('switch', { name: '会话勿扰', exact: true })
-      assert.ok(await mute.isChecked())
+      const actions = sessionActionList(await openSessionMenu(page))
+      const mute = actions.getByRole('button', { name: '会话勿扰', exact: true })
+      assert.equal(await mute.getAttribute('aria-pressed'), 'true')
       await mute.click()
       await entry.getByLabel('已勿扰').waitFor({ state: 'detached' })
       await menu.getByRole('button', { name: '关闭会话管理' }).click()

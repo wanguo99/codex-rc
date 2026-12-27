@@ -3,7 +3,14 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { loggedIn } from './logged-in.mjs'
-import { openSessionMenu } from '../session-inspection.mjs'
+import {
+  allSessionActions,
+  assertMobileMenuPosition,
+  commonSessionActions,
+  openSessionActions,
+  openSessionMenu,
+  sessionActionList,
+} from '../session-inspection.mjs'
 
 test('accessibility: session inspection dialogs contain focus and return it to the opening control', async () => {
   await loggedIn(async ({ page, sessionRow, interactionWrites }) => {
@@ -20,18 +27,40 @@ test('accessibility: session inspection dialogs contain focus and return it to t
         Math.abs(anchored.x + anchored.width - desktop.x - desktop.width) < 2,
     )
     async function checkCopyActions() {
-      const primary = menu.getByRole('group', { name: '查看与复制', exact: true })
-      assert.deepEqual(
-        (await primary.getByRole('button').allInnerTexts()).map((text) => text.trim()),
-        ['复制会话 ID', '查找消息', '会话详情', '复制终端恢复命令'],
+      const resume = '复制终端恢复命令'
+      const common = commonSessionActions(menu)
+      const upper = sessionActionList(menu)
+      const expand = upper.getByRole('button', { name: '展开全部操作', exact: true, expanded: false })
+      await expand.waitFor()
+      const buttons = upper.locator('button.menu-action:visible')
+      const compact = await buttons.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { top, bottom } = node.getBoundingClientRect()
+          return { name: node.innerText.trim(), top, bottom }
+        }),
       )
+      assert.deepEqual(
+        compact.map((button) => button.name),
+        ['置顶会话', '重命名', '会话勿扰', '复制会话 ID'],
+      )
+      assert.equal(compact[0].top, compact[1].top)
+      assert.equal(compact[2].top, compact[3].top)
+      assert.ok(compact[0].bottom <= compact[2].top)
+      assert.ok(compact[2].bottom <= (await expand.boundingBox()).y)
+      await common.getByRole('button', { name: resume, exact: true }).waitFor()
+      const actions = await allSessionActions(menu)
+      for (const name of ['复制会话 ID', '查找消息', '会话详情', resume]) {
+        const button = actions.getByRole('button', { name, exact: true })
+        assert.ok(await button.isVisible(), name)
+        assert.equal(await common.getByRole('button', { name, exact: true }).count(), Number(name === resume))
+      }
     }
     await checkCopyActions()
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).press('Escape')
     await menu.waitFor({ state: 'detached' })
     assert.ok(await more.evaluate((node) => node === document.activeElement))
-    await openSessionMenu(page)
-    const details = menu.getByRole('button', { name: '会话详情', exact: true })
+    const actions = await openSessionActions(page)
+    const details = actions.getByRole('button', { name: '会话详情', exact: true })
     async function checkDialog(trigger, title, first, last, returnTo = trigger) {
       await trigger.press('Enter')
       const dialog = page.getByRole('dialog', { name: title, exact: true })
@@ -50,8 +79,8 @@ test('accessibility: session inspection dialogs contain focus and return it to t
       assert.ok(await returnTo.evaluate((node) => node === document.activeElement))
     }
     await checkDialog(details, '会话详情', '关闭会话详情', { role: 'button', name: '导出已加载消息' }, more)
-    await openSessionMenu(page)
-    await menu.getByRole('button', { name: '查找消息', exact: true }).click()
+    await openSessionActions(page)
+    await actions.getByRole('button', { name: '查找消息', exact: true }).click()
     await page.getByRole('textbox', { name: '查找已加载消息', exact: true }).fill('合成')
     await checkDialog(
       page.getByRole('button', { name: '搜索更早历史', exact: true }),
@@ -63,9 +92,9 @@ test('accessibility: session inspection dialogs contain focus and return it to t
     assert.ok(await more.evaluate((node) => node === document.activeElement))
     await page.setViewportSize({ width: 320, height: 620 })
     await openSessionMenu(page)
-    const sheet = await menu.boundingBox()
-    assert.ok(sheet.x >= 12 && sheet.x + sheet.width <= 308 && Math.abs(sheet.y + sheet.height / 2 - 310) < 2)
+    await assertMobileMenuPosition(menu)
     await checkCopyActions()
+    await assertMobileMenuPosition(menu)
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).click()
     assert.equal(interactionWrites.length, 0)
   })
@@ -168,8 +197,8 @@ test('chat: searching loaded messages reveals offscreen blocks and keeps the sel
     const last = page.getByText(/^合成唯一标记 149/)
     await last.waitFor()
     await first.waitFor({ state: 'detached' })
-    const menu = await openSessionMenu(page)
-    await menu.getByRole('button', { name: '查找消息', exact: true }).click()
+    const actions = await openSessionActions(page)
+    await actions.getByRole('button', { name: '查找消息', exact: true }).click()
     const query = page.getByRole('textbox', { name: '查找已加载消息', exact: true })
     await query.fill('合成唯一标记')
     const position = page.locator('.message-search').getByRole('status')
