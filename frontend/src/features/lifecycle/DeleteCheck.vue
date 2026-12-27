@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { deleteBlockMessage, type DeleteDiagnostics } from './domain/lifecycle'
+import { deleteBlockMessage, type DeleteDiagnostics } from '../../domain/lifecycle'
+import { deleteRange } from '../../domain/deleteDiagnostics'
 
 const props = defineProps<{
   inspect: (signal: AbortSignal) => Promise<DeleteDiagnostics>
@@ -23,7 +24,7 @@ function clear() {
   selected.value = []
   reviewing.value = loading.value = failure.value = false
 }
-watch(() => props.blocked, clear)
+watch([() => props.blocked, () => props.threadId], clear, { flush: 'sync' })
 onBeforeUnmount(clear)
 onMounted(check)
 async function check() {
@@ -35,7 +36,11 @@ async function check() {
   loading.value = true
   try {
     const result = await props.inspect(signal)
-    if (!Array.isArray(result.items) || result.items.some((item) => !item?.threadId)) throw new Error()
+    if (
+      !Array.isArray(result.items) ||
+      result.items.some((item) => typeof item?.threadId !== 'string' || !item.threadId.trim())
+    )
+      throw new Error()
     if (!signal.aborted) data.value = result
   } catch {
     if (!signal.aborted) failure.value = true
@@ -50,30 +55,12 @@ const reason = computed(() =>
     activeReferenceCount: data.value?.activeReferenceCount ?? null,
   }),
 )
-const verified = computed(() => data.value?.activeReferenceCount === 0 && data.value.truncated === false)
-const eligible = computed(() => {
-  const result = data.value
-  if (!verified.value || result?.reason !== 'attached_dependency' || !result.items.length) return []
-  if (
-    !result.items.every(
-      (item) =>
-        item.relation === 'attached' &&
-        item.status === 'notLoaded' &&
-        item.persistent === true &&
-        item.canInclude === true &&
-        typeof item.threadId === 'string' &&
-        item.threadId &&
-        item.threadId !== props.threadId,
-    )
-  )
-    return []
-  const ids = result.items.map((item) => item.threadId)
-  return new Set(ids).size === ids.length ? ids : []
-})
+const range = computed(() => deleteRange(data.value, props.threadId))
+const eligible = computed(() => range.value ?? [])
 const complete = computed(
   () => eligible.value.length > 0 && eligible.value.every((id) => selected.value.includes(id)),
 )
-const ordinary = computed(() => verified.value && data.value?.reason === null)
+const ordinary = computed(() => range.value?.length === 0)
 function confirm() {
   if (props.busy || props.blocked || !(ordinary.value || (reviewing.value && complete.value))) return
   const ids = ordinary.value ? undefined : [...eligible.value]

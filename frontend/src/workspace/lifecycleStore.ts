@@ -10,6 +10,7 @@ import {
   lifecycleSubject,
   type BatchLifecycleAction,
   type LifecycleBatch,
+  type BatchReceipt,
   type LifecycleBatchResult,
   type LifecycleCommand,
   type LifecycleRecord,
@@ -19,12 +20,6 @@ import { scopeKey, type EnvironmentScope, type IdentityContext, type SessionRef 
 import { useOperationJournal, type WaitingOperation } from './operationJournal'
 import { useReceiptChecks } from './receiptChecks'
 
-type BatchReceipt = {
-  batch: LifecycleBatch
-  results: LifecycleBatchResult[]
-  checking: boolean
-  error: string
-}
 const unresolved = '操作结果待核对，请勿重复提交。'
 class WaitingReceipt extends Error {}
 const provisional = (

@@ -34,7 +34,7 @@ const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment
 const { useSessionList } = await vite.ssrLoadModule('/src/features/catalog/sessionListStore.ts')
 const { catalogFailure, messageTimeRetryDelay } = await vite.ssrLoadModule('/src/workspace/readFailure.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/features/catalog/sessionPaginationStore.ts')
-const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
+const { useSessionBatch } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionBatch.ts')
 const { useSessionManagement } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionManagement.ts')
 const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sessionInteractionStore.ts')
 const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
@@ -3363,4 +3363,118 @@ test('entry: only explicit attach or recovery for the same target, thread and ep
   switchWhileReading = true
   await entry.enterSession()
   assert.deepEqual(calls.slice(4), [key])
+})
+
+for (const change of ['authorization and identity', 'query changed and restored']) {
+  test('batch: invalidate pending preflight after ' + change, async (t) => {
+    const s = state(t)
+    s.catalog.value = [
+      ready(page(east, [thread('same', 3), thread('peer', 2)])),
+      ready(page(west, [thread('same', 1)])),
+    ]
+    const calls = [],
+      applied = []
+    const held = Promise.withResolvers()
+    let authorized = true
+    const b = s.scope.run(() =>
+      useSessionBatch({
+        ...s,
+        prefs: { editable: () => true, busy: ref({}) },
+        lifecycle: {
+          busy: ref(false),
+          pendingFor: () => [],
+          batches: ref(new Map()),
+          async submitBatch(rows, action, archived, current, eligible) {
+            calls.push([action, ...rows.map(rowKey)])
+            await held.promise
+            if (!current() || !rows.every(eligible)) throw new Error('已失效')
+            return rows.map((row) => ({ threadId: row.threadId, state: 'confirmed' }))
+          },
+        },
+        canManage: () => true,
+        canDelete: () => authorized,
+        lifecycleBatchLimit: () => 20,
+        lifecycleScopeAvailable: s.currentRowScope,
+        changePreference: async (row) => {
+          calls.push(['preference', rowKey(row)])
+          return true
+        },
+        applyLifecycleResult: (row, action) => applied.push([action, rowKey(row)]),
+        preferenceError: ref(''),
+        schedule() {},
+        resetOn: [s.filterSelection, s.query],
+        closeQuickActions() {},
+      }),
+    )
+    const row = s.currentRow({ ...east, threadId: 'same' })
+    b.batchMode.value = true
+    await nextTick()
+    b.toggleBatch(row)
+    assert.equal(b.batch.value.size, 1)
+    b.batchMode.value = false
+    await b.commitBatch()
+    assert.deepEqual(calls, [])
+    b.batchMode.value = true
+    b.batchAction.value = 'delete'
+    await nextTick()
+    b.toggleBatch(row)
+    const pending = b.commitBatch()
+    assert.equal(b.batchBusy.value, true)
+    await b.commitBatch()
+    assert.deepEqual(calls, [['delete', rowKey(row)]])
+    if (change === 'query changed and restored') {
+      s.query.value = 'another search'
+      await nextTick()
+      s.query.value = ''
+      await nextTick()
+      assert.equal(b.batch.value.size, 0)
+    } else {
+      authorized = false
+      s.catalog.value = [ready(page(west, [thread('same', 1)]))]
+    }
+    held.resolve()
+    await pending
+    assert.deepEqual(applied, [])
+    assert.equal(b.batchBusy.value, false)
+    assert.equal(b.batchOutcome.value, null)
+    assert.equal(b.batch.value.size, 0)
+  })
+}
+
+test('batch: invalid per-item receipts cannot settle even one member', async () => {
+  const { batchResults } = await vite.ssrLoadModule('/src/adapters/operationReceipts.ts')
+  const batchId = crypto.randomUUID()
+  const items = ['same', 'peer'].map((threadId) => ({ threadId, operationId: crypto.randomUUID() }))
+  const batch = { ...east, action: 'archive', batchId, items }
+  const receipt = {
+    targetId: 'east',
+    epoch: east.epoch,
+    action: 'archive',
+    batchId,
+    items: items.map((item, i) => ({ ...item, reviewed: false, state: i ? 'unknown' : 'confirmed' })),
+  }
+  assert.deepEqual(
+    batchResults(batch, receipt).map((i) => [i.threadId, i.state]),
+    [
+      ['same', 'confirmed'],
+      ['peer', 'unknown'],
+    ],
+  )
+  for (const mismatch of [
+    { targetId: 'west' },
+    { epoch: 'old' },
+    { action: 'delete' },
+    { batchId: crypto.randomUUID() },
+    { items: [] },
+    { items: [...receipt.items].reverse() },
+    ...[
+      { state: 'unexpected' },
+      { operationId: crypto.randomUUID() },
+      { reviewed: 1 },
+      { threadId: 'same' },
+    ].map((fields) => ({
+      items: [receipt.items[0], { ...receipt.items[1], ...fields }],
+    })),
+  ])
+    assert.throws(() => batchResults(batch, { ...receipt, ...mismatch }), /范围不匹配|无法核验|回执不完整/)
 })

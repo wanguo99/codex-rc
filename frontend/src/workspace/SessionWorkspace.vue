@@ -19,7 +19,6 @@ import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import { summarizeDeviceConnections, type DeviceConnectionState } from '../domain/environment'
 import { scopeKey, sessionKey, identityKey, type IdentityContext, type SessionRef } from '../domain/scope'
 import { exportLoadedTranscript } from '../transcript'
-import { connectionText } from '../connectionText'
 import type { ConnectionIssue } from '../ports/realtime'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
@@ -49,7 +48,6 @@ import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError, definitelyNotSent } from '../api'
 import { SORT_OPTIONS, type SortMode } from '../domain/sessionSorting'
 import SessionRow from '../SessionRow.vue'
-import { isLifecycleBatch } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
 import type { LifecycleAction, LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
@@ -96,8 +94,13 @@ import {
   rowKey,
   type SessionRowRef as Row,
 } from '../features/catalog'
-import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
-import { useSessionManagement, loadWorkspaceDialog, loadLifecycleDialog } from '../features/lifecycle'
+import {
+  loadBatchPanel,
+  useSessionBatch,
+  useSessionManagement,
+  loadWorkspaceDialog,
+  loadLifecycleDialog,
+} from '../features/lifecycle'
 import { matchesSession } from '../appearance'
 import { useSessionInteractions } from './sessionInteractionStore'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
@@ -1072,23 +1075,7 @@ function lifecycleScopeAvailable(scope: EnvironmentScope) {
   )
 }
 const lifecycleCurrent = (scope: EnvironmentScope) => props.manageThreads && lifecycleScopeAvailable(scope)
-const {
-  batchMode,
-  batch,
-  batchAction,
-  batchBusy,
-  batchPanels,
-  batchRows,
-  batchTarget,
-  selectableBatch,
-  cannotCommitBatch,
-  batchDisabled,
-  toggleBatch,
-  selectBatchRows,
-  commitBatch,
-  changeArchiveMode,
-  pruneSelection,
-} = useSessionBatch({
+const batchController = useSessionBatch({
   refs,
   groups,
   archived,
@@ -1110,6 +1097,16 @@ const {
     quickActionsRow.value = null
   },
 })
+const {
+  batchMode,
+  batch,
+  batchBusy,
+  batchTarget,
+  batchDisabled,
+  toggleBatch,
+  changeArchiveMode,
+  pruneSelection,
+} = batchController
 const current = computed(() => (selected.value ? currentRow(selected.value) : undefined))
 const {
   lifecycleError,
@@ -1173,6 +1170,14 @@ const {
   },
   schedule,
 })
+const SessionBatchPanel = useDialogLoader(
+  () => batchMode.value,
+  loadBatchPanel,
+  () => {
+    batchMode.value = false
+  },
+  showToast,
+)
 const WorkspaceDialog = useDialogLoader(() => creationOpen.value, loadWorkspaceDialog, closeCreate, showToast)
 const LifecycleDialog = useDialogLoader(
   () => !!(managedRow.value && managementAction.value),
@@ -2140,82 +2145,16 @@ onBeforeUnmount(runtime.stop)
           </form>
         </template></WorkspaceListActions
       >
-      <div v-if="batchMode" class="session-filters">
-        <select v-model="batchAction" aria-label="批量操作" :disabled="batchBusy">
-          <option v-if="manageThreads && !archived" value="archive">归档</option>
-          <option v-if="manageThreads && archived" value="unarchive">恢复归档</option>
-          <option v-if="deleteThreads" value="delete">永久删除</option>
-          <option value="pin">置顶</option>
-          <option value="unpin">取消置顶</option>
-          <option value="seen">标记已读</option>
-        </select>
-        <button
-          class="outline"
-          :class="{ 'danger-text': batchAction === 'delete' }"
-          :disabled="cannotCommitBatch"
-          @click="commitBatch"
-        >
-          {{
-            isLifecycleBatch(batchAction)
-              ? `确认${lifecycleBatchLabels[batchAction]} ${batchRows.length} 项`
-              : `确认（${batchRows.length}）`
-          }}
-        </button>
-        <button class="outline" :disabled="batchBusy || !selectableBatch.length" @click="selectBatchRows">
-          全选
-        </button>
-        <button class="outline" :disabled="batchBusy || !batchRows.length" @click="batch.clear()">
-          清空
-        </button>
-        <p v-if="batchAction === 'delete'" class="muted small reader-batch-wide">
-          永久删除会话及其派生会话历史，操作不可撤销。
-        </p>
-        <p
-          v-if="!isLifecycleBatch(batchAction) && batchTarget && prefs.temporary(batchTarget)"
-          class="muted small reader-batch-wide"
-        >
-          {{ temporaryPreferenceNotice }}
-        </p>
-        <p v-if="batchBusy" class="muted small reader-batch-wide" role="status">正在处理所选会话…</p>
-      </div>
-      <section
-        v-for="receipt in batchPanels"
-        :key="receipt.batchId"
-        role="region"
-        aria-label="批量操作结果"
-        class="reader-batch-results"
-      >
-        <strong>批量操作结果</strong>
-        <code>{{ receipt.batchId }}</code>
-        <p role="status">
-          已确认 {{ receipt.confirmed }} · 已拒绝 {{ receipt.rejected }} · 已跳过 {{ receipt.skipped }} ·
-          待核对 {{ receipt.waiting
-          }}<span v-if="receipt.reviewed"> · 已人工核对 {{ receipt.reviewed }}</span>
-        </p>
-        <button
-          v-if="receipt.waiting"
-          class="outline"
-          :disabled="batchBusy || receipt.checking"
-          @click="lifecycle.checkBatch(receipt.batchId)"
-        >
-          核对批次
-        </button>
-        <p v-if="receipt.error" role="alert" class="error">{{ receipt.error }}</p>
-        <ul>
-          <li v-for="item in receipt.items" :key="item.threadId">
-            {{ item.title }} · {{ batchResultLabels[item.state] }}
-            <span v-if="item.reviewed"> · 已人工核对</span>
-            <code
-              v-if="
-                !item.reviewed &&
-                ['unknown', 'pending', 'submitting', 'awaiting_confirmation'].includes(item.state)
-              "
-              >{{ item.id }}</code
-            >
-            <small v-if="item.message" class="muted">{{ connectionText(item.message) }}</small>
-          </li>
-        </ul>
-      </section>
+      <p v-if="batchMode && !SessionBatchPanel" role="status" class="muted small">正在打开批量管理…</p>
+      <SessionBatchPanel
+        v-if="batchMode && SessionBatchPanel"
+        :controller="batchController"
+        :archived="archived"
+        :manage-threads="manageThreads"
+        :delete-threads="deleteThreads"
+        :temporary-notice="batchTarget && prefs.temporary(batchTarget) ? temporaryPreferenceNotice : ''"
+        @check="lifecycle.checkBatch"
+      />
       <div
         v-if="pullDistance || pullPending"
         role="status"
@@ -3071,23 +3010,10 @@ onBeforeUnmount(runtime.stop)
   margin: 5px 0;
   text-align: left;
 }
-.reader-batch-wide {
-  grid-column: 1 / -1;
-}
-.reader-batch-results {
-  padding: 8px 0;
-  max-height: min(35vh, 240px);
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-.reader-batch-results code,
 .receipt-id {
   display: block;
   overflow-wrap: anywhere;
   user-select: all;
-}
-.reader-batch-results small {
-  display: block;
 }
 .reader-attention {
   padding: 8px;

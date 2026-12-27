@@ -83,6 +83,12 @@ export type LifecycleBatchResult = {
   reviewed?: boolean
   message?: string
 }
+export type BatchReceipt = {
+  batch: LifecycleBatch
+  results: LifecycleBatchResult[]
+  checking: boolean
+  error: string
+}
 export function batchItemSettled(item: LifecycleBatchResult) {
   return (
     item.state === 'skipped' ||

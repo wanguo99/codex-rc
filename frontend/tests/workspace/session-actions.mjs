@@ -348,3 +348,102 @@ test('lifecycle: cancelling a pending dialog ignores a late script failure', () 
     assert.ok(await opening.evaluate((el) => document.activeElement === el))
     assert.deepEqual(lifecycleWrites, [])
   }))
+
+test('lifecycle: unknown reference counts, inconsistent or oversized scopes and placeholders never authorize deletion', async () => {
+  await loggedIn(async ({ page, sessionRow, created, row, versions, publish, lifecycleWrites }) => {
+    const threadId = 'delete-blocked',
+      title = '合成待核对范围'
+    created.push({ target: 'west', thread: row(threadId, title) })
+    versions.west.revision++
+    publish()
+    const base = {
+      targetId: 'west',
+      threadId,
+      epoch: versions.west.epoch,
+      reason: null,
+      activeReferenceCount: 0,
+      truncated: false,
+      items: [],
+    }
+    const side = {
+      threadId: 'side',
+      title: null,
+      relation: 'attached',
+      status: 'notLoaded',
+      persistent: true,
+      canInclude: true,
+    }
+    const cases = [
+      { activeReferenceCount: null },
+      { activeReferenceCount: undefined },
+      { activeReferenceCount: '0' },
+      { activeReferenceCount: -1 },
+      { truncated: true },
+      { reason: 'unverifiable', activeReferenceCount: null },
+      { items: [{ ...side, status: 'active', canInclude: false }] },
+      { reason: 'attached_dependency', items: [side, side] },
+      { reason: 'attached_dependency', items: [{ ...side, threadId }] },
+      { reason: 'attached_dependency', items: [{ ...side, threadId: '   ' }] },
+      {
+        reason: 'attached_dependency',
+        items: Array.from({ length: 21 }, (_, i) => ({ ...side, threadId: 'side-' + i })),
+      },
+      { reason: 'attached_dependency', items: [side], stub: true },
+    ]
+    let reads = 0
+    const writes = []
+    await page.route('**/west/threads/delete-blocked/delete-diagnostics?*', (route) => {
+      const { stub, ...fields } = cases[reads++] ?? {}
+      return route.fulfill({ headers: stub ? { 'X-RC-Stub': 'true' } : {}, json: { ...base, ...fields } })
+    })
+    await page.route('**/west/threads/delete-blocked', (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback()
+      const body = route.request().postDataJSON()
+      writes.push(body)
+      return route.fulfill({
+        json: {
+          targetId: 'west',
+          threadId,
+          action: 'delete',
+          operationId: body.operationId,
+          reviewed: false,
+          state: 'rejected',
+          deleteBlock: { reason: 'active_references', activeReferenceCount: 2 },
+        },
+      })
+    })
+    const entry = sessionRow(title)
+    await entry.locator('.row-more').click()
+    await entry.locator('.quick-delete').click()
+    const dialog = page.getByRole('dialog', { name: '永久删除会话' })
+    const button = (name) => dialog.getByRole('button', { name, exact: true })
+    await button('取消').waitFor()
+    assert.ok(await button('取消').evaluate((el) => document.activeElement === el))
+    assert.equal(reads, 0)
+    for (let i = 0; i <= cases.length; i++) {
+      await Promise.all([
+        page.waitForResponse('**/west/threads/delete-blocked/delete-diagnostics?*'),
+        button(i === 0 ? '检查占用' : '复查占用').click(),
+      ])
+      await dialog.locator('.delete-check header button:enabled').waitFor()
+      assert.equal(reads, i + 1)
+      assert.equal(writes.length, 0)
+      assert.equal(await dialog.getByRole('checkbox').count(), 0, 'scope ' + i)
+      if (i < cases.length) {
+        assert.equal(await button('确认删除').count(), 0, 'scope ' + i)
+        assert.equal(await button('核对删除范围').count(), 0)
+        if (cases[i].stub) await dialog.getByText(/检查失败/).waitFor()
+      }
+    }
+    await dialog.getByText(/未发现占用/).waitFor()
+    await button('确认删除').click()
+    await dialog.getByText(/已核验活跃引用：2/).waitFor()
+    assert.equal(await button('确认删除').count(), 0)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].confirmId, threadId)
+    assert.equal(writes[0].archived, false)
+    assert.ok(!Object.hasOwn(writes[0], 'savedSideChatIds'))
+    assert.equal(lifecycleWrites.length, 0)
+    assert.ok(await entry.isVisible())
+  })
+})

@@ -14,7 +14,7 @@ const props = defineProps<{
   inspect: (signal: AbortSignal) => Promise<DeleteDiagnostics>
   perform: (name: string, savedSideChatIds?: string[]) => Promise<boolean>
 }>()
-const DeleteCheck = defineAsyncComponent(() => import('../../DeleteCheck.vue'))
+const DeleteCheck = defineAsyncComponent(() => import('./DeleteCheck.vue'))
 const inspecting = ref(false)
 const emit = defineEmits<{ close: []; done: []; records: [] }>()
 const { trap } = useDialogFocus()

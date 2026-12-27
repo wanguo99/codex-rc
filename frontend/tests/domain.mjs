@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { deleteRange } from '../src/domain/deleteDiagnostics.ts'
+import { applyBatch } from '../src/domain/sessionSelection.ts'
 import {
   scopeKey,
   sessionKey,
@@ -1297,4 +1299,62 @@ test('W09-106/107/123: slot moves preserve source, raw IDs, peer boundaries and 
   assert.deepEqual(moveManualRow(rows, c, a, sessionRefKey), [c, a, b])
   assert.deepEqual(moveManualRow(rows, a, c, sessionRefKey), [b, c, a])
   assert.deepEqual(rows, [a, b, c])
+})
+
+test('deletion range distinguishes a verified zero from an incomplete or incompatible diagnostic', () => {
+  const empty = { reason: null, activeReferenceCount: 0, truncated: false, items: [] }
+  assert.deepEqual(deleteRange(empty, 'main'), [])
+  for (const count of [undefined, null, '0', false, -1, 0.1, 1, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(deleteRange({ ...empty, activeReferenceCount: count }, 'main'), null)
+  }
+  const side = { relation: 'attached', status: 'notLoaded', persistent: true, canInclude: true }
+  const items = Array.from({ length: 20 }, (_, i) => ({ ...side, threadId: 'side-' + i }))
+  const valid = { ...empty, reason: 'attached_dependency', items }
+  assert.deepEqual(
+    deleteRange(valid, 'main'),
+    items.map((item) => item.threadId),
+  )
+  assert.equal(deleteRange({ ...valid, items: [...items, { ...side, threadId: 'extra' }] }, 'main'), null)
+  for (const mismatch of [
+    { threadId: 'main' },
+    { threadId: ' ' },
+    { threadId: '书'.repeat(129) },
+    { threadId: 'side-1' },
+    { status: 'idle' },
+    { status: 'active' },
+    { status: 'unknown' },
+    { persistent: false },
+    { canInclude: false },
+    { relation: 'fork' },
+    { relation: 'descendant' },
+  ])
+    assert.equal(deleteRange({ ...valid, items: [{ ...items[0], ...mismatch }, items[1]] }, 'main'), null)
+  for (const mismatch of [
+    { items: [] },
+    { activeReferenceCount: null },
+    { truncated: true },
+    { reason: null },
+    { reason: 'occupied_elsewhere' },
+  ])
+    assert.equal(deleteRange({ ...valid, ...mismatch }, 'main'), null)
+})
+
+test('preference batches preserve unselected items and reject overflow before writing', () => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({ id: 'row-' + i, lastAgentVersion: 'v' + i }))
+  const prefs = { pins: [], manualOrder: ['kept'], seen: { kept: 'old' } }
+  const pins = applyBatch(prefs, rows, 'pin')
+  assert.deepEqual(
+    pins.pins,
+    rows.map((row) => row.id),
+  )
+  assert.deepEqual(applyBatch(pins, rows.slice(1), 'unpin').pins, ['row-0'])
+  assert.throws(() => applyBatch(pins, [{ id: 'more' }], 'pin'), /超过共享偏好容量/)
+  assert.throws(() => applyBatch(prefs, [...rows, { id: 'more' }], 'seen'), /1–100/)
+  const seen = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ['seen-' + i, 'old']))
+  assert.throws(() => applyBatch({ ...prefs, seen }, rows, 'seen'), /超过共享偏好容量/)
+  const next = applyBatch(prefs, rows, 'seen')
+  assert.equal(next.seen.kept, 'old')
+  assert.equal(next.seen['row-99'], 'v99')
+  assert.deepEqual(next.manualOrder, ['kept'])
+  assert.deepEqual(prefs, { pins: [], manualOrder: ['kept'], seen: { kept: 'old' } })
 })
