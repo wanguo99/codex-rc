@@ -204,8 +204,14 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
+        // Avoid repeating side-effect imports in each lazy entry. Vite still
+        // preloads dependencies through the complete static import graph.
+        hoistTransitiveImports: false,
         onlyExplicitManualChunks: true,
         manualChunks(id) {
+          // Vue core, DOM rendering and the SFC helper all load at login.
+          // Group them so lazy components share a single runtime import.
+          if (id.includes('/node_modules/@vue/') || id === '\0plugin-vue:export-helper') return 'vue'
           if (/\/src\/(transcript|liveTranscript)\.ts$/.test(id)) return 'transcript'
           // Both the connection sheet and the plan dialog load these on demand.
           if (

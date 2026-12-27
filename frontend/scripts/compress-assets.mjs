@@ -11,7 +11,7 @@ for (const name of await readdir(directory)) {
     bytes = await readFile(path)
   if (bytes.length < 1024) continue
   await Promise.all([
-    writeFile(path + '.gz', gzipSync(bytes)),
+    writeFile(path + '.gz', gzipSync(bytes, { level: 9 })),
     writeFile(path + '.br', brotliCompressSync(bytes)),
   ])
 }
