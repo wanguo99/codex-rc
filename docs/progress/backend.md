@@ -1,5 +1,12 @@
 # Rust 后端进度与专项验证
 
+## 2026-12-28 · P0-02 独立构建复验
+
+- 从 `0fd2e91b4ad441b76841d30755aa99e035ee872c` 在独立副本运行 `bash scripts/container-build-rust.sh build`，Linux x64 单文件 SHA-256 为 `0cbfc4bbc3a22ae66ae31a0a910c0a855f918e1b5924157923234d33be57bda4`。只在隔离目录验证，无部署。
+- 重跑 startup、http、auth、accounts、lifecycle、tickets、late、scopes、audit 九组专项。auth 和 accounts 首次运行中测试父进程与子进程读取了不同时点的隔离启动脚本，切至同一提交的副本后全量重跑通过。配对运行退出 2，遗留 H016 设置保存及 H114 排序四个差异点，无新差异。
+- 用 `bash scripts/test-rust-native.sh "$RC"` 在无网络的合成配置运行 Codex CLI 0.180.0。双客户端同一会话、审批重放和完成、原生文本事件、显式历史恢复通过，验证 18 个 v2 操作模型。
+- 原 `scripts/test-rust-server.py "$RC" --browser --native --proxies` 在匿名路由清点提前退出。历史脚本要求空票据消费返回 401，当前 Python 和 Rust 均为 422，旧退出断言也有相同差异。未修改历史脚本，未将其后续项目计为通过。
+
 <a id="p0-02d"></a>
 ## 2026-12-28 · P0-02D 事务授权与审计分页
 
