@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useListResize } from '../features/navigation'
 import { LIST_WIDTH } from '../appearance'
 
-import { chatSwipe } from './touchNavigation'
+import { chatSwipe } from '../features/navigation'
 const props = defineProps<{
   listWidth: number
   chatWidth: number

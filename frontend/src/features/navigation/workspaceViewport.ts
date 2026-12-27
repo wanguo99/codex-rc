@@ -1,5 +1,5 @@
 import type { CSSProperties, Ref } from 'vue'
-import { createFrameScheduler, viewportBounds } from '../viewport'
+import { createFrameScheduler, viewportBounds } from '../../shared/browser/viewport'
 export function fitViewport(height = 0, top = 0, keyboard = false) {
   const root = document.documentElement
   root.classList.toggle('rc-mobile-viewport', height > 0)

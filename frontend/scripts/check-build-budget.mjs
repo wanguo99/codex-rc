@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { loadGroups } from './build-dependencies.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -20,6 +21,14 @@ let jsCssRaw = 0
 for (const name of names.filter((name) => /\.(?:js|css)$/.test(name))) {
   const raw = (await stat(join(assetDir, name))).size
   const encoded = name + '.gz'
+  for (const [suffix, decode] of [
+    ['.gz', gunzipSync],
+    ['.br', brotliDecompressSync],
+  ]) {
+    if (!names.includes(name + suffix)) continue
+    const bytes = await readFile(join(assetDir, name + suffix))
+    assert.ok(bytes.length < raw && decode(bytes).equals(await readFile(join(assetDir, name))), name + suffix)
+  }
   const wire = names.includes(encoded) ? (await stat(join(assetDir, encoded))).size : raw
   if (name.endsWith('.js')) assert.ok(raw <= 507_000, name + ' exceeds the 507 kB raw JS chunk budget')
   sizes.set('assets/' + name, { raw, wire })

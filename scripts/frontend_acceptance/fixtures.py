@@ -144,6 +144,14 @@ def adapt(tests: Path):
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = original
+        if (tests.parent / "run/frontend/src/features/navigation/touchNavigation.ts").exists():
+            text = (
+                text.replace(
+                    "/src/workspace/touchNavigation.ts", "/src/features/navigation/touchNavigation.ts"
+                )
+                .replace("/src/workspace/chatFullscreen.ts", "/src/features/navigation/chatFullscreen.ts")
+                .replace("/src/workspace/openSessionHistory.ts", "/src/shared/browser/openSessionHistory.ts")
+            )
         if navigation:
             text = text.replace("'ToolRail.vue'", "'features/navigation/ToolRail.vue'")
             for component in (

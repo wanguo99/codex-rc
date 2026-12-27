@@ -10,3 +10,7 @@ export { useListResize } from './useListResize'
 export { useListSearch } from './useListSearch'
 export { useSessionMenu } from './useSessionMenu'
 export const SessionMenuEditor = defineAsyncComponent(() => import('./SessionMenuEditor.vue'))
+export { chatSwipe, listGestures } from './touchNavigation'
+export { useWorkspaceNavigation } from './useWorkspaceNavigation'
+export { useChatFullscreen } from './chatFullscreen'
+export { useTaskNavigation } from './useTaskNavigation'

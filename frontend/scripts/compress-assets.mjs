@@ -9,9 +9,11 @@ for (const name of await readdir(directory)) {
   if (!/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*-[A-Za-z0-9_-]{8,}\.(js|css)$/.test(name)) continue
   const path = join(directory, name),
     bytes = await readFile(path)
-  if (bytes.length < 1024) continue
-  await Promise.all([
-    writeFile(path + '.gz', gzipSync(bytes, { level: 9 })),
-    writeFile(path + '.br', brotliCompressSync(bytes)),
-  ])
+  // Small shared modules can compress well. Require enough savings for
+  // Content-Encoding and the extra files in the embedded build.
+  const gzip = gzipSync(bytes, { level: 9 })
+  if (bytes.length - gzip.length < 96) continue
+  const brotli = brotliCompressSync(bytes)
+  await writeFile(path + '.gz', gzip)
+  if (bytes.length - brotli.length >= 96) await writeFile(path + '.br', brotli)
 }

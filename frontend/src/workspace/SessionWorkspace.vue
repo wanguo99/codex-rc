@@ -8,7 +8,6 @@ import {
   ref,
   useTemplateRef,
   watch,
-  type CSSProperties,
 } from 'vue'
 import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
 import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
@@ -39,10 +38,8 @@ import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { useTranscriptSubscription } from '../application/realtime/useTranscriptSubscription'
 import { useWorkspaceRealtime } from '../application/realtime/useWorkspaceRealtime'
-import { fitViewport, workspaceViewport } from './workspaceViewport'
-import { observeViewport } from '../viewport'
 import { clearReadingPositions, readingPositions } from './readingPositions'
-import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
+import { clearOpenSession, readOpenSession, saveOpenSession } from '../shared/browser/openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import ComposerStatus from './ComposerStatus.vue'
 import { usePlanMode, type PlanRequest } from './planMode'
@@ -73,7 +70,6 @@ import type { LifecycleAction, LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
 import { useDialogLoader } from './dialogLoader'
 import SessionManagement from './SessionManagement.vue'
-import { useChatFullscreen } from './chatFullscreen'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import { useSessionDialogs } from './sessionDialogs'
 import { useSessionInspector } from './sessionInspector'
@@ -84,16 +80,18 @@ import {
   WorkspaceListHeader,
   WorkspaceChatHeader,
   usePanelNavigation,
+  useWorkspaceNavigation,
+  useTaskNavigation,
+  useChatFullscreen,
+  listGestures,
   useListSearch,
 } from '../features/navigation'
 import { useWorkspaceAppearance } from './appearanceStore'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
-import type { TaskSection } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
-import { chatSwipe, listGestures } from './touchNavigation'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {
@@ -183,15 +181,22 @@ const {
   () => captureSessionAlerts(refs, pending),
   showToast,
 )
-// A phone in landscape is wider than the portrait breakpoint but still has
-// very little vertical space. Do not treat a short mouse-driven desktop or
-// a full-size tablet as a phone.
-const layoutMedia = window.matchMedia(
-  '(max-width: 760px), (orientation: landscape) and (max-width: 1024px) and (max-height: 600px) and (pointer: coarse) and (hover: none)',
-)
-const mobile = ref(layoutMedia.matches)
-const mobileChat = ref(false)
-const drawerOpen = ref(false)
+const {
+  mobile,
+  mobileChat,
+  drawerOpen,
+  railViewportStyle,
+  observe: observeLayout,
+  openDrawer,
+  closeDrawer,
+  showChat,
+  showList,
+  backToList,
+} = useWorkspaceNavigation({
+  restoreFocus: () => restoreAccountFocus(),
+  leavePage: () => reader.leavePage(),
+  clearLocator: dismissOpenSession,
+})
 const pinned = computed({
   get: () => appearance.value.railPinned,
   set: (value: boolean) => (appearance.value.railPinned = value),
@@ -228,10 +233,9 @@ const {
   sessions() {
     if (mobile.value || rememberedSession) dismissOpenSession()
     sessionFilters.showDevices()
-    mobileChat.value = false
+    showList()
   },
 })
-const railViewportStyle = ref<CSSProperties>()
 const headerActions = useTemplateRef<HTMLElement>('headerActions')
 const listNotice = useTemplateRef<HTMLElement>('listNotice')
 const environment = useEnvironmentRuntime(props, discardInputs)
@@ -240,22 +244,6 @@ const connected = computed(() => onlineEnvironments.value.length > 0)
 // The avatar describes the last verified device overview, not browser transport health.
 const accountConnectionState = computed(() => summarizeDeviceConnections(environments.value))
 let requestedNotification: SessionLink | null = null
-const viewportFrame = workspaceViewport(mobile, drawerOpen, railViewportStyle)
-function updateViewport() {
-  mobile.value = layoutMedia.matches
-  if (!mobile.value) closeDrawer(false)
-  viewportFrame.schedule()
-}
-function openDrawer() {
-  drawerOpen.value = true
-  viewportFrame.schedule()
-}
-function closeDrawer(restoreFocus = true) {
-  if (!drawerOpen.value) return
-  drawerOpen.value = false
-  railViewportStyle.value = undefined
-  if (restoreFocus) restoreAccountFocus()
-}
 const runtime = useWorkspaceRuntime({
   mount: mountWorkspace,
   poll: pollWorkspace,
@@ -273,7 +261,7 @@ function showEnvironment(target: string, create = false) {
   dismissOpenSession()
   sessionFilters.showDevices(target)
   search.value = query.value = ''
-  mobileChat.value = false
+  showList()
   if (create && props.manageThreads) {
     creationOpen.value = true
   }
@@ -289,7 +277,7 @@ function openNotification(link: SessionLink) {
     !archived.value
   ) {
     requestedNotification = null
-    mobileChat.value = true
+    showChat()
     saveLayout(current)
     return
   }
@@ -1217,26 +1205,6 @@ watch(
     if (key && !probing.value && document.visibilityState === 'visible') void commands.refresh(true)
   },
 )
-const taskSection = ref<TaskSection>()
-const floatingPlan = computed(() => taskSection.value === 'plan')
-let directPlan = false
-function backFromTask() {
-  if (directPlan) closeManagement()
-  else taskSection.value = undefined
-}
-const closeSwipe = chatSwipe(
-  () =>
-    mobile.value &&
-    mobileChat.value &&
-    managedRow.value &&
-    (!taskSection.value || taskSection.value === 'children') &&
-    !lifecycleBusy.value &&
-    !managementCopying.value
-      ? rowKey(managedRow.value)
-      : undefined,
-  () => closeManagement(),
-)
-const swipePreview = ref(false)
 async function toggleMute(row: SessionRef) {
   const { target, threadId } = row
   const matches = matchesSession(row)
@@ -1252,44 +1220,34 @@ function exceptionTitle(scope: Pick<SessionRef, 'target' | 'threadId'>) {
   const row = refs.value.find(matchesSession(scope))
   return (row?.thread.title || scope.threadId) + ' · ' + label(scope.target)
 }
-const menuRow = computed(() => managedRow.value ?? (swipePreview.value ? current.value : undefined))
 const canViewPlan = computed(
   () => !!current.value && !archived.value && lifecycleScopeAvailable(current.value),
 )
-const swipePlan = computed(() => canViewPlan.value && appearance.value.chatSwipeLeft === 'plan')
-function chatForward() {
-  const anchor = chatHeader.value?.menuButton() ?? null
-  if (swipePlan.value) viewPlan(anchor)
-  else if (current.value) openManagement(current.value, anchor)
-}
-watch(
+const {
+  taskSection,
+  floatingPlan,
+  swipePreview,
+  swipePlan,
+  menuRow,
+  preview: previewForward,
+  backFromTask,
+  closeSwipe,
+  chatForward,
+  viewPlan,
+} = useTaskNavigation({
+  mobile,
+  mobileChat,
+  current,
+  managedRow,
   management,
-  () => {
-    directPlan = false
-    taskSection.value = undefined
-  },
-  { flush: 'sync' },
-)
-// A non-modal plan may stay open while the user navigates the workspace.
-watch(
-  () =>
-    floatingPlan.value &&
-    (!canViewPlan.value ||
-      !managedRow.value ||
-      !sameSelection(managedRow.value) ||
-      (mobile.value && !mobileChat.value)),
-  (invalid) => {
-    if (invalid) closeManagement(false)
-  },
-)
-function viewPlan(event: MouseEvent | HTMLElement | null) {
-  if (!current.value || !canViewPlan.value || floatingPlan.value) return
-  openManagement(current.value, event)
-  if (management.value) {
-    directPlan = true
-    taskSection.value = 'plan'
-  }
-}
+  canViewPlan,
+  sameSelection,
+  openManagement,
+  closeManagement,
+  prefersPlan: () => appearance.value.chatSwipeLeft === 'plan',
+  busy: () => lifecycleBusy.value || managementCopying.value,
+  anchor: () => chatHeader.value?.menuButton() ?? null,
+})
 function tapWorkspace(event: MouseEvent) {
   const target = event.target
   if (event.defaultPrevented || !(target instanceof Element)) return
@@ -1509,6 +1467,8 @@ const {
     mobile.value &&
     !mobileChat.value &&
     !drawerOpen.value &&
+    !activePanel.value &&
+    !props.shellModal &&
     !workspaceModalOpen.value &&
     !batchBusy.value &&
     !lifecycleBusy.value &&
@@ -1828,7 +1788,7 @@ function open(ref: SessionRef, keep = false) {
   if (!keep) {
     rememberedSession = null
     if (restoredRow.value && rowKey(restoredRow.value) !== rowKey(ref)) restoredRow.value = null
-    mobileChat.value = true
+    showChat()
     saveLayout(ref)
   }
   return reader.load(ref, keep ? 'latest' : 'open')
@@ -1837,16 +1797,11 @@ function dismissOpenSession() {
   rememberedSession = null
   clearOpenSession()
 }
-function backToList() {
-  reader.leavePage()
-  dismissOpenSession()
-  mobileChat.value = false
-}
 watch(selected, (scope) => {
   if (!scope && runtime.active) {
     restoredRow.value = null
     if (!rememberedSession) backToList()
-    else mobileChat.value = false
+    else showList()
   }
 })
 function locateSaved(ref: SessionRef, archived: boolean, signal: AbortSignal, current: () => boolean) {
@@ -2266,11 +2221,9 @@ const checkAssets = useAssetRefresh(
   props.adapter.recovery,
 )
 function mountWorkspace(signal: AbortSignal) {
-  layoutMedia.addEventListener('change', updateViewport, { signal })
+  observeLayout(signal)
   window.addEventListener('keydown', stopShortcut, { signal })
   recovery.observe(signal)
-  signal.addEventListener('abort', observeViewport(updateViewport), { once: true })
-  updateViewport()
   realtime.start()
 }
 function pollWorkspace() {
@@ -2286,8 +2239,6 @@ function pollWorkspace() {
       void prefs.pull(result.page, 0, true)
 }
 function releaseWorkspace() {
-  viewportFrame.cancel()
-  fitViewport()
   cancelPendingReads()
   cancelPagination()
   usage.prune([])
@@ -2312,7 +2263,7 @@ onBeforeUnmount(runtime.stop)
     :mobile-chat="mobileChat"
     :chat-scope="current ? rowKey(current) + (swipePlan ? 'plan' : 'menu') : undefined"
     @chat-back="backToList"
-    @preview-forward="swipePreview = $event && !floatingPlan"
+    @preview-forward="previewForward"
     @chat-forward="chatForward"
     :rail-open="railOpen"
     :content-inactive="workspaceModalOpen || !!activePanel"

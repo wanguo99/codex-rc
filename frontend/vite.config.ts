@@ -237,7 +237,9 @@ export default defineConfig({
           // Status and window management are shared by the menu and the lazy
           // terminal pane. Keep xterm itself outside this small initial chunk.
           if (/\/src\/workspace\/terminal(Workspace|Status|Socket)\.ts$/.test(id)) return 'terminalControls'
-          if (id.endsWith('/src/rowDrag.ts')) return 'rowDrag'
+          // The initial list uses both drag and media rules. Keep them in one
+          // transfer, also reused by the composer and the lazy directory picker.
+          if (id.endsWith('/src/rowDrag.ts') || id.endsWith('/src/shared/browser/media.ts')) return 'gestures'
         },
       },
     },

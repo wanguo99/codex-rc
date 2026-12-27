@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, type CSSProperties } from 'vue'
 import type { DeviceConnectionState } from './domain/environment'
-import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
+import { createFrameScheduler, observeViewport, viewportBounds } from './shared/browser/viewport'
 
 const props = defineProps<{
   name: string

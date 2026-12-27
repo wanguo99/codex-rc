@@ -2,7 +2,7 @@
 import { backdropDismiss } from '../../backdropDismiss'
 import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { useDialogFocus } from '../../dialogFocus'
-import { createFrameScheduler, observeViewport, viewportBounds } from '../../viewport'
+import { createFrameScheduler, observeViewport, viewportBounds } from '../../shared/browser/viewport'
 
 const props = defineProps<{
   title: string

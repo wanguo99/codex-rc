@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { media } from './shared/browser/media'
 import { rowDrag, type DragSlot } from './rowDrag'
 import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -193,7 +194,7 @@ function dismissKeyboard() {
     input &&
     !composing.value &&
     document.activeElement === input &&
-    window.matchMedia('(max-width: 760px), (pointer: coarse)').matches
+    window.matchMedia(media.composer).matches
   )
     input.blur()
 }

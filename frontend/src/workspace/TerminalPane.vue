@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { media } from '../shared/browser/media'
 import { controlOnlyMessage, terminalSocket, inspectTerminal, type prepareTerminal } from './terminalSocket'
 import FullscreenIcon from '../shared/ui/FullscreenIcon.vue'
 import TerminalKeyboard from './TerminalKeyboard.vue'
@@ -96,7 +97,7 @@ let observer: ResizeObserver
 let pending = 0
 let animation = 0
 const position = ref<{ left: string; top: string }>()
-const mobile = matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)')
+const mobile = matchMedia(media.terminal)
 const compact = ref(mobile.matches)
 const viewport = ref<Record<string, string>>({})
 const placement = computed(() =>

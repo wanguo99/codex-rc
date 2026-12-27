@@ -1,3 +1,4 @@
+import { media } from '../../shared/browser/media'
 import { ref, onBeforeUnmount, watch } from 'vue'
 
 function start(e: TouchEvent) {
@@ -46,7 +47,7 @@ export function chatSwipe(
     const back = direction > 0
     // A panel already dragged most of the way offscreen needs only a short finish.
     const finish = task || frame.dataset.swipe === 'menu' ? Math.round(210 * (1 - progress)) : 210
-    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : commit ? finish : 160
+    const duration = matchMedia(media.reducedMotion).matches ? 0 : commit ? finish : 160
     frame.style.setProperty('--slide-time', duration + 'ms')
     frame.style.setProperty('--swipe', commit !== closing ? '1' : '0')
     timer = window.setTimeout(() => {
@@ -155,11 +156,17 @@ export function listGestures(
   const threshold = 74
   let origin: (NonNullable<ReturnType<typeof start>> & { key: string; row?: string }) | undefined
   let horizontal = false
+  // Compare the scope throughout the gesture. A lock or modal may open
+  // and close between two touch events, restoring the same visible list.
+  let stop: (() => void) | undefined
   function cancel() {
+    stop?.()
+    stop = undefined
     origin = undefined
     horizontal = false
     distance.value = 0
   }
+  onBeforeUnmount(cancel)
   function valid(e: TouchEvent) {
     return origin && origin.key === scope() && !e.defaultPrevented
   }
@@ -177,8 +184,9 @@ export function listGestures(
       )
         return
       const point = start(e)
-      if (point)
-        origin = { ...point, key, row: e.target.closest<HTMLElement>('.thread-entry')?.dataset.sessionKey }
+      if (!point) return
+      origin = { ...point, key, row: e.target.closest<HTMLElement>('.thread-entry')?.dataset.sessionKey }
+      stop = watch(scope, cancel, { flush: 'sync' })
     },
     touchcancel: cancel,
     touchmove(e: TouchEvent) {

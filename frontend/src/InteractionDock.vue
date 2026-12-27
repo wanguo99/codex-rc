@@ -17,7 +17,7 @@ import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
 import type { CommandRecord, OperationState } from './domain/operation'
-import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
+import { createFrameScheduler, observeViewport, viewportBounds } from './shared/browser/viewport'
 import {
   INTERACTION_REFRESH_MS,
   UNKNOWN_INTERACTION,

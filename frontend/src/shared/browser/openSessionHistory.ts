@@ -1,5 +1,5 @@
-import { historyOwner as owner } from '../browserStorage'
-import type { IdentityContext, SessionRef } from '../domain/scope'
+import { historyOwner as owner } from '../../browserStorage'
+import type { IdentityContext, SessionRef } from '../../domain/scope'
 
 type ViewIdentity = Pick<IdentityContext, 'deviceId' | 'principalId' | 'workspaceId'>
 type Layout = { account: string | null; revision?: number; fullscreen: boolean }
@@ -44,7 +44,9 @@ export function saveOpenSession(
   layout: Layout,
 ) {
   replace({
-    ...layout,
+    account: layout.account,
+    revision: layout.revision,
+    fullscreen: layout.fullscreen,
     owner: owner(identity),
     target: scope.target,
     epoch: scope.epoch,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { media } from '../../shared/browser/media'
 import { onBeforeUnmount, ref } from 'vue'
 import type { SortMode } from '../../sessionSorting'
 
@@ -29,7 +30,7 @@ const emit = defineEmits<{
 const search = ref<HTMLButtonElement | null>(null)
 const create = ref<HTMLButtonElement | null>(null)
 // Narrow mouse and keyboard layouts cannot use touch pull-to-refresh.
-const pointer = matchMedia('(any-pointer: fine), (pointer: none), (hover: hover)')
+const pointer = matchMedia(media.compactScan)
 const showCompactScan = ref(pointer.matches)
 function updatePointer() {
   showCompactScan.value = pointer.matches

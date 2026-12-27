@@ -1,3 +1,4 @@
+import { media } from './shared/browser/media'
 // Keep native scrolling until a stationary long press. Cancel the click that
 // some browsers synthesize after a short swipe or a completed drag.
 function blockClick(e: MouseEvent) {
@@ -134,7 +135,7 @@ function preview(source: HTMLElement, down: PointerEvent) {
       const placed = !peers || peers.has(row.dataset.sessionKey!) ? order[n++] : row
       placed.style.order = String(i)
     })
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (matchMedia(media.reducedMotion).matches) return
     const next = rows.map((row) => row.getBoundingClientRect())
     rows.forEach((row, i) => {
       const x = before[i].left - next[i].left,

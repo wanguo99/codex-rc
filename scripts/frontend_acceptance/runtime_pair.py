@@ -29,8 +29,10 @@ DIST = HERE.parents[1] / "frontend" / "dist"
 
 
 async def verify_dist(origin, cert):
-    """Compare every public uncompressed file including both HTML entrypoints."""
+    """Check public files and compare negotiated, encoded bytes to the build."""
     digest = hashlib.sha256()
+    encoded = hashlib.sha256()
+    copies = {"br": 0, "gzip": 0}
     count = 0
     tls = ssl.create_default_context(cafile=str(cert))
     async with httpx.AsyncClient(
@@ -50,10 +52,30 @@ async def verify_dist(origin, cert):
                 if response.status_code != 200 or response.content != content:
                     raise AssertionError(f"FE1-DIST mismatch: {route}")
             digest.update(name.encode() + b"\0" + hashlib.sha256(content).digest())
+            for coding, suffix in (("br", ".br"), ("gzip", ".gz")):
+                variant = path.with_name(path.name + suffix)
+                if not variant.is_file():
+                    continue
+                headers = {"Accept-Encoding": coding}
+                async with client.stream("GET", "/" + name, headers=headers) as stream:
+                    raw = b"".join([chunk async for chunk in stream.aiter_raw()])
+                    if (
+                        stream.status_code != 200
+                        or stream.headers.get("content-encoding") != coding
+                        or raw != variant.read_bytes()
+                    ):
+                        raise AssertionError(f"Public asset encoding mismatch: {name} {coding}")
+                encoded.update((name + suffix).encode() + b"\0" + hashlib.sha256(raw).digest())
+                copies[coding] += 1
             count += 1
     if count < 2 or not (DIST / "index.html").is_file():
         raise AssertionError("FE1-DIST missing frontend build")
-    return {"publicFiles": count, "manifestSha256": digest.hexdigest()}
+    return {
+        "publicFiles": count,
+        "manifestSha256": digest.hexdigest(),
+        "compressedFiles": copies,
+        "compressedSha256": encoded.hexdigest(),
+    }
 
 
 async def probe(mode, port, cert, password):

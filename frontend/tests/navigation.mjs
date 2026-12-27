@@ -204,3 +204,230 @@ test('保存菜单时保护初始快照，失败保留编辑，重复确认只�
   assert.equal(failed.value, false)
   assert.equal(editing.value, undefined)
 })
+
+for (const mode of ['drawer', 'actions', 'refresh']) {
+  test('W07-024 作用域短暂失效后不能续接列表手势 · ' + mode, async (t) => {
+    const { listGestures } = await load('touchNavigation')
+    const scope = ref('same')
+    const calls = []
+    const record = (id) => () => calls.push(id)
+    const { events, distance } = mount(t, () =>
+      listGestures(
+        () => scope.value,
+        record('refresh'),
+        record('drawer'),
+        () => true,
+        record('actions'),
+      ),
+    )
+    globalThis.window = { getSelection: () => null }
+    globalThis.innerWidth = 375
+    globalThis.Element = class {
+      closest(selector) {
+        if (selector === '.thread-entry') return { dataset: { sessionKey: 'sample' } }
+      }
+    }
+    t.after(() => {
+      delete globalThis.window
+      delete globalThis.innerWidth
+      delete globalThis.Element
+    })
+    const target = new Element()
+    const event = (x, y, end = false) => {
+      const point = { identifier: 8, clientX: x, clientY: y }
+      return {
+        target,
+        currentTarget: { scrollTop: 0 },
+        timeStamp: 100,
+        touches: end ? [] : [point],
+        changedTouches: [point],
+      }
+    }
+    const x = mode === 'drawer' ? 310 : mode === 'actions' ? 30 : 160
+    const y = mode === 'refresh' ? 310 : 150
+    const start = () => {
+      events.touchstart(event(160, 150))
+      events.touchmove(event(x, y))
+    }
+    start()
+    scope.value = undefined
+    scope.value = 'same'
+    assert.equal(distance.value, 0)
+    await events.touchend(event(x, y, true))
+    assert.deepEqual(calls, [])
+    start()
+    await events.touchend(event(x, y, true))
+    assert.deepEqual(calls, [mode])
+    assert.equal(distance.value, 0)
+  })
+}
+
+test('页面历史只保存当前身份定位所需的字段，拒绝跨设备和工作区回读', async (t) => {
+  const { readOpenSession, saveOpenSession } = await vite.ssrLoadModule(
+    '/src/shared/browser/openSessionHistory.ts',
+  )
+  globalThis.history = {
+    state: { keep: true },
+    replaceState(next) {
+      this.state = next
+    },
+  }
+  t.after(() => delete globalThis.history)
+  const user = { principalId: 'owner', deviceId: 'device', workspaceId: 'space' }
+  const scope = { target: 'first', epoch: 'current', threadId: 'same-id', draft: 'excluded' }
+  const layout = { account: 'verified', revision: 4, fullscreen: true, selection: 'excluded' }
+  for (const key of Object.keys(user)) {
+    saveOpenSession(user, scope, false, layout)
+    assert.deepEqual(Object.keys(history.state.codexRcOpenSession), [
+      'account',
+      'revision',
+      'fullscreen',
+      'owner',
+      'target',
+      'epoch',
+      'threadId',
+      'archived',
+    ])
+    assert.equal(readOpenSession(user).threadId, scope.threadId)
+    assert.equal(readOpenSession({ ...user, [key]: 'other' }), null)
+    assert.deepEqual(history.state, { keep: true, codexRcOpenSession: null })
+  }
+})
+
+test('视口变化合帧，横竖屏切换清除抽屉，工作台退出撤销监听和绘制', async (t) => {
+  const { useWorkspaceNavigation } = await load('useWorkspaceNavigation')
+  const layout = Object.assign(new EventTarget(), { matches: true })
+  const visual = Object.assign(new EventTarget(), {
+    scale: 1,
+    offsetTop: 24,
+    offsetLeft: 0,
+    width: 375,
+    height: 475,
+  })
+  globalThis.window = Object.assign(new EventTarget(), {
+    innerWidth: 375,
+    innerHeight: 812,
+    matchMedia: () => layout,
+    visualViewport: visual,
+  })
+  const styles = new Map()
+  const classes = new Set()
+  globalThis.document = {
+    documentElement: {
+      style: { setProperty: (k, v) => styles.set(k, v), removeProperty: (k) => styles.delete(k) },
+      classList: { toggle: (key, value) => (value ? classes.add(key) : classes.delete(key)) },
+    },
+  }
+  let frames = 0
+  const queue = new Map()
+  globalThis.requestAnimationFrame = (callback) => {
+    queue.set(++frames, callback)
+    return frames
+  }
+  globalThis.cancelAnimationFrame = (id) => queue.delete(id)
+  t.after(() => {
+    for (const name of ['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame'])
+      delete globalThis[name]
+  })
+  const calls = []
+  const nav = useWorkspaceNavigation({
+    restoreFocus: () => calls.push('focus'),
+    leavePage: () => calls.push('leave'),
+    clearLocator: () => calls.push('clear'),
+  })
+  const controller = new AbortController()
+  nav.observe(controller.signal)
+  nav.openDrawer()
+  window.dispatchEvent(new Event('resize'))
+  visual.dispatchEvent(new Event('scroll'))
+  assert.equal(frames, 1)
+  queue.get(1)()
+  queue.clear()
+  assert.equal(styles.get('--app-height'), '475px')
+  assert.equal(styles.get('--app-top'), '24px')
+  assert.ok(classes.has('rc-keyboard-open'))
+  nav.closeDrawer()
+  nav.showChat()
+  nav.showList()
+  assert.deepEqual(calls, ['focus'])
+  nav.showChat()
+  nav.backToList()
+  assert.deepEqual(calls, ['focus', 'leave', 'clear'])
+  assert.equal(nav.mobileChat.value, false)
+  nav.openDrawer()
+  layout.matches = false
+  layout.dispatchEvent(new Event('change'))
+  assert.equal(nav.drawerOpen.value, false)
+  assert.equal(nav.mobile.value, false)
+  assert.equal(queue.size, 1)
+  controller.abort()
+  assert.equal(styles.size, 0)
+  assert.equal(classes.size, 0)
+  window.dispatchEvent(new Event('resize'))
+  layout.dispatchEvent(new Event('change'))
+  visual.dispatchEvent(new Event('scroll'))
+  assert.equal(queue.size, 0)
+})
+
+test('计划预览只显示当前项，直达与菜单进入保留各自返回层级，旧菜单不能接管失败打开', async (t) => {
+  const { useTaskNavigation } = await load('useTaskNavigation')
+  const current = ref({ target: 'first', epoch: 'a', threadId: 'same' })
+  const management = ref(null)
+  const managedRow = ref()
+  const closeManagement = () => {
+    management.value = null
+    managedRow.value = undefined
+  }
+  const canViewPlan = ref(true)
+  let valid = true
+  const nav = mount(t, () =>
+    useTaskNavigation({
+      current,
+      management,
+      managedRow,
+      canViewPlan,
+      mobile: ref(true),
+      mobileChat: ref(true),
+      busy: () => false,
+      anchor: () => null,
+      prefersPlan: () => true,
+      sameSelection: (row) => row === current.value,
+      openManagement(row) {
+        if (valid) {
+          management.value = { scope: row }
+          managedRow.value = row
+        }
+      },
+      closeManagement,
+    }),
+  )
+  nav.preview(true)
+  assert.equal(nav.menuRow.value, current.value)
+  assert.equal(management.value, null)
+  assert.equal(nav.taskSection.value, undefined)
+  nav.preview(false)
+  assert.equal(nav.menuRow.value, undefined)
+  nav.chatForward()
+  assert.equal(nav.taskSection.value, 'plan')
+  nav.backFromTask()
+  assert.equal(management.value, null)
+  canViewPlan.value = false
+  nav.chatForward()
+  assert.equal(nav.taskSection.value, undefined)
+  assert.equal(managedRow.value, current.value)
+  canViewPlan.value = true
+  nav.taskSection.value = 'plan'
+  nav.backFromTask()
+  assert.equal(nav.taskSection.value, undefined)
+  const previous = management.value
+  valid = false
+  nav.viewPlan(null)
+  assert.equal(nav.taskSection.value, undefined)
+  assert.equal(management.value, previous)
+  valid = true
+  nav.viewPlan(null)
+  current.value = { ...current.value, epoch: 'replacement' }
+  await nextTick()
+  assert.equal(nav.taskSection.value, undefined)
+  assert.equal(management.value, null)
+})

@@ -31,7 +31,7 @@ import TaskPlan from './TaskPlan.vue'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 import PlanWindow from './PlanWindow.vue'
-import { chatSwipe } from './touchNavigation'
+import { chatSwipe } from '../features/navigation'
 
 export type TaskContext = {
   preview?: boolean

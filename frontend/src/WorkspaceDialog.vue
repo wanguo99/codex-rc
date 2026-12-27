@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { media } from './shared/browser/media'
 import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ModelChoice, ModelOption } from './domain/usage'
@@ -212,8 +213,7 @@ function resetPicker(browse: boolean) {
 function showPicker() {
   picking.value = true
   resetPicker(false)
-  if (matchMedia('(max-width: 760px)').matches)
-    history.pushState({ ...history.state, directoryPicker: true }, '')
+  if (matchMedia(media.directory).matches) history.pushState({ ...history.state, directoryPicker: true }, '')
   void nextTick(() => closeButton.value?.focus())
 }
 function leavePicker() {
