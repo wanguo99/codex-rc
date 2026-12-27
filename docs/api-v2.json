@@ -7405,7 +7405,7 @@
   },
   "info": {
     "title": "Codex RC",
-    "version": "0.0.5-rc.1"
+    "version": "0.0.5"
   },
   "openapi": "3.1.0",
   "paths": {
