@@ -578,7 +578,7 @@
 {"id":"F14-011","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"driver":["V5783"],"unit":["U0149"],"scripts":["scripts/rust_fixture.py"]}
 {"id":"F14-012","scope":"浏览器驱动","verdict":"部分验证","driver":["V4832","V5783"]}
 {"id":"F14-013","scope":"浏览器断言","verdict":"部分验证","assertions":["V4837"],"unit":["U0167"]}
-{"id":"F14-014","scope":"浏览器断言","verdict":"部分验证","assertions":["V7264"],"driver":["V4682"],"unit":["U0152","U0161"]}
+{"id":"F14-014","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F14-014","scope":"浏览器断言","verdict":"部分验证","assertions":["V7264"],"driver":["V4682"],"unit":["U0152","U0161"]}}
 {"id":"F14-015","scope":"浏览器驱动","verdict":"部分验证","driver":["V5774"],"unit":["U0763"]}
 {"id":"F14-016","scope":"Python 用例","verdict":"部分验证","relatedRuns":["ROUTE","SMOKE"],"unit":["U0157"],"scripts":["scripts/rust_fixture.py"]}
 {"id":"F14-017","scope":"Python 用例","verdict":"部分验证","unit":["U0082","U0083"]}
@@ -875,7 +875,7 @@
 {"id":"F18-079","scope":"浏览器驱动","verdict":"部分验证","driver":["V6601","V6607","V6611"],"unit":["U0562","U0583","U0584"]}
 {"id":"F18-080","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["CURRENT","MULTI"],"driver":["V4721","V6483","V6489","V6505","V6507","V6510"],"scripts":["scripts/probe-browser-receipts.py"]}
 {"id":"F18-081","scope":"浏览器断言","verdict":"部分验证","assertions":["V6469","V6471","V6484"],"driver":["V6470","V6478","V6483","V6510","V6516","V6529"]}
-{"id":"F18-082","scope":"浏览器驱动","verdict":"部分验证","driver":["V6579","V7367","V7386"]}
+{"id":"F18-082","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F18-082","scope":"浏览器驱动","verdict":"部分验证","driver":["V6579","V7367","V7386"]}}
 {"id":"F18-083","scope":"浏览器断言","verdict":"部分验证","assertions":["V7408"],"conditions":["V7402"],"driver":["V7386","V7404","V7411","V7432","V7439"]}
 {"id":"F18-084","scope":"浏览器驱动","verdict":"部分验证","driver":["V6598","V7455"]}
 {"id":"F18-085","scope":"浏览器断言","verdict":"部分验证","assertions":["V7416","V7423"],"driver":["V7386","V7412","V7419"],"unconfirmed":["frontend/tests/workspace/task-progress.mjs:379"]}
@@ -904,7 +904,7 @@
 {"id":"F18-108","scope":"Python 用例","verdict":"部分验证","unit":["U0369","U0370","U0371"]}
 {"id":"F18-109","scope":"浏览器断言","verdict":"部分验证","assertions":["V6469","V6471","V6484"],"driver":["V6470"]}
 {"id":"F18-110","scope":"浏览器断言","verdict":"部分验证","assertions":["V3481","V3499","V3500","V3518","V3520","V3534","V3535","V3536","V7362","V7366"],"conditions":["V3533"],"driver":["V3483","V3497","V3498","V3532"]}
-{"id":"F18-111","scope":"浏览器断言","verdict":"部分验证","assertions":["V7465"]}
+{"id":"F18-111","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F18-111","scope":"浏览器断言","verdict":"部分验证","assertions":["V7465"]}}
 {"id":"F18-112","scope":"浏览器断言","verdict":"部分验证","assertions":["V6514","V6528"]}
 {"id":"F18-113","scope":"浏览器断言","verdict":"部分验证","assertions":["V6479","V6514","V6528"]}
 {"id":"F18-114","scope":"浏览器断言","verdict":"部分验证","assertions":["V6464"]}
@@ -943,7 +943,7 @@
 {"id":"F19-032","scope":"待补直接用例","verdict":"仅静态核对"}
 {"id":"F19-033","scope":"待补直接用例","verdict":"仅静态核对"}
 {"id":"F19-034","scope":"浏览器断言","verdict":"部分验证","assertions":["V7092","V7094"],"driver":["V7090"]}
-{"id":"F20-001","scope":"浏览器断言","verdict":"部分验证","assertions":["V7683"],"unit":["U0952"]}
+{"id":"F20-001","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F20-001","scope":"浏览器断言","verdict":"部分验证","assertions":["V7683"],"unit":["U0952"]}}
 {"id":"F20-002","scope":"浏览器断言","verdict":"部分验证","assertions":["V7685","V7688"]}
 {"id":"F20-003","scope":"Python 用例","verdict":"部分验证","unit":["U0952"]}
 {"id":"F20-004","scope":"Python 用例","verdict":"部分验证","unit":["U0952"]}
@@ -1029,7 +1029,7 @@
 {"id":"F21-009","scope":"浏览器驱动","verdict":"部分验证","driver":["V7081"]}
 {"id":"F21-010","scope":"浏览器驱动","verdict":"部分验证","driver":["V7081"]}
 {"id":"F21-011","scope":"浏览器驱动","verdict":"部分验证","driver":["V6141","V7267"]}
-{"id":"F21-012","scope":"浏览器断言","verdict":"部分验证","assertions":["V7277"]}
+{"id":"F21-012","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F21-012","scope":"浏览器断言","verdict":"部分验证","assertions":["V7277"]}}
 {"id":"F21-013","scope":"浏览器断言","verdict":"部分验证","assertions":["V7277"]}
 {"id":"F21-014","scope":"浏览器驱动","verdict":"部分验证","driver":["V7291"]}
 {"id":"F21-015","scope":"浏览器驱动","verdict":"部分验证","driver":["V7293"]}
@@ -1076,7 +1076,7 @@
 {"id":"F21-056","scope":"浏览器驱动","verdict":"部分验证","driver":["V5717","V5720"]}
 {"id":"F21-057","scope":"浏览器断言","verdict":"部分验证","assertions":["V7284"],"driver":["V7297","V7300","V7336"]}
 {"id":"F21-058","scope":"浏览器断言","verdict":"部分验证","assertions":["V5051","V5052"]}
-{"id":"F21-059","scope":"待补直接用例","verdict":"仅静态核对"}
+{"id":"F21-059","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F21-059","scope":"待补直接用例","verdict":"仅静态核对"}}
 {"id":"F21-060","scope":"浏览器驱动","verdict":"部分验证","driver":["V5656"]}
 {"id":"F21-061","scope":"浏览器驱动","verdict":"部分验证","driver":["V6783"]}
 {"id":"F21-062","scope":"Python 用例","verdict":"部分验证","unit":["U0520","U0521","U0522","U0927"]}
@@ -1108,8 +1108,8 @@
 {"id":"F21-088","scope":"Python 用例","verdict":"部分验证","unit":["U0524","U0981"]}
 {"id":"F21-089","scope":"Python 用例","verdict":"部分验证","unit":["U0520","U0521"]}
 {"id":"F21-090","scope":"浏览器条件","verdict":"部分验证","conditions":["V4687"],"unit":["U0524"]}
-{"id":"F21-091","scope":"浏览器断言","verdict":"部分验证","assertions":["V7264"],"unit":["U0161"]}
-{"id":"F21-092","scope":"浏览器断言","verdict":"部分验证","assertions":["V7264"],"unit":["U0161"]}
+{"id":"F21-091","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F21-091","scope":"浏览器断言","verdict":"部分验证","assertions":["V7264"],"unit":["U0161"]}}
+{"id":"F21-092","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F21-092","scope":"浏览器断言","verdict":"部分验证","assertions":["V7264"],"unit":["U0161"]}}
 {"id":"F21-093","scope":"浏览器断言","verdict":"部分验证","relatedRuns":["CURRENT","MULTI"],"assertions":["V4683","V4684","V4688","V4692","V4699","V4700"],"conditions":["V4687","V4691"],"driver":["V4682"],"scripts":["scripts/probe-browser-receipts.py"]}
 {"id":"F21-094","scope":"浏览器断言","verdict":"部分验证","assertions":["V7408","V7416","V7422","V7423","V7424"],"conditions":["V7402"],"driver":["V7400","V7412","V7413","V7427"]}
 {"id":"F21-095","scope":"浏览器断言","verdict":"部分验证","assertions":["V7416","V7422"],"driver":["V7412","V7419"],"unconfirmed":["frontend/tests/workspace/task-progress.mjs:379"]}
@@ -1153,10 +1153,10 @@
 {"id":"F21-133","scope":"浏览器驱动","verdict":"部分验证","relatedRuns":["CURRENT","MULTI"],"driver":["V4703"],"unit":["U0794","U0796","U0807","U0808"],"scripts":["scripts/probe-browser-receipts.py"]}
 {"id":"F21-134","scope":"Python 用例","verdict":"部分验证","unit":["U0802"]}
 {"id":"F21-135","scope":"浏览器断言","verdict":"部分验证","assertions":["V0097","V0098","V0099","V0100","V0101","V0102"]}
-{"id":"F21-136","scope":"浏览器断言","verdict":"部分验证","supplement":["L02"],"relatedRuns":["PLAN"],"assertions":["V5226","V7264"],"unit":["U0520","U0521","U0981"]}
+{"id":"F21-136","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F21-136","scope":"浏览器断言","verdict":"部分验证","supplement":["L02"],"relatedRuns":["PLAN"],"assertions":["V5226","V7264"],"unit":["U0520","U0521","U0981"]}}
 {"id":"F21-137","scope":"浏览器断言","verdict":"部分验证","assertions":["V1014"]}
-{"id":"F21-138","scope":"Python 用例","verdict":"部分验证","relatedRuns":["PLAN"],"unit":["U0520","U0521","U0981"]}
-{"id":"F21-139","scope":"浏览器断言","verdict":"部分验证","relatedRuns":["PLAN"],"assertions":["V7264"],"unit":["U0161"]}
+{"id":"F21-138","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F21-138","scope":"Python 用例","verdict":"部分验证","relatedRuns":["PLAN"],"unit":["U0520","U0521","U0981"]}}
+{"id":"F21-139","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F21-139","scope":"浏览器断言","verdict":"部分验证","relatedRuns":["PLAN"],"assertions":["V7264"],"unit":["U0161"]}}
 {"id":"F22-001","scope":"专项场景","verdict":"部分验证","relatedRuns":["BUNDLE","PORTABLE"],"unconfirmed":["frontend/tests/portable-upgrade.mjs:81"]}
 {"id":"F22-002","scope":"待补直接用例","verdict":"仅静态核对"}
 {"id":"F22-003","scope":"待补直接用例","verdict":"仅静态核对"}
@@ -1191,7 +1191,7 @@
 {"id":"F22-032","scope":"浏览器驱动","verdict":"部分验证","driver":["V5481","V7180"]}
 {"id":"F22-033","scope":"浏览器驱动","verdict":"部分验证","driver":["V6330"]}
 {"id":"F22-034","scope":"浏览器驱动","verdict":"部分验证","driver":["V6337"]}
-{"id":"F22-035","scope":"浏览器断言","verdict":"部分验证","assertions":["V6311","V6318","V7029"],"driver":["V6307","V6310","V6314","V6321","V7026"]}
+{"id":"F22-035","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F22-035","scope":"浏览器断言","verdict":"部分验证","assertions":["V6311","V6318","V7029"],"driver":["V6307","V6310","V6314","V6321","V7026"]}}
 {"id":"F22-036","scope":"浏览器断言","verdict":"部分验证","assertions":["V7178","V7187"],"conditions":["V7177","V7185","V7189"],"driver":["V5228","V7174","V7182","V7191"]}
 {"id":"F22-037","scope":"浏览器驱动","verdict":"部分验证","driver":["V6291","V6292","V6293"]}
 {"id":"F22-038","scope":"浏览器断言","verdict":"部分验证","assertions":["V5488","V5493"],"driver":["V5492"],"unconfirmed":["frontend/tests/workspace-landscape.mjs:331"]}
@@ -1311,7 +1311,7 @@
 {"id":"F24-032","scope":"待补直接用例","verdict":"仅静态核对"}
 {"id":"F24-033","scope":"Python 用例","verdict":"部分验证","unit":["U0497"]}
 {"id":"F24-034","scope":"Python 用例","verdict":"部分验证","unit":["U0494"]}
-{"id":"F24-035","scope":"Python 用例","verdict":"部分验证","unit":["U0492","U0497"]}
+{"id":"F24-035","scope":"主线增量核对","verdict":"部分验证","revision":"259a3a1ea13695c4170e1c4b1c1bc0596ec884b4","delta":"changes/verification.jsonl","previous":{"origin":"review014c2f5e","id":"F24-035","scope":"Python 用例","verdict":"部分验证","unit":["U0492","U0497"]}}
 {"id":"F24-036","scope":"Python 用例","verdict":"部分验证","unit":["U0495","U0498"]}
 {"id":"F24-037","scope":"Python 用例","verdict":"部分验证","unit":["U0492"]}
 {"id":"F24-038","scope":"Python 用例","verdict":"部分验证","unit":["U0496"]}
@@ -1438,3 +1438,5 @@
 {"id":"F24-159","scope":"专项场景","verdict":"部分验证","relatedRuns":["BUNDLE","PLATFORM"]}
 {"id":"F24-160","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","PLATFORM"],"unit":["U0057"]}
 {"id":"F24-161","scope":"Python 用例","verdict":"部分验证","relatedRuns":["BUNDLE","STAMP"],"unit":["U0058"]}
+{"id":"F21-140","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl"}
+{"id":"F21-141","scope":"主线增量核对","verdict":"部分验证","revision":"ee625a36f66970bac240df47b4d9909e194d5e2a","delta":"changes/verification.jsonl"}
