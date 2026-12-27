@@ -1,5 +1,30 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-05b"></a>
+## 2026-12-28 · P0-05B 登录保护、公开注册与在线授权
+
+`0c34bbf` 对应 125–131。前 131 项中 113 项已实现，18 项部分实现。942 项尚有 829 项未完成，P0 剩 23 项未进入批次。
+
+- F02-009、010 登录进入口令计算名额后才取用户记录，持有至签发。两个阻塞线程饱和时后续请求等待，取消不会提前交还计算名额。合成回环验证每分钟用户名 8、来源 20、全局 40 的上限。超限请求不计入另一维度。固定时间单测验证恰好 60 秒仍在窗口内，下一纳秒退出。
+- F02-011、013 签发时重查启用状态与摘要，同事务升级旧摘要，提交后回读本次用户及设备。升级写失败 503 时保留旧摘要，重复成功登录不再改写。持锁期间停用、改密，已验证旧值的两项返回 409，两个排队者随后用新记录验证并拒绝旧口令。新设备提交后立即失效返回 401，未写成功审计、不下发登录 Cookie，保留另一设备。
+- F03-037 原版 Chromium 访问默认关闭和显式开启的登录页。直达参数清除、邀请优先、恢复码仅展示一次、无自动登录、普通空工作区和保留名拒绝均与主线一致。环境变量和 TOML 均可配置。注册凭据后续核销、竞争和找回另归 P0-06～08。匿名空注册请求改用主线模型校验的 422 作为差异断言。
+- F04-010、014 读取正文和工作台推送前检查活跃设备、当前授权绑定、原连接对象及代次。挂起正文期间撤设备或批准后不返回正文。非归档聚合接口在慢目标回复后重新筛掉早先完成但已撤权的目标，另一合法设备仍可读。最初仅标签更新会令在途请求返回 409。按主线改为匹配当前授权及原连接，双端相同代次均返回 200，换代和撤权继续拒绝。专用和候选密钥留 P1 验证，F04-010 部分实现。归档查询仍明确拒绝。
+
+### P0-05B 验证证据
+
+Linux x64 隔离调试程序 `0c34bbf94685113bf8fa5eeb36d145118e36676d` 的 SHA-256 为 `de6aeaad811b525cf667acd73341dc662b540f95eeb976e84e3b8c94639f17ff`。格式、Clippy、98 项 Rust 单测、51 项 Python 基准、13 项清单与差异单测、schema、三项前端身份检查和隔离 Codex CLI 双客户端通过。差异运行器仅 H016、H114，返回 2。Windows x64 交叉构建和 Apple Silicon 交叉检查与 Zig 补充链接均含测试程序，未使用 Apple SDK，缺两平台实机。可在独立合成目录回退至 P0-05A 的 `241055b`，回退前移除公开注册开关。
+
+```bash
+export PYTHONPATH=backend:tests
+for t in login_guards registration online shared_reads visible final_guard auth revocation roles offboard login deployment; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+for t in accounts tickets; do .venv/bin/python -B "scripts/test_rust_$t.py" --binary "$RC" --dist "$DIST"; done
+.venv/bin/python -B scripts/test_rust_reads.py "$RC"
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-05a"></a>
 ## 2026-12-28 · P0-05A 受控关停与更新通知
 

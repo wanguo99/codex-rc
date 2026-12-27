@@ -3,6 +3,8 @@
 config_dir = "~/.codex-rc-rust-test"
 port = 6202
 remember_days = 30
+# 仅在允许所有访问者自行创建普通账号时开启。
+public_registration = false
 ssh_direct_only = true
 
 # 手机接入时，在首次运行前选择一块可信私网网卡的实际 IPv4 地址。
