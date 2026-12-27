@@ -3,16 +3,16 @@ import assert from 'node:assert/strict'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { engine } from '../fixture-browser.mjs'
-import { touchDrag } from './touch.mjs'
+import { swipe, touchDrag } from './touch.mjs'
 import {
-  allSessionActions,
+  assertMobileMenuPosition,
   commonSessionActions,
   openSessionMenu,
   sessionActionList,
 } from '../session-inspection.mjs'
 
 const defaults = ['plan', 'goal', 'children', 'copyResume']
-const firstPage = ['pin', 'rename', 'mute', 'copyId']
+const available = ['pin', 'rename', 'mute', 'copyId', 'search', 'details', ...defaults, 'delete']
 const mobile = { hasTouch: true, viewport: { width: 390, height: 844 } }
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const order = (root) =>
@@ -28,7 +28,21 @@ async function setup(ctx) {
   return openSessionMenu(page)
 }
 
-test('session menu: the two-row preview expands above reachable shortcuts without moving them', () =>
+async function assertReachable(buttons) {
+  const missed = await buttons.evaluateAll((nodes) =>
+    nodes
+      .filter((node) => {
+        const r = node.getBoundingClientRect()
+        return (
+          r.height < 44 || !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        )
+      })
+      .map((node) => node.dataset.action),
+  )
+  assert.deepEqual(missed, [])
+}
+
+test('session menu: mobile fills the viewport and exposes every available action above reachable shortcuts', () =>
   withWorkspaceFixture(async (ctx) => {
     const { page } = ctx
     const menu = await setup(ctx)
@@ -37,42 +51,58 @@ test('session menu: the two-row preview expands above reachable shortcuts withou
     for (const [width, height] of [
       [390, 844],
       [320, 568],
+      [568, 320],
       [375, 667],
+      [375, 812],
       [412, 915],
     ]) {
       await page.setViewportSize({ width, height })
-      await page.waitForFunction(
-        ({ width, height }) =>
-          innerWidth === width &&
-          innerHeight === height &&
-          document.querySelector('.session-menu-dialog').getBoundingClientRect().bottom <= height,
-        { width, height },
-      )
-      assert.deepEqual(await order(upper), firstPage)
+      await assertMobileMenuPosition(menu)
+      assert.deepEqual(await order(upper), available)
       assert.deepEqual(await order(lower), defaults)
+      if (height >= 812) await assertReachable(upper.locator('[data-action]'))
       const grid = lower.locator('.menu-grid')
-      const top = (await grid.boundingBox()).y
-      await allSessionActions(menu)
-      assert.ok((await order(upper)).length > 4)
       const box = await grid.boundingBox()
-      assert.ok(Math.abs(box.y - top) <= 2, JSON.stringify({ height, box, top }))
-      const ratio = (box.y + box.height / 2) / height
-      assert.ok(ratio > 0.6 && ratio < 0.84, JSON.stringify({ height, ratio }))
-      assert.ok(
-        await lower.locator('[data-action]').evaluateAll((buttons) =>
-          buttons.every((b) => {
-            const r = b.getBoundingClientRect()
-            return (
-              r.height >= 44 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-            )
-          }),
-        ),
-      )
-      await button(upper, '永久删除').scrollIntoViewIfNeeded()
-      await button(upper, '收起全部操作').tap()
+      const last = button(upper, '永久删除')
+      await last.scrollIntoViewIfNeeded()
+      await assertReachable(last)
+      if (width > height) {
+        await button(lower, '复制终端恢复命令').scrollIntoViewIfNeeded()
+        await assertReachable(button(lower, '复制终端恢复命令'))
+      } else {
+        assert.ok(Math.abs((await grid.boundingBox()).y - box.y) <= 2)
+        assert.ok(box.y >= height / 2 && box.y + box.height <= height, JSON.stringify({ height, box }))
+        await assertReachable(lower.locator('[data-action]'))
+      }
+      await assertMobileMenuPosition(menu)
     }
     assert.deepEqual(ctx.lifecycleWrites, [])
   }, mobile))
+
+test('session menu: a short landscape screen keeps both long lists reachable below a long directory', () =>
+  withWorkspaceFixture(
+    async (ctx) => {
+      ctx.a.cwd = '/fixture/' + 'project/'.repeat(36)
+      const menu = await setup(ctx)
+      await assertMobileMenuPosition(menu)
+      for (const section of [sessionActionList(menu), commonSessionActions(menu)]) {
+        assert.deepEqual(await order(section), available)
+        assert.ok((await section.locator('.menu-grid').boundingBox()).height >= 44)
+        for (const action of ['置顶会话', '永久删除']) {
+          const target = button(section, action)
+          await target.scrollIntoViewIfNeeded()
+          await assertReachable(target)
+        }
+      }
+      await assertMobileMenuPosition(menu)
+      assert.deepEqual(ctx.lifecycleWrites, [])
+    },
+    {
+      hasTouch: true,
+      viewport: { width: 568, height: 320 },
+      personal: { revision: 3, settings: { sessionMenuActions: [...available, 'unarchive'] } },
+    },
+  ))
 
 async function drag(page, from, to) {
   await from.scrollIntoViewIfNeeded()
@@ -102,16 +132,20 @@ test('session menu: independently drag and save both lists, cancel edits and kee
       const area = editor(menu)
       await button(menu, '排序全部操作').click()
       await area.waitFor()
+      await assertMobileMenuPosition(menu)
       const all = await order(area)
       assert.equal(all.length, 12)
       assert.equal(await area.getByRole('button', { name: /移除|添加/ }).count(), 0)
       await drag(page, button(area, '排序置顶会话'), button(area, '排序会话勿扰'))
       const expected = ['rename', 'mute', 'pin', ...all.slice(3)]
+      await swipe(menu.locator('.dialog-header'), 70, 180)
+      await page.locator('.workspace[data-swipe]').waitFor({ state: 'detached' })
       assert.deepEqual(await order(area), expected)
       await button(area, '保存').click()
       await area.waitFor({ state: 'hidden' })
       assert.deepEqual(personal.settings.sessionMenuOrder, expected)
-      assert.deepEqual(await order(sessionActionList(menu)), expected.slice(0, 4))
+      const visible = expected.filter((id) => id !== 'unarchive')
+      assert.deepEqual(await order(sessionActionList(menu)), visible)
       await button(menu, '编辑常用操作').click()
       await button(area, '添加恢复归档').click()
       await button(area, '添加查找消息').click()
@@ -136,7 +170,7 @@ test('session menu: independently drag and save both lists, cancel edits and kee
       await button(menu, '关闭会话管理').click()
       assert.equal(await page.getByLabel('会话消息输入').inputValue(), '保留本地草稿')
       await openSessionMenu(page)
-      assert.deepEqual(await order(sessionActionList(menu)), expected.slice(0, 4))
+      assert.deepEqual(await order(sessionActionList(menu)), visible)
       await button(menu, '编辑常用操作').click()
       await area.waitFor()
       assert.deepEqual(await order(area), custom)

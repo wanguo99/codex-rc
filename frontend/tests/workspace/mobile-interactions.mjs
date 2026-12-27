@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { engine } from '../fixture-browser.mjs'
-import { allSessionActions, assertMobileMenuPosition } from '../session-inspection.mjs'
+import { assertMobileMenuPosition } from '../session-inspection.mjs'
 import { lastSessionTap, withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { swipe, touchDrag } from './touch.mjs'
@@ -228,7 +228,8 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
         const pane = page.locator(dx < 0 ? '.session-menu-dialog' : '.chat')
         await pane.waitFor()
         const rect = await pane.boundingBox()
-        assert.ok(dx < 0 ? rect.x > 250 && rect.x < 355 : Math.abs(rect.x - 90) < 2, JSON.stringify(rect))
+        const expectedX = dx < 0 ? page.viewportSize().width - 90 : 90
+        assert.ok(Math.abs(rect.x - expectedX) < 2, JSON.stringify(rect))
         if (dx < 0) assert.equal(await menu.count(), 0)
         else assert.ok(await page.locator('.sessions').isVisible())
         await transcript.dispatchEvent('touchcancel')
@@ -241,10 +242,6 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       await menu.waitFor()
       await settled()
       await menu.getByText('项目 A', { exact: true }).waitFor()
-      const rect = await menu.boundingBox()
-      assert.ok(rect.width <= 345 && rect.height < 490)
-      await assertMobileMenuPosition(menu)
-      const all = await allSessionActions(menu)
       await assertMobileMenuPosition(menu)
       assert.ok(
         await menu
@@ -260,18 +257,15 @@ test('chat: mobile swipes open only the current menu or return to the list', asy
       )
       for (const name of ['查看操作记录', '归档', '快捷动作'])
         assert.equal(await menu.getByRole('button', { name, exact: true }).count(), 0)
-      await all.getByRole('button', { name: '收起全部操作', exact: true, expanded: true }).tap()
-      await all.getByRole('button', { name: '展开全部操作', exact: true, expanded: false }).waitFor()
-      await assertMobileMenuPosition(menu)
       if (process.env.MENU_SHOT) await page.screenshot({ path: process.env.MENU_SHOT })
       await swipe(menu, 90, 160, 0, 'hold')
-      assert.ok((await menu.boundingBox()).x > rect.x + 65)
+      assert.ok(Math.abs((await menu.boundingBox()).x - 80) < 2)
       await menu.dispatchEvent('touchcancel')
       await settled()
       await swipe(menu, 90, 24)
       await settled()
       await swipe(menu, 90, 15, 130)
-      assert.ok(Math.abs((await menu.boundingBox()).x - rect.x) < 1)
+      await assertMobileMenuPosition(menu)
       await drag(menu, 90, 170)
       await menu.waitFor({ state: 'detached' })
       assert.equal(await input.inputValue(), '手势草稿')

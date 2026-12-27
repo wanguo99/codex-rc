@@ -11,6 +11,7 @@ import {
 } from '../session-inspection.mjs'
 
 const mobile = { viewport: { width: 375, height: 667 }, hasTouch: true }
+const narrow = { ...mobile, viewport: { width: 320, height: 568 } }
 const sections = ['子智能体', '任务目标', '工作计划']
 const draftText = '保留未发送草稿'
 const base = '**/targets/east/threads/shared'
@@ -274,7 +275,7 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await openSessionMenu(page)
     const common = commonSessionActions(menu)
     const upper = sessionActionList(menu)
-    assert.equal(await button(upper, '展开全部操作').getAttribute('aria-expanded'), 'false')
+    await button(upper, '工作计划').waitFor()
     await button(common, '工作计划').tap()
     await button(plan, '设置任务目标').tap()
     await swipe(goal.locator('.dialog-body'), 66, 180, 0, 'hold')
@@ -290,7 +291,7 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await hint.scrollIntoViewIfNeeded()
     await drag(hint, 70, 160)
     await menu.waitFor()
-    assert.equal(await button(upper, '展开全部操作').getAttribute('aria-expanded'), 'false')
+    assert.ok(await button(common, '工作计划').evaluate((el) => document.activeElement === el))
     await button(upper, '复制会话 ID').waitFor()
     await button(common, '任务目标').tap()
     await button(goal, '查看工作计划').tap()
@@ -309,7 +310,7 @@ test('plan window: reveal the same scrolled menu during a swipe, then swipe agai
     const { calls, requests } = await setup(ctx, () => ({ proposal }))
     const menu = await openSessionMenu(page)
     const original = await menu.elementHandle()
-    const actions = await allSessionActions(menu)
+    const actions = sessionActionList(menu)
     const trigger = button(actions, '工作计划')
     const grid = actions.locator('.menu-grid')
     await trigger.evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -355,7 +356,7 @@ test('plan window: reveal the same scrolled menu during a swipe, then swipe agai
     assert.deepEqual(requests, ['plan'])
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
-  }, mobile))
+  }, narrow))
 
 test('task progress: on a short phone the replacement confirmation is visible and reachable', () =>
   withWorkspaceFixture(
@@ -458,18 +459,12 @@ test('task progress: narrow menu groups, editable full proposal, no writes when 
       assert.ok(positions[2].y > positions[0].y)
       assert.ok(positions.every((position) => Math.abs(position.width - positions[0].width) <= 1))
       const upper = sessionActionList(menu)
-      const expand = button(upper, '展开全部操作')
-      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
-      assert.ok((await expand.boundingBox()).y < (await group.boundingBox()).y)
+      const top = await upper.boundingBox()
+      assert.ok(top.y + top.height <= (await group.boundingBox()).y + 1)
       await button(upper, '复制会话 ID').waitFor()
-      assert.equal(await button(upper, '查找消息').count(), 0)
-      const all = await allSessionActions(menu)
-      await button(all, '查找消息').waitFor()
-      assert.equal(await button(all, '任务进度').count(), 0)
-      for (const { name } of positions) await button(all, name).waitFor()
-      await button(all, '收起全部操作').tap()
-      assert.equal(await expand.getAttribute('aria-expanded'), 'false')
-      assert.equal(await button(upper, '查找消息').count(), 0)
+      await button(upper, '查找消息').waitFor()
+      assert.equal(await button(upper, '任务进度').count(), 0)
+      for (const { name } of positions) await button(upper, name).waitFor()
       await button(group, '工作计划').tap()
       const plan = page.getByRole('dialog', { name: '工作计划', exact: true })
       await plan.getByRole('heading', { name: '合成方案' }).waitFor()

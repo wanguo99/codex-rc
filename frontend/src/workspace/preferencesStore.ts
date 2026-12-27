@@ -1,10 +1,11 @@
 import { onBeforeUnmount, ref, shallowReactive } from 'vue'
 import { ApiError } from '../api'
-import { scopeKey, type EnvironmentScope as Scope } from '../domain/scope'
+import { scopeKey, sessionRefKey, type SessionRef, type EnvironmentScope as Scope } from '../domain/scope'
 import {
   emptyOrganization,
   type Organization,
   type PreferencePort,
+  type SessionOrder,
   type PreferenceSnapshot as View,
 } from '../domain/preferences'
 const empty = emptyOrganization()
@@ -18,6 +19,7 @@ export function useScopedPreferences(port: PreferencePort) {
   const notices = ref<Record<string, string>>({})
   const busy = ref<Record<string, boolean>>({})
   const writes = new Map<string, symbol>()
+  const edits = new Map<string, Promise<boolean>>()
   const reads = new Map<string, AbortController>()
   const ordering = shallowReactive(new Map<string, ReturnType<typeof setTimeout>>())
   const revisions = new Map<string, { revision: number; retryAt?: number }>()
@@ -35,6 +37,17 @@ export function useScopedPreferences(port: PreferencePort) {
   const editable = (scope: Scope) =>
     !!(records.value[key(scope)]?.writable || records.value[key(scope)]?.temporary)
   const temporary = (scope: Scope) => !!records.value[key(scope)]?.temporary
+  // Independent overlays so a temporary reorder in one pin tier survives
+  // sorting the other. Never retain these across an account or epoch change.
+  const preview = shallowReactive(new Map<boolean, Map<string, number>>())
+  function manualRank(row: SessionRef) {
+    const view = records.value[key(row)]
+    if (!view) return
+    const n =
+      preview.get(view.data.pins.includes(row.threadId))?.get(sessionRefKey(row)) ??
+      view.manualRanks?.[row.threadId]
+    return Number.isSafeInteger(n) ? n : undefined
+  }
   async function pull(scope: Scope, revision = 0, force = false) {
     const k = key(scope)
     if (!active || busy.value[k] || reads.has(k)) return
@@ -58,6 +71,7 @@ export function useScopedPreferences(port: PreferencePort) {
       if (!active || busy.value[k] || result.target !== scope.target || result.epoch !== scope.epoch) return
       // Unverified Codex account: no persisted IDs, keep only in-memory choices.
       const previous = records.value[k]
+      if (previous && previous.scope !== result.scope) preview.clear()
       records.value[k] = result.temporary && previous?.temporary ? { ...result, data: previous.data } : result
       // Native account verification can recover without a preferences revision.
       // Retry on a later catalog refresh, never by saving the temporary choices.
@@ -77,67 +91,124 @@ export function useScopedPreferences(port: PreferencePort) {
       }
     }
   }
+  // A single preference edit and a multi-device reorder share the same CAS
+  // locks. Never accept just part of a response or replay a disputed move.
+  async function commit(views: View[], send: () => Promise<View[]>) {
+    const keys = views.map(key)
+    const write = Symbol()
+    for (const k of keys) {
+      reads.get(k)?.abort()
+      reads.delete(k)
+      writes.set(k, write)
+      busy.value[k] = true
+    }
+    const current = () => views.every((v, i) => records.value[keys[i]] === v)
+    let failure = ''
+    try {
+      const results = await send()
+      if (!active) return false
+      if (
+        !current() ||
+        results.length !== views.length ||
+        results.some(
+          (v, i) => key(v) !== keys[i] || v.scope !== views[i].scope || v.revision !== views[i].revision + 1,
+        )
+      )
+        throw new Error('偏好作用域已变化，请重新核对。')
+      results.forEach((view, i) => {
+        records.value[keys[i]] = view
+        notices.value[keys[i]] = ''
+      })
+      return true
+    } catch (e) {
+      if (active)
+        failure =
+          e instanceof ApiError && e.status === 409
+            ? '其他设备已更新偏好，已刷新，请重新应用本次修改。'
+            : e instanceof Error
+              ? e.message
+              : '偏好未保存'
+      return false
+    } finally {
+      for (const k of keys) {
+        if (writes.get(k) !== write) continue
+        writes.delete(k)
+        delete busy.value[k]
+      }
+      if (failure) {
+        const remaining = views.filter((v, i) => records.value[keys[i]] === v)
+        await Promise.all(remaining.map(({ target, epoch }) => pull({ target, epoch }, 0, true)))
+        const first = remaining[0]
+        if (active && first && records.value[key(first)]?.scope === first.scope)
+          notices.value[key(first)] = failure
+      }
+    }
+  }
+
   async function change(scope: Scope, apply: (next: Organization) => void) {
     const k = key(scope)
     if (!active || busy.value[k]) return false
     if (!records.value[k]) await pull(scope, 0, true)
-    if (!active || busy.value[k] || !records.value[k]) return false
-    // A catalog refresh may already be reading the old revision. Cancel that
-    // read before a CAS write so it cannot replace the record mid-flight.
-    reads.get(k)?.abort()
-    reads.delete(k)
     const current = records.value[k]
-    const previous = data(scope)
+    if (!active || busy.value[k] || !current) return false
+    const previous = current.data
     const next = {
       pins: [...previous.pins],
       manualOrder: [...previous.manualOrder],
       seen: { ...previous.seen },
     }
     apply(next)
-    if (JSON.stringify(next) === JSON.stringify(data(scope))) return true
+    if (JSON.stringify(next) === JSON.stringify(previous)) return true
     if (current.temporary) {
       records.value[k] = { ...current, data: next }
       return true
     }
     if (!current.writable || !current.scope) return false
-    const write = Symbol()
-    writes.set(k, write)
-    busy.value[k] = true
-    // Keep the dropped row under the pointer while the revision is confirmed.
-    const priorOrder = current.data.manualOrder
-    current.data.manualOrder = next.manualOrder
+    const edit = commit([current], async () => [await port.writePreferences(current, next)])
+    edits.set(k, edit)
     try {
-      const result = await port.writePreferences(current, next)
-      if (!active || writes.get(k) !== write || records.value[k] !== current) return false
-      if (result.target !== scope.target || result.epoch !== scope.epoch || result.scope !== current.scope)
-        throw new Error('偏好作用域已变化，请重新核对。')
-      records.value[k] = result
-      notices.value[k] = ''
-      return true
-    } catch (e) {
-      if (!active || writes.get(k) !== write || records.value[k] !== current) return false
-      current.data.manualOrder = priorOrder
-      notices.value[k] =
-        e instanceof ApiError && e.status === 409
-          ? '其他设备已更新偏好，请重新操作。'
-          : e instanceof Error
-            ? e.message
-            : '偏好未保存'
-      return false
+      return await edit
     } finally {
-      if (writes.get(k) === write) {
-        writes.delete(k)
-        delete busy.value[k]
-        // Fresh read after a CAS conflict; never repeat the user's change automatically.
-        if (active && records.value[k] && notices.value[k]) {
-          const conflict = notices.value[k].includes('其他设备')
-          const notice = notices.value[k]
-          await pull(scope, 0, true)
-          if (records.value[k])
-            notices.value[k] = conflict ? '其他设备已更新偏好，已刷新，请重新应用本次修改。' : notice
-        }
-      }
+      if (edits.get(k) === edit) edits.delete(k)
     }
+  }
+
+  async function reorder(rows: SessionRef[]) {
+    if (!active || rows.length < 2) return false
+    const order: SessionOrder = new Map()
+    const positions = new Map<string, number>()
+    const pinned = data(rows[0]).pins.includes(rows[0].threadId)
+    for (const [index, row] of rows.entries()) {
+      const view = records.value[key(row)]
+      if (!editable(row) || busy.value[key(row)] || view.data.pins.includes(row.threadId) !== pinned)
+        return false
+      if (!order.has(view)) order.set(view, Object.create(null))
+      order.get(view)![row.threadId] = index
+      positions.set(sessionRefKey(row), index)
+    }
+    const views = [...order.keys()]
+    const previous = preview.get(pinned)
+    preview.set(pinned, positions)
+    // Unverified accounts must never be sent for persistence, including
+    // when one gesture also moves rows belonging to verified accounts.
+    if (views.some((v) => v.temporary)) return 'temporary'
+    const saved = await commit(views, async () => {
+      const result = await port.writeSessionOrder(pinned, order)
+      const byTarget = new Map(result.map((v) => [key(v), v.manualRanks]))
+      let last = -1
+      for (const row of rows) {
+        const n = byTarget.get(key(row))?.[row.threadId]
+        if (n === undefined || !Number.isSafeInteger(n) || n <= last)
+          throw new Error('会话排序结果不完整，请刷新。')
+        last = n
+      }
+      return result
+    })
+    if (preview.get(pinned) === positions) {
+      if (!saved && previous) preview.set(pinned, previous)
+      else preview.delete(pinned)
+    }
+    return saved
   }
   function prune(scopes: Scope[]) {
     const valid = new Set(scopes.map(key))
@@ -147,11 +218,13 @@ export function useScopedPreferences(port: PreferencePort) {
       ...Object.keys(notices.value),
     ])) {
       if (valid.has(k)) continue
+      preview.clear()
       reads.get(k)?.abort()
       reads.delete(k)
       reveal(k)
       revisions.delete(k)
       writes.delete(k)
+      edits.delete(k)
       delete records.value[k]
       delete notices.value[k]
       delete busy.value[k]
@@ -172,6 +245,9 @@ export function useScopedPreferences(port: PreferencePort) {
     busy,
     pull,
     change,
+    pendingEdit: (scope: Scope) => edits.get(key(scope)),
+    manualRank,
+    reorder,
     prune,
     key,
   }

@@ -26,10 +26,8 @@ test('accessibility: session inspection dialogs contain focus and return it to t
       anchored.y >= desktop.y + desktop.height &&
         Math.abs(anchored.x + anchored.width - desktop.x - desktop.width) < 2,
     )
-    async function checkCopyActions() {
-      const resume = '复制终端恢复命令'
-      const common = commonSessionActions(menu)
-      const upper = sessionActionList(menu)
+    const upper = sessionActionList(menu)
+    async function checkDesktopPreview() {
       const expand = upper.getByRole('button', { name: '展开全部操作', exact: true, expanded: false })
       await expand.waitFor()
       const buttons = upper.locator('button.menu-action:visible')
@@ -47,6 +45,10 @@ test('accessibility: session inspection dialogs contain focus and return it to t
       assert.equal(compact[2].top, compact[3].top)
       assert.ok(compact[0].bottom <= compact[2].top)
       assert.ok(compact[2].bottom <= (await expand.boundingBox()).y)
+    }
+    async function checkCopyActions() {
+      const resume = '复制终端恢复命令'
+      const common = commonSessionActions(menu)
       await common.getByRole('button', { name: resume, exact: true }).waitFor()
       const actions = await allSessionActions(menu)
       for (const name of ['复制会话 ID', '查找消息', '会话详情', resume]) {
@@ -55,7 +57,10 @@ test('accessibility: session inspection dialogs contain focus and return it to t
         assert.equal(await common.getByRole('button', { name, exact: true }).count(), Number(name === resume))
       }
     }
+    await checkDesktopPreview()
     await checkCopyActions()
+    await upper.getByRole('button', { name: '收起全部操作', exact: true, expanded: true }).click()
+    await checkDesktopPreview()
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).press('Escape')
     await menu.waitFor({ state: 'detached' })
     assert.ok(await more.evaluate((node) => node === document.activeElement))
@@ -91,10 +96,10 @@ test('accessibility: session inspection dialogs contain focus and return it to t
     await page.getByRole('textbox', { name: '查找已加载消息' }).press('Escape')
     assert.ok(await more.evaluate((node) => node === document.activeElement))
     await page.setViewportSize({ width: 320, height: 620 })
+    await page.locator('.workspace.mobile-layout').waitFor()
     await openSessionMenu(page)
     await assertMobileMenuPosition(menu)
     await checkCopyActions()
-    await assertMobileMenuPosition(menu)
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).click()
     assert.equal(interactionWrites.length, 0)
   })

@@ -96,6 +96,7 @@ class BrowserProbe(CatalogFixture):
                 "origin": self.origin,
                 "password": self.secret,
                 "target": self.ids[0],
+                "otherTarget": self.ids[1],
                 "thread": T,
                 "scenario": scenario,
             }
@@ -121,6 +122,44 @@ class BrowserProbe(CatalogFixture):
         )
         with self.app.state.repository.db() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM central_operations").fetchone()[0], 0)
+
+    async def test_session_order_between_mobile_and_desktop(self):
+        async with self.browsers("order-sync") as child, asyncio.timeout(65):
+            self.assertEqual(await child.stdout.readline(), b"order-ready\n")
+            # Initial subscriptions are complete. Sorting must not resume a thread.
+            for wire in self.wires.values():
+                wire.calls.clear()
+            child.stdin.write(b"order-start\n")
+            await child.stdin.drain()
+            self.assertEqual(await child.wait(), 0)
+        for wire in self.wires.values():
+            self.assertFalse(wire.responses)
+            self.assertFalse(
+                [
+                    method
+                    for method, _ in wire.calls
+                    if method.startswith("turn/")
+                    or method
+                    in (
+                        "thread/resume",
+                        "thread/start",
+                        "thread/archive",
+                        "thread/unarchive",
+                        "thread/delete",
+                        "thread/name/set",
+                        "thread/goal/set",
+                        "thread/goal/clear",
+                        "thread/settings/update",
+                    )
+                ]
+            )
+        with self.app.state.repository.db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_operations").fetchone()[0], 0)
+            rows = db.execute("SELECT target_id, revision, data FROM central_preferences").fetchall()
+        self.assertEqual(
+            {target: (rev, json.loads(data)["manualRanks"]) for target, rev, data in rows},
+            {target: (2, {T: rank}) for rank, target in enumerate(self.ids)},
+        )
 
     async def test_goal_usage_and_idle_edit_between_mobile_and_desktop(self):
         wire = self.wires["alpha"]

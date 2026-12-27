@@ -126,7 +126,7 @@ function preview(source: HTMLElement, down: PointerEvent) {
     index = to
     const before = rows.map((row) => row.getBoundingClientRect())
     motions.forEach((a) => a.cancel())
-    // Keep other devices and priority tiers in their own slots.
+    // Keep read-only rows and other priority tiers in their own slots.
     const order = rows.filter((row) => !peers || peers.has(row.dataset.sessionKey!))
     order.splice(order.indexOf(target ?? source), 0, ...order.splice(order.indexOf(source), 1))
     let n = 0

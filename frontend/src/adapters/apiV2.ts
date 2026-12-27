@@ -23,7 +23,7 @@ import type {
 } from './ports'
 import { mergeActiveCatalog, type CatalogQuery, type CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
-import type { Organization, PreferenceSnapshot } from '../domain/preferences'
+import type { Organization, PreferenceSnapshot, SessionOrder } from '../domain/preferences'
 import {
   operationSettled,
   sameOperationId,
@@ -104,6 +104,7 @@ function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot
     revision: value.revision,
     writable: value.writable,
     temporary: !value.writable && !value.scope,
+    manualRanks: value.manualRanks,
     data: {
       pins: value.data.pins ?? [],
       manualOrder: value.data.manualOrder ?? [],
@@ -129,6 +130,25 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
         'PATCH',
       ),
     )
+  }
+  async writeSessionOrder(pinned: boolean, order: SessionOrder) {
+    const targets = Array.from(order, ([view, positions]) => {
+      if (!view.writable || !view.scope) throw new Error('偏好暂不可写入。')
+      return {
+        targetId: view.target,
+        connectionEpoch: view.epoch,
+        scope: view.scope,
+        revision: view.revision,
+        positions,
+      }
+    })
+    const saved = await request<Schema<'PreferenceView'>[]>(
+      '/api/v2/session-order',
+      { pinned, targets } satisfies Schema<'SessionOrderWrite'>,
+      'PATCH',
+      AbortSignal.timeout(30_000),
+    )
+    return saved.map(preferenceSnapshot)
   }
   async identity(signal: AbortSignal): Promise<AuthState> {
     // Serialize the initial Set-Cookie across same-origin pages. All later

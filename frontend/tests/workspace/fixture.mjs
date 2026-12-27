@@ -8,6 +8,64 @@ import { sessionFilter } from '../session-filter.mjs'
 import { fileURLToPath } from 'node:url'
 import { createFixtureAssetServer } from './fixture-assets.mjs'
 
+// A filtered reorder reuses the participating rows' slots. IDs are local to a target.
+function applySessionOrder({ targets, pinned }, preferences, versions) {
+  assert.equal(typeof pinned, 'boolean')
+  assert.equal(new Set(targets.map((t) => t.targetId)).size, targets.length)
+  const rows = []
+  for (const item of targets) {
+    assert.deepEqual(Object.keys(item).sort(), [
+      'connectionEpoch',
+      'positions',
+      'revision',
+      'scope',
+      'targetId',
+    ])
+    const { targetId, connectionEpoch, revision, scope, positions } = item
+    const current = preferences[targetId]
+    assert.ok(current?.writable && current.scope)
+    if (
+      connectionEpoch !== versions[targetId].epoch ||
+      scope !== current.scope ||
+      revision !== current.revision
+    )
+      return false
+    assert.ok(Object.keys(positions).length)
+    for (const [id, index] of Object.entries(positions)) {
+      assert.equal(current.data.pins.includes(id), pinned)
+      rows.push({ current, id, index })
+    }
+  }
+  rows.sort((a, b) => a.index - b.index)
+  assert.ok(rows.length >= 2)
+  assert.deepEqual(
+    rows.map((row) => row.index),
+    rows.map((_, i) => i),
+  )
+  let next =
+    1 + Math.max(-1, ...Object.values(preferences).flatMap((p) => Object.values(p.manualRanks ?? {})))
+  const slots = [
+    ...new Set(rows.map(({ current, id }) => current.manualRanks?.[id]).filter(Number.isInteger)),
+  ]
+  slots.sort((a, b) => a - b)
+  while (slots.length < rows.length) slots.push(next++)
+  for (const [i, { current, id }] of rows.entries()) {
+    current.manualRanks ??= {}
+    current.manualRanks[id] = slots[i]
+  }
+  for (const { targetId, positions } of targets) {
+    const current = preferences[targetId]
+    const ids = Object.keys(positions).sort((a, b) => positions[a] - positions[b])
+    let index = 0
+    current.data.manualOrder = [...new Set(current.data.manualOrder)].map((id) =>
+      Object.hasOwn(positions, id) ? ids[index++] : id,
+    )
+    current.data.manualOrder.push(...ids.slice(index))
+    current.revision++
+  }
+  return true
+}
+
 // Scroll only the actual list. A locator click can move the last row out from
 // under a fixed notification, masking a broken touch target on mobile.
 export async function lastSessionTap(page, inset = 0) {
@@ -101,6 +159,7 @@ export async function withWorkspaceFixture(run, options = {}) {
     const liveSockets = new Set()
     let mostSockets = 0
     const preferenceWrites = []
+    const sessionOrderWrites = []
     let conflict = false
     const batches = new Map()
     const contextVersions = new Map()
@@ -192,6 +251,11 @@ export async function withWorkspaceFixture(run, options = {}) {
       east: { epoch: 'east-epoch', revision: 1 },
       west: { epoch: 'west-epoch', revision: 1 },
     }
+    const preferenceView = (targetId) => ({
+      ...preferences[targetId],
+      targetId,
+      epoch: versions[targetId].epoch,
+    })
     const generatedRows = (target, archived = false) =>
       created
         .filter((item) => item.target === target && !!item.archived === archived)
@@ -776,6 +840,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           assert.equal(body.archived, false)
           created.splice(created.indexOf(item), 1)
           preferences[target].data.pins = preferences[target].data.pins.filter((pin) => pin !== id)
+          delete preferences[target].manualRanks?.[id]
           preferences[target].revision++
         } else item.archived = action === 'archive'
         versions[target].revision++
@@ -1215,6 +1280,14 @@ export async function withWorkspaceFixture(run, options = {}) {
           reading.set(path, current)
         }
         json = current
+      } else if (path === api + '/session-order') {
+        assert.equal(req.method(), 'PATCH')
+        const body = req.postDataJSON()
+        sessionOrderWrites.push(body)
+        assert.deepEqual(Object.keys(body).sort(), ['pinned', 'targets'])
+        if (!applySessionOrder(body, preferences, versions))
+          return route.fulfill({ status: 409, json: { detail: 'Fixture CAS conflict' } })
+        json = body.targets.map(({ targetId }) => preferenceView(targetId))
       } else if (path.endsWith('/preferences')) {
         const target = path.split('/')[4]
         const current = preferences[target]
@@ -1231,13 +1304,12 @@ export async function withWorkspaceFixture(run, options = {}) {
             await route.fulfill({ status: 409, json: { detail: 'Fixture CAS conflict' } })
             return
           }
+          for (const id of Object.keys(current.manualRanks ?? {}))
+            if (current.data.pins.includes(id) !== body.data.pins.includes(id)) delete current.manualRanks[id]
           current.revision++
           current.data = body.data
         }
-        json = {
-          ...current,
-          ...{ targetId: target, epoch: versions[target].epoch },
-        }
+        json = preferenceView(target)
       } else if (path === api + '/targets')
         json = {
           items: secondAccount ? [enrolledTarget, enrolledWindows].filter(Boolean) : targets,
@@ -1742,6 +1814,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       writes,
       scanWrites,
       preferenceWrites,
+      sessionOrderWrites,
       commandRecords,
       lifecycleWrites,
       created,

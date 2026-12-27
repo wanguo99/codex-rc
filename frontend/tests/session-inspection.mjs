@@ -17,41 +17,33 @@ export function sessionActionList(menu) {
 }
 
 export async function assertMobileMenuPosition(menu) {
+  // The visual viewport and its layout can update a frame apart when rotating.
+  await menu.page().waitForFunction(() => {
+    const rect = document.querySelector('.mobile-layout .session-menu-dialog')?.getBoundingClientRect()
+    return (
+      rect &&
+      Math.abs(rect.left) <= 1 &&
+      Math.abs(rect.top) <= 1 &&
+      Math.abs(innerWidth - rect.right) <= 1 &&
+      Math.abs(innerHeight - rect.bottom) <= 1
+    )
+  })
+  assert.equal(await menu.getByRole('button', { name: /展开全部操作|收起全部操作/ }).count(), 0)
   assert.ok(
     await menu.evaluate((node) => {
-      const scrim = node.closest('.session-menu-scrim')
-      const frame = scrim.getBoundingClientRect()
-      const style = getComputedStyle(scrim)
-      const rect = node.getBoundingClientRect()
-      const bottom = parseFloat(style.paddingBottom)
+      const close = node.querySelector('.dialog-close')
+      const rect = close.getBoundingClientRect()
       return (
-        bottom >= 14 &&
-        rect.left >= frame.left + 12 &&
-        rect.right <= frame.right - 12 &&
-        rect.top >= frame.top + parseFloat(style.paddingTop) - 1 &&
-        Math.abs(rect.bottom - (frame.bottom - bottom)) < 2
+        node.scrollWidth <= node.clientWidth + 1 &&
+        rect.width >= 44 &&
+        rect.height >= 44 &&
+        close.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
       )
     }),
   )
-  if (await sessionActionList(menu).getByRole('button', { name: '展开全部操作', exact: true }).isVisible()) {
-    const centers = await commonSessionActions(menu)
-      .locator('button.menu-action:not(.terminal-summary)')
-      .evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const rect = node.getBoundingClientRect()
-          return (rect.top + rect.height / 2) / window.innerHeight
-        }),
-      )
-    assert.equal(centers.length, 4)
-    assert.ok(
-      centers.every((center) => center >= 0.6 && center <= 0.84),
-      JSON.stringify(centers),
-    )
-  }
 }
 
-// Both sections can contain the same action. Scope the locator to the
-// expanded section and leave the default menu untouched for shortcut tests.
+// Both sections can contain the same action. Only desktop has a collapsed preview.
 export async function allSessionActions(menu) {
   const actions = sessionActionList(menu)
   await actions.locator('button.menu-action').first().waitFor()

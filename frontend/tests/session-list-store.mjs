@@ -94,6 +94,8 @@ function state(t, timeSource = quietTimes, prefs) {
         : catalog.refs,
       initialArchived: false,
       preference: prefs?.data ?? ((row) => preferences.value[row.target]),
+      editable: prefs?.editable ?? (() => true),
+      manualRank: prefs?.manualRank,
       inputTime: catalog.inputTime,
       timeSource,
     })
@@ -946,13 +948,40 @@ test('expired touch pointers cannot arm a drag preview or leave document listene
   }
 })
 
-test('keyboard reorder uses one authorized priority tier and never mutates another target', async (t) => {
-  const s = state(t)
-  s.catalog.value = [
-    ready(page(east, [thread('top', 20), thread('bottom', 10)])),
-    ready(page(west, [thread('top', 0)])),
-  ]
+function preferenceView(scope, extra = {}) {
+  return {
+    ...scope,
+    scope: scope.target + '-account',
+    revision: 1,
+    writable: true,
+    temporary: false,
+    data: { ...emptyOrganization(), pins: ['pin'] },
+    ...extra,
+  }
+}
+
+async function reorderFixture(t, port = {}) {
   const writes = []
+  const notices = []
+  const prefs = await scopedPreferences(t, {
+    readPreferences: async (scope) => preferenceView(scope),
+    writePreferences: assert.fail,
+    async writeSessionOrder(pinned, order) {
+      writes.push([pinned, Array.from(order, ([v, ids]) => [v.target, v.revision, { ...ids }])])
+      return Array.from(order, ([v, ids]) => ({
+        ...v,
+        revision: v.revision + 1,
+        manualRanks: { ...v.manualRanks, ...ids },
+      }))
+    },
+    ...port,
+  })
+  await Promise.all([prefs.pull(east), prefs.pull(west)])
+  const s = state(t, quietTimes, prefs)
+  s.catalog.value = [
+    ready(page(east, [thread('pin', 4), thread('same', 3), thread('other', 1)])),
+    ready(page(west, [thread('pin', 2), thread('same', 2), thread('ask', 5, { needsAttention: true })])),
+  ]
   const r = s.scope.run(() =>
     useSessionReorder({
       batchMode: ref(false),
@@ -960,24 +989,173 @@ test('keyboard reorder uses one authorized priority tier and never mutates anoth
       reorderPeers: s.reorderPeers,
       list: s.list,
       sort: s.sort,
-      prefs: { editable: () => true, busy: ref({}), temporary: () => false },
+      prefs,
       currentRow: s.currentRow,
-      async changePreference(scope, apply) {
-        writes.push(scope.target)
-        apply(s.preferences.value[scope.target])
-        return true
-      },
-      showToast() {},
-      resetOn: [s.filterSelection],
+      showToast: (message) => notices.push(message),
+      resetOn: [s.filterSelection, s.sort],
     }),
   )
-  r.move(s.currentRow({ ...east, threadId: 'top' }), 1)
-  await nextTick()
-  assert.deepEqual(writes, ['east'])
-  assert.deepEqual(s.preferences.value.east.manualOrder, ['bottom', 'top'])
-  assert.deepEqual(s.preferences.value.west.manualOrder, [])
+  const row = (scope, threadId) => s.currentRow({ ...scope, threadId })
+  const ids = () => s.visibleRows.value.map((r) => r.target + '/' + r.threadId)
+  return { r, s, prefs, writes, notices, row, ids }
+}
+
+test('keyboard reorder shares authorized pin tiers across targets and keeps equal raw IDs distinct', async (t) => {
+  const { r, s, prefs, writes, row, ids } = await reorderFixture(t)
+  assert.equal(r.reorderable(row(west, 'ask')), false)
+  assert.equal(r.reorderable(row(west, 'pin')), true)
+  r.move(row(east, 'pin'), 1)
+  assert.deepEqual(ids(), ['west/pin', 'east/pin', 'west/ask', 'east/same', 'west/same', 'east/other'])
+  await new Promise(setImmediate)
+  r.move(row(west, 'same'), -1)
+  await new Promise(setImmediate)
   assert.equal(s.sort.value, 'manual')
-  assert.equal(r.reorderable(s.currentRow({ ...west, threadId: 'top' })), false)
+  assert.deepEqual(writes, [
+    [
+      true,
+      [
+        ['west', 1, { pin: 0 }],
+        ['east', 1, { pin: 1 }],
+      ],
+    ],
+    [
+      false,
+      [
+        ['west', 2, { same: 0 }],
+        ['east', 2, { same: 1, other: 2 }],
+      ],
+    ],
+  ])
+  assert.deepEqual(ids(), ['west/pin', 'east/pin', 'west/ask', 'west/same', 'east/same', 'east/other'])
+  assert.equal(prefs.manualRank(row(west, 'same')), 0)
+  assert.equal(prefs.manualRank(row(east, 'same')), 1)
+  assert.deepEqual(prefs.busy.value, {})
+})
+
+test('drag waits for the latest read receipt and cancels if the user filters the list while waiting', async (t) => {
+  for (const filter of [false, true]) {
+    const gate = Promise.withResolvers()
+    const { r, s, prefs, writes, row } = await reorderFixture(t, {
+      async writePreferences(view, data) {
+        await gate.promise
+        return { ...view, data, revision: view.revision + 1 }
+      },
+    })
+    const source = row(east, 'pin')
+    const mark = prefs.change(source, (data) => {
+      data.seen.pin = 'a'.repeat(24)
+    })
+    assert.equal(r.reorderable(source), true)
+    r.move(source, 1)
+    assert.equal(r.reorderable(source), false)
+    assert.deepEqual(writes, [])
+    if (filter) {
+      s.targetFilter.value = 'east'
+      await nextTick()
+      s.targetFilter.value = ''
+      await nextTick()
+    }
+    gate.resolve()
+    await mark
+    await new Promise(setImmediate)
+    assert.deepEqual(
+      writes,
+      filter
+        ? []
+        : [
+            [
+              true,
+              [
+                ['west', 1, { pin: 0 }],
+                ['east', 2, { pin: 1 }],
+              ],
+            ],
+          ],
+    )
+    assert.equal(r.reorderable(source), true)
+    assert.equal(prefs.data(east).seen.pin, 'a'.repeat(24))
+  }
+})
+
+test('moving onto a different tier or changing the catalog during a gesture cancels the drop', async (t) => {
+  const { r, s, row, writes, notices } = await reorderFixture(t)
+  const source = row(east, 'same')
+  const pointer = { pointerId: 7, isPrimary: true }
+  const place = (target) =>
+    r.moveDrag(pointer, { target: { dataset: { sessionKey: rowKey(target) } }, place() {} })
+  r.startDrag(source, pointer)
+  place(row(west, 'same'))
+  place(row(west, 'pin'))
+  r.endDrag(pointer)
+  assert.deepEqual(writes, [])
+  r.startDrag(source, pointer)
+  place(row(west, 'same'))
+  row(west, 'same').thread.needsAttention = true
+  r.endDrag(pointer)
+  assert.equal(s.sort.value, 'recent')
+  assert.match(notices[0], /列表已变化/)
+  assert.deepEqual(writes, [])
+})
+
+test('read-only peers keep their slots and are excluded from the saved permutation', async (t) => {
+  const { r, row, ids, writes } = await reorderFixture(t, {
+    readPreferences: async (v) => preferenceView(v, { writable: v.target === 'east' }),
+  })
+  assert.equal(r.reorderable(row(west, 'same')), false)
+  assert.equal(r.reorderable(row(east, 'pin')), false)
+  r.move(row(east, 'same'), 1)
+  await new Promise(setImmediate)
+  assert.deepEqual(writes, [[false, [['east', 1, { other: 0, same: 1 }]]]])
+  assert.deepEqual(ids().slice(3), ['east/other', 'west/same', 'east/same'])
+})
+
+test('unverified account ordering is in memory only, independent per pin tier and cleared on verification', async (t) => {
+  let temporary = true
+  const { r, row, ids, writes, prefs } = await reorderFixture(t, {
+    readPreferences: async (v) =>
+      preferenceView(
+        v,
+        temporary && v.target === 'west' ? { writable: false, temporary: true, scope: null } : {},
+      ),
+  })
+  r.move(row(east, 'pin'), 1)
+  await new Promise(setImmediate)
+  r.move(row(west, 'same'), -1)
+  await new Promise(setImmediate)
+  assert.deepEqual(ids(), ['west/pin', 'east/pin', 'west/ask', 'west/same', 'east/same', 'east/other'])
+  temporary = false
+  await prefs.pull(west, 2)
+  assert.deepEqual(ids(), ['east/pin', 'west/pin', 'west/ask', 'east/same', 'west/same', 'east/other'])
+  assert.deepEqual(writes, [])
+})
+
+test('an incomplete response never applies half a reorder, and a lost target cannot be restored by a late reply', async (t) => {
+  for (const lost of [false, true]) {
+    const reads = []
+    const delayed = Promise.withResolvers()
+    const { prefs, row } = await reorderFixture(t, {
+      readPreferences: async (v) => {
+        reads.push(v.target)
+        return preferenceView(v)
+      },
+      writeSessionOrder: () => delayed.promise,
+    })
+    const left = row(east, 'pin')
+    const right = row(west, 'pin')
+    const saved = prefs.reorder([right, left])
+    assert.equal(prefs.manualRank(right), 0)
+    if (lost) prefs.prune([east])
+    delayed.resolve([
+      preferenceView(west, { revision: 2, manualRanks: { pin: 0 } }),
+      preferenceView(east, { revision: 2, manualRanks: lost ? { pin: 1 } : {} }),
+    ])
+    assert.equal(await saved, false)
+    assert.equal(prefs.manualRank(left), undefined)
+    assert.equal(prefs.manualRank(right), undefined)
+    assert.equal(prefs.loaded(west), !lost)
+    assert.deepEqual(reads, lost ? ['east', 'west', 'east'] : ['east', 'west', 'west', 'east'])
+    assert.deepEqual(prefs.busy.value, {})
+  }
 })
 
 test('batch selection preserves target and lifecycle eligibility; confirmed results alone update the catalog', async (t) => {

@@ -148,8 +148,9 @@ function run(id: SessionAction, event: MouseEvent) {
 }
 const groups = computed(() => {
   const all = props.order.filter(available)
+  const more = !props.mobile && all.length > 4
   return [
-    { common: false, title: '全部操作', ids: allOpen.value ? all : all.slice(0, 4), more: all.length > 4 },
+    { common: false, title: '全部操作', ids: more && !allOpen.value ? all.slice(0, 4) : all, more },
     { common: true, title: '常用操作', ids: props.favorites.filter(available), more: false },
   ]
 })
@@ -198,7 +199,6 @@ async function save(actions: SessionAction[]) {
       :cwd="thread.cwd"
       :anchor="mobile ? null : anchor"
       :busy="busy || saving"
-      :editing="!!editing"
       @close="editing ? cancel() : emit('close')"
     >
       <SessionMenuEditor
@@ -235,7 +235,7 @@ async function save(actions: SessionAction[]) {
               >{{ common ? '编辑' : '排序' }}
             </button>
           </div>
-          <div v-if="ids.length" class="menu-grid" :class="{ 'all-expanded': more && allOpen }">
+          <div v-if="ids.length" class="menu-grid">
             <button
               v-for="id in ids"
               :key="id"
@@ -305,7 +305,7 @@ async function save(actions: SessionAction[]) {
 }
 .menu-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(45%, 144px), 1fr));
   gap: 6px;
 }
 
@@ -342,10 +342,20 @@ async function save(actions: SessionAction[]) {
   width: 100%;
   justify-content: center;
 }
-.mobile-layout .menu-grid.all-expanded {
-  max-height: max(148px, calc(var(--app-height, 100dvh) * 0.8 - 336px));
+.mobile-layout .all-actions {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(96px, 28dvh, 150px);
+}
+.mobile-layout .all-actions .menu-grid {
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+}
+.mobile-layout .menu-grid {
+  grid-auto-rows: minmax(clamp(44px, 6.6dvh, 60px), auto);
+  gap: clamp(4px, 1dvh, 9px);
+}
+.mobile-layout .interactions {
+  margin-block: 1.6dvh clamp(0px, 100dvh - 500px, 8dvh);
 }
 .terminal-summary {
   width: 100%;
@@ -392,11 +402,6 @@ async function save(actions: SessionAction[]) {
 .menu-feedback {
   margin: 7px 9px 0;
   overflow-wrap: anywhere;
-}
-@media (max-height: 700px) {
-  .menu-grid {
-    gap: 4px;
-  }
 }
 @media (max-width: 345px) {
   .menu-action[data-action='copyResume'] {

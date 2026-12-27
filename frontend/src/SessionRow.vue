@@ -167,7 +167,10 @@ function escapeActions(event: KeyboardEvent) {
       <span class="thread-text"
         ><span class="thread-title session-title-line"
           ><span class="session-title-text" :title="thread.title">{{ thread.title }}</span
-          ><i v-if="muted" class="bell" role="img" aria-label="已勿扰" title="已勿扰" /> </span
+          ><svg v-if="muted" class="bell" role="img" aria-label="已勿扰" viewBox="0 0 24 24">
+            <title>已勿扰</title>
+            <path d="M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4M3 3l18 18" />
+          </svg> </span
         ><span class="thread-meta" :title="metadata">{{ metadata }}</span
         ><span v-if="searchExcerpt" class="thread-preview">消息：{{ searchExcerpt }}</span
         ><span v-else-if="!hidePreview && thread.lastMessage?.preview" class="thread-preview"
@@ -260,7 +263,7 @@ function escapeActions(event: KeyboardEvent) {
     </div>
   </div>
 </template>
-<style scoped>
+<style>
 .quick-actions-open {
   overflow: hidden;
   container-type: inline-size;
@@ -269,9 +272,6 @@ function escapeActions(event: KeyboardEvent) {
 }
 .quick-actions-open .thread-row {
   transform: translateX(calc(-1 * var(--quick-panel-width)));
-}
-.row-tools {
-  position: relative;
 }
 .row-quick-actions {
   position: absolute;
@@ -302,30 +302,14 @@ function escapeActions(event: KeyboardEvent) {
 .quick-mute {
   background: #7151a3;
 }
-.bell {
-  position: relative;
-  display: inline-block;
+.session-title-line .bell {
   flex: none;
   width: 16px;
   height: 16px;
-}
-.bell::before,
-.bell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: currentColor;
-}
-.bell::before {
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4'/%3E%3C/svg%3E")
-    center/contain no-repeat;
-}
-.bell::after {
-  inset: 7px -1px;
-  transform: rotate(45deg);
-}
-.session-title-line .bell {
   color: var(--muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
 }
 .quick-rename {
   background: #566579;

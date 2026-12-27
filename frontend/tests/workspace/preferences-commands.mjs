@@ -11,6 +11,7 @@ export async function runPreferencesCommands(context) {
     promptDialog,
     initialBanner,
     preferenceWrites,
+    sessionOrderWrites,
     a2,
     deviceFilter,
     statusFilter,
@@ -56,13 +57,35 @@ export async function runPreferencesCommands(context) {
   const dragHandle = sessionRow('项目 A').locator('.thread-row')
   assert.equal(await dragHandle.locator('.reorder-avatar').count(), 0)
   assert.equal(await page.locator('.session-drag-handle').count(), 0)
-  await dragHandle.dragTo(sessionRow('辅助项目'), { targetPosition: { x: 30, y: 45 } })
+  // The other account has a pending request and must stay outside the manual order.
+  const [reordered] = await Promise.all([
+    page.waitForResponse('**/session-order'),
+    dragHandle.dragTo(sessionRow('辅助项目'), { targetPosition: { x: 30, y: 45 } }),
+  ])
+  assert.equal(reordered.status(), 200)
+  assert.equal(sessionOrderWrites.length, 1)
+  assert.deepEqual(
+    sessionOrderWrites[0].targets.map((item) => item.targetId),
+    [target],
+  )
+  assert.deepEqual(sessionOrderWrites[0].targets[0].positions, { [a2.id]: 0, [a.id]: 1 })
   await page.getByLabel('会话排序').waitFor()
   await page.waitForFunction(() => document.querySelector('select[aria-label="会话排序"]').value === 'manual')
   assert.ok(
     preferences[target].data.manualOrder.indexOf(a2.id) < preferences[target].data.manualOrder.indexOf(a.id),
   )
-  await dragHandle.press('ArrowUp')
+  await sessionRow('项目 A').locator('.row-reorderable').waitFor()
+  const [reversed] = await Promise.all([
+    page.waitForResponse('**/session-order'),
+    dragHandle.press('ArrowUp'),
+  ])
+  assert.equal(reversed.status(), 200)
+  assert.equal(sessionOrderWrites.length, 2)
+  assert.deepEqual(
+    sessionOrderWrites[1].targets.map((item) => item.targetId),
+    [target],
+  )
+  assert.deepEqual(sessionOrderWrites[1].targets[0].positions, { [a.id]: 0, [a2.id]: 1 })
   await page.waitForFunction(() => {
     const rows = [...document.querySelectorAll('.thread-entry')].map((item) => item.textContent)
     return (
@@ -84,6 +107,8 @@ export async function runPreferencesCommands(context) {
   await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
   await unreadA.waitFor({ state: 'detached' })
   assert.equal(preferences[target].data.seen[a.id], a.lastAgentVersion)
+  assert.deepEqual(preferences[target].manualRanks, { [a.id]: 0, [a2.id]: 1 })
+  assert.equal(sessionOrderWrites.length, 2)
   await page
     .getByRole('region', { name: '待处理交互列表' })
     .getByText(/项目 B/)
@@ -103,6 +128,7 @@ export async function runPreferencesCommands(context) {
     writes.every(
       (path) =>
         [api + '/auth/login', api + '/auth/password', api + '/appearance', api + '/prompts'].includes(path) ||
+        path === api + '/session-order' ||
         path.endsWith('/preferences'),
     ),
   )

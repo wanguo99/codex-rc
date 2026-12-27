@@ -58,6 +58,8 @@ export function sortRows<T extends CatalogRow>(
   pref: (r: T) => CatalogPreference,
   time: (r: T) => number,
   mode: SortMode,
+  manualRank?: (r: T) => number | undefined,
+  editable: (r: T) => boolean = () => true,
 ): T[] {
   const rank = (r: T) => {
     const i = pref(r).manualOrder.indexOf(r.thread.id)
@@ -74,16 +76,21 @@ export function sortRows<T extends CatalogRow>(
       a.thread.id.localeCompare(b.thread.id)
     )
   })
-  return mode === 'manual'
-    ? applyScopedManualOrder(
-        sorted,
-        (row) =>
-          showsAttention(row)
-            ? null
-            : JSON.stringify([row.target, row.epoch, pref(row).pins.includes(row.thread.id)]),
-        rank,
-      )
-    : sorted
+  if (mode !== 'manual') return sorted
+  // Restore older per-target orders first, then combine editable slots across
+  // accounts. Pending and read-only rows keep their places during a drag.
+  const pinned = (r: T) => pref(r).pins.includes(r.thread.id)
+  const local = applyScopedManualOrder(
+    sorted,
+    (r) => (showsAttention(r) ? null : JSON.stringify([r.target, r.epoch, pinned(r)])),
+    rank,
+  )
+  if (!manualRank) return local
+  return applyScopedManualOrder(
+    local,
+    (r) => (showsAttention(r) || !editable(r) ? null : String(pinned(r))),
+    (r) => manualRank(r) ?? Number.MAX_VALUE,
+  )
 }
 export function sections<T extends CatalogRow>(rows: T[], pref: (r: T) => CatalogPreference): Section<T>[] {
   const pinned: Section<T> = { id: 'pinned:flat', pinned: true, rows: [] }
