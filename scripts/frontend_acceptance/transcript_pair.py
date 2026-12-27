@@ -6,6 +6,8 @@ from single_target import run_single
 
 
 class ReaderTarget(Target):
+    preview = True
+
     def __init__(self, home):
         super().__init__(home, "alpha")
 
@@ -20,7 +22,7 @@ class ReaderTarget(Target):
 
     def verify(self, mode):
         preview = {"threadId": ACTIVE, "turnId": TURN, "itemIds": ["answer"]}
-        assert self.calls("thread/items/read") == ([preview] if mode == "python" else [])
+        assert self.calls("thread/items/read") == ([preview] if self.preview and mode == "python" else [])
         assert self.auth and set(self.paths) == {self.expected_path}
         assert self.loaded == {ACTIVE} and self.saved == {ACTIVE, SAVED}
         # Both catalogues request the timestamp of the unloaded synthetic row.

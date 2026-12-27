@@ -12,9 +12,11 @@ import {
   check,
 } from './registry_fixture.mjs'
 
+import { readerAccess } from './reader_fixture.mjs'
+
 const reply = 'alpha paired message'
 const word = 'paired'
-let selected, preference, thread
+const { select, permit } = readerAccess({ search: true })
 async function run(page, writes, activate) {
   const initial = page.waitForResponse(api + 'targets')
   await page.goto(origin)
@@ -24,10 +26,7 @@ async function run(page, writes, activate) {
   const row = page.locator('.thread-entry').filter({ has: page.getByText('alpha current', { exact: true }) })
   await row.waitFor()
   const id = await row.getAttribute('data-thread-id')
-  const path = base + '/threads/' + encodeURIComponent(id)
-  selected = path
-  thread = id
-  preference = base + '/preferences'
+  const path = select(base, id)
   const history = path + '/history-search'
   const requests = []
   page.on('request', (req) => {
@@ -169,28 +168,5 @@ async function run(page, writes, activate) {
       requests.filter((u) => u === item).length === (mode === 'rust' ? 0 : 1),
     'Esc 关闭搜索后保留当前查找与高亮，成功和失败均无重复请求',
   )
-}
-function permit(req) {
-  if (!selected) return false
-  if (req.method() === 'POST') return req.url() === selected + '/history-search'
-  if (req.method() !== 'PATCH') return false
-  // A visible active reply can mark only this thread as seen. The fixture starts
-  // with empty pins and order. Reject unrelated data and changes to other rows.
-  if (req.url() === preference) {
-    const { connectionEpoch, scope, revision, data } = req.postDataJSON()
-    return (
-      !!connectionEpoch &&
-      !!scope &&
-      Number.isSafeInteger(revision) &&
-      Object.keys(data).sort().join() === 'manualOrder,pins,seen' &&
-      !data.pins.length &&
-      !data.manualOrder.length &&
-      Object.keys(data.seen).length === 1 &&
-      !!data.seen[thread]
-    )
-  }
-  if (!req.url().startsWith(selected + '/reading?')) return false
-  const params = new URL(req.url()).searchParams
-  return !!params.get('epoch') && !!params.get('scope') && params.get('archived') === 'false'
 }
 await pair(() => fixture(narrow, run, permit))

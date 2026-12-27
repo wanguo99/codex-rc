@@ -14,6 +14,7 @@ const vite = await createServer({
 })
 test.after(() => vite.close())
 const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+const { readingPort } = await vite.ssrLoadModule('/src/adapters/v2/reading.ts')
 const { readingPositions } = await vite.ssrLoadModule('/src/workspace/readingPositions.ts')
 const scope = { target: 'east', threadId: 'shared', epoch: 'one' }
 const mark = (block) => ({ turn: 't', item: 'i', width: 320, block, offset: 0, pages: 1, fraction: 0 })
@@ -49,6 +50,7 @@ function setup(
   t.after(() => component.stop())
   const reader = component.run(() =>
     readingPositions(
+      readingPort,
       { principalId: 'user', workspaceId: 'workspace', deviceId: 'device' },
       account,
       () => 1,
@@ -69,7 +71,8 @@ for (const transient of [false, true]) {
   test('a position conflict never loses a newer scroll, transient reconciliation=' + transient, async (t) => {
     const first = Promise.withResolvers()
     let interrupted = transient
-    const { reader, events, pending } = setup(t, (n) => {
+    const { reader, events, pending } = setup(t, (n, method, body) => {
+      if (method === 'PATCH' && n > 1) return Response.json({ revision: body.revision + 1, mark: body.mark })
       if (n === 1) return first.promise
       if (interrupted) {
         interrupted = false
@@ -251,3 +254,147 @@ for (const method of ['PATCH', 'GET']) {
     })
   }
 }
+
+test('W12-222/227 · malformed reading envelopes never replace an authorized local mark', async (t) => {
+  let enabled = false
+  const malformed = [
+    { revision: -1, mark: mark(1) },
+    { revision: 3.25, mark: mark(1) },
+    { revision: 1, mark: { ...mark(1), fraction: 2, text: 'not a location' } },
+    { revision: 2, mark: { ...mark(1), pages: 0 } },
+    { revision: 4 },
+  ]
+  const { reader, events } = setup(t, (n) => Response.json(malformed[n - 1]), {
+    readingRevision: () => (enabled ? 1 : undefined),
+  })
+  reader.write(scope, false, mark(8))
+  enabled = true
+  for (const ignored of malformed) {
+    assert.deepEqual(await reader.read(scope, false, new AbortController().signal), mark(8))
+    assert.deepEqual(history.state.codexRcReadingPositions[0].mark, mark(8))
+  }
+  assert.equal(events.length, malformed.length)
+})
+
+test('W12-222/227 · server extension fields never enter browser history or the local bookmark', async (t) => {
+  const { reader } = setup(t, () =>
+    Response.json({ revision: 6, mark: { ...mark(2), body: 'not a location' } }),
+  )
+  assert.deepEqual(await reader.read(scope, false, new AbortController().signal), mark(2))
+  assert.deepEqual(history.state.codexRcReadingPositions[0].mark, mark(2))
+  assert.equal(history.state.codexRcReadingPositions[0].version, 6)
+})
+
+test('W12-228/233/235 · device replacement invalidates an in-flight write even after the same device rebinds', async (t) => {
+  const gate = Promise.withResolvers()
+  const { reader, events } = setup(t, () => gate.promise)
+  reader.write(scope, false, mark(1))
+  reader.write(scope, false, mark(2))
+  const saved = structuredClone(history.state)
+  bindSessionDevice('device', true)
+  gate.resolve(Response.json({ revision: 1, mark: mark(1) }))
+  await drain()
+  reader.retry()
+  reader.write(scope, false, mark(3))
+  await drain()
+  assert.deepEqual(events, [['PATCH', 0, 1]])
+  assert.deepEqual(history.state, saved)
+})
+
+test('W12-229/232 · delayed preferences cannot bind a pre-authentication scroll after device invalidation', async (t) => {
+  const ready = ref(false)
+  const { reader, events } = setup(t, () => Response.json({ revision: 1, mark: mark(3) }), {
+    ready: () => ready.value,
+  })
+  reader.write(scope, false, mark(3))
+  bindSessionDevice('device', true)
+  ready.value = true
+  await drain()
+  assert.deepEqual(events, [])
+  assert.equal(history.state.codexRcReadingPositions[0].pending, false)
+})
+
+test('W12-228/234 · a lost single PATCH receipt is not replayed when the link returns', async (t) => {
+  const { reader, events } = setup(t, () => Promise.reject(new TypeError('closed')))
+  reader.write(scope, false, mark(2))
+  await drain()
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [['PATCH', 0, 2]])
+  assert.deepEqual(history.state.codexRcReadingPositions[0].mark, mark(2))
+})
+
+test('W12-228/236 · History throttling after a successful PATCH cannot repeat the acknowledged change', async (t) => {
+  const receipt = Promise.withResolvers()
+  const { reader, events } = setup(t, () => receipt.promise)
+  reader.write(scope, false, mark(3))
+  const replace = history.replaceState
+  history.replaceState = () => {
+    throw new Error('throttled')
+  }
+  receipt.resolve(Response.json({ revision: 1, mark: mark(3) }))
+  await drain()
+  history.replaceState = replace
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [['PATCH', 0, 3]])
+})
+
+test('W12-228/232 · an explicit unsupported response cannot be replayed on retry', async (t) => {
+  const { reader, events, pending } = setup(t, () => Response.json({ code: 'UNAVAILABLE' }, { status: 422 }))
+  reader.write(scope, true, mark(1))
+  await drain()
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [['PATCH', 0, 1]])
+  assert.equal(pending(), false)
+})
+
+test('W12-228/234/235 · a locally refused mutation remains pending and retries once after identity verification', async (t) => {
+  const { reader, events, pending } = setup(t, (_, method, body) =>
+    Response.json({ revision: 1, mark: body.mark }),
+  )
+  bindMutationReadiness(() => false)
+  reader.write(scope, false, mark(2))
+  await drain()
+  assert.equal(pending(), true)
+  assert.deepEqual(events, [])
+  bindMutationReadiness(() => true)
+  reader.retry()
+  await drain()
+  reader.retry()
+  assert.equal(pending(), false)
+  assert.deepEqual(events, [['PATCH', 0, 2]])
+})
+
+test('W12-227/228/233 · a malformed or mismatched PATCH receipt cannot supply a revision for a newer change', async (t) => {
+  const { reader, events } = setup(t, (n, method, body) => {
+    if (n === 1) return Response.json({ revision: 1, mark: mark(7) })
+    if (method === 'GET') return Response.json({ revision: 4, mark: null })
+    return Response.json({ revision: 5, mark: body.mark })
+  })
+  reader.write(scope, false, mark(2))
+  await drain()
+  reader.retry()
+  reader.write(scope, false, mark(3))
+  await drain()
+  assert.equal(history.state.codexRcReadingPositions[0].version, 5)
+  assert.deepEqual(history.state.codexRcReadingPositions[0].mark, mark(3))
+  assert.deepEqual(events, [
+    ['PATCH', 0, 2],
+    ['GET', undefined, undefined],
+    ['PATCH', 4, 3],
+  ])
+})
+
+test('W12-227/229 · a late reading GET cannot publish a local mark after device invalidation', async (t) => {
+  const reply = Promise.withResolvers()
+  const { reader, events } = setup(t, () => reply.promise)
+  const opening = reader.read(scope, false, new AbortController().signal)
+  await drain()
+  bindSessionDevice('device', true)
+  reply.resolve(Response.json({ revision: 1, mark: mark(2) }))
+  assert.equal(await opening, undefined)
+  assert.equal(history.state, null)
+  assert.deepEqual(events, [['GET', undefined, undefined]])
+})

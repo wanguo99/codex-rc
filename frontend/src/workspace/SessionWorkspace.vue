@@ -465,6 +465,7 @@ const reader = useTranscriptReader(
   markSeen,
   updating,
   readingPositions(
+    props.adapter.reading,
     props.identity,
     prefs.accountScope,
     targetRevision,

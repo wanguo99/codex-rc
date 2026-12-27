@@ -13,6 +13,7 @@ import { operationRecord, lifecycleRecord, batchResults, type OperationView } fr
 import { updatesPort } from './v2/updates'
 import { notificationPort } from './v2/notifications'
 import { appearancePort } from './v2/appearance'
+import { readingPort } from './v2/reading'
 import { recoveryPort } from './http/recovery'
 import { parseVersions, subscribeEvents } from './events'
 import type { InteractionSnapshot, TranscriptQuery, WorkspaceAdapter } from './ports'
@@ -111,6 +112,7 @@ function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot
 export class ApiV2Adapter implements WorkspaceAdapter {
   readonly recovery = recoveryPort
   readonly appearance = appearancePort
+  readonly reading = readingPort
   readonly notifications = notificationPort
   readonly updates = updatesPort
   readonly lifecycleBatchLimit = 20

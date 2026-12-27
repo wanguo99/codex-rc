@@ -34,7 +34,12 @@ function themeBootstrap(): Plugin {
   async function themeHead(url: string) {
     // Keep the canvas and both palettes available with the HTML recovery shell
     // even if a stylesheet or the asynchronous application entry is missing.
-    const css = (await readFile(palette, 'utf8')).trim()
+    // This CSS is inline HTML, so Vite's normal CSS minification never sees it.
+    const { code } = await transformWithEsbuild(await readFile(palette, 'utf8'), 'browser-chrome.css', {
+      loader: 'css',
+      minifyWhitespace: true,
+    })
+    const css = code.trim()
     return `<style id="document-palette">\n${css}\n</style>\n<script src="${url}"></script>\n</head>`
   }
   async function compile() {
@@ -142,7 +147,16 @@ function compactMetrics(): Plugin {
       }
       const values = [0, ...[...counts].sort((a, b) => b[1] - a[1]).map(([v]) => v)]
       const index = new Map(values.map((v, i) => [v, i]))
-      // Store sorted code point deltas and five metric indexes per glyph.
+      // The bundled metrics are exact multiples of 0.00001. Store their
+      // integer units compactly, failing on any future precision change.
+      const units = values.map((value) => {
+        const n = Math.round(value * 100000)
+        if (!Number.isSafeInteger(n) || !Object.is(n / 100000, value))
+          this.error('Unexpected KaTeX metric precision')
+        return n.toString(36)
+      })
+      // Store sorted code point deltas and a five-bit mask for nonzero
+      // metrics. The mask fits in one digit, so zeros need no index.
       // Unsigned base-32 varints keep common deltas and indexes one character
       // long. ASCII 48..111 includes a backslash, escaped by JSON.stringify.
       function encode(n: number): string {
@@ -158,12 +172,14 @@ function compactMetrics(): Plugin {
             this.error('Unexpected KaTeX code point')
           text += encode(Number(code) - last)
           last = Number(code)
-          for (const v of glyph) text += encode(index.get(v)!)
+          const present = glyph.reduce((mask, v, i) => (v === 0 ? mask : mask | (1 << i)), 0)
+          text += encode(present)
+          for (const v of glyph) if (v !== 0) text += encode(index.get(v)!)
         }
         return JSON.stringify(name) + ':rcGlyph(' + JSON.stringify(text) + ')'
       })
       const factory = `
-        const rcValues=${JSON.stringify(values)}
+        const rcValues=${JSON.stringify(units.join(' '))}.split(' ').map(n=>parseInt(n,36)/100000)
         function rcGlyph(text){
           let i=0, code=0
           const font={}
@@ -178,8 +194,8 @@ function compactMetrics(): Plugin {
           }
           while(i<text.length) {
             code+=read()
-            const metrics=[]
-            for (let j=0; j<5; j++) metrics.push(rcValues[read()])
+            const present=read(), metrics=[]
+            for (let j=0; j<5; j++) metrics.push((present & (1<<j)) ? rcValues[read()] : 0)
             font[code]=metrics
           }
           return font
@@ -263,7 +279,7 @@ export default defineConfig({
           if (
             id.endsWith('/src/domain/transcriptProjection.ts') ||
             id.endsWith('/src/application/queries/transcriptReads.ts') ||
-            /\/src\/workspace\/(transcriptStore|timelineCache|historyWindow|timelineBudget|transcriptSync)\.ts$/.test(
+            /\/src\/workspace\/(transcriptStore|timelineCache|historyWindow|timelineBudget|readingAnchor|transcriptSync)\.ts$/.test(
               id,
             )
           )

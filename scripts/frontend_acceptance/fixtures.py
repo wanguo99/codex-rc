@@ -240,6 +240,7 @@ def adapt(tests: Path):
     recovery = (tests.parent / "run/frontend/src/application/runtime/useWorkspaceRecovery.ts").exists()
     realtime = (tests.parent / "run/frontend/src/adapters/events/transcript.ts").exists()
     navigation = (tests.parent / "run/frontend/src/features/navigation/index.ts").exists()
+    reading = (source / "ports/reading.ts").is_file()
     for path in sorted(
         [
             *tests.rglob("*.test.mjs"),
@@ -251,6 +252,34 @@ def adapt(tests: Path):
         text = revise(tests, path, original)
         text = management_fixtures.adapt(source, path, text)
         engine = os.environ.get("PLAYWRIGHT_BROWSER")
+        if path.name == "reading-motion.test.mjs" and engine == "firefox":
+            # Only the intent test constructs a TouchEvent. Firefox exposes
+            # that constructor in a touch context. Keep all native events.
+            scenario = "test('intent comes from container wheel"
+            if text.count(scenario) != 1:
+                raise ValueError("Review touch intent fixture")
+            before, after = text.split(scenario)
+            before = before.replace("timeline(t, count = 30)", "timeline(t, count = 30, hasTouch = false)")
+            before = before.replace("await component(t)", "await component(t, { hasTouch })", 1)
+            text = before + scenario + after.replace("await timeline(t)", "await timeline(t, 30, true)", 1)
+        if path.name == "proof-mid-motion.test.mjs":
+            if engine == "firefox":
+                # Firefox has a fractional native maximum. The integer height
+                # difference can be off by a pixel even after End has settled.
+                text = text.replace("el.scrollHeight - el.clientHeight,", "el.scrollTopMax,", 1)
+            if engine == "webkit":
+                # Let the real wheel finish before measuring secondary pointer
+                # presses. Momentum must not change the value being compared.
+                wheel = "await p.mouse.wheel(0, -400)"
+                if text.count(wheel) != 1:
+                    raise ValueError("Review seek wheel fixture")
+                text = text.replace(
+                    wheel,
+                    "await chat.evaluate(el=>el.addEventListener('scrollend',"
+                    "()=>window.rcWheelEnd=true,{once:true}));"
+                    + wheel
+                    + ";await p.waitForFunction(()=>window.rcWheelEnd);await tick(p)",
+                )
         if path.name == "review-order-transitions.test.mjs":
             # The slot can be present a frame before order is painted.
             wait = "await slot.waitFor()"
@@ -394,6 +423,16 @@ def adapt(tests: Path):
                 ("/src/workspace/appearanceStore.ts", "/src/features/settings/useWorkspaceAppearance.ts"),
             ):
                 text = text.replace(old, new)
+        if reading and path.name in ("reading-reader.test.mjs", "proof-mid-read-state.test.mjs"):
+            # Inject the real port in direct mounts. Supply the required echoed
+            # mark on PATCH without moving the original assertion locations.
+            text = text.replace(
+                "= readingPositions(",
+                "= readingPositions((await import('/src/adapters/v2/reading.ts')).readingPort,",
+            ).replace(
+                "held.shift().fulfill({ json: { revision: 7 } })",
+                "held.shift().fulfill({ json: { revision: 7, mark: (await written).postDataJSON().mark } })",
+            )
         for old, new in session_changes:
             text = text.replace(old, new)
         if (tests.parent / "run/frontend/src/features/navigation/touchNavigation.ts").exists():

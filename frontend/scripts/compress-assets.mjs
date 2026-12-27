@@ -11,7 +11,15 @@ for (const name of await readdir(directory)) {
     bytes = await readFile(path)
   // Small shared modules can compress well. Require enough savings for
   // Content-Encoding and the extra files in the embedded build.
-  const gzip = gzipSync(bytes, { level: 9 })
+  // Different deflate block sizes suit repetitive CSS and compact JS.
+  // Keep the existing encoding unless an alternative is strictly shorter.
+  let gzip = gzipSync(bytes, { level: 9 })
+  if (bytes.length >= 16384) {
+    for (const memLevel of [6, 7, 9]) {
+      const encoded = gzipSync(bytes, { level: 8, memLevel })
+      if (encoded.length < gzip.length) gzip = encoded
+    }
+  }
   if (bytes.length - gzip.length < 96) continue
   const brotli = brotliCompressSync(bytes)
   await writeFile(path + '.gz', gzip)

@@ -18,6 +18,7 @@ import { createTranscriptProjection } from '../domain/transcriptProjection'
 import type { readingPositions, ReadingMark } from './readingPositions'
 import { createTimelineCache, sameBinding, type TimelineBinding } from './timelineCache'
 import { useHistoryWindow } from './historyWindow'
+import { createReadingAnchor } from './readingAnchor'
 import { messageKey } from '../messageSearch'
 import { ApiError, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
 
@@ -144,7 +145,7 @@ export function useTranscriptReader(
       if (viewport && chat.value === viewport && !adjusting) {
         if (follow && following.value) pinTail(viewport)
         else {
-          if (!anchor || !align(viewport, anchor)) viewport.scrollTop = top
+          if (!align(viewport, anchor)) viewport.scrollTop = top
           rememberGeometry(viewport)
         }
       }
@@ -198,13 +199,15 @@ export function useTranscriptReader(
     const offset = bounds.top + 8 - rect.top
     return { reply, offset: Math.abs(offset) < 1 ? 0 : offset, travel: rect.height - view.clientHeight + 16 }
   }
+  const scrollRange = (view: HTMLElement) => view.scrollHeight - view.clientHeight
+  const distanceToTail = (view: HTMLElement) => scrollRange(view) - view.scrollTop
   function updateJumps() {
     if (frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
       const view = chat.value
       const range = view && replyRange(view)
-      const latest = !!view && !following.value && view.scrollHeight - view.clientHeight - view.scrollTop > 1
+      const latest = !!view && !following.value && distanceToTail(view) > 1
       if ((range && progress.value === undefined) || (latest && !showLatest.value)) revealJumps()
       progress.value = range ? Math.min(100, Math.max(0, (100 * range.offset) / range.travel)) : undefined
       if (!range) showTrack.value = false
@@ -246,7 +249,7 @@ export function useTranscriptReader(
   let lifetime = new AbortController()
   let previousTop = 0
   let previousWidth = 0
-  let previousHeight = 0
+  let previousRange = 0
   let adjusting = false
   let liveAdjusting = false
   let liveGeneration = 0
@@ -352,7 +355,7 @@ export function useTranscriptReader(
       const view = chat.value
       if (!view || !current(scope, signal) || movement !== initialMovement) return
       if (following.value) pinTail(view)
-      else if (align(view)) rememberGeometry(view)
+      else if (align(view, restored)) rememberGeometry(view)
     })
   }
   // Keep the first verified account while settings are missing or unavailable.
@@ -382,11 +385,10 @@ export function useTranscriptReader(
     moved()
     if (chat.value) pinTail(chat.value)
   }
-  const blocks = 'p,li,pre,h1,h2,h3,blockquote'
   let depth = 1
   let archivedAtOpen = false
   let restored: ReadingMark | undefined
-  let aligned: ReadingMark | undefined
+  const [capture, align, invalidate] = createReadingAnchor(() => depth)
   let saveTimer: number | undefined
   function flushPosition() {
     if (saveTimer === undefined) return
@@ -399,41 +401,8 @@ export function useTranscriptReader(
     const mark = capture(view)
     if (mark) positions.write(scope, archivedAtOpen, mark)
   }
-  function capture(view: HTMLElement): ReadingMark | null {
-    const top = view.getBoundingClientRect().top
-    for (const node of view.querySelectorAll<HTMLElement>('[data-message-key]')) {
-      const rect = node.getBoundingClientRect()
-      if (rect.bottom <= top || !node.dataset.messageKey) continue
-      const [turn, item] = JSON.parse(node.dataset.messageKey)
-      const parts = Array.from(node.querySelectorAll(blocks))
-      const block = parts.findIndex((p) => p.getBoundingClientRect().bottom > top)
-      const anchor = parts[block]?.getBoundingClientRect() ?? rect
-      // Some browsers round scrollTop to whole pixels even for fractional
-      // row heights. Reusing the original target keeps those fractions from
-      // accumulating on each prepend while the user reads the same row.
-      let offset = rect.top - top
-      if (
-        aligned &&
-        aligned.turn === turn &&
-        aligned.item === item &&
-        aligned.width === view.clientWidth &&
-        Math.abs(offset - aligned.offset) < 1
-      )
-        offset = aligned.offset
-      return {
-        turn,
-        item,
-        width: view.clientWidth,
-        block,
-        fraction: Math.min(1, Math.max(0, (top - anchor.top) / Math.max(1, anchor.height))),
-        offset,
-        pages: depth,
-      }
-    }
-    return null
-  }
   function invalidateAnchor(start?: Element) {
-    aligned = undefined
+    invalidate()
     restored = undefined
     replyStart = start
     movement++
@@ -445,23 +414,6 @@ export function useTranscriptReader(
     clearTimeout(saveTimer)
     saveTimer = window.setTimeout(flushPosition, 1000)
     if (following.value) flushPosition()
-  }
-  function align(view: HTMLElement, mark = restored) {
-    if (!mark) return false
-    const node = view.querySelector<HTMLElement>(
-      '[data-message-key="' + CSS.escape(messageKey(mark.turn, mark.item)) + '"]',
-    )
-    if (!node) return false
-    const top = view.getBoundingClientRect().top
-    if (mark.width === view.clientWidth) {
-      view.scrollTop += node.getBoundingClientRect().top - top - mark.offset
-      aligned = mark
-    } else {
-      aligned = undefined
-      const rect = (node.querySelectorAll(blocks)[mark.block] ?? node).getBoundingClientRect()
-      view.scrollTop += rect.top - top + rect.height * mark.fraction
-    }
-    return true
   }
   onBeforeUnmount(() => {
     cache.clear()
@@ -491,7 +443,7 @@ export function useTranscriptReader(
     awaitingVerification = false
     leftAt = undefined
     openedWith = undefined
-    aligned = undefined
+    invalidate()
     restored = undefined
     replyStart = undefined
     browsing = false
@@ -522,14 +474,13 @@ export function useTranscriptReader(
     updateJumps()
     previousTop = viewport.scrollTop
     previousWidth = viewport.clientWidth
-    previousHeight = viewport.clientHeight
+    previousRange = scrollRange(viewport)
   }
   function pinTail(viewport: HTMLElement) {
     viewport.scrollTop = viewport.scrollHeight
     rememberGeometry(viewport)
   }
-  const atLatest = () =>
-    !chat.value || chat.value.scrollHeight - chat.value.clientHeight - chat.value.scrollTop < 40
+  const atLatest = () => !chat.value || distanceToTail(chat.value) < 40
   const manualScroll = (viewport: HTMLElement) =>
     viewport.clientHeight > 0 &&
     performance.now() < manualUntil &&
@@ -548,20 +499,24 @@ export function useTranscriptReader(
     [chat, content],
     ([viewport, messages], _previous, cleanup) => {
       if (!viewport || !messages) return
+      let active = true
       const observer = new ResizeObserver(() => {
-        if (adjusting || liveAdjusting || keepReplyStart(viewport)) return
+        if (!active || adjusting || liveAdjusting || keepReplyStart(viewport)) return
         // Font or toolbar layout can settle in the same frame as a wheel
         // gesture. Handle the scroll even if resize is delivered first.
         if (viewport.scrollTop !== previousTop && manualScroll(viewport)) return scroll()
         if (following.value) pinTail(viewport)
         else {
-          if (viewport.scrollTop === previousTop) align(viewport)
+          if (viewport.scrollTop === previousTop) align(viewport, restored)
           rememberGeometry(viewport)
         }
       })
       observer.observe(viewport)
       observer.observe(messages)
-      cleanup(() => observer.disconnect())
+      cleanup(() => {
+        active = false
+        observer.disconnect()
+      })
     },
     { flush: 'post' },
   )
@@ -659,8 +614,7 @@ export function useTranscriptReader(
         await nextTick()
         if (!valid()) return
         if (chat.value && following.value) pinTail(chat.value)
-        else if (view && view === chat.value && at === movement && anchor && align(view, anchor))
-          rememberGeometry(view)
+        else if (view && view === chat.value && at === movement && align(view, anchor)) rememberGeometry(view)
         // The tail read and this single continuation share one two-request
         // recovery budget. Never retry either through the HTTP adapter.
         if (!next || !canContinue() || historyLimited.value || budget.isTrimmed(next)) return
@@ -733,8 +687,8 @@ export function useTranscriptReader(
         pages.value = windowed.fit(next, element, anchor ?? restored, kind === 'older' ? page : undefined)
         await nextTick()
         if (valid() && element && chat.value === element) {
-          if ((opening || (returning && restored)) && align(element)) following.value = false
-          else if (anchor && align(element, anchor)) following.value = false
+          if (((opening || returning) && align(element, restored)) || align(element, anchor))
+            following.value = false
           else {
             if (opening) restored = undefined
             element.scrollTop =
@@ -799,10 +753,12 @@ export function useTranscriptReader(
     const viewport = chat.value
     if (!viewport || adjusting || liveAdjusting || keepReplyStart(viewport)) return
     const manual = manualScroll(viewport)
+    // Replacing a failed bubble can clamp the offset before ResizeObserver
+    // sees the new content height. Preserve explicit wheel and keyboard intent.
     if (
       following.value &&
       !manual &&
-      (viewport.clientWidth !== previousWidth || viewport.clientHeight !== previousHeight)
+      (viewport.clientWidth !== previousWidth || scrollRange(viewport) !== previousRange)
     ) {
       pinTail(viewport)
       return

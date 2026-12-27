@@ -5,6 +5,7 @@ import type { SessionRef, EnvironmentScope } from '../domain/scope'
 import type { UpdatePort } from '../ports/updates'
 import type { NotificationPort } from '../ports/notifications'
 import type { AppearancePort } from '../ports/appearance'
+import type { ReadingPort } from '../ports/reading'
 import type { RecoveryPort } from '../ports/recovery'
 import type { RealtimePort } from '../ports/realtime'
 import type {
@@ -188,6 +189,7 @@ export type WorkspaceAdapter = WorkspaceReadPort &
   LifecyclePort & {
     readonly recovery: RecoveryPort
     readonly appearance: AppearancePort
+    readonly reading: ReadingPort
     readonly notifications: NotificationPort
     readonly updates: UpdatePort
   }
