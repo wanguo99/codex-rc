@@ -138,10 +138,10 @@ pub fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 async fn protect(State(app): State<App>, req: Request, next: Next) -> Response {
     let valid_host = header_value(req.headers(), "host").is_some_and(|host| {
-        app.cfg
-            .origins
-            .iter()
-            .any(|v| v.strip_prefix("https://") == Some(host))
+        app.cfg.origins.iter().any(|v| {
+            v.strip_prefix("https://")
+                .is_some_and(|name| name.eq_ignore_ascii_case(host))
+        })
     });
     if !valid_host {
         return DENIED.into_response();

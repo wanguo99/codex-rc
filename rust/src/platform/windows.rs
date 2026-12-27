@@ -98,7 +98,30 @@ pub fn current_sid() -> Result<String> {
 }
 
 pub fn require_user() -> Result<()> {
-    current_sid().map(|_| ())
+    let user = current_sid()?;
+    let mut admin = [0u64; 16];
+    let mut len = size_of::<[u64; 16]>() as u32;
+    let mut member = 0;
+    // SAFETY: the buffer is aligned and larger than SECURITY_MAX_SID_SIZE.
+    // Only check the effective token against the successfully written SID.
+    unsafe {
+        check(CreateWellKnownSid(
+            WinBuiltinAdministratorsSid,
+            null_mut(),
+            admin.as_mut_ptr().cast(),
+            &mut len,
+        ))?;
+        check(CheckTokenMembership(
+            null_mut(),
+            admin.as_mut_ptr().cast(),
+            &mut member,
+        ))?;
+    }
+    ensure!(
+        member == 0 && user != "S-1-5-18",
+        "Run as an ordinary Windows user"
+    );
+    Ok(())
 }
 
 pub fn is_own_user(name: &str) -> Result<bool> {

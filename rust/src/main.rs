@@ -7,6 +7,7 @@ mod crypto;
 mod directories;
 mod events;
 mod interaction;
+mod listener;
 mod operations;
 mod platform;
 mod preferences;
@@ -27,7 +28,7 @@ use axum_server::{Control, Handle};
 use clap::Parser;
 use config::{Cli, Config};
 use std::{
-    net::{Ipv4Addr, SocketAddr, TcpListener},
+    net::{Ipv4Addr, SocketAddr},
     sync::Arc,
     time::Duration,
 };
@@ -64,17 +65,25 @@ async fn main() -> Result<()> {
     platform::require_user()?;
     let cfg = Config::load(&args)?;
     trust::validate(&cfg)?;
+    if cfg.generate_tls {
+        anyhow::ensure!(
+            cfg.lan.is_none(),
+            "LAN requires an explicit TLS certificate and key"
+        );
+    } else {
+        // Invalid custom material must fail before binding or creating state.
+        tls::load(&cfg)?;
+    }
     let check = args.check || args.command.is_some();
     let mut listeners = Vec::new();
     if !check {
         for ip in std::iter::once(Ipv4Addr::LOCALHOST).chain(cfg.lan) {
-            let listener = TcpListener::bind((ip, cfg.port)).with_context(|| {
+            let listener = listener::bind(ip, cfg.port).with_context(|| {
                 format!(
                     "Cannot bind HTTPS port {}. Check address or port conflict.",
                     cfg.port
                 )
             })?;
-            listener.set_nonblocking(true)?;
             listeners.push(listener);
         }
     }
@@ -115,10 +124,14 @@ async fn main() -> Result<()> {
     let control = Control::new();
     let mut servers = JoinSet::new();
     let router = web::routes(app.clone());
+    let acceptor =
+        axum_server::tls_rustls::RustlsAcceptor::new(tls).acceptor(listener::Capacity::new());
     for listener in listeners {
         let addr = listener.local_addr()?;
         let handle = Handle::with_control(control.clone());
-        let server = axum_server::from_tcp_rustls(listener, tls.clone())?.handle(handle);
+        let server = axum_server::from_tcp(listener)?
+            .acceptor(acceptor.clone())
+            .handle(handle);
         let service = router
             .clone()
             .into_make_service_with_connect_info::<SocketAddr>();

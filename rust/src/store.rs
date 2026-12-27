@@ -120,9 +120,17 @@ impl Store {
         let fresh = !marker.try_exists()?;
         if fresh {
             ensure!(
-                !check && interactive && fs::read_dir(dir)?.next().is_none(),
-                "Refusing to open an unmarked data directory. First setup needs an empty private directory and a terminal"
+                !check && interactive,
+                "First setup requires an interactive terminal"
             );
+            for entry in fs::read_dir(dir)? {
+                let entry = entry?;
+                ensure!(
+                    entry.file_name() == "central.toml",
+                    "Refusing to open an unmarked data directory"
+                );
+                platform::check_private(&entry.path(), false)?;
+            }
         }
         let lock = if check {
             None
@@ -131,10 +139,7 @@ impl Store {
         };
         if fresh {
             if config.generate_tls {
-                let mut names = vec!["127.0.0.1".into(), "localhost".into()];
-                if let Some(ip) = config.lan {
-                    names.push(ip.to_string());
-                }
+                let names = vec!["127.0.0.1".into(), "localhost".into()];
                 let pair = rcgen::generate_simple_self_signed(names)?;
                 platform::write_new(&config.key, pair.signing_key.serialize_pem().as_bytes())?;
                 platform::write_new(&config.cert, pair.cert.pem().as_bytes())?;
@@ -228,6 +233,40 @@ mod tests {
     use super::*;
     use crate::config::Cli;
     use clap::Parser;
+    #[tokio::test]
+    async fn only_explicit_private_directory_config_is_discovered() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path().join("state");
+        platform::create_dir(&dir)?;
+        let implicit = dir.join("central.toml");
+        let args = Cli::try_parse_from(["rc", "--data-dir", dir.to_str().unwrap()])?;
+        platform::write_new(&implicit, b"config_dir='../other'")?;
+        assert!(Config::load(&args).is_err());
+        fs::write(&implicit, "invalid toml")?;
+        assert!(Config::load(&args).is_err());
+        let explicit = tmp.path().join("explicit.toml");
+        fs::write(&explicit, "port=6304")?;
+        assert_eq!(
+            Config::load(&Cli::try_parse_from([
+                "rc",
+                "--data-dir",
+                dir.to_str().unwrap(),
+                "-c",
+                explicit.to_str().unwrap()
+            ])?)?
+            .port,
+            6304
+        );
+        fs::write(&implicit, "port=6305")?;
+        let cfg = Config::load(&args)?;
+        assert_eq!(cfg.port, 6305);
+        let (store, init) = Store::prepare(&cfg, false, true).await?;
+        assert!(init.is_some());
+        assert_eq!(fs::read_to_string(implicit)?, "port=6305");
+        store.db.close().await;
+        store.personal.close().await;
+        Ok(())
+    }
     #[tokio::test]
     async fn bootstrap_requires_interactive_empty_private_state_and_never_reimports() {
         let tmp = tempfile::tempdir().unwrap();

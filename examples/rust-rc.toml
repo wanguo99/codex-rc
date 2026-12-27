@@ -7,7 +7,7 @@ ssh_direct_only = true
 
 # 手机接入时，在首次运行前选择一块可信私网网卡的实际 IPv4 地址。
 # lan_host = "192.168.50.20"
-# 配置自备证书时同时填写两项。证书的 SAN 应覆盖实际访问地址。
+# 启用 lan_host 必须同时填写两项。叶证书的 IP SAN 须覆盖该私网地址。
 # tls_cert = "lan.crt"
 # tls_key = "lan.key"
 

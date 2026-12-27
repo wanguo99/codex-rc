@@ -40,7 +40,7 @@ struct Settings {
     config_dir: Option<PathBuf>,
     port: Option<u16>,
     lan_host: Option<Ipv4Addr>,
-    origins: Vec<String>,
+    origins: Option<Vec<String>>,
     tls_cert: Option<PathBuf>,
     tls_key: Option<PathBuf>,
     remember_days: Option<u32>,
@@ -119,6 +119,64 @@ fn resolve(base: &Path, path: PathBuf) -> Result<PathBuf> {
     Ok(base.join(path))
 }
 
+fn state_path(path: &Path) -> Result<()> {
+    ensure!(
+        path.file_name().is_some()
+            && !path
+                .components()
+                .any(|c| c == std::path::Component::ParentDir),
+        "Invalid state directory"
+    );
+    Ok(())
+}
+
+fn implicit_config(dir: &Path) -> Result<Option<PathBuf>> {
+    state_path(dir)?;
+    if !dir.try_exists()? {
+        return Ok(None);
+    }
+    crate::platform::check_private(dir, true)?;
+    let path = dir.join("central.toml");
+    match path.symlink_metadata() {
+        Ok(_) => Ok(Some(path)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
+// Stored origins also appear in CSP. Only a host and an optional numeric
+// port are allowed. Never interpolate arbitrary URI text into a header.
+fn https_origin(raw: &str) -> Result<String> {
+    let value = raw.trim().trim_end_matches('/').to_ascii_lowercase();
+    let name = value
+        .strip_prefix("https://")
+        .context("Expected an HTTPS origin")?;
+    let authority: axum::http::uri::Authority = name.parse().context("Invalid HTTPS origin")?;
+    let host = authority.host();
+    let suffix = name.strip_prefix(host).context("Invalid HTTPS host")?;
+    ensure!(
+        suffix.is_empty()
+            || suffix
+                .strip_prefix(':')
+                .is_some_and(|port| port.bytes().all(|c| c.is_ascii_digit())
+                    && port.parse::<u16>().is_ok_and(|n| n > 0)),
+        "Invalid HTTPS origin port"
+    );
+    let ipv6 = host
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .is_some_and(|s| s.parse::<std::net::Ipv6Addr>().is_ok());
+    ensure!(
+        ipv6 || (host.len() <= 253
+            && host.split('.').all(|part| (1..=63).contains(&part.len())
+                && !part.starts_with('-')
+                && !part.ends_with('-')
+                && part.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))),
+        "Invalid HTTPS host"
+    );
+    Ok(value)
+}
+
 impl Config {
     pub fn load(args: &Cli) -> Result<Self> {
         for name in [
@@ -134,9 +192,22 @@ impl Config {
             );
         }
         let cwd = std::env::current_dir()?;
-        let (raw, base) = if let Some(path) = &args.config {
-            let path = cwd.join(path);
-            let value = fs::read_to_string(&path).context("Cannot read configuration file")?;
+        let argument = args
+            .data_dir
+            .clone()
+            .map(|p| resolve(&cwd, p))
+            .transpose()?;
+        let profile = match (&args.config, &argument) {
+            (Some(path), _) => Some(cwd.join(path)),
+            (None, Some(dir)) => implicit_config(dir)?,
+            (None, None) => None,
+        };
+        let (raw, base) = if let Some(path) = profile {
+            let value = if args.config.is_none() {
+                std::str::from_utf8(&crate::platform::read(&path)?)?.to_owned()
+            } else {
+                fs::read_to_string(&path).context("Cannot read configuration file")?
+            };
             let raw = toml::from_str::<Settings>(&value)
                 .map_err(|_| anyhow::anyhow!("Invalid or unsupported TOML settings"))?;
             (
@@ -150,40 +221,34 @@ impl Config {
         };
         let file_path = |p| resolve(&base, p);
         let from_config = raw.config_dir.map(file_path).transpose()?;
-        let argument = args
-            .data_dir
-            .clone()
-            .map(|p| resolve(&cwd, p))
-            .transpose()?;
         if let (Some(a), Some(b)) = (&argument, &from_config) {
             ensure!(a == b, "--data-dir and config_dir must agree");
         }
         let dir = argument
             .or(from_config)
             .context("An isolated --data-dir or config_dir is required")?;
-        ensure!(
-            dir.file_name().is_some()
-                && !dir
-                    .components()
-                    .any(|c| c == std::path::Component::ParentDir),
-            "Invalid state directory"
-        );
+        state_path(&dir)?;
         let port = raw.port.unwrap_or(6202);
         ensure!(port >= 1024, "Port must be unprivileged");
-        let mut origins = vec![
-            format!("https://127.0.0.1:{port}"),
-            format!("https://localhost:{port}"),
-        ];
+        let mut origins = raw
+            .origins
+            .unwrap_or_else(|| {
+                vec![
+                    format!("https://127.0.0.1:{port}"),
+                    format!("https://localhost:{port}"),
+                ]
+            })
+            .iter()
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| https_origin(v))
+            .collect::<Result<Vec<_>>>()?;
         if let Some(ip) = raw.lan_host {
             ensure!(ip.is_private(), "lan_host must be an RFC1918 address");
             origins.push(format!("https://{ip}:{port}"));
         }
-        for origin in raw.origins {
-            ensure!(
-                origins.contains(&origin),
-                "Only configured local and LAN origins are supported"
-            );
-        }
+        origins.sort_unstable();
+        origins.dedup();
+        ensure!(!origins.is_empty(), "At least one HTTPS origin is required");
         let (cert, key, generate_tls) = match (raw.tls_cert, raw.tls_key) {
             (None, None) => (dir.join("tls.crt"), dir.join("tls.key"), true),
             (Some(cert), Some(key)) => (file_path(cert)?, file_path(key)?, false),
@@ -294,6 +359,33 @@ mod tests {
         fs::write(&path, format!("config_dir='state'\n{toml}"))?;
         Config::load(&Cli::try_parse_from(["rc", "-c", path.to_str().unwrap()])?)
     }
+    #[test]
+    fn external_origins_replace_defaults_and_cannot_inject_csp() {
+        let cfg = load(
+            "origins=[' HTTPS://RC.Example:8443/ ', 'https://rc.example:8443', 'https://[::1]']",
+        )
+        .unwrap();
+        assert_eq!(cfg.origins, ["https://[::1]", "https://rc.example:8443"]);
+        for invalid in [
+            "http://rc.example",
+            "https://user@rc.example",
+            "https://rc.example/x",
+            "https://rc.example?token",
+            "https://rc.example#fragment",
+            "https://*.example",
+            "https://rc.example:0",
+            "https://rc.example:65536",
+            "https://rc.example:",
+            "https://rc.example;script-src",
+            "https://rc.example other",
+            "null",
+            "https://",
+        ] {
+            assert!(https_origin(invalid).is_err(), "{invalid}");
+        }
+        assert!(load("origins=[]").is_err());
+    }
+
     #[test]
     fn isolated_loopback_defaults() {
         let cfg = load("").unwrap();

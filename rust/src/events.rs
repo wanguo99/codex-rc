@@ -18,6 +18,9 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::{Instant, interval, timeout};
 
+const TRANSPORT_LIMIT: usize = 128 * 1024;
+const WORKBENCH_CHARS: usize = 2048;
+
 pub async fn upgrade(
     State(app): State<App>,
     headers: HeaderMap,
@@ -36,8 +39,8 @@ pub async fn upgrade(
     app.limits.take(format!("events:{}", user.device), 30, 60)?;
     Ok(ws
         .protocols(["codex-rc-v2"])
-        .max_frame_size(8192)
-        .max_message_size(8192)
+        .max_frame_size(TRANSPORT_LIMIT)
+        .max_message_size(TRANSPORT_LIMIT)
         .on_upgrade(move |mut socket| async move {
             connections::restore(app.clone(), user.clone());
             let _ = serve(&app, &user, &mut socket).await;
@@ -220,7 +223,7 @@ async fn serve(app: &App, user: &User, socket: &mut WebSocket) -> Api<()> {
             }
             frame = socket.recv() => match frame {
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
-                Some(Ok(Message::Text(raw))) => {
+                Some(Ok(Message::Text(raw))) if raw.chars().take(WORKBENCH_CHARS+1).count() <= WORKBENCH_CHARS => {
                     app.limits.take(format!("frames:{}", user.device), 180, 60)?;
                     user.recheck(app).await?;
                     dirty = stream.receive(socket, &raw).await?;
