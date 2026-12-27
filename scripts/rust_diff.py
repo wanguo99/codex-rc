@@ -80,8 +80,8 @@ def db_snapshot(path):
 
 
 def validates_first(contract, operation, route):
-    # The Python handlers see parsed FastAPI bodies. The Rust extractor checks
-    # the device first. Do not treat the Python empty-body 422 as proof of auth.
+    # The Python handlers see parsed FastAPI bodies. A 422 for an empty body
+    # alone cannot establish that a well-formed anonymous request is rejected.
     if route in {"POST /api/v2/auth/logout", "PUT /api/v2/notifications"}:
         return True
     content = operation.get("requestBody", {}).get("content", {})
@@ -129,6 +129,10 @@ async def anonymous(client, *, reference):
                 "POST /api/v2/auth/logout",
                 "POST /api/v2/auth/account-tickets/consume",
                 "POST /api/v2/auth/register",
+                "POST /api/v2/targets/{target_id}/threads",
+                "POST /api/v2/targets/{target_id}/threads/{thread_id}/messages",
+                "POST /api/v2/targets/{target_id}/threads/{thread_id}/resume",
+                "POST /api/v2/targets/{target_id}/threads/{thread_id}/interactions/{request_key}/responses",
             } or (reference and validates_first(contract, ops[method], route)):
                 expected = 422
                 validation.append(route)

@@ -159,6 +159,20 @@ impl Secrets {
         hex(hmac::sign(&self.session, wire.as_bytes()).as_ref())
     }
 
+    /// ScopedCursor signs compact JSON and uses unpadded URL-safe base64.
+    pub fn cursor_signature(&self, context: &serde_json::Value) -> String {
+        let wire = ascii_json(&context.to_string());
+        URL_SAFE_NO_PAD.encode(hmac::sign(&self.session, wire.as_bytes()))
+    }
+
+    pub fn verify_cursor(&self, context: &serde_json::Value, signature: &str) -> bool {
+        let Ok(tag) = URL_SAFE_NO_PAD.decode(signature) else {
+            return false;
+        };
+        let wire = ascii_json(&context.to_string());
+        hmac::verify(&self.session, wire.as_bytes(), &tag).is_ok()
+    }
+
     /// Bind a later goal attachment read to both the accepted request and
     /// its exact UTF-8 text. Neither the path nor the text is journaled.
     pub fn goal_fingerprint(&self, request: &str, objective: &str) -> String {

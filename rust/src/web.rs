@@ -58,39 +58,34 @@ pub const INTERNAL: Fault = Fault(
 );
 impl IntoResponse for Fault {
     fn into_response(self) -> Response {
-        self.render(false)
+        // The compatibility stubs explicitly decline unsupported operations.
+        // An ordinary read or receipt review has no native dispatch phase.
+        let phase = (self == crate::stubs::UNAVAILABLE || self.1 == "BATCH_ID_REQUIRED")
+            .then_some(WritePhase::Refused);
+        self.render(phase)
     }
 }
 
-/// Operation errors report whether the client can correct the input
-/// immediately or must first consult the operation journal.
-pub struct WriteFault(pub Fault);
-impl IntoResponse for WriteFault {
-    fn into_response(self) -> Response {
-        self.0.render(true)
-    }
+pub(crate) enum WritePhase {
+    Refused,
+    Unverified,
 }
 
 impl Fault {
-    fn render(self, write: bool) -> Response {
+    pub(crate) fn render(self, phase: Option<WritePhase>) -> Response {
         let id = uuid::Uuid::new_v4();
         let mut payload = json!({"detail":self.2,"code":self.1,"requestId":id});
         let ordinary =
             self.1.starts_with("HTTP_") || self.1 == "AUTH_REQUIRED" || self == INVALID_BODY;
-        if self.1 == "OPERATION_ID_CONFLICT"
-            || (write
-                && (self.1.starts_with("HTTP_")
-                    || self == STALE
-                    || self.0.is_server_error() && self.1 != "WRITE_CAPACITY"))
-        {
-            payload["phase"] = json!("unverified");
-            payload["nextAction"] = json!("reconcile");
-        } else if (write && self == INVALID_BODY)
-            || self.1 == "WRITE_CAPACITY"
-            || (self.0.is_client_error() && !ordinary)
-        {
-            payload["phase"] = json!("before_dispatch");
-            payload["nextAction"] = json!("correct");
+        if let Some(phase) = phase {
+            let (stage, action) = match phase {
+                WritePhase::Refused if self.1 != "OPERATION_ID_CONFLICT" => {
+                    ("before_dispatch", "correct")
+                }
+                _ => ("unverified", "reconcile"),
+            };
+            payload["phase"] = json!(stage);
+            payload["nextAction"] = json!(action);
         }
         let mut response = (self.0, Json(payload)).into_response();
         response

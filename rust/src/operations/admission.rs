@@ -105,7 +105,40 @@ pub(super) async fn check(
         return Err(Fault(
             StatusCode::CONFLICT,
             "WRITE_REJECTED",
-            "此会话有待核对的操作，请先查看操作记录。",
+            if action == "plan_tool" {
+                "此环境有待核对的计划工具设置，请先查看操作记录。"
+            } else {
+                "此会话有待核对的操作，请先查看操作记录。"
+            },
+        ));
+    }
+    // The final unsubscribe check and a target-wide config write cannot
+    // overtake one another. Only an unknown *config* result reviewable by
+    // this owner can keep blocking the opposite action after submission.
+    let opposite = match action {
+        "plan_tool" => Some("plan_release"),
+        "plan_release" => Some("plan_tool"),
+        _ => None,
+    };
+    if let Some(other) = opposite
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM central_operations
+             WHERE target_id=? AND action=? AND
+                (state='submitting' OR (action='plan_tool' AND state='unknown'
+                 AND reviewed_at IS NULL AND workspace_id=? AND user_id=? AND account_scope=?)))",
+        )
+        .bind(target)
+        .bind(other)
+        .bind(owner.0)
+        .bind(owner.1)
+        .bind(owner.2)
+        .fetch_one(&mut *db)
+        .await?
+    {
+        return Err(Fault(
+            StatusCode::CONFLICT,
+            "WRITE_REJECTED",
+            "请先核对计划工具操作记录。",
         ));
     }
     let count: i64 = sqlx::query_scalar(
@@ -210,6 +243,9 @@ impl Intent {
         Ok(false)
     }
 }
+
+#[cfg(test)]
+mod plan;
 
 #[cfg(test)]
 mod tests {

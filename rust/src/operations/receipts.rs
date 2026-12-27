@@ -37,7 +37,7 @@ impl Scope {
         Ok(scope)
     }
 
-    fn current(&self, app: &App) -> Api<()> {
+    pub(super) fn current(&self, app: &App) -> Api<()> {
         let now = app.hub.current(&self.target)?;
         let same = match (&self.entry, now) {
             (Some(previous), Some(current)) => Arc::ptr_eq(previous, &current),
@@ -64,6 +64,14 @@ impl Scope {
             .as_ref()
             .filter(|_| self.verified)
             .ok_or(IDENTITY)
+    }
+
+    pub(super) fn account(&self) -> Option<&str> {
+        self.live().ok().map(|entry| entry.operation_scope.as_str())
+    }
+
+    pub(super) fn epoch(&self) -> Option<&str> {
+        self.entry.as_ref().map(|entry| entry.epoch.as_str())
     }
 
     pub fn includes(&self, row: &SqliteRow) -> bool {
@@ -130,8 +138,9 @@ impl Scope {
 pub(super) async fn operation(
     State(app): State<App>,
     user: User,
-    Path((target, op)): Path<(String, uuid::Uuid)>,
+    Path((target, op)): Path<(String, String)>,
 ) -> Api {
+    let op = uuid::Uuid::parse_str(&op).map_err(|_| crate::web::INVALID_BODY)?;
     Ok(Json(
         Scope::record(&app, &user, &target, &op.to_string()).await?,
     ))
@@ -140,8 +149,9 @@ pub(super) async fn operation(
 pub(super) async fn review(
     State(app): State<App>,
     user: User,
-    Path((target, op)): Path<(String, uuid::Uuid)>,
+    Path((target, op)): Path<(String, String)>,
 ) -> Api {
+    let op = uuid::Uuid::parse_str(&op).map_err(|_| crate::web::INVALID_BODY)?;
     let scope = Scope::read(&app, &user, &target).await?;
     let operation = op.to_string();
     let actor = user.clone();

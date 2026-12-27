@@ -2,27 +2,30 @@
 //! a write after a timeout, crash or an ambiguous transport failure.
 mod admission;
 mod fingerprint;
+mod history;
 mod limits;
+mod phase;
 mod receipts;
 mod writer;
 pub(crate) use admission::Journal;
+use phase::WriteFault;
 use receipts::{Scope, operation, review};
 pub(crate) use writer::Writer;
 
 use crate::{
     auth::User,
     catalog,
-    connections::{Live, live},
+    connections::Live,
     directories,
     rpc::{self, Guard},
     sessions::{self, Thread, ident},
     store::now,
     targets,
-    web::{Api, App, BAD, Fault, INTERNAL, MISSING, STALE},
+    web::{Api, App, Fault, INTERNAL, MISSING, STALE},
 };
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
     routing::{get, post},
 };
@@ -40,9 +43,15 @@ const CONFLICT: Fault = Fault(
     "操作 ID 对应的内容已变化。",
 );
 
+const INTERACTION_CHANGED: Fault = Fault(
+    StatusCode::CONFLICT,
+    "INTERACTION_CHANGED",
+    "请求内容或可选操作已变化，请刷新后重新选择。",
+);
+
 fn view(row: &SqliteRow) -> Value {
     let thread: String = row.get("thread_id");
-    json!({"targetId":row.get::<String,_>("target_id"),"operationId":row.get::<String,_>("operation_id"),
+    json!({"deleteBlock":null,"targetId":row.get::<String,_>("target_id"),"operationId":row.get::<String,_>("operation_id"),
         "action":row.get::<String,_>("action"),"state":row.get::<String,_>("state"),
         "threadId":if thread.is_empty(){None}else{Some(thread)},"reviewed":row.get::<Option<f64>,_>("reviewed_at").is_some(),
         "updatedAt":row.get::<f64,_>("updated_at")})
@@ -212,10 +221,16 @@ impl Intent {
         Ok(true)
     }
 
-    async fn run(self: Arc<Self>, app: &App, user: &User, target: &str) -> Api<Value> {
+    async fn run(
+        self: Arc<Self>,
+        app: &App,
+        user: &User,
+        target: &str,
+    ) -> Result<Value, WriteFault> {
         let lease = app.journal.enter()?;
         let scope = Arc::new(Scope::read(app, user, target).await?);
         let retry = {
+            let wrong_epoch = scope.live().is_ok_and(|entry| entry.epoch != self.epoch);
             let (state, actor, scope, intent, executor) = (
                 app.clone(),
                 user.clone(),
@@ -229,10 +244,13 @@ impl Intent {
                         async move { intent.claim(db, &state, &actor, &scope, &executor).await },
                     )
                 })
-                .await?
+                .await
+                .map_err(|error| WriteFault::admission(error, wrong_epoch))?
         };
         if retry {
-            return Scope::record(app, user, target, &self.op).await;
+            return Scope::record(app, user, target, &self.op)
+                .await
+                .map_err(Into::into);
         }
         let l = scope.live()?;
         let dispatch = Arc::new(Dispatch {
@@ -261,13 +279,18 @@ impl Intent {
             Err(_) if !dispatch.sent.load(Ordering::Acquire) => "rejected",
             Err(_) => "unknown",
         };
+        let changed = matches!(result, Err(INTERACTION_CHANGED)) && state == "rejected";
         let created = result.ok().flatten();
         app.writer
             .run(move |db| Box::pin(async move { dispatch.finish(db, state, created).await }))
             .await?;
         l.book()?.changed();
         l.wake();
-        Scope::record(app, user, target, &self.op).await
+        let receipt = Scope::record(app, user, target, &self.op).await?;
+        if changed && receipt["state"] == "rejected" {
+            return Err(WriteFault::refused(INTERACTION_CHANGED));
+        }
+        Ok(receipt)
     }
 
     async fn execute(
@@ -344,6 +367,12 @@ impl Intent {
                         return Err(STALE);
                     }
                     let v = t.context(req);
+                    if !req.sending
+                        && req.operation.is_none()
+                        && v["contextVersion"] != form.context_version
+                    {
+                        return Err(INTERACTION_CHANGED);
+                    }
                     let answer = req.reply(
                         &v,
                         &form.context_version,
@@ -552,12 +581,14 @@ impl Dispatch {
             let req = t.pending.get(&key).ok_or(STALE)?;
             if req.operation.is_some()
                 || req.sending
-                || t.context(req)["contextVersion"] != version
                 || t.active
                     .as_deref()
                     .is_none_or(|active| req.params["turnId"] != active)
             {
                 return Err(STALE);
+            }
+            if t.context(req)["contextVersion"] != version {
+                return Err(INTERACTION_CHANGED);
             }
             let pending = t.pending.get_mut(&key).ok_or(STALE)?;
             dispatch.mark()?;
@@ -618,15 +649,12 @@ fn valid_version(value: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-async fn submit(
-    app: App,
-    user: User,
-    target: String,
-    thread: String,
-    action: &'static str,
+fn parse(
+    app: &App,
+    action: &str,
     key: Option<String>,
-    body: Value,
-) -> Api {
+    body: &Value,
+) -> Api<(String, String, Write)> {
     if action == "interaction"
         && body.is_object()
         && !body["contextVersion"].as_str().is_some_and(valid_version)
@@ -652,10 +680,8 @@ async fn submit(
     // The authenticated user and the untouched wire body are still required
     // by the common authorization and legacy receipt checks below.
     let message = (action == "message")
-        .then(|| Message::parse(&body, &app.cfg))
+        .then(|| Message::parse(body, &app.cfg))
         .transpose()?;
-    app.limits
-        .take(format!("write:{}:{}", user.id, target), 90, 60)?;
     // Older Rust request keys are opaque tokens. Normalize UUID keys
     // exactly as the reference interaction endpoint does.
     let key = key.map(|raw| {
@@ -688,6 +714,53 @@ async fn submit(
             _ => return Err(invalid),
         }
     };
+    Ok((op, epoch, write))
+}
+
+type Body = Result<Json<Value>, axum::extract::rejection::JsonRejection>;
+type Submitted = Result<Json<Value>, WriteFault>;
+
+async fn submit(
+    app: App,
+    actor: Api<User>,
+    target: String,
+    thread: String,
+    action: &'static str,
+    key: Option<String>,
+    body: Body,
+) -> Submitted {
+    let Json(body) = body.map_err(|error| {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            WriteFault::from(crate::web::TOO_LARGE)
+        } else {
+            WriteFault::refused(crate::web::INVALID_BODY)
+        }
+    })?;
+    // The reference validates the request model before requiring a device.
+    // Business refusals and deployment-specific budgets require an actor.
+    let parsed = parse(&app, action, key, &body);
+    if let Err(error) = parsed
+        && (error == crate::web::INVALID_BODY || error.1 == "INTERACTION_VERSION_REQUIRED")
+    {
+        return Err(WriteFault::refused(error));
+    }
+    let user = actor?;
+    let (op, epoch, write) = parsed.map_err(|error| {
+        if error.1 == "WRITE_REJECTED" {
+            WriteFault::refused(error)
+        } else {
+            WriteFault::from(error)
+        }
+    })?;
+    if action != "create" && !(1..=128).contains(&thread.chars().count()) {
+        return Err(WriteFault::refused(Fault(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "WRITE_REJECTED",
+            "会话 ID 无效。",
+        )));
+    }
+    app.limits
+        .take(format!("write:{}:{}", user.id, target), 90, 60)?;
     let fingerprint = fingerprint::compute(
         &app.store.keys,
         (&user.workspace, &user.id),
@@ -720,53 +793,35 @@ async fn submit(
 
 async fn send(
     State(app): State<App>,
-    user: User,
+    user: Api<User>,
     Path((target, thread)): Path<(String, String)>,
-    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<Value>, crate::web::WriteFault> {
-    let Json(body) = body.map_err(|error| {
-        crate::web::WriteFault(if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            crate::web::TOO_LARGE
-        } else {
-            crate::web::INVALID_BODY
-        })
-    })?;
-    submit(app, user, target, thread, "message", None, body)
-        .await
-        .map_err(crate::web::WriteFault)
+    body: Body,
+) -> Submitted {
+    submit(app, user, target, thread, "message", None, body).await
 }
 async fn respond(
     State(app): State<App>,
-    user: User,
+    user: Api<User>,
     Path((target, thread, key)): Path<(String, String, String)>,
-    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<Value>, crate::web::WriteFault> {
-    let Json(body) = body.map_err(|_| crate::web::WriteFault(crate::web::INVALID_BODY))?;
-    submit(app, user, target, thread, "interaction", Some(key), body)
-        .await
-        .map_err(crate::web::WriteFault)
+    body: Body,
+) -> Submitted {
+    submit(app, user, target, thread, "interaction", Some(key), body).await
 }
 async fn resume(
     State(app): State<App>,
-    user: User,
+    user: Api<User>,
     Path((target, thread)): Path<(String, String)>,
-    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<Value>, crate::web::WriteFault> {
-    let Json(body) = body.map_err(|_| crate::web::WriteFault(crate::web::INVALID_BODY))?;
-    submit(app, user, target, thread, "resume", None, body)
-        .await
-        .map_err(crate::web::WriteFault)
+    body: Body,
+) -> Submitted {
+    submit(app, user, target, thread, "resume", None, body).await
 }
 async fn create(
     State(app): State<App>,
-    user: User,
+    user: Api<User>,
     Path(target): Path<String>,
-    body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<Value>, crate::web::WriteFault> {
-    let Json(body) = body.map_err(|_| crate::web::WriteFault(crate::web::INVALID_BODY))?;
-    submit(app, user, target, String::new(), "create", None, body)
-        .await
-        .map_err(crate::web::WriteFault)
+    body: Body,
+) -> Submitted {
+    submit(app, user, target, String::new(), "create", None, body).await
 }
 
 pub fn resolved(
@@ -792,60 +847,6 @@ pub fn resolved(
         crate::connections::wake(&changes);
     });
 }
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct List {
-    thread_id: Option<String>,
-    state: Option<String>,
-    limit: Option<i64>,
-    cursor: Option<String>,
-}
-async fn list(
-    State(app): State<App>,
-    user: User,
-    Path(target): Path<String>,
-    Query(form): Query<List>,
-) -> Api {
-    let l = live(&app, &user, &target, None).await?;
-    l.identity().await?;
-    l.check(&app, &user).await?;
-    let limit = form.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
-        return Err(BAD);
-    }
-    let purpose = json!(["operations", form.thread_id, form.state, limit]);
-    let offset = crate::tokens::read(&app, &user, &l, &purpose, form.cursor.as_deref())?
-        .map(|n| n.parse::<i64>())
-        .transpose()
-        .map_err(|_| BAD)?
-        .unwrap_or(0);
-    let rows = sqlx::query(
-        "SELECT * FROM central_operations WHERE target_id=? AND workspace_id=? AND user_id=?
-        AND thread_id=coalesce(?,thread_id) AND state=coalesce(?,state)
-        AND account_scope=?
-        ORDER BY updated_at DESC,operation_id DESC LIMIT ? OFFSET ?",
-    )
-    .bind(target)
-    .bind(&user.workspace)
-    .bind(&user.id)
-    .bind(&form.thread_id)
-    .bind(&form.state)
-    .bind(&l.operation_scope)
-    .bind(limit + 1)
-    .bind(offset)
-    .fetch_all(&app.store.db)
-    .await?;
-    let cursor = crate::tokens::issue(
-        &app,
-        &user,
-        &l,
-        &purpose,
-        (rows.len() > limit as usize).then(|| (limit + offset).to_string()),
-    )?;
-    Ok(Json(
-        json!({"items":rows.iter().take(limit as usize).map(view).collect::<Vec<_>>(),"nextCursor":cursor}),
-    ))
-}
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/targets/{target}/threads", post(create))
@@ -855,8 +856,8 @@ pub fn routes() -> Router<App> {
             "/targets/{target}/threads/{id}/interactions/{key}/responses",
             post(respond),
         )
-        .route("/targets/{target}/operations", get(list))
+        .route("/targets/{target}/operations", get(history::recent))
         .route("/targets/{target}/operations/{op}", get(operation))
         .route("/targets/{target}/operations/{op}/review", post(review))
-        .route("/targets/{target}/operation-history", get(list))
+        .route("/targets/{target}/operation-history", get(history::page))
 }
