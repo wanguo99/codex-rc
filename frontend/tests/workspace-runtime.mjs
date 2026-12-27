@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
+import { useWorkspaceNotifications } from '../src/application/runtime/useWorkspaceNotifications.ts'
 import { useWorkspaceRuntime } from '../src/application/runtime/useWorkspaceRuntime.ts'
 import { useEnvironmentRuntime } from '../src/application/runtime/useEnvironmentRuntime.ts'
 
@@ -203,4 +204,71 @@ test('a late environment list cannot replace authorized state or start recovery 
     ['east'],
   )
   assert.deepEqual(discarded, [])
+})
+
+function notices(row = null, archived = false) {
+  const calls = []
+  const navigation = useWorkspaceNotifications({
+    selected: () => row,
+    archived: () => archived,
+    current: (entry) => entry.epoch === 'live',
+    reveal: (entry) => calls.push(['show', entry]),
+    refreshDevices: () => calls.push('refresh'),
+    filter: (target) => calls.push(['filter', target]),
+    open: (entry) => calls.push(['open', entry]),
+  })
+  return { calls, navigation }
+}
+
+const west = { target: 'west', threadId: 'a', loaded: true, epoch: 'live' }
+const east = { ...west, target: 'east' }
+const all = { search: '', archived: false }
+
+test('opening a notice for the current draft reveals the chat and supersedes a pending target', () => {
+  const { calls, navigation } = notices(west)
+  navigation.openNotification(east)
+  assert.equal(navigation.target, 'east')
+  navigation.openNotification(west)
+  assert.equal(navigation.target, undefined)
+  assert.equal(navigation.consume('east', all, [east]), false)
+  assert.deepEqual(calls, ['refresh', ['show', west]])
+  for (const row of [notices(west, true), notices({ ...west, epoch: 'stale' })]) {
+    row.navigation.openNotification(west)
+    assert.deepEqual(row.calls, ['refresh'])
+  }
+})
+
+test('only a current loaded row in the destination page can consume the latest notice once', () => {
+  const { calls, navigation } = notices()
+  navigation.openNotification(east)
+  navigation.openNotification(west)
+  assert.equal(navigation.consume('east', all, [east]), false)
+  assert.equal(navigation.consume('west', { ...all, archived: true }, [west]), false)
+  assert.equal(navigation.consume('west', { ...all, search: 'a' }, [west]), false)
+  navigation.prune(new Set(['west']))
+  assert.equal(navigation.target, 'west')
+  assert.equal(navigation.consume('west', all, [east, west]), true)
+  assert.equal(navigation.consume('west', all, [west]), false)
+  assert.deepEqual(calls, ['refresh', 'refresh', ['filter', 'west'], ['open', west]])
+})
+
+test('notices for revoked targets are forgotten and never wake unverified history', () => {
+  const { navigation, calls } = notices()
+  navigation.openNotification(west)
+  navigation.prune(new Set(['east']))
+  assert.equal(navigation.consume('west', all, [west]), false)
+  assert.deepEqual(calls, ['refresh'])
+  for (const row of [
+    east,
+    { ...west, loaded: false },
+    { ...west, loaded: null },
+    { ...west, epoch: 'old' },
+    { ...west, threadId: 'b' },
+  ]) {
+    const attempt = notices()
+    attempt.navigation.openNotification(west)
+    assert.equal(attempt.navigation.consume('west', all, [row]), false)
+    assert.equal(attempt.navigation.consume('west', all, [west]), false)
+    assert.deepEqual(attempt.calls, ['refresh', ['filter', 'west']])
+  }
 })

@@ -9,6 +9,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
+import { useWorkspaceNotifications } from '../application/runtime/useWorkspaceNotifications'
 import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
 import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
 import { useTranscriptSync } from './transcriptSync'
@@ -21,14 +22,7 @@ import {
   type CatalogPage,
   type DeviceConnectionState,
 } from '../domain/environment'
-import {
-  scopeKey,
-  sessionKey,
-  identityKey,
-  type IdentityContext,
-  type SessionLink,
-  type SessionRef,
-} from '../domain/scope'
+import { scopeKey, sessionKey, identityKey, type IdentityContext, type SessionRef } from '../domain/scope'
 import { exportLoadedTranscript } from '../transcript'
 import { connectionText } from '../connectionText'
 import type { ConnectionIssue } from '../ports/realtime'
@@ -246,7 +240,6 @@ const { environments, onlineEnvironments, environmentLoaded, versions, targetRev
 const connected = computed(() => onlineEnvironments.value.length > 0)
 // The avatar describes the last verified device overview, not browser transport health.
 const accountConnectionState = computed(() => summarizeDeviceConnections(environments.value))
-let requestedNotification: SessionLink | null = null
 const runtime = useWorkspaceRuntime({
   mount: mountWorkspace,
   poll: pollWorkspace,
@@ -270,30 +263,27 @@ function showEnvironment(target: string, create = false) {
   }
   void refresh()
 }
-function openNotification(link: SessionLink) {
-  const current = selected.value
-  if (
-    current &&
-    current.target === link.target &&
-    current.threadId === link.threadId &&
-    currentRowScope(current) &&
-    !archived.value
-  ) {
-    requestedNotification = null
+const notifications = useWorkspaceNotifications({
+  selected: () => selected.value,
+  archived: () => archived.value,
+  current: (row) => currentRowScope(row),
+  reveal(row) {
     showChat()
-    saveLayout(current)
-    return
-  }
-  dismissOpenSession()
-  requestedNotification = link
-  sessionFilters.showDevices()
-  search.value = query.value = ''
-  void refresh()
-}
+    saveLayout(row)
+  },
+  refreshDevices() {
+    dismissOpenSession()
+    sessionFilters.showDevices()
+    search.value = query.value = ''
+    void refresh()
+  },
+  filter: (target) => (targetFilter.value = target),
+  open,
+})
 defineExpose({
   refresh,
   showEnvironment,
-  openNotification,
+  openNotification: notifications.openNotification,
   clearDeviceData,
   closeSettings,
   closeDrawer,
@@ -1877,7 +1867,7 @@ async function readWorkspace(refreshSignal: AbortSignal) {
   // A fresh authorized environment list confirms the Web connection. Device
   // failures are independent and never wait on a peer's native request.
   props.adapter.recovery.confirmReadConnection()
-  const priority = rememberedSession?.target ?? requestedNotification?.target ?? selected.value?.target
+  const priority = rememberedSession?.target ?? notifications.target ?? selected.value?.target
   function denyTarget(target: string) {
     deniedTargets.add(target)
     clearDeniedTarget(target, manageable)
@@ -2067,19 +2057,7 @@ async function readWorkspace(refreshSignal: AbortSignal) {
     loading.value = false
     const pagePrefs = prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
     props.adapter.recovery.confirmReadConnection()
-    const notification = requestedNotification
-    if (notification?.target === target && !requested.archived && !requested.search) {
-      requestedNotification = null
-      targetFilter.value = target
-      const row = refs.value.find(
-        (entry) =>
-          entry.target === target && entry.threadId === notification.threadId && entry.loaded === true,
-      )
-      if (row && currentRowScope(row)) {
-        void open(row)
-        return
-      }
-    }
+    if (notifications.consume(target, requested, refs.value)) return
     // Only the selected target's own authorized page/index is needed to
     // restore its history. A slow peer cannot hold this operation open.
     if (rememberedSession?.target === target) {
@@ -2142,7 +2120,7 @@ async function readWorkspace(refreshSignal: AbortSignal) {
   commitDepths(completedDepths, live)
   rememberInputTimes(live)
   error.value = pageFailures.join(' · ')
-  if (requestedNotification && !manageable.has(requestedNotification.target)) requestedNotification = null
+  notifications.prune(manageable)
   if (
     chosen &&
     selected.value &&

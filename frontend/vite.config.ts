@@ -132,9 +132,8 @@ function compactMetrics(): Plugin {
       const declaration = /var fontMetricsData = (\{[\s\S]*?\n\});/
       const literal = source.match(declaration)?.[1]
       if (!literal || /rcGlyph|rcValues/.test(source)) this.error('Review KaTeX metrics after updating KaTeX')
-      const glyphs = Object.values(JSON.parse(literal) as Record<string, Record<string, number[]>>).flatMap(
-        (font) => Object.values(font),
-      )
+      const fonts = JSON.parse(literal) as Record<string, Record<string, number[]>>
+      const glyphs = Object.values(fonts).flatMap((font) => Object.values(font))
       const counts = new Map<number, number>()
       for (const glyph of glyphs) {
         if (!Array.isArray(glyph) || glyph.length !== 5 || !glyph.every(Number.isFinite))
@@ -143,17 +142,50 @@ function compactMetrics(): Plugin {
       }
       const values = [0, ...[...counts].sort((a, b) => b[1] - a[1]).map(([v]) => v)]
       const index = new Map(values.map((v, i) => [v, i]))
-      const table = literal.replace(/\[[^\]]+\]/g, (glyph) => {
-        const [depth, height, italic, skew, width] = JSON.parse(glyph) as number[]
-        const args = [width, height, depth, italic, skew].map((v) => index.get(v))
-        while (args.length > 1 && args.at(-1) === 0) args.pop()
-        return 'rcGlyph(' + args.join(',') + ')'
+      // Store sorted code point deltas and five metric indexes per glyph.
+      // Unsigned base-32 varints keep common deltas and indexes one character
+      // long. ASCII 48..111 includes a backslash, escaped by JSON.stringify.
+      function encode(n: number): string {
+        if (!Number.isSafeInteger(n) || n < 0) throw new Error('Unexpected KaTeX metric index')
+        if (n < 32) return String.fromCharCode(48 + n)
+        return String.fromCharCode(80 + (n % 32)) + encode(Math.floor(n / 32))
+      }
+      const entries = Object.entries(fonts).map(([name, font]) => {
+        let last = 0
+        let text = ''
+        for (const [code, glyph] of Object.entries(font)) {
+          if (String(Number(code)) !== code || Number(code) > 0x10ffff)
+            this.error('Unexpected KaTeX code point')
+          text += encode(Number(code) - last)
+          last = Number(code)
+          for (const v of glyph) text += encode(index.get(v)!)
+        }
+        return JSON.stringify(name) + ':rcGlyph(' + JSON.stringify(text) + ')'
       })
-      const factory =
-        'const rcValues=' +
-        JSON.stringify(values) +
-        ';function rcGlyph(w,h=0,d=0,i=0,s=0){return [rcValues[d],rcValues[h],rcValues[i],rcValues[s],rcValues[w]]}'
-      return source.replace(declaration, () => factory + 'var fontMetricsData = ' + table + ';')
+      const factory = `
+        const rcValues=${JSON.stringify(values)}
+        function rcGlyph(text){
+          let i=0, code=0
+          const font={}
+          function read(){
+            let n=0, weight=1, digit
+            do {
+              digit=text.charCodeAt(i++)-48
+              n+=(digit&31)*weight
+              weight*=32
+            } while(digit>=32)
+            return n
+          }
+          while(i<text.length) {
+            code+=read()
+            const metrics=[]
+            for (let j=0; j<5; j++) metrics.push(rcValues[read()])
+            font[code]=metrics
+          }
+          return font
+        }
+      `
+      return source.replace(declaration, () => factory + 'var fontMetricsData = {' + entries.join(',') + '};')
     },
   }
 }
