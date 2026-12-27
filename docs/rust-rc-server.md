@@ -157,6 +157,12 @@ self_ssh_socket = "windows-default"
 
 清单仅汇总声明的占位与部分实现。`PUT /api/v2/appearance` 已有处理器，但 Rust 目前不识别原版工作台提交的 `sessionMenuActions` 和 `sessionMenuOrder`，会在字段解析时返回 422。此项未登记为占位，具体结果见[隔离探针](feature-inventory/crosscheck.md#原版设置面板兼容性)。旧外观读取、设备本地布局和会话置顶走各自路径。
 
+### 原版工作台兼容范围
+
+保留旧书签 `/central/`、`/central/login` 和工作线程地址 `/central/sw.js`。常规入口仍为 `/login`。带构建指纹的 JS 和 CSS 按浏览器声明的压缩偏好返回 Brotli、gzip 或原件，并允许一年不可变缓存。入口、工作线程和私有 API 禁止 HTTP 缓存。原版工作线程可保留公开离线入口，离线时仍无法访问私有会话。请使用正常资源地址，Rust 不直接提供 `.br` 和 `.gz` 文件路径。
+
+部署信息提供正文、图片数、单图字节数、文本文件数、文本附件总字节数及工程文件大小六项限制。正文去除首尾空白后按 Unicode 字符计数，文本附件按文件名与内容的 UTF-8 总字节数检查。Rust 当前仅能实际发送纯文本。合法限额内的图片、文本附件和工程上传仍返回 `NOT_IMPLEMENTED`。检查限额通过不代表附件已送达。
+
 ## 开发与构建
 
 Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息，无法据此确定内嵌前端的 Git 提交。复现时请同时记录程序和前端构建来源。

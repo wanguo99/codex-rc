@@ -1,5 +1,38 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-04a"></a>
+## 2026-12-28 · P0-04A 服务预检、原版工作台与部署限额
+
+`f60956b` 对应 085–095。942 项差距中前 95 项已核对，81 项已实现，14 项部分实现，合计仍有 861 项未完成。P0 共 154 项，其中 59 项尚未进入批次，另有上述 14 项需补齐。P0 未放行。
+
+- F01-028 将认证、目标和操作处理绑定到同一应用状态，启动恢复前检查两个读取预算是否独立。合成库分别改名认证、目标和操作记录的依赖列，检查模式和正常启动均拒绝，原库不变。
+- F01-032～035 逐字节核对 312 组 HTTPS 响应，包括旧入口、清单、图标、缓存、协商及无压缩回退。原版 Chromium 从旧登录地址安装两条工作线程，执行同版更新检查并离线读取公开登录页。缓存列表无 API 请求。保留直接访问 `.br`、`.gz` 时 Rust 404、Python 200 的差异。未验证跨版本替换、Range 和条件请求。
+- F01-040 已实现。配置、环境、部署信息和服务端处理使用一致的预算。原版浏览器验证去空白后的 12/13 字符边界。双端合成会话等额正文准确投递一次，超限没有投递。F01-054 补测模型校验与部署限额两种 422 的错误阶段和后续动作。
+- F01-041～045 保留部分实现。原版 Chromium 验证满额替换、源图 510/511 字节、图片与文本分别计数、含文件名 20/21 字节和直接上传或转存 4096/4097 字节。合法附件请求在浏览器拦截核对。独立 HTTP 直提验证模型、部署预算、413 和零派发。等额附件可进入连接代次核验，实际投递和工程写入仍关闭。没有向真实目标发送消息或写文件。
+- 复核 F01-038、F03-001 的遗留项。终端仍关闭，匿名自助找回未开放。下一批 P0-04B 的 9 项直接依赖已具备。优先复用已实现的登录、离职和目标授权，补查过期记录、离线管理及同一 SSH 账号的多身份隔离。
+
+### P0-04A 验证证据
+
+Linux x64 以 `f60956bf340037fd6fa7b9d078a649f579cfa7bb` 断网构建，SHA-256 为 `e3733d168a8e5950c7a2a9ad63543503807e89444528f6cb7da0e2c7f525957e`。Rust 格式、Clippy、55 项单测、schema、三项前端身份检查、70 项 Python 基准及 13 项清单和差异运行器单测通过。Windows x64 交叉编译及链接通过。Apple Silicon 使用 Zig 补充链接程序和测试程序，未使用 Apple SDK。两平台均缺实机验收。
+
+以下命令使用相同的原版 Web 构建目录 `DIST`。每个脚本单独创建私有测试状态。该 Linux 候选通过 14 组专项与隔离 Codex CLI 0.180.0 双客户端原生回归。
+
+```bash
+export PYTHONPATH=backend:tests
+RC=.local/artifacts/f60956bf340037fd6fa7b9d078a649f579cfa7bb/rust/codex-rc
+for t in installed audit reads; do .venv/bin/python -B "scripts/test_rust_$t.py" "$RC"; done
+for t in assets input_browser http limits scopes intent deployment lifecycle control; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+for t in tickets accounts; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" --binary "$RC" --dist "$DIST"
+done
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+差异运行器对两端各探测 114 个匿名 HTTP 入口，原版工作台入口摘要一致。返回值为 2，仅报告 H016 和 H114 的已知差距。匿名探测不代表业务成功。原冒烟停在 `POST /api/v2/auth/account-tickets/consume` 预期 401、实际 422。另核对旧探针的空文件对象、缺输入版本的串行消息，两者按主线模型拒绝为 `INVALID_REQUEST`，不再走旧占位分支。原脚本保持不变。
+
 <a id="p0-03c"></a>
 ## 2026-12-28 · P0-03C 操作去重、控制摘要和读取预算
 
