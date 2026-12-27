@@ -1,0 +1,804 @@
+{
+  "frontend": "30ef79d16fc1e88465faf1396b1ffe907fd19632",
+  "sizeBytes": {
+    "deleteCheckRaw": {
+      "actual": 5119,
+      "max": 5500
+    },
+    "deleteCheck": {
+      "actual": 2730,
+      "max": 2900
+    },
+    "taskProgressRaw": {
+      "actual": 40243,
+      "max": 41500
+    },
+    "taskProgress": {
+      "actual": 14537,
+      "max": 14900
+    },
+    "menuEditorRaw": {
+      "actual": 9305,
+      "max": 10500
+    },
+    "menuEditor": {
+      "actual": 4225,
+      "max": 4900
+    },
+    "planControlsRaw": {
+      "actual": 10668,
+      "max": 11000
+    },
+    "planControls": {
+      "actual": 5124,
+      "max": 5250
+    },
+    "planReleaseRaw": {
+      "actual": 6466,
+      "max": 7000
+    },
+    "planRelease": {
+      "actual": 3459,
+      "max": 3600
+    },
+    "composerStatusRaw": {
+      "actual": 7809,
+      "max": 8000
+    },
+    "nonTerminalWithoutTasksRaw": {
+      "actual": 1446044,
+      "max": 1449521
+    },
+    "replyNavigationRaw": {
+      "actual": 4283,
+      "max": 4600
+    },
+    "replyNavigation": {
+      "actual": 1906,
+      "max": 2300
+    },
+    "bootstrap": {
+      "actual": 5124,
+      "max": 10000
+    },
+    "loginShell": {
+      "actual": 47880,
+      "max": 90000
+    },
+    "workspace": {
+      "actual": 187613,
+      "max": 190000
+    },
+    "workspaceWithControllers": {
+      "actual": 198950,
+      "max": 200000
+    },
+    "transcriptStoreRaw": {
+      "actual": 20951,
+      "max": 21500
+    },
+    "transcriptStore": {
+      "actual": 8417,
+      "max": 8700
+    },
+    "terminalListRaw": {
+      "actual": 6450,
+      "max": 6700
+    },
+    "terminalList": {
+      "actual": 2920,
+      "max": 3100
+    },
+    "mathRenderer": {
+      "actual": 85120,
+      "max": 100000
+    },
+    "terminal": {
+      "actual": 96278,
+      "max": 97500
+    },
+    "terminalRaw": {
+      "actual": 369655,
+      "max": 370800
+    },
+    "notificationsRaw": {
+      "actual": 4514,
+      "max": 6000
+    },
+    "notifications": {
+      "actual": 2609,
+      "max": 3300
+    },
+    "imageViewerRaw": {
+      "actual": 4699,
+      "max": 5000
+    },
+    "imageViewer": {
+      "actual": 2314,
+      "max": 2800
+    },
+    "nonTerminalRaw": {
+      "actual": 1520535,
+      "max": 1521250
+    },
+    "pageJsCssRaw": {
+      "actual": 1750395,
+      "max": 1751400
+    },
+    "flowchartWorkerRaw": {
+      "actual": 144494,
+      "max": 155000
+    },
+    "flowchart": {
+      "actual": 60204,
+      "max": 68000
+    },
+    "jsCssRaw": {
+      "actual": 1894889,
+      "max": 1895400
+    },
+    "otherJsCssRaw": {
+      "actual": 1890190,
+      "max": 1890400
+    },
+    "cleanDist": {
+      "actual": 3319297,
+      "max": 3400000
+    }
+  },
+  "login": {
+    "fast": {
+      "medianMs": 264,
+      "maxMs": 330,
+      "maxRequests": 22
+    },
+    "120ms": {
+      "medianMs": 986,
+      "maxMs": 1048,
+      "maxRequests": 22
+    },
+    "150ms": {
+      "medianMs": 1169,
+      "maxMs": 1194,
+      "maxRequests": 22
+    },
+    "150ms-slow-peer": {
+      "medianMs": 1174,
+      "maxMs": 1188,
+      "maxRequests": 20
+    },
+    "active-first": {
+      "medianMs": 1133,
+      "maxMs": 1149,
+      "maxRequests": 22
+    }
+  },
+  "workspaceMilliseconds": [
+    {
+      "group": 1,
+      "title": {
+        "median": 7.5,
+        "p95": 18.2,
+        "max": 21.2
+      },
+      "history": {
+        "median": 20.45,
+        "p95": 26.4,
+        "max": 31.2
+      },
+      "delta": {
+        "median": 14.3,
+        "p95": 15.6,
+        "max": 17.6
+      }
+    },
+    {
+      "group": 2,
+      "title": {
+        "median": 8.95,
+        "p95": 20.2,
+        "max": 22.8
+      },
+      "history": {
+        "median": 20.7,
+        "p95": 30.2,
+        "max": 36.6
+      },
+      "delta": {
+        "median": 14.4,
+        "p95": 15.8,
+        "max": 16.2
+      }
+    },
+    {
+      "group": 3,
+      "title": {
+        "median": 7.5,
+        "p95": 17.5,
+        "max": 21.1
+      },
+      "history": {
+        "median": 21.85,
+        "p95": 27.2,
+        "max": 31.4
+      },
+      "delta": {
+        "median": 14.0,
+        "p95": 15.7,
+        "max": 16.2
+      }
+    }
+  ],
+  "soakCommit": "4dcfcc596be497dc638702280c25e0352d7614b8",
+  "soak": {
+    "durationSeconds": 300,
+    "elapsedSeconds": 300.191,
+    "observer": "ASGI",
+    "users": 5,
+    "targets": 10,
+    "metadata": 1000,
+    "browserClients": 10,
+    "slowTargetMs": 250,
+    "faultIntervalSeconds": 30.0,
+    "restartEvery": 4,
+    "counts": {
+      "isolation": 108,
+      "faults": 7,
+      "revocations": 9,
+      "staleWrites": 27,
+      "runtimeRestarts": 2,
+      "catalog": 1550,
+      "transcript": 1549,
+      "events": 600
+    },
+    "errors": []
+  },
+  "extendedSoakCommit": "014c2f5eda702034bb99d0baa256d1490f14c9c3",
+  "extendedSoak": {
+    "durationSeconds": 600,
+    "elapsedSeconds": 600.017,
+    "observer": "ASGI",
+    "users": 5,
+    "targets": 10,
+    "metadata": 1000,
+    "browserClients": 10,
+    "slowTargetMs": 250,
+    "faultIntervalSeconds": 60.0,
+    "restartEvery": 4,
+    "intervalSeconds": 1.5,
+    "counts": {
+      "isolation": 216,
+      "faults": 7,
+      "revocations": 9,
+      "staleWrites": 27,
+      "runtimeRestarts": 2,
+      "catalog": 3130,
+      "transcript": 3128,
+      "events": 1200
+    },
+    "errors": [],
+    "p95Ms": {
+      "catalog": 539.188,
+      "transcript": 107.783,
+      "events": 181.277
+    },
+    "complete": true,
+    "run": "soak100-normal",
+    "delivery": {
+      "expected": 1800,
+      "matched": 1200,
+      "coalesced": 600,
+      "timeouts": 0,
+      "unexpected": 0
+    }
+  },
+  "highLoad": [
+    {
+      "durationSeconds": 600,
+      "elapsedSeconds": 411.95,
+      "observer": "ASGI",
+      "users": 5,
+      "targets": 10,
+      "metadata": 5000,
+      "browserClients": 10,
+      "slowTargetMs": 250,
+      "faultIntervalSeconds": 30.0,
+      "restartEvery": 4,
+      "intervalSeconds": 1.5,
+      "counts": {
+        "isolation": 136,
+        "faults": 10,
+        "revocations": 13,
+        "staleWrites": 40,
+        "runtimeRestarts": 3,
+        "catalog": 1906,
+        "transcript": 1902,
+        "events": 820
+      },
+      "errors": [
+        {
+          "stage": "读取历史",
+          "http": 409,
+          "count": 1
+        }
+      ],
+      "p95Ms": {
+        "catalog": 2406.109,
+        "transcript": 363.903,
+        "events": 171.773
+      },
+      "complete": false,
+      "run": "soak500-ok",
+      "delivery": {
+        "expected": 1220,
+        "matched": 820,
+        "coalesced": 400,
+        "timeouts": 0,
+        "unexpected": 0
+      }
+    },
+    {
+      "durationSeconds": 600,
+      "elapsedSeconds": 171.918,
+      "observer": "ASGI",
+      "users": 5,
+      "targets": 10,
+      "metadata": 5000,
+      "browserClients": 10,
+      "slowTargetMs": 250,
+      "faultIntervalSeconds": 30.0,
+      "restartEvery": 4,
+      "intervalSeconds": 1.5,
+      "counts": {
+        "isolation": 58,
+        "faults": 4,
+        "revocations": 5,
+        "staleWrites": 14,
+        "runtimeRestarts": 1,
+        "catalog": 803,
+        "transcript": 800,
+        "events": 340
+      },
+      "errors": [
+        {
+          "stage": "读取历史",
+          "http": 409,
+          "count": 3
+        }
+      ],
+      "p95Ms": {
+        "catalog": 2415.031,
+        "transcript": 406.355,
+        "events": 174.974
+      },
+      "complete": false,
+      "run": "soak500-repeat",
+      "delivery": {
+        "expected": 500,
+        "matched": 340,
+        "coalesced": 160,
+        "timeouts": 0,
+        "unexpected": 0
+      }
+    },
+    {
+      "durationSeconds": 265,
+      "elapsedSeconds": 20.651,
+      "observer": "ASGI",
+      "users": 5,
+      "targets": 10,
+      "metadata": 5000,
+      "browserClients": 10,
+      "slowTargetMs": 250,
+      "faultIntervalSeconds": 30.0,
+      "restartEvery": 1,
+      "intervalSeconds": 1.5,
+      "counts": {
+        "isolation": 10,
+        "faults": 0,
+        "revocations": 0,
+        "staleWrites": 0,
+        "runtimeRestarts": 0,
+        "catalog": 58,
+        "transcript": 57,
+        "events": 40
+      },
+      "errors": [
+        {
+          "stage": "读取历史",
+          "http": 409,
+          "count": 1
+        }
+      ],
+      "p95Ms": {
+        "catalog": 2819.46,
+        "transcript": 520.499,
+        "events": 126.396
+      },
+      "complete": false,
+      "run": "soak500-timing",
+      "delivery": {
+        "expected": 40,
+        "matched": 40,
+        "coalesced": 0,
+        "timeouts": 0,
+        "unexpected": 0
+      }
+    },
+    {
+      "durationSeconds": 135,
+      "elapsedSeconds": 20.873,
+      "observer": "ASGI",
+      "users": 5,
+      "targets": 10,
+      "metadata": 5000,
+      "browserClients": 10,
+      "slowTargetMs": 250,
+      "faultIntervalSeconds": 180.0,
+      "restartEvery": 1,
+      "intervalSeconds": 1.5,
+      "counts": {
+        "isolation": 10,
+        "faults": 0,
+        "revocations": 0,
+        "staleWrites": 0,
+        "runtimeRestarts": 0,
+        "catalog": 58,
+        "transcript": 57,
+        "events": 40
+      },
+      "errors": [
+        {
+          "stage": "读取历史",
+          "http": 409,
+          "count": 1
+        }
+      ],
+      "p95Ms": {
+        "catalog": 2686.537,
+        "transcript": 861.231,
+        "events": 156.287
+      },
+      "complete": false,
+      "run": "soak500-watch",
+      "delivery": {
+        "expected": 40,
+        "matched": 40,
+        "coalesced": 0,
+        "timeouts": 0,
+        "unexpected": 0
+      }
+    },
+    {
+      "durationSeconds": 170,
+      "elapsedSeconds": 170.333,
+      "observer": "ASGI",
+      "users": 5,
+      "targets": 10,
+      "metadata": 5000,
+      "browserClients": 10,
+      "slowTargetMs": 250,
+      "faultIntervalSeconds": 180.0,
+      "restartEvery": 1,
+      "intervalSeconds": 0.5,
+      "counts": {
+        "isolation": 130,
+        "faults": 0,
+        "revocations": 0,
+        "staleWrites": 0,
+        "runtimeRestarts": 0,
+        "catalog": 1862,
+        "transcript": 1862,
+        "events": 340
+      },
+      "errors": [],
+      "p95Ms": {
+        "catalog": 1706.443,
+        "transcript": 199.249,
+        "events": 166.378
+      },
+      "complete": true,
+      "run": "soak500-frame",
+      "delivery": {
+        "expected": 500,
+        "matched": 340,
+        "coalesced": 160,
+        "timeouts": 0,
+        "unexpected": 0
+      }
+    }
+  ],
+  "connectionBudget": [
+    {
+      "durationSeconds": 600,
+      "elapsedSeconds": 420.556,
+      "observer": "ASGI",
+      "users": 5,
+      "targets": 10,
+      "metadata": 1000,
+      "browserClients": 10,
+      "slowTargetMs": 250,
+      "faultIntervalSeconds": 30.0,
+      "restartEvery": 4,
+      "intervalSeconds": 1.5,
+      "counts": {
+        "isolation": 148,
+        "faults": 10,
+        "revocations": 13,
+        "staleWrites": 40,
+        "runtimeRestarts": 3,
+        "catalog": 2171,
+        "transcript": 2170,
+        "events": 840
+      },
+      "errors": [
+        {
+          "stage": "故障期间重连",
+          "http": 429,
+          "count": 1
+        }
+      ],
+      "p95Ms": {
+        "catalog": 623.492,
+        "transcript": 108.725,
+        "events": 188.455
+      },
+      "complete": false,
+      "run": "soak100-current",
+      "rateLimited": 1,
+      "faults": [
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 30.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 60.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 90.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 120.008
+        },
+        {
+          "kind": "runtimeRestart",
+          "offsetSeconds": 150.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 180.003
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 210.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 240.001
+        },
+        {
+          "kind": "runtimeRestart",
+          "offsetSeconds": 270.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 300.005
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 330.002
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 360.001
+        },
+        {
+          "kind": "runtimeRestart",
+          "offsetSeconds": 390.0
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 420.0
+        }
+      ]
+    },
+    {
+      "durationSeconds": 460,
+      "elapsedSeconds": 460.032,
+      "observer": "ASGI",
+      "users": 5,
+      "targets": 10,
+      "metadata": 1000,
+      "browserClients": 10,
+      "slowTargetMs": 250,
+      "faultIntervalSeconds": 30.0,
+      "restartEvery": 4,
+      "intervalSeconds": 1.5,
+      "counts": {
+        "isolation": 164,
+        "faults": 12,
+        "revocations": 15,
+        "staleWrites": 42,
+        "runtimeRestarts": 3,
+        "catalog": 2364,
+        "transcript": 2364,
+        "events": 920
+      },
+      "errors": [],
+      "p95Ms": {
+        "catalog": 589.705,
+        "transcript": 107.856,
+        "events": 177.031
+      },
+      "complete": true,
+      "run": "soak100-trace",
+      "rateLimited": 0,
+      "faults": [
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 30.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 60.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 90.002
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 120.0
+        },
+        {
+          "kind": "runtimeRestart",
+          "offsetSeconds": 150.012
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 180.0
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 210.002
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 240.007
+        },
+        {
+          "kind": "runtimeRestart",
+          "offsetSeconds": 270.0
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 300.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 330.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 360.001
+        },
+        {
+          "kind": "runtimeRestart",
+          "offsetSeconds": 390.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 420.001
+        },
+        {
+          "kind": "targetDisconnect",
+          "offsetSeconds": 450.0
+        }
+      ]
+    }
+  ],
+  "browser": {
+    "interaction": [
+      {
+        "openMs": 108,
+        "reads": 3,
+        "responses": 0,
+        "layoutOpenMs": 73,
+        "layoutBurstMs": 70,
+        "layoutCount": 38
+      },
+      {
+        "inlineBurstReads": 0,
+        "inlineShortApprovalLazy": true,
+        "inlineDraftPreserved": true
+      }
+    ],
+    "latency": [
+      {
+        "openMs": 439,
+        "submitMs": 462,
+        "firstRenderMs": 409,
+        "clickToCloseMs": 7
+      }
+    ],
+    "timeline": [
+      {
+        "device": "desktop",
+        "switching": {
+          "switches": 20,
+          "subscribed": 20,
+          "sockets": 1,
+          "growth": 0,
+          "reopened": null
+        }
+      },
+      {
+        "device": "desktop",
+        "reading": {
+          "drift": 0.4,
+          "jumped": false,
+          "followed": true,
+          "ordered": true,
+          "getCount": 3,
+          "beforeJump": 2,
+          "bytes": 1612,
+          "cursor": true,
+          "gaps": 0,
+          "duplicates": 0
+        }
+      },
+      {
+        "device": "desktop",
+        "count": 100,
+        "writes": 101,
+        "paintP95": 20.5,
+        "echoP95": 97.5,
+        "missing": 0,
+        "duplicates": 0,
+        "longTasks": 0,
+        "blank": 0,
+        "replaced": 0
+      },
+      {
+        "device": "mobile",
+        "switching": {
+          "switches": 20,
+          "subscribed": 20,
+          "sockets": 1,
+          "growth": 0,
+          "reopened": false
+        }
+      },
+      {
+        "device": "mobile",
+        "reading": {
+          "drift": 0.4,
+          "jumped": false,
+          "followed": true,
+          "ordered": true,
+          "getCount": 3,
+          "beforeJump": 2,
+          "bytes": 1612,
+          "cursor": true,
+          "gaps": 0,
+          "duplicates": 0
+        }
+      },
+      {
+        "device": "mobile",
+        "count": 100,
+        "writes": 101,
+        "paintP95": 19.5,
+        "echoP95": 95.1,
+        "missing": 0,
+        "duplicates": 0,
+        "longTasks": 0,
+        "blank": 0,
+        "replaced": 0
+      }
+    ]
+  }
+}

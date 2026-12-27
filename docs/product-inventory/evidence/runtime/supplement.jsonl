@@ -1,0 +1,2 @@
+{"id":"L01","keys":["F18-115","W19-792","W19-793"],"steps":"在原会话应用确认层依次合成背景按下、取消、抬起和点击，再按 Escape。","result":"指针中断后确认层仍在，按键关闭时写入计数为零。","boundary":"仅合成事件，不代替真实手势和焦点核对。","localOnly":true,"adapted":"b1b5447784e28af4c88833b8e3059b98e1c3e8175f039c23afefb366a99d1c34","assertions":[1,1]}
+{"id":"L02","keys":["F21-136","W24-784","W24-785"],"steps":"打开系统设置的交互页，从默认倒序切为正序，再改回倒序并关闭。","result":"选择值依次为 reverse、forward、reverse。","boundary":"只覆盖选择值，持久化另核。","localOnly":true,"adapted":"b1b5447784e28af4c88833b8e3059b98e1c3e8175f039c23afefb366a99d1c34","assertions":[1,1,1]}

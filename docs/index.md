@@ -44,6 +44,7 @@
 
 ## 开发与验收
 
+- [统一产品功能清单](product-inventory/README.md)按业务、页面、接口和验收条件检索，附[开发队列](product-inventory/reports/gaps.md)、[验证证据](product-inventory/reports/verification.md)与[维护规范](product-inventory/MAINTENANCE.md)。
 - [单一服务实施与验证](single-service-implementation.md)记录当前改动、接口调整、保留的存储格式和发布状态。
 - [单一服务代码审查与清理清单](single-service-code-review.md)（2026-12-26）列出 Local 退役残留、Central 去名边界、前后端一致性、架构及工作台体验问题，附复现步骤和验收建议。
 - [商用交付评估](commercial-readiness-assessment.md)汇总优化前的风险、故障复现、性能基线与证据限制。[目录选择上线前的评估存档](commercial-readiness-review.md)保留早期数据。

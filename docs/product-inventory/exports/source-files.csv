@@ -1,0 +1,747 @@
+﻿主线文件,归类,审核领域,总单元,归属功能,公共或专用,测试声明,断言,Git 对象,用途与边界
+.github/ISSUE_TEMPLATE/bug_report.yml,项目规范,F04 F23 F24,0,0,0,0,0,86d525f886ef499e3b515c5484b8a5af82db35d5,协作、安全、问题提交和发行限制，无产品运行分支
+.github/workflows/ci.yml,构建,F24,20,20,0,0,0,95aa44d964845080f6f09a2e5966a2db07445b59,仓库忽略、质量与构建命令，不直接执行会话
+.github/workflows/linux-release.yml,构建,F24,32,32,0,0,0,3c35947c2b3094375eebe53eb317562d82050872,仓库忽略、质量与构建命令，不直接执行会话
+.gitignore,构建,F24,0,0,0,0,0,145abd5e8dd3298209aa10ffb9af6df9817e6fae,仓库忽略、质量与构建命令，不直接执行会话
+AGENTS.md,项目规范,F04 F23 F24,12,0,12,0,0,26499bec2490a42f83fbdfe597f1a02f4798df48,协作、安全、问题提交和发行限制，无产品运行分支
+CHANGELOG.md,发布记录,F24,27,0,27,0,0,dbf322a973d2944e627580f22a1954f55bf6c4da,版本记录描述各自历史快照，不作为当前能力承诺
+LICENSE,许可,F24,0,0,0,0,0,f288702d2fa16d3cdf0035b15a9fcbc552cd88e7,许可声明，无运行路径
+Makefile,构建,F24,6,6,0,0,0,f37c0f1e805b22ff35b08e005f2f4fed000ca1bd,仓库忽略、质量与构建命令，不直接执行会话
+README.md,指南,F01 F09 F10 F21 F24,15,0,15,0,0,156c45bba0413f2dd86e7d3cf7bb4ac4562e480f,入口、安装与升级条件、会话排序和菜单，能力按源码逐项核对
+SECURITY.md,项目规范,F04 F23 F24,1,0,1,0,0,bf65430008528eda7e47ed3778c2eb005a66f9a8,协作、安全、问题提交和发行限制，无产品运行分支
+backend/codex_rc/__init__.py,实现,F01 F24,1,1,0,0,0,acd5b99338b1a4506e6ad81026f3fffb9ec96f98,包版本、进程编排与信号
+backend/codex_rc/__main__.py,实现,F01 F24,90,90,0,0,0,3be07b6f63a2527bd166db23e637734f9a0474ca,包版本、进程编排与信号
+backend/codex_rc/async_questions.py,实现,F15,141,141,0,0,0,6ec3d0db097e23351761e314afafe32507630d69,异步问题、子会话审批和交互同步
+backend/codex_rc/attachments.py,实现,F12 F13,61,61,0,0,0,bf7a62f63827b931af4a7ec8fff7c6b17a380070,消息限额和附件校验
+backend/codex_rc/audit.py,实现,F23,105,105,0,0,0,47777cbd1214db77e2494091432a9b134c2324c7,审计导出、校验与轮转
+backend/codex_rc/child_approvals.py,实现,F15,203,203,0,0,0,a268fd0bf0ce0540b64b5dd52fd5f7e1203e64f2,异步问题、子会话审批和交互同步
+backend/codex_rc/cli.py,实现,F01 F03 F05 F06 F23 F24,227,227,0,0,0,d353bd3dd774bae4fd8f539e5f0865bc8c31df96,统一运维命令调度与配置上下文
+backend/codex_rc/collaboration.py,实现,F18,123,123,0,0,0,047ac735a9412ec8288a836d565022b384f437ed,任务目标、计划模式、提案和工具
+backend/codex_rc/config.py,实现,F01,18,18,0,0,0,a3a7b5c3df90f9d4542231a8b3860462038728ca,服务配置解析和进程互斥
+backend/codex_rc/config_file.py,实现,F01,130,130,0,0,0,796249a693953fe58a24a5acf5f704aeea5af5ef,服务配置解析和进程互斥
+backend/codex_rc/desktop.py,历史保留,F01 F24,196,196,0,0,0,1f32cf54cd507dbbbab1250c60845a117188de76,保留的 Windows 控制窗与子进程，主线不发行桌面服务
+backend/codex_rc/desktop_service.py,历史保留,F01 F24,60,60,0,0,0,90bdc0a4d3c839bb2e2b78977e402beaafd370db,保留的 Windows 控制窗与子进程，主线不发行桌面服务
+backend/codex_rc/domain.py,实现,F09 F12 F13 F14 F15 F16 F17 F18 F19 F23,1370,1370,0,0,0,df6d034ef7d3cb89367bf699dd52daa99d244379,会话与交互公共领域投影、资源预算及冲突
+backend/codex_rc/events.py,实现,F14 F20 F24,137,137,0,0,0,139adc309a6d3a2537cb4891172b5c747d9641da,工作台和终端事件模型与契约导出
+backend/codex_rc/goal_files.py,实现,F18,155,155,0,0,0,ab7809a77315de1a39a241c48967b7ff76f4ebd6,任务目标、计划模式、提案和工具
+backend/codex_rc/goal_idle.py,实现,F18 F23,55,55,0,0,0,3019cd06ebf8c616266d0ac26df4ab4712aa12b0,原目标空闲重拟的轮次、队列、事件序号和写前复查
+backend/codex_rc/goal_usage.py,实现,F18,32,32,0,0,0,6b9cb953cff886aeb917483057c18150478b3ad0,目标版本、原生令牌量与用时通知的同目标核验
+backend/codex_rc/history_loading.py,实现,F16 F17,117,117,0,0,0,6033a5b795dfcceefaf09e3655737d1de8c461b6,历史分页、缓存和正文查询
+backend/codex_rc/history_search.py,实现,F16 F17,105,105,0,0,0,86e84c899f6a234a899aa2b268e9acb1a4b07884,历史分页、缓存和正文查询
+backend/codex_rc/http_contract.py,契约,F23 F24,42,42,0,0,0,8f041bfa5e4ed50cea8284380cc46f0411d80e5c,HTTP 契约声明与响应类型，独立于业务操作核验
+backend/codex_rc/instance.py,实现,F01,2,2,0,0,0,46e269b1f3ca43bc6860c9bb02ce0c70d9e30643,服务配置解析和进程互斥
+backend/codex_rc/lifecycle.py,实现,F10,433,433,0,0,0,7fe94f161af345b17428b8fb5a817da4fa461464,生命周期约束与删除检查
+backend/codex_rc/message_limits.py,实现,F01 F12 F13,23,23,0,0,0,d288c89bda2e3923faac861748ce914306aeb2f5,部署限额、消息和附件校验
+backend/codex_rc/monitor.py,实现,F24,212,212,0,0,0,a9d11570dae10547deeeb7ad1535f25fa3f221e6,运行指标及备份恢复、变更验收
+backend/codex_rc/offline_upgrade.py,实现,F24,61,61,0,0,0,f584f646d147f5d2eb8e8de9927afebd93d27afb,停服后创建可回退的离线备份及迁移副本，检查授权和显式放行边界
+backend/codex_rc/passwords.py,实现,F02 F03,49,49,0,0,0,9a421b7f957555a1e6c6fb76ccde9264ce171183,密码策略、摘要与验证
+backend/codex_rc/plan_proposals.py,实现,F18,178,178,0,0,0,2b839a971eb10bacbdf49090885e7634002fedd8,任务目标、计划模式、提案和工具
+backend/codex_rc/plan_tool.py,实现,F18,159,159,0,0,0,d69eed589677d7e84fcae7d71d7bfeb9e20b5b17,任务目标、计划模式、提案和工具
+backend/codex_rc/platform/__init__.py,实现,F01 F24,18,18,0,0,0,caed776c3134f76d6ff59beca4967536738f8225,运行系统分派、私有路径、锁与文件发布
+backend/codex_rc/platform/linux.py,实现,F01 F24,81,81,0,0,0,a9de5dcd76b0fe7207ee388ce7745ad38271509a,运行系统分派、私有路径、锁与文件发布
+backend/codex_rc/platform/windows.py,历史保留,F01 F24,284,284,0,0,0,7dd42aec2cbe12db08d517fdae1581f0f3cfc307,保留 Windows 文件权限及用户态运行适配，非现行发行入口
+backend/codex_rc/portable.py,实现,F01 F03 F24,259,259,0,0,0,34b90fc3a59ad3b52e14715f80df77477ac5618d,单文件服务初始化、预检及首次授权
+backend/codex_rc/prompt_library.py,实现,F21,37,37,0,0,0,1986fc32b97369ee6f91bd0d4b3e3ae7e9a124e5,个人提示词存取和版本
+backend/codex_rc/recovery.py,实现,F24,267,267,0,0,0,413816b21f34f5e0582bec47173809ecba6ddb2e,运行指标及备份恢复、变更验收
+backend/codex_rc/release_journal.py,实现,F24,94,94,0,0,0,10c40f3fea3285031de2ba8cfe6de3b453885aed,运行指标及备份恢复、变更验收
+backend/codex_rc/release_probe.py,实现,F24,61,61,0,0,0,c174b1730c62cdc4c1cdbba4abc8434732a3e3a4,运行指标及备份恢复、变更验收
+backend/codex_rc/rpc.py,实现,F08 F14 F15,196,196,0,0,1,3100d3c78a5b37c9d1f32b44bfa89852bdea0e8f,原生协议请求、进度和服务端反向请求
+backend/codex_rc/schemas.py,类型,F09 F10 F12 F13 F14 F15 F16 F18 F19,219,219,0,0,0,8481e2d9913e982a66cafb59299f149e4fe762c5,会话、消息、交互及查询的公共模型
+backend/codex_rc/server/__init__.py,基础设施,F01,0,0,0,0,0,59073e992f80dbfb0fb3cb3463aa03d3a46833c6,服务包命名边界，业务入口在 web 模块
+backend/codex_rc/server/accounts.py,实现,F02 F03,370,370,0,0,0,f2a04c36e660b42fc9f07cd7632537003295cff8,账号生命周期、身份恢复与离职清理
+backend/codex_rc/server/appearance.py,实现,F21 F22,179,179,0,0,0,2b5f67afd1ffdd540ff1b954c97ba066a19b6b3f,外观、个人设置、会话偏好与清理
+backend/codex_rc/server/auth.py,实现,F02 F04,187,187,0,0,0,96fd0d5a2b0b57a254ad14040e010331c2a1eb3a,登录、浏览器代次及对象身份复核
+backend/codex_rc/server/backup.py,实现,F24,282,282,0,0,0,59f2774ad9753d67c441a0f95773bd4136969e72,私有快照、恢复准备及会话密钥
+backend/codex_rc/server/browser_login.py,实现,F02 F04,36,36,0,0,0,e69f35875faaab367802d0c25833267c2e1534ff,登录、浏览器代次及对象身份复核
+backend/codex_rc/server/budget.py,实现,F23,85,85,0,0,0,c90f28bc2ee3fa7199653889b035e1e77043e236,读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/catalog.py,实现,F09 F11 F15 F16 F17 F18 F19,594,594,0,0,0,6f3a5477ca7d74b8ad443f4a378c143eb8a1f8dd,目标目录、历史查询与详情 API
+backend/codex_rc/server/config.py,实现,F01 F05,232,232,0,0,0,3f590555bfe6678334d16bff7db1a3157222b1d8,服务端环境配置和 SSH 信任范围
+backend/codex_rc/server/connection_attempts.py,实现,F07,8,8,0,0,0,f9f61dee0244af01f24be6fb38cbae472e9f5515,认证尝试、限流与绑定保护
+backend/codex_rc/server/connection_policy.py,实现,F07,89,89,0,0,0,29faecb63d00da6f1a5c90a2186c463248908ddd,认证尝试、限流与绑定保护
+backend/codex_rc/server/connections.py,实现,F04 F05 F06 F07 F08,186,186,0,0,0,a94ea09cdac1ef82070f4e86dd38119d9c61b1dd,授权环境生命周期总协调
+backend/codex_rc/server/controls.py,实现,F10 F11 F12 F15 F18 F19 F23,731,731,0,0,0,3de669406663892ebbf1ac24bacccd47b5ab4cdb,对象写操作与解析请求 API
+backend/codex_rc/server/device_recovery.py,实现,F07,77,77,0,0,0,97a612bbe79ddb031a232784ca0eeba45b95f5aa,保存 SSH 目标的恢复偏好、故障退避和后台启动占用
+backend/codex_rc/server/directory_tree.py,实现,F11,224,224,0,0,0,3d40a97181563c0f21a66623c275f7f672ec863b,SFTP 目录、路径签名、项目文件写入
+backend/codex_rc/server/environments.py,实现,F05 F06 F07,165,165,0,0,0,822dd45163733d26f021d907525b0bafa612de60,目标登记、认证材料与连接管理 API
+backend/codex_rc/server/events.py,实现,F14 F22 F24,290,290,0,0,0,a805684d1fa30741f45fa4e30a69fd15cec5e7b2,工作台事件、前台可见性与升级通知
+backend/codex_rc/server/first_use_ssh.py,实现,F05,143,143,0,0,0,42a2a85cf40467e4565fd0bc463aa21f5250dfe6,首次主机身份确认、地址和信任记录
+backend/codex_rc/server/goal_attachments.py,实现,F18,64,64,0,0,0,3340c4d4b4f6df98e6ece04b908e011b89ca9e3c,目标附件、启动与计划历史和释放
+backend/codex_rc/server/goal_start.py,实现,F18,67,67,0,0,0,af6f1ba3e65e13e00c99e9a519d901ab0bb06aa5,目标附件、启动与计划历史和释放
+backend/codex_rc/server/history_channel.py,实现,F16,134,134,0,0,0,9e1c92381b1c16cba97d4d70c57a87818f99ffed,只读历史专用通道
+backend/codex_rc/server/interaction_claims.py,实现,F15,119,119,0,0,0,567764a9fd8460880da3ae2c0bf7df766af04dac,人工响应占用与问题异步关闭
+backend/codex_rc/server/live_transcript.py,实现,F14,95,95,0,0,0,931b3d58b0993a1b1e2ae2064b14b650b53a8da7,正文增量订阅、快照与推送
+backend/codex_rc/server/notifications.py,实现,F22,352,352,0,0,0,b1f54dbdf7308b36d74576e36d84c91fa1dc9ed0,推送配置、通知队列与工单定位
+backend/codex_rc/server/offboarding.py,实现,F02 F03,91,91,0,0,0,d2953591566812d54f47c8aeada3daed778447d3,账号生命周期、身份恢复与离职清理
+backend/codex_rc/server/operation_batches.py,实现,F23,76,76,0,0,0,f6816996a545f98b57deda9c4bb830da83910e8c,读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_capacity.py,实现,F23,10,10,0,0,0,ef66742a4ce7227d0751fe71797f545e60f691ee,读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_execution.py,实现,F23,399,399,0,0,0,668b524c088f08fc593e4b68473661bb5f27458e,读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_journal.py,实现,F23,255,255,0,0,0,2a495dd7d310c21eff6e7ea2dd77f3dd3a03afff,读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_recovery.py,实现,F23,119,119,0,0,0,ce68c83712cabb915f66f383907797e951a5c548,读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/operation_writer.py,实现,F23,83,83,0,0,0,f249df27b48fe0c6a6af64e689eb4c4ddfbb494f,读写容量、操作登记、查证、恢复、批处理和幂等
+backend/codex_rc/server/ownership.py,实现,F04 F05 F07,177,177,0,0,0,2a42a5d19c2450a48dd7cf1fa84e454d90a9c3b1,本机账号限定、目标授权与撤销
+backend/codex_rc/server/personal.py,实现,F21 F22,50,50,0,0,0,74efb63302560f4a4ecd3807b8585a74894a231d,外观、个人设置、会话偏好与清理
+backend/codex_rc/server/plan_history.py,实现,F18,103,103,0,0,0,e5f24e375f2afa63c52b9aeceee262df822acde3,目标附件、启动与计划历史和释放
+backend/codex_rc/server/plan_release.py,实现,F18,125,125,0,0,0,93898e776ec2039caa88c882c7024de9dce25e7c,目标附件、启动与计划历史和释放
+backend/codex_rc/server/preferences.py,实现,F09 F21 F22,347,347,0,0,0,64db2bf86549097662262bc95b795d2a9f3ed3e6,目标偏好与会话排序入口、账号复验、并发和阅读
+backend/codex_rc/server/project_files.py,实现,F11,180,180,0,0,0,f4c5aa1e2ae84cd1ba05ebde37a18c2a62d4a0a9,SFTP 目录、路径签名、项目文件写入
+backend/codex_rc/server/provision.py,实现,F03 F05 F06,89,89,0,0,0,db3776bfd3189c68ed5c39d7c091656894e342f8,离线管理、授权与密钥初始化
+backend/codex_rc/server/question_dismissals.py,实现,F15,105,105,0,0,0,4b54d687a7f3cea86757d39a4c147e74c20b218f,人工响应占用与问题异步关闭
+backend/codex_rc/server/registry.py,实现,F04 F05 F07,340,340,0,0,0,37c555af72d2cfd7847137f9f6105e1a1952840d,本机账号限定、目标授权与撤销
+backend/codex_rc/server/release_notices.py,实现,F24,109,109,0,0,0,a8c1241a4e88894665161adb17f344ee8e2e4e16,更新检查、缓存和任务发布
+backend/codex_rc/server/repository.py,实现,F01 F02 F03 F04 F05 F06 F07 F21 F22 F23 F24,405,382,23,0,0,a3ebc085fa4f089916018c7a600668a423aff266,数据库初始化、迁移和账号事务，按表与方法归属
+backend/codex_rc/server/runtime.py,实现,F07 F08 F09 F14 F15,712,712,0,0,0,b00705e00a5a208c999396b428016f2fd5bb7bfe,连接存续、目录扫描、事件与交互同步
+backend/codex_rc/server/schemas.py,类型,F02 F03 F05 F06 F07 F09 F10 F11 F12 F15 F16 F18 F19 F21 F22 F23,267,267,0,0,0,22a3ad95b714e29058e889d7bc9c35f1ad884008,v2 请求、响应和验证字段
+backend/codex_rc/server/scoped_cursor.py,实现,F09 F16 F23,27,27,0,0,0,ba4fa60d41b903b602c5388a96adfdf63e3c3126,跨页查询游标的所有者和作用域约束
+backend/codex_rc/server/services.py,实现,F01 F04 F05 F07 F09 F10 F12 F15 F16 F18 F19 F23,56,56,0,0,0,1b6f0c21fd59719ec705b8d1981a3d2dea51a132,授权服务编排、快照预算与资源释放
+backend/codex_rc/server/session_keys.py,实现,F24,50,50,0,0,0,fdb3871e2dce058f1bb2984e4daf317dd4cb053e,私有快照、恢复准备及会话密钥
+backend/codex_rc/server/session_order.py,实现,F09 F21 F23,147,147,0,0,0,f0e56a7b581c81c36899068d4bc872c37b658a27,同分区会话排序的请求约束、逐目标复验、同一事务提交和冲突回滚
+backend/codex_rc/server/sftp_paths.py,实现,F11,19,19,0,0,0,ee897a7a63442c39bbe942614a962df31a75315d,SFTP 目录、路径签名、项目文件写入
+backend/codex_rc/server/ssh_connector.py,实现,F05 F06 F07 F08,354,354,0,0,0,1c8c30b414a6e26b7b81fb357e9e1f8890e143f9,SSH 认证、原生后台连接与主机校验
+backend/codex_rc/server/ssh_credentials.py,实现,F06 F24,54,54,0,0,0,0ebfc842373f000288a050299fa9f26a2d9ca96e,凭据、保管与轮换
+backend/codex_rc/server/terminal.py,实现,F20,337,337,0,0,0,d1fd338fd6a105da32ef57cd0e2962f48a355357,独立 SSH 终端、复用与状态
+backend/codex_rc/server/terminal_mux.py,实现,F20,67,67,0,0,0,a5113d3263f4af791425e634172ccd1ac677bbad,独立 SSH 终端、复用与状态
+backend/codex_rc/server/terminal_status.py,实现,F20,136,136,0,0,0,e45e8d0cda01de11ef1019a714fd44523f5551fb,独立 SSH 终端、复用与状态
+backend/codex_rc/server/thread_preferences.py,实现,F09 F21,192,192,0,0,0,739208eec5c657d549f0eacf61569d1059a46f3d,偏好数据与服务端序位、删除引用清理
+backend/codex_rc/server/thread_store.py,实现,F09 F16 F21,138,138,0,0,0,bdad67c18edd4b502d7f31e56098390d04d55d36,线程级存储、阅读位置与归属
+backend/codex_rc/server/trusted_hosts.py,实现,F05,152,152,0,0,0,bf071ac8f4eb23c96672caeef8a02157e8db3865,首次主机身份确认、地址和信任记录
+backend/codex_rc/server/update_state.py,实现,F24,238,238,0,0,0,44e3e08f028b35994c8f72c83b6c75339013300a,更新检查、缓存和任务发布
+backend/codex_rc/server/updates.py,实现,F24,103,103,0,0,0,e6f37924d3fe06978f74d4ca866ef5187099c0dc,更新检查、缓存和任务发布
+backend/codex_rc/server/vault.py,实现,F06 F24,285,285,0,0,0,3b57d7007303168b19d24a9947cfb7861d18c320,凭据、保管与轮换
+backend/codex_rc/server/vault_rotation.py,实现,F06 F24,156,156,0,0,0,2795707b900af0a62cbf3fc97ab83905224b47a2,凭据、保管与轮换
+backend/codex_rc/server/web.py,实现,F01 F02 F03 F04 F05 F07 F14 F21 F22 F23 F24,448,448,0,0,0,5c7864da711fdf13334f3a73e3e00aa1934a1d38,HTTP 服务生命周期、身份、公共入口与路由装配
+backend/codex_rc/server/web_identity.py,实现,F02 F04,17,17,0,0,0,15e8dd0c6cc6dcec4ddbfac0e090e7e8c6a3e074,登录、浏览器代次及对象身份复核
+backend/codex_rc/session_commands.py,实现,F10 F12 F15 F19,214,213,1,0,0,215f35593ee8d15003e7f513110548f104bb9dd1,派发用户消息和控制、交互及设置
+backend/codex_rc/session_history.py,实现,F16 F17,328,328,0,0,0,d5b819420dc9ee500a6df4b7cadcf12b65b21837,历史分页、缓存和正文查询
+backend/codex_rc/session_scan.py,实现,F09 F14 F15,421,420,1,0,0,44ee4bfe82721d658d9f0aec6a107c3cc3bb3796,已加载目录、状态与原生订阅
+backend/codex_rc/sessions.py,实现,F09 F10 F12 F14 F15 F16 F18 F19,698,697,1,0,0,e97b8565ca648445a6c84351e0aeae0a7953cdcd,原生会话总协调和事件分流
+backend/codex_rc/static_assets.py,实现,F01 F24,59,59,0,0,0,5e7befe1230662eea8d7350263af647bb9815517,公开资源、指纹与压缩响应
+backend/codex_rc/transport.py,实现,F08,15,15,0,0,0,d45877f3d5e52c8b339f3d221bf2b8dc29ecc5d0,SSH 原生传输、代理与通道
+backend/codex_rc/usage.py,实现,F19,467,467,0,0,0,6bb8f81fe33e2e9d4b728ad8f2df14f2eb12f735,账户、配额与用量读模型
+backend/codex_rc/workspaces.py,实现,F10 F11 F18,339,339,0,0,0,a35bb68b4967eb21cd3daf3c7287e7c265ca8bb8,授权目录、新会话和目标操作
+docs/api-v2.json,生成契约,F09 F21 F23 F24,0,0,0,0,0,bf275745fbdc161da22aa7f49bd276c397df8b49,114 个 HTTP 操作另逐条关联，模型由导出器生成
+docs/architecture-overview.md,设计与历史,F01 F04 F08 F09 F14 F23,21,0,21,0,0,b6dcf9f48cf14870ebbe58af7c5b36f8cb46b7d4,架构与演进背景，和运行分支分别核验
+docs/architecture-quality-baseline.md,设计与历史,F01 F04 F08 F09 F14 F23,16,0,16,0,0,fe2bd32b92e175e56f379a23ef56468119d5ee69,架构与演进背景，和运行分支分别核验
+docs/architecture-quality-roadmap.md,设计与历史,F01 F04 F08 F09 F14 F23,23,0,23,0,0,6e87806ed159e8a4a443d19ef10b224157751544,架构与演进背景，和运行分支分别核验
+docs/auth-p0-a0-audit.md,设计与历史,F02 F23,9,0,9,0,0,f9f5d29b62dfc3fb952810a835eac5868a7822f9,身份预算、分阶段变更和协调器决策
+docs/auth-p0-a1-coordinator.md,设计与历史,F02 F23,4,0,4,0,0,cb6ffa002601e6b60eafe45c4581c98548302467,身份预算、分阶段变更和协调器决策
+docs/auth-p0-a2-read-path.md,设计与历史,F02 F23,4,0,4,0,0,a9c6180ca1b6571b9fab2a06fe9bc23668970fb4,身份预算、分阶段变更和协调器决策
+docs/auth-p0-a3-write-path.md,设计与历史,F02 F23,6,0,6,0,0,b816e57d7e2276d70cc2581d35b13e6145d3b957,身份预算、分阶段变更和协调器决策
+docs/auth-p0-a4-startup.md,设计与历史,F02 F23,4,0,4,0,0,aa4cd6ce8fbf842e773a4e0e94e5abf5cadafb38,身份预算、分阶段变更和协调器决策
+docs/auth-p0-a5-final.md,设计与历史,F02 F23,8,0,8,0,0,c3a20bea44915f8703828939b26ff8db3c427e1e,身份预算、分阶段变更和协调器决策
+docs/browser-login-and-ssh-terminal-plan.md,设计与历史,F02 F04 F05 F07 F08 F20,35,0,35,0,0,3f54954b99132923e8836734a3a129f27e8b1342,历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-account-environments.md,设计与历史,F02 F04 F05 F07 F08 F20,10,0,10,0,0,f68a1fe75af7c4bfcd49c5b0bc6de9874ddc935d,历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-development-validation.md,设计与历史,F23 F24,19,0,19,0,0,4adbfc2451e7f0b5349c2f10c75374acb73b48db,历史发布与优化阶段的核验边界
+docs/central-feature-matrix.md,设计与历史,F09 F10 F13 F15 F18 F19,2,0,2,0,0,2f8595811a8c43a1bb113d476a78afa25529b304,历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/central-local-target.md,设计与历史,F02 F04 F05 F07 F08 F20,7,0,7,0,0,fca97d8b6a583635956bc5547255de738fa4d679,历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-m0-adr.md,设计与历史,F01 F04 F08 F09 F14 F23,6,0,6,0,0,e302ecdcc633b1e9ee1f314cbb98229fd87d10ee,架构与演进背景，和运行分支分别核验
+docs/central-m2-transport.md,设计与历史,F02 F04 F05 F07 F08 F20,6,0,6,0,0,083e64f720d46e0a92e0e7cd6d0c9083d7e2a288,历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-m3-foundation.md,设计与历史,F02 F04 F05 F07 F08 F20,3,0,3,0,0,ae7a35eb80e7ca85d088c4003b14dc00e2342aff,历史账户、SSH 与终端设计，旧本机直连不计入现行产品
+docs/central-m6-workspace.md,设计与历史,F09 F12 F15 F16 F21 F22,4,0,4,0,0,8a4d33b1f0759c47b20662b2c2c3e08fcb34500c,前端、会话体验和移动端设计，按现行实现判定
+docs/central-m7-operations.md,设计与历史,F23 F24,8,0,8,0,0,585452bcdae2a234037052d058139c204edc5c09,历史发布与优化阶段的核验边界
+docs/central-m8-candidate.md,设计与历史,F23 F24,22,0,22,0,0,c95936a63bcb6c2883716820e9a9d765189d7359,历史发布与优化阶段的核验边界
+docs/centralized-server-development-plan.md,设计与历史,F01 F04 F08 F09 F14 F23,47,0,47,0,0,ea77bcfc7ccd2a0a22214b8688c42c8ea1b175c1,架构与演进背景，和运行分支分别核验
+docs/commercial-optimization-plan.md,设计与历史,F23 F24,7,0,7,0,0,0bf0767f345bde497c60f625b219905cf204b820,历史发布与优化阶段的核验边界
+docs/commercial-p0-verification.md,设计与历史,F23 F24,7,0,7,0,0,1feaecac709579f4b7e19f4f0e5ea38e879dabe2,历史发布与优化阶段的核验边界
+docs/commercial-plan-a-writes.md,设计与历史,F04 F07 F12 F14 F15 F23,9,0,9,0,0,b29986becf50fdcb91b0eb3413b98038edaec37f,授权、一致性、写入和事件改造历史
+docs/commercial-plan-b-runtime.md,设计与历史,F04 F07 F12 F14 F15 F23,13,0,13,0,0,c5a57edee16a69130f8efb92b2e546ed2b24d88d,授权、一致性、写入和事件改造历史
+docs/commercial-plan-c-workspace.md,设计与历史,F09 F12 F15 F16 F21 F22,9,0,9,0,0,aad5b7892124cb9faa46080f92f873f31f9faba1,前端、会话体验和移动端设计，按现行实现判定
+docs/commercial-plan-d-delivery.md,设计与历史,F23 F24,9,0,9,0,0,2817fe446fb095dd5a3ab25f87984d16840baec9,历史发布与优化阶段的核验边界
+docs/commercial-readiness-assessment.md,设计与历史,F23 F24,21,0,21,0,0,b1d3567d9c6e818733c465d5a6242f5592d9b5c3,历史发布与优化阶段的核验边界
+docs/commercial-readiness-review.md,设计与历史,F23 F24,19,0,19,0,0,6b9535826c2eca02a3f8e375b56fc427755bfd39,历史发布与优化阶段的核验边界
+docs/conversation-timeline-design.md,设计与历史,F09 F12 F15 F16 F21 F22,27,0,27,0,0,dd6f623b2b472654547a1ddcb982072f6cbc40e4,前端、会话体验和移动端设计，按现行实现判定
+docs/data-consistency-audit.md,设计与历史,F04 F07 F12 F14 F15 F23,6,0,6,0,0,e2ff01960bbbddd42cc988c5e448399be54d04db,授权、一致性、写入和事件改造历史
+docs/deployment-reference.md,指南,F01 F24,13,0,13,0,0,e590850f141dc54707ff32a925e1993728968607,使用说明、部署示例与导航，需回查固定源码
+docs/design.md,设计与历史,F01 F04 F08 F09 F14 F23,31,0,31,0,0,4c1299c63314cc1356224ccf056ac824673535fb,架构与演进背景，和运行分支分别核验
+docs/development-plan.md,设计与历史,F01 F04 F08 F09 F14 F23,14,0,14,0,0,c7521b5186fc8a6d88c1edf1856d3db1d79bf155,架构与演进背景，和运行分支分别核验
+docs/enterprise-performance.md,设计与历史,F23 F24,7,0,7,0,0,b7401c84986311992f7708515792c66fddb4a71a,历史发布与优化阶段的核验边界
+docs/enterprise-refactor-design.md,设计与历史,F01 F04 F08 F09 F14 F23,9,0,9,0,0,66d5b9dfd4cf017f6c4e1fd43946289662bd38da,架构与演进背景，和运行分支分别核验
+docs/enterprise-refactor-work-plan.md,运维资料,F01 F23 F24,36,0,36,0,0,493b2bef3124234e2ef3a5dfd06531395ded419e,部署、验收与持续维护说明
+docs/events-v2.json,生成契约,F14 F20 F24,0,0,0,0,0,591f2d017abd4b8e54a3c1672315d69061f13f5e,双向 WS 消息和关闭语义逐项核查
+docs/extension-development-plan.md,设计与历史,F09 F10 F13 F15 F18 F19,45,0,45,0,0,159cac0e7203d79038c73d629aa80082c782b800,历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/extension-validation.md,设计与历史,F23 F24,32,0,32,0,0,d8d9527456493d3cfcd9a38b943d02085a1507e5,历史发布与优化阶段的核验边界
+docs/frontend-unification-plan.md,设计与历史,F09 F12 F15 F16 F21 F22,51,0,51,0,0,aa31721a061c871b2966dbf7bd77aabf808cf1cd,前端、会话体验和移动端设计，按现行实现判定
+docs/frontend-unification-progress.md,运维资料,F01 F23 F24,216,0,216,0,0,7e72adf21b80e8ca0480d460cd4bda73f29cf9ce,部署、验收与持续维护说明
+docs/getting-started.md,指南,F01 F24,31,0,31,0,0,0c976b7032f83aa956a95b612b3f695bb2fde32c,使用说明、部署示例与导航，需回查固定源码
+docs/images/mobile-plan-flow/apply-original.png,文档插图,F18 F22,0,0,0,0,0,18ec0160659bdd1968eccb632d15f3287a45178f,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/composer.png,文档插图,F18 F22,0,0,0,0,0,53bcaedcd0cb78304fac17f27586211ce26396cb,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/confirm.png,文档插图,F18 F22,0,0,0,0,0,99180598c2d60e78d4ee13a1dd62708e7a642aa1,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/goal-redraft.png,文档插图,F18 F21 F22,0,0,0,0,0,a6c3d09c8c7503157e3ea1bf6e68c82965a05c9f,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/goal.png,文档插图,F18 F22,0,0,0,0,0,34c935a6ed2b90404351abac14b6fe9606685d7f,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/long-goal-confirm.png,文档插图,F18 F22,0,0,0,0,0,b5948c02f4c1f7b5d577c6c2c784ce0420fd4778,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/long-goal-view.png,文档插图,F18 F22,0,0,0,0,0,dbb2874297db4dd34542ce12d8723662e568a58c,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu-back.png,文档插图,F18 F21 F22,0,0,0,0,0,58f4a967dd9b2ba25627b9e2dadc42e014bd72f1,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu-editor.png,文档插图,F18 F21 F22,0,0,0,0,0,3694677c29a7cd7a699529b01981b1202ff2565d,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu-order.png,文档插图,F18 F21 F22,0,0,0,0,0,d9bd5194723bfcdb808444993c3aff250aa6cec4,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/menu.png,文档插图,F10 F18 F21 F22,0,0,0,0,0,2ba9f7892f1f53df3e2cc87a5080fd159471870a,手机全屏菜单和下方常用区示例，按界面和测试核对
+docs/images/mobile-plan-flow/pin-dark.png,文档插图,F18 F22,0,0,0,0,0,ea344ed41b478dafaba7303b0a18271b9aa3d118,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/pin-light.png,文档插图,F18 F22,0,0,0,0,0,37fcf5baeb8a8fdde55829ca64cd5e8010a9f9d2,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/plan-tool.png,文档插图,F18 F22,0,0,0,0,0,a371d2c332393c7228e6e7bde5960c9f49914090,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/plan-window-desktop.png,文档插图,F18 F22,0,0,0,0,0,c6b6071050e6816def5ae1993c23477854f2e64e,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/plan-window-phone.png,文档插图,F18 F22,0,0,0,0,0,f606823cf96024b7a82b62790cc5427974af0ed0,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/proposal.png,文档插图,F18 F22,0,0,0,0,0,f31d97e351846e84326fb678339f1282d350611c,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/question-closed.png,文档插图,F18 F22,0,0,0,0,0,cc2a22aadd97e49257d3e6a453087bd5ba5555a3,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/release-confirm.png,文档插图,F18 F22,0,0,0,0,0,aa92cfa892ae6f52cea83ee94f22e5a64af2d3c2,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/stages-complete.png,文档插图,F18 F22,0,0,0,0,0,31fd03c16ee744ffb603e9dc76d9f06a62834db2,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/stages-dark.png,文档插图,F18 F22,0,0,0,0,0,88cf3542c34b50531860b23780faa08f77fa2a41,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/steps.png,文档插图,F18 F22,0,0,0,0,0,5b87fdd49fb68e9c0260e271623f12329e340aa1,文档展示图，不包含可运行交互
+docs/images/mobile-plan-flow/update-plan.png,文档插图,F18 F22,0,0,0,0,0,30f56843999658afd6a231aba64e3f5620c46215,文档展示图，不包含可运行交互
+docs/images/mobile-plan-proposal/goal.svg,文档插图,F18 F22,0,0,0,0,0,e10aa2583069a4b0ea10e31ed8ca5fba1483dff7,文档展示图，不包含可运行交互
+docs/images/mobile-plan-proposal/plan.svg,文档插图,F18 F22,0,0,0,0,0,7e12ad40ef9b5c31cbbb37a4f933c431cdbc68bb,文档展示图，不包含可运行交互
+docs/images/mobile-service/chat-notice-dark.png,文档插图,F14 F24,0,0,0,0,0,43da0261c0bd5a414c35809ad5318fff1c46fc47,文档展示图，不包含可运行交互
+docs/images/mobile-service/notice-dark.png,文档插图,F14 F24,0,0,0,0,0,4c1a49e91a863ff34da8eefa318df153b486befb,文档展示图，不包含可运行交互
+docs/images/mobile-service/notice-light.png,文档插图,F14 F24,0,0,0,0,0,c136f2fa9c788886af8854f3712f9e7ad991f317,文档展示图，不包含可运行交互
+docs/images/mobile-service/restored.png,文档插图,F14 F24,0,0,0,0,0,a4d9368b93f70d8e89d36a636cc815f67b5d7109,文档展示图，不包含可运行交互
+docs/images/mobile-terminal/command.png,文档插图,F20 F22,0,0,0,0,0,a134f7ba28905a02a4b8b349968c7d13cec9447d,文档展示图，不包含可运行交互
+docs/images/mobile-terminal/read.png,文档插图,F20 F22,0,0,0,0,0,d229c4540d8b85d7e0b84bc742cbd7ea0ba1553e,文档展示图，不包含可运行交互
+docs/images/session-order/after.png,文档插图,F09 F21 F22,0,0,0,0,0,5e54e89cd8fcd9e4becaad3c33cdd82e5079b992,跨设备移动后有序列表的示例，核对非选中样式和位置
+docs/images/session-order/before.png,文档插图,F09 F21 F22,0,0,0,0,0,e3d030de1bf640ef75942e88ee19f9cd11e8f692,当前会话回到列表后的示例，核对白底、置顶分隔与行顺序
+docs/images/single-service-implementation/keys.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,064ab72b6fb132f5992a2e76e10d54ddd7160ada,文档展示图，不包含可运行交互
+docs/images/single-service-implementation/narrow.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,c57c3d9d1229f8944564eb5f6047e1cddad80622,文档展示图，不包含可运行交互
+docs/images/single-service-implementation/quota.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,95051879980b37ff3b8ffc146c2f9ef07ba7eef1,文档展示图，不包含可运行交互
+docs/images/single-service-implementation/search-expanded.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,5efa1a0836660dfd1322d18ccbdacd52df1b8ac9,文档展示图，不包含可运行交互
+docs/images/single-service-implementation/search-preview.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,6c62d1fe1f7ba26da09de548e12864685ae0c87e,文档展示图，不包含可运行交互
+docs/images/single-service-implementation/search.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,cc1c5a3647f350c16f600e090fcff6b262e0bddb,文档展示图，不包含可运行交互
+docs/images/single-service-implementation/terminal.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,dea8c956978ac6e341459b6fc6c6144800052b1b,文档展示图，不包含可运行交互
+docs/images/single-service-review/keys.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,4b979fd87a2d6c403ac165c45b39692945883bf8,文档展示图，不包含可运行交互
+docs/images/single-service-review/narrow.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,4e7ffd3dbb9d5c3eafedf78b1cece1b7fdde3011,文档展示图，不包含可运行交互
+docs/images/single-service-review/search.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,7c1a49918584011243d455ee0056c05674d54bb0,文档展示图，不包含可运行交互
+docs/images/single-service-review/terminal.png,文档插图,F05 F16 F19 F20,0,0,0,0,0,b36402bd3c8abc8f152705b3657dcbe9d45ec002,文档展示图，不包含可运行交互
+docs/index.md,指南,F01 F24,5,0,5,0,0,31b23f0ad2fc986eb462ea1fe3f3be5a5125e88d,使用说明、部署示例与导航，需回查固定源码
+docs/maintenance-refactor-plan.md,设计与历史,F01 F04 F08 F09 F14 F23,45,0,45,0,0,21a1f38b486c463ff72f45bb584b12c5c8f83eba,架构与演进背景，和运行分支分别核验
+docs/mobile-plan-goal-flow.md,指南,F18 F22,31,0,31,0,0,a8f51b03d0c08462779795d8be3b3ed7200873e8,计划和目标交互流程，操作以当前页面为准
+docs/mobile-session-decisions.md,设计与历史,F09 F12 F15 F16 F21 F22,8,0,8,0,0,67567455d7691cdb01bc5c492c5b42a583d03fc0,前端、会话体验和移动端设计，按现行实现判定
+docs/mobile-session-development.md,设计与历史,F09 F12 F15 F16 F21 F22,15,0,15,0,0,d2a98fd7b55f750a8041ed0d49aa78a9a11a0c97,前端、会话体验和移动端设计，按现行实现判定
+docs/module-decoupling-development-plan.md,设计与历史,F01 F04 F08 F09 F14 F23,41,0,41,0,0,ec97b3590c15a06ab74f1111b183d17270a218bc,架构与演进背景，和运行分支分别核验
+docs/multi-device-coordination-plan.md,设计与历史,F04 F07 F12 F14 F15 F23,40,0,40,0,0,c1e454e2c44e9cf88fef8a377b6f0a67af3e1290,授权、一致性、写入和事件改造历史
+docs/operational-monitoring.md,运维资料,F01 F23 F24,5,0,5,0,0,e28d111329c90ba775cd42a96a6c750be36d4977,部署、验收与持续维护说明
+docs/os-platform-abstraction-plan.md,设计与历史,F01 F08 F24,30,0,30,0,0,0e36cc1be8dc0f53da2f014398569b9137b421f5,平台适配计划与曾有的桌面入口，区分运行服务与远端接入
+docs/reference-feature-analysis.md,设计与历史,F09 F10 F13 F15 F18 F19,27,0,27,0,0,6403133fcaf77def91d77170edc11cfb9dd8bd03,历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/reference-projects.md,设计与历史,F09 F10 F13 F15 F18 F19,5,0,5,0,0,3c2a794f57d45df645d6f2931f15cb7d26203248,历史候选、参考项目和扩展设计，不推断对照目标已上线
+docs/release-checklist.md,运维资料,F01 F23 F24,19,0,19,0,0,b92d747efd6d41277714e4a39c2bf3ca33316e38,部署、验收与持续维护说明
+docs/release-history.md,发布记录,F24,14,0,14,0,0,cbba5e3564e331b7ee4611cc00108f1c7d197a85,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.1.md,发布记录,F24,1,0,1,0,0,5a0e13e9d3f3ff8adcc5df6bbb25a25dd91e70e9,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.2.md,发布记录,F24,4,0,4,0,0,4ce905baeb65a2ba66f58cb1fd4094fe84e12cec,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.3-rc.md,发布记录,F24,3,0,3,0,0,860fc5050b552a40c4d4b7b51032cacff6c49a1c,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.3.md,发布记录,F24,3,0,3,0,0,16c59af022b0f2fc479e076adeb2db3a547acf0a,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.4-rc.1.md,发布记录,F24,2,0,2,0,0,258643091d942f470f728e1ce85685a493594c34,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.4-rc.2.md,发布记录,F24,2,0,2,0,0,75ce4c48a282847127e78e59929ff4ae47ac0659,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.4.md,发布记录,F24,4,0,4,0,0,ecd1d70cb5168a4fc8cc5ae337a5c4a9a8eed6c6,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.5-rc.1.md,发布记录,F24,4,0,4,0,0,5d659744df7f5f9a16c9352ddfa15ba37ed35b8a,版本记录描述各自历史快照，不作为当前能力承诺
+docs/releases/v0.0.5.md,发布记录,F09 F10 F18 F21 F24,6,0,6,0,0,87a5d279bd63b571d2f2d317857777efe17cac95,Linux v0.0.5 的功能说明、升级来源与数据库限制。对照标签工作流和源码，不把声明当成实测
+docs/remote-access-guide.md,指南,F01 F05 F07 F08 F20,3,0,3,0,0,d9f9ed1fe02d851b7d47e3ffd0d76688bc2b85bd,访问指南与 SSH 授权边界
+docs/security-review.md,设计与历史,F04 F07 F12 F14 F15 F23,9,0,9,0,0,f3a5588bf7bcc2d9019f9519bc83863ae04ea8a4,授权、一致性、写入和事件改造历史
+docs/session-authentication-refactor.md,设计与历史,F02 F23,17,0,17,0,0,11db009f1acf5c474e5f5a0369493acf5d4b6bb7,身份预算、分阶段变更和协调器决策
+docs/shared-release.md,运维资料,F01 F23 F24,13,0,13,0,0,083fb3eb25e6485955b757e6a3e546d341df7eed,部署、验收与持续维护说明
+docs/single-service-code-review.md,设计与历史,F23 F24,41,0,41,0,0,cbd730173053881f4c5b2d5b141a94e16c36f2c0,历史发布与优化阶段的核验边界
+docs/single-service-implementation.md,设计与历史,F23 F24,13,0,13,0,0,762aedb7617e5e148afd1a350ff80aa0ea33ce58,历史发布与优化阶段的核验边界
+docs/ssh-access.md,指南,F01 F05 F07 F08 F20,1,0,1,0,0,6b6e537821c1abe4e0ea5bd9ec861b323965bae4,访问指南与 SSH 授权边界
+docs/support-tickets.md,设计与历史,F24,2,0,2,0,0,5bb9ed33cfaf36ad02832b5505d87e914c41e4d3,当前公开项目反馈入口和旧工单下线说明，文中 v24 对应下线当时
+docs/testing.md,运维资料,F01 F23 F24,17,0,17,0,0,ec2e8b170224b509b0550be9df54bd7afe39a713,部署、验收与持续维护说明
+docs/theme-browser-compatibility-plan.md,设计与历史,F09 F12 F15 F16 F21 F22,21,0,21,0,0,f9e3de47101111c079eee60d841320112f306d24,前端、会话体验和移动端设计，按现行实现判定
+docs/ui-workspace-design.md,设计与历史,F09 F12 F15 F16 F21 F22,4,0,4,0,0,e7d5798a17010ec5bbf068226d679475d74b0801,前端、会话体验和移动端设计，按现行实现判定
+docs/user-guide.md,指南,F09 F10 F12 F15 F16 F18 F21 F22,20,0,20,0,0,a287161b345d17caf717f746445036a58b485573,用户可见行为与使用限制
+docs/usr-local-deployment-handoff.md,运维资料,F01 F23 F24,270,0,270,0,0,7046e23b26930b12344cc3b6bda3800f4de57aa9,部署、验收与持续维护说明
+docs/validation.md,设计与历史,F23 F24,17,0,17,0,0,1b067b40767c23cb1f27365d6008cee283d3d46b,历史发布与优化阶段的核验边界
+docs/windows-desktop.md,设计与历史,F01 F08 F24,3,0,3,0,0,95ca2518c341052578ce4a05962d0b19d3648642,平台适配计划与曾有的桌面入口，区分运行服务与远端接入
+examples/central.toml,配置模板,F01 F05 F07 F20,27,27,0,0,0,2de26526fad1ca7db8077dbfb4240eba7de7be09,监听、证书、SSH 范围和能力配置示例
+examples/linux/README.md,指南,F01 F24,12,0,12,0,0,a32be44b0a599d2aa7a05dc2fcf82bee38e5114d,使用说明、部署示例与导航，需回查固定源码
+examples/linux/codex-rc.service,配置模板,F01 F24,9,9,0,0,0,0cedc63eb26957c5fbc470d273b389b5ad765407,Linux 服务与反向代理示例，不改变实际部署
+examples/usr-local/central.toml,配置模板,F01 F05 F07 F20,14,14,0,0,0,91380374c8662f3ee82e27d7c77b4a04a98e83e0,监听、证书、SSH 范围和能力配置示例
+examples/usr-local/codex-rc-frpc.service,配置模板,F01 F24,10,10,0,0,0,d23148f714354bd66a21dc338b2ea65a573ea35e,Linux 服务与反向代理示例，不改变实际部署
+examples/usr-local/codex-rc.service,配置模板,F01 F24,12,12,0,0,0,6bf3733c78554ecc46cf69778e6abf38fe6e6f55,Linux 服务与反向代理示例，不改变实际部署
+examples/usr-local/frpc.toml,配置模板,F01 F24,11,11,0,0,0,372f8003858bd58a06cbd416e9e298a80b4fdb65,Linux 服务与反向代理示例，不改变实际部署
+frontend/.prettierrc.json,构建,F24,0,0,0,0,0,a97824914697c200a7105a8c2da17e9007866edd,编译、格式、依赖版本及命令配置
+frontend/index.html,实现,F01,12,12,0,0,0,c35217002294f9530c8ff271d39f23d582891976,最初启动标识和入口模块
+frontend/package-lock.json,构建,F24,0,0,0,0,0,e0ae0887da9e2c94f86f4b7ab9197635567186fa,编译、格式、依赖版本及命令配置
+frontend/package.json,构建,F24,28,28,0,0,0,a3751b8107e56abe2e3ae65c0c20cc83bc386d9a,编译、格式、依赖版本及命令配置
+frontend/public/assets/boot.js,实现,F01,27,27,0,0,0,1bd36124b3c0fc08469f24683efbcce19d0f2c7f,最初启动标识和入口模块
+frontend/public/assets/pele-license.txt,许可,F17 F20 F24,0,0,0,0,0,fd6f9c893d2feb140f6d1e853a8bc0908b3bdf5b,字体及终端第三方授权声明，无执行逻辑
+frontend/public/assets/xterm-license.txt,许可,F17 F20 F24,0,0,0,0,0,17fd36285ef9418679cfb41470a775198a9196f0,字体及终端第三方授权声明，无执行逻辑
+frontend/public/icons/icon-192.png,静态资源,F01 F22,0,0,0,0,0,e94141c2be9ea3aea2acf7c2c503c25769016102,安装图标和应用清单，无业务执行
+frontend/public/icons/icon-512.png,静态资源,F01 F22,0,0,0,0,0,c76311601803015354f7ddc9a4d9cda91b8c2d4f,安装图标和应用清单，无业务执行
+frontend/public/icons/icon.svg,静态资源,F01 F22,0,0,0,0,0,5d1f6120269cce4e99b138338b2b54f65bc8e5b5,安装图标和应用清单，无业务执行
+frontend/public/manifest.webmanifest,静态资源,F01 F22,0,0,0,0,0,0d46fe0bc8cb978348968165db65a38f6f0bef17,安装图标和应用清单，无业务执行
+frontend/public/sw.js,实现,F22,185,185,0,0,0,e491bc8455845807ac28041c89fe02c2bbc9e26d,通知派发、点击与缓存管理
+frontend/scripts/check-build-budget.mjs,构建,F24,136,133,3,0,4,e8b046bb462e1817cacae3d7db06c4f3a0db786c,资源大小、预压缩与上个版本资源保留
+frontend/scripts/compress-assets.mjs,构建,F24,17,17,0,0,0,6c07a8436d2d98478ff69b41e3f90e5068635280,资源大小、预压缩与上个版本资源保留
+frontend/scripts/prepare-portable-release.mjs,构建,F24,63,63,0,0,0,534a2560588190b590caa5cfc4cde590a6422fc9,资源大小、预压缩与上个版本资源保留
+frontend/scripts/retain-assets.mjs,构建,F24,278,278,0,0,0,ce82e906cd4303ec3c858efceef47518c5f27c6e,资源大小、预压缩与上个版本资源保留
+frontend/src/AccountMenu.vue,实现,F21 F03 F02,191,128,63,0,0,1339f4921b51da1dbc960f1014f6941d1fe4685a,账号菜单、个人资料与登录退出入口
+frontend/src/AccountProfile.vue,实现,F21 F03 F02,73,55,18,0,0,11bf9facba6689631c2c93a8f7843519812b2bdc,账号菜单、个人资料与登录退出入口
+frontend/src/AppearancePanel.vue,实现,F21 F24,280,245,35,0,0,3f9025822faa9fbd8a06caee5a0377b0474608c7,外观、设置分组和版本入口
+frontend/src/ApprovalBody.vue,实现,F15,42,35,7,0,0,4c5b05f9e2b625f77d89f9ba3c5558511b1689cc,审批内容、结构化输入、暂存与交互焦点
+frontend/src/ApprovalText.vue,实现,F15,5,0,5,0,0,7829399fa8f50e31be73bf9aa7e456a04d7e909e,审批内容、结构化输入、暂存与交互焦点
+frontend/src/AttachmentPreview.vue,实现,F13,84,59,25,0,0,def22f71dc63bcfedc6314f6372dd0233e946ee7,附件留存、预览、手势与恢复
+frontend/src/ChatItem.vue,实现,F17 F16 F18,312,232,80,0,0,43e3072b39a3ce52172bfe80527d04558c7418e7,单条消息及分轮活动展示
+frontend/src/ComposerInput.vue,实现,F12 F13 F21,747,657,90,0,0,f5adb0c791d7a9eed54484b33a62f75f1b8e07cb,发送区键入、粘贴与本地回忆
+frontend/src/DeleteCheck.vue,实现,F10 F11,170,116,54,0,0,d046f9b38d130cfb9f2431d5195491310c35fc98,会话生命周期、删除确认及工作目录
+frontend/src/EnvironmentConnection.vue,实现,F05 F06 F07,692,621,71,0,0,389b382e3ae024ef3963fdbe8fdc8dfbdaaf3e49,SSH 环境登记连接与密钥导入
+frontend/src/EnvironmentEnrollment.vue,实现,F05 F06 F07,453,386,67,0,0,d9c5f7d1b878260484ca27b14cb8651641e6f3f8,SSH 环境登记连接与密钥导入
+frontend/src/FlowchartPreview.vue,实现,F17,171,110,61,0,0,e8df2c0bb8a11e4e2aaebc9d37bae38c2a3b7677,安全富文本、公式、图表与表格阅读
+frontend/src/GitHubIcon.vue,静态资源,F24,0,0,0,0,0,9d1eabc543955af706b27b303789c8b32648a451,仓库跳转图标，无额外动作
+frontend/src/HistorySearchPanel.vue,实现,F16,174,140,34,0,0,3aebf5d85cea3fe99785be1e836275e0e4831a4b,历史定位、全文搜索和时间展示
+frontend/src/ImageViewer.vue,实现,F13,130,106,24,0,0,d998564844a07e6482f6311ebee6bb5a7039a468,附件留存、预览、手势与恢复
+frontend/src/InteractionCloseButton.vue,实现,F15,23,15,8,0,0,48a305eac42a069768b3f7c77c28d53c46b0d53b,审批内容、结构化输入、暂存与交互焦点
+frontend/src/InteractionDock.vue,实现,F15,1025,925,100,0,0,46466d958c95d7397a7294c3c8d2bf5e703f2cd1,审批内容、结构化输入、暂存与交互焦点
+frontend/src/InteractionOptions.vue,实现,F15,76,65,11,0,0,f4069963d12129fbd15656dc51c169ece8369726,审批内容、结构化输入、暂存与交互焦点
+frontend/src/InteractionPanel.vue,实现,F15,281,212,69,0,0,0c352cca1c40f6c36b68345a568ca3f1c0668a07,审批内容、结构化输入、暂存与交互焦点
+frontend/src/LifecycleDialog.vue,实现,F10 F11,108,81,27,0,0,4614997377f607c4e9c598abeac1f15005a64843,会话生命周期、删除确认及工作目录
+frontend/src/LogoutPending.vue,实现,F02 F03,19,17,2,0,0,8cc200ee35b9f10e03e999c723c50b758e234341,退出过程中保护待办、密码变更、会话状态
+frontend/src/MessageContent.vue,实现,F17,145,110,35,0,0,829ed224730d240554decf5d075ff8a1c6a77f76,安全富文本、公式、图表与表格阅读
+frontend/src/MessageSearchPanel.vue,实现,F16,40,32,8,0,0,6932efaaed0906ce5cfaf98b3b9a8b0bf31564a5,历史定位、全文搜索和时间展示
+frontend/src/MessageTimestamp.vue,实现,F16,78,46,32,0,0,5adfcf25aa27c68a0e78249fe0e35cc0f6751a6a,历史定位、全文搜索和时间展示
+frontend/src/ModelPermissionsDialog.vue,实现,F19,233,167,66,0,0,ba78600b5c5c0547e543142027cc23ef9675ca53,模型、推理、权限与额度显示
+frontend/src/MoreDots.vue,静态资源,F09 F10,1,0,1,0,0,c193e82643a3a115f9ac92cef629dba36911ee56,会话操作菜单图示，交互由父层处理
+frontend/src/NotificationPanel.vue,实现,F22,135,114,21,0,0,8fba651251da922b3c5e87a38d884f0621692c9b,通知权限与开关
+frontend/src/OutputReview.vue,实现,F17 F16 F18,26,16,10,0,0,e961be81a8dbd069383c56c11d89e4e03bf46062,单条消息及分轮活动展示
+frontend/src/PasswordChangeForm.vue,实现,F02 F03,65,48,17,0,0,897cb8825abab68c3f9c531a306a16c1d51be7bf,退出过程中保护待办、密码变更、会话状态
+frontend/src/PendingCard.vue,实现,F15,311,241,70,0,0,97736d5aa48c9f66b79209d6b56a16154a3daef1,审批内容、结构化输入、暂存与交互焦点
+frontend/src/ProjectFeedback.vue,实现,F24,71,57,14,0,0,79fa2a42140c1ee9ce16dd875c0789aeaf587080,项目反馈、更新展示与策略
+frontend/src/QuotaDetailsDialog.vue,实现,F19,50,41,9,0,0,5d5888703027ab9119bcb85bff637be801ffb87a,模型、推理、权限与额度显示
+frontend/src/QuotaResetStatus.vue,实现,F19,28,18,10,0,0,ac40b20da80aed2d1278c90044f3860ad2813475,模型、推理、权限与额度显示
+frontend/src/ReleaseInstall.vue,实现,F24,19,14,5,0,0,e929a58e84dd7841cfab1471480e50f72a310c9a,项目反馈、更新展示与策略
+frontend/src/SessionClock.vue,实现,F09 F14 F18,53,47,6,0,0,1a098b497aecf8a616c0a4b41962b956f3a4bd9e,列表行、运行状态与计时
+frontend/src/SessionRow.vue,实现,F09 F14 F18 F21 F22,191,172,19,0,0,b4e3d2a3d407a5fc107b7e0777ad2579ec303f44,列表行、运行状态、手势与快捷操作
+frontend/src/SessionStatusBar.vue,实现,F19 F21,86,64,22,0,0,226cf7782fd4a98e45d56cfc78f302b76d2e5f84,会话状态字段和折叠
+frontend/src/SessionStatusDot.vue,实现,F09 F14 F18,8,4,4,0,0,0eb82ac010d1a893094e01b71784ade24f3b0c92,列表行、运行状态与计时
+frontend/src/SettingsDialog.vue,实现,F21 F24,72,60,12,0,0,679b6b327591c245fff842ce986486d52af01dd5,外观、设置分组和版本入口
+frontend/src/StatusStrip.vue,实现,F19 F21,98,64,34,0,0,e234e9e7cd1b9c402f8b4de55a664b86e09a3b39,会话状态字段和折叠
+frontend/src/TableReader.vue,实现,F17,52,39,13,0,0,b56b0e5c1c12899679e69ac016a7ed0ec6c0188f,安全富文本、公式、图表与表格阅读
+frontend/src/ThreadDetails.vue,实现,F09 F10 F18 F19,144,108,36,0,0,aab6370997b0f03ee8978df8806cb3514ae5268c,会话详情和任务元数据
+frontend/src/ToolRail.vue,实现,F21 F22 F24,146,98,48,0,0,4d49ef9a6461a6b5275f24e5a8658525d43d2c8e,导航、主题、账号和版本快捷操作
+frontend/src/TranscriptBlock.vue,实现,F17 F16 F18,89,72,17,0,0,071d7aaa0f62b27380b4db8468dd036c1b111aef,单条消息及分轮活动展示
+frontend/src/TurnActivity.vue,实现,F17 F16 F18,245,175,70,0,0,9fd8ba4c308bb53e50c99b8f485b79ee3029d7fd,单条消息及分轮活动展示
+frontend/src/TurnCompletion.vue,实现,F17 F16 F18,18,8,10,0,0,b3d822076bd02fb1686c00563bab50cf0df28f23,单条消息及分轮活动展示
+frontend/src/UpdatePolicy.vue,实现,F24,149,127,22,0,0,6def63c4079420d9c13de312e7e22140c67e40dc,项目反馈、更新展示与策略
+frontend/src/WorkingIndicator.vue,实现,F09 F14 F18,39,23,16,0,0,0891db6d08747c9bece1ca0b35525cd8b14779fb,列表行、运行状态与计时
+frontend/src/WorkspaceDialog.vue,实现,F10 F11,478,342,136,0,0,e96ea5b8a563a3ded5a3bc1c0bbb2057921e5494,会话生命周期、删除确认及工作目录
+frontend/src/adapters/apiV2.ts,实现,F02 F07 F09 F10 F11 F12 F13 F14 F15 F16 F18 F19 F21 F22 F23,598,597,1,0,0,0316b488174c934592c401e250e833842ab3e586,多域 HTTP 与协议转换，由调用点进一步拆分
+frontend/src/adapters/deployment.ts,实现,F01 F02,45,44,1,0,0,aedd9290e52a6876a52b6b5e62c4d96cf878c7ee,浏览器入口、启动外壳与部署加载
+frontend/src/adapters/events.ts,实现,F14 F24,198,196,2,0,0,f8e6e922e8295e803c5a0b3d07ffe4877ab31ae7,工作台事件、重连及服务变更帧
+frontend/src/adapters/operationReceipts.ts,实现,F23,67,67,0,0,0,660625b60ad7e328ef4a792afa9dc7e5ab0dbdf7,回执核验与范围隔离
+frontend/src/adapters/planRelease.ts,实现,F18,30,30,0,0,0,5a9c5614e350e07aae9a0ad8a95e7732a6bfb1a6,计划工具与释放接口
+frontend/src/adapters/planTool.ts,实现,F18,39,39,0,0,0,03f868bdca774416052f573246c1e6f4e07bb75c,计划工具与释放接口
+frontend/src/adapters/ports.ts,类型,F09 F14 F23,14,14,0,0,0,52d963abbe66c3b51811504f259898130bb86b63,共享数据类型和端口声明，不单独发起业务请求
+frontend/src/api.ts,实现,F02 F23,359,350,9,0,0,b700ef8737ec98be89721986d0db863cb77645f7,HTTP 请求封装、设备和错误边界
+frontend/src/app/AccountTicketForm.vue,实现,F03,134,123,11,0,0,062e299d6aa050612a02d0d248e73d363266ebaa,注册申请、账号找回与用户管理
+frontend/src/app/ConnectionTutorial.vue,实现,F05 F07,155,140,15,0,0,7eafb571c17a69b5d85265b2e278155530bbbb40,连接列表及分平台接入、远程访问教程
+frontend/src/app/EnvironmentManager.vue,实现,F05 F07,186,143,43,0,0,6aa3e95a83433f7977ccccb71df1391a2f43fdaa,连接列表及分平台接入、远程访问教程
+frontend/src/app/ManagementPanel.vue,实现,F03,591,550,41,0,0,d51f23eeec312845b647d51a85cb9e8b15610169,注册申请、账号找回与用户管理
+frontend/src/app/RcApp.vue,实现,F01 F02 F03 F07 F14 F22,608,550,58,0,0,acaee158959f920a441ae1db799dbe8e4d50c363,应用启动、身份、工作台和全局对话框协调
+frontend/src/app/RecoveryQuestionFields.vue,实现,F03,20,16,4,0,0,9d8ae965858cc8e10c034203999228452219b1a0,注册申请、账号找回与用户管理
+frontend/src/app/RecoverySettings.vue,实现,F03,95,70,25,0,0,f285827502b8d8fa43288356d3135076a4cbbf3a,注册申请、账号找回与用户管理
+frontend/src/app/RemoteAccessTutorial.vue,实现,F05 F07,91,89,2,0,0,7c04549615f8d85fd8ab5b332d724052f64d7b34,连接列表及分平台接入、远程访问教程
+frontend/src/app/ServiceNotice.vue,实现,F14 F22 F24,47,47,0,0,0,7da7de9d82a53cd00659dc2108264daf78252db0,服务更新、重启及掉线提示与响应式主题
+frontend/src/app/StartupShell.vue,实现,F01 F02,8,7,1,0,0,2a6a33f74c6339dbeb235756764e5c6319e9bb02,启动与登录状态界面
+frontend/src/app/TutorialCommand.vue,实现,F05 F07,33,22,11,0,0,174ecac6af9fa97715ea4cbbb20f04b5d6a87dc9,连接列表及分平台接入、远程访问教程
+frontend/src/app/TutorialPanel.vue,实现,F05 F07,8,5,3,0,0,c2c364fe234d5fbdd64b9ce465eb7bdf7a990573,连接列表及分平台接入、远程访问教程
+frontend/src/app/accountRecovery.ts,实现,F03,18,17,1,0,0,92025895a04a812c285f20aeb51f850c3614a6d8,注册申请、账号找回与用户管理
+frontend/src/appearance.ts,实现,F21,81,81,0,0,0,6c4b006d22e044a5da369b467b8f914a9de64925,外观模式与首屏主题
+frontend/src/approvalPresentation.ts,实现,F15,52,52,0,0,0,adf2e970a9ca003740882a721318ad106179a395,审批内容、结构化输入、暂存与交互焦点
+frontend/src/attachmentViewer.ts,实现,F13,3,0,3,0,0,f3a46c49c24e78dda6abc2dfe986a06665e593ad,附件留存、预览、手势与恢复
+frontend/src/auth/sessionCoordinator.ts,实现,F02,143,143,0,0,0,6a21565ebf121975e1bb2da827e67cade6437f15,身份检查协调、合并和过期处理
+frontend/src/backdropDismiss.ts,实现,F21 F15 F22,15,15,0,0,0,4a3ecb2af7ba4530f90860c3a2aae279b4aee92c,弹层、可访问焦点与手势防误关
+frontend/src/browser-chrome.css,样式,F21 F22,6,0,6,0,0,520506f017b85ad36328ba4dcbed113036150c28,响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/browserLogin.ts,实现,F02 F03,36,34,2,0,0,66ea6a91ca1b37755ed5ea7e93c69bff771e9b62,退出过程中保护待办、密码变更、会话状态
+frontend/src/browserStorage.ts,基础设施,F21 F16,22,20,2,0,0,6aadb9facd110d63a7a278b08f50943f248f9122,按浏览器能力兜底的存储操作
+frontend/src/clipboard.ts,实现,F17 F21 F24,26,26,0,0,0,2a8ab3130266b7716549a9a8d1e7da6319161c38,显式复制的共享剪贴板工具
+frontend/src/composerClipboard.ts,实现,F12 F13 F21,49,48,1,0,0,000054fdb2b53186ebe5bb9c93b7e4dabf132bc6,发送区键入、粘贴与本地回忆
+frontend/src/composerHistory.ts,实现,F12 F13 F21,53,52,1,0,0,39bdc6e57826316dccb6613a28596ce7e1d41ef5,发送区键入、粘贴与本地回忆
+frontend/src/connectionHealth.ts,实现,F07 F14,35,33,2,0,0,2fdfbfa7954e1233ee9dd7155f34d83fd7804903,环境在线、降级和恢复状态解释
+frontend/src/connectionText.ts,实现,F07 F14,51,51,0,0,0,33afcbfdb2b16951a0435b85a7143ecf71fe7f41,环境在线、降级和恢复状态解释
+frontend/src/dialogFocus.ts,实现,F21 F15 F22,58,58,0,0,0,616a39bab8551bdcf41cf9cce5815e03d2abfcf3,弹层、可访问焦点与手势防误关
+frontend/src/documentTheme.ts,实现,F21,43,43,0,0,0,4914194b349b7b8b9cd93fd399380c06a8215102,外观模式与首屏主题
+frontend/src/domain/catalog.ts,实现,F09 F14,94,94,0,0,0,988ca76595eca606b360ae309e6dd96a2399fefb,目录、会话和状态投影
+frontend/src/domain/composer.ts,实现,F12,69,66,3,0,0,a62f5945e0de8c78c3d9419dc86328e7c68da9de,撰写区发送条件
+frontend/src/domain/environment.ts,实现,F05 F07,50,50,0,0,0,e76687e44f59fdc31e8fedf8f4b691736171d0a5,环境信息呈现与连接能力
+frontend/src/domain/fileAttachments.ts,实现,F13,39,35,4,0,0,8ed2d4c4c0728dff29399906177a706f22ac5a02,附件类型和限定
+frontend/src/domain/lifecycle.ts,实现,F10,59,59,0,0,0,ab92d23604604b71656fa0d1837ba030f815f1c6,会话操作条件判定
+frontend/src/domain/manualOrder.ts,实现,F21,25,25,0,0,0,f97d78cbe518a60809c0f457e6c332d198929ab7,手动排序和偏好计算
+frontend/src/domain/operation.ts,实现,F04 F23,49,48,1,0,0,f1a7c1a07dc20483fa79dada730bff239f0dc599,操作、身份与代次隔离
+frontend/src/domain/preferences.ts,实现,F21,5,5,0,0,0,e14577d48ece5d3ee4e1867c75c7d10fb29a603b,手动排序和偏好计算
+frontend/src/domain/scope.ts,实现,F04 F23,17,17,0,0,0,ed1009a587465afe3cbe9ba216e64043bca7770c,操作、身份与代次隔离
+frontend/src/domain/session.ts,实现,F09 F14,18,18,0,0,0,c909cbe0cdc68764cbc4be5eeb2789ec68c5edcb,目录、会话和状态投影
+frontend/src/domain/sessionStatus.ts,实现,F09 F14,9,9,0,0,0,8cd660025c4c14a186b63409d8812f8fd2d01f38,目录、会话和状态投影
+frontend/src/domain/usage.ts,实现,F19,131,131,0,0,0,4235d8f15b4ead84b26b0d895948553670676ff2,令牌与账户用量
+frontend/src/flowchart.ts,实现,F17,58,56,2,0,0,6a3c0629acb2606905495f31e14e2e98923c4e82,安全富文本、公式、图表与表格阅读
+frontend/src/flowchartWorker.ts,实现,F17,22,11,11,0,0,a92cb92f2e60d3657a736dc113560797255d3073,安全富文本、公式、图表与表格阅读
+frontend/src/generated-api-v2.ts,生成代码,F09 F21 F23,5,2,3,0,0,63458f4cf449b2558de57f8f55d3465f28cae110,由主线 OpenAPI 生成，另核对排序请求和可省略的服务器序位
+frontend/src/interactionFocus.ts,实现,F15,49,49,0,0,0,713c95edd559887f8c1414a3c0d18a4b4706ecea,审批内容、结构化输入、暂存与交互焦点
+frontend/src/interactionTone.ts,实现,F15,76,76,0,0,0,70a99cfc1e869982935750baf6c8dbd4301655a7,审批内容、结构化输入、暂存与交互焦点
+frontend/src/interactionWindows.ts,实现,F15,178,177,1,0,0,0a79f6398e1558d1082ba0e145b47eb3f3ce7901,审批内容、结构化输入、暂存与交互焦点
+frontend/src/interruptShortcut.ts,实现,F12,33,33,0,0,0,22ec22476b58c24d49865a815d4d991ad84f4809,键盘停止路径
+frontend/src/liveTranscript.ts,实现,F14 F16,480,480,0,0,0,6380be794dd84e6ee3d7b72347652693b3e39672,增量合并与历史轮次投影
+frontend/src/main.ts,实现,F01 F02,21,20,1,0,0,da373709d0f60445fa27d2df17218067c54c4175,浏览器入口、启动外壳与部署加载
+frontend/src/markdown.ts,实现,F17,159,105,54,0,0,a7621c9198b61e38a8e68507417d5e94c5585167,安全富文本、公式、图表与表格阅读
+frontend/src/mathRenderer.ts,实现,F17,17,17,0,0,0,2e3014feccc6f70aee142c5381d3c873aea5f0d9,安全富文本、公式、图表与表格阅读
+frontend/src/messageSearch.ts,实现,F16,27,27,0,0,0,3e0348c878530700cfc1663a39b984508a39cb8b,历史定位、全文搜索和时间展示
+frontend/src/observeVisibility.ts,实现,F16 F17,9,9,0,0,0,403c37b7e9ba407033bac5f747a19c20b2d2a9eb,可见性观察与按视口渲染
+frontend/src/promptLibrary.ts,实现,F21,89,89,0,0,0,74eabccaec3cb803d8a12d8859fee3dbda43fe33,提示词、拖动与排序设置
+frontend/src/rowDrag.ts,实现,F21,168,168,0,0,0,c63018c5e15619171b56eb7022f1399f1abada5c,提示词、拖动与排序设置
+frontend/src/sessionFilters.ts,实现,F09 F21,31,31,0,0,0,050b47f75dd9174545607e013ea30c585dd48417,列表过滤、分组、选择、计算排序
+frontend/src/sessionGroups.ts,实现,F09 F21,24,24,0,0,0,fd7c8b2413bf4999b1f56926b3c6e1e5efc7e292,列表过滤、分组、选择、计算排序
+frontend/src/sessionSelection.ts,实现,F09 F21,31,30,1,0,0,935c7c077f793bf6db204a7726b1ebb68eae3c6c,列表过滤、分组、选择、计算排序
+frontend/src/sessionSorting.ts,实现,F09 F21,98,97,1,0,0,f23a9dbe68bf8e132f57690a7e0aba8b70851a73,列表过滤、分组、选择、计算排序
+frontend/src/sshKeyFile.ts,实现,F05 F06 F07,11,10,1,0,0,af625a33351e76de080724694e0f11206445b017,SSH 环境登记连接与密钥导入
+frontend/src/startApp.ts,实现,F01 F02,47,47,0,0,0,ce2923c90d712d490b281ca292c0b3ca0f6eae2b,浏览器入口、启动外壳与部署加载
+frontend/src/startupShell.ts,实现,F01 F02,21,21,0,0,0,2b588a8cf3c482b806cb3b2695518ec3cd61e7c3,浏览器入口、启动外壳与部署加载
+frontend/src/style.css,样式,F21 F22,289,51,238,0,0,9ac09de9e56841ab22ee8fdc202af47a7b499cbd,响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/tableClipboard.ts,实现,F17,11,11,0,0,0,1544ab4f22f13c6204f21c0999b9425ec44cef7f,安全富文本、公式、图表与表格阅读
+frontend/src/terminalResume.ts,实现,F20,34,34,0,0,0,7dd3b3d819b8de849e5064cd56568fb818decc86,终端恢复约束
+frontend/src/theme.css,样式,F21 F22,266,53,213,0,0,3824065326d106f628374fbc6d70781061668b1d,响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/transcript.ts,实现,F14 F16,107,107,0,0,0,7b462b0cea7a6d4b175ec5b1e97b356b74028e56,增量合并与历史轮次投影
+frontend/src/turnTiming.ts,实现,F09 F14 F18,28,28,0,0,0,b6af58b33dd7ba90824f22a80b23d2a2584a302c,列表行、运行状态与计时
+frontend/src/types.ts,类型,F09 F14 F23,122,122,0,0,0,44d8f0dbf655bc590a9a3eeabe181b2264d15762,共享数据类型和端口声明，不单独发起业务请求
+frontend/src/useLogout.ts,实现,F02 F03,76,76,0,0,0,5d41ddef01622a011fe9a262bd88400129ce4971,退出过程中保护待办、密码变更、会话状态
+frontend/src/viewport.ts,实现,F22,35,35,0,0,0,0470ff10f028eb5615c12e625a58800e1ad63394,视口与键盘测量
+frontend/src/workspace-ui.css,样式,F21 F22,124,26,98,0,0,a11f973e640e2325b8857a66e2448fc34d85b33c,响应布局、主题与浏览器差异，条件以选择器核查
+frontend/src/workspace/ComposerStatus.vue,实现,F12 F13 F15,29,23,6,0,0,b794f71904f774f3a53a6a704f9f5f511a2bcc5e,输入区任务、上传和等待状态
+frontend/src/workspace/DirectoryBrowser.vue,实现,F11,228,163,65,0,0,8de7a6b6909b1e3be0ca55f7bd3bc7a068decc31,目录选择及项目文件传输
+frontend/src/workspace/FullscreenIcon.vue,静态资源,F21,3,2,1,0,0,e7be7fd6918985d7c0cc4a5100c65fde3ee6bc34,全屏按钮图示，触发器在会话标题栏
+frontend/src/workspace/InteractionCenter.vue,实现,F15,240,184,56,0,0,b5989a1118948e57044087fa4757aae8958602af,待处理交互面板、快照和提交协调
+frontend/src/workspace/OperationHistoryPanel.vue,实现,F23,269,213,56,0,0,4c59ecfcaee97a0d809b52d65ec4fa8207b93b5b,操作记录、写入回执及核验
+frontend/src/workspace/PlanActions.vue,实现,F18,117,111,6,0,0,57284b50dfff74a08498722e2ad9abcc750402f0,计划、工具、提案、任务与目标状态
+frontend/src/workspace/PlanModeSwitch.vue,实现,F18 F22,21,21,0,0,0,7b1c3c161f8b1cf35ef0f0ed3fe135bff2467505,输入区和计划浮窗共用的计划模式开关
+frontend/src/workspace/PlanRelease.vue,实现,F18,182,150,32,0,0,e9997bda6cd68dbd04622881b3857b9efd164ebd,计划、工具、提案、任务与目标状态
+frontend/src/workspace/PlanToolSettings.vue,实现,F18,189,172,17,0,0,36ba0f9c3da1d8f64c999b5032409b53c4db3f1e,计划、工具、提案、任务与目标状态
+frontend/src/workspace/PlanWindow.vue,实现,F18,65,57,8,0,0,d878c879d6f17f37e878eff24256fc45d0e5b6c3,计划、工具、提案、任务与目标状态
+frontend/src/workspace/ReplyNavigation.vue,实现,F16,74,54,20,0,0,3ca47c673b98371dbaec298f8429ffe684f8004f,按回复定位和历史窗口
+frontend/src/workspace/SessionManagement.vue,实现,F09 F10 F21 F22,248,248,0,0,0,a990d42f697e50f09147b1f546f245fef5b43458,会话管理、批量选择、偏好及菜单
+frontend/src/workspace/SessionMenuEditor.vue,实现,F10 F21 F22,268,268,0,0,0,4ba4fe5971f3b32f2fec68f799917d37f15f3bb0,快捷项选择、拖动排序、恢复默认与保存
+frontend/src/workspace/SessionMenuFrame.vue,实现,F10 F18 F21 F22,92,92,0,0,0,939f567912689c71914c3db4233bb92014213e7c,菜单边界、操作来源、逐级返回和确认
+frontend/src/workspace/SessionWorkspace.vue,实现,F02 F07 F09 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24,3145,2832,313,0,0,bbbb3c2b345e847a918c2070e4f9048f4c461c89,工作台编排，按处理器、模板入口和调用位置细分
+frontend/src/workspace/SshTerminal.vue,实现,F20,218,188,30,0,0,92165dca48cf1d7ac98c9f82ef7b36ca1ab89440,终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/TaskGoal.vue,实现,F18,375,331,44,0,0,325027ac2783001aa21bac6cd4c38d04841f9c84,计划、工具、提案、任务与目标状态
+frontend/src/workspace/TaskPlan.vue,实现,F18,192,143,49,0,0,2a83a17c439b23f6513813e6d485f2aa36f9ee54,计划、工具、提案、任务与目标状态
+frontend/src/workspace/TaskProgress.vue,实现,F18,657,590,67,0,0,90f10f190197f5480d98a102d074a198114ed078,计划、工具、提案、任务与目标状态
+frontend/src/workspace/TaskProposal.vue,实现,F18,12,9,3,0,0,7a443abc58757b509691d2ee43aa2002c216eeb0,计划、工具、提案、任务与目标状态
+frontend/src/workspace/TerminalKeyboard.vue,实现,F20 F22,139,139,0,0,0,25f2f4f362555bbdfc92fc957aed66464356979d,移动终端触控、命令与阅读键盘
+frontend/src/workspace/TerminalPane.vue,实现,F20,1055,947,108,0,0,10235c25302450697c58bb4b7800b47968bc4a5a,终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/UpdateProgress.vue,实现,F24,71,45,26,0,0,35f4a8092489cffcbebc04e11cbcd10291e8780c,版本更新、安装回执和构建指纹刷新
+frontend/src/workspace/WorkspaceChatHeader.vue,实现,F09 F10 F15 F18 F20 F21 F22,76,56,20,0,0,d49f4049c33c31a97d359054aa06663ad98a245f,会话标题及功能快捷入口
+frontend/src/workspace/WorkspaceFrame.vue,实现,F21 F22,105,75,30,0,0,bcaee3ba0e684917e59c51e3495700c3e4100620,布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspaceListActions.vue,实现,F09 F10 F21,76,64,12,0,0,20ea583bc3940f2d991c4e707a1a631522ad71af,列表头、查询、分组和创建入口
+frontend/src/workspace/WorkspaceListHeader.vue,实现,F09 F10 F21,14,8,6,0,0,e7a720e71a3b1cdb67239cc26f2dbe02fbf32729,列表头、查询、分组和创建入口
+frontend/src/workspace/WorkspaceModal.vue,实现,F21 F22,16,9,7,0,0,1454b7fe602756818a36e4588bf56f39aefeddb7,布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspacePanel.vue,实现,F21 F22,33,19,14,0,0,cc1bec4829382bd33fa0aa69d6ea780176587c13,布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspaceSessionFilters.vue,实现,F09 F10 F21,53,39,14,0,0,242409bb6551779d525b8d984dbc120cd34887ec,列表头、查询、分组和创建入口
+frontend/src/workspace/WorkspaceTabs.vue,实现,F21 F22,44,35,9,0,0,d280acbe3cd73455bae3d30ebccc16e7a90791ad,布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/WorkspaceTranscript.vue,实现,F14 F16 F17,207,127,80,0,0,69ee72498f7eeda492cfd76527d0665e9da8a622,实时文本与历史渲染的共享视口
+frontend/src/workspace/appearanceStore.ts,实现,F21,203,203,0,0,0,9375a03367405532538a59101a11d0b3fc362939,外观、会话偏好、排序和草稿存取
+frontend/src/workspace/assetRefresh.ts,实现,F24,43,43,0,0,0,1153b8c0d8cab3f3907ee777302c755997a21230,版本更新、安装回执和构建指纹刷新
+frontend/src/workspace/catalogRefresh.ts,实现,F09 F14,33,33,0,0,0,be13faa94ecb9818788a09811f9c0e1260eb509b,目录加载、核验、查找与分页
+frontend/src/workspace/chatFullscreen.ts,实现,F21 F22,34,34,0,0,0,460466523d97ac69c2b162dffa8cea707cbd37f2,布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/commandStore.ts,实现,F12 F15 F23,644,557,87,0,0,68bac7cca89b6f97bf49fd08f7264859527fc753,命令编排、乐观消息和回执衔接
+frontend/src/workspace/desktopRail.ts,实现,F21 F22,38,38,0,0,0,016cf18fc726cd030cf62224745909ac6a8eb564,布局、导航、对话框、键盘焦点与手势
+frontend/src/workspace/draftsStore.ts,实现,F21,153,153,0,0,0,ebf3013cc3afac31a7fbdee4a33d18f5b862fab3,外观、会话偏好、排序和草稿存取
+frontend/src/workspace/historyWindow.ts,实现,F16,68,68,0,0,0,694ee5cda7bb823bf999afc0ca298602daec4e9a,按回复定位和历史窗口
+frontend/src/workspace/interactionSnapshotReads.ts,实现,F15,78,78,0,0,0,1d99067c7686e1a298406f4cc70adb247dc48bd4,待处理交互面板、快照和提交协调
+frontend/src/workspace/lifecycleStore.ts,实现,F10,417,385,32,0,0,52405851d38d5acda7c996b0abce50c9578a6ded,生命周期请求和记录串联
+frontend/src/workspace/openSessionHistory.ts,实现,F16,30,29,1,0,0,f424d4c800bec3b0bb40e0be52bdc869acf52fff,按回复定位和历史窗口
+frontend/src/workspace/operationHistory.ts,实现,F23,62,62,0,0,0,c21e15f32993e336e1d009e971d4ca148b3428e0,操作记录、写入回执及核验
+frontend/src/workspace/operationJournal.ts,实现,F23,157,156,1,0,0,01e31d27cf0ec16b23838fa9ee6a330b80b1bf0e,操作记录、写入回执及核验
+frontend/src/workspace/outgoingMessages.ts,实现,F12 F15 F23,271,271,0,0,0,2200cdeefff56b50c3e9089a1b6de04c7591d20b,命令编排、乐观消息和回执衔接
+frontend/src/workspace/planMode.ts,实现,F18,142,142,0,0,0,571235caccdf614b041d2a2fba785ac020d0bbb1,计划、工具、提案、任务与目标状态
+frontend/src/workspace/preferencesStore.ts,实现,F09 F21,331,327,4,0,0,e90e6dc3e8373a5e00a2c310d56b177c21eef9d3,多目标排序与单目标偏好共享串行写入，回读和暂存覆盖分区隔离
+frontend/src/workspace/prepareAttachments.ts,实现,F13,120,120,0,0,0,de97730130064a0a9713c22a01efa707ad07f2cf,附件读取、转码及额度
+frontend/src/workspace/projectFileUpload.ts,实现,F11,100,100,0,0,0,8895b32e760620a0c06753d375405b66bd0aa9ef,目录选择及项目文件传输
+frontend/src/workspace/readFailure.ts,基础设施,F09 F14 F16 F23,14,14,0,0,0,d5559909c0d13eb2b32d09f6a604b110752a273a,共享读取失败分类和并发槽，不独立发起写操作
+frontend/src/workspace/readSlots.ts,基础设施,F09 F14 F16 F23,43,38,5,0,0,cc1d79dd4c98ce1b539a2b57cc0b6b0c00152d1d,共享读取失败分类和并发槽，不独立发起写操作
+frontend/src/workspace/readingPositions.ts,实现,F16,269,268,1,0,0,c29b70aaee9a53b768157490eca5491664a1981a,按回复定位和历史窗口
+frontend/src/workspace/receiptChecks.ts,实现,F23,64,64,0,0,0,ae0496ce27b8d5ab5c14ea7a04a79d0febeec037,操作记录、写入回执及核验
+frontend/src/workspace/serviceUpdates.ts,实现,F24,145,145,0,0,0,3a1a3a6386d28bec0c95f9de83a1937589fb1610,版本更新、安装回执和构建指纹刷新
+frontend/src/workspace/sessionBatchStore.ts,实现,F09 F10 F21 F22,251,250,1,0,0,b2d516ece859810e4dbc1bea71b82d34a3f547a2,会话管理、批量选择、偏好及菜单
+frontend/src/workspace/sessionCatalogStore.ts,实现,F09 F14,130,130,0,0,0,bb4441ba08d6ed381bd967de373dcb6367176de1,目录加载、核验、查找与分页
+frontend/src/workspace/sessionDialogs.ts,实现,F09 F10 F21 F22,54,54,0,0,0,3ff2a8e1ed07ae7602d824a07cacafd883cdf294,会话管理、批量选择、偏好及菜单
+frontend/src/workspace/sessionInspector.ts,实现,F09 F19,119,119,0,0,0,45ecd79277b2712fc50424a8355a3106bbb7c3c5,会话详情按需读取
+frontend/src/workspace/sessionInteractionStore.ts,实现,F15,579,479,100,0,0,e2cb9d412809b290236d099cb545954f38984054,待处理交互面板、快照和提交协调
+frontend/src/workspace/sessionListStore.ts,实现,F09 F14,98,98,0,0,0,2049c0e07d39ad0a9c4698269dfd50381234b7b3,目录加载、核验、查找与分页
+frontend/src/workspace/sessionManagementStore.ts,实现,F09 F10 F21 F22,375,308,67,0,0,f5d44e61297ac88efde2da31d344a8a604b3e171,会话管理、批量选择、偏好及菜单
+frontend/src/workspace/sessionMessageTimes.ts,实现,F16,208,208,0,0,0,adcfd21d45199192951d035dffc819a712e4b065,按回复定位和历史窗口
+frontend/src/workspace/sessionPaginationStore.ts,实现,F09 F14,205,205,0,0,0,974b1e0dc200d999c9eb397d4cbfe15000840875,目录加载、核验、查找与分页
+frontend/src/workspace/sessionPresentation.ts,实现,F09 F14,28,28,0,0,0,84037429f0c02a636e2230fba490df2b3587ed2d,目录加载、核验、查找与分页
+frontend/src/workspace/sessionReorderStore.ts,实现,F09 F21,125,125,0,0,0,14d856d73f8889ebc536b5c4002451490448ed71,拖动、键盘排序和已读互斥，复核筛选后的同区行与失败回退
+frontend/src/workspace/sessionSearch.ts,实现,F09 F14,143,143,0,0,0,8254dcf758bbefd601815730f1f3d1bd9a9c4f80,目录加载、核验、查找与分页
+frontend/src/workspace/terminalSocket.ts,实现,F20,56,56,0,0,0,3f9d715089b1793a12e51edf273ab6cb8263c7d9,终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/terminalStatus.ts,实现,F20,193,192,1,0,0,1806f97fab89a4ac363c4fb2ebe192ca7aadf502,终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/terminalWorkspace.ts,实现,F20,150,150,0,0,0,158c5dc5ce21bc708aeec4b750ea1ee7ce7aefcd,终端、复用、跨设备与 SSH 通道
+frontend/src/workspace/timelineBudget.ts,实现,F16,199,199,0,0,0,95cabff4d64cb23c25a882f81466835d6d3ea538,按回复定位和历史窗口
+frontend/src/workspace/timelineCache.ts,实现,F16,92,85,7,0,0,77e3a226996cf53d717bedf4e5e113495bf0c69f,按回复定位和历史窗口
+frontend/src/workspace/touchNavigation.ts,实现,F18 F21 F22,258,258,0,0,0,0698a36df627b7f7993a72e17b8b89e9b8c9ca61,分层手势、导航、触控区域与取消
+frontend/src/workspace/transcriptStore.ts,实现,F14 F16 F17,958,861,97,0,0,f3b400a2b3a44ad4530f67b4a5523df45729b66e,实时文本与历史渲染的共享视口
+frontend/src/workspace/transcriptSync.ts,实现,F14 F16 F17,79,79,0,0,0,c6c21bc2f151f60e4e0a1641cc801c312c475b3f,实时文本与历史渲染的共享视口
+frontend/src/workspace/usageStore.ts,实现,F19,61,60,1,0,0,33baab4941312077318b8afb15d6065c6f55e155,用量与额度刷新
+frontend/src/workspace/workspaceSync.ts,实现,F14 F21,49,49,0,0,0,e85bf4dc6e9691efd23a809fff09b244483edef8,工作台事件同步与跨设备广播
+frontend/src/workspace/workspaceViewport.ts,实现,F21 F22,42,42,0,0,0,89f8215ab3773bb9053f432264b7ac231105da17,布局、导航、对话框、键盘焦点与手势
+frontend/tests/auth-call-inventory.mjs,测试,F02,116,0,116,0,2,9a8cc565b79315d8cc6c87c8482181c75131d53c,身份调用预算、协调器和启动调度
+frontend/tests/auth-coordinator.mjs,测试,F02,261,231,30,8,56,18b7f91e52f4e6607c4f833644a2521acce6bf2d,身份调用预算、协调器和启动调度
+frontend/tests/auth-schedule-baseline.mjs,测试,F02,552,8,544,0,48,e044591f6b7869f77b042a046e8ecdae57fee71d,身份调用预算、协调器和启动调度
+frontend/tests/browser-receipts.mjs,测试,F09 F12 F14 F18 F21 F23 F24,815,787,28,0,99,3f707eb46e7e62185b92e431dfeab0de6103ba88,浏览器回执、排序、菜单、目标、计划切换和断线协作
+frontend/tests/clipboard-images.mjs,测试夹具,F13,96,93,3,0,7,e952d009584df63d5846e345fd874b6e7953025e,剪贴板图片合成输入
+frontend/tests/commercial-ui/composer.test.mjs,测试,F12 F13,907,840,67,16,132,5ab9014092ec2fe30a69781684770552c35991b2,消息输入、快捷操作与附件
+frontend/tests/commercial-ui/domain.test.mjs,测试,F09 F14 F23,469,406,63,10,81,078ce963404804fa28b053c31561bec890322b4c,工作台领域与断线协议
+frontend/tests/commercial-ui/interaction-version.test.mjs,测试,F15,391,357,34,9,56,de41410f63687355bb81c6a5f738acd6e1605895,交互版本变化与迟到结果
+frontend/tests/commercial-ui/receipts.test.mjs,测试,F23,546,519,27,7,57,f31edf44e06e1ad50392a7e45440826b9be0c5f5,操作回执和核对界面
+frontend/tests/composer-geometry.mjs,测试夹具,F12 F22,70,68,2,0,3,6251380543dedf9bdb35a2c4bf063428efa019e0,撰写区几何可用性断言
+frontend/tests/domain.mjs,测试,F09 F10 F11 F12 F13 F15 F16 F23,1334,1310,24,57,304,1435015b858143a40dca072f112c3bd9a78288ea,工作台领域行为与协议转换
+frontend/tests/feedback.mjs,测试,F21 F24,124,15,109,0,14,cad76c79dd57b1c5696a8620ea0edf2d2c3cf28c,反馈链接与隐私摘要
+frontend/tests/fixture-assets.mjs,测试,F01,83,83,0,3,11,f693196e175384650d6c097092776652348a9172,构建资产夹具隔离
+frontend/tests/fixture-browser.mjs,测试夹具,F01 F02,13,0,13,0,1,7b42c28ca1ab166bb707772422126bc3a13013e2,浏览器及部署模拟
+frontend/tests/fixture-deployment.mjs,测试夹具,F01 F02,1,0,1,0,0,684cce0365e9906e297c02f4e19034757ae0c9a2,浏览器及部署模拟
+frontend/tests/fixtures/auth-call-budget.json,测试夹具,F02,0,0,0,0,0,51377da54f416a4683648f5661d560656cd36f95,身份预算数值
+frontend/tests/fixtures/browser-theme-sampling.html,测试夹具,F21,77,0,77,0,0,734d1719992803c9a0bbf8334ab8385a92087f66,主题采样页面
+frontend/tests/fixtures/interaction-latency.html,测试夹具,F15,2,0,2,0,0,8efa526ca809ed68da052c6ff9071980d8e2ba20,延迟与性能固定夹具
+frontend/tests/fixtures/interaction-latency.ts,测试夹具,F15,57,0,57,0,0,fa8b4274e5d779232d3db5e9f243863d39f731d9,延迟与性能固定夹具
+frontend/tests/fixtures/interaction-performance.html,测试夹具,F15,2,0,2,0,0,c2f3b3d45adb2ff4f1e64927075bee2aa896e0a3,延迟与性能固定夹具
+frontend/tests/fixtures/interaction-performance.ts,测试夹具,F15,67,0,67,0,0,78888c8e06d6057017ab69518c69203612d16f28,延迟与性能固定夹具
+frontend/tests/interaction-latency.mjs,测试,F15,217,0,217,0,25,e1c87f661298a2f98cd7a1f3bc3c0bfce73c573e,交互时延、反馈和裁剪预算
+frontend/tests/interaction-performance.mjs,测试,F15,383,0,383,0,28,e8b4d04311de5e782f79999975e907179e79ff46,交互时延、反馈和裁剪预算
+frontend/tests/katex-metrics.mjs,测试,F17,45,44,1,1,6,ad837e424f47356f1ae13b44d3066af418e7d757,公式字体度量
+frontend/tests/live-transcript.mjs,测试,F14,370,360,10,0,48,dc98b6ec323500428884b7ce9ff153732b1f5eb3,正文增量与恢复
+frontend/tests/local-performance-budget.mjs,测试,F02 F12 F15,41,0,41,0,7,db63ac97432ddb034bc1c1ac8375f87141bd4331,启动与业务请求预算
+frontend/tests/logout.mjs,测试,F02,89,3,86,0,9,5ef7e0ccf09d7c2cad579d861df0a3fa6690e01b,跨标签、退出及共享登录
+frontend/tests/measure-browser.mjs,测试工具,F24,72,0,72,0,3,c9b4bb478905c06a9eac171d06d80d009146819d,浏览器性能测量工具，非固定回归
+frontend/tests/notification-worker.mjs,测试,F22,87,67,20,1,22,32fa3118643a9034bec8b95a7b926261958ec1a8,通知工作线程在后台的行为
+frontend/tests/portable-upgrade.mjs,测试,F01 F24,126,4,122,0,16,ec675ec7d63c2b587ad6734b3fafee82b8584215,不可变资源保留与版本切换
+frontend/tests/reading-positions.mjs,测试,F16,291,221,70,8,25,28a96e4ac0c6502a8a985a213febcbf891ef6ae3,阅读位置、多端同步与时间线性能
+frontend/tests/retained-assets.mjs,测试,F01 F24,260,219,41,7,36,afea5a872c494b837315d8c2361662693002233a,不可变资源保留与版本切换
+frontend/tests/session-filter.mjs,测试,F09 F10 F19 F21,17,0,17,0,0,aacd909f72d4606d31518ab8b413a0f97099352c,列表、筛选、偏好与详情加载
+frontend/tests/session-inspection.mjs,测试,F09 F10 F16 F17 F18,122,122,0,0,7,69d58897ffdc0e8b273eb46ad8e6479704b1d92e,会话详情和目标、导出已加载消息、历史查找与命中定位
+frontend/tests/session-list-store.mjs,测试,F09 F10 F19 F21,2666,2459,207,52,469,fb239d760197d4399f8dfe72df5242b7adcfc66a,列表、筛选、偏好与详情加载
+frontend/tests/shared-login-https.mjs,测试,F02,80,0,80,0,4,72a96ad33ebfc73d55cbbc6d59d5df34b10b23b4,跨标签、退出及共享登录
+frontend/tests/startup-layout.mjs,测试夹具,F01 F22,35,35,0,0,5,74ded9f668fd7ae9dc75a31494f0f1c0ec4863a2,首屏布局工具
+frontend/tests/status-geometry.mjs,测试夹具,F19 F21,26,0,26,0,2,772d743f78ae111b6dd40ab5fc18469d5487c892,状态栏几何断言
+frontend/tests/tab-sessions.mjs,测试,F02,476,104,372,0,37,f5f8e7486ce7f098cb54aebb361799065e862dcb,跨标签、退出及共享登录
+frontend/tests/terminal-https.mjs,测试,F20,305,203,102,0,28,75069cc5d6b82dd20c2be7144a7496a750cfe91d,HTTPS 后独立终端烟测
+frontend/tests/theme.mjs,测试,F21,215,0,215,0,26,afd1961ff51d3e93b6a978f355affcf091f7e4f5,主题切换、首帧与本地隔离
+frontend/tests/timeline-performance.mjs,测试,F16,570,0,570,0,0,1eedc0e80a904839e9fe25f57f5c223308b0569c,阅读位置、多端同步与时间线性能
+frontend/tests/workspace-accessibility.mjs,测试,F15 F21 F22,91,0,91,0,2,19abb2cd7dd7f0596b7ba98df810d0740337dff1,焦点、可访问性与横屏工作台
+frontend/tests/workspace-domains.mjs,测试入口,F09 F14 F15 F16,0,0,0,0,0,5873a9da23d1d3520529fdc93d8223a4963e7cdb,工作台领域测试聚合入口，子用例独立核查
+frontend/tests/workspace-landscape.mjs,测试,F15 F21 F22,431,89,342,0,49,cc3a1d8c89b58d11a01f723e166936a871b5cbc0,焦点、可访问性与横屏工作台
+frontend/tests/workspace-platform.mjs,测试,F02 F03 F05,103,2,101,0,13,e5d82c016665da5ed407c2e52fc49c7167af74ca,平台和环境管理界面
+frontend/tests/workspace-read-samples.mjs,测试夹具,F09 F16 F17 F22,68,0,68,0,1,786561427c66af78281913df7cda347ac2fff100,浏览器阅读样本，供脚本复用
+frontend/tests/workspace-read.mjs,测试,F09 F16 F17 F22,26,0,26,0,0,89af22c87bbf8824194bb92281dce5c1b732bb9e,浏览器阅读、桌面和窄屏路径
+frontend/tests/workspace/accessible-controls.mjs,测试,F15 F21 F22,624,423,201,0,51,c0ac5e9bc4e267932c1a0e523079d55b770ff215,键盘、焦点与读屏操作
+frontend/tests/workspace/account-devices.mjs,测试,F02 F03,530,530,0,0,59,72766a117ded964771220b403e924ac5e60dbf31,设备、账号管理与注册
+frontend/tests/workspace/appearance.mjs,测试,F21,301,297,4,1,22,343bc08c10331fbb8c14dcc062d08d63802a872a,外观、偏好、个人状态和提示词
+frontend/tests/workspace/catalog-availability.mjs,测试,F09 F14 F16,225,218,7,12,19,e64e74324f9fc583fe7ee5f8da7144ae0cc88288,目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-chat.mjs,测试,F09 F14 F16,505,477,28,0,55,cb7a845d481348d32f039244a42a12bd058dae78,目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-paging.mjs,测试,F09 F14 F16,67,67,0,2,5,ba9eb086e903eec7c98b4eddb9008919ae992bb8,目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-refresh.mjs,测试,F09 F14 F16,95,81,14,2,6,f7c079b00de1dc997dddab99893d8ab89c20118f,目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/catalog-search.mjs,测试,F09 F14 F16,125,123,2,2,7,7fa8126686304350b00e192a823bc754c3d87793,目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/chat-refresh.mjs,测试,F14 F17 F24,405,397,8,9,44,b6d3c0d77ee0fe6cd40aedc750d623c69051b6d1,聊天刷新、图表与升级版本切换
+frontend/tests/workspace/connection-status.mjs,测试,F05 F06 F07,14,0,14,0,1,eb4b1d82c5add0c6aa37b984c6246f285725950b,环境、凭据、连接变化与恢复
+frontend/tests/workspace/connections.mjs,测试,F05 F06 F07,989,980,9,10,131,4f07d6549e19b3fb00fbd86c532ffdf8fd305526,环境、凭据、连接变化与恢复
+frontend/tests/workspace/creation-name.mjs,测试,F10 F11 F22,219,219,0,0,26,27b67b023cad691334299b6ac1a30473ba331c64,新建、命名、目录与会话操作
+frontend/tests/workspace/delivery.mjs,测试,F12 F13 F23,364,362,2,8,42,cee02313055a979b5d73e8fa23eb9b4f3da29259,消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/directory-browser.mjs,测试,F10 F11 F22,336,332,4,0,44,fcf21a6b57568aa0735422328db8612a662fd2c9,新建、命名、目录与会话操作
+frontend/tests/workspace/echo-identity.mjs,测试,F12 F13 F23,377,327,50,4,26,6c0f42ea4342b28286e20b37b140574138601ac5,消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/execution-search.mjs,测试,F16 F17,308,302,6,4,31,19db2c35c13ffd4c5aeefd30563148d04ad3b2c9,历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/fixture-assets.mjs,测试夹具,F01 F02 F09 F14 F23,115,0,115,0,0,206a260b3c7eafa9d192222337d1a5c968d74403,独立资产、协议与测试服务器，响应不可作真实接口证明
+frontend/tests/workspace/fixture.mjs,测试夹具,F01 F02 F09 F14 F23,1291,89,1202,0,121,de16b913b7dbe1300d1ff2734f0e3329c3c26dd0,独立资产、协议与测试服务器，响应不可作真实接口证明
+frontend/tests/workspace/flowcharts.mjs,测试,F17,279,0,279,0,31,1e857b9d53309d2c34557a845394d8e14d9d1773,工作台流程图的渲染与交互验证
+frontend/tests/workspace/history-activity.mjs,测试,F16 F17,280,278,2,0,25,dca74bdad21d1f2a56e7f798545b73b0362d3d2a,历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/history-availability.mjs,测试,F16 F17,322,206,116,7,34,5091af84a9630642248462b8786cef236fda47f6,历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/history-window.mjs,测试,F16 F17,218,191,27,1,21,76cd2ae72572af89f847d1f681329f73ed378a16,历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/interaction-delivery.mjs,测试,F15 F22,455,439,16,9,42,57a37b87e66ce3d6635a286c186aa3d868cde216,人工交互、移动端卡片与问题
+frontend/tests/workspace/interactions-settings.mjs,测试,F15 F22,426,14,412,0,60,bafce3c4d3a3a8dfee3a47c748a6c5e1f7745b4e,人工交互、移动端卡片与问题
+frontend/tests/workspace/lifecycle.mjs,测试,F10 F11 F22,414,408,6,0,39,28b178e1b06163741f3e80ce1a38c52502df5401,新建、命名、目录与会话操作
+frontend/tests/workspace/logged-in.mjs,测试,F02 F03,6,0,6,0,1,4c27371c3cd51a035275733f7a1f4dcf03f0c233,设备、账号管理与注册
+frontend/tests/workspace/login.mjs,测试,F02 F03,49,0,49,0,5,1f038ac3ef6b27dc34cc81f6882be4056726740f,设备、账号管理与注册
+frontend/tests/workspace/message-preflight.mjs,测试,F12 F13 F23,16,0,16,0,0,26b971a90a9afa6c98b930d437730648bdc8a53f,消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/mobile-creation.mjs,测试,F10 F11 F22,67,65,2,1,6,32262a28fd23878fba7bce1298eeb4c1ee70c40c,新建、命名、目录与会话操作
+frontend/tests/workspace/mobile-interactions.mjs,测试,F10 F15 F21 F22,462,459,3,3,39,f9aa13f40b9d25a70fd37d8fe7a95489d2c46db9,手机审批与交互卡片、全屏菜单、滑动返回和草稿恢复
+frontend/tests/workspace/multi-device.mjs,测试,F12 F15 F16 F21 F23,299,299,0,0,19,16b29548e0464bd10d1bb07dd6b3d4e9d156bc1e,多个浏览器协同、草稿隔离和独立历史重试
+frontend/tests/workspace/notifications.mjs,测试,F22,248,236,12,5,16,73363f363d2ac82a27cadd1850e0052b0919a1a3,通知开关与跨端入口
+frontend/tests/workspace/operation-receipts.mjs,测试,F10 F12 F23,162,156,6,8,18,592c3b24d989f429cd0269baa3cf72eb12c540d7,操作记录和恢复标记
+frontend/tests/workspace/outgoing.mjs,测试,F12 F13 F23,454,400,54,0,69,a0fd9a23fa083592b1fb5af28732ece7971478f1,消息发送、去重、前置检查和错误恢复
+frontend/tests/workspace/personal-sync.mjs,测试,F21,573,533,40,9,37,029dab558541a58920b1bb59a3bb01a5f6e5873b,外观、偏好、个人状态和提示词
+frontend/tests/workspace/plan-mode.mjs,测试,F18,2019,1856,163,43,309,9023d74252f70c615a19e7c97853ae02a7c9d7a0,计划、目标、子代理及进展
+frontend/tests/workspace/preferences-commands.mjs,测试,F12 F19 F21 F23,401,401,0,0,58,5ade290729e4e6bc08f060e728087b3d1cfc6107,命令、设置和操作历史
+frontend/tests/workspace/prompt-library.mjs,测试,F21,172,170,2,4,17,a6e2050e88383d39bc165c460cf3e6b60d92d96d,外观、偏好、个人状态和提示词
+frontend/tests/workspace/question-cards.mjs,测试,F15 F22,570,541,29,0,64,87894e9ca2ae8c7f8bd23e467c303051bed6d553,人工交互、移动端卡片与问题
+frontend/tests/workspace/read-pressure.mjs,测试,F09 F14 F16 F23,236,90,146,0,24,497aeb67579e9e1e009c0b1389b38c1cca9773ef,读取压力、恢复与节流
+frontend/tests/workspace/read-recovery.mjs,测试,F09 F14 F16 F23,241,237,4,4,15,4345e62bdf864bafe196c2c3729c94aecc42e1f1,读取压力、恢复与节流
+frontend/tests/workspace/reading.mjs,测试,F16 F17,1312,1197,115,18,119,fbf49cd0fd1eb776244a0ac41fed5a969d63586b,历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/recovery-markers.mjs,测试,F10 F12 F23,259,259,0,0,37,3b012bbedae5cc3d8d352c956463673c73c1b620,操作记录和恢复标记
+frontend/tests/workspace/registration.mjs,测试,F02 F03,128,128,0,0,15,e3b2e45d59735adfba9b7bd08c5e358b12465652,设备、账号管理与注册
+frontend/tests/workspace/service-updates.mjs,测试,F24,343,339,4,5,41,dfa225821b2c5a40c02073ed2471fbe7528baff6,服务检查、安装、进度与响应丢失
+frontend/tests/workspace/session-actions.mjs,测试,F10 F11 F22,328,325,3,8,44,b444209a6de5315bdb2f8ebff243fcb1044be999,新建、命名、目录与会话操作
+frontend/tests/workspace/session-list.mjs,测试,F09 F14 F16,218,214,4,0,25,91879f1872fe3a36d68299ef53d80c5df64a0687,目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/session-menu.mjs,测试,F10 F21 F22,312,312,0,5,33,9f8576941f87f99cfbab5d00777de12f04141921,操作次序、菜单选择和跨页偏好测试
+frontend/tests/workspace/session-preferences.mjs,测试,F21,483,481,2,10,60,ae6a84fecf861d1a328b6ea9cc03fae0ad543f92,外观、偏好、个人状态和提示词
+frontend/tests/workspace/session-scope.mjs,测试,F09 F14 F16,539,537,2,7,53,e2e0a071b500db638258026eb8ae25446d5a78cb,目录可用性、刷新、滚动、搜索与会话选择
+frontend/tests/workspace/session-selection.mjs,测试,F09 F14 F16 F21 F22,752,752,0,11,63,aa64bb20e378c2581f4b206089f4da7e4aded4b2,会话选择和当前行样式、跨目标排序、刷新与并发失效
+frontend/tests/workspace/shared-preferences.mjs,测试,F21,139,138,1,2,15,29dc5c32e78d25c4d80c9e38eb0d8adc7e73a482,外观、偏好、个人状态和提示词
+frontend/tests/workspace/shell.mjs,测试,F05 F21 F22 F24,757,67,690,0,121,77c11d5ed22859e451ce90b88db0d8fa81464a32,导航、教程、账号菜单及布局
+frontend/tests/workspace/target-changes.mjs,测试,F05 F06 F07,328,321,7,5,34,2071a1548593e1c8b30551f9be647bd0dd13886f,环境、凭据、连接变化与恢复
+frontend/tests/workspace/task-progress.mjs,测试,F18,2166,2063,103,33,311,2b72c3cea3e23e16a9dde61998d0786b10c19ecc,计划、目标、子代理及进展
+frontend/tests/workspace/terminal-keyboard.mjs,测试,F20 F22,247,247,0,4,18,51747bdf2d27c7bc77720b37490dac2c8833a06a,移动键盘、精确按键与缓冲输入测试
+frontend/tests/workspace/terminal.mjs,测试,F20,1437,1431,6,13,166,dfb2e09e71239ff7244bbb66670b5e9c9d089956,独立终端、复用与手机键盘
+frontend/tests/workspace/timeline-cache.mjs,测试,F16 F17,286,15,271,1,22,a493fd87ac7c5e75e9a213920826e3d428cac30e,历史窗口、执行记录、搜索与阅读缓存
+frontend/tests/workspace/touch.mjs,测试夹具,F18 F20 F21 F22,31,0,31,0,0,639778b24d04e3286b43e1d65654ac31c152e5b7,浏览器拖动与合成触摸序列
+frontend/tsconfig.json,构建,F24,0,0,0,0,0,4cb4afc37ad8a4528714d9f688b86f4e427dce03,编译、格式、依赖版本及命令配置
+frontend/vite.config.ts,构建,F24,139,139,0,0,0,4a677e1bb8b662517ad60a77a6812e7baf74807c,编译、格式、依赖版本及命令配置
+packaging/builder/Dockerfile,构建,F24,0,0,0,0,0,1eb17176ec4fd408ae206495821b99029bf2a1b4,仓库忽略、质量与构建命令，不直接执行会话
+packaging/notices/http_ece-1.2.1.LICENSE,许可,F24,0,0,0,0,0,94c3a7e10d9c116848a0161c5e95b54d42ec34ef,许可声明，无运行路径
+packaging/windows/codex-rc.iss,历史保留,F01 F24,5,5,0,0,0,f07d47e81a379698ee5bdac669785ab950461677,停用的 Windows 桌面安装配方，保留源码
+requirements-dev.txt,依赖,F24,0,0,0,0,0,7b03755837e35b1104f7456824084d2f6c5972e7,运行、测试、探针与构建的版本约束
+requirements-package-probe.txt,依赖,F24,0,0,0,0,0,9a688e9499b07261f368b9969725417dc0a1a665,运行、测试、探针与构建的版本约束
+requirements-test.txt,依赖,F24,0,0,0,0,0,f8bf61f0e869eb6bf71c15fd4636792fc40522bb,运行、测试、探针与构建的版本约束
+requirements.lock,依赖,F24,0,0,0,0,0,54d4f4f51657cccd3ac9017121b15e4846eb2856,运行、测试、探针与构建的版本约束
+requirements.txt,依赖,F24,0,0,0,0,0,75c6cdc5e28bf4680b8a8f5fb60e067e67609abd,运行、测试、探针与构建的版本约束
+ruff.toml,构建,F24,3,0,3,0,0,c1ba8253b80a4989cff96795225c5fdb34630f92,仓库忽略、质量与构建命令，不直接执行会话
+scripts/assemble-linux-release.py,构建,F24,69,69,0,0,0,ed65020320412a40c8209483f44d1f3d90e02d42,Linux 候选、签名包、容器、构建与产物校验
+scripts/audit-dependencies.py,构建,F24,52,52,0,0,0,cdf247b6c9c0aa58d1dc8595fb6762d2b206a5d1,核对锁定依赖适用范围及审计报告完整性，限定已登记例外
+scripts/binary-release.py,构建,F24,143,143,0,0,0,da46ead25cdc8a79f4e3d8df0f58184ed903795a,Linux 候选、签名包、容器、构建与产物校验
+scripts/build-image.sh,构建,F24,4,4,0,0,0,b569a103019935b5b5392e65a98d2243c5fc4d63,Linux 候选、签名包、容器、构建与产物校验
+scripts/build-platform-probe.py,测试工具,F01 F24,147,147,0,0,0,65dd0424de4e6b830a51e49eb9bb127caebf1d99,平台打包与可恢复性检查，包括未发行平台
+scripts/build-portable-sqlite.py,构建,F24,58,58,0,0,0,8a4c05bc543c50ff4663cbe240f2e6d26a40b449,Linux 候选、签名包、容器、构建与产物校验
+scripts/build-update.sh,构建,F24,3,3,0,0,0,a7bb250e6a8559d0fbf50739b20edcc1941273d8,Linux 候选、签名包、容器、构建与产物校验
+scripts/build-windows-installer.ps1,历史保留,F01 F24,6,6,0,0,0,26748f57f2faf7d30b5a924b271eecb8f604b9d6,已停用发行的 Windows 桌面安装器与历史测试
+scripts/check-api-compat.py,契约,F08 F14 F20 F24,257,257,0,0,0,d80d8006a1a753b5672ba81d6bee0c72a6e57743,接口和原生协议导出与兼容检查
+scripts/check-release-source.py,构建,F24,54,54,0,0,0,5f083e6671902a95e1381b57476c514cf4ccaa39,Linux 候选、签名包、容器、构建与产物校验
+scripts/codex-daemon-limits-check.cjs,运维,F08 F19 F24,175,175,0,0,0,2830dd020d98a68267de0e9fad2f5415836ec4bb,原生登录或额度诊断工具，独立于 Web 请求
+scripts/codex-daemon-sign-in.cjs,运维,F08 F19 F24,150,150,0,0,0,6fe7538298c5b6ec4ce0f24500dc8701a79c9499,原生登录或额度诊断工具，独立于 Web 请求
+scripts/codex-rc,运维,F01 F24,1,1,0,0,0,d8a806cea9082a3772b13383a44653c7ce9ada9c,统一开发入口、运行配置及私有初始化
+scripts/collect-release-notices.py,构建,F24,94,94,0,0,0,5e755330dc62815a2744b0ad7a33104f097ac582,Linux 候选、签名包、容器、构建与产物校验
+scripts/container-build.sh,构建,F24,23,23,0,0,0,35532e5d00685833a12e262b9b66905b65f0c1f0,Linux 候选、签名包、容器、构建与产物校验
+scripts/container-job.sh,构建,F24,18,18,0,0,0,1146468c87ab2e5159bc51f48108e21c9efaa0f2,Linux 候选、签名包、容器、构建与产物校验
+scripts/export-openapi.py,契约,F08 F14 F20 F24,26,26,0,0,0,a28a97a02c9295e1092d6ea49f38f5ddf40af012,接口和原生协议导出与兼容检查
+scripts/fixture_tls.py,测试夹具,F01,28,28,0,0,0,b32b6f90442e99b2deb7de9db2ebdab23ad98af6,隔离 TLS 测试材料生成
+scripts/github-release.pub,静态资源,F24,0,0,0,0,0,1aa73be45179d152809fdda380eca64255410f29,固定发布验证公钥，无可执行行为
+scripts/github-update.py,运维,F24,455,455,0,0,0,35aeb980364a6fd4a9bbc4ecd7b7286fc8e7a55a,托管更新和本地发布者绑定
+scripts/init-dev-config.py,运维,F01 F24,34,34,0,0,0,e8079069fd7340c7328176deb6a6897830575325,统一开发入口、运行配置及私有初始化
+scripts/inspect-build-artifacts.py,构建,F24,183,183,0,0,0,f51c11b89f290731d5db1235bb7451b26a4332db,Linux 候选、签名包、容器、构建与产物校验
+scripts/install-github-update.py,运维,F24,123,123,0,0,0,1b9dc94d31403c6ee8882c980bd8487c469bb554,托管更新和本地发布者绑定
+scripts/install-shared-release.sh,运维,F24,14,14,0,0,0,596d3668be0ae247cff0ca094787c750c44d904a,托管更新和本地发布者绑定
+scripts/inventory-linux-candidate.py,构建,F24,62,62,0,0,0,6337e841634b060529aaa20912f8acb30b4d6fdd,Linux 候选、签名包、容器、构建与产物校验
+scripts/platform-central-entry.py,测试工具,F01 F24,4,4,0,0,0,feb26d4f7014fa703152755111532da2e6521c01,平台打包与可恢复性检查，包括未发行平台
+scripts/platform-desktop-entry.py,历史保留,F01 F24,3,3,0,0,0,fc54ceac3d1d5d77f04b035309a4816f1dbd037c,已停用发行的 Windows 桌面安装器与历史测试
+scripts/platform-package-probe.py,测试工具,F01 F24,178,178,0,0,0,ad278e08f21d327508eb8ca9ae0cc4e295275d0d,平台打包与可恢复性检查，包括未发行平台
+scripts/platform-recovery-rehearsal.py,测试工具,F01 F24,240,240,0,0,30,2dc4795b574ed6606b017e080c676487332652e4,平台打包与可恢复性检查，包括未发行平台
+scripts/portable-bundle-smoke.py,测试工具,F01 F24,483,483,0,0,57,29fcd9ab8e267e912664d0c6bb7d89d0137cee3f,平台打包、前版首页构建标记、升级与回退检查，包括未发行平台
+scripts/probe-browser-receipts.py,测试工具,F09 F12 F14 F18 F21 F23 F24,325,325,0,6,79,7aaf0e8bc7f83bb2f6c8ab5357e4a6325ed11bb4,双端回执和多目标会话排序，核对持久结果和无原生副作用
+scripts/probe-event-delivery.py,测试工具,F02 F05 F07 F08 F14 F20 F23,117,117,0,0,13,cbef73e89a7303ec0785e9a82b0641276e10b820,浏览器、回执、事件流、SSH 与共享登录隔离验证
+scripts/publish-central.py,运维,F24,618,618,0,0,3,768912c2b3cb0884278b77c068ffb559e2c2c72a,托管更新和本地发布者绑定
+scripts/soak-asgi.py,测试工具,F07 F14 F23 F24,399,399,0,0,14,aa4cd01f58b0994a17d9e71fc7c7cf8f35078177,合成长稳负载、度量与证据采集
+scripts/soak_evidence.py,测试工具,F07 F14 F23 F24,159,159,0,0,0,0972b5cfe102aa4a40a441ce48440fcbb5c5c1d1,合成长稳负载、度量与证据采集
+scripts/soak_fixture.py,测试工具,F07 F14 F23 F24,236,236,0,0,3,f4e7f18d9ad4f9c37b6c42c474321d23b5c7752c,合成长稳负载、度量与证据采集
+scripts/soak_metrics.py,测试工具,F07 F14 F23 F24,106,106,0,0,0,5ba85859007183cfb3a77312379419550112abe2,合成长稳负载、度量与证据采集
+scripts/test-shared-login.py,测试工具,F02 F05 F07 F08 F14 F20 F23,52,52,0,0,0,d4f188b87e98dcd4e616fc54c40b5f695b65c01e,浏览器、回执、事件流、SSH 与共享登录隔离验证
+scripts/test-windows-desktop-installer.ps1,历史保留,F01 F24,11,11,0,0,0,a344c5b01c7fdf9288aa3492682b039cc2bdb21a,已停用发行的 Windows 桌面安装器与历史测试
+scripts/test-windows-native.ps1,历史保留,F01 F24,23,23,0,0,0,f38a3c10677ab1d815eae387c0d79929907cb1cf,已停用发行的 Windows 桌面安装器与历史测试
+scripts/verify-isolated-ssh.py,测试工具,F02 F05 F07 F08 F14 F20 F23,98,98,0,0,4,a09f34901fed99f65bd5b525d6e73138e483bd7e,浏览器、回执、事件流、SSH 与共享登录隔离验证
+scripts/verify-protocol.py,契约,F08 F14 F20 F24,210,210,0,0,0,2410188bfc1a7b20420e94c0a5e032ff902121d6,接口和原生协议导出与兼容检查
+scripts/windows-state-isolation.py,历史保留,F01 F24,70,70,0,0,2,f0c6ea0249481094ed329c43d85572be8045ff1c,已停用发行的 Windows 桌面安装器与历史测试
+tests/browser_client.py,测试夹具,F02 F03,42,0,42,0,0,77a85b36e2713152e1834e3caf515ac47f9a4fa8,浏览器授权和 Web 账号夹具，供独立用例调用
+tests/catalog_fixture.py,测试夹具,F09 F10 F11 F13 F19,211,0,211,0,12,0787ba1c767292440e91a0780be262e0021c948c,目录 API 与扩展协议夹具
+tests/extension_fixtures.py,测试夹具,F09 F10 F11 F13 F19,2,0,2,0,0,6c66c1463a0c5c2016312bb39d6b407c42251662,目录 API 与扩展协议夹具
+tests/plan_fixture.py,测试夹具,F18,47,0,47,0,0,c3f2b6cef12bd462fda6ed93cf43f71b44d119a8,计划模式模拟服务
+tests/terminal_browser.py,测试夹具,F20,40,0,40,0,5,dc6e106a4c02acdb5b679ce43b02700ac4709d02,独立浏览器终端夹具
+tests/test_account_tickets.py,测试,F02 F03,383,356,27,10,112,0355237e67df7bdcf2e2b0fce7ff936edf7e5afe,工单、口令、账户状态与审批
+tests/test_artifact_inventory.py,测试,F24,122,115,7,6,32,485ccfa0168d38e6aeab4859945ed73f15aa2b82,发布构建证据、依赖、发布者授权和回退
+tests/test_async_questions.py,测试,F15,382,373,9,14,80,064bcde1a076900534328860e5e982cb8c192cab,审批和问答上下文、异步完成与关闭
+tests/test_audit_export.py,测试,F23,109,107,2,3,23,a97bc36f7747a13888dc6671a392bffdb9e4dfc5,审计导出连续性、文件保护与保留策略
+tests/test_auth_route_gate.py,测试,F02 F04 F23,109,68,41,2,19,fb1769eabbe81ba937ddbf01584d3118126784c9,路由身份与授权边界
+tests/test_benchmark_metrics.py,测试,F23 F24,49,42,7,1,4,00228dd1a529652724151caf1ed6df2c2020fd77,基准统计和长稳工具本身，不是长期运行结果
+tests/test_binary_release.py,测试,F24,285,187,98,15,51,db1a7d939aa2029b193a87d59ad9c2a743aa012e,发布构建证据、依赖、发布者授权和回退
+tests/test_build_diagnostics.py,测试,F24,74,69,5,8,10,3778075985853e96ce3a6bbc4b412a71f368c43c,构建命令诊断、归档排除模块和前版首页精确标记核验
+tests/test_catalog_authorization.py,测试,F02 F04 F23,204,204,0,9,40,0ff07f6d01213022edadd63c6c2158349b4e3090,路由身份与授权边界
+tests/test_catalog_controls.py,测试,F12 F13 F15 F19,406,400,6,9,113,ae3807542afd73a06e2e4bd2b6b9ef8418dfac86,消息、附件、交互与会话控制 API
+tests/test_catalog_events.py,测试,F09 F14 F15,284,262,22,6,75,c62a226a810d84cfdae2d57de2d166ba927996fb,目录事件、订阅和待交互同步
+tests/test_catalog_journal.py,测试,F23,195,194,1,6,47,3662232e43c290a9a8dda0e11523a579c455743a,回执范围、事务和崩溃恢复
+tests/test_catalog_lifecycle.py,测试,F10 F11 F23,354,349,5,9,118,e109e423982e0b7e76a844bd61a5ec0c96b0e94b,生命周期接口、目录复核、操作登记和批次互斥
+tests/test_catalog_queries.py,测试,F09 F16 F19,384,383,1,11,145,94107c6141053a0aa7a17e2a718f976fe491b29b,目录查询、历史诊断与账户状态
+tests/test_child_approvals.py,测试,F15,352,304,48,12,73,8b9783f5c0c73cc7df7f4f7218118ace2ac4b0b7,审批和问答上下文、异步完成与关闭
+tests/test_collaboration.py,测试,F18,258,250,8,16,79,521910b448349c61a95eca83f7903023a1fa198f,协作模式、计划、目标和代际变动
+tests/test_commercial_contract.py,测试,F23 F24,49,41,8,2,6,4b1018e72f9d054b9c29294d61abe06c6a9c2892,兼容接口与响应协议约束
+tests/test_commercial_runtime_authority.py,测试,F04 F07 F15,170,164,6,6,44,2ac7d76d8a078fa55ee4959a90d2a2dc086df95c,连接代次、凭据授权和请求有效性
+tests/test_commercial_runtime_events.py,测试,F09 F14 F15,898,825,73,23,226,ddcd8ac858150c3df6da08b824031c6a97b1eb22,目录事件、订阅和待交互同步
+tests/test_commercial_runtime_recovery.py,测试,F07 F08,316,276,40,14,76,77f6c8f754557a03360a2d2aee4620d9e5dcc2ec,连接尝试、限流、断开与后台恢复
+tests/test_commercial_runtime_scan.py,测试,F09 F14 F15,259,234,25,13,62,e07ec814931bef5faedbea5834e4c6621b8722f3,目录事件、订阅和待交互同步
+tests/test_commercial_writes_batches.py,测试,F10 F11 F23,281,273,8,14,63,f41ca78c5eb146d65dca7c58853255fe95a2176b,生命周期接口、目录复核、操作登记和批次互斥
+tests/test_commercial_writes_diagnostics.py,测试,F24,82,78,4,3,31,43b6bb19bd466599ab32f2b37961c4f8a5983afc,受限诊断、更新提示和监测
+tests/test_commercial_writes_interactions.py,测试,F15,511,419,92,25,122,4db59fb2d5b23c90d44f8fa3b31f6c046524877c,审批和问答上下文、异步完成与关闭
+tests/test_commercial_writes_receipts.py,测试,F23,291,281,10,13,82,3608fcf91cd9babb71f4c56d0ce4f5831e4fa703,回执范围、事务和崩溃恢复
+tests/test_commercial_writes_recovery.py,测试,F23,261,256,5,13,53,ae85017337a16fd91d764275a5745b3c518072ff,回执范围、事务和崩溃恢复
+tests/test_commercial_writes_storage.py,测试,F23 F24,142,141,1,7,26,793bdd4b4f5af4af3b844a044c84bb1bd17e60c3,旧存储、离线迁移与恢复隔离
+tests/test_commercial_writes_transactions.py,测试,F23,156,151,5,6,35,2ee6dab62f3e82a5cf7675fc98828eebb25a024b,回执范围、事务和崩溃恢复
+tests/test_config_file.py,测试,F01,268,266,2,16,58,720b56de3775fde971d76dbcae346a819f437f8a,环境解析、单实例、启动与静态资源
+tests/test_connection_policy.py,测试,F07 F08,73,72,1,3,25,4fd1334a024f536ed8ed6cd89e4dbc7c6685d6c8,连接尝试、限流、断开与后台恢复
+tests/test_daemon_limits_check.py,测试,F19 F24,66,59,7,2,12,0239563c4157fd22cab7be98fadfc4a8de1bf9be,共享后台额度诊断脚本
+tests/test_daemon_start.py,测试,F07 F08,149,147,2,8,39,2be6cc9bdce3559cb540e35e7bce1c6dba6b4b5e,连接尝试、限流、断开与后台恢复
+tests/test_delete_diagnostics.py,测试,F10,185,177,8,10,58,584c74fab182dc1af5ff1c78222e11fa8a9b50df,仅用合成数据验证永久删除及活动引用
+tests/test_dependency_audit.py,测试,F24,47,47,0,3,10,5c04dd419de9f014c0b3407aba6beb4a46d3b0d3,合成依赖报告的范围、拒绝条件和时限
+tests/test_desktop_service.py,测试,F01 F24,73,70,3,3,12,881bc02e17ac1d6877ec8c31fa9efa38716d6609,遗留 Windows 桌面启动器和平台适配测试
+tests/test_device_commands.py,测试,F12 F23,310,299,11,11,67,ae7a837d803f8144b76b328265f2b22517115282,多设备消息并发与操作幂等
+tests/test_directory_tree.py,测试,F11,92,74,18,3,31,2f0d83143e9f2491e0fb43d0e954806d55ffaf59,目录树和项目上传失败清理
+tests/test_extensions.py,测试,F09 F10 F11 F13 F16 F19,155,155,0,8,47,1ec0ed9b37257740b60a12eb6b2d13e5b611b76c,共享原生目录、新建、图片及上下文能力
+tests/test_github_update.py,测试,F24,355,324,31,19,67,f24283efb5f271c91f8bb1c40188a11ce03c0519,发布构建证据、依赖、发布者授权和回退
+tests/test_goal_attachments.py,测试,F18,400,386,14,17,93,2c757a4554b0d0d8d4ee48ac9da6af8a3d2c6097,协作模式、计划、目标和代际变动
+tests/test_goal_files.py,测试,F18,195,142,53,10,47,0443dc18edd8a98ee31f81104795303a0b5cccba,协作模式、计划、目标和代际变动
+tests/test_goal_replacement.py,测试,F18 F23,97,97,0,6,18,8fe97fc1a37c4b7dea7d918971aef87b1ded451b,重拟启动条件、写出竞态、原生空闲检查与版本不变性
+tests/test_goal_start.py,测试,F18,244,231,13,17,56,edc8da4df7f793fb89ab575af682f4f93a1da119,协作模式、计划、目标和代际变动
+tests/test_history_cache.py,测试,F16,164,157,7,9,41,f1e40ad30e656da302aa951ea56b9846271a393a,历史加载、补页、缓存、只读通道与搜索
+tests/test_history_channel.py,测试,F16,368,319,49,19,116,59885144c6331fea2e087ca0a16307111bf09181,历史加载、补页、缓存、只读通道与搜索
+tests/test_history_loading.py,测试,F16,141,131,10,8,50,d7c113b5224ed8c12249030a377999bcb28cc4cf,历史加载、补页、缓存、只读通道与搜索
+tests/test_history_read_budget.py,测试,F16,53,51,2,1,6,b1610ac12c4436efe20600873986512f1bf41bd6,历史加载、补页、缓存、只读通道与搜索
+tests/test_history_transport.py,测试,F16,281,274,7,11,71,a0f6ea6ea6d180c20220b8cc3f081f83c93ceba9,历史加载、补页、缓存、只读通道与搜索
+tests/test_instance_management.py,测试,F01,30,29,1,2,6,5c4411c38c3fcce393d17e8e04f32afc92d83f48,环境解析、单实例、启动与静态资源
+tests/test_lan.py,测试,F01,143,138,5,4,27,33b9e64a55e1bd5dd3fad08ed279e4678c44e890,环境解析、单实例、启动与静态资源
+tests/test_linux_release.py,测试,F24,97,88,9,4,18,53f69f1650e47d42a51e94a9293677511379909f,发布构建证据、依赖、发布者授权和回退
+tests/test_live_image_read.py,测试,F13 F14,52,48,4,4,12,ae76b50778b728e6247f65b1d7733e97c7079a4b,实时图像延迟读取和增量合并
+tests/test_live_transcript.py,测试,F13 F14,140,136,4,5,42,d9b663ec085ee98ca9e7fe431e64c250ad67c523,实时图像延迟读取和增量合并
+tests/test_management.py,测试,F10 F19,171,165,6,12,51,961a0335bbb5da9ecd0b684109007ec6d436b7d3,会话管理与模型、目标账户边界
+tests/test_monitor.py,测试,F24,122,121,1,7,30,6c38387860a7059d95f261db6e20920ebd2d7f37,受限诊断、更新提示和监测
+tests/test_notifications.py,测试,F22,316,306,10,7,66,218c777a23fbc2239fe119eb4ab1a685598ec364,Web Push、Bark、通知流与勿扰
+tests/test_offline_upgrade.py,测试,F24,132,132,0,6,30,7863626f0d239fded9dafeefd680b9eaefc85f39,模拟旧库与临时目录，核实离线升级备份、预检及失败时的隔离
+tests/test_operation_crash.py,测试,F23,102,67,35,2,10,f87155265eec9d937b28c53c64c85dfbc70bb51c,回执范围、事务和崩溃恢复
+tests/test_personal_sync.py,测试,F16 F21 F22,263,255,8,12,58,ad1666f5a0b6ac257e2ee30915d0070a2c783f32,账号偏好与阅读标记的多端同步、并发和清理
+tests/test_plan_history.py,测试,F18,157,151,6,7,37,fbb42139530c0f38f931edbc671e47b000b80c12,协作模式、计划、目标和代际变动
+tests/test_plan_proposals.py,测试,F18,507,490,17,19,118,9e4bdf3fe1ccf1d39a064a8b3429507759492db6,协作模式、计划、目标和代际变动
+tests/test_plan_release_api.py,测试,F18,418,316,102,18,115,a6ff938457f21e24cc707374973ee6b0d4d27cd7,协作模式、计划、目标和代际变动
+tests/test_plan_release_scan.py,测试,F18,313,310,3,18,111,4466107a195bcb26f6c333a443ff29ead4dee7e7,协作模式、计划、目标和代际变动
+tests/test_plan_tool.py,测试,F18,212,186,26,11,54,ebf5b05019c43d3645006bc86a333d3a3e63dfab,协作模式、计划、目标和代际变动
+tests/test_plan_tool_api.py,测试,F18,396,323,73,16,125,43d18a3f1a52cff53e0e364e4b43ff0999e1a4d1,协作模式、计划、目标和代际变动
+tests/test_plan_workflow.py,测试,F18,346,331,15,13,85,0b0646a42d92338f67489dd864b43d31cd74ee0c,协作模式、计划、目标和代际变动
+tests/test_portable.py,测试,F01,101,98,3,5,17,9e706e23fd020afdfa1ac105ad1c8902e7003e7d,环境解析、单实例、启动与静态资源
+tests/test_portable_updates.py,测试,F24,91,90,1,3,20,92b7f429c0736678f28dcc70b924caa4f917a3e4,受限诊断、更新提示和监测
+tests/test_preference_slots.py,测试,F16 F21 F22,175,166,9,7,45,d0e93548e2debd56c0b51d3eb4492ecfdd1d8899,账号偏好与阅读标记的多端同步、并发和清理
+tests/test_project_upload_failures.py,测试,F11,40,35,5,4,12,3d57665185fb78ee173ab1c1c59f1797e8759066,目录树和项目上传失败清理
+tests/test_protocol_schema.py,测试,F08 F16 F24,66,56,10,6,9,a814d8882e6387c26ab4692a92d54d00ddf782c9,原生协议版本及分页字段验证器
+tests/test_question_dismissals.py,测试,F15,236,231,5,9,49,5d283d487c9bdef74079daf7eb32e84ddec43503,审批和问答上下文、异步完成与关闭
+tests/test_read_pressure.py,测试,F09 F16 F23,410,393,17,13,101,78490d7f160ebcfe4087bfeac4e79a07e5a3fdf1,读预算、并发反馈与退避
+tests/test_reference_features.py,测试,F16,19,18,1,1,7,5897d52643dd83c26c49dcadbfbcdfbf64e8ffaf,历史加载、补页、缓存、只读通道与搜索
+tests/test_registry_vault.py,测试,F04 F05 F06,366,340,26,11,94,7e10243cbf8602cca7a05690dc694527f21cc926,绑定、凭据存取和密钥轮换
+tests/test_release_inventory.py,测试,F24,35,29,6,3,9,e8cbf70d12564fa2759925f171eb13e44b8cb66c,发布构建证据、依赖、发布者授权和回退
+tests/test_release_journal.py,测试,F24,104,100,4,7,19,8ebeca50a7167be440641a529ce243eafa0edf2e,发布构建证据、依赖、发布者授权和回退
+tests/test_release_notices.py,测试,F24,31,26,5,1,5,39d9b54d74de7c9082ab7822407a35df34a1e2c4,发布构建证据、依赖、发布者授权和回退
+tests/test_release_publisher.py,测试,F24,265,251,14,14,70,09f7fc61d4945f864dc856a28a211079afdb408f,发布构建证据、依赖、发布者授权和回退
+tests/test_release_source.py,测试,F24,32,25,7,1,2,295ed8adebfc0f1f4e95f182fbcd9785355e51d3,发布构建证据、依赖、发布者授权和回退
+tests/test_security.py,测试,F08 F15,16,16,0,2,5,8705cf0aee5fa820fa825f041eac38e78a507a1e,原生账户变化与不完整审批
+tests/test_self_enrollment.py,测试,F05 F06 F07,1296,1213,83,38,310,477a1ab908bf610331ebb02d317aa53c04db3099,首次主机确认、保存认证、重连及所有权
+tests/test_service_graph.py,测试,F01 F07 F23,41,41,0,4,15,b7560800953da119dce288bba5f30b9e289c5519,服务依赖装配、异常退出和资源释放
+tests/test_service_notice.py,测试,F24,181,173,8,7,32,ecdc07181a4f905ecb13546b659df77205b9f3d9,受限诊断、更新提示和监测
+tests/test_service_operations.py,测试,F01 F23 F24,336,333,3,15,74,755ab1090b27d09eaeb14c4bbcf25db3c25607b1,备份、隔离恢复和服务读写预算
+tests/test_session_history.py,测试,F09 F12 F14 F15 F16,299,291,8,13,125,3751c885ce6e944a5cbd664b36a2f740a7525ad5,会话运行、待交互、原生历史与状态投影
+tests/test_session_order.py,测试,F09 F21 F23,313,313,0,18,72,c55552b54d6ea272cb7541e01f8a863fe7215be9,顺序与身份隔离、同名会话、局部筛选、并发失效及事务回滚
+tests/test_sessions.py,测试,F09 F12 F14 F15 F16,854,805,49,38,274,7afa8e939f038c91e400754b57691543f7c75f30,会话运行、待交互、原生历史与状态投影
+tests/test_soak_harness.py,测试,F23 F24,225,221,4,8,50,d2e6c543b56abbd92eee017c641a67f4bd0fd93e,基准统计和长稳工具本身，不是长期运行结果
+tests/test_socket_ownership.py,测试,F05 F06 F07,197,195,2,6,31,8c4a5179f5e063b4e4cac2ea5cdb665b26fa7ec5,首次主机确认、保存认证、重连及所有权
+tests/test_sqlite_build_cache.py,测试,F24,22,15,7,1,3,bb6926f8b8de54e3502f0321ed524750ca8a7ac6,发布构建证据、依赖、发布者授权和回退
+tests/test_ssh_access.py,测试,F05 F07 F08,400,359,41,11,88,996ddde604fb8a56be4a39278bf010e502f7ed91,真实或合成 SSH 通道、身份与平台策略
+tests/test_static_assets.py,测试,F01,15,15,0,2,5,0392b91fe634870772105b2377e4a0a053ac74f1,环境解析、单实例、启动与静态资源
+tests/test_task_progress.py,测试,F18,223,219,4,12,59,43d36936a372ddaf4a265930500443bb3b1b4336,协作模式、计划、目标和代际变动
+tests/test_terminal.py,测试,F20,88,85,3,5,17,26559c9d76a7a1bca7edbc3d6ac959419ec60f8d,终端身份、双向数据、复用与可用状态
+tests/test_terminal_mux.py,测试,F20,118,112,6,4,21,43ee047c2c05d23fe310b091148fbc09ea305ac1,终端身份、双向数据、复用与可用状态
+tests/test_terminal_status.py,测试,F20,166,160,6,10,43,badaad2049afd89747ad1b25f741a4aa1c9965b9,终端身份、双向数据、复用与可用状态
+tests/test_thread_cleanup.py,测试,F16 F21 F22,331,322,9,18,79,23da234dda30c7f82a19c07b93d8dba5cd51fb46,账号偏好与阅读标记的多端同步、并发和清理
+tests/test_thread_facts.py,测试,F09 F12 F14 F15 F16,15,15,0,1,5,d93d9dbfbd4517d9a1a439c61c0d3cab5be7c86d,会话运行、待交互、原生历史与状态投影
+tests/test_thread_store.py,测试,F20 F21 F22,171,169,2,4,51,e96b0975d531dfe13fe08b6642c34bbbbfe9c37b,线程投影范围、个人状态与跨库清理
+tests/test_transport.py,测试,F05 F07 F08,1419,1109,310,32,318,6caab32745436cbb1050b745bf5145fdf5ddbc54,真实或合成 SSH 通道、身份与平台策略
+tests/test_web_accounts.py,测试,F01 F02 F03 F05 F21 F24,1180,1144,36,28,306,5c25a813989b8f0cb0cfa3a727d7e61cbab9438e,Web 账号、实例安全、设备、个人设置与服务升级
+tests/test_windows_platform.py,测试,F01 F24,104,99,5,9,19,aaa49ce0a62989a1a62fbfe02a4265124a772437,遗留 Windows 桌面启动器和平台适配测试
+tests/test_windows_remote_policy.py,测试,F05 F07 F08,57,55,2,4,10,1d486c841bb7e8ead128ff2c82177acbc899ebf2,真实或合成 SSH 通道、身份与平台策略
+tests/unix_transport_fixture.py,测试夹具,F08,30,0,30,0,0,42e095a89463588f75f955c7a6a009f2e59e763b,模拟已授权 Unix 通道
+tests/web_account_fixture.py,测试夹具,F02 F03,18,0,18,0,0,b7c8d58b94b5c2870ea178a0a1fcb942fbc4cfd1,浏览器授权和 Web 账号夹具，供独立用例调用
