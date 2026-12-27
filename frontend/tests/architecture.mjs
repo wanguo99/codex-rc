@@ -122,3 +122,18 @@ test('only the app root may wire a transport adapter into a view', () => {
     'domain/data.ts :: browser localStorage': 1,
   })
 })
+
+test('direct calls to the extracted client consume the same budget as the public entry', () => {
+  const counts = scan({
+    'adapters/http/client.ts': 'export const request = () => fetch("/")',
+    'panel.ts': "import { request as call } from './adapters/http/client'\ncall()",
+    'auth/load.ts': "import { request } from '../adapters/http/client'\nrequest()",
+  })
+  assert.deepEqual(counts, {
+    'panel.ts :: imports request': 1,
+    'panel.ts :: uses request': 1,
+    'auth/load.ts :: upward dependency adapters/http/client.ts': 1,
+    'auth/load.ts :: imports request': 1,
+    'auth/load.ts :: uses request': 1,
+  })
+})

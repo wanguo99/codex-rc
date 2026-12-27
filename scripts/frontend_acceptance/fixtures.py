@@ -90,11 +90,24 @@ def adapt(tests: Path):
     """
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
     scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
+    http_adapter = (tests.parent / "run/frontend/src/adapters/http/readSlots.ts").exists()
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = original
         if scoped_deployment and path.name == "proof-early-startup.test.mjs":
             text = text.replace("mod.sshTerminalEnabled", "value.sshTerminal")
+        if http_adapter and path.name == "sync-reads.test.mjs":
+            # Preserve the calls and assertions, supply valid v2 session and login envelopes.
+            text = text.replace("/src/workspace/readSlots.ts", "/src/adapters/http/readSlots.ts")
+            # Both servers emit hyphenated UUIDs in error responses.
+            text = text.replace(
+                "const requestId = '0'.repeat(36)",
+                "const requestId = '00000000-0000-4000-8000-000000000000'",
+            )
+            text = text.replace(
+                "{ body: { loginVersion: 'v' } },\n      {},",
+                "{ body: { loginVersion: 'v', authenticated: false } },\n      { body: { authenticated: true } },",
+            )
         for old, new in UPDATES.get(path.name.removesuffix(".test.mjs"), []):
             if old not in text:
                 raise ValueError(f"Review obsolete fixture override in {path.name}")

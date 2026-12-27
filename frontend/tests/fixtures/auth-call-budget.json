@@ -1,9 +1,8 @@
 {
   "adapters/deployment.ts :: supportsSharedLogin :: session-route-reference": 1,
+  "adapters/http/reply.ts :: <module> :: session-route-reference": 1,
   "adapters/v2/identity.ts :: exchange :: session-route-reference": 1,
   "adapters/v2/identity.ts :: read :: session-route-reference": 1,
-  "api.ts :: attempt :: session-route-reference": 1,
-  "api.ts :: request :: session-route-reference": 1,
   "app/ManagementPanel.vue :: showSecret :: sensitive-recheck": 1,
   "auth/sessionCoordinator.ts :: read :: identity-call": 1,
   "auth/sessionCoordinator.ts :: revalidateRecovery :: sensitive-recheck": 1,

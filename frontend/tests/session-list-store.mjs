@@ -2457,7 +2457,7 @@ test('empty new sessions use creation time only in recent orders, below attentio
 })
 
 test('target read scheduling reserves interactive capacity, releases on cancel and isolates targets', async () => {
-  const { reserveRead } = await vite.ssrLoadModule('/src/workspace/readSlots.ts')
+  const { reserveRead } = await vite.ssrLoadModule('/src/adapters/http/readSlots.ts')
   const base = '/api/v2/targets/east/'
   const path = base + 'threads/id/transcript'
   assert.equal(reserveRead(base + 'pending'), undefined)

@@ -158,13 +158,13 @@ export function inspect(files) {
       )
         add('concrete adapter ' + target)
       if (
-        ['application', 'shared', 'features'].includes(layer) &&
+        ['application', 'shared', 'features', 'auth'].includes(layer) &&
         (['app', 'workspace', 'adapters', 'api.ts'].includes(other) ||
           (other === 'features' && layer !== 'features') ||
           (layer === 'shared' && other === 'application'))
       )
         add('upward dependency ' + target)
-      if (target !== 'api.ts' || adapter) return
+      if (adapter || !['api.ts', 'adapters/http/client.ts'].includes(target)) return
       const bindings = node.importClause?.namedBindings
       if (!bindings || !ts.isNamedImports(bindings)) {
         if (runtime) add('indirect HTTP import')

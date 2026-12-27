@@ -1,5 +1,4 @@
 {
-  "api.ts :: adapter dependency workspace/readSlots.ts": 1,
   "app/accountRecovery.ts :: generated DTO": 1,
   "app/AccountTicketForm.vue :: generated DTO": 1,
   "app/AccountTicketForm.vue :: imports request": 1,
