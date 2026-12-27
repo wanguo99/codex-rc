@@ -443,6 +443,57 @@ test('session slots: the open row can be dragged across accounts during a slow r
   })
 })
 
+test('session slots: opening unread before a cross-account save finishes marks it once after returning', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, a, b, preferenceWrites, preferences } = ctx
+      page.setDefaultTimeout(5000)
+      ctx.updateAttention(false, undefined, false)
+      a.lastAgentVersion = 'a'.repeat(24)
+      b.lastAgentVersion = 'b'.repeat(24)
+      b.lastInputAt = 20
+      await loginWorkspace(ctx)
+      const east = sessionRow('项目 A')
+      const west = sessionRow('项目 B')
+      const unread = (row) => row.getByLabel('未读消息')
+      await unread(east).waitFor()
+      await unread(west).waitFor()
+      await page.locator('.thread-row.row-reorderable').nth(2).waitFor()
+      const revision = preferences.west.revision
+      const gate = Promise.withResolvers()
+      await page.route('**/session-order', async (route) => {
+        await gate.promise
+        await route.fallback()
+      })
+      try {
+        await Promise.all([page.waitForRequest('**/session-order'), east.locator('.thread-row').dragTo(west)])
+        await waitForOrder(page, ['项目 B', '项目 A', '辅助项目'])
+        await west.locator('.thread-row').tap()
+        await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+        await ctx.showSessionList()
+        assert.equal(preferenceWrites.length, 0)
+      } finally {
+        gate.resolve()
+      }
+      await unread(west).waitFor({ state: 'detached' })
+      await unread(east).waitFor()
+      assertSavedOrder(ctx, false, { east: { shared: 1, 'auxiliary-id': 2 }, west: { shared: 0 } })
+      assert.equal(preferenceWrites.length, 1)
+      const [{ target, body }] = preferenceWrites
+      assert.equal(target, 'west')
+      assert.equal(body.revision, revision + 1)
+      assert.deepEqual(body.data.seen, { [b.id]: b.lastAgentVersion })
+      assert.deepEqual(preferences.east.data.seen, {})
+      await page.reload()
+      await waitForOrder(page, ['项目 B', '项目 A', '辅助项目'])
+      await unread(east).waitFor()
+      assert.equal(await unread(west).count(), 0)
+      assert.equal(preferenceWrites.length, 1)
+    },
+    { hasTouch: true, viewport: { width: 390, height: 844 } },
+  )
+})
+
 test('session slots: filtered keyboard reorder keeps ranks outside the selected device', async () => {
   await withWorkspaceFixture(async (ctx) => {
     const { page, preferences, sessionRow, deviceFilter, a, a2, b } = ctx

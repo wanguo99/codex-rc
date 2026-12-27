@@ -1913,10 +1913,7 @@ function markSeen(ref: SessionRef) {
     row.thread.lastAgentVersion &&
     prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
   ) {
-    const version = row.thread.lastAgentVersion
-    void changePreference(row, (data) => {
-      data.seen[row.threadId] = version
-    })
+    void prefs.markSeen(ref, row.thread.lastAgentVersion, () => currentRow(ref)?.thread.lastAgentVersion)
   }
 }
 async function refresh() {

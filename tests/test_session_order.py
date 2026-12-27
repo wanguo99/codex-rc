@@ -199,6 +199,19 @@ class SessionOrderTests(CatalogFixture):
         manager.allowlist = frozenset()
         self.assertEqual(await self.read(a), self.views[a])
 
+    async def test_first_pin_after_account_switch_cannot_clear_rank_using_cached_identity(self):
+        a, b = self.ids
+        await self.save((a, {T: 1}), (b, {T: 0}))
+        view = self.views[a]
+        self.assertEqual(view["manualRanks"], {T: 1})
+        before = self.snapshot()
+        # Keep the cached identity and let the ordinary pin write run without contention.
+        self.wires["alpha"].account_id = "other-synthetic-account"
+        body = {**version(view), "data": {**view["data"], "pins": [T]}}
+        response = await self.a.patch(preferences(a), json=body)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(self.snapshot(), before)
+
     async def test_changed_native_account_cannot_reuse_saved_order(self):
         a, b = self.ids
         await self.save((a, {T: 0}), (b, {T: 1}))

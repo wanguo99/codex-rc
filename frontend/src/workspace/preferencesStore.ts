@@ -94,6 +94,18 @@ export function useScopedPreferences(port: PreferencePort) {
   // A single preference edit and a multi-device reorder share the same CAS
   // locks. Never accept just part of a response or replay a disputed move.
   async function commit(views: View[], send: () => Promise<View[]>) {
+    const edit = save(views, send)
+    for (const view of views) edits.set(key(view), edit)
+    try {
+      return await edit
+    } finally {
+      for (const view of views) {
+        const k = key(view)
+        if (edits.get(k) === edit) edits.delete(k)
+      }
+    }
+  }
+  async function save(views: View[], send: () => Promise<View[]>) {
     const keys = views.map(key)
     const write = Symbol()
     for (const k of keys) {
@@ -164,19 +176,28 @@ export function useScopedPreferences(port: PreferencePort) {
       return true
     }
     if (!current.writable || !current.scope) return false
-    const edit = commit([current], async () => [await port.writePreferences(current, next)])
-    edits.set(k, edit)
-    try {
-      return await edit
-    } finally {
-      if (edits.get(k) === edit) edits.delete(k)
+    return commit([current], async () => [await port.writePreferences(current, next)])
+  }
+
+  // A row can be opened and left before a move commits. Only mark the
+  // message that was actually visible, against the resulting revision.
+  async function markSeen(row: SessionRef, version: string, currentVersion: () => string | null | undefined) {
+    const account = accountScope(row)
+    let edit
+    while ((edit = edits.get(key(row)))) {
+      if (!(await edit)) return false
     }
+    if (!active || !editable(row) || accountScope(row) !== account || currentVersion() !== version)
+      return false
+    return change(row, (next) => {
+      next.seen[row.threadId] = version
+    })
   }
 
   async function reorder(rows: SessionRef[]) {
     if (!active || rows.length < 2) return false
     const order: SessionOrder = new Map()
-    const positions = new Map<string, number>()
+    const visible = new Set<string>()
     const pinned = data(rows[0]).pins.includes(rows[0].threadId)
     for (const [index, row] of rows.entries()) {
       const view = records.value[key(row)]
@@ -184,10 +205,17 @@ export function useScopedPreferences(port: PreferencePort) {
         return false
       if (!order.has(view)) order.set(view, Object.create(null))
       order.get(view)![row.threadId] = index
-      positions.set(sessionRefKey(row), index)
+      visible.add(sessionRefKey(row))
     }
     const views = [...order.keys()]
     const previous = preview.get(pinned)
+    // A filtered move only permutes visible slots. In a mixed list, keep
+    // hidden temporary rows in memory, never in the server request.
+    const positions = new Map<string, number>()
+    const moved = visible.values()
+    for (const id of previous ? new Set([...previous.keys(), ...visible]) : visible) {
+      positions.set(visible.has(id) ? moved.next().value! : id, positions.size)
+    }
     preview.set(pinned, positions)
     // Unverified accounts must never be sent for persistence, including
     // when one gesture also moves rows belonging to verified accounts.
@@ -206,7 +234,7 @@ export function useScopedPreferences(port: PreferencePort) {
     })
     if (preview.get(pinned) === positions) {
       if (!saved && previous) preview.set(pinned, previous)
-      else preview.delete(pinned)
+      else if (!previous || positions.size === visible.size) preview.delete(pinned)
     }
     return saved
   }
@@ -245,6 +273,7 @@ export function useScopedPreferences(port: PreferencePort) {
     busy,
     pull,
     change,
+    markSeen,
     pendingEdit: (scope: Scope) => edits.get(key(scope)),
     manualRank,
     reorder,

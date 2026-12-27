@@ -117,8 +117,8 @@ class PreferenceService:
         self.check_removals(entry.manager, ids, sequence)
 
     async def recheck_write(self, owner, target, entry, expected, ids, sequence):
-        # Waiting for a different target or the personal DB can outlive this
-        # grant. The normal account read cache is not sufficient here.
+        # Even a first write can outlive the account captured by a cached
+        # preference read. Revalidate again after any storage contention.
         self.check_write(owner, target, entry, expected.connectionEpoch, ids, sequence)
         identity = await entry.usage.account_identity(fresh=True)
         self.check_write(owner, target, entry, expected.connectionEpoch, ids, sequence)
@@ -230,13 +230,13 @@ class PreferenceService:
                     for t in page.get("data", [])
                     if t.get("id") in ids and m.eligible(t) and not t.get("ephemeral")
                 )
-        self.check_write(owner, target, entry, epoch, refs, sequence)
         if refs - valid:
             raise Conflict("部分会话不在当前账户的授权目录中。")
         # The deletion check may collide with another connection initializing
         # the personal store. Release the repository lock before waiting. Never
         # repeat thread/list or replay a completed write.
         for delay in PREFERENCE_RETRY_DELAYS:
+            await self.recheck_write(owner, target, entry, body, refs, sequence)
             try:
                 self._commit_preferences(owner, target, scope, revision, data, added)
                 break
@@ -244,7 +244,6 @@ class PreferenceService:
                 if delay is None or not personal_busy(exc):
                     raise
             await asyncio.sleep(delay)
-            await self.recheck_write(owner, target, entry, body, refs, sequence)
         m.preferences_revision += 1
         m.changed()
         return self.view(target, epoch, scope, revision + 1, data)

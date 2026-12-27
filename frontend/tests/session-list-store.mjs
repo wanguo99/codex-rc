@@ -1077,6 +1077,44 @@ test('drag waits for the latest read receipt and cancels if the user filters the
   }
 })
 
+test('read marks wait for reordering without acknowledging a new reply or a stale scope', async (t) => {
+  for (const outcome of ['saved', 'newer', 'unmounted', 'failed']) {
+    const gate = Promise.withResolvers()
+    const marks = []
+    const { prefs, row } = await reorderFixture(t, {
+      async writeSessionOrder(_, order) {
+        await gate.promise
+        if (outcome === 'failed') throw new Error('Order not saved')
+        return Array.from(order, ([view, manualRanks]) => ({
+          ...view,
+          revision: view.revision + 1,
+          manualRanks,
+        }))
+      },
+      async writePreferences(view, data) {
+        marks.push([view.target, view.revision, data.seen])
+        return { ...view, data, revision: view.revision + 1 }
+      },
+    })
+    const left = row(east, 'same')
+    const right = row(west, 'same')
+    const move = prefs.reorder([right, left])
+    const seen = 'a'.repeat(24)
+    let current = seen
+    const mark = () => prefs.markSeen(left, seen, () => current)
+    const receipts = [mark(), mark()]
+    assert.deepEqual(marks, [])
+    if (outcome === 'newer') current = 'b'.repeat(24)
+    if (outcome === 'unmounted') prefs.prune([])
+    gate.resolve()
+    await Promise.all([move, ...receipts])
+    assert.deepEqual(marks, outcome === 'saved' ? [['east', 2, { same: seen }]] : [])
+    assert.equal(prefs.pendingEdit(left), undefined)
+    assert.equal(prefs.pendingEdit(right), undefined)
+    assert.deepEqual(prefs.data(west).seen, {})
+  }
+})
+
 test('moving onto a different tier or changing the catalog during a gesture cancels the drop', async (t) => {
   const { r, s, row, writes, notices } = await reorderFixture(t)
   const source = row(east, 'same')
@@ -1127,6 +1165,26 @@ test('unverified account ordering is in memory only, independent per pin tier an
   await prefs.pull(west, 2)
   assert.deepEqual(ids(), ['east/pin', 'west/pin', 'west/ask', 'east/same', 'west/same', 'east/other'])
   assert.deepEqual(writes, [])
+})
+
+test('filtering to a verified target and moving its rows keeps a temporary peer in its slot', async (t) => {
+  const { r, s, prefs, row, ids, writes } = await reorderFixture(t, {
+    readPreferences: async (scope) =>
+      preferenceView(scope, scope.target === 'west' ? { writable: false, temporary: true, scope: null } : {}),
+  })
+  r.move(row(west, 'same'), -1)
+  await new Promise(setImmediate)
+  assert.deepEqual(ids().slice(-3), ['west/same', 'east/same', 'east/other'])
+  s.targetFilter.value = 'east'
+  await nextTick()
+  r.move(row(east, 'other'), -1)
+  await new Promise(setImmediate)
+  s.targetFilter.value = ''
+  await nextTick()
+  assert.deepEqual(ids().slice(-3), ['west/same', 'east/other', 'east/same'])
+  assert.deepEqual(writes, [[false, [['east', 1, { other: 0, same: 1 }]]]])
+  prefs.prune([east])
+  assert.equal(prefs.manualRank(row(east, 'other')), 0)
 })
 
 test('an incomplete response never applies half a reorder, and a lost target cannot be restored by a late reply', async (t) => {
