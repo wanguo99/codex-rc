@@ -20,7 +20,10 @@ def adapt(src: Path, path: Path, text: str) -> str:
             .replace("'app/AccountTicketForm.vue'", "'features/account/AccountTicketForm.vue'")
             .replace("'app/RecoverySettings.vue'", "'features/account/RecoverySettings.vue'")
         )
-    for marker, data in (("features/account/AccountTicketForm.vue", ACCOUNT),):
+    for marker, data in (
+        ("features/account/AccountTicketForm.vue", ACCOUNT),
+        ("features/administration/AdministrationView.vue", ADMIN),
+    ):
         if not (src / marker).is_file():
             continue
         for old, new in data.get(path.name, []):
@@ -42,6 +45,50 @@ ACCOUNT = {
         (
             "json: { code: 'synthetic-register-code' }",
             "json: { method: 'code', code: 'synthetic-register-code' }",
+        ),
+    ],
+}
+
+
+ADMIN = {
+    "admin.test.mjs": [
+        (
+            "if (path === 'users/generated') return json({ initialPassword:",
+            "if (path === 'users') return json(user(value.username, value.platformRole)); "
+            "if (path.startsWith('users/') && !path.endsWith('/temporary-password') && path !== 'users/generated') { "
+            "const item = items.find(u => u.id === path.split('/')[1]); return json({...item,...value,"
+            "...(path.endsWith('/offboard') ? {enabled:false,departed:true}: {})}) } "
+            "if (path === 'users/generated') return json({ user:user(value.username, value.platformRole), initialPassword:",
+        ),
+    ],
+    "early-admin.test.mjs": [
+        (
+            "return r.fulfill({ json: { accepted: true } })",
+            "return r.fulfill({json:account(writes.at(-1).username,{platformRole:writes.at(-1).platformRole})})",
+        ),
+    ],
+    "proof-early-admin.test.mjs": [
+        (
+            "? { initialPassword: 'synthetic-once' }",
+            "? { user:user(data.username,true,data.platformRole), initialPassword: 'synthetic-once' }",
+        ),
+        (
+            "? { code: 'synthetic-invitation',",
+            "? {id:'issued',username:data.username,purpose:data.purpose,code:'synthetic-invitation-for-replay-only',",
+        ),
+        (
+            ": { accepted: true }",
+            ": path === 'users' ? user(data.username,true,data.platformRole) : { accepted: true }",
+        ),
+    ],
+    "paths-early-account.test.mjs": [
+        (
+            "? { initialPassword: 'synthetic-one-time' }",
+            "? { user: { id:'created',username:req.postDataJSON().username,enabled:true,platformRole:req.postDataJSON().platformRole },initialPassword:'synthetic-one-time' }",
+        ),
+        (
+            "{ code: 'fixture-only', username: 'fixture-invited'",
+            "{ id:'issued',purpose:'invite',code:'fixture-only-invite-for-legacy-tests',username:'fixture-invited'",
         ),
     ],
 }

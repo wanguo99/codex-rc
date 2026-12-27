@@ -8,11 +8,10 @@ from pathlib import Path
 from runtime_pair import python_pair, rust_pair
 
 
-def main():
+def main(script="account_pair.mjs"):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rust-binary", type=Path)
     options = parser.parse_args()
-    script = "account_pair.mjs"
     with tempfile.TemporaryDirectory(prefix="fe-accounts-") as directory:
         home = Path(directory)
         if options.rust_binary:

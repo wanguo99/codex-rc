@@ -3,7 +3,7 @@ import { copyText } from '../../clipboard'
 
 // Only a secret still displayed by this view is eligible for a fallback copy.
 // A write already submitted to the browser cannot be revoked.
-export function useSecretCopy() {
+export function useSecretCopy(available: () => boolean = () => true) {
   const secret = ref('')
   const copied = ref(false)
   let revision = 0
@@ -20,9 +20,9 @@ export function useSecretCopy() {
   })
 
   async function copySecret() {
-    if (!secret.value) return
+    if (!secret.value || !available()) return
     const attempt = ++revision
-    const current = () => attempt === revision && !!secret.value
+    const current = () => attempt === revision && !!secret.value && available()
     const ok = await copyText(secret.value, current)
     if (current()) copied.value = ok
   }
