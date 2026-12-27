@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from condition_assertions import strip_probe
 from hits import delta_cases, read_run, relocation, source_line
+from revisions import REVIEWS, replacements, revise
 from run_browser import digest, log_digests, workspace_entries
 
 
@@ -54,6 +55,29 @@ class EvidenceTests(TestCase):
 
     def test_delta_locations(self):
         self.assertEqual(len(delta_cases()), 44)
+
+    def test_revisions_require_both_versions_and_distinct_observable_assertions(self):
+        tests = self.lab / "tests"
+        history = Path(__file__).resolve().parents[2] / "docs/web-feature-inventory/tests"
+        seen = set()
+        self.assertEqual(replacements(self.lab), {})
+        for marker, name, changes, checks in REVIEWS:
+            original = (history / name).read_text()
+            path = tests / name
+            source = self.lab / "run/frontend/src" / marker
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.touch()
+            updated = revise(tests, path, original).splitlines()
+            self.assertEqual(len(updated), len(original.splitlines()))
+            for vid, numbers in checks.items():
+                self.assertNotIn(vid, seen)
+                seen.add(vid)
+                for n in numbers:
+                    self.assertIn("assert.", updated[n - 1])
+                    self.assertEqual(replacements(self.lab)[vid][n], updated[n - 1].strip())
+            old = next(iter(changes.values()))[0]
+            with self.assertRaisesRegex(ValueError, "outdated"):
+                revise(tests, path, original.replace(old, "changed"))
 
     def test_runtime_coordinates(self):
         self.assertEqual(source_line({"id": "V0270", "source": "a:586", "actual": "a:587"}, 587), 586)

@@ -6,7 +6,7 @@ import { createStartup } from './application/runtime/startup'
 import type { Deployment } from './ports/deployment'
 import { terminalEnabled } from './shared/browser/deployment'
 import './style.css'
-import './theme.css'
+import './shared/styles/theme.css'
 import './workspace-ui.css'
 
 async function prepare() {

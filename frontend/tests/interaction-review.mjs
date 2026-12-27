@@ -11,7 +11,7 @@ import { commonSessionActions, openSessionMenu } from './session-inspection.mjs'
 const observed = {
   preview: { focus: 'BODY', nextStillVisible: true },
   goalKeepsOldError: true,
-  settings: { focus: 'BODY', stillOpen: true },
+  settings: { focus: 'inside', stillOpen: false },
   afterUnsubscribe: ['subscribe', 'serialize'],
   updateKeepsOldSuccess: true,
 }
@@ -184,14 +184,98 @@ for (const mobile of [false, true]) {
     await tick(page)
     assert.ok(await save.isEnabled())
     const afterSave = await focus(panel)
+    assert.ok(await save.evaluate((el) => el === document.activeElement))
     await page.keyboard.press('Escape')
     await tick(page)
     const stillOpen = await panel.isVisible()
     assert.deepEqual({ focus: afterSave, stillOpen }, observed.settings)
-    if (stillOpen) await tab(panel, '外观').press('Escape')
     await panel.waitFor({ state: 'detached' })
     assert.equal(puts, 1)
   })
+
+  scenario(
+    (mobile ? 'W24-768' : 'W24-767') + ' delayed rejection recovers focus without stealing user focus',
+    async ({ page }) => {
+      const panel = await openPanel(page, '系统设置')
+      const save = button(panel, '保存设置')
+      await save.waitFor()
+      const calls = []
+      let release
+      await page.route('**/api/v2/appearance', async (route) => {
+        const method = route.request().method()
+        calls.push(method)
+        if (method === 'PUT') {
+          await release.promise
+          return route.fulfill({ status: 422, json: { detail: 'invalid' } })
+        }
+        await route.fallback()
+      })
+      for (const switchTab of [false, true]) {
+        release = Promise.withResolvers()
+        const other = tab(panel, '状态')
+        try {
+          await Promise.all([
+            page.waitForRequest((r) => r.url().endsWith('/appearance') && r.method() === 'PUT'),
+            activate(save),
+          ])
+          assert.ok(await save.isDisabled())
+          if (switchTab) {
+            await activate(other)
+            await other.focus()
+          }
+        } finally {
+          release.resolve()
+        }
+        await panel.getByRole('alert').waitFor()
+        await page.waitForFunction(() => !document.querySelector('.appearance-form button.primary')?.disabled)
+        await tick(page)
+        const expected = switchTab ? other : save
+        assert.ok(await expected.evaluate((el) => document.activeElement === el))
+      }
+      assert.deepEqual(calls, ['PUT', 'GET', 'PUT', 'GET'])
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+    },
+  )
+
+  scenario(
+    (mobile ? 'W24-768' : 'W24-767') + ' unmount during save does not reopen or steal focus',
+    async ({ page }) => {
+      const panel = await openPanel(page, '系统设置')
+      const save = button(panel, '保存设置')
+      await save.waitFor()
+      const release = Promise.withResolvers()
+      let puts = 0
+      await page.route('**/api/v2/appearance', async (route) => {
+        if (route.request().method() === 'PUT') {
+          puts++
+          await release.promise
+        }
+        await route.fallback()
+      })
+      const response = page.waitForResponse(
+        (r) => r.url().endsWith('/appearance') && r.request().method() === 'PUT',
+      )
+      const target = page.getByPlaceholder(mobile ? '搜索' : '搜索会话、工作目录或消息', { exact: true })
+      try {
+        await Promise.all([
+          page.waitForRequest((r) => r.url().endsWith('/appearance') && r.method() === 'PUT'),
+          activate(save),
+        ])
+        await activate(button(panel, '关闭设置'))
+        await panel.waitFor({ state: 'detached' })
+        if (!mobile) await page.locator('.list-search-toggle').first().click()
+        await target.focus()
+      } finally {
+        release.resolve()
+      }
+      assert.equal((await response).status(), 200)
+      await tick(page)
+      assert.equal(puts, 1)
+      assert.equal(await panel.count(), 0)
+      assert.ok(await target.evaluate((el) => document.activeElement === el))
+    },
+  )
 
   scenario('W19-700 foreground goal recovery after a quiet 403', async (ctx) => {
     const { page, a, versions, writes } = ctx

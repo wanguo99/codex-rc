@@ -1,6 +1,7 @@
 // Local automated accessibility baseline; does not replace real-device or manual review.
 import assert from 'node:assert/strict'
 import axe from 'axe-core'
+import { engine } from './fixture-browser.mjs'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { checkAccessibleControls } from './workspace/accessible-controls.mjs'
@@ -77,6 +78,54 @@ await withWorkspaceFixture(async (context) => {
   await page.getByRole('button', { name: '关闭异步提问', exact: true }).waitFor()
   await survey(page, 'mobile-async-question')
 })
+await withWorkspaceFixture(
+  async (ctx) => {
+    const { page, sessionRow } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    const trigger = page.getByRole('button', { name: '展开导航侧栏', exact: true })
+    await trigger.press('Enter')
+    const rail = page.getByRole('dialog', { name: '导航侧栏', exact: true })
+    await rail.waitFor()
+    await survey(page, 'mobile-navigation-drawer')
+    await rail.getByRole('button', { name: '系统设置', exact: true }).press('Enter')
+    const panel = page.getByRole('dialog', { name: '系统设置', exact: true })
+    const save = panel.getByRole('button', { name: '保存设置', exact: true })
+    await save.waitFor()
+    await survey(page, 'mobile-settings')
+    if (engine === 'chromium') {
+      const session = await page.context().newCDPSession(page)
+      try {
+        await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 })
+        await page.waitForFunction(() => window.visualViewport?.scale > 1.95)
+        await save.press('Enter')
+        await panel.getByText('已保存', { exact: true }).waitFor()
+        await page.waitForFunction(() => document.activeElement?.textContent === '保存设置')
+        assert.ok(await save.evaluate((el) => el === document.activeElement && !el.disabled))
+        assert.ok(await page.evaluate(() => window.visualViewport.scale > 1.95))
+      } finally {
+        await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+        await session.detach()
+      }
+    }
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'detached' })
+    assert.ok(await trigger.evaluate((el) => el === document.activeElement))
+    await sessionRow('项目 A').locator('.thread-row').tap()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const more = page.getByRole('button', { name: '当前会话更多操作', exact: true })
+    await more.press('Enter')
+    const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
+    await menu.waitFor()
+    await survey(page, 'mobile-session-menu')
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    assert.ok(await more.evaluate((el) => el === document.activeElement))
+    assert.equal(ctx.commandWrites.length, 0)
+    assert.equal(ctx.interactionWrites.length, 0)
+  },
+  { hasTouch: true, viewport: { width: 390, height: 844 } },
+)
 assert.ok(
   results.every(({ violations }) => violations.length === 0),
   JSON.stringify(results),

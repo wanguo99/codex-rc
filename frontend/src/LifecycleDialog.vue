@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { backdropDismiss } from './backdropDismiss'
+import { backdropDismiss } from './shared/browser/backdropDismiss'
 import { defineAsyncComponent, onMounted, ref } from 'vue'
 import type { DeleteDiagnostics, MenuLifecycleAction } from './domain/lifecycle'
 import type { ThreadSummary } from './types'
-import { useDialogFocus } from './dialogFocus'
+import { useDialogFocus } from './shared/accessibility/dialogFocus'
 const props = defineProps<{
   thread: ThreadSummary
   action: MenuLifecycleAction

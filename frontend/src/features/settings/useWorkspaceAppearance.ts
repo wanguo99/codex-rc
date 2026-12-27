@@ -1,11 +1,16 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { defaults, loadAppearance, saveAppearance } from '../appearance'
-import { sharedSettings } from '../domain/appearance'
-import type { AppearancePort } from '../ports/appearance'
-import { usePersonalPreferences } from '../features/settings'
-import { appearanceKeys } from '../browserStorage'
-import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
-import type { IdentityContext, SessionRef } from '../domain/scope'
+import { defaults, loadAppearance, saveAppearance } from '../../appearance'
+import { sharedSettings } from '../../domain/appearance'
+import type { AppearancePort } from '../../ports/appearance'
+import { usePersonalPreferences } from './usePersonalPreferences'
+import { appearanceKeys } from '../../browserStorage'
+import {
+  applyDocumentTheme,
+  rememberDocumentTheme,
+  resolveTheme,
+  SYSTEM_THEME_QUERY,
+} from '../../shared/browser/documentTheme'
+import type { IdentityContext, SessionRef } from '../../domain/scope'
 
 type AlertCheck = (scope: SessionRef) => boolean
 

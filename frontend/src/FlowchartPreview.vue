@@ -11,7 +11,7 @@ import {
 } from 'vue'
 import { renderFlowchart, type Flowchart } from './flowchart'
 import { observeVisibility } from './observeVisibility'
-import WorkspaceModal from './workspace/WorkspaceModal.vue'
+import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
 
 const props = defineProps<{ target: HTMLElement }>()
 const chart = shallowRef<Flowchart>()

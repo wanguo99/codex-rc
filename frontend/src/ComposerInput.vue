@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { media } from './shared/browser/media'
 import { rowDrag, type DragSlot } from './rowDrag'
-import { backdropDismiss } from './backdropDismiss'
+import { backdropDismiss } from './shared/browser/backdropDismiss'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './clipboard'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'

@@ -5,7 +5,7 @@ import type { Pending } from '../../src/domain/session'
 import type { SessionRef } from '../../src/domain/scope'
 import type { RequestSource, RequestWindowSnapshot } from '../../src/interactionWindows'
 import '../../src/style.css'
-import '../../src/theme.css'
+import '../../src/shared/styles/theme.css'
 import '../../src/workspace-ui.css'
 
 const payload = ('fixture long synthetic approval text '.repeat(55) + '\n').repeat(110)

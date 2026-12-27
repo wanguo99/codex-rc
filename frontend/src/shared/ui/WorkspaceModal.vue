@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { backdropDismiss } from '../backdropDismiss'
-import { useDialogFocus } from '../dialogFocus'
+import { backdropDismiss } from '../browser/backdropDismiss'
+import { useDialogFocus } from '../accessibility/dialogFocus'
 
 const props = defineProps<{ label: string; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { backdropDismiss } from './backdropDismiss'
+import { backdropDismiss } from './shared/browser/backdropDismiss'
 
 defineProps<{ src: string; history?: boolean }>()
 const emit = defineEmits<{ close: [] }>()

@@ -3,7 +3,7 @@ import { useLogout } from './useLogout'
 import type { IdentityPort } from '../ports/identity'
 import { watchLoginChange, notifyLoginChange, rememberDevice, replacedEvent } from '../browserLogin'
 import { createSessionCoordinator } from './sessionCoordinator'
-import { resetDocumentTheme } from '../documentTheme'
+import { resetDocumentTheme } from '../shared/browser/documentTheme'
 
 type ScopeHooks = {
   clearScope(): void

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from current_controls import PLAN_CONTROLS
+from revisions import revise
 
 # Explicitly opt into the menu behaviour that was the default in older builds.
 MENU = "{ personal: { revision: 1, settings: { chatSwipeLeft: 'menu' } }, ...phone }"
@@ -135,6 +136,9 @@ def adapt(tests: Path):
                 'if (path === "workspace/SessionWorkspace.vue" && props.adapter) '
                 f'props.adapter.{name} ??= (await import("/{source}")).{name}Port;'
             )
+    shared = (tests.parent / "run/frontend/src/shared/ui/WorkspacePanel.vue").exists()
+    if shared:
+        content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
     scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
     http_adapter = (tests.parent / "run/frontend/src/adapters/http/readSlots.ts").exists()
@@ -143,7 +147,17 @@ def adapt(tests: Path):
     navigation = (tests.parent / "run/frontend/src/features/navigation/index.ts").exists()
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
-        text = original
+        text = revise(tests, path, original)
+        if shared:
+            for old, new in (
+                ("workspace/WorkspaceModal", "shared/ui/WorkspaceModal"),
+                ("workspace/WorkspacePanel", "shared/ui/WorkspacePanel"),
+                ("/src/dialogFocus.ts", "/src/shared/accessibility/dialogFocus.ts"),
+                ("/src/backdropDismiss.ts", "/src/shared/browser/backdropDismiss.ts"),
+                ("/src/documentTheme.ts", "/src/shared/browser/documentTheme.ts"),
+                ("/src/workspace/appearanceStore.ts", "/src/features/settings/useWorkspaceAppearance.ts"),
+            ):
+                text = text.replace(old, new)
         if (tests.parent / "run/frontend/src/features/navigation/touchNavigation.ts").exists():
             text = (
                 text.replace(

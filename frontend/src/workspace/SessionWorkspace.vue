@@ -86,12 +86,12 @@ import {
   listGestures,
   useListSearch,
 } from '../features/navigation'
-import { useWorkspaceAppearance } from './appearanceStore'
+import { useWorkspaceAppearance } from '../features/settings'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
-import WorkspaceModal from './WorkspaceModal.vue'
+import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {

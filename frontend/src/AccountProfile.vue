@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { backdropDismiss } from './backdropDismiss'
+import { backdropDismiss } from './shared/browser/backdropDismiss'
 import { computed, ref } from 'vue'
-import { useDialogFocus } from './dialogFocus'
+import { useDialogFocus } from './shared/accessibility/dialogFocus'
 const props = defineProps<{
   name: string
   roleLabel: string

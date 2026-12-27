@@ -29,7 +29,7 @@ import { mergePages } from '../domain/liveTranscript'
 import TaskGoal from './TaskGoal.vue'
 import TaskPlan from './TaskPlan.vue'
 import PlanActions from './PlanActions.vue'
-import WorkspaceModal from './WorkspaceModal.vue'
+import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
 import PlanWindow from './PlanWindow.vue'
 import { chatSwipe } from '../features/navigation'
 

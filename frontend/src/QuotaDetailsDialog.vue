@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import WorkspaceModal from './workspace/WorkspaceModal.vue'
+import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
 import { quotaTimestamp, type Limits, type QuotaWindow } from './domain/usage'
 defineProps<{ limits: Limits | null; stale: boolean; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()

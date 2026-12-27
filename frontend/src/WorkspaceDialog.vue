@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { media } from './shared/browser/media'
-import { backdropDismiss } from './backdropDismiss'
+import { backdropDismiss } from './shared/browser/backdropDismiss'
 import { computed, nextTick, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ModelChoice, ModelOption } from './domain/usage'
 import type { LifecyclePort } from './adapters/ports'
 import type { DirectorySelection } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
 import { directoryName } from './sessionGroups'
-import { useDialogFocus } from './dialogFocus'
+import { useDialogFocus } from './shared/accessibility/dialogFocus'
 
 const DirectoryBrowser = defineAsyncComponent(() => import('./workspace/DirectoryBrowser.vue'))
 type Workspace = { id: string; cwd: string; name: string }

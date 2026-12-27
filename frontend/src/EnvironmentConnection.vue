@@ -4,7 +4,7 @@ import { inject, computed, defineAsyncComponent, ref, onBeforeUnmount, useTempla
 import { ApiError, request, opaqueId } from './api'
 import type { components } from './generated-api-v2'
 import { readSshKeyFile } from './sshKeyFile'
-import WorkspaceModal from './workspace/WorkspaceModal.vue'
+import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const PlanToolSettings = defineAsyncComponent(() => import('./workspace/PlanToolSettings.vue'))
 const props = defineProps<{ target: Schema<'TargetView'>; locked: boolean; open: boolean }>()

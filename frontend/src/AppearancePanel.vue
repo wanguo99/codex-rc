@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watch, ref, useId, nextTick, defineAsyncComponent } from 'vue'
+import { restoreLostFocus } from './shared/accessibility/dialogFocus'
 import { useTerminalEnabled } from './shared/browser/deployment'
 import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 import type { useServiceUpdates } from './workspace/serviceUpdates'
@@ -63,10 +64,18 @@ watch(
   },
   { deep: true, flush: 'sync' },
 )
-async function saveSettings() {
+async function saveSettings(event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
   saved.value = false
   const revision = edits
-  saved.value = (await props.save(value.value)) && revision === edits
+  try {
+    saved.value = (await props.save(value.value)) && revision === edits
+  } finally {
+    // Disabling a focused native button can leave focus on the document.
+    // Wait for Vue to re-enable the same control before restoring it.
+    await nextTick()
+    restoreLostFocus(button)
+  }
 }
 const labels: Record<StatusField, string> = {
   model: '模型',

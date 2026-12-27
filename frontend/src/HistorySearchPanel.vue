@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import MessageTimestamp from './MessageTimestamp.vue'
 import { messageKey, type MessageMatch } from './messageSearch'
-import WorkspaceModal from './workspace/WorkspaceModal.vue'
+import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
 import type { HistorySearchPage, ItemContentPage } from './domain/session'
 type Match = HistorySearchPage['matches'][number]
 const props = defineProps<{

@@ -28,7 +28,7 @@ function budgetGraph(): Plugin {
 }
 
 function themeBootstrap(): Plugin {
-  const filename = fileURLToPath(new URL('./src/documentTheme.ts', import.meta.url))
+  const filename = fileURLToPath(new URL('./src/shared/browser/documentTheme.ts', import.meta.url))
   const palette = new URL('./src/browser-chrome.css', import.meta.url)
   const devPath = '/assets/theme-bootstrap.js'
   async function themeHead(url: string) {

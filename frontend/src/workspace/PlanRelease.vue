@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { definitelyNotSent } from '../api'
 import { checkPlanRelease, readPlanRelease, releasePlan } from '../adapters/planRelease'
-import { backdropDismiss } from '../backdropDismiss'
+import { backdropDismiss } from '../shared/browser/backdropDismiss'
 import { operationSettled } from '../domain/operation'
 import type { EnvironmentScope } from '../domain/scope'
 import type { ThreadSummary } from '../domain/session'

@@ -1,5 +1,5 @@
 import { isSortMode, type SortMode } from './sessionSorting'
-import { isThemePreference, PUBLIC_THEME } from './documentTheme'
+import { isThemePreference, PUBLIC_THEME } from './shared/browser/documentTheme'
 import {
   CHAT_BUTTONS,
   CHAT_WIDTH,

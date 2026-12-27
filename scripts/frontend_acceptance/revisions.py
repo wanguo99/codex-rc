@@ -1,0 +1,65 @@
+"""Branch-only changes to expectations for reproduced defects.
+
+The canonical W definitions and the legacy files stay frozen. A replacement
+must match the exact old line before running and its new assertion must be
+observed in a successful run. Keep old runs addressable by their own commit.
+"""
+
+from pathlib import Path
+
+
+# Marker file, test path, source-line substitutions, replacement V references.
+REVIEWS = [
+    (
+        "shared/accessibility/dialogFocus.ts",
+        "paths/settings.test.mjs",
+        {
+            129: (
+                "test(name + '设置保存按钮禁用后在页面本体按 Esc 和在面板中按 Esc 分开处理', () =>",
+                "test(name + '保存后焦点恢复，Esc 关闭设置，重开后页签也能关闭', () =>",
+            ),
+            162: (
+                "assert.equal(await p.evaluate(() => document.activeElement === document.body), true)",
+                "assert.ok(await save.evaluate((el) => document.activeElement === el))",
+            ),
+            163: ("await p.keyboard.press('Escape')", "assert.ok(await save.isEnabled())"),
+            164: ("await tick(p)", "await p.keyboard.press('Escape')"),
+            165: ("// CHECK path-setting-stay", "await gone(dialog)"),
+            166: ("assert.ok(await dialog.isVisible())", "assert.equal(await dialog.count(), 0)"),
+            167: (
+                "assert.ok(await save.isEnabled())",
+                "if (profile.hasTouch) { await button(p, '展开导航侧栏').tap(); await menu.tap() } "
+                "else await menu.click(); await save.waitFor()",
+            ),
+        },
+        {"V1557": [162], "V1558": [163, 166]},
+    ),
+]
+
+
+def enabled(lab: Path):
+    for marker, name, lines, checks in REVIEWS:
+        if (lab / "run/frontend/src" / marker).is_file():
+            yield name, lines, checks
+
+
+def revise(tests: Path, path: Path, text: str) -> str:
+    for target, changes, _ in enabled(tests.parent):
+        if path.relative_to(tests).as_posix() != target:
+            continue
+        lines = text.splitlines(keepends=True)
+        for number, (old, new) in changes.items():
+            original = lines[number - 1]
+            if original.strip() != old or "\n" in new:
+                raise ValueError(f"Review outdated assumption at {target}:{number}")
+            lines[number - 1] = original.replace(old, new)
+        text = "".join(lines)
+    return text
+
+
+def replacements(lab: Path):
+    return {
+        vid: {number: changes[number][1] for number in numbers}
+        for _, changes, checks in enabled(lab)
+        for vid, numbers in checks.items()
+    }

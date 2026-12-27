@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, opaqueId, request } from './api'
 import type { components } from './generated-api-v2'
 import { readSshKeyFile } from './sshKeyFile'
-import WorkspaceModal from './workspace/WorkspaceModal.vue'
+import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{ enroll?: boolean; locked: boolean }>()
 const ready = ref('')

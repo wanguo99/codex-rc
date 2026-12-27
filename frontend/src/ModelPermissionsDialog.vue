@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { backdropDismiss } from './backdropDismiss'
-import { useDialogFocus } from './dialogFocus'
+import { backdropDismiss } from './shared/browser/backdropDismiss'
+import { useDialogFocus } from './shared/accessibility/dialogFocus'
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { request } from './api'
 import type { ModelOption, ModelCatalog, PermissionCatalog, SettingsCommand } from './domain/usage'

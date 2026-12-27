@@ -1,5 +1,18 @@
 import { nextTick, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
+// Late responses and closing dialogs must never take focus from another
+// control, steal it from an overlay, or focus an unmounted element.
+export function restoreLostFocus(previous?: HTMLElement | null) {
+  if (
+    previous?.isConnected &&
+    previous.getClientRects().length &&
+    !previous.closest('[inert]') &&
+    !previous.matches(':disabled') &&
+    (!document.activeElement || document.activeElement === document.body)
+  )
+    previous.focus({ preventScroll: true })
+}
+
 // Dialog keyboard behavior without changing the explicit approval decision.
 export function useDialogFocus(refName = 'dialog', returnTo?: () => HTMLElement | null | undefined) {
   const dialog = useTemplateRef<HTMLElement>(refName)
@@ -41,17 +54,6 @@ export function useDialogFocus(refName = 'dialog', returnTo?: () => HTMLElement 
           focusable()[0]?.focus({ preventScroll: true })
       }),
   )
-  onBeforeUnmount(
-    () =>
-      void nextTick(() => {
-        if (
-          previous?.isConnected &&
-          previous.getClientRects().length &&
-          !previous.closest('[inert]') &&
-          (!document.activeElement || document.activeElement === document.body)
-        )
-          previous.focus({ preventScroll: true })
-      }),
-  )
+  onBeforeUnmount(() => void nextTick(() => restoreLostFocus(previous)))
   return { dialog, trap }
 }

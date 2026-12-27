@@ -22,7 +22,9 @@ const { useSessionCatalog, rowKey, captureSessionAlerts } = await vite.ssrLoadMo
 )
 const { useScopedPreferences } = await vite.ssrLoadModule('/src/workspace/preferencesStore.ts')
 const { appearancePort } = await vite.ssrLoadModule('/src/adapters/v2/appearance.ts')
-const { useWorkspaceAppearance } = await vite.ssrLoadModule('/src/workspace/appearanceStore.ts')
+const { useWorkspaceAppearance } = await vite.ssrLoadModule(
+  '/src/features/settings/useWorkspaceAppearance.ts',
+)
 const { useWorkspaceRealtime } = await vite.ssrLoadModule('/src/application/realtime/useWorkspaceRealtime.ts')
 const { useTranscriptSubscription } = await vite.ssrLoadModule(
   '/src/application/realtime/useTranscriptSubscription.ts',

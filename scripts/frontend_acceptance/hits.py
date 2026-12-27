@@ -11,6 +11,7 @@ import subprocess
 from condition_assertions import strip_probe
 from matrix import BOOK, ROOT, HISTORY, matrix, validate, read, require, index
 from run_browser import digest, log_digests
+from revisions import replacements as branch_replacements
 
 versions = json.loads((BOOK / "baseline.json").read_text())
 BRANCH_TESTS = versions[versions["bindings"]["branchWebTests"]]
@@ -174,6 +175,7 @@ def reconcile(rows, labs):
         builds.add((meta["snapshot"], meta["source"], meta["assets"]))
         require(len(builds) == 1, "Separate different frontend snapshots")
         additional_hits(lab, meta, hits, delta, extra)
+        expected = CURRENT | branch_replacements(lab)
         for vid, ref in references.items():
             path = ref["source"].rsplit(":", 1)[0]
             if path.startswith(HISTORY) != (meta["suite"] == "history"):
@@ -187,13 +189,14 @@ def reconcile(rows, labs):
                         found.setdefault(vid, set()).add((lab.name, location))
                         replacements.add(vid)
                     continue
-            if vid in CURRENT:
+            if vid in expected:
                 lines = (lab / "tests" / path.removeprefix(HISTORY)).read_text().splitlines()
                 if all(
-                    lines[n - 1].strip() == expected and hits[f"{path}:{n}"] > 0
-                    for n, expected in CURRENT[vid].items()
+                    lines[n - 1].strip() == expression and hits[f"{path}:{n}"] > 0
+                    for n, expression in expected[vid].items()
                 ):
-                    found.setdefault(vid, set()).update((lab.name, f"{path}:{n}") for n in CURRENT[vid])
+                    replacements.add(vid)
+                    found.setdefault(vid, set()).update((lab.name, f"{path}:{n}") for n in expected[vid])
                 continue
             for _, locations in ref["runs"].values():
                 for line, _ in locations:

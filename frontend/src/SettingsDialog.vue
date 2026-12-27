@@ -2,7 +2,7 @@
 import ReleaseInstall from './ReleaseInstall.vue'
 import { version } from '../package.json'
 import AppearancePanel from './AppearancePanel.vue'
-import WorkspacePanel from './workspace/WorkspacePanel.vue'
+import WorkspacePanel from './shared/ui/WorkspacePanel.vue'
 import type { Appearance } from './appearance'
 
 import type { useServiceUpdates } from './workspace/serviceUpdates'

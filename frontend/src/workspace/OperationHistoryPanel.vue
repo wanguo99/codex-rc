@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { backdropDismiss } from '../backdropDismiss'
+import { backdropDismiss } from '../shared/browser/backdropDismiss'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useDialogFocus } from '../dialogFocus'
+import { useDialogFocus } from '../shared/accessibility/dialogFocus'
 import { operationKey, previousWins } from '../domain/operation'
 import type {
   CommandRecord,
