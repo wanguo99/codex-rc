@@ -86,14 +86,16 @@ async fn configure(
             .await?;
     let answer_hash = if let Some(answer) = body.answer {
         let answer = Zeroizing::new(answer);
-        let answer = answer.trim();
-        if auth::verify(&app, prior.clone(), answer.to_owned()).await? {
+        let answer = auth::trim_secret(&answer);
+        let slot = auth::Slot::acquire(&app.kdf).await?;
+        let answer = Zeroizing::new(answer.to_owned());
+        if slot.verify(prior.clone(), answer.clone()).await? {
             return Err(invalid("找回答案不能与当前密码相同。"));
         }
         if answer.chars().count() < 20 {
             return Err(invalid("找回答案须为 20–256 字符的私密短语。"));
         }
-        Some(auth::encode(&app, answer.to_owned()).await?)
+        Some(slot.encode(answer).await?)
     } else {
         None
     };

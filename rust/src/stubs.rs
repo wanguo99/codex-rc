@@ -105,7 +105,6 @@ pub fn inventory() -> Value {
         "routes":routes,
         "partial":[
             {"method":"GET","path":"/api/v2/diagnostics","missing":["scan"]},
-            {"method":"POST","path":"/api/v2/auth/recover","missing":["credentialVerification","passwordReset"]},
             {"method":"GET","path":"/api/v2/approved-bindings","missing":["unclaimed"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/credentials","missing":["active","candidate"]},

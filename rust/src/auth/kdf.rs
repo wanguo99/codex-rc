@@ -4,10 +4,10 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// The request owns its slot through issuance. A running blocking worker
 /// holds a second reference so dropping the HTTP future cannot free it early.
-pub(super) struct Slot(Arc<OwnedSemaphorePermit>);
+pub(crate) struct Slot(Arc<OwnedSemaphorePermit>);
 
 impl Slot {
-    pub(super) async fn acquire(slots: &Arc<Semaphore>) -> Api<Self> {
+    pub(crate) async fn acquire(slots: &Arc<Semaphore>) -> Api<Self> {
         let permit = slots.clone().acquire_owned().await.map_err(|_| BUSY)?;
         Ok(Self(Arc::new(permit)))
     }
@@ -25,12 +25,12 @@ impl Slot {
         .map_err(|_| INTERNAL)?
     }
 
-    pub(super) async fn verify(&self, encoded: String, password: Zeroizing<String>) -> Api<bool> {
+    pub(crate) async fn verify(&self, encoded: String, password: Zeroizing<String>) -> Api<bool> {
         self.run(move || Ok(crypto::verify_password(&encoded, &password)))
             .await
     }
 
-    pub(super) async fn encode(&self, password: Zeroizing<String>) -> Api<String> {
+    pub(crate) async fn encode(&self, password: Zeroizing<String>) -> Api<String> {
         self.run(move || {
             crypto::hash_password(&password).map_err(|_| {
                 Fault(

@@ -209,7 +209,7 @@ async def probe(root, binary, dist):
                 await rotate(actor, initial, password)
                 policy = success(await client.get("auth/session"))
                 check(
-                    policy["accountTickets"] and bool(policy.get("accountRecovery")) == (binary is None),
+                    policy["accountTickets"] and policy.get("accountRecovery") is True,
                     "public capabilities",
                 )
                 code, answer = await settings(actor, password, True)

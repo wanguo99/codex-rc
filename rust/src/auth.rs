@@ -19,8 +19,7 @@ use std::time::Instant;
 use zeroize::Zeroizing;
 
 mod kdf;
-use kdf::Slot;
-pub(crate) use kdf::{encode, verify};
+pub(crate) use kdf::{Slot, encode, verify};
 
 pub(crate) const SESSION_CHANGED: Fault = Fault(
     StatusCode::FORBIDDEN,
@@ -297,8 +296,7 @@ async fn session(
     let browser = current.map(str::to_owned).unwrap_or_else(crypto::token);
     let key = app.store.keys.digest("browser", &browser);
     let ver = browser_version(&mut *app.store.db.acquire().await?, &key).await?;
-    let mut view =
-        json!({"authenticated":false,"sharedLogin":true,"loginVersion":ver,"accountTickets":true});
+    let mut view = json!({"authenticated":false,"sharedLogin":true,"loginVersion":ver,"accountTickets":true,"accountRecovery":true});
     session_policy(&app, &mut view);
     let mut response = Json(view).into_response();
     if current.is_none() {
@@ -436,10 +434,14 @@ async fn issue(
     Ok((response, device))
 }
 
+/// Match Python str.strip() for user names and recovery answers only.
+/// A password itself must keep every character the user supplied.
+pub(crate) fn trim_secret(value: &str) -> &str {
+    value.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+}
+
 pub(crate) fn normalize(name: &str) -> Api<String> {
-    let name = name
-        .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-        .to_lowercase();
+    let name = trim_secret(name).to_lowercase();
     if !(3..=40).contains(&name.len())
         || !name.as_bytes()[0].is_ascii_alphanumeric()
         || !name

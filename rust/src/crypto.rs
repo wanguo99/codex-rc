@@ -132,6 +132,35 @@ impl Secrets {
         hex(ctx.sign().as_ref())
     }
 
+    /// Verify the stored lowercase tag with the same wire domain as issuance.
+    pub fn verify_recovery(&self, code: &str, stored: &str) -> bool {
+        if stored.len() != 64
+            || !stored
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return false;
+        }
+        let mut tag = [0; 32];
+        for (chunk, byte) in stored
+            .as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(tag.iter_mut())
+        {
+            let Some(parsed) = std::str::from_utf8(chunk)
+                .ok()
+                .and_then(|s| u8::from_str_radix(s, 16).ok())
+            else {
+                return false;
+            };
+            *byte = parsed;
+        }
+        let input = Zeroizing::new(format!("codex-rc:account:self-recovery:{code}"));
+        hmac::verify(&self.session, input.as_bytes(), &tag).is_ok()
+    }
+
     fn session_digest(key: &hmac::Key, purpose: &str, value: &str) -> String {
         let mut ctx = hmac::Context::with_key(key);
         ctx.update(format!("codex-rc:central:{purpose}:").as_bytes());
@@ -214,6 +243,18 @@ impl Secrets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn personal_code_only_matches_its_exact_registration_domain() {
+        let keys = Secrets::new(&random::<32>(), &random::<32>()).unwrap();
+        let code = token();
+        let tag = keys.account_digest("self-recovery", &code);
+        assert!(keys.verify_recovery(&code, &tag));
+        assert!(!keys.verify_recovery(&token(), &tag));
+        assert!(!keys.verify_recovery(&code, &keys.account_digest("recovery", &code)));
+        assert!(!keys.verify_recovery(&code, &tag[..63]));
+        assert!(!keys.verify_recovery(&code, &"字".repeat(22)));
+    }
 
     #[test]
     fn legacy_login_upgrade_preserves_stronger_settings_and_short_passwords() {

@@ -116,13 +116,13 @@ def usernames(client, db, initial):
     )
 
 
-def policy(client, db, initial, days, url, *, rust):
+def policy(client, db, initial, days, url):
     browser = client()
     cap = expect(browser.get("auth/session?capabilities=browser-login"), 200)
     check(cap.json() == {"authenticated": False, "sharedLogin": True} and not cap.cookies, "capabilities")
     view = expect(browser.get("auth/session"), 200).json()
     check(view.pop("rememberDays", 30) == days and len(view.pop("loginVersion")) == 64, "policy")
-    check(view.pop("accountRecovery", False) is (not rust), "recovery capability")
+    check(view.pop("accountRecovery", False) is True, "recovery capability")
     check(view == {"authenticated": False, "accountTickets": True, "sharedLogin": True}, "unexpected policy")
     subprocess.run(
         ["node", Path(__file__).with_name("rust_login_browser.mjs"), url, str(days)], check=True, timeout=45
@@ -232,7 +232,7 @@ def exercise(binary, dist, scenario, days=30, external=False):
         if scenario is bootstrap:
             bootstrap(client, db, external)
         elif scenario is policy:
-            policy(client, db, initial, days, url, rust=binary is not None)
+            policy(client, db, initial, days, url)
         else:
             scenario(client, db, initial)
         check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys")
