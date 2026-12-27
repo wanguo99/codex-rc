@@ -1,0 +1,5 @@
+export { default as AccountMenu } from './AccountMenu.vue'
+export { default as AccountProfile } from './AccountProfile.vue'
+export { default as AccountTicketForm } from './AccountTicketForm.vue'
+export { default as PasswordChangeForm } from './PasswordChangeForm.vue'
+export { default as RecoverySettings } from './RecoverySettings.vue'

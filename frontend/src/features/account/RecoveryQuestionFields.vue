@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { recoveryQuestions, type RecoveryQuestion } from './accountRecovery'
+import type { RecoveryQuestion } from '../../ports/account'
+import { recoveryQuestions } from './recovery'
 
 const question = defineModel<RecoveryQuestion | ''>('question', { required: true })
 const answer = defineModel<string>('answer', { required: true })

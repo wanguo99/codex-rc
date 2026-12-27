@@ -94,5 +94,4 @@ export const identityPort: IdentityPort = {
   },
 }
 
-export const passwordEndpoint = '/api/v2/auth/password'
 export const promptEndpoint = '/api/v2/prompts'

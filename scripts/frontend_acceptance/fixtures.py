@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import shutil
+import management_fixtures
 from current_controls import PLAN_CONTROLS
 from revisions import revise
 
@@ -157,7 +158,10 @@ def adapt(tests: Path):
             'if (path === "features/settings/NotificationPanel.vue") '
             'props.port ??= (await import("/src/adapters/v2/notifications.ts")).notificationPort;'
         )
-    shared = (tests.parent / "run/frontend/src/shared/ui/WorkspacePanel.vue").exists()
+    source = tests.parent / "run/frontend/src"
+    setup += management_fixtures.setup(source)
+    content = management_fixtures.adapt(source, harness, content)
+    shared = (source / "shared/ui/WorkspacePanel.vue").exists()
     if shared:
         content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
@@ -169,6 +173,7 @@ def adapt(tests: Path):
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = revise(tests, path, original)
+        text = management_fixtures.adapt(source, path, text)
         if path.name == "review-editor-keys.test.mjs" and os.environ.get("PLAYWRIGHT_BROWSER") in (
             "firefox",
             "webkit",

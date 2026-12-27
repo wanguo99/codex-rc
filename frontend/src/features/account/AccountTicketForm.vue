@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { request } from '../api'
-import { copyText } from '../clipboard'
-import type { components } from '../generated-api-v2'
+import { useSecretCopy } from '../../shared/browser/useSecretCopy'
+import type { AccountPort, AccountSeed, RecoveryMethod, RecoveryQuestion } from '../../ports/account'
 import RecoveryQuestionFields from './RecoveryQuestionFields.vue'
-import {
-  recoveryMethods,
-  type AccountSeed,
-  type RecoveryMethod,
-  type RecoveryQuestion,
-} from './accountRecovery'
+import { recoveryMethods } from './recovery'
+import { useAccountForm } from './useAccountForm'
 
-const props = defineProps<{ seed: AccountSeed }>()
+const props = defineProps<{ port: AccountPort; seed: AccountSeed }>()
 const emit = defineEmits<{ accepted: [username: string]; cancel: []; adminRecovery: [username: string] }>()
 const username = ref(props.seed.username ?? '')
 const code = ref(props.seed.code ?? '')
@@ -20,67 +15,57 @@ const confirm = ref('')
 const question = ref<RecoveryQuestion | ''>('')
 const answer = ref('')
 const method = ref<RecoveryMethod>('code')
-const busy = ref(false)
-const error = ref('')
-const newCode = ref('')
-const copied = ref(false)
-const lifetime = new AbortController()
+const { secret: newCode, copied, copySecret: copyCode } = useSecretCopy()
+const { busy, error, run } = useAccountForm(props.port, () => {
+  password.value = confirm.value = answer.value = ''
+})
+onBeforeUnmount(() => {
+  code.value = ''
+})
 const usesCode = computed(() =>
   props.seed.flow === 'recover' ? method.value !== 'question' : props.seed.flow !== 'register',
 )
-onBeforeUnmount(() => lifetime.abort())
 
-async function submit() {
+async function dispatch(signal: AbortSignal) {
+  const credentials = { username: username.value.trim(), password: password.value }
+  const flow = props.seed.flow
+  if (flow === 'register') return props.port.register(credentials, signal)
+  const token = { code: code.value.trim() }
+  if (flow === 'recover') {
+    if (method.value === 'code') return props.port.recover({ ...credentials, ...token }, signal)
+    if (!question.value) throw new Error('请选择辅助问题。')
+    return props.port.recover(
+      {
+        ...credentials,
+        ...(usesCode.value ? token : {}),
+        question: question.value,
+        answer: answer.value,
+      },
+      signal,
+    )
+  }
+  return props.port.consume(
+    { ...credentials, purpose: flow === 'invite' ? 'invite' : 'recovery', ...token },
+    signal,
+  )
+}
+
+function submit() {
   if (busy.value) return
   if (password.value !== confirm.value) {
     error.value = '两次新密码输入不一致。'
     return
   }
-  busy.value = true
-  error.value = ''
   const name = username.value.trim()
-  const credentials = { username: name, password: password.value }
-  const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(15000)])
-  try {
-    if (props.seed.flow === 'register') {
-      const result = await request<components['schemas']['RecoveryConfigured']>(
-        '/api/v2/auth/register',
-        credentials,
-        'POST',
-        signal,
-      )
-      newCode.value = result.code ?? ''
-      if (newCode.value) return
-    } else if (props.seed.flow === 'recover') {
-      await request(
-        '/api/v2/auth/recover',
-        {
-          ...credentials,
-          ...(usesCode.value ? { code: code.value.trim() } : {}),
-          ...(method.value !== 'code' ? { question: question.value, answer: answer.value } : {}),
-        },
-        'POST',
-        signal,
-      )
-    } else {
-      await request(
-        '/api/v2/auth/account-tickets/consume',
-        {
-          ...credentials,
-          purpose: props.seed.flow === 'invite' ? 'invite' : 'recovery',
-          code: code.value.trim(),
-        },
-        'POST',
-        signal,
-      )
-    }
-    emit('accepted', name)
-  } catch (e) {
-    if (!lifetime.signal.aborted) error.value = e instanceof Error ? e.message : '设置密码失败。'
-  } finally {
-    busy.value = false
-    password.value = confirm.value = answer.value = ''
-  }
+  return run(
+    dispatch,
+    (result) => {
+      if (!result) return emit('accepted', name)
+      username.value = name
+      newCode.value = result
+    },
+    15000,
+  )
 }
 </script>
 <template>
@@ -154,15 +139,7 @@ async function submit() {
     <label
       >恢复码<input :value="newCode" readonly @focus="($event.target as HTMLInputElement).select()"
     /></label>
-    <button
-      type="button"
-      class="outline"
-      @click="
-        async () => {
-          copied = await copyText(newCode)
-        }
-      "
-    >
+    <button type="button" class="outline" @click="copyCode">
       {{ copied ? '已复制' : '复制恢复码' }}
     </button>
     <button type="button" class="primary" @click="emit('accepted', username.trim())">返回登录</button>

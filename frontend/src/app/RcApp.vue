@@ -4,23 +4,26 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useNoticeNavigation } from '../application/runtime/useNoticeNavigation'
 import { identityKey } from '../domain/scope'
 import { ApiV2Adapter } from '../adapters/apiV2'
-import AccountTicketForm from './AccountTicketForm.vue'
+import {
+  AccountTicketForm,
+  RecoverySettings,
+  PasswordChangeForm,
+  AccountMenu,
+  AccountProfile,
+} from '../features/account'
+import { accountPort } from '../adapters/v2/account'
+import type { AccountSeed } from '../ports/account'
 import StartupShell from './StartupShell.vue'
 import ServiceNotice from './ServiceNotice.vue'
-import RecoverySettings from './RecoverySettings.vue'
-import type { AccountSeed } from './accountRecovery'
 
 import LogoutPending from '../LogoutPending.vue'
-import PasswordChangeForm from '../PasswordChangeForm.vue'
-import AccountMenu from '../AccountMenu.vue'
-import AccountProfile from '../AccountProfile.vue'
 import type WorkspaceComponent from '../workspace/SessionWorkspace.vue'
 import { clearOpenSession } from '../shared/browser/openSessionHistory'
 import { clearReadingPositions } from '../workspace/readingPositions'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../shared/accessibility/dialogFocus'
 import type { ManagementTab } from './ManagementPanel.vue'
-import { identityPort, passwordEndpoint, promptEndpoint } from '../adapters/v2/identity'
+import { identityPort, promptEndpoint } from '../adapters/v2/identity'
 import { TutorialPanel } from '../features/tutorial'
 import { useWebSession } from '../auth/useWebSession'
 
@@ -351,7 +354,8 @@ const backdropEvents = backdropDismiss(closeAccount)
       <p v-if="ticketAccepted && !ticketForm" role="status">密码已设置，请登录。</p>
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
-        :endpoint="passwordEndpoint"
+        :key="workspaceKey"
+        :port="accountPort"
         :initial="true"
         :remember="keepLogin && !!auth.rememberDays"
         @changed="passwordChanged"
@@ -361,6 +365,7 @@ const backdropEvents = backdropDismiss(closeAccount)
       <AccountTicketForm
         v-else-if="ticketForm && auth?.accountTickets && !auth.authenticated"
         :key="ticketFormVersion"
+        :port="accountPort"
         :seed="ticketForm"
         @cancel="ticketForm = null"
         @admin-recovery="openTicket({ flow: 'admin-recovery', username: $event })"
@@ -480,7 +485,14 @@ const backdropEvents = backdropDismiss(closeAccount)
         <h2>找回设置</h2>
         <button class="dialog-close icon-btn" aria-label="关闭找回设置" @click="closeAccount">×</button>
       </header>
-      <div class="dialog-body"><RecoverySettings :admin="!!account?.platformAdmin" /></div>
+      <div class="dialog-body">
+        <RecoverySettings
+          :key="workspaceKey"
+          :port="accountPort"
+          :admin="!!account?.platformAdmin"
+          @expired="expired"
+        />
+      </div>
     </section>
   </div>
   <div v-if="accountPanel === 'password' && canChangePassword" class="modal-scrim" v-on="backdropEvents">
@@ -499,7 +511,8 @@ const backdropEvents = backdropDismiss(closeAccount)
       </header>
       <div class="dialog-body">
         <PasswordChangeForm
-          :endpoint="passwordEndpoint"
+          :key="workspaceKey"
+          :port="accountPort"
           :initial="false"
           @changed="passwordChanged"
           @cancel="closeAccount"

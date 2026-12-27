@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ApiError, request } from './api'
+import type { AccountPort } from '../../ports/account'
+import { useAccountForm } from './useAccountForm'
 
-const props = defineProps<{ endpoint: string; initial: boolean; remember?: boolean }>()
+const props = defineProps<{ port: AccountPort; initial: boolean; remember?: boolean }>()
 const emit = defineEmits<{ changed: []; cancel: []; logout: []; expired: [] }>()
 const current = ref(''),
   replacement = ref(''),
   confirmation = ref('')
-const busy = ref(false),
-  error = ref('')
-async function submit() {
+const { busy, error, run } = useAccountForm(
+  props.port,
+  () => {
+    current.value = replacement.value = confirmation.value = ''
+  },
+  () => emit('expired'),
+)
+
+function submit() {
   if (busy.value) return
   if (replacement.value !== confirmation.value) {
     error.value = '两次新密码输入不一致。'
@@ -19,23 +26,20 @@ async function submit() {
     error.value = '新密码至少需要 12 个字符。'
     return
   }
-  busy.value = true
-  error.value = ''
-  const body = {
-    currentPassword: current.value,
-    newPassword: replacement.value,
-    remember: props.remember === true,
-  }
-  try {
-    await request(props.endpoint, body)
-    current.value = replacement.value = confirmation.value = ''
-    emit('changed')
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) emit('expired')
-    error.value = e instanceof Error ? e.message : '密码修改失败。'
-  } finally {
-    busy.value = false
-  }
+  return run(
+    (signal) =>
+      props.port.changePassword(
+        {
+          currentPassword: current.value,
+          newPassword: replacement.value,
+          remember: props.remember === true,
+        },
+        signal,
+      ),
+    () => emit('changed'),
+    undefined,
+    'password',
+  )
 }
 </script>
 <template>

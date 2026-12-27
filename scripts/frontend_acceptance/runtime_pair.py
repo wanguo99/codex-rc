@@ -103,7 +103,7 @@ async def probe(mode, port, cert, password, script):
         raise AssertionError(f"{mode} runtime pair failed")
 
 
-async def python_pair(home, script="runtime_pair.mjs", prepare=None):
+async def python_pair(home, script="runtime_pair.mjs", prepare=None, *, public_registration=False):
     cert, key = certificate(home)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -116,6 +116,7 @@ async def python_pair(home, script="runtime_pair.mjs", prepare=None):
             key,
             DIST,
             port=port,
+            public_registration=public_registration,
         )
         app = create_app(config)
         password = secrets.token_urlsafe(24)
