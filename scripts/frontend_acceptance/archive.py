@@ -46,6 +46,8 @@ def archive(revision, rows, labs):
         key = (
             meta["suite"] + ("-probes" if meta["probes"] else "") + "-" + meta["logs"]["assertions.jsonl"][:8]
         )
+        if meta["engine"] in ("webkit", "firefox"):
+            key += "-" + meta["engine"]
         require(key not in jobs.values(), "Duplicate suite evidence")
         jobs[name] = key
         yield {

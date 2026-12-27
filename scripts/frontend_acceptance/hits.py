@@ -32,6 +32,11 @@ CURRENT = {
 # A revised contract assertion has the same valid deployment input and
 # includes the new fail-closed terminal default. Bind to the entire expression.
 UPDATED = {
+    # Check the complete built private graph, including an entry that
+    # changed names or was split, before and after authentication.
+    "V5388": "assert.equal(await loaded(), 0, 'Login must not load private workspace scripts')",
+    "V5392": "assert.ok(await loaded(), 'The session workspace loads after authentication')",
+    "V5393": "assert.ok(await loaded(), 'The session workspace loads after authentication')",
     "V4958": "assert.deepEqual(await discoverDeployment(signal), { messageLimits: { imageCount: 5 }, sshTerminal: false })",
 }
 

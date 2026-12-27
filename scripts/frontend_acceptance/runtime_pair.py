@@ -1,0 +1,132 @@
+"""Private FE1 browser pair. Run once per browser and backend from the repository root.
+
+PYTHONPATH=backend:scripts .venv/bin/python -B scripts/frontend_acceptance/runtime_pair.py
+Pass --rust-binary PATH for the isolated local Rust CLI embedding this same frontend/dist.
+"""
+
+import argparse
+import asyncio
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import ssl
+import tempfile
+from unittest.mock import patch
+
+import httpx
+from codex_rc.passwords import hash_password
+from codex_rc.server.config import ServerConfig
+from codex_rc.server.web import create_app
+from fixture_tls import certificate
+from obs03_page import serve
+
+HERE = Path(__file__).resolve().parent
+DIST = HERE.parents[1] / "frontend" / "dist"
+
+
+async def verify_dist(origin, cert):
+    """Compare every public uncompressed file including both HTML entrypoints."""
+    digest = hashlib.sha256()
+    count = 0
+    tls = ssl.create_default_context(cafile=str(cert))
+    async with httpx.AsyncClient(
+        base_url=origin, verify=tls, trust_env=False, headers={"Accept-Encoding": "identity"}
+    ) as client:
+        for path in sorted(DIST.rglob("*")):
+            if not path.is_file() or path.suffix in {".br", ".gz"}:
+                continue
+            name = path.relative_to(DIST).as_posix()
+            if name not in {"index.html", "sw.js", "manifest.webmanifest"} and not name.startswith(
+                ("assets/", "icons/")
+            ):
+                continue
+            content = path.read_bytes()
+            for route in ("/", "/login") if name == "index.html" else ("/" + name,):
+                response = await client.get(route)
+                if response.status_code != 200 or response.content != content:
+                    raise AssertionError(f"FE1-DIST mismatch: {route}")
+            digest.update(name.encode() + b"\0" + hashlib.sha256(content).digest())
+            count += 1
+    if count < 2 or not (DIST / "index.html").is_file():
+        raise AssertionError("FE1-DIST missing frontend build")
+    return {"publicFiles": count, "manifestSha256": digest.hexdigest()}
+
+
+async def probe(mode, port, cert, password):
+    dist = await verify_dist(f"https://127.0.0.1:{port}", cert)
+    process = await asyncio.create_subprocess_exec(
+        "node",
+        HERE / "runtime_pair.mjs",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        payload = json.dumps({"port": port, "password": password}).encode()
+        output, _ = await asyncio.wait_for(process.communicate(payload), 120)
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    # Playwright errors can contain form values. Only the controlled report may be printed.
+    if not output:
+        raise AssertionError(f"{mode} browser produced no runtime report")
+    result = json.loads(output)
+    print(json.dumps(dict(result, backend=mode, **dist), ensure_ascii=False), flush=True)
+    if process.returncode or result.get("failed") or not result.get("checks"):
+        raise AssertionError(f"{mode} runtime pair failed")
+
+
+async def python_pair(home):
+    cert, key = certificate(home)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        config = ServerConfig(
+            home / "private.sqlite3",
+            os.urandom(32),
+            frozenset({f"https://127.0.0.1:{port}"}),
+            cert,
+            key,
+            DIST,
+            port=port,
+        )
+        app = create_app(config)
+        password = secrets.token_urlsafe(24)
+        app.state.repository.bootstrap_admin("admin", hash_password(password))
+        async with serve(app, listener, cert, key):
+            await probe("python", port, cert, password)
+
+
+async def rust_pair(home, binary):
+    from rust_cli import auth_check, free_port, start
+
+    port = free_port()
+    profile = home / "fixture.toml"
+    profile.write_text(f"port={port}\nconfig_dir='private'\nssh_direct_only=true\n")
+    profile.chmod(0o600)
+    root = home / "private"
+    # Only the local binary inherits the private HOME. The browser uses its installed engine.
+    with ExitStack() as stack:
+        with patch.dict(os.environ, {"HOME": str(home), "PATH": os.environ["PATH"]}, clear=True):
+            initial = stack.enter_context(start(binary, profile))
+        if not initial:
+            raise AssertionError("Expected a fresh isolated Rust instance")
+        password = await asyncio.to_thread(auth_check, f"https://127.0.0.1:{port}", root, initial)
+        await probe("rust", port, root / "tls.crt", password)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rust-binary", type=Path)
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="fe1-runtime-") as directory:
+        home = Path(directory)
+        if options.rust_binary:
+            asyncio.run(rust_pair(home, options.rust_binary.resolve(strict=True)))
+        else:
+            asyncio.run(python_pair(home))
