@@ -17,8 +17,7 @@ import {
   type LifecycleSubject,
 } from '../domain/lifecycle'
 import { scopeKey, type EnvironmentScope, type IdentityContext, type SessionRef } from '../domain/scope'
-import { useOperationJournal, type WaitingOperation } from './operationJournal'
-import { useReceiptChecks } from './receiptChecks'
+import { useOperationJournal, useReceiptChecks, type WaitingOperation } from '../application/commands'
 
 const unresolved = '操作结果待核对，请勿重复提交。'
 class WaitingReceipt extends Error {}

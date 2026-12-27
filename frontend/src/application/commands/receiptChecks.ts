@@ -1,5 +1,5 @@
 import { onBeforeUnmount } from 'vue'
-import { ApiError } from '../api'
+import { ApiError } from '../../shared/requestFailure'
 
 const delays = [1000, 3000, 8000, 20000]
 

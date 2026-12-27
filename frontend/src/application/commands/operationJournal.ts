@@ -1,13 +1,13 @@
 import { computed, ref } from 'vue'
-import { operationStorageKey } from '../browserStorage'
+import { operationStorageKey } from '../../browserStorage'
 import {
   operationSettled,
   previousWins,
   sameOperationId,
   type CommandRecord,
   type OperationHistoryItem,
-} from '../domain/operation'
-import type { IdentityContext, SessionLink } from '../domain/scope'
+} from '../../domain/operation'
+import type { IdentityContext, SessionLink } from '../../domain/scope'
 
 export type WaitingOperation = SessionLink & { id: string; action?: string; epoch?: string; batchId?: string }
 type Entry = WaitingOperation & { done?: boolean }
@@ -57,25 +57,26 @@ export function useOperationJournal(identity: IdentityContext, kind: 'command' |
   const key = operationStorageKey(identity, kind)
   const waiting = ref<Entry[]>([])
   const recent = ref<OperationHistoryItem[]>([])
+  const validKey = (value: unknown) => typeof value === 'string' && !!value.trim()
+  const matches = (subject: SessionLink, id: string) => (item: WaitingOperation) =>
+    sameOperationId(item.id, id) && sameSubject(item, subject)
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? '[]')
     if (Array.isArray(saved))
-      waiting.value = saved
-        .slice(0, LIMIT)
-        .filter(
-          (entry) =>
-            entry &&
-            typeof entry.target === 'string' &&
-            typeof entry.id === 'string' &&
-            (typeof entry.threadId === 'string' || (kind === 'lifecycle' && entry.threadId === null)),
+      for (const entry of saved.slice(0, LIMIT)) {
+        if (
+          entry &&
+          validKey(entry.target) &&
+          validKey(entry.id) &&
+          (validKey(entry.threadId) || (kind === 'lifecycle' && entry.threadId === null)) &&
+          !waiting.value.some(matches(entry, entry.id))
         )
-        .map(locator)
+          waiting.value.push(locator(entry))
+      }
   } catch {
     /* memory fallback */
   }
   const pending = computed(() => waiting.value.filter((item) => !item.done))
-  const matches = (subject: SessionLink, id: string) => (item: WaitingOperation) =>
-    sameOperationId(item.id, id) && sameSubject(item, subject)
 
   function persist() {
     try {

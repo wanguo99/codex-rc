@@ -14,9 +14,9 @@ const vite = await createServer({
 })
 test.after(() => vite.close())
 const { useOperationJournal, restrictedReviewOrigin } = await vite.ssrLoadModule(
-  '/src/workspace/operationJournal.ts',
+  '/src/application/commands/operationJournal.ts',
 )
-const { useReceiptChecks } = await vite.ssrLoadModule('/src/workspace/receiptChecks.ts')
+const { useReceiptChecks } = await vite.ssrLoadModule('/src/application/commands/receiptChecks.ts')
 const { useLifecycle } = await vite.ssrLoadModule('/src/workspace/lifecycleStore.ts')
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { subscribeEvents } = await vite.ssrLoadModule('/src/adapters/events.ts')
@@ -405,7 +405,7 @@ test('after reconnection only a manual verified read may recover an old batch', 
 })
 
 test('receipt reconciliation stops if a response outlives the identity or target grant', async () => {
-  const { useOperationHistory } = await vite.ssrLoadModule('/src/workspace/operationHistory.ts')
+  const { useOperationHistory } = await vite.ssrLoadModule('/src/features/operations/operationHistory.ts')
   for (const action of ['load', 'review']) {
     for (const invalidated of ['identity', 'target']) {
       let identity = true
@@ -495,4 +495,81 @@ test('lifecycle: stale permission or operation reads cannot start another reques
       assert.equal(lifecycle.pendingFor(scope).length, 1)
       assert.equal(lifecycle.busy.value, false)
     }
+})
+
+test('W21-081,083,085,088–089: discard empty locators and retire duplicate spellings of the same command once', (t) => {
+  const id = crypto.randomUUID()
+  const compact = id.toUpperCase().replaceAll('-', '')
+  const entry = { target: 'east', threadId: 'shared', id, action: 'message', epoch: 'current' }
+  const saved = JSON.stringify([
+    { ...entry, id: '' },
+    { ...entry, threadId: '' },
+    { ...entry, target: '  ' },
+    { ...entry, body: 'unsaved content' },
+    { ...entry, id: compact },
+    { ...entry, id: compact, target: 'west' },
+  ])
+  const data = []
+  replaceGlobal(t, 'sessionStorage', {
+    getItem: () => saved,
+    setItem: (_, value) => data.push(JSON.parse(value)),
+  })
+  const journal = useOperationJournal(
+    { principalId: 'fixture', workspaceId: 'test', deviceId: 'device' },
+    'command',
+  )
+  assert.deepEqual(journal.pending.value, [entry, { ...entry, id: compact, target: 'west' }])
+  assert.equal(journal.record(entry, { id: compact, state: 'confirmed', action: 'message' }), true)
+  assert.deepEqual(journal.pendingFor(entry), [])
+  assert.deepEqual(data, [[{ ...entry, id: compact, target: 'west' }]])
+})
+
+test('W21-060,068,075: losing a target during the exact receipt read prevents the review POST', async (t) => {
+  const { useOperationHistory } = await vite.ssrLoadModule('/src/features/operations/operationHistory.ts')
+  const { bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+  let granted = true
+  const methods = []
+  const op = {
+    target: 'east',
+    threadId: 'shared',
+    id: crypto.randomUUID(),
+    action: 'message',
+    state: 'unknown',
+    reviewed: false,
+  }
+  replaceGlobal(t, 'window', { setTimeout })
+  replaceGlobal(t, 'fetch', async (url, init) => {
+    methods.push(init.method)
+    granted = false
+    return Response.json({ ...op, targetId: op.target, operationId: op.id, reviewed: init.method === 'POST' })
+  })
+  bindSessionDevice('fixture')
+  bindMutationReadiness(() => true)
+  t.after(() => {
+    bindMutationReadiness(null)
+    bindSessionDevice(null)
+  })
+  const { reviewHistoryOperation } = useOperationHistory({
+    adapter: new ApiV2Adapter(),
+    commands: { reviewKnown: assert.fail, refresh: assert.fail },
+    lifecycle: { reviewKnown: assert.fail },
+    selected: { value: null },
+    authorizedOperationTarget: () => granted,
+    identityCurrent: () => true,
+    writeReady: () => true,
+    schedule: assert.fail,
+  })
+  await assert.rejects(reviewHistoryOperation(op, AbortSignal.timeout(5000)), /连接或登录身份已变化/)
+  assert.deepEqual(methods, ['GET'])
+})
+
+test('W21-101: HTTP, command and recovery consumers share a single operative rejection classifier', async () => {
+  const failure = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+  const reply = await vite.ssrLoadModule('/src/adapters/http/reply.ts')
+  for (const api of [failure, reply]) {
+    assert.equal(api.ApiError, ApiError)
+    assert.equal(api.definitelyNotSent, definitelyNotSent)
+    assert.equal(api.definitelyNotSent(reply.beforeDispatch('declined')), true)
+    assert.equal(api.definitelyNotSent(reply.unverified('unconfirmed', 409)), false)
+  }
 })

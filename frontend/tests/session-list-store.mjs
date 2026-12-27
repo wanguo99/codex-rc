@@ -40,7 +40,7 @@ const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sess
 const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
   '/src/workspace/interactionSnapshotReads.ts',
 )
-const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
+const { useOperationJournal } = await vite.ssrLoadModule('/src/application/commands/operationJournal.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/features/catalog/sessionReorderStore.ts')
 const { rowDrag } = await vite.ssrLoadModule('/src/shared/browser/rowDrag.ts')
 const { defaults, loadAppearance, matchesSession, saveAppearance } =

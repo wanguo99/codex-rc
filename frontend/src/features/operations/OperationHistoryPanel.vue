@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { backdropDismiss } from '../shared/browser/backdropDismiss'
+import { backdropDismiss } from '../../shared/browser/backdropDismiss'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useDialogFocus } from '../shared/accessibility/dialogFocus'
-import { operationKey, previousWins } from '../domain/operation'
+import { useDialogFocus } from '../../shared/accessibility/dialogFocus'
+import { operationKey, previousWins } from '../../domain/operation'
 import type {
   CommandRecord,
   OperationHistoryItem,
   OperationHistoryPage,
   OperationHistoryQuery,
   OperationState,
-} from '../domain/operation'
+} from '../../domain/operation'
 
 const props = defineProps<{
   targets: { target: string; label: string }[]

@@ -35,7 +35,8 @@ import {
   useAttachments,
 } from '../features/composer'
 import ComposerStatus from './ComposerStatus.vue'
-import { usePlanMode, type PlanRequest } from './planMode'
+import { usePlanMode } from './planMode'
+import type { PlanRequest } from '../domain/planRequest'
 import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../shared/ui/attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
@@ -44,8 +45,8 @@ import SessionStatusBar from '../SessionStatusBar.vue'
 import type { SettingsCommand } from '../domain/usage'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../application/queries/promptLibrary'
-import { useCommands } from './commandStore'
-import { useOperationHistory } from './operationHistory'
+import { useCommands } from '../application/commands'
+import { useOperationHistory, OperationHistoryPanel } from '../features/operations'
 import { useAssetRefresh } from '../application/runtime/useAssetRefresh'
 import { useWorkspaceRecovery } from '../application/runtime/useWorkspaceRecovery'
 import { useOutgoingMessages } from './outgoingMessages'
@@ -111,7 +112,6 @@ import { useSessionInteractions } from './sessionInteractionStore'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
-const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
 
 const sshTerminalEnabled = useTerminalEnabled()
 const props = defineProps<{

@@ -1,0 +1,35 @@
+import { connectionText } from '../connectionText'
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly operationId?: string,
+    public readonly transientRead = false,
+    public readonly code?: string,
+    public readonly requestId?: string,
+    public readonly phase?: string,
+    public readonly nextAction?: string,
+    public readonly retryAfterMs?: number,
+    public readonly stub = false,
+  ) {
+    super(
+      [
+        connectionText(message),
+        operationId && ([0, 409].includes(status) || status >= 500) ? '（操作 ID：' + operationId + '）' : '',
+        requestId ? '（请求 ID：' + requestId + '）' : '',
+      ].join(''),
+    )
+  }
+}
+
+// A status alone cannot distinguish validation from an unavailable post-write receipt.
+export function definitelyNotSent(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    error.phase === 'before_dispatch' &&
+    error.nextAction === 'correct' &&
+    !!error.code &&
+    error.code !== 'OPERATION_ID_CONFLICT'
+  )
+}

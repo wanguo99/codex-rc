@@ -4,7 +4,7 @@ import type { SessionRef } from '../domain/scope'
 import type { Answer, Pending } from '../domain/session'
 import { messageKey } from '../messageSearch'
 import type { SessionCommand } from '../domain/operation'
-import type { SubmissionPreview } from './commandStore'
+import type { SubmissionPreview } from '../application/commands'
 import { rowKey } from '../features/catalog'
 import type { useTranscriptReader } from './transcriptStore'
 

@@ -11,8 +11,9 @@ import {
 } from 'vue'
 import type { StageSort } from '../appearance'
 import type { WorkspaceAdapter } from '../adapters/ports'
-import type { useCommands } from './commandStore'
-import type { ModeSwitch, usePlanMode, PlanRequest } from './planMode'
+import type { useCommands } from '../application/commands'
+import type { ModeSwitch, usePlanMode } from './planMode'
+import type { PlanRequest } from '../domain/planRequest'
 import { goalFields, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type {

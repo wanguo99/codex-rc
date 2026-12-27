@@ -1,4 +1,5 @@
-import type { ProjectFilePort } from '../ports/projectFiles'
+import type { CommandPort, CommandReadPort, OperationHistoryPort } from '../ports/commands'
+export type { CommandPort, InteractionSnapshot } from '../ports/commands'
 import type { ContentField } from '../domain/session'
 import type { EnvironmentPort } from '../ports/environment'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
@@ -9,14 +10,6 @@ import type { AppearancePort } from '../ports/appearance'
 import type { ReadingPort } from '../ports/reading'
 import type { RecoveryPort } from '../ports/recovery'
 import type { RealtimePort } from '../ports/realtime'
-import type {
-  CommandControl,
-  CommandRecord,
-  SessionCommand,
-  OperationHistoryItem,
-  OperationHistoryQuery,
-  OperationHistoryPage,
-} from '../domain/operation'
 import type { Limits, ModelCatalog, PermissionCatalog } from '../domain/usage'
 import type { PreferencePort } from '../domain/preferences'
 import type { ResumeEndpoint } from '../terminalResume'
@@ -24,8 +17,6 @@ import type {
   HistoryPage,
   ActivityPage,
   ItemContentPage,
-  Pending,
-  Answer,
   HistorySearchPage,
   SessionDetails,
   TaskSection,
@@ -59,15 +50,6 @@ export type PendingIndexSnapshot = EnvironmentScope & {
   items: PendingSummary[]
 }
 
-export type InteractionSnapshot = {
-  attached: boolean
-  needsAttention: boolean
-  pendingUncertain: boolean
-  permitted: boolean
-  messagePermitted: boolean
-  pending: Pending[]
-  operations: CommandRecord[]
-}
 export interface LifecyclePort {
   readCreationModels(scope: EnvironmentScope, signal: AbortSignal): Promise<ModelCatalog>
   readonly lifecycleBatchLimit: number
@@ -99,7 +81,8 @@ export type TranscriptQuery = {
   onBusy?: () => void
 }
 
-export interface WorkspaceReadPort extends EnvironmentPort, RealtimePort {
+export interface WorkspaceReadPort
+  extends EnvironmentPort, RealtimePort, CommandReadPort, OperationHistoryPort {
   scanCatalog(scope: EnvironmentScope): Promise<void>
   readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
@@ -123,14 +106,6 @@ export interface WorkspaceReadPort extends EnvironmentPort, RealtimePort {
     signal: AbortSignal,
   ): Promise<HistoryPage>
   readSessionDetails(ref: SessionRef, signal: AbortSignal, section?: TaskSection): Promise<SessionDetails>
-  readCollaboration(
-    ref: SessionRef,
-    signal: AbortSignal,
-  ): Promise<{
-    mode: 'default' | 'plan' | null
-    revision: string | null
-    supported: boolean
-  }>
   readActivity(
     ref: SessionRef,
     turnId: string,
@@ -144,13 +119,6 @@ export interface WorkspaceReadPort extends EnvironmentPort, RealtimePort {
     query: { archived: boolean; field: ContentField; offset: number },
     signal: AbortSignal,
   ): Promise<ItemContentPage>
-  readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot>
-  readOperationHistory(
-    target: string,
-    query: OperationHistoryQuery,
-    signal: AbortSignal,
-  ): Promise<OperationHistoryPage>
-  reviewOperation(item: OperationHistoryItem, signal: AbortSignal): Promise<CommandRecord>
   readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>
   readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>
@@ -159,24 +127,6 @@ export interface WorkspaceReadPort extends EnvironmentPort, RealtimePort {
     signal: AbortSignal,
     onBusy?: () => void,
   ): Promise<PendingIndexSnapshot>
-}
-
-export interface CommandPort
-  extends ProjectFilePort, Pick<WorkspaceReadPort, 'readInteractions' | 'readCollaboration'> {
-  changeGoal(
-    ref: SessionRef,
-    change: import('../domain/session').GoalChange,
-    onId: (id: string) => void,
-  ): Promise<CommandRecord>
-  submitInteraction(
-    ref: SessionRef,
-    key: string,
-    answer: Answer & { contextVersion: string },
-    onId: (id: string) => void,
-  ): Promise<CommandRecord>
-  readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
-  readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
-  submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
 }
 
 export type WorkspaceAdapter = WorkspaceReadPort &

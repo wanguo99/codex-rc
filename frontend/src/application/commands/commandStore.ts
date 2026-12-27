@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { ApiError, definitelyNotSent } from '../api'
-import type { Answer, GoalChange, Pending } from '../domain/session'
+import { ApiError, definitelyNotSent } from '../../shared/requestFailure'
+import type { Answer, GoalChange, Pending } from '../../domain/session'
 import {
   canDismissAsync,
   InteractionChanged,
@@ -8,24 +8,20 @@ import {
   sameAnswerRequest,
   UNKNOWN_INTERACTION,
   validContextVersion,
-} from '../interactionWindows'
-import type { CommandPort } from '../adapters/ports'
-import type { LiveCollaboration } from '../domain/liveTranscript'
+} from '../../interactionWindows'
+import type { CommandPort } from '../../ports/commands'
+import type { LiveCollaboration } from '../../domain/liveTranscript'
 import {
   operationBlocked,
-  operationKey,
-  previousWins,
   sameOperationId,
   type CommandControl,
   type CommandRecord,
   type SessionCommand,
-} from '../domain/operation'
-import { sessionRefKey as key, type IdentityContext, type SessionRef } from '../domain/scope'
-import { useOperationJournal } from './operationJournal'
-import { useReceiptChecks } from './receiptChecks'
-import { planRequestKind, type PlanRequest } from './planMode'
+} from '../../domain/operation'
+import { sessionRefKey as key, type IdentityContext, type SessionRef } from '../../domain/scope'
+import { useCommandReceipts, type CommandSubject } from './useCommandReceipts'
+import { planRequestKind, type PlanRequest } from '../../domain/planRequest'
 
-type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration }
 
 function modeDiffers(control: CommandControl | null, hint: LiveCollaboration) {
@@ -114,87 +110,37 @@ export function useCommands(
   previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
 ) {
   const control = ref<CommandControl | null>(null)
-  const error = ref('')
   const submission = ref<{ kind: SessionCommand['kind'] | 'interaction' | 'goal'; scope: SessionRef } | null>(
     null,
   )
   const busy = computed(() => submission.value !== null)
   const sendingMessage = computed(() => submission.value?.kind === 'message' && same(submission.value.scope))
   const checking = ref(false)
-  const journal = useOperationJournal(identity, 'command')
   const mayRead = authorized ?? same
-  const checks = useReceiptChecks()
   let active = true
-  let refusal = false
   let read: ControlRead | undefined
-  function remember(scope: SessionRef, id: string, action: string) {
-    journal.remember([{ ...scope, id, action }])
-    journal.record(scope, { id, state: 'submitting' })
-  }
-  function resolve(scope: CommandSubject, result: CommandRecord) {
-    const origin = journal.pendingFor(scope).find((item) => sameOperationId(item.id, result.id))
-    if (journal.record(scope, result)) {
-      checks.cancel(operationKey(result.id))
-      if (
-        origin &&
-        selected.value?.target === scope.target &&
-        selected.value.threadId === scope.threadId &&
-        (!origin.epoch || origin.epoch === selected.value.epoch)
-      ) {
-        refusal = result.state === 'rejected'
-        error.value = refusal ? '操作未执行。' : ''
-      }
-    }
-    // Publish the journal's accepted state, including a lost receipt. A stale
-    // read or an operation for a different action cannot settle a preview.
-    if (origin) {
-      const current = journal.recordedFor(scope).find((item) => sameOperationId(item.id, origin.id))
-      if (current) updated(current, { ...scope, epoch: origin.epoch })
-    }
-  }
-  function checkLater(scope: SessionRef, id: string, failure?: unknown) {
-    const eligible = () =>
-      active &&
-      writeReady() &&
-      mayRead(scope) &&
-      journal.pendingFor(scope).some((item) => sameOperationId(item.id, id))
-    if (!eligible()) return
-    checks.start(
-      operationKey(id),
-      eligible,
-      async (signal) => {
-        const result = await adapter.readCommand(scope, id, signal)
-        if (identityCurrent(signal) && eligible()) {
-          resolve(scope, result)
-          if (!journal.pendingFor(scope).length) changed()
-        }
-      },
-      failure,
-    )
-  }
-  function actual(scope: CommandSubject, record: CommandRecord) {
-    const prior = journal.recordedFor(scope).find((item) => sameOperationId(item.id, record.id))
-    return prior && previousWins(prior, record) ? prior : record
-  }
-  const pending = computed(() => (selected.value ? journal.pendingFor(selected.value) : []))
-  const records = computed(() => {
-    const scope = selected.value
-    if (!scope) return []
-    const rows = new Map<string, CommandRecord>(
-      journal
-        .recordedFor(scope)
-        .reverse()
-        .map((item) => [operationKey(item.id), item]),
-    )
-    for (const item of control.value?.operations ?? []) rows.set(operationKey(item.id), actual(scope, item))
-    for (const item of pending.value)
-      if (!rows.has(operationKey(item.id))) rows.set(operationKey(item.id), { id: item.id, state: 'unknown' })
-    return [...rows.values()].reverse()
-  })
-  function reviewKnown(scope: CommandSubject, result: CommandRecord) {
-    if (journal.knows(scope, result.id)) resolve(scope, result)
-  }
-  const blocked = computed(() => pending.value.length > 0 || operationBlocked(records.value, null))
+  const {
+    journal,
+    error,
+    refusal,
+    remember,
+    resolve,
+    checkLater,
+    actual,
+    pending,
+    records,
+    reviewKnown,
+    blocked,
+  } = useCommandReceipts(
+    adapter,
+    identity,
+    selected,
+    control,
+    (scope) => active && writeReady() && mayRead(scope),
+    identityCurrent,
+    changed,
+    updated,
+  )
   const thread = computed(() => control.value?.thread)
   const available = computed(
     () => writeReady() && !!control.value?.permitted && !archived.value && !busy.value,
@@ -279,7 +225,7 @@ export function useCommands(
     try {
       if (!identityCurrent(signal)) return
       const value = await adapter.readCommandControl(scope, signal)
-      if (!same(scope) || signal.aborted) return
+      if (!same(scope) || signal.aborted || !identityCurrent(signal)) return
       const records = await Promise.all(
         entries.map(async (entry) => {
           try {
@@ -293,7 +239,7 @@ export function useCommands(
       if (request.modeHint && modeDiffers(value, request.modeHint)) return refresh(true)
       for (const record of [...value.operations, ...records]) reviewKnown(scope, record)
       control.value = value
-      if (!blocked.value && !refusal) error.value = ''
+      if (!blocked.value && !refusal.value) error.value = ''
       return value
     } catch (e) {
       if (same(scope) && !ctl.signal.aborted) {
@@ -318,7 +264,7 @@ export function useCommands(
     read = undefined
     checking.value = false
     submission.value = { kind: command.kind, scope }
-    refusal = false
+    refusal.value = false
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
     const timeout = AbortSignal.timeout(15000)
@@ -424,7 +370,7 @@ export function useCommands(
         resolve(scope, { id, state: definitelyNotSent(e) ? 'rejected' : 'unknown' })
         checkLater(scope, id, e)
       }
-      refusal = !id || definitelyNotSent(e)
+      refusal.value = !id || definitelyNotSent(e)
       if (same(scope))
         error.value =
           id && journal.pendingFor(scope).some((item) => item.id === id)
@@ -588,17 +534,9 @@ export function useCommands(
     checking.value = false
     control.value = null
     error.value = ''
-    refusal = false
+    refusal.value = false
     void refresh()
   })
-  for (const entry of journal.pending.value) {
-    const { target, threadId, epoch, id } = entry
-    if (!epoch || !threadId) continue
-    const scope = { target, epoch, threadId }
-    const available = () => mayRead(scope) && writeReady()
-    if (available()) checkLater(scope, id)
-    else watch(available, () => checkLater(scope, id), { once: true })
-  }
   onBeforeUnmount(() => {
     active = false
     read?.controller.abort()

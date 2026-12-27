@@ -2,29 +2,12 @@ import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { goalFields } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
 import type { GoalChange } from '../domain/session'
-import type { CommandControl } from '../domain/operation'
-import type { useCommands } from './commandStore'
+import { planRequestKind } from '../domain/planRequest'
+import type { useCommands } from '../application/commands'
 
 const introduction = '这条会话的其他客户端也会切到 Plan。直接发消息讨论，确认方案后再开始开发。'
 
 export type ModeSwitch = { enabled: boolean; changing: boolean; toggle: () => void }
-
-export type PlanRequest = 'steps' | 'proposal'
-
-// Keep a discussion request separate from a progress check, including on retry.
-export function planRequestKind(control: CommandControl | null): PlanRequest | undefined {
-  const t = control?.thread
-  if (!control?.inputVersion || !t || t.needsAttention || t.pendingCount) return
-  const idle = t.status === 'idle' && !t.activeTurnId
-  if (t.collaborationMode === 'plan')
-    return idle && t.modeRevision && !t.proposalPending && !t.flags.length ? 'proposal' : undefined
-  // New RC threads may have a verified revision before the first mode notification.
-  if (
-    (t.collaborationMode === 'default' || (!t.collaborationMode && t.modeRevision)) &&
-    (idle || (t.status === 'active' && t.activeTurnId))
-  )
-    return 'steps'
-}
 
 // Only settings and the explicit goal write mutate the thread. The intervening
 // control refresh must confirm the very same account, selection and proposal.

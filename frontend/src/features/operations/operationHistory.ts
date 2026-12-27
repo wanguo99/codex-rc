@@ -1,15 +1,14 @@
 import type { Ref } from 'vue'
-import type { WorkspaceReadPort } from '../adapters/ports'
-import type { SessionRef } from '../domain/scope'
+import type { OperationHistoryPort } from '../../ports/commands'
+import type { SessionRef } from '../../domain/scope'
 import {
   operationSettled,
   type CommandRecord,
   type OperationHistoryItem,
   type OperationHistoryQuery,
-} from '../domain/operation'
-import type { useCommands } from './commandStore'
-import type { useLifecycle } from './lifecycleStore'
-import { restrictedReviewOrigin } from './operationJournal'
+} from '../../domain/operation'
+import { restrictedReviewOrigin, type useCommands } from '../../application/commands'
+import type { LifecycleRecord, LifecycleSubject } from '../../domain/lifecycle'
 
 type HistoryFields = 'operationHistory' | 'pendingOperations' | 'reviewKnown'
 
@@ -24,9 +23,11 @@ export function useOperationHistory({
   writeReady,
   schedule,
 }: {
-  adapter: Pick<WorkspaceReadPort, 'readOperationHistory' | 'reviewOperation'>
+  adapter: OperationHistoryPort
   commands: Pick<ReturnType<typeof useCommands>, HistoryFields | 'records' | 'refresh'>
-  lifecycle: Pick<ReturnType<typeof useLifecycle>, HistoryFields>
+  lifecycle: Pick<ReturnType<typeof useCommands>, 'operationHistory' | 'pendingOperations'> & {
+    reviewKnown(subject: LifecycleSubject, result: LifecycleRecord): void
+  }
   selected: Ref<SessionRef | null>
   authorizedOperationTarget: (target: string) => boolean
   identityCurrent: (signal: AbortSignal) => boolean
@@ -70,10 +71,10 @@ export function useOperationHistory({
     return page
   }
   async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
-    if (!authorizedOperationTarget(item.target) || !writeReady(signal))
-      throw new Error('连接或登录身份已变化。')
-    const result = await adapter.reviewOperation(item, signal)
-    if (!identityCurrent(signal) || !authorizedOperationTarget(item.target))
+    const ready = () => !signal.aborted && authorizedOperationTarget(item.target) && writeReady(signal)
+    if (!ready()) throw new Error('连接或登录身份已变化。')
+    const result = await adapter.reviewOperation(item, signal, ready)
+    if (signal.aborted || !identityCurrent(signal) || !authorizedOperationTarget(item.target))
       throw new Error('连接或登录身份已变化。')
     applyReceipt(item, result)
     void commands.refresh(true)

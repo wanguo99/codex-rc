@@ -191,6 +191,10 @@ def composer_modules(src: Path, text: str) -> str:
             ("/src/composerClipboard.ts", "/src/features/composer/composerClipboard.ts"),
         ):
             text = text.replace(old, new)
+    if (src / "application/commands/index.ts").exists():
+        for module in ("operationJournal", "receiptChecks", "commandStore"):
+            text = text.replace(f"/src/workspace/{module}.ts", "/src/application/commands/index.ts")
+        text = text.replace("workspace/OperationHistoryPanel", "features/operations/OperationHistoryPanel")
     return text
 
 

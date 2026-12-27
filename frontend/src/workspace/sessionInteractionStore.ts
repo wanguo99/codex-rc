@@ -16,7 +16,7 @@ import type {
   RequestSource,
   RequestWindowSnapshot,
 } from '../interactionWindows'
-import type { useCommands } from './commandStore'
+import type { useCommands } from '../application/commands'
 import { rowKey, type SessionRowRef as Row } from '../features/catalog'
 import { createInteractionSnapshotReads, createSharedSnapshotReads } from './interactionSnapshotReads'
 

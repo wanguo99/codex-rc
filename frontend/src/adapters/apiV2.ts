@@ -62,6 +62,7 @@ export const readOperation = (target: string, id: string, signal: AbortSignal) =
 export async function reviewOperation(
   ref: OperationHistoryItem,
   signal: AbortSignal,
+  ready?: () => boolean,
 ): Promise<CommandRecord> {
   const { id } = ref
   const current = lifecycleRecord(await readOperation(ref.target, id, signal), id, ref)
@@ -69,6 +70,7 @@ export async function reviewOperation(
   if (!ref.action || current.action !== ref.action) throw new Error('操作记录范围不匹配。')
   if (operationSettled(current)) return current
   if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
+  if (ready && !ready()) throw new Error('连接或登录身份已变化。')
   const result = await request<OperationView>('/api/v2' + operationPath(ref.target, id) + '/review', {})
   const reviewed = lifecycleRecord(result, id, ref)
   if (reviewed.state !== 'unknown' || !reviewed.reviewed || reviewed.action !== ref.action)
