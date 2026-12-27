@@ -623,15 +623,7 @@ export class ApiV2Adapter implements WorkspaceAdapter {
   ) {
     const base = '/api/v2' + threadPath(ref)
     const query = new URLSearchParams({ connectionEpoch: ref.epoch })
-    const receipt = await uploadFile<Schema<'ProjectFileReceipt'>>(
-      base + '/project-files?' + query,
-      file,
-      signal,
-      progress,
-    )
-    if (receipt.name !== file.name || receipt.size !== file.size)
-      throw new Error('上传回执不匹配，请核对目标目录。')
-    return receipt
+    return uploadFile<Schema<'ProjectFileReceipt'>>(base + '/project-files?' + query, file, signal, progress)
   }
   async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
     const [control, operations, environments] = await Promise.all([

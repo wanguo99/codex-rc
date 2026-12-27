@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { rowDrag, type DragSlot } from '../../shared/browser/rowDrag'
-import { backdropDismiss } from '../../shared/browser/backdropDismiss'
 import { composerText } from '../../domain/composer'
 import type { PromptLibrary } from '../../application/queries/promptLibrary'
 const props = defineProps<{
@@ -12,17 +11,15 @@ const props = defineProps<{
   libraryOnly?: boolean
 }>()
 const templates = defineModel<string[]>({ required: true })
-const emit = defineEmits<{ sendTemplate: [text: string] }>()
+const emit = defineEmits<{ sendTemplate: [text: string]; close: [] }>()
 const templateUnavailable = computed(
   () => !!props.templateLibrary && (!props.templateLibrary.ready.value || props.templateLibrary.busy.value),
 )
-const showTemplates = ref(false)
 const addingTemplate = ref(false),
   templateDraft = ref(''),
   note = ref('')
 const prompt = computed(() => composerText(templateDraft.value, 'prompt'))
 const promptComposing = ref(false)
-const templateTrigger = ref<HTMLButtonElement | null>(null)
 const templateDialog = ref<HTMLElement | null>(null)
 const templateEditor = ref<HTMLTextAreaElement | null>(null)
 // Measure actual wrapping and the space left by the header and editor.
@@ -58,25 +55,13 @@ watch(
   },
   { flush: 'post' },
 )
-function openTemplates() {
-  void props.templateLibrary?.refresh()
-  if (props.disabled) return
-  note.value = ''
-  addingTemplate.value = false
-  showTemplates.value = true
-  void nextTick(() => {
-    const choice = templateDialog.value?.querySelector<HTMLElement>('.template-choice:not(:disabled)')
-    if (choice) choice.focus({ preventScroll: true })
-    else focusAdd()
-  })
-}
-function closeTemplates(restoreFocus = true) {
-  showTemplates.value = false
-  addingTemplate.value = false
-  templateDraft.value = ''
-  note.value = ''
-  if (restoreFocus && !props.disabled)
-    void nextTick(() => templateTrigger.value?.focus({ preventScroll: true }))
+onMounted(() => {
+  const choice = templateDialog.value?.querySelector<HTMLElement>('.template-choice:not(:disabled)')
+  if (choice) choice.focus({ preventScroll: true })
+  else focusAdd()
+})
+function closeTemplates() {
+  emit('close')
 }
 function beginAdd() {
   if (props.disabled || templateUnavailable.value || templates.value.length >= 20) return
@@ -180,149 +165,126 @@ function apply(text: string) {
   closeTemplates()
   emit('sendTemplate', input.text)
 }
-
-const backdropEvents = backdropDismiss(() => closeTemplates())
 </script>
 <template>
-  <button
-    ref="templateTrigger"
-    type="button"
-    class="outline template-toggle"
-    aria-haspopup="dialog"
-    :aria-expanded="showTemplates"
+  <section
+    ref="templateDialog"
+    class="dialog template-dialog"
+    role="dialog"
+    aria-modal="true"
     aria-label="常用提示词"
-    title="选择并直接发送常用提示词"
-    :disabled="disabled"
-    @click="openTemplates"
+    @keydown.esc.stop.prevent="closeTemplates()"
   >
-    提示词 <span class="composer-mark" aria-hidden="true">↑</span>
-  </button>
-  <Teleport to="body">
-    <div v-if="showTemplates" class="modal-scrim template-scrim" v-on="backdropEvents">
-      <section
-        ref="templateDialog"
-        class="dialog template-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="常用提示词"
-        @keydown.esc.stop.prevent="closeTemplates()"
+    <header class="dialog-header">
+      <div>
+        <h2>常用提示词</h2>
+        <small class="muted"
+          >{{ libraryOnly ? '管理常用提示词' : '点击直接发送' }} ·
+          {{ templateLibrary ? '账号同步' : '仅本次登录保留' }}</small
+        >
+      </div>
+      <div class="template-header-actions">
+        <button
+          v-if="templates.length"
+          type="button"
+          class="outline"
+          :disabled="templateUnavailable"
+          aria-label="清空常用提示词"
+          @click="clearTemplates"
+        >
+          清空
+        </button>
+        <button
+          type="button"
+          class="dialog-close icon-btn"
+          aria-label="关闭常用提示词"
+          @click="closeTemplates()"
+        >
+          ×
+        </button>
+      </div>
+    </header>
+    <div class="dialog-body template-list">
+      <p v-if="templateLibrary?.error.value" class="error" role="alert">
+        {{ templateLibrary.error.value }}
+        <button type="button" class="outline" @click="templateLibrary.refresh()">重新读取</button>
+      </p>
+      <p v-else-if="templateLibrary && !templateLibrary.ready.value" class="muted small" role="status">
+        正在读取提示词…
+      </p>
+      <p v-if="templates.length && !canSendTemplate && !libraryOnly" class="muted small" role="status">
+        当前会话暂不可发送。
+      </p>
+      <p
+        v-if="!templates.length && (!templateLibrary || templateLibrary.ready.value)"
+        class="muted template-empty"
       >
-        <header class="dialog-header">
-          <div>
-            <h2>常用提示词</h2>
-            <small class="muted"
-              >{{ libraryOnly ? '管理常用提示词' : '点击直接发送' }} ·
-              {{ templateLibrary ? '账号同步' : '仅本次登录保留' }}</small
-            >
-          </div>
-          <div class="template-header-actions">
-            <button
-              v-if="templates.length"
-              type="button"
-              class="outline"
-              :disabled="templateUnavailable"
-              aria-label="清空常用提示词"
-              @click="clearTemplates"
-            >
-              清空
-            </button>
-            <button
-              type="button"
-              class="dialog-close icon-btn"
-              aria-label="关闭常用提示词"
-              @click="closeTemplates()"
-            >
-              ×
-            </button>
-          </div>
-        </header>
-        <div class="dialog-body template-list">
-          <p v-if="templateLibrary?.error.value" class="error" role="alert">
-            {{ templateLibrary.error.value }}
-            <button type="button" class="outline" @click="templateLibrary.refresh()">重新读取</button>
-          </p>
-          <p v-else-if="templateLibrary && !templateLibrary.ready.value" class="muted small" role="status">
-            正在读取提示词…
-          </p>
-          <p v-if="templates.length && !canSendTemplate && !libraryOnly" class="muted small" role="status">
-            当前会话暂不可发送。
-          </p>
-          <p
-            v-if="!templates.length && (!templateLibrary || templateLibrary.ready.value)"
-            class="muted template-empty"
-          >
-            暂无常用提示词，点击下方添加。
-          </p>
-          <div v-for="(text, i) in templates" :key="text" class="template-option">
-            <button
-              type="button"
-              class="template-choice"
-              @pointerdown="dragPrompt($event, i)"
-              @keydown.up.stop.prevent="movePrompt(i, i - 1)"
-              @keydown.down.stop.prevent="movePrompt(i, i + 1)"
-              :title="canSendTemplate ? '直接发送：' + text : '当前会话暂不可发送'"
-              :aria-disabled="disabled || !canSendTemplate"
-              @click="apply(text)"
-            >
-              {{ text }}
-            </button>
-            <button
-              type="button"
-              class="outline template-remove"
-              :disabled="templateUnavailable"
-              aria-label="移除常用提示词"
-              :title="'移除：' + text"
-              @click="removeTemplate(i)"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-        <footer class="dialog-footer template-footer">
-          <p v-if="note" class="muted small" role="status">{{ note }}</p>
-          <form v-if="addingTemplate" class="template-add-form" @submit.prevent="save">
-            <label for="template-editor">新的常用提示词</label>
-            <textarea
-              id="template-editor"
-              ref="templateEditor"
-              v-model="templateDraft"
-              rows="3"
-              @compositionstart="promptComposing = true"
-              @compositionend="promptComposing = false"
-              placeholder="输入常用提示词"
-              required
-            />
-            <div class="template-add-actions">
-              <small class="muted" role="status"
-                >{{ prompt.length }} / {{ prompt.limit }} {{ prompt.excess ? prompt.error : '' }}</small
-              >
-              <button type="button" class="outline" @click="cancelAdd">取消</button>
-              <button
-                type="submit"
-                class="primary"
-                :disabled="
-                  disabled ||
-                  templateUnavailable ||
-                  !prompt.valid ||
-                  promptComposing ||
-                  templates.length >= 20
-                "
-              >
-                添加
-              </button>
-            </div>
-          </form>
-          <button
-            v-else
-            type="button"
-            class="outline template-add"
-            :disabled="disabled || templateUnavailable || templates.length >= 20"
-            @click="beginAdd"
-          >
-            ＋ 添加常用提示词
-          </button>
-        </footer>
-      </section>
+        暂无常用提示词，点击下方添加。
+      </p>
+      <div v-for="(text, i) in templates" :key="text" class="template-option">
+        <button
+          type="button"
+          class="template-choice"
+          @pointerdown="dragPrompt($event, i)"
+          @keydown.up.stop.prevent="movePrompt(i, i - 1)"
+          @keydown.down.stop.prevent="movePrompt(i, i + 1)"
+          :title="canSendTemplate ? '直接发送：' + text : '当前会话暂不可发送'"
+          :aria-disabled="disabled || !canSendTemplate"
+          @click="apply(text)"
+        >
+          {{ text }}
+        </button>
+        <button
+          type="button"
+          class="outline template-remove"
+          :disabled="templateUnavailable"
+          aria-label="移除常用提示词"
+          :title="'移除：' + text"
+          @click="removeTemplate(i)"
+        >
+          ×
+        </button>
+      </div>
     </div>
-  </Teleport>
+    <footer class="dialog-footer template-footer">
+      <p v-if="note" class="muted small" role="status">{{ note }}</p>
+      <form v-if="addingTemplate" class="template-add-form" @submit.prevent="save">
+        <label for="template-editor">新的常用提示词</label>
+        <textarea
+          id="template-editor"
+          ref="templateEditor"
+          v-model="templateDraft"
+          rows="3"
+          @compositionstart="promptComposing = true"
+          @compositionend="promptComposing = false"
+          placeholder="输入常用提示词"
+          required
+        />
+        <div class="template-add-actions">
+          <small class="muted" role="status"
+            >{{ prompt.length }} / {{ prompt.limit }} {{ prompt.excess ? prompt.error : '' }}</small
+          >
+          <button type="button" class="outline" @click="cancelAdd">取消</button>
+          <button
+            type="submit"
+            class="primary"
+            :disabled="
+              disabled || templateUnavailable || !prompt.valid || promptComposing || templates.length >= 20
+            "
+          >
+            添加
+          </button>
+        </div>
+      </form>
+      <button
+        v-else
+        type="button"
+        class="outline template-add"
+        :disabled="disabled || templateUnavailable || templates.length >= 20"
+        @click="beginAdd"
+      >
+        ＋ 添加常用提示词
+      </button>
+    </footer>
+  </section>
 </template>

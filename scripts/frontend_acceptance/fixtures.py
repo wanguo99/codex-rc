@@ -182,6 +182,15 @@ def composer_modules(src: Path, text: str) -> str:
         ).replace("usePromptLibrary('/api/v2/prompts',", "usePromptLibrary(promptPort,")
     if (src / "features/composer/draftsStore.ts").exists():
         text = text.replace("/src/workspace/draftsStore.ts", "/src/features/composer/draftsStore.ts")
+    if (src / "features/composer/useAttachments.ts").exists():
+        for old, new in (
+            ("'AttachmentPreview.vue'", "'shared/ui/AttachmentPreview.vue'"),
+            ("'ImageViewer.vue'", "'shared/ui/ImageViewer.vue'"),
+            ("/src/workspace/projectFileUpload.ts", "/src/features/composer/projectFileUpload.ts"),
+            ("/src/workspace/prepareAttachments.ts", "/src/features/composer/prepareAttachments.ts"),
+            ("/src/composerClipboard.ts", "/src/features/composer/composerClipboard.ts"),
+        ):
+            text = text.replace(old, new)
     return text
 
 
@@ -350,13 +359,62 @@ def adapt(tests: Path):
                 text = text.replace(
                     original_driver, "await (await import('../../tools/held-pointer.mjs')).heldPointer(p)"
                 )
-        if path.name == "proof-mid-editor.test.mjs" and engine == "firefox":
-            # Gecko ignores clipboardData in the synthetic mobile menu events.
-            # This leaves the preceding native Ctrl+V and undo path unchanged.
-            event = "new ClipboardEvent('paste', { clipboardData: data, cancelable: true, bubbles: true })"
-            if text.count(event) != 1:
-                raise ValueError("Review synthetic menu paste")
-            text = text.replace(event, f"Object.defineProperty({event}, 'clipboardData', {{ value: data }})")
+        if path.name == "uploads-project.test.mjs":
+            # WebKit's intercepted XHR can omit the File body. For this wire
+            # check use the fixture's actual loopback HTTP receiver in all engines.
+            receiver_changes = [
+                (
+                    "page: p, open, input, versions, commandWrites",
+                    "page: p, open, input, versions, commandWrites, assetServer",
+                ),
+                ("const received = []", "const received = [], bodies = []"),
+                (
+                    "await p.route('**/project-files?*', (r) => {\n      const q = r.request(),",
+                    "await p.route('**/project-files?*', r => r.continue()); assetServer.serveApi((r) => {\n      const q = r.request(),",
+                ),
+                ("received.push([", "bodies.push(q.postDataBuffer()); received.push(["),
+                # Keep Playwright's file chooser interception enabled during
+                # all eleven attempts. Gecko can miss a new chooser between
+                # disabling and re-enabling the per-click event subscription.
+                ("let count = 0", "let count = 0, choices = 0; p.on('filechooser', () => choices++)"),
+            ]
+            for old, new in receiver_changes:
+                if text.count(old) != 1:
+                    raise ValueError("Review project upload receiver " + old)
+                text = text.replace(old, new)
+        if path.name == "uploads-history.test.mjs" and engine == "firefox":
+            # Avoid subtracting two rounded coordinates far below the fold.
+            old = "const box = await loading.boundingBox()"
+            if text.count(old) != 1:
+                raise ValueError("Review offscreen placeholder dimensions")
+            text = text.replace(
+                old, "const box = await loading.evaluate(el => el.getBoundingClientRect().toJSON())"
+            )
+        if engine == "firefox":
+            # Repeated touch or click selections have the same interception
+            # race as the upload loop. Retain one listener for the fixture page
+            # after its first picker, while still awaiting each actual event.
+            text = text.replace(
+                "p.waitForEvent('filechooser')",
+                "(p.listenerCount('filechooser') ? p : p.on('filechooser', () => {})).waitForEvent('filechooser')",
+            )
+            # Gecko ignores clipboardData in synthetic paste events. Keep
+            # native Ctrl+V, undo, and real DataTransfer contents unchanged.
+            events = {
+                "proof-mid-editor": "clipboardData: data, cancelable: true, bubbles: true",
+                "proof-mid-image-paths": "clipboardData: data, cancelable: true, bubbles: true",
+                "proof-mid-attachment-scope": "clipboardData: data, bubbles: true, cancelable: true",
+                "uploads-project": "clipboardData: data, bubbles: true, cancelable: true",
+                "uploads-attachments": "clipboardData, bubbles: true, cancelable: true",
+            }
+            if opts := events.get(path.name.removesuffix(".test.mjs")):
+                event = "new ClipboardEvent('paste', { " + opts + " })"
+                value = "data" if "clipboardData:" in opts else "clipboardData"
+                if text.count(event) != 1:
+                    raise ValueError("Review synthetic paste in " + path.name)
+                text = text.replace(
+                    event, f"Object.defineProperty({event}, 'clipboardData', {{ value: {value} }})"
+                )
         if path.name == "refresh-menu-frame.test.mjs" and engine == "firefox":
             # Gecko quantizes dynamic viewport lengths to layout units. Use
             # an independent CSS ruler in this engine, retaining both 0.01px

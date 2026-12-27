@@ -51,6 +51,7 @@ const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoa
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
 const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/domain/sessionGroups.ts')
+const { useProjectFileUpload } = await vite.ssrLoadModule('/src/features/composer/projectFileUpload.ts')
 const { useSessionDrafts } = await vite.ssrLoadModule('/src/features/composer/draftsStore.ts')
 const { useDraftRecovery } = await vite.ssrLoadModule('/src/features/composer/useDraftRecovery.ts')
 
@@ -3581,5 +3582,88 @@ test('W15-103–108: only publish a checked draft after the scoped read accepts 
     assert.deepEqual(observed, ['verified', 'verified', 'other'])
   } finally {
     effects.stop()
+  }
+})
+
+test('W16-184,189,191,195: late upload progress and receipts cannot report success after cancellation', async () => {
+  const scope = effectScope()
+  try {
+    const pending = Promise.withResolvers()
+    const writes = []
+    const file = new File(['fixture'], 'first.bin')
+    const picked = { value: 'selected', files: [file, file] }
+    const panel = scope.run(() =>
+      useProjectFileUpload(
+        ref({ click() {} }),
+        () => ({ ...east, threadId: 'shared' }),
+        () => true,
+        (row, item, signal, progress) => {
+          writes.push({ row, item, signal, progress })
+          return pending.promise
+        },
+      ),
+    )
+    panel.choose()
+    panel.selected({ currentTarget: picked })
+    assert.equal(picked.value, '')
+    assert.equal(writes.length, 1)
+    writes[0].progress(1)
+    assert.equal(panel.progress.value, 14)
+    panel.stop()
+    assert.equal(writes[0].signal.aborted, true)
+    writes[0].progress(file.size)
+    const progress = panel.progress.value
+    pending.resolve({ name: file.name, size: file.size })
+    await nextTick()
+    assert.equal(writes.length, 1)
+    assert.equal(panel.progress.value, null)
+    assert.match(panel.note.value, /已完成 0\/2.*已取消上传/)
+    assert.notEqual(progress, 100)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('W16-162,178–179,186: an old chooser or batch never uploads into a replacement directory', async () => {
+  const scope = effectScope()
+  try {
+    const row = { ...east, threadId: 'shared' }
+    const cwd = ref('/fixture/start')
+    const file = new File(['fixture'], 'first.bin')
+    const second = new File(['fixture'], 'second.bin')
+    const picked = { value: 'selected', files: [file] }
+    const writes = []
+    const pending = Promise.withResolvers()
+    const panel = scope.run(() =>
+      useProjectFileUpload(
+        ref({ click() {} }),
+        () => row,
+        () => true,
+        (subject, item) => {
+          writes.push([subject.threadId, item.name])
+          return pending.promise
+        },
+        () => cwd.value,
+      ),
+    )
+    panel.choose()
+    cwd.value = '/fixture/replacement'
+    panel.selected({ currentTarget: picked })
+    assert.equal(writes.length, 0)
+    panel.offer.value = {
+      scope: row,
+      items: [file, second].map((file) => ({ file, reason: 'over' })),
+      cwd: cwd.value,
+    }
+    panel.confirm(cwd.value)
+    assert.deepEqual(writes, [['shared', 'first.bin']])
+    cwd.value = '/fixture/another'
+    pending.resolve({ name: file.name, size: file.size })
+    await nextTick()
+    assert.deepEqual(writes, [['shared', 'first.bin']])
+    assert.equal(panel.progress.value, null)
+    assert.match(panel.note.value, /已完成 1\/2.*目录已变化/)
+  } finally {
+    scope.stop()
   }
 })

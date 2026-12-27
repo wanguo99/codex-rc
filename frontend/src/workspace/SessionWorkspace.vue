@@ -32,11 +32,12 @@ import {
   extendInputs,
   useSessionDrafts,
   useDraftRecovery,
+  useAttachments,
 } from '../features/composer'
 import ComposerStatus from './ComposerStatus.vue'
 import { usePlanMode, type PlanRequest } from './planMode'
 import { formatFileAttachment } from '../domain/fileAttachments'
-import AttachmentPreview from '../attachmentViewer'
+import AttachmentPreview from '../shared/ui/attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
 import SessionStatusBar from '../SessionStatusBar.vue'
@@ -55,7 +56,7 @@ import SessionRow from '../SessionRow.vue'
 import type { EnvironmentScope } from '../domain/scope'
 import type { LifecycleAction, LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
-import { useDialogLoader } from './dialogLoader'
+import { useDialogLoader } from '../shared/ui/dialogLoader'
 import SessionManagement from './SessionManagement.vue'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import { useSessionDialogs } from './sessionDialogs'
@@ -108,7 +109,6 @@ import {
 import { matchesSession } from '../appearance'
 import { useSessionInteractions } from './sessionInteractionStore'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
-import { useProjectFileUpload } from './projectFileUpload'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
@@ -632,7 +632,6 @@ function clearDeviceData() {
   invalidateAttachmentReads()
   drafts.clear()
   outgoing.value = []
-  picking.value = null
   clearAppearance()
   prefs.prune([])
   void refresh()
@@ -650,7 +649,7 @@ const { inputScope, checkingDraft, images, files, draft, restoringDraft, canRest
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
-const projectFilePicker = useTemplateRef<HTMLInputElement>('projectFilePicker')
+const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const {
   options: projectFileOptions,
   fileName: projectFileName,
@@ -662,24 +661,25 @@ const {
   stop: cancelProjectUpload,
   confirm: confirmUpload,
   offer: uploadOffer,
-} = useProjectFileUpload(
-  projectFilePicker,
-  () => selected.value,
-  () => projectUploadReady.value,
-  (...args) => props.adapter.uploadProjectFile(...args),
+
+  attachmentReading,
+  fileError,
+  invalidateAttachmentReads,
+  chooseAttachment,
+  removeAttachment,
+  addAttachments,
+  pasteFiles,
+} = useAttachments(
+  drafts,
+  props.adapter,
+  selected,
+  archived,
+  commands,
+  projectUploadReady,
+  sameSelection,
+  () => statusThread.value?.cwd,
 )
 
-const picker = ref<HTMLInputElement | null>(null)
-const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
-const attachmentReading = ref(false)
-const recordContext = ref<{ target: string; threadId?: string } | null>(null)
-const fileError = ref('')
-let attachmentGeneration = 0
-function invalidateAttachmentReads() {
-  attachmentGeneration++
-  attachmentReading.value = false
-  picking.value = null
-}
 // A rejected preview may still own its original upload and resend command.
 // Retire the input together with the draft, never the operation journal.
 function discardInputs(target: string) {
@@ -700,73 +700,8 @@ function observeInputAccount(scope: EnvironmentScope, account: string | null) {
   environment.observeAccount(scope, account)
   drafts.observeAccount(scope, account)
 }
-watch([() => selected.value && rowKey(selected.value), archived], invalidateAttachmentReads, {
-  flush: 'sync',
-})
-function chooseAttachment(replace: number | null = null) {
-  if (!selected.value || attachmentReading.value || !canSend.value) return
-  picking.value = { scope: selected.value, replace }
-  if (picker.value) {
-    picker.value.multiple = replace === null
-    picker.value.accept = replace === null ? '' : 'image/png,image/jpeg,image/webp'
-    picker.value.click()
-  }
-}
 function sameSelection(scope: SessionRef) {
   return runtime.active && !!selected.value && rowKey(selected.value) === rowKey(scope) && !archived.value
-}
-function removeAttachment(index: number, image: boolean) {
-  const scope = selected.value
-  if (!scope || commandBusy.value || attachmentReading.value) return
-  fileError.value = ''
-  drafts.removeAttachment(scope, index, image)
-}
-
-async function attach(picked: Blob[], { scope, replace }: { scope: SessionRef; replace: number | null }) {
-  if (
-    !picked.length ||
-    !sameSelection(scope) ||
-    attachmentReading.value ||
-    commandBusy.value ||
-    !canSend.value ||
-    uploadOffer.value
-  )
-    return
-  const generation = attachmentGeneration
-  const valid = () => generation === attachmentGeneration && sameSelection(scope) && canSend.value
-  attachmentReading.value = true
-  fileError.value = ''
-  try {
-    const { prepareAttachments } = await import('./prepareAttachments')
-    const nextImages = [...drafts.attachments(scope)]
-    const nextFiles = [...drafts.fileAttachments(scope)]
-    const { overflow, error } = await prepareAttachments(picked, nextImages, nextFiles, replace, valid)
-    if (!valid()) return
-    drafts.updateImages(scope.target, scope.epoch, scope.threadId, nextImages)
-    drafts.updateFiles(scope.target, scope.epoch, scope.threadId, nextFiles)
-    fileError.value = error
-    if (overflow.length) {
-      const cwd = statusThread.value?.cwd
-      if (cwd && projectUploadReady.value && projectFileProgress.value === null)
-        uploadOffer.value = { scope, items: overflow, cwd }
-      else fileError.value = overflow[0].reason + '，暂时无法上传到工程目录。'
-    }
-  } catch {
-    if (valid()) fileError.value = '附件读取失败，请重新选择。'
-  } finally {
-    if (generation === attachmentGeneration) attachmentReading.value = false
-  }
-}
-function addAttachments(event: Event) {
-  const input = event.target as HTMLInputElement
-  const picked = [...(input.files ?? [])]
-  input.value = ''
-  const choice = picking.value
-  picking.value = null
-  if (choice) void attach(picked, choice)
-}
-function pasteFiles(files: Blob[]) {
-  if (selected.value) void attach(files, { scope: selected.value, replace: null })
 }
 function readModels(signal: AbortSignal) {
   const scope = settingsRef.value
@@ -785,8 +720,6 @@ async function applySettings(command: SettingsCommand) {
 }
 watch([selected, archived], () => {
   recordContext.value = null
-  picking.value = null
-  fileError.value = ''
 })
 function openCommandRecords() {
   const scope = selected.value

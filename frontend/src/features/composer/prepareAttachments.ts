@@ -1,5 +1,5 @@
-import { limits } from '../domain/composer'
-import { attachmentSize, readTextAttachment, type FileAttachment } from '../domain/fileAttachments'
+import { limits } from '../../domain/composer'
+import { attachmentSize, readTextAttachment, type FileAttachment } from '../../domain/fileAttachments'
 
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp']
 

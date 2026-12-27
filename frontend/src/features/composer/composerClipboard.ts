@@ -1,4 +1,4 @@
-import { limits } from './domain/composer'
+import { limits } from '../../domain/composer'
 const rasterTypes = ['image/png', 'image/jpeg', 'image/webp']
 export function pastedFiles(data: DataTransfer | null) {
   if (!data) return []

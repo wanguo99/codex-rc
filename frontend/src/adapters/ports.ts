@@ -1,3 +1,4 @@
+import type { ProjectFilePort } from '../ports/projectFiles'
 import type { ContentField } from '../domain/session'
 import type { EnvironmentPort } from '../ports/environment'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
@@ -160,7 +161,8 @@ export interface WorkspaceReadPort extends EnvironmentPort, RealtimePort {
   ): Promise<PendingIndexSnapshot>
 }
 
-export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions' | 'readCollaboration'> {
+export interface CommandPort
+  extends ProjectFilePort, Pick<WorkspaceReadPort, 'readInteractions' | 'readCollaboration'> {
   changeGoal(
     ref: SessionRef,
     change: import('../domain/session').GoalChange,
@@ -172,12 +174,6 @@ export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions' 
     answer: Answer & { contextVersion: string },
     onId: (id: string) => void,
   ): Promise<CommandRecord>
-  uploadProjectFile(
-    ref: SessionRef,
-    file: File,
-    signal: AbortSignal,
-    progress: (sent: number) => void,
-  ): Promise<{ name: string; size: number }>
   readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
   readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>

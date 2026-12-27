@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { media } from '../../shared/browser/media'
-import { copyText } from '../../clipboard'
 import { composerText } from '../../domain/composer'
 import type { PromptLibrary } from '../../application/queries/promptLibrary'
-import { pastedFiles, readComposerClipboard } from '../../composerClipboard'
+import { useComposerClipboard } from './useComposerClipboard'
 import { useInputHistory } from './useInputHistory'
 import { useEditorGeometry } from './useEditorGeometry'
-import PromptPicker from './PromptPicker.vue'
+import { backdropDismiss } from '../../shared/browser/backdropDismiss'
+import { useDialogLoader } from '../../shared/ui/dialogLoader'
 const draft = defineModel<string>({ required: true })
 const templates = defineModel<string[]>('templates', { required: true })
 const props = defineProps<{
@@ -25,15 +25,38 @@ const props = defineProps<{
 const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string]; pasteFiles: [Blob[]] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 
-const message = computed(() => props.messageState ?? composerText(draft.value))
-const pasteBusy = ref(false),
-  cutBusy = ref(false),
-  pasteNote = ref('')
-let mounted = true
+const templateTrigger = ref<HTMLButtonElement | null>(null)
+const loadingCancel = ref<HTMLButtonElement | null>(null)
+const showTemplates = ref(false)
+const templateIssue = ref('')
+const PromptPicker = useDialogLoader(
+  () => showTemplates.value,
+  () => import('./PromptPicker.vue'),
+  closeTemplates,
+  () => {
+    templateIssue.value = '提示词加载失败，请刷新页面后重试。'
+  },
+)
+const backdropEvents = backdropDismiss(closeTemplates)
+function openTemplates() {
+  if (props.disabled || showTemplates.value) return
+  void props.templateLibrary?.refresh()
+  templateIssue.value = ''
+  showTemplates.value = true
+  void nextTick(() => loadingCancel.value?.focus({ preventScroll: true }))
+}
+function closeTemplates() {
+  showTemplates.value = false
+  if (!props.disabled) void nextTick(() => templateTrigger.value?.focus({ preventScroll: true }))
+}
 
-onBeforeUnmount(() => {
-  mounted = false
-})
+const message = computed(() => props.messageState ?? composerText(draft.value))
+const { pasteInEditor, pasteText, cutAll, pasteBusy, cutBusy, pasteNote } = useComposerClipboard(
+  props,
+  draft,
+  area,
+  (files) => emit('pasteFiles', files),
+)
 const { singleLine, scheduleResize } = useEditorGeometry(area)
 const {
   historyPosition,
@@ -130,100 +153,6 @@ watch(
   },
   { flush: 'post' },
 )
-function pasteInEditor(event: ClipboardEvent) {
-  const files = pastedFiles(event.clipboardData)
-  if (!files.length) return // preserve the browser's ordinary text paste
-  event.preventDefault()
-  if (props.disabled || !props.canPasteFiles || pasteBusy.value || cutBusy.value) {
-    pasteNote.value = '当前暂不能添加附件，请稍后重试。'
-    return
-  }
-  pasteNote.value = ''
-  emit('pasteFiles', files)
-}
-async function pasteText() {
-  // The clipboard is read only in direct response to this button. It is never sent automatically.
-  const input = area.value
-  if (!input || props.disabled || pasteBusy.value || cutBusy.value) return
-  const before = draft.value
-  const start = input.selectionStart ?? before.length
-  const end = input.selectionEnd ?? start
-  pasteNote.value = ''
-  pasteBusy.value = true
-  try {
-    const result = await readComposerClipboard(!!props.canPasteFiles)
-    const content = result.text.replace(/\r\n?/g, '\n')
-    if (!mounted || props.disabled || area.value !== input) return
-    if (draft.value !== before) {
-      pasteNote.value = '草稿已变化，请再次点击粘贴。'
-      return
-    }
-    if (result.files.length) {
-      if (!props.canPasteFiles) {
-        pasteNote.value = '当前暂不能添加附件，请稍后重试。'
-        return
-      }
-      emit('pasteFiles', result.files)
-      input.focus({ preventScroll: true })
-      return
-    }
-    if (!content) {
-      pasteNote.value = '剪贴板中没有可粘贴的内容。'
-      return
-    }
-    const next = before.slice(0, start) + content + before.slice(end)
-    const pasted = composerText(next)
-    if (pasted.excess) {
-      pasteNote.value =
-        '粘贴后超过单条消息 ' + pasted.limit + ' 字限制，超出 ' + pasted.excess + ' 字，请分段粘贴。'
-      return
-    }
-    draft.value = next
-    await nextTick()
-    if (mounted && area.value === input && !props.disabled) {
-      input.focus({ preventScroll: true })
-      const caret = start + content.length
-      input.setSelectionRange(caret, caret)
-    }
-  } catch {
-    if (mounted && !props.disabled && area.value === input) {
-      pasteNote.value = '浏览器限制剪贴板读取，请在输入框长按粘贴，或使用 Ctrl+V / ⌘V。'
-      input.focus({ preventScroll: true })
-    }
-  } finally {
-    if (mounted) pasteBusy.value = false
-  }
-}
-async function cutAll() {
-  const input = area.value
-  const before = draft.value
-  if (!input || !before || props.disabled || pasteBusy.value || cutBusy.value) return
-  cutBusy.value = true
-  pasteNote.value = ''
-  try {
-    const copied = await copyText(before)
-    if (!mounted || area.value !== input || props.disabled) return
-    if (!copied) {
-      pasteNote.value = '浏览器限制剪贴板写入，原草稿已保留。'
-      return
-    }
-    // An async clipboard operation must never erase edits or another session's draft.
-    if (draft.value !== before) {
-      pasteNote.value = '已复制原草稿，当前草稿已变化，未清空。'
-      return
-    }
-    draft.value = ''
-    await nextTick()
-    if (mounted && area.value === input && !props.disabled) {
-      pasteNote.value = '已剪切全部文字。'
-      input.focus({ preventScroll: true })
-    }
-  } catch {
-    if (mounted && area.value === input && !props.disabled) pasteNote.value = '剪切失败，原草稿已保留。'
-  } finally {
-    if (mounted) cutBusy.value = false
-  }
-}
 </script>
 <template>
   <div class="composer-input">
@@ -284,6 +213,7 @@ async function cutAll() {
     <p v-if="!libraryOnly && (historyLoading || historyNote)" class="muted small paste-note" role="status">
       {{ historyLoading ? '正在读取历史输入…' : historyNote }}
     </p>
+    <p v-if="templateIssue" role="status" class="error small">{{ templateIssue }}</p>
     <div class="composer-bottom" role="group" aria-label="消息输入工具">
       <button
         type="button"
@@ -311,15 +241,56 @@ async function cutAll() {
       </button>
       <slot name="attachment" />
 
-      <PromptPicker
-        v-model="templates"
-        :draft="draft"
+      <button
+        ref="templateTrigger"
+        type="button"
+        class="outline template-toggle"
+        aria-haspopup="dialog"
+        :aria-expanded="showTemplates"
+        aria-label="常用提示词"
+        title="选择并直接发送常用提示词"
         :disabled="disabled"
-        :can-send-template="canSendTemplate && !composing"
-        :template-library="templateLibrary"
-        :library-only="libraryOnly"
-        @send-template="emit('sendTemplate', $event)"
-      />
+        @click="openTemplates"
+      >
+        提示词 <span class="composer-mark" aria-hidden="true">↑</span>
+      </button>
+      <Teleport v-if="showTemplates" to="body">
+        <div class="modal-scrim template-scrim" v-on="backdropEvents">
+          <PromptPicker
+            v-if="PromptPicker"
+            @close="closeTemplates"
+            v-model="templates"
+            :draft="draft"
+            :disabled="disabled"
+            :can-send-template="canSendTemplate && !composing"
+            :template-library="templateLibrary"
+            :library-only="libraryOnly"
+            @send-template="emit('sendTemplate', $event)"
+          />
+
+          <section
+            v-else
+            class="dialog template-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="正在打开常用提示词"
+            @keydown.esc.stop.prevent="closeTemplates"
+          >
+            <header class="dialog-header">
+              <h2>正在打开常用提示词…</h2>
+              <button
+                type="button"
+                ref="loadingCancel"
+                class="dialog-close"
+                aria-label="关闭常用提示词"
+                @click="closeTemplates"
+              >
+                ×
+              </button>
+            </header>
+          </section>
+        </div>
+      </Teleport>
       <div v-if="!libraryOnly" class="composer-send-actions">
         <span v-if="historyPosition >= 0" class="muted small draft-count" aria-live="polite"
           >历史 {{ historyPosition + 1 }}/{{ historySnapshot.length }}</span

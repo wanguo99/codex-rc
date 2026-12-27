@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, nextTick, ref, watch } from 'vue'
-import type { FileAttachment } from './domain/fileAttachments'
+import type { FileAttachment } from '../../domain/fileAttachments'
 const ImageViewer = defineAsyncComponent(() => import('./ImageViewer.vue'))
 const props = defineProps<{
   images: string[]

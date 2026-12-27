@@ -1,0 +1,61 @@
+"""Project transfers, serial consent, eligibility, XHR boundaries and cancellation."""
+
+SITES = {
+    "uploads-project": {
+        36: ("trigger.isEnabled", "separate(p,add(p),trigger,commandWrites)"),
+        49: ("accept", "picker('tap',picker,commandWrites)"),
+        54: ("aria-expanded", "close(action,p,trigger,upload,commandWrites)"),
+        70: ("bad", "picker('click',picker,commandWrites)"),
+        76: ("more(p)", "invalid(size,picker,p,posts,name,commandWrites)"),
+        101: ("ready", "observe(p)"),
+        118: ("commandWrites", "done(p,received,bodies,name,versions.east.epoch,input,commandWrites)"),
+        163: ("保留", "error(cases[i],message,i,status,count,choices,input,commandWrites)"),
+        214: ("button.send", "start(p,progress,panel,add(p),more(p),commandWrites)"),
+        235: ("more(p)", "stopped(p,cancelled,commandWrites)"),
+        271: ("commandWrites", "switched(p,commandWrites)"),
+        362: ("states[8]", "guards(states,workbench,limited,choose,ready)"),
+        430: ("模拟发送异常", "identity(p,info)"),
+        453: ("disabled", "directory(yes,posts,commandWrites)"),
+        475: ("records.length", "inline(p,panel,commandWrites)"),
+    },
+    "mid-attachments": {
+        102: ("project.isVisible", "open(p,trigger,project,commandWrites)"),
+        111: ("aria-expanded", "escape(origin===add,trigger,stop,commandWrites)"),
+    },
+    "proof-mid-editor": {238: ("result.before", "frozen(p,result,event)")},
+}
+CASES = {
+    f"W16-{n:03}"
+    for n in (
+        38,
+        90,
+        154,
+        157,
+        159,
+        160,
+        161,
+        162,
+        164,
+        166,
+        167,
+        168,
+        171,
+        178,
+        179,
+        180,
+        182,
+        183,
+        187,
+        191,
+        193,
+        195,
+        198,
+        199,
+        200,
+        201,
+        *range(203, 217),
+        224,
+        225,
+        226,
+    )
+}
