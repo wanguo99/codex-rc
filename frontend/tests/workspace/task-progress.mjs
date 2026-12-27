@@ -131,6 +131,42 @@ const discussion = {
   proposalRevision: proposal.revision,
 }
 
+for (const touch of [false, true]) {
+  test('plan window: dismiss on ' + (touch ? 'a blank chat tap without fullscreen' : 'a reply click'), () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page } = ctx
+        const { calls } = await setup(ctx, () => ({ proposal }))
+        const toggle = button(page.locator('.chat-header'), '工作计划')
+        const plan = await open(page, '工作计划')
+        await plan.getByRole('heading', { name: '合成方案' }).click()
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+        const chat = page.getByRole('region', { name: '会话消息', exact: true })
+        if (touch) await chat.tap({ position: { x: 2, y: 30 } })
+        else await chat.getByText('项目 A 最近消息', { exact: true }).click({ position: { x: 5, y: 5 } })
+        await plan.waitFor({ state: 'detached' })
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+        assert.equal(await page.getByRole('dialog', { name: '会话管理' }).count(), 0)
+        assert.equal(await page.locator('.workspace.chat-fullscreen').count(), 0)
+        const input = page.getByLabel('会话消息输入')
+        assert.ok(await input.isVisible())
+        assert.equal(await input.inputValue(), draftText)
+        await toggle.click()
+        await plan.waitFor()
+        await page.locator('.chat-heading h2').click()
+        await plan.waitFor({ state: 'detached' })
+        if (touch) {
+          await chat.tap({ position: { x: 2, y: 30 } })
+          await page.locator('.workspace.chat-fullscreen').waitFor()
+        }
+        assert.deepEqual(calls, [])
+        noOtherWrites(ctx)
+      },
+      touch ? mobile : {},
+    ),
+  )
+}
+
 test('plan window: desktop checklist leaves chat usable, moves, resets and closes on a scope change', () =>
   withWorkspaceFixture(async (ctx) => {
     const { page, sessionRow } = ctx

@@ -1319,6 +1319,25 @@ function viewPlan(event: MouseEvent) {
     taskSection.value = 'plan'
   }
 }
+function tapWorkspace(event: MouseEvent) {
+  const target = event.target
+  if (event.defaultPrevented || !(target instanceof Element)) return
+  const inTranscript = chat.value?.contains(target)
+  if (!inTranscript && !(floatingPlan.value && target.closest('.chat,.sessions,.tool-rail'))) return
+  if (
+    target.closest(
+      'button,a,input,textarea,select,label,summary,[contenteditable],[role=button],[role=switch],[role=link],[tabindex]:not(.transcript)',
+    ) ||
+    !window.getSelection()?.isCollapsed
+  )
+    return
+  // One tap dismisses the plan without also changing the mobile reading layout.
+  if (floatingPlan.value) {
+    if (!workspaceModalOpen.value && !activePanel.value && !drawerOpen.value) closeManagement(false)
+    return
+  }
+  if (!interactionDock.value?.dismissFront() && mobile.value) toggleFullscreen()
+}
 function discussPlan() {
   const row = managedRow.value
   closeManagement(false)
@@ -2492,6 +2511,7 @@ onBeforeUnmount(() => {
 <template>
   <WorkspaceFrame
     @pointerdown.capture="closeQuickActionsOutside"
+    @click="tapWorkspace"
     class="unified-reader"
     :class="{ 'chat-fullscreen': fullscreen, 'chat-reading': reading }"
     :inert="shellModal"
@@ -2932,7 +2952,6 @@ onBeforeUnmount(() => {
         />
         <WorkspaceTranscript
           :key="rowKey(selected)"
-          @read="interactionDock?.dismissFront() || (mobile && toggleFullscreen())"
           :reader="reader"
           :scope="selected"
           :archived="archived"
