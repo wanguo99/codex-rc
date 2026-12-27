@@ -1,5 +1,16 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-01d"></a>
+## 2026-12-28 · P0-01D 工作区归属和审计
+
+`a7aa66d` 对应 020–022，三项已实现。执行 `PYTHONPATH=backend:tests .venv/bin/python -B scripts/test_rust_audit.py "$RC"`，并运行主线 `test_audit_export` 和 `test_web_accounts.WebTests.test_isolation_and_v2_boundary`。
+
+- 工作区名称从本人的工作区读取。伪造请求头、额外的他人成员关系不能替换工作区；本人关系撤销、设备头不匹配或重复均拒绝访问。
+- 服务启动提交审计保留策略并裁剪，检查模式不写库。在线、离线只读导出与 Python 的 `export_page` 逐字段相等，主库字节和修改时间不变。权限过宽、标记缺失、符号链接、数据库缺失均拒绝。详见[本机审计](../rust-rc-server.md#本机审计)。
+- 23 项 Rust、4 项 Python 用例、格式、Clippy、schema 与三项前端身份检查通过。配对运行仍有 H016、H114 的四个差异，退出 2。
+
+P0-01 已逐条登记 22 项。16 项达到实现要求，6 项保留部分实现，942 项队列剩 926 项。实现数量与验收覆盖分开，票据查询仍为合成数据，Windows 和 macOS 实机缺证。下一批 P0-02A 核对路径、环境覆盖、原子发布和 HTTP 防护。
+
 <a id="p0-01c"></a>
 ## 2026-12-28 · P0-01C 账号与邀请基础
 
