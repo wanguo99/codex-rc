@@ -1,25 +1,29 @@
 # Codex RC 前后端并行开发交接
 
-2026-12-27 后端分支先合入主线 `8906252a`，又依次合入 `3e168c4a` 和 `d2af81d9`。后端合并提交 `f4d78516` 的第一父提交是 `7632e888`，第二父提交是主线 `d2af81d9`。只读核对时，独立前端分支已在 `1a85c8f2` 合入同一主线。本次未改动前端工作树。两个工作树共享 Git 对象和分支引用，分别维护代码、暂存区、依赖和构建目录。先读 [README](../README.md)、[文档索引](index.md)、[仓库约束](../AGENTS.md) 和 [Rust 试用指南](rust-rc-server.md)。
+2026-12-27 后端分支先合入主线 `8906252a`，又依次合入 `3e168c4a` 和 `d2af81d9`。后端合并提交 `f4d78516` 的第一父提交是 `7632e888`，第二父提交是主线 `d2af81d9`。只读核对时，独立前端分支已在 `1a85c8f2` 合入同一主线。当时的主线合并未改动前端工作树。前后端分别克隆自同一远端，各自维护本地分支、暂存区、依赖和构建目录。先读 [README](../README.md)、[文档索引](index.md)、[仓库约束](../AGENTS.md) 和 [Rust 试用指南](rust-rc-server.md)。
 
 本轮[主线增量](feature-inventory/updates/d2af81d9.md)从上次清单的 `7fa96714` 起算。用 `git diff 7fa96714 d2af81d9 -- frontend/ docs/api-v2.json docs/events-v2.json` 可查看两版差异。联调前再核对双方各自选用的提交，避免混入另一边尚未提交的文件。
 
 ## 会话分工
 
-后端分支的[功能对照入口](feature-inventory/README.md)按稳定编号记录两个基线。前端会话可在自己的工作树以只读方式查看已提交的清单，不必切换分支。每次交接记录所用的后端提交，避免把较晚的界面改动算进此次基线。
+后端分支的[功能对照入口](feature-inventory/README.md)按稳定编号记录两个基线。核对时以选定的提交为准，避免把较晚的界面改动算进此次基线。
 
 [逐项方案对照](feature-inventory/comparison/README.md)沿用同一批编号。交接时用功能编号标明当前行为、拟调整的协议语义、原前端可以观察到的变化和待验证场景。先核对发送与追加、审批结算、额度和共享账号撤权。静态建议只供讨论，现行契约和实现状态仍按两个基线核对。
 
+在前端目录执行以下命令，读取后端已推送的清单。用同一个提交号核对各文件，交接时记录该提交号。
+
 ```bash
-git rev-parse feature/rust-rc-server
-git show feature/rust-rc-server:docs/feature-inventory/gaps.md
-git show feature/rust-rc-server:docs/feature-inventory/domains/F12.psv
-git show feature/rust-rc-server:docs/feature-inventory/comparison/by-domain/F12.md
+git fetch origin feature/rust-rc-backend &&
+  backend_commit=$(git rev-parse --verify origin/feature/rust-rc-backend) &&
+  echo "$backend_commit" &&
+  git show "$backend_commit:docs/feature-inventory/gaps.md" &&
+  git show "$backend_commit:docs/feature-inventory/domains/F12.psv" &&
+  git show "$backend_commit:docs/feature-inventory/comparison/by-domain/F12.md"
 ```
 
 | 打开的目录 | 保持检出的分支 | 当前交付 |
 | --- | --- | --- |
-| `rust-rc-backend` | `feature/rust-rc-server` | 主线和 Rust 的 24 个功能域对照、源码核销、测试证据、差距、后续迁移顺序及外部项目评审。清单保存在此分支的 `docs/feature-inventory/`。本轮只做盘点、分析和验证。 |
+| `rust-rc-backend` | `feature/rust-rc-backend` | 主线和 Rust 的 24 个功能域对照、源码核销、测试证据、差距、后续迁移顺序及外部项目评审。清单保存在此分支的 `docs/feature-inventory/`。本轮只做盘点、分析和验证。 |
 | `rust-rc-frontend` | `feature/rust-rc-frontend` | 独立开展前端工作，负责 Vue 工作台、交互、移动端、浏览器测试和前端适配。首先确认基线可用，按该会话收到的需求推进。分支名表示配合 Rust 服务端，前端基线是 Vue 3 和 TypeScript。 |
 
 启动会话时在所选目录执行以下命令，核对目录、分支及尚未提交的改动。
@@ -30,7 +34,7 @@ git status --short --branch
 git worktree list
 ```
 
-旧目录名 `codex-rc-win` 在本机是指向后端目录的兼容链接，不用于另开一份工作。两个会话分别提交自己的文件，不在另一工作树切换分支或操作其暂存区。代码对照以提交编号为准，避免使用他人尚未提交的文件。前端任务以新目录为准，后端验收继续使用主线原版工作台。
+两个会话分别提交自己的文件，不在另一工作树切换分支或操作其暂存区。代码对照以提交编号为准，避免使用他人尚未提交的文件。前端任务以新目录为准，后端验收继续使用主线原版工作台。
 
 ## 接口与联调
 

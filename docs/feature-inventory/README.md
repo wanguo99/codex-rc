@@ -72,7 +72,7 @@
 | 对象 | 固定提交 | 范围 |
 | --- | --- | --- |
 | 主线 | `d2af81d9159e3eeb0ee86b1509e659b1e5fa479b` | 746 个受控文件，含文档、模板、资源和历史保留项 |
-| `feature/rust-rc-server` | `f4d785161a6d06728099bbe0b018d40918ca5da7` | 增量扫描 45 个文件，另列 [191 个旧清单及工具](support-files.csv)，公共路径比对 Git 对象 |
+| `feature/rust-rc-backend` | `f4d785161a6d06728099bbe0b018d40918ca5da7` | 增量扫描 45 个文件，另列 [191 个旧清单及工具](support-files.csv)，公共路径比对 Git 对象 |
 
 [文件表](files.csv) · [接口入口](interfaces.csv) · [WebSocket](websocket.csv) · [原生协议](protocol.csv) · [数据库迁移](migrations.csv) · [控件与后台](controls.csv) · [测试用例](tests.csv) · [完整核销明细](code-units.csv.gz) · [机器统计](stats.json)
 

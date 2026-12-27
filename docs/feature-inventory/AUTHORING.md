@@ -90,11 +90,11 @@ python3 -B scripts/feature-inventory/comparison.py --verify-sources --refs "$ref
 
 ## 主线同步与稳定编号
 
-先比较再移动任何基线。下面以本地已有的 `main`、`feature/rust-rc-server` 和上次包含清单的 `HEAD` 为例。若上一版清单已在其他提交，`--previous` 指向那次提交。对比只读取本地 Git 对象和当前的结构化清单，不切换分支。
+先比较再移动任何基线。下面以本地已有的 `main`、`feature/rust-rc-backend` 和上次包含清单的 `HEAD` 为例。若上一版清单已在其他提交，`--previous` 指向那次提交。对比只读取本地 Git 对象和当前的结构化清单，不切换分支。
 
 ```bash
 python3 -B scripts/feature-inventory/diff.py \
-  --main-ref main --rust-ref feature/rust-rc-server \
+  --main-ref main --rust-ref feature/rust-rc-backend \
   --previous HEAD --strict-ids
 ```
 
@@ -108,7 +108,7 @@ python3 -B scripts/feature-inventory/diff.py \
 
 后端先在 `8c19b611` 合入 `8906252a`，再在 `7632e888` 合入 `3e168c4a`，最后在 `f4d78516` 合入 `d2af81d9`。中间合并没有更新清单，所以最终合并的第一父提交仍保留上次 `652722d3` 的清单。按上次发布的主线基线 `7fa96714` 统计这三次合入的总增量。[历史增量](updates/7fa96714.md)及其三份 CSV 保留原值，历史页面中通向动态筛选的链接始终打开当前清单。
 
-合并方向为 `main` → `feature/rust-rc-server`。[生成工具](../../scripts/feature-inventory/upgrade.py)从后端合并提交的第一父提交读取上版清单，并检查第二父提交是否等于固定主线。按主线短提交号建立 `updates/d2af81d9/` 和同名 Markdown 说明，人工复核下列三组数据。
+合并方向为 `main` → `feature/rust-rc-backend`。[生成工具](../../scripts/feature-inventory/upgrade.py)从后端合并提交的第一父提交读取上版清单，并检查第二父提交是否等于固定主线。按主线短提交号建立 `updates/d2af81d9/` 和同名 Markdown 说明，人工复核下列三组数据。
 
 - [提交表](updates/d2af81d9/commits.psv)依 `git rev-list --reverse --topo-order 7fa96714..d2af81d9` 排列，六列依次为短提交号、类别、摘要、变化、功能编号组和限制。
 - [后端](updates/d2af81d9/backend.psv)、[前端](updates/d2af81d9/frontend.psv)、[测试](updates/d2af81d9/tests.psv)、[文档](updates/d2af81d9/docs.psv)共登记 76 个变动路径，每个路径只出现一次。四列依次为路径、功能编号组、变化、核对结论及边界。工具按 Git 对象检查遗漏、重复和归属提交。
