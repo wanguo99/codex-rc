@@ -1,8 +1,8 @@
 import { computed, ref, watch } from 'vue'
-import { ApiError, request, type ApiSchema } from '../api'
+import type { UpdatePort, UpdatePreferences, UpdateStatus, UpdateCommand } from '../../ports/updates'
 
-export function useServiceUpdates(enabled: () => boolean) {
-  const status = ref<ApiSchema<'UpdateStatus'>>()
+export function useServiceUpdates(port: UpdatePort, enabled: () => boolean) {
+  const status = ref<UpdateStatus>()
   const error = ref('')
   const pending = ref<'check' | 'configure' | 'install'>()
   const unconfirmed = ref('')
@@ -31,15 +31,9 @@ export function useServiceUpdates(enabled: () => boolean) {
       ['queued', 'checking', 'downloading', 'verifying', 'switching'].includes(status.value?.state ?? ''),
   )
   const outcome = ref('')
-  const receiptKey = 'rc.pendingInstall'
   function remember(id: string) {
     receipt.value = id
-    try {
-      if (id) sessionStorage.setItem(receiptKey, id)
-      else sessionStorage.removeItem(receiptKey)
-    } catch {
-      /* Private browsing can restrict storage. */
-    }
+    port.writeReceipt(id)
   }
   function finish(message: string) {
     remember('')
@@ -48,7 +42,7 @@ export function useServiceUpdates(enabled: () => boolean) {
     clearTimeout(dismiss)
     dismiss = setTimeout(() => (progressOpen.value = false), 5000)
   }
-  function reconcile(result: ApiSchema<'UpdateStatus'>) {
+  function reconcile(result: UpdateStatus) {
     if (receipt.value && result.operationId !== receipt.value) finish('未核对到本次更新，请确认版本')
     if (
       !receipt.value &&
@@ -65,18 +59,16 @@ export function useServiceUpdates(enabled: () => boolean) {
     else if (result.state === 'failed' || result.state === 'rolledBack') finish('升级失败')
     else if (result.state === 'interrupted') finish('更新中断，请核对服务版本')
   }
-  const path = '/api/v2/admin/updates'
+  const device = port.deviceLifetime()
   let quickReads = 0
   let timer: ReturnType<typeof setTimeout>
   let controller: AbortController | undefined
-  async function refresh(
-    action?: 'check' | 'install' | 'configure',
-    settings?: ApiSchema<'UpdatePreferences'>,
-  ) {
-    if (!enabled() || (action && active.value)) return
+  async function refresh(action?: UpdateCommand['action'], settings?: UpdatePreferences) {
+    if (device.aborted || !enabled() || pending.value || (action && active.value)) return
     clearTimeout(timer)
     controller?.abort()
     const own = (controller = new AbortController())
+    const signal = AbortSignal.any([own.signal, device])
     pending.value = action
     error.value = ''
     const operationId = action ? crypto.randomUUID() : ''
@@ -101,14 +93,8 @@ export function useServiceUpdates(enabled: () => boolean) {
         progressOpen.value = action === 'install'
       }
       if (action === 'install') remember(operationId)
-      const result = await request<ApiSchema<'UpdateStatus'>>(
-        path,
-        body,
-        action ? 'POST' : 'GET',
-        own.signal,
-        false,
-      )
-      if (!own.signal.aborted) {
+      const result = await port.exchange(body, signal)
+      if (!signal.aborted) {
         if (unconfirmed.value && result.operationId !== unconfirmed.value)
           error.value = '未核对到本次检查，请稍后再试。'
         unconfirmed.value = ''
@@ -118,12 +104,12 @@ export function useServiceUpdates(enabled: () => boolean) {
         return true
       }
     } catch (e) {
-      if (own.signal.aborted) return
-      if (action === 'check' && e instanceof ApiError && (e.status < 400 || e.status >= 500)) {
+      if (signal.aborted) return
+      if (action === 'check' && port.failure(e) === 'unknown') {
         unconfirmed.value = operationId
         return
       }
-      if (action === 'install' && e instanceof ApiError && e.status >= 400 && e.status < 500) {
+      if (action === 'install' && port.failure(e) === 'rejected') {
         finish('升级失败')
         return
       }
@@ -133,7 +119,7 @@ export function useServiceUpdates(enabled: () => boolean) {
       }
       error.value = e instanceof Error ? e.message : '无法读取更新状态'
     } finally {
-      if (!own.signal.aborted) {
+      if (!signal.aborted) {
         pending.value = undefined
         const fast = active.value && quickReads > 0
         if (fast) quickReads--
@@ -152,33 +138,38 @@ export function useServiceUpdates(enabled: () => boolean) {
       }
     }
   }
+  function clear() {
+    quickReads = 0
+    unconfirmed.value = ''
+    status.value = undefined
+    error.value = ''
+    pending.value = undefined
+    outcome.value = ''
+    progressOpen.value = false
+    reconnecting.value = false
+    receipt.value = ''
+  }
   watch(
     enabled,
     (allowed, _, cleanup) => {
-      quickReads = 0
-      unconfirmed.value = ''
-      status.value = undefined
-      error.value = ''
-      pending.value = undefined
-      outcome.value = ''
-      progressOpen.value = false
-      reconnecting.value = false
-      receipt.value = ''
-      if (!allowed) return
-      try {
-        receipt.value = sessionStorage.getItem(receiptKey) ?? ''
-        progressOpen.value = !!receipt.value
-      } catch {
-        /* Memory only. */
-      }
+      clear()
+      if (!allowed || device.aborted) return
+      receipt.value = port.readReceipt()
+      progressOpen.value = !!receipt.value
       void refresh()
-      cleanup(() => {
+      const dispose = () => {
         clearTimeout(timer)
         clearTimeout(dismiss)
         controller?.abort()
+        clear()
+      }
+      device.addEventListener('abort', dispose, { once: true })
+      cleanup(() => {
+        device.removeEventListener('abort', dispose)
+        dispose()
       })
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   )
   return {
     status,

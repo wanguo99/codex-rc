@@ -128,6 +128,7 @@ def adapt(tests: Path):
     for name, module in (
         ("recovery", "http/recovery"),
         ("appearance", "v2/appearance"),
+        ("updates", "v2/updates"),
         ("reading", "v2/reading"),
     ):
         source = f"src/adapters/{module}.ts"
@@ -136,6 +137,7 @@ def adapt(tests: Path):
                 'if (path === "workspace/SessionWorkspace.vue" && props.adapter) '
                 f'props.adapter.{name} ??= (await import("/{source}")).{name}Port;'
             )
+    updates = (tests.parent / "run/frontend/src/features/settings/UpdatePolicy.vue").exists()
     notify = (tests.parent / "run/frontend/src/features/settings/NotificationPanel.vue").exists()
     if notify:
         setup += (
@@ -156,6 +158,33 @@ def adapt(tests: Path):
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = revise(tests, path, original)
+        if updates:
+            for old, new in (
+                ("'UpdatePolicy.vue'", "'features/settings/UpdatePolicy.vue'"),
+                ("'workspace/UpdateProgress.vue'", "'features/settings/UpdateProgress.vue'"),
+                ("'workspace/WorkspaceTabs.vue'", "'shared/ui/WorkspaceTabs.vue'"),
+                ("'ProjectFeedback.vue'", "'features/settings/ProjectFeedback.vue'"),
+                ("'app/ConnectionTutorial.vue'", "'features/tutorial/ConnectionTutorial.vue'"),
+                ("'app/TutorialCommand.vue'", "'features/tutorial/TutorialCommand.vue'"),
+            ):
+                text = text.replace(old, new)
+            if path.name == "system-update-state.test.mjs":
+                text = text.replace(
+                    "const { useServiceUpdates } = await import('/src/workspace/serviceUpdates.ts')",
+                    "const { updatesPort } = await import('/src/adapters/v2/updates.ts'); "
+                    "const { useServiceUpdates } = await import('/src/features/settings/useServiceUpdates.ts')",
+                ).replace(
+                    "useServiceUpdates(() => allowed.value)",
+                    "useServiceUpdates(updatesPort, () => allowed.value)",
+                )
+            if path.name == "system-assets.test.mjs":
+                # Exercise the two new reload fences with the same callback.
+                text = text.replace(
+                    "'serviceUpdates',", "'serviceUpdates', 'installing', 'savingSettings',"
+                ).replace(
+                    "{ progressOpen: { value } }",
+                    "{ progressOpen: { value }, active: { value: active === 'installing' } }",
+                )
         if notify:
             text = text.replace("'NotificationPanel.vue'", "'features/settings/NotificationPanel.vue'")
             if path.name in {"probes-notices.test.mjs", "system-notify-links.test.mjs"}:

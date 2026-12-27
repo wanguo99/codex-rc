@@ -268,3 +268,61 @@ test('updates: one click, no replay through restart, rollback reports failure', 
     { updates, updateOutcome: 'rolledBack' },
   )
 })
+
+test('W24-715 a minimized, unfinished installation keeps the document until its terminal receipt', async () => {
+  const updates = []
+  let outcome = 'queued'
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, controls } = ctx
+      await loginWorkspace(ctx)
+      const button = (name) => page.getByRole('button', { name, exact: true })
+      await button('固定侧栏').click()
+      await button(/^Codex RC v/).click()
+      await button('开始更新').click()
+      const progress = page.locator('.update-float')
+      await progress.waitFor()
+      await button('关闭版本信息').click()
+      await button('收起更新进度').click()
+      const path = new URL(page.url()).origin + '/'
+      const entry = page.waitForResponse((r) => r.url() === path && r.request().resourceType() === 'fetch')
+      await page.route(path, (route) =>
+        route.request().resourceType() === 'fetch'
+          ? route.fulfill({
+              contentType: 'text/html',
+              body: '<html data-codex-startup><script type="module" src="/assets/index-test-next.js"></script></html>',
+            })
+          : route.fallback(),
+      )
+      const navigation = (req) => req.isNavigationRequest() && req.frame() === page.mainFrame()
+      const changes = []
+      page.on('request', (req) => {
+        if (navigation(req)) changes.push(req.method())
+      })
+      await controls.eventSocket.close({ code: 1001 })
+      await entry
+      await page.waitForTimeout(2900)
+      assert.deepEqual(changes, [])
+      assert.equal(updates.length, 1)
+      assert.equal(updates[0].action, 'install')
+      assert.equal(
+        await page.evaluate(() => sessionStorage.getItem('rc.pendingInstall')),
+        updates[0].operationId,
+      )
+      const reload = page.waitForRequest(navigation, { timeout: 10000 })
+      outcome = 'completed'
+      await progress.getByText('升级成功').waitFor({ timeout: 4800 })
+      await button('收起更新进度').click()
+      assert.equal(await page.evaluate(() => sessionStorage.getItem('rc.pendingInstall')), null)
+      await reload
+      assert.deepEqual(changes, ['GET'])
+      assert.equal(updates.length, 1)
+    },
+    {
+      updates,
+      get updateOutcome() {
+        return outcome
+      },
+    },
+  )
+})

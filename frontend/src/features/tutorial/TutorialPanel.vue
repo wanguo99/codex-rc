@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import WorkspacePanel from '../shared/ui/WorkspacePanel.vue'
+import WorkspacePanel from '../../shared/ui/WorkspacePanel.vue'
 import ConnectionTutorial from './ConnectionTutorial.vue'
 
 defineProps<{ mobile: boolean }>()

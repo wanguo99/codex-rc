@@ -14,8 +14,6 @@ import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRunt
 import { useTranscriptSync } from './transcriptSync'
 import { useTerminalWorkspace } from './terminalWorkspace'
 import { useTerminalEnabled } from '../shared/browser/deployment'
-import UpdateProgress from './UpdateProgress.vue'
-import { useServiceUpdates } from './serviceUpdates'
 import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
@@ -86,7 +84,12 @@ import {
   listGestures,
   useListSearch,
 } from '../features/navigation'
-import { useWorkspaceAppearance } from '../features/settings'
+import {
+  SettingsDialog,
+  useWorkspaceAppearance,
+  useServiceUpdates,
+  UpdateProgress,
+} from '../features/settings'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
@@ -114,7 +117,6 @@ import { useProjectFileUpload } from './projectFileUpload'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
-const SettingsDialog = defineAsyncComponent(() => import('../SettingsDialog.vue'))
 
 const sshTerminalEnabled = useTerminalEnabled()
 const props = defineProps<{
@@ -135,7 +137,7 @@ const props = defineProps<{
   connectionsLocked?: boolean
   shellModal?: boolean
 }>()
-const serviceUpdates = useServiceUpdates(() => props.manageUpdates === true)
+const serviceUpdates = useServiceUpdates(props.adapter.updates, () => props.manageUpdates === true)
 const emit = defineEmits<{
   expired: []
   degraded: []
@@ -2192,6 +2194,8 @@ const checkAssets = useAssetRefresh(
       streamIssue.value ||
       recovering.value ||
       serviceUpdates.progressOpen.value ||
+      serviceUpdates.active.value ||
+      savingSettings.value ||
       props.shellModal ||
       props.connectionsLocked ||
       activePanel.value ||

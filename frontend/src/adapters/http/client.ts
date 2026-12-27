@@ -3,6 +3,14 @@ import { ApiError, beforeDispatch, decodeReply, sessionPath, unverified } from '
 export { ApiError, definitelyNotSent, isStubResponse } from './reply'
 
 let scopeGeneration = 0
+// Detached views may still have mutations in flight. Block an automatic
+// asset reload until all writes in this device generation have settled.
+let pendingWrites = 0
+export const hasPendingWrites = () => pendingWrites !== 0
+function finishWrite(generation: number) {
+  if (generation === scopeGeneration) pendingWrites--
+}
+
 let readLifetime = new AbortController()
 // Capture at mount. A continuation must not start a new read or mutation
 // after device replacement, even when the same device ID is bound again.
@@ -19,6 +27,7 @@ export function bindSessionDevice(id: string | null, invalidate = false) {
   sessionDevice = id
   if (changed) {
     scopeGeneration++
+    pendingWrites = 0
     const previous = readLifetime
     readLifetime = new AbortController()
     previous.abort(new ApiError('登录会话已变化。', 409))
@@ -188,6 +197,7 @@ export async function request<T>(
         )
       : undefined
     const connectionError = (status: number) => new ApiError('网络连接异常。', status, undefined, true)
+    if (!readOnly) pendingWrites++
     try {
       let response: Response
       try {
@@ -240,6 +250,7 @@ export async function request<T>(
       if (path === sessionPath) loginVersion = (value as { loginVersion?: string }).loginVersion ?? ''
       return result
     } finally {
+      if (!readOnly) finishWrite(started)
       clearTimeout(timeout)
       if (controller) signal?.removeEventListener('abort', abort)
     }
@@ -289,6 +300,7 @@ export async function uploadFile<T>(
   if (!expectedDevice || !path.startsWith('/api/v2/')) throw new ApiError('登录会话已变化。', 409)
   if (!mutationReady?.()) throw new ApiError('连接状态待核对，请恢复后重新操作。', 403)
   if (signal.aborted) throw signal.reason
+  pendingWrites++
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const abort = () => xhr.abort()
@@ -338,5 +350,5 @@ export async function uploadFile<T>(
       cleanup()
       reject(error)
     }
-  })
+  }).finally(() => finishWrite(started))
 }

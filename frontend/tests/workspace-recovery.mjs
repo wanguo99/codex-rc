@@ -21,6 +21,7 @@ test('an expired public entry probe cannot queue a reload, even if a late respon
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const pending = []
   let reloads = 0
+  let writing = false
   const browser = {
     window: globalThis,
     document: {
@@ -50,7 +51,7 @@ test('an expired public entry probe cannot queue a reload, even if a late respon
   })
   const app = renderer.createApp({
     setup() {
-      check = useAssetRefresh(() => blocked, entryPort)
+      check = useAssetRefresh(() => blocked, { ...entryPort, hasPendingWrites: () => writing })
       return () => null
     },
   })
@@ -76,6 +77,10 @@ test('an expired public entry probe cannot queue a reload, even if a late respon
   t.mock.timers.tick(2500)
   assert.equal(reloads, 0)
   blocked = false
+  writing = true
+  t.mock.timers.tick(2000)
+  assert.equal(reloads, 0)
+  writing = false
   t.mock.timers.tick(2000)
   assert.equal(reloads, 1)
   const unmounted = check()

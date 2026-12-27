@@ -2,6 +2,7 @@ import type { ContentField } from '../domain/session'
 import type { EnvironmentPort } from '../ports/environment'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { SessionRef, EnvironmentScope } from '../domain/scope'
+import type { UpdatePort } from '../ports/updates'
 import type { NotificationPort } from '../ports/notifications'
 import type { AppearancePort } from '../ports/appearance'
 import type { RecoveryPort } from '../ports/recovery'
@@ -188,4 +189,5 @@ export type WorkspaceAdapter = WorkspaceReadPort &
     readonly recovery: RecoveryPort
     readonly appearance: AppearancePort
     readonly notifications: NotificationPort
+    readonly updates: UpdatePort
   }

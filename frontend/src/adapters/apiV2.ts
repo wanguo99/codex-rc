@@ -10,6 +10,7 @@ import {
   normalizePendingRequests,
 } from '../types'
 import { operationRecord, lifecycleRecord, batchResults, type OperationView } from './operationReceipts'
+import { updatesPort } from './v2/updates'
 import { notificationPort } from './v2/notifications'
 import { appearancePort } from './v2/appearance'
 import { recoveryPort } from './http/recovery'
@@ -111,6 +112,7 @@ export class ApiV2Adapter implements WorkspaceAdapter {
   readonly recovery = recoveryPort
   readonly appearance = appearancePort
   readonly notifications = notificationPort
+  readonly updates = updatesPort
   readonly lifecycleBatchLimit = 20
   async readPreferences(scope: EnvironmentScope, signal: AbortSignal) {
     return preferenceSnapshot(

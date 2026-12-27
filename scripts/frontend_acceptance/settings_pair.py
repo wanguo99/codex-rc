@@ -11,7 +11,16 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from codex_rc.server import update_state
 from runtime_pair import python_pair, rust_pair
+
+
+def prepare(home, admin):
+    directory = home / "updates"
+    directory.mkdir(mode=0o700)
+    update_state.write(
+        directory, "policy.json", dict(channel="stable", admins=[admin["id"]], policyVersion=2)
+    )
 
 
 def main():
@@ -32,7 +41,12 @@ def main():
             return 200 if len(delivered) % 2 else 503
 
         with patch("codex_rc.server.notifications.post", intercept):
-            asyncio.run(python_pair(home, script))
+            asyncio.run(python_pair(home, script, prepare))
+        settings = update_state.read(home / "updates", "managed-settings.json")
+        if settings["period"] != "monthly" or settings["strategy"] != "notify":
+            raise AssertionError("Expected both policy revisions in the isolated directory")
+        if (home / "updates/job.json").exists():
+            raise AssertionError("Settings must not create an update job")
         if len(delivered) != 4:
             raise AssertionError("Expected two controlled notification attempts per isolated device")
 

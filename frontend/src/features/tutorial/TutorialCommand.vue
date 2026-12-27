@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount } from 'vue'
-import { copyText } from '../clipboard'
+import { copyText } from '../../clipboard'
 
 const props = defineProps<{ label: string; command: string }>()
 const status = ref('')

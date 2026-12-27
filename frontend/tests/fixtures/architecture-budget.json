@@ -26,14 +26,10 @@
   "promptLibrary.ts :: imports request": 1,
   "promptLibrary.ts :: uses request": 2,
   "types.ts :: generated DTO": 1,
-  "UpdatePolicy.vue :: generated DTO": 1,
   "workspace/PlanRelease.vue :: concrete adapter adapters/planRelease.ts": 1,
   "workspace/PlanToolSettings.vue :: concrete adapter adapters/planTool.ts": 1,
   "workspace/readingPositions.ts :: generated DTO": 1,
   "workspace/readingPositions.ts :: imports request": 1,
   "workspace/readingPositions.ts :: uses request": 2,
-  "workspace/serviceUpdates.ts :: generated DTO": 1,
-  "workspace/serviceUpdates.ts :: imports request": 1,
-  "workspace/serviceUpdates.ts :: uses request": 1,
   "workspace/terminalSocket.ts :: network WebSocket": 1
 }

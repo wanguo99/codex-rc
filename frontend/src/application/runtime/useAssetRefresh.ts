@@ -3,7 +3,10 @@ import type { RecoveryPort } from '../../ports/recovery'
 
 // A deployment can keep the product version unchanged. Compare Vite's entry
 // fingerprint after transport recovery, never on each workbench event.
-export function useAssetRefresh(blocked: () => boolean, port: Pick<RecoveryPort, 'readEntry'>) {
+export function useAssetRefresh(
+  blocked: () => boolean,
+  port: Pick<RecoveryPort, 'readEntry' | 'hasPendingWrites'>,
+) {
   const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute('src')
   let timer: number | undefined
   let probe: AbortController | undefined
@@ -24,6 +27,7 @@ export function useAssetRefresh(blocked: () => boolean, port: Pick<RecoveryPort,
     if (
       document.hidden ||
       blocked() ||
+      port.hasPendingWrites() ||
       document.querySelector('dialog[open],[role="dialog"],:focus:is(input,textarea,[contenteditable])')
     ) {
       timer = window.setTimeout(reloadWhenIdle, 2000)

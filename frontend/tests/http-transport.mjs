@@ -399,3 +399,30 @@ test('XHR validates the file receipt and shares stub, scope and structured error
   assert.equal((await failure(stale)).status, 409)
   assert.deepEqual(progress, [2])
 })
+
+test('idle upgrade accounts for overlapping private writes and retires only the previous binding', async (t) => {
+  const { recoveryPort } = await vite.ssrLoadModule('/src/adapters/http/recovery.ts')
+  const pending = []
+  t.mock.method(globalThis, 'fetch', () => new Promise((resolve) => pending.push(resolve)))
+  const busy = recoveryPort.hasPendingWrites
+  const get = request('/api/v2/notifications')
+  assert.equal(busy(), false)
+  pending.shift()(Response.json({}))
+  await get
+  const first = write()
+  const second = request('/api/v2/notifications', { barkKey: null }, 'PUT')
+  assert.equal(busy(), true)
+  pending.shift()(Response.json({}))
+  await first
+  assert.equal(busy(), true)
+  bindSessionDevice('fixture-page', true)
+  assert.equal(busy(), false)
+  const third = write()
+  pending.shift()(Response.json({}))
+  assert.equal((await failure(second)).phase, 'unverified')
+  assert.equal(busy(), true)
+  pending.shift()(Response.json({}, { status: 409 }))
+  assert.equal((await failure(third)).status, 409)
+  assert.equal(busy(), false)
+  assert.deepEqual(pending, [])
+})

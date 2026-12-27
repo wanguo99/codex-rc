@@ -10,6 +10,29 @@ from pathlib import Path
 
 # Marker file, test path, source-line substitutions, replacement V references.
 REVIEWS = [
+    # The old fixture never left queued. Supply a final GET so closing the
+    # progress window really does leave an idle workspace (W24-715).
+    (
+        "features/settings/UpdatePolicy.vue",
+        "system-update.test.mjs",
+        {295: ("{ updates: [] },", "{ updates: [], updateOutcome: 'completed' },")},
+        {},
+    ),
+    (
+        "features/settings/UpdatePolicy.vue",
+        "paths/paths-late-remark.test.mjs",
+        {
+            8: (
+                "test('自动更新策略保存后只重新勾确认框，第二次提交失败时原成功提示仍在', () => {",
+                "test('自动更新策略保存后只重新勾确认框，第二次提交失败时清除原成功提示', () => {",
+            ),
+            40: (
+                "assert.deepEqual([await error.isVisible(), await saved.isVisible()], [true, true])",
+                "assert.deepEqual([await error.isVisible(), await saved.isVisible()], [true, false])",
+            ),
+        },
+        {"V1414": [40]},
+    ),
     (
         "features/settings/NotificationPanel.vue",
         "paths/paths-late-remark.test.mjs",

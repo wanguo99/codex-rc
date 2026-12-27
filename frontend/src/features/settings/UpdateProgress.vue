@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { useServiceUpdates } from './serviceUpdates'
+import type { useServiceUpdates } from './useServiceUpdates'
 const props = defineProps<{ updates: ReturnType<typeof useServiceUpdates>; restarting: boolean }>()
 const current = computed(() => props.updates.status.value)
 const phase = computed(() => current.value?.installPhase ?? current.value?.state)

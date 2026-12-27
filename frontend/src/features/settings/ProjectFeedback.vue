@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { version } from '../package.json'
-import { copyText } from './clipboard'
+import { version } from '../../../package.json'
+import { copyText } from '../../clipboard'
 
 const repository = 'https://github.com/wanguo99/codex-rc'
 const links = [

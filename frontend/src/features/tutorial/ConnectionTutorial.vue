@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
+import WorkspaceTabs from '../../shared/ui/WorkspaceTabs.vue'
 import TutorialCommand from './TutorialCommand.vue'
 import RemoteAccessTutorial from './RemoteAccessTutorial.vue'
 

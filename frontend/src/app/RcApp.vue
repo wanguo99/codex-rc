@@ -21,6 +21,7 @@ import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../shared/accessibility/dialogFocus'
 import type { ManagementTab } from './ManagementPanel.vue'
 import { identityPort, passwordEndpoint, promptEndpoint } from '../adapters/v2/identity'
+import { TutorialPanel } from '../features/tutorial'
 import { useWebSession } from '../auth/useWebSession'
 
 const adapter = new ApiV2Adapter()
@@ -66,7 +67,6 @@ const SessionWorkspace = defineAsyncComponent({
   delay: 0,
 })
 const ManagementPanel = defineAsyncComponent(() => import('./ManagementPanel.vue'))
-const TutorialPanel = defineAsyncComponent(() => import('./TutorialPanel.vue'))
 const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus('passwordDialog')
 const { trap: trapRecovery } = useDialogFocus('recoveryDialog')

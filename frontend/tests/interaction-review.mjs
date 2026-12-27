@@ -12,7 +12,7 @@ const observed = {
   preview: { focus: 'BODY', nextStillVisible: true },
   goalKeepsOldError: true,
   settings: { focus: 'inside', stillOpen: false },
-  updateKeepsOldSuccess: true,
+  updateKeepsOldSuccess: false,
 }
 
 const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -530,6 +530,48 @@ for (const mobile of [false, true]) {
     assert.deepEqual(commandWrites, [])
   })
 
+  scenario(
+    'update policy refuses incomplete or contradictory replies',
+    async ({ page }) => {
+      const panel = await openPanel(page, '系统设置')
+      await activate(tab(panel, '更新'))
+      const period = panel.getByLabel('版本检测周期')
+      const save = button(panel, '保存更新策略')
+      const saved = panel.getByText('更新策略已保存', { exact: true })
+      await period.selectOption('weekly')
+      const sent = []
+      await page.route('**/api/v2/admin/updates', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback()
+        const body = route.request().postDataJSON()
+        sent.push(body)
+        const json = {
+          ...body.settings,
+          state: 'idle',
+          managed: true,
+          configurable: true,
+          source: 'github',
+          installable: false,
+          operationId: null,
+        }
+        if (sent.length === 1) delete json.period
+        if (sent.length === 2) json.period = 'monthly'
+        return route.fulfill({ status: 202, json })
+      })
+      for (let pass = 1; pass <= 3; pass++) {
+        const response = page.waitForResponse('**/api/v2/admin/updates')
+        await activate(save)
+        await response
+        await tick(page)
+        assert.equal(sent.length, pass)
+        assert.equal(sent[pass - 1].settings.period, 'weekly')
+        assert.equal(await saved.isVisible(), pass === 3)
+        assert.equal(await period.inputValue(), 'weekly')
+        assert.equal(await panel.getByRole('alert').count(), pass < 3 ? 1 : 0)
+      }
+      assert.equal(new Set(sent.map((s) => s.operationId)).size, 3)
+    },
+    { updates: [] },
+  )
   const updates = []
   scenario(
     'W24-781 policy rejection after a successful save',

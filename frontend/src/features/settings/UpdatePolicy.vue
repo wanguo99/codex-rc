@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import ReleaseInstall from './ReleaseInstall.vue'
-import { version } from '../package.json'
-import type { ApiSchema } from './api'
-import type { useServiceUpdates } from './workspace/serviceUpdates'
+import { version } from '../../../package.json'
+import type { UpdatePreferences } from '../../ports/updates'
+import type { useServiceUpdates } from './useServiceUpdates'
 const props = defineProps<{ updates: ReturnType<typeof useServiceUpdates> }>()
 const current = computed(() => props.updates.status.value)
-const draft = ref<ApiSchema<'UpdatePreferences'>>()
+const draft = ref<UpdatePreferences>()
 const saved = ref(false)
 function reload() {
   const status = current.value
@@ -36,7 +36,8 @@ function changed() {
   if (draft.value.period === 'off' && draft.value.strategy === 'auto') draft.value.strategy = 'notify'
 }
 async function save() {
-  if (!draft.value || stale.value) return
+  if (!draft.value || stale.value || props.updates.active.value) return
+  saved.value = false
   if (await props.updates.refresh('configure', { ...draft.value })) {
     reload()
     saved.value = true

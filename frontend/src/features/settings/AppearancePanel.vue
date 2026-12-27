@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import type { NotificationPort } from './ports/notifications'
-import { watch, ref, useId, nextTick } from 'vue'
-import { NotificationPanel } from './features/settings'
-import { restoreLostFocus } from './shared/accessibility/dialogFocus'
-import { useTerminalEnabled } from './shared/browser/deployment'
-import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
-import type { useServiceUpdates } from './workspace/serviceUpdates'
+import type { NotificationPort } from '../../ports/notifications'
+import { watch, ref, useId, nextTick, defineAsyncComponent } from 'vue'
+
+import { restoreLostFocus } from '../../shared/accessibility/dialogFocus'
+import { useTerminalEnabled } from '../../shared/browser/deployment'
+import { CHAT_WIDTH, defaults, STATUS_FIELDS, type Appearance, type StatusField } from '../../appearance'
+import type { useServiceUpdates } from './useServiceUpdates'
 import ProjectFeedback from './ProjectFeedback.vue'
-import { version } from '../package.json'
+import { version } from '../../../package.json'
 import UpdatePolicy from './UpdatePolicy.vue'
 const props = defineProps<{
   notifications: NotificationPort
@@ -17,6 +17,7 @@ const props = defineProps<{
   appearance: Appearance
   updates?: ReturnType<typeof useServiceUpdates>
 }>()
+const NotificationPanel = defineAsyncComponent(() => import('./NotificationPanel.vue'))
 const kinds = { approval: '待审批', question: '待回答', complete: '任务完成', failure: '执行异常' }
 const chatLabels: Record<Appearance['chatButtons'][number], string> = {
   plan: '工作计划按钮',

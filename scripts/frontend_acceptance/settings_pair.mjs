@@ -46,8 +46,11 @@ async function run(browser, touch) {
     errors = 0,
     sessions = 0
   const calls = []
+  const updates = []
+  const updatePath = api + 'admin/updates'
   const allowed = new Map([[api + 'auth/login', 'POST']])
   if (mode === 'python') {
+    allowed.set(updatePath, 'POST')
     allowed.set(path, 'PUT')
     allowed.set(path + '/test', 'POST')
   }
@@ -57,6 +60,22 @@ async function run(browser, touch) {
     if (new URL(url).origin !== origin || (req.method() !== 'GET' && allowed.get(url) !== req.method())) {
       blocked++
       return route.abort()
+    }
+    if (url === updatePath) {
+      updates.push(req.method())
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON()
+        if (
+          body.action !== 'configure' ||
+          body.target !== null ||
+          body.settings?.strategy !== 'notify' ||
+          body.settings?.confirmAutomatic !== false ||
+          body.settings?.channel !== 'stable'
+        ) {
+          blocked++
+          return route.abort()
+        }
+      }
     }
     if (url === api + 'auth/session') sessions++
     if (url === path || url === path + '/test') calls.push(req.method())
@@ -181,6 +200,46 @@ async function run(browser, touch) {
       'H038-H041-sequence',
       !(await final.json()).bark && calls.join() === 'GET,PUT,POST,GET,POST,GET,PUT,GET',
       '重开核对已移除，所有提交单次派发',
+    )
+  }
+  stage = 'policy'
+  await activate(tab('更新'))
+  const save = action('保存更新策略')
+  const period = panel.getByLabel('版本检测周期')
+  if (mode === 'python') {
+    const initial = touch ? 'weekly' : 'daily'
+    const next = touch ? 'monthly' : 'weekly'
+    await period.waitFor()
+    check(
+      'H006',
+      updates.join() === 'GET' && (await period.inputValue()) === initial,
+      '独立登录读取当前策略，第二设备读到前一修订',
+    )
+    await period.selectOption(next)
+    const saving = page.waitForResponse(updatePath)
+    await activate(save)
+    const response = await saving
+    const body = response.request().postDataJSON()
+    const status = await response.json()
+    await panel.getByText('更新策略已保存', { exact: true }).waitFor()
+    check(
+      'W24-649',
+      response.status() === 202 &&
+        status.revision === body.operationId &&
+        status.operationId === null &&
+        status.period === next &&
+        body.settings.period === next &&
+        (touch ? !!body.settings.revision : body.settings.revision === null) &&
+        updates.join() === 'GET,POST' &&
+        (await period.inputValue()) === next,
+      '单次保存，服务返回与新操作号相同的修订，未启动安装',
+    )
+  } else {
+    await panel.getByRole('group', { name: '项目与反馈' }).waitFor()
+    check(
+      'H006-H007-blocked',
+      !(await save.count()) && !(await period.count()) && !updates.length,
+      '无管理更新能力，不读取或提交策略',
     )
   }
   await activate(action('关闭设置'))

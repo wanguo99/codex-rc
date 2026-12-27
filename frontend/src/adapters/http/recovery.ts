@@ -1,7 +1,13 @@
 import type { RecoveryPort } from '../../ports/recovery'
-import { confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from './client'
+import {
+  hasPendingWrites,
+  confirmReadConnection,
+  READ_CONNECTION_LOST,
+  READ_CONNECTION_RESTORED,
+} from './client'
 
 export const recoveryPort: RecoveryPort = {
+  hasPendingWrites,
   confirmReadConnection,
   observeReads(signal, lost, restored) {
     window.addEventListener(READ_CONNECTION_LOST, lost, { signal })

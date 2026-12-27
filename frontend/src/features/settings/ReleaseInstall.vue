@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { useServiceUpdates } from './workspace/serviceUpdates'
+import type { useServiceUpdates } from './useServiceUpdates'
 const props = defineProps<{ updates: ReturnType<typeof useServiceUpdates> }>()
 const current = computed(() => props.updates.status.value)
 </script>
