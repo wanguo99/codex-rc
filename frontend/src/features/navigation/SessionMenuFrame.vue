@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { backdropDismiss } from '../backdropDismiss'
+import { backdropDismiss } from '../../backdropDismiss'
 import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
-import { useDialogFocus } from '../dialogFocus'
-import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
+import { useDialogFocus } from '../../dialogFocus'
+import { createFrameScheduler, observeViewport, viewportBounds } from '../../viewport'
 
 const props = defineProps<{
   title: string

@@ -121,14 +121,39 @@ def adapt(tests: Path):
             });
         }
     """
+    # Three historical tests mount the workspace with their own partial adapter.
+    # Bind missing production ports in the isolated mount only. Keep any fixture
+    # override and leave all original test code and assertion locations intact.
+    for name, module in (
+        ("recovery", "http/recovery"),
+        ("appearance", "v2/appearance"),
+        ("reading", "v2/reading"),
+    ):
+        source = f"src/adapters/{module}.ts"
+        if (tests.parent / "run/frontend" / source).is_file():
+            setup += (
+                'if (path === "workspace/SessionWorkspace.vue" && props.adapter) '
+                f'props.adapter.{name} ??= (await import("/{source}")).{name}Port;'
+            )
     harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
     scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
     http_adapter = (tests.parent / "run/frontend/src/adapters/http/readSlots.ts").exists()
     recovery = (tests.parent / "run/frontend/src/application/runtime/useWorkspaceRecovery.ts").exists()
     realtime = (tests.parent / "run/frontend/src/adapters/events/transcript.ts").exists()
+    navigation = (tests.parent / "run/frontend/src/features/navigation/index.ts").exists()
     for path in sorted(tests.rglob("*.test.mjs")):
         original = path.read_text()
         text = original
+        if navigation:
+            text = text.replace("'ToolRail.vue'", "'features/navigation/ToolRail.vue'")
+            for component in (
+                "SessionMenuFrame",
+                "SessionMenuEditor",
+                "WorkspaceChatHeader",
+                "WorkspaceListHeader",
+                "WorkspaceListActions",
+            ):
+                text = text.replace(f"workspace/{component}", f"features/navigation/{component}")
         if (
             path.name == "system-storage.test.mjs"
             and (tests.parent / "run/frontend/src/ports/appearance.ts").exists()

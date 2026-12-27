@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, shallowRef, watch } from 'vue'
 import type { SessionAction, SessionMenuKey } from '../appearance'
 import { sessionKey } from '../domain/scope'
-import SessionMenuFrame from './SessionMenuFrame.vue'
+import { SessionMenuFrame, SessionMenuEditor, useSessionMenu } from '../features/navigation'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
 import type { TaskSection, ThreadSummary } from '../domain/session'
 import type { TaskContext } from './TaskProgress.vue'
 
-const SessionMenuEditor = defineAsyncComponent(() => import('./SessionMenuEditor.vue'))
 const TaskProgress = defineAsyncComponent(() => import('./TaskProgress.vue'))
 const props = defineProps<{
   progress?: TaskContext
@@ -40,11 +39,8 @@ const menuTrigger = shallowRef<HTMLButtonElement>()
 watch(taskOpen, (open) => {
   if (!open) menuTrigger.value = undefined
 })
-const allOpen = ref(false)
-const editButton = ref<HTMLButtonElement[]>([])
-const editing = ref<{ key: SessionMenuKey; initial: SessionAction[] }>()
-const saving = ref(false)
-const failed = ref(false)
+const { allOpen, editing, saving, failed, available, disabled, groups, edit, cancel, save } =
+  useSessionMenu(props)
 const tools: Record<SessionAction, [string, string]> = {
   pin: ['置顶会话', 'M8 3h8l-1 7 4 4H5l4-4zM12 14v7'],
   rename: ['重命名', 'M4 16 16 4l4 4L8 20H4zM13 7l4 4'],
@@ -78,45 +74,6 @@ const emit = defineEmits<{
   pin: []
   mute: []
 }>()
-function available(id: SessionAction) {
-  switch (id) {
-    case 'pin':
-      return !!props.preferences
-    case 'copyResume':
-    case 'mute':
-      return !props.archived
-    case 'copyId':
-      return true
-    case 'details':
-    case 'search':
-      return props.canInspect
-    case 'plan':
-      return !!props.progress
-    case 'goal':
-    case 'children':
-      return !!props.progress && props.thread.attached
-    default:
-      return props.actions.some((item) => item.kind === id)
-  }
-}
-function disabled(id: SessionAction) {
-  if (props.busy || saving.value) return true
-  switch (id) {
-    case 'pin':
-      return props.preferences?.busy
-    case 'copyId':
-    case 'copyResume':
-      return !props.canCopy
-    case 'mute':
-      return !props.settingsReady || props.settingsBusy
-    case 'rename':
-    case 'unarchive':
-    case 'delete':
-      return !!props.pending.length || !props.actions.find((item) => item.kind === id)?.enabled
-    default:
-      return false
-  }
-}
 function run(id: SessionAction, event: MouseEvent) {
   if (editing.value || !available(id) || disabled(id)) return
   switch (id) {
@@ -144,37 +101,6 @@ function run(id: SessionAction, event: MouseEvent) {
       break
     default:
       emit('action', id)
-  }
-}
-const groups = computed(() => {
-  const all = props.order.filter(available)
-  const more = !props.mobile && all.length > 4
-  return [
-    { common: false, title: '全部操作', ids: more && !allOpen.value ? all.slice(0, 4) : all, more },
-    { common: true, title: '常用操作', ids: props.favorites.filter(available), more: false },
-  ]
-})
-function edit(common: boolean) {
-  failed.value = false
-  editing.value = common
-    ? { key: 'sessionMenuActions', initial: [...props.favorites] }
-    : { key: 'sessionMenuOrder', initial: [...props.order] }
-}
-async function cancel() {
-  const key = editing.value?.key
-  editing.value = undefined
-  await nextTick()
-  editButton.value.find((el) => el.dataset.key === key)?.focus({ preventScroll: true })
-}
-async function save(actions: SessionAction[]) {
-  if (!editing.value || saving.value || props.settingsBusy) return
-  saving.value = true
-  try {
-    const { key, initial } = editing.value
-    failed.value = !(await props.saveMenu(key, actions, initial))
-    if (!failed.value) await cancel()
-  } finally {
-    saving.value = false
   }
 }
 </script>

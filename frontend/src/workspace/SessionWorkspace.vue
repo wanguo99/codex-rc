@@ -6,7 +6,6 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
-  useId,
   useTemplateRef,
   watch,
   type CSSProperties,
@@ -79,9 +78,15 @@ import MessageSearchPanel from '../MessageSearchPanel.vue'
 import { useSessionDialogs } from './sessionDialogs'
 import { useSessionInspector } from './sessionInspector'
 import { operationSettled } from '../domain/operation'
-import ToolRail, { type RailAction } from '../ToolRail.vue'
+import {
+  ToolRail,
+  WorkspaceListActions,
+  WorkspaceListHeader,
+  WorkspaceChatHeader,
+  usePanelNavigation,
+  useListSearch,
+} from '../features/navigation'
 import { useWorkspaceAppearance } from './appearanceStore'
-import { useDesktopRail } from './desktopRail'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
 import { sessionStatusTone } from '../domain/sessionStatus'
@@ -89,10 +94,7 @@ import type { TaskSection } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
 import { chatSwipe, listGestures } from './touchNavigation'
-import WorkspaceListActions from './WorkspaceListActions.vue'
-import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
-import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import {
   captureSessionAlerts,
@@ -156,7 +158,6 @@ defineSlots<{
   connections(props: { mobile: boolean; enroll: boolean }): unknown
 }>()
 const settingsPanel = ref<'settings' | 'version'>()
-const loadingSettings = ref(false)
 const {
   loaded: appearanceLoaded,
   isMuted,
@@ -182,38 +183,6 @@ const {
   () => captureSessionAlerts(refs, pending),
   showToast,
 )
-let connectionEntry: HTMLButtonElement | null = null
-const activePanel = computed(
-  () =>
-    settingsPanel.value ??
-    (props.usersOpen
-      ? 'users'
-      : props.tutorialOpen
-        ? 'tutorial'
-        : props.connectionsOpen
-          ? 'connections'
-          : undefined),
-)
-function restoreRailFocus() {
-  const trigger = connectionEntry
-  connectionEntry = null
-  void nextTick(() => {
-    if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
-    else if (mobile.value) listHeader.value?.focusRail()
-  })
-}
-function restoreAccountFocus() {
-  void nextTick(() => {
-    if (!mobile.value) toolRail.value?.focusAccount()
-    else if (mobileChat.value) chatHeader.value?.focusBack()
-    else listHeader.value?.focusRail()
-  })
-}
-function closeSettings(restoreFocus = true) {
-  settingsPanel.value = undefined
-  if (restoreFocus) restoreRailFocus()
-  return true
-}
 // A phone in landscape is wider than the portrait breakpoint but still has
 // very little vertical space. Do not treat a short mouse-driven desktop or
 // a full-size tablet as a phone.
@@ -227,20 +196,44 @@ const pinned = computed({
   get: () => appearance.value.railPinned,
   set: (value: boolean) => (appearance.value.railPinned = value),
 })
-const desktopRail = useDesktopRail(pinned, mobile)
-const railOpen = computed(() => (mobile.value ? drawerOpen.value : desktopRail.expanded.value))
-const railId = useId()
-const railNavigation = computed(() => ({ id: railId, expanded: drawerOpen.value, drawer: true }))
+const {
+  connectionEntry,
+  loadingSettings,
+  activePanel,
+  restoreRailFocus,
+  restoreAccountFocus,
+  closeSettings,
+  desktopRail,
+  railOpen,
+  railId,
+  railNavigation,
+  chatHeader,
+  dismissRail,
+  navigate,
+  configureConnections,
+} = usePanelNavigation(props, {
+  mobile,
+  mobileChat,
+  drawerOpen,
+  pinned,
+  settingsPanel,
+  closeDrawer,
+  preparePanel,
+  open: {
+    connections: () => emit('connections'),
+    users: () => emit('users'),
+    tutorial: () => emit('tutorial'),
+  },
+  closeManagement: () => emit('closeConnections'),
+  sessions() {
+    if (mobile.value || rememberedSession) dismissOpenSession()
+    sessionFilters.showDevices()
+    mobileChat.value = false
+  },
+})
 const railViewportStyle = ref<CSSProperties>()
-const toolRail = ref<InstanceType<typeof ToolRail> | null>(null)
-const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
-const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const headerActions = useTemplateRef<HTMLElement>('headerActions')
 const listNotice = useTemplateRef<HTMLElement>('listNotice')
-const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
-const listSearchInput = ref<HTMLInputElement | null>(null)
-const listSearchOpen = ref(false)
-const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
 const environment = useEnvironmentRuntime(props, discardInputs)
 const { environments, onlineEnvironments, environmentLoaded, versions, targetRevision } = environment
 const connected = computed(() => onlineEnvironments.value.length > 0)
@@ -262,21 +255,6 @@ function closeDrawer(restoreFocus = true) {
   drawerOpen.value = false
   railViewportStyle.value = undefined
   if (restoreFocus) restoreAccountFocus()
-}
-function dismissRail() {
-  if (mobile.value) closeDrawer()
-  else desktopRail.dismissPreview()
-}
-function toggleListSearch() {
-  if (listSearchVisible.value) {
-    search.value = ''
-    listSearchOpen.value = false
-    submitSearch()
-    void nextTick(() => listActions.value?.focusSearch())
-  } else {
-    listSearchOpen.value = true
-    void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
-  }
 }
 const runtime = useWorkspaceRuntime({
   mount: mountWorkspace,
@@ -345,51 +323,6 @@ function openCreate() {
 function closeCreate() {
   creationOpen.value = false
   void nextTick(() => listActions.value?.focusCreate())
-}
-function navigate(action: RailAction) {
-  if (props.connectionsLocked) return
-  if (action === settingsPanel.value) {
-    closeSettings()
-    return
-  }
-  if (settingsPanel.value) closeSettings(false)
-  const opensManagement = action === 'connections' || action === 'users' || action === 'tutorial'
-  if (props.connectionsOpen && !opensManagement) emit('closeConnections')
-  closeDrawer(action === 'sessions')
-  // Panels are centered beside the rail. A delayed hover collapse must not
-  // move a control between pointerdown and pointerup. A pinned rail stays open.
-  if (!mobile.value && action !== 'sessions') desktopRail.dismissPreview()
-  switch (action) {
-    case 'sessions':
-      if (mobile.value || rememberedSession) dismissOpenSession()
-      sessionFilters.showDevices()
-      mobileChat.value = false
-      break
-    case 'connections':
-      emit('connections')
-      break
-    case 'users':
-      if (props.canManageUsers) emit('users')
-      break
-    case 'tutorial':
-      emit('tutorial')
-      break
-    case 'settings':
-    case 'version':
-      settingsPanel.value = action
-      if (action === 'settings') {
-        loadingSettings.value = true
-        void preparePanel().finally(() => {
-          loadingSettings.value = false
-        })
-      }
-      break
-  }
-}
-function configureConnections(event: MouseEvent) {
-  if (props.connectionsOpen || props.connectionsLocked) return
-  connectionEntry = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null
-  navigate('connections')
 }
 const {
   catalog,
@@ -521,6 +454,7 @@ const {
     identityKey: () => identityKey(props.identity),
   },
 })
+const { listActions, listSearchVisible, toggleListSearch } = useListSearch(search, query, submitSearch)
 const quickActionsRow = ref<string | null>(null)
 function closeQuickActionsOutside(event: PointerEvent) {
   if (!(event.target instanceof Element && event.target.closest('.attachment-split')))

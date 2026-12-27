@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { controlOnlyMessage, terminalSocket, inspectTerminal, type prepareTerminal } from './terminalSocket'
-import FullscreenIcon from './FullscreenIcon.vue'
+import FullscreenIcon from '../shared/ui/FullscreenIcon.vue'
 import TerminalKeyboard from './TerminalKeyboard.vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'

@@ -17,7 +17,7 @@ const directory = await mkdtemp(join(local, 'frontend-baseline-' + engine + '-')
 console.log('Report: .local/' + basename(directory))
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const entry = () => readFile(join(dist, 'index.html')).then(hash)
-const report = { engine, html: await entry(), samples: [] }
+const report = { engine, html: await entry(), clock: '2026-12-27T17:45:00Z', samples: [] }
 const contracts = await readFile(join(root, 'docs/product-inventory/contracts/web.jsonl'), 'utf8')
 const routes = contracts
   .trim()
@@ -140,8 +140,18 @@ for (const [name, hasTouch, dimensions] of profiles) {
         )
         requests = []
         assert.equal(stats.overflow, 0, 'Unexpected page-level overflow in ' + filename)
+        assert.ok(stats.assets.length, 'No resource timing entries for ' + filename)
         assert.ok(!sample.requests.includes('unmapped'), 'Missing H mapping in ' + filename)
       }
+      // The wide status bar displays remaining quota time. Use one instant
+      // for screenshots while retaining real timers and animation frames.
+      // Playwright's clock also replaces PerformanceResourceTiming. Keep the
+      // resource map and elapsed measurements in the original browser.
+      await page.addInitScript((instant) => {
+        window.Date = new Proxy(Date, {
+          construct: (target, args) => Reflect.construct(target, args.length ? args : [instant]),
+        })
+      }, report.clock)
       await page.goto(origin)
       await page.getByRole('heading', { name: '登录工作台' }).waitFor()
       await capture('login')

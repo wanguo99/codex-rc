@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { version } from '../package.json'
-import GitHubIcon from './GitHubIcon.vue'
-import { useDialogFocus } from './dialogFocus'
-import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
+import { version } from '../../../package.json'
+import GitHubIcon from '../../GitHubIcon.vue'
+import { useDialogFocus } from '../../dialogFocus'
+import { isThemePreference, type ResolvedTheme, type ThemePreference } from '../../documentTheme'
 export type RailAction = 'sessions' | 'connections' | 'users' | 'tutorial' | 'settings' | 'version'
 const props = defineProps<{
   drawer: boolean

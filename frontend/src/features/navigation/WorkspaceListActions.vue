@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import type { SortMode } from '../sessionSorting'
+import type { SortMode } from '../../sessionSorting'
 
 defineProps<{
   mobile: boolean

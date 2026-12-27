@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import FullscreenIcon from './FullscreenIcon.vue'
+import FullscreenIcon from '../../shared/ui/FullscreenIcon.vue'
 import { ref } from 'vue'
-import MoreDots from '../MoreDots.vue'
-import SessionStatusDot from '../SessionStatusDot.vue'
-import type { ThreadSummary } from '../domain/session'
-import type { SessionStatusTone } from '../domain/sessionStatus'
+import MoreDots from '../../MoreDots.vue'
+import SessionStatusDot from '../../SessionStatusDot.vue'
+import type { ThreadSummary } from '../../domain/session'
+import type { SessionStatusTone } from '../../domain/sessionStatus'
 
 defineProps<{
   thread?: Pick<ThreadSummary, 'title'>
