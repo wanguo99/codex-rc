@@ -43,11 +43,6 @@ export function useDiagnostics(props: { target: ManagedTarget }, status: Ref<Con
       ['历史读取', current ? current.history : '未监测'],
     ]
   })
-  const connectionState = computed(() => props.target.connectionState ?? status.value?.state ?? 'offline')
   const recovering = computed(() => status.value?.state === 'connecting' && !!status.value.errorCode)
-  const canDisconnect = computed(
-    () => connectionState.value === 'online' || connectionState.value === 'connecting',
-  )
-
-  return { diagnostics, connectionState, recovering, canDisconnect }
+  return { diagnostics, recovering }
 }

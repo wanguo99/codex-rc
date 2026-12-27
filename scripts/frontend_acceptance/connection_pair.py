@@ -28,8 +28,10 @@ async def run(home, binary, narrow):
         after = success(await reader.get(path + "/status"))
         assert after["binding"]["hostFingerprint"] == host.key.get_fingerprint()
         assert after["binding"]["port"] == host.port and after["binding"]["linuxUser"] == host.login
-        assert after["state"] == "online" and after["connectionEpoch"]
-        assert not after["manuallyDisconnected"]
+        assert after["state"] == "online" and after["connectionEpoch"] != epoch and after["connectionEpoch"]
+        assert not after["manuallyDisconnected"] and len(host.auth) == 2
+        assert after["recoveryPolicy"] == "legacy"
+        assert after["recoveryRevision"] == state["recoveryRevision"] + 3
         assert host.paths and set(host.paths) == {host.expected_path}
 
 

@@ -17,7 +17,10 @@ const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
 const wait = (page, url, method = 'GET') =>
   page.waitForResponse((res) => res.url() === url && res.request().method() === method)
 let root
-const permit = () => false
+const permit = (request) =>
+  !!root &&
+  request.method() === 'POST' &&
+  ['/disconnect', '/reconnect', '/recovery'].some((path) => request.url() === root + path)
 
 async function run(page, writes, activate) {
   await page.goto(origin)
@@ -135,12 +138,120 @@ async function run(page, writes, activate) {
     (await policy.inputValue()) === 'legacy' && result.recoveryPolicy === 'legacy',
     '初始短时恢复策略与服务一致',
   )
+  const recovery = root + '/recovery'
+  let revision = result.recoveryRevision
+  async function change(value, id) {
+    const reply = wait(page, recovery, 'POST')
+    await policy.selectOption(value)
+    const response = await reply
+    const body = response.request().postDataJSON()
+    const updated = await response.json()
+    await page.waitForFunction((expected) => {
+      const select = document.querySelector('.recovery-policy')
+      return select && !select.disabled && select.value === expected
+    }, value)
+    check(
+      id,
+      response.ok() &&
+        Object.keys(body).sort().join() === 'connectionEpoch,expectedRevision,policy' &&
+        body.policy === value &&
+        body.expectedRevision === revision &&
+        body.connectionEpoch === result.connectionEpoch &&
+        updated.targetId === targets[0].id &&
+        updated.recoveryRevision === revision + 1 &&
+        updated.recoveryPolicy === value &&
+        updated.connectionEpoch === result.connectionEpoch,
+      '显式选择 ' + value + '，使用刚读取的代次和修订，回复只前进一版',
+    )
+    revision = updated.recoveryRevision
+  }
+  await change('enabled', 'W06-084')
+  await change('disabled', 'W06-085')
+  await change('legacy', 'W06-083')
   await activate(button(detail, '关闭连接详情'))
   await detail.waitFor({ state: 'detached' })
   check(
     narrow ? 'W06-145' : 'W06-037',
-    (await card.isVisible()) && writes.length === 1,
-    '关闭详情回到连接列表，无额外写操作',
+    (await card.isVisible()) && writes.length === 4 && writes.slice(1).every((url) => url === recovery),
+    '关闭详情回到连接列表，除三次明确选择外无额外写操作',
+  )
+  const confirm = dialog(page, '断开连接')
+  async function ask() {
+    const before = wait(page, root + '/status')
+    await activate(button(card, '断开'))
+    const value = await (await before).json()
+    await confirm.waitFor()
+    check(
+      narrow ? 'W06-136' : 'W06-028',
+      value.connectionEpoch === result.connectionEpoch &&
+        (await confirm.innerText()).includes('所有页面') &&
+        (await confirm.innerText()).includes('任务继续运行') &&
+        writes.length === 4,
+      '确认前读回代次，提示所有页面受影响，任务继续运行，未发送断开',
+    )
+  }
+  await ask()
+  await activate(button(confirm, '取消'))
+  await confirm.waitFor({ state: 'detached' })
+  check(
+    narrow ? 'W06-137' : 'W06-029',
+    (await state.getAttribute('data-state')) === 'online' && writes.length === 4,
+    '取消后仍在线，无断开写入',
+  )
+  await ask()
+  const disconnect = wait(page, root + '/disconnect', 'POST')
+  await activate(button(confirm, '断开连接'))
+  const reply = await disconnect
+  const body = reply.request().postDataJSON()
+  const offline = await reply.json()
+  await card.locator('.device-state[data-state="offline"]').waitFor()
+  check(
+    narrow ? 'W06-139' : 'W06-034',
+    reply.ok() &&
+      Object.keys(body).join() === 'connectionEpoch' &&
+      body.connectionEpoch === result.connectionEpoch &&
+      offline.manuallyDisconnected &&
+      offline.state === 'offline' &&
+      writes.length === 5,
+    '确认后仅对已核对代次断开一次，服务和卡片均离线',
+  )
+  await page.reload()
+  await page.locator('.workspace').waitFor()
+  await open()
+  const { result: observed } = await details()
+  await detail.getByText('已手动断开，请手动连接。', { exact: true }).waitFor()
+  check(
+    'W06-086',
+    observed.state === 'offline' &&
+      observed.manuallyDisconnected &&
+      observed.recoveryRevision === revision &&
+      observed.recoveryPolicy === 'legacy' &&
+      (await policy.locator('option[value="enabled"]').isDisabled()) &&
+      writes.length === 5,
+    '刷新后仍手动断开，策略修订保持，离线不能开启延长恢复，未自动连接',
+  )
+  await activate(button(detail, '关闭连接详情'))
+  await detail.waitFor({ state: 'detached' })
+  const restore = wait(page, root + '/reconnect', 'POST')
+  await activate(button(card, '连接'))
+  const response = await restore
+  const request = response.request().postDataJSON()
+  const accepted = await response.json()
+  await card.locator('.device-state[data-state="online"]').waitFor()
+  const { result: online } = await details()
+  check(
+    narrow ? 'W06-140' : 'W06-025',
+    response.ok() &&
+      ['online', 'connecting'].includes(accepted.state) &&
+      accepted.targetId === online.targetId &&
+      Object.keys(request).join() === 'operationId' &&
+      !!request.operationId &&
+      online.connectionEpoch &&
+      online.connectionEpoch !== result.connectionEpoch &&
+      !online.manuallyDisconnected &&
+      online.state === 'online' &&
+      writes.length === 6,
+    '只发送新操作号，显式重连恢复在线，生成新代次，解除手动断开',
   )
 }
 await pair(() => fixture(narrow, run, permit))

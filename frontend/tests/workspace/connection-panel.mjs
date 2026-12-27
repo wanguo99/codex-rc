@@ -16,8 +16,8 @@ export const key = (revision, dedicated = true) => ({
   fingerprint: 'fixture-' + revision,
 })
 
-export function connectionPanel(run, state = 'offline') {
-  return loggedIn(async (context) => {
+export function connectionPanel(run, state = 'offline', fixture = loggedIn) {
+  return fixture(async (context) => {
     const { page, controls, commandWrites, lifecycleWrites } = context
     page.setDefaultTimeout(9000)
     const status = {

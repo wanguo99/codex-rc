@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
-import type { ConnectionPort, ManagedTarget, ConnectionStatus, RecoveryPolicy } from '../../ports/connections'
+import type { ConnectionPort, ManagedTarget, ConnectionStatus } from '../../ports/connections'
 import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
 import { errors, useDiagnostics } from './useDiagnostics'
 import SshSecretFields from './SshSecretFields.vue'
+import { useConnectionRecovery } from './useConnectionRecovery'
 import { useConnectionStatus } from './useConnectionStatus'
 
 const props = defineProps<{ target: ManagedTarget; port: ConnectionPort; locked: boolean; open: boolean }>()
@@ -19,12 +20,12 @@ const renameField = useTemplateRef<HTMLInputElement>('renameField')
 let returnTo: HTMLElement | null = null
 
 const { port } = props
-const { status, editor, busy, error, readError, credentialError, publishStatus, operate } =
-  useConnectionStatus(
-    props,
-    (value) => emit('status', value),
-    (cause) => emit('fail', cause),
-  )
+const model = useConnectionStatus(
+  props,
+  (value) => emit('status', value),
+  (cause) => emit('fail', cause),
+)
+const { status, editor, busy, error, readError, credentialError, operate } = model
 const {
   secret,
   method,
@@ -42,9 +43,19 @@ const {
   verifyCandidate,
   discard,
 } = editor
-const { diagnostics, connectionState, recovering, canDisconnect } = useDiagnostics(props, status)
+const { diagnostics, recovering } = useDiagnostics(props, status)
 const newLabel = ref<string | null>(null)
-const disconnectEpoch = ref<string | null>(null)
+const {
+  connectionState,
+  canDisconnect,
+  canReconnect,
+  canExtend,
+  reconnect,
+  recoveryPolicy,
+  askDisconnect,
+  disconnectEpoch,
+  disconnect,
+} = useConnectionRecovery(props, model, openDetails)
 onBeforeUnmount(() => {
   if (props.open) emit('close')
 })
@@ -76,45 +87,9 @@ watch(
   { flush: 'post' },
 )
 
-async function reconnect(event: MouseEvent) {
-  const target = props.target.id
-  const trigger = event.currentTarget
-  const failure = await operate(port.reconnect, publishStatus)
-  if (failure?.needsCredentials && props.target.id === target) openDetails(trigger)
-}
-function recoveryPolicy(event: Event) {
-  const field = event.target as HTMLSelectElement
-  const snapshot = status.value
-  if (!snapshot?.recoveryPolicy) return
-  const policy = field.value as RecoveryPolicy
-  field.value = snapshot.recoveryPolicy
-  const revision = snapshot.recoveryRevision
-  if (revision === undefined) return
-  return operate(
-    (id, signal) => port.recovery(id, policy, revision, snapshot.connectionEpoch ?? null, signal),
-    publishStatus,
-  )
-}
-function askDisconnect(event: MouseEvent) {
+function confirmDisconnect(event: MouseEvent) {
   returnTo = event.currentTarget as HTMLElement
-  return operate(port.status, (current) => {
-    publishStatus(current)
-    if (!current.connectionEpoch || !['online', 'connecting'].includes(current.state))
-      throw new Error('连接已变化，请刷新后重新确认。')
-    disconnectEpoch.value = current.connectionEpoch
-  })
-}
-function disconnect() {
-  const epoch = disconnectEpoch.value
-  if (!epoch) return
-  disconnectEpoch.value = null
-  return operate(
-    (id, signal) => port.disconnect(id, epoch, signal),
-    (value) => {
-      if (savedPassword.value && canRememberPassword.value) method.value = 'saved_password'
-      publishStatus(value)
-    },
-  )
+  return askDisconnect()
 }
 function rename() {
   const { configRevision } = props.target
@@ -139,15 +114,15 @@ function remove() {
 <template>
   <div class="environment-card-actions">
     <slot name="actions" />
-    <button class="outline" type="button" :disabled="busy || locked || !canDisconnect" @click="askDisconnect">
-      断开
-    </button>
     <button
       class="outline"
       type="button"
-      :disabled="busy || locked || (canDisconnect && status?.progress !== 'waiting')"
-      @click="reconnect"
+      :disabled="busy || locked || !canDisconnect"
+      @click="confirmDisconnect"
     >
+      断开
+    </button>
+    <button class="outline" type="button" :disabled="busy || locked || !canReconnect" @click="reconnect">
       连接
     </button>
     <button
@@ -274,7 +249,7 @@ function remove() {
               @change="recoveryPolicy"
             >
               <option value="legacy">默认短时恢复</option>
-              <option value="enabled" :disabled="status.state !== 'online'">开启</option>
+              <option value="enabled" :disabled="!canExtend">开启</option>
               <option value="disabled">关闭</option>
             </select>
           </label>
