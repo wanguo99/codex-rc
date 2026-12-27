@@ -387,6 +387,32 @@ test('W12-227/228/233 · a malformed or mismatched PATCH receipt cannot supply a
   ])
 })
 
+test('W12-228/230 · accept a JSON round trip of fractional geometry only within floating-point precision', async (t) => {
+  const { reader, events } = setup(t, (n, _, body) =>
+    Response.json({
+      revision: n,
+      mark: {
+        ...body.mark,
+        fraction: n === 1 ? 0.20000000000000004 : 0.2000001,
+        offset: -100.00000000000001,
+      },
+    }),
+  )
+  for (const number of [1, 2]) {
+    reader.write(scope, false, { ...mark(number), fraction: 0.2, offset: -100 })
+    await drain()
+    const row = history.state.codexRcReadingPositions[0]
+    assert.equal(row.version, number === 1 ? 1 : null)
+    assert.equal(row.mark.fraction, 0.2)
+    assert.equal(row.mark.offset, -100)
+    assert.equal(row.pending, false)
+  }
+  assert.deepEqual(events, [
+    ['PATCH', 0, 1],
+    ['PATCH', 1, 2],
+  ])
+})
+
 test('W12-227/229 · a late reading GET cannot publish a local mark after device invalidation', async (t) => {
   const reply = Promise.withResolvers()
   const { reader, events } = setup(t, () => reply.promise)

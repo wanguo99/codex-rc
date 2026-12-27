@@ -56,7 +56,14 @@ async function device(visit) {
 const markFields = ['block', 'fraction', 'item', 'offset', 'pages', 'turn', 'width']
 function matches(a, b) {
   return (
-    !!a && !!b && Object.keys(a).sort().join() === markFields.join() && markFields.every((k) => a[k] === b[k])
+    !!a &&
+    !!b &&
+    Object.keys(a).sort().join() === markFields.join() &&
+    markFields.every((k) =>
+      ['fraction', 'offset'].includes(k)
+        ? Math.abs(a[k] - b[k]) <= Number.EPSILON * Math.abs(b[k])
+        : a[k] === b[k],
+    )
   )
 }
 async function move(chat, top) {
@@ -174,6 +181,12 @@ await pair(async () => {
       const next = await confirm
       const intent = next.request().postDataJSON()
       const persisted = await next.json()
+      await page.waitForFunction(() =>
+        history.state?.codexRcReadingPositions?.some((row) => row.version === 3 && !row.pending),
+      )
+      const local = await page.evaluate(() =>
+        history.state.codexRcReadingPositions.find((row) => row.version === 3),
+      )
       check(
         'W12-230.new',
         current.revision === 2 &&
@@ -183,6 +196,7 @@ await pair(async () => {
           next.ok() &&
           persisted.revision === 3 &&
           matches(persisted.mark, intent.mark) &&
+          matches(local.mark, intent.mark) &&
           observed.join() === 'GET,PATCH,GET,PATCH',
         '新滚动先重读另一台写入的修订 2，再提交本次新位置一次，确认返回修订 3',
       )

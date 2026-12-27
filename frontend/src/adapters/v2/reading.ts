@@ -35,6 +35,22 @@ function snapshot(data: ApiSchema<'ReadingView'>): ReadingSnapshot {
   return { revision: data.revision, mark: readMark(data.mark) }
 }
 
+// A JSON round trip can move the last bit of either floating-point coordinate.
+// Identifiers and all integer fields still have to match exactly.
+function samePosition(a: ReadingMark | null, b: ReadingMark | null) {
+  if (!a || !b) return a === b
+  const coordinate = (x: number, y: number) => Math.abs(x - y) <= Number.EPSILON * Math.abs(y)
+  return (
+    a.turn === b.turn &&
+    a.item === b.item &&
+    a.pages === b.pages &&
+    a.width === b.width &&
+    a.block === b.block &&
+    coordinate(a.fraction, b.fraction) &&
+    coordinate(a.offset, b.offset)
+  )
+}
+
 export const readingPort: ReadingPort = {
   deviceLifetime,
   changeId: opaqueId,
@@ -47,7 +63,7 @@ export const readingPort: ReadingPort = {
     // Clearing an already empty position may keep the same revision.
     if (
       (data.revision !== change.revision + 1 && (change.mark || data.revision !== change.revision)) ||
-      JSON.stringify(data.mark) !== JSON.stringify(body.mark)
+      !samePosition(data.mark, body.mark)
     )
       throw new Error()
     return data.revision
