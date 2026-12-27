@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loggedIn } from './logged-in.mjs'
 import { assertAccountConnection } from './connection-status.mjs'
-
+import { enrolled } from './fixture.mjs'
 test('account: device badge summarizes failures, available devices and disconnected devices', async () => {
   await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
     const account = page.locator('.account-trigger')
@@ -226,7 +226,7 @@ for (const [catalogEmpty, width] of [
           assert.equal(body.credential.remember, false)
           assert.equal(body.confirmationId, confirmationId)
           assert.equal(body.credential.password, 'fixture-ssh-password')
-          return route.fulfill({ status: 201, json: { state: 'online', targetId: 'east', catalogEmpty } })
+          return route.fulfill({ status: 201, json: enrolled(body, 'east', catalogEmpty, fingerprint) })
         },
       )
       if (width <= 760) await page.getByRole('button', { name: '展开导航侧栏' }).click()

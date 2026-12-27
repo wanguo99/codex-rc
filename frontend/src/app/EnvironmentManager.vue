@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
+import { EnvironmentEnrollment } from '../features/connections'
+import type { EnrollmentPort } from '../ports/enrollment'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import type { components } from '../generated-api-v2'
 
@@ -8,6 +9,7 @@ type Target = components['schemas']['TargetView']
 type View = 'all' | 'online' | 'pending' | 'failed'
 const props = defineProps<{
   enroll?: boolean
+  enrollmentPort: EnrollmentPort
   targets: Target[]
   loading: boolean
   locked: boolean
@@ -72,6 +74,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 <template>
   <div id="workspace-connections" class="environment-manager">
     <EnvironmentEnrollment
+      :port="enrollmentPort"
       :enroll="enroll"
       v-model:open="enrolling"
       :locked="locked"

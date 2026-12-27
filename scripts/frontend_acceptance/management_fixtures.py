@@ -23,6 +23,7 @@ def adapt(src: Path, path: Path, text: str) -> str:
     for marker, data in (
         ("features/account/AccountTicketForm.vue", ACCOUNT),
         ("features/administration/AdministrationView.vue", ADMIN),
+        ("features/connections/EnvironmentEnrollment.vue", ENROLL),
     ):
         if not (src / marker).is_file():
             continue
@@ -89,6 +90,58 @@ ADMIN = {
         (
             "{ code: 'fixture-only', username: 'fixture-invited'",
             "{ id:'issued',purpose:'invite',code:'fixture-only-invite-for-legacy-tests',username:'fixture-invited'",
+        ),
+    ],
+}
+
+
+def _status(body: str, target: str, fingerprint="fixture", online=False):
+    # Supply an endpoint-specific v2 receipt on the private copy. Do not copy
+    # credentials or change any input assertion, tested action or source line.
+    return (
+        "((b)=>({"
+        f"state:'{'online' if online else 'offline'}',targetId:'{target}',"
+        f"catalogEmpty:{'true' if online else 'false'},"
+        "operationId:b.credential?.operationId,binding:{"
+        f"id:'binding',targetId:'{target}',hostFingerprint:'{fingerprint}',"
+        "address:b.address,port:b.port,label:b.label,linuxUser:b.linuxUser??b.windowsUser,"
+        "socketPath:'/fixture/control.sock',sshPlatform:b.windowsUser?'windows':'linux'"
+        "}}))(" + body + ")"
+    )
+
+
+ENROLL = {
+    "early-enrollment.test.mjs": [
+        ("{ state: 'offline', targetId: 'synthetic' }", _status("r.request().postDataJSON()", "synthetic")),
+    ],
+    "paths-early-remark.test.mjs": [
+        (
+            "{ state: 'online', targetId: 'fixture', catalogEmpty: true }",
+            _status("req.postDataJSON()", "fixture", online=True),
+        ),
+    ],
+    "enrollment.test.mjs": [
+        (
+            "{ state: 'offline', targetId: 'fixture-registered' }",
+            _status("value", "fixture-registered", "example-fingerprint"),
+        ),
+        ("id: 'approval-one', ...endpoint", "id: 'approval-one', targetId:null, ...endpoint"),
+        ("return json(policy)", "return json({selfService:false,...policy})"),
+        (
+            "if (path.startsWith('environment-requests/')) data.requests = []",
+            "if (path.startsWith('environment-requests/')) {data.requests = [];return json({accepted:true})}",
+        ),
+        (
+            "if (path === 'targets') data.bindings = []",
+            "if (path === 'targets') {data.bindings = [];return json({id:'fixture-registered'})}",
+        ),
+    ],
+    "proof-early-enrollment.test.mjs": [
+        ("{ state: 'offline', targetId: 'example' }", _status("req.postDataJSON()", "example")),
+        ("id: 'p', label: '待办夹具'", "id: 'p',socketPath:'/fixture/control.sock',label:'待办夹具'"),
+        (
+            "id: 'claimable', label:",
+            "id: 'claimable',socketPath:'/fixture/control.sock',targetId:null,label:",
         ),
     ],
 }

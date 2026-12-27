@@ -1,4 +1,5 @@
-import { ApiError, isStubResponse, request, type ApiSchema } from '../../api'
+import { managementFailure } from './managementFailure'
+import { isStubResponse, request, type ApiSchema } from '../../api'
 import type { AdministrationPort, ManagedUser, Ticket } from '../../ports/administration'
 
 const users = '/api/v2/admin/users'
@@ -159,19 +160,5 @@ export const administrationPort: AdministrationPort = {
     )
     validate(result.accepted === true)
   },
-  failure(error) {
-    const status = error instanceof ApiError ? error.status : 0
-    return {
-      expired: status === 401,
-      inaccessible: status === 403 || status === 404,
-      message:
-        isStubResponse(error) ||
-        [405, 501].includes(status) ||
-        (status === 404 && error instanceof Error && ['Not Found', '请求失败'].includes(error.message))
-          ? '当前服务暂不支持此操作。'
-          : error instanceof Error
-            ? error.message
-            : '连接暂不可用。',
-    }
-  },
+  failure: managementFailure,
 }

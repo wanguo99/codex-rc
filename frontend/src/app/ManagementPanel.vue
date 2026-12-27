@@ -38,7 +38,7 @@ const emit = defineEmits<{
 }>()
 const targets = ref<Schema<'TargetView'>[]>([])
 
-const { administration } = useManagement(props, () => emit('expired'))
+const { administration, enrollmentPort } = useManagement(props, () => emit('expired'))
 const { userTab, selectUserTab, busy: locked } = administration
 const error = ref('')
 const loading = ref(false)
@@ -150,6 +150,7 @@ onBeforeUnmount(() => {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>
       <EnvironmentManager
+        :enrollment-port="enrollmentPort"
         :enroll="enroll"
         v-if="panel === 'targets'"
         v-model:detail-target="detailTarget"

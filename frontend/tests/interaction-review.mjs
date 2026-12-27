@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { engine } from './fixture-browser.mjs'
-import { withWorkspaceFixture } from './workspace/fixture.mjs'
+import { enrolled, withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { presentQuestions } from './workspace/question-cards.mjs'
 import { commonSessionActions, openSessionMenu } from './session-inspection.mjs'
@@ -71,7 +71,7 @@ for (const mobile of [false, true]) {
           await release.promise
           return route.fulfill({
             status: 201,
-            json: { state: 'online', targetId: 'fixture', catalogEmpty: true },
+            json: enrolled(request.postDataJSON(), 'fixture', true, 'fixture'),
           })
         },
       )

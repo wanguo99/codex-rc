@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { withWorkspaceFixture } from './fixture.mjs'
+import { enrolled, withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
 import { loggedIn } from './logged-in.mjs'
 import { sendLiveFrame } from '../live-transcript.mjs'
@@ -69,7 +69,7 @@ for (const width of [375, 1280])
         ids.push(body.credential.operationId)
         return ids.length === 1
           ? r.fulfill({ status: 409, json: { detail: '合成认证拒绝' } })
-          : r.fulfill({ status: 201, json: { state: 'online', targetId: 'east', catalogEmpty: true } })
+          : r.fulfill({ status: 201, json: enrolled(body, 'east', true) })
       })
       await submit.click()
       await enrollment.getByRole('alert').waitFor()

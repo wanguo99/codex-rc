@@ -1,268 +1,55 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ApiError, opaqueId, request } from './api'
-import type { components } from './generated-api-v2'
-import { readSshKeyFile } from './sshKeyFile'
-import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
-type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-const props = defineProps<{ enroll?: boolean; locked: boolean }>()
-const ready = ref('')
-const createFirst = ref(false)
-let attempt = new AbortController()
-let secretVersion = 0
+import { ref } from 'vue'
+import type { EnrollmentPort } from '../../ports/enrollment'
+import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
+import { useEnrollment } from './useEnrollment'
+
+const props = defineProps<{ enroll?: boolean; locked: boolean; port: EnrollmentPort }>()
 const emit = defineEmits<{ view: [target: string, create?: boolean]; changed: []; fail: [error: unknown] }>()
 const open = defineModel<boolean>('open', { required: true })
-const busy = ref(false)
 const addButton = ref<HTMLButtonElement>()
-let actionVersion = 0
-const selfService = ref(false)
-const windowsAvailable = ref(false)
-const firstUseAvailable = ref(false)
-const hostConfirmation = ref<{ address: string; fingerprint: string; detected: string } | null>(null)
-const choice = ref<'' | 'linux' | 'windows'>('')
-let resolveHostConfirmation: ((accepted: boolean) => void) | undefined
-function confirmHost(accepted: boolean) {
-  hostConfirmation.value = null
-  resolveHostConfirmation?.(accepted)
-  resolveHostConfirmation = undefined
-}
-const platform = ref<'linux' | 'windows'>('linux')
-const directForm = computed(() => selfService.value || platform.value === 'windows')
-const policyReady = ref(false)
-const canRememberPassword = ref(false)
-const rememberPassword = ref(false)
-const method = ref<'password' | 'private_key'>('password')
-const password = ref(''),
-  privateKey = ref(''),
-  passphrase = ref(''),
-  notice = ref(''),
-  formError = ref('')
-function closeForm() {
-  if (props.locked || hostConfirmation.value || (busy.value && !directForm.value)) return
-  attempt.abort()
-  actionVersion++
-  busy.value = false
-  clearSecrets()
-  formError.value = ''
-  open.value = false
-}
-function openForm() {
-  form.value = { label: '', address: '', linuxUser: '', port: 22, socketPath: '' }
-  platform.value = 'linux'
-  method.value = 'password'
-  ready.value = notice.value = ''
-  open.value = true
-  formError.value = ''
-  rememberPassword.value = false
-  clearSecrets()
-}
-function clearSecrets() {
-  secretVersion++
-  password.value = privateKey.value = passphrase.value = ''
-}
-async function readKey(event: Event) {
-  const input = event.target as HTMLInputElement
-  const version = ++secretVersion
-  const current = () =>
-    version === secretVersion && active && open.value && method.value === 'private_key' && input.isConnected
-  try {
-    const content = await readSshKeyFile(input)
-    if (content !== undefined && current()) privateKey.value = content
-  } catch (e) {
-    if (current()) formError.value = (e as Error).message
-  }
-}
-function usePending(item: Schema<'EnvironmentRequestView'>) {
-  platform.value = 'linux'
-  rememberPassword.value = false
-  formError.value = ''
-  form.value = {
-    label: item.label,
-    address: item.address,
-    port: item.port,
-    linuxUser: item.linuxUser,
-    socketPath: item.socketPath,
-  }
-  clearSecrets()
-  open.value = true
-}
-const approvals = ref<Schema<'ApprovalView'>[]>([]),
-  pending = ref<Schema<'EnvironmentRequestView'>[]>([])
-const form = ref<Schema<'EnvironmentBody'>>({
-  label: '',
-  address: '',
-  port: 22,
-  linuxUser: '',
-  socketPath: '',
-})
-function defaultSocket(user: string) {
-  return /^[a-zA-Z_][a-zA-Z0-9_.-]{0,63}$/.test(user)
-    ? `/home/${user}/.codex/app-server-control/app-server-control.sock`
-    : ''
-}
-function defaultLabel(user: string, address: string) {
-  return user && address ? `${user}@${address}` : ''
-}
-watch(
-  () => [form.value.linuxUser, form.value.address] as const,
-  ([user, address], [oldUser, oldAddress]) => {
-    if (!form.value.socketPath || form.value.socketPath === defaultSocket(oldUser))
-      form.value.socketPath = defaultSocket(user)
-    if (!form.value.label || form.value.label === defaultLabel(oldUser, oldAddress))
-      form.value.label = defaultLabel(user, address)
-  },
+const {
+  ready,
+  createFirst,
+  busy,
+  selfService,
+  windowsAvailable,
+  firstUseAvailable,
+  platform,
+  requestsUnavailable,
+  notice,
+  formError,
+  policyReady,
+  directForm,
+  canRememberPassword,
+  method,
+  rememberPassword,
+  password,
+  privateKey,
+  passphrase,
+  clearSecrets,
+  readKey,
+  hostConfirmation,
+  choice,
+  confirmHost,
+  approvals,
+  pending,
+  form,
+  defaultLabel,
+  defaultSocket,
+  refresh,
+  closeForm,
+  openForm,
+  usePending,
+  submit,
+  claim,
+  cancel,
+} = useEnrollment(
+  props,
+  open,
+  () => emit('changed'),
+  (cause) => emit('fail', cause),
 )
-watch(
-  () => [form.value.address, form.value.linuxUser, form.value.port, platform.value],
-  () => {
-    changePlatform()
-    attempt.abort()
-    confirmHost(false)
-  },
-  { flush: 'sync' },
-)
-let active = true
-let revision = 0
-onBeforeUnmount(() => {
-  active = false
-  attempt.abort()
-  confirmHost(false)
-  clearSecrets()
-})
-async function refresh() {
-  const rev = ++revision
-  try {
-    const [bindings, requests, policy] = await Promise.all([
-      request<Schema<'ApprovalList'>>('/api/v2/approved-bindings'),
-      request<Schema<'EnvironmentRequestList'>>('/api/v2/environment-requests'),
-      request<Schema<'EnrollmentPolicy'>>('/api/v2/enrollment-policy'),
-    ])
-    if (!active || rev !== revision) return
-    approvals.value = policy.directOnly ? [] : bindings.items.filter((b) => !b.targetId)
-    pending.value = requests.items
-    selfService.value = policy.selfService
-    windowsAvailable.value = policy.windowsAvailable === true
-    firstUseAvailable.value = policy.firstUseAvailable === true
-    if (!windowsAvailable.value) platform.value = 'linux'
-    canRememberPassword.value = policy.canRememberPassword ?? false
-    if (!policyReady.value && props.enroll) open.value = true
-    policyReady.value = true
-  } catch (e) {
-    if (active && rev === revision) emit('fail', e)
-  }
-}
-async function action(work: () => Promise<void>) {
-  if (busy.value) return
-  const version = ++actionVersion
-  busy.value = true
-  formError.value = ''
-  try {
-    await work()
-    if (active && version === actionVersion) {
-      await refresh()
-      emit('changed')
-    }
-  } catch (e) {
-    if (active && version === actionVersion) {
-      if (e instanceof ApiError && e.status === 401) emit('fail', e)
-      else formError.value = e instanceof Error ? e.message : '操作未完成，请重试。'
-    }
-  } finally {
-    if (version === actionVersion) busy.value = false
-  }
-}
-async function claim(id: string) {
-  await request('/api/v2/targets', { approvalId: id })
-}
-function submit() {
-  void action(async () => {
-    notice.value = ready.value = ''
-    if (directForm.value) {
-      attempt.abort()
-      const { signal } = (attempt = new AbortController())
-      const { label, address, port, linuxUser } = form.value
-      let windows = platform.value === 'windows'
-      let confirmationId: string | undefined
-      if ((firstUseAvailable.value || windowsAvailable.value) && selfService.value) {
-        const host = await request<Schema<'SSHHostConfirmation'>>(
-          '/api/v2/ssh-host-check',
-          {
-            address,
-            port,
-            linuxUser,
-          },
-          'POST',
-          signal,
-        )
-        if (!active || signal.aborted) return
-        windows = host.sshPlatform === 'windows'
-        if (host.confirmationId && host.fingerprint) {
-          choice.value = ''
-          hostConfirmation.value = {
-            address: `${address}:${port}`,
-            fingerprint: host.fingerprint,
-            detected: host.sshPlatform,
-          }
-          if (
-            !(await new Promise<boolean>((resolve) => (resolveHostConfirmation = resolve))) ||
-            !active ||
-            signal.aborted
-          )
-            return
-          if (host.sshPlatform === 'unknown') {
-            if (!choice.value) return
-            windows = String(choice.value) === 'windows'
-          }
-          confirmationId = host.confirmationId
-        }
-      }
-      const credential =
-        method.value === 'password'
-          ? {
-              method: 'password',
-              password: password.value,
-              remember: canRememberPassword.value && rememberPassword.value,
-              operationId: opaqueId(),
-            }
-          : {
-              method: 'private_key',
-              privateKey: privateKey.value,
-              passphrase: passphrase.value || null,
-              operationId: opaqueId(),
-            }
-      clearSecrets()
-      const result = await request<Schema<'ConnectionStatus'>>(
-        windows ? '/api/v2/enroll-windows-ssh' : '/api/v2/enroll-ssh',
-        {
-          label,
-          address,
-          port,
-          ...(windows ? { windowsUser: linuxUser } : { linuxUser }),
-          confirmationId,
-          credential,
-        },
-        'POST',
-        signal,
-      )
-      if (!active || signal.aborted) return
-      if (result.state === 'online' && result.targetId) {
-        createFirst.value = result.catalogEmpty === true
-        ready.value = result.targetId
-      } else notice.value = '已添加连接，请在连接管理中查看状态。'
-    } else {
-      const result = await request<Schema<'EnrollmentResult'>>('/api/v2/environment-requests', form.value)
-      if (active && result.approvalId) await claim(result.approvalId)
-      if (active && !result.approvalId) notice.value = '登记申请已提交，等待部署者核准。'
-    }
-    if (active) open.value = false
-  })
-}
-function changePlatform() {
-  formError.value = ''
-  rememberPassword.value = false
-  clearSecrets()
-}
-onMounted(refresh)
 </script>
 <template>
   <div class="enrollment-header">
@@ -482,6 +269,7 @@ onMounted(refresh)
       </div>
     </WorkspaceModal>
   </Teleport>
+  <p v-if="requestsUnavailable" class="muted small" role="status">当前服务暂不支持读取登记申请。</p>
   <h3 v-if="pending.length || approvals.length" class="pending-heading">尚未完成的登记</h3>
   <div v-for="item in pending" :key="item.id" class="enrollment-row">
     <div>
@@ -493,17 +281,7 @@ onMounted(refresh)
     <button v-if="selfService" class="outline" :disabled="busy" @click="usePending(item)">
       使用 SSH 连接
     </button>
-    <button
-      class="outline"
-      :disabled="busy"
-      @click="
-        action(async () => {
-          await request('/api/v2/environment-requests/' + item.id, undefined, 'DELETE')
-        })
-      "
-    >
-      取消登记
-    </button>
+    <button class="outline" :disabled="busy" @click="cancel(item.id)">取消登记</button>
   </div>
   <div v-for="item in approvals" :key="item.id" class="enrollment-row">
     <div>
@@ -511,7 +289,7 @@ onMounted(refresh)
       <p class="muted small">{{ item.linuxUser }}@{{ item.address }} · {{ item.port }}</p>
       <small class="fingerprint">{{ item.hostFingerprint }}</small>
     </div>
-    <button class="outline" :disabled="busy" @click="action(() => claim(item.id))">添加已核准连接</button>
+    <button class="outline" :disabled="busy" @click="claim(item.id)">添加已核准连接</button>
   </div>
 </template>
 <style scoped>
