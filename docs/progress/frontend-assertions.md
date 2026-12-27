@@ -22,6 +22,8 @@
 
 领域 57、目录及草稿 69、身份协调 8、静态资源 8、商业操作 58、增量 12 项通过。另通过身份固定夹具、时间线、完整历史窗口、横屏、无障碍、回环 HTTPS 登录和 Python 回执 6 项。回执的私有副本首次缺少 `fixture_tls.py`，修正复制清单后整批重跑。增量独立专项在 Chromium、Firefox、WebKit 各 12/12 通过。三内核人工复核见[复核表](frontend-review.md)。上述结果不包括真实手机、SSH 终端或长稳。
 
+随后在同一源码和构建下，另带结果检查完整复跑 215 个文件，1,456/1,456 通过，用时 698.513 秒。新增一项为 W23-069 合成终端目录回退。该次独立复测未替换原有批次或累加到原有总数。
+
 ### 定位方法
 
 - [主线位置对照](../product-inventory/evidence/runtime/anchors.jsonl)的 `actual` 是原运行副本，`source` 是固定源码。历史目录使用 [baseline.json](../product-inventory/baseline.json) 的 `frontendAccepted` 即 `c8322a9f`，前端自有测试采用本批运行基础 `30ef79d1`。25 个断言引用的两端行号存在差异。
