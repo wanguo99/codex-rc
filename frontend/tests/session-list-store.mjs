@@ -51,7 +51,8 @@ const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoa
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
 const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/domain/sessionGroups.ts')
-const { useSessionDrafts } = await vite.ssrLoadModule('/src/workspace/draftsStore.ts')
+const { useSessionDrafts } = await vite.ssrLoadModule('/src/features/composer/draftsStore.ts')
+const { useDraftRecovery } = await vite.ssrLoadModule('/src/features/composer/useDraftRecovery.ts')
 
 const east = { target: 'east', epoch: 'first' }
 const west = { target: 'west', epoch: 'first' }
@@ -3477,4 +3478,108 @@ test('batch: invalid per-item receipts cannot settle even one member', async () 
     })),
   ])
     assert.throws(() => batchResults(batch, { ...receipt, ...mismatch }), /范围不匹配|无法核验|回执不完整/)
+})
+
+test('W15-095,098,108: a changed account cannot read or submit a stale draft before discard runs', () => {
+  const scope = effectScope()
+  try {
+    const account = ref('first')
+    const drafts = scope.run(() => useSessionDrafts(() => account.value))
+    const row = { ...east, threadId: 'same' }
+    drafts.updateDraft(row.target, row.epoch, row.threadId, 'only first')
+    drafts.updateImages(row.target, row.epoch, row.threadId, ['synthetic'])
+    drafts.updateFiles(row.target, row.epoch, row.threadId, [{ name: 'private.txt', text: 'first' }])
+    account.value = 'second'
+    assert.equal(drafts.draft(row), '')
+    assert.deepEqual(drafts.attachments(row), [])
+    assert.deepEqual(drafts.fileAttachments(row), [])
+    const { restore, ...payload } = drafts.freeze(row)
+    assert.deepEqual(payload, { text: '', images: [], files: [] })
+    drafts.updateDraft(row.target, row.epoch, row.threadId, 'only second')
+    assert.equal(restore(), false)
+    assert.equal(drafts.draft(row), 'only second')
+  } finally {
+    scope.stop()
+  }
+})
+
+test('W15-103–108: only publish a checked draft after the scoped read accepts it', async () => {
+  const effects = effectScope()
+  try {
+    const original = { ...east, threadId: 'shared' }
+    const row = { ...original, epoch: 'next' }
+    const account = ref('verified')
+    const selected = ref(row)
+    const drafts = effects.run(() => useSessionDrafts(() => account.value))
+    drafts.updateDraft(original.target, original.epoch, original.threadId, 'text')
+    drafts.updateImages(original.target, original.epoch, original.threadId, ['synthetic image'])
+    drafts.prune({ [row.target]: { epoch: row.epoch, revision: 1 } }, new Set([row.target]))
+    const errors = [],
+      observed = []
+    const reply = { ...row, scope: account.value }
+    let accept = false
+    let read = Promise.withResolvers()
+    const reader = {
+      selected,
+      inputVerified: ref(true),
+      async scopedRead(scope, signal, fn) {
+        const result = await fn(signal)
+        if (!accept) throw new Error('changed binding')
+        return result
+      },
+    }
+    const port = { readPreferences: () => read.promise }
+    const state = effects.run(() =>
+      useDraftRecovery(
+        drafts,
+        reader,
+        port,
+        () => true,
+        () => true,
+        (scope, id) => {
+          observed.push(id)
+          drafts.observeAccount(scope, id)
+        },
+        (error) => errors.push(error.message),
+      ),
+    )
+    assert.equal(state.canRestoreDraft.value, true)
+    const checking = state.restoreDraft()
+    read.resolve(reply)
+    await checking
+    assert.deepEqual(errors, ['changed binding'])
+    assert.deepEqual(observed, [])
+    assert.equal(state.restoringDraft.value, false)
+    assert.equal(state.draft.value, '')
+    accept = true
+    read = Promise.withResolvers()
+    const late = state.restoreDraft()
+    state.draft.value = 'editing'
+    read.resolve(reply)
+    await late
+    assert.equal(state.draft.value, 'editing')
+    assert.deepEqual(observed, ['verified'])
+    state.draft.value = ''
+    await state.restoreDraft()
+    assert.equal(state.draft.value, 'text')
+    assert.deepEqual(state.images.value, [])
+    assert.equal(state.canRestoreDraft.value, false)
+    assert.deepEqual(observed, ['verified', 'verified'])
+
+    // Revocation during a new draft must still erase the old account.
+    const newer = { ...row, epoch: 'newer' }
+    drafts.prune({ [row.target]: { epoch: newer.epoch, revision: 2 } }, new Set([row.target]))
+    selected.value = newer
+    read = Promise.withResolvers()
+    const switched = state.restoreDraft()
+    state.draft.value = 'editing again'
+    read.resolve({ ...newer, scope: 'other' })
+    await switched
+    assert.equal(state.draft.value, '')
+    assert.equal(state.canRestoreDraft.value, false)
+    assert.equal(drafts.hasDraft(), false)
+    assert.deepEqual(observed, ['verified', 'verified', 'other'])
+  } finally {
+    effects.stop()
+  }
 })

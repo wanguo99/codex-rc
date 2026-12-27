@@ -5,8 +5,8 @@ import {
   type SessionRef,
   type EnvironmentScope,
   type EnvironmentVersions,
-} from '../domain/scope'
-import type { FileAttachment } from '../domain/fileAttachments'
+} from '../../domain/scope'
+import type { FileAttachment } from '../../domain/fileAttachments'
 
 type Content = { text: string; images: string[]; files: FileAttachment[] }
 type Draft = Content & {
@@ -93,14 +93,12 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     for (const k of drafts.value.keys()) if (JSON.parse(k)[0] === target) drafts.value.delete(k)
     for (const k of Object.keys(saved.value)) if (JSON.parse(k)[0] === target) delete saved.value[k]
   }
-  function recoverable(ref: SessionRef) {
+  function recoverySource(ref: SessionRef) {
     const entry = saved.value[recoveryKey(ref.target, ref.threadId)]
-    return (
-      !!entry &&
-      entry.originEpoch !== ref.epoch &&
-      entry.account === accountScope(ref) &&
-      !hasInput(read(ref) ?? empty())
-    )
+    return entry && entry.originEpoch !== ref.epoch && entry.account === accountScope(ref) ? entry : undefined
+  }
+  function recoverable(ref: SessionRef) {
+    return !!recoverySource(ref) && !hasInput(read(ref) ?? empty())
   }
   function recover(ref: SessionRef, verifiedAccount: string | null) {
     if (!recoverable(ref) || verifiedAccount !== accountScope(ref)) return
@@ -140,6 +138,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     updateFiles,
     freeze,
     observeAccount,
+    recoverySource,
     recoverable,
     recover,
     discard,

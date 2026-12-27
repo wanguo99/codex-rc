@@ -180,6 +180,8 @@ def composer_modules(src: Path, text: str) -> str:
             "const { usePromptLibrary } = await import('/src/application/queries/promptLibrary.ts'); "
             "const { promptPort } = await import('/src/adapters/v2/prompts.ts')",
         ).replace("usePromptLibrary('/api/v2/prompts',", "usePromptLibrary(promptPort,")
+    if (src / "features/composer/draftsStore.ts").exists():
+        text = text.replace("/src/workspace/draftsStore.ts", "/src/features/composer/draftsStore.ts")
     return text
 
 

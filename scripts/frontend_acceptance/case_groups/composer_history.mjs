@@ -72,7 +72,7 @@ export async function cancel(page, reason, input) {
 }
 export async function accounts(page, result) {
   const probe = await page.evaluate(async () => {
-    const { useSessionDrafts } = await import('/src/workspace/draftsStore.ts')
+    const { useSessionDrafts } = await import('/src/features/composer/index.ts')
     const { useEnvironmentRuntime } = await import('/src/application/runtime/useEnvironmentRuntime.ts')
     let owner = null,
       revision = 2

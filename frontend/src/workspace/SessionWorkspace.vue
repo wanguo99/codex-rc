@@ -26,7 +26,13 @@ import { useTranscriptSubscription } from '../application/realtime/useTranscript
 import { useWorkspaceRealtime } from '../application/realtime/useWorkspaceRealtime'
 import { clearReadingPositions, readingPositions } from './readingPositions'
 import { clearOpenSession, readOpenSession, saveOpenSession } from '../shared/browser/openSessionHistory'
-import { ComposerInput, recentInputs, extendInputs } from '../features/composer'
+import {
+  ComposerInput,
+  recentInputs,
+  extendInputs,
+  useSessionDrafts,
+  useDraftRecovery,
+} from '../features/composer'
 import ComposerStatus from './ComposerStatus.vue'
 import { usePlanMode, type PlanRequest } from './planMode'
 import { formatFileAttachment } from '../domain/fileAttachments'
@@ -41,7 +47,6 @@ import { useCommands } from './commandStore'
 import { useOperationHistory } from './operationHistory'
 import { useAssetRefresh } from '../application/runtime/useAssetRefresh'
 import { useWorkspaceRecovery } from '../application/runtime/useWorkspaceRecovery'
-import { useSessionDrafts } from './draftsStore'
 import { useOutgoingMessages } from './outgoingMessages'
 import { composerText } from '../domain/composer'
 import { ApiError, definitelyNotSent } from '../api'
@@ -632,11 +637,16 @@ function clearDeviceData() {
   prefs.prune([])
   void refresh()
 }
-const inputScope = computed(() => (reader.inputVerified.value ? selected.value : null))
-const checkingDraft = ref(false)
-watch(selected, (scope) => (checkingDraft.value = !!drafts.draft(scope)), { flush: 'sync' })
-const images = computed(() => drafts.attachments(inputScope.value))
-const files = computed(() => drafts.fileAttachments(inputScope.value))
+const { inputScope, checkingDraft, images, files, draft, restoringDraft, canRestoreDraft, restoreDraft } =
+  useDraftRecovery(
+    drafts,
+    reader,
+    props.adapter,
+    lifecycleScopeAvailable,
+    (scope, signal) => identityCurrent(signal) && sameSelection(scope) && !!currentRow(scope),
+    observeInputAccount,
+    report,
+  )
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
@@ -960,42 +970,6 @@ const templates = computed({
     if (!props.promptLibrary) temporaryTemplates.value = value
   },
 })
-const draft = computed({
-  get: () => drafts.draft(checkingDraft.value ? inputScope.value : selected.value),
-  set: (value: string) => {
-    const row = selected.value
-    if (row) drafts.updateDraft(row.target, row.epoch, row.threadId, value)
-  },
-})
-const restoringDraft = ref(false)
-const canRestoreDraft = computed(
-  () => !!selected.value && lifecycleScopeAvailable(selected.value) && drafts.recoverable(selected.value),
-)
-async function restoreDraft() {
-  const scope = selected.value
-  if (!scope || !canRestoreDraft.value || restoringDraft.value) return
-  const signal = AbortSignal.timeout(12000)
-  restoringDraft.value = true
-  try {
-    await reader.scopedRead(scope, signal, async (current) => {
-      const verified = await props.adapter.readPreferences(scope, current)
-      if (
-        !identityCurrent(current) ||
-        !sameSelection(scope) ||
-        !currentRow(scope) ||
-        !lifecycleScopeAvailable(scope) ||
-        scopeKey(verified) !== scopeKey(scope)
-      )
-        return
-      observeInputAccount(scope, verified.scope)
-      drafts.recover(scope, verified.scope)
-    })
-  } catch (error) {
-    if (sameSelection(scope)) report(error)
-  } finally {
-    restoringDraft.value = false
-  }
-}
 const inputHistory = computed(() =>
   recentInputs(
     transcript.value?.turns ?? [],
