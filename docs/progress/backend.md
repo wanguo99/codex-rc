@@ -1,5 +1,31 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-06"></a>
+## 2026-12-28 · P0-06 取消、设备切换与迟到确认
+
+`a8d6465` 对应 145–150。前 150 项中 131 项已实现，19 项部分实现。942 项尚有 811 项未完成，P0 剩 4 项未进入批次。下一批验证自助注册与个人找回方式。
+
+- F03-040 注册按来源、找回按来源与规范化账号分别限制每分钟 5 次，各自全局 20 次。格式错误不扣减，一组拒绝不消耗其他组。五个合成回环来源，两个后端各 55 次请求，等 61 秒后恢复，八表快照不变。单测验证 60 秒整与下一纳秒。P0-06 找回仅开放格式和限流校验。无因子拒绝 403，凭据交换仍明确拒绝，未宣告匿名找回能力。
+- F04-011 验证阶段发起设备失效即中止。上线后优先原设备，失效时只选同账号同工作区签发时间最新的合法登录。设备退出后其他设备保持原代次，不另建登录或 SSH。最后一台失效关闭通道。Rust 另测目录查询挂起。显式连接仍有响应时序差异，Python 可先回 202，Rust 验证阶段撤权可直接回 403，两端均未建立越权连接。异步连接状态留 P1。
+- F23-025、032、041、059 复用已有写通道。取消后回滚完毕才执行下一事务，两个并发关闭等待工作线程和许可归还。核对前、写锁排队、已提交而首个 HTTP 响应未返回三处交错原生解决事件。即使旧游标锚点退出未知列表，也能连续读回同时间记录与相邻浮点时间记录。双设备与重复请求只记首次核对，迟到确认和同库重启保留原审计编号、设备及时间，没有重发。
+
+### P0-06 验证证据
+
+Linux x64 调试程序 `a8d646521b91ad57b9de639c46d006e8ac155408` 的 SHA-256 为 `e3bd0eada587ffbb50949aac418ca1388d8cd6a73aca689f001c641502e32d2c`。格式、Clippy、114 项 Rust 单测、103 项 Python 主线、13 项清单与差异单测、schema、三项前端身份检查与隔离 CLI 双客户端通过。差异运行器仅 H016、H114 已知差距，返回 2。Windows x64 交叉构建和 Apple Silicon 交叉检查、Zig 补充链接均含测试程序，缺官方 Apple SDK 和两平台实机。隔离回退点为 `8c69f0c`。
+
+```bash
+export PYTHONPATH=backend:tests
+for t in device_switch online registration login_guards write_queue shutdown receipt_races confirmation history revocation final_guard; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+.venv/bin/python -B scripts/test_rust_account_budgets.py "$RC" --dist "$DIST" --expiry
+.venv/bin/python -B scripts/test_rust_tickets.py --binary "$RC" --dist "$DIST"
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+实际 61 秒释放在账号改动的独立构建上验证，合入设备选择后复跑相同脚本的快速模式。
+
 <a id="p0-05d"></a>
 ## 2026-12-28 · P0-05D 确认与故障结算
 
