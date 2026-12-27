@@ -1222,3 +1222,126 @@ footer {
     letter-spacing: -0.5px;
   }
 }
+
+/* Review views share the main inventory layout. */
+.decisions {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.review-hint,
+.peer-caption,
+.comparison .hint,
+.comparison .limit {
+  color: var(--muted);
+  font-size: 13px;
+}
+.review-hint {
+  margin: 10px 0;
+}
+.peer-caption {
+  font-size: 12px;
+  margin-top: 5px;
+  color: var(--brand);
+}
+.peer-cite {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.peer-cite a {
+  font-size: 12px;
+  margin-left: auto;
+}
+.peer-fact {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+.peer-fact h4 {
+  font-size: 14px;
+  margin: 4px 0;
+}
+.comparison .limit {
+  margin-top: 6px;
+}
+.peer-source {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 12px/1.7 var(--mono);
+  padding: 4px 0;
+}
+.comparison > p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.assessment {
+  margin: 12px 0 6px;
+}
+.assessment .field {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  line-height: 1.8;
+}
+.assessment .field dt {
+  padding-top: 2px;
+}
+.assessment .field:nth-child(2) {
+  color: var(--brand);
+  font-weight: 590;
+}
+.source-list,
+.topic .linkset {
+  margin-top: 10px;
+}
+#select-focus {
+  width: 215px;
+}
+#select-project {
+  width: 166px;
+}
+@media (max-width: 920px) {
+  .decisions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .decisions .bucket:nth-child(4):before {
+    border: 0;
+  }
+  .decisions .bucket:nth-child(5):before {
+    border-left: 1px solid var(--line);
+  }
+}
+@media (max-width: 700px) {
+  .assessment .field {
+    display: block;
+  }
+  #select-focus {
+    grid-column: 1/-1;
+  }
+  #options select {
+    min-width: 0;
+  }
+  .comparison p,
+  .comparison .hint,
+  .review-hint,
+  .assessment {
+    font-size: 13px;
+  }
+  .peer-caption {
+    font-size: 11px;
+  }
+}
+@media (max-width: 390px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin-top: 6px;
+  }
+  nav button {
+    min-height: 34px;
+  }
+  .titlerow {
+    margin-top: 16px;
+  }
+}

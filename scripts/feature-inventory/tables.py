@@ -144,7 +144,7 @@ def value(v):
     return s
 
 
-def csv_bytes(header, rows, compress=False):
+def csv_bytes(header, rows, compress=False, *, cell=value):
     buf = io.BytesIO()
     binary = gzip.GzipFile(fileobj=buf, mode="wb", filename="", mtime=0, compresslevel=6) if compress else buf
     text = io.TextIOWrapper(binary, encoding="utf-8-sig", newline="")
@@ -153,7 +153,7 @@ def csv_bytes(header, rows, compress=False):
     out.writerow(header)
     for row in rows:
         require(len(row) == len(header), f"CSV 宽度异常 {header[0]}")
-        out.writerow([value(v) for v in row])
+        out.writerow([cell(v) for v in row])
     text.flush()
     text.detach()
     if compress:

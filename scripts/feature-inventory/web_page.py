@@ -3,6 +3,7 @@
 import json
 from catalog import PREFIX, STATUS
 from common import HERE, read, require
+from comparison_reports import payload as comparison_payload
 from report_data import GAPS, GRADE_HINT, STATUS_HINT
 from tables import (
     FEATURE_HEAD,
@@ -129,6 +130,7 @@ def payload(r):
         prefix=PREFIX,
         gaps=[s for s in STATUS if s in GAPS],
         featureHead=FEATURE_HEAD,
+        comparison=comparison_payload(r.comparison),
         rows=r.rows,
         names=r.source_info,
         cases=r.case_refs,

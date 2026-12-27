@@ -6,15 +6,18 @@
 
 后端分支的[功能对照入口](feature-inventory/README.md)按稳定编号记录两个基线。前端会话可在自己的工作树以只读方式查看已提交的清单，不必切换分支。每次交接记录所用的后端提交，避免把较晚的界面改动算进此次基线。
 
+[逐项方案对照](feature-inventory/comparison/README.md)沿用同一批编号。交接时用功能编号标明当前行为、拟调整的协议语义、原前端可以观察到的变化和待验证场景。先核对发送与追加、审批结算、额度和共享账号撤权。静态建议只供讨论，现行契约和实现状态仍按两个基线核对。
+
 ```bash
 git rev-parse feature/rust-rc-server
 git show feature/rust-rc-server:docs/feature-inventory/gaps.md
 git show feature/rust-rc-server:docs/feature-inventory/domains/F12.psv
+git show feature/rust-rc-server:docs/feature-inventory/comparison/by-domain/F12.md
 ```
 
 | 打开的目录 | 保持检出的分支 | 当前交付 |
 | --- | --- | --- |
-| `rust-rc-backend` | `feature/rust-rc-server` | 主线和 Rust 的 24 个功能域对照、源码核销、测试证据、差距与后续迁移顺序。清单保存在此分支的 `docs/feature-inventory/`。本轮只做盘点和验证。 |
+| `rust-rc-backend` | `feature/rust-rc-server` | 主线和 Rust 的 24 个功能域对照、源码核销、测试证据、差距、后续迁移顺序及外部项目评审。清单保存在此分支的 `docs/feature-inventory/`。本轮只做盘点、分析和验证。 |
 | `rust-rc-frontend` | `feature/rust-rc-frontend` | 独立开展前端工作，负责 Vue 工作台、交互、移动端、浏览器测试和前端适配。首先确认基线可用，按该会话收到的需求推进。分支名表示配合 Rust 服务端，前端基线是 Vue 3 和 TypeScript。 |
 
 启动会话时在所选目录执行以下命令，核对目录、分支及尚未提交的改动。

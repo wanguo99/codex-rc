@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const require = createRequire(new URL('../../frontend/package.json', import.meta.url))
@@ -9,8 +10,10 @@ const engines = require('playwright')
 const here = new URL('../../docs/feature-inventory/', import.meta.url)
 const url = new URL('index.html', here).href
 const python = process.env.PYTHON || 'python3'
+const comparison = JSON.parse(readFileSync(new URL('comparison/stats.json', here), 'utf8'))
+const reviewCsv = 'comparison/recommendations.csv'
 
-async function download(page, domain = '') {
+async function download(page, domain = '', table = 'features.csv') {
   const wait = page.waitForEvent('download')
   await page.click('#export')
   const file = await wait
@@ -34,7 +37,7 @@ for i,(a,b) in enumerate(zip(actual,filtered)):
     assert a == b, (i,[n for n,(x,y) in enumerate(zip(a,b)) if x!=y])
 `,
     await file.path(),
-    fileURLToPath(new URL('features.csv', here)),
+    fileURLToPath(new URL(table, here)),
     domain,
   ])
   await file.delete()
@@ -134,6 +137,75 @@ async function exercise(name, width, colorScheme) {
       .waitFor()
     await fits('evidence limits')
     if (name === 'chromium') await accessibility(page, 'F15-036')
+    assert.equal(await page.locator('details[open] .comparison').count(), 1)
+    await page.click('#nav [data-page=review]')
+    await count(comparison.features)
+    await fits('review')
+    if (name === 'chromium') {
+      await download(page, '', reviewCsv)
+      await accessibility(page, 'review')
+    }
+    await page.selectOption('#select-project', 'gateway')
+    await count(comparison.projects.gateway.features)
+    await page.reload()
+    await count(comparison.projects.gateway.features)
+    assert.equal(await page.inputValue('#select-project'), 'gateway')
+    const actionCount = async (key) =>
+      Number(
+        (await page.innerText(`#highlights [data-key=action][data-val="${key}"] .stat`)).replaceAll(',', ''),
+      )
+    assert.equal(await actionCount(''), comparison.projects.gateway.features)
+    const adjusted = await actionCount('调整')
+    assert.ok(adjusted > 0 && adjusted < comparison.actions['调整'])
+    await fits('project example')
+    if (name === 'chromium') await accessibility(page, 'project example')
+    await page.click('#highlights .example a')
+    await count(1)
+    assert.equal(new URL(page.url()).hash, '#F08-001')
+    await page.goBack()
+    await count(comparison.projects.gateway.features)
+    await page.click('#highlights [data-key=action][data-val="调整"]')
+    await count(adjusted)
+    assert.equal(await actionCount(''), comparison.projects.gateway.features)
+    await page.click('#clear')
+    await page.click('#highlights [data-key=action][data-val="调整"]')
+    await count(comparison.actions['调整'])
+    await page.selectOption('#select-status', '已实现')
+    await count(comparison.byStatus['已实现']['调整'])
+    await page.click('#clear')
+    await page.selectOption('#select-relation', '独立')
+    await count(comparison.relations['独立'])
+    await openFirst('independent assessment')
+    assert.equal(await page.locator('details[open] .peer-source').count(), 0)
+    await page.click('#clear')
+    await page.selectOption('#select-focus', '2')
+    await count(3)
+    assert.match(await page.innerText('#highlights .topic'), /终端刚开启的轮次/)
+    await page.fill('#q', 'F12-001')
+    await count(1)
+    assert.equal(await actionCount('调整'), 1)
+    assert.equal(await actionCount('保留'), 0)
+    await download(page, 'F12-001', reviewCsv)
+    const reference = page.locator('details[open] .peer-source[href*="turn_start.rs#L752-L771"]')
+    const { repo, sha } = comparison.projects.codex
+    assert.equal(
+      await reference.getAttribute('href'),
+      `https://github.com/${repo}/blob/${sha}/codex-rs/app-server/tests/suite/v2/turn_start.rs#L752-L771`,
+    )
+    assert.equal(await reference.getAttribute('target'), '_blank')
+    assert.equal(await reference.getAttribute('referrerpolicy'), 'no-referrer')
+    assert.equal(await reference.getAttribute('rel'), 'noopener noreferrer')
+    await fits('review detail')
+    if (name === 'chromium') await accessibility(page, 'review detail')
+    await page.goto(url + '#review?project=codex&q=F19-030')
+    await page
+      .locator('details[open] .comparison')
+      .getByText(/ordinaryUsageAllowed/)
+      .first()
+      .waitFor()
+    await count(1)
+    await page.selectOption('#select-relation', '独立')
+    await count(0)
     await page.click('#nav [data-page=gaps]')
     await count(stats.gaps)
     await page.click('[data-key=priority][data-val=P0]')
@@ -177,7 +249,7 @@ async function exercise(name, width, colorScheme) {
       name,
       width,
       colorScheme,
-      'PASS file URL, filters, evidence, navigation, 10 tables, CSV and no external requests',
+      'PASS file URL, filters, evidence, navigation, 10 tables, comparisons, pinned sources, CSV and no external requests',
     )
   } finally {
     await browser.close()

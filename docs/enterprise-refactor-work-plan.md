@@ -1,5 +1,9 @@
 # Codex RC 优化重构开发工作计划
 
+## 2026-12-27 跨项目方案对照
+
+后端工作树在下方固定基线上完成[逐项评审](feature-inventory/comparison/README.md)。原 1,247 个编号均有取舍、建议与验证方法。1,140 项引用 Codex Gateway、官方 Codex 等八个项目的实现或测试，另有 107 项按 RC 自身约束独立判断。重点核对原生写入条件、并发交互、macOS 多用户及原工作台兼容。外部源码按固定 Git 对象复查，未启动参考项目。离线页已在 Chromium、WebKit、Firefox 验证筛选与导出。本轮没有改变产品代码、既有测试结果或部署。
+
 ## 2026-12-27 主线功能对照与验收基线
 
 后端工作树以主线 `427337c0` 和 Rust `ad33b035` 为固定快照，按 24 个领域完成[功能盘点](feature-inventory/README.md)。[差距报告](feature-inventory/gaps.md)列出优先核验的核心会话路径及依赖，[核销报告](feature-inventory/coverage.md)记录源码归属，[交叉核查](feature-inventory/crosscheck.md)分别列出测试、保留项和实机缺口。同步新提交时按[维护步骤](feature-inventory/AUTHORING.md)核对原编号。

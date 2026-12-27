@@ -8,6 +8,8 @@ from pathlib import Path
 import tempfile
 
 from common import DOC, WORK, read, require
+from comparison import Comparison
+from comparison_reports import artifacts as comparison_artifacts
 from evidence import collect, RESULT
 from report_data import Report
 from reports import coverage, crosscheck, gaps, overview
@@ -17,6 +19,7 @@ from web_page import render
 
 
 def artifacts(report):
+    yield from comparison_artifacts(report)
     for filename, (header, entries) in datasets(report).items():
         yield filename, csv_bytes(header, entries, filename.endswith(".gz"))
     for filename, fn in [
@@ -35,6 +38,8 @@ def build(check=False, rescan=False, expand=False, verify_logs=False):
     if verify_logs:
         require(collect() == json.loads(read(RESULT)), "本地原始运行与封存摘要不同，需手动复核")
     report = Report()
+    report.comparison = Comparison(report.rows)
+    report.comparison.verify()
     summary = report.stats
     changed = []
     expected = set()
@@ -47,6 +52,7 @@ def build(check=False, rescan=False, expand=False, verify_logs=False):
             if not destination.is_file() or destination.read_bytes() != data:
                 changed.append(name)
                 if not check:
+                    (Path(batch) / name).parent.mkdir(parents=True, exist_ok=True)
                     (Path(batch) / name).write_bytes(data)
             if expand and name == "code-units.csv.gz":
                 full = WORK / "code-units.csv"
@@ -56,6 +62,7 @@ def build(check=False, rescan=False, expand=False, verify_logs=False):
             require(not changed, "报告缺失或过期，请运行 build.py 后复核 " + ", ".join(changed))
         else:
             for name in changed:
+                (DOC / name).parent.mkdir(parents=True, exist_ok=True)
                 os.replace(Path(batch) / name, DOC / name)
     print(f"{len(expected)} outputs verified, {len(changed)} updated")
     print("Inventory", summary["features"], summary["status"])

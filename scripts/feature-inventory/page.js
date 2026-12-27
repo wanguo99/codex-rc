@@ -4,6 +4,12 @@
   const $ = (id) => document.getElementById(id)
   const d = JSON.parse($('inventory').textContent)
   const stats = d.stats
+  const review = d.comparison
+  const choices = Object.keys(review.actions)
+  const projects = Object.keys(review.projects)
+  const focusOptions = review.focus.map((item, i) => [String(i + 1), `${i + 1} · ${item.title}`])
+  const reviewProjects = (item) => [...new Set(item.refs.map((ref) => review.sources[ref].project))]
+  const actionClass = (name) => 's' + [0, 1, 3, 4, 5][choices.indexOf(name)]
   const esc = (text) =>
     String(text ?? '').replace(
       /[&<>"']/g,
@@ -18,6 +24,7 @@
     `<button type="button" data-key="${key}" data-val="${esc(value)}" class="${cls} ${active ? 'active' : ''}" aria-pressed="${active}">${label}</button>`
   const pages = {
     features: ['功能清单', '主线功能清单'],
+    review: ['方案对照', '逐项方案对照'],
     api: ['接口协议', '接口与协议'],
     files: ['代码核销', '文件与代码核销'],
     gaps: ['迁移差距', 'Rust 迁移差距'],
@@ -130,9 +137,13 @@
       q: (parsed.q || '').slice(0, 400),
       domain: domains.includes(parsed.domain) ? parsed.domain : '',
       status: statuses.includes(parsed.status) ? parsed.status : '',
-      grade: gradeOptions.includes(parsed.grade) ? parsed.grade : '',
-      source: ['main', 'rust'].includes(parsed.source) ? parsed.source : '',
-      priority: d.plan.some((x) => x[0] === parsed.priority) ? parsed.priority : '',
+      grade: page !== 'review' && gradeOptions.includes(parsed.grade) ? parsed.grade : '',
+      source: page !== 'review' && ['main', 'rust'].includes(parsed.source) ? parsed.source : '',
+      priority: page === 'gaps' && d.plan.some((x) => x[0] === parsed.priority) ? parsed.priority : '',
+      action: page === 'review' && choices.includes(parsed.action) ? parsed.action : '',
+      project: page === 'review' && projects.includes(parsed.project) ? parsed.project : '',
+      relation: page === 'review' && Object.hasOwn(review.relations, parsed.relation) ? parsed.relation : '',
+      focus: page === 'review' && focusOptions.some(([id]) => id === parsed.focus) ? parsed.focus : '',
       kind: parsed.kind || '',
       sub: parsed.sub || '',
       n: Math.max(1, parseInt(parsed.n, 10) || 1),
@@ -140,7 +151,22 @@
   }
   function persist() {
     const args = new URLSearchParams()
-    for (const key of ['tab', 'q', 'domain', 'status', 'grade', 'source', 'priority', 'kind', 'sub', 'n']) {
+    for (const key of [
+      'tab',
+      'q',
+      'domain',
+      'status',
+      'grade',
+      'source',
+      'priority',
+      'action',
+      'project',
+      'relation',
+      'focus',
+      'kind',
+      'sub',
+      'n',
+    ]) {
       if (
         !state[key] ||
         (key === 'n' && state[key] === 1) ||
@@ -157,9 +183,31 @@
     }
   }
   function featurePage() {
-    return state.page === 'features' || state.page === 'gaps'
+    return state.page === 'features' || state.page === 'gaps' || state.page === 'review'
   }
   function searchPool() {
+    if (state.page === 'review') {
+      if (!listSearch.has(topic))
+        listSearch.set(
+          topic,
+          d.rows.map(([id], i) => {
+            const item = review.reviews[id]
+            const linked = item.refs.flatMap((ref) => {
+              const { project, title, fact, scope, spans } = review.sources[ref]
+              const p = review.projects[project]
+              return [ref, project, p.name, p.repo, p.sha, title, fact, scope, ...spans]
+            })
+            return (
+              searchIndex[i] +
+              ' ' +
+              norm(
+                [item.action, item.relation, item.assessment, item.proposal, item.test, ...linked].join(' '),
+              )
+            )
+          }),
+        )
+      return listSearch.get(topic)
+    }
     if (featurePage()) return searchIndex
     if (!listSearch.has(topic))
       listSearch.set(
@@ -176,6 +224,68 @@
       })
       .join('')}</select>`
   }
+  function reviewHeader(buckets) {
+    const labels = ['', ...choices]
+    const totals = labels.map((key) => buckets[key])
+    const blocks = labels
+      .map((key, i) => {
+        const label =
+          el('span', 'label', (key ? '<i class="dot"></i>' : '') + esc(key || '全部建议')) +
+          el('strong', 'stat', fmt(totals[i]))
+        return optButton(
+          label,
+          'action',
+          key,
+          state.action === key,
+          'bucket ' + (key ? actionClass(key) : ''),
+        )
+      })
+      .join('')
+    const stripe = choices
+      .map((choice, i) => `<span style="flex:${totals[i + 1]}" class="${actionClass(choice)}"></span>`)
+      .join('')
+    const intro = el(
+      'div',
+      'breakdown',
+      el('div', 'buckets decisions', blocks) + el('div', 'segments', stripe),
+    )
+    const project = review.projects[state.project]
+    const sample = review.examples[state.project]
+    const focus = review.focus[Number(state.focus) - 1]
+    const notes = [
+      review.actions[state.action],
+      review.relations[state.relation],
+      project ? project.name + ' · ' + project.sha.slice(0, 8) + '　' + project.scope : '',
+    ].filter(Boolean)
+    const guidance = notes.length
+      ? notes.join('　')
+      : '建议与 Rust 状态分开判断。按项目查看参考做法，或从重点问题筛选相关功能。'
+    return (
+      intro +
+      el('div', 'review-hint', esc(guidance)) +
+      (sample && !focus && !state.q && !state.domain && !state.action && !state.status && !state.relation
+        ? el(
+            'div',
+            'slab example',
+            el('strong', '', esc(project.name + ' · 借鉴案例')) +
+              paragraph(sample.idea) +
+              el('p', '', el('strong', '', '用于 RC　') + esc(sample.fit)) +
+              goId(sample.id, '查看 ' + sample.id + ' 的实现与源码'),
+          )
+        : '') +
+      (focus
+        ? el(
+            'div',
+            'slab topic',
+            el('strong', '', esc(focus.stage + ' · ' + focus.title)) +
+              paragraph(focus.why) +
+              el('p', '', el('strong', '', '建议　') + esc(focus.how)) +
+              el('p', '', el('strong', '', '验证　') + esc(focus.test)) +
+              refs(focus.ids.join(',')),
+          )
+        : '')
+    )
+  }
   function updateHeader() {
     const [, title] = pages[state.page]
     document.title = title + ' · Codex RC'
@@ -190,6 +300,7 @@
     const total = fmt(stats.features)
     const intros = {
       features: `${total} 项行为 · ${domains.length} 个功能域`,
+      review: `${total} 项评审 · ${projects.length} 个项目 · ${Object.keys(review.sources).length} 条证据`,
       gaps: `${fmt(stats.gaps)} 项需补齐或核实 · 按依赖顺序分组`,
       api: `${stats.httpPaths} 条路径 · ${d.tables.http.rows.length} 个 HTTP 操作 · 2 条 WebSocket 通道`,
       files: `主线 ${stats.files.main} 个文件 · Rust 新增 ${stats.files.rust} 个文件 · ${fmt(stats.totalUnits)} 个单元`,
@@ -204,11 +315,12 @@
       intros[state.page] +
       revision +
       (state.page === 'features'
-        ? `<a class="topics-link" href="#evidence?tab=pending">${stats.open} 组待核实场景</a>`
+        ? `<a class="topics-link" href="#review">逐项方案对照</a><a class="topics-link" href="#evidence?tab=pending">${stats.open} 组待核实场景</a>`
         : '')
     $('footnote').textContent = '静态核销说明代码归属。用例结果、套件结果和实机验证分别记录。'
     $('q').value = state.q
     $('q').placeholder = featurePage() ? '搜索功能、接口、文件、函数或编号' : '搜索当前表格中的任意字段'
+    if (state.page === 'review') $('q').placeholder = '搜索建议、项目、源码或编号'
     $('workspace').classList.toggle('wide', !featurePage())
     let highlights = ''
     if (state.page === 'features') {
@@ -273,7 +385,7 @@
           .join(''),
       )
       highlights += el('div', 'slab', paragraph(d.tables[topic].note))
-    } else {
+    } else if (state.page !== 'review') {
       highlights = el(
         'div',
         'slab',
@@ -289,7 +401,8 @@
         ) + paragraph(d.tables[topic].note),
       )
     }
-    $('highlights').innerHTML = highlights
+    // Review needs the result set including the query. Its header is built in filtered().
+    if (state.page !== 'review') $('highlights').innerHTML = highlights
     if (featurePage()) {
       const range = state.page === 'gaps' ? d.gaps : statuses
       $('options').innerHTML =
@@ -300,11 +413,18 @@
           'mobile-domain',
         ) +
         select('status', '全部实现状态', range) +
-        select('source', '综合测试', [
-          ['main', '主线与共享前端'],
-          ['rust', 'Rust 专项'],
-        ]) +
-        select('grade', '全部测试结果', gradeOptions)
+        (state.page === 'review'
+          ? select(
+              'project',
+              '全部参考项目',
+              projects.map((p) => [p, review.projects[p].name]),
+            ) +
+            select('relation', '全部对照关系', Object.keys(review.relations)) +
+            select('focus', `按重点问题筛选（${focusOptions.length}）`, focusOptions)
+          : select('source', '综合测试', [
+              ['main', '主线与共享前端'],
+              ['rust', 'Rust 专项'],
+            ]) + select('grade', '全部测试结果', gradeOptions))
     } else {
       const table = d.tables[topic]
       $('options').innerHTML = table.filters
@@ -327,6 +447,7 @@
     const feature = featurePage()
     const rows = feature ? d.rows : d.tables[topic].rows
     const counts = Object.fromEntries(domains.map((k) => [k, 0]))
+    const buckets = Object.fromEntries(['', ...choices].map((k) => [k, 0]))
     matches = []
     rows.forEach((r, i) => {
       if (singleId ? r[0] !== exact : !words.every((w) => index[i].includes(w))) return
@@ -338,6 +459,17 @@
         if (state.priority && stats.domain[domain].priority !== state.priority) return
         if (state.status && r[9] !== state.status) return
         if (state.grade && getGrade(id) !== state.grade) return
+        if (state.page === 'review') {
+          const item = review.reviews[id]
+          if (state.relation && item.relation !== state.relation) return
+          if (state.project && !reviewProjects(item).includes(state.project)) return
+          if (state.focus && !review.focus[Number(state.focus) - 1].ids.includes(id)) return
+          if (!state.domain || domain === state.domain) {
+            buckets['']++
+            buckets[item.action]++
+          }
+          if (state.action && item.action !== state.action) return
+        }
         counts[domain]++
         if (state.domain && domain !== state.domain) return
       } else if (
@@ -349,6 +481,7 @@
         return
       matches.push(i)
     })
+    if (state.page === 'review') $('highlights').innerHTML = reviewHeader(buckets)
     if (state.page === 'gaps')
       matches.sort((a, b) => d.meta[d.rows[a][0]][3].localeCompare(d.meta[d.rows[b][0]][3]) || a - b)
     if (feature) {
@@ -371,16 +504,39 @@
       fmt(matches.length) +
       '</b> 项' +
       (state.domain ? '　' + esc(stats.domain[state.domain].name) : '')
-    $('context').textContent = feature
-      ? (state.source === 'rust' ? 'Rust 专项' : state.source === 'main' ? '主线及共享前端' : '综合测试') +
-        ' · 展开查看依据'
-      : '展开查看完整记录'
+    $('context').textContent =
+      state.page === 'review'
+        ? '静态评审 · 展开看取舍与源码'
+        : feature
+          ? (state.source === 'rust'
+              ? 'Rust 专项'
+              : state.source === 'main'
+                ? '主线及共享前端'
+                : '综合测试') + ' · 展开查看依据'
+          : '展开查看完整记录'
   }
 
   function entry(i) {
     if (featurePage()) {
       const row = d.rows[i]
       const [id, title, description] = row
+      if (state.page === 'review') {
+        const item = review.reviews[id]
+        const names = reviewProjects(item)
+          .map((key) => review.projects[key].name)
+          .join(' / ')
+        const subtitle = el(
+          'div',
+          'peer-caption',
+          esc(names ? item.relation + '对照 · ' + names : '独立判断 · 本项目约束'),
+        )
+        return [
+          idEl(id) + el('b', '', esc(title)),
+          item.proposal,
+          actionBadge(item.action) + statusBadge(row[9]),
+          subtitle,
+        ]
+      }
       const lead = state.page === 'gaps' ? row[11] : description
       return [idEl(id) + '<b>' + esc(title) + '</b>', lead, statusBadge(row[9]) + proofBadge(id)]
     }
@@ -414,6 +570,66 @@
       default:
         throw new Error('Unknown table')
     }
+  }
+  function sourceLinks(ref) {
+    const source = review.sources[ref]
+    const p = review.projects[source.project]
+    return source.spans.map((label) => {
+      const [path, range] = label.split(':')
+      const [first, last] = range.split('-')
+      const url = `https://github.com/${p.repo}/blob/${p.sha}/${encodeURI(path)}#L${first}-L${last}`
+      return [label, url]
+    })
+  }
+  function actionBadge(name) {
+    return `<span class="badge ${actionClass(name)}" title="${esc(review.actions[name])}">${esc(name)}</span>`
+  }
+  function comparisonDetails(id) {
+    const item = review.reviews[id]
+    const blocks = item.refs
+      .map((ref) => {
+        const src = review.sources[ref]
+        const p = review.projects[src.project]
+        const links = sourceLinks(ref)
+          .map(
+            ([label, url]) =>
+              `<a class="peer-source" href="${esc(url)}" rel="noopener noreferrer" referrerpolicy="no-referrer" target="_blank">${esc(label)} <span aria-hidden="true">↗</span></a>`,
+          )
+          .join('')
+        return el(
+          'div',
+          'peer-fact',
+          el(
+            'div',
+            'peer-cite',
+            idEl(ref) +
+              el('strong', '', esc(p.name)) +
+              code(p.sha.slice(0, 8)) +
+              `<a href="#review?project=${esc(src.project)}">查看该项目</a>`,
+          ) +
+            el('h4', '', esc(src.title)) +
+            paragraph(src.fact) +
+            el('p', 'limit', el('strong', '', '适用边界　') + esc(src.scope)) +
+            el('div', 'source-list', links),
+        )
+      })
+      .join('')
+    return (
+      el('h3', '', '方案对照' + actionBadge(item.action) + el('span', 'badge', esc(item.relation))) +
+      el(
+        'div',
+        'comparison cell',
+        el('p', 'hint', esc(review.actions[item.action] + ' ' + review.relations[item.relation])) +
+          el(
+            'div',
+            'assessment',
+            field('现有取舍', esc(item.assessment)) +
+              field('推荐方案', esc(item.proposal)) +
+              field('建议验证', esc(item.test)),
+          ) +
+          (blocks ? paragraph('以下是固定版本的静态证据。点击文件名会在新页面打开 GitHub。') + blocks : ''),
+      )
+    )
   }
   function featureDetails(row) {
     const id = row[0]
@@ -476,9 +692,10 @@
         )
       })
       .join('')
-    const links = [...new Set(row.join(' ').match(/F\d\d-\d{3,}/g) || [])].filter(
-      (v) => v !== id && byId.has(v),
-    )
+    const item = review.reviews[id]
+    const links = [
+      ...new Set([...row, item.assessment, item.proposal, item.test].join(' ').match(/F\d\d-\d{3,}/g) || []),
+    ].filter((v) => v !== id && byId.has(v))
     const related = links.length ? el('h3', '', '关联功能') + refs(links.join(',')) : ''
     const actions = el(
       'div',
@@ -487,12 +704,15 @@
         ? '<button type="button" class="small" data-page="features">返回全部功能</button>'
         : goId(id, '定位单项 #' + id)) + optButton('同域功能', 'domain', id.slice(0, 3), false, 'small'),
     )
+    const comparison = comparisonDetails(id)
     return (
       context +
+      (state.page === 'review' ? comparison : '') +
       el('h3', '', '主线行为') +
       el('div', 'grid', details.join('')) +
       el('h3', '', '迁移判定') +
       verdict +
+      (state.page === 'review' ? '' : comparison) +
       el('h3', '', '测试证据') +
       el('div', 'cell', evidence) +
       related +
@@ -532,8 +752,8 @@
     $('content').innerHTML =
       records
         .map((i) => {
-          const [title, info, tags] = entry(i)
-          return `<details data-row="${i}"><summary>${el('div', 'summary-main', el('div', 'heading', title) + el('div', 'description', esc(info)))}${el('div', 'mini', tags)}</summary><div class="card-body"></div></details>`
+          const [title, info, tags, subtitle = ''] = entry(i)
+          return `<details data-row="${i}"><summary>${el('div', 'summary-main', el('div', 'heading', title) + el('div', 'description', esc(info)) + subtitle)}${el('div', 'mini', tags)}</summary><div class="card-body"></div></details>`
         })
         .join('') ||
       el(
@@ -594,6 +814,10 @@
       domain: '',
       status: '',
       priority: '',
+      project: '',
+      action: '',
+      relation: '',
+      focus: '',
       grade: '',
       source: '',
       kind: '',
@@ -615,9 +839,42 @@
     }
     render()
   }
+  function reviewLine(row) {
+    const [id, domain, title] = row
+    const item = review.reviews[id]
+    const names = reviewProjects(item).map((k) => review.projects[k].name)
+    const evidence = item.refs.map((ref) => {
+      const { project, title, fact, scope } = review.sources[ref]
+      return `${ref} ${review.projects[project].name} · ${title}｜${fact}｜${scope}`
+    })
+    const links = item.refs.flatMap((ref) => sourceLinks(ref).map(([, url]) => url))
+    return [
+      id,
+      domain,
+      title,
+      row[10],
+      d.meta[id][3],
+      item.action,
+      item.relation,
+      names.join('、'),
+      item.refs.join(','),
+      item.assessment,
+      item.proposal,
+      item.test,
+      evidence.join(' / '),
+      links.join('; '),
+      row[3],
+      row[12],
+      row[5],
+      row[6],
+      row[11],
+      row[13],
+      row[14],
+    ]
+  }
   function exportCsv() {
     const table = d.tables[topic]
-    const head = featurePage() ? d.featureHead : table.head
+    const head = state.page === 'review' ? review.head : featurePage() ? d.featureHead : table.head
     const related = (row, col) => {
       const values = locs(row[col], col)
       if (!values) return '无对应位置'
@@ -630,6 +887,7 @@
       for (const n of [4, 5, 10]) row[n] = related(row, n)
       row[12] = d.cases[id].map(([p, i]) => p + ':' + i).join('; ') || '无对应位置'
       row.splice(1, 0, stats.domain[id.slice(0, 3)].name)
+      if (state.page === 'review') return reviewLine(row)
       const proof = d.cases[id]
         .map(
           ([p, i, key, outcome, reverse, limit]) =>

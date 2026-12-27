@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs/feature-inventory"
@@ -425,6 +425,130 @@ def audit_evidence(cases, items, page):
     )
 
 
+def comparison_rows(glob):
+    for f in sorted((DOC / "comparison").glob(glob)):
+        for line in read(f).splitlines():
+            yield line.split("|")
+
+
+def comparison_links(view, stats, usage):
+    # Reconstruct the public links from the source sheets, independently of
+    # the Markdown generator, the web page's URL encoder and the lockfile.
+    projects = unique(comparison_rows("projects.psv"))
+    evidence = unique(records("comparison/evidence.csv"))
+    facts = unique(comparison_rows("evidence/*.psv"))
+    check(projects.keys() == stats["projects"].keys() == view["projects"].keys(), "project keys")
+    check(facts.keys() == evidence.keys() == usage.keys() == view["sources"].keys(), "evidence coverage")
+    links = {}
+    files, spans = defaultdict(set), Counter()
+    for ref, (_, alias, ranges, title, fact, scope) in facts.items():
+        _, repo, sha, name, _ = projects[alias]
+        locs = ranges.split(";")
+        check(
+            view["sources"][ref] == dict(project=alias, spans=locs, title=title, fact=fact, scope=scope),
+            f"HTML evidence {ref}",
+        )
+        urls = []
+        for loc in locs:
+            path, lines = loc.rsplit(":", 1)
+            files[alias].add(path)
+            spans[alias] += 1
+            a, b = map(int, lines.split("-"))
+            check(0 < a <= b, ref)
+            urls.append(f"https://github.com/{repo}/blob/{sha}/{quote(path, safe='/@+')}#L{a}-L{b}")
+        links[ref] = urls
+        row = evidence[ref]
+        check(row[1:7] == [name, repo, sha, title, fact, scope], f"CSV evidence {ref}")
+        check(row[7:9] == ["; ".join(locs), "; ".join(urls)], f"CSV locations {ref}")
+        check(row[9:] == [str(len(usage[ref])), ",".join(usage[ref])], f"reverse lookup {ref}")
+    for alias, (_, repo, sha, name, scope) in projects.items():
+        info = dict(repo=repo, sha=sha, name=name, scope=scope)
+        check(view["projects"][alias] == info, alias)
+        refs = [key for key, row in facts.items() if row[1] == alias]
+        keys = {code for ref in refs for code in usage[ref]}
+        info.update(features=len(keys), facts=len(refs), files=len(files[alias]), spans=spans[alias])
+        check(info == stats["projects"][alias], f"project totals {alias}")
+    check(stats["sources"] == len(facts) and stats["spans"] == sum(spans.values()), "reference totals")
+    check(stats["files"] == sum(map(len, files.values())), "cited file totals")
+    return links, evidence
+
+
+def audit_comparisons(items, page):
+    view = page["comparison"]
+    stats = json.loads(read("comparison/stats.json"))
+    check(
+        stats["baseline"] == {k: json.loads(read("baseline.json"))[k] for k in ("main", "rust")}, "baselines"
+    )
+    reviews = unique(comparison_rows("reviews/F*.psv"))
+    output = unique(records("comparison/recommendations.csv"))
+    main = unique(records("features.csv"))
+    for sheet in (reviews, output, view["reviews"]):
+        check(list(sheet) == list(items), "comparison order or coverage")
+    usage, per_domain, per_status = defaultdict(list), defaultdict(Counter), defaultdict(Counter)
+    for key, (_, action, relation, references, assessment, proposal, test) in reviews.items():
+        refs = [] if references == "-" else references.split(",")
+        check((relation == "独立") == (not refs) and len(refs) == len(set(refs)), key)
+        check(
+            view["reviews"][key]
+            == dict(
+                action=action,
+                relation=relation,
+                refs=refs,
+                assessment=assessment,
+                proposal=proposal,
+                test=test,
+            ),
+            f"HTML review {key}",
+        )
+        for ref in refs:
+            usage[ref].append(key)
+        per_domain[key[:3]][action] += 1
+        per_status[items[key][9]][action] += 1
+    for label, totals in [("domains", per_domain), ("byStatus", per_status)]:
+        check(totals == {k: Counter(v) for k, v in stats[label].items()}, f"action totals for {label}")
+    check(stats["features"] == len(items), "comparison count")
+    for column, label in [(1, "actions"), (2, "relations")]:
+        check(Counter(row[column] for row in reviews.values()) == Counter(stats[label]), label)
+    links, facts = comparison_links(view, stats, usage)
+    examples = unique(comparison_rows("examples.psv"))
+    check(examples.keys() == view["projects"].keys() == view["examples"].keys(), "project examples")
+    for alias, (_, key, ref, idea, fit) in examples.items():
+        check(key in usage[ref] and view["sources"][ref]["project"] == alias, f"example {key} {ref}")
+        check(view["examples"][alias] == dict(id=key, ref=ref, idea=idea, fit=fit), f"example {alias}")
+    for key, row in output.items():
+        feature, review = main[key], reviews[key]
+        refs = view["reviews"][key]["refs"]
+        cited = [facts[ref] for ref in refs]
+        names = dict.fromkeys(entry[1] for entry in cited)
+        check(row[:5] == feature[:3] + [feature[10], feature[19]], f"feature status {key}")
+        check(row[5:12] == [*review[1:3], "、".join(names), ",".join(refs), *review[4:]], f"proposal {key}")
+        check(row[12] == " / ".join(f"{v[0]} {v[1]} · {v[4]}｜{v[5]}｜{v[6]}" for v in cited), f"facts {key}")
+        check(row[13] == "; ".join(url for ref in refs for url in links[ref]), f"links {key}")
+        check(row[14:] == [feature[i] for i in (3, 12, 5, 6, 11, 13, 14)], f"implementation {key}")
+    focus = [
+        dict(stage=a, title=b, ids=c.split(","), refs=d.split(","), why=e, how=f, test=g)
+        for a, b, c, d, e, f, g in comparison_rows("focus.psv")
+    ]
+    check(view["focus"] == focus and len(focus) == stats["focusTopics"], "focus topics")
+    check(stats["focusFeatures"] == len({k for t in focus for k in t["ids"]}), "focus coverage")
+    for section in focus:
+        for ref in section["refs"]:
+            check(set(section["ids"]).intersection(usage[ref]), f"unrelated focus citation {ref}")
+    for domain in per_domain:
+        text = read(f"comparison/by-domain/{domain}.md")
+        codes = [k for k in items if k[:3] == domain]
+        refs = sorted({ref for code in codes for ref in view["reviews"][code]["refs"]})
+        check(re.findall(r'<a id="([^"]+)"></a>', text) == [k.lower() for k in codes + refs], domain)
+        expected = [url for ref in refs for url in links[ref]]
+        check(re.findall(r"\]\((https://[^)]+)\)", text) == expected, f"Markdown citations {domain}")
+    external = {url for group in links.values() for url in group}
+    check(len(external) == stats["distinctSpans"], "distinct source locations")
+    external.update(f"https://github.com/{p['repo']}/tree/{p['sha']}" for p in view["projects"].values())
+    for url in re.findall(r"\]\((https?://[^)]+)\)", read("comparison/README.md")):
+        check(url in external, f"unlisted report citation {url}")
+    print(f"Comparison: {len(items)} reviews, {len(facts)} evidence records, {len(focus)} topics reconciled")
+
+
 def audit_outputs(page, stats):
     check(page["stats"] == stats, "HTML statistics")
     tables = page["tables"]
@@ -444,10 +568,20 @@ def audit_outputs(page, stats):
         )
     for key, name in [("runs", "runs"), ("pending", "pending"), ("checks", "findings")]:
         check([x.split("|") for x in read(name + ".psv").splitlines()] == tables[key]["rows"], key)
-    for doc in DOC.glob("*.md"):
+    anchors = {}
+    for doc in DOC.rglob("*.md"):
         for url in re.findall(r"\[[^]\n]*\]\(([^)\s]+)\)", read(doc)):
-            if "://" not in url:
-                check((DOC / unquote(url.split("#", 1)[0])).exists(), f"link {doc.name} {url}")
+            if "://" in url:
+                continue
+            path, _, fragment = unquote(url).partition("#")
+            target = (doc.parent / path).resolve() if path else doc
+            check(target.exists(), f"link {doc.name} {url}")
+            if fragment and target.suffix == ".md":
+                if target not in anchors:
+                    anchors[target] = set(re.findall(r'<a id="([^"]+)">|^#+ ([^\n]+)$', read(target), re.M))
+                check(("", fragment) in anchors[target] or (fragment, "") in anchors[target], f"anchor {url}")
+            if fragment and target.suffix == ".psv":
+                check(1 <= int(fragment.removeprefix("L")) <= len(read(target).splitlines()), url)
     print("Tables, Markdown links and local HTML agree")
 
 
@@ -465,6 +599,7 @@ def main():
     contracts(base, items, content, routes, stats)
     cases = audit_units(stats, files, content, items, expected)
     audit_evidence(cases, items, page)
+    audit_comparisons(items, page)
     audit_outputs(page, stats)
 
 

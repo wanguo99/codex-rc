@@ -47,6 +47,40 @@ python3 -B scripts/feature-inventory/build.py --expand
 - [独立反查](../../scripts/feature-inventory/reverse_check.py) 只用标准库和本地 Git 对象，重新比对导出物、固定基线和当前工作树的产品差异。应在与本次基线一致的后端工作树运行。
 - [离线网页自检](../../scripts/feature-inventory/check-page.mjs) 默认使用 Chromium、WebKit 和 Firefox。命令后可追加指定引擎名，如 `chromium`。直接打开本地文件，检查导航、精确查找、筛选、证据限制和下载表格，使用 Python 逐格比较导出结果。Chromium 另用 axe-core 做自动检查。
 
+## 跨项目方案对照
+
+[评审报告](comparison/README.md)和原功能清单共用编号。评审只说明现在的取舍、建议和待做的验证，不能用它更改既有实现状态或测试结论。下面五类手写记录沿用 UTF-8、无表头、半角竖线分列的格式。
+
+| 位置 | 逐列内容 |
+| --- | --- |
+| [projects.psv](comparison/projects.psv) | 项目键、GitHub 所有者及仓库、完整提交号、项目名、适用范围。项目键同时是本地目录名 |
+| [evidence/](comparison/evidence/) | 证据编号、项目键、以半角分号分隔的 `路径:首行-末行`、标题、可查事实、适用限制。引用测试时只描述其断言 |
+| [reviews/](comparison/reviews/) | 功能编号、建议、对照关系、证据编号、现有取舍、推荐方案、验证方法。与原领域文件逐行一一对应。多条证据按半角逗号分隔，独立判断填 `-` |
+| [focus.psv](comparison/focus.psv) | 阅读阶段、标题、功能编号组、证据编号组、现象、建议、验证场景。只能引用该组功能使用的证据 |
+| [examples.psv](comparison/examples.psv) | 项目键、功能编号、证据编号、值得借鉴的做法、适用 RC 的取舍。每个项目选一个已经关联该项目证据的功能 |
+
+建议类别和对照关系的含义见[评审报告](comparison/README.md)。当参考项目只有相似组件时，写清能借用的具体机制和限制。没有贴合的外部实现就登记独立判断。每项写出能推翻结论或验证改动的具体输入及预期结果。
+
+日常构建不下载外部代码。`build.py --check` 使用 [source-lock.json](comparison/source-lock.json) 复核产品基线、逐行功能摘要、外部项目与引用位置、已登记文件及其行数。锁定清单不含外部源码。要核对源码原文，可在本地分别准备包含对应提交的 Git 仓库，无需切换分支、安装依赖或运行参考项目。以下示例从仓库根目录执行，下载只涉及表中公开仓库的 Git 对象。
+
+```bash
+refs=.local/codex-review/refs
+while IFS='|' read -r project repo sha name scope; do
+  target="$refs/$project"
+  if [ ! -d "$target/.git" ]; then
+    git init -q "$target" || exit 1
+  fi
+  if ! git -C "$target" cat-file -e "$sha^{commit}" 2>/dev/null; then
+    git -C "$target" fetch --no-tags --depth=1 "https://github.com/$repo.git" "$sha" || exit 1
+  fi
+done < docs/feature-inventory/comparison/projects.psv
+python3 -B scripts/feature-inventory/comparison.py --verify-sources --refs "$refs"
+```
+
+核对工具只读指定提交的常规文件，逐一检查 Git 对象、行数及非空区间。默认使用示例中的目录，另可用 `--refs` 指定其他父目录。只有在基线、功能或引用位置变化并人工重新读过相关实现后才执行 `python3 -B scripts/feature-inventory/comparison.py --record-sources`，检查锁定清单的差异。重新登记只记录当时的对象与位置，无法判断文字结论是否正确。
+
+最后按常规步骤重新生成并反查。对照目录中的 README、分域 Markdown、两份 CSV 和统计 JSON 都是生成物。离线页从同一份数据导出建议表，浏览器检查覆盖项目与建议组合筛选、原编号跳转、固定版本链接和离线下载。[合成样本回归](../../scripts/feature-inventory/check_comparison.py) 在临时 Git 仓库核验重复编号、缺项、引用错配、文件变化和行号越界等情况。
+
 ## 主线同步与稳定编号
 
 先比较再移动任何基线。下面以本地已有的 `main`、`feature/rust-rc-server` 和上次包含清单的 `HEAD` 为例。若上一版清单已在其他提交，`--previous` 指向那次提交。对比只读取本地 Git 对象和当前的结构化清单，不切换分支。
@@ -65,6 +99,7 @@ python3 -B scripts/feature-inventory/diff.py \
 
 ```bash
 python3 -B scripts/feature-inventory/check_diff.py -v
+python3 -B scripts/feature-inventory/check_comparison.py -v
 python3 -B scripts/feature-inventory/build.py --check
 python3 -B scripts/feature-inventory/reverse_check.py
 node scripts/feature-inventory/check-page.mjs
