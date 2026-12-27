@@ -9,8 +9,9 @@
 - [快速开始与部署指南](getting-started.md)：Linux 单文件发行候选、源码开发、systemd、HTTPS、Linux / Windows 接入、日常使用。
 - [FRP 与 Tailscale 远程访问指南](remote-access-guide.md)：官方下载安装、HTTPS、配置示例与连接验证。
 - [前后端并行开发交接](rust-parallel-handoff.md)说明两个开发工作树的分工、接口核对与联调。
-- [主线 Web 功能清单](web-feature-inventory/README.md)收录主线 `6b5d8622` 的 24 个功能域、7,118 条记录。可按[版本变化](web-feature-inventory/changes.md)、[会话菜单](web-feature-inventory/menu.md)、[接口](web-feature-inventory/api-mapping.md)或[验证证据](web-feature-inventory/verification.md)查阅。
-- [工作计划改动补充清单](web-feature-inventory/post-6b5d8622.md)单列截至 `4f89a7cf` 的计划操作、目标确认、阶段排序与卸载等待。
+- [前端重构进度](progress/frontend.md)按[统一清单](product-inventory/README.md)的 W 号查组件进度、业务归属与专项验证。
+- [历史基线 · 主线 Web 功能清单](web-feature-inventory/README.md)仅供复验，收录主线 `6b5d8622` 的 24 个功能域、7,118 条记录。可按[版本变化](web-feature-inventory/changes.md)、[会话菜单](web-feature-inventory/menu.md)、[接口](web-feature-inventory/api-mapping.md)或[验证证据](web-feature-inventory/verification.md)查阅。
+- [历史增量 · 工作计划改动补充清单](web-feature-inventory/post-6b5d8622.md)单列截至 `4f89a7cf` 的计划操作、目标确认、阶段排序与卸载等待。
 - [Rust 命令行服务试用指南](rust-rc-server.md)介绍三平台构建、独立状态目录、本机 SSH、Mac 多账号和隔离验证。
 - [Windows 目标接入](getting-started.md#windows-原生目标)说明如何从 Linux 服务接入 Windows 上的 Codex。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。

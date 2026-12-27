@@ -1,0 +1,175 @@
+# 前端重构进度与专项验证
+
+**7,152 条生效，6 条已替换。** [先看本轮变化](#changed)，再查[三批验收记录](#snapshots)。
+
+[逐项进度](frontend.jsonl) · [按域定位](#domains) · [按编号筛选](#query) · [组合验证](#paired) · [维护步骤](#upkeep) · [历史复验](#history)
+
+`feature/rust-rc-frontend` 按 W 号维护组件改造、交互差距和浏览器、触控及跨设备验证。产品定义和验收要求统一从[主线清单](../product-inventory/README.md)读取。本页和进度文件保留迁入时的证据，后续进展按编号追加到 `updates`。
+
+| 版本 | 核对对象 |
+| --- | --- |
+| 产品实现 | `ee625a36f66970bac240df47b4d9909e194d5e2a` |
+| 清单提交 | `96bfb9827022a14cb3f346e90b5b1b418ddf2cd9` |
+| 本分支核对版本 | `cbe5000b97a1d490df878679dc9fb4ed92ecc9c4` |
+| 原始盘点提交 | `c8322a9f3ea7d4322c244e84ce8e34489186a1d0` |
+
+2026-12-27 首次迁移。前一次产品核对是 `014c2f5e`，对应清单 `1c5abab0`。`259a3a1e` 修正实例锁观测，`ee625a36` 调整阶段排序和聊天偏好。`b9857121` 同步产品清单，`0851b444` 更新部署交接，`96bfb982` 校正验收汇总。后三笔只涉及文档。
+
+每个编号一行，共 **7,158 行**。`definition` 相对本目录指向定义，`inventoryCommit` 固定导入版本。`changes` 和 `issues` 分别查[定义变更](../product-inventory/changes/definitions.jsonl)与[已知问题](../product-inventory/gaps/observed.jsonl)。[基线表](../product-inventory/baseline.json)列出各批源码和验证记录对应的版本。
+
+`acceptance` 仅保存主线[逐项验收](../product-inventory/acceptance/interaction.jsonl)的快照。先看 `scope` 和 `revision`。带 `delta` 的条目按[本次增量](../product-inventory/changes/verification.jsonl)核对，`previous` 保存旧结论。其余证据按[原始运行批次](../product-inventory/evidence/runtime/runs.jsonl)复查。分支验收另记。
+
+<a id="changed"></a>
+
+## 本轮变化与重构入口
+
+本次[主线增量](../product-inventory/reports/verification.md#preferences-delta)涉及 **44 条交互**，新增 8 条、修订 36 条。它们均为部分验证。对应行的 `baselineReview` 记录共享组件位置和核对版本，便于从现有工作台开始检查。`pairedCheck` 单列 12 条 Rust 配对观察，包括前置受阻项。两者均不代表新组件已通过验收。
+
+| 入口 | 起始编号 | 重构时先核对 |
+| --- | --- | --- |
+| 聊天手势 | [W07-428](../product-inventory/interactions/W07-05.md#w07-428)、[W07-429](../product-inventory/interactions/W07-05.md#w07-429) | `SessionWorkspace.vue` 与 `WorkspaceFrame.vue`。分别检查预览、取消、返回、草稿和归档回退。 |
+| 计划阶段 | [W24-784](../product-inventory/interactions/W24-08.md#w24-784) 至 [W24-788](../product-inventory/interactions/W24-08.md#w24-788) | `TaskPlan.vue` 与 `appearanceStore.ts`。检查标题旁的选择器、折叠状态、有效修订和拒绝后的单次回读。 |
+| 聊天快捷控件 | [W24-789](../product-inventory/interactions/W24-08.md#w24-789) 至 [W24-794](../product-inventory/interactions/W24-08.md#w24-794) | `AppearancePanel.vue` 与聊天标题、输入区。分开验证空列表、缺省值、快捷键可用性和终端权限。 |
+| 其他设备 | [W22-013](../product-inventory/interactions/W22.md#w22-013)、[W22-224](../product-inventory/interactions/W22-03.md#w22-224) | 验证 [E08](../product-inventory/reports/protocols.md#e08) 的归属、重复或过期修订过滤，以及其他设置是否保留。 |
+
+首次迁移时，7,152 条生效交互均保留为**重构未单独核验**。当前分支前端与 `ee625a36` 共用同一份代码。下一次提交独立组件时，在 `updates` 中填写组件路径、实际运行的版本、后端组合与证据。主线断言和历史通过记录保留原范围。
+
+<a id="snapshots"></a>
+
+## 三批验收记录
+
+| 字段 | 产品快照与记录 | 当时的证据 |
+| --- | --- | --- |
+| `history` | `427337c0` · [历史 6,046 条](../product-inventory/evidence/history/entries.jsonl) | [旧测试](../product-inventory/evidence/history/test-evidence.jsonl)中 5,904 条断言通过、142 条驱动通过 |
+| `accepted` | `462e8e22` · [完成稿 7,118 条](../product-inventory/evidence/accepted/entries.jsonl) | [完成稿测试](../product-inventory/evidence/accepted/test-evidence.jsonl)中 6,985 条断言通过、133 条驱动通过 |
+| `acceptance` | 主线 `ee625a36` · [本轮 7,158 条](../product-inventory/acceptance/interaction.jsonl) | [浏览器测试](../product-inventory/evidence/runtime/web.jsonl)基线取自 `30ef79d1`，另计本轮增量。6,844 条已验证通过、308 条部分验证、6 条已替换仅静态核对 |
+
+- 完成稿测试与交接版本 `6b5d8622` 的相关产品树相同。从 `97ec1c85` 到 `8b78ab11`，[25 条检查引用](../product-inventory/changes/frontend-accepted.jsonl)更新，`correctedAtAcceptance` 标识这些记录。其中 [W23-206](../product-inventory/interactions/W23-03.md#w23-206) 还明确刷新终端状态不发送输入字节。`c8322a9f` 另收录到 `4f89a7cf` 为止的[增量核对](../web-feature-inventory/post-6b5d8622.md)。详情见[来源审计](../product-inventory/reports/audit.md)。
+- `acceptedChange` 按[完成稿相对历史](../product-inventory/evidence/accepted/changes.jsonl)记录。`new` 新增 1,072、`revised` 修订 521、`refs` 仅引用变化 2,874、`unchanged` 沿用 2,651。统一清单另增 40 条，缺失的旧验收记 `null`。同号 V、Y 必须在同一批证据中查找。驱动、等待条件和关联的 Python 用例不能替代浏览器断言。
+- 本轮 308 条部分验证中，134 条有浏览器断言但范围受限，130 条只核对浏览器条件，44 条来自本轮主线增量核对。`acceptance.review` 标注的[人工核对问题](../product-inventory/mappings/review.jsonl)涉及 [W05-103](../product-inventory/interactions/W05-02.md#w05-103)、[W18-564](../product-inventory/interactions/W18-06.md#w18-564)、[W19-700](../product-inventory/interactions/W19-07.md#w19-700)、[W24-767](../product-inventory/interactions/W24-08.md#w24-767)、[W24-768](../product-inventory/interactions/W24-08.md#w24-768)、[W24-776](../product-inventory/interactions/W24-08.md#w24-776)、[W24-781](../product-inventory/interactions/W24-08.md#w24-781)。
+- `features` 记录[业务归属](../product-inventory/mappings/interaction-feature.jsonl)，外层 `scope` 标记产品行为的适用情形。`life` 为生效的 7,152 条记为**重构未单独核验**，`implementation.commit` 留空。即使页面在主线通过验收，也要为新组件、真实设备及搭配的后端另留证据。例如 [W09-106](../product-inventory/interactions/W09-02.md#w09-106) 的主线断言通过，但与 Rust 配对出现[排序写入 405](../product-inventory/reports/gaps.md#obs-01)。[外观整包写入 422](../product-inventory/reports/gaps.md#obs-02)也需联验。
+
+## 已替换编号
+
+原编号保留历史记录，重构进度转查 `acceptance.follow` 中的生效后继。每个后继单独核验，旧通过结论不沿用。
+
+| 原编号 | 后继 |
+| --- | --- |
+| [W19-346](../product-inventory/interactions/W19-04.md#w19-346) | [W19-772](../product-inventory/interactions/W19-08.md#w19-772)、[W19-773](../product-inventory/interactions/W19-08.md#w19-773)、[W19-774](../product-inventory/interactions/W19-08.md#w19-774) |
+| [W19-521](../product-inventory/interactions/W19-06.md#w19-521) | [W19-517](../product-inventory/interactions/W19-06.md#w19-517)、[W19-785](../product-inventory/interactions/W19-08.md#w19-785) |
+| [W19-523](../product-inventory/interactions/W19-06.md#w19-523) | [W19-522](../product-inventory/interactions/W19-06.md#w19-522) |
+| [W19-525](../product-inventory/interactions/W19-06.md#w19-525) | [W19-524](../product-inventory/interactions/W19-06.md#w19-524) |
+| [W19-528](../product-inventory/interactions/W19-06.md#w19-528) | [W19-527](../product-inventory/interactions/W19-06.md#w19-527) |
+| [W19-530](../product-inventory/interactions/W19-06.md#w19-530) | [W19-529](../product-inventory/interactions/W19-06.md#w19-529) |
+
+<a id="paired"></a>
+
+## 2026-12-27 组合验证
+
+Linux x86_64 隔离容器使用 Rust 1.101.0，断网构建当前工作台与 Rust 试用版。Rust 实现核对版本 `afe94fd98328178391e20cd119140586253b0c93`。构建输入取自 `76d85e70` 的 Rust 和 `ee625a36` 的共享产品，两部分分别与分支核对版本逐对象一致。格式、Clippy 和 18 项 Rust 单测通过。浏览器使用 Chromium、临时账号、本机回环 HTTPS 和合成数据，涉及目标时使用隔离 SSH 夹具。未操作生产服务、真实会话或实机手机。
+
+<a id="session-order"></a>
+
+### 会话列表排序
+
+[H114](../product-inventory/reports/protocols.md#h114) 涉及的两行分别置于单目标与跨目标。每组执行键盘上移、下移以及两种视口的鼠标拖动。八次请求均返回 **405**。客户端按涉及目标回读一次，顺序恢复，服务记录不变。窄屏拖动使用鼠标事件，触屏手势另验。基础用例见后端分支的 `scripts/feature-inventory/probe_order.py`，补测另换上移键和宽屏拖动。
+
+<a id="preferences"></a>
+
+### 左滑、快捷按钮和设置写入
+
+[H015 回读](../product-inventory/reports/protocols.md#h015)、[H016 保存](../product-inventory/reports/protocols.md#h016)与 [E08 通知](../product-inventory/reports/protocols.md#e08)按以下顺序联验。
+
+1. 在全新账号上逐一修改设置。选择左滑打开菜单、分别隐藏工作计划按钮和 Plan 模式开关，以及主题等共 12 次页面写入，全部返回 **422**，重新打开设置时修订仍为 0。试用版未启用交互终端，终端相关开关和两项粘贴控件没有执行界面验收。
+2. 以浏览器提交的设置为基础，对 `sessionMenuActions`、`sessionMenuOrder`、`planStageOrder`、`chatSwipeLeft` 和 `chatButtons` 五个字段逐一组合。31 种非空组合都返回 422。另测空按钮列表、只保留 Plan 模式、左滑打开菜单、未完成优先、正序，各以仅带该新字段及完整设置提交一次。10 次请求都符合主线输入模型，均被 Rust 拒绝。两个设备读回设置为空、修订为 0。
+3. 同时省略五个字段才写入成功，返回 200，修订升至 1。随后用旧修订提交完整设置返回 422，提交旧格式返回 409。用修订 1 同时提交菜单及空列表仍为 422。两端读回一致。省略字段只用于诊断。新偏好无法预先保存，旧客户端保留非默认值的情形仍待复核。
+4. 第二个设备的工作台 WSS 心跳正常。拒绝路径和旧格式写入后两秒的观察窗口内均未见 `mutes.changed`。当前 Rust 设置结构拒绝未知字段，成功写入新偏好后的跨设备通知无法验证。不能从失败请求推断成功路径的通知行为。
+
+<a id="stages"></a>
+
+### 工作计划阶段排序
+
+打开已接入的合成会话，Rust 返回的 `plan` 和 `lastPlan` 均为空，选择器没有出现。第二次仅向计划详情补入合成的上次阶段，设置接口仍直连同一个 Rust 服务。选择正序和未完成优先后，各发一次 PUT、收到 422、回读一次并恢复倒序，界面显示失败提示。没有额外恢复会话、启动或追加任务。
+
+[旧验证记录](../product-inventory/reports/gaps.md#obs-02)对应旧工作台的三个字段。此次按[当前控件](../product-inventory/contracts/chat-controls.jsonl)与[阶段排序](../product-inventory/contracts/plan-order.jsonl)调整隔离用例。第一次排序夹具的临时套接字路径过长，缩短后重跑。阶段用例将初次连接自动接入的会话单独计数，修正异步等待后完整重跑。上述结果只取完整批次。
+
+<a id="domains"></a>
+
+## 按域定位
+
+表中行号从 1 开始，指首次迁移的 [frontend.jsonl](frontend.jsonl)。域名跳到主线分册。跨版本定位请使用编号。通过和部分验证两列只统计主线验收。
+
+| 交互域 | 行号 | 历史 | 完成稿 | 生效 | 通过 | 部分 | 已替换 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [W01 应用启动](../product-inventory/interactions/W01.md#w01-001) | 1–31 | 31 | 31 | 31 | 30 | 1 | 0 |
+| [W02 登录认证](../product-inventory/interactions/W02.md#w02-001) | 32–86 | 55 | 55 | 55 | 55 | 0 | 0 |
+| [W03 账户与找回](../product-inventory/interactions/W03.md#w03-001) | 87–274 | 188 | 188 | 188 | 187 | 1 | 0 |
+| [W04 用户管理](../product-inventory/interactions/W04.md#w04-001) | 275–393 | 119 | 119 | 119 | 119 | 0 | 0 |
+| [W05 设备登记](../product-inventory/interactions/W05.md#w05-001) | 394–498 | 105 | 105 | 105 | 98 | 7 | 0 |
+| [W06 连接管理](../product-inventory/interactions/W06.md#w06-001) | 499–676 | 178 | 178 | 178 | 161 | 17 | 0 |
+| [W07 工作台导航](../product-inventory/interactions/W07.md#w07-001) | 677–1105 | 115 | 427 | 429 | 396 | 33 | 0 |
+| [W08 会话发现](../product-inventory/interactions/W08.md#w08-001) | 1106–1239 | 129 | 134 | 134 | 127 | 7 | 0 |
+| [W09 会话整理](../product-inventory/interactions/W09.md#w09-001) | 1240–1507 | 162 | 268 | 268 | 252 | 16 | 0 |
+| [W10 会话生命周期](../product-inventory/interactions/W10.md#w10-001) | 1508–1834 | 281 | 327 | 327 | 321 | 6 | 0 |
+| [W11 工作目录](../product-inventory/interactions/W11.md#w11-001) | 1835–1941 | 107 | 107 | 107 | 107 | 0 | 0 |
+| [W12 消息阅读](../product-inventory/interactions/W12.md#w12-001) | 1942–2220 | 275 | 279 | 279 | 277 | 2 | 0 |
+| [W13 消息渲染](../product-inventory/interactions/W13.md#w13-001) | 2221–2420 | 200 | 200 | 200 | 199 | 1 | 0 |
+| [W14 执行记录](../product-inventory/interactions/W14.md#w14-001) | 2421–2595 | 175 | 175 | 175 | 174 | 1 | 0 |
+| [W15 消息输入](../product-inventory/interactions/W15.md#w15-001) | 2596–2826 | 231 | 231 | 231 | 228 | 3 | 0 |
+| [W16 附件与上传](../product-inventory/interactions/W16.md#w16-001) | 2827–3069 | 243 | 243 | 243 | 243 | 0 | 0 |
+| [W17 消息执行](../product-inventory/interactions/W17.md#w17-001) | 3070–3293 | 223 | 223 | 224 | 224 | 0 | 0 |
+| [W18 人工交互](../product-inventory/interactions/W18.md#w18-001) | 3294–4247 | 945 | 954 | 954 | 949 | 5 | 0 |
+| [W19 计划与目标](../product-inventory/interactions/W19.md#w19-001) | 4248–5043 | 510 | 771 | 790 | 701 | 89 | 6 |
+| [W20 模型与用量](../product-inventory/interactions/W20.md#w20-001) | 5044–5290 | 247 | 247 | 247 | 229 | 18 | 0 |
+| [W21 操作核对](../product-inventory/interactions/W21.md#w21-001) | 5291–5464 | 174 | 174 | 174 | 168 | 6 | 0 |
+| [W22 实时同步](../product-inventory/interactions/W22.md#w22-001) | 5465–5688 | 209 | 223 | 224 | 222 | 2 | 0 |
+| [W23 独立终端](../product-inventory/interactions/W23.md#w23-001) | 5689–6364 | 361 | 676 | 676 | 640 | 36 | 0 |
+| [W24 系统与扩展](../product-inventory/interactions/W24.md#w24-001) | 6365–7158 | 783 | 783 | 794 | 737 | 57 | 0 |
+
+<a id="query"></a>
+
+## 按编号筛选
+
+在本分支仓库根目录运行。查看 W 号的最新分支记录，再筛出本轮仍需人工核对的交互并打印关联 F 号。
+
+```bash
+python3 -B - <<'PY'
+import json
+from pathlib import Path
+
+with Path("docs/progress/frontend.jsonl").open(encoding="utf-8") as stream:
+    data = {r["id"]: r for r in map(json.loads, stream)}
+
+def current(row):
+    return row["updates"][-1] if row["updates"] else row["implementation"]
+
+print(current(data["W09-106"]), data["W09-106"].get("pairedCheck"))
+for r in data.values():
+    if r["acceptance"].get("review"):
+        print(r["id"], r["features"], current(r)["status"], r["definition"])
+PY
+```
+
+<a id="upkeep"></a>
+
+## 继续维护
+
+1. 从编号进入 `definition`，核对[验收范围和版本](../product-inventory/MAINTENANCE.md)。发现已替换编号时跟进全部后继，保留原编号。主线行为变化先回主线登记，再按新清单提交核对受影响的编号。
+2. 在对应行的 `updates` 数组末尾追加一次完整进度记录。填写 `date`、`inventoryCommit`、分支代码提交 `commit`、当前实现状态 `status`、源码或组件位置 `locations`、差距变化 `difference` 和未完成项 `remaining`。保留导入字段及以前记录。数组为空时以 `implementation` 为起点，之后读最后一条。
+3. 每次更新在 `evidence` 中记录命令或用例、版本、环境、范围、实测结果和证据位置。无实测时注明未验证及原因。写明对应 F 号、组件入口、真实或模拟设备、浏览器内核、输入方式、后端版本和双端回读结果。控件观察、主线断言、新组件断言和 Rust 联调分开记录。
+4. 同步下一版清单时按编号比较[定义增量](../product-inventory/changes/definitions.jsonl)及关联契约。新号单独加行，只填有来源的记录。保留旧号和旧版本的证据，在本页另记新增范围与迁移日期。复核每个编号只有一行，提交、源码、测试和定义均可查回。
+
+<a id="history"></a>
+
+## 历史清单复验
+
+[原始前端清单](../web-feature-inventory/README.md)和[历史验证工具](../web-feature-inventory/verification.md#从固定提交复现)保留原貌，停止在该目录新增产品定义。旧报告按原路径和文件内容复核。产品、测试或组件结构变化后，选择器、源码位置和证据编号只适用于固定版本。
+
+在有完整历史的仓库根目录，先查旧编号，再按需将 `462e8e22` 导出到独立临时目录。导出本身不重跑测试。历史普通构建与控件观察使用不同副本，新验证另存为本分支记录。
+
+```bash
+python3 -B docs/web-feature-inventory/tools/query.py W09-106
+python3 -B docs/web-feature-inventory/tools/inventory.py snapshot
+```
+
+如有新的分支验收，先记录分支提交和产品快照，逐项比较新增编号、检查引用和结果变化。只将新增产品定义、修订和可核验证据提交主线。两边同步后，分支继续按编号追加重构记录。

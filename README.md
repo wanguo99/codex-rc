@@ -10,11 +10,11 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
-本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。部分可见操作尚未实现，可用 [`--list-stubs` 查看清单](docs/rust-rc-server.md#pending-api)。请使用独立新目录和测试账号。Windows 与 macOS 已交叉编译，仍待实机验收。
+本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。与 Rust 配对时，[会话排序和设置保存](docs/progress/frontend.md#paired)存在已复现的差距。部分可见操作尚未实现，可用 [`--list-stubs` 查看清单](docs/rust-rc-server.md#pending-api)。请使用独立新目录和测试账号。Windows 与 macOS 已交叉编译，仍待实机验收。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 
-[快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
+[快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [统一功能清单](docs/product-inventory/README.md) · [前端重构进度](docs/progress/frontend.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
 <a id="统一工作台"></a>
 
