@@ -5,14 +5,13 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
-import sqlite3
 
 from fastapi import HTTPException
 
 from ..async_questions import MAX_DISMISSALS, AsyncQuestion, DismissedQuestions
 from ..domain import Conflict, StaleScope
 from ..rpc import RpcError
-from .personal import personal_db, thread_deleted
+from .personal import personal_busy, personal_db, thread_deleted
 
 
 def _key(secret, scope, thread):
@@ -150,12 +149,7 @@ async def dismiss(store, entry, state, req, before_send):
             memory.has_dismissals = True
             break
         except HTTPException as exc:
-            cause = exc.__cause__
-            if (
-                claimed
-                or not isinstance(cause, sqlite3.Error)
-                or getattr(cause, "sqlite_errorcode", None) != sqlite3.SQLITE_BUSY
-            ):
+            if claimed or not personal_busy(exc):
                 raise
     else:
         raise Conflict("个人数据正在写入，请稍后重试。")

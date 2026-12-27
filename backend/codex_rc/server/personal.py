@@ -8,6 +8,13 @@ from contextlib import closing, contextmanager
 from fastapi import HTTPException
 
 
+def personal_busy(error: HTTPException) -> bool:
+    cause = error.__cause__
+    return (
+        isinstance(cause, sqlite3.Error) and getattr(cause, "sqlite_errorcode", None) == sqlite3.SQLITE_BUSY
+    )
+
+
 def _ensure_private(path):
     try:
         fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)

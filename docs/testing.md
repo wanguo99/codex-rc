@@ -106,6 +106,14 @@ node --test --test-name-pattern='^(personal:|preferences: pin |appearance: (sess
 
 用合成账号模拟共用同一台机器和同一 SSH 用户，核对各自的置顶、勿扰和待处理请求。延迟通知分别验证展示前复核与点击已显示的通知。浏览器用例等待目标的实时订阅建立后再发送模拟消息，检查勿扰时正文仍更新且没有交互弹窗。以上测试不连接真实 SSH 目标或推送供应商。
 
+以下用例另用临时 SQLite 数据库验证首次置顶。独占锁短暂占用时只保存一次，持续占用时返回 503。等待期间若有设备先保存、会话被删除、账号变更或登录失效，原请求不能写入。其他数据库错误不重试。
+
+```bash
+PYTHONPATH=backend:tests .venv/bin/python -B -W error -m unittest -b -v \
+  test_thread_cleanup test_question_dismissals test_personal_sync \
+  test_commercial_runtime_events.RuntimeEvents.test_pin_change_updates_only_its_target_on_both_owner_devices
+```
+
 ## 前端
 
 在 `frontend` 构建后运行 `node --test --test-name-pattern='^chat: mobile attachment removal' tests/workspace/interaction-delivery.mjs`。用 `PLAYWRIGHT_BROWSER` 分别选择 chromium、webkit、firefox。测试混选图片和文本文件，模拟 375 像素宽、键盘弹出后可见高度 320、402 和 667 像素，以及 320 × 320 下的双图和五行草稿。双图场景先上滑让「跳到最新消息」出现，缩小可见区后确认悬浮导航没有覆盖第二张图片。先检查按钮中心和上下边缘的命中元素，再按屏幕坐标触摸，避免自动滚动掩盖遮挡。检查文字草稿保留且未发送消息。上滑后仅允许这条会话的阅读位置保存请求，其他会话写入均判失败。
