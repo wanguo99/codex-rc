@@ -422,6 +422,37 @@ test('W18-584: a changing status bar moves the approval anchor without a window 
     await status.evaluate((node) => node.style.removeProperty('margin-top'))
     await aligned()
     assert.equal((await box()).y, before.y)
+    // A wrapped status row can expand and collapse between two observer
+    // deliveries. Arrange for the dock to measure exactly that interim box.
+    const shifted = await page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      await frame()
+      await frame()
+      await frame()
+      const status = document.querySelector('.chat .session-status-bar')
+      const editor = document.querySelector('.chat .composer-input')
+      const measure = editor.getBoundingClientRect.bind(editor)
+      const original = measure().top
+      let intermediate = false
+      editor.getBoundingClientRect = () => {
+        const rect = measure()
+        if (Math.abs(original - rect.top - 53) < 1) intermediate = true
+        return rect
+      }
+      requestAnimationFrame(() => {
+        status.style.marginTop = '53px'
+      })
+      document.dispatchEvent(new Event('focusin'))
+      requestAnimationFrame(() => {
+        status.style.marginTop = ''
+      })
+      await frame()
+      delete editor.getBoundingClientRect
+      await frame()
+      return intermediate
+    })
+    assert.ok(shifted)
+    await aligned()
     assert.deepEqual(interactionWrites, [])
     assert.deepEqual(commandWrites, [])
   })

@@ -798,11 +798,20 @@ function keepAnswerVisible() {
   if (bottom > visible.bottom - 6) body.scrollTop += bottom - visible.bottom + 6
   else if (field.top < visible.top + 6) body.scrollTop -= visible.top + 6 - field.top
 }
+let confirmAnchor = false
 const boundsFrame = createFrameScheduler(() => {
-  if (boundsPointer === null) updateBounds()
+  if (boundsPointer !== null) return
+  const previous = overlayStyle.value?.['--interaction-bottom']
+  updateBounds()
+  // A status row can wrap and fold between two ResizeObserver deliveries.
+  // Verify a changed anchor once after layout, even if the final size matches.
+  if (confirmAnchor && previous !== overlayStyle.value?.['--interaction-bottom']) boundsFrame.schedule()
+  confirmAnchor = false
 })
 function scheduleBounds() {
-  if (boundsPointer === null && (windows.value.length || deferredAnswers.size)) boundsFrame.schedule()
+  if (boundsPointer !== null || !(windows.value.length || deferredAnswers.size)) return
+  confirmAnchor = true
+  boundsFrame.schedule()
 }
 function holdBounds(event: PointerEvent) {
   if (answerInputOpen.value && event.target instanceof HTMLInputElement) return
