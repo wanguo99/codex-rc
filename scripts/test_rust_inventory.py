@@ -92,6 +92,20 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "修改了导入字段"):
             inventory.check_history(original, current)
 
+    def test_p0_evidence_at_recorded_revisions(self):
+        report = inventory.audit_through(self.queue, "P0")
+        self.assertEqual(report["features"], 154)
+        self.assertGreaterEqual(report["updates"], 154)
+        self.assertGreaterEqual(report["locations"], report["updates"])
+        self.assertEqual(report["updates"], sum(report["batches"].values()))
+        self.assertEqual(report["statuses"], self.summary["P0"]["status"])
+
+    def test_audit_rejects_changed_dependency(self):
+        broken = deepcopy(next(iter(self.queue.values())))
+        broken["depends"].append("F99-999")
+        with self.assertRaisesRegex(ValueError, "depends"):
+            inventory.audit_through({broken["id"]: broken}, "P0")
+
     def test_invalid_test_reference(self):
         with self.assertRaisesRegex(ValueError, "测试定位越界"):
             inventory.check_tests({"F": {"checks": ["tests/test_account_tickets.py:999999"]}}, {"F": {}})

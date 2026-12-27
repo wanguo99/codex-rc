@@ -10,7 +10,7 @@
 
 三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。本轮在 Linux 上构建和运行隔离测试。Windows 与 Apple Silicon 已用 0.0.5 工作台进行交叉编译，Apple 使用 Zig 补充链接，仍待官方 SDK 构建及两平台原生实机验收。此前 Mac 试用包的最低系统标记为 macOS 13.0。两端试用包均未做开发者签名或公证。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
 
-**已知兼容性问题**　配合主线 `d2af81d9` 的 0.0.5 工作台使用时，Rust 试用程序仍标记为 0.0.4。会话手动排序无法保存，返回 HTTP 405。设置面板保存返回 HTTP 422，即使只改主题也无法保存。参阅[本轮主线增量与实测范围](feature-inventory/updates/d2af81d9.md)。
+**已知兼容性问题**　配合主线 `ee625a36` 的 0.0.5 工作台使用时，Rust 试用程序仍标记为 0.0.4。会话手动排序无法保存，返回 HTTP 405。设置面板保存返回 HTTP 422，即使只改主题也无法保存。参阅[P0 隔离验收与待补功能](progress/backend-p0.md)和[早期主线增量](feature-inventory/updates/d2af81d9.md)。
 
 ## 首次启动
 
@@ -248,7 +248,7 @@ PYTHONPATH=backend:tests .venv/bin/python -B scripts/test-rust-server.py "$RC" -
 bash scripts/test-rust-native.sh "$RC"
 ```
 
-**当前冒烟结果**　原版接口检查在匿名提交空票据时中止，期望 401，Python 与 Rust 均先校验请求体并返回 422。原版整组仍未通过。独立双客户端和[双端差异验证](progress/backend.md#p0-05d)另行记录。旧基线在排序接口中止的记录见[历史验证](feature-inventory/crosscheck.md#验证批次)。
+**当前冒烟结果**　原版接口检查在匿名提交空票据时中止，期望 401，Python 与 Rust 均先校验请求体并返回 422。原版整组仍未通过。独立双客户端和[双端差异验证](progress/backend-p0.md)另行记录。旧基线在排序接口中止的记录见[历史验证](feature-inventory/crosscheck.md#验证批次)。
 
 - `--browser` 从真实 HTTPS 页面登录，打开会话、人工处理请求并发送消息。`--native` 使用独立的 Codex 配置和前台 App Server 验证创建与断开。`--proxies` 在 Docker 内部网络验证双地址 HTTPS、主机指纹确认、两种代理命令、缺失探测、多账号隔离及目录选择。Windows 和 macOS 目标由 Linux 测试程序模拟。
 - `test-rust-native.sh` 在禁用外部网络的容器内运行官方 Linux CLI、两个客户端和本地合成模型，检查运行中会话接入、问答和审批重放、原终端联动、追加消息与手动恢复。需要时用 `CODEX_BIN` 指定 Linux x64 原生可执行文件。测试不挂载个人 Codex 目录，不使用真实模型账号。

@@ -85,6 +85,57 @@ def check_history(original, current):
             require("locations" in update and "remaining" in update, f"{key} 进度缺少定位或剩余项")
 
 
+def audit_through(queue, phase):
+    """Check evidence references at their recorded revisions. No tests run here."""
+    with (ROOT / PROGRESS).open(encoding="utf-8") as source:
+        progress = index(map(json.loads, source), PROGRESS)
+    original = index(map(json.loads, git("show", f"{START}:{PROGRESS}").splitlines()), START)
+    document = (ROOT / PROGRESS).with_suffix(".md").read_text(encoding="utf-8")
+    anchors = Counter(re.findall(r'<a id="([^"]+)"></a>', document))
+    revisions = set(git("rev-list", f"{START}..HEAD").decode().splitlines())
+    lengths = {}
+    checks = Counter()
+    batches = Counter()
+    statuses = Counter()
+    for key, task in queue.items():
+        if task["priority"] > phase:
+            continue
+        updates = progress[key]["updates"][len(original[key]["updates"]) :]
+        require(updates, f"{key} 尚无实施记录")
+        statuses[updates[-1]["status"]] += 1
+        seen = set()
+        for row in updates:
+            plan, proof = row["plan"], row["evidence"]
+            batch, commit = plan["batch"], row["commit"]
+            require(commit in revisions and commit not in seen, f"{key} 实现提交缺失或重复")
+            seen.add(commit)
+            require(plan["priority"] == task["priority"] and plan["wave"] == task["wave"], f"{key} 排期变化")
+            for link in ("joint", "depends"):
+                require(sorted(plan[link]) == sorted(task[link]), f"{key} {link} 不符")
+            require(
+                anchors[batch.lower()] == 1 and proof["source"] == "backend.md#" + batch.lower(),
+                f"{key} 批次证据锚点不符",
+            )
+            require(
+                proof["web"] == PRODUCT
+                and all(proof[field] for field in ("method", "environment", "command", "result")),
+                f"{key} 证据不完整",
+            )
+            require(row["decision"] and row["remaining"] and row["locations"], f"{key} 缺少实施依据")
+            for location in row["locations"]:
+                path, line = location.rsplit(":", 1)
+                require(not Path(path).is_absolute() and ".." not in Path(path).parts, f"{key} 位置无效")
+                reference = f"{commit}:{path}"
+                if reference not in lengths:
+                    lengths[reference] = len(git("show", reference).splitlines())
+                first, _, last = line.partition("-")
+                require(0 < int(first) <= int(last or first) <= lengths[reference], f"{key} 实现定位越界")
+                checks["locations"] += 1
+            checks["updates"] += 1
+            batches[batch] += 1
+    return dict(through=phase, features=sum(statuses.values()), statuses=statuses, batches=batches, **checks)
+
+
 def migration_queue(progress, tasks):
     require(len(tasks) == 940, "原始队列数量不符")
     for number, (key, task) in enumerate(tasks.items(), 1):
@@ -276,10 +327,17 @@ def main():
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--p0", action="store_true", help="emit P0 scenarios as JSON Lines")
     output.add_argument("--tasks", action="store_true", help="emit all migration tasks as JSON Lines")
+    output.add_argument(
+        "--audit-through",
+        choices=[f"P{i}" for i in range(7)],
+        help="verify recorded batch evidence through this phase",
+    )
     args = parser.parse_args()
     try:
         queue, statuses, features = scenarios()
         summary = summarize(queue, statuses, features)
+        if args.audit_through:
+            summary = audit_through(queue, args.audit_through)
     except (OSError, KeyError, ValueError, TypeError, IndexError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     if args.p0 or args.tasks:
