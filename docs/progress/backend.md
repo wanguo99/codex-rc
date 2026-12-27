@@ -1,5 +1,28 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-05c"></a>
+## 2026-12-28 · P0-05C 回执查询与人工核对
+
+`bbd03b1` 对应 132–137。前 137 项中 118 项已实现，19 项部分实现。942 项尚有 824 项未完成，P0 剩 17 项未进入批次。
+
+- F23-021 在登记事务内检查计划工具设置与解除订阅。合成适配器验证两个提交顺序、相同账号待核对设置、其他账号、历史已结束与已核对状态。入口仍待后续业务接入，保留部分实现。
+- F23-027 双端各 18 条错误断言。创建、恢复、消息、交互的空请求体按模型返回 422，合法匿名请求均 401。仅明确未发送才允许更正，ID 冲突、身份不明或回执不可查均要求核对。交互上下文变化后保留拒绝回执，原 ID 改内容返回冲突。原始试用夹具对此仍期待可重用，未修改该夹具。
+- F23-029、030、031 离线精确查询只显示允许的未知操作，不暴露线程。近期列表省略 threadId 仅取创建，指定线程取最近 30 条。历史按更新时间和操作 ID 降序，签名绑定授权作用域及筛选。双端验证 Python 游标签名、切换账号和代次、不同设备续页、并发插入和同时间记录。启用已有 JSON 库的精确浮点解析修复时间戳漂移，3,000 个相邻时间值往返通过。
+- F23-035 双设备并发核对只记一次审计，仍保留 unknown 及 reviewed，允许新操作，同 ID 无重发。竞争专项归 P0-06。
+
+### P0-05C 验证证据
+
+Linux x64 调试程序 `bbd03b12f404501b9a055bb7b3fe6a0e9c386bd3` 的 SHA-256 为 `e1b2e6b2143e9f2538d1709ee53425fc6947860dd2f74be969c5de6f892ed91f`。格式、Clippy、104 项 Rust 单测、57 项 Python 基准、13 项清单与差异单测、schema、前端身份三项和原版回执领域测试 24 项通过。隔离 Codex CLI 双客户端专项通过。差异运行器 114 项仅 H016、H114 已知差距，返回 2。Windows x64 交叉构建和 Apple Silicon 交叉检查与 Zig 补充链接均含测试程序，缺 Apple SDK 与两平台实机。隔离环境可回退至 `0c34bbf`，回退前先核对未决操作。
+
+```bash
+export PYTHONPATH=backend:tests
+for t in write_phases history admission intent delivery crash write_queue final_guard control limits registration http shutdown; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-05b"></a>
 ## 2026-12-28 · P0-05B 登录保护、公开注册与在线授权
 
