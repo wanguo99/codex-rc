@@ -248,6 +248,65 @@ class SessionOrderTests(CatalogFixture):
             """)
         await self.reject(self.request((self.alpha, {T: 1}), (self.beta, {T: 0})), 503)
 
+    async def reorder_during_personal_lock(self, change=None):
+        body = self.request((self.alpha, {T: 1}), (self.beta, {T: 0}))
+        before = self.snapshot()
+        checking = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def observe(*args, **kwargs):
+            loop.call_soon_threadsafe(checking.set)
+            return personal_db(*args, **kwargs)
+
+        with patch("codex_rc.server.session_order.personal_db", observe):
+            async with asyncio.TaskGroup() as tasks:
+                with personal_db(self.repo.path) as blocker:
+                    blocker.execute("BEGIN EXCLUSIVE")
+                    request = tasks.create_task(self.a.patch(ORDER, json=body))
+                    await asyncio.wait_for(checking.wait(), 3)
+                    if change:
+                        change()
+                    else:
+                        # Hold past the old 25 + 50 ms retry budget, measured
+                        # from the first storage check, not from the HTTP call.
+                        await asyncio.sleep(0.15)
+                    self.assertEqual(self.snapshot(), before)
+        for wire in self.wires.values():
+            reads = [params["includedThreadIds"] for method, params in wire.calls if method == "thread/list"]
+            self.assertEqual(reads, [[T]])
+        return request.result()
+
+    async def test_short_personal_lock_commits_and_notifies_each_target_once(self):
+        response = await self.reorder_during_personal_lock()
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.notifications(), {self.alpha: 1, self.beta: 1})
+        for view, target, rank in zip(response.json(), self.ids, (1, 0), strict=True):
+            self.assertEqual(view["revision"], 1)
+            self.assertEqual(view["manualRanks"], {T: rank})
+            self.assertEqual(await self.read(target), view)
+
+    async def test_account_switch_during_personal_lock_rejects_both_targets(self):
+        before = self.snapshot()
+
+        def switch_account():
+            self.wires["beta"].account_id = "other-synthetic-account"
+
+        response = await self.reorder_during_personal_lock(switch_account)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(self.snapshot(), before)
+
+    async def test_revocation_during_personal_lock_rejects_both_targets(self):
+        before = self.snapshot()
+
+        def revoke():
+            with self.repo.db() as db:
+                approval = self.runtime.registry.owned(db, self.identity, self.beta)["id"]
+            self.runtime.registry.revoke(approval)
+
+        response = await self.reorder_during_personal_lock(revoke)
+        self.assertEqual(response.status_code, 404, response.text)
+        self.assertEqual(self.snapshot(), before)
+
     async def test_simultaneous_reorders_have_only_one_winner(self):
         a, b = self.ids
         responses = await asyncio.gather(

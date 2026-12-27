@@ -7,6 +7,9 @@ from contextlib import closing, contextmanager
 
 from fastapi import HTTPException
 
+# Only for uncommitted deletion checks, after releasing the main writer.
+PREFERENCE_RETRY_DELAYS = (0.05, 0.2, None)
+
 
 def personal_busy(error: HTTPException) -> bool:
     cause = error.__cause__
@@ -36,6 +39,11 @@ def personal_db(database, *, timeout=1):
     _ensure_private(path)
     try:
         with closing(sqlite3.connect(path, timeout=timeout)) as db, db:
+            # Concurrent readers can be the first to open a new store. Publish
+            # its entire schema in one commit, without taking a writer lock on
+            # normal reads or making the caller part of the setup transaction.
+            if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
+                db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS appearance(
                 workspace TEXT, user TEXT, data TEXT NOT NULL, PRIMARY KEY(workspace,user))""")
             db.execute("""CREATE TABLE IF NOT EXISTS session_menus(
@@ -65,6 +73,7 @@ def personal_db(database, *, timeout=1):
                 epoch TEXT NOT NULL, pending INTEGER NOT NULL, PRIMARY KEY(target,scope,thread))""")
             db.execute("""CREATE INDEX IF NOT EXISTS thread_deletions_pending
                 ON thread_deletions(pending) WHERE pending=1""")
+            db.commit()
             yield db
     except sqlite3.Error as exc:
         raise HTTPException(503, "个人数据暂时不可用。") from exc

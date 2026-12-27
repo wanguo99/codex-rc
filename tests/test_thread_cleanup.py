@@ -77,7 +77,7 @@ class ThreadCleanupTests(WriteFixture):
     async def test_deleted_before_first_pin_commit_cannot_be_restored_by_stale_list(self):
         await self.delete_during_validation(reading=False)
 
-    async def pin_during_personal_lock(self, during=None):
+    async def pin_during_personal_lock(self, during=None, *, hold=0):
         path = self.base + "/preferences"
         view = (await self.a.get(path)).json()
         checking = asyncio.Event()
@@ -93,6 +93,8 @@ class ThreadCleanupTests(WriteFixture):
                 await asyncio.wait_for(checking.wait(), 2)
                 if during:
                     during(blocker, view)
+                if hold:
+                    await asyncio.sleep(hold)
             reply = await attempt
         return reply, opened.call_count
 
@@ -124,6 +126,13 @@ class ThreadCleanupTests(WriteFixture):
         with self.repo.db() as db:
             self.assertIsNone(db.execute("SELECT 1 FROM central_preferences").fetchone())
 
+    async def test_first_pin_can_outlast_slow_personal_store_initialization(self):
+        before = self.entry.manager.preferences_revision
+        reply, _ = await self.pin_during_personal_lock(hold=0.15)
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json()["revision"], 1)
+        self.assertEqual(self.entry.manager.preferences_revision, before + 1)
+
     async def test_first_pin_rechecks_revision_after_contention(self):
         def peer_write(_db, view):
             with self.repo.db(write=True) as auth:
@@ -150,7 +159,6 @@ class ThreadCleanupTests(WriteFixture):
     async def test_first_pin_rechecks_account_after_contention(self):
         def switch(_db, _view):
             self.wire.account_id = "other-fixture-account"
-            self.entry.usage.cache.clear()
 
         reply, reads = await self.pin_during_personal_lock(switch)
         self.assertEqual((reply.status_code, reads), (409, 1))

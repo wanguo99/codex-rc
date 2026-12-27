@@ -11,7 +11,7 @@ from pydantic import Field, StrictBool, model_validator
 
 from ..domain import Conflict, StaleScope
 from ..session_scan import catalog_page
-from .personal import personal_busy, personal_db
+from .personal import PREFERENCE_RETRY_DELAYS, personal_busy, personal_db
 from .schemas import StrictBody
 from .thread_preferences import MAX_MANUAL_ORDER, MAX_MANUAL_RANK, ThreadId
 
@@ -91,20 +91,7 @@ def _assign_slots(db, owner, targets, records):
 
 
 def _check_connection(service, owner, item, entry, sequence):
-    service.check(owner, item.targetId, entry, item.connectionEpoch)
-    if entry.manager.allowlist:
-        raise Conflict("受限会话范围内不覆盖账户共享偏好。")
-    service.check_removals(entry.manager, item.positions, sequence)
-
-
-async def _check_account(service, owner, item, entry, sequence):
-    # Another target's read or waiting for admission can outlive this grant.
-    _check_connection(service, owner, item, entry, sequence)
-    identity = await entry.usage.account_identity(fresh=True)
-    _check_connection(service, owner, item, entry, sequence)
-    scope = service.scope_key(owner, item.targetId, ":".join(identity) if identity else None)
-    if not scope or not hmac.compare_digest(scope, item.scope):
-        raise StaleScope("账户作用域已变化。")
+    service.check_write(owner, item.targetId, entry, item.connectionEpoch, item.positions, sequence)
 
 
 async def _validate_rows(service, owner, item, entry, sequence):
@@ -169,10 +156,10 @@ async def write_session_order(service, owner, body, slots):
 
     # Only retry an uncommitted storage check. Never repeat membership reads
     # after a personal-store lock or issue a second write after a commit.
-    for delay in (0.025, 0.05, None):
+    for delay in PREFERENCE_RETRY_DELAYS:
         for item, entry, sequence in checks:
             async with slots.acquire(owner.user_id, item.targetId, readonly=False):
-                await _check_account(service, owner, item, entry, sequence)
+                await service.recheck_write(owner, item.targetId, entry, item, item.positions, sequence)
         try:
             records = _commit(service, owner, body, checks)
             break

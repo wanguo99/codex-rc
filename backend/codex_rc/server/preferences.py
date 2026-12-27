@@ -17,7 +17,7 @@ from ..rpc import RpcError
 from .appearance import read_appearance
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
-from .personal import personal_busy, personal_db, thread_deleted
+from .personal import PREFERENCE_RETRY_DELAYS, personal_busy, personal_db, thread_deleted
 from .session_order import SessionOrderWrite, write_session_order
 from .thread_store import ThreadStore
 from .thread_preferences import (
@@ -109,6 +109,22 @@ class PreferenceService:
         # by the reader. CAS alone cannot detect a deletion before the first pin.
         if any(manager.removed_at.get(ident, 0) > sequence for ident in identities):
             raise StaleScope("会话已变化，请刷新后重试。")
+
+    def check_write(self, owner, target, entry, epoch, ids, sequence):
+        self.check(owner, target, entry, epoch)
+        if entry.manager.allowlist:
+            raise Conflict("受限会话范围内不覆盖账户共享偏好。")
+        self.check_removals(entry.manager, ids, sequence)
+
+    async def recheck_write(self, owner, target, entry, expected, ids, sequence):
+        # Waiting for a different target or the personal DB can outlive this
+        # grant. The normal account read cache is not sufficient here.
+        self.check_write(owner, target, entry, expected.connectionEpoch, ids, sequence)
+        identity = await entry.usage.account_identity(fresh=True)
+        self.check_write(owner, target, entry, expected.connectionEpoch, ids, sequence)
+        scope = self.scope_key(owner, target, ":".join(identity) if identity else None)
+        if not scope or not hmac.compare_digest(scope, expected.scope):
+            raise StaleScope("账户作用域已变化。")
 
     def stored(self, db, owner, target, scope):
         row = db.execute(
@@ -214,14 +230,13 @@ class PreferenceService:
                     for t in page.get("data", [])
                     if t.get("id") in ids and m.eligible(t) and not t.get("ephemeral")
                 )
-        self.check_removals(m, refs, sequence)
+        self.check_write(owner, target, entry, epoch, refs, sequence)
         if refs - valid:
             raise Conflict("部分会话不在当前账户的授权目录中。")
-        self.check(owner, target, entry, epoch)
         # The deletion check may collide with another connection initializing
         # the personal store. Release the repository lock before waiting. Never
         # repeat thread/list or replay a completed write.
-        for delay in (0.025, 0.05, None):
+        for delay in PREFERENCE_RETRY_DELAYS:
             try:
                 self._commit_preferences(owner, target, scope, revision, data, added)
                 break
@@ -229,10 +244,7 @@ class PreferenceService:
                 if delay is None or not personal_busy(exc):
                     raise
             await asyncio.sleep(delay)
-            self.check(owner, target, entry, epoch)
-            if await self.scope(owner, target, entry, epoch) != scope:
-                raise StaleScope("账户作用域已变化。")
-            self.check_removals(m, refs, sequence)
+            await self.recheck_write(owner, target, entry, body, refs, sequence)
         m.preferences_revision += 1
         m.changed()
         return self.view(target, epoch, scope, revision + 1, data)
