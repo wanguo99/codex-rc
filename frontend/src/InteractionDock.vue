@@ -689,6 +689,7 @@ let observedWorkspace: Element | null = null
 let observedEditor: HTMLElement | null = null
 let observedComposer: HTMLElement | null = null
 let observedLayout: HTMLElement | null = null
+let observedTranscript: Element | null = null
 let stopObservingViewport: (() => void) | undefined
 let timer = 0
 let boundsPointer: number | null = null
@@ -721,6 +722,14 @@ function updateBounds() {
     if (editor) observer?.observe(editor)
     if (observedComposer && observedComposer !== editor) observer?.observe(observedComposer)
     if (observedLayout && observedLayout !== observedComposer) observer?.observe(observedLayout)
+  }
+  // The status bar below the composer can move it without resizing it or the
+  // chat. Only observe the flexible viewport, never its streaming content.
+  const transcript = observedLayout?.querySelector('.transcript-wrap') ?? null
+  if (transcript !== observedTranscript) {
+    if (observedTranscript) observer?.unobserve(observedTranscript)
+    observedTranscript = transcript
+    if (transcript) observer?.observe(transcript)
   }
   const answering = answerInputOpen.value
   const reviewing = panelMode.value === 'approval'

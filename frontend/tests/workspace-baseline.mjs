@@ -76,6 +76,23 @@ for (const [name, hasTouch, dimensions] of profiles) {
       const capture = async (screen) => {
         const viewport = page.viewportSize()
         const filename = [name, screen, viewport.width, viewport.height].join('-') + '.png'
+        // A retained hover after rotating WebKit can otherwise highlight a
+        // different control in each shot. Leave touch activation unchanged.
+        await page.mouse.move(viewport.width - 1, 1)
+        if (screen === 'chat') {
+          await page.getByRole('region', { name: '待处理交互', exact: true }).waitFor()
+          // Wait for the ResizeObserver to fit the card above this editor.
+          // Record a failure if the anchor never converges after a resize.
+          await page.waitForFunction(
+            () => {
+              const stack = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
+              const editor = document.querySelector('.composer .composer-input')?.getBoundingClientRect()
+              return stack && editor && Math.abs(editor.top - stack.bottom - 8) < 2
+            },
+            undefined,
+            { timeout: 4000 },
+          )
+        }
         await page.evaluate(async () => {
           await document.fonts.ready
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))

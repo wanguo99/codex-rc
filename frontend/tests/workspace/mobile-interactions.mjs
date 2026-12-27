@@ -391,3 +391,38 @@ test('chat: mobile swipes with the menu preference open only the current menu or
     },
   )
 })
+
+test('W18-584: a changing status bar moves the approval anchor without a window resize', async () => {
+  await loggedIn(async ({ page, sessionRow, interactionWrites, commandWrites }) => {
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const status = page.locator('.chat .session-status-bar')
+    await status.waitFor()
+    await page.getByRole('region', { name: '待处理交互', exact: true }).waitFor()
+    const editor = page.locator('.chat .composer-input')
+    const box = () => editor.boundingBox()
+    const aligned = () =>
+      page.waitForFunction(
+        () => {
+          const top = document.querySelector('.chat .composer-input').getBoundingClientRect().top
+          const bottom = document.querySelector('.interaction-window-stack').getBoundingClientRect().bottom
+          return Math.abs(top - bottom - 8) < 2
+        },
+        undefined,
+        { timeout: 4000 },
+      )
+    // Establish a settled starting layout, then change only the sibling height.
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+    await aligned()
+    const before = await box()
+    await status.evaluate((node) => (node.style.marginTop = '53px'))
+    await aligned()
+    const raised = await box()
+    assert.equal(raised.height, before.height)
+    assert.ok(Math.abs(before.y - raised.y - 53) < 1)
+    await status.evaluate((node) => node.style.removeProperty('margin-top'))
+    await aligned()
+    assert.equal((await box()).y, before.y)
+    assert.deepEqual(interactionWrites, [])
+    assert.deepEqual(commandWrites, [])
+  })
+})
