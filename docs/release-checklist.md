@@ -175,3 +175,13 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-asgi.py --seconds 259200 --a
 - 三个 Linux 包的 README 均包含 GPLv3 全文和对应源码链接，程序摘要与 evidence.json 相符。匿名下载公开源码后，`check-release-source.py` 核对 Git 树的 745 个文件、内容及执行标记通过。
 - 以公开 rc.1 为前序的构建复核了 122 项第三方声明，含 81 份不同文本。唯一缺少包内许可的是 http_ece 1.2.1。安装模块与[固定上游提交](https://github.com/martinthomson/encrypted-content-encoding/tree/676b0096206abc8b7689ea714c920a3c9a1d32dc/python/http_ece)逐字节一致，[仓库许可副本](../packaging/notices/http_ece-1.2.1.LICENSE)与上游仅相差文件末尾的空行。正式分发前仍需核对声明、对应源码和下载页。
 - 24 小时基准已启动，72 小时长稳待基准通过。真实审批、Windows 目标、移动设备完整流程、人工无障碍、独立安全复核及冻结包复验仍待完成。
+
+<a id="release-005"></a>
+### 2026-12-27 v0.0.5 正式发布
+
+[GitHub 正式版](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.5)已标为 Latest，标签指向 `3e168c4a9ef2823a4bfc2e56483a28da658ba13c`。[Linux 发行工作流](https://github.com/wanguo99/codex-rc/actions/runs/52080299323)构建、Ubuntu 22.04 和 24.04 归档复验、发布通过。[主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/52080299021)单独记录。
+
+- 从 GitHub 下载四个公开文件，核对签名清单、SHA256SUMS、包内清单和单文件。Linux x86_64 归档 SHA-256 为 `cd859fc854d81e11f2cc51164bcb92b919de82ed0f037ab0bccd832f50d7e50c`，程序 SHA-256 为 `725cfce1107c3b3637a2769f2ffe7986a9f3abd3874043889c7b596a81e49917`。对应源码归档与标签的 746 个文件内容及执行标记一致。复核 122 项第三方声明、81 份不同许可文本和上节所列 http_ece 许可副本。程序未打入 ImageMath。
+- 以公开 v0.0.5-rc.1 为前序，稳定通道发现匹配的 v0.0.5。实包复测首次遇到首页摘要不匹配。构建清单记录前序打包前的首页，公开旧包另带一行构建标记。补充核对旧包提交、实际首页摘要及精确标记，去掉该标记后与前序摘要一致。保留原始文件与签名，92 个前序资源逐一比对通过。隔离首启、HTTPS/WSS、改密、升级、回退均通过。
+- v0.0.4 使用[离线迁移](central-m7-operations.md#offline-schema-23)。[7002 专用更新包](usr-local-deployment-handoff.md#staged-005)的前序与 GitHub 包不同。
+- [发行说明](releases/v0.0.5.md)已披露依赖告警、未完成的长稳、真实审批、Windows、手机真机、人工无障碍及独立安全复核。此前基准使用 `b4df5dc`，不能作为正式版长稳通过的证据。
