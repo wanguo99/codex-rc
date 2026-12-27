@@ -10,7 +10,7 @@
 
 三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。本轮在 Linux 上构建和运行隔离测试。Windows 与 macOS 的交叉编译记录对应此前的 `427337c0` 工作台，两者仍待原生实机验收。此前 Mac 试用包的最低系统标记为 macOS 13.0。两端试用包均未做开发者签名或公证。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
 
-**已知兼容性问题**　配合主线 `7fa96714` 工作台使用时，设置面板保存会收到 HTTP 422。即使只改主题、正文宽度或交互提醒，也不能确认已保存。请参阅[实测范围](feature-inventory/updates/7fa96714.md)。
+**已知兼容性问题**　配合主线 `d2af81d9` 的 0.0.5 工作台使用时，Rust 试用程序仍标记为 0.0.4。会话手动排序无法保存，返回 HTTP 405。设置面板保存返回 HTTP 422，即使只改主题也无法保存。参阅[本轮主线增量与实测范围](feature-inventory/updates/d2af81d9.md)。
 
 ## 首次启动
 
@@ -117,13 +117,15 @@ self_ssh_socket = "windows-default"
 | `partial` | 已有实现中仍待补齐的部分，例如附件、按当前轮次连发、归档阅读位置、专用密钥连接和逐题关闭异步提问。 |
 | `websocket` | 实时增量恢复协议和独立终端的支持边界。 |
 
-通过身份与对象检查后的占位响应带有 `X-RC-Stub: true`。额度、模型等查询返回不可用状态。会话列表支持筛选，搜索历史正文会提示有内容未能检查。删除诊断将活跃引用数保留为未知。未实现的写操作及无法安全给出空结果的查询返回 HTTP 422 和 `NOT_IMPLEMENTED`，并标记 `before_dispatch`，不会生成操作回执或调用原生写接口。工作台对 5xx 读取会按网络故障重试，因此这里使用明确的 4xx 响应。
+主线有 94 条 HTTP v2 路径、114 个操作。Rust 注册了 113 个，含 17 个类型化占位、41 个明确拒绝、15 个登记为部分实现的操作。`PATCH /api/v2/session-order` 缺少路由，也不在 `--list-stubs` 中。即使只在一个 SSH 账号内换位，工作台也会调用此方法。四次拖动或键盘换位实测均为 405，重新读取后恢复原序。见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+
+通过身份与对象检查后的占位响应带有 `X-RC-Stub: true`。额度、模型等查询返回不可用状态。会话列表支持筛选，搜索历史正文会提示有内容未能检查。删除诊断将活跃引用数保留为未知。已登记为拒绝的写操作及无法安全给出空结果的查询返回 HTTP 422 和 `NOT_IMPLEMENTED`，并标记 `before_dispatch`，不会生成操作回执或调用原生写接口。工作台对 5xx 读取会按网络故障重试，因此这里使用明确的 4xx 响应。
 
 清单仅汇总声明的占位与部分实现。`PUT /api/v2/appearance` 已有处理器，但 Rust 目前不识别原版工作台提交的 `sessionMenuActions` 和 `sessionMenuOrder`，会在字段解析时返回 422。此项未登记为占位，具体结果见[隔离探针](feature-inventory/crosscheck.md#原版设置面板兼容性)。旧外观读取、设备本地布局和会话置顶走各自路径。
 
 ## 开发与构建
 
-Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5-rc.1`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息，无法据此确定内嵌前端的 Git 提交。复现时请同时记录程序和前端构建来源。
+Rust 在 [`rust/src`](../rust/src/) 独立实现 HTTP、WSS、SSH 和会话逻辑，运行时不启动 Python 服务。构建时直接内嵌主线 [Vue 工作台](../frontend/src/) 的 `frontend/dist`。本阶段保留主线完整的 `frontend/`、Python 服务和 [v2 源契约](api-v2.json)。本轮 Web 版本为 `0.0.5`，Rust 程序包为 `0.0.4`。`--package-info` 可核对 CLI 包信息，无法据此确定内嵌前端的 Git 提交。复现时请同时记录程序和前端构建来源。
 
 同步主线时用 `git diff --exit-code main HEAD -- frontend/` 核对已提交的前端目录。按 [Rust 占位清单](../rust/src/stubs.rs) 逐项实现后，移除对应的占位登记，补充授权、成功、失败和操作核对测试。缺少的接口必须逐项处理，不为未知路径统一返回空数据。
 
@@ -162,6 +164,8 @@ PYTHONPATH=backend .venv/bin/python -B scripts/export-rust-schema.py --check
 PYTHONPATH=backend:tests .venv/bin/python -B scripts/test-rust-server.py "$RC" --browser --native --proxies
 bash scripts/test-rust-native.sh "$RC"
 ```
+
+**当前冒烟结果**　第二条命令的原版接口检查在新增排序方法处中止，匿名请求期望 401，实际得到 405。其后的场景另用[隔离补测](../scripts/feature-inventory/probe_routes.py)调用。原版整组仍未通过，独立双客户端脚本已通过。复测命令及证据见[验证批次](feature-inventory/crosscheck.md#验证批次)。
 
 - `--browser` 从真实 HTTPS 页面登录，打开会话、人工处理请求并发送消息。`--native` 使用独立的 Codex 配置和前台 App Server 验证创建与断开。`--proxies` 在 Docker 内部网络验证双地址 HTTPS、主机指纹确认、两种代理命令、缺失探测、多账号隔离及目录选择。Windows 和 macOS 目标由 Linux 测试程序模拟。
 - `test-rust-native.sh` 在禁用外部网络的容器内运行官方 Linux CLI、两个客户端和本地合成模型，检查运行中会话接入、问答和审批重放、原终端联动、追加消息与手动恢复。需要时用 `CODEX_BIN` 指定 Linux x64 原生可执行文件。测试不挂载个人 Codex 目录，不使用真实模型账号。

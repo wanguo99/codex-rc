@@ -12,8 +12,8 @@ tests/test_artifact_inventory.py|38-44|F24-090
 tests/test_artifact_inventory.py|114-124|F24-090
 tests/test_artifact_inventory.py|126-131|F24-090
 tests/test_binary_release.py|119-124|F24-076
-tests/test_build_diagnostics.py|13-28|F24-126
-tests/test_build_diagnostics.py|39-55|F24-127
+tests/test_build_diagnostics.py|31-46|F24-126
+tests/test_build_diagnostics.py|78-94|F24-127
 tests/test_linux_release.py|89-93|F24-100
 tests/test_preference_slots.py|165-184|F21-022
 tests/test_release_inventory.py|42-45|F24-100

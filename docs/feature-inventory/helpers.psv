@@ -1,6 +1,6 @@
 frontend/tests/auth-call-inventory.mjs|核对身份查询入口清单和允许的引用次数
 frontend/tests/auth-schedule-baseline.mjs|拦截登录、目录和工作台消息，比较启动与重连的身份调用预算
-frontend/tests/browser-receipts.mjs|核对双设备协作模式、发送前竞态和创建回执的浏览器观测
+frontend/tests/browser-receipts.mjs|核对双设备会话排序与菜单同步、目标用量及重拟、协作模式、发送前竞态和创建回执的浏览器观测
 frontend/tests/commercial-ui/composer.test.mjs|准备图片附件输入并等待编辑器可用
 frontend/tests/feedback.mjs|检查外部反馈链接、诊断摘要和复制内容
 frontend/tests/fixture-browser.mjs|限制夹具使用可识别的测试浏览器

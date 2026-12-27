@@ -111,6 +111,7 @@
     return el('span', 'grade', esc(text))
   }
   const listSearch = new Map()
+  const runNotes = new Map(d.tables.runs.rows.map((row) => [row[0], row[5]]))
   const norm = (s) => s.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ')
   const searchIndex = d.rows.map((row) => {
     const id = row[0]
@@ -123,6 +124,9 @@
         ...d.meta[id],
         ...pointers.map((k) => k + ' ' + (d.names[k] || '')),
         ...d.cases[id].map((ref) => ref[5]),
+        ...(d.mainChecks[id] || []).map((name) => name + ' ' + runNotes.get(name)),
+        d.observations[id] || '',
+        d.orderObservations[id] || '',
         ...(d.special[id] || []),
       ].join(' '),
     )
@@ -658,8 +662,15 @@
       box('失败与保护', paragraph(row[8])),
     ]
     const delta = upgrades.get(id)
+    for (const name of d.mainChecks[id] || []) {
+      const link = `<a href="#evidence?tab=runs&amp;q=${encodeURIComponent(name)}">查看 ${esc(name)} 验证批次</a>`
+      details.unshift(box('主线隔离验证 · ' + name, paragraph(runNotes.get(name)) + link, true))
+    }
     if (d.observations[id]) {
       details.unshift(box('Rust 隔离探针 · APPEAR', paragraph(d.observations[id]), true))
+    }
+    if (d.orderObservations[id]) {
+      details.unshift(box('Rust 隔离探针 · ORDER', paragraph(d.orderObservations[id]), true))
     }
     if (delta) {
       const verdict = delta[3] && delta[3] !== delta[4] ? ` · Rust ${delta[3]} → ${delta[4]}` : ''

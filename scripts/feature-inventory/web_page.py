@@ -24,6 +24,26 @@ def view(title, note, head, rows, filters=(), refs=(), wide=()):
     return dict(title=title, note=note, head=head, rows=list(rows), filters=filters, refs=refs, wide=wide)
 
 
+def main_checks(r):
+    """Link supplementary observations without adding them to product test totals."""
+    result = r.proof.results
+    batches = {
+        "STAMP": [result["predecessor"]["id"]],
+        "DRAFT": ["F21-042", "F22-035"],
+        "PAGING": ["F21-030", "F22-036"],
+        "TIMEOUT": [case["id"] for case in result["supplementary"]["timeout"]],
+        "LIMIT": [case["id"] for case in result["supplementary"]["limits"]],
+        "UPGRADE": ["F24-143", "F24-145", "F24-147", "F24-148", "F24-151"],
+    }
+    checks = {}
+    for code, features in batches.items():
+        require(r.proof.runs[code][2] == "通过", f"补充验证状态变化 {code}")
+        for feature in dict.fromkeys(features):
+            require(feature in r.by_id, f"补充验证编号未知 {feature}")
+            checks.setdefault(feature, []).append(code)
+    return checks
+
+
 def payload(r):
     api = [row for row in r.routes if row[0] == "HTTP v2"]
     others = [row for row in r.routes if row[0] != "HTTP v2"]
@@ -35,7 +55,7 @@ def payload(r):
     tables = {
         "http": view(
             "HTTP v2",
-            "注册只表示存在处理入口。显式部分按 Rust 自报分类，另列源码和实测差异。新版外观写入虽有注册，原版页面仍会收到 422。",
+            "手动排序未注册，实测返回 405。外观写入虽已注册，新版页面仍收到 422。显式部分按 Rust 自报分类，具体差异见逐项记录。",
             INTERFACE_HEAD,
             api,
             [(1, "全部方法"), (6, "全部路由分类")],
@@ -177,6 +197,8 @@ def payload(r):
         special={k: v for k, v in sorted(r.blockers.items()) if v},
         batches={key: record[1] for key, record in r.proof.runs.items()},
         observations=r.observations,
+        orderObservations=r.order_observations,
+        mainChecks=main_checks(r),
         tables=tables,
     )
 

@@ -15,6 +15,7 @@ STUB = re.compile(r'\(Method::([A-Z]+),\s*"([^"]+)",\s*(\w+)\)')
 ROUTE = re.compile(r'\.route\(\s*"(/[^"]+)",\s*')
 METHOD = re.compile(r"(?:axum::routing::)?(get|post|delete|patch|put)\(\s*([\w:]+|\|)")
 EXTRA = "POST /api/v2/enroll-macos-ssh"
+MISSING_HTTP = {"PATCH /api/v2/session-order"}
 
 
 def shape(key):
@@ -78,9 +79,12 @@ def rust_routes():
         key = standard[shape(entry["method"] + " " + entry["path"])]
         require(found[key][3] == "注册", f"异常部分实现 {key}")
         found[key][3] = "显式部分"
+    expected = set(standard.values()) - {"WS /api/v2/terminal"}
+    missing = expected - found.keys()
+    extra = found.keys() - expected
     require(
-        found.keys() - {EXTRA} == set(standard.values()) - {"WS /api/v2/terminal"},
-        "Rust 路由集合变化，请检查注册表和声明",
+        missing == MISSING_HTTP and extra == {EXTRA},
+        f"Rust 路由集合变化，请检查注册表和声明。未注册 {sorted(missing)}，扩展 {sorted(extra)}",
     )
     require(EXTRA in found, "缺少独立 Mac 扩展")
     return found, data
@@ -97,7 +101,10 @@ def audit(binary=None):
             )
         )
         require(data == actual, "编译后路由清单与源码不一致")
-    print(Counter(v[3] for k, v in registered.items() if k not in WS and k != EXTRA))
+    counts = Counter(v[3] for k, v in registered.items() if k not in WS and k != EXTRA)
+    counts["未注册"] = len(MISSING_HTTP)
+    require(counts.total() == BASE["operations"], "Rust 路由分类数量不符")
+    print(counts)
     print(
         len(main), "main route decorators including public entry points", len(data["websocket"]), "WS records"
     )

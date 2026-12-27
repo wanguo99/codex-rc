@@ -11,7 +11,8 @@
 - [前后端并行开发交接](rust-parallel-handoff.md)说明两个开发工作树的分工、接口核对与联调。
 - [Rust 命令行服务试用指南](rust-rc-server.md)介绍三平台构建、独立状态目录、本机 SSH、Mac 多账号和隔离验证。
 - [主线全功能盘点与 Rust 对照](feature-inventory/README.md)包含[离线网页](feature-inventory/index.html)、[功能表](feature-inventory/features.csv)、[差距与依赖顺序](feature-inventory/gaps.md)、[代码核销](feature-inventory/coverage.md)和[验证边界](feature-inventory/crosscheck.md)。
-- [主线 427337c0 至 7fa96714 的功能变化](feature-inventory/updates/7fa96714.md)按提交说明移动终端、菜单同步、目标重拟与外观保存兼容性，附[逐文件审查](feature-inventory/updates/7fa96714-files.csv)和[逐功能变化](feature-inventory/updates/7fa96714-features.csv)。
+- [主线 7fa96714 至 d2af81d9 的功能变化](feature-inventory/updates/d2af81d9.md)覆盖手机全屏菜单、跨账号排序、离线升级、Linux 0.0.5 发布和前版首页核验，附[逐文件审查](feature-inventory/updates/d2af81d9-files.csv)、[逐功能变化](feature-inventory/updates/d2af81d9-features.csv)与 [Rust 接口验证结果](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+- [上轮主线 427337c0 至 7fa96714 的功能变化](feature-inventory/updates/7fa96714.md)按提交说明移动终端、菜单同步、目标重拟与外观保存兼容性，附[逐文件审查](feature-inventory/updates/7fa96714-files.csv)和[逐功能变化](feature-inventory/updates/7fa96714-features.csv)。
 - [Codex Gateway 等八个项目的逐项方案对照](feature-inventory/comparison/README.md)按相同功能编号分析现有取舍，附[建议表](feature-inventory/comparison/recommendations.csv)、[源码证据](feature-inventory/comparison/evidence.csv)和建议验证的场景。
 - [Windows 目标接入](getting-started.md#windows-原生目标)说明如何从 Linux 服务接入 Windows 上的 Codex。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。

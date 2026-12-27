@@ -50,11 +50,11 @@ def overview(r):
 
 ## 本次主线更新
 
-主线从 `{u["previousMain"][:8]}` 快进到 `{r.upgrade.key}`。将这 {u["commits"]} 次主线提交合并进后端分支，合并提交 `{s["rust"][:8]}` 的第一父提交是原后端 `{u["previousInventory"][:8]}`，第二父提交是主线 `{r.upgrade.key}`。主线没有引入 Rust 代码。
+主线从 `{u["previousMain"][:8]}` 快进到 `{r.upgrade.key}`。后端分支分三次合入这 {u["commits"]} 个主线提交。最后一次合并 `{s["rust"][:8]}` 的第一父提交是已同步前十次提交的后端 `{u["previousInventory"][:8]}`，第二父提交是主线 `{r.upgrade.key}`。主线没有引入 Rust 代码。[上轮记录](updates/7fa96714.md)保留当时的验证范围。
 
 [逐提交说明]({ref}.md) · [提交表]({ref}-commits.csv) · [{len(r.upgrade.changes)} 个变更文件]({ref}-files.csv) · [{len(r.upgrade.delta)} 项功能及依据变化]({ref}-features.csv) · [编号复核]({ref}/numbering.psv)
 
-**优先关注新版外观保存。** 原版工作台只改主题也提交两组菜单数据，当前 Rust 处理器拒收请求并返回 HTTP 422。按新版请求复核后，{changes["Rust 判定变化"]} 项旧功能从「已实现」改为「部分实现」。见 [运行证据与限制](crosscheck.md) 和 [Rust 差距](gaps.md)。
+**原版工作台的两处写入问题。** 单目标和多目标排序统一调用 `PATCH /api/v2/session-order`。Rust 缺少该路由，实际返回 405，拖动和键盘换位这 {changes["Rust 判定变化"]} 项从「部分实现」调整为「未实现」。原版冒烟在此中止。上轮发现的整包外观保存 422 仍可复现。见 [运行证据与限制](crosscheck.md) 和 [Rust 差距](gaps.md)。
 
 {effects}
 
@@ -80,7 +80,7 @@ def overview(r):
 
 {grades}
 
-各列按同一批功能独立计算，不能相加。综合按最强已登记证据展示。主线列含独立前端和模拟后端。Rust 列只计算固定快照中 Rust 专用文件的测试关联。额外的[外观兼容探针](crosscheck.md#原版设置面板兼容性)独立展示，不把共享前端或 Python 通过结果算给 Rust。反向匹配的测试声明单独标记。用例自身通过时，若只核对了测试夹具或相邻行为，功能只记间接关联。[证据范围](evidence-scope.psv)逐项说明本轮复查确认的限制。
+各列按同一批功能独立计算，不能相加。综合按最强已登记证据展示。主线列含独立前端和模拟后端。Rust 列只计算固定快照中 Rust 专用文件的测试关联。[排序和升级专项](crosscheck.md#会话排序与原版接口回归)与[外观探针](crosscheck.md#原版设置面板兼容性)分别展示。共享前端或 Python 通过结果不计入 Rust。反向匹配的测试声明单独标记。若用例只核对夹具或相邻行为，功能只记间接关联。[证据范围](evidence-scope.psv)逐项说明限制。
 
 实现判定中的「待核实」只用于暂不能判断代码状态的条目。另有 **{s["open"]} 组运行条件或专项证据**待核实，见 [专项列表](crosscheck.md#待核实场景) 和 [逐项明细](open.csv)。其中包括尚未完成的 Windows 和 Apple Silicon 实机验证。
 
@@ -143,9 +143,11 @@ def gaps(r):
 
 ## 首期可用范围
 
-**本轮兼容性变化。** 先核对 {feature("F21-001")} 的 `PUT /api/v2/appearance`。旧字段可保存，新工作台携带任一菜单字段时 Rust 返回 422。建议保持严格校验，同时补齐两区列表、区分缺省与显式清空、同修订写入和按主体发出通知。需要结合 {feature("F21-085")}、{feature("F21-088")} 和 {feature("F21-092")} 验证丢回执、旧客户端与提醒撤回。该问题影响已交付的设置入口，建议在全面迁移个人功能前处理。
+**先恢复原版工作台的写入兼容性。** {feature("F21-030")} 和 {feature("F21-031")} 的新保存方法尚未注册，原版 Rust 冒烟中止。单目标也走新接口。先补齐鉴权及明确的未支持响应，再核对账号、删除标记、分区、容量和修订，整组提交后才通知。只有真实保存、回读和冲突回滚都符合预期，才能算换位可用。
 
-本轮增加 {s["upgrade"]["categories"]["新增"]} 个行为编号。其中 {s["upgrade"]["newStatus"]["前端直接复用"]} 项属于可复用的页面行为。其余涉及 {feature("F18-095")} 的用量补读、{feature("F18-107")} 的空闲重拟、{feature("F21-098")} 的个人库忙时重试等。终端打开仍受 {feature("F20-001")} 限制。详见 [逐项变化](updates/{r.upgrade.key}-features.csv)。
+{feature("F21-001")} 的 `PUT /api/v2/appearance` 在新工作台携带任一菜单字段时仍返回 422。保留严格校验，补齐两区列表、区分缺省与显式清空、同修订写入和按主体发出通知。结合 {feature("F21-085")}、{feature("F21-088")} 和 {feature("F21-092")} 验证丢回执、旧客户端与提醒撤回。
+
+本轮增加 {s["upgrade"]["categories"]["新增"]} 个行为编号。其中 {s["upgrade"]["newStatus"]["前端直接复用"]} 项可直接复用工作台及其构建，其他条目包括 {feature("F21-128")} 的多目标事务、{feature("F21-129")} 的隐藏位置保留、{feature("F13-029")} 的图片解码限制和 {feature("F24-142")} 的离线升级入口。首期只用新目录。详见 [逐项变化](updates/{r.upgrade.key}-features.csv)。
 
 **优先核对多设备写入和原生交互边界。** Linux 隔离双客户端能够演示发送、指定轮次追加、审批、提问、手动恢复。仍需补齐目录及写出前授权复核、回执与重连语义、增量恢复、交互边界，并在两个新平台复验。真实 Windows 和 macOS 运行结论保留在[待核实场景](crosscheck.md#待核实场景)。
 
@@ -153,7 +155,7 @@ def gaps(r):
 
 ## 路由与行为分别计数
 
-- 主线 {s["httpPaths"]} 条 OpenAPI 路径共 {sum(counts.values())} 个方法。Rust 有 {counts["占位响应"]} 个类型化占位、{counts["明确拒绝"]} 个明确拒绝、{counts["显式部分"]} 个自报缺项和 {counts["注册"]} 个其余已注册处理器。最后一组还需查看鉴权、数据、竞态和失败行为，不能当作全部功能通过。
+- 主线 {s["httpPaths"]} 条 OpenAPI 路径共 {sum(counts.values())} 个方法。Rust 已注册 {sum(counts.values()) - counts["未注册"]} 个，包括 {counts["占位响应"]} 个类型化占位、{counts["明确拒绝"]} 个明确拒绝、{counts["显式部分"]} 个自报缺项和 {counts["注册"]} 个其余处理器。另有 {counts["未注册"]} 个未注册方法。处理器还需核对鉴权、数据、竞态和失败行为。
 - 工作台事件通道已有处理，缺少 `transcriptRecoveryV1` 等能力。独立 SSH 终端通道未启用。消息、二进制、关闭和控制边界按 [WebSocket 表](websocket.csv) 单独跟踪。
 - `POST /api/v2/enroll-macos-ssh` 是 Rust 扩展，不在主线 {sum(counts.values())} 项中。原版工作台新增 SSH 连接时可使用已配置的 Mac 主机公钥，手动选择系统的首次确认框仅列出 Linux 和 Windows。独立登记扩展的模拟结果不能证明 Mac 真机或全部互联方向可用。
 - 共用界面本身的显示和交互可以直接复用。其输入来源缺失时，具体用户路径仍可能不可用，例如摘要不含 `lastAgentVersion` 时未读筛选和自动已读受影响。参见 {feature("F09-029")}、{feature("F21-027")} 和 {feature("F21-029")}。
@@ -253,6 +255,10 @@ def coverage(r):
 
 
 def crosscheck(r):
+    order_probes = md_table(
+        ["编号", "操作", "Rust 隔离观察"],
+        ([feature(k), r.by_id[k][1], v] for k, v in r.order_observations.items()),
+    )
     probes = md_table(
         ["编号", "操作", "Rust 隔离观察"], ([feature(k), r.by_id[k][1], v] for k, v in r.observations.items())
     )
@@ -303,11 +309,30 @@ def crosscheck(r):
 
 ## 验证批次
 
-两项结果需要单独看。原版工作台更改主题在隔离 Rust 服务复现 422，详见 [请求字段对照](updates/{r.upgrade.key}.md)。另一次主线计划同步探针等待设置回执 12 秒后超时，定向复测与整组重跑通过，首轮失败原因待查。下表保留三次记录，静态用例只统计一次。
+原版 Rust 冒烟在排序方法上失败。补测、排序和外观探针分批列出。主线 `{r.upgrade.key}` 上，工作台原入口串行与按 34 个文件分组运行各通过 374 项，含原先波动的触摸排序用例。手机交互文件在 Chromium、WebKit 和 Firefox 各通过 3 项。打包及发行专项 27 项包含于 Python 回归，以上重跑不另计用例。三种浏览器各自执行主线六个跨端场景，均通过。上轮计划同步首测超时保留在[历史记录](updates/7fa96714.md)。
+
+**较早批次的触摸排序有波动。** `3e168c4a` 的两组前端测试曾在构建完成前启动，缺少静态目录。构建完成后的 Chromium 工作台串行运行 374 项，通过 373 项、超时 1 项。按相同 34 个文件分组重跑全部通过。触摸排序单独跑一次通过，随后 10 次里有 1 次同处超时。`{r.upgrade.key}` 的[分页对照](../../scripts/feature-inventory/probe-touch-order.mjs)确认，列表可以在提前读取下一页后有 4 行。此时置顶两行顺序与刷新保存仍正确，原测试要求的 3 行总数不再成立。详见[本轮分析](updates/{r.upgrade.key}.md)。原始失败和额外复测不相互抵消，用例声明只统计一次。
 
 {run_rows}
 
 无障碍扫描保留的人工检查项为 {", ".join(f"`{key}`" for key in result["accessibilityIncomplete"])}。WebKit 运行在 Linux，未以此认定 Safari 或 macOS 实机验收通过。
+
+## 会话排序与原版接口回归
+
+原版 [Rust 接口检查](../../scripts/rust_stubs.py)要求匿名访问每个受保护方法返回 401。在 `PATCH /api/v2/session-order` 收到 405 后中止。[独立补测](../../scripts/feature-inventory/probe_routes.py)逐一核对全部 {sum(r.stats["http"].values())} 个方法，只有排序与预期不同，再单独执行可运行的子场景。整组状态仍为未通过。
+
+[原版页面操作](../../scripts/feature-inventory/probe-order.mjs)与[服务回读](../../scripts/feature-inventory/probe_order.py)使用两条历史行。双目标情形让两行使用同一个原生会话 ID。请求都能通过主线请求模型校验，失败后按目标读取偏好恢复，没有调用历史恢复、新建或发送。
+
+{order_probes}
+
+主线另有四组隔离补测，不计入主线单测声明总数。
+
+- [排序超时与并发名额](../../scripts/feature-inventory/probe_order_timeout.py)使用原计时设置和模拟原生传输。整次排序在 {result["supplementary"]["timeout"][0]["elapsedMs"] / 1000:.3f} 秒返回 503。目标占满时，另一笔排序等待 {result["supplementary"]["timeout"][1]["waitMs"]} 毫秒收到 429，空闲目标仍可读。两次拒绝均未改动偏好，名额最终全部释放。
+
+- [排序边界](../../scripts/feature-inventory/probe_order_limits.py)共 9 组。目标在初检时已离线、保留缓存换号、两种容量上限、临提交时账号变更或退出、安全整数耗尽均为 409。目录读取中连接异常为 503。8 组拒绝均未改变主库偏好、修订或管理器唤醒次数。另用旧数组 A、H 并按 B、A 提交，实际读回 B、H、A。未统计真实网络帧数。
+- [离线升级准备](../../scripts/feature-inventory/probe_upgrade.py)核对结构 20 至 25，每种版本分有无个人库两种情形。8 组旧库成功准备为结构 25 并保持隔离，4 组边界拒绝。仅核验合成副本，未启用副本或执行正式包升级。
+
+- [前版首页比对](../../scripts/feature-inventory/probe_predecessor.py)在私有副本使用三版工作台构建。旧包首页只多一个匹配的构建标记时校验通过。提交、两份摘要、标记或其他字节不同的 {len(result["predecessor"]["rejected"])} 种对照均被拒绝。只调用打包脚本和校验函数，未安装或运行旧包。
 
 ## 原版设置面板兼容性
 

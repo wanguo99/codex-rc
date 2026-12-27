@@ -7,7 +7,7 @@ from catalog import DOMAINS, STATUS, WS, load, locations, paths, routes, source
 from common import BASE, DOC, read, require
 from evidence import Evidence
 from ledger import Ledger, PUBLIC, group, table
-from routes import EXTRA, shape, stock
+from routes import EXTRA, MISSING_HTTP, shape, stock
 from scan import REPOSITORY
 
 GAPS = {STATUS[i] for i in (1, 2, 3, 6)}
@@ -55,6 +55,25 @@ def appearance_observations(summary, items):
     )
     require(all(items[k][9] != "已实现" for k in checks), "专项不兼容与实现状态矛盾")
     return {k: "。".join(checks[k]) for k in sorted(checks)}
+
+
+def order_observations(cases, items):
+    """Require the same two target configurations for each real browser input."""
+    results = {}
+    for key, gesture, label in (
+        ("F21-030", "drag", "窄屏鼠标拖动"),
+        ("F21-031", "keyboard", "桌面键盘换位"),
+    ):
+        group = [case for case in cases if case["gesture"] == gesture]
+        require([x["targets"] for x in group] == [1, 2] and items[key][9] == "未实现", key)
+        require(
+            all(x["status"] == 405 and x["restored"] and x["unchanged"] and not x["stub"] for x in group), key
+        )
+        results[key] = (
+            f"{label}在单目标、双目标各提交一次，均符合主线模型。Rust 返回 HTTP 405，"
+            "没有占位标记。工作台按目标重读，恢复原顺序，持久偏好未变化。"
+        )
+    return results
 
 
 def tally(values, keys):
@@ -130,12 +149,17 @@ def summaries(ledger):
 def interfaces(ledger):
     """Keep static declarations and executable behavior separate."""
     normal = stock()
-    partial = {normal[shape(s["method"] + " " + s["path"])]: s["missing"] for s in ledger.stubs["partial"]}
+    partial = {
+        normal[shape(s["method"] + " " + s["path"])]: list(s["missing"]) for s in ledger.stubs["partial"]
+    }
     # The registry describes route availability. Check payload compatibility separately.
     partial["GET /api/v2/appearance"] = ["读取旧版外观，尚无两组菜单字段与联读，见 F21-090"]
     partial["PUT /api/v2/appearance"] = [
         "隔离工作台只改主题实测 422，任一新增菜单字段均被拒，见 F21-001 和 APPEAR"
     ]
+    for method in ("GET", "PATCH"):
+        key = method + " /api/v2/targets/{target_id}/preferences"
+        partial.setdefault(key, []).append("沿用目标内偏好，无 manualRanks 的回读与保留，见 F21-110")
     for item in ledger.stubs["websocket"]:
         partial["WS " + item["path"]] = item.get("missing", [])
     rows = []
@@ -152,6 +176,11 @@ def interfaces(ledger):
                 file, line, name, kind = RUST_WEB, number, "asset", "静态回退"
         elif key == "WS /api/v2/terminal":
             file, line, name, kind = "rust/src/stubs.rs", 145, "", "未启用"
+        elif key in MISSING_HTTP:
+            # This points at the generic fallback. Never manufacture a Rust handler or stub.
+            file, line, name, kind = RUST_WEB, 278, "", "未注册"
+            require(".fallback(get(asset))" in source(file)[line - 1], "请核对静态回退入口")
+            missing = "未注册且未声明占位。原版单目标和跨目标手动排序均收到 405，见 ORDER"
         else:
             file, line, name, kind = ledger.rust[key]
             if key in WS:
@@ -241,8 +270,9 @@ def review_checks(ledger):
         if status in {STATUS[0], STATUS[4]}:
             for key in routes(row):
                 require(
-                    key not in ledger.rust or ledger.rust[key][3] not in ("明确拒绝", "占位响应"),
-                    f"{code} 完整实现依赖占位操作 {key}",
+                    key not in MISSING_HTTP
+                    and (key not in ledger.rust or ledger.rust[key][3] not in ("明确拒绝", "占位响应")),
+                    f"{code} 完整实现依赖未注册或占位操作 {key}",
                 )
         if status in STATUS[:4]:
             require(row[10] != "-", f"{code} 标明实现或已检查的相关 Rust 入口")
@@ -259,6 +289,7 @@ class Report:
         self.rows = l.rows
         self.by_id = {r[0]: r for r in self.rows}
         self.observations = appearance_observations(self.proof.results["appearanceCompatibility"], self.by_id)
+        self.order_observations = order_observations(self.proof.results["supplementary"]["order"], self.by_id)
         self.findings = list(table("findings.psv", 6))
         self.open = list(table("pending.psv", 5))
         self.blockers = defaultdict(list)

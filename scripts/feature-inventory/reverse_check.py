@@ -114,7 +114,9 @@ def sources(base):
     support = {p: rust[p] for p in rust.keys() - main.keys() if p.startswith(INVENTORY)}
     rust = {p: oid for p, oid in rust.items() if p not in support}
     archive = unique(records("support-files.csv"))
-    check(len(support) == 170 and archive.keys() == support.keys(), "previous inventory coverage")
+    previous = tree(git("rev-parse", base["rust"] + "^1").decode().strip())
+    prior_support = {p: oid for p, oid in previous.items() if p.startswith(INVENTORY) and p not in main}
+    check(support == prior_support and archive.keys() == support.keys(), "previous inventory coverage")
     for path, (_, category, reason, oid) in archive.items():
         check(category.strip() and reason.strip() and oid == support[path], f"support file {path}")
     files = unique(records("files.csv"), 1)
@@ -282,6 +284,35 @@ def contracts(base, items, content, routes, stats):
         "decorator locations",
     )
     check(Counter(r[6] for r in stock.values()) == Counter(stats["http"]), "route statistics")
+    # An Axum fallback is not a JSON API handler. Check the distinction against
+    # the original Rust sources and the separate, authenticated browser probes.
+    missing = {key for key, row in stock.items() if row[6] == "未注册"}
+    order = ("PATCH", "/api/v2/session-order")
+    check(missing == {order} and not stock[order][8] and "405" in stock[order][9], "unregistered API")
+    check(
+        all(b"/session-order" not in v for p, v in content.items() if p.startswith("rust/src/")),
+        "new Rust handler requires review",
+    )
+    result = json.loads(read("results.json"))["supplementary"]
+    check(
+        result["stockSmoke"] == "failed"
+        and result["anonymous"] == {"tested": len(stock), "deviations": {" ".join(order): 405}},
+        "original smoke and anonymous route probe",
+    )
+    seen = set()
+    for case in result["order"]:
+        key = (case["gesture"], case["targets"])
+        check(key not in seen and case["status"] == 405 and not case["stub"], "order status")
+        check(
+            case["rereads"] == key[1] and all(case[k] for k in ("reversed", "restored", "unchanged")),
+            "fresh order reconciliation",
+        )
+        seen.add(key)
+    check(seen == {(g, n) for g in ("keyboard", "drag") for n in (1, 2)}, "order probes")
+    check(
+        all(x[9] != "已实现" for x in items.values() if " ".join(order) in x[6].split(";")),
+        "order classified as available",
+    )
     for r in interfaces:
         if r[0] == "Rust 扩展":
             check(r[1:3] == ["POST", "/api/v2/enroll-macos-ssh"] and r[7] and r[9], r[2])
@@ -586,7 +617,7 @@ def update_history(folder, prior, current, commits, changes, items):
 
     history = git("rev-list", "--reverse", "--parents", f"{prior}..{current}").decode().splitlines()
     notes = [line.split("|") for line in read(f"{folder}/commits.psv").splitlines()]
-    check(len(history) == len(commits) == 11, "main update commit count")
+    check(len(history) == len(commits) > 0, "main update commit count")
     unique(commits)
     before = previous = tree(prior)
     parent = prior
@@ -602,7 +633,7 @@ def update_history(folder, prior, current, commits, changes, items):
         previous, parent = after, revision
     check(parent == current and before.keys() <= previous.keys(), "main update tip or deletion")
     paths = sorted(p for p in previous if before.get(p) != previous[p])
-    check(len(paths) == 111 and [row[0] for row in changes] == paths, "main update file coverage")
+    check(paths and [row[0] for row in changes] == paths, "main update file coverage")
     groups = {"backend": "后端及契约", "frontend": "前端及构建", "tests": "测试及探针", "docs": "文档及配图"}
     file_notes = (
         [label, *line.split("|")]
@@ -728,6 +759,23 @@ def audit_updates(base, page, items, content):
 
 def audit_outputs(page, stats):
     check(page["stats"] == stats, "HTML statistics")
+    runs = unique(s.split("|") for s in read("runs.psv").splitlines())
+    check(list(runs.values()) == page["tables"]["runs"]["rows"], "offline verification batches")
+    links = page["mainChecks"]
+    results = json.loads(read("results.json"))
+    features = {row[0] for row in page["rows"]}
+    check(set(links) <= features and links.get("F24-161") == ["STAMP"], "public build comparison")
+    for feature, codes in links.items():
+        check(len(set(codes)) == len(codes) and all(runs[c][3] == "通过" for c in codes), feature)
+    for section, batch in [("limits", "LIMIT"), ("timeout", "TIMEOUT")]:
+        ids = {item["id"] for item in results["supplementary"][section]}
+        check(ids == {feature for feature, codes in links.items() if batch in codes}, section)
+    check(
+        set(page["orderObservations"]) == {"F21-030", "F21-031"}
+        and all("HTTP 405" in msg for msg in page["orderObservations"].values())
+        and "HTTP 422" in page["observations"]["F21-001"],
+        "missing browser compatibility evidence",
+    )
     tables = page["tables"]
     for key, name in [
         ("ws", "websocket"),

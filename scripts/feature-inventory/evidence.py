@@ -9,20 +9,93 @@ from posixpath import dirname, join, normpath
 import re
 
 from catalog import index, locations, paths, source
-from common import BASE, DOC, WORK, read, require
+from common import BASE, DOC, WORK, git, read, require
 from ledger import group, table
 
 RESULT = DOC / "results.json"
-TAP = {"WEB": "web-domain", "WSUI": "workspace", "SW": "worker"}
-TAP_EXECUTIONS = {"WEB": 194, "WSUI": 365, "SW": 1}
-PREVIOUS_MAIN = "427337c0b49abecf028c422afda2b1af59576fa2"
-PORTABLE_UPGRADE = {"commit": BASE["main"], "previousCommit": PREVIOUS_MAIN, "retained": 44}
-PLAN_SYNC = "BrowserProbe.test_plan_mode_between_mobile_and_desktop"
-RECEIPT_ATTEMPTS = {
-    "first": {"tests": 5, "failed": [PLAN_SYNC], "timeoutMs": 12000},
-    "targeted": {"tests": 1, "passed": 1},
-    "rerun": {"tests": 5, "passed": 5},
+TAP = {"WEB": "web-domain", "WSUI": "workspace-domains", "SW": "worker"}
+TAP_EXECUTIONS = {"WEB": 202, "WSUI": 374, "SW": 1}
+TOUCH_SITE = "frontend/tests/workspace/session-selection.mjs:109"
+TOUCH_TIMEOUT = "session-selection.mjs:191:13"
+PREVIOUS_MAIN = "7fa96714d54d730f1570d2d35424c5fe467e33a7"
+EARLIER = {
+    "main": "3e168c4a9ef2823a4bfc2e56483a28da658ba13c",
+    "rust": "7632e88863b6398a95fdb1135be60ec3ed4ed2d8",
+    "logs": ["workspace", "touch", "touch-series", "wsui-repeat"],
 }
+MOBILE = "frontend/tests/workspace/mobile-interactions.mjs"
+PORTABLE_UPGRADE = {"commit": BASE["main"], "previousCommit": PREVIOUS_MAIN, "retained": 28}
+PREDECESSOR_CHECK = {
+    "id": "F24-161",
+    "chain": ["427337c0b49abecf028c422afda2b1af59576fa2", PREVIOUS_MAIN, BASE["main"]],
+    "rawMatch": True,
+    "stampedMatch": True,
+    "rejected": [
+        "old_commit",
+        "old_digest",
+        "baseline_digest",
+        "missing",
+        "duplicate",
+        "other_build",
+        "other_position",
+        "extra_byte",
+    ],
+    "unchanged": True,
+}
+ENGINES = ("chromium", "webkit", "firefox")
+RECEIPT_ATTEMPTS = {engine: {"tests": 6, "passed": 6} for engine in ENGINES}
+ORDER_METHOD = "PATCH /api/v2/session-order"
+ORDER_PROBE = [
+    {
+        "targets": n,
+        "gesture": gesture,
+        "status": 405,
+        "stub": False,
+        "rereads": n,
+        "reversed": True,
+        "restored": True,
+        "unchanged": True,
+    }
+    for n in (1, 2)
+    for gesture in ("keyboard", "drag")
+]
+OFFLINE_UPGRADE = [
+    {"source": version, "personal": personal, "exit": 0 if 21 <= version <= 24 else 1}
+    | (
+        {"schema": 25, "backupVerified": True, "isolated": True, "overwriteRefused": True}
+        if 21 <= version <= 24
+        else {}
+    )
+    for version in range(20, 26)
+    for personal in (False, True)
+]
+ROUTE_PROBE = {
+    "tested": BASE["operations"],
+    "deviations": {ORDER_METHOD: 405},
+}
+LIMIT_PROBE = [
+    {"id": feature, "case": name, "passed": True, "status": status, "unchanged": True, "noWake": True}
+    for feature, name, status in (
+        ("F21-120", "before_read", 409),
+        ("F21-120", "during_read", 503),
+        ("F21-121", "cached_scope", 409),
+        ("F21-123", "hidden_order", 409),
+        ("F21-123", "hidden_ranks", 409),
+        ("F21-126", "last_observation", 409),
+        ("F21-126", "last_signed_out", 409),
+        ("F21-130", "rank_overflow", 409),
+    )
+] + [
+    {
+        "id": "F21-131",
+        "case": "legacy_slot",
+        "passed": True,
+        "status": 200,
+        "newFirst": True,
+        "hiddenUnmoved": True,
+    }
+]
+EXTRA_BROWSER = {engine: {"tests": 17, "passed": 16, "cdpSkipped": 1} for engine in ENGINES[1:]}
 APPEARANCE_PROBE = {
     "finalRevision": 1,
     "status": {
@@ -64,7 +137,7 @@ STANDALONE = {
     "SAMPLE": "workspace-read-samples",
 }
 SCRIPTS = {
-    "SMOKE": "test-rust-server.py rust-browser.mjs rust_stubs.py rust_cli.py rust_contract.py rust_fixture.py",
+    "SUPP": "test-rust-server.py rust-browser.mjs rust_stubs.py rust_cli.py rust_contract.py rust_fixture.py",
     "NATIVE": "rust_native.py test-rust-native.sh",
     "SSH": "verify-isolated-ssh.py",
     "SCHEMA": "verify-protocol.py",
@@ -120,21 +193,23 @@ def digest(sites):
     return hashlib.sha256(serialized.encode()).hexdigest()
 
 
-def tap_counts(log, sites):
+def tap_counts(log, sites, *, failed=()):
     # A registration in a loop is counted once in the source, many times in TAP.
     # Accept only unambiguous literal matches or a unique longest constant prefix.
     tests = re.findall(r"^# Subtest: (.+)$", log, re.M)
     totals = re.findall(r"^# tests (\d+)$", log, re.M)
+    passes = re.findall(r"^# pass (\d+)$", log, re.M)
+    failures = re.findall(r"^# fail (\d+)$", log, re.M)
     require(
-        tests == re.findall(r"^ok \d+ - (.+)$", log, re.M)
+        tests == re.findall(r"^(?:not )?ok \d+ - (.+)$", log, re.M)
         and len(set(tests)) == len(tests) == sum(map(int, totals))
-        and totals == re.findall(r"^# pass (\d+)$", log, re.M)
+        and totals == [str(int(a) + int(b)) for a, b in zip(passes, failures, strict=True)]
+        and sum(map(int, failures)) == len(failed)
+        and re.findall(r"^not ok \d+ - (.+)$", log, re.M) == [sites[ref] for ref in failed]
         and len(totals) == len(re.findall(r"^# duration_ms [\d.]+$", log, re.M)),
         "TAP 收口异常",
     )
-    require(
-        not re.search(r"^(?:not ok|# (?:fail|cancelled|skipped|todo) [1-9])", log, re.M), "存在未通过用例"
-    )
+    require(not re.search(r"^# (?:cancelled|skipped|todo) [1-9]", log, re.M), "存在取消、跳过或待办用例")
     count = Counter()
     for title in tests:
         exact = [ref for ref, name in sites.items() if title == name]
@@ -151,32 +226,164 @@ def tap_counts(log, sites):
     return count
 
 
-def receipt_attempts(sites, first, targeted, final):
-    """Keep failed and repeated probes separate from the final suite outcome."""
-    require(len(sites) == 5 and PLAN_SYNC in sites.values(), "跨端探针定义变化")
-    for text, count, outcome in [(first, 5, "FAILED (failures=1)"), (targeted, 1, "OK"), (final, 5, "OK")]:
-        summaries = re.findall(r"^Ran (\d+) tests? in [\d.]+s\s+(\S[^\n]*)$", text, re.M)
+def touch_attempts(sites, log):
+    """Keep the original full run separate from retries and the independent paging check."""
+    case = {TOUCH_SITE: sites[TOUCH_SITE]}
+    all_sites = sites | definitions()["SW"]
+    first = tap_counts(log("workspace"), all_sites, failed=(TOUCH_SITE,))
+    require(sum(first.values()) == TAP_EXECUTIONS["WSUI"], "历史串行批次缺少用例")
+    require(
+        TOUCH_TIMEOUT in log("workspace") and "Timeout 5000ms exceeded" in log("workspace"),
+        "原工作台超时点已变化",
+    )
+    tap_counts(log("touch"), case)
+    samples = log("touch-series").split("TAP version 13\n")
+    require(len(samples) == 11 and not samples[0], "定向重复次数不符")
+    failed = 0
+    for sample in samples[1:]:
+        timeout = TOUCH_TIMEOUT in sample and "Timeout 5000ms exceeded" in sample
+        tap_counts(sample, case, failed=(TOUCH_SITE,) if timeout else ())
+        failed += int(timeout)
+    require(failed == 1, "工作台手势重复观察已变化")
+    paging = [json.loads(line) for line in log("paging-order").splitlines()]
+    require(len(paging) == 2, "缺少历史分页对照")
+    for n, record in enumerate(paging):
         require(
-            summaries == [(str(count), outcome)] and text.count("BrowserProbe.asyncSetUp()") == count,
-            f"跨端探针预期 {count} 项，结果应为 {outcome}",
+            record["rows"] == 3 + n
+            and record["fixedThreeMatch"] == (not n)
+            and record["pinnedAfterReload"]
+            and record["writes"] == 1
+            and record["status"] == 200
+            and (record["historyReads"] > 0) == bool(n),
+            "历史分页与触摸排序对照不符",
+        )
+    domains = re.findall(
+        r"^import '\./workspace/([^']+\.mjs)'$",
+        "\n".join(source("frontend/tests/workspace-domains.mjs")),
+        re.M,
+    )
+    require(len(set(domains)) == len(domains) == 34, "整组分文件重跑范围变化")
+    for run in ("wsui-repeat", "workspace-domains", "serial-current"):
+        require(
+            sorted(re.findall(r"^# Subtest: (.+)$", log(run), re.M))
+            == sorted(re.findall(r"^# Subtest: (.+)$", log("workspace"), re.M)),
+            f"与历史串行整组用例不一致 {run}",
+        )
+    rerun = tap_counts(log("wsui-repeat"), all_sites)
+    require(rerun == first, "复跑未覆盖全部用例")
+    serial = tap_counts(log("serial-current"), all_sites)
+    require(serial == first, "本轮串行工作台范围变化")
+    return {
+        "site": TOUCH_SITE,
+        "earlierBatch": EARLIER,
+        "firstFull": {"passed": 373, "failed": 1},
+        "targeted": {"passed": 1},
+        "series": {"passed": 10 - failed, "failed": failed},
+        "paging": paging,
+        "byFile": {"files": len(domains), "passed": sum(rerun.values()), "failed": 0},
+        "currentSerial": {"passed": sum(serial.values()), "failed": 0},
+    }
+
+
+def receipt_attempts(sites, log):
+    """Count each declaration once, retaining the execution evidence for each engine."""
+    require(
+        len(sites) == 6 and "BrowserProbe.test_session_order_between_mobile_and_desktop" in sites.values(),
+        "跨端探针定义变化",
+    )
+    for engine in ENGINES:
+        text = log("shared" if engine == "chromium" else "more-" + engine)
+        summaries = re.findall(r"^Ran (\d+) tests? in [\d.]+s\s+(\S[^\n]*)$", text, re.M)
+        require(summaries == [(str(len(sites)), "OK")], f"跨端探针未通过 {engine}")
+        if engine != "chromium":
+            executed = re.findall(r"^test_\w+ \(__main__\.(BrowserProbe\.test_\w+)\)", text, re.M)
+            require(sorted(executed) == sorted(sites.values()), f"未完整执行跨端探针 {engine}")
+    return RECEIPT_ATTEMPTS
+
+
+def check_timeout(cases):
+    first, second = cases
+    for row in cases:
+        require(
+            row["id"] == "F21-120"
+            and all(
+                row[k] is True for k in ("passed", "rejectedUnchanged", "rejectedNoWake", "slotsReleased")
+            ),
+            "跨目标排序未释放名额或存在部分写入",
         )
     require(
-        re.findall(r"^FAIL: (.+)$", first, re.M) == [f"{PLAN_SYNC.split('.')[-1]} (__main__.{PLAN_SYNC})"]
-        and "page.waitForResponse: Timeout 12000ms exceeded" in first
-        and "at planSync (" in first,
-        "跨端探针首轮失败并非已核对的计划同步超时",
+        first["case"] == "total_deadline"
+        and first["status"] == 503
+        and 19900 <= first["elapsedMs"] < 23000
+        and first["singleTargetPhases"] == 4
+        and first["cancelledLastRecheck"]
+        and first["readbackUnchanged"],
+        "聚合排序超时边界异常",
     )
-    return RECEIPT_ATTEMPTS
+    require(
+        second["case"] == "shared_slots"
+        and second["status"] == second["busyReadStatus"] == 429
+        and second["waitMs"] >= 740
+        and second["writeRetryAfter"] is False
+        and second["readRetryAfter"] == 1
+        and second["freeReadStatus"] == second["reverseStatus"] == 200,
+        "排序名额与读请求退避边界异常",
+    )
+
+
+def supplementary(log):
+    """Preserve the failed compatibility gate alongside the successful independent exercises."""
+    smoke = log("smoke")
+    require(
+        "PASS: HTTPS, cookies, password rotation, device isolation, CLI checks and port conflict" in smoke
+        and "rust_stubs.py" in smoke
+        and smoke.rstrip().endswith("AssertionError: ('PATCH', '/api/v2/session-order', 405)"),
+        "原版 Rust 回归结果或中止位置已变化，需重新评估",
+    )
+    # Child browser output can precede the parent's buffered JSON summary.
+    (routes,) = [json.loads(line) for line in log("supplement").splitlines() if line.startswith("{")]
+    orders = [json.loads(line) for line in log("order").splitlines()]
+    upgrades = [json.loads(line) for line in log("upgrade").splitlines()]
+    limits = json.loads(log("limits-extended"))["cases"]
+    timeout = json.loads(log("timeout"))["cases"]
+    check_timeout(timeout)
+    require(routes == ROUTE_PROBE, "原版路由对照失败")
+    require(orders == ORDER_PROBE, "排序兼容性复现结果变化")
+    require(upgrades == OFFLINE_UPGRADE, "离线升级验证结果变化")
+    require(limits == LIMIT_PROBE, "排序边界验证结果变化")
+    return {
+        "stockSmoke": "failed",
+        "anonymous": routes,
+        "order": orders,
+        "offlineUpgrade": upgrades,
+        "limits": limits,
+        "timeout": timeout,
+    }
 
 
 def collect():
     """Import a completed local evidence batch. Raw files are never copied to the report."""
 
     run_dir = WORK / "runs" / BASE["rust"]
+    changes = git("diff", "--name-only", EARLIER["main"], BASE["main"]).splitlines()
+    require(
+        changes
+        == [
+            "docs/release-checklist.md",
+            "docs/usr-local-deployment-handoff.md",
+            MOBILE,
+            "scripts/portable-bundle-smoke.py",
+            "tests/test_build_diagnostics.py",
+        ]
+        and git("rev-parse", BASE["rust"] + "^1") == EARLIER["rust"]
+        and git("rev-parse", EARLIER["rust"] + "^2") == EARLIER["main"],
+        "追加提交范围已变化，复核历史触摸记录的来源",
+    )
 
     @cache
     def log(name):
-        return read(run_dir / "logs" / (name + ".log"))
+        batch = EARLIER["rust"] if name in EARLIER["logs"] else BASE["rust"]
+        return read(WORK / "runs" / batch / "logs" / (name + ".log"))
 
     sites = definitions()
     py = log("python")
@@ -187,7 +394,8 @@ def collect():
     )
     skipped = {n for _, n, state in matches if state == "skipped"}
     require(
-        re.search(r"Ran 968 tests in [\d.]+s\s+OK \(skipped=9\)\s*\Z", py) and len(skipped) == 9,
+        re.search(rf"Ran {len(sites['PY'])} tests in [\d.]+s\s+OK \(skipped=9\)\s*\Z", py)
+        and len(skipped) == 9,
         "主线回归结果异常",
     )
     require(all(n.startswith("test_windows_platform.") for n in skipped), "需要核查新的跳过项")
@@ -201,16 +409,51 @@ def collect():
     )
     # The notification worker is also imported by workspace/notifications.mjs.
     counts = {
-        k: tap_counts(log(v), sites[k] | sites["SW"] if k == "WSUI" else sites[k]) for k, v in TAP.items()
+        k: tap_counts(
+            log(v),
+            sites[k] | sites["SW"] if k == "WSUI" else sites[k],
+        )
+        for k, v in TAP.items()
     }
     executions = {key: sum(group.values()) for key, group in counts.items()}
     require(executions == TAP_EXECUTIONS, "前端 TAP 结果异常")
-    attempts = receipt_attempts(sites["RCPT"], log("shared-attempt1"), log("planretry"), log("shared"))
+    touch = touch_attempts(sites["WSUI"], log)
+    mobile = {k: v for k, v in sites["WSUI"].items() if k.startswith(MOBILE + ":")}
+    draft = {name: sum(tap_counts(log("draft-" + name), mobile).values()) for name in ENGINES}
+    require(len(mobile) == 3 and set(draft.values()) == {3}, "手机手势复测范围异常")
+    diagnostics = log("diagnostics")
+    require(
+        re.search(r"^Ran 27 tests in [\d.]+s\s+OK$", diagnostics, re.M)
+        and re.search(
+            r"^test_packaged_predecessor_only_allows_its_exact_build_stamp .* \.\.\. ok$", diagnostics, re.M
+        ),
+        "前版打包校验缺少实测记录",
+    )
+    attempts = receipt_attempts(sites["RCPT"], log)
+    extra = supplementary(log)
+    for engine in ENGINES[1:]:
+        extra_suite = log("more-" + engine)
+        require(
+            re.findall(r"^# (tests|pass|fail|skipped|cancelled|todo) (\d+)$", extra_suite, re.M)
+            == [
+                ("tests", "17"),
+                ("pass", "16"),
+                ("fail", "0"),
+                ("cancelled", "0"),
+                ("skipped", "1"),
+                ("todo", "0"),
+            ]
+            and extra_suite.count("# SKIP Chromium CDP") == 1
+            and "not ok " not in extra_suite,
+            f"菜单与排序增补验证异常 {engine}",
+        )
     appearance = json.loads(log("appearance"))
     appearance["cases"].sort(key=lambda row: (row["status"] is None, row["id"], row["key"]))
     require(appearance == APPEARANCE_PROBE, "Rust 外观请求兼容性结果变化，请复查")
     portable = [json.loads(line) for line in log("portable").splitlines() if line.startswith("{")]
     require(portable == [PORTABLE_UPGRADE], "跨版本静态资源构建与基线不符")
+    predecessor = json.loads(log("predecessor"))
+    require(predecessor == PREDECESSOR_CHECK, "跨版本打包首页与原始首页对照不符")
     marker = {
         "browser": [
             "PASS shared login, explicit replacement",
@@ -235,7 +478,7 @@ def collect():
         ],
         "clean-build": [
             "All checks passed!",
-            "245 files already formatted",
+            "251 files already formatted",
             "All matched files",
             "--noUnusedParameters",
             "✓ built",
@@ -262,8 +505,7 @@ def collect():
             "0.180.0",
             "PASS: 24 RPC methods, 4 server requests, 13 notifications and 21 field contracts",
         ],
-        "smoke": [
-            "PASS: 113 stock",
+        "supplement": [
             "PASS: 17 typed",
             "PASS: 43 v2",
             "PASS: isolated Windows/macOS",
@@ -349,9 +591,15 @@ def collect():
         "definitions": {k: {"count": len(v), "sha256": digest(v)} for k, v in sorted(sites.items())},
         "skipped": sorted(p for p, n in sites["PY"].items() if n in skipped),
         "tapExecutions": executions,
+        "touchAttempts": touch,
+        "mobileChecks": draft,
+        "packagingChecks": 27,
         "receiptAttempts": attempts,
+        "extraBrowser": EXTRA_BROWSER,
+        "supplementary": extra,
         "appearanceCompatibility": {"compatible": False, **appearance},
         "portableUpgrade": portable[0],
+        "predecessor": predecessor,
         "tapExpansion": {
             ref: count for ref, count in sorted((counts["WEB"] + counts["WSUI"]).items()) if count > 1
         },
@@ -365,13 +613,23 @@ def collect():
                 "python",
                 "rust",
                 "worker",
-                "workspace",
+                "workspace-domains",
+                "serial-current",
+                "diagnostics",
+                "predecessor",
+                *("draft-" + engine for engine in ENGINES),
+                "paging-order",
                 "asgi",
                 "recovery",
                 "samples",
                 "appearance",
-                "shared-attempt1",
-                "planretry",
+                "more-webkit",
+                "more-firefox",
+                "order",
+                "upgrade",
+                "limits-extended",
+                "timeout",
+                "smoke",
             }
         ),
         "accessibilityIncomplete": sorted(
@@ -406,8 +664,52 @@ class Evidence:
             all(expected["PY"][p].startswith("test_windows_platform.") for p in self.skipped), "跳过平台异常"
         )
         require(data["tapExecutions"] == TAP_EXECUTIONS, "TAP 封存计数变化")
-        require(data["receiptAttempts"] == RECEIPT_ATTEMPTS, "跨端探针首轮、定向或重跑证据不符")
+        require(
+            data["mobileChecks"] == {engine: 3 for engine in ENGINES}
+            and data["packagingChecks"] == 27
+            and self.runs["DRAFT"][2] == self.runs["PACKTEST"][2] == "通过",
+            "追加复测结果不符",
+        )
+        touch = data["touchAttempts"]
+        require(
+            touch["site"] == TOUCH_SITE
+            and touch["earlierBatch"] == EARLIER
+            and touch["currentSerial"] == {"passed": 374, "failed": 0}
+            and touch["firstFull"] == {"passed": 373, "failed": 1}
+            and touch["byFile"] == {"files": 34, "passed": 374, "failed": 0}
+            and self.runs["WSREPEAT"][2] == "通过"
+            and touch["series"] == {"passed": 9, "failed": 1}
+            and touch["targeted"] == {"passed": 1}
+            and self.runs["WSPREV"][2] == "未通过"
+            and self.runs["WSUI"][2] == self.runs["WSSERIAL"][2] == "通过"
+            and [(x["rows"], x["fixedThreeMatch"], x["pinnedAfterReload"]) for x in touch["paging"]]
+            == [(3, True, True), (4, False, True)],
+            "触摸排序失败和独立对照记录不符",
+        )
+        require(data["receiptAttempts"] == RECEIPT_ATTEMPTS, "三种浏览器的跨端探针结果不符")
+        require(data["extraBrowser"] == EXTRA_BROWSER, "跨引擎会话菜单与排序记录不符")
+        check_timeout(data["supplementary"]["timeout"])
+        require(
+            data["supplementary"]
+            == {
+                "stockSmoke": "failed",
+                "anonymous": ROUTE_PROBE,
+                "order": ORDER_PROBE,
+                "offlineUpgrade": OFFLINE_UPGRADE,
+                "limits": LIMIT_PROBE,
+                "timeout": data["supplementary"]["timeout"],
+            },
+            "原版接口回归或补充观察记录不符",
+        )
+        require(
+            self.runs["SMOKE"][2] == "未通过" and self.runs["ORDER"][2] == "证实不兼容",
+            "原版回归或排序失败未保留",
+        )
         require(data["portableUpgrade"] == PORTABLE_UPGRADE, "跨版本静态资源证据不符")
+        require(
+            data["predecessor"] == PREDECESSOR_CHECK and self.runs["STAMP"][2] == "通过",
+            "旧包首页验证记录不符",
+        )
         require(
             data["appearanceCompatibility"] == {"compatible": False, **APPEARANCE_PROBE},
             "Rust 外观请求不兼容记录不符",
@@ -476,10 +778,18 @@ class Evidence:
             key = suite(p)
             if ref in self.skipped:
                 return [key, "跳过", "需 Windows 本地环境"]
+            if ref == TOUCH_SITE:
+                return [
+                    "WSUI+WSSERIAL+WSPREV+TOUCH+WSREPEAT",
+                    "复测有波动",
+                    "本轮串行与分文件均通过。3e168c4a 曾在固定三行断言处超时，连续十次中九次通过。独立验证有历史页时为四行，两条置顶顺序正确",
+                ]
+            if p == MOBILE:
+                return ["WSUI+DRAFT", "通过", "本轮工作台及三种浏览器定向复验均通过，重复执行不累加"]
             if key == "SW":
                 return ["WSUI+SW", "通过", "工作台内通过，另单独复验"]
             if key == "RCPT":
-                return [key, "套件通过", "首轮计划同步超时，定向复测和五项整组重跑通过"]
+                return [key, "套件通过", "六项跨端探针在三个引擎上通过，按一次声明登记"]
             count = self.expanded.get(ref, 1)
             if count > 1:
                 return [key, "参数组通过", f"按标题的唯一最长固定前缀匹配 {count} 项"]
@@ -487,7 +797,13 @@ class Evidence:
         if p in self.entries:
             key = self.entries[p]
             if key == "RCPT":
-                return [key, "套件通过", "五项重跑通过，首轮计划同步超时，未独立归因到单条断言"]
+                return [key, "套件通过", "三种引擎分别完成六项探针，未独立归因到单条断言"]
+            if key == "SUPP":
+                if p == "scripts/test-rust-server.py" and 154 <= i <= 168:
+                    return ["SMOKE", "间接关联", "启动检查已执行，原版整组在新接口处停止，不能按套件通过登记"]
+                if p == "scripts/rust_stubs.py" and i < 72:
+                    return ["SMOKE", "间接关联", "原版路由核验在 PATCH /api/v2/session-order 收到 405 后停止"]
+                return [key, "套件通过", "独立补测已完成，原版 Rust 整组在新路由处失败，未按整组通过统计"]
             return [key, "套件通过", "仅确认所在脚本，未归因到单条断言"]
         if p in self.imports:
             return ["+".join(sorted(self.imports[p])), "间接关联", "引入的辅助模块，未独立核验该分支"]

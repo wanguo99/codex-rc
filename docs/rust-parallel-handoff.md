@@ -1,8 +1,8 @@
 # Codex RC 前后端并行开发交接
 
-2026-12-27 已将主线 `7fa96714` 合并进后端分支，后端基线为 `2b241cbf`。第一父提交是原后端 `685d07e4`，第二父提交是主线。前端工作树仍在分工提交 `ecbbb96f`，沿用此前 `ad33b035` 和 `427337c0` 的产品起点。两个工作树共享 Git 对象和分支引用，分别维护代码、暂存区、依赖和构建目录。先读 [README](../README.md)、[文档索引](index.md)、[仓库约束](../AGENTS.md) 和 [Rust 试用指南](rust-rc-server.md)。
+2026-12-27 后端分支先合入主线 `8906252a`，又依次合入 `3e168c4a` 和 `d2af81d9`。后端合并提交 `f4d78516` 的第一父提交是 `7632e888`，第二父提交是主线 `d2af81d9`。只读核对时，独立前端分支已在 `1a85c8f2` 合入同一主线。本次未改动前端工作树。两个工作树共享 Git 对象和分支引用，分别维护代码、暂存区、依赖和构建目录。先读 [README](../README.md)、[文档索引](index.md)、[仓库约束](../AGENTS.md) 和 [Rust 试用指南](rust-rc-server.md)。
 
-本次只更新后端开发基线。前端会话可用 `git diff 427337c0 7fa96714 -- frontend/ docs/api-v2.json docs/events-v2.json` 只读查看[主线增量](feature-inventory/updates/7fa96714.md)。联调时应核对两端选择的提交。勿把任何一边尚未提交的文件引入另一边的验收。
+本轮[主线增量](feature-inventory/updates/d2af81d9.md)从上次清单的 `7fa96714` 起算。用 `git diff 7fa96714 d2af81d9 -- frontend/ docs/api-v2.json docs/events-v2.json` 可查看两版差异。联调前再核对双方各自选用的提交，避免混入另一边尚未提交的文件。
 
 ## 会话分工
 
@@ -35,8 +35,9 @@ git worktree list
 ## 接口与联调
 
 - 共同参考 [主线 HTTP v2](api-v2.json)、[事件契约](events-v2.json) 和实际运行结果。前端测试使用隔离模拟接口。后端保留原 Python、前端和 v2 契约。Rust 专有的 Mac 接入在独立验证脚本中声明。
-- 首先核对 `PUT /api/v2/appearance`。新工作台每次提交完整设置，包括两组菜单字段。Rust 当前拒绝这些字段，[9 个单项保存操作](feature-inventory/crosscheck.md#原版设置面板兼容性)均返回 422。补齐应在 Rust 端进行，保留原版工作台和严格校验，继续区分字段省略与显式清空。目标重拟还要分别核对原生空闲条件和版本，菜单排序不能执行会话命令。
-- 基线的 113 个 HTTP 操作中，58 个为占位，15 个登记了部分实现。可运行试用程序的 `--list-stubs` 查看。未实现的写入通常以 HTTP 422、`NOT_IMPLEMENTED`、`before_dispatch` 明确拒绝，部分查询带 `X-RC-Stub: true` 和空值或不可用标记。不可将占位或未验证结果解释为操作成功。原版工作台连接 Mac 需要先登记该端点的主机公钥。
+- 会话列表手动排序涉及 `F21-030`、`F21-031` 和 `F21-117` 至 `F21-133`。主线单目标和跨目标换位均改用 `PATCH /api/v2/session-order`。Rust 未注册该方法，[四项隔离操作](feature-inventory/crosscheck.md#会话排序与原版接口回归)均返回 405，原版冒烟在匿名路由检查处中止。补齐时核对整组授权、修订、隐藏位置、已读互斥和提交后通知，不能让前端退回旧写法。
+- 同时核对 `PUT /api/v2/appearance`。新工作台每次提交完整设置，包括两组菜单字段。Rust 当前拒绝这些字段，[9 个单项保存操作](feature-inventory/crosscheck.md#原版设置面板兼容性)均返回 422。补齐应在 Rust 端进行，保留原版工作台和严格校验，继续区分字段省略与显式清空。目标重拟还要分别核对原生空闲条件和版本，菜单排序不能执行会话命令。
+- 主线 114 个 HTTP 操作，Rust 注册 113 个。58 个占位包括 17 个类型化响应和 41 个明确拒绝，另有 15 个登记了部分实现。`--list-stubs` 只报告已登记的内容，不含缺失路由。明确拒绝的写入通常以 HTTP 422、`NOT_IMPLEMENTED`、`before_dispatch` 明确拒绝，部分查询带 `X-RC-Stub: true` 和空值或不可用标记。不可将占位或未验证结果解释为操作成功。原版工作台连接 Mac 需要先登记该端点的主机公钥。
 - 需要接口变动时，在交接记录中给出功能编号、调用方法或事件、请求及响应样例、权限条件、失败行为、两端负责人和对应提交。共同确定契约后再更新源契约和生成类型。用合成样例，禁止带入真实会话和凭据。
 - 联调时用前端分支自己的 `frontend/dist` 和选定的 Rust 提交在独立构建目录编译，或在一次性集成工作树合并两个明确的提交。已编译的发行程序内嵌静态资源，不能用它验证后来改动的 Vue 源码。不要将前端改动直接合入仍要求原版工作台的后端盘点基线。
 - 默认服务地址为 `https://127.0.0.1:6202`。需要同时启动两个实例时，第二个实例用独立测试配置显式指定另一个空闲回环端口、私有新目录和测试账号。开发验证不得共用状态库、证书密钥目录或生产环境。已有 SSH、FRP、共享 Codex 后台和线上服务保持原状。
@@ -53,6 +54,6 @@ npm --prefix frontend run test:workspace:domains
 npm --prefix frontend run test:browser
 ```
 
-后端按 [Rust 验证与边界](rust-rc-server.md#验证与边界) 测试实际 CLI。在后端工作树用 `git diff --exit-code 7fa96714 HEAD -- frontend/ backend/ tests/ docs/api-v2.json docs/events-v2.json` 核对盘点期间的共享代码。Windows x64 和 Apple Silicon 的交叉编译、代理模拟、原生运行分别记录，尚无原生实机验收结论。
+后端按 [Rust 验证与边界](rust-rc-server.md#验证与边界) 测试实际 CLI。在后端工作树用 `git diff --exit-code d2af81d9 HEAD -- frontend/ backend/ tests/ docs/api-v2.json docs/events-v2.json` 核对盘点期间的共享代码。Windows x64 和 Apple Silicon 的交叉编译、代理模拟、原生运行分别记录，尚无原生实机验收结论。
 
 交接时注明分支及提交、已验功能、未验场景、待协调接口与复现命令。两个开发分支的合并和部署另行安排。本地 `main` 仅快进至远端主线，没有接收后端分支改动。本轮未修改线上服务或发行版本。

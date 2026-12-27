@@ -1,11 +1,11 @@
-frontend/tests/fixture-assets.mjs:9|F01-038,F13-001,F24-104|间接关联|只对照夹具与契约中的字段和默认值，未向运行中的服务读取部署信息或执行契约生成
 frontend/tests/fixture-assets.mjs:22|F11-023,F11-027,F24-103|间接关联|只验证夹具可原样接收二进制请求，未执行工程写入、设备复核或集成流水线
 frontend/tests/fixture-assets.mjs:45|F24-103|间接关联|只验证夹具静态快照和资源响应，未执行集成流水线
+frontend/tests/fixture-assets.mjs:9|F01-038,F13-001,F24-104|间接关联|只对照夹具与契约中的字段和默认值，未向运行中的服务读取部署信息或执行契约生成
 frontend/tests/live-transcript.mjs:268|F24-134|间接关联|构建产物的链接展示检查，未直接验证依赖替换范围
 frontend/tests/live-transcript.mjs:279|F24-134|间接关联|仅核对裸地址和邮件保持纯文本
 frontend/tests/live-transcript.mjs:357|F24-135|间接关联|仅检查 JavaScript 高亮产物，未模拟依赖工厂前缀变化
 frontend/tests/live-transcript.mjs:359|F24-135|间接关联|仅检查 TypeScript 关键字高亮，未模拟依赖工厂前缀变化
-tests/test_static_assets.py:12|F24-098|间接关联|验证压缩协商权重与通配处理，未运行资源压缩与构建预算
+frontend/tests/workspace/session-selection.mjs:109|F09-065,F09-069,F21-030,F22-036|局部覆盖|原版整组等待固定三行超时，十次重复有一次同样超时。历史分页对照显示置顶顺序可正确但另有第四行，不能仅凭此断言判断换位结果
 rust/src/config.rs:298|F01-002|局部覆盖|验证未指定目录时 Rust 拒绝启动，与主线默认目录行为有意不同
 rust/src/config.rs:298|F01-013,F01-014|局部覆盖|核对默认端口、无局域网监听和配置解析，实际套接字监听另验
 rust/src/config.rs:298|F05-029,F05-060|间接关联|核对默认关闭与无效配置，未执行可信主机与账号授权
@@ -23,3 +23,12 @@ rust/src/trust.rs:397|F05-045,F24-124|间接关联|只比较两个 macOS 登录�
 rust/src/trust.rs:415|F05-033|局部覆盖|按合成平台验证本机授权规则，未在 Windows 实机运行
 rust/src/trust.rs:452|F05-027,F05-032|间接关联|仅核对 Windows 登录名规范化和 macOS 非法名称，未验证 Linux 路径或系统探测
 rust/src/web.rs:288|F07-010|局部覆盖|普通预算耗尽后仍可使用自动恢复预算，未覆盖窗口过期和重试调度
+scripts/probe-browser-receipts.py:126|F21-133|局部覆盖|隔离双端实测其他页面重新读回次序，未断言推送帧数或跨真实网络时序
+tests/test_personal_sync.py:35|F21-109|局部覆盖|用 SQLite 授权器在建表途中拒绝一条语句，验证无半成品及可重建。没有模拟真实断电
+tests/test_session_order.py:122|F21-130|局部覆盖|验证新序位不与其他目标冲突及旧隐藏行保留。安全整数上限由 LIMIT 单列
+tests/test_session_order.py:241|F21-120|间接关联|这里只验证目录失败时返回 503 且不恢复会话，未实际耗尽名额或等待 20 秒
+tests/test_session_order.py:255|F21-133|局部覆盖|第二条写入失败时核对无部分发布与修订变化，未统计实际发送的 WSS 帧
+tests/test_session_order.py:292|F21-133|局部覆盖|短锁释放后核对各目标的修订变化，不以此推算实际 WSS 发送次数
+tests/test_session_order.py:323|F21-133|局部覆盖|并发保存验证只有一个胜方和一致的偏好版本，不能推定实际通知次数
+tests/test_session_order.py:85|F21-133|局部覆盖|对照排序响应、序位、修订和旧版偏好回读，不统计实际推送的 WSS 帧
+tests/test_static_assets.py:12|F24-098|间接关联|验证压缩协商权重与通配处理，未运行资源压缩与构建预算

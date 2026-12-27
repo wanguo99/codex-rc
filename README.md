@@ -12,7 +12,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。请使用独立新目录和测试账号。本轮已在 Linux 隔离验证，Windows 和 macOS 仍待实机验收。
 
-**试用限制**　当前 Rust 服务会拒绝新版工作台的外观设置保存请求，即使只改主题也会返回 HTTP 422。参阅[本次主线变化与兼容性](docs/feature-inventory/updates/7fa96714.md)和[待实现接口](docs/rust-rc-server.md#pending-api)。[功能清单](docs/feature-inventory/README.md)与[跨项目方案对照](docs/feature-inventory/comparison/README.md)提供逐项依据，也可下载[单文件网页](docs/feature-inventory/index.html)离线筛选。
+**试用限制**　Rust 程序仍标为 0.0.4，内嵌主线 0.0.5 工作台。会话手动排序无法保存（HTTP 405），设置面板只改主题也会收到 HTTP 422。参阅[主线变化与实测](docs/feature-inventory/updates/d2af81d9.md)和[待实现接口](docs/rust-rc-server.md#pending-api)。[功能清单](docs/feature-inventory/README.md)与[跨项目方案对照](docs/feature-inventory/comparison/README.md)提供逐项依据，也可下载[单文件网页](docs/feature-inventory/index.html)离线筛选。
 
 > 从旧版本升级前请先检查数据库版本。当前源码使用 schema 25，已有 schema 21 至 24 的部署（包括公开 v0.0.4）需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-23)。含 `prepare-upgrade` 的新版单文件可一次完成停服后的备份、副本迁移和授权预检，保留原库供回退。
 

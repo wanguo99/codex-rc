@@ -53,10 +53,10 @@ backend/codex_rc/message_limits.py|18-18|F01-044
 backend/codex_rc/message_limits.py|19-19|F01-045
 backend/codex_rc/message_limits.py|23-23|F01-040,F01-041,F01-042,F01-043,F01-044,F01-045
 backend/codex_rc/message_limits.py|26-26|F01-040,F01-041,F01-042,F01-043,F01-044,F01-045
-backend/codex_rc/portable.py|62-62|F01-021,F01-022
-backend/codex_rc/portable.py|63-63|F01-022,F01-011
-backend/codex_rc/portable.py|68-68|F01-014,F01-023
-backend/codex_rc/portable.py|305-305|F24-060
+backend/codex_rc/portable.py|63-63|F01-021,F01-022
+backend/codex_rc/portable.py|64-64|F01-022,F01-011
+backend/codex_rc/portable.py|69-69|F01-014,F01-023
+backend/codex_rc/portable.py|306-306|F24-060
 backend/codex_rc/release_journal.py|133-133|F24-078,F01-004
 backend/codex_rc/server/config.py|30-30|F01-002,F01-004,F01-005
 backend/codex_rc/server/config.py|32-32|F01-002,F01-004,F01-005

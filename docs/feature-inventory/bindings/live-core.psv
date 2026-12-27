@@ -244,10 +244,10 @@ frontend/src/workspace/transcriptSync.ts|79-89|F14-031
 frontend/src/workspace/usageStore.ts|7-7|F19-024,F19-025
 frontend/src/workspace/usageStore.ts|14-16|F19-025
 frontend/src/workspace/usageStore.ts|41-41|F19-024
-frontend/src/workspace/SessionWorkspace.vue|2296-2299|F14-033
-frontend/src/workspace/SessionWorkspace.vue|2320-2336|F14-033
-frontend/src/workspace/SessionWorkspace.vue|2349-2351|F14-024,F18-080
-frontend/src/workspace/SessionWorkspace.vue|2360-2362|F14-033
+frontend/src/workspace/SessionWorkspace.vue|2298-2301|F14-033
+frontend/src/workspace/SessionWorkspace.vue|2322-2338|F14-033
+frontend/src/workspace/SessionWorkspace.vue|2351-2353|F14-024,F18-080
+frontend/src/workspace/SessionWorkspace.vue|2362-2364|F14-033
 frontend/src/workspace/commandStore.ts|29-34|F18-080
 frontend/src/workspace/commandStore.ts|263-269|F18-080
 frontend/src/workspace/commandStore.ts|292-295|F18-080
