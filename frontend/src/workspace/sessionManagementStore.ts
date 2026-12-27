@@ -34,6 +34,7 @@ type Options = {
   readResumeEndpoint: LifecyclePort['readResumeEndpoint']
   readCreationModels: LifecyclePort['readCreationModels']
   applyModel: (settings: ModelChoice) => Promise<boolean | undefined>
+  notSent: (error: unknown) => boolean
   readDirectories: LifecyclePort['readDirectories']
   createDirectory: LifecyclePort['createDirectory']
   browseDirectories: LifecyclePort['browseDirectories']
@@ -249,6 +250,7 @@ export function useSessionManagement(options: Options) {
         throw new Error('连接或登录身份已变化。')
       return result
     },
+    notSent: options.notSent,
     read: guardedDirectoryRequest(readDirectories),
     mkdir: guardedDirectoryRequest(createDirectory),
     browse: guardedDirectoryRequest(browseDirectories),

@@ -1,123 +1,32 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
-import { definitelyNotSent } from '../api'
-import type { LifecyclePort } from '../adapters/ports'
-import type { DirectorySelection, DirectoryTreePage, DirectoryTreeQuery } from '../domain/lifecycle'
-import type { EnvironmentScope } from '../domain/scope'
+import { useDirectoryTree, type DirectoryTreeProps } from './useDirectoryTree'
+import type { DirectorySelection } from '../../domain/lifecycle'
 
-const props = defineProps<{
-  scope: EnvironmentScope
-  read: LifecyclePort['browseDirectories']
-  busy: boolean
-  mkdir: LifecyclePort['createDirectory']
-}>()
+const props = defineProps<DirectoryTreeProps>()
 const emit = defineEmits<{ select: [choice: DirectorySelection | null]; creating: [value: boolean] }>()
-const page = shallowRef<DirectoryTreePage>()
-const showHidden = ref(false)
-const visible = computed(() => {
-  const items = page.value?.items ?? []
-  return showHidden.value ? items : items.filter((item) => !item.name.startsWith('.'))
-})
-const parent = computed(() => page.value?.breadcrumbs.at(-2))
-const entries = useTemplateRef<HTMLElement>('entries')
-const breadcrumbs = useTemplateRef<HTMLElement>('breadcrumbs')
-const editing = ref(false)
-const name = ref('')
-const nameInput = useTemplateRef<HTMLInputElement>('nameInput')
-const createError = ref('')
-const loading = ref(false)
-const error = ref('')
-const disabled = computed(() => props.busy || loading.value)
-const controller = new AbortController()
-const seen = new Set<string>()
-let last: DirectoryTreeQuery = { directory: null, cursor: null }
-
-async function load(directory: string | null, cursor: string | null = null) {
-  if (disabled.value) return
-  editing.value = false
-  last = { directory, cursor }
-  emit('select', null)
-  error.value = ''
-  loading.value = true
-  // Keep Escape and Tab inside the picker while the triggering button is disabled.
-  entries.value?.focus({ preventScroll: true })
-  try {
-    const result = await props.read(props.scope, last, controller.signal)
-    if (controller.signal.aborted) return
-    if (cursor) {
-      const previous = page.value
-      if (!previous || previous.cwd !== result.cwd) throw new Error('目录已变化，请重新浏览。')
-      if (result.nextCursor && seen.has(result.nextCursor)) throw new Error('目录分页未推进。')
-      seen.add(cursor)
-      const nodes = new Map([...previous.items, ...result.items].map((item) => [item.name, item]))
-      page.value = { ...result, items: [...nodes.values()] }
-    } else {
-      seen.clear()
-      page.value = result
-      await nextTick()
-      if (entries.value) entries.value.scrollTop = 0
-      if (breadcrumbs.value) breadcrumbs.value.scrollLeft = breadcrumbs.value.scrollWidth
-    }
-    if (!controller.signal.aborted) choose()
-  } catch (e) {
-    if (!controller.signal.aborted) error.value = (e as Error).message
-  } finally {
-    loading.value = false
-  }
-}
-function choose() {
-  if (!page.value?.selectionToken) return
-  emit('select', { directoryId: page.value.cwd, directoryToken: page.value.selectionToken })
-}
-async function editName() {
-  if (disabled.value || !page.value?.selectionToken) return
-  editing.value = true
-  name.value = ''
-  createError.value = ''
-  emit('select', null)
-  await nextTick()
-  nameInput.value?.focus()
-}
-function cancel() {
-  if (disabled.value) return
-  editing.value = false
-  createError.value = ''
-  choose()
-}
-async function createFolder() {
-  const parent = page.value?.breadcrumbs.at(-1)?.token
-  if (!parent || !editing.value || disabled.value || !name.value.trim()) return
-  loading.value = true
-  let verify = false
-  emit('creating', true)
-  createError.value = ''
-  try {
-    const result = await props.mkdir(props.scope, { parent, name: name.value.trim() }, controller.signal)
-    if (controller.signal.aborted) return
-    editing.value = false
-    seen.clear()
-    last = { directory: result.breadcrumbs.at(-1)!.token, cursor: null }
-    page.value = result
-    choose()
-    await nextTick()
-    if (entries.value) entries.value.scrollTop = 0
-    if (breadcrumbs.value) breadcrumbs.value.scrollLeft = breadcrumbs.value.scrollWidth
-  } catch (e) {
-    if (controller.signal.aborted) return
-    verify = !definitelyNotSent(e)
-    createError.value = verify ? '创建结果未确认，请核对父目录，勿重复创建。' : (e as Error).message
-  } finally {
-    loading.value = false
-    if (!controller.signal.aborted) emit('creating', false)
-  }
-  if (verify) {
-    editing.value = false
-    await nextTick()
-    if (!controller.signal.aborted) await load(parent)
-  }
-}
-onMounted(() => load(null))
-onBeforeUnmount(() => controller.abort())
+const {
+  page,
+  showHidden,
+  visible,
+  parent,
+  editing,
+  name,
+  createError,
+  loading,
+  error,
+  disabled,
+  selectable,
+  load,
+  editName,
+  cancel,
+  createFolder,
+  retry,
+  more,
+} = useDirectoryTree(
+  props,
+  (choice) => emit('select', choice),
+  (value) => emit('creating', value),
+)
 </script>
 
 <template>
@@ -132,11 +41,7 @@ onBeforeUnmount(() => controller.abort())
       >
         ↑ 上级
       </button>
-      <button
-        class="secondary"
-        :disabled="disabled || !!error || !page?.selectionToken || editing"
-        @click="editName"
-      >
+      <button class="secondary" :disabled="disabled || !!error || !selectable || editing" @click="editName">
         新建目录
       </button>
     </div>
@@ -177,9 +82,9 @@ onBeforeUnmount(() => controller.abort())
     </p>
     <div v-else-if="error" class="directory-error" role="alert">
       <span class="error">{{ error }}</span>
-      <button class="outline" :disabled="disabled" @click="load(last.directory, last.cursor)">重试</button>
+      <button class="outline" :disabled="disabled" @click="retry">重试</button>
     </div>
-    <p v-else-if="page && !page.selectionToken" class="muted small">请选择下一级目录。</p>
+    <p v-else-if="page && !selectable" class="muted small">请选择下一级目录。</p>
     <div ref="entries" class="directory-list" :aria-busy="loading" tabindex="-1">
       <template v-if="page">
         <p v-if="!visible.length && !loading && !error" class="muted small">
@@ -202,7 +107,7 @@ onBeforeUnmount(() => controller.abort())
           v-if="page.nextCursor && !error"
           class="outline directory-more"
           :disabled="disabled"
-          @click="load(last.directory, page.nextCursor)"
+          @click="more"
         >
           加载更多目录
         </button>

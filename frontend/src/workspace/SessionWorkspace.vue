@@ -46,7 +46,7 @@ import { useSessionDrafts } from './draftsStore'
 import { useOutgoingMessages } from './outgoingMessages'
 import { composerText } from '../domain/composer'
 import { recentInputs, extendInputs } from '../composerHistory'
-import { ApiError } from '../api'
+import { ApiError, definitelyNotSent } from '../api'
 import { SORT_OPTIONS, type SortMode } from '../domain/sessionSorting'
 import SessionRow from '../SessionRow.vue'
 import { isLifecycleBatch } from '../sessionSelection'
@@ -1158,6 +1158,7 @@ const {
   readResumeEndpoint: (scope, signal) => props.adapter.readResumeEndpoint(scope, signal),
   readCreationModels: (scope, signal) => props.adapter.readCreationModels(scope, signal),
   applyModel: (settings) => commands.submit({ kind: 'settings', ...settings }),
+  notSent: definitelyNotSent,
   readDirectories: (scope, cursor, signal) => props.adapter.readDirectories(scope, cursor, signal),
   createDirectory: (scope, input, signal) => props.adapter.createDirectory(scope, input, signal),
   browseDirectories: (scope, query, signal) => props.adapter.browseDirectories(scope, query, signal),

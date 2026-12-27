@@ -1,24 +1,18 @@
 <script setup lang="ts">
-import { media } from './shared/browser/media'
 import { backdropDismiss } from './shared/browser/backdropDismiss'
-import { computed, nextTick, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { DirectoryBrowser, useDirectoryPicker, type DirectorySource } from './features/directories'
 import type { ModelChoice, ModelOption } from './domain/usage'
 import type { LifecyclePort } from './adapters/ports'
 import type { DirectorySelection } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
-import { directoryName } from './domain/sessionGroups'
 import { useDialogFocus } from './shared/accessibility/dialogFocus'
 
-const DirectoryBrowser = defineAsyncComponent(() => import('./workspace/DirectoryBrowser.vue'))
-type Workspace = { id: string; cwd: string; name: string }
 const props = defineProps<{
-  scoped: {
+  scoped: DirectorySource & {
     targets: (EnvironmentScope & { label: string })[]
     initialTarget: string
     models: LifecyclePort['readCreationModels']
-    read: LifecyclePort['readDirectories']
-    mkdir: LifecyclePort['createDirectory']
-    browse: LifecyclePort['browseDirectories']
     create: (
       scope: EnvironmentScope,
       choice: DirectorySelection,
@@ -36,7 +30,37 @@ const targetId = ref(
   props.scoped.initialTarget || (props.scoped.targets.length === 1 ? props.scoped.targets[0].target : ''),
 )
 const target = computed(() => props.scoped.targets.find((option) => option.target === targetId.value))
-const targetKey = computed(() => (target.value ? scopeKey(target.value) : ''))
+const {
+  browsing,
+  items,
+  selected,
+  loading,
+  working,
+  makingDirectory,
+  busy,
+  error,
+  readError,
+  query,
+  complete,
+  catalogValid,
+  nextCursor,
+  filtered,
+  choice,
+  picking,
+  chosen,
+  selectDirectory,
+  load,
+  resetPicker,
+  showPicker,
+  dismiss,
+  confirmChoice,
+  targetKey,
+  currentAttempt,
+} = useDirectoryPicker(
+  target,
+  (...args) => props.scoped.read(...args),
+  () => emit('close'),
+)
 const models = ref<ModelOption[]>([])
 const model = ref('')
 const effort = ref('')
@@ -70,36 +94,6 @@ watch(
   { immediate: true, flush: 'sync' },
 )
 const unresolved = computed(() => (target.value ? props.scoped.pending(target.value) : []))
-const browsing = ref(false)
-const browsed = ref<DirectorySelection | null>(null)
-const items = ref<Workspace[]>([]),
-  selected = ref(''),
-  loading = ref(true),
-  working = ref(false),
-  makingDirectory = ref(false),
-  busy = computed(() => working.value || makingDirectory.value),
-  error = ref(''),
-  readError = ref(''),
-  query = ref(''),
-  complete = ref(true),
-  catalogValid = ref(false),
-  nextCursor = ref<string | null>(null)
-const seen = new Set<string>()
-let generation = 0,
-  controller = new AbortController()
-let timer: number | undefined
-const filtered = computed(() =>
-  items.value.filter((i) => (i.name + ' ' + i.cwd).toLowerCase().includes(query.value.trim().toLowerCase())),
-)
-const choice = computed(() => {
-  if (browsing.value) return browsed.value
-  if (!catalogValid.value || !filtered.value.some((item) => item.id === selected.value)) return null
-  return { directoryId: selected.value }
-})
-const picking = ref(false)
-const opener = ref<HTMLButtonElement>()
-const closeButton = ref<HTMLButtonElement>()
-const chosen = ref<DirectorySelection | null>(null)
 const name = ref('')
 const tooLong = computed(() => Array.from(name.value.trim()).length > 120)
 const canCreate = computed(
@@ -111,79 +105,30 @@ const canCreate = computed(
     !loading.value &&
     !unresolved.value.length,
 )
-function selectDirectory(value: DirectorySelection | null) {
-  browsed.value = value
-  error.value = ''
-}
-async function load(more = false) {
-  const scope = target.value
-  if (browsing.value || !scope) return
-  const cursor = more ? nextCursor.value : null
-  if (more && (!cursor || seen.has(cursor))) return
-  controller.abort()
-  controller = new AbortController()
-  const current = ++generation
-  loading.value = true
-  if (!more) {
-    catalogValid.value = false
-    nextCursor.value = null
-    seen.clear()
-  }
-  readError.value = ''
-  try {
-    const page = await props.scoped.read(scope, cursor, controller.signal)
-    const result = {
-      ...page,
-      items: page.items.map((entry) => ({
-        ...entry,
-        name: directoryName(entry.cwd),
-      })),
-    }
-    if (current !== generation) return
-    if (cursor && page?.nextCursor === cursor) throw new Error('目录分页未推进。')
-    if (cursor) seen.add(cursor)
-    items.value = more
-      ? [...new Map([...items.value, ...result.items].map((item) => [item.id, item])).values()]
-      : result.items
-    nextCursor.value = page?.nextCursor && !seen.has(page.nextCursor) ? page.nextCursor : null
-    complete.value = result.complete
-    catalogValid.value = true
-    if (!items.value.some((item) => item.id === selected.value)) selected.value = ''
-  } catch (e) {
-    if (current === generation) {
-      readError.value = (e as Error).message
-    }
-  } finally {
-    if (current === generation) loading.value = false
-  }
-}
 async function create() {
   const scope = target.value
   if (!canCreate.value || !chosen.value || !scope) return
   working.value = true
   error.value = ''
-  const key = targetKey.value
-  const generationAtClick = generation
+  const current = currentAttempt()
   try {
     await props.scoped.create(
       scope,
       chosen.value,
       name.value.trim(),
       selectedModel.value ? { model: model.value, ...(effort.value ? { effort: effort.value } : {}) } : null,
-      () => key === targetKey.value && generation === generationAtClick,
+      current,
     )
   } catch (e) {
-    if (key === targetKey.value && generation === generationAtClick) error.value = (e as Error).message
+    if (current()) error.value = (e as Error).message
   } finally {
-    if (generation === generationAtClick) working.value = false
+    if (current()) working.value = false
   }
 }
 async function checkOperation(id: string) {
   const scope = target.value
   if (!scope || busy.value) return
-  const key = targetKey.value
-  const attempt = generation
-  const current = () => key === targetKey.value && generation === attempt
+  const current = currentAttempt()
   working.value = true
   error.value = ''
   try {
@@ -194,72 +139,6 @@ async function checkOperation(id: string) {
     if (current()) working.value = false
   }
 }
-function resetPicker(browse: boolean) {
-  controller.abort()
-  generation++
-  makingDirectory.value = false
-  browsing.value = browse
-  selectDirectory(null)
-  items.value = []
-  selected.value = ''
-  readError.value = ''
-  query.value = ''
-  nextCursor.value = null
-  complete.value = true
-  catalogValid.value = false
-  loading.value = false
-  if (picking.value && !browse && target.value) void load()
-}
-function showPicker() {
-  picking.value = true
-  resetPicker(false)
-  if (matchMedia(media.directory).matches) history.pushState({ ...history.state, directoryPicker: true }, '')
-  void nextTick(() => closeButton.value?.focus())
-}
-function leavePicker() {
-  picking.value = false
-  resetPicker(false)
-  if (history.state?.directoryPicker) history.back()
-  void nextTick(() => opener.value?.focus())
-}
-function dismiss() {
-  if (busy.value) return
-  if (picking.value) leavePicker()
-  else emit('close')
-}
-function back() {
-  if (!picking.value) return
-  if (busy.value) history.pushState({ ...history.state, directoryPicker: true }, '')
-  else leavePicker()
-}
-function confirmChoice() {
-  if (!choice.value || busy.value || loading.value) return
-  chosen.value = choice.value
-  leavePicker()
-}
-watch(
-  targetKey,
-  () => {
-    chosen.value = null
-    working.value = false
-    resetPicker(false)
-  },
-  { immediate: true, flush: 'sync' },
-)
-onMounted(() => {
-  window.addEventListener('popstate', back)
-  timer = window.setInterval(() => {
-    if (picking.value && !browsing.value && !busy.value && !loading.value) void load()
-  }, 60_000)
-})
-onBeforeUnmount(() => {
-  generation++
-  controller.abort()
-  window.removeEventListener('popstate', back)
-  if (picking.value && history.state?.directoryPicker) history.back()
-  clearInterval(timer)
-})
-
 const backdropEvents = backdropDismiss(dismiss)
 </script>
 <template>
@@ -400,6 +279,7 @@ const backdropEvents = backdropDismiss(dismiss)
             :read="scoped.browse"
             :busy="busy"
             :mkdir="scoped.mkdir"
+            :not-sent="scoped.notSent"
             @creating="makingDirectory = $event"
             @select="selectDirectory"
           />
