@@ -1,3 +1,4 @@
+import { prepareSessionOrder, confirmSessionOrder } from '../../domain/sessionOrder'
 import { onBeforeUnmount, ref, shallowReactive } from 'vue'
 import type { CatalogFailure } from './catalogSource'
 import type { SessionRowRef as Row } from './sessionCatalogStore'
@@ -6,7 +7,6 @@ import {
   emptyOrganization,
   type Organization,
   type PreferencePort,
-  type SessionOrder,
   type PreferenceSnapshot as View,
 } from '../../domain/preferences'
 const empty = emptyOrganization()
@@ -78,6 +78,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
       const retryAt = result.temporary ? performance.now() + ACCOUNT_RETRY_MS : undefined
       revisions.set(k, { revision, retryAt })
       notices.value[k] = result.writable || result.temporary ? '' : '当前设备仅同步查看。'
+      return true
     } catch (e) {
       if (!active || ctl.signal.aborted) return
       if (!loaded(scope) || temporary(scope))
@@ -133,13 +134,12 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
       })
       return true
     } catch (e) {
-      if (active)
-        failure =
-          classify(e) === 'conflict'
-            ? '其他设备已更新偏好，已刷新，请重新应用本次修改。'
-            : e instanceof Error
-              ? e.message
-              : '偏好未保存'
+      if (active) {
+        const kind = classify(e)
+        if (kind === 'conflict') failure = '其他设备已更新偏好，已刷新，请重新应用本次修改。'
+        else if (kind === 'unsupported') failure = '当前服务不支持保存该偏好。'
+        else failure = (e instanceof Error && e.message) || '偏好未保存'
+      }
       return false
     } finally {
       for (const k of keys) {
@@ -149,10 +149,14 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
       }
       if (failure) {
         const remaining = views.filter((v, i) => records.value[keys[i]] === v)
-        await Promise.all(remaining.map(({ target, epoch }) => pull({ target, epoch }, 0, true)))
+        const refreshed = await Promise.all(
+          remaining.map(({ target, epoch }) => pull({ target, epoch }, 0, true)),
+        )
         const first = remaining[0]
         if (active && first && records.value[key(first)]?.scope === first.scope)
-          notices.value[key(first)] = failure
+          notices.value[key(first)] = refreshed.every(Boolean)
+            ? failure
+            : '偏好保存未确认，部分设备回读失败，请刷新。'
       }
     }
   }
@@ -195,19 +199,18 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
   }
 
   async function reorder(rows: SessionRef[]) {
-    if (!active || rows.length < 2) return false
-    const order: SessionOrder = new Map()
-    const visible = new Set<string>()
-    const pinned = data(rows[0]).pins.includes(rows[0].threadId)
-    for (const [index, row] of rows.entries()) {
-      const view = records.value[key(row)]
-      if (!editable(row) || busy.value[key(row)] || view.data.pins.includes(row.threadId) !== pinned)
-        return false
-      if (!order.has(view)) order.set(view, Object.create(null))
-      order.get(view)![row.threadId] = index
-      visible.add(sessionRefKey(row))
-    }
+    if (!active) return false
+    const prepared = prepareSessionOrder(rows, (row) =>
+      busy.value[key(row)] ? undefined : records.value[key(row)],
+    )
+    if (!prepared) return false
+    const { order, visible, pinned } = prepared
     const views = [...order.keys()]
+    const temporary = views.some((v) => v.temporary)
+    if (!temporary && (rows.length > 2000 || order.size > 128)) {
+      notices.value[key(rows[0])] = '手动排序最多支持 128 台设备和 2000 个会话，请缩小筛选范围。'
+      return false
+    }
     const previous = preview.get(pinned)
     // A filtered move only permutes visible slots. In a mixed list, keep
     // hidden temporary rows in memory, never in the server request.
@@ -219,17 +222,10 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     preview.set(pinned, positions)
     // Unverified accounts must never be sent for persistence, including
     // when one gesture also moves rows belonging to verified accounts.
-    if (views.some((v) => v.temporary)) return 'temporary'
+    if (temporary) return 'temporary'
     const saved = await commit(views, async () => {
       const result = await port.writeSessionOrder(pinned, order)
-      const byTarget = new Map(result.map((v) => [key(v), v.manualRanks]))
-      let last = -1
-      for (const row of rows) {
-        const n = byTarget.get(key(row))?.[row.threadId]
-        if (n === undefined || !Number.isSafeInteger(n) || n <= last)
-          throw new Error('会话排序结果不完整，请刷新。')
-        last = n
-      }
+      confirmSessionOrder(rows, result)
       return result
     })
     if (preview.get(pinned) === positions) {

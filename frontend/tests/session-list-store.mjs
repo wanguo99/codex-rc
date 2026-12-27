@@ -3038,3 +3038,198 @@ test('manual order reads one global rank per eligible row and preserves its pin 
     [rows[2], rows[5], rows[7]],
   )
 })
+
+test('W09-226–238: invalid H114 receipts publish no partial ranks and refresh only participating scopes', async (t) => {
+  const cases = [
+    [
+      226,
+      (_a, b) => {
+        b.manualRanks = {}
+      },
+    ],
+    [
+      227,
+      (_a, b) => {
+        b.manualRanks.pin = 0
+      },
+    ],
+    [
+      228,
+      (a, b) => {
+        a.manualRanks.pin = 2
+        b.manualRanks.pin = 1
+      },
+    ],
+    [
+      229,
+      (_a, b) => {
+        b.manualRanks.pin = 1.5
+      },
+    ],
+    [
+      230,
+      (_a, b) => {
+        b.manualRanks.pin = Number.MAX_SAFE_INTEGER + 1
+      },
+    ],
+    [
+      231,
+      (_a, b) => {
+        b.target = 'other'
+      },
+    ],
+    [
+      232,
+      (_a, b) => {
+        b.epoch = 'stale'
+      },
+    ],
+    [233, (_a, _b, views) => views.reverse()],
+    [234, (_a, _b, views) => views.push(preferenceView({ target: 'extra', epoch: 'other' }))],
+    [235, (_a, _b, views) => views.pop()],
+    [
+      236,
+      (_a, b) => {
+        b.scope = 'other'
+      },
+    ],
+    [
+      237,
+      (_a, b) => {
+        b.revision = 1
+      },
+    ],
+    [
+      238,
+      (_a, b) => {
+        b.revision = 3
+      },
+    ],
+  ]
+  for (const [id, tamper] of cases) {
+    const reads = []
+    let writes = 0
+    const { prefs, row } = await reorderFixture(t, {
+      async readPreferences(scope) {
+        reads.push(scope.target)
+        return preferenceView(scope)
+      },
+      async writeSessionOrder() {
+        writes++
+        const views = [
+          preferenceView(west, { revision: 2, manualRanks: { pin: 0 } }),
+          preferenceView(east, { revision: 2, manualRanks: { pin: 1 } }),
+        ]
+        tamper(...views, views)
+        return views
+      },
+    })
+    reads.length = 0
+    const moved = [row(west, 'pin'), row(east, 'pin')]
+    assert.equal(await prefs.reorder(moved), false, String(id))
+    assert.equal(writes, 1)
+    assert.deepEqual(reads, ['west', 'east'])
+    assert.deepEqual(moved.map(prefs.manualRank), [undefined, undefined])
+    assert.deepEqual(prefs.busy.value, {})
+    assert.equal(
+      prefs.notices.value[scopeKey(west)],
+      [233, 234, 236, 237, 238].includes(id)
+        ? '偏好作用域已变化，请重新核对。'
+        : '会话排序结果不完整，请刷新。',
+      String(id),
+    )
+  }
+})
+
+test('W09-239/241: rejected order keeps a newer sort and never reports a failed refresh as confirmed', async (t) => {
+  for (const failure of ['read', 'account', 'unsupported']) {
+    const gate = Promise.withResolvers()
+    let armed = false,
+      writes = 0
+    const reads = []
+    const { prefs, row, r, s } = await reorderFixture(t, {
+      async readPreferences(scope) {
+        if (!armed) return preferenceView(scope)
+        reads.push(scope.target)
+        if (failure === 'read' && scope.target === 'east') throw new Error('fixture unavailable')
+        if (failure === 'account' && scope.target === 'west') return preferenceView(scope, { scope: 'other' })
+        return preferenceView(scope)
+      },
+      async writeSessionOrder() {
+        writes++
+        await gate.promise
+        throw new ApiError('fixture', failure === 'unsupported' ? 405 : 409)
+      },
+    })
+    armed = true
+    r.move(row(east, 'pin'), 1)
+    assert.equal(s.sort.value, 'manual')
+    const pending = prefs.pendingEdit(east)
+    s.sort.value = 'directory'
+    gate.resolve()
+    assert.equal(await pending, false)
+    await nextTick()
+    assert.equal(s.sort.value, 'directory')
+    assert.equal(writes, 1)
+    assert.deepEqual(reads, ['west', 'east'])
+    const message = prefs.notices.value[scopeKey(west)]
+    if (failure === 'read') {
+      assert.doesNotMatch(message, /已刷新/)
+      assert.match(message, /回读失败/)
+    } else if (failure === 'account') {
+      assert.equal(message, '')
+      assert.equal(prefs.notices.value[scopeKey(east)], '')
+    } else assert.match(message, /不支持/)
+  }
+})
+
+test('W09-243: H114 accepts a dense 2,000-row permutation and never dispatches duplicate or oversized snapshots', async (t) => {
+  const writes = []
+  const p = await scopedPreferences(t, {
+    async readPreferences(scope) {
+      return preferenceView(scope)
+    },
+    async writeSessionOrder(_pinned, order) {
+      writes.push(order)
+      return Array.from(order, ([v, positions]) => ({
+        ...v,
+        revision: v.revision + 1,
+        manualRanks: positions,
+      }))
+    },
+  })
+  const targets = Array.from({ length: 129 }, (_, i) => ({ target: 'fixture-' + i, epoch: 'e' }))
+  const stale = { ...targets[1], epoch: 'other' }
+  await Promise.all([...targets, stale].map((scope) => p.pull(scope)))
+  const rows = Array.from({ length: 2001 }, (_, i) => ({ ...targets[i % 128], threadId: 'original-' + i }))
+  assert.equal(await p.reorder(rows), false)
+  assert.match(p.notices.value[scopeKey(rows[0])], /2000/)
+  assert.equal(await p.reorder(targets.map((scope) => ({ ...scope, threadId: 'same' }))), false)
+  assert.equal(await p.reorder([rows[1], { ...stale, threadId: 'other' }]), false)
+  assert.equal(await p.reorder([rows[1], rows[1]]), false)
+  assert.equal(writes.length, 0)
+  assert.equal(await p.reorder(rows.slice(0, 2000)), true)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].size, 128)
+  const ranks = [...writes[0].values()].flatMap((item) => Object.values(item)).sort((a, b) => a - b)
+  assert.deepEqual(
+    ranks,
+    Array.from({ length: 2000 }, (_, i) => i),
+  )
+})
+
+test('manual ordering refuses a stale or misrouted preference view before a write', async () => {
+  const { prepareSessionOrder } = await vite.ssrLoadModule('/src/domain/sessionOrder.ts')
+  const rows = [east, west].map((scope) => ({ ...scope, threadId: 'same' }))
+  const correct = preferenceView(east)
+  for (const wrong of [
+    { ...west, epoch: 'old' },
+    { target: 'another', epoch: west.epoch },
+  ]) {
+    const view = preferenceView(wrong)
+    assert.equal(
+      prepareSessionOrder(rows, (r) => (r.target === east.target ? correct : view)),
+      undefined,
+    )
+  }
+})

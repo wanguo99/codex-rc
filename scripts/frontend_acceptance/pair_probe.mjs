@@ -1,7 +1,7 @@
 // Called only by pair_probe.py with an isolated server and ephemeral credentials.
 import assert from 'node:assert/strict'
 import { json } from 'node:stream/consumers'
-import { launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
+import { engine, launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
 
 const { origin, password, username, mode, count } = await json(process.stdin)
 assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
@@ -10,7 +10,14 @@ const success = mode === 'python'
 const browser = await launchFixtureBrowser()
 const orderPath = origin + '/api/v2/session-order'
 const settingsPath = origin + '/api/v2/appearance'
-const report = { orders: [], moves: [], put: null, peerNotification: false }
+const report = {
+  engine,
+  browserVersion: browser.version(),
+  orders: [],
+  moves: [],
+  put: null,
+  peerNotification: false,
+}
 const writes = []
 const events = []
 const checkEmpty = success && count === 2
@@ -117,15 +124,20 @@ async function move(page, action, narrow) {
     [success ? before.toReversed() : before, success ? 'manual' : prior],
   )
   page.off('response', onRead)
+  const unsupported = page.getByRole('status').filter({ hasText: '当前服务不支持保存该偏好' })
   if (!success) {
+    await unsupported.first().waitFor()
     assert.deepEqual(
       reads.map((s) => new URL(s).pathname).sort(),
       body.targets.map((t) => '/api/v2/targets/' + t.targetId + '/preferences').sort(),
     )
   }
+  const notice = await unsupported.first().isVisible()
+  assert.equal(notice, !success)
   report.moves.push({
     action,
     narrow,
+    notice,
     status: reply.status(),
     rereads: reads.length,
   })

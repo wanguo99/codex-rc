@@ -13,10 +13,11 @@ export function workspaceReadReason(error: unknown) {
 export function catalogFailure(cause: unknown) {
   if (cause instanceof ApiError) {
     const { status } = cause
-    if (status === 409) return 'conflict'
     if (status === 401) return 'expired'
     if (status === 403 || status === 404) return 'denied'
-    if (!cause.stub && (!status || status === 429 || status >= 500)) return 'transient'
+    if (status === 405 || cause.stub) return 'unsupported'
+    if (status === 409) return 'conflict'
+    if (status === 0 || status === 429 || status >= 500) return 'transient'
   }
   if (cause instanceof DOMException && cause.name === 'TimeoutError') return 'transient'
 }

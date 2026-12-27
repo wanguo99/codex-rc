@@ -13,4 +13,6 @@ export interface CatalogSource {
     signal: AbortSignal,
   ): Promise<CatalogPage>
 }
-export type CatalogFailure = (cause: unknown) => 'expired' | 'denied' | 'transient' | 'conflict' | undefined
+export type CatalogFailure = (
+  cause: unknown,
+) => 'expired' | 'denied' | 'transient' | 'conflict' | 'unsupported' | undefined

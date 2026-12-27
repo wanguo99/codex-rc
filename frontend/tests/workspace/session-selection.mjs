@@ -713,3 +713,65 @@ test('W09-112/118: a burst measures only displaced rows, Escape cancels the queu
     assert.equal(ctx.sessionOrderWrites.length, 0)
   })
 })
+
+for (const [single, stub] of [
+  [false, false],
+  [true, false],
+  [false, true],
+]) {
+  test(
+    'H114: ' +
+      (stub ? 'placeholder' : 405) +
+      ' reloads ' +
+      (single ? 'only filtered target' : 'both participants') +
+      ' once and never replays',
+    async () => {
+      await withWorkspaceFixture(async (ctx) => {
+        const { page, sessionRow, b, deviceFilter, preferences } = ctx
+        ctx.updateAttention(false, undefined, false)
+        b.lastInputAt = 20
+        await loginWorkspace(ctx)
+        await page.locator('.thread-row.row-reorderable').nth(2).waitFor()
+        if (single) await deviceFilter.selectOption('east')
+        const order = single ? ['项目 A', '辅助项目'] : ['项目 A', '项目 B', '辅助项目']
+        await waitForOrder(page, order)
+        const sort = page.getByLabel('会话排序', { exact: true })
+        const initial = await sort.inputValue()
+        const before = structuredClone(preferences)
+        const writes = [],
+          reads = []
+        page.on('request', (request) => {
+          if (!writes.length || request.method() !== 'GET') return
+          const match = new URL(request.url()).pathname.match(/\/targets\/([^/]+)\/preferences$/)
+          if (match) reads.push(match[1])
+        })
+        await page.route('**/session-order', async (route) => {
+          const request = route.request()
+          assert.equal(request.method(), 'PATCH')
+          writes.push(request.postDataJSON())
+          return route.fulfill(
+            stub
+              ? { status: 200, headers: { 'X-RC-Stub': 'true' }, json: [] }
+              : { status: 405, json: { detail: 'Method Not Allowed' } },
+          )
+        })
+        await sessionRow('项目 A').locator('.thread-row').press('ArrowDown')
+        await page.getByRole('status').filter({ hasText: '当前服务不支持保存该偏好' }).waitFor()
+        await waitForOrder(page, order)
+        assert.equal(await sort.inputValue(), initial)
+        assert.deepEqual(reads.sort(), single ? ['east'] : ['east', 'west'])
+        assert.equal(writes.length, 1)
+        assert.equal(writes[0].pinned, false)
+        assert.deepEqual(
+          Object.fromEntries(writes[0].targets.map((t) => [t.targetId, t.positions])),
+          single
+            ? { east: { shared: 1, 'auxiliary-id': 0 } }
+            : { east: { shared: 1, 'auxiliary-id': 2 }, west: { shared: 0 } },
+        )
+        assert.deepEqual(preferences, before)
+        assert.equal(ctx.preferenceWrites.length, 0)
+        assert.equal(ctx.sessionOrderWrites.length, 0)
+      })
+    },
+  )
+}
