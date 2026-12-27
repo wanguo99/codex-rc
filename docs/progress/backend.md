@@ -1,5 +1,28 @@
 # Rust 后端进度与专项验证
 
+<a id="p0-04d"></a>
+## 2026-12-28 · P0-04D 专用写入、精确回执和崩溃恢复
+
+`d773467` 对应 111–114。前 114 项中 99 项已实现，15 项部分实现，942 项中尚有 843 项未完成。P0 还剩 40 项未进入批次，P0 未放行。
+
+- F23-024 单一写入队列最多 16 项，按先后顺序接入，队列和 SQLite 锁分别限等 1.5 秒。使用独立读写连接，取消时等 SQLite 确认回滚并关闭后再交还名额。5 个合成身份、17 个回环 SSH 目标下，持锁时第 17 个写入立即拒绝。该拒绝、合法 GET、控制查询和认证 WSS 心跳本轮总耗时 Python 0.232 秒、Rust 0.275 秒。首个超时分别为 1.515 秒和 1.518 秒。最后一项分别在 3.026 秒和 1.533 秒内结束，取决于等候者能否在截止前接手。未以样本代替长期性能证据。
+- F23-026、028 持锁撤销设备后无派发。原生预检时断流为 rejected，原生已收而回复丢失或畸形为 unknown，仅 HTTP 客户端放弃且原生结果有效为 confirmed。精确 GET 及同意图重提按原所有者、账号和设备权限核验。离线未知只给受限状态，不露会话定位。计划操作和双空作用域的历史行用合成记录验证。已识别账号的历史记录离线不能标记已核对。写后结算故障仍需 P0-05D。
+- F23-038 在合成原生端收到请求后强制终止该测试服务。下次独占启动将提交中和等待确认的记录转为 unknown，未接纳的 pending 成员转为 skipped。已核对和终态不变。批次结算失败时整体回滚，检查模式不应用恢复，二次重启及同 ID 重试无重放。等待确认及批次由夹具预置。
+
+### P0-04D 验证证据
+
+`d773467e1e7295d9b5e5ecaad6cf7ea76b7da210` Linux x64 隔离调试程序 SHA-256 为 `f5b1870787894e6007f3eadd2568d38383b5843d3621a7cdaf43355a17c87b0b`。格式、Clippy、75 项 Rust 单测、66 项 Python 基准、schema、三项前端身份检查、隔离 Codex CLI 0.180.0 双客户端专项通过。Windows x64 交叉构建和 Apple Silicon 交叉检查及 Zig 补充链接均含测试程序。后者无 Apple SDK，均未实机执行。差异运行器仅已知 H016 和 H114，返回 2。
+
+```bash
+export PYTHONPATH=backend:tests
+for t in write_queue delivery crash admission intent control limits bindings offboard scopes; do
+  .venv/bin/python -B "scripts/test_rust_$t.py" "$RC" --dist "$DIST"
+done
+for t in startup installed audit; do .venv/bin/python -B "scripts/test_rust_$t.py" "$RC"; done
+bash scripts/test-rust-native.sh "$RC"
+.venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p0-04c"></a>
 ## 2026-12-28 · P0-04C 操作登记、并行限制与执行标识
 
