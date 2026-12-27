@@ -20,7 +20,13 @@ import {
 } from '../../domain/operation'
 import { sessionRefKey as key, type IdentityContext, type SessionRef } from '../../domain/scope'
 import { useCommandReceipts, type CommandSubject } from './useCommandReceipts'
-import { planRequestKind, type PlanRequest } from '../../domain/planRequest'
+import type { PlanRequest } from '../../domain/planRequest'
+import {
+  blocksSubmission,
+  messageReady,
+  prepareMessage,
+  MessageInputChanged,
+} from '../../domain/commandPreflight'
 
 type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration }
 
@@ -31,10 +37,10 @@ function modeDiffers(control: CommandControl | null, hint: LiveCollaboration) {
 
 export type SubmissionPreview = {
   planUpdate?: PlanRequest
+  retired?: () => boolean
   submitted: (id: string, turn?: string | null) => void
   refused: (inputChanged?: boolean) => void
 }
-class MessageInputChanged extends Error {}
 
 export function requireCurrentInteraction(
   displayed: Pending,
@@ -77,24 +83,6 @@ export function requireCurrentInteraction(
   )
     throw new Error('请求已处理或内容已变化，请重新核对。')
   return token
-}
-
-// Only a peer's still-submitting message can be queued behind. Locally
-// unresolved operations, unknown receipts and non-message writes stay blocking.
-function blocksSubmission(records: CommandRecord[], serial?: boolean) {
-  return operationBlocked(
-    serial ? records.filter((op) => op.action !== 'message' || op.state !== 'submitting') : records,
-    null,
-  )
-}
-
-function messageReady(control: CommandControl) {
-  const t = control.thread
-  if (!t.canSend) return false
-  if (t.status === 'active') return !!t.activeTurnId
-  if (t.blockingAttention ?? t.needsAttention) return false
-  if (t.status === 'systemError') return t.activeTurnId === null
-  return t.status === 'idle'
 }
 
 export function useCommands(
@@ -277,38 +265,18 @@ export function useCommands(
     try {
       if (!writeReady(signal)) throw new Error('连接或登录身份已变化。')
       const fresh = await adapter.readCommandControl(scope, signal)
-      if (!same(scope) || !writeReady(signal) || fresh.targetRevision !== revision)
+      // Reopening the same ID starts a new editor. Discarded local inputs
+      // must not survive a slow read, even when the connection is unchanged.
+      if (
+        !same(scope) ||
+        selected.value !== scope ||
+        preview?.retired?.() ||
+        !writeReady(signal) ||
+        fresh.targetRevision !== revision
+      )
         throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
-      // A peer may have ended the discussion. Never adopt another turn's
-      // input version across a mode change, even if steering is supported.
-      if (command.kind === 'message' && mode !== (t.collaborationMode ?? null))
-        throw new MessageInputChanged('Plan 模式已变化，请核对后再发送。')
-      if (preview?.planUpdate && preview.planUpdate !== planRequestKind(fresh))
-        throw new MessageInputChanged('会话状态已变化，请核对后再更新计划。')
-      // Only an ordinary send may follow a running turn at preflight. A
-      // stale idle view must never silently start a new turn after a fast reply.
-      if (
-        command.kind === 'message' &&
-        command.followCurrent &&
-        fresh.serialMessages &&
-        t.activeTurnId &&
-        (!command.expectedTurnId || command.expectedTurnId === t.activeTurnId) &&
-        fresh.inputVersion
-      )
-        command = { ...command, expectedTurnId: t.activeTurnId, inputVersion: fresh.inputVersion }
-      if (
-        command.kind === 'message' &&
-        fresh.permitted &&
-        t.attached &&
-        (command.expectedTurnId !== t.activeTurnId ||
-          command.inputVersion !== (fresh.inputVersion ?? undefined))
-      )
-        throw new MessageInputChanged(
-          command.inputVersion && !fresh.inputVersion
-            ? '无法核对输入版本，请刷新后再发送。'
-            : '该会话已有新输入或新一轮，请核对后再发送。',
-        )
+      if (command.kind === 'message') command = prepareMessage(command, fresh, mode, preview?.planUpdate)
       const settings = command.kind === 'settings' || command.kind === 'permissions'
       const common =
         (settings ? fresh.settingsPermitted : fresh.permitted) &&

@@ -1,12 +1,23 @@
 import { computed, nextTick, reactive, ref, shallowRef, watch, type Ref } from 'vue'
-import { operationKey, sameOperationId, type CommandRecord, type OperationState } from '../domain/operation'
-import type { SessionRef } from '../domain/scope'
-import type { Answer, Pending } from '../domain/session'
-import { messageKey } from '../messageSearch'
-import type { SessionCommand } from '../domain/operation'
-import type { SubmissionPreview } from '../application/commands'
-import { rowKey } from '../features/catalog'
-import type { useTranscriptReader } from './transcriptStore'
+import {
+  operationKey,
+  sameOperationId,
+  type CommandRecord,
+  type OperationState,
+  type SessionCommand,
+} from '../../domain/operation'
+import { sessionRefKey as rowKey, type SessionRef } from '../../domain/scope'
+import type { Answer, Pending, HistoryPage } from '../../domain/session'
+import { messageKey } from '../../messageSearch'
+import type { SubmissionPreview } from '../../application/commands'
+
+type Reader = {
+  selected: Readonly<Ref<SessionRef | null>>
+  transcript: Readonly<Ref<HistoryPage | null>>
+  chat: Readonly<Ref<HTMLElement | null>>
+  inputVerified: Readonly<Ref<boolean>>
+  historyRead: Readonly<Ref<boolean>>
+}
 
 export type OutgoingMessage = {
   id: string
@@ -50,7 +61,7 @@ function answerText(request: Pending, answer: Answer) {
   return lines.join('\n\n')
 }
 
-export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReader>, archived: Ref<boolean>) {
+export function useOutgoingMessages(reader: Reader, archived: Ref<boolean>) {
   const { selected, transcript, chat } = reader
   const outgoing = ref<Preview[]>([])
   let sequence = 0
@@ -72,8 +83,16 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     },
     { flush: 'sync' },
   )
+  // Exact echoes have left the pending array, but still own transient
+  // uploads. Apply the same revocation to both collections.
+  function retainOutgoing(keep?: (scope: SessionRef) => boolean) {
+    outgoing.value = outgoing.value.filter((item) => keep?.(item.scope))
+    if (!selected.value || !keep?.(selected.value)) sent.value = []
+  }
   const visibleBubbles = computed(() =>
-    sent.value.length ? [...visibleOutgoing.value, ...sent.value] : visibleOutgoing.value,
+    reader.inputVerified.value && sent.value.length
+      ? [...visibleOutgoing.value, ...sent.value]
+      : visibleOutgoing.value,
   )
   const messages = computed(() =>
     (transcript.value?.turns ?? []).flatMap((turn, turnIndex) =>
@@ -283,6 +302,7 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     item.after = undefined
     return {
       planUpdate: item.planUpdate,
+      retired: () => !outgoing.value.includes(item),
       submitted(id, turn) {
         if (turn !== undefined) item.expectedTurnId = turn
         // Only the adapter assigns a real operation ID, after all preflight
@@ -320,7 +340,8 @@ export function useOutgoingMessages(reader: ReturnType<typeof useTranscriptReade
     }
   }
   return {
-    outgoing,
+    outgoing: outgoing as Readonly<Ref<readonly Preview[]>>,
+    retainOutgoing,
     visibleOutgoing,
     visibleBubbles,
     attempt,

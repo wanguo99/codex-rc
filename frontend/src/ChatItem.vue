@@ -2,7 +2,7 @@
 import type { ContentField } from './domain/session'
 import { computed, useTemplateRef } from 'vue'
 import type { Item, ItemContentPage } from './types'
-import type { OutgoingMessage } from './workspace/outgoingMessages'
+import type { OutgoingMessage } from './features/operations'
 import AttachmentPreview from './shared/ui/attachmentViewer'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'

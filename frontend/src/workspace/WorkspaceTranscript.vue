@@ -8,7 +8,7 @@ import TurnCompletion from '../TurnCompletion.vue'
 import { messageKey, type MessageMatch } from '../messageSearch'
 import type { SessionRef } from '../domain/scope'
 import type { ActivityPage, ItemContentPage } from '../domain/session'
-import type { OutgoingMessage } from './outgoingMessages'
+import type { OutgoingMessage } from '../features/operations'
 import type { LiveActivity } from '../domain/liveTranscript'
 import type { useTranscriptReader } from './transcriptStore'
 

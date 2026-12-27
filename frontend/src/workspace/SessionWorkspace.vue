@@ -36,8 +36,6 @@ import {
 } from '../features/composer'
 import ComposerStatus from './ComposerStatus.vue'
 import { usePlanMode } from './planMode'
-import type { PlanRequest } from '../domain/planRequest'
-import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../shared/ui/attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
@@ -46,12 +44,15 @@ import type { SettingsCommand } from '../domain/usage'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../application/queries/promptLibrary'
 import { useCommands } from '../application/commands'
-import { useOperationHistory, OperationHistoryPanel } from '../features/operations'
+import {
+  useOperationHistory,
+  OperationHistoryPanel,
+  useOutgoingMessages,
+  useDelivery,
+} from '../features/operations'
 import { useAssetRefresh } from '../application/runtime/useAssetRefresh'
 import { useWorkspaceRecovery } from '../application/runtime/useWorkspaceRecovery'
-import { useOutgoingMessages } from './outgoingMessages'
-import { composerText } from '../domain/composer'
-import { ApiError, definitelyNotSent } from '../api'
+import { ApiError, definitelyNotSent } from '../shared/requestFailure'
 import { SORT_OPTIONS, type SortMode } from '../domain/sessionSorting'
 import SessionRow from '../SessionRow.vue'
 import type { EnvironmentScope } from '../domain/scope'
@@ -537,16 +538,16 @@ const {
   itemLoader,
 } = useSessionInspector(props.adapter, reader, archived, dialogs)
 const drafts = useSessionDrafts(prefs.accountScope)
+const previews = useOutgoingMessages(reader, archived)
 const {
   outgoing,
+  retainOutgoing,
   visibleOutgoing,
   visibleBubbles,
-  attempt,
-  previewMessage,
   previewAnswer,
   previewQueued,
   updateMessage,
-} = useOutgoingMessages(reader, archived)
+} = previews
 const commands = useCommands(
   props.adapter,
   props.identity,
@@ -631,25 +632,37 @@ function clearDeviceData() {
   dismissOpenSession()
   invalidateAttachmentReads()
   drafts.clear()
-  outgoing.value = []
+  retainOutgoing()
   clearAppearance()
   prefs.prune([])
   void refresh()
 }
+const editor = useDraftRecovery(
+  drafts,
+  reader,
+  props.adapter,
+  lifecycleScopeAvailable,
+  (scope, signal) => identityCurrent(signal) && sameSelection(scope) && !!currentRow(scope),
+  observeInputAccount,
+  report,
+)
 const { inputScope, checkingDraft, images, files, draft, restoringDraft, canRestoreDraft, restoreDraft } =
-  useDraftRecovery(
-    drafts,
-    reader,
-    props.adapter,
-    lifecycleScopeAvailable,
-    (scope, signal) => identityCurrent(signal) && sameSelection(scope) && !!currentRow(scope),
-    observeInputAccount,
-    report,
-  )
+  editor
+
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
 const recordContext = ref<{ target: string; threadId?: string } | null>(null)
+const attachments = useAttachments(
+  drafts,
+  props.adapter,
+  selected,
+  archived,
+  commands,
+  projectUploadReady,
+  sameSelection,
+  () => statusThread.value?.cwd,
+)
 const {
   options: projectFileOptions,
   fileName: projectFileName,
@@ -669,16 +682,7 @@ const {
   removeAttachment,
   addAttachments,
   pasteFiles,
-} = useAttachments(
-  drafts,
-  props.adapter,
-  selected,
-  archived,
-  commands,
-  projectUploadReady,
-  sameSelection,
-  () => statusThread.value?.cwd,
-)
+} = attachments
 
 // A rejected preview may still own its original upload and resend command.
 // Retire the input together with the draft, never the operation journal.
@@ -689,7 +693,7 @@ function discardInputs(target: string) {
   for (const row of refs.value) if (row.target === target) delete row.thread.terminalSlots
   if (restoredRow.value?.target === target) delete restoredRow.value.thread.terminalSlots
   drafts.forgetTarget(target)
-  outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
+  retainOutgoing((scope) => scope.target !== target)
   if (selected.value?.target === target) {
     invalidateAttachmentReads()
     cancelProjectUpload()
@@ -735,116 +739,26 @@ function openCreationRecords(target?: string) {
 const operationTargets = computed(() => environments.value.filter((env) => env.manageable))
 const authorizedOperationTarget = (id: string) =>
   runtime.active && operationTargets.value.some((env) => env.target === id)
-const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
-const messageInput = computed(() => composerText(draft.value, images.value.length ? 'image' : 'message'))
-const inputReady = computed(
-  () =>
-    !!inputScope.value &&
-    canSend.value &&
-    !planMode.starting.value &&
-    !attachmentReading.value &&
-    !composerInput.value?.composing,
+const {
+  composerInput,
+  messageInput,
+  inputReady,
+  requestPlan,
+  send,
+  retryPrompt,
+  deliveryAction,
+  retryMessage,
+  composerKey,
+} = useDelivery(
+  editor,
+  drafts,
+  attachments,
+  commands,
+  planMode,
+  previews,
+  reader.followReply,
+  (scope) => currentRowScope(scope) && (!mobile.value || mobileChat.value),
 )
-async function requestPlan(scope: SessionRef, text: string, signal: AbortSignal, kind: PlanRequest) {
-  if (kind !== planMode.requestKind(scope) || !inputReady.value || signal.aborted)
-    return '会话已变化，请重新核对。'
-  return (await send(text, signal, kind)) ? '' : commandError.value || '请核对发送结果。'
-}
-function send(template?: string, planSignal?: AbortSignal, planUpdate?: PlanRequest) {
-  const scope = selected.value
-  const thread = commands.control.value?.thread
-  const { text, valid } = template === undefined ? messageInput.value : composerText(template, 'prompt')
-  if (!scope || !thread || !inputReady.value || !valid) return
-  const expectedTurnId = thread.activeTurnId
-  const original = template === undefined ? drafts.freeze(scope) : undefined
-  const attachments = original?.images ?? []
-  const documents = original?.files ?? []
-  if (original) fileError.value = ''
-  const message = {
-    kind: 'message' as const,
-    // A plan request must stay on the turn the user inspected.
-    followCurrent: (!planSignal && commands.control.value?.serialMessages) || undefined,
-    inputVersion: commands.control.value?.inputVersion ?? undefined,
-    text,
-    expectedTurnId,
-    ...(attachments.length ? { images: attachments } : {}),
-    ...(documents.length ? { files: documents } : {}),
-  }
-  const preview = previewMessage(
-    scope,
-    [text, ...documents.map(formatFileAttachment), ...attachments.map(() => '[image]')]
-      .filter(Boolean)
-      .join('\n'),
-    { expectedTurnId, textOnly: !attachments.length && !documents.length, message, planUpdate },
-    original?.restore,
-  )
-  const result = commands.submit(message, preview, planSignal)
-  if (commands.sendingMessage.value) reader.followReply()
-  if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
-  return result
-}
-const retryPrompt = ref<{
-  id: string
-  origin: HTMLElement
-  expectedTurnId: string | null
-  inputVersion?: string
-} | null>(null)
-function deliveryAction(id: string, origin: HTMLElement) {
-  const item = visibleOutgoing.value.find((entry) => entry.id === id)
-  if (!item?.message) return
-  if (item.state === 'unknown' && item.operationId) void commands.checkMessage(item.scope, item.operationId)
-  else if (item.state === 'rejected') {
-    const control = commands.control.value
-    retryPrompt.value = {
-      id,
-      origin,
-      expectedTurnId: control ? control.thread.activeTurnId : item.message.expectedTurnId,
-      inputVersion: control ? (control.inputVersion ?? undefined) : item.message.inputVersion,
-    }
-  }
-}
-const retryItem = computed(() =>
-  visibleOutgoing.value.find((item) => item.id === retryPrompt.value?.id && item.state === 'rejected'),
-)
-watch(retryItem, (item) => {
-  if (!item) retryPrompt.value = null
-})
-function retryMessage() {
-  const item = retryItem.value
-  const prompt = retryPrompt.value
-  retryPrompt.value = null
-  if (!item?.message || !prompt) return
-  if (!inputReady.value || !currentRowScope(item.scope) || (mobile.value && !mobileChat.value)) {
-    commandError.value = '当前会话暂时无法发送，请稍后重试。'
-    return
-  }
-  if (!item.textOnly && Date.now() - item.startedAtMs > 15 * 60_000) {
-    commandError.value = '附件已过期，请重新选择。'
-    return
-  }
-  const { expectedTurnId, inputVersion } = prompt
-  if (
-    item.planUpdate &&
-    (item.planUpdate !== planMode.requestKind(item.scope) ||
-      expectedTurnId !== item.message.expectedTurnId ||
-      inputVersion !== item.message.inputVersion)
-  ) {
-    commandError.value = '会话已变化，请从工作计划重新发起。'
-    return
-  }
-  void commands.submit(
-    { ...item.message, expectedTurnId, inputVersion, followCurrent: undefined },
-    attempt(item),
-  )
-  if (commands.sendingMessage.value) reader.followReply()
-}
-function composerKey(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
-  if (event.key === 'Enter' && !event.shiftKey && inputReady.value && (draft.value || images.value.length)) {
-    event.preventDefault()
-    send()
-  }
-}
 const interruptPrompt = ref<{
   scope: SessionRef
   turnId: string
@@ -1261,7 +1175,7 @@ function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
   }
   if (action === 'delete') {
     drafts.forget(scope)
-    outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
+    retainOutgoing((other) => rowKey(other) !== rowKey(scope))
     // Persisted preferences are pruned by the service in the confirmed deletion path.
     void prefs.pull(scope, 0, true)
   }
@@ -1501,7 +1415,7 @@ function expire() {
   reader.clearCache()
   prefs.prune([])
   drafts.clear()
-  outgoing.value = []
+  retainOutgoing()
   clearInteractionPresentation()
   emit('expired')
 }
@@ -1571,7 +1485,7 @@ function forgetForbidden(scope: SessionRef) {
       ? { ...index, items: index.items.filter((item) => item.threadId !== scope.threadId) }
       : index,
   )
-  outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
+  retainOutgoing((other) => rowKey(other) !== rowKey(scope))
   drafts.forget(scope)
   error.value = '会话授权已变化，正在重新核对目录。'
   schedule()
@@ -1799,11 +1713,10 @@ async function readWorkspace(refreshSignal: AbortSignal) {
   prefs.prune(preferenceScopes)
   usage.prune([...preferenceScopes, ...pending.value].filter(scopeValid))
   const authorizedVersions = access.authorizedVersions(preferenceScopes)
-  outgoing.value = outgoing.value.filter(
+  retainOutgoing(
     (item) =>
-      allowed.has(item.scope.target) &&
-      (!authorizedVersions[item.scope.target] ||
-        authorizedVersions[item.scope.target].epoch === item.scope.epoch),
+      allowed.has(item.target) &&
+      (!authorizedVersions[item.target] || authorizedVersions[item.target].epoch === item.epoch),
   )
   drafts.prune(authorizedVersions, manageable)
   pruneSelection()
@@ -1849,9 +1762,7 @@ const realtime = useWorkspaceRealtime(props.adapter, props.identity, transcriptS
   applyPendingVersions,
   ...recovery.events,
   pruneEnvironmentData(next, scopes) {
-    outgoing.value = outgoing.value.filter(
-      (item) => !next[item.scope.target] || next[item.scope.target].epoch === item.scope.epoch,
-    )
+    retainOutgoing((item) => !next[item.target] || next[item.target].epoch === item.epoch)
     drafts.prune(next, environment.manageableTargets())
     prefs.prune(scopes)
     usage.prune(scopes)

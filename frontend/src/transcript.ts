@@ -69,7 +69,7 @@ export function createTranscriptBlocks() {
       return next
     })
 }
-type Delivery = import('./workspace/outgoingMessages').OutgoingMessage
+type Delivery = import('./features/operations').OutgoingMessage
 type DisplayBlock =
   | (Block & { renderKey?: string; delivery?: never })
   | {

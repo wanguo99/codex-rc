@@ -195,6 +195,8 @@ def composer_modules(src: Path, text: str) -> str:
         for module in ("operationJournal", "receiptChecks", "commandStore"):
             text = text.replace(f"/src/workspace/{module}.ts", "/src/application/commands/index.ts")
         text = text.replace("workspace/OperationHistoryPanel", "features/operations/OperationHistoryPanel")
+    if (src / "features/operations/outgoingMessages.ts").exists():
+        text = text.replace("/src/workspace/outgoingMessages.ts", "/src/features/operations/index.ts")
     return text
 
 

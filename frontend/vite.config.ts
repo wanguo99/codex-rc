@@ -308,7 +308,7 @@ export default defineConfig({
           )
             return 'planControls'
           if (
-            /\/src\/(?:workspace\/(?:planMode\.ts|ComposerStatus\.vue|PlanModeSwitch\.vue)|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
+            /\/src\/(?:domain\/planRequest\.ts|workspace\/(?:planMode\.ts|ComposerStatus\.vue|PlanModeSwitch\.vue)|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
               id,
             )
           )

@@ -204,7 +204,7 @@ export async function echo(page, data) {
     ],
   )
   const visibility = await page.evaluate(async () => {
-    const { useOutgoingMessages } = await import('/src/workspace/outgoingMessages.ts')
+    const { useOutgoingMessages } = await import('/src/features/operations/index.ts')
     const selection = { target: 'target', epoch: 'current', threadId: 'thread' }
     const reader = {
       selected: Vue.ref(selection),
