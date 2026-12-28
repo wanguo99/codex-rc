@@ -112,14 +112,25 @@ def namespace(group):
     return f"detail_{group}" if group else "detail"
 
 
+def _addition(group, site):
+    # Synchronous node:test callbacks cannot use await. Opt in only for a
+    # synchronous, void helper so an accidentally ignored promise fails the run.
+    _, call, *mode = site
+    require(mode in ([], ["sync"]), "Invalid case call mode")
+    expression = f"{namespace(group)}.{call}"
+    if mode:
+        return f"; if ({expression} !== undefined) throw Error('Expected synchronous case')"
+    return f"; await {expression}"
+
+
 def strip_case(path, number, line):
-    if not path.startswith(HISTORY) or "; await detail" not in line:
+    if not path.startswith(HISTORY) or "detail" not in line:
         return line
     name = path.removeprefix(HISTORY).removesuffix(".test.mjs")
     for group, (sites, _) in reversed(groups().items()):
         site = sites.get(name, {}).get(number)
         if site and site[0] in line:
-            line = line.removesuffix(f"; await {namespace(group)}.{site[1]}")
+            line = line.removesuffix(_addition(group, site))
     return line
 
 
@@ -139,12 +150,13 @@ def add_cases(tests):
             require(re.fullmatch(r"[\w/-]+", name) and not name.startswith("/"), "Invalid case path")
             path = tests / f"{name}.test.mjs"
             lines = path.read_text().splitlines()
-            for number, (guard, call) in sites.items():
+            for number, site in sites.items():
+                guard = site[0]
                 require(type(number) is int and 0 < number <= len(lines), f"Invalid site {name}:{number}")
                 line = lines[number - 1]
                 require(guard and guard in line, f"Review {name}:{number}")
-                require(f"await {alias}." not in line, "Duplicate probe")
-                lines[number - 1] += f"; await {alias}.{call}"
+                require(f"{alias}." not in line, "Duplicate probe")
+                lines[number - 1] += _addition(group, site)
             lines.append(f"import * as {alias} from '{os.path.relpath(helper, path.parent)}'")
             path.write_text("\n".join(lines) + "\n")
             changes.setdefault(str(path.relative_to(lab)), set()).update(sites)
@@ -156,16 +168,22 @@ def allowed_lines(tools, group):
     path = filename(group)
     helper = tools / path
     require(helper.is_file() and helper.read_bytes() == (HERE / path).read_bytes(), "Probe changed")
+    return case_lines(helper.read_text().splitlines(), group)
+
+
+def case_lines(lines, group):
     # Do not accept a real ID paired with a different export or helper.
     allowed = {}
     keys = set()
-    for number, text in enumerate(helper.read_text().splitlines(), 1):
+    for number, text in enumerate(lines, 1):
         if text.startswith("export "):
             keys = set()
         keys.update(re.findall(r"W[0-9]{2}-[0-9]{3}", text))
         if text.strip().startswith("check("):
             allowed[number] = keys
-    require(set().union(*allowed.values()) == groups()[group][1], f"Review registered cases in {path}")
+    require(
+        set().union(*allowed.values()) == groups()[group][1], f"Review registered cases in {filename(group)}"
+    )
     return allowed
 
 

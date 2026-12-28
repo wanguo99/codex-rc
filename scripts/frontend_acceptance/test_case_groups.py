@@ -77,6 +77,50 @@ class GroupTests(TestCase):
         with self.assertRaisesRegex(ValueError, "Check changed"):
             cases.read_cases(self.lab, meta, {})
 
+    def test_sync_callback_reports_before_return_and_propagates_failure(self):
+        self.site.write_text(
+            "import assert from 'node:assert/strict'\nfunction run(result){\n"
+            + self.original
+            + "\n}\nrun(2)\n"
+        )
+        for name in ("first", "second"):
+            self.groups[name][0]["fixture"][3] = ("assert.equal", "result(result)", "sync")
+        self.verify_success_and_failure()
+
+    def test_default_mode_awaits_an_async_result_and_propagates_failure(self):
+        helper = self.source / "case_groups/second.mjs"
+        helper.write_text(
+            helper.read_text()
+            .replace("export function", "export async function")
+            .replace("check(id, value, 2)", "check(id, await Promise.resolve(value), 2)")
+        )
+        self.verify_success_and_failure()
+
+    def verify_success_and_failure(self):
+        cases.add_cases(self.tests)
+        actual = self.site.read_text().splitlines()[2]
+        self.assertEqual(cases.strip_case(HISTORY + self.site.name, 3, actual), self.original)
+        subprocess.run(["node", self.site], check=True, capture_output=True)
+        log = self.lab / "cases.jsonl"
+        self.assertEqual([json.loads(s)["id"] for s in log.read_text().splitlines()], ["W08-001", "W08-002"])
+        log.write_text("")
+        self.site.write_text(
+            self.site.read_text().replace("detail_second.result(result)", "detail_second.result(3)")
+        )
+        result = subprocess.run(["node", self.site], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"W08-002", result.stderr)
+        self.assertEqual(json.loads(log.read_text())["id"], "W08-001")
+
+    def test_sync_mode_rejects_an_unawaited_helper(self):
+        self.groups["first"][0]["fixture"][3] = ("assert.equal", "result(result)", "sync")
+        helper = self.source / "case_groups/first.mjs"
+        helper.write_text(helper.read_text().replace("export function", "export async function"))
+        cases.add_cases(self.tests)
+        result = subprocess.run(["node", self.site], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Expected synchronous case", result.stderr)
+
     def test_guard_before_replay(self):
         self.site.write_text("one\ntwo\nother\n")
         with self.assertRaisesRegex(ValueError, "Review fixture:3"):

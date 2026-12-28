@@ -1,7 +1,7 @@
 // Used only in an isolated copy of proof-late-sync. Keep its fake clocks,
 // call recorder and assertion lines. Execute the actual workspace wiring
 // and extracted composables in that same clock and document context.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compileFunction } from 'node:vm'
 import { assert, load, root } from './harness.mjs'
@@ -41,8 +41,28 @@ function extract(path, names) {
     .join('\n')
 }
 
+const navigation = 'features/navigation/useWorkspaceNavigation.ts'
+const fromNavigation = existsSync(join(root, 'src', navigation))
+const outgoing = 'features/operations/outgoingMessages.ts'
+const fromPreviews = existsSync(join(root, 'src', outgoing))
+const separateVisibility = descriptor.scriptSetup.content.includes('const chatVisible =')
 const setup = [
+  ...(fromNavigation
+    ? [
+        extract('shared/browser/media.ts', ['media']),
+        extract(navigation, ['useWorkspaceNavigation']),
+        extract('', ['observeLayout']),
+      ]
+    : []),
   extract('domain/scope.ts', ['sessionKey', 'sessionRefKey']),
+  ...(separateVisibility ? [extract('', ['chatVisible'])] : []),
+  ...(fromPreviews
+    ? [
+        'const rowKey = sessionRefKey',
+        extract(outgoing, ['useOutgoingMessages']),
+        extract('', ['previews', 'retainOutgoing']),
+      ]
+    : []),
   extract('application/runtime/useEnvironmentRuntime.ts', ['useEnvironmentRuntime']),
   extract('application/runtime/useWorkspaceRuntime.ts', ['useWorkspaceRuntime']),
   extract('application/runtime/useWorkspaceRecovery.ts', ['useWorkspaceRecovery']),
@@ -78,6 +98,10 @@ export function bindRuntime(t, context, events) {
     signal.addEventListener('abort', () => events.delete(key), { once: true })
   }
   context.window.addEventListener = context.layoutMedia.addEventListener = add
+  if (fromNavigation) {
+    context.layoutMedia.matches = false
+    context.window.matchMedia = () => context.layoutMedia
+  }
   const { adapter } = context.props
   adapter.recovery = {
     observeReads(signal, lost, restored) {
@@ -94,6 +118,8 @@ export function bindRuntime(t, context, events) {
   })
   const bindings = {
     ...context,
+    positions: { retry: nothing },
+    shallowRef: vue.shallowRef,
     observeViewport(update) {
       const stop = context.observeViewport(update)
       return () => stop()
@@ -102,8 +128,12 @@ export function bindRuntime(t, context, events) {
     computed,
     watch,
     selected: ref(context.selected.value),
-    mobile: ref(false),
-    mobileChat: ref(true),
+    ...(fromNavigation
+      ? {
+          workspaceViewport: () => ({ ...context.viewportFrame, schedule: context.updateViewport }),
+          dismissOpenSession: nothing,
+        }
+      : { mobile: ref(false), mobileChat: ref(true) }),
     archived: ref(false),
     report(err) {
       throw err
@@ -129,8 +159,18 @@ export function bindRuntime(t, context, events) {
       return nothing
     },
   }
+  if (fromPreviews) {
+    Object.assign(bindings.reader, {
+      selected: bindings.selected,
+      transcript: ref(null),
+      chat: ref(null),
+      inputVerified: ref(false),
+    })
+  }
   const run = compileFunction(
-    'return (() => {\n' + js + '\nreturn {runtime, probing, streamIssue, liveActivity, toggleExecution}})()',
+    'return (() => {\n' +
+      js +
+      '\nreturn {outgoing, runtime, probing, streamIssue, liveActivity, toggleExecution}})()',
     Object.keys(bindings),
   )
   const state = scope.run(() => run(...Object.values(bindings)))

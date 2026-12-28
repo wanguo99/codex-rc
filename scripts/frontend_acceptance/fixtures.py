@@ -86,7 +86,7 @@ UPDATES = {
 }
 
 
-def recovery_callbacks(text: str) -> str:
+def recovery_callbacks(text: str, navigation: bool, scan: bool, online: bool) -> str:
     # Keep the archived call recorder and 12 assertion anchors. Replace the
     # retired SFC-only bootstrap with composition of the extracted functions.
     lines = text.splitlines(keepends=True)
@@ -109,13 +109,26 @@ def recovery_callbacks(text: str) -> str:
     text = text.replace("  fire()\n", "  await fire()\n").replace("  touch()\n", "  await touch()\n")
     text = text.replace("c.showExecution.value = true", "c.toggleExecution()")
     # The new scheduler aborts only a real pending read. Keep one pending
-    # for the two original abort assertions. Stop now aborts before UI cleanup.
+    # for the two original abort assertions during reconnect and teardown.
     text = text.replace("  flush()\n  event.connected()", "  holdRead(); flush()\n  event.connected()", 1)
     text = text.replace("  event.schedule(true)\n  flush()", "  holdRead(); event.schedule(true)\n  flush()")
+    # From FE2 the viewport frame and fit are owned by the signal listener.
+    # They must finish before the runtime cancels the outstanding HTTP read.
+    cleanup = (
+        "    ['frame'],\n    ['fitViewport'],\n    ['abort'],\n    ['clear', 2],"
+        if navigation
+        else "    ['abort'],\n    ['clear', 2],\n    ['frame'],\n    ['fitViewport'],"
+    )
     text = text.replace(
         "    ['frame'],\n    ['fitViewport'],\n    ['cancelPendingReads'],\n    ['abort'],",
-        "    ['abort'],\n    ['clear', 2],\n    ['frame'],\n    ['fitViewport'],",
+        cleanup,
     ).replace("    ['cancelPagination'],", "    ['cancelPendingReads'], ['cancelPagination'],")
+    if online:
+        text = text.replace("intervals.size], [4, 1, 1]", "intervals.size], [5, 1, 1]")
+    if scan:
+        # The scan timer now belongs to useCatalogScan. Its own disposal
+        # and the still-mounted completion text are checked in refresh-visibility.
+        text = text.replace("    ['clear', 17],", "")
     return text.replace("    ['close'],\n    ['clear', 2],", "    ['close'],\n")
 
 
@@ -564,24 +577,52 @@ def adapt(tests: Path):
                 "await (await import('../tools/settings_change.mjs')).changeOnApply("
                 "p, applyProfile, controls, { needsAttention: true })",
             )
-        if path.name == "proof-early-account.test.mjs" and engine == "firefox":
+        if (
+            path.name in ("proof-early-account.test.mjs", "proof-early-admin.test.mjs")
+            and engine == "firefox"
+        ):
             # Headless Gecko can expose an empty autocomplete IDL property even
             # though the input declares a valid token. Check the exact markup.
             field = "e.maxLength, e.autocomplete]"
             if text.count(field) != 1:
                 raise ValueError("Review account autocomplete probe")
             text = text.replace(field, "e.maxLength, e.getAttribute('autocomplete')]")
-        if path.name == "profile.test.mjs" and engine == "webkit":
-            # A separate clipboard-read call needs another user gesture here.
-            # Capture the result of this particular click inside the test page.
-            copy = "await button(box, '复制恢复码').click()"
-            if text.count(copy) != 1:
-                raise ValueError("Review recovery code clipboard probe")
+        if path.name == "proof-early-admin.test.mjs" and engine == "firefox":
+            # Read the selected control's options in the page itself, preserving
+            # their order and exact contents without passing option handles.
+            options = "action('guest').locator('option').allTextContents()"
+            if text.count(options) != 1:
+                raise ValueError("Review administrator options probe")
             text = text.replace(
-                copy,
+                options, "action('guest').evaluate(el => Array.from(el.options, o => o.textContent))"
+            )
+        # Keep synthetic account secrets in the page. Browsers such as
+        # WebKit also reject a second clipboard read outside the user gesture.
+        account_clipboard = {
+            "admin.test.mjs": "const trigger = button(page, '用户管理')",
+            "profile.test.mjs": "await button(box, '复制恢复码').click()",
+            "ticket.test.mjs": "await button(page, '复制恢复码').click()",
+        }
+        if setup := account_clipboard.get(path.name):
+            if text.count(setup) != 1:
+                raise ValueError("Review account clipboard probe")
+            text = text.replace(
+                setup,
                 "await page.evaluate(() => { let last; Object.defineProperty(navigator,'clipboard',"
                 "{configurable:true,value:{writeText:async value=>{last=value},readText:async()=>last}}) }); "
-                + copy,
+                + setup,
+            )
+        if path.name == "refresh-menu-drag.test.mjs" and engine == "webkit":
+            # Pointer capture can deliver the preceding 3px move before
+            # the full-pitch move. Wait for the real event, then check all
+            # three exact transforms and focus with the original assertions.
+            move = "await p.mouse.move(x, y + pitch)"
+            if text.count(move) != 1:
+                raise ValueError("Review captured menu drag")
+            text = text.replace(
+                move,
+                move + "; await p.waitForFunction(() => [...document.querySelectorAll('.dragging')]"
+                ".some(el => el.style.transform && el.style.transform !== 'translateY(3px)'))",
             )
         if path.name == "refresh-menu-frame.test.mjs" and engine in ("webkit", "firefox"):
             # The isolated non-Chromium contexts cannot grant clipboard-read.
@@ -788,7 +829,13 @@ def adapt(tests: Path):
         if recovery and path.name == "proof-late-sync.test.mjs":
             helper = "recovery-fixture.mjs"
             (tests / helper).write_bytes(Path(__file__).with_name(helper).read_bytes())
-            text = recovery_callbacks(text)
+            text = recovery_callbacks(
+                text,
+                (source / "features/navigation/useWorkspaceNavigation.ts").is_file(),
+                (source / "features/catalog/useCatalogScan.ts").is_file(),
+                "addEventListener('online'"
+                in (source / "application/runtime/useWorkspaceRecovery.ts").read_text(),
+            )
         if recovery and path.name == "system-assets.test.mjs":
             text = text.replace(
                 "await import('/src/workspace/assetRefresh.ts')",
