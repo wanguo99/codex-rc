@@ -1,6 +1,36 @@
 # Rust 后端进度与专项验证
 
-[第 48 阶段开发交接](backend-handoff.md)列出当前进度、剩余 36 个子阶段和下一批的复核步骤。
+[第 49 阶段开发交接](backend-handoff.md)列出当前进度、剩余 35 个子阶段和下一批的复核步骤。
+
+<a id="p3-03"></a>
+## 2026-12-28 · P3-03 创建、并发发送与子代理
+
+实现 `7d0ec74f`。复核 458–484，新增 26 项已实现，F15-043 缺异步关闭与互斥联验。补齐 F15-002、F15-010、F09-055、F16-067。累计复核 484/942，已实现 462 项，部分实现 22 项，458 项尚未进入实施，剩余 480 项。台账核对 529 条更新和 1,269 个代码位置，P0～P2 仍有 20 项部分实现。
+
+- [目录](../../rust/src/directories.rs)对签名父级下的单级名称采用与目录检索相同的 Unicode 折叠。每次分块写入后核对[工程文件](../../rust/src/operations/project.rs)偏移，短写不会被下一块掩盖。合成目标验证磁盘不足、首块后撤权和声明长度 3、4、5 字节的边界。
+- [会话操作](../../rust/src/operations.rs)核对创建结果、外层模型及权限，区分未知回执和新建，防止重复派发。[管理操作](../../rust/src/operations/management.rs)验证取消归档、侧聊集合、批量归档和有界删除诊断。并发发送在写出前复核轮次和系统错误，额度状态区分等待、可继续和不可用。[图片](../../rust/src/raster.rs)验证 JPEG、PNG、WebP 方向校正，去除元数据，重编码仍超限时拒绝。
+- [审批补读](../../rust/src/catalog/approvals.rs)走有界历史通道，回读时要求同一请求修订、轮次和条目。核实[子代理](../../rust/src/catalog/children/replay.rs)父链与等待状态后才重新附加，原生请求编号可在不同子代理上重合。终端已解决、父链改变或等待结束时均不发旧审批。隔离提示过期一并清理路径和重试。独立保存[异步提问](../../rust/src/sessions/questions.rs)和已答标记，释放历史缓存不复活已答题。
+
+**验证与异常**
+
+Linux x64 共用容器通过格式检查、严格 Clippy、287 项 Rust 测试和开发构建。schema 比对、8 个专项脚本的 Ruff、255 项 Python 与迁移工具测试、三项身份检查通过。原版 Chromium 模拟接口的编辑器 23 项及交互版本、投递、移动端审批、设置、回执和会话动作 82 项通过。
+
+首次 Clippy 报嵌套判断可合并，流式分块实现因异步闭包的 Send 约束未通过编译，已提取独立读取方法。首次补读在主通道未得到条目，改走受控历史通道。首次在创建结果未知后再次创建，Python 返回 409 WRITE_REJECTED，补验人工复核后才继续。一次并发测试中监听地址占用用例报 AddrInUse，282 项中失败 1 项，单测及后续全套复跑通过。该次中断后使用旧开发程序的异步题专项超时，重新构建后通过。
+
+首块后撤权的初始比较预期两端均为 403。Python 将 PermissionError 按 OSError 处理，实际返回 503。Rust 返回 403。两端只写入首个 128 字节块且未发布文件。非法子目录名称沿用既有 409 与 422 差异，根目录、无效签名和失效设备均为 409。 双后端差异脚本退出 2，两个 failures 均为空，首页摘要一致。保留 H016 完整设置 422 与 H114 匿名、单目标和跨目标排序 405。
+
+**复现与回退**
+
+从本轮实现提交在共用镜像断网构建 Linux x64 单文件，SHA-256 为 `6d5e086069827ee35bd00e383406894ddb2e47cab11d579ffc5105d89a0f9648`，包版本 0.0.4、API 2、schema 25。按 [P2 隔离步骤](backend-p2.md#复现)准备夹具。前八个专项及差异比较使用同一单文件，其余六个专项在开发构建复跑。
+
+```bash
+for name in async_cards child_approvals approval_recovery control media49 management49 directory_admission project_boundary serial_messages live_reconnect attachment_patches admission final_guard pending_revisions; do
+  "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${name}.py" "$RC" --dist "$DIST"
+done
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+未新增 Windows x64、Apple Silicon 实机、原生双客户端或长稳结论。删除只用合成目标。局域网预览仍运行 P3-01，本轮未替换程序。验证环境回退可用 `b072dbda` 及其配套隔离快照，保留新状态和原始结果。
 
 <a id="p3-02"></a>
 ## 2026-12-28 · P3-02 目录签名与操作预检
