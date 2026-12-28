@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import WorkspaceModal from './shared/ui/WorkspaceModal.vue'
-import { quotaTimestamp, type Limits, type QuotaWindow } from './domain/usage'
-defineProps<{ limits: Limits | null; stale: boolean; returnTo?: HTMLElement | null }>()
+import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
+import { quotaTimestamp, type Limits, type QuotaWindow } from '../../domain/usage'
+defineProps<{ limits: Limits | null; stale: boolean; unsupported?: boolean; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()
 const remaining = (w: QuotaWindow) => Math.max(0, Math.min(100, 100 - w.usedPercent))
 function duration(w: QuotaWindow) {
@@ -39,6 +39,7 @@ function duration(w: QuotaWindow) {
           </div>
         </section>
       </template>
+      <p v-else-if="unsupported" class="muted">当前服务暂不提供账户额度。</p>
       <p v-else class="muted">账户额度不可用（并非无限额度）。</p>
       <p v-if="limits?.updatedAt" class="muted small">
         更新于 {{ quotaTimestamp(limits.updatedAt, true) }} · 每 30 秒刷新

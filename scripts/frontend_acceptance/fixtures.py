@@ -303,6 +303,13 @@ def adapt(tests: Path):
             "window.mountedApp.provide((await import('/src/ports/models.ts')).standaloneCatalogKey, "
             "(await import('/src/adapters/v2/modelCatalogs.ts')).standaloneCatalogs); window.mountedApp.mount(",
         )
+    quota_feature = (tests.parent / "run/frontend/src/features/usage/index.ts").is_file()
+    if quota_feature:
+        content = content.replace(
+            "window.mountedApp?.unmount()",
+            'window.mountedApp?.unmount(); if (["QuotaDetailsDialog.vue","QuotaResetStatus.vue"].includes(path)) '
+            'path = "features/usage/" + path',
+        )
     task_mode = (tests.parent / "run/frontend/src/application/commands/usePlanMode.ts").is_file()
     shared = (source / "shared/ui/WorkspacePanel.vue").exists()
     if shared:
@@ -330,6 +337,8 @@ def adapt(tests: Path):
     ):
         original = path.read_text()
         text = revise(tests, path, original)
+        if quota_feature:
+            text = text.replace("/src/workspace/usageStore.ts", "/src/features/usage/index.ts")
         if task_mode:
             text = text.replace("/src/workspace/planMode.ts", "/src/application/commands/usePlanMode.ts")
         src = tests.parent / "run/frontend/src"

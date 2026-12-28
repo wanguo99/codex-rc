@@ -120,3 +120,14 @@ export function quotaResetSummary(
     detail: result.map((entry) => entry.detail).join(' · ') || '未知',
   }
 }
+
+// Only the selected thread's control response can authorize this hint. A
+// provider-wide quota percentage cannot establish recovery or account mode.
+export function quotaRecoveryMessage(
+  status: import('./operation').CommandControl['quotaRecovery'],
+  canSend: boolean,
+) {
+  if (status === 'waiting') return '当前额度已用完，发送新消息可能仍会失败。'
+  if (status === 'unavailable') return '暂时无法核对额度。'
+  return status === 'ready' && canSend ? '额度已恢复，发送新消息可继续此会话。' : ''
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import StatusStrip from './StatusStrip.vue'
-import QuotaResetStatus from '../../QuotaResetStatus.vue'
+import { QuotaResetStatus } from '../usage'
 import { quotaPercentSummary, type Limits } from '../../domain/usage'
 import type { ThreadSummary } from '../../domain/session'
 import type { StatusField } from '../../appearance'

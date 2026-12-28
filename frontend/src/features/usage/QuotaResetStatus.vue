@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { quotaResetSummary, type Limits } from './domain/usage'
+import { quotaResetSummary, type Limits } from '../../domain/usage'
 
 const props = defineProps<{
   limits: Limits | null

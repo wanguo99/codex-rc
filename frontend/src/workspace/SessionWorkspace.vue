@@ -38,8 +38,8 @@ import ComposerStatus from './ComposerStatus.vue'
 import { usePlanMode } from '../application/commands/usePlanMode'
 import AttachmentPreview from '../shared/ui/attachmentViewer'
 import { SessionStatusBar } from '../features/models'
-import type { SettingsCommand } from '../domain/usage'
-import { useUsage } from './usageStore'
+import { quotaRecoveryMessage, type SettingsCommand } from '../domain/usage'
+import { useUsage } from '../features/usage'
 import type { PromptLibrary } from '../application/queries/promptLibrary'
 import { useCommands } from '../application/commands'
 import {
@@ -685,6 +685,7 @@ const {
 // Retire the input together with the draft, never the operation journal.
 function discardInputs(target: string) {
   forgetTerminalTarget(target)
+  usage.forget(target)
   // An account can change before the next directory projection. Do not offer a
   // stale terminal instance during that interval, even if the epoch survives.
   for (const row of refs.value) if (row.target === target) delete row.thread.terminalSlots
@@ -1241,6 +1242,7 @@ watch(
   { flush: 'sync' },
 )
 const quotaRecovery = computed(() => commands.control.value?.quotaRecovery)
+const quotaMessage = computed(() => quotaRecoveryMessage(quotaRecovery.value, canSend.value))
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
 // Both visible status indicators follow the same authorized catalog row.
 // An independent control snapshot remains available for command eligibility,
@@ -2198,15 +2200,7 @@ onBeforeUnmount(runtime.stop)
           class="composer"
           :class="{ 'has-attachments': images.length || files.length }"
         >
-          <p v-if="quotaRecovery === 'waiting'" class="muted small" role="status">
-            当前额度已用完，发送新消息可能仍会失败。
-          </p>
-          <p v-else-if="quotaRecovery === 'unavailable'" class="muted small" role="status">
-            暂时无法核对额度。
-          </p>
-          <p v-else-if="quotaRecovery === 'ready' && canSend" class="muted small" role="status">
-            额度已恢复，发送新消息可继续此会话。
-          </p>
+          <p v-if="quotaMessage" class="muted small" role="status">{{ quotaMessage }}</p>
           <AttachmentPreview
             v-if="images.length || files.length"
             :images="images"
@@ -2684,6 +2678,7 @@ onBeforeUnmount(runtime.stop)
       :return-to="inspectionOrigin"
       :limits="quota.limits"
       :stale="quota.stale"
+      :unsupported="quota.unsupported"
       @close="closeSessionDialog"
     />
     <ModelPermissionsDialog
