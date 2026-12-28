@@ -58,6 +58,37 @@ def category(code, stub):
     return "other"
 
 
+@contextmanager
+def reference_responses():
+    """Recognize only ASGI responses produced by the reference factory in this capture."""
+    from weakref import WeakSet
+
+    import httpx
+    from codex_rc.server import web
+
+    factory = web.create_app
+    send = httpx.ASGITransport.handle_async_request
+    apps = WeakSet()
+    responses = WeakSet()
+
+    def create(*args, **kwargs):
+        app = factory(*args, **kwargs)
+        apps.add(app)
+        return app
+
+    async def handle(transport, request):
+        response = await send(transport, request)
+        if transport.app in apps:
+            responses.add(response)
+        return response
+
+    with (
+        patch.object(web, "create_app", create),
+        patch.object(httpx.ASGITransport, "handle_async_request", handle),
+    ):
+        yield responses
+
+
 def capture(command):
     import rust_contract
     import rust_diff
@@ -101,6 +132,8 @@ def capture(command):
             if verb != method or not regex.fullmatch(url.path):
                 continue
             side = active.get(url.port, "mixed") if url.host == "127.0.0.1" else "mixed"
+            if response in reference:
+                side = "python"
             code = response.status_code
             kind = category(code, response.headers.get("x-rc-stub") == "true")
             if kind != "checked" or (method, path) in rust_contract.checked:
@@ -122,6 +155,7 @@ def capture(command):
 
     python = track(rust_diff_python.start_python, "python")
     with (
+        reference_responses() as reference,
         patch.object(rust_diff, "start_python", python),
         patch.object(rust_diff_python, "start_python", python),
         patch.object(rust_diff, "start_rust", track(rust_diff.start_rust, "rust")),

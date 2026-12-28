@@ -29,6 +29,26 @@ class MatrixTests(unittest.TestCase):
         )
         return path
 
+    def test_only_in_process_reference_responses_are_recognized(self):
+        import asyncio
+        from unittest.mock import patch
+
+        import httpx
+        from codex_rc.server import web
+        from fastapi import FastAPI
+
+        async def exercise():
+            with patch.object(web, "create_app", FastAPI), rust_matrix.reference_responses() as seen:
+                for app, expected in ((web.create_app(), True), (FastAPI(), False)):
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=app), base_url="https://127.0.0.1:6202"
+                    ) as client:
+                        response = await client.get("/missing")
+                        self.assertEqual(response.status_code, 404)
+                        self.assertEqual(response in seen, expected)
+
+        asyncio.run(exercise())
+
     def test_no_credit_for_placeholder_failure_or_unattributed_response(self):
         checked = self.put(
             "sample",

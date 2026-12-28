@@ -446,10 +446,13 @@ def run(
     probe=False,
     startup=False,
     first_use=False,
+    macos=False,
     confirm=False,
     reload_pins=False,
 ):
     module_name = "test_rust_first_use" if first_use else "test_rust_windows_fixture"
+    if macos:
+        module_name = "test_rust_macos_fixture"
     if (
         not binary.is_file()
         or not (dist / "index.html").is_file()
@@ -466,6 +469,7 @@ def run(
         for module in (
             "test_rust_windows_fixture",
             "test_rust_first_use",
+            "test_rust_macos_fixture",
             "rust_proxy_host",
             "rust_fixture",
             "rust_diff",
