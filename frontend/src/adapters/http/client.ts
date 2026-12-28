@@ -162,6 +162,8 @@ export async function request<T>(
   // Transcript views own their retry and error UI. Leave room for the
   // server's 25 s deadline and its diagnostic response on a slow link.
   const transcript = method === 'GET' && /\/transcript(?:\?|$)/.test(path)
+  const shortRead =
+    method === 'GET' && (path === sessionPath || /^\/api\/v2\/targets\/[^/?]+\/status(?:\?|$)/.test(path))
   if (transcript) retryReads = false
   // Safe reads may be retried; every mutation still makes exactly one attempt.
   // An individual read without a cancellation owner has a bounded retry window.
@@ -185,10 +187,7 @@ export async function request<T>(
     const abort = () => controller?.abort(signal?.reason)
     if (controller) signal?.addEventListener('abort', abort, { once: true })
     const timeout = controller
-      ? window.setTimeout(
-          () => controller.abort(),
-          transcript ? 30000 : /\/(state|auth\/session)$/.test(path) ? 12000 : 25000,
-        )
+      ? window.setTimeout(() => controller.abort(), transcript ? 30000 : shortRead ? 12000 : 25000)
       : undefined
     const connectionError = (status: number) => new ApiError('网络连接异常。', status, undefined, true)
     if (!readOnly) pendingWrites++

@@ -149,7 +149,7 @@ export async function identity(p, data) {
     const stopped = new AbortController()
     stopped.abort('view closed')
     const before = calls.length
-    const read = await capture(api.request(basePath + '/state', undefined, 'GET', stopped.signal))
+    const read = await capture(api.request(basePath + '/status', undefined, 'GET', stopped.signal))
     const write = await capture(api.request(basePath + '/threads', {}, 'POST', stopped.signal))
     const cancelled = calls.length - before
     const requestId = '00000000-0000-4000-8000-000000000999'
@@ -239,7 +239,7 @@ export async function deadlines(p, { calls, timers, waits }) {
   const login = 'W22-148'
   check(login, [timers[0], timers[8]], [12000, 12000])
   const target = 'W22-149'
-  check(target, [calls[3].url, timers[1]], ['/api/v2/targets/a/state', 12000])
+  check(target, [calls[3].url, timers[1]], ['/api/v2/targets/a/status', 12000])
   const body = 'W22-150'
   check(body, [calls[4].url, timers[2]], ['/api/v2/targets/a/threads/t/transcript', 30000])
   const normal = 'W22-151'

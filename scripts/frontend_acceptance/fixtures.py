@@ -950,6 +950,8 @@ def adapt(tests: Path):
         if http_adapter and path.name == "sync-reads.test.mjs":
             # Preserve the calls and assertions, supply valid v2 session and login envelopes.
             text = text.replace("/src/workspace/readSlots.ts", "/src/adapters/http/readSlots.ts")
+            # H079 uses /status. Adapt the isolated copy without shifting historical line references.
+            text = text.replace("basePath + '/state'", "basePath + '/status'")
             # Both servers emit hyphenated UUIDs in error responses.
             text = text.replace(
                 "const requestId = '0'.repeat(36)",

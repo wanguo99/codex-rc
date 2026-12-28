@@ -426,3 +426,38 @@ test('idle upgrade accounts for overlapping private writes and retires only the 
   assert.equal(busy(), false)
   assert.deepEqual(pending, [])
 })
+
+test('W22-148–152: bound each H079 attempt on the v2 route and clear its own timer', async (t) => {
+  const scheduled = new Map()
+  const released = []
+  const calls = []
+  t.mock.method(window, 'setTimeout', (_, ms) => {
+    const id = scheduled.size + 1
+    scheduled.set(id, ms)
+    return id
+  })
+  // In this Node fixture window and the global timer functions are separate.
+  t.mock.method(globalThis, 'clearTimeout', (id) => {
+    if (scheduled.has(id)) released.push(id)
+    else window.clearTimeout(id)
+  })
+  t.mock.method(globalThis, 'fetch', async (path, { method, signal }) => {
+    calls.push([path, method, scheduled.get(scheduled.size), signal.aborted])
+    return Response.json(path === session ? { authenticated: false, loginVersion: 'test' } : {})
+  })
+  await request(session)
+  await request(target + '/status')
+  await request('/api/v2/targets/alpha%20beta/status', undefined, 'GET', new AbortController().signal)
+  await request(target + '/pending')
+  await request(thread + '/transcript?limit=30')
+  await request('/api/v2/admin/updates', { action: 'check' })
+  assert.deepEqual(calls, [
+    [session, 'GET', 12000, false],
+    [target + '/status', 'GET', 12000, false],
+    ['/api/v2/targets/alpha%20beta/status', 'GET', 12000, false],
+    [target + '/pending', 'GET', 25000, false],
+    [thread + '/transcript?limit=30', 'GET', 30000, false],
+    ['/api/v2/admin/updates', 'POST', 25000, false],
+  ])
+  assert.deepEqual(released, [1, 2, 3, 4, 5, 6])
+})
