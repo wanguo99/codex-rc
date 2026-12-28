@@ -1,6 +1,29 @@
 # Rust 后端进度与专项验证
 
-[第 63 阶段开发交接](backend-handoff.md)列出当前进度、剩余 21 个子阶段和下一批的复核步骤。
+[第 64 阶段开发交接](backend-handoff.md)列出当前进度、剩余 20 个子阶段和下一批的复核步骤。
+
+<a id="p5-02"></a>
+## 2026-12-28 · P5-02 个人库初始化与通知渠道
+
+实现 `a773959a`。复核 691–710。本批新增或复验 20 条记录。累计复核 710/942，已实现 694 项，部分实现 16 项，未进入批次 232 项，待收尾 248 项。
+
+个人库首次建表采用单次立即写事务。旧外观只在 Rust 私有目录导入。删除意图先持久登记，再分别移除个人数据和中央偏好，服务启动和每分钟续查。H114 校验完整排列并按分区分配序位。通知增加固定 HTTPS 直连、设备票据、投递复核和加密载荷。终端 inspect 只读检查合成槽位，不打开 Shell。
+
+断网构建、格式化、二进制 Clippy、Rust 清理 4 项、偏好与个人库 11 项、通知 5 项和终端解析通过。Python 对照 57 项通过。六组双后端专项通过。首次差异运行匿名 H054 出现 RemoteProtocolError，同候选复跑匿名 114 项符合预期，H114 单目标、跨目标均为 200，H016 仍为 422，退出 2。连续 16 轮匿名测试中另有一次 GET preferences 状态偏差，均在带请求体的未授权写入之后，下一批复核连接复用。 未向真实设备发送推送，未操作真实终端。
+
+```bash
+for test in cleanup preference personal notifications ssh::terminal; do
+  cargo test --manifest-path rust/Cargo.toml --locked "$test" || exit 1
+done
+export PYTHONPATH=backend:tests:scripts
+.venv/bin/python -B -m unittest test_session_order test_notifications test_personal_sync test_preference_slots test_terminal_status test_transport.TransportTests.test_terminal_separate_pty_ownership_and_shutdown
+for test in management preferences notifications session_menus scopes terminal; do
+  .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+.venv/bin/python -B scripts/rust_diff.py rust/target/debug/codex-rc --dist frontend/dist
+```
+
+共用镜像已用缓存离线重建，锁文件匹配，归档校验与 docker load 通过。回退使用 `ce9f0ca2` 和该版完整快照，以免遗漏清理任务。
 
 <a id="p5-01"></a>
 ## 2026-12-28 · P5-01 个人库、通知与终端入口
