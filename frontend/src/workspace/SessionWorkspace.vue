@@ -1401,7 +1401,8 @@ const {
 })
 function forgetForbidden(scope: SessionRef) {
   if (sameSelection(scope)) waitingKey = unloadedKey = ''
-  reader.forget(scope)
+  if (rememberedSession && rowKey(rememberedSession) === rowKey(scope)) dismissOpenSession()
+  reader.revoke(scope)
   forgetTerminal(scope)
   if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
   const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch

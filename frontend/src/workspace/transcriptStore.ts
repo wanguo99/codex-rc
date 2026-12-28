@@ -318,6 +318,15 @@ export function useTranscriptReader(
     if (!selected.value || key(scope) !== key(selected.value)) return
     awaitingVerification = controlCurrent = false
   }
+  // An explicit access denial ends this selection even if the catalog
+  // refresh is still pending. Do not flush a pending bookmark on revocation.
+  function revoke(scope: SessionRef) {
+    forget(scope)
+    if (!selected.value || key(scope) !== key(selected.value)) return
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    reset()
+  }
   // Require the existing control read and fresh environment configuration.
   // An independent successful history read can display its own page immediately.
   function restoreSnapshot(scope: SessionRef) {
@@ -533,7 +542,7 @@ export function useTranscriptReader(
       return true
     }
     if (error.status === 403 || (opening && error.status === 404)) {
-      reset()
+      revoke(ref)
       forbidden(ref)
       return true
     }
@@ -814,6 +823,7 @@ export function useTranscriptReader(
     inputVerified,
     leavePage,
     forget,
+    revoke,
     clearCache: cache.clear,
     fillGap(index: number) {
       if (!selected.value) return

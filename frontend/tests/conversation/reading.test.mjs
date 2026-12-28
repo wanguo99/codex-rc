@@ -161,3 +161,63 @@ test('W12-094/221 · moving before an outstanding bookmark read is denied never 
   assert.equal(ids(), undefined)
   assert.equal(reader.selected.value, null)
 })
+
+test('W18-712 · a denied scope cancels its bookmark and in-flight history, even if the port resolves late', async (t) => {
+  const { reader, calls, reports, load, ids } = openReader(t)
+  const opening = load()
+  calls[0].resolve(page('prior'))
+  await opening
+  const reading = load('sync')
+  assert.equal(calls.length, 2)
+  const active = calls[1]
+  for (const other of [
+    { ...scope, epoch: 'other' },
+    { ...scope, target: 'west' },
+    { ...scope, threadId: 'next' },
+  ]) {
+    reader.revoke(other)
+    assert.equal(active.signal.aborted, false)
+    assert.deepEqual(ids(), ['prior'])
+  }
+  for (const [key, value] of Object.entries({
+    KeyboardEvent: class extends Event {},
+    requestAnimationFrame: () => 1,
+  })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous)
+      else delete globalThis[key]
+    })
+  }
+  const set = window.setTimeout
+  let position
+  window.setTimeout = (fn, delay) => {
+    const timer = set(fn, delay)
+    if (delay === 1000) position = timer
+    return timer
+  }
+  const clear = globalThis.clearTimeout
+  const cancelled = []
+  t.mock.method(globalThis, 'clearTimeout', (timer) => {
+    if (timer) cancelled.push(timer)
+    clear(timer)
+  })
+  reader.chat.value = { clientWidth: 320, clientHeight: 600, scrollHeight: 1800, scrollTop: 1200 }
+  reader.scroll()
+  reader.intent()
+  reader.chat.value.scrollTop = 400
+  reader.scroll()
+  assert.ok(position)
+  reader.revoke(scope)
+  assert.ok(cancelled.includes(position))
+  assert.equal(active.signal.aborted, true)
+  assert.equal(reader.selected.value, null)
+  active.resolve(page('late'))
+  await reading
+  assert.equal(ids(), undefined)
+  assert.equal(
+    reports.some(([kind]) => kind === 'write'),
+    false,
+  )
+})

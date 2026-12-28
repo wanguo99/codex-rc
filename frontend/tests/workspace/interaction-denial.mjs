@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+
+const catalog = (url) => /\/targets(?:\/west\/(?:active-threads|threads|pending))?$/.test(url.pathname)
+const detail = '**/targets/west/threads/shared/interactions'
+const tick = (page) =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+for (const mobile of [false, true]) {
+  for (const status of [403, 404]) {
+    test(`W18-712 denies the selected chat before a new catalog arrives · ${status} · ${mobile ? 'phone' : 'desktop'}`, () =>
+      withWorkspaceFixture(
+        async (ctx) => {
+          const { page, controls, versions, sessionRow } = ctx
+          page.setDefaultTimeout(7500)
+          await loginWorkspace(ctx)
+          const row = sessionRow('项目 B')
+          await row.locator('.thread-row').click()
+          const card = page.locator('.reader-inline-interaction .request-card')
+          await card.waitFor()
+          const text = page.locator('.chat').getByText('项目 B 最近消息', { exact: true })
+          await text.waitFor()
+          await controls.waitForLiveSelection('west', 'shared')
+          const input = page.getByLabel('会话消息输入', { exact: true })
+          await input.fill('未发送的合成草稿')
+          const follow = Promise.withResolvers()
+          let denied = false
+          await page.route(catalog, async (route) => {
+            if (denied && route.request().method() === 'GET') await follow.promise
+            return route.fallback()
+          })
+          await page.route(detail, async (route) => {
+            denied = true
+            return route.fulfill({ status, json: { code: 'HTTP_' + status, detail: 'fixture' } })
+          })
+          try {
+            const refused = page.waitForResponse(
+              (r) => r.url().endsWith('/west/threads/shared/interactions') && r.status() === status,
+            )
+            versions.west.revision++
+            ctx.publish()
+            await refused
+            const warning = page.getByText('会话授权已变化，正在重新核对目录。', { exact: true })
+            await warning.waitFor({ state: 'attached' })
+            await tick(page)
+            assert.equal(await card.count(), 0)
+            assert.equal(await row.count(), 0)
+            assert.equal(await text.count(), 0, 'a denied transcript must be removed immediately')
+            assert.equal(await input.count(), 0)
+            assert.equal(await page.locator('button.send:enabled').count(), 0)
+            assert.equal(await warning.isVisible(), true)
+            assert.equal(await warning.evaluate((el) => !!el.closest('[inert]')), false)
+            assert.equal(await page.evaluate(() => !!history.state?.codexRcOpenSession), false)
+            assert.equal(controls.liveSelection?.scope ?? null, null)
+            assert.deepEqual(
+              [ctx.windowWrites, ctx.commandWrites, ctx.interactionWrites, ctx.lifecycleWrites],
+              [[], [], [], []],
+            )
+          } finally {
+            follow.resolve()
+          }
+        },
+        {
+          personal: { revision: 1, settings: { autoInteractionPopup: false } },
+          ...(mobile ? { hasTouch: true, viewport: { width: 390, height: 820 } } : {}),
+        },
+      ))
+  }
+}
+
+test('W18-652 a denial from the dock cannot reset the same thread ID on a different target', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, controls, sessionRow, versions } = ctx
+    page.setDefaultTimeout(7500)
+    await loginWorkspace(ctx)
+    const dock = page.locator('.interaction-dock')
+    await dock.waitFor()
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const input = page.getByLabel('会话消息输入', { exact: true })
+    await input.fill('保留甲的草稿')
+    await controls.waitForLiveSelection('east', 'shared')
+    await page.route(detail, (route) => route.fulfill({ status: 403, json: { detail: 'fixture' } }))
+    const reply = page.waitForResponse(
+      (r) => r.url().endsWith('/west/threads/shared/interactions') && r.status() === 403,
+    )
+    versions.west.revision++
+    ctx.publish()
+    await reply
+    await dock.waitFor({ state: 'detached' })
+    await tick(page)
+    assert.equal(await input.inputValue(), '保留甲的草稿')
+    assert.equal(await page.evaluate(() => history.state?.codexRcOpenSession?.target), 'east')
+    assert.equal(controls.liveSelection?.scope?.target, 'east')
+    assert.equal(await page.locator('.chat').getByText('项目 A 最近消息', { exact: true }).isVisible(), true)
+    assert.deepEqual([ctx.windowWrites, ctx.commandWrites, ctx.interactionWrites], [[], [], []])
+  }))
