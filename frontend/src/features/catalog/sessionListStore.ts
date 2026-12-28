@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
 import {
   filterRows,
   sortRows,
@@ -115,6 +115,17 @@ export function useSessionList(options: Options) {
     searchTimer = setTimeout(submitSearch, 300)
   })
   watch([sort, filterSelection], () => list.value?.scrollTo(0, 0))
+  // A pending page may promote the row just after Escape restored its button.
+  // Moving that DOM node blurs it. Never follow a replacement or steal focus.
+  watch(visibleRows, async () => {
+    const root = list.value
+    if (!root) return
+    const button = document.activeElement
+    if (!(button instanceof HTMLButtonElement) || !root.contains(button)) return
+    await nextTick()
+    if (document.activeElement === document.body && root === list.value && root.contains(button))
+      button.focus({ preventScroll: true })
+  })
   function rowIsUnread(row: Row) {
     return showsUnread(row, preference(row))
   }

@@ -25,6 +25,7 @@ export interface ThreadSummary {
   proposalRevision?: string | null
   proposalPending?: boolean
   planRevision?: string | null
+  planReportId?: string | null
   modelProvider?: string | null
   permissionProfile?: string | null
   serviceTier?: string | null
@@ -176,6 +177,8 @@ export type SessionDetails = {
   lastPlan?: SessionDetails['plan']
   planConfirmedAt?: number | null
   lastPlanConfirmedAt?: number | null
+  planReportId?: string | null
+  planIssue?: string | null
   proposal?: PlanProposal | null
   adoptedProposal?: PlanProposal | null
   proposalPending?: boolean

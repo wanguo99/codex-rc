@@ -1,4 +1,4 @@
-"""Join pinned product definitions, frontend progress and historical evidence by ID."""
+"""Reproduce FE0–10. Use fe11_current.py to inspect the live definitions and subsequent progress."""
 
 import argparse
 from collections import Counter
@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 
+from fe11_snapshot import progress_views, tables
 from owners import OWNERS, owner
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,10 +25,17 @@ def require(ok, message):
 
 
 def read(pattern):
+    if pattern == "../progress/frontend.jsonl":
+        yield from progress_views(PROGRESS)[0]
+        return
     for path in sorted(BOOK.glob(pattern)):
-        with path.open(encoding="utf8") as stream:
-            for line in stream:
-                yield json.loads(line)
+        data = (
+            path.read_bytes()
+            if pattern == "../progress/frontend-delta.jsonl"
+            else tables(BOOK)[path.relative_to(BOOK).as_posix()]
+        )
+        for line in data.splitlines():
+            yield json.loads(line)
 
 
 def index(records):

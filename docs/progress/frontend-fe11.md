@@ -102,3 +102,43 @@ git diff --stat 96bfb982 da458a80
 git diff --exit-code d2da14d9 da458a80 -- frontend backend tests scripts docs/api-v2.json
 git rev-parse da458a80:frontend da458a80:backend da458a80:docs/api-v2.json da458a80:docs/product-inventory ff327502:rust
 ```
+
+## FE11.4 正式合并与增量适配
+
+2026-12-28，第一父提交 `5a3c971f`，第二父提交 `da458a80`。上表七处冲突逐项处理。四个已撤销的入口保持删除，主线改动转到[分层后的所有者](frontend-architecture.md)。暂存区与主线逐项比较后端、三份计划测试、清单、OpenAPI、事件契约及生成类型，另在主线私有副本重新导出、兼容性检查和生成前端类型，结果一致。没有更改产品版本或发布服务。
+
+| 行为 | 实现和验收边界 |
+| --- | --- |
+| 尺寸、摘要、折叠 | [尺寸](../../frontend/src/shared/browser/planSize.ts)仅保存手动选择，自动受限不改偏好。边缘拖动、失去捕获、键盘、复位、窄屏、外层当前阶段与八个独立展开状态见[组件测试](../../frontend/tests/tasks/stages.test.mjs)和[工作台](../../frontend/tests/workspace/task-progress.mjs)。 |
+| 方案和计划 | [模式](../../frontend/tests/tasks/modes.test.mjs)按新契约检查四种按钮文字、轮次、提前通知、过期或空列表无法确认、结束重读不多发。保留 FE10 关于讨论回复早于写回执的处理。只在主动确认后重新生成。临时详情失败保留原记录，拒绝访问清空。新旧阶段编号与状态、重复上报、500 阶段和 60 秒重读另在[计划工作流](../../frontend/tests/workspace/plan-mode.mjs)与后端断言检查。 |
+| 选中与审批 | [列表](../../frontend/tests/workspace/session-selection.mjs)和[快捷操作](../../frontend/tests/workspace/session-actions.mjs)覆盖置顶、批量、高对比、编辑、组字、长按和卡片移交。新增 R11 见下。 |
+| 加载和体积 | 首次访问计划工具、目标、子智能体各自计算相对启动及工作台的传递依赖增量，禁止连带加载同级页面和释放弹窗。首次激活各自保留原组合 52,500 原始字节、20,150 传输字节上限。保留各原分块和总量上限。在大块中复用高频属性名，构建测试检查访问器、方法接收者、可选链及同名绑定。[失败用例](../../frontend/tests/tasks/agent-assets.test.mjs)发现立即失败的 modulepreload 会与 import 重复请求，共享设置端口在 WebKit 也会重复预载。任务区域脚本由 import 发起，保留样式和其他依赖，三内核各 5/5。 |
+
+**R11 P1，W18-561、563、565、567。** 待处理索引先到，关闭审批后用快捷按钮再次打开再按 Esc。H052/H080 晚到时，排序把待办行移至首位，Vue 移动 DOM 节点，快捷按钮失焦。Chromium 主线和合并版各重复 64 次，在 1 次、2 次观察到问题。挂起西侧目录后，两个版本均稳定复现。保留待办优先排序。在 [sessionListStore](../../frontend/src/features/catalog/sessionListStore.ts) 仅当原按钮仍在同一列表且焦点已落到 body 时尝试复位。[定序回归](../../frontend/tests/workspace/interaction-focus.mjs)同时核对已转入搜索框时焦点不动、无交互写入。
+
+### 需由主线处理的清单冲突
+
+`da458a80` 的 [W19 定义](../product-inventory/interactions/W19.jsonl)中，W19-027、028 要求 Shift 加方向键调节尺寸。同一桌面条件下 W19-491、495、499、503（F18-011）仍要求按 24 像素移动。主线与本分支的 [PlanWindow](../../frontend/src/features/tasks/PlanWindow.vue) 均以普通方向键移动，Shift 组合调整尺寸。归档 paths-mid-remark.test.mjs 的 Shift+↑ 断言实际 top 为 60，原预期 36。保留原检查和当前主线交互，按冲突单列四个编号。建议主线同步细化四向键盘的结果、是否记忆尺寸和约束边界。
+
+### 阶段证据
+
+- 初版原预算超限，调整加载边界并减小重复代码。阶段末锁文件干净构建 HTML SHA-256 `914e1dc3fa573c5299d9d246fdad344e7d3cbaedf0f9cdc343f3762d53449056`。JS/CSS 共 1,888,237 原始字节，干净产物 3,355,411 字节。首次计划、目标、子智能体各 17,292、18,922、15,172 传输字节。登录和正文存储分别仅余 66、17 字节，后续改动须继续实测。
+- 修复 R11 前构建 `c4bc7f03`（HTML SHA-256 前缀）共 233 例，Chromium 232 通过、1 失败，Firefox、WebKit 各 232 通过、1 项 Chromium CDP 跳过。包含以下六份工作台用例、任务组件和交互版本校验。R11 修复并追加两个回归后，三内核各重跑 session-actions 和 interaction-focus 35/35。最终整套结果按 FE11.7 独立记录。
+- 类型、Prettier、架构 10/10、411 个源文件、身份 16 处 18 次、目录与阅读位置 159/159、构建依赖 4/4、完整构建预算通过。阶段中另通过领域 63、交互 81、运行时 46、资源 12、夹具资源 3、交互复审 34、交互变化 16、HTTP 15、身份协调 11。Ruff 检查及格式通过。验收工具 87/87，矩阵入口 43/43，存在重叠，分别计数。
+- [历史输入还原](../../scripts/frontend_acceptance/fe11_snapshot.py)将差异字段与当前输入合成原始 60 份输入表，按 Git 确认每个字节及 7,158 行原进度。历史档案、当前清单和历史进度前缀各有独立摘要。旧行号以原文件和上下文核验，断言失配须单列迁移。[当前核对](../../scripts/frontend_acceptance/fe11_current.py)逐号比较修改记录、后继及映射。此时 FE11 当前进度为空，50 项增量均待候选验证。历史统计不计入本轮。
+
+```bash
+git diff --exit-code da458a80 -- backend docs/product-inventory docs/api-v2.json docs/events-v2.json frontend/src/generated-api-v2.ts tests/test_plan_history.py tests/test_plan_proposals.py tests/test_plan_workflow.py
+python3 -B scripts/frontend_acceptance/fe11_snapshot.py --git
+python3 -B scripts/frontend_acceptance/fe11_current.py --delta --jsonl
+npm --prefix frontend run test:matrix
+npm --prefix frontend run quality:types
+npm --prefix frontend run quality:architecture
+npm --prefix frontend run test:auth-inventory
+npm --prefix frontend run format:check
+npm --prefix frontend run build
+npm --prefix frontend run quality:budget -- --full
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER=$engine node --test --test-concurrency=3 frontend/tests/workspace/{plan-mode,task-progress,interactions-settings,session-actions,session-selection,interaction-focus}.mjs frontend/tests/tasks/*.test.mjs frontend/tests/commercial-ui/interaction-version.test.mjs
+done
+```

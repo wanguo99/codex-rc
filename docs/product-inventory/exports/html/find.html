@@ -440,7 +440,7 @@
 <a href="F09.html#F09-076"><b>F09-076</b><span>筛选重排保留隐藏的临时位置<small>Rust · 前端直接复用</small></span></a>
 <a href="F09.html#F09-077"><b>F09-077</b><span>账号切换或目标退出时清除跨账号预览<small>Rust · 前端直接复用</small></span></a>
 <a href="F09.html#F09-078"><b>F09-078</b><span>不同浏览器同步手动顺序，分别选择显示方式<small>Rust · 未实现</small></span></a>
-<a href="F09.html#F09-079"><b>F09-079</b><span>打开会话保留原列表行外观<small>Rust · 前端直接复用</small></span></a>
+<a href="F09.html#F09-079"><b>F09-079</b><span>高亮当前打开的会话<small>Rust · 前端直接复用</small></span></a>
 <a href="F09.html#F09-080"><b>F09-080</b><span>批选色与键盘焦点独立显示<small>Rust · 前端直接复用</small></span></a>
 <a href="F09.html#F09-081"><b>F09-081</b><span>紧凑列表行与长文本省略<small>Rust · 前端直接复用</small></span></a>
 <a href="F09.html#F09-082"><b>F09-082</b><span>按当前筛选范围保存可见次序<small>Rust · 未实现</small></span></a>
@@ -2722,10 +2722,10 @@
 <a href="W08.html#W08-127"><b>W08-127</b><span>手动刷新与自动发现串行核对<small>工作台订阅 › 自动发现已加载会话 · 退避后请求手动扫描</small></span></a>
 <a href="W08.html#W08-128"><b>W08-128</b><span>撤下该用户的自动扫描<small>工作台订阅 › 自动发现已加载会话 · 最后一个工作台离开</small></span></a>
 <a href="W08.html#W08-129"><b>W08-129</b><span>重新核验仍已加载的会话<small>工作台订阅 › 自动发现已加载会话 · 工作台重新上线</small></span></a>
-<a href="W08.html#W08-130"><b>W08-130</b><span>桌面打开普通会话仅标识当前行<small>桌面 › 会话列表 › 当前会话 · 点击并移开鼠标</small></span></a>
-<a href="W08.html#W08-131"><b>W08-131</b><span>桌面打开置顶会话保留置顶底色<small>桌面 › 会话列表 › 当前会话 · 点击并移开鼠标</small></span></a>
-<a href="W08.html#W08-132"><b>W08-132</b><span>手机返回列表时普通行不常驻高亮<small>手机 › 会话列表 › 当前会话 · 触摸打开并返回列表</small></span></a>
-<a href="W08.html#W08-133"><b>W08-133</b><span>手机返回列表时置顶行保留置顶底色<small>手机 › 会话列表 › 当前会话 · 触摸打开并返回列表</small></span></a>
+<a href="W08.html#W08-130"><b>W08-130</b><span>桌面打开普通会话后高亮当前行<small>桌面 › 会话列表 › 当前会话 · 点击并移开鼠标</small></span></a>
+<a href="W08.html#W08-131"><b>W08-131</b><span>桌面打开置顶会话后高亮当前行<small>桌面 › 会话列表 › 当前会话 · 点击并移开鼠标</small></span></a>
+<a href="W08.html#W08-132"><b>W08-132</b><span>手机返回列表时高亮当前普通会话<small>手机 › 会话列表 › 当前会话 · 触摸打开并返回列表</small></span></a>
+<a href="W08.html#W08-133"><b>W08-133</b><span>手机返回列表时高亮当前置顶会话<small>手机 › 会话列表 › 当前会话 · 触摸打开并返回列表</small></span></a>
 <a href="W08.html#W08-134"><b>W08-134</b><span>键盘聚焦保留可见轮廓<small>桌面 › 会话列表 › 聚焦反馈 · Tab 后聚焦会话行</small></span></a>
 </div><div class="heading" id="W09"><h2>W09　会话整理</h2><a href="W09.html">阅读本类 →</a></div>
 <div class="names"><a href="W09.html#W09-001"><b>W09-001</b><span>默认设备和全部会话<small>会话列表 › 两级筛选 · 初次打开</small></span></a>
@@ -5066,7 +5066,7 @@
 <a href="W18.html#W18-273"><b>W18-273</b><span>浮窗播报按会话与设备区分的标题<small>全局待办 › 紧凑提示与展开面板 · 多个请求</small></span></a>
 <a href="W18.html#W18-274"><b>W18-274</b><span>紧凑条显示输入及首题预览<small>全局待办 › 紧凑提示与展开面板 · 含自由输入题</small></span></a>
 <a href="W18.html#W18-275"><b>W18-275</b><span>紧凑条显示查看及首题预览<small>全局待办 › 紧凑提示与展开面板 · 仅固定选项题</small></span></a>
-<a href="W18.html#W18-276"><b>W18-276</b><span>初次挂载聚焦同意本次<small>全局待办 › 紧凑提示与展开面板 · 页面主体有焦点</small></span></a>
+<a href="W18.html#W18-276"><b>W18-276</b><span>审批浮窗可用时聚焦同意本次<small>全局待办 › 紧凑提示与展开面板 · 页面主体、会话行或工具按钮有焦点</small></span></a>
 <a href="W18.html#W18-277"><b>W18-277</b><span>空编辑器让出焦点<small>全局待办 › 紧凑提示与展开面板 · 空白输入框有焦点</small></span></a>
 <a href="W18.html#W18-278"><b>W18-278</b><span>非空编辑器不被抢焦<small>全局待办 › 紧凑提示与展开面板 · 已有草稿</small></span></a>
 <a href="W18.html#W18-279"><b>W18-279</b><span>输入法期间不抢焦<small>全局待办 › 紧凑提示与展开面板 · 正在选词</small></span></a>
@@ -5354,7 +5354,7 @@
 <a href="W18.html#W18-561"><b>W18-561</b><span>记住外部焦点来源<small>全局待办 › 前台卡片和队列预览 · 外部进入</small></span></a>
 <a href="W18.html#W18-562"><b>W18-562</b><span>下一卡继承来源<small>全局待办 › 前台卡片和队列预览 · 切换前台</small></span></a>
 <a href="W18.html#W18-563"><b>W18-563</b><span>尝试把焦点交给下一卡或原入口<small>全局待办 › 前台卡片和队列预览 · 当前项离开</small></span></a>
-<a href="W18.html#W18-564"><b>W18-564</b><span>实测关闭预览切换后的卡片可能失焦<small>全局待办 › 前台卡片和队列预览 · 多题前台按Esc</small></span></a>
+<a href="W18.html#W18-564"><b>W18-564</b><span>按 Esc 关闭前台卡片后聚焦下一卡<small>全局待办 › 前台卡片和队列预览 · 多题前台按Esc</small></span></a>
 <a href="W18.html#W18-565"><b>W18-565</b><span>手工打开清除隐藏标记<small>全局待办 › 前台卡片和队列预览 · 快捷处理进入</small></span></a>
 <a href="W18.html#W18-566"><b>W18-566</b><span>优先显示临时核对条<small>全局待办 › 前台卡片和队列预览 · 详情尚未到达</small></span></a>
 <a href="W18.html#W18-567"><b>W18-567</b><span>尊重用户新的焦点<small>全局待办 › 前台卡片和队列预览 · 加载期间手工转移焦点</small></span></a>
@@ -5850,7 +5850,7 @@
 <a href="W19.html#W19-102"><b>W19-102</b><span>阻止重复游标循环读取<small>常用交互 › 子智能体 · 分页未推进</small></span></a>
 <a href="W19.html#W19-103"><b>W19-103</b><span>从只读子对话返回列表<small>常用交互 › 子智能体 · 点击</small></span></a>
 <a href="W19.html#W19-104"><b>W19-104</b><span>手机从子对话回到已展开的历史组<small>常用交互 › 子智能体 · 手机点按</small></span></a>
-<a href="W19.html#W19-105"><b>W19-105</b><span>自动同步原生阶段更新<small>工作计划 › 原生阶段清单 · 阶段修订变化</small></span></a>
+<a href="W19.html#W19-105"><b>W19-105</b><span>自动同步原生阶段更新<small>工作计划 › 原生阶段清单 · 阶段修订或上报编号变化</small></span></a>
 <a href="W19.html#W19-106"><b>W19-106</b><span>自动同步新方案<small>工作计划 › 原生阶段清单 · 方案修订变化</small></span></a>
 <a href="W19.html#W19-107"><b>W19-107</b><span>自动同步整理中状态<small>工作计划 › 原生阶段清单 · 方案整理标志变化</small></span></a>
 <a href="W19.html#W19-108"><b>W19-108</b><span>接受本轮阶段列表<small>工作计划 › 原生阶段清单 · 阶段到达</small></span></a>
@@ -5862,7 +5862,7 @@
 <a href="W19.html#W19-114"><b>W19-114</b><span>更换轮次后立即隔离旧清单<small>工作计划 › 原生阶段清单 · 活动轮次变化</small></span></a>
 <a href="W19.html#W19-115"><b>W19-115</b><span>查看最后确认的历史阶段<small>工作计划 › 原生阶段清单 · 只读或重新打开</small></span></a>
 <a href="W19.html#W19-116"><b>W19-116</b><span>提示暂无已保存的阶段记录<small>工作计划 › 原生阶段清单 · 未接入且无历史</small></span></a>
-<a href="W19.html#W19-117"><b>W19-117</b><span>首次展开本轮并收起上次阶段<small>工作计划 › 原生阶段清单 · 初始展开</small></span></a>
+<a href="W19.html#W19-117"><b>W19-117</b><span>优先展开本轮，无本轮时展开上次阶段<small>工作计划 › 原生阶段清单 · 初始展开</small></span></a>
 <a href="W19.html#W19-118"><b>W19-118</b><span>鼠标展开工作计划的全部阶段<small>工作计划 › 原生阶段清单 · 点击</small></span></a>
 <a href="W19.html#W19-119"><b>W19-119</b><span>鼠标收起工作计划的全部阶段<small>工作计划 › 原生阶段清单 · 点击</small></span></a>
 <a href="W19.html#W19-120"><b>W19-120</b><span>手机展开工作计划的全部阶段<small>工作计划 › 原生阶段清单 · 手机点按</small></span></a>
@@ -6517,8 +6517,8 @@
 <a href="W19.html#W19-769"><b>W19-769</b><span>普通编辑原样带入有首尾空白的目标<small>任务目标 › 普通编辑 › 正文校验 · 选择「编辑目标」，保留带入的原文</small></span></a>
 <a href="W19.html#W19-770"><b>W19-770</b><span>普通编辑只给原目标增加首尾空白<small>任务目标 › 普通编辑 › 正文校验 · 在原文外围添加空格、制表符或换行</small></span></a>
 <a href="W19.html#W19-771"><b>W19-771</b><span>普通编辑保留正文内部的空白变化<small>任务目标 › 普通编辑 › 正文校验 · 在目标正文中间插入空格，同时在首尾输入空白</small></span></a>
-<a href="W19.html#W19-772"><b>W19-772</b><span>在讨论模式生成方案<small>工作计划 › 分组操作 · 点击生成计划</small></span></a>
-<a href="W19.html#W19-773"><b>W19-773</b><span>在讨论模式修订方案<small>工作计划 › 分组操作 · 点击更新计划</small></span></a>
+<a href="W19.html#W19-772"><b>W19-772</b><span>在讨论模式生成方案<small>工作计划 › 分组操作 · 点击生成方案</small></span></a>
+<a href="W19.html#W19-773"><b>W19-773</b><span>在讨论模式修订方案<small>工作计划 › 分组操作 · 点击更新方案</small></span></a>
 <a href="W19.html#W19-774"><b>W19-774</b><span>运行中的讨论等待本轮结束<small>工作计划 › 分组操作 · 打开工作计划</small></span></a>
 <a href="W19.html#W19-775"><b>W19-775</b><span>方案未就绪时不重复请求<small>工作计划 › 分组操作 · 检查计划按钮</small></span></a>
 <a href="W19.html#W19-776"><b>W19-776</b><span>阻止进度与方案请求相互替代<small>工作计划 › 分组操作 · 提交前对端切换模式</small></span></a>

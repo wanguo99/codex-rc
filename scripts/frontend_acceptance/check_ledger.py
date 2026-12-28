@@ -7,12 +7,15 @@ import json
 import re
 import subprocess
 
+from fe11_snapshot import progress_views
 from matrix import PROGRESS, INVENTORY, ROOT, matrix, validate, require, index
 
 PHASES = tuple(f"FE{n}" for n in range(1, 10))
 
 
 def read_rows(path):
+    if path == PROGRESS:
+        return progress_views(path)[0]
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 

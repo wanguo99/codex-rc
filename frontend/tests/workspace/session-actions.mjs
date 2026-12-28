@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
+import { presentQuestions } from './question-cards.mjs'
 import { loggedIn } from './logged-in.mjs'
 import { assertDirectoryCreation } from './directory-browser.mjs'
 
@@ -84,6 +85,133 @@ test('lifecycle: historical preview never resumes until an explicit click', asyn
     await resume.waitFor({ state: 'detached' })
     assert.equal(lifecycleWrites.length, 1)
     assert.ok(lifecycleWrites[0].path.endsWith('/targets/west/threads/older-id/resume'))
+  })
+})
+
+test('interactions: approval takes focus from a row, can be reopened and does not trap Tab', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, updateAttention, sessionRow, interactionWrites } = ctx
+    page.setDefaultTimeout(6000)
+    updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    const row = sessionRow('项目 A').locator('.thread-row')
+    const quick = sessionRow('项目 B').locator('.quick-key')
+    const accept = page.getByRole('button', { name: '同意本次', exact: true })
+    const focused = (item) => item.evaluate((el) => document.activeElement === el)
+    await row.focus()
+    updateAttention(true)
+    await accept.waitFor()
+    assert.ok(await focused(accept))
+    assert.notEqual(await accept.evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
+    await page.keyboard.press('Shift+Tab')
+    const reject = page.getByRole('button', { name: '拒绝', exact: true })
+    assert.ok(await focused(reject))
+    await page.keyboard.press('Escape')
+    await accept.waitFor({ state: 'detached' })
+    assert.ok(await focused(row))
+    await quick.press('Enter')
+    await accept.waitFor()
+    assert.ok(await focused(accept))
+    await page.keyboard.press('Escape')
+    await accept.waitFor({ state: 'detached' })
+    assert.ok(await focused(quick))
+    assert.deepEqual(interactionWrites, [])
+  })
+})
+
+test('interactions: approval waits for the workspace to be available and respects composition', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, updateAttention, sessionRow, interactionWrites } = ctx
+    page.setDefaultTimeout(6000)
+    updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const editor = page.getByLabel('会话消息输入', { exact: true })
+    const accept = page.locator('.interaction-banner-buttons .primary')
+    await editor.focus()
+    await editor.dispatchEvent('compositionstart')
+    updateAttention(true, 'ime')
+    await accept.waitFor()
+    assert.ok(await editor.evaluate((node) => node === document.activeElement))
+    await editor.dispatchEvent('compositionend')
+    updateAttention(false)
+    await accept.waitFor({ state: 'detached' })
+    const workspace = page.locator('.workspace')
+    await workspace.evaluate((el) => (el.inert = true))
+    updateAttention(true, 'blocked')
+    await accept.waitFor()
+    assert.ok(await accept.evaluate((node) => node !== document.activeElement))
+    await workspace.evaluate((el) => (el.inert = false))
+    await page.locator('.interaction-banner-buttons .primary:focus').waitFor()
+    assert.deepEqual(interactionWrites, [])
+  })
+})
+
+test('interactions: next approval gets focus only after the first receipt and ignores held Enter', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, controls, b, windowWrites } = ctx
+    page.setDefaultTimeout(7000)
+    const pending = ['first', 'second'].map((key) => ({
+      key,
+      title: key,
+      method: 'item/commandExecution/requestApproval',
+      command: 'echo ' + key,
+      cwd: '/fixture/project',
+      reason: '',
+      submitted: false,
+      options: ['accept', 'decline'],
+      contextIncomplete: false,
+    }))
+    controls.windowFixtures = { east: [], west: pending }
+    b.pendingKeys = pending.map((item) => item.key)
+    b.pendingCount = pending.length
+    await loginWorkspace(ctx)
+    const release = Promise.withResolvers()
+    await page.route('**/interactions/first/responses', async (route) => {
+      await release.promise
+      await route.fallback()
+    })
+    const allow = page.locator('.interaction-banner-buttons .primary')
+    await page.locator('.interaction-banner-context').filter({ hasText: 'echo first' }).waitFor()
+    assert.ok(await allow.evaluate((node) => node === document.activeElement))
+    try {
+      await page.keyboard.down('Enter')
+      await page.locator('.interaction-banner-context').filter({ hasText: 'echo second' }).waitFor()
+      assert.ok(await allow.isDisabled())
+    } finally {
+      release.resolve()
+    }
+    await page.locator('.interaction-banner-buttons .primary:enabled:focus').waitFor()
+    await page.keyboard.down('Enter')
+    await page.keyboard.up('Enter')
+    assert.ok(await allow.isVisible())
+    assert.deepEqual(
+      windowWrites.map((item) => item.key),
+      ['first'],
+    )
+  })
+})
+
+test('interactions: Escape on a promoted question restores the next card without answering', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, updateAttention, windowWrites } = ctx
+    page.setDefaultTimeout(6000)
+    updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    presentQuestions(
+      ctx,
+      ['第一题', '第二题'].map((question, i) => ({ id: 'q' + i, header: '说明', question, isOther: true })),
+      false,
+    )
+    await page.locator('.interaction-stack-preview').filter({ hasText: '第二题' }).press('Enter')
+    const panel = page.locator('.interaction-dock')
+    await panel.filter({ hasText: '第二题' }).waitFor()
+    await page.keyboard.press('Escape')
+    await panel.filter({ hasText: '第一题' }).waitFor()
+    assert.ok(await panel.evaluate((el) => el === document.activeElement))
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'detached' })
+    assert.deepEqual(windowWrites, [])
   })
 })
 

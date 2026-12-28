@@ -2,12 +2,13 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import { usePlanRequest } from '../../application/commands/usePlanRequest'
 import type { TaskContext } from './context'
-import type { PlanProposal, ThreadSummary } from '../../domain/session'
-import PlanToolSettings from '../planTools'
+import type { PlanProposal, SessionDetails, ThreadSummary } from '../../domain/session'
+import { useTaskView } from './useTaskView'
 
 const props = defineProps<
   Pick<TaskContext, 'scope' | 'environment' | 'requestPlan' | 'mode'> & {
     thread: ThreadSummary
+    data: SessionDetails
     preview?: PlanProposal
     hasPlan: boolean
     receivedSteps: boolean
@@ -15,10 +16,24 @@ const props = defineProps<
     writable: boolean
   }
 >()
-const emit = defineEmits<{ goal: [proposal?: PlanProposal] }>()
+const emit = defineEmits<{ goal: [proposal?: PlanProposal]; recheck: [] }>()
 const releasing = ref(false)
-const settings = useTemplateRef('settings')
-const { sending, discussing, locked, request, hint, update } = usePlanRequest(props, releasing)
+const { component: PlanToolSettings, failed } = useTaskView(
+  () => true,
+  () => import('../planTools'),
+)
+const settings = useTemplateRef<{ readonly pending: boolean }>('settings')
+const { sending, discussing, locked, request, hint, update } = usePlanRequest(props, releasing, () =>
+  emit('recheck'),
+)
+function regenerate() {
+  if (
+    request.value &&
+    !discussing.value &&
+    window.confirm('向 Codex 发消息重新划分阶段？收到有效清单前会保留原进度。')
+  )
+    void update(true)
+}
 defineExpose({ pending: computed(() => sending.value || releasing.value || settings.value?.pending) })
 </script>
 
@@ -42,9 +57,9 @@ defineExpose({ pending: computed(() => sending.value || releasing.value || setti
         "
         :class="preview ? 'outline' : 'primary'"
         :disabled="!request"
-        @click="update"
+        @click="update()"
       >
-        {{ sending ? '正在发送…' : hasPlan ? '更新计划' : '生成计划' }}
+        {{ sending ? '正在发送…' : (hasPlan ? '更新' : '生成') + (discussing ? '方案' : '计划') }}
       </button>
       <button
         type="button"
@@ -58,7 +73,17 @@ defineExpose({ pending: computed(() => sending.value || releasing.value || setti
       </button>
     </div>
     <p v-if="hint" class="muted" role="status">{{ hint }}</p>
+    <button
+      v-if="!discussing && (data.plan || data.lastPlan)"
+      class="regenerate"
+      type="button"
+      :disabled="!request"
+      @click="regenerate"
+    >
+      重新生成计划
+    </button>
     <PlanToolSettings
+      v-if="PlanToolSettings"
       ref="settings"
       v-model:releasing="releasing"
       :scope="scope"
@@ -67,5 +92,16 @@ defineExpose({ pending: computed(() => sending.value || releasing.value || setti
       :label="environment"
       :disabled="!writable || busy || sending"
     />
+    <p v-else-if="failed" role="alert" class="error">计划工具设置加载失败，请刷新页面后重试。</p>
   </section>
 </template>
+<style scoped>
+.plan-controls .regenerate {
+  float: right;
+  background: transparent;
+  border: none;
+  color: var(--chat-link);
+  padding: 0 4px;
+  font-size: 13px;
+}
+</style>

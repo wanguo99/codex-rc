@@ -167,3 +167,33 @@ test('W19-360/371/431/466/470 opening settings never loads release code for unsu
     assert.deepEqual(operations, ['GET', 'GET', 'GET'])
     assert.deepEqual(modules, [])
   }))
+
+for (const [name, asset, section] of [
+  ['工作计划', 'planControls', 'plan'],
+  ['任务目标', 'TaskGoal', 'goal'],
+]) {
+  test(
+    'W19-043/045/058 only the selected task loads its controls and handles an asset error · ' + section,
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        const { page, commandWrites } = ctx
+        const loads = []
+        await page.route(/\/assets\/(TaskGoal|planControls)-[^/]+\.js$/, (route) => {
+          loads.push(route.request().url().split('/').at(-1).split('-')[0])
+          return route.abort()
+        })
+        const { open, requests, modules } = await taskFixture(ctx, (route) => route.fallback())
+        assert.deepEqual(loads, [])
+        const view = await open(name)
+        const message = section === 'plan' ? '计划工具设置加载失败' : '任务目标视图加载失败'
+        await view.getByRole('alert').filter({ hasText: message }).waitFor()
+        assert.deepEqual(loads, [asset])
+        assert.deepEqual(requests, [['GET', section]])
+        assert.deepEqual(modules, [])
+        await button(view, '关闭' + name).click()
+        await view.waitFor({ state: 'hidden' })
+        assert.equal(await page.getByLabel('会话消息输入').inputValue(), '保留草稿')
+        assert.deepEqual(commandWrites, [])
+      }),
+  )
+}

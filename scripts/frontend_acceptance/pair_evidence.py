@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 
+from fe11_snapshot import progress_views
 from matrix import PROGRESS, ROOT, require
 
 
@@ -104,6 +105,8 @@ class Scenario:
 
 
 def read_reports(path):
+    if path == PROGRESS:
+        return progress_views(path)[0]
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 

@@ -13,7 +13,7 @@
     "quality:architecture": "node --test tests/architecture.mjs && node scripts/check-architecture.mjs",
     "test:build-dependencies": "node --test tests/build-dependencies.mjs",
     "test:baseline-ui": "node tests/workspace-baseline.mjs",
-    "test:matrix": "python3 -B ../scripts/frontend_acceptance/test_matrix.py && python3 -B ../scripts/frontend_acceptance/test_hits.py && python3 -B ../scripts/frontend_acceptance/test_case_groups.py && python3 -B ../scripts/frontend_acceptance/test_observe_async.py",
+    "test:matrix": "python3 -B ../scripts/frontend_acceptance/test_matrix.py && python3 -B ../scripts/frontend_acceptance/test_hits.py && python3 -B ../scripts/frontend_acceptance/test_case_groups.py && python3 -B ../scripts/frontend_acceptance/test_observe_async.py && python3 -B ../scripts/frontend_acceptance/test_fe11_baseline.py && python3 -B ../scripts/frontend_acceptance/test_fe11_current.py",
     "test:delta": "node --test tests/interaction-delta.mjs",
     "test:review": "node --test tests/interaction-review.mjs",
     "quality:performance": "node tests/local-performance-budget.mjs",

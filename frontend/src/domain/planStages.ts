@@ -18,3 +18,25 @@ export function orderedStages(order: PlanStageOrder, items: NonNullable<SessionD
   if (order === 'unfinished') return rows.sort((a, b) => rank(a) - rank(b))
   return order === 'forward' ? rows : rows.reverse()
 }
+
+export type ChecklistAttempt = {
+  before?: string | null
+  turn: string | null
+  previous: SessionDetails['plan']
+  ended?: boolean
+  expired?: boolean
+}
+
+// A revision can change because a plan moved to history. Conversely a report
+// of identical steps has a new receipt. Only this turn's receipt is conclusive.
+export function checklistReport(attempt: ChecklistAttempt | undefined, data: SessionDetails) {
+  if (!attempt || !data.planReportId || attempt.before === data.planReportId) return ''
+  if (data.planIssue) return data.planIssue
+  const { plan } = data
+  if (!plan?.steps.length || (attempt.turn && attempt.turn !== plan.turnId)) return ''
+  const old = attempt.previous?.steps
+  const same =
+    old?.length === plan.steps.length &&
+    old.every((item, i) => item.step === plan.steps[i].step && item.status === plan.steps[i].status)
+  return same ? '已收到本轮清单，阶段和进度未变。' : '已收到本轮清单。'
+}

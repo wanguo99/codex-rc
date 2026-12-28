@@ -2,7 +2,7 @@
 
 [统一功能清单](../product-inventory/README.md) · [交互矩阵](frontend-matrix.md) · [分支进度](frontend.md) · [前端测试](../testing.md#前端)
 
-主线功能定义取自清单 `96bfb982`，对应产品 `ee625a36`。[视觉与性能基线](frontend-performance.md)取自前端分支起点 `bfc1b09c`。本文说明当前源码的职责分配。按 W 号复核时，保留原条件、异常分支和设备要求，另查[双后端与专项记录](frontend-fe10.md)中的实测版本和限制。
+FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录](frontend-fe10.md)对应清单 `96bfb982`、产品 `ee625a36`。[视觉与性能基线](frontend-performance.md)取自前端分支起点 `bfc1b09c`。本文说明当前源码的职责分配。按 W 号复核时，保留原条件、异常分支和设备要求，另查[本轮版本和验证边界](frontend-fe11.md)。
 
 ## 从启动到会话
 
@@ -22,6 +22,10 @@
 | 退出与失权 | [运行资源](../../frontend/src/workspace/runtime/workspaceLifetime.ts)、[失效处理](../../frontend/src/workspace/runtime/workspaceInvalidation.ts) | 停止调度时释放待办读取、分页、正文与实时订阅。区分身份过期、目标失权、单会话拒绝和本地清理，按对应范围撤下私有状态。 |
 
 ## 接口与依赖
+
+工作计划的[数据适配](../../frontend/src/adapters/v2/tasks.ts)保留上报编号和失败说明，[详情读取](../../frontend/src/application/queries/taskDetails.ts)负责作用域、取消和临时故障，[本轮请求](../../frontend/src/application/commands/usePlanRequest.ts)区分消息回执、方案回复与清单上报。[阶段规则](../../frontend/src/domain/planStages.ts)核对轮次、内容和进度。[浮窗](../../frontend/src/features/tasks/PlanWindow.vue)管理拖动和键盘调整，[尺寸存储](../../frontend/src/shared/browser/planSize.ts)只记宽高。[视图加载](../../frontend/src/features/tasks/useTaskView.ts)与详情读取并行，计划工具、目标与子智能体按当前区域分别加载。
+
+[审批卡片](../../frontend/src/features/interactions/InteractionPanel.vue)只接收可用的快捷同意按钮，交给[焦点工具](../../frontend/src/features/interactions/interactionFocus.ts)核验可见性、编辑和遮挡状态。[卡片切换](../../frontend/src/features/interactions/useDockFocus.ts)传递来源，[目录列表](../../frontend/src/features/catalog/sessionListStore.ts)在待处理行提到前面后核对原按钮是否仍存在。焦点操作不提交答案。
 
 [工作台端口](../../frontend/src/ports/workspace.ts)组合目录、生命周期、正文等能力。[ApiV2Adapter](../../frontend/src/adapters/v2/workspace.ts)绑定实现。功能模块按需接收端口，页面通过适配层访问同一套 v2 契约。Python 与 Rust 的能力、前置条件和拒绝结果仍须分别验证。
 

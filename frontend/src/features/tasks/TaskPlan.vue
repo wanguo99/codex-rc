@@ -48,7 +48,14 @@ const lists = computed(() =>
     },
   ].filter((list) => list.items.length),
 )
-const done = computed(() => steps.value.filter((step) => step.status === 'completed').length)
+// A restored list is readable immediately but never grants live turn capabilities.
+const restored = computed(() => !props.data.plan?.steps.length && !!props.data.lastPlan?.steps.length)
+const overview = computed(() => (restored.value ? props.data.lastPlan!.steps : steps.value))
+const previous = computed(() =>
+  restored.value ? overview.value.findIndex((row) => row.status === 'inProgress') : -1,
+)
+const detail = computed(() => (restored.value ? previous.value : active.value))
+const done = computed(() => overview.value.filter((step) => step.status === 'completed').length)
 function confirmedAt(ms?: number | null) {
   if (!ms || !Number.isSafeInteger(ms) || ms <= 0 || ms > 8640000000000000) return ''
   return new Date(ms).toLocaleString('zh-CN', { hour12: false })
@@ -83,28 +90,46 @@ async function copyExample() {
     :hasPlan="!!(lists.length || proposal || data.adoptedProposal)"
     :receivedSteps="!!steps.length"
   />
-  <div v-if="steps.length" class="task-card" role="status">
+  <div v-if="overview.length" class="task-card plan-overview" role="status">
     <div class="task-line">
       <strong>{{
-        active >= 0 ? '当前阶段 ' + (active + 1) : done === steps.length ? '全部阶段已完成' : '阶段进度'
+        restored
+          ? previous >= 0
+            ? '上次进行到阶段 ' + (previous + 1)
+            : '上次进度'
+          : active >= 0
+            ? '当前阶段 ' + (active + 1)
+            : done === overview.length
+              ? '全部阶段已完成'
+              : '阶段进度'
       }}</strong>
-      <span class="task-status">已完成 {{ done }} / {{ steps.length }}</span>
+      <span class="task-status">已完成 {{ done }} / {{ overview.length }}</span>
     </div>
-    <p v-if="active >= 0" class="task-text clipped">{{ steps[active].step }}</p>
+    <details
+      v-if="detail >= 0"
+      :key="(restored ? data.lastPlan : data.plan)?.turnId + ':' + detail"
+      class="plan-excerpt"
+    >
+      <summary title="展开或收起阶段详情">
+        <span class="task-text" dir="auto">{{ overview[detail].step }}</span>
+      </summary>
+    </details>
     <div class="plan-meter">
-      <progress aria-label="已完成阶段" :value="done" :max="steps.length" />
-      <span>{{ Math.floor((done * 100) / steps.length) }}%</span>
+      <progress
+        :aria-label="restored ? '上次已完成阶段' : '已完成阶段'"
+        :value="done"
+        :max="overview.length"
+      />
+      <span>{{ Math.floor((done * 100) / overview.length) }}%</span>
     </div>
-    <p v-if="currentTime" class="muted">最后更新 {{ currentTime }}</p>
+    <p v-if="!restored && currentTime" class="muted">最后更新 {{ currentTime }}</p>
   </div>
   <p v-else-if="!thread.attached && !data.lastPlan?.steps.length" class="muted">暂无已保存的阶段记录。</p>
   <p v-else-if="thread.attached && (data.adoptedProposal || data.lastPlan?.steps.length)" class="muted">
     尚未收到本轮阶段进度。
   </p>
   <div v-for="(list, i) in lists" :key="list.label" class="plan-steps">
-    <details
-      v-bind="disclosure(list.current == null ? 'past' : 'current', list.turnId, list.current != null)"
-    >
+    <details v-bind="disclosure(list.current == null ? 'past' : 'current', list.turnId, i === 0)">
       <summary tabindex="0">
         <span>{{ list.label }}</span>
         <span v-if="list.current == null && historyTime" class="history-time muted"
@@ -120,9 +145,15 @@ async function copyExample() {
           :aria-current="step.index === list.current ? 'step' : undefined"
         >
           <span aria-hidden="true">{{ step.status === 'completed' ? '✓' : '' }}</span>
-          <strong>阶段 {{ step.index + 1 }}</strong>
-          <small>{{ step.index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
-          <p class="task-text" dir="auto">{{ step.step }}</p>
+          <details
+            v-bind="disclosure((list.current == null ? 'past-' : 'step-') + step.index, list.turnId, true)"
+          >
+            <summary>
+              <strong>阶段 {{ step.index + 1 }}</strong>
+              <small>{{ step.index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
+            </summary>
+            <p class="task-text" dir="auto">{{ step.step }}</p>
+          </details>
         </li>
       </ol>
     </details>
@@ -166,6 +197,51 @@ async function copyExample() {
   </template>
 </template>
 <style>
+.plan-window .progress-body .plan-overview {
+  padding: 8px 10px;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plan-overview .plan-excerpt summary {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.plan-excerpt summary::before {
+  content: '▸';
+}
+.plan-excerpt[open] summary::before {
+  content: '▾';
+}
+.plan-excerpt:not([open]) .task-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-overview .muted {
+  font-size: 12px;
+}
+.plan-steps li summary {
+  line-height: 32px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plan-steps li summary::before {
+  content: '▸';
+}
+.plan-steps li details[open] summary::before {
+  content: '▾';
+}
+.plan-steps li summary small {
+  margin-left: auto;
+  line-height: 18px;
+}
 .plan-meter {
   display: flex;
   align-items: center;
@@ -205,19 +281,20 @@ async function copyExample() {
   --tint: var(--surface-soft);
   position: relative;
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 10px;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
   padding: 0 2px 16px;
   color: var(--stage);
 }
 .plan-steps li:not(:last-child)::before {
   content: '';
   position: absolute;
-  inset: 25px auto 2px 11px;
+  inset: 31px auto 2px 11px;
   border-left: 2px solid var(--border);
 }
 .plan-steps li span {
+  margin-top: 6px;
   height: 20px;
   border: 2px solid;
   border-radius: 50%;
@@ -226,7 +303,6 @@ async function copyExample() {
   font-weight: bold;
 }
 .plan-steps li p {
-  grid-column: 2 / 4;
   color: var(--text);
 }
 .plan-steps small {

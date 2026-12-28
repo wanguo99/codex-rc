@@ -124,9 +124,9 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
       if (valid(signal)) {
         const temporary = temporaryTranscriptFailure(e)
         if (quiet && temporary) return
-        // Only retain pages for the same scoped child on a temporary read failure.
+        // Keep only the same scoped child or plan through transient failures.
         // A changed scope, access denial or malformed reply must clear the view.
-        if (!agent || !temporary) {
+        if ((!agent && section.value !== 'plan') || !temporary) {
           data.value = undefined
           clear()
         }
@@ -158,6 +158,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
     [
       section,
       () => props.thread.attached || options.checkingDraft.value,
+      () => props.thread.planReportId,
       () => props.thread.planRevision,
       () => props.thread.proposalRevision,
       () => props.thread.proposalPending,

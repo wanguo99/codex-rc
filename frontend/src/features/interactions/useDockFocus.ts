@@ -2,6 +2,7 @@ import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import { interactionKey } from '../../domain/scope'
 import type InteractionPanel from './InteractionPanel.vue'
 import { keyOf, type Entry } from './dock'
+import { restoreControl } from './interactionFocus'
 
 export function useDockFocus(windows: Readonly<Ref<Entry[]>>, stack: Ref<HTMLElement | null>) {
   const frontKey = ref('')
@@ -42,17 +43,14 @@ export function useDockFocus(windows: Readonly<Ref<Entry[]>>, stack: Ref<HTMLEle
     (intent) => {
       if (!intent) return
       restore.value = undefined
-      if (document.activeElement !== document.body || stack.value?.closest('[inert]')) return
       const { key, origin } = intent
       const entry = front.value
       const next = entry && entry.key !== key ? panels.get(entry.key) : null
-      if (next?.element && entry) {
-        if (origin) origins.set(entry.key, origin)
-        next.element.focus({ preventScroll: true })
-        return
-      }
-      if (origin?.isConnected && origin.getClientRects().length && !origin.closest('[inert]'))
-        origin.focus({ preventScroll: true })
+      // An enabled approval can have taken focus during the same render.
+      if (origin && next && entry) origins.set(entry.key, origin)
+      if (document.activeElement !== document.body || stack.value?.closest('[inert]')) return
+      if (next?.element) next.focusPreview(true)
+      else restoreControl(origin)
     },
     { flush: 'post' },
   )
@@ -64,7 +62,7 @@ export function useDockFocus(windows: Readonly<Ref<Entry[]>>, stack: Ref<HTMLEle
     frontKey.value = entry.key
     void nextTick(() => {
       if (front.value?.key === entry.key && !stack.value?.closest('[inert]'))
-        panels.get(entry.key)?.element?.focus({ preventScroll: true })
+        panels.get(entry.key)?.focusPreview(true)
     })
   }
   function focusManual() {

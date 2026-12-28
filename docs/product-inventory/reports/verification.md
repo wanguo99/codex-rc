@@ -1,5 +1,26 @@
 # 运行验证与证据范围
 
+<a id="plan-delta"></a>
+
+## 工作计划、会话高亮和审批焦点 · d2da14d9
+
+主线六次产品改动涉及 14 项功能和 50 条交互，均沿用原编号。按最新定义验收，旧版断言仍保留原提交和适用范围。同一编号在多次提交中出现时按时间顺序读取。例如，当前阶段摘要先压缩至两行，随后改为默认一行，点按展开。重新生成也要先保留原进度，收到本轮有效清单后再替换。
+
+| 改动 | 产品提交 | 功能 | 交互 |
+|---|---|---|---|
+| 浮窗尺寸与阶段正文 | `c6741182` | [F18-011](../features/F18.md#f18-011)、[F18-014](../features/F18.md#f18-014)、[F18-109](../features/F18.md#f18-109) | [W19-027](../interactions/W19.md#w19-027)、[W19-028](../interactions/W19.md#w19-028)、[W19-035](../interactions/W19.md#w19-035)、[W19-038](../interactions/W19.md#w19-038)、[W19-109](../interactions/W19-02.md#w19-109)、[W19-112](../interactions/W19-02.md#w19-112) |
+| 尺寸记忆、摘要和方案 | `3154bc26` | [F18-011](../features/F18.md#f18-011)、[F18-014](../features/F18.md#f18-014)、[F18-112](../features/F18.md#f18-112) | [W19-027](../interactions/W19.md#w19-027)、[W19-028](../interactions/W19.md#w19-028)、[W19-035](../interactions/W19.md#w19-035)、[W19-109](../interactions/W19-02.md#w19-109)、[W19-347](../interactions/W19-04.md#w19-347)、[W19-772](../interactions/W19-08.md#w19-772)、[W19-773](../interactions/W19-08.md#w19-773)、[W19-774](../interactions/W19-08.md#w19-774) |
+| 上次清单与历史进度 | `40cd74db` | [F18-012](../features/F18.md#f18-012)、[F18-013](../features/F18.md#f18-013)、[F18-014](../features/F18.md#f18-014)、[F18-016](../features/F18.md#f18-016) | [W19-108](../interactions/W19-02.md#w19-108)、[W19-114](../interactions/W19-02.md#w19-114)、[W19-115](../interactions/W19-02.md#w19-115)、[W19-117](../interactions/W19-02.md#w19-117) |
+| 当前会话高亮 | `3e83892a` | [F09-079](../features/F09.md#f09-079)、[F09-080](../features/F09.md#f09-080) | [W08-071](../interactions/W08.md#w08-071)、[W08-072](../interactions/W08.md#w08-072)、[W08-073](../interactions/W08.md#w08-073)、[W08-074](../interactions/W08.md#w08-074)、[W08-130](../interactions/W08-02.md#w08-130)、[W08-131](../interactions/W08-02.md#w08-131)、[W08-132](../interactions/W08-02.md#w08-132)、[W08-133](../interactions/W08-02.md#w08-133)、[W08-134](../interactions/W08-02.md#w08-134)、[W09-156](../interactions/W09-02.md#w09-156)、[W09-157](../interactions/W09-02.md#w09-157) |
+| 审批焦点与归还 | `f55694f5` | [F15-015](../features/F15.md#f15-015) | [W18-276](../interactions/W18-03.md#w18-276)、[W18-277](../interactions/W18-03.md#w18-277)、[W18-278](../interactions/W18-03.md#w18-278)、[W18-279](../interactions/W18-03.md#w18-279)、[W18-555](../interactions/W18-06.md#w18-555)、[W18-556](../interactions/W18-06.md#w18-556)、[W18-557](../interactions/W18-06.md#w18-557)、[W18-561](../interactions/W18-06.md#w18-561)、[W18-562](../interactions/W18-06.md#w18-562)、[W18-563](../interactions/W18-06.md#w18-563)、[W18-564](../interactions/W18-06.md#w18-564)、[W18-565](../interactions/W18-06.md#w18-565)、[W18-566](../interactions/W18-06.md#w18-566)、[W18-567](../interactions/W18-06.md#w18-567) |
+| 重新生成与本轮上报 | `d2da14d9` | [F18-012](../features/F18.md#f18-012)、[F18-015](../features/F18.md#f18-015)、[F18-060](../features/F18.md#f18-060)、[F18-061](../features/F18.md#f18-061)、[F18-109](../features/F18.md#f18-109)、[F18-113](../features/F18.md#f18-113) | [W19-105](../interactions/W19-02.md#w19-105)、[W19-106](../interactions/W19-02.md#w19-106)、[W19-107](../interactions/W19-02.md#w19-107)、[W19-108](../interactions/W19-02.md#w19-108)、[W19-349](../interactions/W19-04.md#w19-349)、[W19-350](../interactions/W19-04.md#w19-350)、[W19-351](../interactions/W19-04.md#w19-351)、[W19-356](../interactions/W19-04.md#w19-356)、[W19-358](../interactions/W19-04.md#w19-358)、[W19-517](../interactions/W19-06.md#w19-517)、[W19-777](../interactions/W19-08.md#w19-777)、[W19-778](../interactions/W19-08.md#w19-778) |
+
+本次在主线 d2da14d9 对应的前端构建上，用 Chromium 和模拟接口复核 18 个现有用例，另补验 1 个会话行键盘用例，均通过。未复验重构分支、实体手机或真实 Codex 会话。逐次验证范围见[专项记录](../changes/verification.jsonl)。六批均按部分验证登记，下面的全量统计保留原版本。
+
+- [工作计划](../../../frontend/tests/workspace/plan-mode.mjs)覆盖三键布局、方案生成与修订、请求禁用、相同内容再次上报、非法上报、重新生成和超时重读。请求经普通消息发送，确认以本轮原生上报为准。
+- [阶段展示](../../../frontend/tests/workspace/task-progress.mjs)覆盖桌面调整及复位、历史恢复、三种顺序、500 个阶段、临时读取失败和拒绝访问。
+- [会话切换](../../../frontend/tests/workspace/session-selection.mjs)覆盖桌面与模拟触屏。键盘另用同一隔离夹具，分别在两个会话行按 Enter 与空格，核对正文、唯一当前行和色条。审批焦点的三浏览器结果沿用 `f55694f5` 专项记录。
+
 <a id="preferences-delta"></a>
 
 ## 主线 ee625a36 交互增量

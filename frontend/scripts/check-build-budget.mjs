@@ -45,12 +45,14 @@ const html = (await stat(join(root, 'index.html'))).size
 // Allow 3 kB for the slider in each aggregate that includes it.
 const sliderAllowance = 3000
 // Per-session popup exceptions, management and notification filtering.
-const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute indicator.
+// Swipe shortcut, mute indicator and approval focus after verification or modal changes.
+const routingAllowance = 2500 + 1500
 // Isolate the mode/clock row and the on-demand proposal/goal dialogs. Count
 // both initial chunks together against the existing compressed workspace cap.
 const composerAllowance = 8_000
 // Creation choices, receipts, dated checklist, native usage refresh, and
 // the idle-only revision editor (including original text and restore).
+// Resize grip, saved dimensions and stage disclosures in the lazy plan window.
 const progressAllowance = 28_000 + 4_800 + 4_000
 // The sortable editor loads only on explicit customization. Keep its budget
 // separate from the non-task workspace and the initial transfer caps.
@@ -59,7 +61,7 @@ const menuEditor = 10_500
 // the workspace. Bound their growth separately from the task components.
 // Keep the release review lazy, outside the shared target setting and the
 // initial workspace. Only the waiting status and manual restore need both.
-// Three plan actions, including the separate discussion request and receipt state.
+// Also account for scoped checklist receipts, timeout recovery and regeneration.
 const planControls = 8_700 + 350 + 1_700
 // The short-screen review dialog, cancellation feedback and unload guidance
 // are loaded only after opening the tool settings for an attached thread.
@@ -102,19 +104,25 @@ const additions =
 // position on return. Pending writes in the controls also suspend swipe-back.
 // None of these per-chunk allowances increase aggregate limits.
 const planWindow = 3_000 + 700 + 1_000
+// Keep the old combined panel cap on every first visit, including any
+// additional shared scripts or styles introduced by the async views.
+const panelRaw = progressAllowance + planWindow
+const panelWire = 13_100 + 400 + 1_400
+const controlsRaw = planControls + 250
+const controlsWire = 4_400 + 100 + 750
 const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
-  taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
-  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 },
+  taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: panelRaw },
+  taskProgress: { actual: sum(['TaskProgress']), max: panelWire },
   // The read-only child list loads only on entry alongside its scoped read.
   // It is still included in every existing nonterminal and bundle cap.
   agentDetailsRaw: { actual: groups.get('AgentDetails').raw, max: 4000 },
   agentDetails: { actual: sum(['AgentDetails']), max: 2000 },
   menuEditorRaw: { actual: groups.get('SessionMenuEditor').raw, max: menuEditor },
   menuEditor: { actual: sum(['SessionMenuEditor']), max: 4_900 },
-  planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },
-  planControls: { actual: sum(['planControls']), max: 4_400 + 100 + 750 },
+  planControlsRaw: { actual: groups.get('planControls').raw, max: controlsRaw },
+  planControls: { actual: sum(['planControls']), max: controlsWire },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
   planRelease: { actual: sum(['PlanRelease']), max: 2_500 + 1_100 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },
@@ -191,6 +199,20 @@ const checks = {
     max: 1_750_000 + sliderAllowance + routingAllowance + additions,
   },
 }
+for (const section of ['TaskGoal', 'AgentDetails', 'planControls']) {
+  const files = collect(['TaskProgress', section], true).difference(login.union(incremental))
+  assert.ok(
+    chunks.some((c) => c.name === section && c.dynamic),
+    'Expected lazy ' + section,
+  )
+  assert.ok(files.isDisjointFrom(collect(['PlanRelease'])), 'Eager release dialog')
+  for (const other of ['TaskGoal', 'AgentDetails', 'planControls']) {
+    if (other !== section) assert.ok(files.isDisjointFrom(collect([other])), 'Eager sibling view ' + other)
+  }
+  checks[section + 'FirstRaw'] = { actual: measure(files, 'raw'), max: panelRaw + controlsRaw }
+  checks[section + 'First'] = { actual: measure(files), max: panelWire + controlsWire }
+}
+
 async function countBytes(dir) {
   let total = 0
   for (const entry of await readdir(dir, { withFileTypes: true })) {

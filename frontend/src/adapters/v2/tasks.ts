@@ -34,6 +34,8 @@ export async function readSessionDetails(ref: SessionRef, signal: AbortSignal, s
     lastPlan: result.lastPlan,
     planConfirmedAt: result.planConfirmedAt,
     lastPlanConfirmedAt: result.lastPlanConfirmedAt,
+    planReportId: result.thread.planReportId,
+    planIssue: result.planIssue,
     proposal: result.proposal,
     proposalPending: result.proposalPending,
     adoptedProposal: result.adoptedProposal,

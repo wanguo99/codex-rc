@@ -30,10 +30,11 @@ function budgetGraph(): Plugin {
 }
 
 // A dynamic import runs only after its host's static dependencies have been
-// fetched. Keep all lazy-only modules and every stylesheet in Vite's preload
-// list. This changes preload hints only, never actual imports or budget data.
+// fetched. Keep the dependencies and stylesheets needed by the lazy view.
+// This changes preload hints only, never actual imports or budget data.
 function skipLoadedPreloads(): Plugin {
   const ready = new Map<string, Set<string>>()
+  const taskViews = new Set<string>()
   return {
     name: 'codex-rc-skip-loaded-preloads',
     apply: 'build',
@@ -43,7 +44,11 @@ function skipLoadedPreloads(): Plugin {
           modulePreload: {
             resolveDependencies(_, dependencies, { hostType, hostId }) {
               const loaded = hostType === 'js' && ready.get(hostId)
-              return loaded ? dependencies.filter((path) => !loaded.has(path)) : dependencies
+              if (!loaded) return dependencies
+              // An immediately failed modulepreload is retried by import()
+              // after CSS arrives. Leave the task view to import() in every
+              // host, including the settings port that shares the same chunk.
+              return dependencies.filter((path) => !loaded.has(path) && !taskViews.has(path))
             },
           },
         },
@@ -52,14 +57,16 @@ function skipLoadedPreloads(): Plugin {
     // Vite writes the preload arrays after Rollup hashes the host. Keep this
     // new policy separate from previously cached versions of the same code.
     augmentChunkHash(chunk) {
-      if (chunk.dynamicImports.length) return 'static-preloads-v1'
+      if (chunk.dynamicImports.length) return 'static-preloads-v2'
     },
     generateBundle: {
       order: 'pre',
       handler(_, bundle) {
         ready.clear()
+        taskViews.clear()
         for (const host of Object.values(bundle)) {
           if (host.type !== 'chunk' || !host.dynamicImports.length) continue
+          if (host.name === 'TaskProgress') host.dynamicImports.forEach((path) => taskViews.add(path))
           const loaded = new Set<string>()
           function visit(path: string) {
             const item = bundle[path]
@@ -369,10 +376,49 @@ function inlineLabels(filename: string) {
   )
 }
 
+// Vue's ref key is a public property. Reuse the literal only in large chunks
+// where Terser can shorten a shared binding across repeated call sites.
+// Keep the original receiver, getter, setter and assignment semantics.
+function shareRefKey(): Plugin {
+  const key = '__rcValueKey'
+  const member = '.value'
+  const threshold = 48
+  return {
+    name: 'codex-rc-share-ref-key',
+    apply: 'build',
+    async renderChunk(code, chunk, options) {
+      if (options.sourcemap || !chunk.moduleIds.some((id) => id.startsWith(sourceRoot))) return
+      if (code.split(member, threshold + 1).length <= threshold) return
+      const ts = await import('typescript')
+      const source = ts.createSourceFile('chunk.js', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+      const offsets: number[] = []
+      function visit(node: import('typescript').Node): void {
+        ts.forEachChild(node, visit)
+        if (ts.isIdentifier(node) && node.text === key) throw new Error('Reserved ref key binding')
+        if (!ts.isPropertyAccessExpression(node) || node.questionDotToken || node.name.text !== 'value')
+          return
+        const start = node.name.end - member.length
+        if (code.slice(start, node.name.end) === member) offsets.push(start)
+      }
+      visit(source)
+      if (offsets.length < threshold) return
+      const parts = ['const ' + key + '="value";']
+      let cursor = 0
+      for (const start of offsets) {
+        if (start < cursor) throw new Error('Overlapping property accesses')
+        parts.push(code.slice(cursor, start), '[' + key + ']')
+        cursor = start + member.length
+      }
+      return parts.join('') + code.slice(cursor)
+    },
+  }
+}
+
 const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
     budgetGraph(),
+    shareRefKey(),
     skipLoadedPreloads(),
     vue({
       compiler: {
@@ -429,9 +475,10 @@ export default defineConfig({
             /\/src\/(?:features\/planTools\/PlanRelease\.vue|adapters\/v2\/planRelease\.ts)(?:\?|$)/.test(id)
           )
             return 'PlanRelease'
-          // Both the connection sheet and the plan dialog load these on demand.
+          // Only tool settings are shared with the connection sheet. Keep requests,
+          // prompts and their receipt handling in the task panel.
           if (
-            /\/src\/(?:features\/(?:tasks\/PlanActions\.vue|planTools\/(?:index\.ts|PlanToolSettings\.vue|usePlanTools\.ts))|adapters\/v2\/planTool\.ts|application\/commands\/usePlanRequest\.ts|domain\/planPrompt\.ts)(?:\?|$)/.test(
+            /\/src\/(?:features\/planTools\/(?:index\.ts|PlanToolSettings\.vue|usePlanTools\.ts)|adapters\/v2\/planTool\.ts)(?:\?|$)/.test(
               id,
             )
           )

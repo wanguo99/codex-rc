@@ -116,6 +116,7 @@ class PlanWorkflowTests(CatalogFixture):
                     "proposalRevision",
                     "proposalPending",
                     "planRevision",
+                    "planReportId",
                 )
             }
 
@@ -138,6 +139,8 @@ class PlanWorkflowTests(CatalogFixture):
 
         self.assertTrue((await check())["proposalRevision"])
         self.state.apply(event("turn/started", turn=turn("discussion", status="inProgress")))
+        self.state.apply(event("turn/plan/updated", turnId="discussion", plan=steps("pending")))
+        self.assertTrue((await check())["planReportId"])
         self.state.apply(event("item/plan/delta", turnId="discussion", itemId="proposal", delta="draft"))
         self.assertTrue((await check())["proposalPending"])
         self.wire.unloaded.add(T)

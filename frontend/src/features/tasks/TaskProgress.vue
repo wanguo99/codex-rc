@@ -11,10 +11,10 @@ import { useTaskDetails } from '../../application/queries/taskDetails'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from '../../shared/ui/WorkspaceModal.vue'
 import TaskPlan from './TaskPlan.vue'
-import TaskGoal from './TaskGoal.vue'
 import PlanWindow from './PlanWindow.vue'
+import { savedPlanSize } from '../../shared/browser/planSize'
 import { useTaskTrail } from './useTaskTrail'
-import { useAgentView } from './useAgentView'
+import { useTaskView } from './useTaskView'
 
 const props = defineProps<
   TaskContext & {
@@ -26,11 +26,16 @@ const emit = defineEmits<{ close: []; discuss: [] }>()
 const section = defineModel<TaskSection>('section', { required: true })
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const compactPlan = ref(false)
-const planPosition = ref<Record<string, string>>()
+const planPosition = ref<Record<string, string> | undefined>(savedPlanSize())
 const planActions = useTemplateRef('planActions')
 const expansion = new Map<string, boolean>()
-const { AgentDetails, failed } = useAgentView(
+const { component: AgentDetails, failed: agentFailed } = useTaskView(
   () => !props.preview && props.thread.attached && section.value === 'children',
+  () => import('./AgentDetails.vue'),
+)
+const { component: TaskGoal, failed: goalFailed } = useTaskView(
+  () => !props.preview && props.thread.attached && section.value === 'goal',
+  () => import('./TaskGoal.vue'),
 )
 const writing = ref('')
 const releaseInterrupted = ref(false)
@@ -294,9 +299,10 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         {{ compactPlan ? '放大' : '缩小' }}
       </button>
       <button
-        v-if="readable && !change && !review && !failed"
+        v-if="readable && !change && !review && !agentFailed && !goalFailed"
         class="outline"
         type="button"
+        :title="section === 'plan' ? '重新读取 RC 收到的计划，不发送消息' : undefined"
         :disabled="busy"
         @click="read()"
       >
@@ -334,7 +340,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
           @show="show"
           @earlier="read"
         />
-        <p v-else-if="failed" role="alert" class="error">子智能体视图加载失败，请刷新页面后重试。</p>
+        <p v-else-if="agentFailed" role="alert" class="error">子智能体视图加载失败，请刷新页面后重试。</p>
         <p v-else-if="!busy && !error" role="status">正在加载子智能体视图…</p>
       </template>
       <template v-else-if="readable && data">
@@ -349,6 +355,8 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         >
           <PlanActions
             ref="planActions"
+            :data="data"
+            @recheck="read()"
             :scope="scope"
             :received-steps="receivedSteps"
             :has-plan="hasPlan"
@@ -364,6 +372,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         </TaskPlan>
         <template v-else>
           <TaskGoal
+            v-if="TaskGoal"
             v-model:change="change"
             v-model:objective="objective"
             :thread="thread"
@@ -377,6 +386,8 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
             :plan-mode="thread.collaborationMode === 'plan'"
             @confirm="submit"
           />
+          <p v-else-if="goalFailed" role="alert" class="error">任务目标视图加载失败，请刷新页面后重试。</p>
+          <p v-else-if="!busy && !error" role="status">正在加载任务目标视图…</p>
           <details v-if="savedDraft && !change && !draft">
             <summary tabindex="0">之前编辑的目标草稿</summary>
             <p class="task-text" dir="auto">{{ savedDraft }}</p>

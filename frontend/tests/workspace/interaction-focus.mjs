@@ -322,3 +322,55 @@ test('W18-954 a new card takes the first tap during reading without losing the m
     assert.equal(await page.getByRole('button', { name: '查看待处理交互', exact: true }).isVisible(), true)
     untouched(ctx)
   }, phone))
+
+// A pending index can arrive before its directory page. Vue moves the existing
+// row when that page promotes it to the pending tier, which can blur a button.
+for (const moveAway of [false, true]) {
+  test('W18-561/563/565/567 late promotion preserves the current focus after Escape · ' + moveAway, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, sessionRow, updateAttention, interactionWrites, commandWrites } = ctx
+      page.setDefaultTimeout(7000)
+      updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const row = sessionRow('项目 A').locator('.thread-row')
+      const quick = sessionRow('项目 B').locator('.quick-key')
+      const accept = page.getByRole('button', { name: '同意本次', exact: true })
+      const search = page.getByLabel('搜索会话', { exact: true })
+      await sessionRow('项目 B').waitFor()
+      const gate = Promise.withResolvers()
+      const hold = async (route) => {
+        await gate.promise
+        await route.fallback()
+      }
+      await page.route('**/targets/west/active-threads', hold)
+      await page.route('**/targets/west/threads?*', hold)
+      try {
+        await row.focus()
+        updateAttention(true)
+        await accept.waitFor()
+        assert.ok(await focused(accept))
+        await page.keyboard.press('Escape')
+        await accept.waitFor({ state: 'detached' })
+        assert.ok(await focused(row))
+        await quick.press('Enter')
+        await accept.waitFor()
+        assert.ok(await focused(accept))
+        await page.keyboard.press('Escape')
+        await accept.waitFor({ state: 'detached' })
+        assert.ok(await focused(quick))
+        if (moveAway) await search.focus()
+        const first = page.locator('.thread-entry').first()
+        assert.match(await first.innerText(), /项目 A/)
+        const incoming = page.waitForResponse('**/targets/west/threads?*')
+        gate.resolve()
+        assert.ok((await incoming).ok())
+        await first.filter({ hasText: '项目 B' }).waitFor()
+        await tick(page)
+        assert.ok(await focused(moveAway ? search : quick))
+        assert.deepEqual([interactionWrites, commandWrites], [[], []])
+      } finally {
+        gate.resolve()
+      }
+    }),
+  )
+}

@@ -16,7 +16,6 @@
 .sessions,
 [data-theme='dark'] .sessions {
   background: var(--panel);
-  border-inline-end-color: var(--border);
 }
 
 .list-header h2 {
@@ -39,8 +38,18 @@
   .thread-entry:hover {
     background: var(--surface-soft);
   }
-  .thread-entry.pinned:hover {
+  .thread-entry:where(.pinned):hover {
     background: color-mix(in srgb, var(--pinned-bg) 80%, var(--chat-user-border));
+  }
+}
+
+.thread-entry.selected {
+  background: color-mix(in srgb, var(--accent) 6%, var(--accent-bg));
+  box-shadow: inset 4px 0 var(--accent);
+}
+@media (forced-colors: active) {
+  .thread-entry.selected {
+    border-color: Highlight;
   }
 }
 
@@ -57,9 +66,6 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-}
-.time {
-  color: var(--muted);
 }
 
 /* A restrained shared header; the conversation is the primary surface. */

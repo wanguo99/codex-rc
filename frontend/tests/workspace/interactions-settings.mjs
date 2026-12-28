@@ -273,7 +273,11 @@ export async function runInteractionsSettings(context) {
   await westWindow.waitFor()
   assert.equal(await westWindow.locator('.interaction-banner-title').innerText(), '项目 B · west')
   assert.equal(await westWindow.locator('.interaction-banner-copy small').count(), 0)
-  assert.equal(await westWindow.evaluate((node) => node === document.activeElement), true)
+  assert.ok(
+    await westWindow
+      .getByRole('button', { name: '同意本次', exact: true })
+      .evaluate((node) => node === document.activeElement),
+  )
   assert.equal(windowWrites.length, 0, 'Moving a card forward must not submit an answer')
   const releaseApproval = Promise.withResolvers()
   await page.route(

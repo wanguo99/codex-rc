@@ -359,12 +359,14 @@ test('approval: restoring a verified context does not report a content edit', as
       .getByText(/缺少有效/)
       .waitFor()
     assert.equal(await accept.isEnabled(), false)
+    await page.locator('.thread-row').first().focus()
     await refresh({ ...approval, contextVersion: second })
     await page.waitForFunction(() =>
       Array.from(document.querySelectorAll('button')).some(
         (el) => el.textContent.trim() === '同意本次' && !el.disabled,
       ),
     )
+    assert.ok(await accept.evaluate((node) => node === document.activeElement))
     assert.equal(await page.getByText(/请求内容已更新/).count(), 0)
     await button(page, '查看详情').click()
     await page.getByText('+新增内容', { exact: true }).waitFor()

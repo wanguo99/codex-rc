@@ -71,7 +71,8 @@ test('W19-533/330/341 an old Plan toggle cannot survive returning to the same ta
 
 test('W19-356/358/772/777 clarification ends before the request completes without locking generation', async (t) => {
   const page = await pendingRequest(t)
-  const button = page.getByRole('button', { name: '生成计划', exact: true })
+  const button = page.getByRole('button', { name: '生成方案', exact: true })
+  assert.equal(await page.getByRole('button', { name: '生成计划', exact: true }).count(), 0)
   await button.click()
   await page.evaluate(async () => {
     await task.update({ activeTurnId: 'clarify', status: 'active' })
@@ -190,7 +191,8 @@ test('W19-773/775/776/778 revise a proposal exactly once and wait only for its o
   const proposal = { text: '合成方案草稿', revision: 'draft-a' }
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await page.evaluate((proposal) => task.resolve(2, { proposal }), proposal)
-  const action = page.getByRole('button', { name: '更新计划', exact: true })
+  const action = page.getByRole('button', { name: '更新方案', exact: true })
+  assert.equal(await page.getByRole('button', { name: '更新计划', exact: true }).count(), 0)
   await action.click()
   await page.evaluate(async (proposal) => {
     task.complete('')
@@ -253,10 +255,17 @@ test('W19-356/358 rechecking a submitted plan request cannot release it against 
   const before = [await mode.innerText(), await request.isDisabled()]
   await page.evaluate(() => task.restore())
   assert.equal(await request.isDisabled(), true)
-  assert.equal(await page.getByText('已发送，等待 Codex 回复').count(), 1)
+  const waiting = page.getByText('已发送，等待 Codex 上报阶段清单。', { exact: true })
+  assert.equal(await waiting.count(), 1)
   assert.deepEqual(before, ['开启 Plan', true])
+  const reads = await page.evaluate(() => task.reads.length)
   await page.evaluate(() => task.update({ activeTurnId: null, status: 'idle' }))
+  assert.equal(await page.evaluate(() => task.reads.length), reads + 1)
+  assert.equal(await request.isDisabled(), true)
+  await page.evaluate((index) => task.resolve(index, {}), reads)
   assert.equal(await request.isEnabled(), true)
+  assert.equal(await waiting.count(), 0)
+  assert.equal(await page.getByText(/本轮已结束，未收到新的阶段清单/).count(), 1)
   assert.equal(await page.getByText('已发送，等待 Codex 回复').count(), 0)
   assert.deepEqual(await page.evaluate(() => task.writes.map((item) => item.kind)), ['steps'])
 })
@@ -312,4 +321,51 @@ test('W19-330/356/535 a pending readback holds only the same selection and never
     [null, false],
     [],
   ])
+})
+
+test('W19-105/108/358/778 a current report can precede the send receipt, unrelated snapshots cannot release it', async (t) => {
+  const page = await pendingRequest(t)
+  const steps = [{ step: '核对同轮回执', status: 'completed' }]
+  await page.evaluate(async (steps) => {
+    await task.update({
+      collaborationMode: 'default',
+      activeTurnId: 'now',
+      status: 'active',
+      planReportId: 'a',
+    })
+    await task.resolve(task.reads.length - 1, { planReportId: 'a', plan: { turnId: 'now', steps } })
+  }, steps)
+  const update = page.getByRole('button', { name: '更新计划', exact: true })
+  await update.click()
+  await page.evaluate(async (steps) => {
+    const before = task.reads.length
+    await task.update({ proposalRevision: 'new', planRevision: 5, planReportId: 'b' })
+    if (task.reads.length !== before + 1) throw new Error('Expected one detail read')
+    await task.resolve(before, { planReportId: 'b', plan: { turnId: 'now', steps } })
+    task.complete('')
+    await window.Vue.nextTick()
+  }, steps)
+  await page.getByText('已收到本轮清单，阶段和进度未变。').waitFor()
+  assert.ok(await update.isEnabled())
+  await update.click()
+  await page.evaluate(async () => {
+    task.complete('')
+    await window.Vue.nextTick()
+  })
+  const waiting = page.getByText('已发送，等待 Codex 上报阶段清单。')
+  for (const data of [
+    { planReportId: 'b', plan: { turnId: 'now', steps } },
+    { planReportId: 'c', lastPlan: { turnId: 'now', steps } },
+    { planReportId: 'd', plan: { turnId: 'other', steps } },
+    { planReportId: 'e', plan: { turnId: 'now', steps: [] } },
+  ]) {
+    await page.evaluate(async (data) => {
+      const before = task.reads.length
+      await task.update({ planRevision: before + 10, planReportId: data.planReportId })
+      await task.resolve(before, data)
+    }, data)
+    assert.ok(await waiting.isVisible())
+    assert.ok(await page.locator('.plan-request').isDisabled())
+  }
+  assert.deepEqual(await page.evaluate(() => task.writes.map((w) => w.kind)), ['steps', 'steps'])
 })

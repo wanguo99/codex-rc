@@ -72,3 +72,44 @@ test('fail closed when clean output and dependency graph disagree', () => {
   sizes.delete('extra.css')
   assert.throws(() => loadGroups(chunks, sizes), /Missing built resource/)
 })
+
+test('large application chunks reuse the value key without changing member access semantics', async () => {
+  const config = (await import('../vite.config.ts')).default
+  const plugin = config.plugins.find((item) => item.name === 'codex-rc-share-ref-key')
+  const { fileURLToPath } = await import('node:url')
+  const chunk = { moduleIds: [fileURLToPath(new URL('../src/example.ts', import.meta.url))] }
+  const render = (code) => plugin.renderChunk(code, chunk, {})
+  const source = `
+    export default function run() {
+      let count = 0, calls = 0
+      const ref = { get value() { calls++; return count }, set value(n) { count = n } }
+      const nested = { value: ref }
+      ${'nested.value.value++;'.repeat(130)}
+      const copy = ref.value
+      const method = { a: 2, value() { return this.a } }
+      const absent = null
+      return [copy, count, calls, method.value(), absent?.value, ".value", /[.]value/.test(".value")]
+    }
+  `
+  const transformed = await render(source)
+  assert.ok(transformed.includes('absent?.value'))
+  assert.ok(transformed.includes('".value"'))
+  const { minify } = await import('terser')
+  const options = { ...config.build.terserOptions }
+  delete options.maxWorkers
+  const compile = async (code) => {
+    const result = await minify(code, options)
+    const module = await import('data:text/javascript;base64,' + Buffer.from(result.code).toString('base64'))
+    return { size: result.code.length, run: module.default }
+  }
+  const before = await compile(source)
+  const after = await compile(transformed)
+  assert.deepEqual(before.run(), [130, 130, 131, 2, undefined, '.value', true])
+  assert.deepEqual(after.run(), before.run())
+  assert.ok(after.size < before.size)
+  assert.equal(await render('const local = ref.value'), undefined)
+  assert.equal(await render('ref?.value;'.repeat(300)), undefined)
+  assert.equal(await plugin.renderChunk(source, { moduleIds: ['third-party'] }, {}), undefined)
+  assert.equal(await plugin.renderChunk(source, chunk, { sourcemap: true }), undefined)
+  await assert.rejects(render('const __rcValueKey = 1;' + source), /Reserved ref key/)
+})

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import type { Answer, Pending } from '../../../domain/session'
 import { interactionIssue } from '../../../domain/interactionWindows'
 import { approvalSummary, offered } from './approvalPresentation'
@@ -24,6 +24,8 @@ const quickDisabled = computed(
     props.request.submitted ||
     props.request.responseDisabled,
 )
+const accept = useTemplateRef<HTMLButtonElement>('accept')
+defineExpose({ accept: computed(() => (canQuickAccept.value && !quickDisabled.value ? accept.value : null)) })
 function quickAnswer(choice: string) {
   if (quickDisabled.value || !offered(props.request, choice)) return
   if (choice !== 'accept' && choice !== rejection.value) return
@@ -46,6 +48,7 @@ function quickAnswer(choice: string) {
       </button>
       <button
         v-if="hasAccept"
+        ref="accept"
         type="button"
         class="primary"
         :disabled="quickDisabled || !canQuickAccept"

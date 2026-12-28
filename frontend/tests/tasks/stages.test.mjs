@@ -158,8 +158,12 @@ test('W19-052/055/640/641/642 plan disclosure and position survive a round trip 
   const page = await panel(t)
   const data = { plan: stages(), lastPlan: stages('past') }
   await page.evaluate((data) => task.resolve(0, data), data)
+  const nested = page.locator('.plan-steps li details')
+  assert.equal(await nested.count(), 8)
+  await nested.first().locator('summary').click()
   await page.getByText('全部阶段', { exact: true }).click()
   await page.getByText('上次阶段', { exact: true }).click()
+  await nested.last().locator('summary').click()
   const window = page.getByRole('dialog', { name: '工作计划' })
   await window.focus()
   await window.press('ArrowDown')
@@ -171,9 +175,19 @@ test('W19-052/055/640/641/642 plan disclosure and position survive a round trip 
   await page.getByRole('button', { name: '查看工作计划' }).click()
   await page.evaluate((data) => task.resolve(2, data), data)
   assert.deepEqual(
-    await page.locator('.plan-steps details').evaluateAll((nodes) => nodes.map((node) => node.open)),
+    await page.locator('.plan-steps > details').evaluateAll((nodes) => nodes.map((node) => node.open)),
     [false, true],
   )
+  assert.deepEqual(await nested.evaluateAll((nodes) => nodes.map((node) => node.open)), [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+  ])
   assert.equal(await y(), moved)
   assert.deepEqual(await page.evaluate(() => task.writes), [])
 })

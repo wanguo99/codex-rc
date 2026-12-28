@@ -10,11 +10,13 @@ import subprocess
 
 from case_assertions import read_cases
 from condition_assertions import strip_probe
+from fe11_delta import assertion, live_checks
+from fe11_snapshot import tables
 from matrix import BOOK, ROOT, HISTORY, matrix, validate, read, require, index
 from run_browser import digest, log_digests
 from revisions import replacements as branch_replacements
 
-versions = json.loads((BOOK / "baseline.json").read_text())
+versions = json.loads(tables(BOOK)["baseline.json"])
 BRANCH_TESTS = versions[versions["bindings"]["branchWebTests"]]
 
 # These six checks exercise the replacement UI in ee625a36. They must never
@@ -66,8 +68,10 @@ def delta_cases():
     definitions = {r["id"] for r in read("acceptance/interaction.jsonl") if r.get("delta")}
     require(set(cases) == definitions, "Delta check set changed")
     sources = {}
+    relocated = live_checks(ROOT, cases)
     for key, record in cases.items():
-        checks = record["checks"]
+        checks = [relocated[ref] for ref in record["checks"]]
+        record["checks"] = checks
         require(len(set(checks)) == len(checks) and record["remaining"], f"Invalid delta {key}")
         require(bool(checks) == (key not in {"W24-788", "W24-794"}), f"Review delta coverage {key}")
         for ref in checks:
@@ -139,9 +143,10 @@ def additional_hits(lab, meta, hits, delta, found):
             if hits[location]:
                 path, number = location.rsplit(":", 1)
                 line = int(number) - 1
-                source = (ROOT / path).read_text().splitlines()[line]
-                actual = (lab / "run" / path).read_text().splitlines()[line]
-                require(strip_probe(path, line + 1, actual) == source, f"Review {location}")
+                source = assertion((ROOT / path).read_text().splitlines(), line)
+                actual = (lab / "run" / path).read_text().splitlines()
+                observed = [strip_probe(path, n + 1, actual[n]) for n in range(line, line + len(source))]
+                require(observed == source, f"Review {location}")
                 found.setdefault(key, set()).add((lab.name, location))
     log = lab / "conditions.jsonl"
     if log.exists():

@@ -1,5 +1,15 @@
 import { viewportBounds } from '../../shared/browser/viewport'
 
+export function focusControl(control: HTMLElement | null | undefined) {
+  control?.focus({ preventScroll: true })
+}
+
+export function restoreControl(origin: HTMLElement | null | undefined, fallback?: HTMLElement | null) {
+  focusControl(
+    origin?.isConnected && origin.getClientRects().length && !origin.closest('[inert]') ? origin : fallback,
+  )
+}
+
 // Keep the decision inside its own scrolling area. Scrolling the page can
 // move the composer or the transcript behind the interaction.
 export function revealInteractionOption(button: HTMLElement) {
@@ -28,12 +38,55 @@ export function focusPendingAction(root: HTMLElement | null, fallback = true) {
   const selected =
     card?.querySelector<HTMLElement>('.option-list button.option.chosen:not(:disabled)') ?? null
   if (visible(selected)) {
-    selected.focus({ preventScroll: true })
+    focusControl(selected)
     return
   }
   const group =
     card?.querySelector<HTMLElement>('.option-list:not([tabindex="-1"]), .question input:not(:disabled)') ??
     null
-  if (visible(group)) group.focus({ preventScroll: true })
-  else if (fallback) root.querySelector<HTMLElement>('.interaction-close')?.focus({ preventScroll: true })
+  if (visible(group)) focusControl(group)
+  else if (fallback) focusControl(root.querySelector<HTMLElement>('.interaction-close'))
+}
+
+// Retry a blocked presentation only until the front approval is reachable.
+// Never trap focus after the user tabs away or chooses a different action.
+export function focusApproval(button: HTMLButtonElement) {
+  let observer: MutationObserver | undefined
+  let frame = 0
+  function stop() {
+    observer?.disconnect()
+    document.removeEventListener('visibilitychange', retry)
+    cancelAnimationFrame(frame)
+  }
+  function retry() {
+    stop()
+    frame = requestAnimationFrame(focus)
+  }
+  function focus() {
+    if (!button.isConnected || button.disabled) return
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', retry)
+      return
+    }
+    const blocker = button.closest('[inert]')
+    if (blocker) {
+      observer = new MutationObserver(retry)
+      observer.observe(blocker, { attributeFilter: ['inert'] })
+      return
+    }
+    const active = document.activeElement
+    if (active?.closest('.interaction-banner-buttons, .interaction-close')) return
+    if (
+      active?.matches(':read-write, [role="textbox"]') &&
+      !(
+        active instanceof HTMLTextAreaElement &&
+        active.matches('.composer-editor textarea:not([data-composing])') &&
+        !active.value
+      )
+    )
+      return
+    focusControl(button)
+  }
+  focus()
+  return stop
 }

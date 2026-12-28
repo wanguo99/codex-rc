@@ -29,7 +29,7 @@ function rowPaint(entry) {
 }
 
 for (const mobile of [false, true]) {
-  test(`session list: opening a chat preserves ordinary and pinned row styles on ${mobile ? 'mobile' : 'desktop'}`, () =>
+  test(`session list: only the open chat stays highlighted across pinned and ordinary rows on ${mobile ? 'mobile' : 'desktop'}`, () =>
     withWorkspaceFixture(
       async (ctx) => {
         const { page, sessionRow, preferences, a, b } = ctx
@@ -59,14 +59,31 @@ for (const mobile of [false, true]) {
             await page.getByTitle('返回会话列表', { exact: true }).tap()
             await row.waitFor()
           } else await page.mouse.move(0, 0)
-          assert.deepEqual(await rowPaint(pinned), pinStyle)
-          assert.deepEqual(await rowPaint(ordinary), normalStyle)
+          const isPinned = title === '项目 A'
+          const current = isPinned ? pinned : ordinary
+          const initial = isPinned ? pinStyle : normalStyle
+          const highlight = await rowPaint(current)
+          for (const i of [0, 1]) {
+            assert.notEqual(highlight[i][0].backgroundColor, initial[i][0].backgroundColor)
+            assert.match(highlight[i][0].boxShadow, /inset/)
+          }
+          assert.deepEqual(await rowPaint(isPinned ? ordinary : pinned), isPinned ? normalStyle : pinStyle)
+          if (!mobile) {
+            await row.hover()
+            assert.deepEqual(await rowPaint(current), highlight)
+            await page.mouse.move(0, 0)
+          }
           await pinned.locator('.session-avatar-status.running').waitFor()
           if (title === '项目 A') await ordinary.getByLabel('未读消息').waitFor()
         }
 
         if (!mobile) {
           const row = ordinary.locator('.thread-row')
+          const beforeReload = await rowPaint(ordinary)
+          await page.reload()
+          await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+          assert.equal(await row.getAttribute('aria-current'), 'true')
+          assert.deepEqual(await rowPaint(ordinary), beforeReload)
           await page.keyboard.press('Tab')
           await row.focus()
           assert.ok(
@@ -84,8 +101,10 @@ for (const mobile of [false, true]) {
           await checkbox.uncheck()
           if (!mobile) await page.mouse.move(0, 0)
           const cleared = await rowPaint(entry)
-          for (const i of [0, 1])
+          for (const i of [0, 1]) {
             assert.notEqual(checked[i][0].backgroundColor, cleared[i][0].backgroundColor)
+            assert.equal(checked[i][0].boxShadow.includes('inset'), entry === ordinary)
+          }
         }
       },
       mobile ? { hasTouch: true, viewport: { width: 390, height: 844 } } : {},

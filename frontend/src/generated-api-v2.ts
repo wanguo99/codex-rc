@@ -3653,6 +3653,8 @@ export interface components {
       plan?: components['schemas']['TaskPlan'] | null
       /** Planconfirmedat */
       planConfirmedAt?: number | null
+      /** Planissue */
+      planIssue?: string | null
       proposal?: components['schemas']['PlanProposal'] | null
       /**
        * Proposalpending
@@ -3929,6 +3931,8 @@ export interface components {
        * @default false
        */
       planReleasePending: boolean
+      /** Planreportid */
+      planReportId?: string | null
       /** Planrevision */
       planRevision?: string | null
       /**

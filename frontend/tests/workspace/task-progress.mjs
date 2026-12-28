@@ -194,6 +194,26 @@ test('plan window: desktop checklist leaves chat usable, moves, resets and close
     assert.notEqual(await plan.getAttribute('aria-modal'), 'true')
     assert.equal(await page.locator('.modal-scrim:visible').count(), 0)
     const initial = await plan.boundingBox()
+    const grip = await plan.locator('.plan-grip').boundingBox()
+    await page.mouse.move(grip.x + 6, grip.y + 18)
+    await page.mouse.down()
+    await page.mouse.move(grip.x - 94, grip.y + 58, { steps: 5 })
+    await page.mouse.up()
+    const larger = await plan.boundingBox()
+    assert.equal(larger.width, initial.width + 100)
+    assert.ok(Math.abs(larger.height - initial.height - 40) < 1)
+    await toggle.click()
+    await plan.waitFor({ state: 'hidden' })
+    await toggle.click()
+    await plan.waitFor()
+    assert.equal((await plan.boundingBox()).width, larger.width)
+    assert.ok(Math.abs((await plan.boundingBox()).height - larger.height) < 1)
+    await plan.focus()
+    await page.keyboard.press('Shift+ArrowRight')
+    assert.equal((await plan.boundingBox()).width, larger.width - 24)
+    await page.keyboard.press('Home')
+    assert.deepEqual(await plan.boundingBox(), initial)
+    assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
     const bar = await plan.locator('.task-title').boundingBox()
     await page.mouse.move(bar.x + 8, bar.y + 10)
     await page.mouse.down()
@@ -225,7 +245,7 @@ test('plan window: desktop checklist leaves chat usable, moves, resets and close
     await sessionRow('项目 B').locator('.thread-row').click()
     await plan.waitFor({ state: 'detached' })
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    assert.deepEqual(requests, ['plan', 'plan', 'plan', 'plan'])
+    assert.deepEqual(requests, ['plan', 'plan', 'plan', 'plan', 'plan'])
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }))
@@ -291,7 +311,7 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await button(plan, '创建目标').waitFor()
     assert.equal(await page.locator('.session-menu-dialog').count(), 0)
     await swipe(plan.locator('.task-title'), 65, 150)
-    await swipe(button(plan, '更新计划'), 65, 150)
+    await swipe(button(plan, '更新方案'), 65, 150)
     await swipe(body, 65, 140, 145)
     await swipe(body, 12, 155)
     await swipe(body, 230, -152)
@@ -640,13 +660,16 @@ test('task progress: unloaded history shows the last checklist without resuming 
     await button(commonSessionActions(menu), '工作计划').click()
     const panel = page.getByRole('dialog', { name: '工作计划', exact: true })
     await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
-    assert.ok(await panel.getByText('上次检查记录').isHidden())
-    await panel.getByText('上次阶段', { exact: true }).click()
     await panel.getByText('上次检查记录').waitFor()
-    assert.equal(await panel.getByRole('progressbar').count(), 0)
+    await panel.getByText('已完成 1 / 1').waitFor()
+    const historical = panel.getByRole('progressbar', { name: '上次已完成阶段' })
+    await historical.waitFor()
+    assert.deepEqual(await historical.evaluate((bar) => [bar.value, bar.max]), [1, 1])
     assert.equal(
       await panel
-        .getByRole('button', { name: /生成计划|更新计划|创建目标|创建或执行|任务目标|继续讨论|应用到原会话/ })
+        .getByRole('button', {
+          name: /生成方案|更新方案|生成计划|更新计划|创建目标|创建或执行|任务目标|继续讨论|应用到原会话/,
+        })
         .count(),
       0,
     )
@@ -665,16 +688,15 @@ test('task progress: last confirmed checklist stays historical after reopening a
     const panel = await open(page, '工作计划')
     await panel.getByText(/历史 · 上次确认.*2026/).waitFor()
     await checkOrderPosition(panel, '上次阶段')
-    assert.equal(await panel.getByRole('progressbar').count(), 0)
+    await panel.getByText('上次进行到阶段 1').waitFor()
+    await panel.getByRole('progressbar', { name: '上次已完成阶段' }).waitFor()
     assert.equal(await panel.locator('[aria-current=step]').count(), 0)
-    assert.ok(await panel.getByText('仅供回顾的开发阶段').isHidden())
-    await panel.getByText('上次阶段', { exact: true }).click()
-    await panel.getByText('仅供回顾的开发阶段').waitFor()
+    await panel.locator('li').getByText('仅供回顾的开发阶段').waitFor()
     await panel.getByText('上次进行中', { exact: true }).waitFor()
     await close(page, panel, '工作计划')
     const reopened = await open(page, '工作计划')
     await reopened.getByText(/历史 · 上次确认/).waitFor()
-    assert.ok(await reopened.getByText('仅供回顾的开发阶段').isHidden())
+    await reopened.locator('li').getByText('仅供回顾的开发阶段').waitFor()
     assert.deepEqual(requests, ['plan', 'plan'])
     noOtherWrites(ctx)
   }, mobile))
@@ -707,6 +729,12 @@ for (const [order, expected] of [
         await panel.getByText('上次阶段', { exact: true }).tap()
         for (const label of ['本轮', '上次']) {
           const list = panel.getByRole('list', { name: label + '阶段', exact: true })
+          const row = list.locator('li').first()
+          await row.locator('summary').tap()
+          assert.ok(await row.locator('p').isHidden())
+          assert.ok(await list.locator('li').nth(1).locator('p').isVisible())
+          await row.locator('summary').tap()
+          assert.ok(await row.locator('p').isVisible())
           assert.deepEqual(
             await list.locator('li strong').allTextContents(),
             expected.map((n) => '阶段 ' + n),
@@ -813,6 +841,13 @@ test('task progress: live stages require native completion even after a turn end
         planConfirmedAt: Date.UTC(2026, 4, 24, 12),
       }))
       const panel = await open(page, '工作计划')
+      const excerpt = panel.locator('.plan-excerpt summary')
+      await excerpt.waitFor()
+      const height = (await excerpt.boundingBox()).height
+      await excerpt.tap()
+      assert.ok((await excerpt.boundingBox()).height > height)
+      await excerpt.tap()
+      assert.equal((await excerpt.boundingBox()).height, height)
       const rows = panel.locator('ol[aria-label="本轮阶段"] > li')
       function update(patch) {
         Object.assign(a, patch)
@@ -1819,3 +1854,39 @@ test('task progress: a paused goal panel rechecks a peer resume on foreground wi
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }, mobile))
+
+test('task progress: a 500-stage plan survives a transient refresh failure and disappears on access denial', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    Object.assign(a, { status: 'active', activeTurnId: 'work' })
+    const steps = Array.from({ length: 500 }, (_, i) => ({
+      step: i === 499 ? '长'.repeat(4096) : '核对阶段 ' + (i + 1),
+      status: i === 499 ? 'inProgress' : 'completed',
+    }))
+    await setup(ctx, () => ({ plan: { turnId: 'work', steps } }))
+    const panel = await open(page, '工作计划')
+    const count = panel.getByText('已完成 499 / 500')
+    await count.waitFor()
+    await fits(panel)
+    const regenerate = await button(panel, '重新生成计划').boundingBox()
+    const settings = await panel.getByText('计划工具设置', { exact: true }).boundingBox()
+    assert.ok(regenerate && settings && Math.abs(regenerate.y - settings.y) < 5)
+    assert.equal(await panel.locator('ol[aria-label="本轮阶段"] > li').count(), 500)
+    const refresh = button(panel, '刷新')
+    let denied = false
+    await page.route(base + '/details?*', (route) =>
+      route.fulfill(
+        denied
+          ? { status: 404, json: { detail: '不可访问' } }
+          : { status: 503, json: { code: 'TARGET_READ_UNAVAILABLE', detail: '暂时无法读取' } },
+      ),
+    )
+    await refresh.tap()
+    await panel.getByRole('alert').waitFor()
+    assert.ok(await count.isVisible())
+    denied = true
+    await refresh.tap()
+    await count.waitFor({ state: 'detached' })
+    assert.equal(await panel.getByText('核对阶段 1', { exact: true }).count(), 0)
+    assert.deepEqual(ctx.commandWrites, [])
+  }, narrow))
