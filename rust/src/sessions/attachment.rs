@@ -15,6 +15,7 @@ use uuid::Uuid;
 pub(super) struct State {
     verified: bool,
     failed: bool,
+    quarantined: bool,
     retry: Option<Instant>,
     queue: Option<Queue>,
 }
@@ -141,6 +142,18 @@ impl Thread {
 
     pub(super) fn abandon_attachment(&mut self) {
         self.attachment.queue = None;
+        self.attachment.quarantined = true;
+    }
+
+    pub(super) fn can_inherit_facts(&self) -> bool {
+        // The caller holds the same Live book and verified attempt. A closed
+        // thread gets a new instance; a temporarily hidden one can still
+        // correlate pending requests, but cannot contribute display facts.
+        !self.attachment.quarantined
+            && (self.attached
+                || (self.attachment.failed
+                    && self.attachment.verified
+                    && self.attachment_pending()))
     }
 
     pub(super) fn attach_note(&self) -> &'static str {
@@ -253,17 +266,10 @@ impl Thread {
                 keep_event(*seq, frame, &covered, resume_seq, turns_seq)
             });
         }
-        // An earlier failed subscription may have delivered live items.
-        // Rebuild the bounded window, but do not reset the input clock.
+        // Prior callbacks belong to the verified instance, but precede
+        // this new snapshot. Only this attempt's queue gets replayed below.
         if self.attachment.failed {
-            self.turns.clear();
-            self.live_current = None;
-            self.retry = None;
-            self.active = None;
-            self.started = None;
-            self.quota_failure_turn = None;
             self.observed_turn = false;
-            self.preview.reset_window();
         }
         self.finish_attachment(data, first)?;
         self.observe_settings(settings, true);

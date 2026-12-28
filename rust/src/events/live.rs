@@ -1,7 +1,9 @@
 //! A device owns one small, independent snapshot. Build from display items
 //! only. Neither stored tool payloads nor approval contexts enter chat.
 mod patch;
+mod recovery;
 use crate::{catalog::history::projection, sessions::Thread, web::Api};
+pub(super) use recovery::Recovery;
 use serde_json::{Value, json};
 
 pub(super) const MAX_FRAME: usize = 256 * 1024;

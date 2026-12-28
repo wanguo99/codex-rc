@@ -16,7 +16,7 @@ fn exact(t: &Thread) -> usize {
     assert_eq!(all.len(), cache.entries.len());
     assert_eq!(all.len(), cache.order.len());
     let bytes = serde_json::to_vec(&all).unwrap().len();
-    assert_eq!(cache.size, bytes);
+    assert_eq!(cache.usage().1, bytes);
     assert!(bytes <= BYTES);
     let mut count = 0;
     for (id, turn) in all {
@@ -226,4 +226,211 @@ fn per_turn_and_total_item_limits_are_independent_of_the_byte_limit() {
     assert!(t.cached_turn("0").is_none());
     assert!(t.cached_turn("999").is_some());
     exact(&t);
+}
+
+#[test]
+fn byte_pressure_preserves_active_waiting_latest_and_their_final_items() {
+    let mut t = thread();
+    t.seed(&json!({"id":"waiting","status":"completed","items":[
+        {"id":"protected","type":"commandExecution","command":"fixture","cwd":"/fixture"},
+        {"id":"remove","type":"agentMessage","text":"stale"},
+        {"id":"tail","type":"agentMessage","text":"newest in waiting"}
+    ]}))
+    .unwrap();
+    let mut req=Request::parse(&json!({"id":41,"method":"item/commandExecution/requestApproval",
+        "params":{"threadId":"thread","turnId":"waiting","itemId":"protected","command":"fixture"}})).unwrap();
+    req.item_context = t.recent_context(&req.params).cloned();
+    t.pending.insert(req.key.clone(), req);
+    t.seed(&json!({"id":"old","status":"completed","items":[]}))
+        .unwrap();
+    t.seed(&json!({"id":"running","status":"inProgress","items":[
+        {"id":"r","type":"agentMessage","text":"active"}]}))
+        .unwrap();
+    t.seed(&json!({"id":"latest","status":"completed","items":[
+        {"id":"last","type":"agentMessage","text":"latest"}]}))
+        .unwrap();
+    let limit = exact(&t) - 1;
+    let active = [Some("running"), None];
+    t.turns.prune("latest", active, &t.pending, limit);
+    assert!(t.cached_turn("old").is_none());
+    assert_eq!(
+        t.cached_turn("waiting").unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    let limit = exact(&t) - 1;
+    t.turns.prune("latest", active, &t.pending, limit);
+    assert!(exact(&t) <= limit);
+    assert_eq!(t.turns.order, ["waiting", "running", "latest"]);
+    let waiting = t.cached_turn("waiting").unwrap();
+    assert_eq!(waiting["truncatedItems"], true);
+    let ids: Vec<_> = waiting["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["protected", "tail"]);
+    assert_eq!(
+        t.context(t.pending.values().next().unwrap())["cwd"],
+        "/fixture"
+    );
+}
+
+#[test]
+fn protected_command_preview_fits_escaped_bytes_without_touching_the_request() {
+    let mut t = thread();
+    let command = "fixture ".to_owned() + &"汉".repeat(500);
+    let output = "\u{1}\"🙂".repeat(1024);
+    t.seed(&json!({"id":"waiting","status":"inProgress","items":[
+        {"id":"job","type":"commandExecution","command":command,"cwd":"/fixture","aggregatedOutput":output}
+    ]})).unwrap();
+    let mut req = Request::parse(
+        &json!({"id":42,"method":"item/commandExecution/requestApproval",
+        "params":{"threadId":"thread","turnId":"waiting","itemId":"job","command":command}}),
+    )
+    .unwrap();
+    req.item_context = t.recent_context(&req.params).cloned();
+    let before = t.context(&req);
+    t.pending.insert(req.key.clone(), req);
+    t.turns
+        .prune("waiting", [Some("waiting"), None], &t.pending, 1100);
+    let shown = &t.cached_turn("waiting").unwrap()["items"][0];
+    assert_eq!(shown["id"], "job");
+    for (field, marker, original) in [
+        ("text", "truncatedText", &command),
+        ("output", "truncatedOutput", &output),
+    ] {
+        assert_eq!(shown[marker], true);
+        let text = shown[field].as_str().unwrap();
+        assert!(!text.is_empty() && original.starts_with(text) && text.len() < original.len());
+    }
+    assert!(exact(&t) <= 1100);
+    let after = t.context(t.pending.values().next().unwrap());
+    assert_eq!(after, before);
+    assert_eq!(after["command"], command);
+    assert_eq!(after["cwd"], "/fixture");
+}
+
+#[test]
+fn real_two_mib_threshold_evicts_by_escapes_with_exact_usage() {
+    let mut t = thread();
+    let output = "汉🙂\"\n".repeat(7500);
+    let items = (0..32)
+        .map(|index| {
+            json!({"id":index.to_string(),"type":"commandExecution",
+        "command":"fixture","aggregatedOutput":output})
+        })
+        .collect::<Vec<_>>();
+    t.seed(&json!({"id":"turn","status":"completed","items":items}))
+        .unwrap();
+    let size = exact(&t);
+    let turn = t.cached_turn("turn").unwrap();
+    let kept = turn["items"].as_array().unwrap();
+    assert_eq!(turn["truncatedItems"], true);
+    let start = kept[0]["id"].as_str().unwrap().parse::<usize>().unwrap();
+    assert!(start > 0 && kept.len() + start == 32);
+    for (index, item) in kept.iter().enumerate() {
+        assert_eq!(item["id"], (index + start).to_string());
+        assert_eq!(item["output"], output);
+    }
+    assert!(size + serde_json::to_vec(&kept[0]).unwrap().len() > BYTES);
+}
+
+#[test]
+fn replacing_or_resolving_a_pending_request_releases_its_own_context() {
+    use crate::sessions::Book;
+    use std::sync::Arc;
+    let mut b = Book::default();
+    b.threads.insert("thread".into(), thread());
+    let command = |id: &str| {
+        json!({"method":"item/started","params":{"threadId":"thread","turnId":"t",
+        "item":{"type":"commandExecution","id":id,"command":"fixture","cwd":"/workspace"}}})
+    };
+    let request = |id: &str| {
+        json!({"id":10,"method":"item/commandExecution/requestApproval",
+        "params":{"threadId":"thread","turnId":"t","itemId":id,"command":"fixture"}})
+    };
+    assert!(b.event(command("old")));
+    assert!(b.event(request("old")));
+    let current = |book: &Book| {
+        let t = &book.threads["thread"];
+        let req = t.pending.values().next().unwrap();
+        (
+            t.context(req),
+            Arc::downgrade(req.item_context.as_ref().unwrap()),
+        )
+    };
+    let (before, weak) = current(&b);
+    for id in ["a", "b", "c", "new"] {
+        assert!(b.event(command(id)));
+    }
+    assert_eq!(b.threads["thread"].contexts.len(), 4);
+    assert_eq!(current(&b).0, before);
+    assert!(b.event(request("new")));
+    assert!(weak.upgrade().is_none());
+    let (after, weak) = current(&b);
+    assert_eq!(after["key"], before["key"]);
+    assert_ne!(after["contextVersion"], before["contextVersion"]);
+    assert_eq!(after["cwd"], "/workspace");
+    for id in ["a", "b", "c", "d"] {
+        assert!(b.event(command(id)));
+    }
+    assert!(b.event(
+        json!({"method":"serverRequest/resolved","params":{"threadId":"thread","requestId":10}})
+    ));
+    assert!(weak.upgrade().is_none());
+    assert!(b.threads["thread"].pending.is_empty());
+}
+
+#[test]
+fn file_context_binds_original_changes_and_never_confirms_a_superseded_submission() {
+    use crate::{interaction::Submission, sessions::Book};
+    let mut b = Book::default();
+    b.threads.insert("thread".into(), thread());
+    let update = |kind: Value| {
+        json!({"method":"item/fileChange/patchUpdated","params":{
+            "threadId":"thread","turnId":"t","itemId":"f","changes":[{"path":"fixture","diff":"line","kind":kind}]
+        }})
+    };
+    let request = json!({"id":5,"method":"item/fileChange/requestApproval",
+        "params":{"threadId":"thread","turnId":"t","itemId":"f"}});
+    b.event(request);
+    let view = |book: &Book| {
+        let t = &book.threads["thread"];
+        t.context(t.pending.values().next().unwrap())
+    };
+    assert_eq!(view(&b)["contextIncomplete"], true);
+    b.event(update(json!({"type":"update"})));
+    let initial = view(&b);
+    b.event(update(json!({"type":"update","move_path":null})));
+    let current = view(&b);
+    assert_eq!(current["diff"], initial["diff"]);
+    assert_ne!(current["contextVersion"], initial["contextVersion"]);
+    assert!(current.get("sourceDigest").is_none());
+    let req = b
+        .threads
+        .get_mut("thread")
+        .unwrap()
+        .pending
+        .values_mut()
+        .next()
+        .unwrap();
+    req.operation = Some(Submission {
+        operation: "old".into(),
+        executor: "fixture".into(),
+        epoch: "first".into(),
+    });
+    b.event(update(json!({"type":"unknown"})));
+    let invalid = view(&b);
+    assert_eq!(invalid["submitted"], true);
+    assert_eq!(invalid["contextIncomplete"], true);
+    assert!(invalid.get("diff").is_none());
+    assert_eq!(invalid["options"], json!(["decline", "cancel"]));
+    b.event(
+        json!({"method":"serverRequest/resolved","params":{"threadId":"thread","requestId":5}}),
+    );
+    assert!(b.resolved.is_empty());
 }

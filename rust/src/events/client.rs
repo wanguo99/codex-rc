@@ -26,7 +26,7 @@ pub(super) enum Frame {
         #[serde(default)]
         activity: bool,
         #[serde(default, rename = "transcriptRecoveryV1")]
-        _recovery: bool,
+        recovery: bool,
     },
 }
 

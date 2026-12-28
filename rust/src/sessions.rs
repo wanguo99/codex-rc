@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 mod attachment;
 mod cache;
 mod collaboration;
+mod hydrate;
 mod live;
 #[cfg(test)]
 mod live_tests;
@@ -141,7 +142,7 @@ pub struct Thread {
     pub active: Option<String>,
     pub started: Option<i64>,
     pub pending: BTreeMap<String, Request>,
-    contexts: VecDeque<(String, String, Value)>,
+    contexts: VecDeque<(String, String, std::sync::Arc<Value>)>,
     turns: cache::Cache,
     activities: VecDeque<Activities>,
     preview: preview::Recent,
@@ -328,13 +329,11 @@ impl Thread {
             "lastMessage":last,"lastMessageAt":at,"lastAgentVersion":version})
     }
     pub fn context(&self, r: &Request) -> Value {
-        let ctx = self
-            .contexts
-            .iter()
-            .rev()
-            .find(|(turn, item, _)| r.params["turnId"] == *turn && r.params["itemId"] == *item)
-            .map(|(_, _, item)| item);
-        r.view(ctx)
+        let bound = r
+            .item_context
+            .as_ref()
+            .or_else(|| self.recent_context(&r.params));
+        r.view(bound.map(|item| item.as_ref()), self.projected_active())
     }
     pub(crate) fn cached_turn(&self, id: &str) -> Option<&Value> {
         self.turns.get(id)
@@ -371,41 +370,22 @@ impl Thread {
             }
         }
 
-        if matches!(
-            row["type"].as_str(),
-            Some("commandExecution" | "fileChange")
-        ) && let Ok(id) = ident(&row["id"])
-        {
-            self.contexts.retain(|(t, i, _)| t != turn_id || i != id);
-            if row.to_string().len() <= 256 * 1024 {
-                if self.contexts.len() == 4 {
-                    self.contexts.pop_front();
-                }
-                self.contexts
-                    .push_back((turn_id.into(), id.into(), row.clone()));
-            }
-        }
+        self.remember_context(turn_id, row);
     }
     pub(crate) fn finish_attachment(
         &mut self,
         data: &Value,
         snapshot: Api<Option<Snapshot>>,
     ) -> Api<()> {
+        if self.meta["id"] != data["id"] || !root(data) || data["status"]["type"] == "notLoaded" {
+            return Err(NATIVE);
+        }
         if !self.observed_turn {
+            let inherit = self.can_inherit_facts() && self.native_root;
+            let unknown = snapshot.is_err() && data["status"]["type"] == "active";
             self.update(data);
-            match snapshot {
-                Ok(Some(first)) => {
-                    // The preview clock and WSS window are updated oldest
-                    // first. No preceding turn may become the active turn or
-                    // grant quota recovery for the current one.
-                    for earlier in first.prior.iter().rev() {
-                        self.seed_row(earlier, false)?;
-                    }
-                    self.seed(&first.head)?;
-                }
-                Err(_) if data["status"]["type"] == "active" => self.uncertain = true,
-                _ => {}
-            }
+            self.hydrate(snapshot.ok().flatten(), inherit)?;
+            self.uncertain |= unknown;
         }
         self.attached = true;
         Ok(())
@@ -540,6 +520,15 @@ impl Thread {
                     self.record_quota_failure(id, t);
                 }
             }
+            "item/fileChange/patchUpdated" => {
+                let (Ok(turn), Ok(id)) = (ident(&p["turnId"]), ident(&p["itemId"])) else {
+                    return false;
+                };
+                self.remember_context(
+                    turn,
+                    &json!({"type":"fileChange","id":id,"changes":p["changes"]}),
+                );
+            }
             "item/started" | "item/completed" => {
                 if !self.received_item(p, method == "item/completed") {
                     return progress;
@@ -668,6 +657,7 @@ impl Book {
             return false;
         };
         if frame.get("id").is_some() {
+            let bound = t.recent_context(p).cloned();
             if let Some(old) = t.pending.values_mut().find(|v| v.raw_id == frame["id"]) {
                 if p["threadId"] != id || (old.method == method && old.params == *p) {
                     return false;
@@ -677,6 +667,7 @@ impl Book {
                 let submitted = old.sending || old.operation.take().is_some();
                 old.sending = submitted;
                 if let Some(mut request) = Request::parse(&frame) {
+                    request.item_context = bound;
                     request.key.clone_from(&old.key);
                     request.sending = submitted;
                     *old = request;
@@ -686,8 +677,9 @@ impl Book {
                 }
             } else if p["threadId"] == id
                 && t.pending.len() < 32
-                && let Some(request) = Request::parse(&frame)
+                && let Some(mut request) = Request::parse(&frame)
             {
+                request.item_context = bound;
                 t.pending.insert(request.key.clone(), request);
             } else {
                 t.uncertain = true

@@ -19,7 +19,7 @@ mod live;
 use client::{Frame, Selection};
 pub(crate) use feed::Watchers;
 use feed::{StreamLease, Versions};
-use live::Projection;
+use live::{Projection, Recovery};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
@@ -158,6 +158,7 @@ struct Stream {
     sent: Option<Projection>,
     versions: Value,
     token_version: Option<PublicationKey>,
+    recovery: Option<Recovery>,
 }
 
 impl Stream {
@@ -169,7 +170,17 @@ impl Stream {
         self.sent.as_ref()
     }
 
-    async fn send_live(&self, socket: &mut WebSocket, s: &Selection, mut frame: Value) -> Api<()> {
+    async fn send_live(
+        &self,
+        socket: &mut WebSocket,
+        s: &Selection,
+        mut frame: Value,
+        previous: Option<&Projection>,
+    ) -> Api<Option<Recovery>> {
+        let next = self
+            .recovery
+            .map(|stream| stream.stamp(previous, &mut frame))
+            .transpose()?;
         frame["type"] = json!("transcript.live");
         frame["schemaVersion"] = json!(2);
         frame["targetId"] = json!(s.target);
@@ -186,7 +197,29 @@ impl Stream {
             Duration::from_secs(5),
             socket.send(Message::Text(text.into())),
         )
-        .await
+        .await?;
+        Ok(next)
+    }
+
+    fn subscribe(
+        &mut self,
+        subscription: u64,
+        scope: Option<Selection>,
+        activity: bool,
+        recovery: bool,
+    ) -> bool {
+        if subscription <= self.subscription {
+            return false;
+        }
+        // Every explicit selection has its own lifetime, even when the
+        // authorized thread ID did not change. Null is an unsubscribe.
+        self.recovery = (recovery && scope.is_some()).then(Recovery::new);
+        self.selected = scope;
+        self.activity = activity;
+        self.subscription = subscription;
+        self.sent = None;
+        self.token_version = None;
+        true
     }
 
     /// Return true only for a new subscription that needs an initial snapshot.
@@ -213,18 +246,8 @@ impl Stream {
                 subscription,
                 scope,
                 activity,
-                ..
-            } => {
-                if subscription <= self.subscription {
-                    return Ok(false);
-                }
-                self.selected = scope;
-                self.activity = activity;
-                self.subscription = subscription;
-                self.sent = None;
-                self.token_version = None;
-                Ok(true)
-            }
+                recovery,
+            } => Ok(self.subscribe(subscription, scope, activity, recovery)),
         }
     }
 
@@ -270,7 +293,7 @@ impl Stream {
             user.recheck(app).await?;
             send(
                 socket,
-                json!({"type":"targets.changed","schemaVersion":2,"targets":versions}),
+                json!({"type":"targets.changed","schemaVersion":2,"targets":versions,"transcriptRecoveryV1":true}),
             )
             .await?;
             self.versions = versions;
@@ -287,7 +310,8 @@ impl Stream {
         if let Some((l, version, next)) = selected
             && let Some(s) = &self.selected
         {
-            let Some(frame) = next.update(self.baseline(version)) else {
+            let previous = self.baseline(version);
+            let Some(frame) = next.update(previous) else {
                 // Changes outside this page's selection (e.g. a tool output
                 // when activity is off) have no client-visible consequences.
                 self.token_version = Some(version);
@@ -304,7 +328,7 @@ impl Stream {
             {
                 return Ok(());
             }
-            self.send_live(socket, s, frame).await?;
+            self.recovery = self.send_live(socket, s, frame, previous).await?;
             self.token_version = Some(version);
             self.sent = Some(next);
         } else if let Some(s) = &self.selected
@@ -318,7 +342,7 @@ impl Stream {
                 frame["activity"] = Value::Null;
             }
             user.recheck(app).await?;
-            self.send_live(socket, s, frame).await?;
+            self.recovery = self.send_live(socket, s, frame, None).await?;
             self.token_version = None;
             self.sent = Some(Projection::default());
         }
@@ -390,6 +414,32 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &Stream
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn negotiation_is_replaced_only_by_a_newer_subscription() {
+        let selected = || {
+            Some(Selection {
+                target: "selected".into(),
+                epoch: "online".into(),
+                thread_id: "thread".into(),
+            })
+        };
+        let mut stream = Stream::default();
+        assert!(stream.subscribe(1, selected(), false, true));
+        let first = stream.recovery.unwrap();
+        stream.sent = Some(Projection::default());
+        assert!(!stream.subscribe(1, None, true, false));
+        assert_eq!(stream.recovery, Some(first));
+        assert!(stream.selected.is_some() && stream.sent.is_some() && !stream.activity);
+        assert!(stream.subscribe(2, selected(), true, true));
+        assert_ne!(stream.recovery.unwrap(), first);
+        assert!(stream.sent.is_none() && stream.activity);
+        assert!(stream.subscribe(3, None, false, true));
+        assert!(stream.selected.is_none() && stream.recovery.is_none());
+        assert!(stream.subscribe(4, selected(), true, false));
+        assert!(stream.recovery.is_none());
+    }
+
     #[tokio::test]
     async fn stalled_write_times_out_only_its_own_page() {
         let slow = bounded_send(

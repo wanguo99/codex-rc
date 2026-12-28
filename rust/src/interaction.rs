@@ -22,6 +22,7 @@ pub struct Request {
     pub raw_id: Value,
     pub method: String,
     pub params: Value,
+    pub(crate) item_context: Option<std::sync::Arc<Value>>,
     pub key: String,
     pub operation: Option<Submission>,
     pub sending: bool,
@@ -46,12 +47,13 @@ impl Request {
             raw_id,
             method: method.into(),
             params: params.clone(),
+            item_context: None,
             key: crate::store::id(),
             operation: None,
             sending: false,
         })
     }
-    pub fn view(&self, context: Option<&Value>) -> Value {
+    pub fn view(&self, context: Option<&Value>, active: Option<&str>) -> Value {
         let p = &self.params;
         let mut view = json!({"key":self.key,"method":self.method,"title":"请在原终端处理此请求",
             "reason":p["reason"].as_str().unwrap_or(""),"options":[]});
@@ -83,29 +85,15 @@ impl Request {
                 view["networkContext"] = network.clone();
                 view["permissions"] = p["additionalPermissions"].clone();
                 if file {
-                    let changes = context
-                        .filter(|v| v["type"] == "fileChange")
-                        .and_then(|v| v["changes"].as_array())
-                        .filter(|rows| !rows.is_empty());
-                    if let Some(changes) = changes {
-                        let mut diff = String::new();
-                        let mut files = Vec::new();
-                        for row in changes {
-                            let Some(path) = string(&row["path"]) else {
-                                complete = false;
-                                break;
-                            };
-                            let Some(text) = row["diff"].as_str() else {
-                                complete = false;
-                                break;
-                            };
-                            files.push(path);
-                            diff.push_str(&format!("{path}\n{text}\n"));
-                        }
-                        view["fileChanges"] = json!(files.join("\n"));
-                        view["diff"] = json!(diff);
+                    if let Some(item) = context.filter(|v| {
+                        v["type"] == "fileChange"
+                            && v["diff"].is_string()
+                            && v["fileChanges"].is_string()
+                    }) {
+                        view["fileChanges"] = item["fileChanges"].clone();
+                        view["diff"] = item["diff"].clone();
                     } else {
-                        complete = false
+                        complete = false;
                     }
                 } else {
                     view["approvalKind"] = json!(kind);
@@ -182,6 +170,9 @@ impl Request {
             }
             _ => complete = false,
         }
+        let missing_large_context = !complete
+            && matches!(self.method.as_str(), FILE | COMMAND)
+            && context.is_some_and(|c| c["oversize"] == true);
         let big = view.to_string().len() > 256 * 1024
             || ["cwd", "grantRoot"]
                 .iter()
@@ -205,7 +196,11 @@ impl Request {
                 view["reason"] = json!("审批上下文过长，请在原终端核对。");
             }
             view["contextIncomplete"] = json!(true);
-            view["contextIssue"] = json!(if big { "oversize" } else { "missing" });
+            view["contextIssue"] = json!(if big || missing_large_context {
+                "oversize"
+            } else {
+                "missing"
+            });
             if let Some(options) = view["options"].as_array_mut() {
                 options.retain(|v| v == "decline" || v == "cancel");
             }
@@ -213,7 +208,13 @@ impl Request {
                 view["questions"] = json!([])
             }
         }
-        view["contextVersion"] = json!(crypto::sha256(view.to_string().as_bytes()));
+        let version = if matches!(self.method.as_str(), FILE | COMMAND) {
+            let binding = (active, &self.raw_id, &self.params, context, &view);
+            crypto::sha256(&serde_json::to_vec(&binding).expect("JSON request context"))
+        } else {
+            crypto::sha256(view.to_string().as_bytes())
+        };
+        view["contextVersion"] = json!(version);
         view["submitted"] = json!(self.operation.is_some() || self.sending);
         view
     }
@@ -286,7 +287,7 @@ mod tests {
             json!({"threadId":"sample","turnId":"t","itemId":"i","questions":[{"id":"test","question":"Q?","isSecret":true}]}),
         ] {
             let req = Request::parse(&json!({"id":1,"method":QUESTION,"params":params})).unwrap();
-            let view = req.view(None);
+            let view = req.view(None, None);
             assert_eq!(view["questions"], json!([]));
             assert!(
                 req.reply(
@@ -303,10 +304,10 @@ mod tests {
     fn incomplete_commands_cannot_be_approved_and_context_is_exact() {
         let mut r =
             Request::parse(&json!({"id":1,"method":COMMAND,"params":{"threadId":"sample","turnId":"t","itemId":"i","command":"pwd"}})).unwrap();
-        let first = r.view(None);
+        let first = r.view(None, None);
         assert_eq!(first["options"], json!(["decline", "cancel"]));
         let ctx = json!({"command":"pwd","type":"commandExecution","cwd":"/test"});
-        let v = r.view(Some(&ctx));
+        let v = r.view(Some(&ctx), None);
         assert!(
             r.reply(
                 &v,

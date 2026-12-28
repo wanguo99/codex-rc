@@ -5,6 +5,8 @@ use crate::catalog::history::projection;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
+mod context;
+
 const BYTES: usize = 2 * 1024 * 1024;
 const ITEMS: usize = 1000;
 pub(super) const PER_TURN: usize = 250;
@@ -68,6 +70,11 @@ pub(super) fn discard(turn: &mut Value, pending: &Pending) -> Option<Value> {
 }
 
 impl Cache {
+    #[cfg(test)]
+    pub(super) fn usage(&self) -> (usize, usize) {
+        (self.count, self.size)
+    }
+
     pub(super) fn get(&self, id: &str) -> Option<&Value> {
         self.entries.get(id).map(|entry| &entry.turn)
     }
@@ -200,19 +207,45 @@ impl Cache {
                 if self.size <= bytes {
                     return;
                 }
-                let before = encoded(row);
-                let mut minimum = row.clone();
-                minimum["text"] = json!("");
-                minimum["output"] = json!("");
-                let limit = (encoded(&minimum) + 128).max(before.saturating_sub(self.size - bytes));
-                if limit < before && projection::fit(row, limit).is_ok() {
-                    let saved = before - encoded(row);
-                    entry.size -= saved;
-                    self.size -= saved;
-                }
+                let saved = shorten(row, self.size - bytes);
+                entry.size -= saved;
+                self.size -= saved;
             }
         }
     }
+}
+
+// Shrink only the display fields. Reserve space for truncation flags.
+// Fit a copy: even an unrepresentable preview must leave the old projection
+// and measured size in agreement, and must never lose a protected anchor.
+fn shorten(row: &mut Value, excess: usize) -> usize {
+    let before = encoded(row);
+    let mut preview = row.clone();
+    preview["text"] = json!("");
+    preview["output"] = json!("");
+    let minimum = encoded(&preview) + 128;
+    if before <= minimum {
+        return 0;
+    }
+    let limit = minimum.max(before.saturating_sub(excess));
+    preview.clone_from(row);
+    if projection::fit(&mut preview, limit).is_err() {
+        // Keep all metadata even when the normal fitting reserve is insufficient.
+        preview.clone_from(row);
+        for (field, flag) in [("text", "truncatedText"), ("output", "truncatedOutput")] {
+            if preview[field].as_str().is_some_and(|v| !v.is_empty()) {
+                preview[field] = json!("");
+                preview[flag] = json!(true);
+                preview["truncated"] = json!(true);
+            }
+        }
+    }
+    let after = encoded(&preview);
+    if after >= before {
+        return 0;
+    }
+    *row = preview;
+    before - after
 }
 
 impl Thread {

@@ -100,7 +100,6 @@ pub fn inventory() -> Value {
             {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/interactions/{key}/responses","missing":["dismiss"]}
         ],
         "websocket":[
-            {"path":"/api/v2/events","missing":["transcriptRecoveryV1"]},
             {"path":"/api/v2/terminal","enabled":false}
         ]
     })
