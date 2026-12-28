@@ -321,3 +321,18 @@ python3 -B scripts/frontend_acceptance/run_pairs.py --short --id W24-596 --list
 - [工作台](../../frontend/src/workspace/SessionWorkspace.vue) 由 2,873 行降到 2,575 行。拆出选择与会话定位、授权读取、目录刷新、对话框查询、撤权清理和卸载。403/404 清理仍撤销该作用域的待写阅读位置，已失效定位的迟到结果不能重开会话。只读刷新与明确扫描分开。
 - 首次打开会话菜单或滑动预览时新增一次菜单模块请求。直接打开计划时并行取两个模块，取消、失败和撤权时不触发会话操作。保留字号、字形和选择器优先级。原预算不变，初始工作台完整依赖从中间构建的 200,167 降至 196,418 B，登录 89,805 B，其他 JS/CSS 原始体积 1,890,471 B。
 - 仅回归受影响功能。410 个源文件的架构检查通过，适配器外直接请求导入为 0，身份预算保持 16 处 18 次。运行时 46、导航 37、HTTP 15、列表 158、交互 80、恢复 17、资源 12 项通过，另核对 7 份历史测试的 226 条断言行。三内核各 16 项菜单、加载与撤权测试通过。类型、格式和构建预算通过。上述套件可能重叠，不叠加为独立交互计数。
+
+## FE10.6 构建切换和回退
+
+2026-12-28（北京时间）。使用 `e61c8426` 和 `dd3e3083` 两次提交的独立、未保留前代资源的前端构建。候选共 109 份公开文件，Brotli 与 gzip 各 77 份。逐个解压核对后，公开资源摘要为 `1b1bf10a88f8d0c80cafd87bcb76983ac7b8319dec7e9d3246a608a4b1399ac5`，压缩摘要为 `9461bd0cee417bab60a8738fdfc60e60ba151907330f8edafd75b1cb260cce7d`。口径与 [配对归档工具](../../scripts/frontend_acceptance/pair_evidence.py) 相同。相同入口、损坏的压缩副本均在加载页面前被拒绝。
+
+[隔离切换测试](../../scripts/frontend_acceptance/build_switch.mjs) 在 Chromium、Firefox、WebKit 各跑 1280×800 和 390×844 模拟触控。6 场各 26 项通过，旧版及候选各主动发送一次，操作号不同，偏好写入两次，退出仅一次。合成 503 后跨构建只按原编号读取，账号切换不继承旧消息或界面设置。保留待编辑草稿期间阻止自动刷新，清空后更新一次。双向保留的旧设置模块可取回，定位、设备、偏好和订阅可核对。此项只覆盖受控升级和回退，不承诺强制刷新保留草稿，未回退线上数据。
+
+```bash
+# OLD_DIST 和 NEW_DIST 指向独立的原始构建目录
+for engine in chromium firefox webkit
+do
+  PLAYWRIGHT_BROWSER="$engine" node scripts/frontend_acceptance/build_switch.mjs "$OLD_DIST" "$NEW_DIST"
+  PLAYWRIGHT_BROWSER="$engine" node scripts/frontend_acceptance/build_switch.mjs "$OLD_DIST" "$NEW_DIST" --narrow
+done
+```
