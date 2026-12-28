@@ -89,13 +89,19 @@ impl Book {
         if self.threads.contains_key(id) {
             return false;
         }
+        let released = self
+            .paths
+            .get(id)
+            .and_then(|p| p.last())
+            .is_some_and(|r| self.releases.contains_key(r));
         let method = frame["method"].as_str().unwrap_or_default();
         if frame.get("id").is_some() {
-            return crate::interaction::child_approval(method) && !self.paths.contains_key(id);
+            return crate::interaction::child_approval(method)
+                && (released || !self.paths.contains_key(id));
         }
         method == "thread/status/changed"
             && crate::catalog::children::waiting(p)
-            && self.paths.get(id).is_none_or(|p| self.missing_child(p))
+            && (released || self.paths.get(id).is_none_or(|p| self.missing_child(p)))
     }
 
     pub(super) fn child_event(&mut self, source: &str, frame: &Value) -> bool {

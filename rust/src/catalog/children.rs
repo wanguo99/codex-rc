@@ -123,6 +123,38 @@ impl Spawns {
     }
 
     pub(super) fn paths(&self, book: &Book, roots: &HashSet<String>, removals: u64) -> Paths {
+        self.paths_matching(book, roots, removals, |root| {
+            book.attached_root(root).is_some()
+        })
+    }
+
+    // Do not publish these paths. A waiting child may only request a fresh
+    // attachment; it does not authorize response or history operations.
+    pub(super) fn waiting_roots(
+        &self,
+        book: &Book,
+        roots: &HashSet<String>,
+        removals: u64,
+    ) -> HashSet<String> {
+        if self.waiting.is_empty() || book.releases.is_empty() {
+            return HashSet::new();
+        }
+        self.paths_matching(book, roots, removals, |root| {
+            book.releases.contains_key(root)
+        })
+        .into_iter()
+        .filter(|(id, _)| self.waiting.contains(id))
+        .filter_map(|(_, mut p)| p.pop())
+        .collect()
+    }
+
+    fn paths_matching(
+        &self,
+        book: &Book,
+        roots: &HashSet<String>,
+        removals: u64,
+        eligible: impl Fn(&str) -> bool,
+    ) -> Paths {
         let mut paths = Paths::new();
         for (id, first) in &self.parents {
             if first.is_none() || roots.contains(id) {
@@ -135,7 +167,7 @@ impl Spawns {
                 }
                 path.push(next.clone());
                 if roots.contains(next) {
-                    if book.attached_root(next).is_some()
+                    if eligible(next)
                         && !path.iter().any(|key| book.removed_after(key, removals))
                         && self.parents.get(next).is_none_or(Option::is_none)
                     {

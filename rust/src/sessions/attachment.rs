@@ -178,10 +178,18 @@ impl Thread {
         self.version += 1;
     }
 
+    pub(crate) fn finish_release(&mut self) {
+        self.releasing = false;
+        self.attachment.retry = None;
+        self.version += 1;
+    }
+
     pub(crate) fn quiet_release(&self) -> bool {
         self.releasing
             && self.meta["status"]["type"] == "idle"
-            && !self.waiting()
+            && self.meta["status"]["activeFlags"]
+                .as_array()
+                .is_none_or(Vec::is_empty)
             && !self.has_attention()
             && !self.uncertain
             && !self.dispatching

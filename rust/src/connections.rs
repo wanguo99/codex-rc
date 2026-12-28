@@ -642,7 +642,18 @@ async fn establish(
                     wake(&signals);
                     return;
                 }
+                let released = frame["params"]["threadId"]
+                    .as_str()
+                    .filter(|id| book.releases.contains_key(*id))
+                    .map(str::to_owned);
                 if book.event(frame) {
+                    if released
+                        .as_ref()
+                        .and_then(|id| book.threads.get(id))
+                        .is_some_and(|t| t.releasing && !t.quiet_release())
+                    {
+                        trigger.notify_one();
+                    }
                     for (thread, submission) in book.resolved.drain(..) {
                         journal.resolved(&target, &thread, submission);
                     }

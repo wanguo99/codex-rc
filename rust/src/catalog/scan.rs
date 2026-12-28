@@ -69,6 +69,7 @@ struct Snapshot {
     spawns: children::Spawns,
     rows: Vec<(String, Value, Option<u64>)>,
     unreadable: HashSet<String>,
+    unverified: HashSet<String>,
     materialized: HashSet<String>,
     malformed: bool,
 }
@@ -113,8 +114,10 @@ async fn discover(l: &Live) -> Api<Snapshot> {
             let thread = prior(&book, &id);
             if !allowed.contains(&id)
                 && (snapshot.materialized.contains(&id)
+                    || book.releases.contains_key(&id)
                     || !thread.is_some_and(|t| t.created_here && t.attached))
             {
+                snapshot.unverified.insert(id);
                 continue;
             }
             thread.map(|t| t.version)
@@ -132,8 +135,12 @@ async fn discover(l: &Live) -> Api<Snapshot> {
                 if row["id"] != id || !sessions::metadata(&row) {
                     snapshot.unreadable.insert(id);
                     snapshot.malformed = true;
-                } else if row["status"]["type"] != "notLoaded" && sessions::root(&row) {
-                    snapshot.rows.push((id, row, version));
+                } else if row["status"]["type"] != "notLoaded" {
+                    if sessions::root(&row) {
+                        snapshot.rows.push((id, row, version));
+                    } else {
+                        snapshot.unverified.insert(id);
+                    }
                 }
             }
             Err(NATIVE) if l.usable() => {
@@ -182,17 +189,73 @@ fn merge(book: &mut Book, snapshot: &Snapshot, before: &HashSet<String>) -> bool
     changed
 }
 
+// A release lives across brief membership gaps, but never lends a stale
+// thread to the new account directory. Only a scan begun after dispatch
+// may consume the hold. The deadline alone cannot wake history.
+fn reconcile_releases(
+    book: &mut Book,
+    snapshot: &Snapshot,
+    start: &std::collections::HashMap<String, (uuid::Uuid, tokio::time::Instant)>,
+    waiting: &HashSet<String>,
+    now: tokio::time::Instant,
+) -> bool {
+    if book.releases.is_empty() {
+        return false;
+    }
+    let mut changed = false;
+    let rows: std::collections::HashMap<_, _> =
+        snapshot.rows.iter().map(|(id, row, _)| (id, row)).collect();
+    book.releases.retain(|id, stamp| {
+        if start.get(id) != Some(stamp)
+            || snapshot.unverified.contains(id)
+            || snapshot.unreadable.contains(id)
+        {
+            return true;
+        }
+        let Some(meta) = rows.get(id) else {
+            changed = true;
+            return false;
+        };
+        let t = book.threads.entry(id.clone()).or_insert_with(|| {
+            changed = true;
+            let mut t = Thread::new(meta);
+            t.releasing = true;
+            t
+        });
+        if now < stamp.1 && t.quiet_release() && !waiting.contains(id) {
+            return true;
+        }
+        t.finish_release();
+        changed = true;
+        false
+    });
+    changed
+}
+
 async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> Api<Report> {
     source.verify(app, user, l).await?;
-    let (before, removals) = {
+    let (before, removals, releases) = {
         let book = l.book()?;
-        (known(&book), book.removals)
+        (known(&book), book.removals, book.releases.clone())
     };
     let snapshot = discover(l).await?;
     source.verify(app, user, l).await?;
     {
         let mut book = l.book()?;
-        if merge(&mut book, &snapshot, &before) {
+        let roots = snapshot.rows.iter().map(|(id, _, _)| id.clone()).collect();
+        let waiting = snapshot.spawns.waiting_roots(&book, &roots, removals);
+        let changed = merge(&mut book, &snapshot, &before);
+        let released = reconcile_releases(
+            &mut book,
+            &snapshot,
+            &releases,
+            &waiting,
+            tokio::time::Instant::now(),
+        );
+        if released {
+            book.changed();
+        }
+        if changed || released {
             l.wake();
         }
     }
@@ -305,6 +368,70 @@ mod tests {
     use super::*;
     fn sample(id: &str) -> Value {
         json!({"id":id,"source":"cli","status":{"type":"idle"}})
+    }
+
+    fn releasing_fixture() -> (Book, Snapshot, tokio::time::Instant) {
+        let mut b = Book::default();
+        let mut s = Snapshot::default();
+        let row = sample("live");
+        let mut t = Thread::new(&row);
+        t.attached = true;
+        t.begin_release();
+        let end = tokio::time::Instant::now() + Duration::from_secs(75);
+        b.releases.insert("live".into(), (t.instance, end));
+        s.rows.push(("live".into(), row, Some(t.version)));
+        b.threads.insert("live".into(), t);
+        (b, s, end)
+    }
+
+    #[test]
+    fn release_requires_a_fresh_scan_at_deadline() {
+        let (mut b, s, end) = releasing_fixture();
+        let start = b.releases.clone();
+        let none = HashSet::new();
+        assert!(!reconcile_releases(
+            &mut b,
+            &s,
+            &start,
+            &none,
+            end - Duration::from_millis(10)
+        ));
+        assert!(b.threads["live"].quiet_release());
+        assert!(!b.threads["live"].retry_ready());
+        assert!(!reconcile_releases(
+            &mut b,
+            &s,
+            &Default::default(),
+            &none,
+            end
+        ));
+        assert_eq!(b.releases, start);
+        assert!(reconcile_releases(&mut b, &s, &start, &none, end));
+        assert!(b.releases.is_empty());
+        assert!(b.threads["live"].retry_ready());
+        assert!(!b.threads["live"].attached);
+    }
+
+    #[test]
+    fn release_child_approval_can_wake_without_authorizing_a_reply() {
+        let (mut b, mut s, end) = releasing_fixture();
+        let start = b.releases.clone();
+        let roots = HashSet::from(["live".to_owned()]);
+        let row = json!({"id":"child","status":{"type":"active","activeFlags":["waitingOnApproval"]},
+            "source":{"subAgent":{"thread_spawn":{"depth":1,"parent_thread_id":"live"}}}});
+        s.spawns.observe("child", &row);
+        let waiting = s.spawns.waiting_roots(&b, &roots, 0);
+        assert_eq!(waiting, roots);
+        assert!(s.spawns.paths(&b, &roots, 0).is_empty());
+        assert!(reconcile_releases(
+            &mut b,
+            &s,
+            &start,
+            &waiting,
+            end - Duration::from_secs(74)
+        ));
+        assert!(b.threads["live"].retry_ready());
+        assert!(s.spawns.paths(&b, &roots, 0).is_empty());
     }
 
     #[test]

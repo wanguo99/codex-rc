@@ -398,6 +398,9 @@ impl Thread {
         let flags = d["status"]["activeFlags"]
             .as_array()
             .is_some_and(|v| !v.is_empty());
+        // The workspace displays the native direct-input capability alongside
+        // attention and activity. Dispatch still requires can_submit_message().
+        let direct = self.attached && !self.releasing && d["canAcceptDirectInput"] == true;
         let blocking = !self.pending.is_empty()
             || !self.waiting_children.is_empty()
             || flags
@@ -413,7 +416,7 @@ impl Thread {
             "flags":if self.discovered(){d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
             "updatedAt":self.preview.activity(d["updatedAt"].as_f64().unwrap_or_default()),"initialCreatedAt":self.initial_created,
             "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"planReleasePending":self.releasing,"attachNote":self.attach_note(),
-            "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_submit_message(),
+            "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":direct,
             "needsAttention":blocking||!self.questions.is_empty(),"blockingAttention":blocking,
             "pendingCount":self.pending.len()+self.questions.cards().count(),"pendingKeys":keys,
             "pendingUncertain":self.uncertain||((flags||!self.waiting_children.is_empty())&&self.pending.is_empty()),
