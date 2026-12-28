@@ -82,12 +82,15 @@ export function useSessionInteractions(options: Options) {
   // A verified pending index can arrive before the next catalogue page.
   // Only project badges here. Keep command eligibility on the native snapshot.
   const badgeIndex = computed(() => {
-    const index = new Map<string, Set<string>>()
+    const index = new Map<string, { complete: boolean; ids: Set<string> }>()
     if (!archived.value)
       for (const item of pending.value) {
         const version = versions.value?.[item.target]
-        if (item.complete && version?.epoch === item.epoch && item.revision >= version.revision)
-          index.set(scopeKey(item), new Set(item.items.map((row) => row.threadId)))
+        if (version?.epoch === item.epoch && item.revision >= version.revision)
+          index.set(scopeKey(item), {
+            complete: item.complete,
+            ids: new Set(item.items.map((row) => row.threadId)),
+          })
       }
     return index
   })
@@ -96,7 +99,10 @@ export function useSessionInteractions(options: Options) {
     // An unkeyed warning cannot be matched to a resolved request.
     const { needsAttention, pendingKeys, pendingUncertain } = row.thread
     if (needsAttention && (pendingUncertain || !pendingKeys?.length)) return true
-    return badgeIndex.value.get(scopeKey(row))?.has(row.threadId) ?? row.thread.needsAttention
+    // Failed refreshes retain the last verified items. Only a complete
+    // snapshot can clear a keyed warning from the catalog.
+    const badge = badgeIndex.value.get(scopeKey(row))
+    return badge?.ids.has(row.threadId) || (!badge?.complete && needsAttention)
   }
   function openRowInteraction(row: Row, event: MouseEvent) {
     const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))

@@ -674,3 +674,43 @@ test('W18-750–752 uncertain views create no drafts and unresolved operations b
   assert.equal(detached.messagePermitted, true)
   assert.equal(detached.blocked, false)
 })
+
+test('W18-795 a failed index refresh preserves a verified dot ahead of the catalog without allowing a response', async (t) => {
+  let data = wire(east)
+  const calls = http(t, () => Response.json(data))
+  const adapter = new ApiV2Adapter()
+  const archived = ref(false)
+  const { store, pending, versions } = setup(t, {
+    archived,
+    readPendingIndex: adapter.readPendingIndex.bind(adapter),
+  })
+  const row = { ...east, thread: { needsAttention: false, pendingKeys: [] } }
+  const refresh = async () => store.publishIndex(await store.readIndex(east, new AbortController().signal))
+  pending.value = [index(east, []), index(west, [])]
+  assert.equal(store.rowAttention(row), false)
+  await refresh()
+  assert.equal(store.rowAttention(row), true)
+  assert.equal(store.interactionStatus(east), 'ready')
+
+  data = { ...wire(east), epoch: west.epoch, items: [] }
+  await refresh()
+  assert.equal(store.interactionStatus(east), 'waiting')
+  assert.equal(store.rowAttention(row), true)
+  assert.equal(store.rowAttention({ ...row, muted: true }), false)
+  assert.equal(store.rowAttention({ ...row, ...west }), false)
+  assert.equal(store.rowAttention({ ...row, epoch: 'new' }), false)
+  assert.equal(store.rowAttention({ ...row, threadId: 'other' }), false)
+  const other = { ...row, threadId: 'other', thread: { needsAttention: true, pendingKeys: ['q'] } }
+  assert.equal(store.rowAttention(other), true)
+  archived.value = true
+  assert.equal(store.rowAttention(row), false)
+  archived.value = false
+  versions.value.east.revision = 3
+  assert.equal(store.rowAttention(row), false)
+  data = { ...wire(east), revision: 3, items: [] }
+  await refresh()
+  assert.equal(store.interactionStatus(east), 'done')
+  assert.equal(store.rowAttention(row), false)
+  assert.equal(store.rowAttention(other), false)
+  assert.deepEqual(calls, Array(3).fill(['/api/v2/targets/east/pending', 'GET']))
+})
