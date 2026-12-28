@@ -20,6 +20,7 @@ SITES = {
     },
     "review/review-plan-dismiss": {
         131: ("keep(ctx)", "touchMove(ctx,touch,launch)"),
+        472: ("展开导航侧栏", "observeReturn(p)"),
         474: ("closed", "list(ctx)"),
     },
 }

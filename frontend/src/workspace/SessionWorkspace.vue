@@ -35,7 +35,7 @@ import {
   useAttachments,
 } from '../features/composer'
 import ComposerStatus from './ComposerStatus.vue'
-import { usePlanMode } from './planMode'
+import { usePlanMode } from '../application/commands/usePlanMode'
 import AttachmentPreview from '../shared/ui/attachmentViewer'
 import SessionStatusBar from '../SessionStatusBar.vue'
 import type { SettingsCommand } from '../domain/usage'

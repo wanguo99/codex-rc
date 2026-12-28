@@ -1,4 +1,4 @@
-import { check } from './check.mjs'
+import { check, cancellation } from './check.mjs'
 
 const ready = (p) => p.getByRole('heading', { name: '本地方案', exact: true })
 const plan = (p) => p.getByRole('dialog', { name: '工作计划', exact: true })
@@ -211,11 +211,6 @@ export async function approval(ctx, touch, el, priority) {
 }
 export async function aborted(ctx, touch, request) {
   const id = touch ? 'W19-755' : 'W19-754'
-  const reason = {
-    chromium: 'net::ERR_ABORTED',
-    firefox: 'NS_BINDING_ABORTED',
-    webkit: 'Load request cancelled',
-  }[ctx.page.context().browser().browserType().name()]
   check(
     id,
     [
@@ -224,7 +219,7 @@ export async function aborted(ctx, touch, request) {
       request.failure().errorText,
       ctx.details,
     ],
-    [[0, draft], 'plan', reason, []],
+    [[0, draft], 'plan', cancellation(ctx.page), []],
   )
 }
 export async function again(ctx, touch) {

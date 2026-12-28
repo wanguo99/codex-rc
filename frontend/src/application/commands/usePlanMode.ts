@@ -1,18 +1,29 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { goalFields } from '../domain/composer'
-import type { SessionRef } from '../domain/scope'
-import type { GoalChange } from '../domain/session'
-import { planRequestKind } from '../domain/planRequest'
-import type { useCommands } from '../application/commands'
+import { goalFields } from '../../domain/composer'
+import type { SessionRef } from '../../domain/scope'
+import type { GoalChange, ThreadSummary } from '../../domain/session'
+import { planRequestKind } from '../../domain/planRequest'
+import type { useCommands } from './index'
+
+type PlanCommands = Pick<
+  ReturnType<typeof useCommands>,
+  'control' | 'checking' | 'canSettings' | 'error' | 'submit' | 'refresh' | 'changeGoal'
+>
 
 const introduction = '这条会话的其他客户端也会切到 Plan。直接发消息讨论，确认方案后再开始开发。'
 
-export type ModeSwitch = { enabled: boolean; changing: boolean; toggle: () => void }
+export type ModeSwitch = {
+  enabled: boolean
+  changing: boolean
+  verifying?: boolean
+  display?: ThreadSummary
+  toggle: () => void
+}
 
 // Only settings and the explicit goal write mutate the thread. The intervening
 // control refresh must confirm the very same account, selection and proposal.
 export function usePlanMode(
-  commands: ReturnType<typeof useCommands>,
+  commands: PlanCommands,
   selected: Ref<SessionRef | null | undefined>,
   ready: (scope: SessionRef, signal?: AbortSignal) => boolean,
 ) {
@@ -71,7 +82,7 @@ export function usePlanMode(
         undefined,
         token.signal,
       )
-      if (token !== selection || !success) return
+      if (token.signal.aborted || !success) return
       if (commands.control.value?.thread.collaborationMode !== mode) {
         notice.value = '模式已变化，请核对当前状态后再发消息。'
       } else if (mode === 'plan' && !hinted) {
@@ -161,13 +172,20 @@ export function usePlanMode(
   }
   // Both switches share one in-flight write. A detached control must not
   // carry a gesture over to the next session.
-  const control = computed<ModeSwitch>(() => {
+  const control = computed<ModeSwitch & { signal: AbortSignal }>((previous) => {
     const scope = selected.value
+    const { signal } = selection
+    const verifying = !commands.control.value && commands.checking?.value
     return {
+      // Only the two Plan controls may retain this selection's last checked
+      // view during readback. The live control still owns every write guard.
+      signal,
+      display: verifying && previous?.signal === signal ? previous.display : commands.control.value?.thread,
+      verifying,
       enabled: enabled.value,
       changing: changing.value,
       toggle() {
-        if (scope && ready(scope)) void changeMode()
+        if (scope && !signal.aborted && ready(scope, signal)) void changeMode()
       },
     }
   })

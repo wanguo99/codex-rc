@@ -112,6 +112,15 @@ class EvidenceTests(TestCase):
         with self.assertRaisesRegex(ValueError, "modified"):
             read_run(self.lab)
 
+    def test_mode_replacement_keeps_exact_expression_and_ignores_only_registered_probe(self):
+        path = "docs/web-feature-inventory/tests/refresh-plan-switch.test.mjs"
+        source = "assert.ok(await toggle.isEnabled())"
+        suffix = "; await detail_planning_mode.unknown(p,toggle)"
+        self.assertEqual(strip_probe(path, 123, source + suffix), source)
+        self.assertNotEqual(strip_probe(path, 122, source + suffix), source)
+        self.assertNotEqual(strip_probe(path, 123, source + suffix + " "), source)
+        self.assertNotEqual(strip_probe(path, 123, source.replace("ok", "fail") + suffix), source)
+
     def test_probe_anchors(self):
         path = "docs/web-feature-inventory/tests/startup.test.mjs"
         original = "工作台资源未加载"

@@ -13,3 +13,11 @@ export function check(id, actual, expected) {
   const entry = { id, line: site.lineNumber, group }
   appendFileSync(new URL('../../cases.jsonl', import.meta.url), JSON.stringify(entry) + '\n')
 }
+
+export function cancellation(page) {
+  return {
+    chromium: 'net::ERR_ABORTED',
+    firefox: 'NS_BINDING_ABORTED',
+    webkit: 'Load request cancelled',
+  }[page.context().browser().browserType().name()]
+}

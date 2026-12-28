@@ -206,7 +206,7 @@ def reconcile(rows, labs):
             if vid in expected:
                 lines = (lab / "tests" / path.removeprefix(HISTORY)).read_text().splitlines()
                 if all(
-                    lines[n - 1].strip() == expression and hits[f"{path}:{n}"] > 0
+                    strip_probe(path, n, lines[n - 1]).strip() == expression and hits[f"{path}:{n}"] > 0
                     for n, expression in expected[vid].items()
                 ):
                     replacements.add(vid)

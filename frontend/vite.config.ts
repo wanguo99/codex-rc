@@ -105,6 +105,44 @@ function omitBareUrlMatcher(): Plugin {
   }
 }
 
+// Reuse highlight.js's ordinary keyword arrays, including their order and
+// any subsequent sorting. Skip mixed expressions and multi-word phrases.
+function keywordLists(): Plugin {
+  const sizes: Record<string, number> = { css: 744, sql: 493, bash: 226, python: 121 }
+  return {
+    name: 'codex-rc-keyword-lists',
+    apply: 'build',
+    async buildStart() {
+      for (const language of Object.keys(sizes)) {
+        const entry = await this.resolve('highlight.js/lib/languages/' + language)
+        if (!entry?.id.endsWith('/highlight.js/es/languages/' + language + '.js'))
+          this.error('Expected the installed highlight.js module for ' + language)
+      }
+    },
+    enforce: 'pre',
+    transform(source, id) {
+      const language = /\/highlight\.js\/es\/languages\/(\w+)\.js$/.exec(id)?.[1]
+      if (!language || !Object.hasOwn(sizes, language)) return
+      let count = 0
+      const result = source.replace(
+        /^( *const [A-Z_]+ = )\[\n([^\]]+)\n *\]/gm,
+        (declaration, prefix, body: string) => {
+          const words = body
+            .split('\n')
+            .filter((line) => !line.trimStart().startsWith('//'))
+            .map((line) => /^ +(['"])([\w|-]+)\1,?(?: +\/\/.*)?$/.exec(line)?.[2])
+          if (words.length < 12 || words.includes(undefined)) return declaration
+          count += words.length
+          return prefix + JSON.stringify(words.join(' ')) + ".split(' ')"
+        },
+      )
+      if (count !== sizes[language])
+        this.error('Review highlight.js keyword lists for ' + language + ': ' + count)
+      return result
+    },
+  }
+}
+
 // highlight.js embeds its complete JavaScript factory in the TypeScript
 // module. Share the code, but still create a separate grammar for each language.
 function shareJavaScriptGrammar(): Plugin {
@@ -312,6 +350,7 @@ export default defineConfig({
     themeBootstrap(),
     omitBareUrlMatcher(),
     shareJavaScriptGrammar(),
+    keywordLists(),
   ],
   build: {
     sourcemap: false,
@@ -329,13 +368,13 @@ export default defineConfig({
             return 'transcript'
           // Both the connection sheet and the plan dialog load these on demand.
           if (
-            /\/src\/(?:workspace\/(?:PlanActions|PlanToolSettings)\.vue|adapters\/planTool\.ts)(?:\?|$)/.test(
+            /\/src\/(?:workspace\/(?:PlanActions|PlanToolSettings)\.vue|adapters\/planTool\.ts|application\/commands\/usePlanRequest\.ts|domain\/planPrompt\.ts)(?:\?|$)/.test(
               id,
             )
           )
             return 'planControls'
           if (
-            /\/src\/(?:domain\/planRequest\.ts|workspace\/(?:planMode\.ts|ComposerStatus\.vue|PlanModeSwitch\.vue)|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
+            /\/src\/(?:workspace\/(?:ComposerStatus|PlanModeSwitch)\.vue|application\/commands\/usePlanMode\.ts|domain\/planRequest\.ts|WorkingIndicator\.vue|turnTiming\.ts)(?:\?|$)/.test(
               id,
             )
           )

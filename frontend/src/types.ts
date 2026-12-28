@@ -4,7 +4,26 @@ import type { ThreadSummary, Turn, HistoryPage } from './domain/session'
 export * from './domain/session'
 
 export type WireThread = components['schemas']['ThreadSummary']
-export function normalizeHistoryPage(wire: components['schemas']['TargetTranscript']): HistoryPage {
+// Some H108 producers return stored proposals as raw plan items. Only
+// project unambiguous text. Never merge or choose among duplicate IDs.
+function historyReplies(items: components['schemas']['TurnView']['items']) {
+  if (!items.some((item) => item.type === 'plan')) return items
+  const counts = new Map<string, number>()
+  for (const item of items) counts.set(item.id, (counts.get(item.id) ?? 0) + 1)
+  return items.map((item) =>
+    item.type === 'plan' &&
+    item.id &&
+    counts.get(item.id) === 1 &&
+    typeof item.text === 'string' &&
+    item.text.trim()
+      ? { ...item, type: 'agentMessage' }
+      : item,
+  )
+}
+export function normalizeHistoryPage(
+  wire: components['schemas']['TargetTranscript'],
+  mainTranscript = false,
+): HistoryPage {
   if (
     !Array.isArray(wire?.turns) ||
     wire.turns.some(
@@ -20,6 +39,7 @@ export function normalizeHistoryPage(wire: components['schemas']['TargetTranscri
     prefetchOlder: wire.prefetchOlder === true,
     turns: wire.turns.map((turn) => ({
       ...turn,
+      items: mainTranscript ? historyReplies(turn.items) : turn.items,
       status: typeof turn.status === 'string' ? turn.status : 'unknown',
     })) as Turn[],
     nextCursor: wire.nextCursor ?? null,

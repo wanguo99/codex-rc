@@ -506,7 +506,7 @@ export class ApiV2Adapter implements WorkspaceAdapter {
       ? await request<Schema<'TargetTranscript'>>(url, undefined, 'GET', signal, false)
       : await getWhenAvailable<Schema<'TargetTranscript'>>(url, signal, query.onBusy)
     checkThread(ref, page)
-    return normalizeHistoryPage(page)
+    return normalizeHistoryPage(page, true)
   }
   async readActivity(
     ref: SessionRef,

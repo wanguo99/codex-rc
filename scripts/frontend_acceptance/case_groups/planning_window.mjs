@@ -134,16 +134,27 @@ export async function switchSession(p, open, plan, header) {
     [0, true],
   )
 }
+export async function observeReturn(p) {
+  await button(p, '返回会话列表').evaluate((back) => {
+    window.chatRefocused = false
+    document.addEventListener('focusin', ({ target }) => {
+      if (target !== back && target.closest('.chat-header')) window.chatRefocused = true
+    })
+  })
+}
 export async function list(ctx) {
   const id = 'W19-021'
   const p = ctx.page
   await button(p, '展开导航侧栏').waitFor()
+  // Chromium may blur the tapped back button after painting the list.
+  // Keep observing any explicit focus restoration during that transition.
+  await p.waitForFunction(() => !document.activeElement?.closest('.chat-header'))
   check(
     id,
     [
       await p.locator('.session-layers,.plan-window').count(),
       await p.locator('.sessions:visible').count(),
-      await p.evaluate(() => !!document.activeElement?.closest('.chat-header')),
+      await p.evaluate(() => window.chatRefocused || !!document.activeElement?.closest('.chat-header')),
       ctx.commandWrites,
     ],
     [0, 1, false, []],

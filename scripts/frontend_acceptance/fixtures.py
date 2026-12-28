@@ -271,6 +271,7 @@ def adapt(tests: Path):
             'if (["workspace/TaskPlan.vue","workspace/PlanWindow.vue"].includes(path)) '
             'path = path.replace("workspace/", "features/tasks/")',
         )
+    task_mode = (tests.parent / "run/frontend/src/application/commands/usePlanMode.ts").is_file()
     shared = (source / "shared/ui/WorkspacePanel.vue").exists()
     if shared:
         content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
@@ -297,6 +298,8 @@ def adapt(tests: Path):
     ):
         original = path.read_text()
         text = revise(tests, path, original)
+        if task_mode:
+            text = text.replace("/src/workspace/planMode.ts", "/src/application/commands/usePlanMode.ts")
         src = tests.parent / "run/frontend/src"
         if path.name == "decisions-validity.test.mjs" and (src / "adapters/v2/interactions.ts").exists():
             text = text.replace("import('/src/types.ts')", "import('/src/adapters/v2/interactions.ts')")
