@@ -119,13 +119,24 @@ async def attached(w):
             or not success(await w.owner.get(w.thread() + "/control"))["thread"]["attached"]
         ):
             await asyncio.sleep(0.05)
-    w.host.saved.remove(ACTIVE)
+    # Workbench discovery can rescan at any time. The live read must not
+    # depend on a state-DB lookup, but the account scan must still see its root.
+    before = len(w.host.calls("thread/list"))
     check(success(await read(w))["text"] == TEXT[:30000], "live membership")
+    check(
+        not any(p.get("useStateDbOnly") for p in w.host.calls("thread/list")[before:]),
+        "attached detail fell back to the saved catalog",
+    )
     w.host.archive.clear()
     refused(await read(w, archived=True), 404)
+    # Removing the root from the current account is a separate authorization
+    # transition. Wait for discovery to commit it before checking rejection.
+    w.host.saved.remove(ACTIVE)
+    check(success(await w.owner.post(w.base + "/scan"))["total"] == 0, "root still visible")
+    refused(await read(w), 404)
     check(
         len(w.host.calls(DETAIL)) == 1 and len(w.host.calls("thread/resume")) == 1,
-        "live grant excluded archive",
+        "live grant leaked into archive or survived removal",
     )
 
 
