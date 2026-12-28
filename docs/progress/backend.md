@@ -1,6 +1,23 @@
 # Rust 后端进度与专项验证
 
-[第 55 阶段开发交接](backend-handoff.md)列出当前进度、剩余 29 个子阶段和下一批的复核步骤。
+[第 56 阶段开发交接](backend-handoff.md)列出当前进度、剩余 28 个子阶段和下一批的复核步骤。
+
+<a id="p4-04"></a>
+## 2026-12-28 · P4-04 目标编辑与状态竞争
+
+实现 `1fe404be`。复核 612–636。本批新增或复验 25 条记录。累计复核 636/942，已实现 605 项，部分实现 31 项，未进入批次 306 项，待收尾 337 项。
+
+[计量](../../rust/src/sessions/goal_usage.rs)只保存目标修订、时间和一对有效计数。清除后丢弃旧候选。文件回读使用最后一次核对结果。[模式写入](../../rust/src/operations/collaboration.rs)复核目标、原生空闲、模型、权限和活动序号。仅收到匹配的原生设置通知才确认，超时保留未知回执，原修订失效。H084 第二页失败后可用原游标重试。跨父、重复游标和读取中关闭均未返回正文。计划工具回读版本不符后，原账号可人工复核，覆盖时保留用户值与生效值的区别。
+
+Linux x64 断网容器通过 rustfmt、目标 5 项、设置 7 项 Rust 专项。Python 目标、协作、计划工具与管理相关 149 项和原版工作台 task-progress、plan-mode 的 111 项 Chromium 模拟测试通过。首次计量测试在 Python 通知到达途中立即读取，目标区暂不可用，测试解引用空值失败。改为先等控制版本到达再核对两项数值，原有并发失效断言保留。以下专项均双端通过。
+
+```bash
+for test in goal_usage task_progress plan_review goal_files collaboration models capabilities plan_tool; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+```
+
+本批保留 6 项部分实现。创建后观察、末轮、队列、重拟和实际退订分别随对应业务入口复验。无库变更，回退使用 `58f045df` 与升级前独立状态。全量及跨平台留 P4 末。
 
 <a id="p4-03"></a>
 ## 2026-12-28 · P4-03 子代理、计划工具和额度
