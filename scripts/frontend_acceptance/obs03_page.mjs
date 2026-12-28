@@ -80,13 +80,37 @@ try {
       },
       { target: targets[i], epoch: epochs[i], owner, id },
     )
+  // Some simulated touch browsers report zero maxTouchPoints. Check each
+  // actual catalog activation instead of inferring the input from that hint.
+  await page.evaluate(() => {
+    const state = { pointers: [], starts: 0, ends: 0, points: navigator.maxTouchPoints }
+    window.obs03Input = state
+    for (const type of ['pointerdown', 'touchstart', 'touchend']) {
+      document.addEventListener(
+        type,
+        (event) => {
+          if (!event.isTrusted || !event.target.closest?.('.thread-row')) return
+          if (type === 'pointerdown') state.pointers.push(event.pointerType)
+          else if (type === 'touchstart') state.starts++
+          else state.ends++
+        },
+        true,
+      )
+    }
+  })
+  let selections = 0
   async function checkView() {
     assert.deepEqual(page.viewportSize(), viewport)
+    const input = await page.evaluate(() => window.obs03Input)
+    assert.deepEqual(input.pointers, Array(selections).fill(mobile ? 'touch' : 'mouse'))
+    assert.equal(input.starts, mobile ? selections : 0)
+    assert.equal(input.ends, mobile ? selections : 0)
+    if (!mobile || engine === 'chromium') assert.equal(Boolean(input.points), mobile)
     assert.ok(
       await page.evaluate(
         (touch) =>
           document.querySelector('.workspace')?.classList.contains('mobile-layout') === touch &&
-          Boolean(navigator.maxTouchPoints) === touch,
+          matchMedia('(pointer: coarse)').matches === touch,
         mobile,
       ),
     )
@@ -114,6 +138,7 @@ try {
   const title = await row(labels[0]).locator('.session-title-text').innerText()
   const titles = labels.map((label) => title.replace(labels[0], label))
   const open = async (i, expected) => {
+    selections++
     const [response] = await Promise.all([
       page.waitForResponse((r) => history(r) && r.url().includes('/targets/' + targets[i] + '/')),
       mobile ? row(titles[i]).tap() : row(titles[i]).click(),
@@ -251,6 +276,7 @@ try {
       attempts,
       sameIdentity: true,
       sameThread: true,
+      input: await page.evaluate(() => window.obs03Input),
     },
     null,
   )
