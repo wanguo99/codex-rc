@@ -1,6 +1,24 @@
 # Rust 后端进度与专项验证
 
-[第 57 阶段开发交接](backend-handoff.md)列出当前进度、剩余 27 个子阶段和下一批的复核步骤。
+[第 58 阶段开发交接](backend-handoff.md)列出当前进度、剩余 26 个子阶段和下一批的复核步骤。
+
+<a id="p4-06"></a>
+## 2026-12-28 · P4-06 创建并开始与目标重拟
+
+实现 `1846fcc3`。复核 649–660。本批新增或复验 12 条记录。累计复核 660/942，已实现 635 项，部分实现 25 项，未进入批次 282 项，待收尾 307 项。
+
+[空闲检查](../../rust/src/operations/idle.rs)在同一所有者、工作区、代次及会话内排除消息预约，持锁核对派发点，等待期间不占用同步锁。保留输入时间、设置、队列、目标和轮次变化点，启动消息在最终派发前再核对文件和原生状态。[预检](../../rust/src/catalog/plan_release.rs)遇到过期目录或接入缓冲停止。
+
+Linux x64 断网构建、格式检查及消息单测 1 项通过。下列六组双端专项通过，含八种启动结果、同值设置通知、应答先到、竞争通知、长改长、读文件期间排队、同秒变更、末轮和游标异常。原工作台讨论与预检浏览器测试 19 项通过。
+
+```bash
+for test in goal_start goal_replace first_mode release_check collaboration adoption; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+(cd frontend && node --test --test-name-pattern="Plan: update request|Plan: message preflight" tests/workspace/plan-mode.mjs)
+```
+
+F18-071、072 的 H100 提交校验待复验。回退使用 `823a13be` 与运行前状态快照，未变更表结构。
 
 <a id="p4-05"></a>
 ## 2026-12-28 · P4-05 目标生命周期与模式切换
