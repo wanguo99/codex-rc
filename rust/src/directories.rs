@@ -2,7 +2,7 @@
 //! or an SFTP selection bound to the device, connection epoch and exact path.
 use crate::{
     auth::User,
-    catalog::{listing, page},
+    catalog::{catalog_page, listing},
     connections::{Live, live},
     crypto, sessions,
     ssh::SFTP,
@@ -161,7 +161,7 @@ pub async fn selected(
         params["cwd"] = json!(cwd);
         params["useStateDbOnly"] = json!(true);
         let response = l.rpc.call("thread/list", params).await?;
-        if !page(&response)?
+        if !catalog_page(&response)?
             .0
             .iter()
             .any(|v| sessions::root(v) && v["cwd"] == cwd && sessions::ident(&v["id"]).is_ok())
@@ -194,7 +194,7 @@ async fn candidates(
     let mut params = listing(100, cursor);
     params["useStateDbOnly"] = json!(true);
     let response = l.rpc.call("thread/list", params).await?;
-    let (rows, next) = page(&response)?;
+    let (rows, next) = catalog_page(&response)?;
     let win = l.target.binding.pin.os == Os::Windows;
     let mut paths = Vec::new();
     for row in rows {

@@ -130,7 +130,9 @@ impl Live {
             && self.authorized_key(other.dedicated.as_ref())
     }
     pub fn book(&self) -> Api<std::sync::MutexGuard<'_, Book>> {
-        self.data.lock().map_err(|_| INTERNAL)
+        let mut book = self.data.lock().map_err(|_| INTERNAL)?;
+        book.purge_held();
+        Ok(book)
     }
     pub fn usable(&self) -> bool {
         !self.closed.is_cancelled()
@@ -1013,7 +1015,13 @@ fn monitor(
                     // A failed read does not establish an account transition.
                     Err(rpc::ACCOUNT | rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => continue,
                     Err(error) => Err(error),
-                    Ok(()) => catalog::scan(&app, &user, &live).await,
+                    Ok(()) => match catalog::scan(&app, &user, &live).await {
+                        Ok(_) => Ok(()),
+                        // Invalid directory pages hide the projection. They do
+                        // not prove that the authenticated transport was lost.
+                        Err(rpc::NATIVE | BUSY) if live.usable() => continue,
+                        Err(error) => Err(error),
+                    },
                 };
                 if result.is_ok() && !live.initial_scan.is_cancelled() {
                     live.initial_scan.cancel();

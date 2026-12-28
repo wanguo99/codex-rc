@@ -54,15 +54,12 @@ pub(super) async fn read(app: &App, user: &User, target: &str, id: &str, l: &Liv
     params["useStateDbOnly"] = json!(true);
     l.identity().await?;
     let page_data = l.rpc.call("thread/list", params).await?;
-    let (rows, _) = page(&page_data)?;
+    let (rows, _) = catalog_page(&page_data)?;
     let [row] = rows else {
         return Err(if rows.is_empty() { MISSING } else { NATIVE });
     };
     if !sessions::root(row) || row["id"] != id {
         return Err(MISSING);
-    }
-    if !sessions::valid(row, id) {
-        return Err(NATIVE);
     }
     l.identity().await?;
     live(app, user, target, Some(&l.epoch)).await?;

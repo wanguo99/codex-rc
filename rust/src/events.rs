@@ -13,7 +13,8 @@ use axum::{
     http::HeaderMap,
     response::{IntoResponse, Response},
 };
-use serde::Deserialize;
+mod client;
+use client::{Frame, Selection};
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, Mutex},
@@ -22,7 +23,6 @@ use std::{
 use tokio::time::{Instant, interval, timeout};
 
 const TRANSPORT_LIMIT: usize = 128 * 1024;
-const WORKBENCH_CHARS: usize = 2048;
 
 pub(crate) const OWNER_LIMIT: usize = 12;
 
@@ -87,7 +87,6 @@ pub async fn upgrade(
         return Err(DENIED);
     }
     user.recheck(&app).await?;
-    app.limits.take(format!("events:{}", user.device), 30, 60)?;
     // Include upgrades handed to hyper even before its callback starts.
     let stream = app.hub.watchers.enter(&user.id, &user.device)?;
     let workbench = app.workbenches.token();
@@ -100,15 +99,12 @@ pub async fn upgrade(
             let _stream = stream;
             let _workbench = workbench;
             let _writer = writer;
-            let finished = tokio::select! {
-                biased;
-                _ = app.update.notified() => None,
-                _ = app.draining.cancelled() => Some(Ok(())),
-                result = async {
-                    connections::restore(app.clone(), user.clone());
-                    serve(&app, user.clone(), &mut socket).await
-                } => Some(result),
-            };
+            let finished = while_running(
+                app.update.notified(),
+                app.draining.cancelled(),
+                serve(&app, user.clone(), &mut socket),
+            )
+            .await;
             if let Some(result) = finished {
                 let close = match result {
                     Err(auth::SESSION_CHANGED | AUTH | DENIED | BAD) => Some(1008),
@@ -139,6 +135,21 @@ pub async fn upgrade(
         .into_response())
 }
 
+// Keep the work future lazy: an upgrade arriving after the update signal
+// must never start restoration or send an ordinary version snapshot.
+async fn while_running(
+    updating: impl Future<Output = ()>,
+    draining: impl Future<Output = ()>,
+    workbench: impl Future<Output = Api<()>>,
+) -> Option<Api<()>> {
+    tokio::select! {
+        biased;
+        _ = updating => None,
+        _ = draining => Some(Ok(())),
+        result = workbench => Some(result),
+    }
+}
+
 async fn notify_update(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
     for frame in update_frames(user.refresh_stream(app).await.is_ok()) {
         socket.send(frame).await.map_err(|_| STALE)?;
@@ -163,17 +174,10 @@ fn update_frames(authorized: bool) -> impl Iterator<Item = Message> {
     notice.into_iter().chain([close])
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Selection {
-    target: String,
-    epoch: String,
-    thread_id: String,
-}
-
 #[derive(Default)]
 struct Stream {
     selected: Option<Selection>,
+    activity: bool,
     subscription: u64,
     sent: Option<Vec<Value>>,
     versions: Value,
@@ -228,39 +232,40 @@ fn diff(previous: &[Value], current: &[Value]) -> Option<Vec<Value>> {
 
 impl Stream {
     /// Return true only for a new subscription that needs an initial snapshot.
-    async fn receive(&mut self, socket: &mut WebSocket, raw: &str) -> Api<bool> {
-        let frame: Value = serde_json::from_str(raw).map_err(|_| BAD)?;
-        match frame["type"].as_str() {
-            Some("workbench.ping") => {
-                let seq = frame["sequence"].as_u64().ok_or(BAD)?;
+    async fn receive(&mut self, socket: &mut WebSocket, frame: Frame) -> Api<bool> {
+        match frame {
+            Frame::Ping { sequence } => {
                 send(
                     socket,
-                    json!({
-                        "type": "workbench.pong", "schemaVersion": 2, "sequence": seq
-                    }),
+                    json!({"type":"workbench.pong","schemaVersion":2,"sequence":sequence}),
                 )
                 .await?;
                 Ok(false)
             }
-            Some("workbench.visibility") if frame["visible"].is_boolean() => Ok(false),
-            Some("transcript.subscribe") => {
-                let n = frame["subscription"]
-                    .as_u64()
-                    .filter(|n| *n > self.subscription)
-                    .ok_or(BAD)?;
-                self.selected = serde_json::from_value(frame["scope"].clone()).map_err(|_| BAD)?;
-                self.subscription = n;
+            Frame::Visibility { .. } => Ok(false),
+            Frame::Subscribe {
+                subscription,
+                scope,
+                activity,
+                ..
+            } => {
+                if subscription <= self.subscription {
+                    return Ok(false);
+                }
+                self.selected = scope;
+                self.activity = activity;
+                self.subscription = subscription;
                 self.sent = None;
                 self.token_version = None;
                 Ok(true)
             }
-            _ => Err(BAD),
         }
     }
 
     async fn publish(&mut self, app: &App, user: &User, socket: &mut WebSocket) -> Api<()> {
         let mut versions = json!({});
         let mut selected = None;
+        let mut attached = false;
         for t in targets::list(app, user).await? {
             let Some(l) = app.hub.current(&t)? else {
                 continue;
@@ -275,9 +280,11 @@ impl Stream {
                 && s.target == t.id
                 && s.epoch == l.epoch
                 && let Some(thread) = book.threads.get(&s.thread_id).filter(|t| t.attached)
-                && self.token_version != Some(thread.tokens)
             {
-                selected = Some((l.clone(), thread.tokens, thread.live_turns()));
+                attached = true;
+                if self.token_version != Some(thread.tokens) {
+                    selected = Some((l.clone(), thread.tokens, thread.live_turns()));
+                }
             }
         }
         if versions != self.versions {
@@ -291,14 +298,42 @@ impl Stream {
         if let Some((l, version, turns)) = selected
             && let Some(s) = &self.selected
         {
-            let change = self.sent.as_ref().and_then(|prev| diff(prev, &turns));
+            let change = self
+                .token_version
+                .and(self.sent.as_ref())
+                .and_then(|prev| diff(prev, &turns));
             let reset = change.is_none();
             let frame = json!({"type":"transcript.live","schemaVersion":2,"targetId":s.target,"epoch":s.epoch,
                 "threadId":s.thread_id,"subscription":self.subscription,"reset":reset,"turns":change.as_ref().unwrap_or(&turns)});
             l.recheck(app, user).await?;
+            // An intervening scan may have quarantined or detached this
+            // thread while authorization was being checked.
+            if !l
+                .book()?
+                .threads
+                .get(&s.thread_id)
+                .is_some_and(|t| t.attached && t.tokens == version)
+            {
+                return Ok(());
+            }
             send(socket, frame).await?;
             self.token_version = Some(version);
             self.sent = Some(turns);
+        } else if let Some(s) = &self.selected
+            && !attached
+            && (self.sent.is_none() || self.token_version.is_some())
+        {
+            // An unknown or no longer readable selection has no private
+            // content. Forget any old baseline before a later reattachment.
+            let mut frame = json!({"type":"transcript.live","schemaVersion":2,"targetId":s.target,"epoch":s.epoch,
+                "threadId":s.thread_id,"subscription":self.subscription,"reset":true,"turns":[]});
+            if self.activity {
+                frame["activity"] = Value::Null;
+            }
+            user.recheck(app).await?;
+            send(socket, frame).await?;
+            self.token_version = None;
+            self.sent = Some(Vec::new());
         }
         Ok(())
     }
@@ -317,13 +352,17 @@ async fn send(socket: &mut WebSocket, value: Value) -> Api<()> {
 async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
     let mut changes = app.hub.changes.subscribe();
     let mut stream = Stream::default();
-    let mut tick = interval(Duration::from_secs(10));
+    let mut tick = interval(Duration::from_secs(2));
+    tick.tick().await;
     let mut last = Instant::now();
     let mut dirty = true;
     loop {
         if dirty {
             changes.borrow_and_update();
             user.refresh_stream(app).await?;
+            if stream.versions.is_null() {
+                connections::restore(app.clone(), user.clone());
+            }
             stream.publish(app, &user, socket).await?;
             dirty = false;
             last = Instant::now();
@@ -338,12 +377,13 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
             }
             frame = socket.recv() => match frame {
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
-                Some(Ok(Message::Text(raw))) if raw.chars().take(WORKBENCH_CHARS+1).count() <= WORKBENCH_CHARS => {
+                Some(Ok(Message::Text(raw))) => {
+                    let frame = client::parse(&raw)?;
                     user.refresh_stream(app).await?;
                     user.limit(app)?;
-                    dirty = stream.receive(socket, &raw).await?;
+                    dirty = stream.receive(socket, frame).await?;
                 }
-                Some(Ok(Message::Binary(_) | Message::Text(_))) => return Err(BAD),
+                Some(Ok(Message::Binary(_))) => return Err(BAD),
                 _ => return Ok(()),
             }
         }
@@ -353,6 +393,17 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket) -> Api<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn update_preempts_restoration_even_when_draining() {
+        assert!(
+            while_running(async {}, async {}, async {
+                panic!("restored during update")
+            })
+            .await
+            .is_none()
+        );
+    }
+
     #[test]
     fn concurrent_stream_limits_release_on_drop() {
         let streams = Watchers::default();

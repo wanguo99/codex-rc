@@ -635,7 +635,7 @@ fn created(l: &Live, row: &Value, cwd: &str) -> Api<String> {
         return Err(rpc::NATIVE);
     }
     let mut book = l.book()?;
-    if book.threads.contains_key(id) {
+    if book.threads.contains_key(id) || book.held.contains_key(id) {
         return Err(STALE);
     }
     let mut t = Thread::new(row);

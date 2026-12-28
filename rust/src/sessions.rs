@@ -7,36 +7,76 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 pub fn ident(v: &Value) -> Api<&str> {
     v.as_str()
         .filter(|v| {
-            !v.is_empty() && v.len() <= 128 && v.trim() == *v && !v.chars().any(char::is_control)
+            !v.is_empty()
+                && v.chars().count() <= 128
+                && v.trim() == *v
+                && !v.chars().any(char::is_control)
         })
         .ok_or(NATIVE)
 }
-pub fn root(v: &Value) -> bool {
-    matches!(
-        v["source"].as_str(),
-        Some("cli" | "vscode" | "exec" | "appServer" | "unknown")
-    ) && v["parentThreadId"].is_null()
-        && v["attachedToThreadId"].is_null()
-        && !v["ephemeral"]
-            .as_bool()
-            .unwrap_or(!v["ephemeral"].is_null())
-        && v["archived"] != true
+/// Thread ids are opaque native keys. The length bound is in Unicode
+/// characters, including when a directory row references another thread.
+pub fn thread_id(v: &Value) -> Api<&str> {
+    v.as_str()
+        .filter(|s| !s.is_empty() && s.trim() == *s && s.chars().count() <= 128)
+        .ok_or(NATIVE)
 }
-pub fn valid(v: &Value, id: &str) -> bool {
-    root(v)
-        && v["id"] == id
+
+pub fn metadata(row: &Value) -> bool {
+    let valid_id = |v: &Value| thread_id(v).is_ok();
+    let status = &row["status"];
+    let source = &row["source"];
+    let git = &row["gitInfo"];
+    valid_id(&row["id"])
         && matches!(
-            v["status"]["type"].as_str(),
+            status["type"].as_str(),
             Some("idle" | "active" | "notLoaded" | "systemError")
         )
-        && v["cwd"]
-            .as_str()
-            .is_some_and(|s| !s.is_empty() && s.len() <= 16384)
-        && (v["canAcceptDirectInput"].is_null() || v["canAcceptDirectInput"].is_boolean())
-        && (v["status"]["activeFlags"].is_null()
-            || v["status"]["activeFlags"]
-                .as_array()
-                .is_some_and(|items| items.iter().all(Value::is_string)))
+        && status.get("activeFlags").is_none_or(|flags| {
+            flags.as_array().is_some_and(|items| {
+                items
+                    .iter()
+                    .all(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+            })
+        })
+        && (matches!(
+            source.as_str(),
+            Some("cli" | "vscode" | "exec" | "appServer" | "unknown")
+        ) || source.get("subAgent").is_some()
+            || source["custom"].is_string())
+        && row.get("ephemeral").is_none_or(Value::is_boolean)
+        && (row["canAcceptDirectInput"].is_null() || row["canAcceptDirectInput"].is_boolean())
+        && ["parentThreadId", "attachedToThreadId", "forkedFromId"]
+            .iter()
+            .all(|&k| row[k].is_null() || valid_id(&row[k]))
+        && [
+            "model",
+            "modelProvider",
+            "reasoningEffort",
+            "cwd",
+            "name",
+            "preview",
+        ]
+        .iter()
+        .all(|&k| row[k].is_null() || row[k].is_string())
+        && ["updatedAt", "recencyAt"]
+            .iter()
+            .all(|&k| row[k].is_null() || row[k].is_i64() || row[k].is_f64())
+        && (git.is_null()
+            || (git.is_object() && (git["branch"].is_null() || git["branch"].is_string())))
+}
+
+/// Selection happens after metadata validation, even for excluded children.
+pub fn root(v: &Value) -> bool {
+    v["parentThreadId"].is_null()
+        && v["attachedToThreadId"].is_null()
+        && v["source"].get("subAgent").is_none()
+        && v["ephemeral"] != true
+        && v["archived"] != true
+}
+
+pub fn valid(v: &Value, id: &str) -> bool {
+    v["id"] == id && metadata(v) && root(v)
 }
 
 fn cropped(text: &str, max: usize) -> String {
@@ -148,6 +188,7 @@ impl Thread {
             "name",
             "cwd",
             "preview",
+            "gitInfo",
             "source",
             "updatedAt",
             "createdAt",
@@ -235,7 +276,13 @@ impl Thread {
             .unwrap_or("未命名会话");
         let keys = self.pending.keys().collect::<Vec<_>>();
         let attention = !keys.is_empty() || self.waiting() || self.uncertain;
-        json!({"id":d["id"],"title":cropped(title,240),"cwd":d["cwd"],"source":d["source"],
+        let cwd = d["cwd"]
+            .as_str()
+            .filter(|s| s.chars().count() <= 4096)
+            .unwrap_or_default();
+        let source = d["source"].as_str().unwrap_or("custom");
+        json!({"id":d["id"],"title":cropped(title,240),"cwd":cwd,"source":source,
+            "gitBranch":d["gitInfo"]["branch"],
             "status":if self.attached{d["status"]["type"].as_str().unwrap_or("notLoaded")}else{"notLoaded"},
             "flags":if self.attached{d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
             "updatedAt":d["updatedAt"].as_f64().unwrap_or_default(),"initialCreatedAt":d["createdAt"].as_i64(),
@@ -479,6 +526,10 @@ pub(crate) type QuotaCache = tokio::sync::Mutex<Option<(std::time::Instant, &'st
 pub struct Book {
     pub(crate) quota: std::sync::Arc<QuotaCache>,
     pub threads: HashMap<String, Thread>,
+    // Hidden from every read, subscription and write. Keep the original
+    // attachment briefly to correlate a resolution during a failed scan.
+    pub(crate) held: HashMap<String, (tokio::time::Instant, Thread)>,
+    pub(crate) scan_incomplete: bool,
     /// Fence a saved-row lookup if a native removal arrives during the read.
     pub removals: u64,
     pub revision: u64,
@@ -490,6 +541,16 @@ pub struct Book {
     pub resolved: Vec<(String, crate::interaction::Submission)>,
 }
 impl Book {
+    pub(crate) fn purge_held(&mut self) {
+        let now = tokio::time::Instant::now();
+        self.held.retain(|_, (deadline, _)| *deadline > now);
+    }
+    pub(crate) fn hide(&mut self, id: &str) {
+        if let Some(thread) = self.threads.remove(id) {
+            let until = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+            self.held.insert(id.to_owned(), (until, thread));
+        }
+    }
     pub fn changed(&mut self) {
         self.revision += 1;
         self.catalog += 1;
@@ -519,7 +580,7 @@ impl Book {
         let Some(method) = frame["method"].as_str() else {
             return false;
         };
-        let Ok(id) = ident(&p["threadId"]).or_else(|_| ident(&p["thread"]["id"])) else {
+        let Ok(id) = thread_id(&p["threadId"]).or_else(|_| thread_id(&p["thread"]["id"])) else {
             return false;
         };
         if matches!(
@@ -528,13 +589,18 @@ impl Book {
         ) || (method == "thread/status/changed" && p["status"]["type"] == "notLoaded")
         {
             self.removals = self.removals.wrapping_add(1);
-            if self.threads.remove(id).is_some() {
+            if self.threads.remove(id).is_some() || self.held.remove(id).is_some() {
                 self.changed();
                 return true;
             }
             return false;
         }
-        let Some(t) = self.threads.get_mut(id) else {
+        let Some(t) = self.threads.get_mut(id).or_else(|| {
+            self.held
+                .get_mut(id)
+                .filter(|(until, _)| *until > tokio::time::Instant::now())
+                .map(|(_, t)| t)
+        }) else {
             return false;
         };
         if frame.get("id").is_some() {

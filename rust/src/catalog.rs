@@ -20,6 +20,8 @@ use std::collections::{BTreeSet, HashSet};
 mod aggregate;
 mod control;
 mod quota;
+mod scan;
+pub use scan::scan;
 
 pub fn page(value: &Value) -> Api<(&[Value], Option<String>)> {
     let data = value["data"].as_array().ok_or(NATIVE)?;
@@ -29,12 +31,27 @@ pub fn page(value: &Value) -> Api<(&[Value], Option<String>)> {
         Some(
             value["nextCursor"]
                 .as_str()
-                .filter(|s| !s.is_empty() && s.len() <= 4096)
+                .filter(|s| !s.trim().is_empty() && s.chars().count() <= 4096)
                 .ok_or(NATIVE)?
                 .to_owned(),
         )
     };
     Ok((data, cursor))
+}
+
+pub(crate) fn catalog_page(value: &Value) -> Api<(&[Value], Option<String>)> {
+    let (data, cursor) = page(value)?;
+    if !data.iter().all(sessions::metadata) {
+        return Err(NATIVE);
+    }
+    Ok((data, cursor))
+}
+
+fn advance(seen: &mut HashSet<String>, next: String) -> Api<String> {
+    if seen.len() >= 1024 || !seen.insert(next.clone()) {
+        return Err(NATIVE);
+    }
+    Ok(next)
 }
 
 pub fn listing(limit: usize, position: Option<String>) -> Value {
@@ -46,7 +63,7 @@ pub async fn loaded(l: &Live) -> Api<BTreeSet<String>> {
     let mut ids = BTreeSet::new();
     let mut seen = HashSet::new();
     let mut cursor = None;
-    for _ in 0..32 {
+    loop {
         let result = l
             .rpc
             .call("thread/loaded/list", json!({"limit":100,"cursor":cursor}))
@@ -56,50 +73,45 @@ pub async fn loaded(l: &Live) -> Api<BTreeSet<String>> {
             return Err(NATIVE);
         }
         for row in rows {
-            ids.insert(ident(row)?.to_owned());
+            ids.insert(sessions::thread_id(row)?.to_owned());
         }
         let Some(next) = next else { return Ok(ids) };
-        if !seen.insert(next.clone()) {
-            break;
-        }
-        cursor = Some(next);
+        cursor = Some(advance(&mut seen, next)?);
     }
-    Err(NATIVE)
 }
 
-async fn accessible(l: &Live, ids: &[&str]) -> Api<Vec<Value>> {
+async fn accessible(l: &Live, ids: &[&str], include_children: bool) -> Api<Vec<Value>> {
     let mut params = listing(100, None);
     params["includedThreadIds"] = json!(ids);
+    if include_children {
+        params["sourceKinds"]
+            .as_array_mut()
+            .ok_or(NATIVE)?
+            .push(json!("subAgentThreadSpawn"));
+    }
     let mut seen = HashSet::new();
     let mut rows = Vec::new();
-    for _ in 0..16 {
+    loop {
         let result = l.rpc.call("thread/list", params.clone()).await?;
-        let (data, next) = page(&result)?;
+        let (data, next) = catalog_page(&result)?;
         if data.len() > 100 {
             return Err(NATIVE);
         }
         for row in data {
-            let id = ident(&row["id"])?;
+            let id = sessions::thread_id(&row["id"])?;
             if !ids.contains(&id) {
-                return Err(NATIVE);
-            }
-            if sessions::root(row) && !sessions::valid(row, id) {
                 return Err(NATIVE);
             }
             rows.push(row.clone());
         }
         let Some(next) = next else { return Ok(rows) };
-        if !seen.insert(next.clone()) {
-            break;
-        }
-        params["cursor"] = json!(next);
+        params["cursor"] = json!(advance(&mut seen, next)?);
     }
-    Err(NATIVE)
 }
 
 pub async fn review(l: &Live, id: &str) -> Api<Value> {
     l.identity().await?;
-    let mut rows = accessible(l, &[id]).await?;
+    let mut rows = accessible(l, &[id], false).await?;
     if rows.is_empty()
         && l.book()?
             .threads
@@ -160,7 +172,7 @@ async fn latest(l: &Live, id: &str, initial: Option<Value>) -> Api<Option<Value>
 pub async fn attach(l: &Live, id: &str, meta: &Value, guard: Guard) -> Api<()> {
     {
         let mut book = l.book()?;
-        if book.threads.contains_key(id) {
+        if book.threads.contains_key(id) || book.held.contains_key(id) {
             return Err(STALE);
         }
         book.threads.insert(id.into(), Thread::new(meta));
@@ -177,7 +189,7 @@ pub async fn attach(l: &Live, id: &str, meta: &Value, guard: Guard) -> Api<()> {
                 Some(guard),
             )
             .await?;
-        let data = response["thread"].take();
+        let data = response.get_mut("thread").ok_or(NATIVE)?.take();
         if !sessions::valid(&data, id) || data["status"]["type"] == "notLoaded" {
             return Err(NATIVE);
         }
@@ -203,85 +215,6 @@ pub async fn attach(l: &Live, id: &str, meta: &Value, guard: Guard) -> Api<()> {
     result
 }
 
-pub async fn scan(app: &App, user: &User, l: &Live) -> Api<()> {
-    let ids = loaded(l).await?;
-    let mut allowed = BTreeSet::new();
-    let mut materialized = BTreeSet::new();
-    for chunk in ids
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .chunks(100)
-    {
-        for row in accessible(l, chunk).await? {
-            let key = ident(&row["id"])?;
-            materialized.insert(key.to_owned());
-            if sessions::root(&row) {
-                allowed.insert(key.to_owned());
-            }
-        }
-    }
-    {
-        let mut book = l.book()?;
-        let len = book.threads.len();
-        for (key, t) in &mut book.threads {
-            if materialized.contains(key) {
-                t.created_here = false;
-            }
-            if t.created_here && t.attached && ids.contains(key) {
-                allowed.insert(key.clone());
-            }
-        }
-        book.threads.retain(|id, _| allowed.contains(id));
-        if len != book.threads.len() {
-            book.changed();
-            l.wake();
-        }
-    }
-    for id in allowed {
-        let start = l.book()?.threads.get(&id).map(|t| t.version);
-        let row = read(l, &id).await?;
-        if row["status"]["type"] == "notLoaded" {
-            let mut book = l.book()?;
-            if book.threads.remove(&id).is_some() {
-                book.changed();
-                l.wake();
-            }
-            continue;
-        }
-        if let Some(version) = start {
-            let mut book = l.book()?;
-            if let Some(t) = book.threads.get_mut(&id)
-                && t.version == version
-            {
-                t.update(&row);
-                if t.version != version {
-                    book.changed();
-                    l.wake();
-                }
-            }
-        } else {
-            if l.target.manually_offline() {
-                // An explicit reconnect verifies the old marker and grant before
-                // publishing. Only the transaction after successful verification clears it.
-                if crate::targets::get(app, user, &l.target.id).await? != l.target {
-                    return Err(STALE);
-                }
-                l.target.binding.check(&app.cfg, &user.id)?;
-            } else if l.target.is_enrolling() {
-                l.check_enrollment(app, user).await?;
-            } else {
-                l.check(app, user).await?;
-            }
-            if !l.usable() {
-                return Err(STALE);
-            }
-            attach(l, &id, &row, guard_active(l.closed.clone())).await?;
-        }
-    }
-    Ok(())
-}
-
 /// Unlike the full discovery pass, this probe cannot attach or wake a
 /// thread. A malformed page is never proof of access or an empty catalog.
 pub async fn verify_catalog(rpc: &crate::rpc::Rpc) -> Api<Option<bool>> {
@@ -304,70 +237,12 @@ pub async fn verify_catalog(rpc: &crate::rpc::Rpc) -> Api<Option<bool>> {
 }
 
 fn probe_page(value: &Value) -> Option<Option<bool>> {
-    let rows = value["data"].as_array()?;
-    let cursor = &value["nextCursor"];
-    if !cursor.is_null()
-        && !cursor
-            .as_str()
-            .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 4096)
-    {
-        return None;
-    }
-    if !rows.iter().all(probe_row) {
-        return None;
-    }
+    let (rows, cursor) = catalog_page(value).ok()?;
     Some(if rows.is_empty() {
-        cursor.is_null().then_some(true)
+        cursor.is_none().then_some(true)
     } else {
         Some(false)
     })
-}
-
-fn probe_row(row: &Value) -> bool {
-    let valid_id = |v: &Value| {
-        v.as_str()
-            .is_some_and(|s| !s.is_empty() && s.trim() == s && s.chars().count() <= 128)
-    };
-    let status = &row["status"];
-    let source = &row["source"];
-    let git = &row["gitInfo"];
-    valid_id(&row["id"])
-        && matches!(
-            status["type"].as_str(),
-            Some("idle" | "active" | "notLoaded" | "systemError")
-        )
-        && status.get("activeFlags").is_none_or(|flags| {
-            flags.as_array().is_some_and(|items| {
-                items
-                    .iter()
-                    .all(|v| v.as_str().is_some_and(|s| !s.is_empty()))
-            })
-        })
-        && (matches!(
-            source.as_str(),
-            Some("cli" | "vscode" | "exec" | "appServer" | "unknown")
-        ) || source.get("subAgent").is_some()
-            || source["custom"].is_string())
-        && row.get("ephemeral").is_none_or(Value::is_boolean)
-        && (row["canAcceptDirectInput"].is_null() || row["canAcceptDirectInput"].is_boolean())
-        && ["parentThreadId", "attachedToThreadId", "forkedFromId"]
-            .iter()
-            .all(|&k| row[k].is_null() || valid_id(&row[k]))
-        && [
-            "model",
-            "modelProvider",
-            "reasoningEffort",
-            "cwd",
-            "name",
-            "preview",
-        ]
-        .iter()
-        .all(|&k| row[k].is_null() || row[k].is_string())
-        && ["updatedAt", "recencyAt"]
-            .iter()
-            .all(|&k| row[k].is_null() || row[k].is_i64() || row[k].is_f64())
-        && (git.is_null()
-            || (git.is_object() && (git["branch"].is_null() || git["branch"].is_string())))
 }
 
 fn project(l: &Live, rows: Option<Vec<Value>>, next: Option<String>) -> Api<Value> {
@@ -404,7 +279,7 @@ fn project(l: &Live, rows: Option<Vec<Value>>, next: Option<String>) -> Api<Valu
         values
     };
     Ok(
-        json!({"targetId":l.target.id,"epoch":l.epoch,"threads":threads,"nextCursor":next,"loadedIds":loaded,"loadedComplete":l.initial_scan.is_cancelled()}),
+        json!({"targetId":l.target.id,"epoch":l.epoch,"threads":threads,"nextCursor":next,"loadedIds":loaded,"loadedComplete":l.initial_scan.is_cancelled() && !book.scan_incomplete}),
     )
 }
 async fn active(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
@@ -470,7 +345,7 @@ async fn history_page(
             .read(config, revision, key, async move {
                 let l = entry;
                 let result = l.rpc.call("thread/list", params).await?;
-                let (data, next) = page(&result)?;
+                let (data, next) = catalog_page(&result)?;
                 if data.len() > limit {
                     return Err(NATIVE);
                 }
@@ -478,9 +353,6 @@ async fn history_page(
                 for row in data {
                     if !sessions::root(row) {
                         continue;
-                    }
-                    if !sessions::valid(row, ident(&row["id"])?) {
-                        return Err(NATIVE);
                     }
                     rows.push(row.clone());
                 }
@@ -655,7 +527,7 @@ async fn pending(State(app): State<App>, user: User, Path(target): Path<String>)
                 "pendingKeys":s["pendingKeys"],"pendingUncertain":s["pendingUncertain"],"blockingAttention":s["blockingAttention"]}));
         }
         Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"revision":book.last_seq,"items":rows,"complete":l.initial_scan.is_cancelled()}),
+            json!({"targetId":target,"epoch":l.epoch,"revision":book.last_seq,"items":rows,"complete":l.initial_scan.is_cancelled() && !book.scan_incomplete}),
         ))
     })
     .await
@@ -730,14 +602,10 @@ async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>)
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Native, async {
         let _guard = l.serial.write().await;
-        let before = l.book()?.threads.keys().cloned().collect::<HashSet<_>>();
         l.identity().await?;
-        scan(&app, &user, &l).await?;
-        let after = l.book()?.threads.keys().cloned().collect::<HashSet<_>>();
-        Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"added":after.difference(&before).count(),
-        "removed":before.difference(&after).count(),"total":after.len(),"unreadable":0}),
-        ))
+        let report = scan(&app, &user, &l).await?;
+        Ok(Json(json!({"targetId":target, "epoch":l.epoch, "added":report.added, "removed": report.removed,
+            "total":report.total, "unreadable":report.unreadable})))
     })
     .await
 }
