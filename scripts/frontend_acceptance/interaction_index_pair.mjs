@@ -2,7 +2,7 @@
 // Replace or delay only its delivery to this browser. Never submit the draft.
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
-import { narrow, button, pair, check } from './registry_fixture.mjs'
+import { api, narrow, button, pair, check } from './registry_fixture.mjs'
 import { client, ids, one, latest, completeIndex, until, stage } from './interaction_pair.mjs'
 
 const busy = process.env.RC_TASK_SCENARIO === 'busy'
@@ -40,7 +40,7 @@ async function run(p) {
     quiet(p)
   const notice = (text) => alert.filter({ hasText: 'alpha · 待处理列表未更新（' + text + '）' })
   const url = p.base + '/pending'
-  const reads = []
+  const { reads, waitForRead } = await indexReads(page)
   const intercepted = async (route) => {
     const req = route.request()
     if (req.method() !== 'GET' || req.headers()['x-rc-device'] !== device) return route.abort()
@@ -66,7 +66,7 @@ async function run(p) {
   }
   await page.route(url, intercepted)
   async function phase(index) {
-    await until(() => reads[index]?.verified)
+    await waitForRead(index)
     assert.ok(reads[index].name === (plan[index] ?? 'recovered'))
   }
   await phase(0)
@@ -166,3 +166,21 @@ async function run(p) {
   check('FE7.index.end', quiet(p), '合成端主动取消，浏览器未答题或发起审批')
 }
 await pair(() => client(narrow, run))
+
+// The 10 s catalog poll can follow a live refresh while the retry assertion is
+// still observing its last 429. Hold only that poll's target list. A fourth
+// H070 retry would still reach the original counter and fail W18-809.
+async function indexReads(page) {
+  const reads = []
+  const release = Promise.withResolvers()
+  if (busy)
+    await page.route(api + 'targets', async (route) => {
+      if (route.request().method() === 'GET' && reads.length >= plan.length) await release.promise
+      await route.fallback()
+    })
+  async function waitForRead(index) {
+    if (index === plan.length) release.resolve()
+    await until(() => reads[index]?.verified)
+  }
+  return { reads, waitForRead }
+}
