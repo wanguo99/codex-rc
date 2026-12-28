@@ -1,5 +1,36 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-10"></a>
+## 2026-12-28 · P2-10 有限补页与 P2 联验
+
+`b8bea54` 对应 399–400，F16-056、F16-069 均已实现。另补 F07-043 在途历史和工作台停止证据，仍为部分实现。P2 共 110 项，101 项已实现、9 项部分实现。累计复核 400/942，373 项已实现、27 项部分实现、542 项未进入实施批次。按要求在第 46 阶段停止，P3-01 待开始。详见 [P2 隔离验收](backend-p2.md)。本批代码回退点为 `ad6abed`。若回到 P1，须配套使用个人库升级前的完整备份。
+
+- 同一线程双设备阅读。工作台重连时，窗口重叠不补读，缺六轮时自动补读两次即停，用户明确操作后才读剩余两页。保留草稿和阅读锚点，切换线程后原设备与另一设备互不串流。未触发额外认证、重复附加或原生写入。
+- 助手或计划收到合法增量后同步进行中状态。保留裁剪前缀，不拼接跨省略区的尾部。终态、类型和线程不符时拒绝迟到增量。原版前端在两段同时合并且同项被整体改写时可能暂留旧文字，后续增量采用新快照。
+- 开发构建的格式、Clippy、269 项 Rust 测试、schema、Ruff、Prettier、20 项迁移工具测试、33 项关联 Python 测试、86 项原版前端测试、10 项模拟传输测试和三项身份检查通过。下列 58 组隔离专项按列明范围通过。Windows x64 和 Zig 辅助 Apple Silicon 主程序与测试交叉构建通过，缺两平台实机和官方 Apple SDK。
+- 同候选 134 组采集通过，首轮异常和 `19695e0` 对 H094 测试时序的修正见验收报告。原版 Python 全套 998 通过、9 跳过。原版前端八项回归通过。断网原生双客户端通过 19 个 HTTP 操作。配对退出 2，仅 H016、H114 已登记差距。另保留原冒烟 403/409、原生离线时序、完整布局 422 和空闲 HTTPS 退出差异。未更改原版前端、Python 后端、主线测试或接口契约。
+
+复现使用 [P2 隔离验收](backend-p2.md#复现)的私有目录、`runner`、`RC` 和 `DIST`。以下独立配对命令保留已知差异的退出码。
+
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_history_cache test_live_transcript test_plan_proposals
+for t in live_shutdown live_reconnect history_deltas live_predecessors history_cache history_pressure history_retry history_trim live_negotiation live_projection live_delta live_scope workspace_selection workspace_frames workspace_events history_merge history_overlay history_prefetch history_reader history_anchors history_projection history_warm history_continuation history_pages catalog_attachment attachment_patches attachment_order serial_messages reading_position online read_samples confirmation intent shared_reads history_channel account_transition bindings write_phases receipt_races control diagnostics reset_races revocation catalog_allowlist catalog_admission notice shutdown limits admission late final_guard p0_routes device_switch connection_retire; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_scan_supervision.py "$RC" --dist "$DIST" --case events --case created --case retire --case unsubscribe --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --case isolation --case staging --case preview --case subscriptions --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_catalog_pages.py "$RC" --dist "$DIST" --case browser --case overview
+(cd frontend && node --test --test-concurrency=3 --experimental-strip-types tests/domain.mjs tests/workspace/{reading,history-window,read-recovery}.mjs)
+node --test --test-concurrency=3 scripts/rust_{history_bridge,history_trim,live_adapter}.mjs
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p2-09"></a>
 ## 2026-12-28 · P2-09 前驱与缺口识别
 
