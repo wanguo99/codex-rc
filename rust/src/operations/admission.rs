@@ -10,6 +10,7 @@ const SUBMITTING: i64 = 4;
 pub(crate) struct Journal {
     pub(super) active: Mutex<HashSet<String>>,
     pub(super) recovery: recovery::Recovery,
+    pub(super) lanes: messages::Lanes,
 }
 
 pub(super) struct Lease<'a> {
@@ -204,9 +205,7 @@ impl Intent {
         }
         // Do not create a receipt for an operation that has no Rust adapter.
         match &self.write {
-            Write::Message(form)
-                if !form.files.is_empty() || !form.images.is_empty() || form.follow_current =>
-            {
+            Write::Message(form) if !form.files.is_empty() || !form.images.is_empty() => {
                 return Err(crate::stubs::UNAVAILABLE);
             }
             Write::Answer(_, form) if form.dismiss => return Err(crate::stubs::UNAVAILABLE),

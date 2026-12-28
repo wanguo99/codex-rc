@@ -148,12 +148,17 @@ pub(super) async fn snapshot(State(app): State<App>, user: User) -> Api {
                 Arc::ptr_eq(old, now) && target.binding.check(&app.cfg, &user.id).is_ok()
             });
         active += usize::from(matches!(state, "online" | "connecting"));
+        let scan = current
+            .as_ref()
+            .filter(|_| target.binding.check(&app.cfg, &user.id).is_ok())
+            .map(|live| live.book().map(|book| book.scan.view(&live.epoch)))
+            .transpose()?;
         targets.push(json!({
             "targetId": target.id,
             "state": state,
             "inFlightReads": reads.get(&target.id).copied().unwrap_or(0),
             "readLimit": reads::TARGET_LIMIT,
-            "scan": null,
+            "scan": scan,
             "operations": counts.view(same),
         }));
     }

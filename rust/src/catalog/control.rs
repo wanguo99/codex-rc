@@ -8,7 +8,7 @@ fn view(app: &App, user: &User, l: &Live, t: &Thread, pending: bool) -> Json<Val
     Json(json!({
         "targetId":l.target.id, "epoch":l.epoch, "thread":t.summary(),
         "attachmentPending":pending, "inputVersion":version,
-        "serialMessages":false, "quotaRecovery":null,
+        "serialMessages":t.attached, "quotaRecovery":null,
     }))
 }
 
@@ -40,7 +40,7 @@ pub(super) async fn read(app: &App, user: &User, target: &str, id: &str, l: &Liv
         live(app, user, target, Some(&l.epoch)).await?;
         let book = l.book()?;
         let t = book.threads.get(id).filter(|t| t.attached).ok_or(STALE)?;
-        if !l.usable() || l.revision() != revision || book.removals != removed {
+        if !l.usable() || l.revision() != revision || book.removed_after(id, removed) {
             return Err(STALE);
         }
         let mut response = view(app, user, l, t, false);
@@ -66,7 +66,7 @@ pub(super) async fn read(app: &App, user: &User, target: &str, id: &str, l: &Liv
     let book = l.book()?;
     if !l.usable()
         || l.revision() != revision
-        || book.removals != removed
+        || book.removed_after(id, removed)
         || book.threads.contains_key(id)
     {
         return Err(STALE);
@@ -74,5 +74,6 @@ pub(super) async fn read(app: &App, user: &User, target: &str, id: &str, l: &Liv
     let mut inert = row.clone();
     inert["status"] = json!({"type":"notLoaded"});
     inert["canAcceptDirectInput"] = json!(false);
-    Ok(view(app, user, l, &Thread::new(&inert), false))
+    let pending = book.scan.stale() || l.serial.try_read().is_err();
+    Ok(view(app, user, l, &Thread::new(&inert), pending))
 }

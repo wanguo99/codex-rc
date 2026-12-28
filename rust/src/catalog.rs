@@ -4,7 +4,7 @@ use crate::reads::{self, Kind, Read as ReadResponse};
 use crate::{
     auth::User,
     connections::{Live, live},
-    rpc::{Account, Guard, HISTORY_TOO_LARGE, HistoryRead, NATIVE, guard_active},
+    rpc::{Account, Guard, HISTORY_TOO_LARGE, HistoryRead, NATIVE},
     sessions::{self, Thread, ident},
     store::now,
     web::{Api, App, BAD, MISSING, STALE},
@@ -19,10 +19,11 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
 mod aggregate;
 mod control;
+pub(crate) mod history;
 mod quota;
 mod scan;
 mod scope;
-pub use scan::scan;
+pub use scan::{ScanSource, scan};
 pub(crate) use scope::ThreadScope;
 
 pub fn page(value: &Value) -> Api<(&[Value], Option<String>)> {
@@ -179,51 +180,77 @@ async fn latest(l: &Live, id: &str, initial: Option<Value>) -> Api<Option<Value>
     Ok(Some(first))
 }
 
+/// A scan deadline or a dropped request may cancel attachment at any await.
+/// Never leave an unfinished entry for a subsequent scan to mistake for a
+/// verified thread, or discard a newer incarnation of the same native ID.
+struct Attaching<'a> {
+    live: &'a Live,
+    id: &'a str,
+    instance: uuid::Uuid,
+}
+impl Drop for Attaching<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut book) = self.live.book()
+            && book
+                .threads
+                .get(self.id)
+                .is_some_and(|t| t.instance == self.instance && !t.attached)
+        {
+            book.threads.remove(self.id);
+            book.changed();
+        }
+        self.live.wake();
+    }
+}
+
 pub async fn attach(l: &Live, id: &str, meta: &Value, guard: Guard) -> Api<()> {
     l.thread_scope.require(id)?;
+    let thread = Thread::new(meta);
+    let instance = thread.instance;
     {
         let mut book = l.book()?;
         if book.threads.contains_key(id) || book.held.contains_key(id) {
             return Err(STALE);
         }
-        book.threads.insert(id.into(), Thread::new(meta));
+        book.threads.insert(id.into(), thread);
     }
+    let _pending = Attaching {
+        live: l,
+        id,
+        instance,
+    };
     // Register the private buffer before sending. The native client may
     // receive replayed approval callbacks before the resume result.
-    let result = async {
-        let mut response = l
-            .rpc
-            .guarded(
-                "thread/resume",
-                json!({"threadId":id,"excludeTurns":true,
+    let mut response = l
+        .rpc
+        .guarded(
+            "thread/resume",
+            json!({"threadId":id,"excludeTurns":true,
             "initialTurnsPage":{"limit":1,"itemsView":"notLoaded","sortDirection":"desc"}}),
-                Some(guard),
-            )
-            .await?;
-        let data = response.get_mut("thread").ok_or(NATIVE)?.take();
-        if !sessions::valid(&data, id) || data["status"]["type"] == "notLoaded" {
-            return Err(NATIVE);
-        }
-        let initial = response
-            .get_mut("initialTurnsPage")
-            .filter(|v| !v.is_null())
-            .map(Value::take);
-        let first = latest(l, id, initial).await;
-        let mut book = l.book()?;
-        let t = book.threads.get_mut(id).ok_or(STALE)?;
-        if !l.usable() {
-            return Err(STALE);
-        }
-        t.finish_attachment(&data, first)?;
-        book.changed();
-        Ok(())
+            Some(guard),
+        )
+        .await?;
+    let data = response.get_mut("thread").ok_or(NATIVE)?.take();
+    if !sessions::valid(&data, id) || data["status"]["type"] == "notLoaded" {
+        return Err(NATIVE);
     }
-    .await;
-    if result.is_err() {
-        l.book()?.threads.remove(id);
+    let initial = response
+        .get_mut("initialTurnsPage")
+        .filter(|v| !v.is_null())
+        .map(Value::take);
+    let first = latest(l, id, initial).await;
+    let mut book = l.book()?;
+    let t = book
+        .threads
+        .get_mut(id)
+        .filter(|t| t.instance == instance)
+        .ok_or(STALE)?;
+    if !l.usable() {
+        return Err(STALE);
     }
-    l.wake();
-    result
+    t.finish_attachment(&data, first)?;
+    book.changed();
+    Ok(())
 }
 
 /// Unlike the full discovery pass, this probe cannot attach or wake a
@@ -292,7 +319,7 @@ fn project(l: &Live, rows: Option<Vec<Value>>, next: Option<String>) -> Api<Valu
         values
     };
     Ok(
-        json!({"targetId":l.target.id,"epoch":l.epoch,"threads":threads,"nextCursor":next,"loadedIds":loaded,"loadedComplete":l.initial_scan.is_cancelled() && !book.scan_incomplete}),
+        json!({"targetId":l.target.id,"epoch":l.epoch,"threads":threads,"nextCursor":next,"loadedIds":loaded,"loadedComplete":!book.scan.stale()}),
     )
 }
 async fn active(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
@@ -494,11 +521,12 @@ async fn transcript(
         let position=crate::tokens::read(&app, &user, &l, &scope, query.cursor.as_deref())?;
         let pos: Position = position.as_deref().map(serde_json::from_str).transpose()
             .map_err(|_| BAD)?.unwrap_or_default();
-        let removals = l.book()?.removals;
-        review(&l, &id).await?;
+        let access = history::authorize(&l, &id, history::Purpose::Transcript).await?;
+        let removals = access.removals;
         // Each waiter revalidates independently after the native membership
         // check, before either joining a shared read or returning a fresh turn.
         l.recheck(&app, &user).await?;
+        access.check()?;
         if query.cursor.is_none() && l.book()?.threads.get(&id).is_some_and(Thread::fresh_empty) {
             return Ok(Json(
                 json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":[],"nextCursor":null,"prefetchOlder":false}),
@@ -509,17 +537,21 @@ async fn transcript(
         let entry=l.clone();
         let thread=id.clone();
         let (turns,next)=l.pages.read(config,revision,key,async move {
-            transcript_page(&entry,&thread,pos,removals).await
+            let page = transcript_page(&entry, &thread, pos, removals).await?;
+            // A saved row may be removed without changing the live book's
+            // revision. A later waiter must not accept an earlier inline page.
+            if entry.book()?.removed_after(&thread,removals) {
+                return Err(STALE);
+            }
+            Ok(page)
         }).await?;
-        if l.book()?.removals != removals {
-            return Err(STALE);
-        }
         if l.revision() != config {
             // A label change is allowed on this transport. Before minting a
             // cursor for its new revision prove this is still the same Live,
             // grant, binding and device. A replacement is always stale.
             l.recheck(&app, &user).await?;
         }
+        access.check()?;
         let cursor = crate::tokens::issue(&app, &user, &l, &scope, next)?;
         Ok(Json(
             json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":turns,"nextCursor":cursor,"prefetchOlder":false}),
@@ -543,7 +575,7 @@ async fn pending(State(app): State<App>, user: User, Path(target): Path<String>)
                 "pendingKeys":s["pendingKeys"],"pendingUncertain":s["pendingUncertain"],"blockingAttention":s["blockingAttention"]}));
         }
         Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"revision":book.last_seq,"items":rows,"complete":l.initial_scan.is_cancelled() && !book.scan_incomplete}),
+            json!({"targetId":target,"epoch":l.epoch,"revision":book.last_seq,"items":rows,"complete":!book.scan.stale()}),
         ))
     })
     .await
@@ -622,7 +654,7 @@ async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>)
     reads::run(&app, &user, &l, Kind::Native, async {
         let _guard = l.serial.write().await;
         l.identity().await?;
-        let report = scan(&app, &user, &l).await?;
+        let report = scan(&app, &user, &l, ScanSource::Manual).await?;
         Ok(Json(json!({"targetId":target, "epoch":l.epoch, "added":report.added, "removed": report.removed,
             "total":report.total, "unreadable":report.unreadable})))
     })

@@ -13,7 +13,7 @@ from codex_rc.server.connection_policy import active_owner, live_owner
 from rust_cli import free_port
 from rust_contract import finish
 from rust_diff import check, private_environment, start_python, start_rust
-from rust_fixture import ACTIVE, ENROLL, login, success
+from rust_fixture import ACTIVE, ENROLL, login, success, workbench
 from test_rust_accounts import USERS, rotate
 from test_rust_online import OnlineHost
 
@@ -84,7 +84,7 @@ async def verifying(host, client, peer, target=None):
         await asyncio.gather(attempt, return_exceptions=True)
 
 
-async def online(host, db, admin, original, long, recent, *, stall_scan):
+async def online(host, db, admin, original, long, recent, *, state):
     target = success(await original.post(ENROLL, json=host.enrollment(False)))
     ident, epoch = target["targetId"], target["connectionEpoch"]
     path = f"targets/{ident}"
@@ -121,17 +121,19 @@ async def online(host, db, admin, original, long, recent, *, stall_scan):
     check((await recent.get(path + "/status")).status_code == 401, "expired device")
     check(active_owner(db, preferred).device_id == device(long), "second fallback")
     await same_connection(long)
-    if stall_scan:
-        # Rust keeps discovery active without a workbench subscriber. Even
-        # a blocked scan must not suspend the last-device expiry check.
+    # Both implementations supervise scans for a subscribed workbench.
+    # Keep that subscription open while the last login expires, so closing
+    # the browser cannot be what releases the blocked native read.
+    async with workbench(long, long.headers["Origin"], state, device(long)) as stream:
+        initial = json.loads(await asyncio.wait_for(stream.recv(), 5))
+        check(initial["type"] == "targets.changed", "initial workbench versions")
         host.block = "thread/loaded/list"
         (primary,) = host.sockets - host.history
         await primary.send(json.dumps({"method": "thread/started", "params": {"thread": host.meta(ACTIVE)}}))
         await host.wait(1)
-    expire(db, long)
-    check(active_owner(db, preferred) is None, "no valid owner")
-    await closed(host)
-    if stall_scan:
+        expire(db, long)
+        check(active_owner(db, preferred) is None, "no valid owner")
+        await closed(host)
         host.block = None
         host.held.clear()
     check((await long.get(path + "/status")).status_code == 401, "last device")
@@ -163,9 +165,7 @@ async def exercise(root, binary, dist):
                     async with worker() as owner:
                         await verifying(host, first, owner)
                         async with worker() as long, worker() as recent:
-                            target = await online(
-                                host, db, admin, owner, long, recent, stall_scan=bool(binary)
-                            )
+                            target = await online(host, db, admin, owner, long, recent, state=cert.parent)
                 async with worker() as verifier, worker() as peer:
                     await verifying(host, verifier, peer, target)
 

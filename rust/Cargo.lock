@@ -510,6 +510,7 @@ dependencies = [
  "axum",
  "axum-server",
  "base64 0.22.1",
+ "blake2 0.10.6",
  "clap",
  "futures-util",
  "ipnet",

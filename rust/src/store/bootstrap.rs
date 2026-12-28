@@ -7,9 +7,14 @@ const INIT: &str = ".rust-init-v1";
 const READY: &str = ".rust-ready-v1";
 const SESSION: &str = "session-key";
 const VAULT: &str = "vault-key";
-const PERSONAL_SCHEMA: &str = "CREATE TABLE appearance(workspace TEXT,user TEXT,data TEXT NOT NULL, PRIMARY KEY(workspace,user));
+pub(super) const PERSONAL_SCHEMA: &str = "CREATE TABLE appearance(workspace TEXT,user TEXT,data TEXT NOT NULL, PRIMARY KEY(workspace,user));
     CREATE TABLE reading(target TEXT,scope TEXT,thread TEXT,archived INTEGER,
         revision INTEGER NOT NULL,mark TEXT,PRIMARY KEY(target,scope,thread,archived));";
+
+pub(super) const DELETIONS: &str = "CREATE TABLE thread_deletions(
+    target TEXT,scope TEXT,thread TEXT,workspace TEXT NOT NULL,user TEXT NOT NULL,
+    epoch TEXT NOT NULL,pending INTEGER NOT NULL,PRIMARY KEY(target,scope,thread));
+    CREATE INDEX thread_deletions_pending ON thread_deletions(pending) WHERE pending=1;";
 
 pub(super) fn present(path: &Path) -> Result<bool> {
     match path.symlink_metadata() {
@@ -209,6 +214,7 @@ impl Setup {
             );
             let scratch = Scratch::new(dir).await?;
             sqlx::raw_sql(PERSONAL_SCHEMA).execute(&scratch.db).await?;
+            initialize_deletions(&scratch.db).await?;
             let first = scratch.image().await?;
             let (second, admin) = self.admin_image(dir, keys, credentials).await?;
             let mut images = Zeroizing::new(vec![0; 64]);

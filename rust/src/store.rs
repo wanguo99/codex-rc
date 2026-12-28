@@ -139,29 +139,60 @@ async fn check_integrity(db: &mut SqliteConnection) -> Result<()> {
     Ok(())
 }
 
+// The original Rust personal DB has no version or application stamp.
+// Require its exact DDL, not just two tables with familiar names. A Python
+// personal file or a damaged current store must never be repaired as legacy.
+async fn personal_version(db: &mut SqliteConnection) -> Result<i64> {
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut *db)
+        .await?;
+    let app: i64 = sqlx::query_scalar("PRAGMA application_id")
+        .fetch_one(&mut *db)
+        .await?;
+    ensure!(
+        app == 0 && matches!(version, 0 | 1),
+        "Invalid personal database"
+    );
+    let mut definitions: Vec<String> = sqlx::query_scalar(
+        "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*'",
+    )
+    .fetch_all(&mut *db)
+    .await?;
+    let mut expected: Vec<_> = bootstrap::PERSONAL_SCHEMA
+        .split_terminator(';')
+        .map(str::trim)
+        .collect();
+    if version == 1 {
+        expected.extend(bootstrap::DELETIONS.split_terminator(';').map(str::trim));
+    }
+    definitions.sort_unstable();
+    expected.sort_unstable();
+    ensure!(definitions == expected, "Invalid personal schema");
+    Ok(version)
+}
+
 async fn verify_personal(path: &Path) -> Result<()> {
     let db = pool(path, false, true).await?;
     let mut tx = db.begin().await?;
-    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
-        .fetch_one(&mut *tx)
-        .await?;
-    let app: i64 = sqlx::query_scalar("PRAGMA application_id")
-        .fetch_one(&mut *tx)
-        .await?;
-    let tables:i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN ('appearance','reading')").fetch_one(&mut *tx).await?;
-    ensure!(
-        version == 0 && app == 0 && tables == 2,
-        "Invalid personal database"
-    );
+    personal_version(&mut tx).await?;
     check_integrity(&mut tx).await?;
-    sqlx::query("SELECT workspace,user,data FROM appearance LIMIT 0")
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("SELECT target,scope,thread,archived,revision,mark FROM reading LIMIT 0")
-        .execute(&mut *tx)
-        .await?;
     tx.commit().await?;
     db.close().await;
+    Ok(())
+}
+
+async fn initialize_deletions(db: &SqlitePool) -> Result<()> {
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    if personal_version(&mut tx).await? == 0 {
+        sqlx::raw_sql(bootstrap::DELETIONS)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("PRAGMA user_version=1")
+            .execute(&mut *tx)
+            .await?;
+        personal_version(&mut tx).await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -410,6 +441,9 @@ impl Store {
         };
         let personal = pool(&dir.join(PERSONAL), false, check).await?;
         if !check {
+            // Version 0 stays readable by --check without any schema changes.
+            // Only an exclusively owned, verified Rust installation reaches here.
+            initialize_deletions(&personal).await?;
             let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
             config.audit.configure(&mut tx).await?;
             // The instance lock is held and this process has no active executors.
@@ -480,6 +514,63 @@ mod tests {
         store.personal.close().await;
         Ok(())
     }
+    #[tokio::test]
+    async fn only_legacy_rust_personal_state_is_upgraded_on_exclusive_start() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path().join("private");
+        let cfg = Config::load(&Cli::try_parse_from([
+            "rc",
+            "--data-dir",
+            dir.to_str().unwrap(),
+        ])?)?;
+        let path = dir.join(PERSONAL);
+        let (store, _) = Store::prepare(&cfg, false, true).await?;
+        sqlx::raw_sql(
+            "INSERT INTO reading VALUES('target','scope','thread',0,7,NULL);
+             DROP TABLE thread_deletions;",
+        )
+        .execute(&store.personal)
+        .await?;
+        store.personal.close().await;
+        store.db.close().await;
+        drop(store);
+
+        // A v1 database with a missing table must not be mistaken for v0.
+        let damaged = fs::read(&path)?;
+        assert!(Store::prepare(&cfg, false, false).await.is_err());
+        assert_eq!(fs::read(&path)?, damaged);
+
+        let db = pool(&path, false, false).await?;
+        sqlx::query("PRAGMA user_version=2").execute(&db).await?;
+        assert!(verify_personal(&path).await.is_err());
+        sqlx::raw_sql(
+            "PRAGMA user_version=0; CREATE TABLE session_menus(workspace TEXT,user TEXT);",
+        )
+        .execute(&db)
+        .await?;
+        assert!(verify_personal(&path).await.is_err());
+        sqlx::query("DROP TABLE session_menus").execute(&db).await?;
+        db.close().await;
+        let old = fs::read(&path)?;
+        let (check, _) = Store::prepare(&cfg, true, false).await?;
+        check.db.close().await;
+        check.personal.close().await;
+        drop(check);
+        assert_eq!(fs::read(&path)?, old);
+
+        let (upgraded, init) = Store::prepare(&cfg, false, false).await?;
+        assert!(init.is_none());
+        let mut tx = upgraded.personal.begin().await?;
+        assert_eq!(personal_version(&mut tx).await?, 1);
+        let saved:i64=sqlx::query_scalar("SELECT revision FROM reading WHERE target='target' AND scope='scope' AND thread='thread' AND archived=0")
+            .fetch_one(&mut *tx).await?;
+        assert_eq!(saved, 7);
+        tx.commit().await?;
+        upgraded.db.close().await;
+        upgraded.personal.close().await;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn bootstrap_requires_interactive_empty_private_state_and_never_reimports() {
         let tmp = tempfile::tempdir().unwrap();

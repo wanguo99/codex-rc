@@ -158,7 +158,7 @@ async def busy(a, b, admin):
             success(page)
 
 
-async def exercise(owner, admin, db, hosts, binary):
+async def exercise(owner, admin, db, hosts):
     links = []
     for host in hosts:
         link = success(await owner.post(ENROLL, json=host.enrollment(False)))
@@ -177,8 +177,12 @@ async def exercise(owner, admin, db, hosts, binary):
     counts(initial, a)
     counts(initial, b, (0, 0, 0))
     check(len(b.host.calls("account/read")) == before, "probe of idle ledger")
-    if binary:
-        check(all(t["scan"] is None for t in initial.values()), "invented scan state")
+    for target in links:
+        scan = initial[target.id]["scan"]
+        check(
+            scan and scan["epoch"] == target.epoch and scan["consecutiveFailures"] == 0,
+            "scan health belongs to the current online generation",
+        )
     await seed(b)
 
     def journal():
@@ -248,7 +252,7 @@ async def run(root, binary, dist):
                 async with login(url, cert.parent, password, "worker") as owner:
                     await rotate(owner, password, secrets.token_urlsafe(24))
                     await events(owner, admin, url, cert.parent)
-                    await exercise(owner, admin, db, (a, b), binary)
+                    await exercise(owner, admin, db, (a, b))
     print(
         "PASS",
         "Rust" if binary else "Python",

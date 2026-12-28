@@ -4,6 +4,8 @@ use crate::{interaction::Request, rpc::NATIVE, web::Api};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
+mod preview;
+
 pub fn ident(v: &Value) -> Api<&str> {
     v.as_str()
         .filter(|v| {
@@ -136,6 +138,8 @@ pub fn turn(row: &Value) -> Api<Value> {
 }
 
 pub struct Thread {
+    /// A fresh attachment of the same native ID is a different input boundary.
+    pub(crate) instance: uuid::Uuid,
     pub meta: Value,
     // An older catalog reply cannot overwrite a live settings notification.
     // Retain only metadata needed by the public thread summary.
@@ -148,6 +152,7 @@ pub struct Thread {
     pub pending: BTreeMap<String, Request>,
     contexts: VecDeque<(String, String, Value)>,
     turns: VecDeque<Value>,
+    preview: preview::Recent,
     // Keep only the failed turn ID. Raw native error text stays out of projections.
     quota_failure_turn: Option<String>,
     pub version: u64,
@@ -162,6 +167,7 @@ pub struct Thread {
 impl Thread {
     pub fn new(meta: &Value) -> Self {
         let mut result = Self {
+            instance: uuid::Uuid::new_v4(),
             meta: Value::Null,
             observed_settings: Default::default(),
             attached: false,
@@ -171,6 +177,7 @@ impl Thread {
             pending: BTreeMap::new(),
             contexts: VecDeque::new(),
             turns: VecDeque::new(),
+            preview: Default::default(),
             quota_failure_turn: None,
             version: 0,
             tokens: 0,
@@ -221,10 +228,25 @@ impl Thread {
             && !self.dispatching
     }
     pub fn can_input(&self) -> bool {
+        !self.dispatching && self.accepts_input()
+    }
+    pub(crate) fn input_mode(&self) -> Option<&str> {
+        self.observed_settings
+            .get("collaborationMode")
+            .and_then(Value::as_str)
+    }
+    pub(crate) fn last_input(&self) -> Option<f64> {
+        self.preview.last_input
+    }
+    pub(crate) fn last_turn(&self) -> Option<&str> {
+        self.turns.back().and_then(|turn| turn["id"].as_str())
+    }
+    /// An overlapping followCurrent may reserve its place while the previous
+    /// dispatch is still awaiting a reply. Sending always uses can_input.
+    pub(crate) fn accepts_input(&self) -> bool {
         self.attached
             && self.pending.is_empty()
             && !self.uncertain
-            && !self.dispatching
             && self.meta["canAcceptDirectInput"] != false
             && (self.meta["status"]["type"] == "idle"
                 || (self.meta["status"]["type"] == "active" && self.active.is_some()))
@@ -268,12 +290,14 @@ impl Thread {
     pub fn summary(&self) -> Value {
         let d = &self.meta;
         let setting = |key: &str| self.observed_settings.get(key).unwrap_or(&d[key]).as_str();
-        let preview = d["preview"].as_str().unwrap_or("");
-        let title = d["name"]
-            .as_str()
-            .filter(|v| !v.trim().is_empty())
-            .or_else(|| preview.lines().find(|s| !s.trim().is_empty()))
-            .unwrap_or("未命名会话");
+        let title: String = ["name", "preview"]
+            .iter()
+            .find_map(|key| d[key].as_str().filter(|text| !text.is_empty()))
+            .unwrap_or("新会话")
+            .chars()
+            .take(120)
+            .collect();
+        let (last, at, version) = self.preview.summary();
         let keys = self.pending.keys().collect::<Vec<_>>();
         let attention = !keys.is_empty() || self.waiting() || self.uncertain;
         let cwd = d["cwd"]
@@ -281,7 +305,7 @@ impl Thread {
             .filter(|s| s.chars().count() <= 4096)
             .unwrap_or_default();
         let source = d["source"].as_str().unwrap_or("custom");
-        json!({"id":d["id"],"title":cropped(title,240),"cwd":cwd,"source":source,
+        json!({"id":d["id"],"title":title,"cwd":cwd,"source":source,
             "gitBranch":d["gitInfo"]["branch"],
             "status":if self.attached{d["status"]["type"].as_str().unwrap_or("notLoaded")}else{"notLoaded"},
             "flags":if self.attached{d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
@@ -291,8 +315,9 @@ impl Thread {
             "needsAttention":attention,"blockingAttention":attention,"pendingCount":keys.len(),"pendingKeys":keys,
             "pendingUncertain":self.uncertain||(self.waiting()&&keys.is_empty()),
             "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
-            "collaborationMode":if self.attached {self.observed_settings.get("collaborationMode").and_then(Value::as_str)} else {None},
-            "lastMessage":if preview.is_empty(){Value::Null}else{json!({"role":"user","preview":cropped(preview,500)})}})
+            "collaborationMode":if self.attached {self.input_mode()} else {None},
+            "lastInputAt":self.last_input(),
+            "lastMessage":last,"lastMessageAt":at,"lastAgentVersion":version})
     }
     pub fn context(&self, r: &Request) -> Value {
         let ctx = self
@@ -344,6 +369,9 @@ impl Thread {
             }
         }
         let mut live = turn(first)?;
+        if !self.turns.iter().any(|t| t["id"] == turn_id) {
+            self.preview.observe_turn(turn_id, first);
+        }
         let rows = live["items"].as_array_mut().unwrap();
         rows.retain(|item| item["type"] == "agentMessage" || item["type"] == "userMessage");
         rows.drain(0..rows.len().saturating_sub(15));
@@ -376,6 +404,16 @@ impl Thread {
     }
     fn apply(&mut self, method: &str, p: &Value) -> bool {
         match method {
+            "thread/name/updated" => {
+                let name = p["threadName"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| p["name"].as_str());
+                if self.meta["name"].as_str() == name {
+                    return false;
+                }
+                self.meta["name"] = json!(name);
+            }
             "thread/settings/updated" => {
                 if p["threadId"] != self.meta["id"] {
                     return false;
@@ -446,6 +484,7 @@ impl Thread {
                     }
                 }
                 self.dispatching = false;
+                self.preview.observe_turn(id, t);
                 let live = self.current(id);
                 live["status"] = json!(t["status"].as_str().unwrap_or(if opening {
                     "inProgress"
@@ -471,6 +510,8 @@ impl Thread {
                     Some("agentMessage" | "userMessage")
                 ) && let Some(row) = item(&p["item"])
                 {
+                    self.preview
+                        .observe(id, &p["item"], method == "item/completed");
                     let items = self.current(id)["items"].as_array_mut().unwrap();
                     if let Some(old) = items.iter_mut().find(|v| v["id"] == row["id"]) {
                         *old = row;
@@ -490,6 +531,9 @@ impl Thread {
                 ) else {
                     return false;
                 };
+                if !self.preview.delta(id, item_id, delta) {
+                    return false;
+                }
                 let items = self.current(id)["items"].as_array_mut().unwrap();
                 if !items.iter().any(|v| v["id"] == item_id) {
                     if items.len() >= 15 {
@@ -522,6 +566,8 @@ impl Thread {
 // Each Live constructs a fresh Book. No observations cross connection epochs.
 pub(crate) type QuotaCache = tokio::sync::Mutex<Option<(std::time::Instant, &'static str)>>;
 
+mod health;
+
 #[derive(Default)]
 pub struct Book {
     pub(crate) quota: std::sync::Arc<QuotaCache>,
@@ -529,9 +575,10 @@ pub struct Book {
     // Hidden from every read, subscription and write. Keep the original
     // attachment briefly to correlate a resolution during a failed scan.
     pub(crate) held: HashMap<String, (tokio::time::Instant, Thread)>,
-    pub(crate) scan_incomplete: bool,
+    pub(crate) scan: health::Scan,
     /// Fence a saved-row lookup if a native removal arrives during the read.
     pub removals: u64,
+    pub(crate) removed_ids: VecDeque<String>,
     pub revision: u64,
     // Transport order is scoped to this Book and differs from cache revisions.
     pub last_seq: u64,
@@ -541,9 +588,17 @@ pub struct Book {
     pub resolved: Vec<(String, crate::interaction::Submission)>,
 }
 impl Book {
-    pub(crate) fn purge_held(&mut self) {
-        let now = tokio::time::Instant::now();
-        self.held.retain(|_, (deadline, _)| *deadline > now);
+    /// A burst longer than the bounded window requires a new read. No
+    /// removed identifier is retained for the lifetime of a busy daemon.
+    pub(crate) fn removed_after(&self, id: &str, before: u64) -> bool {
+        let distance = self.removals.wrapping_sub(before);
+        distance > self.removed_ids.len() as u64
+            || self
+                .removed_ids
+                .iter()
+                .rev()
+                .take(distance as usize)
+                .any(|key| key == id)
     }
     pub(crate) fn hide(&mut self, id: &str) {
         if let Some(thread) = self.threads.remove(id) {
@@ -589,6 +644,10 @@ impl Book {
         ) || (method == "thread/status/changed" && p["status"]["type"] == "notLoaded")
         {
             self.removals = self.removals.wrapping_add(1);
+            if self.removed_ids.len() == 1024 {
+                self.removed_ids.pop_front();
+            }
+            self.removed_ids.push_back(id.to_owned());
             if self.threads.remove(id).is_some() || self.held.remove(id).is_some() {
                 self.changed();
                 return true;
@@ -663,6 +722,20 @@ impl Book {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn removal_during_a_read_is_thread_local_until_the_history_is_lost() {
+        let mut book = Book::default();
+        book.event(json!({"method":"thread/archived","params":{"threadId":"first"}}));
+        assert!(book.removed_after("first", 0));
+        assert!(!book.removed_after("second", 0));
+        for _ in 0..1024 {
+            book.event(json!({"method":"thread/closed","params":{"threadId":"third"}}));
+        }
+        assert!(book.removed_after("second", 0));
+        assert!(!book.removed_after("first", 1));
+        assert!(book.removed_after("third", 1));
+        assert!(!book.removed_after("third", book.removals));
+    }
     fn sample() -> Value {
         json!({"id":"sample","cwd":"/project","source":"cli","status":{"type":"idle"}})
     }

@@ -19,7 +19,7 @@ use client::{Frame, Selection};
 pub(crate) use feed::Watchers;
 use feed::{StreamLease, Versions};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
 const TRANSPORT_LIMIT: usize = 128 * 1024;
@@ -135,6 +135,7 @@ struct Stream {
     selected: Option<Selection>,
     activity: bool,
     subscription: u64,
+    appearance_revision: i64,
     sent: Option<Vec<Value>>,
     versions: Value,
     token_version: Option<u64>,
@@ -188,7 +189,12 @@ fn diff(previous: &[Value], current: &[Value]) -> Option<Vec<Value>> {
 
 impl Stream {
     /// Return true only for a new subscription that needs an initial snapshot.
-    async fn receive(&mut self, socket: &mut WebSocket, frame: Frame) -> Api<bool> {
+    async fn receive(
+        &mut self,
+        socket: &mut WebSocket,
+        frame: Frame,
+        lease: &StreamLease,
+    ) -> Api<bool> {
         match frame {
             Frame::Ping { sequence } => {
                 send(
@@ -198,7 +204,10 @@ impl Stream {
                 .await?;
                 Ok(false)
             }
-            Frame::Visibility { .. } => Ok(false),
+            Frame::Visibility { visible } => {
+                lease.visibility(visible, Instant::now())?;
+                Ok(false)
+            }
             Frame::Subscribe {
                 subscription,
                 scope,
@@ -224,6 +233,7 @@ impl Stream {
         user: &User,
         socket: &mut WebSocket,
         shared: &Versions,
+        revision: i64,
     ) -> Api<()> {
         let mut versions = json!({});
         let mut selected = None;
@@ -261,6 +271,15 @@ impl Stream {
             )
             .await?;
             self.versions = versions;
+        }
+        if revision > self.appearance_revision {
+            user.recheck(app).await?;
+            send(
+                socket,
+                json!({"type":"mutes.changed","schemaVersion":2,"revision":revision}),
+            )
+            .await?;
+            self.appearance_revision = revision;
         }
         if let Some((l, version, turns)) = selected
             && let Some(s) = &self.selected
@@ -327,7 +346,7 @@ async fn send(socket: &mut WebSocket, value: Value) -> Api<()> {
 async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &StreamLease) -> Api<()> {
     user.refresh_stream(app).await?;
     connections::restore(app.clone(), user.clone());
-    let mut updates = lease.subscribe(app, &user.workspace)?;
+    let (mut updates, mut appearance) = lease.subscribe(app, &user.workspace)?;
     updates.changed().await.map_err(|_| INTERNAL)?;
     let mut stream = Stream::default();
     let mut dirty = true;
@@ -336,11 +355,18 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &Stream
             user.refresh_stream(app).await?;
             // Drop the watch borrow before awaiting the database or socket.
             let shared = updates.borrow_and_update().clone();
-            stream.publish(app, &user, socket, &shared).await?;
+            let revision = *appearance.borrow_and_update();
+            stream
+                .publish(app, &user, socket, &shared, revision)
+                .await?;
             dirty = false;
         }
         tokio::select! {
             _ = app.stop.cancelled() => return Ok(()),
+            changed = appearance.changed() => {
+                changed.map_err(|_| INTERNAL)?;
+                dirty = true;
+            }
             changed = updates.changed() => {
                 changed.map_err(|_| INTERNAL)?;
                 dirty = true;
@@ -351,7 +377,7 @@ async fn serve(app: &App, mut user: User, socket: &mut WebSocket, lease: &Stream
                     let frame = client::parse(&raw)?;
                     user.refresh_stream(app).await?;
                     user.limit(app)?;
-                    dirty = stream.receive(socket, frame).await?;
+                    dirty = stream.receive(socket, frame, lease).await?;
                 }
                 Some(Ok(Message::Binary(_))) => return Err(BAD),
                 _ => return Ok(()),

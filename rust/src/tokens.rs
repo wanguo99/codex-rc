@@ -18,9 +18,11 @@ pub fn input_version(app: &App, user: &User, l: &Live, thread: &crate::sessions:
         l.epoch,
         l.revision(),
         thread.meta["id"],
-        thread.meta["status"],
+        thread.instance.to_string(),
+        thread.input_mode(),
+        thread.last_turn(),
         thread.active,
-        thread.version
+        thread.last_input()
     ]);
     app.store.keys.digest("input-version", &data.to_string())
 }

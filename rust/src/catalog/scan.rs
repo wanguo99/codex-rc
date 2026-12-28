@@ -2,6 +2,55 @@
 //! page invalidates the scan, whereas a failed thread/read affects one row.
 use super::*;
 use crate::sessions::Book;
+use std::{sync::Arc, time::Duration};
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum ScanSource {
+    Initial,
+    Manual,
+    Workbench,
+}
+
+impl ScanSource {
+    fn check(self, app: &App, l: &Live) -> Api<()> {
+        if !l.usable()
+            || app.draining.is_cancelled()
+            || (self == Self::Workbench
+                && !app
+                    .hub
+                    .watchers
+                    .subscribed(&l.target.owner, &l.target.workspace))
+        {
+            return Err(STALE);
+        }
+        Ok(())
+    }
+
+    async fn verify(self, app: &App, user: &User, l: &Live) -> Api<()> {
+        l.recheck(app, user).await?;
+        self.check(app, l)
+    }
+
+    fn guard(self, app: &App, user: &User, l: &Arc<Live>, id: &str, removals: u64) -> Guard {
+        let (state, actor, entry) = (app.clone(), user.clone(), l.clone());
+        let (app, live, thread) = (app.clone(), l.clone(), id.to_owned());
+        // Revalidate after the native writer dequeues the request. The last
+        // synchronous check cannot call back into the RPC reader.
+        Guard::checked(
+            async move { self.verify(&state, &actor, &entry).await },
+            move || {
+                self.check(&app, &live)?;
+                let book = live.book()?;
+                if book.removed_after(&thread, removals)
+                    || !book.threads.get(&thread).is_some_and(|t| !t.attached)
+                {
+                    return Err(STALE);
+                }
+                Ok(())
+            },
+        )
+    }
+}
 
 pub struct Report {
     pub added: usize,
@@ -15,6 +64,7 @@ struct Snapshot {
     rows: Vec<(String, Value, Option<u64>)>,
     unreadable: HashSet<String>,
     materialized: HashSet<String>,
+    malformed: bool,
 }
 
 fn prior<'a>(book: &'a Book, id: &str) -> Option<&'a Thread> {
@@ -74,6 +124,7 @@ async fn discover(l: &Live) -> Api<Snapshot> {
                     .unwrap_or_default();
                 if row["id"] != id || !sessions::metadata(&row) {
                     snapshot.unreadable.insert(id);
+                    snapshot.malformed = true;
                 } else if row["status"]["type"] != "notLoaded" && sessions::root(&row) {
                     snapshot.rows.push((id, row, version));
                 }
@@ -87,28 +138,9 @@ async fn discover(l: &Live) -> Api<Snapshot> {
     Ok(snapshot)
 }
 
-async fn verify(app: &App, user: &User, l: &Live) -> Api<()> {
-    if l.target.manually_offline() {
-        if crate::targets::get(app, user, &l.target.id).await? != l.target {
-            return Err(STALE);
-        }
-        l.target.binding.check(&app.cfg, &user.id)?;
-    } else if l.target.is_enrolling() {
-        l.check_enrollment(app, user).await?;
-    } else {
-        l.check(app, user).await?;
-    }
-    if !l.usable() {
-        return Err(STALE);
-    }
-    Ok(())
-}
-
 fn merge(book: &mut Book, snapshot: &Snapshot, before: &HashSet<String>) -> bool {
     let present: HashSet<_> = snapshot.rows.iter().map(|(key, _, _)| key).collect();
-    let incomplete = !snapshot.unreadable.is_empty();
-    let mut changed = book.scan_incomplete != incomplete;
-    book.scan_incomplete = incomplete;
+    let mut changed = false;
     for id in before {
         if snapshot.unreadable.contains(id) {
             changed |= book.threads.contains_key(id);
@@ -143,13 +175,14 @@ fn merge(book: &mut Book, snapshot: &Snapshot, before: &HashSet<String>) -> bool
     changed
 }
 
-async fn refresh(app: &App, user: &User, l: &Live) -> Api<Report> {
+async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> Api<Report> {
+    source.verify(app, user, l).await?;
     let (before, removals) = {
         let book = l.book()?;
         (known(&book), book.removals)
     };
     let snapshot = discover(l).await?;
-    verify(app, user, l).await?;
+    source.verify(app, user, l).await?;
     {
         let mut book = l.book()?;
         if merge(&mut book, &snapshot, &before) {
@@ -157,26 +190,36 @@ async fn refresh(app: &App, user: &User, l: &Live) -> Api<Report> {
         }
     }
     let mut unreadable = snapshot.unreadable.len();
+    let mut malformed = snapshot.malformed;
     for (id, row, _) in snapshot.rows {
-        if before.contains(&id) || l.book()?.removals != removals {
+        if before.contains(&id) || l.book()?.removed_after(&id, removals) {
             continue;
         }
-        verify(app, user, l).await?;
-        if l.book()?.removals != removals {
+        source.verify(app, user, l).await?;
+        if l.book()?.removed_after(&id, removals) {
             continue;
         }
-        match attach(l, &id, &row, guard_active(l.closed.clone())).await {
+        let guard = source.guard(app, user, l, &id, removals);
+        match attach(l, &id, &row, guard).await {
             Err(NATIVE) if l.usable() => {
                 unreadable += 1;
-                let mut book = l.book()?;
-                book.scan_incomplete = true;
-                book.changed();
-                l.wake();
+                malformed = true;
             }
+            Err(STALE) if l.usable() && l.book()?.removed_after(&id, removals) => continue,
             result => result?,
         }
     }
-    let book = l.book()?;
+    source.verify(app, user, l).await?;
+    let mut book = l.book()?;
+    let partial = (unreadable > 0).then_some(if malformed {
+        "invalid_response"
+    } else {
+        "partial"
+    });
+    if book.scanned(partial) {
+        l.wake();
+    }
+    l.initial_scan.cancel();
     let after = known(&book);
     Ok(Report {
         added: book
@@ -190,15 +233,26 @@ async fn refresh(app: &App, user: &User, l: &Live) -> Api<Report> {
     })
 }
 
-pub async fn scan(app: &App, user: &User, l: &Live) -> Api<Report> {
-    let result = refresh(app, user, l).await;
-    if matches!(result, Err(NATIVE | crate::rpc::LOST | crate::web::BUSY)) && l.usable() {
-        let mut book = l.book()?;
-        for id in book.threads.keys().cloned().collect::<Vec<_>>() {
-            book.hide(&id);
+pub async fn scan(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> Api<Report> {
+    let bounded = tokio::time::timeout(Duration::from_secs(20), refresh(app, user, l, source));
+    let (result, reason) = reads::observe(bounded).await;
+    let (result, reason) = match result {
+        Ok(outcome) => (outcome, reason),
+        Err(_) => {
+            reads::note(Some(reads::Reason::Timeout));
+            (Err(NATIVE), Some(reads::Reason::Timeout))
         }
-        book.scan_incomplete = true;
-        book.changed();
+    };
+    if matches!(result, Err(NATIVE | crate::rpc::LOST | crate::web::BUSY)) && l.usable() {
+        source.check(app, l)?;
+        let code = match reason {
+            Some(reads::Reason::Timeout) => "timeout",
+            Some(reads::Reason::Rpc(_) | reads::Reason::ItemsUnavailable) => "rpc_error",
+            Some(reads::Reason::Transport) => "transport",
+            _ if matches!(result, Err(NATIVE)) => "invalid_response",
+            _ => "internal",
+        };
+        l.book()?.scan_failed(code);
         l.wake();
     }
     result

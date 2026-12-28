@@ -5,11 +5,12 @@ use serde::Serialize;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::{Notify, watch};
 use uuid::Uuid;
 
+const VISIBLE: Duration = Duration::from_secs(45);
 const RECHECK: Duration = Duration::from_secs(2);
 const COALESCE: Duration = Duration::from_millis(100);
 
@@ -29,6 +30,7 @@ type Listener = watch::Receiver<Arc<Versions>>;
 struct Feed {
     workspace: String,
     latest: Listener,
+    appearance: watch::Sender<i64>,
     wake: Arc<Notify>,
 }
 
@@ -36,10 +38,22 @@ struct Page {
     owner: String,
     device: String,
     feed: Option<Feed>,
+    visible_until: Option<Instant>,
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Watchers(Arc<Mutex<HashMap<Uuid, Page>>>);
+pub(crate) struct Watchers {
+    pages: Arc<Mutex<HashMap<Uuid, Page>>>,
+    changes: watch::Sender<()>,
+}
+
+fn active<'a>(pages: &'a HashMap<Uuid, Page>, owner: &str, workspace: &str) -> Option<&'a Feed> {
+    pages
+        .values()
+        .filter(|p| p.owner == owner)
+        .filter_map(|p| p.feed.as_ref())
+        .find(|f| f.workspace == workspace && f.latest.has_changed().is_ok())
+}
 
 pub(super) struct StreamLease {
     watchers: Watchers,
@@ -47,9 +61,55 @@ pub(super) struct StreamLease {
 }
 
 impl Watchers {
+    // Watch the membership of whole workspaces, not individual page pings,
+    // upgrade reservations, or changes in document visibility.
+    pub(crate) fn subscriptions(&self) -> watch::Receiver<()> {
+        self.changes.subscribe()
+    }
+
+    pub(crate) fn subscribed(&self, owner: &str, workspace: &str) -> bool {
+        self.pages
+            .lock()
+            .is_ok_and(|pages| active(&pages, owner, workspace).is_some())
+    }
+
+    // Notification delivery consumes this in a later phase. No HTTP endpoint
+    // exposes another tab's presence, and the device scope is never widened.
+    #[allow(dead_code)]
+    pub(crate) fn foreground(&self, owner: &str, device: &str, now: Instant) -> bool {
+        self.pages.lock().is_ok_and(|pages| {
+            pages.values().any(|page| {
+                page.owner == owner
+                    && page.device == device
+                    && page.visible_until.is_some_and(|until| until > now)
+                    && page
+                        .feed
+                        .as_ref()
+                        .is_some_and(|f| f.latest.has_changed().is_ok())
+            })
+        })
+    }
+
+    pub(crate) fn appearance_changed(&self, owner: &str, workspace: &str, revision: i64) {
+        let sender = self
+            .pages
+            .lock()
+            .ok()
+            .and_then(|pages| active(&pages, owner, workspace).map(|f| f.appearance.clone()));
+        if let Some(sender) = sender {
+            sender.send_if_modified(|last| {
+                if revision <= *last {
+                    return false;
+                }
+                *last = revision;
+                true
+            });
+        }
+    }
+
     pub(crate) fn count(&self, owner: &str) -> Api<usize> {
         Ok(self
-            .0
+            .pages
             .lock()
             .map_err(|_| INTERNAL)?
             .values()
@@ -58,7 +118,7 @@ impl Watchers {
     }
 
     pub(super) fn enter(&self, owner: &str, device: &str) -> Api<StreamLease> {
-        let mut online = self.0.lock().map_err(|_| INTERNAL)?;
+        let mut online = self.pages.lock().map_err(|_| INTERNAL)?;
         if online.len() >= 64
             || online.values().filter(|p| p.owner == owner).count() >= OWNER_LIMIT
             || online.values().filter(|p| p.device == device).count() >= 4
@@ -73,6 +133,7 @@ impl Watchers {
                 owner: owner.to_owned(),
                 device: device.to_owned(),
                 feed: None,
+                visible_until: None,
             },
         );
         Ok(StreamLease {
@@ -86,34 +147,60 @@ impl Drop for StreamLease {
     fn drop(&mut self) {
         // Each tab has its own slot even when devices coincide. Removing the
         // last listener wakes the corresponding worker's Sender::closed().
-        self.watchers
-            .0
+        let mut pages = self
+            .watchers
+            .pages
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.page);
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(page) = pages.remove(&self.page)
+            && let Some(feed) = page.feed
+            && active(&pages, &page.owner, &feed.workspace).is_none()
+        {
+            drop(pages);
+            self.watchers.changes.send_replace(());
+        }
     }
 }
 
 impl StreamLease {
-    pub(super) fn subscribe(&self, app: &App, workspace: &str) -> Api<Listener> {
+    pub(super) fn visibility(&self, visible: bool, now: Instant) -> Api<()> {
+        let mut pages = self.watchers.pages.lock().map_err(|_| INTERNAL)?;
+        let page = pages.get_mut(&self.page).ok_or(INTERNAL)?;
+        page.visible_until = visible.then(|| now + VISIBLE);
+        Ok(())
+    }
+
+    pub(super) fn subscribe(
+        &self,
+        app: &App,
+        workspace: &str,
+    ) -> Api<(Listener, watch::Receiver<i64>)> {
         self.join(workspace, |owner| Feed::start(app, owner, workspace))
     }
 
-    fn join(&self, workspace: &str, start: impl FnOnce(&str) -> Feed) -> Api<Listener> {
-        let mut pages = self.watchers.0.lock().map_err(|_| INTERNAL)?;
-        let owner = &pages.get(&self.page).ok_or(INTERNAL)?.owner;
-        let feed = pages
-            .values()
-            .filter(|p| p.owner == *owner)
-            .filter_map(|p| p.feed.as_ref())
-            .find(|f| f.workspace == workspace && f.latest.has_changed().is_ok())
-            .cloned()
-            .unwrap_or_else(|| start(owner));
+    fn join(
+        &self,
+        workspace: &str,
+        start: impl FnOnce(&str) -> Feed,
+    ) -> Api<(Listener, watch::Receiver<i64>)> {
+        let mut pages = self.watchers.pages.lock().map_err(|_| INTERNAL)?;
+        let page = pages.get(&self.page).ok_or(INTERNAL)?;
+        if page.feed.is_some() {
+            return Err(INTERNAL);
+        }
+        let existing = active(&pages, &page.owner, workspace);
+        let feed = existing.cloned().unwrap_or_else(|| start(&page.owner));
+        let first = existing.is_none();
         let mut latest = feed.latest.clone();
         latest.mark_unchanged();
+        let appearance = feed.appearance.subscribe();
         feed.wake.notify_one();
         pages.get_mut(&self.page).ok_or(INTERNAL)?.feed = Some(feed);
-        Ok(latest)
+        drop(pages);
+        if first {
+            self.watchers.changes.send_replace(());
+        }
+        Ok((latest, appearance))
     }
 }
 
@@ -124,6 +211,7 @@ impl Feed {
             workspace: workspace.to_owned(),
             latest,
             wake: Arc::new(Notify::new()),
+            appearance: watch::channel(0).0,
         };
         let hub = app.clone();
         let owner = owner.to_owned();
@@ -198,8 +286,93 @@ mod tests {
                 workspace: workspace.to_owned(),
                 latest,
                 wake: Arc::new(Notify::new()),
+                appearance: watch::channel(0).0,
             },
         )
+    }
+
+    #[test]
+    fn subscriptions_track_first_and_last_join_independent_of_visibility() {
+        let pages = Watchers::default();
+        let mut signal = pages.subscriptions();
+        let a = pages.enter("one", "device").unwrap();
+        let b = pages.enter("one", "device").unwrap();
+        assert!(!pages.subscribed("one", "w"));
+        assert!(!signal.has_changed().unwrap());
+        let (_tx, feed) = fixture("w");
+        let _a = a.join("w", |_| feed).unwrap();
+        assert!(signal.has_changed().unwrap());
+        signal.borrow_and_update();
+        assert!(pages.subscribed("one", "w"));
+        assert!(!pages.subscribed("two", "w"));
+        assert!(!pages.subscribed("one", "other"));
+        let _b = b.join("w", |_| panic!("unexpected new feed")).unwrap();
+        let start = Instant::now();
+        let visible =
+            |seconds| pages.foreground("one", "device", start + Duration::from_secs(seconds));
+        assert!(!visible(0));
+        a.visibility(true, start).unwrap();
+        assert!(visible(44));
+        assert!(!visible(45));
+        a.visibility(true, start + Duration::from_secs(20)).unwrap();
+        assert!(visible(64));
+        assert!(!visible(65));
+        assert!(!pages.foreground("two", "device", start));
+        assert!(!pages.foreground("one", "other", start));
+        b.visibility(true, start).unwrap();
+        a.visibility(false, start).unwrap();
+        assert!(visible(1));
+        drop(b);
+        assert!(!visible(1));
+        assert!(pages.subscribed("one", "w"));
+        assert!(!signal.has_changed().unwrap());
+        drop(a);
+        assert!(signal.has_changed().unwrap());
+        assert!(!pages.subscribed("one", "w"));
+    }
+
+    #[test]
+    fn subscriptions_fail_closed_on_worker_exit_and_lock_failure() {
+        let pages = Watchers::default();
+        let a = pages.enter("one", "device").unwrap();
+        let (tx, feed) = fixture("w");
+        let _a = a.join("w", |_| feed).unwrap();
+        drop(tx);
+        assert!(!pages.subscribed("one", "w"));
+        let b = pages.enter("one", "device").unwrap();
+        let (_tx, feed) = fixture("w");
+        let _b = b.join("w", |_| feed).unwrap();
+        assert!(pages.subscribed("one", "w"));
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = pages.pages.lock().unwrap();
+            panic!("simulated lock failure");
+        });
+        assert!(!pages.subscribed("one", "w"));
+    }
+
+    #[test]
+    fn only_newer_committed_appearance_revisions_reach_the_same_active_group() {
+        let pages = Watchers::default();
+        let a = pages.enter("one", "device").unwrap();
+        let b = pages.enter("one", "device").unwrap();
+        let (_tx, feed) = fixture("w");
+        let (_, mut revision) = a.join("w", |_| feed).unwrap();
+        pages.appearance_changed("two", "w", 3);
+        pages.appearance_changed("one", "other", 4);
+        assert!(!revision.has_changed().unwrap());
+        pages.appearance_changed("one", "w", 1);
+        pages.appearance_changed("one", "w", 5);
+        assert_eq!(*revision.borrow_and_update(), 5);
+        pages.appearance_changed("one", "w", 4);
+        pages.appearance_changed("one", "w", 5);
+        assert!(!revision.has_changed().unwrap());
+        let (_, joined) = b.join("w", |_| panic!("unexpected new feed")).unwrap();
+        assert_eq!(*joined.borrow(), 5);
+        drop((a, b));
+        let c = pages.enter("one", "device").unwrap();
+        let (_tx, feed) = fixture("w");
+        let (_, fresh) = c.join("w", |_| feed).unwrap();
+        assert_eq!(*fresh.borrow(), 0);
     }
 
     #[tokio::test]
@@ -210,14 +383,14 @@ mod tests {
         let tab = pages.enter("one", "b").unwrap();
         let other = pages.enter("two", "c").unwrap();
         let (tx, feed) = fixture("current");
-        let a = first.join("current", |_| feed).unwrap();
-        let mut b = next
+        let (a, _) = first.join("current", |_| feed).unwrap();
+        let (mut b, _) = next
             .join("current", |_| panic!("duplicate worker"))
             .unwrap();
         let (other_workspace, feed) = fixture("later");
-        let c = tab.join("later", |_| feed).unwrap();
+        let (c, _) = tab.join("later", |_| feed).unwrap();
         let (other_owner, feed) = fixture("current");
-        let d = other.join("current", |_| feed).unwrap();
+        let (d, _) = other.join("current", |_| feed).unwrap();
         assert!(a.same_channel(&b));
         assert!(!b.same_channel(&c));
         assert!(!b.same_channel(&d));

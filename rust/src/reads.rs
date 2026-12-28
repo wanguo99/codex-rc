@@ -81,6 +81,19 @@ pub fn note(reason: Option<Reason>) {
     let _ = RPC_FAILURE.try_with(|slot| slot.set(reason));
 }
 
+/// Keep a background scan's native failure local to the scan. Preserve
+/// the reason for a manual scan so its HTTP caller can classify it too.
+pub(crate) async fn observe<T>(request: impl Future<Output = T>) -> (T, Option<Reason>) {
+    let (result, reason) = RPC_FAILURE
+        .scope(Cell::new(None), async {
+            let result = request.await;
+            (result, RPC_FAILURE.with(Cell::get))
+        })
+        .await;
+    note(reason);
+    (result, reason)
+}
+
 #[derive(Debug)]
 pub struct Refusal(Fault, Tag);
 pub type Read = Result<Json<Value>, Refusal>;

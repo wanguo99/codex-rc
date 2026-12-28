@@ -100,7 +100,7 @@ def inert(view, pending):
     check(view.get("quotaRecovery") is None, "unexpected quota hint")
 
 
-async def control(host, actor, binary):
+async def control(host, actor):
     target = success(await actor.post(ENROLL, json=host.enrollment(remember=False)))
     base = f"targets/{target['targetId']}/threads/{SAVED}"
     epoch = target["connectionEpoch"]
@@ -109,7 +109,7 @@ async def control(host, actor, binary):
     # scan. A display hint alone must never grant write authority.
     index = success(await actor.get(f"targets/{target['targetId']}/active-threads"))
     saved = success(await actor.get(route))
-    inert(saved, not index["loadedComplete"] and binary is None)
+    inert(saved, not index["loadedComplete"])
     check(saved["epoch"] == epoch and saved["thread"]["status"] == "notLoaded", "historical control")
     lookups = [p for p in host.calls("thread/list") if p.get("includedThreadIds") == [SAVED]]
     check(lookups and lookups[-1].get("useStateDbOnly") is True, "read-only membership check")
@@ -130,7 +130,7 @@ async def control(host, actor, binary):
     ready = success(await actor.get(route))
     check(ready["thread"]["attached"] and ready["thread"]["canSend"], "not attached")
     check(not ready["attachmentPending"] and len(ready["inputVersion"]) == 64, "missing input snapshot")
-    check(ready["serialMessages"] is (binary is None), "unexpected advertised followCurrent capability")
+    check(ready["serialMessages"] is True, "missing advertised followCurrent capability")
     check(not host.calls("account/rateLimits/read"), "unrequested quota lookup")
     await host.broadcast(
         {
@@ -169,7 +169,7 @@ async def run(root, binary, dist, fixture):
             async with login(url, cert.parent, initial) as actor:
                 await rotate(actor, initial, secrets.token_urlsafe(24))
                 if fixture is Pending:
-                    await control(host, actor, binary)
+                    await control(host, actor)
                 else:
                     await quota(host, actor)
     print("PASS", "Rust" if binary else "Python", fixture.__name__, "control, no dispatch", flush=True)

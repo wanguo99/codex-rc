@@ -6,11 +6,12 @@ use crate::{
     catalog,
     connections::{Live, live},
     targets,
-    web::{Api, App, BAD, DENIED, INTERNAL, STALE},
+    web::{Api, App, BAD, Fault, INTERNAL, STALE},
 };
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
+    http::StatusCode,
     routing::get,
 };
 use serde::{Deserialize, Serialize};
@@ -28,13 +29,23 @@ async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Value> {
             .bind(&user.id)
             .fetch_optional(db)
             .await?;
-    let mut data = value
-        .map(|v| parse(&v))
-        .transpose()?
-        .unwrap_or_else(|| json!({"revision":0,"settings":null}));
+    match value {
+        None => Ok(json!({"revision":0,"settings":null})),
+        Some(raw) => stored_appearance(&raw),
+    }
+}
+
+fn stored_appearance(raw: &str) -> Api<Value> {
+    let mut data = parse(raw)?;
     data.as_object_mut()
         .ok_or(INTERNAL)?
         .remove("statusFieldsVersion");
+    // Only an absent row may default to an unconfigured workspace. A broken
+    // opt-out must not silently enable cross-device reading.
+    let view = Appearance::deserialize(&data).map_err(|_| INTERNAL)?;
+    if view.revision < 0 {
+        return Err(INTERNAL);
+    }
     Ok(data)
 }
 async fn read_ui(State(app): State<App>, user: User) -> Api {
@@ -42,7 +53,7 @@ async fn read_ui(State(app): State<App>, user: User) -> Api {
         appearance(&mut *app.store.personal.acquire().await?, &user).await?,
     ))
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Exception {
     target: String,
@@ -60,8 +71,8 @@ struct Settings {
     confirm_system_paste: bool,
     #[serde(default)]
     popup_exceptions: Vec<Exception>,
-    #[serde(default)]
-    muted_sessions: Vec<Exception>,
+    #[serde(default, deserialize_with = "muted_sessions")]
+    muted_sessions: Option<Vec<Exception>>,
     #[serde(default)]
     push_follows_popup: bool,
     #[serde(default = "default_sync")]
@@ -69,6 +80,28 @@ struct Settings {
     #[serde(default = "notifications")]
     notifications: Vec<String>,
 }
+// Omission from a legacy request must retain saved mutes. Null is invalid,
+// while an explicit empty list clears them.
+fn muted_sessions<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<Exception>>, D::Error> {
+    Vec::deserialize(d).map(Some)
+}
+
+fn merge_mutes(settings: &mut Settings, view: &Value) -> Api<bool> {
+    let previous: Vec<Exception> = view["settings"]
+        .get("mutedSessions")
+        .map(|raw| serde_json::from_value(raw.clone()))
+        .transpose()
+        .map_err(|_| INTERNAL)?
+        .unwrap_or_default();
+    let Some(next) = &settings.muted_sessions else {
+        settings.muted_sessions = Some(previous);
+        return Ok(false);
+    };
+    Ok(previous.iter().collect::<HashSet<_>>() != next.iter().collect::<HashSet<_>>())
+}
+
 fn default_sync() -> bool {
     true
 }
@@ -105,12 +138,16 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         })
         || s.notifications.len() > 4
         || s.notifications.iter().any(|v| !notifications().contains(v))
-        || s.muted_sessions.iter().any(|v| {
-            v.target.is_empty()
-                || v.target.len() > 512
-                || v.thread_id.is_empty()
-                || v.thread_id.len() > 512
-        })
+        || s.muted_sessions
+            .iter()
+            .flatten()
+            .chain(&s.popup_exceptions)
+            .any(|v| {
+                v.target.is_empty()
+                    || v.target.chars().count() > 512
+                    || v.thread_id.is_empty()
+                    || v.thread_id.chars().count() > 512
+            })
     {
         return Err(BAD);
     }
@@ -124,8 +161,9 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
     if view["revision"] != change.revision {
         return Err(STALE);
     }
-    let data =
-        json!({"revision":change.revision+1,"settings":change.settings,"statusFieldsVersion":2});
+    let changed = merge_mutes(s, &view)?;
+    let revision = change.revision.checked_add(1).ok_or(INTERNAL)?;
+    let data = json!({"revision":revision,"settings":change.settings,"statusFieldsVersion":2});
     sqlx::query("INSERT OR REPLACE INTO appearance(workspace,user,data) VALUES(?,?,?)")
         .bind(&user.workspace)
         .bind(&user.id)
@@ -134,6 +172,11 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         .await?;
     let result = appearance(&mut db, &user).await?;
     db.commit().await?;
+    if changed {
+        app.hub
+            .watchers
+            .appearance_changed(&user.id, &user.workspace, revision);
+    }
     authority.rollback().await?;
     Ok(Json(result))
 }
@@ -301,17 +344,42 @@ struct Mark {
     turn: String,
     item: String,
     offset: f64,
-    pages: u32,
-    width: u32,
+    pages: u64,
+    width: u64,
     block: i64,
     fraction: f64,
 }
+
+impl Mark {
+    fn valid(&self) -> bool {
+        self.turn.chars().count() <= 512
+            && self.item.chars().count() <= 512
+            && self.offset.is_finite()
+            && self.pages > 0
+            && self.block >= -1
+            && (0.0..=1.0).contains(&self.fraction)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Position {
     revision: i64,
+    // An explicit null clears the mark. Omitting the field is not a clear.
+    #[serde(deserialize_with = "Option::deserialize")]
     mark: Option<Mark>,
 }
+
+const SYNC_DISABLED: Fault = Fault(
+    StatusCode::CONFLICT,
+    "READING_SYNC_DISABLED",
+    "已关闭跨设备阅读进度同步。",
+);
+const POSITION_CHANGED: Fault = Fault(
+    StatusCode::CONFLICT,
+    "READING_POSITION_CHANGED",
+    "阅读位置已变更。",
+);
 
 async fn reading(
     app: &App,
@@ -322,13 +390,26 @@ async fn reading(
     change: Option<Position>,
 ) -> Api {
     let target = &l.target.id;
+    if thread.chars().count() > 128
+        || change
+            .as_ref()
+            .is_some_and(|p| p.revision < 0 || p.mark.as_ref().is_some_and(|m| !m.valid()))
+    {
+        return Err(BAD);
+    }
     if !l.thread_scope.allows(thread) || l.scope.as_ref() != Some(&query.scope) {
         return Err(STALE);
     }
     if query.archived {
         return Err(crate::stubs::UNAVAILABLE);
     }
-    catalog::review(l, thread).await?;
+    let access =
+        catalog::history::authorize(l, thread, catalog::history::Purpose::Bookmark).await?;
+    l.recheck(app, user).await?;
+    access.check()?;
+
+    // Serialize writes with appearance changes. A GET uses one snapshot for
+    // deletion, opt-out and position so it cannot combine different revisions.
     let mut db = app
         .store
         .personal
@@ -338,49 +419,71 @@ async fn reading(
             "BEGIN"
         })
         .await?;
-    if appearance(&mut db, user).await?["settings"]["syncReading"] == false {
-        return Err(DENIED);
-    }
-    let row: Option<(i64, Option<String>)> = sqlx::query_as(
-        "SELECT revision,mark FROM reading WHERE target=? AND scope=? AND thread=? AND archived=0",
+    let deleted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM thread_deletions WHERE target=? AND scope=? AND thread=?)",
     )
     .bind(target)
     .bind(&query.scope)
     .bind(thread)
-    .fetch_optional(&mut *db)
+    .fetch_one(&mut *db)
     .await?;
-    let (revision, mark) = row.unwrap_or_default();
-    let Some(position) = change else {
-        return Ok(Json(
-            json!({"revision":revision,"mark":mark.as_deref().map(parse).transpose()?}),
-        ));
-    };
-    if position.revision != revision {
+    if deleted {
         return Err(STALE);
     }
-    if position.mark.as_ref().is_some_and(|m| {
-        m.turn.len() > 512
-            || m.item.len() > 512
-            || m.pages == 0
-            || m.block < -1
-            || !(0.0..=1.0).contains(&m.fraction)
-    }) {
-        return Err(BAD);
+    if appearance(&mut db, user).await?["settings"]["syncReading"] == false {
+        return Err(SYNC_DISABLED);
+    }
+    let row: Option<(i64, Option<String>)> = sqlx::query_as(
+        "SELECT revision,mark FROM reading WHERE target=? AND scope=? AND thread=? AND archived=?",
+    )
+    .bind(target)
+    .bind(&query.scope)
+    .bind(thread)
+    .bind(query.archived)
+    .fetch_optional(&mut *db)
+    .await?;
+    access.check()?;
+    let (revision, mark) = row.unwrap_or_default();
+    let Some(position) = change else {
+        // Only return validated location fields, never arbitrary stored JSON.
+        let mark = mark
+            .as_deref()
+            .map(serde_json::from_str::<Mark>)
+            .transpose()
+            .map_err(|_| INTERNAL)?;
+        if revision < 0 || mark.as_ref().is_some_and(|m| !m.valid()) {
+            return Err(INTERNAL);
+        }
+        return Ok(Json(json!({"revision":revision,"mark":mark})));
+    };
+    if position.revision != revision {
+        return Err(POSITION_CHANGED);
     }
     let mut authority = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let current = targets::lookup(&mut authority, user, target).await?;
     current.binding.check(&app.cfg, &user.id)?;
-    if !l.matches(&current) || current.manually_offline() || !l.usable() || app.stop.is_cancelled()
+    if !app
+        .hub
+        .current(&current)?
+        .is_some_and(|entry| std::ptr::eq(l, entry.as_ref()))
+        || app.stop.is_cancelled()
     {
         return Err(STALE);
     }
-    sqlx::query("INSERT OR REPLACE INTO reading(target,scope,thread,archived,revision,mark) VALUES(?,?,?,0,?,?)")
-        .bind(target).bind(&query.scope).bind(thread).bind(revision+1)
-        .bind(position.mark.as_ref().map(|v|json!(v).to_string())).execute(&mut *db).await?;
+    access.check()?;
+    let mut next = revision;
+    if position.mark.is_some() || mark.is_some() {
+        next = revision.checked_add(1).ok_or(INTERNAL)?;
+        sqlx::query("INSERT OR REPLACE INTO reading(target,scope,thread,archived,revision,mark) VALUES(?,?,?,?,?,?)")
+            .bind(target).bind(&query.scope).bind(thread).bind(query.archived).bind(next)
+            .bind(position.mark.as_ref().map(|v|json!(v).to_string())).execute(&mut *db).await?;
+    }
+    access.check()?;
     db.commit().await?;
     authority.rollback().await?;
-    Ok(Json(json!({"revision":revision+1,"mark":position.mark})))
+    Ok(Json(json!({"revision":next,"mark":position.mark})))
 }
+
 async fn read_position(
     State(app): State<App>,
     user: User,
@@ -464,4 +567,43 @@ pub fn routes() -> Router<App> {
             get(read_position).patch(save_position),
         )
         .route("/targets/{target}/threads/{id}/message-time", get(times))
+}
+
+#[cfg(test)]
+mod reading_tests {
+    use super::*;
+
+    #[test]
+    fn broken_stored_settings_cannot_enable_position_sync() {
+        for raw in [
+            "null",
+            "{}",
+            "[1]",
+            "{",
+            r#"{"revision":1,"settings":null}"#,
+        ] {
+            assert_eq!(stored_appearance(raw), Err(INTERNAL));
+        }
+        let mut row = json!({"revision":1,"statusFieldsVersion":2,"settings":{
+            "theme":"system","chatWidth":90,"statusFields":[],
+            "renderAllMessages":false,"autoInteractionPopup":true,"terminalPasteEnter":true,
+            "confirmSystemPaste":true,"syncReading":false
+        }});
+        let view = stored_appearance(&row.to_string()).unwrap();
+        assert_eq!(view["settings"]["syncReading"], false);
+        assert!(view.get("statusFieldsVersion").is_none());
+        row["settings"]["syncReading"] = json!("false");
+        assert_eq!(stored_appearance(&row.to_string()), Err(INTERNAL));
+    }
+
+    #[test]
+    fn omission_is_not_a_clear_and_ids_are_limited_by_characters() {
+        assert!(serde_json::from_value::<Position>(json!({"revision":1})).is_err());
+        let clear: Position = serde_json::from_value(json!({"revision":1,"mark":null})).unwrap();
+        assert!(clear.mark.is_none());
+        let mut mark:Mark=serde_json::from_value(json!({"turn":"汉".repeat(512),"item":"i","pages":1,"width":0,"block":-1,"fraction":1.0,"offset":-40})).unwrap();
+        assert!(mark.valid());
+        mark.turn.push('字');
+        assert!(!mark.valid());
+    }
 }

@@ -239,10 +239,23 @@ impl History {
         // transcript waiter revalidates that exact object before returning.
         // Protected reads additionally require the original configuration.
         let revision = request.method.protected().then(|| live.revision());
+        let thread = match request.method {
+            Method::Config => None,
+            _ => {
+                let id = crate::sessions::thread_id(&request.params["threadId"])?;
+                live.thread_scope.require(id)?;
+                Some(id.to_owned())
+            }
+        };
+        let removed = move |book: &crate::sessions::Book, id: Option<&str>| {
+            id.map_or(book.removals != removals, |id| {
+                book.removed_after(id, removals)
+            })
+        };
         let current = || {
             if !live.usable()
                 || revision.is_some_and(|v| live.revision() != v)
-                || live.book()?.removals != removals
+                || removed(&*live.book()?, thread.as_deref())
             {
                 return Err(STALE);
             }
@@ -267,10 +280,11 @@ impl History {
             current()?;
             let book = live.data.clone();
             let invalid = live.invalid.clone();
+            let selected = thread.clone();
             let response = client
                 .dispatch(request, move || {
                     if invalid.load(Ordering::Acquire)
-                        || book.lock().map_err(|_| LOST)?.removals != removals
+                        || removed(&*book.lock().map_err(|_| LOST)?, selected.as_deref())
                     {
                         return Err(STALE);
                     }

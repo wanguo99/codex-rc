@@ -7,6 +7,7 @@ mod fingerprint;
 mod fixture;
 mod history;
 mod limits;
+mod messages;
 mod phase;
 mod receipts;
 mod recovery;
@@ -166,6 +167,12 @@ struct Intent {
     write: Write,
 }
 
+enum Outcome {
+    Complete,
+    Created(String),
+    Accepted(String),
+}
+
 impl Intent {
     async fn existing(
         &self,
@@ -230,8 +237,13 @@ impl Intent {
         app: &App,
         user: &User,
         target: &str,
+        ticket: Option<messages::Ticket>,
     ) -> Result<Value, WriteFault> {
         let lease = app.journal.enter()?;
+        let queued = match &ticket {
+            Some(ticket) => ticket.queued(app, user).await?,
+            None => None,
+        };
         app.journal.verify_storage(app).await?;
         let scope = Arc::new(Scope::read(app, user, target).await?);
         let retry = {
@@ -271,7 +283,9 @@ impl Intent {
         });
         let result = tokio::time::timeout(std::time::Duration::from_secs(35), async {
             let _shared = l.serial.read().await;
-            let result = self.execute(app, user, l, &dispatch).await?;
+            let result = self
+                .execute(app, user, l, &dispatch, queued.as_ref())
+                .await?;
             dispatch.current()?;
             l.check(app, user).await?;
             Ok(result)
@@ -285,7 +299,11 @@ impl Intent {
             Err(_) => "unknown",
         };
         let changed = matches!(result, Err(INTERACTION_CHANGED)) && state == "rejected";
-        let created = result.ok().flatten();
+        let (created, accepted) = match result {
+            Ok(Outcome::Created(id)) => (Some(id), None),
+            Ok(Outcome::Accepted(turn)) => (None, Some(turn)),
+            _ => (None, None),
+        };
         let registry = app.journal.clone();
         let (id, executor) = (target.to_owned(), lease.id.clone());
         app.writer
@@ -298,6 +316,11 @@ impl Intent {
         l.book()?.changed();
         l.wake();
         let receipt = Scope::record(app, user, target, &self.op).await?;
+        if let (Some(ticket), Some(turn)) = (ticket, accepted)
+            && receipt["state"] == "confirmed"
+        {
+            ticket.accepted(turn)?;
+        }
         if changed && receipt["state"] == "rejected" {
             return Err(WriteFault::refused(INTERACTION_CHANGED));
         }
@@ -310,12 +333,20 @@ impl Intent {
         user: &User,
         l: &Arc<Live>,
         dispatch: &Arc<Dispatch>,
-    ) -> Api<Option<String>> {
+        queued: Option<&messages::Input>,
+    ) -> Api<Outcome> {
         dispatch.validate().await?;
         let thread = &self.thread;
         match &self.write {
             Write::Message(form) => {
                 let text = &form.text;
+                let (expected, input) = match queued {
+                    Some(boundary) => (boundary.turn.as_deref(), Some(&boundary.version)),
+                    None => (
+                        form.expected_turn_id.as_deref(),
+                        form.input_version.as_ref(),
+                    ),
+                };
                 catalog::review(l, thread).await?;
                 if !catalog::loaded(l).await?.contains(thread) {
                     return Err(STALE);
@@ -324,24 +355,22 @@ impl Intent {
                 let version = {
                     let book = l.book()?;
                     let t = book.threads.get(thread).ok_or(MISSING)?;
+                    let version = crate::tokens::input_version(app, user, l, t);
                     if !t.can_input()
-                        || t.active != form.expected_turn_id
+                        || t.active.as_deref() != expected
                         || meta["canAcceptDirectInput"] == false
                         || meta["status"] != t.meta["status"]
-                        || form
-                            .input_version
-                            .as_ref()
-                            .is_some_and(|v| &crate::tokens::input_version(app, user, l, t) != v)
+                        || input.is_some_and(|v| &version != v)
                     {
                         return Err(STALE);
                     }
-                    t.version
+                    version
                 };
                 let (method, mut args) = (
                     "turn/start",
                     json!({"threadId":thread,"input":[{"type":"text","text":text}],"clientUserMessageId":self.op}),
                 );
-                let method = if let Some(id) = &form.expected_turn_id {
+                let method = if let Some(id) = expected {
                     args["expectedTurnId"] = json!(id);
                     "turn/steer"
                 } else {
@@ -351,7 +380,7 @@ impl Intent {
                     .rpc
                     .guarded(method, args, Some(dispatch.message(version)))
                     .await;
-                message_result(l, thread, form.expected_turn_id.as_deref(), response)
+                return message_result(l, thread, expected, response).map(Outcome::Accepted);
             }
             Write::Answer(key, form) => {
                 catalog::review(l, thread).await?;
@@ -423,9 +452,21 @@ impl Intent {
             }
             Write::Resume => {
                 let meta = catalog::review(l, thread).await?;
-                if l.book()?.threads.contains_key(thread)
-                    || catalog::loaded(l).await?.contains(thread)
-                {
+                let existing = {
+                    let book = l.book()?;
+                    if book.held.contains_key(thread) {
+                        return Err(STALE);
+                    }
+                    book.threads
+                        .get(thread)
+                        .map(|t| t.attached && t.meta["status"]["type"] != "notLoaded")
+                };
+                if let Some(attached) = existing {
+                    // A verified live root is already resumed. A pending or
+                    // quarantined one must not be woken by a second request.
+                    return attached.then_some(Outcome::Complete).ok_or(STALE);
+                }
+                if catalog::loaded(l).await?.contains(thread) {
                     return Err(STALE);
                 }
                 catalog::attach(l, thread, &meta, dispatch.plain()).await
@@ -439,10 +480,10 @@ impl Intent {
                     .rpc
                     .guarded("thread/start", json!({"cwd":cwd}), Some(dispatch.plain()))
                     .await;
-                return created(l, &result?["thread"], &cwd).map(Some);
+                return created(l, &result?["thread"], &cwd).map(Outcome::Created);
             }
         }?;
-        Ok(None)
+        Ok(Outcome::Complete)
     }
 }
 
@@ -566,11 +607,14 @@ impl Dispatch {
     fn plain(self: &Arc<Self>) -> Guard {
         self.guard(|dispatch| dispatch.mark(false))
     }
-    fn message(self: &Arc<Self>, version: u64) -> Guard {
+    fn message(self: &Arc<Self>, version: String) -> Guard {
         self.guard(move |dispatch| {
             let mut book = dispatch.l.book()?;
             let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
-            if t.version != version || !t.can_input() {
+            if !t.can_input()
+                || crate::tokens::input_version(&dispatch.app, &dispatch.user, &dispatch.l, t)
+                    != version
+            {
                 return Err(STALE);
             }
             dispatch.mark(false)?;
@@ -608,25 +652,29 @@ impl Dispatch {
     }
 }
 
-fn message_result(l: &Live, id: &str, expected: Option<&str>, response: Api<Value>) -> Api<()> {
+fn message_result(l: &Live, id: &str, expected: Option<&str>, response: Api<Value>) -> Api<String> {
     let mut book = l.book()?;
     let t = book.threads.get_mut(id).ok_or(STALE)?;
     let unchanged = std::mem::take(&mut t.dispatching);
     let response = response?;
-    if let Some(turn) = expected {
+    let accepted = if let Some(turn) = expected {
         if response["turnId"] != turn {
             return Err(rpc::NATIVE);
         }
+        turn
     } else {
         let turn = &response["turn"];
-        ident(&turn["id"])?;
-        if unchanged && turn["status"] == "inProgress" && t.active.is_none() {
-            t.meta["status"] = json!({"type":"active","activeFlags":[]});
+        let turn_id = ident(&turn["id"])?;
+        if unchanged && t.active.is_none() {
+            if turn["status"] == "inProgress" {
+                t.meta["status"] = json!({"type":"active","activeFlags":[]});
+            }
             t.seed(turn)?;
         }
-    }
+        turn_id
+    };
     t.version += 1;
-    Ok(())
+    Ok(accepted.to_owned())
 }
 
 fn created(l: &Live, row: &Value, cwd: &str) -> Api<String> {
@@ -787,10 +835,16 @@ async fn submit(
         write,
     };
     // A browser closing the tab cannot cancel an admitted operation or make it replayable.
+    let ticket = app.journal.lanes.join(&app, &user, &target, &intent)?;
     app.tasks
         .requests
         .clone()
-        .spawn(async move { Arc::new(intent).run(&app, &user, &target).await.map(Json) })
+        .spawn(async move {
+            Arc::new(intent)
+                .run(&app, &user, &target, ticket)
+                .await
+                .map(Json)
+        })
         .await
         .map_err(|_| INTERNAL)?
 }

@@ -63,6 +63,7 @@ async def messages(client, base, epoch, rust):
         ("picture only", dict(text="  ", images=[image(4)])),
         ("file content preserved", dict(files=[first, second])),
         ("two separate pictures", dict(images=[image(4)] * 2)),
+        ("versioned ordinary input", dict(followCurrent=True, inputVersion="0" * 64)),
     ):
         error(await post(**fields), 409, "STALE_SCOPE", label, "before_dispatch", "correct")
 
@@ -132,7 +133,6 @@ async def messages(client, base, epoch, rust):
         for fields in (
             dict(files=[small]),
             dict(images=[image(4)]),
-            dict(followCurrent=True, inputVersion="0" * 64),
         ):
             error(
                 await post(connectionEpoch=epoch, **fields),

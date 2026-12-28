@@ -132,7 +132,9 @@ impl Live {
     }
     pub fn book(&self) -> Api<std::sync::MutexGuard<'_, Book>> {
         let mut book = self.data.lock().map_err(|_| INTERNAL)?;
-        book.purge_held();
+        if book.expire() {
+            self.wake();
+        }
         Ok(book)
     }
     pub fn usable(&self) -> bool {
@@ -194,10 +196,6 @@ impl Live {
         {
             return Err(STALE);
         }
-        Ok(())
-    }
-    pub async fn check_enrollment(&self, app: &App, user: &User) -> Api<()> {
-        authorize(app, user, &self.target, Mode::Enroll).await?;
         Ok(())
     }
 }
@@ -970,6 +968,12 @@ fn monitor(
         let lost_owner = async {
             loop {
                 sleep(Duration::from_secs(1)).await;
+                // Expire old snapshots and hints even if no client is
+                // reading them. This never initiates an account or catalog RPC.
+                match live.book() {
+                    Ok(book) => drop(book),
+                    Err(error) => break error,
+                }
                 let user = match active_owner(&app, t, &device).await {
                     Ok(user) => user,
                     Err(error) => break error,
@@ -988,20 +992,52 @@ fn monitor(
             }
         };
         let discovery = async {
+            let watches = &app.hub.watchers;
+            let mut changes = watches.subscriptions();
+            let subscribed = || watches.subscribed(&t.owner, &t.workspace);
             let mut first = true;
+            let mut observing = false;
             loop {
-                if !first {
-                    tokio::select! {
-                        _ = live.closed.cancelled() => break,
-                        _ = live.rpc.closed.cancelled() => break,
-                        _ = sleep(Duration::from_secs(5)) => {},
-                        _ = live.rescan.notified() => {
-                            sleep(Duration::from_millis(200)).await;
-                            if !live.usable() { break; }
+                let source = if first {
+                    first = false;
+                    catalog::ScanSource::Initial
+                } else {
+                    // The initial snapshot belongs to the connection. After
+                    // that, only a subscribed owner may drive discovery.
+                    let due = Instant::now() + Duration::from_secs(5);
+                    loop {
+                        changes.borrow_and_update();
+                        let listening = subscribed();
+                        if listening && !observing {
+                            observing = true;
+                            break;
+                        }
+                        observing = listening;
+                        tokio::select! {
+                            _ = live.closed.cancelled() => return,
+                            _ = live.rpc.closed.cancelled() => return,
+                            result = changes.changed() => if result.is_err() {return},
+                            _ = tokio::time::sleep_until(due), if listening => break,
+                            _ = live.rescan.notified(), if listening => {
+                                sleep(Duration::from_millis(100)).await;
+                                break;
+                            }
                         }
                     }
+                    if !subscribed() {
+                        observing = false;
+                        continue;
+                    }
+                    catalog::ScanSource::Workbench
+                };
+                let _guard = tokio::select! {
+                    _ = live.rpc.closed.cancelled() => break,
+                    serial = live.serial.write() => serial,
+                };
+                if source == catalog::ScanSource::Workbench && !subscribed() {
+                    observing = false;
+                    continue;
                 }
-                first = false;
                 let user = match active_owner(&app, t, &device).await {
                     Ok(user) => user,
                     Err(error) => {
@@ -1009,9 +1045,6 @@ fn monitor(
                         retryable = false;
                         break;
                     }
-                };
-                let Ok(_guard) = live.serial.try_write() else {
-                    continue;
                 };
                 if let Err(error) = live.check(&app, &user).await {
                     if error == auth::SESSION_CHANGED {
@@ -1032,18 +1065,17 @@ fn monitor(
                     // A failed read does not establish an account transition.
                     Err(rpc::ACCOUNT | rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => continue,
                     Err(error) => Err(error),
-                    Ok(()) => match catalog::scan(&app, &user, &live).await {
+                    Ok(()) => match catalog::scan(&app, &user, &live, source).await {
                         Ok(_) => Ok(()),
                         // Invalid directory pages hide the projection. They do
                         // not prove that the authenticated transport was lost.
-                        Err(rpc::NATIVE | BUSY) if live.usable() => continue,
+                        Err(rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => continue,
+                        Err(STALE) if source == catalog::ScanSource::Workbench && live.usable() => {
+                            continue;
+                        }
                         Err(error) => Err(error),
                     },
                 };
-                if result.is_ok() && !live.initial_scan.is_cancelled() {
-                    live.initial_scan.cancel();
-                    live.wake();
-                }
                 if result == Err(auth::SESSION_CHANGED) {
                     // The selected device may have retired during discovery.
                     // Never use it to attach. Re-check the owner from scratch.

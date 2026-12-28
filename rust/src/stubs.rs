@@ -96,7 +96,6 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[
-            {"method":"GET","path":"/api/v2/diagnostics","missing":["scan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/threads","missing":["archived"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads","missing":["archived"]},
@@ -105,8 +104,7 @@ pub fn inventory() -> Value {
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/reading","missing":["archived"]},
             {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/reading","missing":["archived"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["archived","section","children","goal","plan","planConfirmedAt","lastPlan","lastPlanConfirmedAt","proposal","proposalPending","adoptedProposal"]},
-            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/control","missing":["serialMessages"]},
-            {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/messages","missing":["files","images","followCurrent"]},
+            {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/messages","missing":["files","images"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/interactions","missing":["dismissVersion","approvalSource"]},
             {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/interactions/{key}/responses","missing":["dismiss"]}
         ],

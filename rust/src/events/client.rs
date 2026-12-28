@@ -17,10 +17,7 @@ pub(super) enum Frame {
     #[serde(rename = "workbench.ping")]
     Ping { sequence: u64 },
     #[serde(rename = "workbench.visibility")]
-    Visibility {
-        #[serde(rename = "visible")]
-        _visible: bool,
-    },
+    Visibility { visible: bool },
     #[serde(rename = "transcript.subscribe")]
     Subscribe {
         subscription: u64,

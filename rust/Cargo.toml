@@ -12,6 +12,7 @@ argon2 = "0.5"
 axum = { version = "0.8", features = ["ws"] }
 axum-server = { version = "0.9", features = ["tls-rustls-ring"] }
 base64 = "0.22"
+blake2 = "0.10.6"
 clap = { version = "4", features = ["derive"] }
 futures-util = "0.3"
 ipnet = { version = "2", features = ["serde"] }
