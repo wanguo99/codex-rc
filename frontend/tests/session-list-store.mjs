@@ -49,6 +49,7 @@ const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.
 const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
 const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
 const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
+const { createTerminalChannel } = await vite.ssrLoadModule('/src/application/realtime/terminalChannel.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
 const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/domain/sessionGroups.ts')
 const { useProjectFileUpload } = await vite.ssrLoadModule('/src/features/composer/projectFileUpload.ts')
@@ -3681,4 +3682,203 @@ test('W23-017–018,035: retain only confirmed slot metadata and reject stale in
   assert.deepEqual(mergeTerminals([ended], [{ ...slot, instance: 'b'.repeat(32) }]), [ended])
   const replacement = { ...slot, instance: 'b'.repeat(32), confirmedAt: 12 }
   assert.deepEqual(mergeTerminals([ended], [replacement]), [replacement])
+})
+
+function terminalLink() {
+  const connections = []
+  function socket() {
+    const frames = []
+    const link = {
+      frames,
+      readyState: WebSocket.CONNECTING,
+      bufferedAmount: 0,
+      send(frame) {
+        // Keep only frame metadata and byte lengths from this synthetic transport.
+        frames.push(typeof frame === 'string' ? JSON.parse(frame) : frame.byteLength)
+      },
+      close() {
+        link.readyState = WebSocket.CLOSED
+      },
+      activate() {
+        link.readyState = WebSocket.OPEN
+        link.onopen()
+      },
+    }
+    connections.push(link)
+    return link
+  }
+  const subject = {
+    device: 'fixture',
+    scope: { ...east, threadId: 'shared', transport: { connect: socket }, pending: { take: socket } },
+    slotNumber: 1,
+    instance: 'a'.repeat(32),
+  }
+  const display = []
+  const signals = []
+  const ready = ref(false)
+  const failures = []
+  const channel = createTerminalChannel(
+    subject,
+    { cols: 80, rows: 24, write: (bytes, done) => display.push([bytes.byteLength, done]) },
+    ready,
+    ref(false),
+    (event) => {
+      signals.push(event.type)
+      ready.value = event.type === 'ready'
+    },
+    (failure) => {
+      failures.push(failure)
+      channel.close()
+    },
+  )
+  const establish = (ws) => {
+    ws.activate()
+    ws.onmessage({
+      data: JSON.stringify({
+        type: 'ready',
+        user: 'fixture',
+        host: 'host.invalid',
+        port: 22,
+        persistent: true,
+        slot: 1,
+        instances: { 1: 'a'.repeat(32) },
+      }),
+    })
+  }
+  return { channel, subject, connections, display, signals, failures, establish, ready }
+}
+
+test('W23-040,059,062–063,073,085,145: stale bindings cannot open, write, resize or deliver data', () => {
+  for (const change of [
+    (subject) => {
+      subject.device = 'other'
+    },
+    ({ scope }) => {
+      scope.target = 'other'
+    },
+    ({ scope }) => {
+      scope.threadId = 'another'
+    },
+    ({ scope }) => {
+      scope.epoch = 'another'
+    },
+  ]) {
+    const first = terminalLink()
+    first.channel.open(false)
+    const [pending] = first.connections
+    change(first.subject)
+    pending.activate()
+    assert.deepEqual(first.failures, ['changed'])
+    assert.equal(pending.readyState, WebSocket.CLOSED)
+    assert.deepEqual(
+      pending.frames.map((f) => f.type),
+      ['close'],
+    )
+    const { channel, subject, connections, display, failures, establish } = terminalLink()
+    channel.open(false)
+    const [ws] = connections
+    establish(ws)
+    assert.deepEqual(ws.frames[0], {
+      type: 'open',
+      targetId: 'east',
+      epoch: 'first',
+      threadId: 'shared',
+      slot: 1,
+      instance: subject.instance,
+      cols: 80,
+      rows: 24,
+      pageId: ws.frames[0].pageId,
+      defaultDirectory: false,
+    })
+    assert.match(ws.frames[0].pageId, /^[\da-f-]{36}$/)
+    channel.resize({ cols: 90, rows: 25 })
+    assert.deepEqual(ws.frames[1], { type: 'resize', cols: 90, rows: 25 })
+    change(subject)
+    assert.equal(channel.write(new Uint8Array(1)), false)
+    assert.equal(channel.control('inspect'), false)
+    assert.equal(channel.control('end', subject.instance), false)
+    channel.resize({ cols: 91, rows: 25 })
+    ws.onmessage({ data: new ArrayBuffer(1) })
+    assert.deepEqual(display, [])
+    assert.deepEqual(failures, ['changed'])
+    assert.deepEqual(
+      ws.frames.map((f) => f.type),
+      ['open', 'resize', 'close'],
+    )
+    assert.equal(channel.token(), null)
+  }
+})
+
+test('W23-070–074,085,149–150: each connection has its own bounded output and never replays input', () => {
+  const { channel, connections, display, signals, failures, establish } = terminalLink()
+  channel.open(false)
+  const [early] = connections
+  early.activate()
+  early.onmessage({ data: new ArrayBuffer(1) })
+  assert.deepEqual(failures, ['capacity'])
+  assert.deepEqual(display, [])
+  channel.open(false)
+  const first = connections.at(-1)
+  establish(first)
+  assert.equal(channel.write(new Uint8Array(65537)), true)
+  assert.deepEqual(first.frames.slice(1), [32768, 32768, 1])
+  first.onmessage({ data: new ArrayBuffer(1048576) })
+  first.onmessage({ data: new ArrayBuffer(1) })
+  assert.deepEqual(failures, ['capacity', 'capacity'])
+  assert.equal(channel.token(), null)
+  channel.open(false)
+  const next = connections.at(-1)
+  establish(next)
+  first.onmessage({ data: JSON.stringify({ type: 'idle' }) })
+  first.onmessage({ data: new ArrayBuffer(1) })
+  first.onclose()
+  assert.deepEqual(signals, ['ready', 'ready'])
+  next.onmessage({ data: new ArrayBuffer(1) })
+  display[0][1]()
+  assert.deepEqual(
+    display.map(([n]) => n),
+    [1048576, 1],
+  )
+  next.bufferedAmount = 1048576
+  channel.write(new Uint8Array(1))
+  assert.deepEqual(failures, ['capacity', 'capacity', 'capacity'])
+  assert.deepEqual(
+    next.frames.map((f) => f.type),
+    ['open', 'close'],
+  )
+})
+
+test('W23-042,063,065,101,113: an invalid peer or a different confirmed instance rejects the binding', () => {
+  const peer = {
+    type: 'ready',
+    user: 'fixture',
+    host: 'host.invalid',
+    port: 22,
+    persistent: true,
+    slot: 1,
+    instances: { 1: 'a'.repeat(32) },
+  }
+  for (const [change, expected] of [
+    [{ user: '' }, 'frame'],
+    [{ host: null }, 'frame'],
+    [{ port: 0 }, 'frame'],
+    [{ port: 65536 }, 'frame'],
+    [{ port: 22.1 }, 'frame'],
+    [{ slot: 2, instances: { 2: 'a'.repeat(32) } }, 'slot'],
+    [{ instances: { 1: 'b'.repeat(32) } }, 'slot'],
+  ]) {
+    const { channel, connections, signals, failures, ready } = terminalLink()
+    channel.open(false)
+    const [ws] = connections
+    ws.activate()
+    ws.onmessage({ data: JSON.stringify({ ...peer, ...change }) })
+    assert.deepEqual(failures, [expected])
+    assert.deepEqual(signals, [])
+    assert.equal(ready.value, false)
+    assert.equal(channel.token(), null)
+    assert.deepEqual(
+      ws.frames.map((f) => f.type),
+      ['open', 'close'],
+    )
+  }
 })

@@ -609,6 +609,36 @@ def adapt(tests: Path):
                 setup + "; let pointer; el.addEventListener('pointerdown', "
                 "e => { if (e.isTrusted) pointer = e.pointerType }, { once: true })",
             ).replace(kind, "event.detail === 0 ? 'keyboard' : pointer")
+        if path.name == "refresh-terminal-native.test.mjs" and engine == "chromium":
+            # Touch can leave :active painted after tap() has returned. Check both
+            # the toggle and its settled color once this press has been released.
+            press = "await shift.tap()"
+            if text.count(press) != 1:
+                raise ValueError("Review terminal key release")
+            text = text.replace(
+                press,
+                press + "; await p.waitForFunction(el => !el.matches(':active'), "
+                "await shift.elementHandle()); await tick(p)",
+            )
+        if path.name == "probes-terminal.test.mjs" and engine == "firefox":
+            # W23-352 specifies Chromium. During title selection Gecko sends
+            # the trusted click to the dialog. Check that it stays open with
+            # no input, then cancel explicitly before the reverse drag.
+            start = "await prompt.locator('strong').hover()"
+            finish = "// CHECK probe-terminal-drag-to-backdrop\n    await gone(prompt)"
+            if text.count(start) != 1 or text.count(finish) != 1:
+                raise ValueError("Review terminal drag targets")
+            text = text.replace(
+                start,
+                start + "; await prompt.evaluate(el => el.addEventListener('click', "
+                "e => { el.geckoDrop = e.isTrusted && e.target === el }, {once:true}))",
+            ).replace(
+                finish,
+                "// CHECK probe-terminal-drag-to-backdrop\n    "
+                "assert.ok(await prompt.evaluate(el => el.geckoDrop)); "
+                "assert.ok(await prompt.isVisible()); assert.deepEqual(binary, []); "
+                "await button(prompt, '取消').click(); await gone(prompt)",
+            )
         if path.name == "terminal-fixture.mjs" and engine == "firefox":
             # Firefox discards DataTransfer from a constructed ClipboardEvent.
             # Give the isolated synthetic paste the same bytes as other engines.

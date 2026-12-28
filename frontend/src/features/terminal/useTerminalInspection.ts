@@ -16,7 +16,7 @@ type Options = {
   inspectable: Ref<boolean>
   hidden: Ref<boolean>
   ending: Ref<boolean>
-  active(): WebSocket | null
+  inspect(): boolean
   fail(code: 'slot'): void
   disconnect(): void
   emit: {
@@ -28,7 +28,7 @@ type Options = {
 /** Observe the visible pane. The detached path has no capability to open a PTY. */
 export function useTerminalInspection(
   props: Subject,
-  { ready, inspectable, hidden, ending, active, fail, disconnect, emit }: Options,
+  { ready, inspectable, hidden, ending, inspect, fail, disconnect, emit }: Options,
 ) {
   const inspecting = ref(false)
   const inspectionError = ref('')
@@ -59,10 +59,8 @@ export function useTerminalInspection(
     if (hidden.value || props.blocked || inspecting.value || ending.value) return
     inspecting.value = true
     inspectionError.value = ''
-    const socket = active()
-    if (ready.value && inspectable.value && socket?.readyState === WebSocket.OPEN) {
+    if (ready.value && inspectable.value && inspect()) {
       inspectTimer = window.setTimeout(() => receiveInspection(null), 16000)
-      socket.send(JSON.stringify({ type: 'inspect' }))
       return
     }
     // A displaced or disconnected pane may inspect its slot without opening a PTY.

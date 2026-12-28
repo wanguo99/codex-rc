@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { media } from '../../shared/browser/media'
+import { createTerminalChannel, type TerminalUpdate } from '../../application/realtime/terminalChannel'
+import { createTerminalRenderer } from './terminalRenderer'
+import { useTerminalViewport } from './useTerminalViewport'
 import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
 import FullscreenIcon from '../../shared/ui/FullscreenIcon.vue'
 import TerminalKeyboard from './TerminalKeyboard.vue'
-import { Terminal } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
-import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { terminalResumeCommand, type ResumeEndpoint } from '../../terminalResume'
 import type { SessionRef } from '../../domain/scope'
@@ -41,10 +40,7 @@ const emit = defineEmits<{
 }>()
 const ending = ref(false)
 let confirmEnd = false
-const host = ref<HTMLElement>()
-const frame = ref<HTMLElement>()
 const hidden = ref(false)
-const maximized = ref(false)
 const title = ref(props.scope.label)
 const directory = ref('')
 const ready = ref(false)
@@ -67,19 +63,18 @@ const needsReview = (text: string) => /[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7
 // Paste and resume share the same input stream. Either operation, a later
 // keystroke or a keyboard switch retires any earlier asynchronous input.
 let inputVersion = 0
-const pageId = props.page
-const paneId = crypto.randomUUID()
-const fit = new FitAddon()
-const term = new Terminal({
-  fontSize: 14,
-  scrollback: 5000,
-  cursorBlink: true,
-  linkHandler: null,
-  theme: { background: '#101721', foreground: '#e2e9ef', cursor: '#8de4c2' },
-  screenReaderMode: false,
-})
+const { term, fit, attach } = createTerminalRenderer()
 const previous = document.activeElement
 const lifecycle = new AbortController()
+const { host, frame, maximized, compact, placement, historyEntry, pop, layout, drag } = useTerminalViewport(
+  props.page,
+  hidden,
+  fit,
+  dismissControls,
+  minimize,
+  () => term.blur(),
+  lifecycle.signal,
+)
 const errors: Record<string, string> = {
   credentials: '没有可用的 SSH 登录凭据，请在连接管理中核对。',
   capacity: '终端连接数或请求频率已达上限。',
@@ -96,28 +91,18 @@ const errors: Record<string, string> = {
   slot: '终端列表已变化，请刷新状态后核对。',
   unknown: '终端结束结果待核对，请重新打开查看。',
 }
-let socket: WebSocket | null = null
+const channel = createTerminalChannel(props, term, ready, ending, receive, fail)
 const { inspecting, inspectionError, stopInspection, receiveInspection, refreshTerminals } =
   useTerminalInspection(props, {
     ready,
     inspectable,
     hidden,
     ending,
-    active: () => socket,
+    inspect: () => channel.control('inspect'),
     fail,
     disconnect,
     emit,
   })
-let observer: ResizeObserver
-let pending = 0
-let animation = 0
-const position = ref<{ left: string; top: string }>()
-const mobile = matchMedia(media.terminal)
-const compact = ref(mobile.matches)
-const viewport = ref<Record<string, string>>({})
-const placement = computed(() =>
-  compact.value ? viewport.value : maximized.value ? undefined : position.value,
-)
 const modifier = ref('')
 const keyboardMode = ref<'read' | 'command' | 'system'>('read')
 const management = ref(false)
@@ -164,30 +149,6 @@ function shortcut(key: string) {
   if (key === 'Ctrl+C') modifier.value = ''
   input(keys[key] ?? key)
 }
-function historyEntry() {
-  if (compact.value && !hidden.value && history.state?.terminalPage !== pageId)
-    history.pushState({ ...history.state, terminalPage: pageId }, '')
-}
-function pop() {
-  if (history.state?.terminalPage === pageId && !history.state?.directoryPicker) history.back()
-}
-function viewportChanged() {
-  if (compact.value !== mobile.matches) {
-    dismissControls()
-    compact.value = mobile.matches
-    if (compact.value) term.blur()
-  }
-  const v = window.visualViewport
-  viewport.value = {
-    left: (v?.offsetLeft ?? 0) + 'px',
-    top: (v?.offsetTop ?? 0) + 'px',
-    width: (v?.width ?? innerWidth) + 'px',
-    height: (v?.height ?? innerHeight) + 'px',
-  }
-  historyEntry()
-  layout()
-}
-
 const keyboard = ref<HTMLTextAreaElement>()
 let composing = false
 let commitTimer: number | undefined
@@ -383,47 +344,15 @@ function nativeKey(e: KeyboardEvent) {
     input(String.fromCharCode(e.key.charCodeAt(0) & 31))
   }
 }
+// Toolbar presses must not blur a live input or commit an IME candidate.
+function preserveFocus(event: Event) {
+  event.preventDefault()
+}
 function focus() {
   if (snapshot.value !== undefined || hidden.value || props.blocked || preview.value) return
   if (compact.value) {
     if (document.activeElement !== keyboard.value) frame.value?.focus({ preventScroll: true })
   } else term.focus()
-}
-function layout() {
-  cancelAnimationFrame(animation)
-  animation = requestAnimationFrame(() => {
-    if (!host.value?.clientWidth || !host.value.clientHeight) return
-    fit.fit()
-    if (!compact.value && position.value && !maximized.value && frame.value) {
-      const box = frame.value.getBoundingClientRect()
-      move(box.left, box.top)
-    }
-  })
-}
-function move(left: number, top: number) {
-  if (!frame.value) return
-  position.value = {
-    left: Math.max(0, Math.min(left, window.innerWidth - frame.value.offsetWidth)) + 'px',
-    top: Math.max(0, Math.min(top, window.innerHeight - frame.value.offsetHeight)) + 'px',
-  }
-}
-function drag(e: PointerEvent) {
-  if (
-    compact.value ||
-    maximized.value ||
-    !frame.value ||
-    e.button !== 0 ||
-    (e.target as Element).closest('button')
-  )
-    return
-  const bar = e.currentTarget as HTMLElement
-  const box = frame.value.getBoundingClientRect()
-  bar.setPointerCapture(e.pointerId)
-  bar.onpointermove = (event) =>
-    move(box.left + event.clientX - e.clientX, box.top + event.clientY - e.clientY)
-  bar.onlostpointercapture = () => {
-    bar.onpointermove = null
-  }
 }
 function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
@@ -456,12 +385,8 @@ function close() {
   cancelHold()
   snapshot.value = undefined
   dismissControls()
-  const ws = socket
-  socket = null
-  ready.value = false
   preview.value = ''
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'close' }))
-  ws?.close()
+  channel.close()
 }
 function endCurrent() {
   if (ending.value) return
@@ -472,10 +397,9 @@ function endCurrent() {
   )
     return
   if (!props.instance) return disconnect()
-  if (socket?.readyState !== WebSocket.OPEN) return fail('unknown')
+  if (!channel.control('end', props.instance)) return fail('unknown')
   ending.value = true
   ready.value = false
-  socket.send(JSON.stringify({ type: 'end', instance: props.instance }))
 }
 function disconnect(ended = false, confirmedAt?: number) {
   if (!hidden.value) {
@@ -512,9 +436,9 @@ async function resumeSession() {
   const id = props.resumeId
   if (!id || !canType() || resuming.value || composing || commitTimer !== undefined) return
   modifier.value = ''
-  const ws = socket
+  const ws = channel.token()
   const version = ++inputVersion
-  const valid = () => socket === ws && canType() && props.resumeId === id && version === inputVersion
+  const valid = () => channel.token() === ws && canType() && props.resumeId === id && version === inputVersion
   const signal = AbortSignal.timeout(12000)
   resuming.value = true
   try {
@@ -531,112 +455,50 @@ async function resumeSession() {
 }
 function send(bytes: Uint8Array) {
   inputVersion++
-  const ws = socket
-  if (
-    snapshot.value !== undefined ||
-    !ready.value ||
-    ws?.readyState !== WebSocket.OPEN ||
-    props.blocked ||
-    hidden.value ||
-    preview.value
-  )
-    return
-  if (ws.bufferedAmount + bytes.length > 1048576) {
-    fail('capacity')
-    return
-  }
-  note.value = ''
-  for (let i = 0; i < bytes.length; i += 32768) ws.send(bytes.slice(i, i + 32768))
+  if (canType() && channel.write(bytes)) note.value = ''
 }
 function connect(defaultDirectory = false) {
-  if (socket) return
+  if (channel.token()) return
   if (props.blocked) return disconnect()
   stopInspection()
   error.value = ''
   note.value = ''
-  const ws = defaultDirectory ? props.scope.transport.connect(props.device) : props.scope.pending.take()
-  socket = ws
-  ws.binaryType = 'arraybuffer'
-  const sendOpen = () => {
-    if (ws !== socket) return
-    const { target, threadId, epoch } = props.scope
-    ws.send(
-      JSON.stringify({
-        type: 'open',
-        pageId: paneId,
-        slot: props.slotNumber,
-        instance: props.instance,
-        targetId: target,
-        threadId,
-        epoch,
-        cols: term.cols,
-        rows: term.rows,
-        defaultDirectory,
-      }),
+  channel.open(defaultDirectory)
+}
+function receive(msg: TerminalUpdate) {
+  if (msg?.type === 'ready') {
+    management.value = false
+    if (props.instance) term.reset()
+    title.value = msg.user + '@' + msg.host + ':' + msg.port
+    directory.value = msg.resumed ? '已接回持久终端' : (msg.cwd ?? '账号默认目录')
+    confirmEnd = typeof msg.persistent === 'boolean'
+    inspectable.value = msg.persistent === true && msg.inspect === true
+    emit('ready', msg.slot, msg.instances)
+    if (msg.persistent === false) term.writeln('[RC] 该设备不支持断线保持，断网后终端会断开。')
+    if (msg.windows) note.value = 'Windows 终端使用 UTF-8，请核对远端 Shell 编码。'
+    if (msg.directoryIssue) {
+      term.writeln(`[RC] ${msg.directoryIssue}，已使用账号默认目录 ${directory.value}`)
+    }
+    ready.value = true
+    layout()
+    focus()
+  } else if (msg?.type === 'ended') disconnect(true, msg.confirmedAt)
+  else if (msg?.type === 'inventory') receiveInspection(msg.slots)
+  else if (msg?.type === 'status') {
+    const rows = readTerminalSlots(
+      msg.slots ?? [
+        {
+          slot: props.slotNumber,
+          instance: props.instance,
+          state: msg.state,
+          confirmedAt: msg.confirmedAt,
+        },
+      ],
     )
-  }
-  ws.onmessage = (e) => {
-    if (socket !== ws) return
-    if (e.data instanceof ArrayBuffer) {
-      if (ending.value) return
-      if (!ready.value || pending + e.data.byteLength > 1048576) {
-        fail('capacity')
-        return
-      }
-      const bytes = new Uint8Array(e.data)
-      pending += bytes.length
-      term.write(bytes, () => {
-        pending -= bytes.length
-      })
-      return
-    }
-    let msg
-    try {
-      msg = JSON.parse(e.data)
-    } catch {
-      fail('frame')
-      return
-    }
-    if (msg?.type === 'ready') {
-      management.value = false
-      if (props.instance) term.reset()
-      title.value = msg.user + '@' + msg.host + ':' + msg.port
-      directory.value = msg.resumed ? '已接回持久终端' : (msg.cwd ?? '账号默认目录')
-      confirmEnd = typeof msg.persistent === 'boolean'
-      inspectable.value = msg.persistent === true && msg.inspect === true
-      emit('ready', msg.slot, msg.instances)
-      if (msg.persistent === false) term.writeln('[RC] 该设备不支持断线保持，断网后终端会断开。')
-      if (msg.windows) note.value = 'Windows 终端使用 UTF-8，请核对远端 Shell 编码。'
-      if (msg.directoryIssue) {
-        term.writeln(`[RC] ${msg.directoryIssue}，已使用账号默认目录 ${directory.value}`)
-      }
-      ready.value = true
-      layout()
-      focus()
-    } else if (msg?.type === 'ended') disconnect(true, msg.confirmedAt)
-    else if (msg?.type === 'inventory') receiveInspection(msg.slots)
-    else if (msg?.type === 'status') {
-      const rows = readTerminalSlots(
-        msg.slots ?? [
-          {
-            slot: props.slotNumber,
-            instance: props.instance,
-            state: msg.state,
-            confirmedAt: msg.confirmedAt,
-          },
-        ],
-      )
-      if (rows) emit('inventory', rows)
-      emit('status', msg.state === 'active' ? '运行中' : msg.state === 'idle' ? '前台空闲' : '状态未知')
-    } else if (msg?.type === 'idle') note.value = '一分钟后将因无输入断开'
-    else fail(msg?.code ?? 'connection')
-  }
-  ws.onclose = () => {
-    if (socket === ws) fail('closed')
-  }
-  if (ws.readyState === WebSocket.OPEN) sendOpen()
-  else if (ws.readyState === WebSocket.CONNECTING) ws.onopen = sendOpen
-  else fail('connection')
+    if (rows) emit('inventory', rows)
+    emit('status', msg.state === 'active' ? '运行中' : msg.state === 'idle' ? '前台空闲' : '状态未知')
+  } else if (msg?.type === 'idle') note.value = '一分钟后将因无输入断开'
+  else fail(msg?.code ?? 'connection')
 }
 function paste(text: string, fromButton = false) {
   if (!canType() || !text || composing || commitTimer !== undefined) return
@@ -713,7 +575,7 @@ function returnToShell() {
   })
 }
 async function clipboard(copy: boolean, fromButton = true) {
-  const ws = socket
+  const ws = channel.token()
   try {
     if (copy) {
       const el = output.value
@@ -735,7 +597,7 @@ async function clipboard(copy: boolean, fromButton = true) {
       if (
         version !== inputVersion ||
         !ws ||
-        socket !== ws ||
+        channel.token() !== ws ||
         !canType() ||
         !frame.value?.contains(document.activeElement)
       )
@@ -748,35 +610,8 @@ async function clipboard(copy: boolean, fromButton = true) {
   }
 }
 onMounted(() => {
-  term.loadAddon(fit)
-  term.open(host.value!)
-  term.parser.registerOscHandler(52, () => true)
-  term.parser.registerOscHandler(8, () => true)
-  term.attachCustomKeyEventHandler((event) => {
-    if (
-      compact.value ||
-      !event.ctrlKey ||
-      !event.shiftKey ||
-      event.altKey ||
-      event.metaKey ||
-      event.key.toLowerCase() !== 'c'
-    )
-      return true
-    event.preventDefault()
-    if (event.type === 'keydown' && !event.repeat) void clipboard(true)
-    return false
-  })
-  term.onData(input)
+  attach(host.value!, compact, input, send, channel.resize, () => void clipboard(true))
   const options = { signal: lifecycle.signal }
-  window.addEventListener(
-    'popstate',
-    () => {
-      if (!hidden.value && compact.value && history.state?.terminalPage !== pageId) minimize()
-    },
-    options,
-  )
-  window.visualViewport?.addEventListener('resize', viewportChanged, options)
-  window.visualViewport?.addEventListener('scroll', viewportChanged, options)
   window.addEventListener(
     'blur',
     () => {
@@ -784,16 +619,6 @@ onMounted(() => {
     },
     options,
   )
-  mobile.addEventListener('change', viewportChanged, options)
-  viewportChanged()
-  term.onBinary((data) => send(Uint8Array.from(data, (c) => c.charCodeAt(0))))
-  term.onResize(({ cols, rows }) => {
-    if (ready.value && socket?.readyState === WebSocket.OPEN)
-      socket.send(JSON.stringify({ type: 'resize', cols, rows }))
-  })
-  observer = new ResizeObserver(layout)
-  observer.observe(host.value!)
-  window.addEventListener('resize', viewportChanged, { signal: lifecycle.signal })
   window.addEventListener(
     'pagehide',
     () => {
@@ -808,8 +633,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   lifecycle.abort()
   close()
-  observer?.disconnect()
-  cancelAnimationFrame(animation)
   term.dispose()
 })
 </script>
@@ -840,8 +663,8 @@ onBeforeUnmount(() => {
             class="manage"
             :aria-label="`终端 ${slotNumber} 管理`"
             :aria-expanded="management"
-            @pointerdown.prevent
-            @mousedown.prevent
+            @pointerdown="preserveFocus"
+            @mousedown="preserveFocus"
             @click="toggleManagement"
           >
             终端 {{ slotNumber }} <span aria-hidden="true">{{ management ? '▴' : '▾' }}</span>
@@ -853,8 +676,8 @@ onBeforeUnmount(() => {
             aria-label="恢复会话"
             title="在空闲命令行直接执行当前会话的恢复命令"
             :disabled="resuming"
-            @pointerdown.prevent
-            @mousedown.prevent
+            @pointerdown="preserveFocus"
+            @mousedown="preserveFocus"
             @click="resumeSession"
           >
             {{ compact ? '恢复' : '恢复会话' }}
@@ -863,8 +686,8 @@ onBeforeUnmount(() => {
             v-if="snapshot === undefined"
             type="button"
             :disabled="!ready"
-            @pointerdown.prevent
-            @mousedown.prevent
+            @pointerdown="preserveFocus"
+            @mousedown="preserveFocus"
             @click="clipboard(false)"
           >
             粘贴
@@ -897,7 +720,7 @@ onBeforeUnmount(() => {
         <div v-if="snapshot !== undefined" class="tools">
           <span>{{ note || (compact ? '长按选字' : '拖动选字') }}</span>
           <button type="button" @click="output?.select()">全选</button>
-          <button type="button" @mousedown.prevent @click="clipboard(true)">复制选中</button>
+          <button type="button" @mousedown="preserveFocus" @click="clipboard(true)">复制选中</button>
           <button type="button" @click="returnToShell">返回终端</button>
         </div>
         <div v-else-if="!compact || management || error" class="terminal-options">
@@ -920,8 +743,8 @@ onBeforeUnmount(() => {
               v-if="!compact"
               type="button"
               :disabled="!ready"
-              @pointerdown.prevent
-              @mousedown.prevent
+              @pointerdown="preserveFocus"
+              @mousedown="preserveFocus"
               @click="virtualEnter"
             >
               回车
@@ -954,7 +777,7 @@ onBeforeUnmount(() => {
               type="button"
               :disabled="inspecting || ending"
               aria-label="刷新终端状态"
-              @pointerdown.prevent
+              @pointerdown="preserveFocus"
               @click="refreshTerminals"
             >
               {{ inspecting ? '核对中' : '刷新' }}

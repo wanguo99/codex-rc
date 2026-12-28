@@ -61,6 +61,7 @@ function observe(ctx, ws) {
       track.sizes.push([f.cols, f.rows])
       return
     }
+    if (f.type === 'close') track.receivedBeforeClose = track.received.length
     track.sent.push(f.type)
     if (f.type === 'open' || (f.type === 'inspect' && f.pageId)) {
       track.scope =
