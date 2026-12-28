@@ -1,5 +1,30 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-07"></a>
+## 2026-12-28 · P1-07 密钥切换与恢复触发
+
+`1bdb7b3` 对应 267–275。9 项已实现，并补齐 F04-010 的候选密钥联验。累计复核 275 项，256 项已实现、19 项部分实现，942 项尚余 686 项。回退点为 `7b2a62d`。
+
+- H055/H058 以候选标识、版本、目标和操作标识验证。对端尚未授权、错版、等待时更换密钥、认证或目录核验失败均不会发布新版本。Rust 同事务复核凭据、写成功记录、提升、删除候选并审计，故障整笔回滚。另一设备可取消正在核验的候选，删除提交后只取消匹配的操作。重复核验共用一次连接，旧标识、旧密钥不能复用。提升后撤销凭据版本，当前请求及在线连接均失效。原有 `rust_stubs.py` 的 H055/H058 占位断言未改。
+- H075 双端原版 Chromium 一键重连仅发送操作标识。缺少已保存凭据时，390 像素视口返回对应详情，关闭后焦点回到卡片。普通 HTTP 409 的对照组由浏览器拦截模拟。H055、H075 在恢复等待时可手动接替。拒绝、旧操作和注入的事务回滚保留原等待，登记成功后取消同一主体和前次操作的定时器，恢复先登记则复用已有核验。用固定顺序单测和真实延时双端测试交叉核对。
+- 登录、首次改密、设备 WSS 和 GET 分开实测，覆盖其他用户、未核验新密钥、已在线、已在核验、手动断开和错误设备。首轮发现慢目标会阻塞后续连接，修正后第一个目标的目录仍暂停时第二个已上线。已验证 127 个在线目标加一个在验名额，满额时两次拒绝均未拨号。首次自动认证失败后超过第一个退避期限无新尝试，历史成功记录未被改写。五次期限、登录失败后的新设备和恢复偏好版本由 P1-08 继续联验。
+- Linux x64 格式、Clippy、166 个 Rust 单测、构建、schema、Ruff、18 个工具测试、87 个 Python 测试、三项身份检查和原版前端连接域 14 项通过。断网原生双客户端通过 19 个 v2 操作，配对仅余 H016 和 H114。Windows x64 和 Zig 辅助 Apple Silicon 主程序及测试交叉构建通过，缺 Apple 官方 SDK 和两平台实机。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_recovery test_connection_policy test_self_enrollment test_transport
+for t in restore_triggers reconnect_browser connection_reuse saved_selection dedicated manual_stop connection_status rotation vault key_limits credential_setup saved connection_verify connection_retire account_transition bindings revocation online shared_reads device_switch disconnect_browser connection_capacity target_admission target_browser target_claim final_guard receipt_races shutdown roles; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_rotation.py "$RC" --dist "$DIST" --promote
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_connection_stop.py "$RC" --dist "$DIST" --case owner
+(cd frontend && node --test tests/workspace/connections.mjs)
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-06"></a>
 ## 2026-12-28 · P1-06 直接登记与轮换准备
 
