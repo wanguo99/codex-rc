@@ -1,0 +1,230 @@
+# Rust 后端开发交接 · 第 46 阶段完成
+
+2026-12-28，`codex-rc` 的 `feature/rust-rc-backend` 分支。**开发停在 P2-10，下一批为第 47 阶段 P3-01，共 24 项。** P3～P6 均未启动。本次交接只涉及开发分支，不含生产切换或正式发行。
+
+## Goal 与交接位置
+
+按[主线统一清单](../product-inventory/README.md)和[后端进度](backend.md)逐项迁移 942 项差距，保留原版前端、Python 后端、主线测试、[OpenAPI](../api-v2.json)、[事件契约](../events-v2.json)及生成类型。Rust 单独服务原版工作台，不能把缺失功能委托给 Python。两端使用各自独立的测试数据，在同一契约下比较结果。
+
+- 接手时从 `origin/feature/rust-rc-backend` 获取完整历史。阶段记录提交为 `e2b54c3`，Linux 候选源码为 `b8bea54`，详情测试的时序修正为 `19695e0`。三个提交均需保留。切勿从未含本轮实现的起点重新开发。
+- 产品基线 `ee625a36`，统一清单 `96bfb982`，Rust 分支起点 `e568f091`。程序版本 0.0.4，内嵌原版 Web 0.0.5，中央库 schema 25。主线后续变化按 F 号逐项复核，保留既有评审与验证记录。
+- 先读 [README](../../README.md)、[文档索引](../index.md)和[并行开发边界](../rust-parallel-handoff.md)，再查[逐项台账](backend.jsonl)和[批次记录](backend.md#p2-10)。历史方案可解释当时的选择，当前契约以以上固定基线为准。
+- 只在独立开发副本中构建、测试和回退。不得访问实际用户库或真实会话，不连接维护服务 7002，不操作另一前端工作树，不重启共享 Daemon。当前授权仅将修改推送至该功能分支。
+
+### 数量与证据
+
+84 个阶段含前期分析、基线和拆分开发批次。已完成第 1～46 阶段，待开始第 47～84 阶段。阶段数、任务数和验收结论各自统计。
+
+| 范围 | 批次复核 | 已实现 | 部分实现 | 阶段候选与证据 |
+| --- | ---: | ---: | ---: | --- |
+| P0 启动、账号、授权和操作可靠性 | 154 | 139 | 15 | [7a58831](backend-p0.md) |
+| P1 SSH、身份与恢复 | 136 | 133 | 3 | [56f4fb5](backend-p1.md) |
+| P2 会话发现、阅读和订阅 | 110 | 101 | 9 | [b8bea54](backend-p2.md) |
+| 累计 | **400** | **373** | **27** | 含后续批次补证，按 F 号去重 |
+
+400/942 表示已复核 42.46% 的迁移队列。**尚需收尾 569 项**，其中 27 项已有本轮实现记录，另外 542 项尚未进入本轮实施。按当前实现状态统计为 140 项部分实现、166 项占位、263 项未实现。其余未排入迁移的 500 项仍在 1,442 项原始台账中。前端复用、接口可访问、模型符合和业务验收分别记证。
+
+P0 的 F23-045 已在 [P2-03](backend.md#p2-03) 补齐，旧报告里的阶段数字可能不同。部分 P5 和 P6 条目在分支起点已有复核记录。按本轮批次和提交核对进度，不能只看 `updates` 是否非空。原始队列为 940 项，另两项 [F21-140](backend.md#f21-140) 和 [F21-141](backend.md#f21-141) 归入 P5 第 8 轮，原序号保持不变。
+
+## 先接 P3-01
+
+[401–424 的原始要求](../product-inventory/gaps/P3.md#wave-1)对应 24 个 F 编号。以下按清单顺序列出检查点。H 是 HTTP 操作，W 是工作台交互，F 是产品功能。先从指定 F 的 `when`、`flow`、`failure`、`accept` 和关联检查还原完整场景，再决定哪些入口需要改动。
+
+| 顺序 | 功能编号 | 先核对的入口与验收边界 |
+| --- | --- | --- |
+| 401–406 | F11-001、008、027、028、030、037 | H060～062、H081、H101。常用目录从当前账号取，核对受限环境、Windows 路径、设备及文件名。上传仅指向已接入会话自己的工作目录 |
+| 407–413 | F10-001、008、017、021、023、024、029 | H045、H070、H105、H082、H087、H083、H053。核对手动重挂、派生引用、归档或删除发出前竞争、删除回调仅一次，以及批次原子登记 |
+| 414–418 | F12-006、010、011、013、014 | H096、H093、H045、H067、H086。按 Unicode 检查文本，验证写入条件和设备输入版本。中断仅作用于明确的当前轮，重复提交最多派发一次 |
+| 419–421 | F13-001、023、029 | H028、H094、H096。对齐部署限制，图片只标识原生位置，按声明的格式调用栅格解码器。验证拒绝不产生投递 |
+| 422–424 | F15-001、010、047 | H070、H091、H068、H092。按环境读待办，重放不重复入队。拒绝或结果未知后核对卡片修订，打开聊天不能解决待办 |
+
+此批共 28 个不同的直接前置编号，其中五项仍为部分实现。F11-027 联验 F01-045，F13-001 联验 F01-038、F01-041、F01-044，F13-029 联验 F01-042。先补当前批次需要的校验和前置证据，后续真实投递及联合验收未完成前保留部分实现。批次查询 H054 和工程上传 H101 都要保留原拒绝场景，并补合法正向业务。
+
+建议先复跑 [P0 路由](../../scripts/test_rust_p0_routes.py)、[上传边界](../../scripts/test_rust_project_boundary.py)、[写出前检查](../../scripts/test_rust_final_guard.py)、[回执竞争](../../scripts/test_rust_receipt_races.py)和[双设备重连](../../scripts/test_rust_live_reconnect.py)。先确定原生方法、发送前检查和回执语义，再移动占位路由。P3-01 结束时只更新实际核实的条目。
+
+## 代码入口和容易遗漏的约束
+
+| 关注点 | Rust 入口 | 接手时保留的行为 |
+| --- | --- | --- |
+| 服务、路由、静态文件 | [main.rs](../../rust/src/main.rs)、[web.rs](../../rust/src/web.rs)、[assets.rs](../../rust/src/web/assets.rs)、[stubs.rs](../../rust/src/stubs.rs) | Tokio、Axum、rustls，构建时内嵌原版工作台。新路由有完整的鉴权、成功、拒绝和故障测试后才移出占位登记 |
+| 身份、授权、持久化 | [auth.rs](../../rust/src/auth.rs)、[targets.rs](../../rust/src/targets.rs)、[store.rs](../../rust/src/store.rs)、[preferences.rs](../../rust/src/preferences.rs) | SQLx 与 SQLite。Web 身份、设备、工作区、目标、SSH 账号、连接代次和原生账号分别核验。管理员没有隐含目标权限 |
+| SSH 与 App Server | [connections.rs](../../rust/src/connections.rs)、[ssh.rs](../../rust/src/ssh.rs)、[rpc.rs](../../rust/src/rpc.rs)、[history.rs](../../rust/src/rpc/history.rs) | russh 验证主机与账号，固定通道连接已有共享后台。主通道、独立历史通道和交互终端相互隔离。普通读请求不触发登录或恢复 |
+| 目录、附加、历史 | [scan.rs](../../rust/src/catalog/scan.rs)、[attachment.rs](../../rust/src/sessions/attachment.rs)、[history.rs](../../rust/src/catalog/history.rs)、[detail.rs](../../rust/src/catalog/detail.rs) | 区分已核验活跃根、子代理、历史和归档。保留原生 threadId，不能按历史查询结果自动恢复。页面游标不得跨范围使用 |
+| 实时流与阅读 | [events.rs](../../rust/src/events.rs)、[恢复判断](../../rust/src/events/live/recovery.rs)、[增量处理](../../rust/src/sessions/live.rs)、[缓存](../../rust/src/sessions/cache.rs) | 每设备、每流独立前驱与重置。切换只订阅当前选区，活动不占正文序号。已完成和跨省略区的增量不得改变可见前缀 |
+| P3 文件与消息 | [directories.rs](../../rust/src/directories.rs)、[limits.rs](../../rust/src/operations/limits.rs)、[messages.rs](../../rust/src/operations/messages.rs)、[interaction.rs](../../rust/src/interaction.rs) | 目录选择签名、SFTP 与原生元数据复查。只接受明确用户动作。不要用普通消息代替审批、问答或运行中补充 |
+| 写入与结算 | [operations.rs](../../rust/src/operations.rs)、[准入](../../rust/src/operations/admission.rs)、[写入队列](../../rust/src/operations/writer.rs)、[回执](../../rust/src/operations/receipts.rs)、[恢复](../../rust/src/operations/recovery.rs) | 登记、限额和操作 ID 去重在同一短事务。发送前复核身份与对象，事务内不等待原生网络。结果未知只可核对，不能重放 |
+
+候选 `--list-stubs` 列出 29 条路由，其中 17 条明确拒绝、12 条按类型占位，另列 6 个部分实现的操作和默认不可用的终端 WSS。H114 还没有注册，不能仅按此命令决定工作量。候选 `--package-info` 可核对 Rust 包信息，内嵌前端另记源码与摘要。
+
+## 交接时的验收边界
+
+- [P2 同候选报告](backend-p2.md)包含 Linux 单文件摘要、134 组采集、接口状态表、四并发样本和可复制的隔离命令。269 项 Rust 测试通过。原版 Python 998 项通过、9 项 Windows 专项跳过，原版前端八项检查通过。按阶段统计，P0、P1、P2 两端均有非占位成功模型的操作分别为 43/45、25/25、15/16。不同阶段可能引用同一操作。
+- 合成双设备在原版 Chromium 阅读同一线程，分别验证重合窗口零补页、有缺口时自动两次后停止、手动补齐、保留草稿及锚点、切换不串流。断网 CLI 0.180.0 的原生双客户端另测问题、审批、撤销和恢复，不能替代实际平台或长稳。
+- 原版前端在两段合并且同一条目被整体改写时可能暂留旧文字，下一个增量使用新快照内容。保留[触发条件和观察结果](backend-p2.md#重连与有限补读)，未改前端。
+- Linux x64 先验收。Windows x64 与 Apple Silicon 通过交叉构建与合成目标专项。缺 Windows、Apple Silicon 实机和官方 Apple SDK 验证。接手时依[平台清单](../rust-rc-server.md#原生设备验收清单)分列证据。
+- [P1 到 P2 的回退演练](backend-p2.md#隔离回退)验证中央库仍为 25，**个人库从 0 升到 1**。旧程序拒绝新版个人库。回退时从升级前整个私有目录备份另复制一套，再配对启动旧程序，不在原目录降级。此演练只用合成 Rust 状态，未做 P6 的 Python 数据接收。
+
+| 仍需保留的差异 | 复核要求 |
+| --- | --- |
+| H054、H101 目前拒绝合法批次查询和工程上传 | P3 验证授权的正向业务与未知状态回执。收到占位 422 不能记为完成 |
+| H016 基础设置可读写，原版完整面板与布局提交 422 | P5-08 真实保存全部字段，检查省略、空数组、旧修订、另一设备和网络丢包 |
+| H114 匿名、单目标和跨目标均为 405 | P5-09 至 P5-12 复测匿名 401、合法保存、失败原子回滚及跨端排序。当前 `rust_diff.py` 退出 2 仅允许已登记的 H016、H114 差距 |
+| 原冒烟要求 403 时收到 409，原生旧探针紧接 202 读取时收到 409 `TARGET_OFFLINE` | 保留这两个独立非零结果。与等待就绪后的双客户端正向通过分别记录 |
+| 保留空闲 HTTPS 时 Python 停止期间多一次认证，Rust 零次 | 按 F07-043 复核关停，不取消原断言 |
+
+详情夹具曾在移出当前账号目录后仍断言可读，复扫与读取存在竞争。使用 `19695e0` 及以后版本的 [H094 夹具](../../scripts/test_rust_item_detail.py)分开验证持有实时授权和撤出后拒绝。[首轮记录](backend-p2.md#首轮异常与复核)还列出了隔离进程启动和两个浏览器时序失败。遇到异常保留日志，先用同一个二进制和原断言单独复现。
+
+## P0～P2 的 27 项收尾
+
+以下按现有台账的最新记录归组。建议联验批次便于安排复核，原始 `depends` 和 `joint` 保持不变。同项在后续批次完成时向原 F 号追加证据，不重复增加任务数。
+
+| 原阶段 | 功能编号 | 仍缺的结果 | 建议联验 |
+| --- | --- | --- | --- |
+| P0 | [F01-010](../product-inventory/gaps/P0.md#task-f01-010)、[F01-049](../product-inventory/gaps/P0.md#task-f01-049)、[F01-050](../product-inventory/gaps/P0.md#task-f01-050)、[F01-051](../product-inventory/gaps/P0.md#task-f01-051) | Windows 普通账号的有效令牌、系统卷、目录权限、NTFS 别名、重解析点和 Winsock 排他性。Apple Silicon 实机启动 | 各平台专项，P6 汇总 |
+| P0 | [F01-038](../product-inventory/gaps/P0.md#task-f01-038) | 保留核心会话限制的实际含义，对齐合法附件、上传和终端开关的能力声明 | P3-01、P5-01 |
+| P0 | [F01-041](../product-inventory/gaps/P0.md#task-f01-041)、[F01-042](../product-inventory/gaps/P0.md#task-f01-042)、[F01-043](../product-inventory/gaps/P0.md#task-f01-043)、[F01-044](../product-inventory/gaps/P0.md#task-f01-044)、[F01-045](../product-inventory/gaps/P0.md#task-f01-045) | 图片校验与发送、文件及文本附件投递、工程文件的 SFTP 不覆盖写入和回读 | P3-01 至 P3-06 |
+| P0 | [F23-061](../product-inventory/gaps/P0.md#task-f23-061) | 逐个核对共享与独立通道、1009 关闭、历史占用、Windows 代理、图片、单条和子会话读取的失败分类。复用 P2 已有文字及超限场景 | P3、P4 |
+| P0 | [F23-060](../product-inventory/gaps/P0.md#task-f23-060) | 接通删除、附件、长目标和完整设置的真实业务派发并核验拒绝、回执与未知结果 | P3、P4、P5 |
+| P0 | [F01-029](../product-inventory/gaps/P0.md#task-f01-029) | 检查通知、指标及业务清理任务的关停和资源释放 | P5、P6 |
+| P0 | [F23-021](../product-inventory/gaps/P0.md#task-f23-021) | 计划工具配置及客户端退订的真实写入入口与回执 | P4-03、P4-04、P4-07 至 P4-10 |
+| P0 | [F23-058](../product-inventory/gaps/P0.md#task-f23-058) | 批次查询及遗留状态的成功、拒绝与结算 | P3-01 至 P3-05 |
+| P1 | [F08-021](../product-inventory/gaps/P1.md#task-f08-021) | 最低原生版本不明时拒绝相应写入，不影响无该要求的读取 | P3、P4 |
+| P1 | [F05-033](../product-inventory/gaps/P1.md#task-f05-033) | Windows 实机核对 ACL、主机公钥、启动账号和 SID | Windows 专项，P6 汇总 |
+| P1 | [F07-043](../product-inventory/gaps/P1.md#task-f07-043) | 已有在途历史排空证据。补计划写入、删除后偏好清理和空闲 HTTPS 差异复查 | P4、P5 |
+| P2 | [F09-069](../product-inventory/gaps/P2.md#task-f09-069)、[F09-078](../product-inventory/gaps/P2.md#task-f09-078)、[F09-082](../product-inventory/gaps/P2.md#task-f09-082) | H114 多目标授权、旧序位、跨端持久化、冲突回滚、筛选及未参与账号修订 | P5-02、P5-09 至 P5-12 |
+| P2 | [F14-013](../product-inventory/gaps/P2.md#task-f14-013) | 仅抑制相应可见设备的通知，其他设备仍需通知 | P5-02 至 P5-05 |
+| P2 | [F14-014](../product-inventory/gaps/P2.md#task-f14-014)、[F16-040](../product-inventory/gaps/P2.md#task-f16-040) | H016 完整面板和布局修订，多端保存和回读 | P5-08、P5-09 |
+| P2 | [F09-055](../product-inventory/gaps/P2.md#task-f09-055) | 子代理投影和关联清理，不能把子代理当作独立的根会话 | P3-03、P4-03 |
+| P2 | [F09-052](../product-inventory/gaps/P2.md#task-f09-052) | 附加时对照审批、目标、用量、最终方案和计划步骤，迟到快照不覆盖新状态 | P3、P4 |
+| P2 | [F16-067](../product-inventory/gaps/P2.md#task-f16-067) | 已答异步问题不复活，子代理审批引用独立核实 | P3-03 至 P3-06 |
+
+## 剩余 38 个子阶段
+
+以下沿用已确认的顺序，全部待开始。点击批次编号可查看该轮主线条目、依赖和验收条件。每轮先核对前置项，再处理允许并行的独立部分。
+
+### P3 会话操作、文件、消息与人工响应（123 项）
+
+依赖 P2。复用同一共享后台。双客户端分别验证提交、撤销授权、终端抢先解决、断线后查回执和结果未知。永久删除只用合成目标。
+
+| 阶段 | 批次 | 清单序号 | 项数 | 完成条件 |
+| ---: | --- | --- | ---: | --- |
+| 47 | [P3-01](../product-inventory/gaps/P3.md#wave-1) 会话准入、消息与待办 | 401–424 | 24 | 核验常用目录、跨平台路径、工程上传、会话管理和删除诊断。批次原子登记，输入版本按设备校验，重放不重复入队。 |
+| 48 | [P3-02](../product-inventory/gaps/P3.md#wave-2) 目录签名与操作预检 | 425–457 | 33 | 核验安全子目录、上传临时文件、重命名、归档、引用去重及批次回执。发送前核实会话、图片能力和待交互版本，索引不完整保留并禁用卡片。 |
+| 49 | [P3-03](../product-inventory/gaps/P3.md#wave-3) 创建、并发发送与子代理 | 458–484 | 27 | 验证单级子目录、创建结果、取消归档、批量归档、流式长度与图片重编码。多设备发送保持顺序，子代理响应前重查归属。 |
+| 50 | [P3-04](../product-inventory/gaps/P3.md#wave-4) 管理写入与人工响应 | 485–510 | 26 | 核验首次命名、模型、上传不覆盖、连发排队、图片输入、审批和逐题作答。终端抢先解决后拦截旧回答，永久删除仅做合成验收。 |
+| 51 | [P3-05](../product-inventory/gaps/P3.md#wave-5) 混合输入和异步互斥 | 511–520 | 10 | 合成验证批量永久删除，核验工程上传、图文文件混合、保密题及异步答案排队。关闭与作答互斥，按账号或代次限定关闭记录。 |
+| 52 | [P3-06](../product-inventory/gaps/P3.md#wave-6) 附件改传与 P3 联验 | 521–523 | 3 | 超限附件经明确确认才改传，丢包按原 ID 查上传回执。重连恢复已关闭问题，双客户端验证撤权、过期及未知结果不重放。 |
+
+### P4 内容、计划、目标、模型与账号（147 项）
+
+依赖 P3。对计划模式、只创建目标和明确启动进行分支验收。模型只作用于后续轮次。向 P5 提供可复核阶段，保留原终端对同一 Thread 的使用。
+
+| 阶段 | 批次 | 清单序号 | 项数 | 完成条件 |
+| ---: | --- | --- | ---: | --- |
+| 53 | [P4-01](../product-inventory/gaps/P4.md#wave-1) 活动、计划和账号读取 | 524–544 | 21 | 核验角色、执行输出、耗时和敏感错误过滤。按原生派生关系读取任务与阶段，区分模型、权限、共享账号及额度状态。 |
+| 54 | [P4-02](../product-inventory/gaps/P4.md#wave-2) 阶段、模型与活动分页 | 545–581 | 37 | 验证阶段交接及加密保存、方案终稿、目标回执、长目标分流和配置继承。核对模型分页、用量窗口、签名活动续读与实时合并。 |
+| 55 | [P4-03](../product-inventory/gaps/P4.md#wave-3) 子代理、计划工具和额度 | 582–611 | 30 | 核验只读子对话、方案版本、长目标附件授权及计划工具单字段写入。模型、Fast 和权限按明确操作分别生效，额度恢复须经复查。 |
+| 56 | [P4-04](../product-inventory/gaps/P4.md#wave-4) 目标编辑与状态竞争 | 612–636 | 25 | 验证子会话游标、目标同秒冲突、草稿保护、输入队列、配置回读与用量顺序。新旧目标不混用，静默读取不覆盖编辑。 |
+| 57 | [P4-05](../product-inventory/gaps/P4.md#wave-5) 目标生命周期与模式切换 | 637–648 | 12 | 覆盖仅创建、编辑、暂停、恢复、清除和 Plan 切换。区分目标确认与实际启动，核验重拟意图、版本及原会话应用条件。 |
+| 58 | [P4-06](../product-inventory/gaps/P4.md#wave-6) 创建并开始与目标重拟 | 649–660 | 12 | 验证明确启动、模式通知、原生末轮和输入队列。重拟前后复核空闲与目标版本，区分讨论方案修订和执行请求。 |
+| 59 | [P4-07](../product-inventory/gaps/P4.md#wave-7) 按方案启动与暂停订阅 | 661–664 | 4 | 先退出 Plan，再核对两笔写入的关联。分别追踪方案和进度请求，单会话暂停订阅须可确认和取消。 |
+| 60 | [P4-08](../product-inventory/gaps/P4.md#wave-8) 指定会话退订 | 665–666 | 2 | 仅退订当前 RC 客户端选定的会话。明确拒绝与结果未知分开处理，不干扰原终端和其他客户端。 |
+| 61 | [P4-09](../product-inventory/gaps/P4.md#wave-9) 卸载等待与恢复 | 667–668 | 2 | 等待期间限制冲突操作，超时或出现新活动后按条件恢复监控，不重复退订。 |
+| 62 | [P4-10](../product-inventory/gaps/P4.md#wave-10) 手动恢复与 P4 联验 | 669–670 | 2 | 跨目录缺口维持退订约束，卸载后保留选择并由用户手动恢复原线程。确认无自动新轮次，阶段顺序与 P5 联验。 |
+
+### P5 个人偏好、多端协同、移动端与终端（150 项）
+
+依赖 P2、P3，阶段排序与 P4 联验。完整设置、列表排序和未知回执要用原版工作台跨设备复测。终端仅在打开全局开关且用户主动请求后走独立 SSH PTY。
+
+| 阶段 | 批次 | 清单序号 | 项数 | 完成条件 |
+| ---: | --- | --- | ---: | --- |
+| 63 | [P5-01](../product-inventory/gaps/P5.md#wave-1) 个人库、通知与终端入口 | 671–690 | 20 | 验证偏好和目录独立读取、自动已读、菜单排列、订阅归属和通知去重。终端默认关闭，启用后独立核验设备与身份。 |
+| 64 | [P5-02](../product-inventory/gaps/P5.md#wave-2) 个人库初始化与通知渠道 | 691–710 | 20 | 验证建表事务、旧外观转换、批量已读、删除清理和排序容量。隔离测试系统推送与 Bark，限制出口。核验终端首帧与页面容量。 |
+| 65 | [P5-03](../product-inventory/gaps/P5.md#wave-3) 跨端冲突与终端认证 | 711–726 | 16 | 核验修订冲突、置顶与删除竞争、旧序位读取及排序整组授权。通知展示前重验身份，终端独立 SSH 认证并隔离持久实例。 |
+| 66 | [P5-04](../product-inventory/gaps/P5.md#wave-4) 排序分区与终端传输 | 727–741 | 15 | 验证批量置顶、跨目标序位、容量及整体超时。核验推送优先级、Linux 目录、Windows 临时终端、双向字节背压和降级提示。 |
+| 67 | [P5-05](../product-inventory/gaps/P5.md#wave-5) 等待后复核与终端输入 | 742–768 | 27 | 个人库重试前重查身份、代次、修订和删除标记，保留隐藏行序位。验证终端目录回退、调整尺寸、空闲断开、粘贴及控制帧，不记录正文。 |
+| 68 | [P5-06](../product-inventory/gaps/P5.md#wave-6) 阶段顺序与多终端 | 769–780 | 12 | 独立保存计划排序，旧客户端省略时保留。核验排序分区、目录归属和新序位，验证终端槽位、精确重连、脱离、确认结束及手机输入。 |
+| 69 | [P5-07](../product-inventory/gaps/P5.md#wave-7) 设置原子提交与排序复核 | 781–788 | 8 | 菜单与外观整笔提交或回滚。复核所有目标账号、隐藏行容量、删除标记和旧版顺序，验证终端状态手动刷新与前台轮询。 |
+| 70 | [P5-08](../product-inventory/gaps/P5.md#wave-8) 完整设置与新增聊天偏好 | 789–808 + F21-140、F21-141 | 22 | 验证 H015/H016 五个新增字段、默认值、省略、空数组、过期修订和回执丢失。联验阶段顺序、手机左滑、按钮显隐、勿扰与粘贴偏好，消除合法请求 422。 |
+| 71 | [P5-09](../product-inventory/gaps/P5.md#wave-9) 跨目标事务与跨端同步 | 809–813 | 5 | 补齐 H114 多目标整笔落库和冲突回滚。验证菜单、阶段顺序及勿扰只向同主体同步，失效推送及时撤回。 |
+| 72 | [P5-10](../product-inventory/gaps/P5.md#wave-10) 个人库忙时整组复核 | 814 | 1 | 仅在个人库明确忙时退出主库事务再等待，复用首轮目录结果并逐轮复核整组授权。每目标目录只查一次，撤权或换账号则全部不写。 |
+| 73 | [P5-11](../product-inventory/gaps/P5.md#wave-11) 排序回执与通知 | 815 | 1 | 按请求目标顺序返回完整新偏好，提交后每目标计数各增一并通知其他页面。反序请求仍按原顺序返回，失败不增加计数。 |
+| 74 | [P5-12](../product-inventory/gaps/P5.md#wave-12) 排序交互与 P5 联验 | 816–818 | 3 | 单目标、跨目标分别验证拖动和键盘换位，自动已读等待排序回执。复验 H114 匿名 401、合法保存、失败复原、隐藏位置及完整设置同步。 |
+
+### P6 运维、安装、备份、恢复与发布验收（122 项）
+
+依赖 P4、P5。只接收合成 Python 数据的显式离线副本。运行时只打开 Rust 专属状态目录。预留同一候选先 24 小时基准再 72 小时长稳的实际时间。
+
+| 阶段 | 批次 | 清单序号 | 项数 | 完成条件 |
+| ---: | --- | --- | ---: | --- |
+| 75 | [P6-01](../product-inventory/gaps/P6.md#wave-1) 版本授权、诊断与探针 | 819–833 | 15 | 验证就绪、扫描、操作容量、证书、数据库、备份密钥和旧库拒绝。仅从固定提交构建，隔离运行 SSH、跨浏览器及事件探针。 |
+| 76 | [P6-02](../product-inventory/gaps/P6.md#wave-2) 快照、密钥与单文件 | 834–846 | 13 | 核验更新互斥、发布者授权、在线快照、离线会话密钥轮换、构建凭据、静态资源预算和许可清单。验证离线升级准备入口。 |
+| 77 | [P6-03](../product-inventory/gaps/P6.md#wave-3) 更新、告警与候选基线 | 847–884 | 38 | 验证显式更新策略、检查回执、事件及锁告警、可恢复备份、候选归档与协议一致性。核验停服锁及来源版本，建立负载和长稳基线。 |
+| 78 | [P6-04](../product-inventory/gaps/P6.md#wave-4) 恢复暂存与升级互斥 | 885–900 | 16 | 验证健康报告、备份时效、候选选择、退避和签名文件下载边界。隔离恢复目录，启用离线密钥轮换，在途或待确认写入阻止升级。 |
+| 79 | [P6-05](../product-inventory/gaps/P6.md#wave-5) 合成 Python 副本导入 | 901–914 | 14 | 验证备份与签名，仅对独立副本执行 21～24 升 25，当前 25 走恢复路径。撤销旧登录及一次性材料，隔离未决写入，分批迁移 SSH 凭据。 |
+| 80 | [P6-06](../product-inventory/gaps/P6.md#wave-6) 授权对账与回退准备 | 915–928 | 14 | 核对账号撤销、环境撤权、歧义批准及密钥轮换。验证独立备份和回退点，另复制个人库与已提交 WAL，异常时停止升级。 |
+| 81 | [P6-07](../product-inventory/gaps/P6.md#wave-7) 零差异预检与换包演练 | 929–934 | 6 | 仅授权零差异的隔离副本通过预检，显式对账后事务放行。绑定候选版本与提交，在隔离实例演练原子换包、失败回退和人工恢复分流。 |
+| 82 | [P6-08](../product-inventory/gaps/P6.md#wave-8) 跨环境移交与准备报告 | 935–938 | 4 | 按源版本验证合成快照移交、离线导入报告、保持隔离和显式放行。源库不变，运行时仅接受 Rust 专属目录，不恢复旧授权。 |
+| 83 | [P6-09](../product-inventory/gaps/P6.md#wave-9) 固定 0.0.5 两个标签的共同前版 | 939 | 1 | 按 F24-154 验证 v0.0.5 和 v0.0.5-rc.2 均选定 91a7096a5f8d，仓库变量不覆盖该选择，旧标签和普通分支仍按原规则处理。 |
+| 84 | [P6-10](../product-inventory/gaps/P6.md#wave-10) 前版首页与 P6 总验收 | 940 | 1 | 两次读取前版首页，核对摘要和唯一构建标记，拒绝重复或错版。核销 942 项并汇总同候选 24 小时基准及随后 72 小时长稳，实机缺证单列，不切换生产。 |
+
+## 接手和验证步骤
+
+### 1. 核对分支和当前批次
+
+使用带完整历史的独立工作副本和 Bash，先核对远端功能分支。浅克隆缺少原始提交时，台账审计无法验证历史位置。准备 Python 3.13 虚拟环境，命令从仓库根目录执行。已有开发环境可跳过初始化。
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock -r requirements-dev.txt
+```
+
+以下核对不会启动服务或修改台账。审计预期为 400 项、429 条本轮更新、1,078 个源码位置。它只检查证据引用。最后一条命令按阶段和轮次提取下一批，可调整筛选条件查看后续任务。P5-08 要按阶段和轮次筛选，才能包含两项无原始序号的补充任务。
+
+```bash
+set -euo pipefail
+git status --short --branch
+git merge-base --is-ancestor e2b54c3 HEAD
+git diff --exit-code ee625a36 HEAD -- frontend backend tests docs/api-v2.json docs/events-v2.json
+git diff --exit-code 96bfb982 HEAD -- docs/product-inventory
+.venv/bin/python -B scripts/rust_inventory.py --audit-through P2
+.venv/bin/python -B scripts/rust_inventory.py --tasks | .venv/bin/python -B -c '
+import json, sys
+items = [json.loads(line) for line in sys.stdin]
+wave = [t for t in items if (t["priority"], t["wave"]) == ("P3", 1)]
+assert len(items) == 942 and [t["order"] for t in wave] == list(range(401, 425))
+for t in wave:
+    print(t["order"], t["id"], t["name"], t["status"], t["depends"], t["joint"])
+'
+```
+
+### 2. 在独立 Linux 副本建立验证环境
+
+Node.js 22、Rust 1.101.0（rustfmt 和 Clippy）、Playwright Chromium、Bubblewrap、Docker 和系统编译工具。Rust 嵌入 `frontend/dist`，先生成原版静态资源。以下步骤供后续开发时使用。
+
+```bash
+npm --prefix frontend ci
+(cd frontend && npx playwright install chromium)
+npm --prefix frontend run build
+cargo fmt --manifest-path rust/Cargo.toml --check
+cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --locked
+cargo build --manifest-path rust/Cargo.toml --locked
+PYTHONPATH=backend .venv/bin/python -B scripts/export-rust-schema.py --check
+PYTHONPATH=backend:tests:scripts .venv/bin/python -B -m unittest \
+  scripts.test_rust_inventory scripts.test_rust_diff scripts.test_rust_matrix
+npm --prefix frontend run test:auth-inventory
+npm --prefix frontend run test:auth-coordinator
+npm --prefix frontend run test:auth-baseline
+```
+
+### 3. 保留差异并更新验收记录
+
+- 每批按关联 F 号运行原版 Python 基准、Rust 专项、双端差异、拒绝、并发、撤权、故障和回退场景。用 [P2 复现步骤](backend-p2.md#复现)建立 `RC`、`DIST` 和隔离 `runner`。开发时 `RC` 可指向本次 `cargo build` 的绝对路径。不要把已有库、配置、SSH 凭据、端口或真实会话当测试对象。
+- 正式阶段从已提交源码按[试用指南](../rust-rc-server.md#开发与构建)准备 Linux 单文件并校验摘要。运行原版前端八项、Python 全套、同候选矩阵、独立差异及原生双客户端。原生检查使用本地 `codex-rc-builder:local` 和 Linux x64 原生 CLI，隔离容器不联网。摘要不同不能合并。分列模拟、交叉构建、实机及长稳。
+- 先提交实现和新增专项，再把该实现提交的准确行号和结果追加至 [backend.jsonl](backend.jsonl) 相应 F 号的 `updates`。每个 F 号保留原行及历史。复用 `plan.priority`、`wave`、`depends`、`joint`，批次如 `P3-01`。同步在 [backend.md](backend.md) 增加唯一的 `<a id="p3-01"></a>` 及证据。记下日期、环境、选择理由、源码定位、命令、差异、剩余工作和回退提交。仅能拒绝、只有静态检查或只有正向状态码时不要标为完成。
+- 每批检查 `scripts/rust_inventory.py` 汇总和 Git 差异。到整个 P3 都有证据时才使用 `--audit-through P3`，其余阶段类推。发现跨主体泄露、错误结算、重复投递、意外写入、误操作原生会话、原版文件变化或已验能力回归时，先暂停集成并定位原因。
+
+### 4. 后期验收边界
+
+P6 的旧库输入由合成 Python 实例独立产生。仅对离线副本核对来源、锁、应用标识、完整性和授权。schema 21～24 在另一份副本升到 25，当前 25 走恢复流程，另计个人库及已提交 WAL。撤销旧登录和一次性材料，隔离未知操作。源副本保持不变，对账无冲突且授权差异为零后才生成供 Rust 使用的专属目录，保持隔离直至显式放行。失败要能重新准备和回退。最终汇总 942 项时保留缺证项，短测不能折算 24 小时基准或 72 小时长稳。
