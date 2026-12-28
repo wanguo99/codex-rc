@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef } from 'vue'
+import { onMounted, useTemplateRef, useAttrs } from 'vue'
 
 const props = defineProps<{ label: string; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: []; position: [value?: Record<string, string>] }>()
@@ -11,21 +11,38 @@ onMounted(() => {
     panel.value?.focus({ preventScroll: true })
 })
 
-function move(x: number, y: number) {
-  emit('position', { '--plan-x': x + 'px', '--plan-y': y + 'px' })
+const attrs = useAttrs()
+function move(x: number, y: number, size = attrs.style as Record<string, string>) {
+  emit('position', { ...size, '--plan-x': x + 'px', '--plan-y': y + 'px' })
+}
+function resize(el: HTMLElement, w: number, h: number, right: number, top: number) {
+  const layer = el.parentElement!
+  const width = Math.min(layer.clientWidth, Math.max(320, w))
+  move(Math.max(0, right - width), top, {
+    '--plan-width': width + 'px',
+    '--plan-height': Math.min(layer.clientHeight, Math.max(210, h)) + 'px',
+  })
 }
 function dragHandle(event: Event) {
   const target = event.target as Element
   return !target.closest('button') && target.closest('.dialog-header')
 }
 function drag(event: PointerEvent) {
-  if (!event.isPrimary || event.button !== 0 || !dragHandle(event)) return
+  const sizing = (event.target as Element).matches('.plan-grip')
+  if (!event.isPrimary || event.button !== 0 || (!sizing && !dragHandle(event))) return
   const el = event.currentTarget as HTMLElement
+  // Keep WebKit from starting a native title selection during pointer capture.
+  if (event.pointerType === 'mouse') event.preventDefault()
   const x = el.offsetLeft - event.clientX
   const y = el.offsetTop - event.clientY
+  const right = el.offsetLeft + el.offsetWidth
+  const top = el.offsetTop
+  const height = el.offsetHeight
   el.setPointerCapture(event.pointerId)
   el.onpointermove = (next) => {
-    if (next.pointerId === event.pointerId) move(x + next.clientX, y + next.clientY)
+    if (next.pointerId !== event.pointerId) return
+    if (sizing) resize(el, right - x - next.clientX, height + next.clientY - event.clientY, right, top)
+    else move(x + next.clientX, y + next.clientY)
   }
   el.onlostpointercapture = (end) => {
     if (end.pointerId === event.pointerId) el.onpointermove = el.onlostpointercapture = null
@@ -37,10 +54,19 @@ function moveByKey(event: KeyboardEvent) {
   if (key === 'Home') {
     emit('position')
   } else if (key.startsWith('Arrow')) {
-    move(
-      el.offsetLeft + (key === 'ArrowLeft' ? -24 : key === 'ArrowRight' ? 24 : 0),
-      el.offsetTop + (key === 'ArrowUp' ? -24 : key === 'ArrowDown' ? 24 : 0),
-    )
+    if (event.shiftKey)
+      resize(
+        el,
+        el.offsetWidth + (key === 'ArrowLeft' ? 24 : key === 'ArrowRight' ? -24 : 0),
+        el.offsetHeight + (key === 'ArrowUp' ? -24 : key === 'ArrowDown' ? 24 : 0),
+        el.offsetLeft + el.offsetWidth,
+        el.offsetTop,
+      )
+    else
+      move(
+        el.offsetLeft + (key === 'ArrowLeft' ? -24 : key === 'ArrowRight' ? 24 : 0),
+        el.offsetTop + (key === 'ArrowUp' ? -24 : key === 'ArrowDown' ? 24 : 0),
+      )
   } else return
   event.preventDefault()
 }
@@ -54,13 +80,14 @@ function moveByKey(event: KeyboardEvent) {
       role="dialog"
       tabindex="0"
       :aria-label="label"
-      aria-description="拖动标题栏移动浮窗。聚焦浮窗时可用方向键移动，Home 键复位。"
+      aria-description="拖动标题栏移动浮窗。聚焦浮窗时可用方向键移动，拖动左下角或按 Shift 加方向键调整大小，Home 键复位。"
       @pointerdown="drag"
       @touchstart="dragHandle($event) && $event.preventDefault()"
       @keydown.self="moveByKey"
       @keydown.esc.stop.prevent="emit('close')"
     >
       <slot />
+      <div class="plan-grip" title="拖动调整大小，Home 键复位" aria-hidden="true" />
     </section>
   </div>
 </template>
@@ -84,8 +111,8 @@ function moveByKey(event: KeyboardEvent) {
 .plan-window {
   position: absolute;
   pointer-events: auto;
-  --w: min(448px, 96%);
-  --h: min(600px, max(160px, 58%), 100%);
+  --w: min(var(--plan-width, min(448px, 96%)), 100%);
+  --h: min(var(--plan-height, min(600px, max(160px, 58%))), 100%);
   width: var(--w);
   height: var(--h);
   max-height: none;
@@ -93,6 +120,20 @@ function moveByKey(event: KeyboardEvent) {
   left: clamp(0px, var(--plan-x, 100%), 100% - var(--w));
   top: clamp(0px, var(--plan-y, 60px), 100% - var(--h));
   box-shadow: var(--shadow-popup);
+}
+.plan-grip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  touch-action: none;
+  cursor: nesw-resize;
+  background: repeating-linear-gradient(45deg, var(--muted) 0 2px, var(--dialog-bg) 2px 5px);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+.mobile-layout .plan-grip {
+  display: none;
 }
 .plan-window .dialog-header {
   flex: none;

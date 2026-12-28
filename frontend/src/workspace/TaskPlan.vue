@@ -97,7 +97,7 @@ async function copyExample() {
     :hasPlan="!!(lists.length || proposal || data.adoptedProposal)"
     :receivedSteps="!!steps.length"
   />
-  <div v-if="steps.length" class="task-card" role="status">
+  <div v-if="steps.length" class="task-card plan-overview" role="status">
     <div class="task-line">
       <strong>{{
         active >= 0 ? '当前阶段 ' + (active + 1) : done === steps.length ? '全部阶段已完成' : '阶段进度'
@@ -134,9 +134,15 @@ async function copyExample() {
           :aria-current="step.index === list.current ? 'step' : undefined"
         >
           <span aria-hidden="true">{{ step.status === 'completed' ? '✓' : '' }}</span>
-          <strong>阶段 {{ step.index + 1 }}</strong>
-          <small>{{ step.index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
-          <p class="task-text" dir="auto">{{ step.step }}</p>
+          <details
+            v-bind="disclosure((list.current == null ? 'past-' : 'step-') + step.index, list.turnId, true)"
+          >
+            <summary>
+              <strong>阶段 {{ step.index + 1 }}</strong>
+              <small>{{ step.index === list.current ? '进行中' : (statuses[step.status] ?? '未知') }}</small>
+            </summary>
+            <p class="task-text" dir="auto">{{ step.step }}</p>
+          </details>
         </li>
       </ol>
     </details>
@@ -180,6 +186,33 @@ async function copyExample() {
   </template>
 </template>
 <style>
+.plan-window .progress-body .plan-overview {
+  padding: 8px 10px;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+  --lines: 2;
+}
+.plan-overview .muted {
+  font-size: 12px;
+}
+.plan-steps li summary {
+  line-height: 32px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plan-steps li summary::before {
+  content: '▸';
+}
+.plan-steps li details[open] summary::before {
+  content: '▾';
+}
+.plan-steps li summary small {
+  margin-left: auto;
+  line-height: 18px;
+}
 .plan-meter {
   display: flex;
   align-items: center;
@@ -219,19 +252,20 @@ async function copyExample() {
   --tint: var(--surface-soft);
   position: relative;
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 10px;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
   padding: 0 2px 16px;
   color: var(--stage);
 }
 .plan-steps li:not(:last-child)::before {
   content: '';
   position: absolute;
-  inset: 25px auto 2px 11px;
+  inset: 31px auto 2px 11px;
   border-left: 2px solid var(--border);
 }
 .plan-steps li span {
+  margin-top: 6px;
   height: 20px;
   border: 2px solid;
   border-radius: 50%;
@@ -240,7 +274,6 @@ async function copyExample() {
   font-weight: bold;
 }
 .plan-steps li p {
-  grid-column: 2 / 4;
   color: var(--text);
 }
 .plan-steps small {

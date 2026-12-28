@@ -194,6 +194,19 @@ test('plan window: desktop checklist leaves chat usable, moves, resets and close
     assert.notEqual(await plan.getAttribute('aria-modal'), 'true')
     assert.equal(await page.locator('.modal-scrim:visible').count(), 0)
     const initial = await plan.boundingBox()
+    const grip = await plan.locator('.plan-grip').boundingBox()
+    await page.mouse.move(grip.x + 6, grip.y + 18)
+    await page.mouse.down()
+    await page.mouse.move(grip.x - 94, grip.y + 58, { steps: 5 })
+    await page.mouse.up()
+    const larger = await plan.boundingBox()
+    assert.equal(larger.width, initial.width + 100)
+    assert.ok(Math.abs(larger.height - initial.height - 40) < 1)
+    await plan.focus()
+    await page.keyboard.press('Shift+ArrowRight')
+    assert.equal((await plan.boundingBox()).width, larger.width - 24)
+    await page.keyboard.press('Home')
+    assert.deepEqual(await plan.boundingBox(), initial)
     const bar = await plan.locator('.task-title').boundingBox()
     await page.mouse.move(bar.x + 8, bar.y + 10)
     await page.mouse.down()
@@ -707,6 +720,12 @@ for (const [order, expected] of [
         await panel.getByText('上次阶段', { exact: true }).tap()
         for (const label of ['本轮', '上次']) {
           const list = panel.getByRole('list', { name: label + '阶段', exact: true })
+          const row = list.locator('li').first()
+          await row.locator('summary').tap()
+          assert.ok(await row.locator('p').isHidden())
+          assert.ok(await list.locator('li').nth(1).locator('p').isVisible())
+          await row.locator('summary').tap()
+          assert.ok(await row.locator('p').isVisible())
           assert.deepEqual(
             await list.locator('li strong').allTextContents(),
             expected.map((n) => '阶段 ' + n),
