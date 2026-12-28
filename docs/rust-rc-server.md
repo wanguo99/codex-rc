@@ -298,6 +298,44 @@ sha256sum -c SHA256SUMS
 
 构建使用指定提交的 `git archive`，依赖缓存存放于 `.local/rust-builder`。已有输出目录会阻止覆盖，可用 `OUT` 指定新的空输出位置。目标系统上的原生编译与运行测试仍需对应平台的工具链和机器。
 
+### 共用离线构建镜像
+
+同一台 Linux x64 主机的开发者可以共用 Docker 镜像 `codex-rc-rust-builder:1.101.0`。拿到镜像后直接运行下列命令，跳过 `make builder` 和 `prepare`。宿主机需要 Bash、Git、Docker 和常用文件工具。使用具有 Docker 权限的普通用户。
+
+```bash
+bash scripts/container-build-rust.sh dev
+rust/target/debug/codex-rc --package-info
+```
+
+`dev` 从当前工作树复制 Rust 源码和清单，前端使用当前提交的原版文件。容器断网，运行前端构建、Rust 格式检查、Clippy、单测与调试构建。只复用本工作树的 `rust/target` 编译缓存。需要核验已提交候选时，使用 `bash scripts/container-build-rust.sh build`，该入口不复用开发构建产物。两个入口均核对镜像里的 Cargo 与 npm 清单和锁文件摘要。依赖改变后须重新准备镜像。
+
+首次制作镜像时，先准备基础镜像 `codex-rc-builder:local`，再在分支根目录执行以下命令。已有完整缓存可跳过第一行。
+
+```bash
+bash scripts/container-build-rust.sh prepare
+bash scripts/container-build-rust.sh image
+docker run --rm --network none codex-rc-rust-builder:1.101.0
+```
+
+只有 `prepare` 需要联网。[制作脚本](../scripts/rust-builder-image.sh)将 Linux x64 工具链、Cargo 锁定的依赖源码和按 SHA-512 筛选的 npm 包写入临时构建目录。构建上下文不复制项目源码、个人 HOME、注册表配置或登录材料。镜像带 Rust 1.101.0、rustfmt、Clippy、Node.js 和基础镜像的 Python，范围为 Rust 和内嵌 Web 构建。双后端测试仍需单独准备 Python 测试依赖和浏览器。要保留多组依赖，在制作和使用时均设置独立的 `RUST_BUILDER_IMAGE` 标签。
+
+跨机器移交可使用以下命令。发送方使用新的输出目录，保留镜像归档及校验文件。归档只供开发构建，不提交到 Git。
+
+```bash
+set -eo pipefail
+mkdir -p .local
+cd .local
+docker save codex-rc-rust-builder:1.101.0 | gzip -1 > codex-rc-rust-builder-1.101.0.tar.gz
+sha256sum codex-rc-rust-builder-1.101.0.tar.gz > codex-rc-rust-builder-1.101.0.tar.gz.sha256
+```
+
+接收方在收到的文件目录内核对可信摘要并导入，随后回到分支根目录运行 `dev`。
+
+```bash
+sha256sum -c codex-rc-rust-builder-1.101.0.tar.gz.sha256
+docker load -i codex-rc-rust-builder-1.101.0.tar.gz
+```
+
 ## 验证与边界
 
 验证脚本使用一次性状态目录、测试 SSH 服务器和合成账号。需要 Linux 普通用户、仓库 Python 3.13 开发虚拟环境、已安装的 Playwright Chromium、Linux x64 Codex CLI 和上面的构建镜像。以下示例针对已编译的 Linux CLI，运行时按需修改 `RC` 路径。
