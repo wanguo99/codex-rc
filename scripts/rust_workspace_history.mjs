@@ -126,7 +126,10 @@ async function exercise(browser, { url, password, scope }) {
   await page.getByText('Fixture reply', { exact: true }).first().waitFor()
   stage = 'hidden interval'
   await page.evaluate(() => {
+    // Deliver both lifecycle events. A hidden targets.changed can otherwise
+    // put the workspace into foreground verification without the wakeup ping.
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
   })
   await delay(11000)
   assert.equal(requests, 1)
@@ -134,6 +137,7 @@ async function exercise(browser, { url, password, scope }) {
   await page.evaluate(() => {
     window.fixture.holdRead = true
     delete document.visibilityState
+    document.dispatchEvent(new Event('visibilitychange'))
   })
   await page.waitForFunction(() => window.fixture.blocked)
   assert.equal(requests, 2)
