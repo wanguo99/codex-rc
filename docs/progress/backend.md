@@ -1,5 +1,28 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-01"></a>
+## 2026-12-28 · P2-01 目录准入与 WSS 握手
+
+`9df329f` 对应 291–297。本批 6 项已实现，F09-069 部分实现。累计复核 297 项，277 项已实现、20 项部分实现，942 项尚余 665 项。回退点为 `56b66b8`。
+
+- 原 P1 候选在逐条回读返回错误 ID 时整次扫描失败。Rust 现先校验所有已加载页和每组当前账号目录，再读取各行。坏页使已验证投影暂时不可用，单条失败只隔离该行。保留原附加关联最多 30 秒，复验成功不重复接入。两端验证 100 加 1 分组、4096 个 Unicode 字符、1024 个后续游标，以及超长、空白、重复、成员混入、非法父子关系与错误时间。
+- 工作台握手保留 64/12/4 并发，去掉与主线不符的每分钟 30 次握手限制。两端验证单设备连续 31 次正常重开、探活、可见性和限定订阅、2048 字符上限、非法帧 1008、限流 1013、身份失效和首帧前恢复。已就绪升级优先发送通知。未宣告增量恢复协议。
+- 原版 Chromium 隐藏时处理多个通知不刷新，回前台只探活一次，重查同代次控制状态和两目标待办，保持草稿并阻止旧状态写入。排序单目标和跨目标各发一笔，Python 200，Rust 实际 405 后复原，另模拟 200 仅验证浏览器分组。H114 的持久化在 P5 补。
+- Linux x64 格式、Clippy、Rust 176 个单测与构建、schema、Ruff、20 个迁移工具测试、70 个 Python 测试、三项身份检查和原版前端目录可用性 15 项通过。重设和历史副通道各一次并发启动 Python 失败，单独重跑均通过。断网原生双客户端 19 个操作通过。配对仅余 H016 和 H114。Windows x64 与 Zig 辅助 Apple Silicon 主程序和测试交叉构建通过，缺官方 Apple SDK 和两平台实机。下一批 P2-02 核对允许列表和工作台监听恢复。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_scan test_commercial_writes_batches test_live_transcript test_self_enrollment
+for t in catalog_admission catalog_browser workspace_frames catalog_probe reset_races restore_triggers connection_status online native_identity account_transition connection_verify notice shutdown auth shared_reads final_guard receipt_races device_switch intent control history_channel saved_selection connection_retire; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+(cd frontend && node --test tests/workspace/catalog-availability.mjs)
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-11"></a>
 ## 2026-12-28 · P1-11 扩展恢复与 P1 联验
 
