@@ -111,3 +111,9 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 
 - 三内核分别通过工作台 63 个文件的 604 项测试。终端单独完成 Python 249 次、2,957 条检查及 Rust 12 次、36 条检查。WebKit 模块加载失败时取消握手的首轮观察失败，单独运行同一脚本通过。Rust 只覆盖默认关闭边界。Python 模拟不接触真实终端，不向实际会话发送输入。
 - [历史阅读夹具](../../scripts/frontend_acceptance/fixtures.py)漏装从读取器迁到工作台的恢复订阅，三内核都观察到重试 0 次。已用真实端口和工作台监听器装配，保留 2 次重试和卸载后不增长的断言。首次 Chromium 附件转存弹窗等待超时，WebKit 扫描序列受上轮刷新影响。三内核逐一复验这三个文件各 28 项通过。[扫描探针](../../scripts/frontend_acceptance/case_groups/catalog_scope.mjs)另等按钮重新可操作才记录下轮请求，继续要求每个目标按顺序扫描、读取活跃行和历史页。
+
+### 目录、阅读与执行面板
+
+首批 48 个入口的 Python 和 Rust 各 285 场。Python 3,765 条检查涉及 520 个 W，Rust 2,817 条涉及 350 个 W。这里单独统计 [排序探针](../../scripts/frontend_acceptance/pair_probe.py)的拖动操作。Python 26 次 H114 返回 200，Rust 26 次返回 405，均核对后续权威顺序。另有 Python 受控模拟拒绝 26 次，不计入 Rust。拒绝时重新读取当前目标偏好，保留原行序，不宣告成功。
+
+[执行面板](../../scripts/frontend_acceptance/activity_outputs_pair.mjs)在窄屏 Firefox 首轮关闭时，视图已卸载，测试尚未观察到取消活动订阅的帧。改为等到对应次序的帧，再核对请求数、作用域、活动标记、订阅序号、按钮状态与原回复。双端三内核桌窄共 12 场通过。
