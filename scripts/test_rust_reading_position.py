@@ -39,6 +39,7 @@ class ReadingHost(Host):
     def __init__(self, root):
         super().__init__(root)
         self.archive = set()
+        self.history_omissions = set()
         self.temporary = str(uuid4())
 
     def meta(self, thread):
@@ -52,6 +53,9 @@ class ReadingHost(Host):
             check(params["currentAccountOnly"], "native account filter")
             if params.get("archived"):
                 return {"data": [self.meta(t) for t in params["includedThreadIds"] if t in self.archive]}
+            if params.get("useStateDbOnly") and self.history_omissions:
+                result = await super().rpc(ws, method, params)
+                return dict(result, data=[r for r in result["data"] if r["id"] not in self.history_omissions])
         return await super().rpc(ws, method, params)
 
 
@@ -116,10 +120,23 @@ async def online(w):
             await asyncio.sleep(0.05)
         while not success(await w.owner.get(w.thread() + "/control"))["thread"]["attached"]:
             await asyncio.sleep(0.05)
-    w.host.saved.remove(ACTIVE)
+    # Only the saved-history query omits this row. Discovery is allowed
+    # to verify the live account at any point during the two reads.
+    w.host.history_omissions.add(ACTIVE)
+    before = len(w.host.calls("thread/list"))
     view = success(await w.owner.get(w.thread() + "/transcript"))
     check(view["threadId"] == ACTIVE and view["epoch"] == w.query["epoch"], "verified live scope")
     check(success(await w.read()) == EMPTY, "live reading scope")
+    check(
+        not any(p.get("useStateDbOnly") for p in w.host.calls("thread/list")[before:]),
+        "live read queried history",
+    )
+    # Actual account removal is a separate transition. Keep the original
+    # omission and require both APIs to deny reads after an explicit scan.
+    w.host.saved.remove(ACTIVE)
+    check(success(await w.owner.post(w.base + "/scan"))["total"] == 0, "removed root still attached")
+    refused(await w.owner.get(w.thread() + "/transcript"), 404)
+    refused(await w.read(), 404)
 
 
 async def ordinary(w):

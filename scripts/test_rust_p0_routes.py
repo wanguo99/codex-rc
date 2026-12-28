@@ -6,8 +6,11 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
+from types import SimpleNamespace
 from uuid import uuid4
 
+from codex_rc.server.controls import BatchBody
+from codex_rc.server.operation_journal import OperationJournal
 from rust_cli import free_port
 from rust_contract import finish
 from rust_diff import check, private_environment, start_python, start_rust
@@ -17,9 +20,28 @@ from test_rust_intent import IntentHost
 from test_rust_roles import create, password
 
 
-def batch_fixture(db, target, original):
+def batch_fixture(db, target, original, key):
     # A skipped member has no native operation. Do not create an archive request.
     batch, item = str(uuid4()), str(uuid4())
+    workspace, user, epoch = db.execute(
+        "SELECT workspace_id,user_id,origin_epoch FROM central_operations WHERE target_id=? AND operation_id=?",
+        (target, original),
+    ).fetchone()
+    owner = SimpleNamespace(workspace_id=workspace, user_id=user)
+    body = BatchBody.model_validate(
+        dict(
+            batchId=batch,
+            connectionEpoch=epoch,
+            confirmed=True,
+            action="archive",
+            items=[dict(threadId=SAVED, operationId=item)],
+        )
+    )
+    journal = SimpleNamespace(key=key)
+    manifest = OperationJournal.fingerprint(journal, owner, target, "", "batch", body)
+    member = OperationJournal.fingerprint(
+        journal, owner, target, SAVED, body.action, body.operation(body.items[0])
+    )
     with db:
         assert (
             db.execute(
@@ -27,22 +49,22 @@ def batch_fixture(db, target, original):
             (target_id,batch_id,workspace_id,user_id,actor_device,account_scope,origin_epoch,executor_id,
             action,fingerprint,item_count,created_at)
             SELECT target_id,?,workspace_id,user_id,actor_device,account_scope,origin_epoch,?,
-            'archive',fingerprint,1,created_at FROM central_operations WHERE target_id=? AND operation_id=?""",
-                (batch, str(uuid4()), target, original),
+            'archive',?,1,created_at FROM central_operations WHERE target_id=? AND operation_id=?""",
+                (batch, str(uuid4()), manifest, target, original),
             ).rowcount
             == 1
         )
         db.execute(
             """INSERT INTO central_batch_members
             (target_id,batch_id,position,thread_id,operation_id,fingerprint,decision,updated_at)
-            SELECT target_id,batch_id,0,?,?,fingerprint,'skipped',created_at FROM central_batches
+            SELECT target_id,batch_id,0,?,?,?,'skipped',created_at FROM central_batches
             WHERE target_id=? AND batch_id=?""",
-            (SAVED, item, target, batch),
+            (SAVED, item, member, target, batch),
         )
     return batch, item
 
 
-async def inspect(host, actor, outsider, db, rust):
+async def inspect(host, actor, outsider, db, rust, key):
     windows = host.enrollment(remember=False)
     windows["windowsUser"] = windows.pop("linuxUser")
     blocked = await actor.post("enroll-windows-ssh", json=windows)
@@ -64,7 +86,7 @@ async def inspect(host, actor, outsider, db, rust):
 
     check(await eventually(waiting) == [ACTIVE], "only the attached fixture has a pending approval")
     check((await outsider.get(base + "/pending")).status_code == 404, "foreign pending")
-    batch, item = batch_fixture(db, ident, original)
+    batch, item = batch_fixture(db, ident, original, key)
     path = base + "/batches/" + batch
     check((await outsider.get(path)).status_code == 404, "foreign batch")
     before = db.execute("SELECT * FROM central_operations").fetchall()
@@ -74,6 +96,19 @@ async def inspect(host, actor, outsider, db, rust):
     check(view["targetId"] == ident and view["batchId"] == batch, "reference batch scope")
     check([(i["operationId"], i["state"]) for i in view["items"]] == [(item, "skipped")], "reference member")
     check((await actor.get(base + "/batches/" + str(uuid4()))).status_code == 404, "missing batch")
+    # Reproduce the old fixture separately. Neither fingerprint belongs to
+    # this manifest. Rust must not disclose members of a corrupted batch.
+    with db:
+        for table in ("central_batches", "central_batch_members"):
+            db.execute(
+                f"UPDATE {table} SET fingerprint=(SELECT fingerprint FROM central_operations WHERE operation_id=?) WHERE batch_id=?",
+                (original, batch),
+            )
+    damaged = await actor.get(path)
+    if rust:
+        check(damaged.status_code == 404 and "items" not in damaged.json(), "damaged manifest disclosed")
+    else:
+        check(success(damaged) == view, "reference damaged manifest behavior")
     check(db.execute("SELECT * FROM central_operations").fetchall() == before, "receipt mutation")
     check(not host.calls("thread/archive") and not host.responses, "unexpected dispatch")
     print(
@@ -97,7 +132,14 @@ async def run(root, binary, dist):
                 await rotate(admin, initial, password())
                 _, pw = await create(admin, url, cert.parent, "member")
                 async with login(url, cert.parent, pw, "member") as member:
-                    await inspect(host, member, admin, db, binary is not None)
+                    await inspect(
+                        host,
+                        member,
+                        admin,
+                        db,
+                        binary is not None,
+                        (path.parent / "session-key").read_bytes(),
+                    )
 
 
 if __name__ == "__main__":
