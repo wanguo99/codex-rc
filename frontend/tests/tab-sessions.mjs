@@ -134,9 +134,9 @@ try {
   // restore, and while the authenticated workspace module is being loaded.
   const originalViewport = legacy.viewportSize()
   await legacy.setViewportSize({ width: 390, height: 844 })
-  // Discover the private chunks by pausing identity, then holding all scripts
-  // fetched for the first authenticated render. Works with copied dist alone.
-  const workspacePattern = (url) => url.origin === origin && url.pathname.endsWith('.js')
+  // WebKit may preload the public HTML entry again after authentication.
+  // Only that known entry is public here. Keep holding every other script.
+  const workspacePattern = (u) => u.href !== entryPattern && u.origin === origin && u.pathname.endsWith('.js')
   let releaseEntry, releaseIdentity, releaseWorkspace
   const entryGate = new Promise((resolve) => (releaseEntry = resolve))
   const workspaceGate = new Promise((resolve) => (releaseWorkspace = resolve))

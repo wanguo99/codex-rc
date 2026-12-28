@@ -50,7 +50,9 @@ onMounted(() => {
   if (!strip.value) return
   resize = new ResizeObserver(scheduleMeasure)
   resize.observe(strip.value)
-  changes = new MutationObserver(scheduleMeasure)
+  // A late quota can wrap a second row while the transcript is resizing.
+  // Fold in the same mutation batch. Keep box observation on the next frame.
+  changes = new MutationObserver(measure)
   for (const row of [primary.value, secondary.value]) {
     if (row) changes.observe(row, { childList: true, characterData: true, subtree: true })
   }
