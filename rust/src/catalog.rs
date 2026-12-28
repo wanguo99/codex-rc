@@ -239,6 +239,23 @@ async fn attach_inner(
         attempt,
     };
     l.wake();
+    // An explicit resume refusal can also drain buffered notifications.
+    // Establish the scoped filter before either outcome consumes events.
+    let revision = l.revision();
+    let dismissed = l.load_markers(id).await?;
+    {
+        let mut book = l.book()?;
+        if !l.usable() || l.revision() != revision {
+            return Err(STALE);
+        }
+        let dismissed = dismissed.filter(|_| !book.deleted.iter().any(|t| t == id));
+        book.threads
+            .get_mut(id)
+            .filter(|t| t.owns_attachment(attempt))
+            .ok_or(STALE)?
+            .questions
+            .restore(dismissed);
+    }
     let (reply, reason) = reads::observe(l.rpc.request(
         "thread/resume",
         json!({"threadId":id,"excludeTurns":true,
@@ -305,8 +322,6 @@ async fn attach_inner(
     {
         Box::pin(timing::fill(&pending, &mut snapshot.head)).await?;
     }
-    let revision = l.revision();
-    let dismissed = l.load_markers(id).await?;
     let mut book = l.book()?;
     let t = book
         .threads
@@ -316,7 +331,6 @@ async fn attach_inner(
     if !l.usable() || l.revision() != revision {
         return Err(STALE);
     }
-    t.questions.restore(dismissed);
     t.complete_attachment(
         &data,
         &response,

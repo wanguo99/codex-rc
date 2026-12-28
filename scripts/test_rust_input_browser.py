@@ -86,6 +86,18 @@ async def run(root, binary, dist):
                     dist, url=url, password=password, base="/api/v2/" + base, epoch=epoch, limits=LIMITS
                 )
                 check(not host.calls("turn/start") and not host.calls("turn/steer"), "unexpected dispatch")
+                expected = {"工程.txt": b"a" * 4096}
+                expected.update({name: b"b" * 4096 for name in ("转存.txt", "bad-size.txt", "lost.txt")})
+                directory = host.file_root / "workspace"
+                check(
+                    {p.name: p.read_bytes() for p in directory.iterdir() if p.is_file()} == expected,
+                    "SFTP content",
+                )
+                check(
+                    {p.relative_to(host.file_root) for p in host.file_root.rglob("*") if p.is_file()}
+                    == {Path("workspace") / name for name in expected},
+                    "files outside displayed project",
+                )
     print(
         "PASS", "Rust" if binary else "Python", "Chromium input limits, intercepted submissions", flush=True
     )

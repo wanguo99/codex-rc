@@ -26,6 +26,12 @@ NAME = "合成 sample.bin"
 class ProjectHost(IntentHost):
     changed = False
 
+    def meta(self, thread):
+        row = super().meta(thread)
+        if thread in self.restricted:
+            row["cwd"] = self.restricted[thread]
+        return row
+
     async def rpc(self, ws, method, params):
         result = await super().rpc(ws, method, params)
         if self.changed and method == "thread/list" and params.get("includedThreadIds") == [SAVED]:
@@ -65,6 +71,26 @@ async def exercise(actor, host, db, rust, peer):
         error(await upload(data, **{"X-RC-File-Name": name}), 422, "HTTP_422", "invalid name")
     outside = host.file_root / "outside"
     outside.mkdir()
+    for method in ("realpath", "lstat"):
+        for problem, status, detail in [
+            (asyncssh.SFTPPermissionDenied, 403, "SSH 用户无权写入此工程目录。"),
+            (asyncssh.SFTPNoSuchFile, 409, "工程目录已不存在。"),
+            (asyncssh.SFTPOpUnsupported, 409, "目标 SSH 服务不支持 SFTP 工程上传。"),
+            (asyncssh.SFTPFailure, 503, "工程文件上传未确认，请核对目标目录后重试。"),
+        ]:
+
+            def fault(server, path, *args, exc=problem, original=getattr(asyncssh.SFTPServer, method)):
+                if path == b"/workspace":
+                    raise exc("synthetic private reason")
+                return original(server, path, *args)
+
+            with patch.object(asyncssh.SFTPServer, method, fault):
+                reply = await upload(data)
+            error(reply, status, f"HTTP_{status}", (method, problem.__name__), detail=detail)
+            check(
+                "synthetic private reason" not in reply.text and set(directory.iterdir()) == before,
+                "fault changed directory or exposed diagnostic",
+            )
     (directory / "linked").symlink_to("../outside/out")
     error(await upload(data, **{"X-RC-File-Name": "linked"}), 409, "HTTP_409", "dangling symlink")
     (directory / "linked").unlink()
@@ -213,6 +239,21 @@ async def exercise(actor, host, db, rust, peer):
         and not host.calls("turn/steer"),
         "upload must not create a turn",
     )
+    for thread, cwd in host.restricted.items():
+        parent = host.file_root / cwd.lstrip("/")
+        parent.mkdir(parents=True)
+        base = f"targets/{link['targetId']}/threads/{thread}"
+        request = dict(connectionEpoch=epoch, operationId=str(uuid4()))
+        check(
+            success(await actor.post(base + "/resume", json=request))["state"] == "confirmed",
+            "attach protected cwd",
+        )
+        with patch.object(
+            asyncssh.SFTPServer, "open", side_effect=asyncssh.SFTPFailure("unexpected open")
+        ) as opened:
+            error(await upload(data), 409, "HTTP_409", "protected cwd")
+            opened.assert_not_called()
+        check(not list(parent.iterdir()), "protected directory changed")
     print(
         "PASS",
         "Rust" if rust else "Python",
@@ -228,7 +269,10 @@ async def run(root, binary, dist):
     url = f"https://127.0.0.1:{port}"
     async with ProjectHost(root).listen() as host:
         host.loaded.clear()
-        host.saved = {SAVED}
+        host.restricted = {
+            str(uuid4()): f"/fixture/{part}/inner" for part in (".Git", ".ſſh", ".CoDeX", ".CoDeX-Rc")
+        }
+        host.saved = {SAVED, *host.restricted}
         host.running = False
         host.pending = None
         if binary:

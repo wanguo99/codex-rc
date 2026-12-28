@@ -99,7 +99,9 @@ fn remote(error: Error) -> Fault {
                 );
             }
             Code::OpUnsupported => return UNSUPPORTED,
-            Code::NoSuchFile => return DIRECTORY,
+            Code::NoSuchFile => {
+                return Fault(StatusCode::CONFLICT, "HTTP_409", "工程目录已不存在。");
+            }
             _ => (),
         }
     }
@@ -186,9 +188,12 @@ impl Project {
         self.authorize().await
     }
     async fn directory(&self, sftp: &Sftp) -> Api<()> {
-        directories::verify(sftp, &self.path, self.windows)
+        directories::verify_with(sftp, &self.path, self.windows, remote)
             .await
-            .map_err(|_| DIRECTORY)
+            .map_err(|fault| match fault {
+                crate::web::BAD | crate::web::DENIED | STALE | crate::ssh::SFTP => DIRECTORY,
+                _ => fault,
+            })
     }
     async fn stream(&self, sftp: &Sftp, handle: &SftpHandle, body: Body, size: usize) -> Api<()> {
         self.directory(sftp).await?;

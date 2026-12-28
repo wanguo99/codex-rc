@@ -174,6 +174,53 @@ async function probe() {
     assert.equal(submissions.length, 1)
     await verifyUpload(overflow, () => offer.getByRole('button', { name: '上传原文件' }).click())
 
+    stage = 'F11-024 cancel and confirm'
+    const endpoint = (target) => target.origin === origin && target.pathname === base + '/project-files'
+    const sent = []
+    const received = []
+    await page.route(endpoint, async (route) => {
+      const req = route.request()
+      const name = decodeURIComponent(req.headers()['x-rc-file-name'])
+      sent.push([name, new URL(req.url()).searchParams.get('connectionEpoch'), req.postDataBuffer().length])
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
+      received.push([response.status(), await response.json()])
+      // Only perturb the return trip, after the real backend published the file.
+      if (name === 'lost.txt') return route.abort('failed')
+      if (name === 'bad-size.txt') return route.fulfill({ response, json: { name, size: 4095 } })
+      return route.fulfill({ response })
+    })
+    await pick(overflow)
+    await cancel(/文本最多 2 个/)
+    assert.equal(sent.length, 0)
+    await button('更多附件选项').click()
+    await pick(max, '上传到工程目录')
+    await page.getByText('已上传到工程目录 · 工程.txt', { exact: true }).waitFor()
+    for (const [name, note] of [
+      ['转存.txt', '已上传到工程目录 · 转存.txt'],
+      ['bad-size.txt', '上传回执不匹配，请核对目标目录。'],
+      ['lost.txt', '上传连接异常，请核对目标目录后重试。'],
+    ]) {
+      stage = 'F11-035 confirmation ' + name
+      await pick(file(name, 'b'.repeat(4096)))
+      await offer.getByText(/Loopback fixture/).waitFor()
+      await offer.getByText('/workspace', { exact: true }).waitFor()
+      await offer.getByText(name + ' · 文本最多 2 个').waitFor()
+      await offer.getByRole('button', { name: '上传原文件' }).click()
+      stage = 'F11-035 receipt ' + name
+      await page.getByText(note).waitFor()
+      if (name !== '转存.txt') assert.equal(await page.getByText('已上传到工程目录 · ' + name).count(), 0)
+    }
+    const names = ['工程.txt', '转存.txt', 'bad-size.txt', 'lost.txt']
+    assert.deepEqual(
+      sent,
+      names.map((name) => [name, epoch, 4096]),
+    )
+    assert.deepEqual(
+      received,
+      names.map((name) => [201, { name, size: 4096 }]),
+    )
+    await page.unroute(endpoint)
+
     stage = 'outgoing message boundary'
     const message = page.waitForEvent('requestfailed', (r) => r.url() === url + base + '/messages')
     await send.click()

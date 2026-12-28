@@ -117,9 +117,15 @@ impl Live {
         if rows.is_empty() {
             return Ok(None);
         }
-        self.identity().await?;
+        // Failure of this extra probe cannot vouch for a saved preference.
+        // A verified account transition invalidates the live connection.
+        let verified =
+            tokio::time::timeout(std::time::Duration::from_secs(3), self.identity()).await;
         if !self.usable() || self.revision() != revision {
             return Err(STALE);
+        }
+        if !matches!(verified, Ok(Ok(()))) {
+            return Ok(None);
         }
         let mut markers = self.empty_markers(id);
         markers

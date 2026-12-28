@@ -135,8 +135,8 @@ pub(crate) fn workspace(cwd: &str, win: bool) -> bool {
                 .all(|part| !matches!(part, "" | "." | "..")))
 }
 
-async fn canonical(sftp: &Sftp, path: &str, win: bool) -> Api<String> {
-    let result = sftp.realpath(path).await.map_err(|_| SFTP)?;
+async fn canonical(sftp: &Sftp, path: &str, win: bool, remote: fn(Error) -> Fault) -> Api<String> {
+    let result = sftp.realpath(path).await.map_err(remote)?;
     if result.files.len() != 1 {
         return Err(SFTP);
     }
@@ -144,11 +144,21 @@ async fn canonical(sftp: &Sftp, path: &str, win: bool) -> Api<String> {
 }
 
 pub(crate) async fn verify(sftp: &Sftp, path: &str, win: bool) -> Api<()> {
-    let actual = canonical(sftp, path, win).await?;
+    verify_with(sftp, path, win, |_| SFTP).await
+}
+
+// Browsing and upload use the same path checks but expose different faults.
+pub(crate) async fn verify_with(
+    sftp: &Sftp,
+    path: &str,
+    win: bool,
+    remote: fn(Error) -> Fault,
+) -> Api<()> {
+    let actual = canonical(sftp, path, win, remote).await?;
     if actual != path && !(win && actual.eq_ignore_ascii_case(path)) {
         return Err(STALE);
     }
-    let attrs = sftp.lstat(path).await.map_err(|_| SFTP)?.attrs;
+    let attrs = sftp.lstat(path).await.map_err(remote)?.attrs;
     if !attrs.file_type().is_dir() {
         return Err(DENIED);
     }
@@ -338,7 +348,7 @@ async fn children(sftp: &Sftp, path: &str, win: bool) -> Api<Vec<String>> {
     let drives = win && path == "/";
     let mut names = BTreeSet::new();
     if drives {
-        let home = canonical(sftp, ".", win).await?;
+        let home = canonical(sftp, ".", win, |_| SFTP).await?;
         if drive(&home) {
             names.insert(home[1..4].to_ascii_uppercase());
         }
@@ -395,7 +405,7 @@ async fn tree(
     let sftp = l.ssh.sftp().await?;
     let mut path = match navigation {
         Some(p) => normalize(&p, win)?,
-        None => canonical(&sftp, ".", win).await?,
+        None => canonical(&sftp, ".", win, |_| SFTP).await?,
     };
     if !win || path != "/" {
         verify(&sftp, &path, win).await?;
