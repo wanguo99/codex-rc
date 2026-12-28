@@ -62,7 +62,14 @@ const lists = computed(() =>
     },
   ].filter((list) => list.items.length),
 )
-const done = computed(() => steps.value.filter((step) => step.status === 'completed').length)
+// A restored list is readable immediately but never grants live turn capabilities.
+const restored = computed(() => !props.data.plan?.steps.length && !!props.data.lastPlan?.steps.length)
+const overview = computed(() => (restored.value ? props.data.lastPlan!.steps : steps.value))
+const previous = computed(() =>
+  restored.value ? overview.value.findIndex((row) => row.status === 'inProgress') : -1,
+)
+const detail = computed(() => (restored.value ? previous.value : active.value))
+const done = computed(() => overview.value.filter((step) => step.status === 'completed').length)
 function confirmedAt(ms?: number | null) {
   if (!ms || !Number.isSafeInteger(ms) || ms <= 0 || ms > 8640000000000000) return ''
   return new Date(ms).toLocaleString('zh-CN', { hour12: false })
@@ -97,32 +104,46 @@ async function copyExample() {
     :hasPlan="!!(lists.length || proposal || data.adoptedProposal)"
     :receivedSteps="!!steps.length"
   />
-  <div v-if="steps.length" class="task-card plan-overview" role="status">
+  <div v-if="overview.length" class="task-card plan-overview" role="status">
     <div class="task-line">
       <strong>{{
-        active >= 0 ? '当前阶段 ' + (active + 1) : done === steps.length ? '全部阶段已完成' : '阶段进度'
+        restored
+          ? previous >= 0
+            ? '上次进行到阶段 ' + (previous + 1)
+            : '上次进度'
+          : active >= 0
+            ? '当前阶段 ' + (active + 1)
+            : done === overview.length
+              ? '全部阶段已完成'
+              : '阶段进度'
       }}</strong>
-      <span class="task-status">已完成 {{ done }} / {{ steps.length }}</span>
+      <span class="task-status">已完成 {{ done }} / {{ overview.length }}</span>
     </div>
-    <details v-if="active >= 0" :key="data.plan?.turnId + ':' + active" class="plan-excerpt">
-      <summary title="展开或收起当前阶段详情">
-        <span class="task-text" dir="auto">{{ steps[active].step }}</span>
+    <details
+      v-if="detail >= 0"
+      :key="(restored ? data.lastPlan : data.plan)?.turnId + ':' + detail"
+      class="plan-excerpt"
+    >
+      <summary title="展开或收起阶段详情">
+        <span class="task-text" dir="auto">{{ overview[detail].step }}</span>
       </summary>
     </details>
     <div class="plan-meter">
-      <progress aria-label="已完成阶段" :value="done" :max="steps.length" />
-      <span>{{ Math.floor((done * 100) / steps.length) }}%</span>
+      <progress
+        :aria-label="restored ? '上次已完成阶段' : '已完成阶段'"
+        :value="done"
+        :max="overview.length"
+      />
+      <span>{{ Math.floor((done * 100) / overview.length) }}%</span>
     </div>
-    <p v-if="currentTime" class="muted">最后更新 {{ currentTime }}</p>
+    <p v-if="!restored && currentTime" class="muted">最后更新 {{ currentTime }}</p>
   </div>
   <p v-else-if="!thread.attached && !data.lastPlan?.steps.length" class="muted">暂无已保存的阶段记录。</p>
   <p v-else-if="thread.attached && (data.adoptedProposal || data.lastPlan?.steps.length)" class="muted">
     尚未收到本轮阶段进度。
   </p>
   <div v-for="(list, i) in lists" :key="list.label" class="plan-steps">
-    <details
-      v-bind="disclosure(list.current == null ? 'past' : 'current', list.turnId, list.current != null)"
-    >
+    <details v-bind="disclosure(list.current == null ? 'past' : 'current', list.turnId, i === 0)">
       <summary tabindex="0">
         <span>{{ list.label }}</span>
         <span v-if="list.current == null && historyTime" class="history-time muted"

@@ -202,7 +202,7 @@ const checks = {
   jsCssRaw: { actual: jsCssRaw, max: 1_755_000 + sliderAllowance + routingAllowance + additions },
   otherJsCssRaw: {
     actual: jsCssRaw - groups.get('ImageViewer').raw,
-    max: 1_750_000 + sliderAllowance + routingAllowance + additions,
+    max: 1_750_000 + sliderAllowance + routingAllowance + additions + 200, // Restored plan overview.
   },
 }
 async function countBytes(dir) {

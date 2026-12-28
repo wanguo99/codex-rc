@@ -1039,14 +1039,14 @@ class ThreadState:
             self.proposals.steps_changed(None, self.last_plan)
 
     def observe_steps(self, params: dict, *, expected_turn: str | None) -> None:
-        """Each native update replaces the full checklist. An empty list clears it."""
+        """Keep the last confirmed checklist until a non-empty replacement arrives."""
         steps = params.get("plan")
         if (
             not expected_turn
             or params.get("turnId") != expected_turn
             or params.get("threadId") != self.id
             or not isinstance(steps, list)
-            or len(steps) > 100
+            or not 1 <= len(steps) <= 100
             or not all(
                 isinstance(row, dict)
                 and isinstance(row.get("step"), str)
@@ -1056,15 +1056,11 @@ class ThreadState:
             )
         ):
             return
-        self.task_plan = (
-            {
-                "turnId": expected_turn,
-                "steps": [{"step": row["step"], "status": row["status"]} for row in steps],
-            }
-            if steps
-            else None
-        )
-        self.plan_confirmed_at = int(time() * 1000) if steps else None
+        self.task_plan = {
+            "turnId": expected_turn,
+            "steps": [{"step": row["step"], "status": row["status"]} for row in steps],
+        }
+        self.plan_confirmed_at = int(time() * 1000)
         self.plan_updates += 1
         self.proposals.steps_changed(self.task_plan, self.last_plan)
 

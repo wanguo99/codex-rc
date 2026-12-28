@@ -91,15 +91,14 @@ class PlanHistoryTests(WriteFixture):
         await self.reconnect()
         self.assertEqual((await self.details())["lastPlan"], snapshot["plan"])
 
-    async def test_native_clear_and_delete_both_forbid_resurrection(self):
+    async def test_empty_update_keeps_snapshot_but_deletion_still_forbids_resurrection(self):
         self.event(turnId="first", plan=STEPS)
         await self.history.drain()
+        before = await self.details()
         self.event(turnId="first", plan=[])
         await self.history.drain()
-        with personal_db(self.repo.path) as db:
-            self.assertIsNone(db.execute("SELECT 1 FROM thread_plans").fetchone())
-        self.assertIsNone((await self.details())["lastPlan"])
-        self.event(turnId="first", plan=STEPS)
+        self.assertEqual((await self.details())["plan"], before["plan"])
+        self.assertEqual((await self.details())["planConfirmedAt"], before["planConfirmedAt"])
         scope = self.runtime.thread_store.scope(self.entry)
         await self.history.drain()
         old = await self.details()
@@ -115,6 +114,27 @@ class PlanHistoryTests(WriteFixture):
         )
         with personal_db(self.repo.path) as db:
             self.assertIsNone(db.execute("SELECT 1 FROM thread_plans").fetchone())
+
+    async def test_cold_restart_retains_plan_until_valid_replacement(self):
+        self.event(turnId="first", plan=STEPS)
+        await self.history.drain()
+        previous = await self.details()
+        await self.reconnect()
+        self.runtime.thread_store.plans = plan_history.PlanHistory(self.runtime.thread_store)
+        self.epoch = self.m.epoch
+        await self.attach()
+        self.m.require(T).active_turn = "next"
+        self.event(turnId="next", plan=[])
+        self.event(turnId="next", plan=[{"status": "pending", "step": ""}])
+        restored = await self.details()
+        self.assertIsNone(restored["plan"])
+        self.assertEqual(restored["lastPlan"], previous["plan"])
+        self.assertEqual(restored["lastPlanConfirmedAt"], previous["planConfirmedAt"])
+        replacement = [{"step": "New plan", "status": "pending"}]
+        self.event(turnId="next", plan=replacement)
+        await self.runtime.thread_store.plans.drain()
+        await self.reconnect()
+        self.assertEqual((await self.details())["lastPlan"], {"turnId": "next", "steps": replacement})
 
     async def test_accountless_history_stays_in_epoch_memory(self):
         self.entry.usage.cache.clear()
