@@ -494,6 +494,7 @@ async function selectionFixture(t) {
       fullscreen,
       targetRevision: () => access.revision,
       identityCurrent: (signal) => access.active && !signal.aborted,
+      denyDirectory: (scope) => checks.push(['forbidden', scope]),
       report: (error) => errors.push(error),
       showChat: () => events.push('chat'),
       showList: () => events.push('list'),
@@ -631,7 +632,6 @@ async function catalogSelection(t) {
         checks.push(['notice', target])
         return notice.value
       },
-      forgetForbidden: (scope) => checks.push(['forbidden', scope]),
       refreshSelected: () => checks.push('refresh'),
     }),
   )
@@ -769,4 +769,56 @@ for (const page of ['活跃', '历史']) {
     assert.equal(history.state.codexRcOpenSession, null)
     assert.deepEqual([c.events, c.reads, c.errors], [[], [], []])
   })
+}
+
+for (const status of [403, 404]) {
+  test('W08-034 a current saved-session lookup retires the denied target · ' + status, async (t) => {
+    const { ApiError } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+    const c = await selectionFixture(t)
+    const done = c.restore()
+    c.gate.reject(new ApiError('directory denied', status))
+    await done
+    assert.equal(c.pendingSession(), null)
+    assert.deepEqual(
+      c.checks.map(([action, scope]) => [action, scope.target, scope.epoch, scope.threadId]),
+      [['forbidden', 'east', 'next', 'shared']],
+    )
+    assert.deepEqual(c.errors, [])
+  })
+}
+test('W08-034 a successful empty locator clears only that saved selection', async (t) => {
+  const c = await selectionFixture(t)
+  const done = c.restore()
+  c.gate.resolve({ ...c.page, rows: [] })
+  await done
+  assert.equal(c.pendingSession(), null)
+  assert.deepEqual([c.checks, c.events, c.errors], [[], [], []])
+})
+for (const sameEpoch of [false, true]) {
+  for (const [field, value] of [
+    ['account', 'replacement'],
+    ['revision', 99],
+  ]) {
+    test(
+      'W08-034 a stale locator rejection cannot withdraw a new binding · ' +
+        field +
+        ' sameEpoch=' +
+        sameEpoch,
+      async (t) => {
+        const { ApiError } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+        const c = await selectionFixture(t)
+        if (sameEpoch) c.page.epoch = 'prior'
+        const locator = c.pendingSession()
+        const before = structuredClone(history.state)
+        const done = c.restore()
+        assert.equal(c.reads.length, 1)
+        c.access[field] = value
+        c.gate.reject(new ApiError('prior directory', 403))
+        await done
+        assert.equal(c.pendingSession(), locator)
+        assert.deepEqual(history.state, before)
+        assert.deepEqual([c.checks, c.events, c.errors], [[], [], []])
+      },
+    )
+  }
 }

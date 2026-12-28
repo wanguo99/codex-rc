@@ -1,3 +1,4 @@
+import { onBeforeUnmount, watch, type WatchSource } from 'vue'
 import { media } from './media'
 // Keep native scrolling until a stationary long press. Cancel the click that
 // some browsers synthesize after a short swipe or a completed drag.
@@ -7,13 +8,29 @@ function blockClick(e: MouseEvent) {
     e.stopImmediatePropagation()
   }
 }
+// A captured pointer can outlive its owner. The floating copy belongs to
+// document.body, so release it synchronously before the source disappears.
+// Most rows are never dragged and need no controller.
+export function useDragLifetime(source?: WatchSource) {
+  let owner: AbortController | undefined
+  function cancel() {
+    owner?.abort()
+    owner = undefined
+  }
+  onBeforeUnmount(cancel)
+  // A library refresh can replace a prompt without closing its picker.
+  if (source) watch(source, cancel, { flush: 'sync' })
+  return () => (owner ??= new AbortController()).signal
+}
+
 export function rowDrag(
   down: PointerEvent,
   start: (e: PointerEvent) => void,
   move: (e: PointerEvent, slot: DragSlot) => void,
   end: (e: PointerEvent, cancel: boolean) => void,
+  owner?: AbortSignal,
 ) {
-  if (!down.isPrimary || down.button !== 0) return
+  if (!down.isPrimary || down.button !== 0 || owner?.aborted) return
   const el = down.currentTarget as HTMLElement
   // The pointer may already be gone. Without capture we cannot rely on
   // receiving its release, so never arm the long press or leave listeners.
@@ -51,6 +68,7 @@ export function rowDrag(
       end(e, e.type !== 'pointerup')
     }
   }
+  owner?.addEventListener('abort', () => finish(down), options)
   window.addEventListener('blur', () => finish(down), options)
   document.addEventListener('lostpointercapture', finish, options)
   document.addEventListener(

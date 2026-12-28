@@ -96,3 +96,68 @@ test('W18-652 a denial from the dock cannot reset the same thread ID on a differ
     assert.equal(await page.locator('.chat').getByText('项目 A 最近消息', { exact: true }).isVisible(), true)
     assert.deepEqual([ctx.windowWrites, ctx.commandWrites, ctx.interactionWrites], [[], [], []])
   }))
+
+for (const status of [403, 404]) {
+  test(`W18-712 a pre-denial directory cannot reinstate the row before reauthorization · ${status}`, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, versions, sessionRow } = ctx
+        page.setDefaultTimeout(9000)
+        await loginWorkspace(ctx)
+        const row = sessionRow('项目 B')
+        await row.locator('.thread-row').click()
+        const card = page.locator('.reader-inline-interaction .request-card')
+        await card.waitFor()
+        await controls.waitForLiveSelection('west', 'shared')
+        const input = page.getByLabel('会话消息输入', { exact: true })
+        await input.fill('此草稿必须随撤权清理')
+        const stale = Promise.withResolvers()
+        const fresh = Promise.withResolvers()
+        let denied = false
+        const historyPage = (url) => url.pathname.endsWith('/west/threads')
+        await page.route(catalog, async (route) => {
+          if (denied) await fresh.promise
+          else if (historyPage(new URL(route.request().url()))) await stale.promise
+          return route.fallback()
+        })
+        try {
+          const oldRead = page.waitForRequest((request) => historyPage(new URL(request.url())))
+          versions.east.epoch = 'east-two'
+          ctx.publish()
+          await oldRead
+          await page.route(detail, (route) => {
+            denied = true
+            return route.fulfill({ status, json: { detail: 'denied' } })
+          })
+          const reread = page.waitForRequest('**/api/v2/targets')
+          versions.west.revision++
+          ctx.publish()
+          const warning = page.getByText('会话授权已变化，正在重新核对目录。', { exact: true })
+          await warning.waitFor()
+          assert.equal(await row.count(), 0)
+          stale.resolve()
+          // A replacement refresh starts only after the old one has retired.
+          // Its responses stay blocked while we inspect the old result.
+          await reread
+          await tick(page)
+          assert.equal(await row.count(), 0)
+          assert.equal(await card.count(), 0)
+          assert.equal(await warning.isVisible(), true)
+          assert.equal(await sessionRow('项目 A').count(), 1)
+          await page.unroute(detail)
+          fresh.resolve()
+          await row.waitFor()
+          await warning.waitFor({ state: 'detached' })
+          assert.equal(await page.evaluate(() => !!history.state?.codexRcOpenSession), false)
+          await row.locator('.thread-row').click()
+          await card.waitFor()
+          assert.equal(await input.inputValue(), '')
+          assert.deepEqual([ctx.commandWrites, ctx.interactionWrites], [[], []])
+        } finally {
+          stale.resolve()
+          fresh.resolve()
+        }
+      },
+      { personal: { revision: 1, settings: { autoInteractionPopup: false } } },
+    ))
+}

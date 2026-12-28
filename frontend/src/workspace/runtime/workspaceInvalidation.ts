@@ -6,14 +6,14 @@ import { scopeKey, sessionRefKey, type EnvironmentRef, type SessionRef } from '.
 import type { useScopedPreferences, useSessionCatalog } from '../../features/catalog'
 import type { useSessionDrafts } from '../../features/composer'
 import type { PendingIndexSnapshot } from '../../ports/interactions'
-import { clearReadingPositions } from '../readingPositions'
+import { clearReadingPositions } from '../../browserStorage'
 import type { useTranscriptReader } from '../transcriptStore'
 
 type Owners = {
   runtime: Pick<ReturnType<typeof useWorkspaceRuntime>, 'active' | 'stop' | 'cancel' | 'refresh' | 'schedule'>
   reader: Pick<
     ReturnType<typeof useTranscriptReader>,
-    'selected' | 'forget' | 'revoke' | 'reset' | 'clearCache' | 'flushPosition'
+    'selected' | 'forget' | 'revoke' | 'reset' | 'clearCache' | 'flushPosition' | 'cancelPosition'
   >
   environment: Pick<
     ReturnType<typeof useEnvironmentRuntime>,
@@ -30,6 +30,8 @@ type Owners = {
   pendingSession(): EnvironmentRef | null
   dismissOpenSession(): void
   denyPendingTarget(target: string): void
+  revokePositions(scope: EnvironmentRef | SessionRef): void
+  cancelDirectory(scope: SessionRef): void
   forgetTerminal(scope: SessionRef): void
   forgetTerminalTarget(target: string): void
   forgetUsage(target: string): void
@@ -76,12 +78,14 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
   // Retire the input together with the draft, never the operation journal.
   function discardInputs(target: string) {
     const owners = resolve()
+    owners.revokePositions({ target })
     owners.forgetTerminalTarget(target)
     owners.forgetUsage(target)
     owners.projection.forgetTerminalSlots(target)
     owners.drafts.forgetTarget(target)
     owners.retainOutgoing((scope) => scope.target !== target)
     if (owners.reader.selected.value?.target === target) {
+      owners.reader.cancelPosition()
       owners.invalidateAttachmentReads()
       owners.cancelProjectUpload()
       owners.clearRetry()
@@ -94,7 +98,8 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     owners.drafts.prune({}, manageable)
     owners.denyPendingTarget(target)
     owners.projection.replaceCatalog(target, { kind: 'unavailable', target })
-    if (owners.reader.selected.value?.target === target) owners.reader.reset()
+    const selected = owners.reader.selected.value
+    if (selected?.target === target) owners.reader.revoke(selected)
     if (owners.pendingSession()?.target === target) owners.dismissOpenSession()
   }
   function denyLiveTarget(target: string) {
@@ -110,6 +115,10 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
   }
   function forgetForbidden(scope: SessionRef) {
     const owners = resolve()
+    // A directory response started before this denial is not evidence of
+    // restored access, even when the target still has the same epoch.
+    owners.cancelDirectory(scope)
+    owners.revokePositions(scope)
     owners.clearLocator(scope)
     owners.reader.revoke(scope)
     owners.forgetTerminal(scope)

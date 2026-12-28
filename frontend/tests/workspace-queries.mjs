@@ -270,7 +270,14 @@ function refreshFixture() {
       return access
     },
   }
-  const reader = { selected: ref(a), reset: mark('reset') }
+  const reader = {
+    selected: ref(a),
+    reset: mark('reset'),
+    revoke(scope) {
+      mark('revoke')(scope)
+      this.selected.value = null
+    },
+  }
   const options = {
     projection: rows,
     reader,
@@ -410,6 +417,28 @@ for (const [reason, change] of [
     assert.equal(f.options.error.value, 'old')
   })
 }
+
+test('a removed membership revokes the selected row before loading peers without saving or reconnecting', async () => {
+  const f = refreshFixture()
+  f.allowed.delete('a')
+  f.manageable.delete('a')
+  assert.equal(await f.run(ok), true)
+  assert.deepEqual(f.events('revoke'), [['revoke', a]])
+  assert.ok(f.output.indexOf(f.events('revoke')[0]) < f.output.indexOf(f.events('catalog')[0]))
+  assert.deepEqual(f.events('reset'), [])
+  assert.deepEqual(f.events('reconnect'), [])
+  assert.equal(f.saved.value, null)
+  assert.deepEqual(f.options.pending.value, [b])
+})
+
+test('a manageable offline target keeps the locator for a verified reconnection', async () => {
+  const f = refreshFixture()
+  f.allowed.delete('a')
+  assert.equal(await f.run(ok), true)
+  assert.deepEqual(f.events('revoke'), [])
+  assert.equal(f.events('reconnect').length, 1)
+  assert.deepEqual(f.saved.value, a)
+})
 
 test('an epoch change on the same selected session resets its reader and retires only the old epoch', async () => {
   const f = refreshFixture()

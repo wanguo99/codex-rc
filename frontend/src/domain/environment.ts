@@ -8,6 +8,12 @@ export type EnvironmentSummary = EnvironmentRef & {
   terminalRestricted?: boolean
   connection: 'offline' | 'connecting' | 'online' | 'failed' | 'unknown'
 }
+/** Return the authorized online record for this target. Callers still verify the exact epoch. */
+export function onlineManagedTarget(environments: readonly EnvironmentSummary[], scope: EnvironmentRef) {
+  return environments.find(
+    (env) => env.target === scope.target && env.manageable && env.connection === 'online',
+  )
+}
 export type DeviceConnectionState = 'online' | 'offline' | 'failed'
 
 /** Aggregate only the current owner's usable targets; an explicit failure wins over online peers. */

@@ -1,5 +1,5 @@
 import { shallowReactive, watchEffect } from 'vue'
-import type { SessionRef } from '../../domain/scope'
+import type { EnvironmentRef, SessionRef } from '../../domain/scope'
 import type { ReadingMark, ReadingPort } from '../../ports/reading'
 
 export type Bookmark = {
@@ -16,6 +16,7 @@ export type Bookmark = {
 type Storage = {
   key(s: SessionRef, archived: boolean): string
   entries(): Bookmark[]
+  retire(matches: (entry: Bookmark) => boolean): void
   save(entry: Bookmark): boolean
   restore(entry: Bookmark): [SessionRef, boolean] | undefined
 }
@@ -31,14 +32,27 @@ export function createReadingSync(
 ) {
   const { key, entries, save } = storage
   const lifetime = port.deviceLifetime()
-  const active = new Map<string, { settings: number | undefined; newerChange?: string }>()
+  type Attempt = {
+    session: SessionRef
+    settings: number | undefined
+    newerChange?: string
+    revoked?: boolean
+  }
+  const active = new Map<string, Attempt>()
   const requestKey = (s: SessionRef, a: boolean, user: string) =>
     JSON.stringify([s.target, s.threadId, s.epoch, a, user])
   function task(s: SessionRef, a: boolean, user: string) {
     const config = revision(s)
     const target = { session: s, archived: a, account: user }
-    const current = () => !lifetime.aborted && account(s) === user && revision(s) === config
-    return { target, current, path: requestKey(s, a, user) }
+    const attempt: Attempt = { session: s, settings: readingRevision() }
+    const current = () =>
+      !attempt.revoked && !lifetime.aborted && account(s) === user && revision(s) === config
+    const path = requestKey(s, a, user)
+    function finish(resume: boolean) {
+      active.delete(path)
+      if ((resume && current()) || (attempt.revoked && attempt.newerChange)) void sync(s, a)
+    }
+    return { target, current, attempt, path, finish }
   }
   // A rejected reading request can pause only its own settings revision.
   let paused: number | undefined
@@ -55,7 +69,7 @@ export function createReadingSync(
       if (latest?.pending && latest.change && latest.change === attempt.newerChange && enabled()) return true
     }
     if (latest?.pending && (reason === 'disabled' || reason === 'rejected'))
-      save({ ...latest, pending: false })
+      storage.retire((entry) => entry.id === latest.id && entry.change === latest.change)
     return false
   }
   // Only scrolls made by this mounted workspace may acquire an account when
@@ -72,28 +86,49 @@ export function createReadingSync(
       if (save({ ...entry, account: user, revision: revision(s), pending: enabled() })) void sync(s, a)
     }
   })
+  // An opening GET can adopt a pending position across a connection change.
+  // A denial during that same handoff must retire it under the same binding.
+  function transferable(e: Bookmark, s: SessionRef) {
+    return !!e.account && e.account === account(s) && e.revision !== undefined && e.revision === revision(s)
+  }
+  // A denial can arrive while preferences, an opening GET, or a PATCH
+  // receipt is pending. Retire that change without releasing the path's
+  // serial lock until an already dispatched operation settles.
+  function revoke(scope: SessionRef | EnvironmentRef) {
+    const matches = (s: SessionRef, stored?: Bookmark) =>
+      s.target === scope.target &&
+      (!('threadId' in scope) ||
+        (s.threadId === scope.threadId &&
+          (s.epoch === scope.epoch || (!!stored && transferable(stored, scope)))))
+    for (const [id, { s }] of waiting) if (matches(s)) waiting.delete(id)
+    for (const attempt of active.values()) {
+      if (!matches(attempt.session)) continue
+      attempt.revoked = true
+      attempt.newerChange = undefined
+    }
+    storage.retire((entry) => {
+      const saved = storage.restore(entry)
+      return !!saved && matches(saved[0], entry)
+    })
+  }
   function cached(s: SessionRef, a: boolean, restore = false) {
     const id = key(s, a)
     const e = entries().find((b) => b.id === id)
-    if (
-      e &&
-      e.account === account(s) &&
-      (e.epoch === s.epoch ||
-        (restore && e.account && e.revision !== undefined && e.revision === revision(s)))
-    )
-      return e
+    if (e && (e.epoch === s.epoch ? e.account === account(s) : restore && transferable(e, s))) return e
   }
   async function sync(s: SessionRef, a: boolean) {
     const user = account(s)
     if (!user || !enabled()) return
-    const { target, current, path } = task(s, a, user)
+    const { target, current, attempt, path, finish } = task(s, a, user)
     if (active.has(path)) return
     let resume = false
     try {
       while (enabled() && current()) {
         const e = cached(s, a)
         if (!e?.pending) return
-        active.set(path, { settings: readingRevision() })
+        attempt.settings = readingRevision()
+        attempt.newerChange = undefined
+        active.set(path, attempt)
         if (e.version === null) {
           // A failed refresh leaves the newer change waiting for a GET, even on reload.
           const data = await port.read(target, AbortSignal.any([lifetime, AbortSignal.timeout(1800)]))
@@ -124,8 +159,7 @@ export function createReadingSync(
     } catch (error) {
       if (current()) resume = rejected(error, path, cached(s, a))
     } finally {
-      active.delete(path)
-      if (resume) void sync(s, a)
+      finish(resume)
     }
   }
   function retry() {
@@ -138,6 +172,7 @@ export function createReadingSync(
   }
   return {
     retry,
+    revoke,
     account,
     ready: (s: SessionRef, a: boolean) =>
       !lifetime.aborted && ready(s) && (!settingsError() || !!cached(s, a, true)?.mark),
@@ -147,9 +182,9 @@ export function createReadingSync(
       const local = cached(s, a, true)
       const user = account(s)
       if (deadline.aborted || !ready(s) || !enabled() || !user) return local?.mark
-      const { target, current, path } = task(s, a, user)
+      const { target, current, attempt, path, finish } = task(s, a, user)
       if (active.has(path)) return local?.mark
-      active.set(path, { settings: readingRevision() })
+      active.set(path, attempt)
       let resume = false
       try {
         const data = await port.read(target, deadline)
@@ -176,11 +211,10 @@ export function createReadingSync(
         if (!current()) return
         const latest = cached(s, a, true)
         if (signal.aborted) resume = !!latest?.pending && latest.change !== local?.change
-        else resume = rejected(error, path, cached(s, a))
+        else resume = rejected(error, path, latest?.change === local?.change ? latest : cached(s, a))
         return latest?.mark
       } finally {
-        active.delete(path)
-        if (resume && current()) void sync(s, a)
+        finish(resume)
       }
     },
     write(s: SessionRef, a: boolean, mark: ReadingMark | null) {
@@ -195,7 +229,8 @@ export function createReadingSync(
       const pending = !delayed && !!user && enabled()
       if (!save({ id, epoch: s.epoch, account: user, revision: revision(s), change, mark, pending, version }))
         return
-      if (pending && attempt && readingRevision() !== attempt.settings) attempt.newerChange = change
+      if (pending && attempt && (attempt.revoked || readingRevision() !== attempt.settings))
+        attempt.newerChange = change
       if (delayed) waiting.set(id, { s, a, change })
       else void sync(s, a)
     },

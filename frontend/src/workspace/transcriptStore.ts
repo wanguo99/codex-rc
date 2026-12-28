@@ -39,7 +39,7 @@ export function useTranscriptReader(
   forbidden: (ref: SessionRef) => void,
   onSeen: (ref: SessionRef) => void,
   updating: () => boolean,
-  positions: ReturnType<typeof readingPositions>,
+  positions: Pick<ReturnType<typeof readingPositions>, 'read' | 'write' | 'account' | 'ready'>,
   visible: () => boolean,
   binding: (ref: SessionRef) => TimelineBinding | undefined,
 ) {
@@ -258,7 +258,6 @@ export function useTranscriptReader(
   const cache = createTimelineCache()
   const inputVerified = ref(false)
   let openedWith: TimelineBinding | undefined
-  let controlCurrent = false
   let warm = false
   let awaitingVerification = false
   let leftAt: ReadingMark | null | undefined
@@ -291,7 +290,7 @@ export function useTranscriptReader(
     const scope = selected.value
     if (
       !scope ||
-      !controlCurrent ||
+      !inputVerified.value ||
       !openedWith ||
       !(historyRead.value || warm) ||
       !current(scope, lifetime.signal)
@@ -313,18 +312,18 @@ export function useTranscriptReader(
       boundaries: boundaries.length ? boundaries : undefined,
     })
   }
+  const selectedSession = (scope: SessionRef) => !!selected.value && key(selected.value) === key(scope)
   function forget(scope: SessionRef) {
     cache.forget(scope)
-    if (!selected.value || key(scope) !== key(selected.value)) return
-    awaitingVerification = controlCurrent = false
+    if (!selectedSession(scope)) return false
+    awaitingVerification = inputVerified.value = false
+    return true
   }
   // An explicit access denial ends this selection even if the catalog
   // refresh is still pending. Do not flush a pending bookmark on revocation.
   function revoke(scope: SessionRef) {
-    forget(scope)
-    if (!selected.value || key(scope) !== key(selected.value)) return
-    clearTimeout(saveTimer)
-    saveTimer = undefined
+    if (!forget(scope)) return
+    cancelPosition()
     reset()
   }
   // Require the existing control read and fresh environment configuration.
@@ -333,7 +332,6 @@ export function useTranscriptReader(
     const signal = lifetime.signal
     if (!current(scope, signal)) return
     inputVerified.value = true
-    controlCurrent = true
     bridgeIfNeeded()
     if (!awaitingVerification) return
     awaitingVerification = false
@@ -395,10 +393,13 @@ export function useTranscriptReader(
   let restored: ReadingMark | undefined
   const [capture, align, invalidate] = createReadingAnchor(() => depth)
   let saveTimer: number | undefined
-  function flushPosition() {
-    if (saveTimer === undefined) return
+  function cancelPosition() {
     clearTimeout(saveTimer)
     saveTimer = undefined
+  }
+  function flushPosition() {
+    if (saveTimer === undefined) return
+    cancelPosition()
     const view = chat.value
     const scope = selected.value
     if (!scope || !view?.clientHeight || !current(scope, lifetime.signal)) return
@@ -420,16 +421,9 @@ export function useTranscriptReader(
     saveTimer = window.setTimeout(flushPosition, 1000)
     if (following.value) flushPosition()
   }
-  onBeforeUnmount(() => {
-    cache.clear()
-    flushPosition()
-  })
-  function listen(target: EventTarget, type: string, handler: () => void) {
-    target.addEventListener(type, handler)
-    onBeforeUnmount(() => target.removeEventListener(type, handler))
-  }
-  listen(window, 'pagehide', flushPosition)
-  listen(document, 'visibilitychange', flushPosition)
+  const listeners = new AbortController()
+  window.addEventListener('pagehide', flushPosition, { signal: listeners.signal })
+  document.addEventListener('visibilitychange', flushPosition, { signal: listeners.signal })
 
   function cancelRead() {
     pendingBridge = undefined
@@ -442,7 +436,6 @@ export function useTranscriptReader(
     flushPosition()
     warm = false
     inputVerified.value = false
-    controlCurrent = false
     awaitingVerification = false
     leftAt = undefined
     openedWith = undefined
@@ -529,8 +522,7 @@ export function useTranscriptReader(
   function current(ref: SessionRef, signal: AbortSignal) {
     return (
       identityCurrent(signal) &&
-      !!selected.value &&
-      key(selected.value) === key(ref) &&
+      selectedSession(ref) &&
       archived.value === archivedAtOpen &&
       (!openingAccount || positions.account(ref) === openingAccount)
     )
@@ -805,7 +797,11 @@ export function useTranscriptReader(
     if (!current(ref, scopedSignal)) throw new Error('会话连接已变化。')
     return result
   }
-  onBeforeUnmount(reset)
+  onBeforeUnmount(() => {
+    listeners.abort()
+    cache.clear()
+    reset()
+  })
   return {
     selected,
     transcript,
@@ -846,6 +842,7 @@ export function useTranscriptReader(
     load,
     intent,
     followReply,
+    cancelPosition,
     flushPosition,
     cancelRead,
     reset,

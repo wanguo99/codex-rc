@@ -376,38 +376,49 @@ function inlineLabels(filename: string) {
   )
 }
 
-// Vue's ref key is a public property. Reuse the literal only in large chunks
-// where Terser can shorten a shared binding across repeated call sites.
-// Keep the original receiver, getter, setter and assignment semantics.
-function shareRefKey(): Plugin {
-  const key = '__rcValueKey'
-  const member = '.value'
+// Reuse a small set of literal keys in large application chunks. The public
+// property names, receivers and access order stay intact. Leave optional
+// accesses and all source-map builds to the standard bundler.
+function sharePropertyKeys(): Plugin {
+  const prefix = '__rcPropertyKey'
   const threshold = 48
+  const members = new Set(['value', 'target', 'threadId', 'request'])
   return {
-    name: 'codex-rc-share-ref-key',
+    name: 'codex-rc-share-property-keys',
     apply: 'build',
     async renderChunk(code, chunk, options) {
       if (options.sourcemap || !chunk.moduleIds.some((id) => id.startsWith(sourceRoot))) return
-      if (code.split(member, threshold + 1).length <= threshold) return
+      if (code.split('.value', threshold + 1).length <= threshold) return
       const ts = await import('typescript')
       const source = ts.createSourceFile('chunk.js', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
-      const offsets: number[] = []
+      const offsets: [number, string][] = []
+      const counts = new Map<string, number>()
       function visit(node: import('typescript').Node): void {
         ts.forEachChild(node, visit)
-        if (ts.isIdentifier(node) && node.text === key) throw new Error('Reserved ref key binding')
-        if (!ts.isPropertyAccessExpression(node) || node.questionDotToken || node.name.text !== 'value')
+        if (ts.isIdentifier(node) && node.text.startsWith(prefix))
+          throw new Error('Reserved property key binding')
+        if (!ts.isPropertyAccessExpression(node) || node.questionDotToken || !ts.isIdentifier(node.name))
           return
-        const start = node.name.end - member.length
-        if (code.slice(start, node.name.end) === member) offsets.push(start)
+        const key = node.name.text
+        const start = node.name.end - key.length - 1
+        if (!members.has(key) || code.slice(start, node.name.end) !== '.' + key) return
+        offsets.push([start, key])
+        counts.set(key, (counts.get(key) ?? 0) + 1)
       }
       visit(source)
-      if (offsets.length < threshold) return
-      const parts = ['const ' + key + '="value";']
+      if ((counts.get('value') ?? 0) < threshold) return
+      // Share a binding only when the expected savings justify its cost.
+      const keys = new Map<string, string>()
+      for (const [key, count] of counts) if (count >= threshold) keys.set(key, prefix + keys.size)
+      const names = [...keys].map(([key, name]) => name + '=' + JSON.stringify(key))
+      const parts = ['const ' + names.join(',') + ';']
       let cursor = 0
-      for (const start of offsets) {
+      for (const [start, key] of offsets) {
+        const name = keys.get(key)
+        if (!name) continue
         if (start < cursor) throw new Error('Overlapping property accesses')
-        parts.push(code.slice(cursor, start), '[' + key + ']')
-        cursor = start + member.length
+        parts.push(code.slice(cursor, start), '[' + name + ']')
+        cursor = start + key.length + 1
       }
       return parts.join('') + code.slice(cursor)
     },
@@ -418,7 +429,7 @@ const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
     budgetGraph(),
-    shareRefKey(),
+    sharePropertyKeys(),
     skipLoadedPreloads(),
     vue({
       compiler: {

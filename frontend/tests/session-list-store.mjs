@@ -2594,6 +2594,98 @@ test('W08-033/034/035: denial in the live, pending or saved request revokes only
   }
 })
 
+for (const phase of ['live', 'history', 'continuation', 'index revalidation']) {
+  test('W08-032/034: an obsolete denial cannot revoke the next epoch during ' + phase, async (t) => {
+    const entered = Promise.withResolvers(),
+      finish = Promise.withResolvers()
+    const denied = new ApiError('stale fixture', phase === 'live' ? 403 : 404)
+    async function rejectAfterRollover() {
+      entered.resolve()
+      await finish.promise
+      throw denied
+    }
+    const versions = ref({ east: { epoch: east.epoch, revision: 1 } })
+    const s = coordinated(
+      t,
+      {
+        readActiveCatalog: phase === 'live' ? rejectAfterRollover : async () => page(east, []),
+        readTargetCatalog:
+          phase === 'history' ? rejectAfterRollover : async () => page(east, [], { nextCursor: 'more' }),
+        readCatalogPage: rejectAfterRollover,
+      },
+      {
+        versions,
+        ...(phase === 'index revalidation'
+          ? {
+              readIndex: async () => ({ index: null, error: denied }),
+              auth: {
+                async revalidateRecovery() {
+                  entered.resolve()
+                  await finish.promise
+                  return true
+                },
+              },
+            }
+          : {}),
+      },
+    )
+    if (phase === 'index revalidation') s.query.value = 'saved'
+    if (phase === 'continuation')
+      s.coordinator.commitDepths(new Map([[scopeKey(east), 2]]), new Set([scopeKey(east)]))
+    s.access.scopeValid = (row) =>
+      s.access.allowed.has(row.target) && versions.value[row.target].epoch === row.epoch
+    const job = s.read()
+    await entered.promise
+    const fresh = { ...east, epoch: 'new' }
+    versions.value.east.epoch = fresh.epoch
+    s.catalog.value = [ready(page(fresh, [thread('same', 31)]))]
+    finish.resolve()
+    await job
+    assert.equal(s.events.includes('denied'), false)
+    assert.equal(s.access.allowed.has('east'), true)
+    assert.equal(s.access.manageable.has('east'), true)
+    assert.equal(s.currentRow({ ...fresh, threadId: 'same' }).thread.lastInputAt, 31)
+  })
+}
+
+test('W08-033/034: initial denial before any WSS version still revokes access', async (t) => {
+  for (const phase of ['live', 'history']) {
+    const denied = async () => {
+      throw new ApiError('first read', 403)
+    }
+    const s = coordinated(
+      t,
+      { readActiveCatalog: denied, readTargetCatalog: denied },
+      { versions: ref(null) },
+    )
+    if (phase === 'history') s.query.value = 'saved'
+    await s.read()
+    assert.deepEqual(s.events, ['denied'])
+    assert.equal(s.access.allowed.size, 0)
+    assert.equal(s.access.manageable.size, 0)
+  }
+})
+
+test('W08-034: a late loadMore denial respects the latest catalog scope', async (t) => {
+  const result = Promise.withResolvers()
+  const s = coordinated(
+    t,
+    { readCatalogPage: async () => result.promise },
+    { denyTarget: () => s.events.push('denied') },
+  )
+  const initial = page(east, [cold('shared')], { nextCursor: 'more' })
+  s.catalog.value = [ready(initial)]
+  const job = s.coordinator.loadMore(initial)
+  assert.equal(s.coordinator.paginating.value.has('east'), true)
+  const current = { ...east, epoch: 'new' }
+  s.catalog.value = [ready(page(current, [thread('shared', 46)]))]
+  result.reject(new ApiError('late continuation', 404))
+  await job
+  assert.deepEqual(s.events, [])
+  assert.equal(s.currentRow({ ...current, threadId: 'shared' }).thread.lastInputAt, 46)
+  assert.equal(s.coordinator.paginating.value.size, 0)
+})
+
 test('W08-032/112: cancellation or rejected recovery while verifying the index stops the saved read', async (t) => {
   for (const revoked of [false, true]) {
     const verifying = Promise.withResolvers(),
@@ -3949,5 +4041,170 @@ test('W23-042,063,065,101,113: an invalid peer or a different confirmed instance
       ws.frames.map((f) => f.type),
       ['open', 'close'],
     )
+  }
+})
+
+test('W18-712 session denial cancels an old continuation, keeps peers and accepts only fresh pages', async (t) => {
+  const s = state(t)
+  const current = page(east, [thread('same', 20), thread('sibling', 10)], { nextCursor: 'second' })
+  const peer = page(west, [thread('same', 5)], { nextCursor: 'second' })
+  s.catalog.value = [ready(current), ready(peer)]
+  let refreshing = false
+  const requests = []
+  const p = s.scope.run(() =>
+    useSessionPagination({
+      classify: catalogFailure,
+      ...s,
+      readCatalogPage(scope, query, cursor, signal) {
+        const gate = Promise.withResolvers()
+        requests.push({ scope, signal, ...gate })
+        return gate.promise
+      },
+      identityCurrent: (signal) => !signal?.aborted,
+      refreshInProgress: () => refreshing,
+      denyTarget: () => assert.fail('unexpected target denial'),
+      report: (error) => assert.fail(error.message),
+    }),
+  )
+  const first = p.loadMore(current)
+  const other = p.loadMore(peer)
+  p.cancelPage(east)
+  s.removeRow({ ...east, threadId: 'same' }, true)
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(requests[1].signal.aborted, false)
+  const replacement = p.loadMore(p.pageable.value.find((p) => p.target === east.target))
+  assert.equal(requests.length, 3)
+  requests[0].resolve(page(east, [thread('same', 40)]))
+  requests[1].resolve(page(west, [thread('older', 1)]))
+  await Promise.all([first, other])
+  assert.equal(s.currentRow({ ...east, threadId: 'same' }), undefined)
+  assert.equal(s.currentRow({ ...east, threadId: 'sibling' }).thread.lastInputAt, 10)
+  assert.equal(s.currentRow({ ...west, threadId: 'same' }).thread.lastInputAt, 5)
+  assert.equal(s.currentRow({ ...west, threadId: 'older' }).thread.lastInputAt, 1)
+  assert.equal(p.paginating.value.has(east.target), true)
+  requests[2].resolve(page(east, [thread('same', 50)], { nextCursor: 'third' }))
+  await replacement
+  assert.equal(s.currentRow({ ...east, threadId: 'same' }).thread.lastInputAt, 50)
+  assert.equal(p.requestedDepth(east), 2)
+  const next = p.pageable.value[0]
+  const flight = p.loadMore(next)
+  p.pausePaginationForRefresh()
+  assert.equal(p.requestedDepth(east), 3)
+  refreshing = true
+  await p.loadMore(next)
+  p.cancelPage(east)
+  refreshing = false
+  p.finishPaginationRefresh(true)
+  requests[3].resolve(page(east, [thread('ignored', 0)]))
+  await flight
+  assert.equal(p.requestedDepth(east), 2)
+  assert.equal(requests.length, 4)
+  assert.equal(s.currentRow({ ...east, threadId: 'ignored' }), undefined)
+})
+
+for (const phase of ['active', 'history', 'locator']) {
+  test('W18-712 revocation drops delayed ' + phase + ' results independently of peer reads', async (t) => {
+    const gates = { east: Promise.withResolvers(), west: Promise.withResolvers() }
+    const visited = []
+    const signals = new Map()
+    const denied = { ...east, threadId: 'same' }
+    const selected = { ...east, threadId: 'sibling' }
+    const original = (scope) => page(scope, [thread('same', 1), thread('sibling', 2)])
+    async function wait(part, scope, signal) {
+      if (part !== phase) return
+      signals.set(scope.target, signal)
+      await gates[scope.target].promise
+    }
+    const s = coordinated(
+      t,
+      {
+        async readActiveCatalog(target, signal) {
+          const scope = target === 'east' ? east : west
+          await wait('active', scope, signal)
+          return original(scope)
+        },
+        async readTargetCatalog(target, _query, signal) {
+          const scope = target === 'east' ? east : west
+          await wait('history', scope, signal)
+          return original(scope)
+        },
+      },
+      {
+        async onReady(scope, signal, _early, current) {
+          await wait('locator', scope, signal)
+          if (current()) visited.push(scope.target)
+        },
+      },
+    )
+    s.access.allowed.add(west.target)
+    s.access.manageable.add(west.target)
+    s.catalog.value = [ready(original(east)), ready(original(west))]
+    const old = s.read()
+    await settled()
+    assert.equal(signals.size, 2)
+    s.coordinator.cancelDirectory(denied)
+    s.removeRow(denied, true)
+    assert.equal(signals.get('east').aborted, true)
+    assert.equal(signals.get('west').aborted, false)
+    gates.east.resolve()
+    gates.west.resolve()
+    await old
+    assert.equal(s.currentRow(denied), undefined)
+    assert.equal(s.currentRow(selected).thread.lastInputAt, 2)
+    assert.equal(s.currentRow({ ...denied, target: 'west' }).thread.lastInputAt, 1)
+    assert.deepEqual(visited, ['west'])
+    await s.read()
+    assert.equal(s.currentRow(denied).thread.lastInputAt, 1)
+    assert.equal(visited.filter((target) => target === 'east').length, 1)
+  })
+}
+
+test('refreshing one target preserves the slots of other targets and drops the old epoch', (t) => {
+  const s = state(t)
+  const slots = () => s.refs.value.map(({ target }) => target)
+  s.stageTargets(new Set([east.target, west.target]))
+  s.replaceCatalog(east.target, ready(page(east, [thread('shared', 10)])))
+  s.replaceCatalog(west.target, ready(page(west, [thread('shared', 20)])))
+  assert.deepEqual(slots(), ['east', 'west'])
+  const updated = { ...east, epoch: 'second' }
+  s.replaceCatalog(east.target, ready(page(updated, [thread('shared', 30)])))
+  assert.deepEqual(slots(), ['east', 'west'])
+  assert.equal(s.currentRowScope(east), false)
+  assert.equal(s.currentRowScope(updated), true)
+  assert.equal(s.currentRowScope(west), true)
+  s.replaceCatalog(east.target, { kind: 'unavailable', target: east.target })
+  assert.deepEqual(slots(), ['west'])
+  s.replaceCatalog(east.target, ready(page(updated, [thread('shared', 30)])))
+  assert.deepEqual(slots(), ['east', 'west'])
+})
+
+test('W08-035 scoped operations require an online managed record for their own target', async () => {
+  const { onlineManagedTarget } = await vite.ssrLoadModule('/src/domain/environment.ts')
+  const first = { target: east.target, manageable: true, connection: 'online', configRevision: 7 }
+  const peer = { ...first, target: west.target }
+  assert.equal(onlineManagedTarget([peer], east), undefined)
+  for (const invalid of [
+    { manageable: false },
+    { connection: 'offline' },
+    { connection: 'connecting' },
+    { connection: 'failed' },
+    { connection: 'unknown' },
+  ])
+    assert.equal(onlineManagedTarget([peer, { ...first, ...invalid }], east), undefined)
+  assert.equal(onlineManagedTarget([peer, first], east), first)
+})
+
+test('W18-712 adapter checks retain target, epoch, thread and caller failure message', async () => {
+  const { matchesEnvironment, checkThread } = await vite.ssrLoadModule('/src/adapters/v2/requests.ts')
+  const scope = { ...east, threadId: 'shared' }
+  const response = { targetId: east.target, epoch: east.epoch, threadId: scope.threadId }
+  assert.equal(matchesEnvironment(scope, response), true)
+  checkThread(scope, response)
+  for (const different of [{ targetId: west.target }, { epoch: 'later' }, { threadId: 'sibling' }]) {
+    const actual = { ...response, ...different }
+    assert.equal(matchesEnvironment(scope, actual), 'threadId' in different)
+    assert.throws(() => checkThread(scope, actual, '交互请求归属已变化。'), {
+      message: '交互请求归属已变化。',
+    })
   }
 })

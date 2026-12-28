@@ -17,6 +17,7 @@ const props = withDefaults(
     accessibleLabel?: string
     notificationTitle?: string
     quickRequest?: Pending
+    deferApprovalFocus?: boolean
     quickAnswerDisabled?: boolean
     statusText?: string
   }>(),
@@ -134,7 +135,9 @@ onMounted(() => {
   if (!props.dock) return
   document.addEventListener('focusin', focusOutside)
   // An approval can be waiting for its predecessor's receipt or for verification.
-  watch(() => quick.value?.accept, focusAccept, { immediate: true, flush: 'post' })
+  // During a manual lookup the dock checks whether the user has moved away
+  // before focusing the replacement. Later approvals still observe readiness.
+  watch(() => quick.value?.accept, focusAccept, { immediate: !props.deferApprovalFocus, flush: 'post' })
 })
 onBeforeUnmount(() => {
   cancelFocus?.()

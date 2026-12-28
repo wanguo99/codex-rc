@@ -73,9 +73,9 @@ test('fail closed when clean output and dependency graph disagree', () => {
   assert.throws(() => loadGroups(chunks, sizes), /Missing built resource/)
 })
 
-test('large application chunks reuse the value key without changing member access semantics', async () => {
+test('large application chunks share frequent keys without changing member access semantics', async () => {
   const config = (await import('../vite.config.ts')).default
-  const plugin = config.plugins.find((item) => item.name === 'codex-rc-share-ref-key')
+  const plugin = config.plugins.find((item) => item.name === 'codex-rc-share-property-keys')
   const { fileURLToPath } = await import('node:url')
   const chunk = { moduleIds: [fileURLToPath(new URL('../src/example.ts', import.meta.url))] }
   const render = (code) => plugin.renderChunk(code, chunk, {})
@@ -86,13 +86,26 @@ test('large application chunks reuse the value key without changing member acces
       const nested = { value: ref }
       ${'nested.value.value++;'.repeat(130)}
       const copy = ref.value
+      class Private {
+        #target = 17
+        read() { return this.#target }
+      }
+      const target = { threadId: 0, count: 0, request() { this.count++ } }
+      const event = { value: { target } }
+      ${'event.value.target.threadId++;event.value.target.request();'.repeat(128)}
+      const result = [target.threadId, target.count, new Private().read()]
       const method = { a: 2, value() { return this.a } }
       const absent = null
-      return [copy, count, calls, method.value(), absent?.value, ".value", /[.]value/.test(".value")]
+      return [...result, copy, count, calls, method.value(), absent?.value, ".value", /[.]value/.test(".value")]
     }
   `
   const transformed = await render(source)
   assert.ok(transformed.includes('absent?.value'))
+  assert.ok(transformed.includes('this.#target'))
+  assert.ok(transformed.includes('"target"'))
+  assert.ok(transformed.includes('"threadId"'))
+  assert.ok(transformed.includes('"request"'))
+  assert.ok(!transformed.includes('event.value.target'))
   assert.ok(transformed.includes('".value"'))
   const { minify } = await import('terser')
   const options = { ...config.build.terserOptions }
@@ -104,12 +117,12 @@ test('large application chunks reuse the value key without changing member acces
   }
   const before = await compile(source)
   const after = await compile(transformed)
-  assert.deepEqual(before.run(), [130, 130, 131, 2, undefined, '.value', true])
+  assert.deepEqual(before.run(), [128, 128, 17, 130, 130, 131, 2, undefined, '.value', true])
   assert.deepEqual(after.run(), before.run())
   assert.ok(after.size < before.size)
   assert.equal(await render('const local = ref.value'), undefined)
   assert.equal(await render('ref?.value;'.repeat(300)), undefined)
   assert.equal(await plugin.renderChunk(source, { moduleIds: ['third-party'] }, {}), undefined)
   assert.equal(await plugin.renderChunk(source, chunk, { sourcemap: true }), undefined)
-  await assert.rejects(render('const __rcValueKey = 1;' + source), /Reserved ref key/)
+  await assert.rejects(render('const __rcPropertyKey = 1;' + source), /Reserved property key/)
 })

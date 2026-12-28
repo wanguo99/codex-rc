@@ -31,3 +31,27 @@ export function logoutDevice(value: unknown): string | null {
     ? device
     : null
 }
+
+// Logout only needs the history slot. Keep the synchronization coordinator
+// in the authenticated workspace chunk.
+export const readingPositionsKey = 'codexRcReadingPositions'
+export const retiredReadingKey = 'codex-rc.retired-reading.v1'
+export function clearRetiredReading() {
+  try {
+    sessionStorage.removeItem(retiredReadingKey)
+  } catch {
+    // Storage may be disabled even when History is available.
+  }
+}
+export function storeReadingPositions(list: readonly unknown[]) {
+  try {
+    history.replaceState({ ...history.state, [readingPositionsKey]: list.slice(0, 32) }, '')
+    return true
+  } catch {
+    // A browser may temporarily rate-limit replaceState.
+    return false
+  }
+}
+export function clearReadingPositions() {
+  if (!history.state?.[readingPositionsKey] || storeReadingPositions([])) clearRetiredReading()
+}

@@ -1,5 +1,5 @@
 import { computed, reactive, ref, type Ref } from 'vue'
-import type { EnvironmentSummary } from '../../domain/environment'
+import { onlineManagedTarget, type EnvironmentSummary } from '../../domain/environment'
 import type { EnvironmentScope, EnvironmentVersions, SessionRef } from '../../domain/scope'
 import type { RequestScopeStatus } from '../../domain/interactionWindows'
 import type { PendingIndexSnapshot, PendingIndexPort } from '../../ports/interactions'
@@ -48,9 +48,7 @@ export function usePendingIndex(
   const pendingDeniedTargets = ref(new Set<string>())
   function interactionConnected(row: EnvironmentScope) {
     return (
-      environments.value.some(
-        (env) => env.target === row.target && env.manageable && env.connection === 'online',
-      ) &&
+      !!onlineManagedTarget(environments.value, row) &&
       (!versions.value || versions.value[row.target]?.epoch === row.epoch)
     )
   }
@@ -104,6 +102,15 @@ export function usePendingIndex(
         ])
       : null
   }
+  // Mark only a previously complete snapshot put on hold locally. The
+  // adapter's incomplete rows have no verified badge or submission authority.
+  const retained = Symbol()
+  function hold(index: PendingIndexSnapshot) {
+    return index.complete ? { ...index, complete: false, [retained]: true } : index
+  }
+  function canShowBadges(index: PendingIndexSnapshot) {
+    return index.complete || retained in index
+  }
   function recordCheck(read: PendingRead, retrying = false) {
     const { scope, sequence, signal, error } = read
     if (!currentRead(read, true) || (signal.aborted && signal.reason?.name !== 'TimeoutError')) return
@@ -115,8 +122,10 @@ export function usePendingIndex(
     if (failures) {
       // A failed read does not resolve any request. Preserve its red dot and
       // draft but close the submission gate until a complete index arrives.
-      const last = pending.value.find((item) => item.target === scope.target && item.epoch === scope.epoch)
-      if (last) last.complete = false
+      const last = pending.value.findIndex(
+        (item) => item.target === scope.target && item.epoch === scope.epoch,
+      )
+      if (last >= 0) pending.value[last] = hold(pending.value[last])
       if (retrying) notice = prior?.notice ?? ''
       else if (failures >= 2) notice = workspaceReadReason(error)
     }
@@ -261,7 +270,7 @@ export function usePendingIndex(
       if (full) pendingDeniedTargets.value.delete(target)
       accepted = previous && previous.revision > index.revision ? previous : index
     } else if (previous?.complete && (full || (index && index.revision >= previous.revision))) {
-      accepted = { ...previous, complete: false }
+      accepted = hold(previous)
     } else {
       return
     }
@@ -269,13 +278,18 @@ export function usePendingIndex(
     pending.value = [...pending.value.filter((item) => item.target !== target), accepted]
   }
 
-  function invalidatePendingTarget(target: string) {
+  // A single forbidden row retires any earlier aggregate read. Other
+  // sessions on the same target keep their verified details and responses.
+  function cancelIndexReads(target: string) {
     indices.invalidate(target)
-    checks.delete(target)
-    pendingAuthorization.set(target, (pendingAuthorization.get(target) ?? 0) + 1)
     pendingReads.get(target)?.controller.abort()
     pendingReads.delete(target)
     queuedPending.delete(target)
+  }
+  function invalidatePendingTarget(target: string) {
+    cancelIndexReads(target)
+    checks.delete(target)
+    pendingAuthorization.set(target, (pendingAuthorization.get(target) ?? 0) + 1)
     invalidateDetails(target)
   }
   function denyPendingTarget(target: string) {
@@ -310,11 +324,12 @@ export function usePendingIndex(
   }
   function disconnectPending(keepResponses = false) {
     cancelPendingReads(keepResponses)
-    pending.value = pending.value.map((index) => ({ ...index, complete: false }))
+    pending.value = pending.value.map(hold)
   }
 
   return {
     pendingNotice,
+    canShowBadges,
     interactionConnected,
     interactionStatus,
     detailRevision,
@@ -323,6 +338,7 @@ export function usePendingIndex(
     readIndex,
     currentIndexRead: currentRead,
     publishIndex,
+    cancelIndexReads,
     denyPendingTarget,
     cancelPendingReads,
     applyPendingVersions,

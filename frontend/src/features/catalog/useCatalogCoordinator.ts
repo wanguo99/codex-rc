@@ -81,26 +81,50 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
     const kind = classify(cause)
     return kind === 'denied' || kind === 'expired'
   }
+  // A single refresh owns multiple independently authorized targets. Retire
+  // only reads which could contain the denied row, including any locator.
+  const activeReads = new Map<string, () => void>()
+  function cancelDirectory(scope: EnvironmentScope) {
+    activeReads.get(scope.target)?.()
+    pagination.cancelPage(scope)
+  }
   async function readCatalog(
     { allowed, manageable, scopeValid }: Access,
     priority: string | undefined,
     refreshSignal: AbortSignal,
-    currentRefresh: () => boolean,
+    currentWorkspace: () => boolean,
   ) {
+    let interrupted = false
     const requested = options.catalogQuery.value
     const completedDepths = new Map<string, number>()
     const pageFailures: string[] = []
-    const deniedTargets = new Set<string>()
-    function denyTarget(target: string) {
-      deniedTargets.add(target)
-      clearDeniedTarget(target, manageable)
-      loading.value = false
-    }
     async function readTarget(target: string) {
       const targetCtl = new AbortController()
+      const currentRefresh = () => currentWorkspace() && !targetCtl.signal.aborted
+      activeReads.set(target, () => {
+        interrupted = true
+        targetCtl.abort()
+      })
       const signal = AbortSignal.any([refreshSignal, targetCtl.signal, AbortSignal.timeout(12000)])
       const known = versions.value?.[target]
       let indexScope = known ? { target, epoch: known.epoch } : null
+      // A newer WSS epoch may already own the drafts and pending positions
+      // when a directory denial arrives, including during identity recovery.
+      function denyTarget() {
+        if (indexScope && !scopeValid(indexScope)) return
+        targetCtl.abort()
+        allowed.delete(target)
+        clearDeniedTarget(target, manageable)
+        loading.value = false
+      }
+      function stopAfterFailure(error: unknown) {
+        if (!currentRefresh()) return true
+        const kind = classify(error)
+        if (kind === 'expired') throw error
+        if (kind !== 'denied') return false
+        denyTarget()
+        return true
+      }
       // Known epochs allow pending state and first page to be fetched in
       // parallel. Both endpoints independently authorize the current owner.
       let indexRead = indexScope ? readIndex(indexScope, signal) : null
@@ -180,13 +204,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
             if (!currentRefresh() || !scopeValid(activePage)) return
           }
         } catch (error) {
-          if (!currentRefresh()) return
-          if (classify(error) === 'expired') throw error
-          if (classify(error) === 'denied') {
-            denyTarget(target)
-            targetCtl.abort()
-            return
-          }
+          if (stopAfterFailure(error)) return
           activePage = null
         }
       }
@@ -218,13 +236,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
           failedHistory(error)
         }
       } catch (error) {
-        if (refreshSignal.aborted || !currentRefresh()) return
-        if (classify(error) === 'expired') throw error
-        if (classify(error) === 'denied') {
-          denyTarget(target)
-          targetCtl.abort()
-          return
-        }
+        if (refreshSignal.aborted || stopAfterFailure(error)) return
         if (activePage) failedHistory(error)
         page ??= activePage
       }
@@ -239,12 +251,8 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
         return
       }
       if (classify(result?.error) === 'expired') throw result?.error
-      if (classify(result?.error) === 'denied') deniedTargets.add(target)
       if (!(await props.revalidateRecovery(props.identity, refreshSignal)) || !currentRefresh()) return
-      if (deniedTargets.has(target)) {
-        denyTarget(target)
-        return
-      }
+      if (classify(result?.error) === 'denied') return denyTarget()
       if (page && !scopeValid(page)) {
         schedule()
         return
@@ -266,11 +274,15 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
       loading.value = false
       await options.onReady(page, signal, earlySelection, currentRefresh, reportHistory)
     }
-    await runCatalogRefresh(allowed, priority, currentRefresh, readTarget)
-    if (!currentRefresh()) return
-    for (const target of deniedTargets) allowed.delete(target)
+    try {
+      await runCatalogRefresh(allowed, priority, currentWorkspace, readTarget)
+    } finally {
+      activeReads.clear()
+    }
+    // Keep the denial notice until the scheduled, fresh read confirms access.
+    if (!currentWorkspace() || interrupted) return
 
     return { completedDepths, pageFailures }
   }
-  return { ...pagination, readCatalog }
+  return { ...pagination, readCatalog, cancelDirectory }
 }

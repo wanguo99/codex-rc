@@ -22,6 +22,7 @@ const {
   visiblePreviews,
   panelRef,
   rememberFocus,
+  ownsManualFocus,
   bringForward,
   setPanelMode,
   canDeferAnswer,
@@ -74,6 +75,7 @@ defineExpose({ open, clear, dismissFront, isDelivering })
           .filter(Boolean)
           .join(' · ')
       "
+      :defer-approval-focus="ownsManualFocus(entry)"
       :quick-request="entry.request"
       :quick-answer-disabled="!entry.request || !canUseRequest(entry.group, entry.request)"
       :status-text="

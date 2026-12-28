@@ -2,7 +2,7 @@ import { request } from '../http/client'
 import type { ApiSchema as Schema } from './schema'
 import type { EnvironmentScope } from '../../domain/scope'
 import type { DirectoryTreeQuery } from '../../domain/lifecycle'
-import { get, targetPath } from './requests'
+import { get, targetPath, matchesEnvironment } from './requests'
 
 export async function readCreationModels(scope: EnvironmentScope, signal: AbortSignal) {
   // This optional picker has its own retry button. Do not loop on a gateway failure.
@@ -15,14 +15,22 @@ export async function readCreationModels(scope: EnvironmentScope, signal: AbortS
   )
 }
 
+function checkDirectoryPage(
+  scope: EnvironmentScope,
+  result: Schema<'DirectoryCandidates'> | Schema<'DirectoryTreePage'>,
+  cursor: string | null,
+) {
+  if (!matchesEnvironment(scope, result)) throw new Error('连接已变化。')
+  if (cursor && result.nextCursor === cursor) throw new Error('目录分页未推进。')
+}
+
 export async function readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
   const query = cursor ? '?' + new URLSearchParams({ cursor }) : ''
   const result = await get<Schema<'DirectoryCandidates'>>(
     targetPath(scope.target) + '/directories' + query,
     signal,
   )
-  if (result.targetId !== scope.target || result.epoch !== scope.epoch) throw new Error('连接已变化。')
-  if (cursor && result.nextCursor === cursor) throw new Error('目录分页未推进。')
+  checkDirectoryPage(scope, result, cursor)
   return {
     ...scope,
     items: result.paths.map((cwd) => ({ id: cwd, cwd })),
@@ -42,8 +50,7 @@ export async function createDirectory(
     'POST',
     signal,
   )
-  if (result.targetId !== scope.target || result.epoch !== scope.epoch)
-    throw new Error('连接已变化，请刷新目录核对。')
+  if (!matchesEnvironment(scope, result)) throw new Error('连接已变化，请刷新目录核对。')
   return { ...scope, ...result }
 }
 
@@ -59,8 +66,7 @@ export async function browseDirectories(
     'POST',
     signal,
   )
-  if (result.targetId !== scope.target || result.epoch !== scope.epoch) throw new Error('连接已变化。')
-  if (cursor && result.nextCursor === cursor) throw new Error('目录分页未推进。')
+  checkDirectoryPage(scope, result, cursor)
   return {
     ...scope,
     cwd: result.cwd,

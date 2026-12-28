@@ -675,6 +675,66 @@ test('W18-750–752 uncertain views create no drafts and unresolved operations b
   assert.equal(detached.blocked, false)
 })
 
+test('W18-660 raw incomplete items never add or clear a badge, even on repeated disconnects', async (t) => {
+  const { store, pending, read } = setup(t, {
+    readInteractions: async () => assert.fail('incomplete index must not read details'),
+  })
+  const current = { ...east, thread: { needsAttention: false, pendingKeys: [] } }
+  const catalog = { ...current, threadId: 'other', thread: { needsAttention: true, pendingKeys: ['q'] } }
+  const elsewhere = { ...current, ...west }
+  pending.value = [{ ...index(east), complete: false, revision: 2 }, index(west)]
+  for (let i = 0; i < 3; i++) {
+    assert.equal(store.rowAttention(current), false)
+    assert.equal(store.rowAttention(catalog), true)
+    assert.equal(store.rowAttention(elsewhere), true)
+    assert.equal(store.interactionStatus(east), 'waiting')
+    await assert.rejects(read(east), /变化/)
+    store.disconnectPending(true)
+  }
+  store.denyPendingTarget(west.target)
+  assert.equal(store.rowAttention(elsewhere), false)
+  assert.equal(store.interactionStatus(west), 'gone')
+})
+
+test('W18-660/795 only the previous complete H070 result survives an incomplete update', async (t) => {
+  const other = { ...east, threadId: 'other' }
+  let data = { ...wire(other), complete: false }
+  const calls = http(t, () => Response.json(data))
+  const adapter = new ApiV2Adapter()
+  const { store, pending, versions, read } = setup(t, {
+    readPendingIndex: adapter.readPendingIndex.bind(adapter),
+    readInteractions: async () => assert.fail('a retained badge is not submission authority'),
+  })
+  const badge = (scope) =>
+    store.rowAttention({ ...scope, thread: { needsAttention: false, pendingKeys: [] } })
+  const refresh = async () => store.publishIndex(await store.readIndex(east, new AbortController().signal))
+  pending.value = [index(west)]
+  await refresh()
+  assert.equal(badge(other), false)
+  data = wire(east)
+  await refresh()
+  assert.equal(store.interactionStatus(east), 'ready')
+  data = { ...wire(other), complete: false, revision: 3 }
+  await refresh()
+  assert.equal(badge(east), true)
+  assert.equal(badge(other), false)
+  assert.equal(store.interactionStatus(east), 'waiting')
+  await assert.rejects(read(east), /变化/)
+  assert.equal(store.interactionStatus(west), 'ready')
+  store.disconnectPending(true)
+  assert.equal(badge(east), true)
+  assert.equal(badge(west), true)
+  versions.value.east.revision = 3
+  assert.equal(badge(east), false)
+  data = { ...wire(other), revision: 3 }
+  await refresh()
+  assert.equal(badge(east), false)
+  assert.equal(badge(other), true)
+  assert.equal(store.interactionStatus(east), 'done')
+  assert.equal(store.interactionStatus(other), 'ready')
+  assert.deepEqual(calls, Array(4).fill(['/api/v2/targets/east/pending', 'GET']))
+})
+
 test('W18-795 a failed index refresh preserves a verified dot ahead of the catalog without allowing a response', async (t) => {
   let data = wire(east)
   const calls = http(t, () => Response.json(data))
@@ -713,4 +773,41 @@ test('W18-795 a failed index refresh preserves a verified dot ahead of the catal
   assert.equal(store.rowAttention(row), false)
   assert.equal(store.rowAttention(other), false)
   assert.deepEqual(calls, Array(3).fill(['/api/v2/targets/east/pending', 'GET']))
+})
+
+test('W18-712 a forbidden session retires earlier index reads without losing other answers', async (t) => {
+  const requests = []
+  const { store, pending, read } = setup(t, {
+    readPendingIndex(scope, signal) {
+      const gate = Promise.withResolvers()
+      requests.push({ scope, signal, ...gate })
+      return gate.promise
+    },
+  })
+  const sibling = { ...east, threadId: 'sibling' }
+  pending.value[0].items.push(...index(sibling).items)
+  const siblingDraft = (await read(sibling)).drafts.get('one')
+  siblingDraft.values.q = '保留同目标另一会话'
+  const peerDraft = (await read(west)).drafts.get('one')
+  peerDraft.values.q = '保留同编号另一目标'
+  const stale = store.refreshChangedPending(east)
+  const peer = store.refreshChangedPending(west)
+  store.cancelIndexReads(east.target)
+  pending.value = [index(sibling), index(west)]
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(requests[1].signal.aborted, false)
+  const fresh = store.refreshChangedPending(east)
+  requests[0].resolve(index(east))
+  requests[1].resolve(index(west))
+  await Promise.all([stale, peer])
+  assert.equal(store.interactionStatus(east), 'done')
+  assert.equal(store.interactionStatus(sibling), 'ready')
+  assert.equal((await read(sibling)).drafts.get('one').values.q, '保留同目标另一会话')
+  assert.equal((await read(west)).drafts.get('one').values.q, '保留同编号另一目标')
+  const authorized = index(east)
+  authorized.items.push(...index(sibling).items)
+  requests[2].resolve(authorized)
+  await fresh
+  assert.equal(store.interactionStatus(east), 'ready')
+  assert.equal((await read(sibling)).drafts.get('one').values.q, '保留同目标另一会话')
 })

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './fixture.mjs'
 import { loginWorkspace } from './login.mjs'
+import { swipe } from './touch.mjs'
 
 // The pending index refreshes before the coalesced catalog (six seconds
 // for two targets). Measure rendering from the updated first page.
@@ -93,4 +94,42 @@ test('catalog: empty new session comes first until another message arrives', asy
     await updated
     await first(a.title)
   })
+})
+
+test('catalog: a pull stays armed across a refresh of the same two targets', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, api, a, b, publish, sessionRow, scanWrites } = ctx
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await sessionRow(a.title).waitFor()
+      await sessionRow(b.title).waitFor()
+      await page.getByRole('button', { name: /加载更多会话/ }).waitFor()
+      const list = page.locator('.thread-list')
+      const preview = page.locator('.pull-refresh').filter({ hasText: '松开刷新' })
+      await swipe(list, 140, 0, 180, 'hold')
+      await preview.waitFor()
+
+      // Publishing both projections in either order keeps target IDs and epochs intact.
+      a.title = '更新东侧'
+      b.title = '更新西侧'
+      const refresh = Promise.all([
+        firstPage(ctx, 'east', (rows) => rows.some((row) => row.title === a.title)),
+        firstPage(ctx, 'west', (rows) => rows.some((row) => row.title === b.title)),
+      ])
+      publish()
+      await refresh
+      await sessionRow(a.title).waitFor()
+      await sessionRow(b.title).waitFor()
+      assert.ok(await preview.isVisible())
+      assert.deepEqual(scanWrites, [])
+      await list.evaluate((el) => {
+        const release = new Event('touchend', { bubbles: true, cancelable: true })
+        el.dispatchEvent(Object.assign(release, { touches: [], changedTouches: [{ identifier: 7 }] }))
+      })
+      await page.locator('.list-heading').getByText('扫描完成', { exact: true }).waitFor()
+      assert.deepEqual(scanWrites.slice().sort(), [api + '/targets/east/scan', api + '/targets/west/scan'])
+    },
+    { hasTouch: true, viewport: { width: 390, height: 820 }, holdVersions: () => true },
+  )
 })

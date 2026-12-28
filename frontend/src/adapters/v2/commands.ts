@@ -1,3 +1,4 @@
+import { onlineManagedTarget } from '../../domain/environment'
 import { uploadFile } from '../http/client'
 import type { ApiSchema as Schema } from './schema'
 import { validContextVersion } from '../../domain/interactionWindows'
@@ -48,9 +49,7 @@ export async function readInteractions(
     readThreadOperations(ref, signal),
     this.listEnvironments(signal),
   ])
-  const permitted = environments.some(
-    (env) => env.target === ref.target && env.manageable && env.connection === 'online',
-  )
+  const permitted = !!onlineManagedTarget(environments, ref)
   return { ...result, permitted, messagePermitted: permitted, operations }
 }
 
@@ -114,9 +113,7 @@ export async function readCommandControl(
     readThreadOperations(ref, signal),
     this.listEnvironments(signal),
   ])
-  const environment = environments.find(
-    (env) => env.target === ref.target && env.manageable && env.connection === 'online',
-  )
+  const environment = onlineManagedTarget(environments, ref)
   const permitted = !!environment
   return {
     ...control,

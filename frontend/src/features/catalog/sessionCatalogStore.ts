@@ -180,7 +180,16 @@ export function useSessionCatalog(label: (target: string) => string) {
     }
   }
   function replaceCatalog(target: string, result: EnvironmentCatalogResult) {
-    catalog.value = [...catalog.value.filter((item) => resultTarget(item) !== target), result]
+    // Keep the target's last slot stable for held gestures. Drop every old
+    // epoch in one publication, including on denial during a reconnect.
+    const next: EnvironmentCatalogResult[] = []
+    let slot: number | undefined
+    for (const item of catalog.value) {
+      if (resultTarget(item) === target) slot = next.length
+      else next.push(item)
+    }
+    next.splice(slot ?? next.length, 0, result)
+    catalog.value = next
   }
   return {
     catalog,

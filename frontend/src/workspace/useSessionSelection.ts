@@ -21,7 +21,6 @@ type CatalogBinding = {
   closeManagement(): void
   showToast(message: string): void
   consume(target: string): boolean
-  forgetForbidden(scope: SessionRef): void
   refreshSelected(): void
 }
 
@@ -35,6 +34,7 @@ type Selection = {
   archived: Readonly<Ref<boolean>>
   targetRevision(scope: EnvironmentScope): number | undefined
   identityCurrent(signal: AbortSignal): boolean
+  denyDirectory(scope: SessionRef): void
   report(cause: unknown): void
   showList(): void
   showChat(): void
@@ -110,11 +110,26 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
       }
     })
     function locateSaved(ref: SessionRef, archived: boolean, signal: AbortSignal, current: () => boolean) {
+      // A locator reads the same target directory as ordinary paging. Only
+      // its still-current account and configuration may withdraw access.
+      const account = prefs.accountScope(ref)
+      const revision = targetRevision(ref)
+      const valid = () =>
+        current() &&
+        identityCurrent(signal) &&
+        currentRowScope(ref) &&
+        account === prefs.accountScope(ref) &&
+        revision === targetRevision(ref)
       return restoreRow(
         ref,
         () => source.readCatalogPage(ref, { search: ref.threadId, archived }, null, signal),
-        current,
-      )
+        valid,
+      ).catch((error) => {
+        if (!valid()) return
+        if (!(error instanceof ApiError && [403, 404].includes(error.status))) throw error
+        if (rememberedSession?.target === ref.target) dismissOpenSession()
+        options.denyDirectory(ref)
+      })
     }
     async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) {
       const locator = rememberedSession
@@ -134,16 +149,14 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
       const saved = { ...locator, epoch: scope.epoch }
       try {
         const row = await locateSaved(saved, saved.archived, signal, () => current() && !!matches())
-        if (!current()) return
-        if (!matches() || row === null) return dismissOpenSession()
+        if (!current() || !matches()) return
+        if (row === null) return dismissOpenSession()
         if (row) {
           void open(row)
           if (saved.fullscreen) fullscreen.value = true
         }
       } catch (e) {
-        if (!current()) return
-        if (e instanceof ApiError && [403, 404].includes(e.status)) dismissOpenSession()
-        else report(e)
+        if (current() && matches()) report(e)
       }
     }
 
@@ -161,7 +174,6 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
       closeManagement,
       showToast,
       consume,
-      forgetForbidden,
       refreshSelected,
     }: CatalogBinding) {
       const pull = (page: CatalogPage) =>
@@ -250,10 +262,7 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
               const row = await locateSaved(before, false, signal, valid)
               if (row === null && valid()) waitingKey = unloadedKey = ''
             } catch (error) {
-              if (valid()) {
-                if (error instanceof ApiError && [403, 404].includes(error.status)) forgetForbidden(before)
-                else reportHistory(error)
-              }
+              if (valid()) reportHistory(error)
             }
           }
           if (!currentRefresh()) return

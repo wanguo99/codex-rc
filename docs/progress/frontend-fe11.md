@@ -142,3 +142,7 @@ for engine in chromium firefox webkit; do
   PLAYWRIGHT_BROWSER=$engine node --test --test-concurrency=3 frontend/tests/workspace/{plan-mode,task-progress,interactions-settings,session-actions,session-selection,interaction-focus}.mjs frontend/tests/tasks/*.test.mjs frontend/tests/commercial-ui/interaction-version.test.mjs
 done
 ```
+
+## FE11.5 权限、状态与交互整改
+
+[整改表和复现命令](frontend-fe11-repairs.md)从合并提交 `036e306e` 继续验证 R01 至 R06、R11 至 R15。逐项区分有效撤权、迟到的旧代次拒绝、普通切换和短暂离线，补充等待审批期间用户已移焦和全页刷新后重试的反例。类型、架构、身份、构建预算与三内核专项通过。仍有浏览器存储同时失效的边界。主线产品清单、Python 后端、契约及生成类型保持与 `da458a80` 相同。

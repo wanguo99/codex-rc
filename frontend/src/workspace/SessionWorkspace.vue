@@ -20,7 +20,11 @@ import type { TerminalPort } from '../ports/terminal'
 import { useTerminalEnabled } from '../shared/browser/deployment'
 import type { WorkspaceAdapter } from '../ports/workspace'
 import type { PendingIndexSnapshot } from '../ports/interactions'
-import { summarizeDeviceConnections, type DeviceConnectionState } from '../domain/environment'
+import {
+  onlineManagedTarget,
+  summarizeDeviceConnections,
+  type DeviceConnectionState,
+} from '../domain/environment'
 import { scopeKey, sessionKey, identityKey, type IdentityContext, type SessionRef } from '../domain/scope'
 import { exportLoadedTranscript } from '../transcript'
 import type { ConnectionIssue } from '../ports/realtime'
@@ -283,6 +287,11 @@ const {
   ...directoryOwners(),
   runtime,
   denyPendingTarget,
+  revokePositions: positions.revoke,
+  cancelDirectory(scope) {
+    cancelIndexReads(scope.target)
+    cancelCatalogReads(scope)
+  },
   forgetTerminal,
   forgetTerminalTarget,
   forgetUsage: usage.forget,
@@ -538,6 +547,7 @@ const { open, saveLayout, resetForReconnect, sameSelection, bindCatalog } = bind
   archived,
   targetRevision,
   identityCurrent,
+  denyDirectory: ({ target }) => denyLiveTarget(target),
   report,
   showList,
   showChat,
@@ -839,9 +849,7 @@ function lifecycleScopeAvailable(scope: EnvironmentScope) {
     runtime.active &&
     currentRowScope(scope) &&
     (!versions.value || versions.value[scope.target]?.epoch === scope.epoch) &&
-    environments.value.some(
-      (env) => env.target === scope.target && env.manageable && env.connection === 'online',
-    )
+    !!onlineManagedTarget(environments.value, scope)
   )
 }
 const lifecycleCurrent = (scope: EnvironmentScope) => props.manageThreads && lifecycleScopeAvailable(scope)
@@ -1097,7 +1105,6 @@ const { clearLocator, ...catalogSelection } = bindCatalog({
   closeManagement,
   showToast,
   consume: (target) => notifications.consume(target, catalogQuery.value, refs.value),
-  forgetForbidden,
   refreshSelected() {
     void commands.refresh()
     pullUsage()
@@ -1239,6 +1246,7 @@ const {
   readIndex,
   currentIndexRead,
   publishIndex,
+  cancelIndexReads,
   denyPendingTarget,
   cancelPendingReads,
   applyPendingVersions,
@@ -1359,6 +1367,7 @@ const {
   finishPaginationRefresh,
   clearDepths,
   commitDepths,
+  cancelDirectory: cancelCatalogReads,
   readCatalog,
 } = useCatalogCoordinator({
   projection,

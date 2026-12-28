@@ -1,3 +1,4 @@
+import { checkThread, matchesEnvironment } from './requests'
 import type { Pending } from '../../domain/session'
 import type { EnvironmentScope, SessionRef } from '../../domain/scope'
 import type { PendingIndexSnapshot, PendingSummary } from '../../ports/interactions'
@@ -46,8 +47,7 @@ export async function readInteractionRequests(path: string, ref: SessionRef, sig
     '/api/v2' + path + '/interactions',
     signal,
   )
-  if (view.targetId !== ref.target || view.epoch !== ref.epoch || view.threadId !== ref.threadId)
-    throw new Error('交互请求归属已变化。')
+  checkThread(ref, view, '交互请求归属已变化。')
   const { attached, pendingUncertain, needsAttention } = view
   if (
     typeof attached !== 'boolean' ||
@@ -86,8 +86,7 @@ export async function readPendingIndex(
     signal,
     onBusy,
   )
-  if (response.targetId !== scope.target || response.epoch !== scope.epoch)
-    throw new ApiError('会话连接已变化。', 409)
+  if (!matchesEnvironment(scope, response)) throw new ApiError('会话连接已变化。', 409)
   const { revision, complete, items } = response
   if (
     !Number.isSafeInteger(revision) ||

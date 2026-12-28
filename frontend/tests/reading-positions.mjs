@@ -424,3 +424,357 @@ test('W12-227/229 · a late reading GET cannot publish a local mark after device
   assert.equal(history.state, null)
   assert.deepEqual(events, [['GET', undefined, undefined]])
 })
+
+for (const level of ['thread', 'target']) {
+  test('W08-035 W12-228/233 a late GET cannot revive a revoked reading change · ' + level, async (t) => {
+    const held = Promise.withResolvers()
+    const { reader, events } = setup(t, (_n, method, body) =>
+      method === 'GET'
+        ? held.promise.then(() => Response.json({ revision: 4, mark: null }))
+        : Response.json({ revision: 5, mark: body.mark }),
+    )
+    const sibling = { ...scope, threadId: 'sibling' }
+    const peer = { ...scope, target: 'west' }
+    const paths = [scope, sibling, peer]
+    const opening = paths.map((s) => reader.read(s, false, new AbortController().signal))
+    paths.forEach((s, i) => reader.write(s, false, mark(i + 1)))
+    await drain()
+    assert.equal(events.length, 3)
+    reader.revoke(level === 'target' ? { target: scope.target } : scope)
+    held.resolve()
+    await Promise.all(opening)
+    await drain()
+    reader.retry()
+    await drain()
+    assert.deepEqual(
+      events.filter(([method]) => method === 'PATCH'),
+      [...(level === 'thread' ? [['PATCH', 4, 2]] : []), ['PATCH', 4, 3]],
+    )
+    assert.equal(events.filter(([method]) => method === 'GET').length, 3)
+    await reader.read(scope, false, new AbortController().signal)
+    reader.write(scope, false, mark(4))
+    await drain()
+    assert.deepEqual(events.at(-1), ['PATCH', 4, 4])
+  })
+}
+
+test('W12-229 an account arriving after revocation cannot adopt an old scroll', async (t) => {
+  const ready = ref(false)
+  const { reader, events } = setup(
+    t,
+    (_n, _method, body) => Response.json({ revision: 1, mark: body.mark }),
+    {
+      ready: () => ready.value,
+    },
+  )
+  reader.write(scope, false, mark(1))
+  await drain()
+  reader.revoke(scope)
+  ready.value = true
+  await drain()
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [])
+})
+
+test('W12-228/230 a previous PATCH cannot replay queued changes or unlock a replacement write early', async (t) => {
+  const first = Promise.withResolvers()
+  const { reader, events } = setup(t, (n, method, body) => {
+    if (n === 1) return first.promise
+    if (method === 'GET') return Response.json({ revision: 6, mark: null })
+    return Response.json({ revision: 7, mark: body.mark })
+  })
+  reader.write(scope, false, mark(1))
+  reader.write(scope, false, mark(2))
+  reader.revoke(scope)
+  reader.retry()
+  reader.write(scope, false, mark(3))
+  assert.deepEqual(events, [['PATCH', 0, 1]])
+  first.resolve(conflict('READING_POSITION_CHANGED'))
+  await drain()
+  assert.deepEqual(events, [
+    ['PATCH', 0, 1],
+    ['GET', undefined, undefined],
+    ['PATCH', 6, 3],
+  ])
+})
+
+test('W08-035 W12-228 revocation survives History throttling without retiring other targets', async (t) => {
+  const { reader, events } = setup(t, (_n, method, body) =>
+    method === 'GET'
+      ? Response.json({ revision: 5, mark: null })
+      : Response.json({ revision: body.revision + 1, mark: body.mark }),
+  )
+  const peer = { ...scope, target: 'west' }
+  bindMutationReadiness(() => false)
+  reader.write(scope, false, mark(1))
+  reader.write(peer, false, mark(2))
+  await drain()
+  assert.deepEqual(events, [])
+  assert.equal(history.state.codexRcReadingPositions.filter((e) => e.pending).length, 2)
+  const replace = history.replaceState
+  history.replaceState = () => {
+    throw new Error('throttled')
+  }
+  reader.revoke(scope)
+  bindMutationReadiness(() => true)
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [])
+  history.replaceState = replace
+  reader.retry()
+  await drain()
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [['PATCH', 0, 2]])
+  assert.equal(
+    history.state.codexRcReadingPositions.some((entry) => entry.pending),
+    false,
+  )
+  reader.write(scope, false, mark(3))
+  await drain()
+  assert.deepEqual(events, [
+    ['PATCH', 0, 2],
+    ['GET', undefined, undefined],
+    ['PATCH', 5, 3],
+  ])
+})
+
+test('W12-228 history throttling before a normal dispatch still permits one retry', async (t) => {
+  const { reader, events, pending } = setup(t, (_n, _method, body) =>
+    Response.json({ revision: 1, mark: body.mark }),
+  )
+  const replace = history.replaceState
+  history.replaceState = function (next) {
+    if (!next.codexRcReadingPositions[0].pending) throw new Error('throttled')
+    replace.call(this, next)
+  }
+  reader.write(scope, false, mark(4))
+  await drain()
+  assert.equal(pending(), true)
+  assert.deepEqual(events, [])
+  history.replaceState = replace
+  reader.retry()
+  await drain()
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [['PATCH', 0, 4]])
+})
+
+test('W08-035 W12-228 an entire target is retired in one bounded update across remounts', async (t) => {
+  const { reader, events } = setup(t, () => assert.fail('retired marks must not trigger requests'))
+  bindMutationReadiness(() => false)
+  for (let i = 0; i < 40; i++) {
+    reader.write({ ...scope, threadId: String(i) }, i % 2 === 0, mark(i))
+    await drain()
+  }
+  const rows = () => history.state.codexRcReadingPositions
+  const before = structuredClone(rows())
+  assert.equal(before.length, 32)
+  assert.ok(before.every((entry) => entry.pending))
+  const replace = history.replaceState
+  let attempts = 0
+  history.replaceState = () => {
+    attempts++
+    throw new Error('throttled')
+  }
+  reader.revoke({ target: scope.target })
+  assert.equal(attempts, 1)
+  history.state = structuredClone({ ...history.state, unrelated: 42 })
+  const component = effectScope()
+  t.after(() => component.stop())
+  const remount = component.run(() =>
+    readingPositions(
+      readingPort,
+      { principalId: 'user', workspaceId: 'workspace', deviceId: 'device' },
+      () => 'account',
+      () => 1,
+      () => 0,
+      () => true,
+    ),
+  )
+  bindMutationReadiness(() => true)
+  remount.retry()
+  assert.equal(attempts, 2)
+  history.replaceState = replace
+  remount.retry()
+  await drain()
+  assert.deepEqual(events, [])
+  assert.equal(history.state.unrelated, 42)
+  assert.deepEqual(
+    rows(),
+    before.map((entry) => ({ ...entry, pending: false, version: null })),
+  )
+})
+
+test('W12-228 a late denied GET cannot revive a scroll when History refuses the update', async (t) => {
+  const denied = Promise.withResolvers()
+  const { reader, events } = setup(t, (n, method, body) => {
+    if (n === 1) return denied.promise
+    if (method === 'GET') return Response.json({ revision: 5, mark: null })
+    return Response.json({ revision: 6, mark: body.mark })
+  })
+  const opening = reader.read(scope, false, new AbortController().signal)
+  reader.write(scope, false, mark(1))
+  const replace = history.replaceState
+  history.replaceState = () => {
+    throw new Error('throttled')
+  }
+  denied.resolve(Response.json({}, { status: 403 }))
+  await opening
+  history.replaceState = replace
+  reader.retry()
+  await drain()
+  assert.deepEqual(events, [['GET', undefined, undefined]])
+  reader.write(scope, false, mark(3))
+  await drain()
+  assert.deepEqual(events.slice(1), [
+    ['GET', undefined, undefined],
+    ['PATCH', 5, 3],
+  ])
+})
+
+function tabStorage(t, blocked = false) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const items = new Map()
+  const value = {
+    setItem(key, item) {
+      if (blocked) throw new Error('storage disabled')
+      items.set(key, item)
+    },
+    removeItem(key) {
+      if (blocked) throw new Error('storage disabled')
+      items.delete(key)
+    },
+    getItem(key) {
+      if (blocked) throw new Error('storage disabled')
+      return items.get(key) ?? null
+    },
+  }
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value })
+  t.after(() =>
+    descriptor
+      ? Object.defineProperty(globalThis, 'sessionStorage', descriptor)
+      : delete globalThis.sessionStorage,
+  )
+  return items
+}
+
+test('W08-035 W12-228 only bounded random change IDs survive a failed retirement in this tab', async (t) => {
+  const items = tabStorage(t)
+  const { reader, events } = setup(t, () => assert.fail('retired scrolls cannot be sent'))
+  bindMutationReadiness(() => false)
+  for (let i = 0; i < 40; i++) {
+    reader.write({ ...scope, threadId: String(i) }, false, mark(i))
+    await drain()
+  }
+  const rows = history.state.codexRcReadingPositions
+  rows[0].change = 'a'.repeat(32) // opaqueId fallback without randomUUID
+  const replace = history.replaceState
+  history.replaceState = () => {
+    throw new Error('throttled')
+  }
+  reader.revoke({ target: scope.target })
+  assert.equal(items.size, 1)
+  const changes = () => JSON.parse(items.get('codex-rc.retired-reading.v1'))
+  assert.equal(changes().length, 32)
+  assert.deepEqual(
+    changes(),
+    rows.map((item) => item.change),
+  )
+  rows[2].change = 'untrusted-location'
+  reader.revoke({ target: scope.target })
+  assert.deepEqual(
+    changes(),
+    rows.filter((_, i) => i !== 2).map((item) => item.change),
+  )
+  history.replaceState = replace
+  bindMutationReadiness(() => true)
+  reader.retry()
+  await drain()
+  assert.equal(items.size, 0)
+  assert.deepEqual(events, [])
+  assert.ok(history.state.codexRcReadingPositions.every((entry) => !entry.pending))
+})
+
+test('W12-228 blocked session storage keeps the current document protected', async (t) => {
+  tabStorage(t, true)
+  const { reader, events, pending } = setup(t, () => assert.fail('the retired change must stay local'))
+  bindMutationReadiness(() => false)
+  reader.write(scope, false, mark(1))
+  await drain()
+  assert.equal(pending(), true)
+  const replace = history.replaceState
+  history.replaceState = () => {
+    throw new Error('throttled')
+  }
+  reader.revoke(scope)
+  history.replaceState = replace
+  bindMutationReadiness(() => true)
+  reader.retry()
+  await drain()
+  assert.equal(pending(), false)
+  assert.deepEqual(events, [])
+})
+
+for (const refusal of ['thread', 'reading', 'none']) {
+  test('W12-228/233 the next epoch may adopt only a still-authorized scroll · ' + refusal, async (t) => {
+    const { reader, events, pending } = setup(t, (n, method, body) =>
+      method === 'GET'
+        ? n === 1 && refusal === 'reading'
+          ? Response.json({}, { status: 403 })
+          : Response.json({ revision: 0, mark: null })
+        : Response.json({ revision: 1, mark: body.mark }),
+    )
+    bindMutationReadiness(() => false)
+    reader.write(scope, false, mark(1))
+    await drain()
+    assert.equal(pending(), true)
+    bindMutationReadiness(() => true)
+    const second = { ...scope, epoch: 'two' }
+    if (refusal === 'thread') reader.revoke(second)
+    if (refusal === 'reading') await reader.read(second, false, new AbortController().signal)
+    assert.equal(pending(), refusal === 'none')
+    const third = { ...scope, epoch: 'three' }
+    await reader.read(third, false, new AbortController().signal)
+    await drain()
+    assert.deepEqual(
+      events.filter(([method]) => method === 'PATCH'),
+      refusal === 'none' ? [['PATCH', 0, 1]] : [],
+    )
+    if (refusal !== 'none') {
+      reader.write(third, false, mark(3))
+      await drain()
+      assert.deepEqual(events.at(-1), ['PATCH', 0, 3])
+    }
+  })
+}
+
+test('W12-229 cross-epoch denials preserve unrelated accounts and archived locators', async (t) => {
+  const { reader, events } = setup(t, () => assert.fail('retired scrolls cannot be sent'), {
+    account: ({ epoch }) => (epoch === 'other' ? 'another-user' : 'account'),
+  })
+  bindMutationReadiness(() => false)
+  reader.write(scope, false, mark(1))
+  reader.write({ ...scope, threadId: 'other' }, true, mark(2))
+  await drain()
+  const flags = () => history.state.codexRcReadingPositions.map((row) => row.pending)
+  reader.revoke({ ...scope, epoch: 'other' })
+  assert.deepEqual(flags(), [true, true])
+  reader.revoke({ ...scope, epoch: 'two' })
+  assert.deepEqual(flags(), [true, false])
+  assert.deepEqual(events, [])
+})
+
+test('W12-228/233 a late rejected opening read cannot retire a new epoch’s different scroll', async (t) => {
+  const first = Promise.withResolvers()
+  const { reader, pending } = setup(t, () => first.promise)
+  const opening = reader.read(scope, false, new AbortController().signal)
+  bindMutationReadiness(() => false)
+  reader.write({ ...scope, epoch: 'two' }, false, mark(2))
+  await drain()
+  assert.equal(pending(), true)
+  first.resolve(Response.json({}, { status: 403 }))
+  await opening
+  assert.equal(pending(), true)
+})

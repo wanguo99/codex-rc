@@ -60,7 +60,7 @@ export function useSessionInteractions(options: Options) {
   // Index invalidation also releases detail consumers scoped to the retired authorization.
   const index = usePendingIndex(options, (target, keep): void => invalidate(target, keep))
   const { invalidate, reopen, clearDrafts, ...requests } = useInteractionDetails(options, index)
-  const { detailRevision, ...indices } = index
+  const { detailRevision, canShowBadges, ...indices } = index
   const allPending = computed(() =>
     pending.value.flatMap((index) =>
       index.items.map((item) => ({
@@ -86,7 +86,7 @@ export function useSessionInteractions(options: Options) {
     if (!archived.value)
       for (const item of pending.value) {
         const version = versions.value?.[item.target]
-        if (version?.epoch === item.epoch && item.revision >= version.revision)
+        if (version?.epoch === item.epoch && item.revision >= version.revision && canShowBadges(item))
           index.set(scopeKey(item), {
             complete: item.complete,
             ids: new Set(item.items.map((row) => row.threadId)),

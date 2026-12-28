@@ -1,3 +1,4 @@
+import { onlineManagedTarget } from '../../domain/environment'
 import { request } from '../http/client'
 import type { ApiSchema as Schema } from './schema'
 import type { ResumeEndpoint } from '../../domain/terminalResume'
@@ -20,9 +21,7 @@ export async function readLifecyclePermissions(
   signal: AbortSignal,
 ) {
   const environments = await this.listEnvironments(signal)
-  const permitted = environments.some(
-    (env) => env.target === scope.target && env.manageable && env.connection === 'online',
-  )
+  const permitted = !!onlineManagedTarget(environments, scope)
   if (permitted) await this.readPendingIndex(scope, signal)
   return { manage: permitted, create: permitted, delete: permitted }
 }

@@ -51,8 +51,8 @@ onMounted(() => {
   resize = new ResizeObserver(scheduleMeasure)
   resize.observe(strip.value)
   // A late quota can wrap a second row while the transcript is resizing.
-  // Fold in the same mutation batch. Keep box observation on the next frame.
-  changes = new MutationObserver(measure)
+  // Measure once per frame, together with box changes.
+  changes = new MutationObserver(scheduleMeasure)
   for (const row of [primary.value, secondary.value]) {
     if (row) changes.observe(row, { childList: true, characterData: true, subtree: true })
   }
@@ -110,7 +110,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .status-strip {
   display: flex;
-  flex-wrap: wrap;
   align-items: start;
   gap: 1px 10px;
   min-width: 0;
@@ -154,7 +153,7 @@ onBeforeUnmount(() => {
   grid-column: 1 / -1;
   justify-self: start;
 }
-.status-strip:not([data-measuring]) .status-row-secondary {
+.status-wrapped:not([data-measuring]) .status-row-secondary {
   flex-wrap: wrap;
   row-gap: 0;
 }

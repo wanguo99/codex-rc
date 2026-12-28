@@ -170,6 +170,7 @@ function invalidation(t) {
     reset: add('reset'),
     forget: add('forget'),
     revoke: add('revoke'),
+    cancelPosition: add('cancel-position'),
   }
   const methods = useWorkspaceInvalidation(() => owners)
   const environment = useEnvironmentRuntime({}, methods.discardInputs)
@@ -189,6 +190,8 @@ function invalidation(t) {
     pendingSession: () => saved.value,
     dismissOpenSession: add('dismiss'),
     denyPendingTarget: add('deny-index'),
+    cancelDirectory: add('cancel-directory'),
+    revokePositions: add('revoke-positions'),
     forgetTerminal: add('terminal'),
     forgetTerminalTarget: add('terminals'),
     forgetUsage: add('usage'),
@@ -270,8 +273,10 @@ test('account change removes terminal previews and rejected uploads on that targ
   assert.equal(projection.restoredRow.value.thread.terminalSlots, undefined)
   assert.equal(projection.currentRow(other).thread.terminalSlots, 1)
   assert.deepEqual(events, [
+    ['revoke-positions', { target: 'a' }],
     ['terminals', 'a'],
     ['usage', 'a'],
+    ['cancel-position'],
     ['attachments'],
     ['cancel-upload'],
     ['retry'],
@@ -288,13 +293,15 @@ test('denial during a live refresh cancels first and dismisses only the affected
   assert.deepEqual(outgoing.value, [other])
   assert.deepEqual(events, [
     ['cancel'],
+    ['revoke-positions', { target: 'a' }],
     ['terminals', 'a'],
     ['usage', 'a'],
+    ['cancel-position'],
     ['attachments'],
     ['cancel-upload'],
     ['retry'],
     ['deny-index', 'a'],
-    ['reset'],
+    ['revoke', first],
     ['dismiss'],
     ['schedule'],
   ])
@@ -309,6 +316,7 @@ test('a failed page on the other target leaves the selected input, active upload
   assert.equal(drafts.draft(first), 'synthetic')
   assert.deepEqual(outgoing.value, [first, sibling, renewed])
   assert.deepEqual(events, [
+    ['revoke-positions', { target: 'b' }],
     ['terminals', 'b'],
     ['usage', 'b'],
     ['deny-index', 'b'],
@@ -335,7 +343,14 @@ test('per-thread revocation only erases that exact target, epoch and raw ID from
     assert.equal(projection.currentRow(item).loaded, true)
   }
   assert.match(error.value, /授权已变化/)
-  assert.deepEqual(events, [['locator', first], ['revoke', first], ['terminal', first], ['schedule']])
+  assert.deepEqual(events, [
+    ['cancel-directory', first],
+    ['revoke-positions', first],
+    ['locator', first],
+    ['revoke', first],
+    ['terminal', first],
+    ['schedule'],
+  ])
 })
 
 for (const action of ['rename', 'archive', 'unarchive', 'delete']) {

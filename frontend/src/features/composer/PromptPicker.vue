@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { rowDrag, type DragSlot } from '../../shared/browser/rowDrag'
+import { rowDrag, useDragLifetime, type DragSlot } from '../../shared/browser/rowDrag'
 import { composerText } from '../../domain/composer'
 import type { PromptLibrary } from '../../application/queries/promptLibrary'
 const props = defineProps<{
@@ -11,6 +11,7 @@ const props = defineProps<{
   libraryOnly?: boolean
 }>()
 const templates = defineModel<string[]>({ required: true })
+const dragLifetime = useDragLifetime(templates)
 const emit = defineEmits<{ sendTemplate: [text: string]; close: [] }>()
 const templateUnavailable = computed(
   () => !!props.templateLibrary && (!props.templateLibrary.ready.value || props.templateLibrary.busy.value),
@@ -144,6 +145,7 @@ function dragPrompt(e: PointerEvent, from: number) {
         movePrompt(from, to)
       }
     },
+    dragLifetime(),
   )
 }
 async function removeTemplate(index: number) {

@@ -65,6 +65,9 @@ export function useDockFocus(windows: Readonly<Ref<Entry[]>>, stack: Ref<HTMLEle
         panels.get(entry.key)?.focusPreview(true)
     })
   }
+  function ownsManualFocus(entry: Entry) {
+    return manualFocus?.scope === keyOf(entry.group.source.scope)
+  }
   function focusManual() {
     const intent = manualFocus
     if (!intent) return
@@ -115,6 +118,7 @@ export function useDockFocus(windows: Readonly<Ref<Entry[]>>, stack: Ref<HTMLEle
     restoreFocus,
     bringForward,
     beginManual,
+    ownsManualFocus,
     cancelManual,
     focusManual,
     clearFocus,

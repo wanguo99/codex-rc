@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { rowDrag, type DragSlot } from './shared/browser/rowDrag'
+import { rowDrag, useDragLifetime, type DragSlot } from './shared/browser/rowDrag'
 import { computed, nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './domain/session'
 import type { SessionStatusTone } from './domain/sessionStatus'
@@ -8,6 +8,7 @@ import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
 import type { QuickLifecycleAction } from './domain/lifecycle'
 type QuickAction = { disabled: boolean }
+const dragLifetime = useDragLifetime()
 const props = defineProps<{
   searchExcerpt?: string
   thread: ThreadSummary
@@ -104,6 +105,7 @@ function armDrag(event: PointerEvent) {
     (e) => emit('dragStart', e),
     (e, slot) => emit('dragMove', e, slot),
     (e, cancel) => (cancel ? emit('dragCancel', e) : emit('dragEnd', e)),
+    dragLifetime(),
   )
 }
 function reorderKey(event: KeyboardEvent, direction: number) {

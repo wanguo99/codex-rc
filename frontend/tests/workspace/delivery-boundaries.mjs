@@ -73,3 +73,54 @@ test('W17-052,083–084,117: reopening the same row never releases a delayed sen
     },
     { holdVersions: () => true },
   ))
+
+for (const cause of ['detached', 403, 404]) {
+  test(`W17-086 local previews require a verified control even after first paint · ${cause}`, () =>
+    withWorkspaceFixture(
+      async (ctx) => {
+        const { page, controls, versions } = ctx
+        page.setDefaultTimeout(9000)
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await select(ctx, '项目 A')
+        const input = page.getByLabel('会话消息输入')
+        const local = '合成未发消息'
+        const rejected = page.getByRole('button', { name: '发送失败', exact: true })
+        const text = page.locator('.transcript').getByText(local, { exact: true })
+        const history = page.locator('.chat').getByText('项目 A 最近消息', { exact: true })
+        controls.rejectNext = true
+        await input.fill(local)
+        await page.locator('button.send:enabled').click()
+        await rejected.waitFor()
+        await text.waitFor()
+        await history.waitFor()
+        await page.locator('.attach-button:enabled').waitFor()
+        await input.fill('可恢复的合成草稿')
+        const writes = ctx.commandWrites.length
+        const path = '**/targets/east/threads/shared/control'
+        if (cause === 'detached') controls.controlStatusOverride = { attached: false }
+        else await page.route(path, (route) => route.fulfill({ status: cause, json: { detail: 'denied' } }))
+        const check = page.waitForResponse(path)
+        versions.west.epoch = 'west-two'
+        ctx.publish()
+        assert.equal((await check).status(), cause === 'detached' ? 200 : cause)
+        await rejected.waitFor({ state: 'detached' })
+        assert.equal(await text.count(), 0)
+        assert.equal(await page.locator('button.send:enabled').count(), 0)
+        assert.equal(await history.isVisible(), true)
+        // Only the control became unavailable. A newly verified control may
+        // restore the preview without sending the operation a second time.
+        controls.controlStatusOverride = undefined
+        if (cause !== 'detached') await page.unroute(path)
+        const restored = page.waitForResponse(path)
+        versions.west.epoch = 'west-three'
+        ctx.publish()
+        assert.equal((await restored).status(), 200)
+        await rejected.waitFor()
+        await text.waitFor()
+        assert.equal(await input.inputValue(), '可恢复的合成草稿')
+        assert.equal(ctx.commandWrites.length, writes)
+      },
+      { personal: { revision: 1, settings: { autoInteractionPopup: false } } },
+    ))
+}

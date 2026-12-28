@@ -24,7 +24,7 @@ type Refresh = {
     stageTargets(allowed: Set<string>): void
     rememberInputTimes(live: ReadonlySet<string>): void
   }
-  reader: { selected: Readonly<Ref<SessionRef | null>>; reset(): void }
+  reader: { selected: Readonly<Ref<SessionRef | null>>; reset(): void; revoke(scope: SessionRef): void }
   recovery: Pick<RecoveryPort, 'confirmReadConnection'>
   notifications: Pick<ReturnType<typeof useWorkspaceNotifications>, 'target' | 'prune'>
   prefs: ScopedCache
@@ -74,7 +74,10 @@ export function workspaceRefresh(options: Refresh) {
     projection.retainTargets(allowed)
     pending.value = pending.value.filter((index) => allowed.has(index.target))
     const chosen = selected.value
-    if (chosen && !retained(chosen, environment.versions.value)) options.resetForReconnect()
+    // An offline environment may reconnect. Removal from the authorized
+    // membership is final, so it cannot flush a bookmark or keep a locator.
+    if (chosen && !manageable.has(chosen.target)) reader.revoke(chosen)
+    else if (chosen && !retained(chosen, environment.versions.value)) options.resetForReconnect()
     const saved = options.pendingSession()
     if (saved && !manageable.has(saved.target)) options.dismissOpenSession()
     if (
@@ -108,8 +111,10 @@ export function workspaceRefresh(options: Refresh) {
       selected.value &&
       sessionRefKey(chosen) === sessionRefKey(selected.value) &&
       !retained(chosen, versions)
-    )
-      reader.reset()
+    ) {
+      if (!manageable.has(chosen.target)) reader.revoke(chosen)
+      else reader.reset()
+    }
     return pageFailures.length === 0 && current()
   }
 }

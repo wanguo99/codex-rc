@@ -175,6 +175,18 @@ export function useSessionPagination(options: PaginationOptions) {
       if (page) void loadMore(page)
     }
   }
+  function cancelPage(scope: EnvironmentScope) {
+    const key = scopeKey(scope)
+    const read = paginationReads.get(scope.target)
+    if (read && scopeKey(read.scope) === key) {
+      read.controller.abort()
+      paginationReads.delete(scope.target)
+    }
+    interruptedDepths.delete(key)
+    queuedDuringRefresh.delete(key)
+    refreshAffordances.value = refreshAffordances.value.filter((page) => scopeKey(page) !== key)
+    if (!paginationReads.has(scope.target)) paginating.value.delete(scope.target)
+  }
   function cancelPagination() {
     cancelReads()
     finishPaginationRefresh()
@@ -204,6 +216,7 @@ export function useSessionPagination(options: PaginationOptions) {
     paginating,
     loadMore,
     scrollSessionList,
+    cancelPage,
     cancelPagination,
     pausePaginationForRefresh,
     finishPaginationRefresh,

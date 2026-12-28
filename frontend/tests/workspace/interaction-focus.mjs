@@ -374,3 +374,125 @@ for (const moveAway of [false, true]) {
     }),
   )
 }
+
+function assertNoReplies(ctx) {
+  assert.deepEqual([ctx.windowWrites, ctx.interactionWrites, ctx.commandWrites], [[], [], []])
+}
+
+test('W18-276/278 an unrelated search field keeps both focus and selection when approval arrives', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, updateAttention } = ctx
+    page.setDefaultTimeout(6000)
+    updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await page.getByRole('button', { name: '搜索会话', exact: true }).click()
+    const search = page.getByRole('textbox', { name: '搜索会话', exact: true })
+    const accept = page.getByRole('button', { name: '同意本次', exact: true })
+    for (const text of ['', '项目']) {
+      await search.fill(text)
+      await search.selectText()
+      updateAttention(true, text ? 'filled' : 'empty')
+      await accept.waitFor()
+      await tick(page)
+      assert.ok(await accept.isEnabled())
+      assert.ok(await focused(search))
+      assert.equal(await search.inputValue(), text)
+      assert.deepEqual(await search.evaluate((el) => [el.selectionStart, el.selectionEnd]), [0, text.length])
+      updateAttention(false)
+      await accept.waitFor({ state: 'detached' })
+      assertNoReplies(ctx)
+    }
+  }))
+
+for (const key of ['click', 'Enter', 'Space']) {
+  test('W18-555/556/557 approval preview focuses its own accept without submitting · ' + key, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, controls, b } = ctx
+      page.setDefaultTimeout(6000)
+      const requests = ['first', 'second'].map((id) => ({
+        key: id,
+        title: id,
+        method: 'item/commandExecution/requestApproval',
+        command: 'echo ' + id,
+        cwd: '/fixture/project',
+        reason: '',
+        submitted: false,
+        options: ['accept', 'decline'],
+        contextIncomplete: false,
+      }))
+      controls.windowFixtures = { east: [], west: requests }
+      b.pendingKeys = requests.map((item) => item.key)
+      b.pendingCount = requests.length
+      await loginWorkspace(ctx)
+      const preview = page.locator('.interaction-stack-preview')
+      const context = page.locator('.interaction-banner-context')
+      const accept = page.getByRole('button', { name: '同意本次', exact: true })
+      await context.filter({ hasText: 'echo first' }).waitFor()
+      assert.ok(await focused(accept))
+      if (key === 'click') await preview.click()
+      else await preview.press(key)
+      await context.filter({ hasText: 'echo second' }).waitFor()
+      await tick(page)
+      assert.ok(await accept.isEnabled())
+      assert.ok(await focused(accept))
+      assert.equal(await page.locator('.interaction-expanded').count(), 0)
+      assertNoReplies(ctx)
+      await page.keyboard.press('Escape')
+      await context.filter({ hasText: 'echo first' }).waitFor()
+      await tick(page)
+      assert.ok(await focused(accept))
+      assertNoReplies(ctx)
+    }),
+  )
+}
+
+for (const move of [false, true]) {
+  test('W18-565/566/567 an approval replacing a loading card respects the new focus · ' + move, () =>
+    withWorkspaceFixture(async (ctx) => {
+      const { page, updateAttention } = ctx
+      page.setDefaultTimeout(7000)
+      updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      const opener = page.getByRole('button', { name: '快捷处理 项目 B', exact: true })
+      const other = page.getByRole('button', { name: '搜索会话', exact: true })
+      const path = '**/targets/west/threads/shared/interactions'
+      const gate = Promise.withResolvers()
+      await page.route(path, async (route) => {
+        await gate.promise
+        await route.fallback()
+      })
+      const loading = page.waitForRequest(path)
+      try {
+        updateAttention(true, 'later')
+        await loading
+        await opener.focus()
+        assert.ok(await focused(opener))
+        await opener.click()
+        const banner = page.locator('.interaction-banner-main')
+        await banner.waitFor()
+        await tick(page)
+        assert.match(await page.locator('.interaction-dock').innerText(), /正在核对请求/)
+        assert.ok(await focused(banner))
+        if (move) {
+          await other.focus()
+          assert.ok(await focused(other))
+        }
+        await page.evaluate(() => {
+          window.acceptFocused = false
+          document.addEventListener('focusin', (event) => {
+            if (event.target.matches('.interaction-banner-buttons .primary')) window.acceptFocused = true
+          })
+        })
+      } finally {
+        gate.resolve()
+      }
+      const accept = page.getByRole('button', { name: '同意本次', exact: true })
+      await accept.waitFor()
+      await tick(page)
+      assert.ok(await accept.isEnabled())
+      assert.equal(await page.evaluate(() => window.acceptFocused), !move)
+      assert.ok(await focused(move ? other : accept))
+      assertNoReplies(ctx)
+    }),
+  )
+}

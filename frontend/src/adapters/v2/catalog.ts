@@ -4,14 +4,13 @@ import { normalizeThread } from './sessions'
 import { mergeActiveCatalog, type CatalogQuery, type CatalogPage } from '../../domain/environment'
 import type { EnvironmentScope, SessionRef } from '../../domain/scope'
 import type { SessionTimes } from '../../domain/session'
-import { get, getWorkspace, targetPath, threadPath, checkThread } from './requests'
+import { get, getWorkspace, targetPath, threadPath, checkThread, matchesEnvironment } from './requests'
 
 const CATALOG_PAGE_SIZE = 30
 
 export async function scanCatalog(scope: EnvironmentScope) {
   const result = await request<Schema<'TargetScan'>>('/api/v2' + targetPath(scope.target) + '/scan', {})
-  if (result.targetId !== scope.target || result.epoch !== scope.epoch)
-    throw new Error('扫描期间连接已变化。')
+  if (!matchesEnvironment(scope, result)) throw new Error('扫描期间连接已变化。')
 }
 
 async function targetPage(target: string, query: CatalogQuery, cursor: string | null, signal: AbortSignal) {
