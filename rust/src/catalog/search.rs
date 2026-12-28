@@ -100,7 +100,7 @@ impl Budget {
     }
 }
 
-fn text(item: &Value) -> Cow<'_, str> {
+pub(super) fn text(item: &Value) -> Cow<'_, str> {
     if item["type"] == "userMessage" {
         let mut result = String::new();
         for (i, part) in item["content"].as_array().into_iter().flatten().enumerate() {

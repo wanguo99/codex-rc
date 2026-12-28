@@ -2,11 +2,48 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from functools import cache
 import json
+from unittest.mock import patch
 
-from rust_diff import check
+from pydantic import TypeAdapter, ValidationError
+
+from codex_rc import events
+from rust_diff import ROOT, check
 from rust_fixture import ACTIVE, SAVED, CHILD, TURN, eventually, success
 from test_rust_active_catalog import FIRST, LAST, Directory, main
+
+
+@cache
+def event_model():
+    # The outbound union is local to the reference schema exporter. Retain
+    # its actual adapter in this test process, without touching either service.
+    adapters = []
+
+    def capture(annotation):
+        model = TypeAdapter(annotation)
+        adapters.append(model)
+        return model
+
+    with patch.object(events, "TypeAdapter", capture):
+        generated = events.event_contract("v2")
+    frozen = json.loads((ROOT / "docs/events-v2.json").read_text(encoding="utf-8"))
+    for schema in (generated, frozen):
+        # Python may intern a Literal with the same members in a different order.
+        mode = schema["$defs"]["LiveCollaboration"]["properties"]["mode"]
+        mode["anyOf"][0]["enum"].sort()
+    check(len(adapters) == 1 and generated == frozen, "event contract differs from the checked-in schema")
+    return adapters[0]
+
+
+def validated(raw):
+    frame = json.loads(raw)
+    try:
+        event_model().validate_python(frame, strict=True)
+    except ValidationError as exc:
+        failures = [(row["loc"], row["type"]) for row in exc.errors(include_input=False)]
+        raise AssertionError(("v2 event", failures)) from None
+    return frame
 
 
 class Live(Directory):
@@ -62,7 +99,7 @@ class Stream:
     async def read(self):
         raw = await asyncio.wait_for(self.ws.recv(), 5)
         check(len(raw.encode()) <= 256 * 1024, "unbounded live frame")
-        frame = json.loads(raw)
+        frame = validated(raw)
         check(frame["schemaVersion"] == 2, "event schema")
         return frame
 

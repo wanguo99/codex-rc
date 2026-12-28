@@ -69,7 +69,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/targets/{target}/threads/{id}/delete-diagnostics", DeleteCheck),
     (Method::PATCH, "/targets/{target}/threads/{id}/goal", Refuse),
     (Method::POST, "/targets/{target}/threads/{id}/interrupt", Refuse),
-    (Method::GET, "/targets/{target}/threads/{id}/items/{item_id}", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/models", Models),
     (Method::GET, "/targets/{target}/threads/{id}/permission-profiles", Profiles),
     (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
@@ -93,6 +92,7 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[
+            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/items/{item_id}","missing":["images"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["archived","section","children","goal","plan","planConfirmedAt","lastPlan","lastPlanConfirmedAt","proposal","proposalPending","adoptedProposal"]},
             {"method":"POST","path":"/api/v2/targets/{target}/threads/{id}/messages","missing":["files","images"]},

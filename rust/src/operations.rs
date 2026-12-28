@@ -707,6 +707,7 @@ fn created(l: &Live, row: &Value, cwd: &str) -> Api<String> {
     let mut t = Thread::new(row);
     t.attached = true;
     t.created_here = true;
+    t.confirm_creation();
     book.threads.insert(id.into(), t);
     book.changed();
     Ok(id.to_owned())

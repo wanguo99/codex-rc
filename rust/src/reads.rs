@@ -56,6 +56,7 @@ pub enum Kind {
     Native,
     Snapshot,
     Transcript,
+    Item,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -135,22 +136,28 @@ impl Refusal {
         if reason == Reason::TooLarge {
             return rpc::HISTORY_TOO_LARGE.into();
         }
-        let message = if kind == Kind::Transcript {
-            match reason {
-                Reason::Timeout => "历史消息读取超时，请稍后重试。",
-                Reason::Rpc(_) => "历史消息暂时无法从 Codex 获取，请稍后重试。",
-                Reason::ItemsUnavailable => "历史消息暂不支持按条分页读取，请稍后重试。",
-                Reason::InvalidResponse => "历史消息返回格式异常，请稍后重试。",
-                Reason::Identity => "历史消息读取时未能核实 Codex 账号，请稍后重试。",
-                Reason::Transport => "历史消息读取连接暂时不可用，请稍后重试。",
-                Reason::Socket => "历史消息读取通道无法打开 Codex 控制套接字，请稍后重试。",
-                Reason::Proxy => "历史消息读取通道无法打开 Codex 代理，请稍后重试。",
-                Reason::Handshake => "历史消息读取通道与 Codex 握手未完成，请稍后重试。",
-                Reason::Retiring => "历史消息读取通道仍在释放，请稍后重试。",
-                Reason::TooLarge => unreachable!(),
-            }
-        } else {
-            "暂时无法读取此环境的 Codex 数据。"
+        // Fault text must be static and must never include native response data.
+        macro_rules! message {
+            ($resource:literal) => {
+                match reason {
+                    Reason::Timeout => concat!($resource, "读取超时，请稍后重试。"),
+                    Reason::Rpc(_) => concat!($resource, "暂时无法从 Codex 获取，请稍后重试。"),
+                    Reason::ItemsUnavailable => concat!($resource, "暂不支持按条分页读取，请稍后重试。"),
+                    Reason::InvalidResponse => concat!($resource, "返回格式异常，请稍后重试。"),
+                    Reason::Identity => concat!($resource, "读取时未能核实 Codex 账号，请稍后重试。"),
+                    Reason::Transport => concat!($resource, "读取连接暂时不可用，请稍后重试。"),
+                    Reason::Socket => concat!($resource, "读取通道无法打开 Codex 控制套接字，请稍后重试。"),
+                    Reason::Proxy => concat!($resource, "读取通道无法打开 Codex 代理，请稍后重试。"),
+                    Reason::Handshake => concat!($resource, "读取通道与 Codex 握手未完成，请稍后重试。"),
+                    Reason::Retiring => concat!($resource, "读取通道仍在释放，请稍后重试。"),
+                    Reason::TooLarge => unreachable!(),
+                }
+            };
+        }
+        let message = match kind {
+            Kind::Transcript => message!("历史消息"),
+            Kind::Item => message!("消息详情"),
+            _ => "暂时无法读取此环境的 Codex 数据。",
         };
         Self(
             Fault(
@@ -275,6 +282,8 @@ mod tests {
             assert_eq!(refusal.0.1, "TARGET_READ_UNAVAILABLE");
             assert!(refusal.0.2.starts_with("历史消息") && refusal.0.2.contains(detail));
             assert_eq!(refusal.1.reason, Some(reason));
+            let item = Refusal::unavailable(Kind::Item, reason);
+            assert_eq!(item.0.2, refusal.0.2.replacen("历史消息", "消息详情", 1));
         }
         let huge = Refusal::unavailable(Kind::Transcript, Reason::TooLarge);
         assert_eq!(huge.0.0, StatusCode::CONFLICT);

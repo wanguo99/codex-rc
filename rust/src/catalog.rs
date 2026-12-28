@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
 mod aggregate;
 mod control;
+mod detail;
 pub(crate) mod history;
 mod index;
 use index::history_page;
@@ -312,6 +313,7 @@ async fn attach_inner(
     }
     t.complete_attachment(
         &data,
+        &response,
         first,
         resume_sequence,
         turns_sequence.unwrap_or(resume_sequence),
@@ -551,6 +553,10 @@ pub fn routes() -> Router<App> {
         .route(
             "/targets/{target}/threads/{id}/turns/{turn_id}/activity",
             get(history::activity),
+        )
+        .route(
+            "/targets/{target}/threads/{id}/items/{item_id}",
+            get(detail::item),
         )
         .route(
             "/targets/{target}/threads/{id}/history-search",

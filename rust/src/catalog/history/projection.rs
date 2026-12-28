@@ -6,6 +6,11 @@ use std::io::{self, Write};
 
 const PAGE_BYTES: usize = 256 * 1024;
 const RESERVED: usize = 48 * 1024;
+const ITEM_TOO_LONG: crate::web::Fault = crate::web::Fault(
+    axum::http::StatusCode::CONFLICT,
+    "HTTP_409",
+    "会话项目元数据超出读取预算。",
+);
 const TOO_LONG: crate::web::Fault = crate::web::Fault(
     axum::http::StatusCode::CONFLICT,
     "HTTP_409",
@@ -41,14 +46,14 @@ pub(crate) fn timestamp(value: &Value) -> Option<u64> {
     value.as_u64().filter(|n| *n <= 8_640_000_000_000_000)
 }
 
-pub(super) fn is_tool(value: &Value) -> bool {
+pub(crate) fn is_tool(value: &Value) -> bool {
     matches!(
         value["type"].as_str(),
         Some("commandExecution" | "fileChange" | "mcpToolCall")
     )
 }
 
-pub(super) fn turn(meta: &Value) -> Value {
+pub(crate) fn turn(meta: &Value) -> Value {
     let start = meta["startedAt"].as_i64();
     let end = meta["completedAt"].as_i64();
     let duration = if meta["status"] == "completed" && end.is_some_and(|v| v > 0) {
@@ -103,19 +108,26 @@ fn actions(item: &Value) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn display(item: &Value, limit: usize) -> Api<Option<Value>> {
+/// Keep native roles and stream placeholders in the cache. Only a client
+/// projection may turn a plan into a reply or divide a page's byte budget.
+pub(crate) fn cached(item: &Value) -> Api<Option<Value>> {
+    let Ok(id) = ident(&item["id"]) else {
+        return Ok(None);
+    };
     let kind = item["type"].as_str().unwrap_or_default();
-    let mut row = json!({"id":item["id"],"type":kind,"status":item["status"].as_str(),
-        "startedAtMs":timestamp(&item["startedAtMs"]),"completedAtMs":timestamp(&item["completedAtMs"])});
+    let mut row = json!({"id":id,"type":kind,"status":item["status"].as_str()});
+    for key in ["startedAtMs", "completedAtMs"] {
+        if let Some(time) = timestamp(&item[key]) {
+            row[key] = json!(time);
+        }
+    }
     match kind {
         "agentMessage" | "plan" => {
-            row["type"] = json!("agentMessage");
-            field(
-                &mut row,
-                "text",
-                item["text"].as_str().unwrap_or_default(),
-                30000,
-            );
+            let text = item["text"].as_str().unwrap_or_default();
+            field(&mut row, "text", text, 30000);
+            if kind == "agentMessage" {
+                row["contentVersion"] = json!(sessions::content_version(id, text));
+            }
         }
         "userMessage" => {
             let Some(parts) = item["content"].as_array() else {
@@ -146,7 +158,10 @@ pub(super) fn display(item: &Value, limit: usize) -> Api<Option<Value>> {
             if !images.is_empty() {
                 row["imageLines"] = json!(images);
             }
-            if let Some(client) = item["clientId"].as_str() {
+            if let Some(client) = item["clientId"]
+                .as_str()
+                .or_else(|| item["clientUserMessageId"].as_str())
+            {
                 row["clientId"] = json!(client);
             }
         }
@@ -204,16 +219,26 @@ pub(super) fn display(item: &Value, limit: usize) -> Api<Option<Value>> {
         }
         _ => return Ok(None),
     }
-    if !is_tool(item) && row["text"] == "" {
+    Ok(Some(row))
+}
+
+pub(super) fn display(item: &Value, limit: usize) -> Api<Option<Value>> {
+    let Some(mut row) = cached(item)? else {
+        return Ok(None);
+    };
+    if !is_tool(&row) && row["text"] == "" {
         return Ok(None);
     }
-    fit(&mut row, (PAGE_BYTES - RESERVED) / limit)?;
+    if row["type"] == "plan" {
+        row["type"] = json!("agentMessage");
+    }
+    fit(&mut row, (PAGE_BYTES - RESERVED) / limit.max(1))?;
     Ok(Some(row))
 }
 
 // Divide free space between text and output, reallocating a short field's
 // unused share to its sibling. Escaped control characters cost up to 6 bytes.
-fn fit(row: &mut Value, limit: usize) -> Api<()> {
+pub(crate) fn fit(row: &mut Value, limit: usize) -> Api<()> {
     if bytes(row)? <= limit {
         return Ok(());
     }
@@ -251,7 +276,7 @@ fn fit(row: &mut Value, limit: usize) -> Api<()> {
         left -= used;
     }
     if bytes(row)? > limit {
-        return Err(TOO_LONG);
+        return Err(ITEM_TOO_LONG);
     }
     Ok(())
 }
@@ -259,6 +284,66 @@ fn fit(row: &mut Value, limit: usize) -> Api<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_keep_native_identity_and_only_shorten_the_rendered_copy() {
+        let raw = json!({"type":"plan","id":"t","text":"汉🙂".repeat(20000)});
+        let cache = cached(&raw).unwrap().unwrap();
+        assert_eq!(cache["type"], "plan");
+        assert_eq!(cache["text"].as_str().unwrap().chars().count(), 30000);
+        let view = display(&raw, 30).unwrap().unwrap();
+        assert_eq!(view["type"], "agentMessage");
+        assert!(view.get("contentVersion").is_none());
+        assert!(view["text"].as_str().unwrap().len() < cache["text"].as_str().unwrap().len());
+        let pending = json!({"type":"agentMessage","id":"stream","text":""});
+        assert!(cached(&pending).unwrap().is_some());
+        assert!(display(&pending, 30).unwrap().is_none());
+        let agent = json!({"type":"agentMessage","id":"m","text":"x".repeat(32000)});
+        let shown = display(&agent, 30).unwrap().unwrap();
+        assert_eq!(
+            shown["contentVersion"],
+            sessions::content_version("m", &"x".repeat(32000))
+        );
+        assert!(shown.get("startedAtMs").is_none());
+    }
+
+    #[test]
+    fn missing_or_bad_ids_are_not_anchors_and_echoes_never_override_native_ids() {
+        let mut user = json!({"id":"native","type":"userMessage","clientUserMessageId":"echo",
+            "content":[{"type":"text","text":"[image]"},{"type":"image","url":"private"}]});
+        let cache = cached(&user).unwrap().unwrap();
+        assert_eq!(cache["id"], "native");
+        assert_eq!(cache["clientId"], "echo");
+        assert_eq!(cache["imageLines"], json!([1]));
+        user["clientId"] = json!("explicit");
+        assert_eq!(cached(&user).unwrap().unwrap()["clientId"], "explicit");
+        for bad in [
+            json!(null),
+            json!("x".repeat(129)),
+            json!(""),
+            json!(false),
+            json!(
+                "line
+break"
+            ),
+        ] {
+            user["id"] = bad;
+            assert!(cached(&user).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn metadata_errors_do_not_consume_an_anchor() {
+        let mut item = json!({"id":"i","type":"agentMessage","text":"a","status":"z".repeat(9000)});
+        assert_eq!(display(&item, 30), Err(ITEM_TOO_LONG));
+        item["status"] = json!("completed");
+        assert_eq!(display(&item, 30).unwrap().unwrap()["id"], "i");
+        let page = json!({"turns":[],"padding":"x".repeat(PAGE_BYTES-64)});
+        assert!(check_page(&page).is_ok());
+        let mut full = page;
+        full["nextCursor"] = json!("cursor".repeat(50));
+        assert_eq!(check_page(&full), Err(TOO_LONG));
+    }
 
     #[test]
     fn escaped_utf8_is_counted_after_projection() {
@@ -291,17 +376,17 @@ mod tests {
         assert_eq!(item["text"], "A\nB\n[image]\n[localImage]");
         assert_eq!(item["imageLines"], json!([2]));
         assert!(!item.to_string().contains("private"));
-        let mcp = json!({"type":"mcpToolCall","server":"x","tool":"y","arguments":"private","result":{"content":"private"}});
+        let mcp = json!({"id":"m","type":"mcpToolCall","server":"x","tool":"y","arguments":"private","result":{"content":"private"}});
         let tool = display(&mcp, 30).unwrap().unwrap();
         assert_eq!(tool["text"], "x/y");
         assert!(!tool.to_string().contains("private"));
         assert!(
-            display(&json!({"type":"reasoning","text":"private"}), 30)
+            display(&json!({"id":"r","type":"reasoning","text":"private"}), 30)
                 .unwrap()
                 .is_none()
         );
         assert!(
-            display(&json!({"type":"agentMessage","text":""}), 30)
+            display(&json!({"id":"a","type":"agentMessage","text":""}), 30)
                 .unwrap()
                 .is_none()
         );

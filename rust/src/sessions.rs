@@ -5,7 +5,13 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 mod attachment;
+mod collaboration;
+mod live;
+#[cfg(test)]
+mod live_tests;
+mod notice;
 mod preview;
+pub(crate) use preview::content_version;
 
 pub fn ident(v: &Value) -> Api<&str> {
     v.as_str()
@@ -82,62 +88,6 @@ pub fn valid(v: &Value, id: &str) -> bool {
     v["id"] == id && metadata(v) && root(v)
 }
 
-fn cropped(text: &str, max: usize) -> String {
-    text[..text.floor_char_boundary(text.len().min(max))].to_owned()
-}
-
-/// A small allowlist prevents forwarding raw tool payloads, images, URLs,
-/// local file references, private reasoning or provider credentials.
-pub fn item(row: &Value) -> Option<Value> {
-    let id = ident(&row["id"]).ok()?;
-    let kind = row["type"].as_str()?;
-    let text = match kind {
-        "userMessage" => row["content"]
-            .as_array()?
-            .iter()
-            .filter_map(|c| {
-                if c["type"] == "text" {
-                    c["text"].as_str()
-                } else if c["type"] == "image" || c["type"] == "localImage" {
-                    Some("[图片]")
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n"),
-        "agentMessage" | "plan" => row["text"].as_str()?.to_owned(),
-        "commandExecution" => row["command"].as_str().unwrap_or("").to_owned(),
-        "fileChange" => row["changes"]
-            .as_array()?
-            .iter()
-            .filter_map(|r| r["path"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => return None,
-    };
-    let mut value = json!({"id":id,"type":kind,"text":cropped(&text,60000),"truncatedText":text.len()>60000,
-        "status":row["status"].as_str(),"startedAtMs":row["startedAtMs"].as_i64(),"completedAtMs":row["completedAtMs"].as_i64()});
-    if kind == "userMessage" {
-        value["clientId"] = json!(
-            row["clientId"]
-                .as_str()
-                .or(row["clientUserMessageId"].as_str())
-        );
-    }
-    Some(value)
-}
-
-pub fn turn(row: &Value) -> Api<Value> {
-    let mut result = json!({"id":ident(&row["id"])?,"status":row["status"].as_str().ok_or(NATIVE)?,
-        "startedAt":row["startedAt"].as_i64(),"completedAt":row["completedAt"].as_i64(),
-        "durationMs":row["durationMs"].as_i64(),"items":[]});
-    if let Some(items) = row["items"].as_array() {
-        result["items"] = json!(items.iter().filter_map(item).collect::<Vec<_>>());
-    }
-    Ok(result)
-}
-
 // Count only concrete native activity IDs. No tool output or approval data
 // is put on the live message channel to implement this hint.
 #[derive(Default)]
@@ -174,9 +124,14 @@ pub struct Thread {
     // Retain the result of testing the complete row before stripping them.
     native_root: bool,
     pub meta: Value,
-    // An older catalog reply cannot overwrite a live settings notification.
     // Retain only metadata needed by the public thread summary.
     observed_settings: serde_json::Map<String, Value>,
+    mode_revision: Option<String>,
+    initial_created: Option<f64>,
+    retry: Option<String>,
+    // A metadata refresh may be older than turn/started. Keep the native
+    // lifecycle for live display separate from the write admission checks.
+    live_current: Option<String>,
     pub attached: bool,
     attachment: attachment::State,
     /// Proven by thread/start on this exact connection until the first catalog entry.
@@ -188,7 +143,7 @@ pub struct Thread {
     turns: VecDeque<Value>,
     activities: VecDeque<Activities>,
     preview: preview::Recent,
-    // Keep only the failed turn ID. Raw native error text stays out of projections.
+    // Quota recovery requires a typed native error. Display text alone is never sufficient.
     quota_failure_turn: Option<String>,
     pub version: u64,
     pub tokens: u64,
@@ -206,6 +161,10 @@ impl Thread {
             native_root: false,
             meta: Value::Null,
             observed_settings: Default::default(),
+            mode_revision: None,
+            initial_created: None,
+            retry: None,
+            live_current: None,
             attached: false,
             attachment: Default::default(),
             created_here: false,
@@ -250,6 +209,7 @@ impl Thread {
             self.active = None;
             self.started = None;
         }
+        self.metadata_settings(raw);
         let native_root = root(raw);
         if self.meta != meta || self.native_root != native_root {
             self.version += 1;
@@ -353,13 +313,15 @@ impl Thread {
             "gitBranch":d["gitInfo"]["branch"],
             "status":if self.discovered(){d["status"]["type"].as_str().unwrap_or("notLoaded")}else{"notLoaded"},
             "flags":if self.discovered(){d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
-            "updatedAt":self.preview.activity(d["updatedAt"].as_f64().unwrap_or_default()),"initialCreatedAt":d["createdAt"].as_i64(),
+            "updatedAt":self.preview.activity(d["updatedAt"].as_f64().unwrap_or_default()),"initialCreatedAt":self.initial_created,
             "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"attachNote":self.attach_note(),
             "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_input(),
             "needsAttention":attention,"blockingAttention":attention,"pendingCount":keys.len(),"pendingKeys":keys,
             "pendingUncertain":self.uncertain||(self.waiting()&&keys.is_empty()),
             "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
             "collaborationMode":if self.attached {self.input_mode()} else {None},
+            "modeRevision":if self.attached {self.mode_revision.as_deref()} else {None},
+            "actualModel":self.projected_active().and_then(|id|self.turns.iter().find(|t|t["id"]==id)).and_then(|t|t["actualModel"].as_str()),
             "lastInputAt":self.last_input(),
             "lastMessage":last,"lastMessageAt":at,"lastAgentVersion":version})
     }
@@ -456,33 +418,27 @@ impl Thread {
             && first["status"] == "inProgress"
             && (!self.attached || self.meta["status"]["type"] == "active")
         {
+            if self.projected_active() != Some(turn_id) {
+                self.retry = None;
+            }
+            self.live_current = Some(turn_id.to_owned());
             self.active = Some(turn_id.to_owned());
             self.started = first["startedAt"].as_i64();
         }
+        if latest && first["status"] != "inProgress" && self.projected_active() == Some(turn_id) {
+            self.live_current = None;
+            self.retry = None;
+        }
         self.activities(turn_id).partial = first["truncatedItems"] == true;
-        if let Some(items) = first["items"].as_array() {
-            for row in items {
-                self.observe_item(turn_id, row);
-            }
-        }
-        let mut live = turn(first)?;
-        if !self.turns.iter().any(|t| t["id"] == turn_id) {
-            self.preview.observe_turn(turn_id, first);
-        }
-        let rows = live["items"].as_array_mut().unwrap();
-        rows.retain(|item| item["type"] == "agentMessage" || item["type"] == "userMessage");
-        rows.drain(0..rows.len().saturating_sub(15));
-        if let Some(existing) = self.turns.iter_mut().find(|t| t["id"] == turn_id) {
-            existing["status"] = live["status"].take();
-        } else {
-            *self.current(turn_id) = live;
-        }
+        self.absorb(turn_id, first, first["status"].as_str().ok_or(NATIVE)?);
+        self.tokens += 1;
         if latest {
             self.record_quota_failure(turn_id, first);
         }
         Ok(())
     }
     fn current(&mut self, id: &str) -> &mut Value {
+        self.initial_created = None;
         if let Some(idx) = self.turns.iter().position(|t| t["id"] == id) {
             return &mut self.turns[idx];
         }
@@ -493,10 +449,15 @@ impl Thread {
             .push_back(json!({"id":id,"status":"inProgress","items":[]}));
         self.turns.back_mut().unwrap()
     }
+    #[cfg(test)]
     pub fn live_turns(&self) -> Vec<Value> {
         self.turns.iter().cloned().collect()
     }
     fn apply(&mut self, method: &str, p: &Value) -> bool {
+        if p.get("threadId").is_some_and(|id| *id != self.meta["id"]) {
+            return false;
+        }
+        let progress = self.progress(method, p);
         match method {
             "thread/name/updated" => {
                 let name = p["threadName"]
@@ -512,37 +473,21 @@ impl Thread {
                 if p["threadId"] != self.meta["id"] {
                     return false;
                 }
-                let Some(settings) = p["threadSettings"].as_object() else {
+                self.observe_settings(&p["threadSettings"], false);
+            }
+            "model/rerouted" => {
+                let (Ok(id), Some(model)) = (
+                    ident(&p["turnId"]),
+                    p["toModel"]
+                        .as_str()
+                        .filter(|v| !v.is_empty() && v.chars().count() <= 256),
+                ) else {
                     return false;
                 };
-                let mut changed = false;
-                for (native, field) in [
-                    ("model", "model"),
-                    ("modelProvider", "modelProvider"),
-                    ("effort", "reasoningEffort"),
-                ] {
-                    if let Some(value) = settings.get(native)
-                        && (value.is_string() || value.is_null())
-                        && self.observed_settings.get(field) != Some(value)
-                    {
-                        self.observed_settings.insert(field.into(), value.clone());
-                        changed = true;
-                    }
-                }
-                if let Some(mode) = settings.get("collaborationMode") {
-                    let name = mode["mode"]
-                        .as_str()
-                        .filter(|v| matches!(*v, "default" | "plan"));
-                    let value = json!(name);
-                    if self.observed_settings.get("collaborationMode") != Some(&value) {
-                        self.observed_settings
-                            .insert("collaborationMode".into(), value);
-                        changed = true;
-                    }
-                }
-                if !changed {
+                let Some(t) = self.turns.iter_mut().find(|t| t["id"] == id) else {
                     return false;
-                }
+                };
+                t["actualModel"] = json!(model);
             }
             "thread/status/changed" => {
                 if !matches!(
@@ -554,6 +499,7 @@ impl Thread {
                 self.meta["status"] = p["status"].clone();
                 if self.meta["status"]["type"] != "active" {
                     self.active = None;
+                    self.retry = None;
                     self.started = None;
                 }
             }
@@ -565,6 +511,11 @@ impl Thread {
                 self.observed_turn = true;
                 let opening = method == "turn/started";
                 if opening {
+                    if self.live_current.as_deref() != Some(id) {
+                        self.live_current = Some(id.into());
+                        self.retry = None;
+                    }
+                    self.mode_activity();
                     self.quota_failure_turn = None;
                     self.active = Some(id.into());
                     self.started = t["startedAt"].as_i64();
@@ -577,79 +528,37 @@ impl Thread {
                         self.meta["status"] = json!({"type":"idle"});
                     }
                 }
-                self.dispatching = false;
-                self.preview.observe_turn(id, t);
-                let live = self.current(id);
-                live["status"] = json!(t["status"].as_str().unwrap_or(if opening {
-                    "inProgress"
-                } else {
-                    "completed"
-                }));
-                for key in ["startedAt", "completedAt", "durationMs"] {
-                    if t[key].is_i64() {
-                        live[key] = t[key].clone();
-                    }
+                if !opening && self.live_current.as_deref() == Some(id) {
+                    self.live_current = None;
+                    self.retry = None;
                 }
+                self.dispatching = false;
+                self.absorb(
+                    id,
+                    t,
+                    t["status"].as_str().unwrap_or(if opening {
+                        "inProgress"
+                    } else {
+                        "completed"
+                    }),
+                );
                 if !opening {
                     self.record_quota_failure(id, t);
                 }
             }
             "item/started" | "item/completed" => {
-                let Ok(id) = ident(&p["turnId"]) else {
-                    return false;
-                };
-                self.observe_item(id, &p["item"]);
-                if matches!(
-                    p["item"]["type"].as_str(),
-                    Some("agentMessage" | "userMessage")
-                ) && let Some(row) = item(&p["item"])
-                {
-                    self.preview
-                        .notify(id, &p["item"], p, method == "item/completed");
-                    let items = self.current(id)["items"].as_array_mut().unwrap();
-                    if let Some(old) = items.iter_mut().find(|v| v["id"] == row["id"]) {
-                        *old = row;
-                    } else {
-                        if items.len() >= 15 {
-                            items.remove(0);
-                        }
-                        items.push(row);
-                    }
+                if !self.received_item(p, method == "item/completed") {
+                    return progress;
                 }
             }
-            "item/agentMessage/delta" => {
-                let (Ok(id), Ok(item_id), Some(delta)) = (
-                    ident(&p["turnId"]),
-                    ident(&p["itemId"]),
-                    p["delta"].as_str(),
-                ) else {
-                    return false;
-                };
-                if !self.preview.delta(id, item_id, delta) {
-                    return false;
-                }
-                let items = self.current(id)["items"].as_array_mut().unwrap();
-                if !items.iter().any(|v| v["id"] == item_id) {
-                    if items.len() >= 15 {
-                        items.remove(0);
-                    }
-                    items.push(json!({"type":"agentMessage","id":item_id,"text":""}));
-                }
-                if let Some(entry) = items
-                    .iter_mut()
-                    .find(|v| v["id"] == item_id && v["type"] == "agentMessage")
-                    && let Value::String(text) = &mut entry["text"]
-                {
-                    let count = (60000 - text.len()).min(delta.len());
-                    text.push_str(&delta[..delta.floor_char_boundary(count)]);
-                    if count < delta.len() {
-                        entry["truncatedText"] = json!(true);
-                    }
+            "item/agentMessage/delta" | "item/plan/delta" | "item/commandExecution/outputDelta" => {
+                if !self.append_delta(method, p) {
+                    return progress;
                 }
                 self.tokens += 1;
                 return true;
             }
-            _ => return false,
+            _ => return progress,
         }
         self.tokens += 1;
         self.version += 1;
@@ -815,7 +724,16 @@ impl Book {
             if !t.apply(method, p) {
                 return false;
             }
-            if method == "item/agentMessage/delta" {
+            if matches!(
+                method,
+                "item/agentMessage/delta"
+                    | "item/plan/delta"
+                    | "item/commandExecution/outputDelta"
+                    | "error"
+                    | "item/reasoning/textDelta"
+                    | "item/reasoning/summaryTextDelta"
+                    | "item/reasoning/summaryPartAdded"
+            ) {
                 return true;
             }
         }
@@ -899,7 +817,7 @@ mod tests {
 
     fn quota_failure() -> Value {
         json!({"id":"failed","status":"failed","error":{
-            "codexErrorInfo":"usageLimitExceeded","message":"fixture-private-error"
+            "codexErrorInfo":"usageLimitExceeded","message":"Authorization: Bearer fixture-private-error"
         }})
     }
 

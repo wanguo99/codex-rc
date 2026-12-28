@@ -1,0 +1,156 @@
+"""P2-06. Exact preview budgets and anchor preservation on a synthetic read-only peer."""
+
+from codex_rc.domain import TRANSCRIPT_PAGE_BYTES, budget_item, display_item, transcript_item
+
+from rust_diff import check
+from rust_fixture import success
+from test_rust_history_anchors import Anchors, SOURCE
+from test_rust_history_continuation import fetch, main
+from test_rust_history_pages import ITEMS, TURNS, item, page, turn
+from test_rust_reading_position import refused
+
+
+def messages():
+    return [
+        item("answer", text='繁體📖\n"\x01' * 6500),
+        item("proposal", "plan", text="汉🙂" * 16000),
+        item(
+            "prompt",
+            "userMessage",
+            clientId="echo",
+            content=[
+                dict(type="text", text="literal [image]\nline"),
+                dict(type="image", url="private-image"),
+                dict(type="text", text="文" * 31000),
+            ],
+        ),
+    ]
+
+
+def expected(raw, limit):
+    return budget_item(transcript_item(display_item(raw)), limit)
+
+
+class Projection(Anchors):
+    async def rpc(self, ws, method, p):
+        if self.mode == "repeat":
+            if method == TURNS:
+                index = int(p.get("cursor") or 0)
+                key = "head" if index == self.shift else f"new-{index}"
+                return {"data": [turn(key)], "nextCursor": str(index + 1) if index < self.shift else None}
+            if method == ITEMS:
+                check(p["turnId"] == "head", "displaced turn must not supply a body")
+                start = int(p.get("cursor") or 0)
+                end = min(start + p["limit"], 61)
+                rows = [item(str(n), text=str(n)) for n in range(60 - start, 60 - end, -1)]
+                return page("head", rows, str(end) if end < 61 else None)
+        if self.mode == "sparse":
+            if method == TURNS:
+                return {"data": [turn("head")]}
+            if method == ITEMS:
+                return page(
+                    "head",
+                    [
+                        {"type": "unknown"},
+                        {"type": "userMessage", "content": [dict(type="text", text="no anchor")]},
+                        item("replayed", text=""),
+                        item("replayed", text="first usable"),
+                    ],
+                )
+        if self.mode == "version":
+            if method == TURNS:
+                return {"data": [turn("head")]}
+            if method == ITEMS:
+                return page("head", messages())
+        if self.mode == "page_cap":
+            if method == TURNS:
+                return {
+                    "data": [turn("head") | dict(status="wide" * 66000 if self.bad_metadata else "completed")]
+                }
+            if method == ITEMS:
+                return page("head", [item("anchor", text="after")])
+        if self.mode == "retry":
+            if method == TURNS:
+                return {"data": [turn("head")], "nextCursor": "prior"}
+            if method == ITEMS:
+                n = int(p.get("cursor") or "0")
+                return page("head", [item("hidden", "unknown")], str(n + 1) if n < 23 else None)
+        return await super().rpc(ws, method, p)
+
+
+async def repeat(w):
+    params = {}
+    ordered = []
+    for shift in (0, 2, 4):
+        w.host.shift = shift
+        start = len(w.host.calls(TURNS))
+        result = await fetch(w, **params)
+        probed = w.host.calls(TURNS)[start:]
+        expected = {0: [None], 2: [None, "1", "2"], 4: ["2", "3", "4"]}
+        check([row.get("cursor") for row in probed] == expected[shift], "anchor follows each displacement")
+        ordered = [int(row["id"]) for row in result["turns"][0]["items"]] + ordered
+        params = {"cursor": result.get("nextCursor")}
+    check(ordered == list(range(61)) and not params["cursor"], "all messages across both moves")
+
+
+async def sparse(w):
+    view = await fetch(w)
+    (anchor,) = view["turns"][0]["items"]
+    check(
+        (anchor["id"], anchor["text"]) == ("replayed", "first usable"),
+        "empty or missing anchors do not hide later items",
+    )
+
+
+async def version(w):
+    view = await fetch(w)
+    items = view["turns"][0]["items"]
+    check(len(items) == 3, "all anchors")
+    for source, row in zip(reversed(messages()), items, strict=True):
+        projection = expected(source, 30)
+        check(
+            row.get("contentVersion") == projection.get("contentVersion"),
+            "producer version for agent text only",
+        )
+        check(all(row.get(k) == v for k, v in projection.items()), "exact per-item UTF-8 budget")
+    check(items[0]["imageLines"] == [2] and "private-image" not in str(items), "only native image positions")
+
+
+async def output(w):
+    response = await w.owner.get(w.thread() + "/turns/head/activity", params=dict(limit=50))
+    (row,) = success(response)["items"]
+    raw = item(
+        "anchor", "commandExecution", command="synthetic" * 700, aggregatedOutput=SOURCE, status="completed"
+    )
+    check(len(response.content) <= TRANSCRIPT_PAGE_BYTES, "activity envelope")
+    check(
+        all(row.get(k) == v for k, v in expected(raw, 50).items()), "exact shared command and output budget"
+    )
+    check(
+        row["truncatedOutput"] and row["truncatedText"] and row["text"] and row["output"], "usable previews"
+    )
+    check(
+        "contentVersion" not in row and not w.host.calls("thread/items/read"),
+        "no extra reads or agent version",
+    )
+
+
+async def page_cap(w):
+    refused(await w.owner.get(w.thread() + "/transcript"), 409)
+    w.host.bad_metadata = False
+    after = await fetch(w)
+    check(after["turns"][0]["items"][0]["id"] == "anchor", "oversized envelope did not consume the anchor")
+
+
+async def retry(w):
+    first = await fetch(w)
+    check(not first.get("prefetchOlder") and first["nextCursor"], "no speculative read after count budget")
+    check(len(w.host.calls(ITEMS)) == 24 and len(w.host.calls(TURNS)) == 1, "one opening turn only")
+
+
+if __name__ == "__main__":
+    main(
+        __doc__,
+        Projection,
+        dict(repeat=repeat, sparse=sparse, version=version, output=output, page_cap=page_cap, retry=retry),
+    )

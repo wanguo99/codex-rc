@@ -91,7 +91,10 @@ fn keep_event(
     let method = frame["method"].as_str().unwrap();
     if matches!(
         method,
-        "thread/name/updated" | "thread/status/changed" | "thread/settings/updated"
+        "thread/name/updated"
+            | "thread/status/changed"
+            | "thread/settings/updated"
+            | "model/rerouted"
     ) {
         return sequence > resume;
     }
@@ -196,6 +199,13 @@ impl Thread {
                     | "item/started"
                     | "item/completed"
                     | "item/agentMessage/delta"
+                    | "item/commandExecution/outputDelta"
+                    | "item/plan/delta"
+                    | "model/rerouted"
+                    | "error"
+                    | "item/reasoning/textDelta"
+                    | "item/reasoning/summaryTextDelta"
+                    | "item/reasoning/summaryPartAdded"
             )
         ) {
             return;
@@ -226,6 +236,7 @@ impl Thread {
     pub(crate) fn complete_attachment(
         &mut self,
         data: &Value,
+        settings: &Value,
         first: Api<Option<Snapshot>>,
         resume_seq: u64,
         turns_seq: u64,
@@ -246,6 +257,8 @@ impl Thread {
         // Rebuild the bounded window, but do not reset the input clock.
         if self.attachment.failed {
             self.turns.clear();
+            self.live_current = None;
+            self.retry = None;
             self.active = None;
             self.started = None;
             self.quota_failure_turn = None;
@@ -253,6 +266,8 @@ impl Thread {
             self.preview.reset_window();
         }
         self.finish_attachment(data, first)?;
+        self.observe_settings(settings, true);
+        self.tokens += 1;
         let queue = self.attachment.queue.take().ok_or(STALE)?;
         self.attachment = State::default();
         for (_, event) in queue.events {
@@ -281,8 +296,10 @@ impl Thread {
                         }
                         continue;
                     }
+                    "item/started" | "item/completed" => self.observe_item(id, &p["item"]),
                     _ => {}
                 }
+                continue;
             }
             self.apply(method, p);
         }
@@ -335,7 +352,9 @@ mod tests {
         book.cancel_attachment("root", first);
         let thread = book.threads.get_mut("root").unwrap();
         assert!(thread.owns_attachment(second));
-        thread.complete_attachment(&row(), Ok(None), 5, 5).unwrap();
+        thread
+            .complete_attachment(&row(), &Value::Null, Ok(None), 5, 5)
+            .unwrap();
         assert!(thread.pending.is_empty());
         assert!(thread.attached);
     }
@@ -353,7 +372,7 @@ mod tests {
         t.buffer(5, delta("b", "absent"));
         t.buffer(7, delta("b", "!"));
         let head = json!({"id":"t","status":"inProgress","items":[{"id":"a","type":"agentMessage","text":"native"}]});
-        t.complete_attachment(&row(), Ok(Some(head.into())), 2, 6)
+        t.complete_attachment(&row(), &Value::Null, Ok(Some(head.into())), 2, 6)
             .unwrap();
         assert_eq!(t.summary()["title"], "new");
         let turns = t.live_turns();
@@ -384,7 +403,7 @@ mod tests {
             json!({"id":"old","status":"completed","items":[]}),
         ];
         t.buffer(2,json!({"method":"item/completed","params":{"turnId":"old","item":{"type":"userMessage","id":"u","content":[{"type":"text","text":"before"}],"startedAtMs":27000}}}));
-        t.complete_attachment(&row(), Ok(Some(snapshot)), 1, 3)
+        t.complete_attachment(&row(), &Value::Null, Ok(Some(snapshot)), 1, 3)
             .unwrap();
         assert_eq!(t.last_input(), Some(27.0));
         assert_eq!(t.last_turn(), Some("head"));
@@ -415,7 +434,7 @@ mod tests {
                 .map(|diff| json!({"type":"fileChange","id":"patch","changes":change(diff)}))
                 .collect::<Vec<_>>();
             let head = json!({"id":"t","status":"inProgress","items":items});
-            t.complete_attachment(&row(), Ok(Some(head.into())), 1, 3)
+            t.complete_attachment(&row(), &Value::Null, Ok(Some(head.into())), 1, 3)
                 .unwrap();
             let view = t.context(&request);
             if let Some(text) = expected {
@@ -450,7 +469,11 @@ mod tests {
                 json!({"method":"thread/name/updated","params":{"threadName":"skip"}}),
             );
         }
-        assert!(thread.complete_attachment(&row(), Ok(None), 1, 1).is_err());
+        assert!(
+            thread
+                .complete_attachment(&row(), &Value::Null, Ok(None), 1, 1)
+                .is_err()
+        );
         assert!(!thread.attached);
         assert_eq!(thread.summary()["title"], "now");
     }

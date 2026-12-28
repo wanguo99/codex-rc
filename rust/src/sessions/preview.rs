@@ -40,14 +40,21 @@ fn timestamp(value: &Value) -> Option<u64> {
     value.as_u64().filter(|v| *v <= 8_640_000_000_000_000)
 }
 
+pub(crate) fn content_version(previous: &str, text: &str) -> String {
+    let mut hash = Blake2s::<U12>::new();
+    hash.update(previous.as_bytes());
+    hash.update([0]);
+    hash.update(text.as_bytes());
+    crate::crypto::hex(&hash.finalize())
+}
+
 impl Message {
     fn append(&mut self, text: &str, agent: bool) {
         if agent {
-            let mut hash = Blake2s::<U12>::new();
-            hash.update(self.version.as_ref().unwrap_or(&self.id).as_bytes());
-            hash.update([0]);
-            hash.update(text.as_bytes());
-            self.version = Some(crate::crypto::hex(&hash.finalize()));
+            self.version = Some(content_version(
+                self.version.as_ref().unwrap_or(&self.id),
+                text,
+            ));
         }
         // Python's " ".join(text[:30000].split())[:160], including a space
         // across delta boundaries, without scanning an unbounded suffix.

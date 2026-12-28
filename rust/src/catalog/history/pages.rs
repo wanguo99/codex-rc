@@ -63,7 +63,11 @@ impl Budget {
                 return Err(CONFLICT);
             }
             let mut item = entry["item"].take();
-            ident(&item["id"])?;
+            // Attachment snapshots require an exact producer identity for
+            // every item. A read-only page can skip undisplayable records.
+            if scope.attempt.is_some() {
+                ident(&item["id"])?;
+            }
             for key in ["startedAtMs", "completedAtMs"] {
                 if projection::timestamp(&entry[key]).is_some() {
                     item[key] = entry[key].take();
@@ -125,6 +129,10 @@ impl Position {
             return Err(CONFLICT);
         }
         Ok(pos)
+    }
+
+    fn prefetch(&self, opening: bool, budget: &Budget) -> bool {
+        opening && self.turns.is_some() && self.within.is_none() && budget.more()
     }
 
     // A new turn may displace the original anchor. Re-find it within the
@@ -197,11 +205,16 @@ async fn collect(
         for item in batch {
             let tool = projection::is_tool(&item);
             has_activity |= tool;
-            if tool == chat || ids.contains(ident(&item["id"])?) {
+            let Ok(id) = ident(&item["id"]) else {
+                continue;
+            };
+            if tool == chat || ids.contains(id) {
                 continue;
             }
+            // Only a visible occurrence reserves its ID. The same native
+            // item ID may occur in a different turn on this response.
             if let Some(view) = projection::display(&item, limit)? {
-                ids.insert(ident(&item["id"])?.to_owned());
+                ids.insert(id.to_owned());
                 items.push(view);
             }
         }
@@ -279,10 +292,9 @@ pub(super) async fn transcript(
         }
     }
     turns.reverse();
-    let prefetch = opening && pos.turns.is_some() && pos.within.is_none() && budget.more();
+    let prefetch = pos.prefetch(opening, &budget);
     let next = (pos.turns.is_some() || pos.within.is_some()).then(|| json!(pos).to_string());
     let view = json!({"turns":turns,"prefetchOlder":prefetch});
-    projection::check_page(&view)?;
     Ok((view, next))
 }
 
@@ -302,13 +314,28 @@ pub(super) async fn activity(
         false,
     )
     .await?;
-    projection::check_page(&batch.items)?;
     Ok((batch.items, batch.next))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_complete_opening_turn_with_budget_can_prefetch() {
+        let mut pos = Position::default();
+        let mut budget = Budget::new(24);
+        assert!(!pos.prefetch(true, &budget));
+        pos.turns = Some("earlier".into());
+        assert!(pos.prefetch(true, &budget));
+        assert!(!pos.prefetch(false, &budget));
+        pos.within = Some(("latest".into(), "rest".into()));
+        assert!(!pos.prefetch(true, &budget));
+        pos.within = None;
+        assert!(!pos.prefetch(true, &Budget::new(0)));
+        budget.charge(HISTORY_BYTES, 0);
+        assert!(!pos.prefetch(true, &budget));
+    }
 
     #[test]
     fn one_large_indivisible_page_stops_later_reads() {

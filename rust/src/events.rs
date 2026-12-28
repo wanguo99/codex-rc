@@ -15,9 +15,11 @@ use axum::{
 };
 mod client;
 mod feed;
+mod live;
 use client::{Frame, Selection};
 pub(crate) use feed::Watchers;
 use feed::{StreamLease, Versions};
+use live::Projection;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
@@ -153,13 +155,13 @@ struct Stream {
     activity: bool,
     subscription: u64,
     appearance_revision: i64,
-    sent: Option<Vec<Value>>,
+    sent: Option<Projection>,
     versions: Value,
     token_version: Option<PublicationKey>,
 }
 
 fn diff(previous: &[Value], current: &[Value]) -> Option<Vec<Value>> {
-    if previous.len() != current.len() {
+    if previous.len() > current.len() {
         return None;
     }
     let mut changes = Vec::new();
@@ -201,16 +203,37 @@ fn diff(previous: &[Value], current: &[Value]) -> Option<Vec<Value>> {
         turn["items"] = Value::Array(items);
         changes.push(turn);
     }
+    changes.extend_from_slice(&current[previous.len()..]);
     Some(changes)
 }
 
 impl Stream {
-    fn changes(&self, key: PublicationKey, turns: &[Value]) -> Option<Vec<Value>> {
+    fn baseline(&self, key: PublicationKey) -> Option<&Projection> {
         let previous = self.token_version?;
         if previous.instance != key.instance {
             return None;
         }
-        diff(self.sent.as_ref()?, turns)
+        self.sent.as_ref()
+    }
+
+    async fn send_live(&self, socket: &mut WebSocket, s: &Selection, mut frame: Value) -> Api<()> {
+        frame["type"] = json!("transcript.live");
+        frame["schemaVersion"] = json!(2);
+        frame["targetId"] = json!(s.target);
+        frame["epoch"] = json!(s.epoch);
+        frame["threadId"] = json!(s.thread_id);
+        frame["subscription"] = json!(self.subscription);
+        let text = frame.to_string();
+        // Also bound the complete serialized frame, including the scope
+        // and execution metadata. Never send an invalid partial JSON frame.
+        if text.len() > live::MAX_FRAME {
+            return Err(STALE);
+        }
+        bounded_send(
+            Duration::from_secs(5),
+            socket.send(Message::Text(text.into())),
+        )
+        .await
     }
 
     /// Return true only for a new subscription that needs an initial snapshot.
@@ -286,7 +309,7 @@ impl Stream {
                 attached = true;
                 let key = PublicationKey::from(thread);
                 if self.token_version != Some(key) {
-                    selected = Some((l.clone(), key, thread.live_turns()));
+                    selected = Some((l.clone(), key, Projection::capture(thread, self.activity)?));
                 }
             }
         }
@@ -308,13 +331,15 @@ impl Stream {
             .await?;
             self.appearance_revision = revision;
         }
-        if let Some((l, version, turns)) = selected
+        if let Some((l, version, next)) = selected
             && let Some(s) = &self.selected
         {
-            let change = self.changes(version, &turns);
-            let reset = change.is_none();
-            let frame = json!({"type":"transcript.live","schemaVersion":2,"targetId":s.target,"epoch":s.epoch,
-                "threadId":s.thread_id,"subscription":self.subscription,"reset":reset,"turns":change.as_ref().unwrap_or(&turns)});
+            let Some(frame) = next.update(self.baseline(version)) else {
+                // Changes outside this page's selection (e.g. a tool output
+                // when activity is off) have no client-visible consequences.
+                self.token_version = Some(version);
+                return Ok(());
+            };
             l.recheck(app, user).await?;
             // An intervening scan may have quarantined or detached this
             // thread while authorization was being checked.
@@ -326,24 +351,23 @@ impl Stream {
             {
                 return Ok(());
             }
-            send(socket, frame).await?;
+            self.send_live(socket, s, frame).await?;
             self.token_version = Some(version);
-            self.sent = Some(turns);
+            self.sent = Some(next);
         } else if let Some(s) = &self.selected
             && !attached
             && (self.sent.is_none() || self.token_version.is_some())
         {
             // An unknown or no longer readable selection has no private
             // content. Forget any old baseline before a later reattachment.
-            let mut frame = json!({"type":"transcript.live","schemaVersion":2,"targetId":s.target,"epoch":s.epoch,
-                "threadId":s.thread_id,"subscription":self.subscription,"reset":true,"turns":[]});
+            let mut frame = json!({"reset":true,"turns":[]});
             if self.activity {
                 frame["activity"] = Value::Null;
             }
             user.recheck(app).await?;
-            send(socket, frame).await?;
+            self.send_live(socket, s, frame).await?;
             self.token_version = None;
-            self.sent = Some(Vec::new());
+            self.sent = Some(Projection::default());
         }
         Ok(())
     }
@@ -492,15 +516,15 @@ mod tests {
         let key = PublicationKey::from(book.attached_root("root").unwrap());
         let stream = Stream {
             token_version: Some(key),
-            sent: Some(vec![]),
+            sent: Some(Projection::default()),
             ..Default::default()
         };
-        assert!(stream.changes(key, &[]).is_some());
+        assert!(stream.baseline(key).is_some());
         let mut replacement = Thread::new(&meta);
         replacement.attached = true;
         let next = PublicationKey::from(&replacement);
         assert_eq!(key.tokens, next.tokens);
-        assert!(key != next && stream.changes(next, &[]).is_none());
+        assert!(key != next && stream.baseline(next).is_none());
         for invalid in [
             json!({"id":"other"}),
             json!({"ephemeral":true}),

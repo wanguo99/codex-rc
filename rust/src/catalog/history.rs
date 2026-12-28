@@ -220,6 +220,9 @@ pub(super) async fn transcript(
         view["targetId"] = json!(target);
         view["threadId"] = json!(id);
         view["epoch"] = json!(l.epoch);
+        // Measure the actual HTTP payload, including the newly scoped
+        // continuation and the caller-specific target and epoch fields.
+        projection::check_page(&view)?;
         Ok(Json(view))
     })
     .await
@@ -254,7 +257,9 @@ pub(super) async fn activity(
         let (items, next) = pages::activity(&access, &turn, cursor, limit).await?;
         access.check()?;
         let cursor = crate::tokens::history_issue(&app, &user, &l, &purpose, next, 0)?;
-        Ok(Json(json!({"items":items,"nextCursor":cursor})))
+        let view = json!({"items":items,"nextCursor":cursor});
+        projection::check_page(&view)?;
+        Ok(Json(view))
     })
     .await
 }
