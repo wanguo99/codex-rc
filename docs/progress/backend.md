@@ -1,5 +1,31 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-09"></a>
+## 2026-12-28 · P1-09 恢复期间授权与预算
+
+`583c1a7` 对应 281–285。5 项已实现。累计复核 285 项，266 项已实现、19 项部分实现，942 项尚余 676 项。回退点为 `7dafe26`。
+
+- 等待前、醒来后比对原始授权，读取凭据前再次检查固定主机配置，登记事务复核最新目标、操作和错误。双端改变所有者权限、工作区成员关系、主机公钥、最近操作或错误、密码和专用密钥版本后均未发布旧连接。仍在线的同一所有者可换用有效设备，核验中最后一个登录失效则停止。
+- 连续快速断开实测 Python 在 3.09、5.05、15.04、30.07、60.07 秒重试，Rust 为 3.19、5.19、15.19、30.19、60.18 秒。第五次再断均耗尽。连续在线至少 30 秒后，新的首步分别为 3.06、3.19 秒。
+- 原生核验期间更新修订或操作会拒绝旧请求。双端验证两类已保存凭据、临时凭据、未知账号、关闭等待与在途自动握手、跨登录持久关闭、手动重连、切回默认并重新掉线。Rust 另验证原生核验期间变动密码元数据，以及审计写入失败返回 503 后原等待仍只恢复一次。最初在同一账号的第 5 次登记得到 429，独立数据库执行回滚组后完整复验通过。未更改限额。
+- Linux x64 格式、Clippy、170 个 Rust 单测、构建、schema、Ruff、18 个工具测试、84 个 Python 测试、三项身份检查、原版前端连接域 14 项和断网原生双客户端 19 个 v2 操作通过。配对仅余 H016、H114。Windows x64 和 Zig 辅助 Apple Silicon 主程序及测试交叉构建通过，缺 Apple 官方 SDK 和两平台实机。
+- P1-10 先行夹具在核验暂停时看到步骤仍为 0、到期时刻未清空。将连接尝试和进度领取放入同一事务，防止重启消费旧计划。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_recovery test_self_enrollment test_transport
+for t in recovery_schedule retry_authority extended_recovery recovery_policy reconnect_browser recovery_start start_permission restore_triggers manual_stop connection_status saved_selection dedicated connection_verify account_transition saved connection_retire bindings revocation online shared_reads device_switch disconnect_browser connection_capacity shutdown roles; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_rotation.py "$RC" --dist "$DIST" --promote
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_connection_stop.py "$RC" --dist "$DIST" --case owner
+(cd frontend && node --test tests/workspace/connections.mjs)
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-08"></a>
 ## 2026-12-28 · P1-08 默认恢复与策略
 
