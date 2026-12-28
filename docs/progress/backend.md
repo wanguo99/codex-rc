@@ -1,5 +1,31 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-08"></a>
+## 2026-12-28 · P1-08 默认恢复与策略
+
+`5106f48` 对应 276–280。5 项已实现。累计复核 280 项，261 项已实现、19 项部分实现，942 项尚余 681 项。回退点为 `2bb249d`。
+
+- 启动后 15 秒内，未发布的自动连接可供普通偏好 GET 有界等待。未发布等待每目标最多 4 个、全局 32 个，已在核验的自动代次可直接观察，合计上限 1.5 秒。三账号九目标验证容量、超时、之前与之后到达的请求；写操作不等待，断开后不跟随替换连接。刷新的设备只读授权信息和已经发生的验证，从不因 GET 新建 SSH。
+- 刚拒绝认证的同一或更早设备重复工作台 WSS 不重拨，显式重连和新登录仍可尝试。主线 F07-025 在登录和认证工作台恢复时允许固定探测确认缺失后尝试一次启动。默认掉线恢复不传启动权限。以同一 Linux 合成目标核对四条路径，探测时注销阻止启动，全程未执行实际后台命令。
+- 按首次断线时刻调度。早期 Rust 五次实测约 114 秒，改为绝对期限。开发中一次等待第五次认证超时，未确定单一原因。补记每次等待、错误状态，区分目录并发失联与明确失效。三次独立复验末次为 60.14、60.13、60.14 秒。合并版双端完整实测，Python 为 3.06、5.03、15.03、30.03、60.05 秒，Rust 为 3.19、5.10、15.17、30.17、60.14 秒。第五次快速再断均为 `codex_recovery_exhausted`，稳定 30 秒后 Rust 首次重试 3.15 秒。
+- H076 核对本人、修订和连接代次，支持在线、手动核验、等待和离线变更。双设备并发只有一次成功，策略和审计原子提交。初始修订为 0。因原表仅允许正修订，Rust 用 Web 修订范围外的 `i64::MAX` 表示仅有默认凭据证明、尚未显式设置策略的行。显式修订原值入库，未改变共享 schema。真实原版 Chromium 三项选择均通过。失联时按同一操作重新读授权与设置，核验失败完成记录前保留在途状态。P1-09 继续逐轮验证授权、版本、关闭和切回默认。
+- Linux x64 格式、Clippy、170 个 Rust 单测、构建、schema、Ruff、18 个工具测试、62 个 Python 测试、三项身份检查和原版前端连接域 14 项通过。首次并行压力下 Python 容量夹具启动失败，原样重跑通过。为避免 130 个 SSH 监听器重用早选的端口，改为最后分配 HTTPS 端口并再次通过。断网双客户端通过 19 个 v2 操作，配对仅有 H016 和 H114。Windows x64 和 Zig 辅助 Apple Silicon 主程序及测试交叉构建通过，缺 Apple 官方 SDK 和两平台实机。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_recovery test_connection_policy test_preference_slots test_self_enrollment
+for t in recovery_schedule recovery_start recovery_policy reconnect_browser start_permission restore_triggers saved_selection dedicated manual_stop connection_status connection_verify account_transition connection_retire saved device_switch online shared_reads bindings credential_setup connection_reuse connection_capacity transport_start disconnect_browser target_browser revocation shutdown; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_rotation.py "$RC" --dist "$DIST" --promote
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_connection_stop.py "$RC" --dist "$DIST" --case owner
+(cd frontend && node --test tests/workspace/connections.mjs)
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-07"></a>
 ## 2026-12-28 · P1-07 密钥切换与恢复触发
 
