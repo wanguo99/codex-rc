@@ -10,11 +10,11 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
-use sqlx::{Row, sqlite::SqliteRow};
+use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 use std::{collections::HashMap, path::Path};
 
 impl Policy {
-    fn from_files(manifest: &Path, hosts: &Path) -> Result<Self> {
+    pub(super) fn from_files(manifest: &Path, hosts: &Path) -> Result<(Self, String)> {
         let pins = trust::inventory_pins(hosts)?;
         let file = platform::read(manifest)?;
         ensure!(file.len() <= 256 * 1024, "Socket inventory exceeds 256 KiB");
@@ -23,20 +23,22 @@ impl Policy {
             .context("Invalid socket ownership inventory")?;
         // The deployment's pin file can also describe unrelated hosts. An
         // activated snapshot, by contrast, must contain exactly its aliases.
-        Self::compile(store::id(), inventory, pins, false)
-            .context("Invalid, conflicting or unpinned socket ownership mappings")
+        let data = serde_json::to_string(&inventory)?;
+        let policy = Self::compile(store::id(), inventory, pins, false)
+            .context("Invalid, conflicting or unpinned socket ownership mappings")?;
+        Ok((policy, data))
     }
 }
 
 #[derive(Serialize)]
-struct Item {
+pub(super) struct Item {
     #[serde(rename = "type")]
-    kind: &'static str,
-    id: String,
-    status: &'static str,
+    pub(super) kind: &'static str,
+    pub(super) id: String,
+    pub(super) status: &'static str,
     reason: &'static str,
     #[serde(skip)]
-    socket: Option<usize>,
+    pub(super) socket: Option<usize>,
 }
 impl Item {
     fn classify(&mut self, p: &Policy, row: &SqliteRow) -> Result<()> {
@@ -96,7 +98,7 @@ pub(crate) async fn check_socket_owners(
     hosts: Option<&Path>,
 ) -> Result<()> {
     let external = match (manifest, hosts) {
-        (Some(m), Some(h)) => Some(Policy::from_files(m, h)?),
+        (Some(m), Some(h)) => Some(Policy::from_files(m, h)?.0),
         (None, None) => None,
         _ => bail!("Supply both --inventory and --known-hosts or omit both"),
     };
@@ -109,6 +111,16 @@ pub(crate) async fn check_socket_owners(
             .ok()
             .context("Failed to read active ownership policy")?,
     };
+    let items = assess(&mut tx, policy.as_ref()).await?;
+    tx.commit().await?;
+    println!("{}", serde_json::json!({"items":items}));
+    Ok(())
+}
+
+pub(super) async fn assess(
+    db: &mut SqliteConnection,
+    policy: Option<&Policy>,
+) -> Result<Vec<Item>> {
     let mut items = Vec::new();
     let mut counts = HashMap::<usize, usize>::new();
     for (kind, query) in [
@@ -118,7 +130,7 @@ pub(crate) async fn check_socket_owners(
         ),
         ("request", "SELECT * FROM environment_requests ORDER BY id"),
     ] {
-        for row in sqlx::query(query).fetch_all(&mut *tx).await? {
+        for row in sqlx::query(query).fetch_all(&mut *db).await? {
             let mut item = Item {
                 kind,
                 id: row.try_get("id")?,
@@ -126,7 +138,7 @@ pub(crate) async fn check_socket_owners(
                 reason: "no_inventory",
                 socket: None,
             };
-            if let Some(p) = &policy {
+            if let Some(p) = policy {
                 item.classify(p, &row)?;
             }
             if kind == "binding"
@@ -137,7 +149,6 @@ pub(crate) async fn check_socket_owners(
             items.push(item);
         }
     }
-    tx.commit().await?;
     for item in &mut items {
         if item.kind == "binding"
             && item
@@ -148,6 +159,5 @@ pub(crate) async fn check_socket_owners(
             item.reason = "multiple_bindings";
         }
     }
-    println!("{}", serde_json::json!({"items":items}));
-    Ok(())
+    Ok(items)
 }

@@ -1,0 +1,117 @@
+//! Each Live has one immutable principal and owns the entire cache. Keep
+//! matching evidence only, never a second copy of native account identifiers.
+use super::*;
+use tokio::sync::{Mutex as AsyncMutex, Semaphore};
+
+const TTL: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy)]
+pub(crate) enum Purpose {
+    Private,
+    Operation,
+}
+
+#[derive(Default)]
+struct Evidence {
+    latest: Option<(Instant, Api<bool>)>,
+}
+
+impl Evidence {
+    fn hit(&self, now: Instant) -> bool {
+        matches!(self.latest, Some((start, Ok(true))) if now.duration_since(start) < TTL)
+    }
+
+    fn record(&mut self, start: Instant, actual: Api<bool>, fresh: bool) -> Api<bool> {
+        if let Some((time, newer)) = self.latest
+            && time > start
+        {
+            // A late mismatch cannot retire a principal verified since then,
+            // and a fresh caller must not borrow another request's proof.
+            return if fresh && actual != newer {
+                Err(ACCOUNT)
+            } else {
+                newer
+            };
+        }
+        self.latest = Some((start, actual));
+        actual
+    }
+}
+
+pub(crate) struct Identities {
+    ordinary: AsyncMutex<()>,
+    slots: Semaphore,
+    evidence: Mutex<[Evidence; 2]>,
+}
+
+impl Default for Identities {
+    fn default() -> Self {
+        Self {
+            ordinary: AsyncMutex::new(()),
+            slots: Semaphore::new(4),
+            evidence: Default::default(),
+        }
+    }
+}
+
+impl Identities {
+    /// Only Ok(false) proves a change. Missing fields, an unavailable RPC
+    /// and superseded evidence must deny this check without closing the link.
+    pub(crate) async fn verify(
+        &self,
+        rpc: &Rpc,
+        expected: &Account,
+        purpose: Purpose,
+        fresh: bool,
+    ) -> Api<bool> {
+        let (_slot, _ordinary) = if fresh {
+            (Some(self.slots.acquire().await.map_err(|_| LOST)?), None)
+        } else {
+            (None, Some(self.ordinary.lock().await))
+        };
+        if rpc.closed.is_cancelled() {
+            return Err(STALE);
+        }
+        let start = Instant::now();
+        if !fresh && self.evidence.lock().map_err(|_| LOST)?[purpose as usize].hit(start) {
+            return Ok(true);
+        }
+        let result = rpc.identity().await.map(|actual| &actual == expected);
+        if rpc.closed.is_cancelled() {
+            return Err(STALE);
+        }
+        let mut evidence = self.evidence.lock().map_err(|_| LOST)?;
+        evidence[purpose as usize].record(start, result, fresh)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_positive_evidence_is_reused_for_under_thirty_seconds() {
+        let mut proof = Evidence::default();
+        let start = Instant::now();
+        assert!(!proof.hit(start));
+        assert_eq!(proof.record(start, Ok(true), true), Ok(true));
+        assert!(proof.hit(start + TTL - Duration::from_millis(1)));
+        assert!(!proof.hit(start + TTL));
+        assert_eq!(proof.record(start + TTL, Err(ACCOUNT), true), Err(ACCOUNT));
+        assert!(!proof.hit(start + TTL));
+    }
+
+    #[test]
+    fn reverse_completion_never_authenticates_a_superseded_fresh_probe() {
+        let mut proof = Evidence::default();
+        let early = Instant::now();
+        let late = early + Duration::from_millis(3);
+        assert_eq!(proof.record(late, Ok(true), true), Ok(true));
+        assert_eq!(proof.record(early, Ok(false), true), Err(ACCOUNT));
+        assert_eq!(proof.record(early, Ok(false), false), Ok(true));
+        assert!(proof.hit(late));
+        assert_eq!(proof.record(late, Err(ACCOUNT), true), Err(ACCOUNT));
+        assert_eq!(proof.record(early, Ok(true), true), Err(ACCOUNT));
+        assert!(!proof.hit(late));
+    }
+}

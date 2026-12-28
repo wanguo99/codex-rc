@@ -29,6 +29,24 @@ DIAGNOSTIC_CASES = {
     "uncertain": ("默认后台状态查询失败", ["daemon", "probe"]),
     "missing": ("后台未就绪", ["daemon", "probe", "start"]),
 }
+PROBES = {
+    "empty": (b"", 0),
+    "leading": (b" missing\n", 0),
+    "trailing": (b"missing \r\n", 0),
+    "repeated": (b"missing\nmissing\n", 0),
+    "short": (b"missing", 0),
+    "failed": (b"missing\n", 1),
+    "linefeed": (b"missing\n", 0),
+    "crlf": (b"missing\r\n", 0),
+}
+PROBE_MODE = os.getenv("RC_FIXTURE_PROBE") == "1"
+if PROBE_MODE:
+    DIAGNOSTIC_CASES = {
+        name: ("后台未就绪", ["daemon", "probe", "start"])
+        if name in ("linefeed", "crlf")
+        else ("默认后台状态查询失败", ["daemon", "probe"])
+        for name in PROBES
+    }
 
 
 async def diagnostic_channel(host, process):
@@ -51,10 +69,11 @@ async def diagnostic_channel(host, process):
         process.stdout.write(
             {"malformed": b"{", "running": b'{"status":"running"}'}.get(login, b'{"status":"pending"}')
         )
-        process.exit(int(login in ("uncertain", "missing")))
+        process.exit(int(login in ("uncertain", "missing") or login in PROBES))
     elif action == "probe":
-        process.stdout.write(b"missing\r\n" if login == "missing" else b"missing?\n")
-        process.exit(0)
+        output, code = PROBES.get(login, (b"missing\r\n" if login == "missing" else b"missing?\n", 0))
+        process.stdout.write(output)
+        process.exit(code)
     else:
         # Always refuse the fixed proxy and fixed start. No command is run.
         process.exit(1)
@@ -99,15 +118,18 @@ async def endpoint():
 
 
 @asynccontextmanager
-async def service(root, port, rust):
+async def service(root, port, rust, *, first_use=None):
     """The stock start_python harness accepts only Linux loopback pins."""
     from rust_diff import start_rust
 
     if rust:
         config = root / "test.toml"
-        config.write_text(
-            f"port={port}\nconfig_dir='state'\nssh_direct_only=true\nwindows_ssh_known_hosts='windows'\n"
+        trust = (
+            "windows_ssh_known_hosts='windows'"
+            if first_use is None
+            else f"ssh_first_use_networks=['{first_use}']"
         )
+        config.write_text(f"port={port}\nconfig_dir='state'\nssh_direct_only=true\n{trust}\n")
         config.chmod(0o600)
         with start_rust(root, port, Path("/bin/codex-rc")) as started:
             yield started
@@ -141,7 +163,8 @@ async def service(root, port, rust):
         port=port,
         ssh_direct_only=True,
         ssh_user_known_hosts=state / "home" / ".ssh" / "known_hosts",
-        windows_ssh_hosts=load_trusted_hosts(root / "windows"),
+        windows_ssh_hosts=load_trusted_hosts(root / "windows") if first_use is None else {},
+        ssh_first_use_networks=(first_use,) if first_use else (),
     )
     options = server_options(config)
     with instance_locks(db), tcp_listeners(("127.0.0.1",), port, options["backlog"]) as listeners:
@@ -305,7 +328,9 @@ async def compare():
             if not diagnose:
                 check(("POST", "/api/v2/enroll-windows-ssh") in checked, "missing enrollment contract")
             finish()
-            if diagnose:
+            if PROBE_MODE:
+                print("PASS only a successful single missing marker with LF or CRLF permits fixed startup")
+            elif diagnose:
                 print("PASS eight synthetic Windows diagnostic branches, exact commands and no publication")
             else:
                 print("PASS two owner sessions, private credentials, two fixed proxies, no daemon action")
@@ -315,7 +340,8 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True, timeout=30).strip()
 
 
-def run(binary, dist, *, diagnose=False):
+def run(binary, dist, *, diagnose=False, probe=False, first_use=False):
+    module_name = "test_rust_first_use" if first_use else "test_rust_windows_fixture"
     if (
         not binary.is_file()
         or not (dist / "index.html").is_file()
@@ -331,6 +357,7 @@ def run(binary, dist, *, diagnose=False):
         scripts.mkdir(mode=0o700)
         for module in (
             "test_rust_windows_fixture",
+            "test_rust_first_use",
             "rust_proxy_host",
             "rust_fixture",
             "rust_diff",
@@ -363,7 +390,9 @@ def run(binary, dist, *, diagnose=False):
             "-e",
             "HOME=/tmp",
             "-e",
-            f"RC_FIXTURE_DIAGNOSE={int(diagnose)}",
+            f"RC_FIXTURE_DIAGNOSE={int(diagnose or probe)}",
+            "-e",
+            f"RC_FIXTURE_PROBE={int(probe)}",
         ]
         python = ["codex-rc-builder:local", "python", "-B", "-s", "-P", "-c"]
         docker("network", "create", "--internal", name)
@@ -376,7 +405,7 @@ def run(binary, dist, *, diagnose=False):
                 "-v",
                 f"{work}:/work",
                 *python,
-                "import asyncio; from test_rust_windows_fixture import endpoint; asyncio.run(endpoint())",
+                f"import asyncio; from {module_name} import endpoint; asyncio.run(endpoint())",
             )
             networks = json.loads(docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", target))
             address = ipaddress.IPv4Address(networks[name]["IPAddress"])
@@ -403,12 +432,12 @@ def run(binary, dist, *, diagnose=False):
                 "-v",
                 f"{dist}:/dist:ro",
                 *python,
-                "import asyncio; from test_rust_windows_fixture import compare; asyncio.run(compare())",
+                f"import asyncio; from {module_name} import compare; asyncio.run(compare())",
             )
             try:
                 subprocess.run(["docker", "start", "-a", runner], timeout=100, check=True)
                 if docker("wait", runner) != "0":
-                    raise RuntimeError("Isolated Windows comparison failed")
+                    raise RuntimeError("Isolated SSH comparison failed")
             finally:
                 docker("rm", "-f", runner)
         finally:
@@ -427,6 +456,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", type=Path, required=True)
-    parser.add_argument("--diagnose", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--diagnose", action="store_true")
+    mode.add_argument("--probe", action="store_true")
     args = parser.parse_args()
-    run(args.binary.resolve(strict=True), args.dist.resolve(strict=True), diagnose=args.diagnose)
+    run(
+        args.binary.resolve(strict=True),
+        args.dist.resolve(strict=True),
+        diagnose=args.diagnose,
+        probe=args.probe,
+    )

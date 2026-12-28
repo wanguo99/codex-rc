@@ -4,7 +4,7 @@ use super::*;
 pub(super) const MAX: usize = 256 * 1024;
 
 #[cfg(unix)]
-fn public_file(path: &Path, owner: u32) -> Result<Vec<u8>> {
+pub(super) fn public_file(path: &Path, owner: u32) -> Result<Vec<u8>> {
     use std::{
         fs::OpenOptions,
         io::Read,

@@ -69,6 +69,15 @@ pub enum Command {
         #[arg(long, requires = "inventory")]
         known_hosts: Option<PathBuf>,
     },
+    /// Activate a verified socket inventory on a stopped instance.
+    ActivateSocketOwners {
+        #[arg(long)]
+        inventory: PathBuf,
+        #[arg(long)]
+        known_hosts: PathBuf,
+    },
+    /// Approve an exact Linux endpoint and public host key without connecting.
+    ApproveTarget(crate::targets::Approval),
     /// Revoke an approved SSH binding while the Rust service is stopped.
     RevokeTarget { approval_id: uuid::Uuid },
     /// Read a page of redacted events from an existing private Rust service database.
@@ -130,6 +139,8 @@ pub struct Config {
     pub public_registration: bool,
     pub initial_password_policy: String,
     pub direct_only: bool,
+    #[cfg(target_os = "linux")]
+    pub sources: crate::trust::Sources,
     pub linux_pins: Option<PathBuf>,
     pub windows_pins: Option<PathBuf>,
     pub mac_pins: Option<PathBuf>,
@@ -268,7 +279,12 @@ impl Config {
                 (args.admin_command().is_some()
                     || matches!(
                         args.command,
-                        Some(Command::InitVault | Command::CheckSocketOwners { .. })
+                        Some(
+                            Command::InitVault
+                                | Command::CheckSocketOwners { .. }
+                                | Command::ActivateSocketOwners { .. }
+                                | Command::ApproveTarget(_)
+                        )
                     ))
                 .then(|| std::env::var_os("CODEX_RC_CENTRAL_DIR").map(PathBuf::from))
                 .flatten()
@@ -423,6 +439,8 @@ impl Config {
             initial_password_policy,
             own,
             direct_only: raw.ssh_direct_only,
+            #[cfg(target_os = "linux")]
+            sources: Default::default(),
             linux_pins: raw.ssh_known_hosts.map(file_path).transpose()?,
             windows_pins: raw.windows_ssh_known_hosts.map(file_path).transpose()?,
             mac_pins: raw.macos_ssh_known_hosts.map(file_path).transpose()?,

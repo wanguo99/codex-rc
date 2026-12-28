@@ -1,18 +1,152 @@
-//! One lazy history reader per Live. A cancelled caller drops its client so
-//! neither an unfinished call nor a late channel open can serve another page.
+//! One lazy, serialized, read-only client per Live. Its raw Rpc never escapes.
 use super::*;
-use crate::{connections::Live, ssh};
+use crate::{connections::Live, ssh, web::DENIED};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio_util::task::TaskTracker;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Method {
+    Items,
+    Item,
+    Config,
+    Queue,
+}
+
+impl Method {
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "thread/items/list" => Some(Self::Items),
+            "thread/items/read" => Some(Self::Item),
+            "config/read" => Some(Self::Config),
+            "thread/queue/list" => Some(Self::Queue),
+            _ => None,
+        }
+    }
+
+    fn accepts(self, params: &Value) -> bool {
+        match self {
+            Self::Config => *params == json!({"includeLayers":true,"excludeOrigins":true}),
+            Self::Queue => {
+                params.as_object().is_some_and(|p| p.len() == 2)
+                    && params["limit"].as_u64() == Some(1)
+                    && params["threadId"]
+                        .as_str()
+                        .is_some_and(|s| !s.is_empty() && s.trim() == s && s.chars().count() <= 128)
+            }
+            Self::Items | Self::Item => params.is_object(),
+        }
+    }
+
+    fn protected(self) -> bool {
+        matches!(self, Self::Config | Self::Queue)
+    }
+}
+
+/// Enforce isolation even if another internal caller reaches Rpc directly.
+/// Replies have no method and can only travel on the live client.
+pub(super) fn validate_frame(history: bool, frame: &Value) -> Api<()> {
+    let method = frame["method"].as_str().unwrap_or_default();
+    let params = &frame["params"];
+    let read = Method::parse(method);
+    let allowed = if !history {
+        read.is_none()
+    } else {
+        match method {
+            "initialize" => params["capabilities"] == json!({"experimentalApi":true}),
+            "initialized" => frame.get("id").is_none() && params.is_null(),
+            "account/read" => *params == json!({"refreshToken":false}),
+            "accountSession/list" => *params == json!({"refreshWorkspaceMetadata":false}),
+            _ => read.is_some_and(|m| m.accepts(params)),
+        }
+    };
+    allowed.then_some(()).ok_or(DENIED)
+}
+
+pub(crate) struct HistoryRead {
+    method: Method,
+    name: &'static str,
+    params: Value,
+}
+
+impl HistoryRead {
+    // Validate before opening the channel or requesting either identity.
+    pub(crate) fn new(name: &'static str, params: Value) -> Api<Self> {
+        let method = Method::parse(name)
+            .filter(|kind| kind.accepts(&params))
+            .ok_or(DENIED)?;
+        Ok(Self {
+            method,
+            name,
+            params,
+        })
+    }
+}
 
 struct Client {
     rpc: Rpc,
     changed: Arc<AtomicBool>,
 }
 
+fn identity_failure() -> Fault {
+    reads::note(Some(Reason::Identity));
+    ACCOUNT
+}
+
 impl Client {
     fn usable(&self) -> bool {
         !self.changed.load(Ordering::Acquire) && !self.rpc.closed.is_cancelled()
+    }
+
+    async fn verify(
+        &self,
+        method: Method,
+        reused: bool,
+        primary: &Rpc,
+        expected: &Account,
+        verify_primary: impl Future<Output = Api<()>>,
+    ) -> Api<()> {
+        if method.protected()
+            && (primary
+                .codex_home
+                .as_deref()
+                .is_none_or(|v| v.trim().is_empty())
+                || self.rpc.codex_home != primary.codex_home
+                || self.rpc.server_version != primary.server_version)
+        {
+            return Err(identity_failure());
+        }
+        if !reused || method.protected() {
+            verify_primary.await?;
+            if self.rpc.identity().await? != *expected || self.changed.load(Ordering::Acquire) {
+                return Err(identity_failure());
+            }
+        }
+        Ok(())
+    }
+
+    async fn dispatch(
+        &self,
+        request: HistoryRead,
+        current: impl FnOnce() -> Api<()> + Send + 'static,
+    ) -> Api<Value> {
+        let changed = self.changed.clone();
+        let guard = Guard::checked(async { Ok(()) }, move || {
+            if changed.load(Ordering::Acquire) {
+                return Err(ACCOUNT);
+            }
+            current()
+        });
+        let result = self
+            .rpc
+            .guarded(request.name, request.params, Some(guard))
+            .await;
+        if self.changed.load(Ordering::Acquire) {
+            return Err(identity_failure());
+        }
+        if result.is_ok() && !self.usable() {
+            return Err(LOST);
+        }
+        result
     }
 }
 
@@ -38,13 +172,12 @@ impl History {
     }
 
     async fn open(&self, live: &Live, slot: &mut Slot) -> Api<Client> {
+        let wait = Duration::from_secs(5);
         if let Some(prior) = &slot.retiring {
-            timeout(Duration::from_secs(5), prior.cancelled())
-                .await
-                .map_err(|_| {
-                    reads::note(Some(Reason::Retiring));
-                    LOST
-                })?;
+            timeout(wait, prior.cancelled()).await.map_err(|_| {
+                reads::note(Some(Reason::Retiring));
+                LOST
+            })?;
         }
         if !live.usable() {
             return Err(STALE);
@@ -55,22 +188,21 @@ impl History {
         slot.retiring = Some(retired.clone());
         let release = retired.drop_guard();
         let closed = live.rpc.closed.clone();
-        // Opening the SSH channel may finish after the HTTP reader disappears.
-        // In that case only discard the stream. Never initialize it or start a daemon.
-        let (stream, release) = self
-            .tasks
-            .spawn(async move {
-                let wait = Duration::from_secs(5);
-                let stream = tokio::select! {
-                    biased;
-                    _ = closed.cancelled() => return Err(STALE),
-                    result = timeout(wait, ssh.websocket(&binding, wait)) => {
-                        result.map_err(|_| ssh::HANDSHAKE)?.map_err(ssh::OpenFailure::history)?
-                    }
-                };
-                Ok((stream, release))
-            })
+        // Await the SSH confirmation in its own task. Cancelling the caller
+        // or timing out its join marks a late channel for immediate discard.
+        let abandoned = CancellationToken::new();
+        let _abandon = abandoned.clone().drop_guard();
+        let opening = self.tasks.spawn(async move {
+            let stream = tokio::select! {
+                biased;
+                _ = closed.cancelled() => return Err(STALE),
+                result = ssh.history_websocket(&binding, abandoned) => result?,
+            };
+            Ok((stream, release))
+        });
+        let (stream, release) = timeout(wait, opening)
             .await
+            .map_err(|_| ssh::HANDSHAKE)?
             .map_err(|_| LOST)??;
         if !live.usable() {
             return Err(STALE);
@@ -91,48 +223,63 @@ impl History {
             },
         )
         .await?;
-        // Initialization may itself announce the current account. Re-read
-        // both identities after this point before dispatching any item read.
+        // Initialization may itself announce the current account. The first
+        // request verifies both identities before reading any content.
         changed.store(false, Ordering::Release);
-        live.identity().await?;
-        if rpc.identity().await? != live.account || changed.load(Ordering::Acquire) {
-            reads::note(Some(Reason::Identity));
-            return Err(ACCOUNT);
-        }
         Ok(Client { rpc, changed })
     }
 
-    /// Keep the child RPC private: no caller can attach, claim an approval,
-    /// send a write or supply a method name through this channel.
-    pub(crate) async fn items(&self, live: &Live, params: Value) -> Api<Value> {
-        let read = async {
-            let mut slot = self.slot.lock().await;
-            let client = match slot.client.take().filter(Client::usable) {
-                Some(client) => client,
-                None => self.open(live, &mut slot).await?,
-            };
-            if !live.usable() {
+    pub(crate) async fn read(
+        &self,
+        live: &Live,
+        request: HistoryRead,
+        removals: u64,
+    ) -> Api<Value> {
+        // Display-name changes keep this Live and its SSH binding. A
+        // transcript waiter revalidates that exact object before returning.
+        // Protected reads additionally require the original configuration.
+        let revision = request.method.protected().then(|| live.revision());
+        let current = || {
+            if !live.usable()
+                || revision.is_some_and(|v| live.revision() != v)
+                || live.book()?.removals != removals
+            {
                 return Err(STALE);
             }
-            let changed = client.changed.clone();
-            let guard = Guard::checked(async { Ok(()) }, move || {
-                if changed.load(Ordering::Acquire) {
-                    Err(ACCOUNT)
-                } else {
-                    Ok(())
-                }
-            });
+            Ok(())
+        };
+        let read = async {
+            let mut slot = self.slot.lock().await;
+            current()?;
+            let (client, reused) = match slot.client.take().filter(Client::usable) {
+                Some(client) => (client, true),
+                None => (self.open(live, &mut slot).await?, false),
+            };
+            client
+                .verify(
+                    request.method,
+                    reused,
+                    &live.rpc,
+                    &live.account,
+                    live.identity(),
+                )
+                .await?;
+            current()?;
+            let book = live.data.clone();
+            let invalid = live.invalid.clone();
             let response = client
-                .rpc
-                .guarded("thread/items/list", params, Some(guard))
+                .dispatch(request, move || {
+                    if invalid.load(Ordering::Acquire)
+                        || book.lock().map_err(|_| LOST)?.removals != removals
+                    {
+                        return Err(STALE);
+                    }
+                    Ok(())
+                })
                 .await;
-            if client.changed.load(Ordering::Acquire) {
-                reads::note(Some(Reason::Identity));
-                return Err(ACCOUNT);
-            }
-            if response.is_ok() && !client.usable() {
-                return Err(LOST);
-            }
+            current()?;
+            // A cancelled reader drops its borrowed client along with the
+            // future. Only a clean response or native RPC rejection may reuse it.
             if client.usable() && matches!(response, Ok(_) | Err(NATIVE)) {
                 slot.client = Some(client);
             }
@@ -148,3 +295,6 @@ impl History {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -22,6 +22,7 @@ use tokio_tungstenite::{
     WebSocketStream, client_async_with_config,
     tungstenite::{Error as WsError, error::ProtocolError, protocol::WebSocketConfig},
 };
+use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 pub const LINK: Fault = Fault(
@@ -426,45 +427,80 @@ impl Ssh {
     }
     pub async fn websocket(&self, binding: &Binding, wait: Duration) -> Result<Ws, OpenFailure> {
         let os = binding.pin.os;
-        let channel = if os == Os::Linux {
-            timeout(
-                wait,
-                self.handle
-                    .channel_open_direct_streamlocal(binding.socket.clone()),
-            )
+        let wire = timeout(wait, self.open_channel(binding, None))
             .await
-            .map_err(|_| OpenFailure::deny(SOCKET_IO))?
-            .map_err(OpenFailure::linux)?
-        } else {
-            let failed = if os == Os::Windows { PROXY } else { CHANNEL };
-            timeout(wait, async {
-                let mut ch = self
-                    .handle
-                    .channel_open_session()
-                    .await
-                    .map_err(|_| CHANNEL)?;
-                ch.exec(true, Fixed::Proxy.text(binding.pin.os)?)
-                    .await
-                    .map_err(|_| CHANNEL)?;
-                loop {
-                    match ch.wait().await {
-                        Some(ChannelMsg::Success) => break,
-                        Some(ChannelMsg::ExtendedData { .. }) => continue,
-                        _ => return Err(CHANNEL),
-                    }
-                }
-                Ok(ch)
-            })
+            .map_err(|_| {
+                OpenFailure::deny(match os {
+                    Os::Linux => SOCKET_IO,
+                    Os::Windows => PROXY,
+                    Os::Macos => CHANNEL,
+                })
+            })??;
+        Self::handshake(os, wire).await
+    }
+
+    // A channel-open request cannot be withdrawn. The history reader keeps
+    // its slot until SSH confirms the channel, even if its caller times out.
+    pub(crate) async fn history_websocket(
+        &self,
+        binding: &Binding,
+        abandoned: CancellationToken,
+    ) -> Api<Ws> {
+        let wire = self
+            .open_channel(binding, Some(&abandoned))
             .await
-            .map_err(|_| OpenFailure::deny(failed))?
-            .map_err(|_| OpenFailure::deny(failed))?
-        };
+            .map_err(OpenFailure::history)?;
+        tokio::select! {
+            biased;
+            _ = abandoned.cancelled() => Err(HANDSHAKE),
+            result = Self::handshake(binding.pin.os, wire) => result.map_err(OpenFailure::history),
+        }
+    }
+
+    async fn open_channel(
+        &self,
+        binding: &Binding,
+        abandoned: Option<&CancellationToken>,
+    ) -> Result<Wire, OpenFailure> {
+        let os = binding.pin.os;
+        if os == Os::Linux {
+            return self
+                .handle
+                .channel_open_direct_streamlocal(binding.socket.clone())
+                .await
+                .map(|channel| channel.into_stream())
+                .map_err(OpenFailure::linux);
+        }
+        let failed = if os == Os::Windows { PROXY } else { CHANNEL };
+        let mut ch = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|_| OpenFailure::deny(failed))?;
+        if abandoned.is_some_and(CancellationToken::is_cancelled) {
+            let _ = ch.close().await;
+            return Err(OpenFailure::deny(failed));
+        }
+        let command = Fixed::Proxy.text(os).map_err(OpenFailure::deny)?;
+        ch.exec(true, command)
+            .await
+            .map_err(|_| OpenFailure::deny(failed))?;
+        loop {
+            match ch.wait().await {
+                Some(ChannelMsg::Success) => return Ok(ch.into_stream()),
+                Some(ChannelMsg::ExtendedData { .. }) => continue,
+                _ => return Err(OpenFailure::deny(failed)),
+            }
+        }
+    }
+
+    async fn handshake(os: Os, wire: Wire) -> Result<Ws, OpenFailure> {
         let cfg = WebSocketConfig::default()
             .max_message_size(Some(32 * 1024 * 1024))
             .max_frame_size(Some(32 * 1024 * 1024));
         timeout(
             WAIT,
-            client_async_with_config("ws://localhost/", channel.into_stream(), Some(cfg)),
+            client_async_with_config("ws://localhost/", wire, Some(cfg)),
         )
         .await
         .map_err(|_| OpenFailure::handshake(os, true))?

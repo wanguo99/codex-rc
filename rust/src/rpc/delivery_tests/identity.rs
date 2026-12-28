@@ -96,3 +96,49 @@ async fn missing_identifiers_require_one_active_session_with_no_conflicts() {
         .await;
     }
 }
+
+#[tokio::test]
+async fn private_and_operation_evidence_are_separate_and_fresh_probes_are_independent() {
+    let (rpc, mut peer, task) = link().await;
+    let cache = Identities::default();
+    let expected = Account::Chat("user".into(), "one".into());
+    let result = |id: &Value, workspace: &str| {
+        let body = json!({"id":id,"result":{"account":{"type":"chatgpt"},
+            "userId":"user","workspaceRouting":{"chatgptAccountId":workspace}}});
+        Message::Text(body.to_string().into())
+    };
+    for purpose in [Purpose::Private, Purpose::Operation] {
+        let (proof, ()) = tokio::join!(cache.verify(&rpc, &expected, purpose, false), async {
+            let frame = next(&mut peer).await;
+            assert_eq!(frame["method"], "account/read");
+            peer.send(result(&frame["id"], "one")).await.unwrap();
+        });
+        assert_eq!(proof, Ok(true));
+        assert_eq!(
+            cache.verify(&rpc, &expected, purpose, false).await,
+            Ok(true)
+        );
+    }
+    let probe = || cache.verify(&rpc, &expected, Purpose::Operation, true);
+    let complete = Notify::new();
+    let (early, late, ()) = tokio::join!(biased; probe(),async {
+        let verified = probe().await;
+        complete.notify_one();
+        verified
+    }, async {
+        let first = next(&mut peer).await;
+        let second = next(&mut peer).await;
+        peer.send(result(&second["id"],"one")).await.unwrap();
+        timeout(LIMIT, complete.notified()).await.unwrap();
+        peer.send(result(&first["id"],"other")).await.unwrap();
+    });
+    assert_eq!(late, Ok(true));
+    assert_eq!(early, Err(ACCOUNT));
+    assert_eq!(
+        cache
+            .verify(&rpc, &expected, Purpose::Operation, false)
+            .await,
+        Ok(true)
+    );
+    finish(rpc, peer, task).await;
+}

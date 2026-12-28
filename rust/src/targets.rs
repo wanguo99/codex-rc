@@ -10,8 +10,8 @@ use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 mod ownership;
 pub(crate) mod panel;
 pub(crate) mod proposal;
+pub(crate) use ownership::{Approval, activate, check_socket_owners, has_policy};
 use ownership::{Enrollment, Policy};
-pub(crate) use ownership::{check_socket_owners, has_policy};
 
 // The two projections share one authorization predicate. A visible grant
 // without an eligible binding must never yield the SSH destination or attempts.

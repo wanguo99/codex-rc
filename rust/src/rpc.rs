@@ -21,12 +21,19 @@ use tokio::{
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use tokio_util::sync::CancellationToken;
 mod history;
+mod identity;
 mod rejection;
 mod wire;
-pub(crate) use history::History;
+pub(crate) use history::{History, HistoryRead};
+pub(crate) use identity::{Identities, Purpose};
 pub(crate) use rejection::Rejection;
 use wire::reader;
 
+pub(crate) const HISTORY_TOO_LARGE: Fault = Fault(
+    StatusCode::CONFLICT,
+    "HTTP_409",
+    "单条历史内容超过读取上限，请在原终端查看。",
+);
 pub const NATIVE: Fault = Fault(
     StatusCode::BAD_GATEWAY,
     "CODEX_RPC",
@@ -154,6 +161,7 @@ struct Outgoing {
 }
 
 pub struct Rpc {
+    history: bool,
     sender: mpsc::Sender<Outgoing>,
     pub closed: CancellationToken,
     abandoned: Arc<Notify>,
@@ -240,6 +248,7 @@ impl Rpc {
             closed.clone(),
             shutdown.clone(),
             abandoned.clone(),
+            history,
             on_event,
         );
         let retire = retired.drop_guard();
@@ -248,6 +257,7 @@ impl Rpc {
             reading.await;
         });
         let mut rpc = Self {
+            history,
             sender,
             closed,
             abandoned,
@@ -287,6 +297,7 @@ impl Rpc {
         deadline: Instant,
     ) -> Api<(Value, u64)> {
         reads::note(None);
+        history::validate_frame(self.history, &frame)?;
         if let Some(check) = guard.as_mut().and_then(|g| g.preflight.take()) {
             tokio::select! {
                 biased;

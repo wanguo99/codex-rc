@@ -167,6 +167,31 @@ pub fn local_uid(name: &str) -> Result<libc::uid_t> {
     }
 }
 
+/// A second login name sharing the service UID must not inherit the
+/// configured service account's SSH grant.
+#[cfg(target_os = "linux")]
+pub(crate) fn canonical_user(name: &str) -> Result<bool> {
+    let mut record = std::mem::MaybeUninit::<libc::passwd>::uninit();
+    let mut buf = vec![0u8; 65536];
+    let mut result = std::ptr::null_mut();
+    // SAFETY: the result and buffer live through the comparison. The name
+    // is only read after a successful lookup with a non-null returned entry.
+    unsafe {
+        let status = libc::getpwuid_r(
+            libc::geteuid(),
+            record.as_mut_ptr(),
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            &mut result,
+        );
+        ensure!(
+            status == 0 && !result.is_null() && !(*result).pw_name.is_null(),
+            "Cannot verify service-account name"
+        );
+        Ok(std::ffi::CStr::from_ptr((*result).pw_name).to_bytes() == name.as_bytes())
+    }
+}
+
 pub fn is_own_user(name: &str) -> Result<bool> {
     // SAFETY: geteuid has no arguments and retains no pointers.
     Ok(local_uid(name)? == unsafe { libc::geteuid() })

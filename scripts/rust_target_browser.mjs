@@ -5,7 +5,7 @@ import { json } from 'node:stream/consumers'
 
 let stage = 'input'
 async function probe() {
-  const { url, password, ssh, fingerprint } = await json(process.stdin)
+  const { url, password, ssh, fingerprint, staleDisconnect } = await json(process.stdin)
   assert.match(url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
   const { origin, port, host } = new URL(url)
   assert.ok(origin === url && Number(port) >= 1024 && port !== '7002')
@@ -28,6 +28,7 @@ async function probe() {
         if (method === 'GET') return route.continue()
         if (
           (method === 'POST' && ['/api/v2/auth/login', '/api/v2/enroll-ssh'].includes(dest.pathname)) ||
+          (staleDisconnect && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/disconnect') ||
           (target && ['DELETE', 'PATCH'].includes(method) && dest.pathname === '/api/v2/targets/' + target)
         ) {
           writes.push(method)
@@ -89,6 +90,14 @@ async function probe() {
     const row = panel.locator('[data-environment-id="' + target + '"]')
     stage = 'refresh and view'
     await row.locator('.device-state[data-state=online]').waitFor()
+    if (staleDisconnect) {
+      stage = 'stale disconnect confirmation'
+      const { staleConfirmation } = await import('./rust_disconnect_browser.mjs')
+      await staleConfirmation({ page, url, row, ssh, accepted, original, writes, button, dialog, replied })
+      assert.equal(blocked, false)
+      assert.deepEqual(errors, [])
+      return
+    }
     const refresh = replied('/enrollment-policy', 'GET')
     await button(panel, '刷新连接列表').click()
     assert.ok((await refresh).ok())

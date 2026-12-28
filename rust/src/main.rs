@@ -67,11 +67,29 @@ async fn main() -> Result<()> {
         );
         return export.run().await;
     }
-    let cfg = Config::load(&args)?;
+    let mut cfg = Config::load(&args)?;
     if let Some(config::Command::InitVault) = args.command {
         anyhow::ensure!(!args.check, "init-vault does not support --check");
         store::Store::init_vault(&cfg).await?;
         println!("Codex RC credential vault initialized.");
+        return Ok(());
+    }
+    if let Some(config::Command::ApproveTarget(form)) = args.command {
+        anyhow::ensure!(!args.check, "approve-target does not support --check");
+        println!("{}", form.run(&cfg).await?);
+        return Ok(());
+    }
+    if let Some(config::Command::ActivateSocketOwners {
+        inventory,
+        known_hosts,
+    }) = args.command
+    {
+        anyhow::ensure!(
+            !args.check,
+            "activate-socket-owners does not support --check"
+        );
+        targets::activate(&cfg, &inventory, &known_hosts).await?;
+        println!("Socket ownership policy activated.");
         return Ok(());
     }
     if let Some(config::Command::CheckSocketOwners {
@@ -99,7 +117,7 @@ async fn main() -> Result<()> {
         println!("Binding revoked.");
         return Ok(());
     }
-    trust::validate(&cfg)?;
+    trust::validate(&mut cfg)?;
     if cfg.generate_tls {
         anyhow::ensure!(
             cfg.lan.is_none(),

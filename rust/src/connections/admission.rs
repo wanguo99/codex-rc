@@ -7,6 +7,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use tokio_util::sync::CancellationToken;
+
 const MAX: usize = 128;
 const WINDOW: Duration = Duration::from_secs(300);
 const FULL: Fault = Fault(
@@ -34,17 +36,19 @@ struct Enrollment {
 pub(super) struct Snapshot {
     pub epoch: String,
     pub progress: Option<&'static str>,
+    pub stopped: CancellationToken,
 }
 
 struct Entry {
     key: Option<Destination>,
     operation: String,
     view: Snapshot,
+    published: bool,
 }
 #[derive(Default)]
 struct State {
     entries: HashMap<String, Entry>,
-    waits: HashMap<(String, String), String>,
+    waits: HashMap<(String, String), Snapshot>,
     enrollments: VecDeque<(Instant, String, String)>,
 }
 
@@ -103,12 +107,22 @@ impl Slot {
     pub(super) fn starting(&self) -> Api<()> {
         self.set_progress("starting")
     }
+    pub(super) fn published(&self) -> Api<()> {
+        let mut state = self.pool.0.lock().map_err(|_| INTERNAL)?;
+        let slot = state
+            .entries
+            .get_mut(&self.target)
+            .filter(|s| s.view.epoch == self.epoch && !s.view.stopped.is_cancelled())
+            .ok_or(super::STALE)?;
+        slot.published = true;
+        Ok(())
+    }
     fn set_progress(&self, progress: &'static str) -> Api<()> {
         let mut state = self.pool.0.lock().map_err(|_| INTERNAL)?;
         let slot = state
             .entries
             .get_mut(&self.target)
-            .filter(|slot| slot.view.epoch == self.epoch)
+            .filter(|slot| slot.view.epoch == self.epoch && !slot.view.stopped.is_cancelled())
             .ok_or(super::STALE)?;
         slot.view.progress = Some(progress);
         Ok(())
@@ -120,6 +134,7 @@ impl Slot {
 pub(super) struct Waiting {
     pool: Admission,
     key: (String, String),
+    pub stopped: CancellationToken,
 }
 impl Drop for Waiting {
     fn drop(&mut self) {
@@ -144,7 +159,12 @@ impl Drop for Slot {
 }
 
 impl Admission {
-    pub(super) fn reserve(&self, target: &Target, operation: &str) -> Api<Slot> {
+    pub(super) fn reserve(
+        &self,
+        target: &Target,
+        operation: &str,
+        stopped: CancellationToken,
+    ) -> Api<Slot> {
         let enrollment = target.is_enrolling().then(|| {
             let host = target.binding.pin.key.clone();
             let key = match target.enrollment_socket() {
@@ -162,14 +182,25 @@ impl Admission {
                 host,
             }
         });
-        self.enter(&target.id, operation, enrollment, Instant::now())
+        self.register(&target.id, operation, enrollment, Instant::now(), stopped)
     }
+    #[cfg(test)]
     fn enter(
         &self,
         target: &str,
         operation: &str,
         enrollment: Option<Enrollment>,
         now: Instant,
+    ) -> Api<Slot> {
+        self.register(target, operation, enrollment, now, CancellationToken::new())
+    }
+    fn register(
+        &self,
+        target: &str,
+        operation: &str,
+        enrollment: Option<Enrollment>,
+        now: Instant,
+        stopped: CancellationToken,
     ) -> Api<Slot> {
         let mut state = self.0.lock().map_err(|_| INTERNAL)?;
         if state.entries.contains_key(target)
@@ -194,9 +225,11 @@ impl Admission {
             Entry {
                 key: enrollment.map(|v| v.key),
                 operation: operation.to_owned(),
+                published: false,
                 view: Snapshot {
                     epoch: epoch.clone(),
                     progress: None,
+                    stopped,
                 },
             },
         );
@@ -211,10 +244,14 @@ impl Admission {
         Ok(state
             .entries
             .get(target)
-            .filter(|slot| Some(slot.operation.as_str()) == operation)
+            .filter(|slot| {
+                !slot.published
+                    && !slot.view.stopped.is_cancelled()
+                    && Some(slot.operation.as_str()) == operation
+            })
             .map(|s| s.view.epoch.clone()))
     }
-    pub(super) fn waiting(&self, target: &Target) -> Api<Waiting> {
+    pub(super) fn waiting(&self, target: &Target, owner: &CancellationToken) -> Api<Waiting> {
         let key = (
             target.id.clone(),
             target.operation.clone().ok_or(super::STALE)?,
@@ -223,25 +260,36 @@ impl Admission {
         if state.waits.contains_key(&key) {
             return Err(super::BUSY);
         }
-        state.waits.insert(key.clone(), id());
+        let stopped = owner.child_token();
+        state.waits.insert(
+            key.clone(),
+            Snapshot {
+                epoch: id(),
+                progress: Some("waiting"),
+                stopped: stopped.clone(),
+            },
+        );
         Ok(Waiting {
             pool: self.clone(),
             key,
+            stopped,
         })
     }
     pub(super) fn snapshot(&self, target: &str, operation: Option<&str>) -> Api<Option<Snapshot>> {
         let Some(op) = operation else { return Ok(None) };
         let state = self.0.lock().map_err(|_| INTERNAL)?;
-        if let Some(slot) = state.entries.get(target).filter(|s| s.operation == op) {
+        if let Some(slot) = state
+            .entries
+            .get(target)
+            .filter(|s| !s.published && !s.view.stopped.is_cancelled() && s.operation == op)
+        {
             return Ok(Some(slot.view.clone()));
         }
         Ok(state
             .waits
             .get(&(target.to_owned(), op.to_owned()))
-            .map(|epoch| Snapshot {
-                epoch: epoch.clone(),
-                progress: Some("waiting"),
-            }))
+            .filter(|wait| !wait.stopped.is_cancelled())
+            .cloned())
     }
 }
 
@@ -255,6 +303,31 @@ mod tests {
             key: Destination::Inventory(key.to_string()),
         })
     }
+    #[test]
+    fn cancelled_or_published_attempt_is_not_a_pending_connection() {
+        let pool = Admission::default();
+        let now = Instant::now();
+        let slot = pool.enter("one", "op", None, now).unwrap();
+        let current = pool.snapshot("one", Some("op")).unwrap().unwrap();
+        assert_eq!(current.epoch, slot.epoch);
+        current.stopped.cancel();
+        assert!(pool.snapshot("one", Some("op")).unwrap().is_none());
+        assert!(slot.published().is_err());
+        drop(slot);
+        let next = pool.enter("one", "op2", None, now).unwrap();
+        current.stopped.cancel();
+        next.checking().unwrap();
+        next.starting().unwrap();
+        assert_eq!(
+            pool.snapshot("one", Some("op2")).unwrap().unwrap().progress,
+            Some("starting")
+        );
+        next.published().unwrap();
+        assert!(pool.snapshot("one", Some("op2")).unwrap().is_none());
+        assert!(pool.epoch("one", Some("op2")).unwrap().is_none());
+        assert_eq!(pool.enter("one", "op3", None, now).err(), Some(ENROLLING));
+    }
+
     #[test]
     fn pending_enrollments_share_the_final_slot_with_other_users() {
         let pool = Admission::default();

@@ -1,16 +1,22 @@
-//! Explicit offline removal of one approved binding. Never run service startup
+//! Offline binding and policy writes. Never run service startup
 //! maintenance, initialize state or open SSH from this subcommand.
 use super::*;
 
 impl Store {
-    pub async fn revoke_target(config: &Config, approval: uuid::Uuid) -> Result<()> {
+    pub(crate) async fn target_write(
+        config: &Config,
+    ) -> Result<(
+        platform::InstanceLock,
+        SqlitePool,
+        Transaction<'static, Sqlite>,
+    )> {
         let dir = &config.dir;
         platform::check_private(dir, true)?;
         ensure!(
             installed(dir)?,
             "An installed Rust state directory is required"
         );
-        let _lock = platform::lock(dir)?;
+        let lock = platform::lock(dir)?;
         ensure!(installed(dir)?, "Incomplete Rust state directory");
         let keys = installed_keys(dir)?;
         let path = dir.join(DB_FILE);
@@ -19,7 +25,13 @@ impl Store {
         inspected.close().await;
         let db = pool(&path, false, false).await?;
         let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-        Self::check_schema(&mut tx, SCHEMA).await?;
+        Self::verify_layout(&mut tx, true).await?;
+        Self::verify_vault(&mut tx, &keys, None).await?;
+        Ok((lock, db, tx))
+    }
+
+    pub async fn revoke_target(config: &Config, approval: uuid::Uuid) -> Result<()> {
+        let (_lock, db, mut tx) = Self::target_write(config).await?;
         let id = approval.to_string();
         let row = sqlx::query(
             "SELECT enabled, workspace_id, target_id FROM approved_bindings WHERE id=?",

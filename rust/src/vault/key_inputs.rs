@@ -103,7 +103,7 @@ impl KeyInputs {
     }
 }
 
-fn parse(pem: &str, phrase: Option<&str>) -> Option<PrivateKey> {
+pub(super) fn parse(pem: &str, phrase: Option<&str>) -> Option<PrivateKey> {
     let mut lines = pem.trim().lines();
     if lines.next()? != "-----BEGIN OPENSSH PRIVATE KEY-----"
         || lines.next_back()? != "-----END OPENSSH PRIVATE KEY-----"
@@ -166,54 +166,9 @@ mod tests {
 
     #[tokio::test]
     async fn revoke_while_both_private_key_workers_are_busy() -> anyhow::Result<()> {
-        use crate::{
-            auth,
-            config::{Cli, Config},
-            crypto,
-            store::Store,
-        };
-        use axum::http::{HeaderMap, header::COOKIE};
-        use clap::Parser;
+        use crate::auth;
         let tmp = tempfile::tempdir()?;
-        let dir = tmp.path().join("profile");
-        let cfg = Config::load(&Cli::try_parse_from([
-            "rc",
-            "--data-dir",
-            dir.to_str().unwrap(),
-        ])?)?;
-        let (store, initial) = Store::prepare(&cfg, false, true).await?;
-        let (owner, _) = initial.unwrap();
-        let app = App::assemble(cfg, store)?;
-        let token = crypto::token();
-        let device = id();
-        let time = now();
-        let mut tx = app.store.db.begin().await?;
-        sqlx::query("UPDATE users SET must_change_password=0 WHERE id=?")
-            .bind(&owner)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("INSERT INTO devices(id,user_id,created_at) VALUES(?,?,?)")
-            .bind(&device)
-            .bind(&owner)
-            .bind(time)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("INSERT INTO web_sessions VALUES(?,?,?,?,?)")
-            .bind(app.store.keys.digest("session", &token))
-            .bind(&owner)
-            .bind(&device)
-            .bind(time)
-            .bind(time + 300.)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            COOKIE,
-            format!("__Host-rc-login-{}={token}", app.cfg.port).parse()?,
-        );
-        let user = auth::identity(&app, &headers).await.unwrap().unwrap();
-        user.recheck(&app).await.unwrap();
+        let (app, user) = test_support::setup(&tmp.path().join("profile")).await?;
 
         // Poll once to put the real decoder on the semaphore queue, then
         // revoke its device before releasing the two occupied permits.
@@ -224,7 +179,7 @@ mod tests {
         assert!(futures_util::poll!(&mut waiting).is_pending());
         assert_eq!(inputs.attempts.lock().unwrap().len(), 1);
         let mut tx = app.store.db.begin().await?;
-        auth::revoke(&mut tx, &owner).await.unwrap();
+        auth::revoke(&mut tx, &user.id).await.unwrap();
         tx.commit().await?;
         assert!(futures_util::poll!(&mut waiting).is_pending());
         drop(busy);
@@ -232,9 +187,7 @@ mod tests {
         // Invalid key data would return KEY if the parser ran before authorization.
         assert_eq!(result.err(), Some(auth::SESSION_CHANGED));
         assert_eq!(inputs.slots.available_permits(), 2);
-        app.writer.close().await;
-        app.store.db.close().await;
-        app.store.personal.close().await;
+        test_support::close(&app).await;
         Ok(())
     }
 

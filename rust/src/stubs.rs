@@ -52,7 +52,6 @@ use Reply::*;
 const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
-    (Method::DELETE, "/environment-requests/{request_id}", Refuse),
     (Method::GET, "/notifications", Notifications),
     (Method::PUT, "/notifications", Refuse),
     (Method::GET, "/notifications/open/{ticket}", Refuse),
@@ -61,7 +60,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/targets/{target}/account/usage", Usage),
     (Method::POST, "/targets/{target}/batch", Refuse),
     (Method::GET, "/targets/{target}/batches/{batch_id}", Refuse),
-    (Method::POST, "/targets/{target}/credentials", Refuse),
     (Method::DELETE, "/targets/{target}/credentials/candidates/{candidate_id}", Refuse),
     (Method::POST, "/targets/{target}/credentials/rotate", Refuse),
     (Method::GET, "/targets/{target}/limits", Limits),
@@ -103,7 +101,7 @@ pub fn inventory() -> Value {
         "partial":[
             {"method":"GET","path":"/api/v2/diagnostics","missing":["scan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
-            {"method":"GET","path":"/api/v2/targets/{target}/credentials","missing":["active","candidate"]},
+            {"method":"POST","path":"/api/v2/targets/{target}/credentials","missing":["public_only"]},
             {"method":"POST","path":"/api/v2/targets/{target}/connect","missing":["dedicated","candidate"]},
             {"method":"POST","path":"/api/v2/targets/{target}/reconnect","missing":["dedicated"]},
             {"method":"GET","path":"/api/v2/threads","missing":["archived"]},

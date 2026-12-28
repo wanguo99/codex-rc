@@ -78,12 +78,18 @@ pub(super) async fn admit(
     mode: Mode,
     step: usize,
 ) -> Api<Pending> {
-    let stopped = app.hub.owner_token(&user.id)?;
+    if app.draining.is_cancelled() {
+        return Err(STALE);
+    }
+    let stopped = app.hub.owner_token(&user.id)?.child_token();
     authorize(app, user, &target, mode).await?;
     if app.hub.raw(&target.id)?.is_some_and(|l| l.usable()) {
         return Err(STALE);
     }
-    let slot = app.hub.admission.reserve(&target, &proof.op)?;
+    let slot = app
+        .hub
+        .admission
+        .reserve(&target, &proof.op, stopped.clone())?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     if mode == Mode::Enroll {
         target.check_enrollment(&mut tx, user).await?;
@@ -110,7 +116,7 @@ pub(super) async fn admit(
         .execute(&mut *tx)
         .await?;
     }
-    if stopped.is_cancelled() || app.stop.is_cancelled() {
+    if stopped.is_cancelled() || app.draining.is_cancelled() {
         return Err(STALE);
     }
     tx.commit().await?;
@@ -159,23 +165,70 @@ pub(super) fn error_code(error: Fault) -> &'static str {
         auth::SESSION_CHANGED | web::AUTH | web::MISSING | web::DENIED | STALE => {
             "authorization_changed"
         }
-        rpc::ACCOUNT => "codex_account_changed",
+        rpc::ACCOUNT | super::initial::CHANGING => "codex_account_changed",
         rpc::LOST => "codex_connection_lost",
         other if other.1.starts_with("ssh_") || other.1.starts_with("codex_") => other.1,
         _ => "codex_verification",
     }
 }
 
-pub(super) async fn failed(app: &App, target: &str, operation: &str, error: Fault) -> Api<()> {
-    sqlx::query(
+/// Record a failure once on its own operation. Only the latest operation can
+/// end durable recovery. Don't clear a paused policy on loss of a Web grant.
+pub(super) async fn failed(
+    app: &App,
+    target: &Target,
+    device: Option<&str>,
+    error: Fault,
+    continuing: bool,
+) -> Api<()> {
+    let Some(operation) = target.operation.as_deref() else {
+        return Ok(());
+    };
+    if target.manually_offline() {
+        return Ok(());
+    }
+    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    let code = error_code(error);
+    let update = sqlx::query(
         "UPDATE connection_attempts SET error_code=? WHERE target_id=? AND operation_id=?
-       AND verified_at IS NULL AND error_code IS NULL",
+         AND error_code IS NULL",
     )
-    .bind(error_code(error))
-    .bind(target)
+    .bind(code)
+    .bind(&target.id)
     .bind(operation)
-    .execute(&app.store.db)
+    .execute(&mut *tx)
     .await?;
+    if update.rows_affected() == 0 {
+        return Ok(());
+    }
+    if !continuing && code != "authorization_changed" {
+        sqlx::query(
+            "UPDATE target_recovery SET operation_id=NULL, next_at=NULL, generation=NULL
+             WHERE workspace_id=? AND user_id=? AND target_id=? AND ?=(
+                SELECT operation_id FROM connection_attempts WHERE target_id=?
+                ORDER BY created_at DESC,rowid DESC LIMIT 1)",
+        )
+        .bind(&target.workspace)
+        .bind(&target.owner)
+        .bind(&target.id)
+        .bind(operation)
+        .bind(&target.id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO audit(user_id,device_id,action,object_id,outcome,operation_id,created_at)
+         VALUES(?,?,'target.connect',?,?,?,?)",
+    )
+    .bind(&target.owner)
+    .bind(device)
+    .bind(&target.id)
+    .bind(code)
+    .bind(operation)
+    .bind(now())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
     super::wake(&app.hub.changes);
     Ok(())
 }

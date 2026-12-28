@@ -7,7 +7,8 @@ without configured login credentials or any SSH operations.
 
 import argparse
 import asyncio
-from contextlib import asynccontextmanager, closing, redirect_stdout
+from contextlib import asynccontextmanager, closing, contextmanager, redirect_stdout
+import fcntl
 import hashlib
 import io
 import json
@@ -23,6 +24,7 @@ from uuid import UUID, uuid4
 import asyncssh
 import httpx
 
+from codex_rc.instance import instance_locks
 from codex_rc.passwords import hash_password
 from codex_rc.server.config import ServerConfig, initialize_private_directory
 from codex_rc.server.provision import provision
@@ -145,7 +147,7 @@ def policy(view):
     }
 
 
-async def proposals(db, owner, view, other, key, handoff):
+async def proposals(db, owner, view, other, key, handoff, binary):
     for change in (
         {"label": " "},
         {"label": "A\nB"},
@@ -236,9 +238,24 @@ async def proposals(db, owner, view, other, key, handoff):
     if handoff:
         route = f"{ROUTE}/{unknown['requestId']}"
         check((await other.delete(route)).status_code == 404, "foreign cancellation")
+        if binary:
+            db.execute("""CREATE TRIGGER fail_cancel BEFORE INSERT ON audit
+                WHEN NEW.action='environment.cancel' BEGIN SELECT abs(-9223372036854775808); END""")
+            try:
+                check((await owner.delete(route)).status_code >= 500, "cancel audit failure")
+            finally:
+                db.execute("DROP TRIGGER fail_cancel")
+            check(any(x["id"] == unknown["requestId"] for x in await items(owner)), "cancel rollback")
         check(success(await owner.delete(route)) == {"accepted": True}, "cancel own")
         check((await owner.delete(route)).status_code == 404, "already cancelled")
         check(all(x["id"] != unknown["requestId"] for x in await items(owner)), "removed pending")
+        check(
+            db.execute(
+                "SELECT object_id,user_id,device_id FROM audit WHERE action='environment.cancel'"
+            ).fetchall()
+            == [(unknown["requestId"], uid, view["deviceId"])],
+            "single owner cancellation audit",
+        )
     check(await items(owner, "targets") == [], "pending never grants access")
     check(not db.execute("SELECT 1 FROM connection_attempts").fetchall(), "no connection attempt")
     with db:
@@ -270,6 +287,48 @@ def command(binary, path, *args, ok=True):
             return ""
     check(code == 0 and ok, "reference CLI")
     return output.getvalue().strip()
+
+
+@contextmanager
+def held_lock(binary, path):
+    if binary:
+        with (path.parent / "rust-server.lock").open("r+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield
+    else:
+        with instance_locks(path):
+            yield
+
+
+def offline_rollback(binary, path, action, *args):
+    """Reject the last write in a CLI transaction, after ownership or binding changes."""
+    with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db:
+
+        def snapshot():
+            tables = (
+                "socket_policy",
+                "socket_claims",
+                "approved_bindings",
+                "targets",
+                "environment_requests",
+                "audit",
+            )
+            return tuple(db.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall() for table in tables)
+
+        before = snapshot()
+        db.execute(f"""CREATE TRIGGER reject_offline BEFORE INSERT ON audit
+                    WHEN NEW.action='{action}' BEGIN SELECT RAISE(ABORT, 'synthetic rollback'); END""")
+        try:
+            if binary:
+                command(binary, path, *args, ok=False)
+            else:
+                try:
+                    command(binary, path, *args, ok=False)
+                except sqlite3.IntegrityError:
+                    pass
+            check(snapshot() == before, "offline rollback")
+        finally:
+            db.execute("DROP TRIGGER reject_offline")
 
 
 def inspect(binary, path, view, key, handoff):
@@ -317,6 +376,9 @@ paths=["/fixture/control"]
     if not handoff:
         return None
     pins.write_text("[2001:db8::4]:2222 " + key + "\n")
+    with held_lock(binary, path):
+        command(binary, path, "activate-socket-owners", *sources, ok=False)
+    check(snapshot() == before, "exclusive activation")
     command(binary, path, "activate-socket-owners", *sources)
     approval = (
         "approve-target",
@@ -335,6 +397,15 @@ paths=["/fixture/control"]
         "--socket-path",
     )
     command(binary, path, *approval, "/fixture/unknown", ok=False)
+    for bad_key in (key + "\n" + key, key.ljust(4097), other):
+        public.write_text(bad_key)
+        command(binary, path, *approval, ENDPOINT["socketPath"], ok=False)
+    public.write_text(key + "\n")
+    # Only Rust locks for approval and audits inside that transaction.
+    if binary:
+        with held_lock(binary, path):
+            command(binary, path, *approval, ENDPOINT["socketPath"], ok=False)
+        offline_rollback(binary, path, "binding.approve", *approval, ENDPOINT["socketPath"])
     accepted = command(binary, path, *approval, ENDPOINT["socketPath"])
     check(
         valid_id(accepted) and accepted == command(binary, path, *approval, ENDPOINT["socketPath"]),
@@ -349,7 +420,73 @@ paths=["/fixture/control"]
         == ["matches_inventory"],
         "active inventory",
     )
-    return accepted
+    return accepted, (*approval, ENDPOINT["socketPath"])
+
+
+def reclassify(binary, path, view, approval, approve):
+    # Attach an inert synthetic target to verify that revocation disables
+    # both rows without using the later Web claim route.
+    root = path.parent.parent
+    manifest = root / "inventory.toml"
+    args = ("activate-socket-owners", "--inventory", manifest, "--known-hosts", root / "pins")
+    original = manifest.read_text()
+    with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        with db:
+            target = seed(db, view, "Offline fixture")["id"]
+            db.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (target, approval))
+
+        def status():
+            return db.execute(
+                """SELECT b.enabled,t.status,c.socket_id,p.revision
+                FROM approved_bindings b JOIN targets t ON t.id=b.target_id
+                LEFT JOIN socket_claims c ON c.binding_id=b.id CROSS JOIN socket_policy p
+                WHERE b.id=?""",
+                (approval,),
+            ).fetchone()
+
+        baseline = status()
+        check(baseline[:3] == (1, "unconfigured", "control"), "claimed inventory")
+        manifest.write_text(original.replace(view["user"]["id"], str(uuid4())))
+        command(binary, path, *args, ok=False)
+        check(status() == baseline, "invalid inventory rollback")
+        manifest.write_text(original)
+        command(binary, path, *args)
+        check(status()[:3] == baseline[:3] and status()[3] != baseline[3], "unchanged claim retained")
+        manifest.write_text(original.replace('id="control"', 'id="replacement"'))
+        offline_rollback(binary, path, "socket_policy.activate", *args)
+        command(binary, path, *args)
+        check(status()[:3] == (0, "disabled", None), "changed canonical id cannot acquire old binding")
+        manifest.write_text(original)
+        command(binary, path, *args)
+        check(status()[:3] == (0, "disabled", None), "no revival on rollback")
+        check(
+            db.execute(
+                "SELECT outcome FROM audit WHERE action='binding.revoke' AND object_id=?", (approval,)
+            ).fetchall()
+            == [("ownership_changed",)],
+            "single revocation audit",
+        )
+        for change in (
+            original.replace("/fixture/control", "/fixture/unrelated"),
+            original.replace('linux_user="worker"', 'linux_user="unrelated"'),
+        ):
+            ident = command(binary, path, *approve)
+            check(valid_id(ident) and ident != approval, "fresh explicit approval")
+            manifest.write_text(change)
+            command(binary, path, *args)
+            manifest.write_text(original)
+            command(binary, path, *args)
+            check(
+                db.execute(
+                    """SELECT b.enabled,c.socket_id FROM approved_bindings b
+                LEFT JOIN socket_claims c ON c.binding_id=b.id WHERE b.id=?""",
+                    (ident,),
+                ).fetchone()
+                == (0, None),
+                "lost or conflicting claims stay disabled",
+            )
+        check(not db.execute("PRAGMA foreign_key_check").fetchall(), "activation foreign keys")
 
 
 async def audit_failure(db, owner):
@@ -361,6 +498,44 @@ async def audit_failure(db, owner):
     finally:
         db.execute("DROP TRIGGER fail_request")
     check(not await items(owner), "no pending request after audit rollback")
+
+
+async def defaults(root, binary, dist):
+    async with service(root, binary, dist) as (_, path, _):
+        pass
+    public = root / "key.pub"
+    public.write_text(
+        asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode().strip().ljust(4096)
+    )
+    public.chmod(0o600)
+    args = (
+        "approve-target",
+        "--host-key-file",
+        public,
+        "--address",
+        "192.0.2.9",
+        "--linux-user",
+        "worker",
+        "--user",
+    )
+    command(binary, path, *args, "unknown", ok=False)
+    for bad in ["/", "/x/../y", "relative", "/" + "界" * 36]:
+        command(binary, path, *args, "admin", "--socket-path", bad, ok=False)
+    ident = command(binary, path, *args, "admin")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        check(
+            db.execute("SELECT id,label,port,socket_path,target_id FROM approved_bindings").fetchall()
+            == [
+                (
+                    ident,
+                    "worker@192.0.2.9",
+                    22,
+                    "/home/worker/.codex/app-server-control/app-server-control.sock",
+                    None,
+                )
+            ],
+            "default approval values, no implicit target",
+        )
 
 
 async def direct_only(root, binary, dist):
@@ -399,10 +574,11 @@ async def run(root, binary, dist, handoff):
                 db.execute("PRAGMA foreign_keys=ON")
                 if binary:
                     await audit_failure(db, owner)
-                pending = await proposals(db, owner, view, admin, key, handoff)
+                pending = await proposals(db, owner, view, admin, key, handoff, binary)
                 check(not db.execute("PRAGMA foreign_key_check").fetchall(), "request foreign keys")
-    accepted = inspect(binary, path, view, key, handoff)
+    result = inspect(binary, path, view, key, handoff)
     if handoff:
+        accepted, approve = result
         async with service(root, binary, dist) as (_, _, login_as), login_as(password, "worker") as worker:
             remaining = await items(worker)
             check(remaining and all(x["id"] != pending for x in remaining), "only matching proposal removed")
@@ -415,6 +591,7 @@ async def run(root, binary, dist, handoff):
                 await request(worker) == dict(approvalId=accepted, requestId=None), "offline approval reuse"
             )
             check(len(await items(worker, "targets")) == 2, "approval does not claim")
+        reclassify(binary, path, view, accepted, approve)
     print(
         "PASS",
         "Rust" if binary else "Python",
@@ -439,4 +616,7 @@ if __name__ == "__main__":
             asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True), args.handoff))
         with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
             asyncio.run(direct_only(Path(tmp), binary, args.dist.resolve(strict=True)))
+        if args.handoff:
+            with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
+                asyncio.run(defaults(Path(tmp), binary, args.dist.resolve(strict=True)))
     finish()

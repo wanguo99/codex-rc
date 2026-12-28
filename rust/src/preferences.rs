@@ -225,7 +225,7 @@ async fn read_prefs(
 ) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        l.identity().await?;
+        l.private_identity(false).await?;
         Ok(Json(
             preferences(&mut *app.store.db.acquire().await?, &user, &l).await?,
         ))
@@ -268,7 +268,7 @@ async fn save_prefs(
     {
         return Err(BAD);
     }
-    l.identity().await?;
+    l.private_identity(true).await?;
     let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let t = targets::lookup(&mut db, &user, &target).await?;
     if !l.matches(&t)

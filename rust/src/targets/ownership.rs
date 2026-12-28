@@ -1,6 +1,7 @@
 //! Read the deployment's already activated schema-25 socket inventory. Neither
 //! a configured host key nor a bare socket_claims row can establish ownership.
 mod inspect;
+mod provision;
 use super::Target;
 use crate::{
     auth::User,
@@ -10,7 +11,8 @@ use crate::{
 };
 use axum::http::StatusCode;
 pub(crate) use inspect::check_socket_owners;
-use serde::Deserialize;
+pub(crate) use provision::{Approval, activate};
+use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 use std::{
     collections::{HashMap, HashSet},
@@ -23,21 +25,21 @@ const CONFLICT: Fault = Fault(
     "此环境已登记或不可用，请在环境列表核对。",
 );
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Inventory {
     hosts: Vec<Host>,
     sockets: Vec<Owner>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Host {
     id: String,
     endpoints: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Owner {
     id: String,
@@ -46,6 +48,7 @@ struct Owner {
     workspace_id: String,
     linux_user: String,
     paths: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     local_socket: Option<String>,
 }
 impl Owner {
@@ -177,7 +180,7 @@ impl Policy {
 
     fn socket(
         &self,
-        user: &User,
+        scope: (&str, &str),
         addr: SocketAddr,
         key: &str,
         path: &str,
@@ -185,7 +188,11 @@ impl Policy {
     ) -> Option<&str> {
         let (host, pin) = self.hosts.get(&addr)?;
         let owner = self.owners.get(*self.paths.get(host)?.get(path)?)?;
-        (key == pin && owner.matches(user, login)).then_some(owner.id.as_str())
+        (key == pin
+            && owner.user_id == scope.0
+            && owner.workspace_id == scope.1
+            && login == owner.linux_user)
+            .then_some(owner.id.as_str())
     }
 
     pub(super) fn permits(&self, user: &User, row: &SqliteRow) -> Api<bool> {
@@ -196,7 +203,7 @@ impl Policy {
             .map_err(|_| MISSING)?;
         let pin = Pin::parse(Os::Linux, row.try_get("host_key")?).map_err(|_| MISSING)?;
         Ok(self.socket(
-            user,
+            (&user.id, &user.workspace),
             addr,
             &pin.key,
             row.try_get("socket_path")?,
@@ -244,7 +251,13 @@ impl Target {
             None => None,
             Some(policy) => {
                 let socket = policy
-                    .socket(user, b.addr, &b.pin.key, &b.socket, &b.login)
+                    .socket(
+                        (&user.id, &user.workspace),
+                        b.addr,
+                        &b.pin.key,
+                        &b.socket,
+                        &b.login,
+                    )
                     .ok_or(CONFLICT)?
                     .to_owned();
                 Some((policy.revision, socket))
@@ -322,6 +335,7 @@ impl Target {
     pub(super) async fn publish_binding(&self, db: &mut SqliteConnection, time: f64) -> Api<()> {
         let plan = self.enrollment.as_ref().ok_or(CONFLICT)?;
         let b = &self.binding;
+        provision::clear_request(db, &self.workspace, &self.owner, b).await?;
         if plan.approval.is_some() {
             let update = sqlx::query("UPDATE approved_bindings SET target_id=? WHERE id=? AND target_id IS NULL AND enabled=1")
                 .bind(&self.id).bind(&b.id).execute(db).await?;
@@ -337,11 +351,7 @@ impl Target {
             .bind(b.addr.ip().to_string()).bind(b.addr.port()).bind(&b.login).bind(b.persisted_socket())
             .bind(&b.pin.key).bind(&self.id).bind(time).execute(&mut *db).await?;
         if let Some(socket) = self.enrollment_socket() {
-            sqlx::query("INSERT INTO socket_claims(socket_id,binding_id) VALUES(?,?)")
-                .bind(socket)
-                .bind(&b.id)
-                .execute(db)
-                .await?;
+            provision::insert_claim(db, socket, &b.id).await?;
         }
         Ok(())
     }

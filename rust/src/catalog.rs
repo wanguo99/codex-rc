@@ -4,7 +4,7 @@ use crate::reads::{self, Kind, Read as ReadResponse};
 use crate::{
     auth::User,
     connections::{Live, live},
-    rpc::{Account, Guard, NATIVE, guard_active},
+    rpc::{Account, Guard, HISTORY_TOO_LARGE, HistoryRead, NATIVE, guard_active},
     sessions::{self, Thread, ident},
     store::now,
     web::{Api, App, BAD, MISSING, STALE},
@@ -133,6 +133,7 @@ pub async fn read(l: &Live, id: &str) -> Api<Value> {
 }
 
 async fn latest(l: &Live, id: &str, initial: Option<Value>) -> Api<Option<Value>> {
+    let removals = l.book()?.removals;
     let data = match initial {
         Some(page) => page,
         None => {
@@ -150,7 +151,7 @@ async fn latest(l: &Live, id: &str, initial: Option<Value>) -> Api<Option<Value>
     };
     let mut first = first.clone();
     if first["items"].as_array().is_none_or(Vec::is_empty) && first["status"] == "inProgress" {
-        let (items, _) = items(l, id, ident(&first["id"])?, None).await?;
+        let (items, _) = items(l, id, ident(&first["id"])?, None, removals).await?;
         first["items"] = json!(items);
     }
     Ok(Some(first))
@@ -497,11 +498,25 @@ async fn items(
     id: &str,
     turn: &str,
     cursor: Option<String>,
+    removals: u64,
 ) -> Api<(Vec<Value>, Option<String>)> {
-    let result=l.history.items(l,json!({"threadId":id,"turnId":turn,"cursor":cursor,"limit":16,
-        "sortDirection":"desc","deferImages":true,"deferOutput":{"commandExecution":true,"mcpToolCall":true}})).await?;
+    let mut limit = 4;
+    let result = loop {
+        let request = HistoryRead::new(
+            "thread/items/list",
+            json!({
+                "threadId":id,"turnId":turn,"cursor":cursor,"limit":limit,
+                "sortDirection":"desc","deferImages":true,
+                "deferOutput":{"commandExecution":true,"mcpToolCall":true}
+            }),
+        )?;
+        match l.history.read(l, request, removals).await {
+            Err(HISTORY_TOO_LARGE) if limit > 1 => limit /= 2,
+            other => break other?,
+        }
+    };
     let (rows, next) = page(&result)?;
-    if rows.len() > 16 {
+    if rows.len() > limit {
         return Err(NATIVE);
     }
     let mut out = Vec::new();
@@ -533,7 +548,12 @@ struct Position {
     within: Option<(String, String)>,
 }
 
-async fn transcript_page(l: &Live, id: &str, pos: Position) -> Api<(Value, Option<String>)> {
+async fn transcript_page(
+    l: &Live,
+    id: &str,
+    pos: Position,
+    removals: u64,
+) -> Api<(Value, Option<String>)> {
     let result=l.rpc.call("thread/turns/list",json!({"threadId":id,"limit":1,"itemsView":"notLoaded","cursor":pos.turns,"sortDirection":"desc"})).await?;
     let (rows, next) = page(&result)?;
     let mut next = next.map(|n| Position {
@@ -556,7 +576,7 @@ async fn transcript_page(l: &Live, id: &str, pos: Position) -> Api<(Value, Optio
             None
         };
         if cursor.is_some() || row["items"].as_array().is_none_or(Vec::is_empty) {
-            let (rows, more) = items(l, id, turn_id, cursor).await?;
+            let (rows, more) = items(l, id, turn_id, cursor, removals).await?;
             turn["items"] = json!(rows.iter().filter_map(sessions::item).collect::<Vec<_>>());
             if let Some(cursor) = more {
                 next = Some(Position {
@@ -586,6 +606,7 @@ async fn transcript(
         let position=crate::tokens::read(&app, &user, &l, &scope, query.cursor.as_deref())?;
         let pos: Position = position.as_deref().map(serde_json::from_str).transpose()
             .map_err(|_| BAD)?.unwrap_or_default();
+        let removals = l.book()?.removals;
         review(&l, &id).await?;
         // Each waiter revalidates independently after the native membership
         // check, before either joining a shared read or returning a fresh turn.
@@ -600,8 +621,17 @@ async fn transcript(
         let entry=l.clone();
         let thread=id.clone();
         let (turns,next)=l.pages.read(config,revision,key,async move {
-            transcript_page(&entry,&thread,pos).await
+            transcript_page(&entry,&thread,pos,removals).await
         }).await?;
+        if l.book()?.removals != removals {
+            return Err(STALE);
+        }
+        if l.revision() != config {
+            // A label change is allowed on this transport. Before minting a
+            // cursor for its new revision prove this is still the same Live,
+            // grant, binding and device. A replacement is always stale.
+            l.recheck(&app, &user).await?;
+        }
         let cursor = crate::tokens::issue(&app, &user, &l, &scope, next)?;
         Ok(Json(
             json!({"targetId":target,"epoch":l.epoch,"threadId":id,"turns":turns,"nextCursor":cursor,"prefetchOlder":false}),

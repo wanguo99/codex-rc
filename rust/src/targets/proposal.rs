@@ -8,7 +8,11 @@ use crate::{
     trust::{Os, login_name},
     web::{Api, App, Fault, INVALID_BODY},
 };
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::SqliteConnection;
@@ -131,4 +135,31 @@ pub(crate) async fn submit(State(app): State<App>, user: User, Json(form): Json<
     Ok(Json(
         json!({"requestId":(!approved).then_some(&ident),"approvalId":approved.then_some(&ident)}),
     ))
+}
+
+pub(crate) async fn cancel(State(app): State<App>, user: User, Path(id): Path<String>) -> Api {
+    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    user.validate(&mut tx, false).await?;
+    let removed =
+        sqlx::query("DELETE FROM environment_requests WHERE id=? AND workspace_id=? AND user_id=?")
+            .bind(&id)
+            .bind(&user.workspace)
+            .bind(&user.id)
+            .execute(&mut *tx)
+            .await?;
+    if removed.rows_affected() != 1 {
+        return Err(crate::web::MISSING);
+    }
+    sqlx::query(
+        "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at)
+         VALUES(?,?,'environment.cancel',?,'success',?)",
+    )
+    .bind(&user.id)
+    .bind(&user.device)
+    .bind(&id)
+    .bind(now())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(json!({"accepted":true})))
 }

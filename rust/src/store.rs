@@ -166,8 +166,8 @@ async fn verify_personal(path: &Path) -> Result<()> {
 }
 
 impl Store {
-    pub(crate) async fn vault_ready(&self) -> Result<bool> {
-        vault_init::ready(&mut *self.db.acquire().await?).await
+    pub(crate) async fn vault_ready(db: &mut SqliteConnection) -> Result<bool> {
+        vault_init::ready(db).await
     }
 
     async fn check_schema(db: &mut SqliteConnection, minimum: i64) -> Result<i64> {

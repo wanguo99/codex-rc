@@ -10,7 +10,7 @@ const PING: Duration = Duration::from_secs(15);
 const PONG: Duration = Duration::from_secs(15);
 const CLOSE: Duration = Duration::from_secs(2);
 
-type Waiting = HashMap<String, (Reply, bool)>;
+type Waiting = HashMap<String, Reply>;
 
 fn envelope(bytes: &[u8]) -> Option<Value> {
     let frame: Value = serde_json::from_slice(bytes).ok()?;
@@ -36,12 +36,13 @@ fn dispatch(
     mut frame: Value,
     sequence: u64,
     waiting: &mut Waiting,
+    history: bool,
     event: &mut impl FnMut(Value, u64),
 ) {
     if frame.get("method").is_some() {
         event(frame, sequence);
     } else if let Some(id) = frame["id"].as_str()
-        && let Some((reply, _)) = waiting.remove(id)
+        && let Some(reply) = waiting.remove(id)
     {
         let result = if let Some(error) = frame.get("error") {
             (Err(NATIVE), Some(wire_failure(error)))
@@ -50,7 +51,10 @@ fn dispatch(
         } else {
             // The reference reader reports a non-object result as a
             // connection error. Page shape checks run later in the caller.
-            (Err(NATIVE), Some(Reason::Transport))
+            (
+                Err(if history { LOST } else { NATIVE }),
+                Some(Reason::Transport),
+            )
         };
         let _ = reply.send(result);
     }
@@ -59,7 +63,6 @@ fn dispatch(
 struct Delivery {
     reply: Reply,
     id: Option<String>,
-    page: bool,
     message: Message,
 }
 
@@ -74,10 +77,6 @@ async fn prepare(request: Outgoing, stop: CancellationToken) -> Option<Delivery>
         .get("method")
         .and_then(|_| frame["id"].as_str())
         .map(str::to_owned);
-    let page = matches!(
-        frame["method"].as_str(),
-        Some("thread/turns/list" | "thread/items/list")
-    );
     let message = Message::Text(frame.to_string().into());
     drop(frame);
     if let Some(guard) = guard {
@@ -88,12 +87,7 @@ async fn prepare(request: Outgoing, stop: CancellationToken) -> Option<Delivery>
     } else if reply.is_closed() || stop.is_cancelled() || Instant::now() >= deadline {
         return None;
     }
-    Some(Delivery {
-        reply,
-        id,
-        page,
-        message,
-    })
+    Some(Delivery { reply, id, message })
 }
 
 pub(super) async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
@@ -102,6 +96,7 @@ pub(super) async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
     stop: CancellationToken,
     shutdown: CancellationToken,
     abandoned: Arc<Notify>,
+    history: bool,
     mut event: impl FnMut(Value, u64),
 ) {
     let _cancel = stop.clone().drop_guard();
@@ -133,15 +128,15 @@ pub(super) async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
                 pong = Some((value, sent + PONG));
                 next_ping = sent + PING;
             }
-            _ = abandoned.notified() => waiting.retain(|_, (tx, _)| !tx.is_closed()),
+            _ = abandoned.notified() => waiting.retain(|_, tx| !tx.is_closed()),
             prepared = async { preparing.as_mut().unwrap().await }, if preparing.is_some() => {
                 preparing = None;
-                let Some(Delivery { reply, id, page, message }) = prepared else { continue };
+                let Some(Delivery { reply, id, message }) = prepared else { continue };
                 if !deliver(&mut ws, message, &stop).await {
                     break;
                 }
                 if let Some(id) = id {
-                    waiting.insert(id, (reply, page));
+                    waiting.insert(id, reply);
                 } else {
                     let _ = reply.send((Ok((Value::Null, sequence)), None));
                 }
@@ -150,8 +145,10 @@ pub(super) async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
                 peer_closed = matches!(&received, Some(Ok(Message::Close(_))));
                 if matches!(&received, Some(Ok(Message::Close(Some(frame)))) if frame.code == CloseCode::Size)
                     || matches!(&received, Some(Err(Error::Capacity(CapacityError::MessageTooLong { .. })))) {
-                    if waiting.len() == 1 && let Some((_, (reply, true))) = waiting.drain().next() {
-                        let _ = reply.send((Err(LOST), Some(Reason::TooLarge)));
+                    if history {
+                        for (_, reply) in waiting.drain() {
+                            let _ = reply.send((Err(HISTORY_TOO_LARGE), Some(Reason::TooLarge)));
+                        }
                     }
                     break;
                 }
@@ -188,7 +185,7 @@ pub(super) async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
                     continue;
                 };
                 sequence += 1;
-                dispatch(frame, sequence, &mut waiting, &mut event);
+                dispatch(frame, sequence, &mut waiting, history, &mut event);
             }
             request = requests.recv(), if preparing.is_none() => {
                 let Some(request) = request else { break };
@@ -207,7 +204,7 @@ pub(super) async fn reader<S: AsyncRead + AsyncWrite + Unpin>(
         if !normal {
             eprintln!("App Server connection ended");
         }
-        for (_, (reply, _)) in waiting.drain() {
+        for (_, reply) in waiting.drain() {
             let _ = reply.send((Err(LOST), Some(Reason::Transport)));
         }
     }

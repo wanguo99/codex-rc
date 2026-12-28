@@ -1,6 +1,8 @@
 //! A connection can only use a preconfigured host pin or a device-confirmed private host.
 mod budget;
 mod files;
+#[cfg(target_os = "linux")]
+mod sources;
 use crate::{
     auth::User,
     config::{Config, SelfGrant, endpoint},
@@ -13,6 +15,8 @@ use axum::{Json, extract::State, http::StatusCode};
 use russh::keys::{Algorithm, HashAlg, PublicKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+#[cfg(target_os = "linux")]
+pub(crate) use sources::Sources;
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr, UdpSocket},
@@ -89,6 +93,16 @@ pub struct Trust {
     probes: Mutex<budget::Budget>,
 }
 
+pub(crate) fn public_pin(file: &Path) -> Result<Pin> {
+    let bytes = files::read(file)?;
+    let line = std::str::from_utf8(&bytes)?.trim();
+    ensure!(
+        bytes.len() <= 4096 && line.lines().count() == 1 && line.starts_with("ssh-ed25519 "),
+        "Expected one Ed25519 SSH host public key"
+    );
+    Pin::parse(Os::Linux, line)
+}
+
 fn read_pins(file: &Path, os: Os, into: &mut HashMap<SocketAddr, Pin>) -> Result<()> {
     let text = files::read(file)?;
     for line in std::str::from_utf8(&text)?.lines().map(str::trim) {
@@ -125,9 +139,22 @@ fn configured(cfg: &Config) -> Result<HashMap<SocketAddr, Pin>> {
             read_pins(path, os, &mut pins)?;
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Some(pin) = &cfg.sources.system {
+        let loopback = SocketAddr::from(([127, 0, 0, 1], 22));
+        ensure!(
+            pins.get(&loopback).is_none_or(|p| p.os == Os::Linux),
+            "Local Linux SSH cannot use a proxy platform"
+        );
+        pins.insert(loopback, pin.clone());
+    }
     Ok(pins)
 }
-pub fn validate(cfg: &Config) -> Result<()> {
+pub fn validate(cfg: &mut Config) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    if cfg.direct_only {
+        cfg.sources = Sources::load()?;
+    }
     let pins = configured(cfg)?;
     if let Some(grant) = &cfg.own {
         ensure!(
@@ -195,6 +222,10 @@ fn existing(cfg: &Config, addr: SocketAddr) -> Api<Option<Pin>> {
     let pins = configured(cfg).map_err(|_| DENIED)?;
     if let Some(pin) = pins.get(&addr) {
         return Ok(Some(pin.clone()));
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(pin) = cfg.sources.lookup(addr)? {
+        return Ok(Some(pin));
     }
     if addr.is_ipv6() {
         return Ok(None);
@@ -328,6 +359,10 @@ impl Binding {
                 return Err(DENIED);
             }
             let own = platform::is_own_user(&self.login).map_err(|_| DENIED)?;
+            #[cfg(target_os = "linux")]
+            if own && !platform::canonical_user(&self.login).map_err(|_| DENIED)? {
+                return Err(DENIED);
+            }
             self.authorize_local(cfg.own.as_ref(), owner, own)?
         } else {
             false
@@ -455,6 +490,31 @@ pub async fn require_first_use(app: &App, user: &User) -> Api<()> {
     unrestricted(app, user, FIXED_HOSTS).await
 }
 
+const UNAVAILABLE: Fault = Fault(
+    StatusCode::BAD_GATEWAY,
+    "HTTP_502",
+    "无法获取 SSH 主机指纹，请核对设备地址和 SSH 服务。",
+);
+
+impl Trust {
+    // Only the unauthenticated key exchange is charged to this budget.
+    // The caller must still re-check authorization after the await.
+    async fn probe(
+        &self,
+        owner: &str,
+        lookup: impl Future<Output = Api<String>>,
+        limit: Duration,
+    ) -> Api<Pin> {
+        let _permit = budget::Slot::acquire(&self.probes, owner, Instant::now)?;
+        let key = tokio::time::timeout(limit, lookup)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or(UNAVAILABLE)?;
+        Pin::parse(Os::Linux, &key).map_err(|_| UNAVAILABLE)
+    }
+}
+
 pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Probe>) -> Api {
     let addr = crate::config::address(&probe.address, probe.port).map_err(|_| BAD)?;
     let login = login_name(&probe.linux_user, Os::Linux)?;
@@ -483,34 +543,24 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
     let SocketAddr::V4(ipv4) = addr else {
         return Err(DENIED);
     };
-    let key = {
-        let _permit = budget::Slot::acquire(&app.trust.probes, &user.id, Instant::now)?;
-        tokio::time::timeout(Duration::from_secs(6), crate::ssh::discover(ipv4))
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .ok_or(crate::web::Fault(
-                axum::http::StatusCode::BAD_GATEWAY,
-                "HTTP_502",
-                "无法获取 SSH 主机指纹，请核对设备地址和 SSH 服务。",
-            ))?
-    };
+    let observed = app
+        .trust
+        .probe(&user.id, crate::ssh::discover(ipv4), Duration::from_secs(6))
+        .await?;
+    require_first_use(&app, &user).await?;
     let pins = configured(&app.cfg).map_err(|_| DENIED)?;
-    if loopback_alias(&pins, &key) {
+    if loopback_alias(&pins, &observed.key) {
         return Err(crate::web::Fault(
             axum::http::StatusCode::FORBIDDEN,
             "HTTP_403",
             "本机 SSH 主机使用已有的本机授权配置。",
         ));
     }
-    require_first_use(&app, &user).await?;
-    if network(&app.cfg, addr)? != linux_only || pins.contains_key(&addr) {
+    if network(&app.cfg, addr)? != linux_only || existing(&app.cfg, addr)?.is_some() {
         return Err(STALE);
     }
     let code = id();
-    let fingerprint = Pin::parse(Os::Linux, &key)
-        .map_err(|_| DENIED)?
-        .fingerprint()?;
+    let fingerprint = observed.fingerprint()?;
     let mut pending = app.trust.pending.lock().map_err(|_| INTERNAL)?;
     pending.retain(|_, v| v.until > Instant::now());
     if pending.len() >= 128 {
@@ -523,7 +573,7 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
             owner: user.id,
             endpoint: addr,
             login,
-            key,
+            key: observed.key,
             linux_only,
             until: Instant::now() + Duration::from_secs(120),
         },

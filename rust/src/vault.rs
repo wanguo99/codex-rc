@@ -8,12 +8,16 @@ use crate::{
 };
 use axum::http::StatusCode;
 use serde::{Deserialize, Deserializer, de::Error};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::{Row, SqliteConnection};
 use std::sync::OnceLock;
 use zeroize::Zeroizing;
 
+mod dedicated;
 mod key_inputs;
+#[cfg(test)]
+mod test_support;
+pub(crate) use dedicated::{credentials, generate};
 pub(crate) use key_inputs::{KeyInputs, enrollment_error};
 
 const WINDOW: usize = 300;
@@ -111,7 +115,8 @@ fn phrase<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Zeroizing<String>>, 
     Ok(value)
 }
 
-fn password_aad(t: &Target, revision: &str) -> Vec<u8> {
+// Password revisions are UUID strings. Dedicated key revisions are integers.
+fn aad(t: &Target, revision: impl serde::Serialize, public: &str) -> String {
     let b = &t.binding;
     let fields = json!([
         "codex-rc:credential:v1",
@@ -125,9 +130,13 @@ fn password_aad(t: &Target, revision: &str) -> Vec<u8> {
         b.pin.key,
         t.id,
         revision,
-        ""
+        public
     ]);
-    format!("codex-rc:ssh-password:v1:{fields}").into_bytes()
+    crate::crypto::ascii_json(&fields.to_string())
+}
+
+fn password_aad(t: &Target, revision: &str) -> Vec<u8> {
+    format!("codex-rc:ssh-password:v1:{}", aad(t, revision, "")).into_bytes()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -199,10 +208,17 @@ impl Input {
 
 // Discovery checks file shape and rotation status. Sensitive use verifies the marker.
 pub(crate) async fn available(app: &App) -> bool {
+    let Ok(mut db) = app.store.db.acquire().await else {
+        return false;
+    };
+    available_in(app, &mut db).await
+}
+
+async fn available_in(app: &App, db: &mut SqliteConnection) -> bool {
     let dir = &app.cfg.dir;
     crate::platform::check_private(dir, true).is_ok()
         && crate::platform::read(&dir.join("vault-key")).is_ok_and(|key| key.len() == 32)
-        && app.store.vault_ready().await.unwrap_or(false)
+        && crate::store::Store::vault_ready(db).await.unwrap_or(false)
 }
 
 /// Never overwrite a credential owned by another binding or key version.
@@ -306,12 +322,4 @@ pub async fn save(
         .bind(&t.id).bind(&t.binding.id).bind(&t.workspace).bind(&t.owner).bind(&revision)
         .bind(nonce.to_vec()).bind(ciphertext).bind(now()).execute(db).await?;
     Ok(Some(revision))
-}
-
-pub fn state(t: &Target, can_remember: bool) -> Value {
-    let password = t
-        .password
-        .as_ref()
-        .map(|r| json!({"revision":r,"updatedAt":t.updated}));
-    json!({"active":null,"candidate":null,"savedPassword":password,"canRememberPassword":can_remember})
 }

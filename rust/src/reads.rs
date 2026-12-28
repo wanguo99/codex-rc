@@ -120,12 +120,7 @@ impl Refusal {
     }
     fn unavailable(kind: Kind, reason: Reason) -> Self {
         if reason == Reason::TooLarge {
-            return Fault(
-                StatusCode::CONFLICT,
-                "HTTP_409",
-                "单条历史内容超过读取上限，请在原终端查看。",
-            )
-            .into();
+            return rpc::HISTORY_TOO_LARGE.into();
         }
         let message = if kind == Kind::Transcript {
             match reason {

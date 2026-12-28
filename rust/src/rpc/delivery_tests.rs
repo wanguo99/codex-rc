@@ -25,10 +25,12 @@ async fn link() -> (Rpc, Peer, tokio::task::JoinHandle<()>) {
         closed.clone(),
         closed.clone(),
         abandoned.clone(),
+        false,
         |_, _| panic!("unexpected event"),
     ));
     (
         Rpc {
+            history: false,
             sender,
             closed,
             abandoned,
