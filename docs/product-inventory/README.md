@@ -4,7 +4,9 @@
 
 [离线阅读](exports/html/index.html) · [全部表格](exports/README.md) · [开发队列](reports/gaps.md) · [运行验证](reports/verification.md) · [维护方法](MAINTENANCE.md)
 
-**2026-12-28 增量**　`c6741182` 更新[计划浮窗尺寸](features/F18.md#f18-011)、[当前阶段摘要及逐项折叠](features/F18.md#f18-014)。[专项验收](changes/verification.jsonl)单列，以下统计仍按原基线。
+**2026-12-28 增量**　`3154bc26` 桌面浮窗记住宽高。当前阶段详情默认一行，点按展开或收起。Plan 模式显示生成方案或更新方案，普通模式保留计划操作。
+
+**此前更新**　`c6741182` 更新[计划浮窗尺寸](features/F18.md#f18-011)、[当前阶段摘要及逐项折叠](features/F18.md#f18-014)。[专项验收](changes/verification.jsonl)单列，以下统计仍按原基线。
 
 本清单描述 `main` 在 [`ee625a36`](baseline.json) 的产品行为。主线维护需求、接口关系和验收条件。前端重构与 Rust 后端分别按编号更新实现进度。这里保留的[完成稿](reports/audit.md)和 [Rust 判定](exports/rust.csv)是固定版本的对照，后续进度以相应分支为准。
 
