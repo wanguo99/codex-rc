@@ -1852,3 +1852,39 @@ test('task progress: a paused goal panel rechecks a peer resume on foreground wi
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }, mobile))
+
+test('task progress: a 500-stage plan survives a transient refresh failure and disappears on access denial', () =>
+  withWorkspaceFixture(async (ctx) => {
+    const { page, a } = ctx
+    Object.assign(a, { status: 'active', activeTurnId: 'work' })
+    const steps = Array.from({ length: 500 }, (_, i) => ({
+      step: i === 499 ? '长'.repeat(4096) : '核对阶段 ' + (i + 1),
+      status: i === 499 ? 'inProgress' : 'completed',
+    }))
+    await setup(ctx, () => ({ plan: { turnId: 'work', steps } }))
+    const panel = await open(page, '工作计划')
+    const count = panel.getByText('已完成 499 / 500')
+    await count.waitFor()
+    await fits(panel)
+    const regenerate = await button(panel, '重新生成计划').boundingBox()
+    const settings = await panel.getByText('计划工具设置', { exact: true }).boundingBox()
+    assert.ok(regenerate && settings && Math.abs(regenerate.y - settings.y) < 5)
+    assert.equal(await panel.locator('ol[aria-label="本轮阶段"] > li').count(), 500)
+    const refresh = button(panel, '刷新')
+    let denied = false
+    await page.route(base + '/details?*', (route) =>
+      route.fulfill(
+        denied
+          ? { status: 404, json: { detail: '不可访问' } }
+          : { status: 503, json: { code: 'TARGET_READ_UNAVAILABLE', detail: '暂时无法读取' } },
+      ),
+    )
+    await refresh.tap()
+    await panel.getByRole('alert').waitFor()
+    assert.ok(await count.isVisible())
+    denied = true
+    await refresh.tap()
+    await count.waitFor({ state: 'detached' })
+    assert.equal(await panel.getByText('核对阶段 1', { exact: true }).count(), 0)
+    assert.deepEqual(ctx.commandWrites, [])
+  }, narrow))

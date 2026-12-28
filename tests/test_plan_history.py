@@ -45,11 +45,12 @@ class PlanHistoryTests(WriteFixture):
         self.event(turnId="first", plan=STEPS)
         self.event(turnId="stale", plan=[])
         self.event(turnId="first", plan=[{"step": "bad", "status": "wrong"}])
-        self.event(turnId="first", plan=[STEPS[0]] * 101)
+        self.event(turnId="first", plan=[STEPS[0]] * 501)
         self.event(turnId="first", plan=STEPS, threadId=OTHER)
         await self.history.drain()
         live = await self.details()
         self.assertEqual(live["plan"], {"turnId": "first", "steps": STEPS})
+        self.assertIn("500", live["planIssue"])
         self.assertGreater(live["planConfirmedAt"], 0)
         self.assertIsNone(live["lastPlan"])
         with personal_db(self.repo.path) as db:
@@ -61,6 +62,8 @@ class PlanHistoryTests(WriteFixture):
         self.wire.calls.clear()
         old = await self.details()
         self.assertIsNone(old["plan"])
+        self.assertIsNone(old["planIssue"])
+        self.assertIsNone(old["thread"]["planReportId"])
         self.assertIsNone(old["planConfirmedAt"])
         self.assertEqual(old["lastPlan"], live["plan"])
         self.assertEqual(old["lastPlanConfirmedAt"], live["planConfirmedAt"])
@@ -76,10 +79,49 @@ class PlanHistoryTests(WriteFixture):
         self.m.allowlist = frozenset({OTHER})
         self.assertEqual((await self.a.get(self.path)).status_code, 404)
 
+    async def test_repeated_reports_and_unusable_replacements_preserve_the_last_large_plan(self):
+        large = [dict(STEPS[0], step="测" * 4096)] + STEPS * 499
+        self.event(turnId="first", plan=large)
+        initial = await self.details()
+        self.assertEqual(initial["plan"]["steps"], large)
+        self.assertIsNone(initial["planIssue"])
+        report = initial["thread"]["planReportId"]
+        self.assertTrue(report)
+        self.event(turnId="first", plan=large)
+        repeat = await self.details()
+        self.assertNotEqual(repeat["thread"]["planReportId"], report)
+        self.assertEqual(repeat["thread"]["planRevision"], initial["thread"]["planRevision"])
+        report = repeat["thread"]["planReportId"]
+        for invalid, reason in [
+            ([], "有效的阶段"),
+            ([None], "阶段 1"),
+            ([dict(STEPS[0], step=" ")], "阶段 1"),
+            ([dict(STEPS[0], status="private")], "状态"),
+            (STEPS + [dict(STEPS[0], step="x" * 4097)], "阶段 2 超过 4096"),
+            ([large[0]] * 49, "200000"),
+            (STEPS * 501, "500"),
+        ]:
+            self.event(turnId="first", plan=invalid)
+            rejected = await self.details()
+            self.assertNotEqual(rejected["thread"]["planReportId"], report)
+            report = rejected["thread"]["planReportId"]
+            self.assertIn(reason, rejected["planIssue"])
+            self.assertNotIn("private", rejected["planIssue"])
+            self.assertEqual(rejected["plan"], initial["plan"])
+            self.assertEqual(rejected["planConfirmedAt"], repeat["planConfirmedAt"])
+        self.event(turnId="other", plan=STEPS)
+        self.assertEqual((await self.details())["thread"]["planReportId"], report)
+        self.event(turnId="first", plan=large)
+        self.assertIsNone((await self.details())["planIssue"])
+        await self.history.drain()
+        await self.reconnect()
+        self.assertEqual((await self.details())["lastPlan"], initial["plan"])
+
     async def test_current_wins_and_prior_plan_time_survives_turn_change(self):
         self.event(turnId="first", plan=STEPS)
         at = (await self.details())["planConfirmedAt"]
         self.event("turn/started", turn={"id": "second", "status": "inProgress", "items": []})
+        self.assertIsNone((await self.details())["thread"]["planReportId"])
         current = [{"step": "New verified steps", "status": "inProgress"}]
         self.event(turnId="second", plan=current)
         self.event(turnId="first", plan=[])

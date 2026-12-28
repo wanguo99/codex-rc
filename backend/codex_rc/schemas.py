@@ -32,6 +32,7 @@ class ThreadSummary(BaseModel):
     proposalRevision: str | None = None
     proposalPending: bool = False
     planRevision: str | None = None
+    planReportId: str | None = None
     modelProvider: str | None = None
     permissionProfile: str | None = None
     serviceTier: str | None = None

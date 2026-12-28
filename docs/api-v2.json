@@ -5794,6 +5794,17 @@
             ],
             "title": "Planconfirmedat"
           },
+          "planIssue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planissue"
+          },
           "proposal": {
             "anyOf": [
               {
@@ -6643,6 +6654,17 @@
             "default": false,
             "title": "Planreleasepending",
             "type": "boolean"
+          },
+          "planReportId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planreportid"
           },
           "planRevision": {
             "anyOf": [

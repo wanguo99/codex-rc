@@ -78,8 +78,8 @@ const menuEditor = 10_500
 // the workspace. Bound their growth separately from the task components.
 // Keep the release review lazy, outside the shared target setting and the
 // initial workspace. Only the waiting status and manual restore need both.
-// Three plan actions, including the separate discussion request and receipt state.
-const planControls = 8_700 + 350 + 1_700
+// Also account for scoped checklist receipts, timeout recovery and regeneration.
+const planControls = 8_700 + 350 + 1_700 + 2_300
 // The short-screen review dialog, cancellation feedback and unload guidance
 // are loaded only after opening the tool settings for an attached thread.
 const planRelease = 5_000 + 2_000
@@ -125,11 +125,11 @@ const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
-  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 + 400 + 400 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 + 400 + 400 + 150 },
   menuEditorRaw: { actual: groups.get('SessionMenuEditor').raw, max: menuEditor },
   menuEditor: { actual: sum(['SessionMenuEditor']), max: 4_900 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },
-  planControls: { actual: sum(['planControls']), max: 4_400 + 100 + 750 },
+  planControls: { actual: sum(['planControls']), max: 4_400 + 100 + 750 + 850 },
   planReleaseRaw: { actual: groups.get('PlanRelease').raw, max: planRelease },
   planRelease: { actual: sum(['PlanRelease']), max: 2_500 + 1_100 },
   composerStatusRaw: { actual: groups.get('composerStatus').raw, max: composerAllowance },

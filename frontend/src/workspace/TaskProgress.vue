@@ -199,9 +199,9 @@ async function read(cursor: string | null = null, quiet = false) {
   } catch (e) {
     if (valid(signal)) {
       if (quiet && temporaryTranscriptFailure(e)) return
-      // Only retain pages for the same scoped child on a temporary read failure.
+      // Retain the same scoped child or checklist on a temporary read failure.
       // A changed scope, access denial or malformed reply must clear the view.
-      if (!agent || !temporaryTranscriptFailure(e)) {
+      if ((!agent && section.value !== 'plan') || !temporaryTranscriptFailure(e)) {
         history.value = undefined
         data.value = undefined
         if (!temporaryTranscriptFailure(e)) {
@@ -220,7 +220,12 @@ onMounted(() => {
   if (readable.value) void read()
 })
 watch(
-  [() => props.thread.planRevision, () => props.thread.proposalRevision, () => props.thread.proposalPending],
+  [
+    () => props.thread.planReportId,
+    () => props.thread.planRevision,
+    () => props.thread.proposalRevision,
+    () => props.thread.proposalPending,
+  ],
   () => {
     if (section.value === 'plan' && props.thread.attached) void read()
   },
@@ -507,6 +512,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         v-if="readable && !change && !review"
         class="outline"
         type="button"
+        :title="section === 'plan' ? '重新读取 RC 收到的计划，不发送消息' : undefined"
         :disabled="busy"
         @click="read()"
       >
@@ -600,6 +606,8 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
           <PlanActions
             ref="planActions"
             :scope="scope"
+            :data="data"
+            @recheck="read()"
             :received-steps="receivedSteps"
             :has-plan="hasPlan"
             :preview="preview"

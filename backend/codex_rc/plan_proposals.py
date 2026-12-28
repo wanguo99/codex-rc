@@ -5,6 +5,31 @@ from __future__ import annotations
 import hashlib
 import json
 
+MAX_STEPS = 500
+MAX_STEP_LENGTH = 4096
+MAX_PLAN_LENGTH = 200_000
+
+
+def checklist_issue(steps: object) -> str | None:
+    """Reject the full update without echoing any native text into a diagnostic."""
+    if not isinstance(steps, list) or not steps:
+        return "没有收到有效的阶段列表。"
+    if len(steps) > MAX_STEPS:
+        return f"清单超过 {MAX_STEPS} 个阶段，请合并相近阶段。"
+    total = 0
+    for index, row in enumerate(steps, 1):
+        text = row.get("step") if isinstance(row, dict) else None
+        if not isinstance(text, str) or not text.strip() or "\x00" in text:
+            return f"阶段 {index} 缺少有效内容。"
+        if len(text) > MAX_STEP_LENGTH:
+            return f"阶段 {index} 超过 {MAX_STEP_LENGTH} 个字符，请缩短说明。"
+        if row.get("status") not in ("pending", "inProgress", "completed"):
+            return f"阶段 {index} 的状态无效。"
+        total += len(text)
+        if total > MAX_PLAN_LENGTH:
+            return f"阶段说明合计超过 {MAX_PLAN_LENGTH} 个字符，请精简清单。"
+    return None
+
 
 def _digest(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()

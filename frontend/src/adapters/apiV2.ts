@@ -370,6 +370,8 @@ export class ApiV2Adapter implements WorkspaceAdapter, IdentityPort {
       lastPlan: result.lastPlan,
       planConfirmedAt: result.planConfirmedAt,
       lastPlanConfirmedAt: result.lastPlanConfirmedAt,
+      planReportId: result.thread.planReportId,
+      planIssue: result.planIssue,
       proposal: result.proposal,
       proposalPending: result.proposalPending,
       adoptedProposal: result.adoptedProposal,
