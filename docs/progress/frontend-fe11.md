@@ -55,3 +55,50 @@ npm --prefix "$lab/frontend" run quality:budget -- --full
 ## FE11.2 独立复审
 
 [合并前报告](frontend-fe11-review.md)逐项核对历史分工、全部 F/W、证据版本和反例，并登记 10 组问题。各阶段的判断使用各自实测版本，原始记录保持不变。
+
+## FE11.3 主线增量和合并预演
+
+2026-12-28，复审提交 `e3ed4906655318c9a12b30d0051409ba6ddfd3cc` 已推送，再读取远端。共同祖先 `96bfb982`，主线 `da458a803aaf7f6df15401a7d52d39b51d5a1ed5`，最后产品 `d2da14d917715d34221e4a256170fbf2d854653e`。Rust `ff32750251c4a90a10a869c5be257b3e7c32664f` 的 rust 目录与 `d3feafed` 相同，树为 `48ce7e377f09f0370d5e62331d467eaea78cd55d`。仅在私有副本使用这些对象。
+
+| 主线输入 | 标识 |
+| --- | --- |
+| frontend | `b5383c1bc79ffa13291e8f955014bd1b7789b46a` |
+| backend | `3e5a63ac68752447f6e3ae6d9ae9ac78c84b9b28` |
+| docs/api-v2.json | `99948230970fedf6b9cf6fed3ff30d25267ce07b` |
+| docs/product-inventory | `1ec15fd4b2e559f071b45573183e110c44f7bf77` |
+| 锁文件安装的主线 HTML SHA-256 | `5717cb981f5975a4ed575df3632bdba715f69255a1037841ecbcba8c782b6aa5` |
+
+13 个提交，共 94 个文件，增加 1,955 行，删除 797 行。6 个产品提交逐一比对 [提交清单](../product-inventory/changes/main-commits.jsonl)的文件集及[定义变化](../product-inventory/changes/definitions.jsonl)。另有 6 个随批清单与交接提交和最终的 `da458a80` 清单补齐。下列 74 次定义变更去重为 14 F、50 W，与 24 域原始 JSONL 的真实变化一致。没有增删编号、改变后继或修改生效映射。六批[主线验收](../product-inventory/changes/verification.jsonl)均注为部分验证。表中省略的前缀延用本格最近一个完整编号。
+
+| 产品 / 同批交接 | F | W | 需要保留的结果 |
+| --- | --- | --- | --- |
+| `c6741182` / `e7bba60f` | F18-011、014、109 | W19-027、028、035、038、109、112 | 标题移动、触控与键盘调整、窗口约束、阶段独立折叠 |
+| `3154bc26` / `4824a6a8` | F18-011、014、112 | W19-027、028、035、109、772、773、347、774 | 只记尺寸，复位清除。当前阶段单行，讨论模式用方案，普通模式用计划 |
+| `40cd74db` / `3e025250` | F18-012、013、014、016 | W19-108、115、117、114 | 只用有效非空清单替换。重启、重连或换轮仍可见上次记录，旧清单不能确认本轮 |
+| `3e83892a` / `15c6bda0` | F09-079、080 | W08-130 至 134、W09-156、157、W08-071 至 074 | 打开的普通和置顶行保留底色和色条，区分批选、悬停、焦点及强制色彩 |
+| `f55694f5` / `e3ecafe6` | F15-015 | W18-276 至 279、555 至 557、561 至 567 | 可用前台审批聚焦同意本次，输入、组字和人为改选不受打扰，卡片切换和关闭传递焦点 |
+| `d2da14d9` / `6e5a0708` | F18-012、015、060、061、113、109 | W19-105 至 108、349 至 351、356、358、777、778、517 | 阶段与方案各自确认，重复上报也可确认，重新生成需确认，60 秒重读不重发，保留失败原因 |
+
+### 七处冲突与非冲突移植
+
+在只读共享对象的私有克隆中执行 `git merge --no-ff --no-commit da458a80`，核对三方内容和所有自动合并路径。以下是前端分支的处理约定。
+
+| 冲突路径，相对 frontend | 来源和处置 |
+| --- | --- |
+| `scripts/check-build-budget.mjs` | 主线增加任务、计划和聚焦额度。重构已有依赖图、控制器与全量检查。保留分支原门槛，核对新增代码实际大小和分包去向 |
+| `src/InteractionDock.vue` | 撤销旧路径。将前台切换、焦点继承、回退接入 `features/interactions/useDockFocus.ts` 和面板端口，沿用分支的渲染后协调 |
+| `src/adapters/apiV2.ts` | 撤销旧聚合器。在 `adapters/v2/tasks.ts` 从 thread 取 planReportId，从详情取 planIssue，保留当前的作用域核验 |
+| `src/features/interactions/InteractionPanel.vue` | 保留分离的 QuickApproval、风险文案和问题控件。对可用前台按钮做可撤销聚焦，沿用选择保护，无遮挡再尝试 |
+| `src/features/tasks/PlanWindow.vue` | 合并分支的捕获和原生拖动清理与主线尺寸、键盘和复位路径，读取损坏或禁用的浏览器存储时使用默认尺寸 |
+| `src/workspace/PlanActions.vue` | 撤销旧路径。由 `application/commands/usePlanRequest.ts` 管理并发、提前通知、保留状态和超时，`domain/planPrompt.ts` 生成指令，`features/tasks/PlanActions.vue` 提供再生成确认和显示 |
+| `src/workspace/TaskProgress.vue` | 撤销旧路径。由 `application/queries/taskDetails.ts` 负责同作用域的迟到和失败处理，`features/tasks/TaskProgress.vue` 绑定尺寸、详情和刷新 |
+
+自动合并仍逐项检查。包含 InteractionOptions、interactionFocus、TaskPlan、两处全局样式、domain/session、生成类型、新增 planSize、商业 UI 版本断言和五个工作台文件。新增尺寸存储移入共享浏览器层。保留旧版额外测试和主线的结果断言，逐处核对因产品更新而改变的期望。后端共五个文件和三份测试，OpenAPI 新增可空字段，事件契约未另增方法。后端限制为最多 500 阶段、单项 4,096 字符、总长 200,000 字符，拒绝无效或部分清单。主线副本构建及其原预算通过，计划相关 Python 测试 41/41。预演的暂存区中后端、三份测试、正式清单、OpenAPI、生成类型与主线无差异。
+
+```bash
+git merge-base e3ed4906 da458a80
+git log --first-parent --oneline 96bfb982..da458a80
+git diff --stat 96bfb982 da458a80
+git diff --exit-code d2da14d9 da458a80 -- frontend backend tests scripts docs/api-v2.json
+git rev-parse da458a80:frontend da458a80:backend da458a80:docs/api-v2.json da458a80:docs/product-inventory ff327502:rust
+```
