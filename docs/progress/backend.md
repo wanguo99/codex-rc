@@ -1,5 +1,35 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-08"></a>
+## 2026-12-28 · P2-08 增量协商与缓存回收
+
+`5e86bd9` 对应 392–396，本批 4 项已实现，F16-067 部分实现。累计复核 396 项，369 项已实现，27 项部分实现，942 项还有 573 项未完整实现。回退点 `b9b8069`，使用对应的私有状态备份。
+
+- 基线可复现未宣告 `transcriptRecoveryV1`、文件差异上下文不完整。现在每条 WSS 独立宣告能力，支持端点按订阅选择是否启用。仅在成功发出后提交序号与投影，旧订阅的取消不能清除当前流。原版适配器双连接模拟验证降级后先等新目标映射，再按对端能力订阅。普通订阅的帧不含恢复字段。
+- 原版 Chromium 工作台打开合成账号的全部消息渲染选项，按 H108 的 256 KiB 页界读取 20 或 22 个旧页。展示量越过 4 MiB 后，顶部滚动和 WSS 推送都未自动补回。连续裁剪的中间页合为一个入口，手动点击只读原签名游标一页，下一缺口仍可手动读，锚点偏差小于 3 像素。网络断点单列 P2-10。
+- 服务端逐层验证单轮 250 项、总计 1000 项与 2 MiB 编码预算。先移除无保护旧轮，再移除受保护轮中的可移除项。仅余受保护内容时缩短展示预览。13 个直接待办同时存在时，转义控制字符使预算溢出，核对命令、目录、文件原始差异和版本未被裁剪。修订使旧版本失效，已解除的待办不靠缓存复活。压力夹具不发送审批决定。异步问题已答状态、子代理审批引用及缺失依据补查留 P3 联验，F16-067 不计入已实现。
+- 同一已核验实例在订阅被拒、冷却后重挂，按轮次、条目及类型补回缺失时间、客户端标识和已观察模型。不同轮次、空快照和替换实例不借用旧展示事实，保留待办与输入时钟，清除旧额度失败、重试和活动轮。
+- Linux x64 格式、Clippy、262 项 Rust 单测及构建、schema、Ruff、Prettier、20 项工具测试、70 项原版 Python 测试、重建参考用例 1 项、86 项原版前端及补充 2 项、三项身份检查通过。下列 54 组隔离专项按列明范围通过。断网原生双客户端核验 19 个 HTTP 操作，配对退出 2，仅 H016、H114 已登记差距。Windows x64 与 Zig 辅助 Apple Silicon 主程序和测试交叉构建通过，缺两平台实机及官方 Apple SDK。下一批 P2-09 核对正文前驱、跳号与窗口缺口。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_events test_history_cache test_sessions
+for t in history_cache history_pressure history_retry history_trim live_negotiation live_projection live_delta live_scope workspace_selection workspace_frames workspace_events history_merge history_overlay history_prefetch history_reader history_anchors history_projection history_warm history_continuation history_pages catalog_attachment attachment_patches attachment_order serial_messages reading_position online read_samples confirmation intent shared_reads history_channel account_transition bindings write_phases receipt_races control diagnostics reset_races revocation catalog_allowlist catalog_admission notice shutdown limits admission late final_guard p0_routes device_switch connection_retire; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_scan_supervision.py "$RC" --dist "$DIST" --case events --case created --case retire --case unsubscribe --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --case isolation --case staging --case preview --case subscriptions --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_catalog_pages.py "$RC" --dist "$DIST" --case browser --case overview
+.venv/bin/python -B -m unittest scripts.test_rust_history_rehydrate
+(cd frontend && node --test --test-concurrency=3 --experimental-strip-types tests/domain.mjs tests/workspace/{reading,history-window,read-recovery}.mjs)
+node --test --test-concurrency=3 scripts/rust_{history_trim,live_adapter}.mjs
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p2-07"></a>
 ## 2026-12-28 · P2-07 增量与落盘合并
 
