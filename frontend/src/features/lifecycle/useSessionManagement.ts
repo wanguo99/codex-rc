@@ -7,7 +7,7 @@ import {
   type LifecycleCommand,
 } from '../../domain/lifecycle'
 import type { SessionRef } from '../../domain/scope'
-import { terminalResumeCommand } from '../../terminalResume'
+import { terminalResumeCommand } from '../../domain/terminalResume'
 import { copyText } from '../../clipboard'
 import type { SessionRowRef as Row } from '../catalog'
 import type { SessionManagementOptions } from './sessionActions'

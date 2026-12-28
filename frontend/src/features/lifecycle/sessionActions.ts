@@ -10,7 +10,7 @@ import type {
 import type { CommandControl } from '../../domain/operation'
 import type { EnvironmentScope, SessionRef } from '../../domain/scope'
 import type { ModelCatalog, ModelChoice } from '../../domain/usage'
-import type { ResumeEndpoint } from '../../terminalResume'
+import type { ResumeEndpoint } from '../../domain/terminalResume'
 
 // Views receive scoped actions, never the workspace adapter or the operation journal.
 export interface SessionActions {

@@ -3,7 +3,7 @@ import type { createTerminalChannel } from '../../application/realtime/terminalC
 import type { createTerminalRenderer } from './terminalRenderer'
 import type { useTerminalViewport } from './useTerminalViewport'
 import { terminalSelection } from './terminalSelection'
-import { terminalResumeCommand, type ResumeEndpoint } from '../../terminalResume'
+import { terminalResumeCommand, type ResumeEndpoint } from '../../domain/terminalResume'
 import { keys, editKeys, nativeKeys, needsReview } from '../../domain/terminalKeys'
 type Actions = {
   resumeId?: string

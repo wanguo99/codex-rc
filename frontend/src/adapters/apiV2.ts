@@ -1,7 +1,7 @@
 import type { ContentField, TaskSection } from '../domain/session'
 import { getWhenAvailable, request, opaqueId, uploadFile, type ApiSchema as Schema } from '../api'
 import { validContextVersion } from '../domain/interactionWindows'
-import type { ResumeEndpoint } from '../terminalResume'
+import type { ResumeEndpoint } from '../domain/terminalResume'
 import { normalizeThread, normalizeHistoryPage, normalizeActivityPage, normalizeItemContent } from '../types'
 import { readInteractionRequests, readPendingIndex } from './v2/interactions'
 import { operationRecord, lifecycleRecord, batchResults, type OperationView } from './operationReceipts'

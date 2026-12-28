@@ -16,6 +16,8 @@
 - FE9.4 [输入与确认](../../frontend/src/features/terminal/useTerminalInput.ts)、[原生选区](../../frontend/src/features/terminal/terminalSelection.ts)及[按键映射](../../frontend/src/domain/terminalKeys.ts)分离。恢复命令保留原敏感操作复核，身份预算仍为 16 处 18 次。迁移前在 `644d40bd` 三内核各通过新增与原有的 [键盘](../../frontend/tests/workspace/terminal-keyboard.mjs)和[选区](../../frontend/tests/workspace/terminal-selection.mjs)共 10 项。核对候选期保护、迟到文本与组合键、横屏、长按、取消和焦点。按 W23-659 保留过期剪贴板读取失败时的提示。迟到成功结果不输入，也不追加回车。
 - W23-336 初次 Firefox 历史测试失败。三内核单独构造复制事件，只有 Firefox 把显式传入的空剪贴板对象变成可写对象。现在仅在该内核的无对象分支显式设置空值，正常复制、软折行、跨边界与零输入断言保留。三内核各通过工作台 34、历史 75 项及 HTTPS、WSS、SSH 隔离回显测试。443 个编号全部命中，365 个有三内核独立分支。Python 63 次、1,709 项检查覆盖全部 443 个编号。输入法、剪贴板和触摸均为合成或模拟，未验证系统选择菜单和真机。
 - Python 终端 19 项、列表 133、领域 63、身份、类型、架构、格式、构建、资源、请求预算、横屏与可访问性通过。终端原始资源 370,630 / 370,800 B，工作台含控制器 199,841 / 200,000 B。
+- FE9.5 [面板管理](../../frontend/src/features/terminal/useTerminalPanes.ts)接管每页上限、当前作用域、已知槽位、同实例接回、替换与移除。[终端恢复参数](../../frontend/src/domain/terminalResume.ts)移入领域层，原文件内容未变。新旧版在三内核均通过[结束与离开页面](../../frontend/tests/workspace/terminal-lifecycle.mjs)两项独立回归。取消不结束，确认只结束指定实例一次。发送后失联显示结果待核对，不重放。收起再打开复用原通道，离开页面只断开。
+- 70 个编号全部命中。三内核各通过终端工作台 36、历史 71、补充状态与参数 2 项，以及隔离 HTTPS、WSS、SSH 回显。首次按阶段筛选未带入 Linux 和 Windows 恢复参数的跨阶段夹具，补跑后各内核 38 个独立分支均命中。Python 69 次、918 项检查覆盖其中 69 个编号。W23-196 单验 Windows 默认端点、引用及非法参数，不计 Windows 实机通过。Python 终端 19 项、相关用例 4 项、列表 133、领域 63、身份、架构、类型、格式、构建、请求、横屏与可访问性检查通过。终端原始资源 370,559 / 370,800 B，工作台含控制器 199,840 / 200,000 B。
 
 ## 2026-12-28 · FE8 计划、目标、模型与额度
 - FE8.1 计划浮窗、方案和阶段列表迁入 `features/tasks`。`TaskReadPort` 与 `useTaskDetails` 统一详情读取，`useTaskTrail` 保留页内位置，`domain/planStages` 保留原生序号并隔离不同轮次。旧版三内核各复现 4 项失败，涉及重接与修订合并、失接入后的旧错误、重复滚动、切页同时失接入。另复现 Firefox 选区横跨标题时原生拖动取消浮窗捕获，现仅在标题持有指针时阻止原生拖动。

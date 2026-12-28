@@ -16,7 +16,7 @@ import type { ModelCatalogPort } from '../ports/models'
 import type { UsageReadPort } from '../ports/usage'
 import type { ModelCatalog } from '../domain/usage'
 import type { PreferencePort } from '../domain/preferences'
-import type { ResumeEndpoint } from '../terminalResume'
+import type { ResumeEndpoint } from '../domain/terminalResume'
 import type {
   HistoryPage,
   ActivityPage,

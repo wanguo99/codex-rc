@@ -19,7 +19,7 @@ export async function scope(page, got) {
     const { useTerminalWorkspace } = await import('/src/features/terminal/index.ts')
     const { terminalPort } = await import('/src/adapters/terminal/index.ts')
     const { describeTerminals, terminalTime } = await import('/src/domain/terminalStatus.ts')
-    const { terminalResumeCommand } = await import('/src/terminalResume.ts')
+    const { terminalResumeCommand } = await import('/src/domain/terminalResume.ts')
     const { createApp, ref, h, nextTick } = window.Vue
     const old = {
       WebSocket: window.WebSocket,
