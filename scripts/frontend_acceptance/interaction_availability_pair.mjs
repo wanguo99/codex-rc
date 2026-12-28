@@ -24,6 +24,9 @@ async function marker(p, label) {
 }
 async function run(p) {
   const { page, dock, dot, row } = p
+  // Let the initial WSS snapshot's scheduled catalog refresh drain before
+  // reserving the first H070 response for the explicit version change.
+  if (denied) await page.waitForLoadState('networkidle')
   const prior = await completeIndex(p, (i) => same(p, i))
   const call = p.base + '/pending'
   const session = api + 'auth/session'
@@ -34,6 +37,7 @@ async function run(p) {
     seen = []
   let block = status === 401,
     firstError,
+    earlyCatalog = false,
     catalog = false
   page.on('response', (r) => {
     if ([401, 403, 404].includes(r.status())) firstError ??= r
@@ -41,6 +45,8 @@ async function run(p) {
   })
   await page.route('**/*', async (route) => {
     const req = route.request()
+    // A full refresh (including the 10 s poll) always starts at GET /targets.
+    if (!reads.length && req.method() === 'GET' && req.url() === api + 'targets') earlyCatalog = true
     if (block && req.method() === 'GET' && req.url() !== session && req.url() !== call) {
       seen.push(req)
       await release.promise
@@ -82,6 +88,7 @@ async function run(p) {
       })
     }
     const result = await original
+    if (denied) assert.ok(!earlyCatalog, 'Catalog refresh preceded the expected live pending read')
     assert.ok(reads[0].revision >= changed && result.status() === (status || 200))
     if (status === 401) {
       const auth = await anonymous
