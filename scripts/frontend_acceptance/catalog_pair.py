@@ -8,7 +8,7 @@ import tempfile
 from uuid import uuid4
 
 from runtime_pair import probe
-from runtime_pair_targets import LABELS, Scenario, Target, server
+from runtime_pair_targets import LABELS, Scenario, Target, server, wait_for_active_catalog
 from rust_fixture import ACTIVE, SAVED, login
 
 # Both peers intentionally share every raw thread ID. The next page repeats
@@ -57,8 +57,12 @@ async def run(home, binary, narrow):
         pin.write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in hosts))
         pin.chmod(0o600)
         port, root, password = await stack.enter_async_context(server(home, pin, binary))
-        client = await stack.enter_async_context(login(f"https://127.0.0.1:{port}", root, password))
-        await Scenario(client, hosts).enroll()
+        url = f"https://127.0.0.1:{port}"
+        client = await stack.enter_async_context(login(url, root, password))
+        scenario = Scenario(client, hosts)
+        await scenario.enroll()
+        if not binary:
+            await wait_for_active_catalog(stack, client, url, root, scenario.targets.values())
         await probe(
             "rust" if binary else "python",
             port,

@@ -107,4 +107,4 @@ class SearchTarget(Target):
 
 
 if __name__ == "__main__":
-    run_single(SearchTarget, "catalog_search_pair.mjs", __doc__)
+    run_single(SearchTarget, "catalog_search_pair.mjs", __doc__, active_catalog=True)

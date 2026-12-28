@@ -9,6 +9,24 @@ const gate = () => {
   return { release, pending }
 }
 async function run(page, writes, activate) {
+  // This case measures explicit pagination, not recovery of an interrupted
+  // page. Deliver the initial real workbench map before the first target list
+  // so its catch-up refresh cannot cancel a cursor read between clicks.
+  const versions = gate()
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      const event = JSON.parse(payload)
+      if (event.type === 'targets.changed' && event.schemaVersion === 2) versions.release()
+    })
+  })
+  await page.route(
+    list,
+    async (route) => {
+      await versions.pending
+      await route.fallback()
+    },
+    { times: 1 },
+  )
   const history = gate()
   const advance = gate()
   const requests = []
@@ -175,6 +193,7 @@ async function run(page, writes, activate) {
       '两组各三条，除登录外没有写请求',
     )
   } finally {
+    versions.release()
     history.release()
     advance.release()
   }

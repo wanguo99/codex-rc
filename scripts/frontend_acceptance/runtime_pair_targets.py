@@ -305,6 +305,25 @@ async def run(home, binary, narrow):
             raise AssertionError("FE1 target pair failed")
 
 
+async def wait_for_active_catalog(stack, client, url, root, bindings):
+    """For Python cases requiring an already verified ACTIVE row on the first read."""
+    from rust_fixture import workbench
+
+    # Discovery requires a device-bound workbench. Only an actual snapshot can
+    # certify readiness; an event merely wakes the next read. Do not POST /scan.
+    stream = await stack.enter_async_context(workbench(client, url, root, client.headers["X-RC-Device"]))
+    async with asyncio.timeout(10):
+        for binding in bindings:
+            target = binding["target"]
+            while True:
+                page = success(await client.get(f"targets/{target}/active-threads"))
+                assert page["targetId"] == target and page["epoch"] == binding["epoch"]
+                if page["loadedComplete"]:
+                    assert page["loadedIds"] == [ACTIVE]
+                    break
+                await stream.recv()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rust-binary", type=Path)

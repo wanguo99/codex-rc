@@ -86,4 +86,4 @@ class UnavailableTarget(Target):
 
 
 if __name__ == "__main__":
-    run_single(UnavailableTarget, "catalog_unavailable_pair.mjs", __doc__)
+    run_single(UnavailableTarget, "catalog_unavailable_pair.mjs", __doc__, active_catalog=True)
