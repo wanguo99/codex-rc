@@ -5,7 +5,7 @@ import { json } from 'node:stream/consumers'
 
 let stage = 'input'
 async function probe() {
-  const { url, password, ssh, fingerprint, staleDisconnect, connectDetails, approval } = await json(process.stdin)
+  const { url, password, ssh, fingerprint, staleDisconnect, connectDetails, cardReconnect, approval } = await json(process.stdin)
   assert.match(url, /^https:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
   const { origin, port, host } = new URL(url)
   assert.ok(origin === url && Number(port) >= 1024 && port !== '7002')
@@ -34,7 +34,9 @@ async function probe() {
           (method === 'POST' && approval?.claim && dest.pathname === '/api/v2/targets') ||
           (method === 'POST' && approval?.claim === 'request' && dest.pathname === '/api/v2/environment-requests') ||
           (connectDetails && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/connect') ||
-          ((staleDisconnect || connectDetails) && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/disconnect') ||
+          (cardReconnect && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/reconnect') ||
+          (cardReconnect && method === 'DELETE' && target && dest.pathname === '/api/v2/targets/' + target + '/saved-password') ||
+          ((staleDisconnect || connectDetails || cardReconnect) && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/disconnect') ||
           (target && ['DELETE', 'PATCH'].includes(method) && dest.pathname === '/api/v2/targets/' + target)
         ) {
           writes.push(method)
@@ -158,6 +160,13 @@ async function probe() {
     const row = panel.locator('[data-environment-id="' + target + '"]')
     stage = 'refresh and view'
     await row.locator('.device-state[data-state=online]').waitFor()
+    if (cardReconnect) {
+      const { reconnectCard } = await import('./rust_reconnect_browser.mjs')
+      await reconnectCard({ page, row, target, writes, button, dialog, replied, step: (value) => { stage = value } })
+      assert.equal(blocked, false)
+      assert.deepEqual(errors, [])
+      return
+    }
     if (connectDetails) {
       stage = 'detail connection'
       const { detailConnection } = await import('./rust_connect_browser.mjs')

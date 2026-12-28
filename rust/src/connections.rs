@@ -10,7 +10,7 @@ use crate::{
     targets::{self, Target},
     trust::{self, Os},
     vault::{self, Input, Proof},
-    web::{AUTH, Api, App, BAD, BUSY, DENIED, Fault, INTERNAL, STALE},
+    web::{Api, App, BAD, BUSY, DENIED, Fault, INTERNAL, STALE},
 };
 use axum::{
     Json, Router,
@@ -444,13 +444,15 @@ async fn authorize(app: &App, user: &User, t: &Target, mode: Mode) -> Api<bool> 
 
 /// Keep a durable claim for this connection operation even if the client drops
 /// the HTTP request while SSH is starting the daemon.
-async fn claim_start(app: &App, user: &User, t: &Target, op: &str, mode: Mode) -> Api<()> {
+async fn claim_start(app: &App, user: &User, t: &Target, proof: &Proof, mode: Mode) -> Api<()> {
+    let op = &proof.op;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     if mode == Mode::Enroll {
         t.check_enrollment(&mut tx, user).await?;
     } else if targets::lookup(&mut tx, user, &t.id).await? != *t {
         return Err(STALE);
     }
+    proof.check_candidate(&mut tx, t).await?;
     if matches!(mode, Mode::Retry | Mode::Login) {
         if t.recovery.policy != "enabled" {
             return Err(DENIED);
@@ -529,7 +531,7 @@ async fn establish(
                 authorize(app, user, t, mode)
                     .await
                     .map_err(|_| ssh::CHANGED)?;
-                claim_start(app, user, t, &proof.op, mode).await?;
+                claim_start(app, user, t, proof, mode).await?;
                 if matches!(mode, Mode::Retry | Mode::Login) {
                     t.recovery.claimed = true;
                 }
@@ -632,7 +634,7 @@ async fn establish(
         slot: Mutex::new(None),
         target: t.clone(),
         key_revision: match proof.storage {
-            vault::Storage::Dedicated(revision) => Some(revision),
+            vault::Storage::Dedicated { revision, .. } => Some(revision),
             _ => None,
         },
         journal: app.journal.clone(),
@@ -677,9 +679,6 @@ async fn connect(
     mode: Mode,
     step: usize,
 ) -> Api<Arc<Live>> {
-    if mode == Mode::Login && !t.can_restore() {
-        return Err(DENIED);
-    }
     let attempt = attempts::admit(app, user, t, proof, mode, step).await?;
     verify(app, user, attempt).await
 }
@@ -706,7 +705,13 @@ async fn verify(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<L
     result
 }
 
-async fn verify_permissions(app: &App, user: &User, expected: Target, mode: Mode) -> Api<()> {
+async fn verify_permissions(
+    app: &App,
+    user: &User,
+    expected: Target,
+    mode: Mode,
+    proof: &Proof,
+) -> Api<()> {
     loop {
         sleep(Duration::from_secs(1)).await;
         if mode == Mode::Enroll {
@@ -721,6 +726,10 @@ async fn verify_permissions(app: &App, user: &User, expected: Target, mode: Mode
             }
             if current != expected {
                 return Err(STALE);
+            }
+            if proof.candidate().is_some() {
+                let mut db = app.store.db.acquire().await?;
+                proof.check_candidate(&mut db, &current).await?;
             }
         }
     }
@@ -746,7 +755,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         _ = app.draining.cancelled() => return Err(cancelled),
         // A second device cannot take over an in-flight verification, even
         // if the SSH peer stalls before the next authorization checkpoint.
-        error = verify_permissions(app,user,t.clone(),mode) => return Err(error.err().unwrap_or(STALE)),
+        error = verify_permissions(app,user,t.clone(),mode,&proof) => return Err(error.err().unwrap_or(STALE)),
         result = timeout(Duration::from_secs(25), establish(app, user, &mut t, &proof, mode,&slot)) =>
             result.map_err(|_| rpc::NATIVE)??,
     };
@@ -765,6 +774,8 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
     attempts::verified(&mut tx, &t, &proof.op, mode).await?;
     if mode == Mode::Enroll {
         vault::audit(&mut tx, user, &t.id, "target.self_enroll").await?;
+    } else if proof.candidate().is_some() {
+        vault::audit(&mut tx, user, &t.id, "credential.rotate").await?;
     }
     // Keep the signed key on the live link for revocation checks. A
     // previously verified, still eligible password has priority for future
@@ -781,7 +792,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             .then(|| l.account.recovery_digest(&t.binding.id));
         let retain = matches!(
             proof.storage,
-            vault::Storage::Saved | vault::Storage::Dedicated(_)
+            vault::Storage::Saved | vault::Storage::Dedicated { .. }
         ) && t.recovery.policy == "enabled"
             && t.recovery.password == verified
             && t.recovery.key_revision == saved_key
@@ -1049,6 +1060,9 @@ async fn recover(
             return Ok(());
         }
         let user = active_owner(&app, &original, &device).await?;
+        // Serialize the latest-operation check with manual admission. A
+        // manual commit must either cancel this wait or precede this read.
+        let registration = app.hub.submissions.lock().await;
         let t = targets::get(&app, &user, &original.id).await?;
         if !t.matches(&original)
             || t.password != original.password
@@ -1088,14 +1102,13 @@ async fn recover(
             }
         }
         let waiting = app.hub.admission.waiting(&t, &stopped)?;
+        drop(registration);
         wake(&app.hub.changes);
         tokio::select! {
             _ = app.draining.cancelled() => return Ok(()),
             _ = waiting.stopped.cancelled() => return Ok(()),
             _ = sleep(Duration::from_secs_f64(delay)) => {}
         }
-        drop(waiting);
-        let _lease = app.hub.lease(&t.id)?;
         let user = active_owner(&app, &t, &device).await?;
         let current = targets::get(&app, &user, &t.id).await?;
         if !t.matches(&current)
@@ -1119,7 +1132,19 @@ async fn recover(
         let op = proof.op.clone();
         step += 1;
         device.clone_from(&user.device);
-        match connect(&app, &user, current.clone(), proof, Mode::Retry, step).await {
+        // Credential loading stays outside submissions. Once admitted, a
+        // racing manual request observes the new attempt and reuses it.
+        let Some(serial) = waiting.resume(&app.hub.submissions).await else {
+            return Ok(());
+        };
+        let _lease = app.hub.lease(&t.id)?;
+        let pending = attempts::admit(&app, &user, current.clone(), proof, Mode::Retry, step).await;
+        drop(serial);
+        let outcome = match pending {
+            Ok(attempt) => verify(&app, &user, attempt).await,
+            Err(error) => Err(error),
+        };
+        match outcome {
             Ok(_) => return Ok(()),
             Err(_) if stopped.is_cancelled() => return Ok(()),
             Err(e) if transient(e) => {
@@ -1164,6 +1189,9 @@ pub fn restore(app: App, user: User) {
             if !t.can_restore() || !matches!(app.hub.raw(&t.id), Ok(None)) {
                 continue;
             }
+            if app.hub.admission.at_capacity() {
+                break;
+            }
             let Ok(slot) = app.hub.recovery_slot(&t) else {
                 continue;
             };
@@ -1171,20 +1199,38 @@ pub fn restore(app: App, user: User) {
                 resume_extended(app.clone(), t, user.device.clone(), slot);
                 continue;
             }
-            let Ok(_lease) = app.hub.lease(&t.id) else {
+            let Ok(lease) = app.hub.lease(&t.id) else {
                 continue;
             };
             let Ok(proof) = Input::restore(&app, &user, &t).await else {
                 continue;
             };
-            if let Err(e) = connect(&app, &user, t.clone(), proof, Mode::Login, 0).await {
-                if transient(e) || e.0 == StatusCode::TOO_MANY_REQUESTS {
-                    app.hub
-                        .error(&t.id, t.operation.as_deref(), attempts::error_code(e))
-                } else if e.1 != AUTH.1 && e.1 != STALE.1 {
-                    let _ = record_failure(&app, &t, e).await;
+            // Enqueue one admitted target at a time. A slow remote handshake
+            // must not hold up other verified targets on the same login.
+            let pending = match attempts::admit(&app, &user, t.clone(), proof, Mode::Login, 0).await
+            {
+                Ok(pending) => pending,
+                Err(error) => {
+                    if transient(error) || error.0 == StatusCode::TOO_MANY_REQUESTS {
+                        app.hub
+                            .error(&t.id, t.operation.as_deref(), attempts::error_code(error));
+                    }
+                    continue;
                 }
-            }
+            };
+            let actor = user.clone();
+            background(app.clone(), |app| async move {
+                let _guards = (lease, slot);
+                // verify settles only the newly registered operation. Never
+                // mark the preceding successful verification as failed.
+                let target = pending.target.id.clone();
+                let operation = pending.proof.op.clone();
+                if matches!(verify(&app, &actor, pending).await, Err(INTERNAL)) {
+                    app.hub
+                        .error(&target, Some(&operation), "codex_verification");
+                }
+                wake(&app.hub.changes);
+            });
         }
     });
 }
@@ -1380,17 +1426,7 @@ async fn begin_target(
     if t.operation.as_deref() == Some(operation.as_str()) {
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&t)?)));
     }
-    let proof = match form {
-        Input::Candidate {
-            candidate_id,
-            revision,
-            ..
-        } => {
-            vault::check_candidate(&app, &user, &t, revision, candidate_id).await?;
-            None
-        }
-        _ => Some(form.resolve(&app, &user, &t).await?),
-    };
+    let proof = form.resolve(&app, &user, &t).await?;
     // Serialize admission separately from the SSH verification. While a
     // verification owns this target the original epoch is safe to return.
     let _serial = app.hub.submissions.lock().await;
@@ -1406,7 +1442,7 @@ async fn begin_target(
             .epoch(&target, current.operation.as_deref())?
             .is_some()
     {
-        if proof.is_none() {
+        if proof.candidate() != app.hub.admission.candidate(&target)?.as_deref() {
             return Err(Fault(
                 StatusCode::CONFLICT,
                 "HTTP_409",
@@ -1415,7 +1451,6 @@ async fn begin_target(
         }
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&current)?)));
     }
-    let proof = proof.ok_or(crate::stubs::UNAVAILABLE)?;
     if current != t {
         return Err(STALE);
     }
@@ -1434,6 +1469,24 @@ async fn begin_target(
         }
     });
     Ok((StatusCode::ACCEPTED, Json(snapshot)))
+}
+
+async fn cancel_rotation(
+    State(app): State<App>,
+    user: User,
+    Path((target, candidate)): Path<(String, String)>,
+) -> Api {
+    // Serialize with admission, but never hold up an SSH verification.
+    // Removing a candidate and promoting it compete in the same database.
+    let _serial = app.hub.submissions.lock().await;
+    let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    targets::lookup(&mut tx, &user, &target).await?;
+    vault::remove_candidate(&mut tx, &target, &candidate).await?;
+    vault::audit(&mut tx, &user, &target, "credential.cancel").await?;
+    tx.commit().await?;
+    app.hub.admission.cancel_candidate(&target, &candidate)?;
+    wake(&app.hub.changes);
+    Ok(Json(json!({"accepted":true})))
 }
 
 #[derive(Deserialize)]
@@ -1715,6 +1768,10 @@ pub fn routes() -> Router<App> {
         .route(
             "/targets/{target}/credentials/rotate",
             post(vault::prepare_rotation),
+        )
+        .route(
+            "/targets/{target}/credentials/candidates/{candidate_id}",
+            delete(cancel_rotation),
         )
         .route("/targets/{target}/connect", post(begin))
         .route("/targets/{target}/reconnect", post(reconnect))

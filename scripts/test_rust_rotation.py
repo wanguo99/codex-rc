@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 from collections import Counter
-from contextlib import closing
+from contextlib import AsyncExitStack, closing
 from pathlib import Path
 import secrets
 import sqlite3
@@ -24,6 +24,7 @@ from test_rust_dedicated import dedicated, enroll, verify
 from test_rust_key_limits import denied
 from test_rust_lifecycle import error, wait_disconnected
 from test_rust_saved import fail_audit, failed
+from test_rust_saved_selection import generated, reconnect
 from test_rust_vault import metadata, public_view, record
 
 
@@ -155,6 +156,16 @@ async def cancellation(owner, peer, admin, db, host, existing, pending, *, rust)
     await unchanged(owner, db, target, active, pending)
     try:
         waiting = await gate(owner, host, target, pending)
+        before = attempts(db, target), list(host.auth)
+        duplicate = success(await peer.post(route, json=verify_request(pending)))
+        check(duplicate["operationId"] == waiting["operationId"], "same candidate shares one verification")
+        denied(await peer.post(route, json=dedicated()), 409)
+        if rust:
+            with fail_audit(db, "credential.cancel"):
+                error(await cancel(peer, target, pending), 503)
+            status = success(await owner.get(f"targets/{target}/status"))
+            check(status["state"] == "connecting", "failed cancellation left verification running")
+        check(before == (attempts(db, target), host.auth), "no extra candidate attempts")
         check(success(await cancel(peer, target, pending)) == {"accepted": True}, "peer cancellation")
         await wait_disconnected(host)
         check(attempts(db, target)[waiting["operationId"]][0] is None, "cancelled before publication")
@@ -213,10 +224,37 @@ async def publication(owner, peer, db, host, existing, pending, *, fail=None):
     denied(await peer.post(base + "/connect", json=dedicated(1)), 409)
     denied(await peer.post(base + "/connect", json=verify_request(pending)), 409)
     denied(await cancel(peer, target, pending), 409)
+    successor = success(await prepare(peer, target, 2))
+    check(successor["revision"] == 3, "next version uses the promoted revision")
+    check(success(await cancel(peer, target, successor)) == {"accepted": True}, "cancel only the successor")
+    await metadata(peer, db, target, active=public_view(pending["publicKey"], 2))
     check(
         (await online(owner, base))["connectionEpoch"] == live["connectionEpoch"], "new connection retained"
     )
+    if active["kind"] == "public_only":
+        db.execute("UPDATE target_credentials SET revision=3 WHERE target_id=?", (target,))
+        reply = await peer.get(base + "/threads")
+        check(reply.status_code in (403, 409), "retired promoted key cannot read the catalog")
+        error(reply, reply.status_code)
+        await wait_disconnected(host)
+    else:
+        await disconnect(owner, base, host, live)
+
+
+async def prefer_password(owner, peer, db, host):
+    base, live = await generated(owner, host, db, True)
+    target = live["targetId"]
+    active = success(await owner.get(base + "/credentials"))["active"]
     await disconnect(owner, base, host, live)
+    before = record(db, "target_passwords", target)
+    pending = success(await prepare(owner, target))
+    host.auth.clear()
+    await publication(owner, peer, db, host, (target, active), pending)
+    check({m for _, m in host.auth} == {"key"}, "explicit promotion used only the staged key")
+    check(before == record(db, "target_passwords", target), "password left intact")
+    host.auth.clear()
+    selected = await reconnect(peer, base, host, "password")
+    await disconnect(owner, base, host, selected)
 
 
 async def run(root, binary, dist, promote):
@@ -227,9 +265,13 @@ async def run(root, binary, dist, promote):
         return start_rust(root, port, binary) if binary else start_python(root, port, dist)
 
     first, password, admin_password = (secrets.token_urlsafe(24) for _ in range(3))
-    async with Host(root / "one").listen() as one, Host(root / "two").listen() as two:
+    async with AsyncExitStack() as stack:
+        hosts = [
+            await stack.enter_async_context(Host(root / str(n)).listen()) for n in range(3 if promote else 2)
+        ]
+        one, two = hosts[:2]
         pins = root / "known_hosts"
-        pins.write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in (one, two)))
+        pins.write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in hosts))
         pins.chmod(0o600)
         with start() as (bootstrap, cert, path), closing(sqlite3.connect(path, isolation_level=None)) as db:
             db.row_factory = sqlite3.Row
@@ -272,6 +314,8 @@ async def run(root, binary, dist, promote):
                     if binary:
                         await publication(owner, peer, db, two, other, other_pending, fail="audit")
                     await publication(owner, peer, db, two, other, other_pending)
+                    await prefer_password(owner, peer, db, hosts[2])
+                    print("PASS promoted key revocation and saved password priority", flush=True)
                     print(
                         "PASS candidate rejection, cancellation, late version changes and verified promotion",
                         flush=True,

@@ -320,6 +320,29 @@ pub(crate) async fn prepare_rotation(
     Ok(Json(info))
 }
 
+pub(super) async fn resolve(
+    app: &App,
+    user: &User,
+    t: &Target,
+    revision: i64,
+    candidate: Option<String>,
+) -> Api<(Credential, Storage)> {
+    t.binding.check(&app.cfg, &user.id)?;
+    let mut tx = app.store.db.begin().await?;
+    if targets::lookup(&mut tx, user, &t.id).await? != *t {
+        return Err(STALE);
+    }
+    let key = load(app, &mut tx, t, revision, candidate.as_deref()).await?;
+    tx.commit().await?;
+    Ok((
+        Credential::Key(std::sync::Arc::new(key)),
+        Storage::Dedicated {
+            revision,
+            candidate,
+        },
+    ))
+}
+
 // Internal only. Caller obtains the authorized target in this same transaction.
 // A candidate must name its exact id and the active revision it would replace.
 pub(super) async fn load(
@@ -371,6 +394,58 @@ pub(super) async fn load(
         return Err(CHANGED);
     }
     Ok(key)
+}
+
+// The caller has authenticated this exact candidate in the same write
+// transaction. Promote only the expected pair, never the most recent by id.
+pub(super) async fn promote(
+    db: &mut SqliteConnection,
+    t: &Target,
+    candidate: &str,
+    revision: i64,
+) -> Api<()> {
+    let updated = sqlx::query(
+        "UPDATE target_credentials AS a SET kind='dedicated',revision=c.revision,
+            public_key=c.public_key,nonce=c.nonce,ciphertext=c.ciphertext,
+            updated_at=?,key_version=c.key_version
+         FROM candidate_credentials AS c
+         WHERE a.target_id=? AND a.binding_id=? AND a.workspace_id=? AND a.user_id=?
+           AND c.target_id=a.target_id AND c.id=? AND c.revision=? AND c.revision=a.revision+1
+           AND c.key_version=1 AND a.key_version=1",
+    )
+    .bind(now())
+    .bind(&t.id)
+    .bind(&t.binding.id)
+    .bind(&t.workspace)
+    .bind(&t.owner)
+    .bind(candidate)
+    .bind(revision)
+    .execute(&mut *db)
+    .await?;
+    if updated.rows_affected() != 1 {
+        return Err(STALE);
+    }
+    remove_candidate(db, &t.id, candidate).await
+}
+
+pub(crate) async fn remove_candidate(
+    db: &mut SqliteConnection,
+    target: &str,
+    candidate: &str,
+) -> Api<()> {
+    let removed = sqlx::query("DELETE FROM candidate_credentials WHERE target_id=? AND id=?")
+        .bind(target)
+        .bind(candidate)
+        .execute(db)
+        .await?;
+    if removed.rows_affected() != 1 {
+        return Err(Fault(
+            StatusCode::CONFLICT,
+            "HTTP_409",
+            "候选密钥已变化，请刷新。",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -94,10 +94,15 @@ pub(super) async fn admit(
     mode: Mode,
     step: usize,
 ) -> Api<Pending> {
-    if app.draining.is_cancelled() {
+    if app.draining.is_cancelled() || (mode == Mode::Login && !target.can_restore()) {
         return Err(STALE);
     }
     let stopped = app.hub.owner_token(&user.id)?.child_token();
+    let previous = if mode == Mode::Explicit {
+        target.operation.clone()
+    } else {
+        None
+    };
     authorize(app, user, &target, mode).await?;
     if app.hub.raw(&target.id)?.is_some_and(|l| l.usable()) {
         return Err(STALE);
@@ -105,7 +110,7 @@ pub(super) async fn admit(
     let slot = app
         .hub
         .admission
-        .reserve(&target, &proof.op, stopped.clone())?;
+        .reserve(&target, &proof, stopped.clone())?;
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     if mode == Mode::Enroll {
         target.check_enrollment(&mut tx, user).await?;
@@ -118,6 +123,7 @@ pub(super) async fn admit(
         {
             return Err(STALE);
         }
+        proof.check_candidate(&mut tx, &target).await?;
         record(&mut tx, &target.id, &proof.op, mode == Mode::Retry, now()).await?;
         target = targets::lookup(&mut tx, user, &target.id).await?;
         if target.operation.as_ref() != Some(&proof.op) {
@@ -141,6 +147,13 @@ pub(super) async fn admit(
         return Err(STALE);
     }
     tx.commit().await?;
+    // The caller still owns submissions. Rejections (including audit or
+    // budget failures) must leave the previous owner's retry untouched.
+    if let Some(previous) = previous {
+        app.hub
+            .admission
+            .supersede(&target.id, &previous, (&user.id, &user.workspace))?;
+    }
     app.hub
         .errors
         .lock()

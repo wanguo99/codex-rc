@@ -109,6 +109,29 @@ async fn reopen_and_authenticate_only_the_current_binding_and_keypair() -> anyho
         load(&app, &mut tx, &t, 2, Some(&id())).await.err(),
         Some(CHANGED)
     );
+    // A freshly encrypted pair under the same id and version is not the
+    // signer that actually authenticated the transport.
+    let proof = Proof {
+        op: id(),
+        credential: Credential::Key(std::sync::Arc::new(read)),
+        storage: Storage::Dedicated {
+            revision: 2,
+            candidate: Some(candidate.clone()),
+        },
+    };
+    proof.check_candidate(&mut tx, &t).await.unwrap();
+    let (replacement, nonce, wire) = sealed_pair(&app, &t, 2).unwrap();
+    sqlx::query("UPDATE candidate_credentials SET public_key=?,nonce=?,ciphertext=? WHERE id=?")
+        .bind(replacement)
+        .bind(nonce)
+        .bind(wire)
+        .bind(&candidate)
+        .execute(&mut *tx)
+        .await?;
+    assert_eq!(proof.check_candidate(&mut tx, &t).await, Err(STALE));
+    assert_eq!(save(&app, &mut tx, &t, &proof).await, Err(STALE));
+    let original = load(&app, &mut tx, &t, 1, None).await.unwrap();
+    assert!(original.public_key().to_openssh()? == expected);
     sqlx::query("UPDATE target_credentials SET revision=2")
         .execute(&mut *tx)
         .await?;

@@ -17,7 +17,7 @@ mod dedicated;
 mod key_inputs;
 #[cfg(test)]
 mod test_support;
-pub(crate) use dedicated::{credentials, generate, prepare_rotation};
+pub(crate) use dedicated::{credentials, generate, prepare_rotation, remove_candidate};
 pub(crate) use key_inputs::{KeyInputs, enrollment_error};
 
 const WINDOW: usize = 300;
@@ -112,25 +112,6 @@ fn candidate_revision<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> 
     Ok(revision)
 }
 
-// The candidate must be genuine before it can conflict with a running
-// connection. Do not turn it into an ordinary temporary SSH key: it needs
-// a separate, atomic promotion on successful verification.
-pub(crate) async fn check_candidate(
-    app: &App,
-    user: &User,
-    target: &Target,
-    revision: i64,
-    candidate: uuid::Uuid,
-) -> Api<()> {
-    let mut tx = app.store.db.begin().await?;
-    if targets::lookup(&mut tx, user, &target.id).await? != *target {
-        return Err(STALE);
-    }
-    dedicated::load(app, &mut tx, target, revision, Some(&candidate.to_string())).await?;
-    tx.commit().await?;
-    Ok(())
-}
-
 // Match the reference request model before any pin, budget or target lookup.
 // JSON strings count Unicode scalar values, not UTF-8 bytes.
 fn secret<'de, const MAX: usize, D: Deserializer<'de>>(
@@ -187,13 +168,60 @@ pub struct PreparedPassword {
 pub enum Storage {
     Temporary,
     Remember(PreparedPassword),
-    Dedicated(i64),
+    Dedicated {
+        revision: i64,
+        candidate: Option<String>,
+    },
     Saved,
 }
 pub struct Proof {
     pub op: String,
     pub credential: Credential,
     pub storage: Storage,
+}
+
+impl Proof {
+    pub(crate) fn candidate(&self) -> Option<&str> {
+        match &self.storage {
+            Storage::Dedicated { candidate, .. } => candidate.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Before admission or while awaiting the peer, verify the staged public
+    /// identity without decrypting the key again. Publication checks the pair.
+    pub(crate) async fn check_candidate(&self, db: &mut SqliteConnection, t: &Target) -> Api<()> {
+        let Storage::Dedicated {
+            revision,
+            candidate: Some(candidate),
+        } = &self.storage
+        else {
+            return Ok(());
+        };
+        let Credential::Key(signer) = &self.credential else {
+            return Err(BAD);
+        };
+        let valid: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM target_credentials a
+             JOIN candidate_credentials c ON c.target_id=a.target_id AND c.revision=a.revision+1
+             WHERE a.target_id=? AND a.binding_id=? AND a.workspace_id=? AND a.user_id=?
+             AND a.key_version=1 AND c.key_version=1 AND c.revision=? AND c.id=? AND c.public_key=?
+             AND EXISTS(SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL))",
+        )
+        .bind(&t.id)
+        .bind(&t.binding.id)
+        .bind(&t.workspace)
+        .bind(&t.owner)
+        .bind(revision)
+        .bind(candidate)
+        .bind(signer.public_key().to_openssh().map_err(|_| STALE)?)
+        .fetch_one(db)
+        .await?;
+        if !valid {
+            return Err(STALE);
+        }
+        Ok(())
+    }
 }
 
 impl Input {
@@ -247,19 +275,13 @@ impl Input {
         let (credential, storage) = match self {
             Self::Dedicated { revision, .. } => {
                 let revision = i64::try_from(revision.get()).map_err(|_| dedicated::CHANGED)?;
-                t.binding.check(&app.cfg, &user.id)?;
-                let mut tx = app.store.db.begin().await?;
-                if targets::lookup(&mut tx, user, &t.id).await? != *t {
-                    return Err(STALE);
-                }
-                let key = dedicated::load(app, &mut tx, t, revision, None).await?;
-                tx.commit().await?;
-                (
-                    Credential::Key(std::sync::Arc::new(key)),
-                    Storage::Dedicated(revision),
-                )
+                dedicated::resolve(app, user, t, revision, None).await?
             }
-            Self::Candidate { .. } => return Err(crate::stubs::UNAVAILABLE),
+            Self::Candidate {
+                revision,
+                candidate_id,
+                ..
+            } => dedicated::resolve(app, user, t, revision, Some(candidate_id.to_string())).await?,
             Self::Password {
                 password, remember, ..
             } => {
@@ -416,15 +438,29 @@ pub async fn save(
 ) -> Api<Option<String>> {
     let prepared = match &proof.storage {
         Storage::Temporary => return Ok(None),
-        Storage::Dedicated(revision) => {
+        Storage::Dedicated {
+            revision,
+            candidate,
+        } => {
             // Re-open the exact key in the publication transaction after all
             // remote waits, then compare its derived public key with the signer.
             let Credential::Key(signer) = &proof.credential else {
                 return Err(BAD);
             };
-            let current = dedicated::load(app, db, t, *revision, None).await?;
+            let current = dedicated::load(app, db, t, *revision, candidate.as_deref())
+                .await
+                .map_err(|error| {
+                    if candidate.is_some() && error == dedicated::CHANGED {
+                        STALE
+                    } else {
+                        error
+                    }
+                })?;
             if current.public_key() != signer.public_key() {
                 return Err(STALE);
+            }
+            if let Some(id) = candidate {
+                dedicated::promote(db, t, id, *revision).await?;
             }
             return Ok(None);
         }

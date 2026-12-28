@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use tokio::sync::{Mutex as AsyncMutex, MutexGuard};
 use tokio_util::sync::CancellationToken;
 
 const MAX: usize = 128;
@@ -41,14 +42,21 @@ pub(super) struct Snapshot {
 
 struct Entry {
     key: Option<Destination>,
+    candidate: Option<String>,
     operation: String,
     view: Snapshot,
     published: bool,
 }
+struct Scheduled {
+    owner: String,
+    workspace: String,
+    view: Snapshot,
+}
+
 #[derive(Default)]
 struct State {
     entries: HashMap<String, Entry>,
-    waits: HashMap<(String, String), Snapshot>,
+    waits: HashMap<(String, String), Scheduled>,
     enrollments: VecDeque<(Instant, String, String)>,
 }
 
@@ -114,6 +122,7 @@ impl Slot {
             .get_mut(&self.target)
             .filter(|s| s.view.epoch == self.epoch && !s.view.stopped.is_cancelled())
             .ok_or(super::STALE)?;
+        slot.candidate = None;
         slot.published = true;
         Ok(())
     }
@@ -135,6 +144,18 @@ pub(super) struct Waiting {
     pool: Admission,
     key: (String, String),
     pub stopped: CancellationToken,
+}
+impl Waiting {
+    // A deadline can fire while an explicit attempt is being recorded. Keep
+    // the wait visible until that transaction has either committed (cancel)
+    // or rolled back (resume). Never hold this guard during an SSH handshake.
+    pub(super) async fn resume(self, submissions: &AsyncMutex<()>) -> Option<MutexGuard<'_, ()>> {
+        tokio::select! {
+            biased;
+            _ = self.stopped.cancelled() => None,
+            guard = submissions.lock() => (!self.stopped.is_cancelled()).then_some(guard),
+        }
+    }
 }
 impl Drop for Waiting {
     fn drop(&mut self) {
@@ -159,10 +180,37 @@ impl Drop for Slot {
 }
 
 impl Admission {
+    // Only a hint for stopping the owner restore pass. register still checks
+    // the limit under the same lock as the pending-slot insertion.
+    pub(super) fn at_capacity(&self) -> bool {
+        self.0
+            .lock()
+            .map_or(true, |state| state.entries.len() >= MAX)
+    }
+
+    pub(super) fn candidate(&self, target: &str) -> Api<Option<String>> {
+        let state = self.0.lock().map_err(|_| INTERNAL)?;
+        Ok(state
+            .entries
+            .get(target)
+            .and_then(|entry| entry.candidate.clone()))
+    }
+
+    pub(super) fn cancel_candidate(&self, target: &str, candidate: &str) -> Api<()> {
+        let state = self.0.lock().map_err(|_| INTERNAL)?;
+        if let Some(entry) = state.entries.get(target)
+            && !entry.published
+            && entry.candidate.as_deref() == Some(candidate)
+        {
+            entry.view.stopped.cancel();
+        }
+        Ok(())
+    }
+
     pub(super) fn reserve(
         &self,
         target: &Target,
-        operation: &str,
+        proof: &vault::Proof,
         stopped: CancellationToken,
     ) -> Api<Slot> {
         let enrollment = target.is_enrolling().then(|| {
@@ -182,7 +230,14 @@ impl Admission {
                 host,
             }
         });
-        self.register(&target.id, operation, enrollment, Instant::now(), stopped)
+        self.register(
+            &target.id,
+            &proof.op,
+            proof.candidate(),
+            enrollment,
+            Instant::now(),
+            stopped,
+        )
     }
     #[cfg(test)]
     fn enter(
@@ -192,12 +247,20 @@ impl Admission {
         enrollment: Option<Enrollment>,
         now: Instant,
     ) -> Api<Slot> {
-        self.register(target, operation, enrollment, now, CancellationToken::new())
+        self.register(
+            target,
+            operation,
+            None,
+            enrollment,
+            now,
+            CancellationToken::new(),
+        )
     }
     fn register(
         &self,
         target: &str,
         operation: &str,
+        candidate: Option<&str>,
         enrollment: Option<Enrollment>,
         now: Instant,
         stopped: CancellationToken,
@@ -224,6 +287,7 @@ impl Admission {
             target.to_owned(),
             Entry {
                 key: enrollment.map(|v| v.key),
+                candidate: candidate.map(str::to_owned),
                 operation: operation.to_owned(),
                 published: false,
                 view: Snapshot {
@@ -252,10 +316,22 @@ impl Admission {
             .map(|s| s.view.epoch.clone()))
     }
     pub(super) fn waiting(&self, target: &Target, owner: &CancellationToken) -> Api<Waiting> {
-        let key = (
-            target.id.clone(),
-            target.operation.clone().ok_or(super::STALE)?,
-        );
+        self.schedule(
+            &target.id,
+            target.operation.as_deref().ok_or(super::STALE)?,
+            (&target.owner, &target.workspace),
+            owner,
+        )
+    }
+
+    fn schedule(
+        &self,
+        target: &str,
+        operation: &str,
+        (user, workspace): (&str, &str),
+        owner: &CancellationToken,
+    ) -> Api<Waiting> {
+        let key = (target.to_owned(), operation.to_owned());
         let mut state = self.0.lock().map_err(|_| INTERNAL)?;
         if state.waits.contains_key(&key) {
             return Err(super::BUSY);
@@ -263,10 +339,14 @@ impl Admission {
         let stopped = owner.child_token();
         state.waits.insert(
             key.clone(),
-            Snapshot {
-                epoch: id(),
-                progress: Some("waiting"),
-                stopped: stopped.clone(),
+            Scheduled {
+                owner: user.to_owned(),
+                workspace: workspace.to_owned(),
+                view: Snapshot {
+                    epoch: id(),
+                    progress: Some("waiting"),
+                    stopped: stopped.clone(),
+                },
             },
         );
         Ok(Waiting {
@@ -275,6 +355,23 @@ impl Admission {
             stopped,
         })
     }
+
+    pub(super) fn supersede(
+        &self,
+        target: &str,
+        previous: &str,
+        (owner, workspace): (&str, &str),
+    ) -> Api<()> {
+        let state = self.0.lock().map_err(|_| INTERNAL)?;
+        if let Some(wait) = state.waits.get(&(target.to_owned(), previous.to_owned()))
+            && wait.owner == owner
+            && wait.workspace == workspace
+        {
+            wait.view.stopped.cancel();
+        }
+        Ok(())
+    }
+
     pub(super) fn snapshot(&self, target: &str, operation: Option<&str>) -> Api<Option<Snapshot>> {
         let Some(op) = operation else { return Ok(None) };
         let state = self.0.lock().map_err(|_| INTERNAL)?;
@@ -288,6 +385,7 @@ impl Admission {
         Ok(state
             .waits
             .get(&(target.to_owned(), op.to_owned()))
+            .map(|wait| &wait.view)
             .filter(|wait| !wait.stopped.is_cancelled())
             .cloned())
     }
@@ -303,6 +401,81 @@ mod tests {
             key: Destination::Inventory(key.to_string()),
         })
     }
+    #[tokio::test]
+    async fn a_committed_manual_attempt_cancels_only_its_predecessor() -> Api<()> {
+        let pool = Admission::default();
+        let owner = CancellationToken::new();
+        let scope = ("user", "workspace");
+        let submissions = AsyncMutex::new(());
+        let previous = pool.schedule("target", "old", scope, &owner)?;
+        let other = pool.schedule("other", "old", scope, &owner)?;
+        let token = previous.stopped.clone();
+        for subject in [("another", "workspace"), ("user", "another")] {
+            pool.supersede("target", "old", subject)?;
+        }
+        pool.supersede("target", "stale", scope)?;
+        assert!(!token.is_cancelled());
+
+        // The deadline has fired, but the manual transaction is still open.
+        let manual = submissions.lock().await;
+        let retry = previous.resume(&submissions);
+        tokio::pin!(retry);
+        tokio::select! {
+            biased;
+            _ = &mut retry => panic!("retry passed a pending manual admission"),
+            _ = std::future::ready(()) => {}
+        }
+        assert!(pool.snapshot("target", Some("old"))?.is_some());
+        let slot = pool.enter("target", "new", None, Instant::now())?;
+        pool.supersede("target", "old", scope)?;
+        assert!(token.is_cancelled());
+        assert!(!other.stopped.is_cancelled() && !owner.is_cancelled());
+        assert!(pool.snapshot("target", Some("old"))?.is_none());
+        drop(manual);
+        assert!(retry.await.is_none());
+        assert_eq!(pool.epoch("target", Some("new"))?, Some(slot.epoch.clone()));
+        drop(slot);
+        let next = pool.schedule("target", "new", scope, &owner)?;
+        pool.supersede("target", "old", scope)?;
+        assert!(!next.stopped.is_cancelled());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rolled_back_admission_preserves_retry_and_retry_can_win_the_next_race() -> Api<()> {
+        let pool = Admission::default();
+        let owner = CancellationToken::new();
+        let submissions = AsyncMutex::new(());
+        let wait = pool.schedule("target", "old", ("user", "workspace"), &owner)?;
+        let epoch = pool.snapshot("target", Some("old"))?.unwrap().epoch;
+        let manual = submissions.lock().await;
+        let provisional = pool.enter("target", "manual", None, Instant::now())?;
+        let retry = wait.resume(&submissions);
+        tokio::pin!(retry);
+        tokio::select! {
+            biased;
+            _ = &mut retry => panic!("retry acquired the provisional slot"),
+            _ = std::future::ready(()) => {}
+        }
+        drop(provisional);
+        assert_eq!(pool.snapshot("target", Some("old"))?.unwrap().epoch, epoch);
+        drop(manual);
+        let recovered = retry
+            .await
+            .expect("rollback cannot consume the waiting retry");
+        assert!(submissions.try_lock().is_err());
+        let slot = pool.enter("target", "retry", None, Instant::now())?;
+        drop(recovered);
+        // The next explicit request sees the admitted retry, never a free slot.
+        let _next = submissions.lock().await;
+        assert!(pool.snapshot("target", Some("old"))?.is_none());
+        assert_eq!(
+            pool.epoch("target", Some("retry"))?,
+            Some(slot.epoch.clone())
+        );
+        Ok(())
+    }
+
     #[test]
     fn cancelled_or_published_attempt_is_not_a_pending_connection() {
         let pool = Admission::default();
@@ -335,7 +508,9 @@ mod tests {
         let mut slots = (0..127)
             .map(|i| pool.enter(&i.to_string(), "op", None, now).unwrap())
             .collect::<Vec<_>>();
+        assert!(!pool.at_capacity());
         let last = pool.enter("new", "op", enrolling(1, 1, 1), now).unwrap();
+        assert!(pool.at_capacity());
         assert_eq!(
             pool.enter("same", "other", enrolling(2, 1, 1), now).err(),
             Some(ENROLLING)
@@ -351,6 +526,7 @@ mod tests {
         );
         assert!(pool.epoch("new", Some("stale")).unwrap().is_none());
         drop(last);
+        assert!(!pool.at_capacity());
         slots.push(pool.enter("other", "op", enrolling(2, 1, 1), now).unwrap());
         assert_eq!(pool.enter("full", "op", None, now).err(), Some(FULL));
         slots.clear();
