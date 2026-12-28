@@ -109,8 +109,26 @@ await task(async (page, activate, writes) => {
       '核对期间配置' + label + '，仍须明确人工确认',
     )
   }
-  await inspect(388, null, '未单独设置')
-  await inspect(390, false, '已关闭')
+  for (const [key, n, expected, content, close] of [
+    ['Enter', 388, null, '未单独设置', 367],
+    ['Space', 390, false, '已关闭', 368],
+  ]) {
+    await inspect(n, expected, content)
+    if (!narrow) {
+      const count = () => reads.filter((r) => r.url() === op || r.url() === get).length
+      const before = count()
+      await summary.press(key)
+      await manual.waitFor({ state: 'hidden' })
+      const hidden = (await view.getAttribute('open')) === null
+      await summary.press(key)
+      await button(view, '核对结果').waitFor()
+      check(
+        code(close) + '.review',
+        hidden && !(await manual.count()) && (await locked()) && count() === before,
+        key + ' 折叠撤销本次人工核对资格。重开保留原操作号，没有重读或重写',
+      )
+    }
+  }
   await inspect(389, true, '已开启')
   const prompt = async (accept) => {
     let valid = false

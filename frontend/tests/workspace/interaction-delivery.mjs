@@ -16,6 +16,10 @@ test('chat: mobile attachment removal stays reachable above the keyboard without
   withWorkspaceFixture(
     async (ctx) => {
       const { page, sessionRow, commandWrites, writes } = ctx
+      // Keep file chooser interception active across all viewport changes.
+      // Each tap must still deliver exactly one real chooser event.
+      let chooserCount = 0
+      page.on('filechooser', () => chooserCount++)
       ctx.updateAttention(false, undefined, false)
       await loginWorkspace(ctx)
       await sessionRow('项目 A').locator('.thread-row').tap()
@@ -105,6 +109,7 @@ test('chat: mobile attachment removal stays reachable above the keyboard without
         })
         await page.waitForFunction(() => document.querySelector('.workspace').offsetHeight === 812)
       }
+      assert.equal(chooserCount, 4)
       assert.deepEqual(commandWrites, [])
       // Scrolling can persist this thread's reading position after a debounce.
       // No other thread write is expected, including before the scroll.

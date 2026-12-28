@@ -23,6 +23,17 @@ await task(async (page, activate) => {
   const input = field(view, '目标内容')
   const commit = (name, fields) => commitGoal(page, activate, button(view, name), fields)
   await click('创建目标')
+  await input.fill('本次取消的目标')
+  const single = button(view, '确认创建目标')
+  const offered = legacy && (await single.isEnabled()) && !(await button(view, '创建并开始').count())
+  await click('取消')
+  await button(view, '创建目标').waitFor()
+  check(
+    'W19-246',
+    offered && !(await input.count()) && !(await single.count()) && !ids.length,
+    '只从首次真实 H088 移除双选能力，取消单按钮创建后退出编辑且没有派发',
+  )
+  await click('创建目标')
   await input.fill('  合成早期目标  ')
   const created = await commit('确认创建目标', { change: 'create', objective: '合成早期目标' })
   await exact(view, '已激活').waitFor()
@@ -46,6 +57,32 @@ await task(async (page, activate) => {
     '已激活目标暂停后重读为暂停，正文未变，可显式恢复',
   )
   await click('编辑目标')
+  const spaced = '  ' + paused.goal.objective + '  '
+  await input.fill(spaced)
+  const submit = button(view, '确认编辑目标')
+  const stopped = await view.locator('form').evaluate(async (form) => {
+    // Limit observation to this event and its microtasks. Later polling
+    // neither constitutes a preflight nor supplies an assertion for one.
+    const send = window.fetch
+    let attempts = 0
+    window.fetch = function (...args) {
+      attempts++
+      return send.apply(this, args)
+    }
+    try {
+      const event = new Event('submit', { bubbles: true, cancelable: true })
+      form.dispatchEvent(event)
+      await Promise.resolve()
+      return event.defaultPrevented && attempts === 0
+    } finally {
+      window.fetch = send
+    }
+  })
+  check(
+    'W19-770',
+    stopped && (await input.inputValue()) === spaced && (await submit.isDisabled()) && ids.length === 2,
+    '普通编辑只增加首尾空白，编辑框保留空白且禁用确认，触发表单也未发起预检或写入',
+  )
   await input.fill('  合成编辑目标  ')
   const edited = await commit('确认编辑目标', {
     change: 'edit',

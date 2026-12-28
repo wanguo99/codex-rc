@@ -2543,6 +2543,7 @@ onBeforeUnmount(runtime.stop)
         !archived && lifecycleScopeAvailable(menuRow)
           ? {
               scope: menuRow,
+              catalogThread: current?.thread,
               preview: swipePreview,
               adapter: props.adapter,
               current: identityCurrent,

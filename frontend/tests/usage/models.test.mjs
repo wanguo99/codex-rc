@@ -395,3 +395,26 @@ test('W20-133 malformed model catalog cannot submit unavailable entries while a 
   await profile.selectOption('named')
   assert.ok(await apply.isEnabled())
 })
+
+test('W20-208 a non-Error result keeps one submitted choice and the open form without automatic replay', async (t) => {
+  const { page, dialog, model, save, result } = await setup(t)
+  await page.evaluate(() => {
+    state.props.applySettings = async (command) => {
+      state.writes.push(command)
+      return Promise.reject(null)
+    }
+  })
+  await model.selectOption('second')
+  await save.tap()
+  const note = dialog.getByRole('alert')
+  await note.waitFor()
+  assert.equal(await note.innerText(), '设置未确认。')
+  assert.equal(await model.inputValue(), 'second')
+  assert.ok(await dialog.isVisible())
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  assert.deepEqual(await result(), [
+    ['models', 'profiles'],
+    [{ kind: 'settings', model: 'second', effort: 'low' }],
+    0,
+  ])
+})

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { TaskContext } from './context'
+import { sessionRefKey } from '../../domain/scope'
 import { goalFields } from '../../domain/composer'
 import { checkGoalChange } from '../../domain/goal'
 import type { GoalChange, PlanProposal, TaskSection, ThreadSummary } from '../../domain/session'
@@ -40,12 +41,33 @@ const draft = ref<PlanProposal>()
 const objective = ref('')
 const savedDraft = ref('')
 const launch = ref<CommandRecord['goalStart']>()
+// A reattached thread can still be listed as history. While settings are
+// being checked, only ignore that exact pre-existing fallback for draft
+// cleanup. Live attachment and control checks continue to own all actions.
+let priorHistory: { row: ThreadSummary; scope: string } | undefined
+const checkingDraft = computed(
+  () =>
+    !!(
+      writing.value &&
+      draft.value &&
+      priorHistory &&
+      props.thread === priorHistory.row &&
+      !props.thread.planReleasePending &&
+      sessionRefKey(props.scope) === priorHistory.scope &&
+      props.mode?.verifying &&
+      props.mode.display?.attached &&
+      props.mode.display.id === props.scope.threadId &&
+      props.current() &&
+      props.writable()
+    ),
+)
 const { lifetime, valid, readable, read, show, data, child, history, busy, error, goalStale } =
   useTaskDetails(props, section, {
     change,
     draft,
     review,
     writing,
+    checkingDraft,
     reset() {
       resetEditor()
       savedDraft.value = ''
@@ -204,6 +226,11 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
   if ((revision || action === 'create') && !!data.value?.creationModes !== !!creationMode) return
   if (draft.value && (startBlocked.value || data.value?.goal || !data.value?.hasGoals || !objective)) return
   leavingPlan = !!revision && props.thread.collaborationMode === 'plan'
+  const row = props.catalogThread
+  priorHistory =
+    leavingPlan && row?.attached === false && row.id === props.scope.threadId && !row.planReleasePending
+      ? { row, scope: sessionRefKey(props.scope) }
+      : undefined
   writing.value = leavingPlan ? '正在退出 Plan 并核对模式…' : revision ? '正在核对方案和模式…' : '正在处理…'
   body.value?.scrollTo(0, 0)
   busy.value = true
@@ -234,6 +261,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
     if (valid(signal) && !review.value)
       error.value = (leavingPlan && submittedId ? '已退出 Plan，未创建目标。' : '') + (e as Error).message
   } finally {
+    priorHistory = undefined
     writing.value = ''
     busy.value = false
   }
@@ -279,7 +307,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
       </button>
     </header>
     <div ref="body" class="dialog-body progress-body">
-      <p v-if="!thread.attached" role="status">
+      <p v-if="!thread.attached && !checkingDraft" role="status">
         {{
           thread.attachNote ||
           (section === 'plan' ? '当前只读。恢复会话后可更新工作计划。' : '请先接入会话。')

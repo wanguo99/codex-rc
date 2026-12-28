@@ -196,11 +196,22 @@ await task(async (page, activate) => {
       ['Enter', 363],
       ['Space', 364],
     ]) {
-      await activate(summary)
-      await button(view, '关闭计划工具').waitFor({ state: 'hidden' })
+      await click('关闭计划工具')
+      const confirm = button(view, '确认关闭')
+      await confirm.waitFor()
+      const before = reads.filter((r) => r.url() === get).length
+      await summary.press(key)
+      await confirm.waitFor({ state: 'hidden' })
+      const closed =
+        (await view.getAttribute('open')) === null && reads.filter((r) => r.url() === get).length === before
       const response = await read(() => summary.press(key))
       const next = await response.json()
       await button(view, '关闭计划工具').waitFor()
+      check(
+        code(n + 4),
+        closed && !(await confirm.count()) && ids.length === 5 && next.revision === active.revision,
+        key + ' 收起并撤销本次未提交的确认，收起过程没有配置请求',
+      )
       check(
         code(n),
         response.ok() && valid(next) && next.revision === active.revision && ids.length === 5,

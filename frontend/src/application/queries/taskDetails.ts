@@ -24,6 +24,7 @@ interface Options {
   draft: Ref<PlanProposal | undefined>
   review: Ref<string>
   writing: Ref<string>
+  checkingDraft: Readonly<Ref<boolean>>
   accepted: (result: SessionDetails, prior: SessionDetails['goal'] | undefined) => void
   reset: () => void
 }
@@ -156,7 +157,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
   watch(
     [
       section,
-      () => props.thread.attached,
+      () => props.thread.attached || options.checkingDraft.value,
       () => props.thread.planRevision,
       () => props.thread.proposalRevision,
       () => props.thread.proposalPending,
