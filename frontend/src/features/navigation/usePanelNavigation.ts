@@ -1,4 +1,5 @@
 import { useTemplateRef, computed, ref, shallowRef, nextTick, useId, type Ref } from 'vue'
+import { restoreLostFocus } from '../../shared/accessibility/dialogFocus'
 import type ToolRail from './ToolRail.vue'
 import type { RailAction } from './ToolRail.vue'
 import type WorkspaceChatHeader from './WorkspaceChatHeader.vue'
@@ -51,19 +52,26 @@ export function usePanelNavigation(props: Panels, options: Navigation) {
             ? 'connections'
             : undefined),
   )
+  function focusMobile() {
+    if (mobileChat.value) chatHeader.value?.focusBack()
+    else listHeader.value?.focusRail()
+  }
   function restoreRailFocus() {
+    // A breakpoint change replaces the opener. Capture the current launcher before aria-expanded resets.
+    const launcher = toolRail.value?.trigger('panel')
     const trigger = connectionEntry.value
     connectionEntry.value = null
     void nextTick(() => {
-      if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
-      else if (mobile.value) listHeader.value?.focusRail()
+      if (activePanel.value) return
+      restoreLostFocus(trigger)
+      restoreLostFocus(launcher)
+      if (mobile.value && document.activeElement === document.body) focusMobile()
     })
   }
   function restoreAccountFocus() {
     void nextTick(() => {
-      if (!mobile.value) toolRail.value?.focusAccount()
-      else if (mobileChat.value) chatHeader.value?.focusBack()
-      else listHeader.value?.focusRail()
+      if (mobile.value) focusMobile()
+      else toolRail.value?.trigger('account')?.focus({ preventScroll: true })
     })
   }
   function closeSettings(restoreFocus = true) {

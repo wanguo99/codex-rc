@@ -39,6 +39,8 @@
     "test:workspace": "node tests/workspace-read.mjs",
     "test:landscape": "node tests/workspace-landscape.mjs",
     "test:breakpoints": "node tests/workspace-breakpoints.mjs",
+    "test:rail-focus": "node tests/workspace-rail-return.mjs",
+    "test:workspace-resources": "node tests/workspace-resources.mjs targets && node tests/workspace-resources.mjs users && node tests/workspace-resources.mjs tutorial",
     "test:fixture-assets": "node --test tests/fixture-assets.mjs",
     "test:workspace:domains": "node --test tests/workspace-domains.mjs",
     "test:feedback": "node tests/feedback.mjs",

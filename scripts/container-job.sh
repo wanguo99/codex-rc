@@ -52,7 +52,8 @@ if [[ $1 == test ]]; then
   for task in format:check quality:architecture test:matrix test:build-dependencies \
     test:domain test:session-list test:interactions test:auth-coordinator test:auth-inventory test:assets \
     test:fixture-assets build quality:budget quality:performance test:timeline \
-    test:interaction-performance test:interaction-latency test:accessibility test:breakpoints; do
+    test:interaction-performance test:interaction-latency test:accessibility test:breakpoints \
+    test:rail-focus test:workspace-resources; do
     npm --prefix frontend run "$task" || { echo "::error file=frontend/package.json::Failed npm task: $task"; exit 1; }
   done
   run_tap_suite() {

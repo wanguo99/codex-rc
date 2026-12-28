@@ -356,7 +356,7 @@ function inlineLabels(filename: string) {
     /^(?:app|features\/(?:account|administration|connections|directories|lifecycle|models|navigation|operations|planTools|settings|tasks|tutorial|usage))\//.test(
       view,
     ) ||
-    /^(?:HistorySearchPanel|MessageSearchPanel|ThreadDetails|workspace\/SessionManagement|features\/composer\/PromptPicker)\.vue$/.test(
+    /^(?:HistorySearchPanel|MessageSearchPanel|ThreadDetails|workspace\/(?:SessionManagement|SessionWorkspace)|features\/composer\/PromptPicker)\.vue$/.test(
       view,
     )
   )
@@ -451,10 +451,21 @@ export default defineConfig({
             )
           )
             return 'terminalControls'
-          // The initial list uses both drag and media rules. Keep them in one
-          // transfer, also reused by the composer and the lazy directory picker.
-          if (id.endsWith('/src/shared/browser/rowDrag.ts') || id.endsWith('/src/shared/browser/media.ts'))
-            return 'gestures'
+          // The entry configures both message limits and terminal availability.
+          // Keep their shared module independent of startApp so later dynamic
+          // imports do not preload the HTML entry again in WebKit.
+          if (id.endsWith('/src/domain/composer.ts') || id.endsWith('/src/shared/browser/deployment.ts'))
+            return 'deployment'
+          // These small utilities always load together for the session list.
+          // Keep a single transfer also reused by the lazy picker, search,
+          // connection management and terminal, with no eager import at login.
+          if (
+            /\/src\/shared\/ui\/FullscreenIcon\.vue(?:\?|$)/.test(id) ||
+            /\/src\/(?:shared\/browser\/(?:rowDrag|media)|messageSearch|connectionHealth|domain\/terminalResume)\.ts$/.test(
+              id,
+            )
+          )
+            return 'workspaceShared'
         },
       },
     },

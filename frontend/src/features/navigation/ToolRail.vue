@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { version } from '../../../package.json'
 import GitHubIcon from '../../GitHubIcon.vue'
 import { useDialogFocus } from '../../shared/accessibility/dialogFocus'
@@ -28,11 +28,14 @@ const emit = defineEmits<{
   action: [RailAction]
 }>()
 const { trap } = useDialogFocus()
-const accountArea = ref<HTMLElement | null>(null)
+const desktop = useTemplateRef<HTMLElement>('desktop')
 const toggleLabel = computed(() => (props.pinned ? '取消固定' : '固定侧栏'))
 defineExpose({
-  focusAccount: () =>
-    accountArea.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
+  // A collapsed desktop rail hides the version button. Its toggle follows the panel launchers.
+  trigger: (type: 'panel' | 'account') =>
+    desktop.value?.querySelector<HTMLButtonElement>(
+      type === 'account' ? '.account-trigger' : '[aria-haspopup=dialog][aria-expanded=true],.rail-toggle',
+    ),
 })
 const themeLabels = { dark: '深色模式', light: '浅色模式', system: '跟随系统' }
 function changeTheme(event: Event) {
@@ -52,7 +55,7 @@ function selected(id: (typeof primary)[number]['id']) {
 </script>
 <template>
   <aside
-    :ref="drawer ? 'dialog' : undefined"
+    :ref="drawer ? 'dialog' : 'desktop'"
     class="rail tool-rail"
     :class="{ 'rail-drawer': drawer, 'rail-wide': expanded }"
     :role="drawer ? 'dialog' : undefined"
@@ -264,7 +267,7 @@ function selected(id: (typeof primary)[number]['id']) {
         </svg>
         <span v-if="expanded" class="rail-label">{{ toggleLabel }}</span>
       </button>
-      <div ref="accountArea" :class="drawer ? 'rail-account' : 'rail-account-footer'">
+      <div :class="drawer ? 'rail-account' : 'rail-account-footer'">
         <slot name="account" />
       </div>
     </div>

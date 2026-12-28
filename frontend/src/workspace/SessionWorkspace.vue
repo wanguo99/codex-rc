@@ -283,6 +283,7 @@ const notifications = useWorkspaceNotifications({
 })
 defineExpose({
   refresh,
+  showToast,
   showEnvironment,
   openNotification: notifications.openNotification,
   clearDeviceData,

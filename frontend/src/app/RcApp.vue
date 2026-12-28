@@ -28,6 +28,8 @@ import { clearReadingPositions } from '../workspace/readingPositions'
 import { usePromptLibrary } from '../application/queries/promptLibrary'
 import { promptPort } from '../adapters/v2/prompts'
 import { useDialogFocus } from '../shared/accessibility/dialogFocus'
+import { useDialogLoader } from '../shared/ui/dialogLoader'
+import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
 import type { ManagementTab } from './ManagementPanel.vue'
 import { identityPort } from '../adapters/v2/identity'
 import { TutorialPanel } from '../features/tutorial'
@@ -83,7 +85,14 @@ const SessionWorkspace = defineAsyncComponent({
   errorComponent: StartupShell,
   delay: 0,
 })
-const ManagementPanel = defineAsyncComponent(() => import('./ManagementPanel.vue'))
+// A hidden slot must not fetch the management views. Reuse the loaded
+// component within this workspace and cancel a pending open when it closes.
+const ManagementPanel = useDialogLoader(
+  () => managementPanel.value === 'targets' || managementPanel.value === 'users',
+  () => import('./ManagementPanel.vue'),
+  closeManagementPanel,
+  () => workspace.value?.showToast('管理面板加载失败，请刷新页面后重试。'),
+)
 // Vue forwards the async component ref to its loading and error shells too.
 // Neither shell owns a prompt library or can receive notification navigation.
 const workspaceView = ref<InstanceType<typeof WorkspaceComponent | typeof StartupShell> | null>(null)
@@ -185,6 +194,7 @@ function clearScope() {
   closeAccount()
   managementPanel.value = null
   managementLocked.value = false
+  ManagementPanel.value = undefined
 }
 // A copied invitation may change only the fragment of an already open login
 // page. Handle that navigation as well as a fresh page load, without retaining
@@ -329,7 +339,7 @@ const backdropEvents = backdropDismiss(closeAccount)
       <TutorialPanel v-if="managementPanel === 'tutorial'" :mobile="mobile" @close="closeManagementPanel" />
       <ManagementPanel
         :enroll="enroll"
-        v-else-if="auth?.identity && account"
+        v-else-if="ManagementPanel && auth?.identity && account"
         :panel="managementPanel"
         :mobile="mobile"
         :identity="auth.identity"
@@ -348,6 +358,9 @@ const backdropEvents = backdropDismiss(closeAccount)
         @changed="workspace?.refresh()"
         @expired="expired"
       />
+      <WorkspaceModal v-else-if="managementPanel" label="正在打开管理面板" @close="closeManagementPanel">
+        <button type="button" @click="closeManagementPanel">取消打开管理面板</button>
+      </WorkspaceModal>
     </template>
   </SessionWorkspace>
   <StartupShell v-else-if="!auth && !error" />
