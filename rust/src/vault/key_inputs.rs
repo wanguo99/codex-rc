@@ -119,25 +119,124 @@ fn parse(pem: &str, phrase: Option<&str>) -> Option<PrivateKey> {
     let mut wire = Zeroizing::new(Vec::with_capacity(encoded.len()));
     STANDARD.decode_vec(encoded.as_bytes(), &mut wire).ok()?;
     let key = PrivateKey::from_bytes(&wire).ok()?;
-    if key.algorithm() != Algorithm::Ed25519 {
+    if key.algorithm() != Algorithm::Ed25519 || !supported(key.is_encrypted(), key.kdf()) {
         return None;
     }
-    match key.kdf() {
-        Kdf::None if !key.is_encrypted() => Some(key),
-        Kdf::Bcrypt { salt, rounds }
-            if key.is_encrypted()
-                && (1..=64).contains(&salt.len())
-                && (1..=32).contains(rounds) =>
-        {
-            key.decrypt(phrase?).ok()
+    if key.is_encrypted() {
+        key.decrypt(phrase?).ok()
+    } else {
+        Some(key)
+    }
+}
+
+fn supported(encrypted: bool, kdf: &Kdf) -> bool {
+    match kdf {
+        Kdf::None => !encrypted,
+        Kdf::Bcrypt { salt, rounds } => {
+            encrypted && (1..=64).contains(&salt.len()) && (1..=32).contains(rounds)
         }
-        _ => None,
+        _ => false,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_envelope_parameters_before_decryption() {
+        assert!(supported(false, &Kdf::None));
+        assert!(!supported(true, &Kdf::None));
+        for (size, rounds, allowed) in [
+            (1, 1, true),
+            (64, 32, true),
+            (0, 16, false),
+            (65, 16, false),
+            (16, 0, false),
+            (16, 33, false),
+        ] {
+            let params = Kdf::Bcrypt {
+                salt: vec![0; size],
+                rounds,
+            };
+            assert_eq!(supported(true, &params), allowed);
+            assert!(!supported(false, &params));
+        }
+    }
+
+    #[tokio::test]
+    async fn revoke_while_both_private_key_workers_are_busy() -> anyhow::Result<()> {
+        use crate::{
+            auth,
+            config::{Cli, Config},
+            crypto,
+            store::Store,
+        };
+        use axum::http::{HeaderMap, header::COOKIE};
+        use clap::Parser;
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path().join("profile");
+        let cfg = Config::load(&Cli::try_parse_from([
+            "rc",
+            "--data-dir",
+            dir.to_str().unwrap(),
+        ])?)?;
+        let (store, initial) = Store::prepare(&cfg, false, true).await?;
+        let (owner, _) = initial.unwrap();
+        let app = App::assemble(cfg, store)?;
+        let token = crypto::token();
+        let device = id();
+        let time = now();
+        let mut tx = app.store.db.begin().await?;
+        sqlx::query("UPDATE users SET must_change_password=0 WHERE id=?")
+            .bind(&owner)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("INSERT INTO devices(id,user_id,created_at) VALUES(?,?,?)")
+            .bind(&device)
+            .bind(&owner)
+            .bind(time)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("INSERT INTO web_sessions VALUES(?,?,?,?,?)")
+            .bind(app.store.keys.digest("session", &token))
+            .bind(&owner)
+            .bind(&device)
+            .bind(time)
+            .bind(time + 300.)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            COOKIE,
+            format!("__Host-rc-login-{}={token}", app.cfg.port).parse()?,
+        );
+        let user = auth::identity(&app, &headers).await.unwrap().unwrap();
+        user.recheck(&app).await.unwrap();
+
+        // Poll once to put the real decoder on the semaphore queue, then
+        // revoke its device before releasing the two occupied permits.
+        let inputs = &app.key_inputs;
+        let busy = inputs.slots.clone().try_acquire_many_owned(2)?;
+        let mut waiting =
+            Box::pin(inputs.decode(&app, &user, Zeroizing::new("invalid".into()), None));
+        assert!(futures_util::poll!(&mut waiting).is_pending());
+        assert_eq!(inputs.attempts.lock().unwrap().len(), 1);
+        let mut tx = app.store.db.begin().await?;
+        auth::revoke(&mut tx, &owner).await.unwrap();
+        tx.commit().await?;
+        assert!(futures_util::poll!(&mut waiting).is_pending());
+        drop(busy);
+        let result = tokio::time::timeout(Duration::from_secs(3), waiting).await?;
+        // Invalid key data would return KEY if the parser ran before authorization.
+        assert_eq!(result.err(), Some(auth::SESSION_CHANGED));
+        assert_eq!(inputs.slots.available_permits(), 2);
+        app.writer.close().await;
+        app.store.db.close().await;
+        app.store.personal.close().await;
+        Ok(())
+    }
 
     #[test]
     fn account_and_service_budgets_share_no_denied_attempts() {

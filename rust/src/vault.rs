@@ -4,7 +4,7 @@ use crate::{
     ssh::Credential,
     store::{id, now},
     targets::{self, Target},
-    web::{Api, App, BAD, DENIED, Fault, INTERNAL, STALE},
+    web::{Api, App, BAD, Fault, INTERNAL, STALE},
 };
 use axum::http::StatusCode;
 use serde::{Deserialize, Deserializer, de::Error};
@@ -17,6 +17,11 @@ mod key_inputs;
 pub(crate) use key_inputs::{KeyInputs, enrollment_error};
 
 const WINDOW: usize = 300;
+pub(crate) const CANNOT_LOAD: Fault = Fault(
+    StatusCode::CONFLICT,
+    "HTTP_409",
+    "已保存 SSH 密码不可用或已变化，请重新输入。",
+);
 const CANNOT_SAVE: Fault = Fault(
     StatusCode::SERVICE_UNAVAILABLE,
     "HTTP_503",
@@ -69,7 +74,7 @@ pub enum Input {
     },
     SavedPassword {
         operation_id: uuid::Uuid,
-        revision: String,
+        revision: uuid::Uuid,
     },
     // Recognize the two stock connect requests without ever looking up a key.
     Dedicated {
@@ -158,10 +163,9 @@ impl Input {
                 password, remember, ..
             } => {
                 let storage = if remember {
-                    app.store
-                        .check_vault_write(&mut *app.store.db.acquire().await?, &app.cfg.dir)
-                        .await
-                        .map_err(|_| CANNOT_SAVE)?;
+                    let mut tx = app.store.db.begin().await?;
+                    writable(app, &mut tx, t).await?;
+                    tx.commit().await?;
                     Storage::Remember
                 } else {
                     Storage::Temporary
@@ -179,8 +183,8 @@ impl Input {
                 Storage::Temporary,
             ),
             Self::SavedPassword { revision, .. } => {
-                if t.password.as_deref() != Some(&revision) {
-                    return Err(STALE);
+                if t.password.as_ref() != Some(&revision.to_string()) {
+                    return Err(CANNOT_LOAD);
                 }
                 (load(app, user, t).await?, Storage::Saved)
             }
@@ -193,7 +197,7 @@ impl Input {
     }
 }
 
-// Public capability only. Startup verifies the key against vault_metadata.
+// Discovery checks file shape and rotation status. Sensitive use verifies the marker.
 pub(crate) async fn available(app: &App) -> bool {
     let dir = &app.cfg.dir;
     crate::platform::check_private(dir, true).is_ok()
@@ -201,26 +205,65 @@ pub(crate) async fn available(app: &App) -> bool {
         && app.store.vault_ready().await.unwrap_or(false)
 }
 
+/// Never overwrite a credential owned by another binding or key version.
+async fn writable(app: &App, db: &mut SqliteConnection, t: &Target) -> Api<()> {
+    app.store
+        .check_active_vault(db, &app.cfg.dir)
+        .await
+        .map_err(|_| CANNOT_SAVE)?;
+    let current: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS(SELECT 1 FROM target_passwords WHERE target_id=?
+          AND (binding_id!=? OR workspace_id!=? OR user_id!=? OR revision IS NOT ? OR key_version!=1))",
+    )
+    .bind(&t.id)
+    .bind(&t.binding.id)
+    .bind(&t.workspace)
+    .bind(&t.owner)
+    .bind(t.password.as_deref())
+    .fetch_one(db)
+    .await?;
+    if !current {
+        return Err(CANNOT_SAVE);
+    }
+    Ok(())
+}
+
+async fn saved_bytes(app: &App, db: &mut SqliteConnection, t: &Target) -> Api<Zeroizing<Vec<u8>>> {
+    let revision = t.password.as_deref().ok_or(CANNOT_LOAD)?;
+    app.store
+        .check_active_vault(db, &app.cfg.dir)
+        .await
+        .map_err(|_| CANNOT_LOAD)?;
+    let row = sqlx::query(
+        "SELECT nonce,ciphertext FROM target_passwords
+         WHERE target_id=? AND binding_id=? AND workspace_id=? AND user_id=? AND revision=? AND key_version=1",
+    )
+    .bind(&t.id)
+    .bind(&t.binding.id)
+    .bind(&t.workspace)
+    .bind(&t.owner)
+    .bind(revision)
+    .fetch_optional(db)
+    .await?
+    .ok_or(CANNOT_LOAD)?;
+    app.store
+        .keys
+        .open(
+            &password_aad(t, revision),
+            row.try_get("nonce").map_err(|_| CANNOT_LOAD)?,
+            row.try_get("ciphertext").map_err(|_| CANNOT_LOAD)?,
+        )
+        .map_err(|_| CANNOT_LOAD)
+}
+
 pub async fn load(app: &App, user: &User, t: &Target) -> Api<Credential> {
-    let revision = t.password.as_deref().ok_or(STALE)?;
     t.binding.check(&app.cfg, &user.id)?;
     let mut tx = app.store.db.begin().await?;
     if &targets::lookup(&mut tx, user, &t.id).await? != t {
         return Err(STALE);
     }
-    let row=sqlx::query("SELECT nonce,ciphertext FROM target_passwords
-        WHERE target_id=? AND binding_id=? AND workspace_id=? AND user_id=? AND revision=? AND key_version=1")
-        .bind(&t.id).bind(&t.binding.id).bind(&user.workspace).bind(&user.id).bind(revision).fetch_one(&mut *tx).await?;
-    let bytes = app
-        .store
-        .keys
-        .open(
-            &password_aad(t, revision),
-            row.try_get("nonce")?,
-            row.try_get("ciphertext")?,
-        )
-        .map_err(|_| DENIED)?;
-    let value = std::str::from_utf8(&bytes).map_err(|_| DENIED)?;
+    let bytes = saved_bytes(app, &mut tx, t).await?;
+    let value = std::str::from_utf8(&bytes).map_err(|_| CANNOT_LOAD)?;
     Ok(Credential::Password(Zeroizing::new(value.to_owned())))
 }
 
@@ -234,16 +277,23 @@ pub async fn save(
 ) -> Api<Option<String>> {
     match proof.storage {
         Storage::Temporary => return Ok(None),
-        Storage::Saved => return Ok(t.password.clone()),
+        Storage::Saved => {
+            // The SSH handshake and catalog lookup yielded after the original
+            // read. Never publish a connection for a now-invalid proof.
+            let Credential::Password(password) = &proof.credential else {
+                return Err(BAD);
+            };
+            if saved_bytes(app, db, t).await?.as_slice() != password.as_bytes() {
+                return Err(CANNOT_LOAD);
+            }
+            return Ok(t.password.clone());
+        }
         Storage::Remember => {}
     }
     let Credential::Password(ref password) = proof.credential else {
         return Err(BAD);
     };
-    app.store
-        .check_vault_write(db, &app.cfg.dir)
-        .await
-        .map_err(|_| CANNOT_SAVE)?;
+    writable(app, db, t).await?;
     let revision = id();
     let (nonce, ciphertext) = app
         .store
@@ -258,10 +308,10 @@ pub async fn save(
     Ok(Some(revision))
 }
 
-pub fn state(t: &Target) -> Value {
+pub fn state(t: &Target, can_remember: bool) -> Value {
     let password = t
         .password
         .as_ref()
         .map(|r| json!({"revision":r,"updatedAt":t.updated}));
-    json!({"active":null,"candidate":null,"savedPassword":password,"canRememberPassword":true})
+    json!({"active":null,"candidate":null,"savedPassword":password,"canRememberPassword":can_remember})
 }

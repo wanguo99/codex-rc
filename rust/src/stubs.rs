@@ -52,7 +52,6 @@ use Reply::*;
 const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
-    (Method::POST, "/environment-requests", Refuse),
     (Method::DELETE, "/environment-requests/{request_id}", Refuse),
     (Method::GET, "/notifications", Notifications),
     (Method::PUT, "/notifications", Refuse),

@@ -30,14 +30,21 @@ struct Enrollment {
     owner: String,
     host: String,
 }
+#[derive(Clone)]
+pub(super) struct Snapshot {
+    pub epoch: String,
+    pub progress: Option<&'static str>,
+}
+
 struct Entry {
     key: Option<Destination>,
     operation: String,
-    epoch: String,
+    view: Snapshot,
 }
 #[derive(Default)]
 struct State {
     entries: HashMap<String, Entry>,
+    waits: HashMap<(String, String), String>,
     enrollments: VecDeque<(Instant, String, String)>,
 }
 
@@ -89,6 +96,42 @@ pub(super) struct Slot {
     target: String,
     pub epoch: String,
 }
+impl Slot {
+    pub(super) fn checking(&self) -> Api<()> {
+        self.set_progress("checking")
+    }
+    pub(super) fn starting(&self) -> Api<()> {
+        self.set_progress("starting")
+    }
+    fn set_progress(&self, progress: &'static str) -> Api<()> {
+        let mut state = self.pool.0.lock().map_err(|_| INTERNAL)?;
+        let slot = state
+            .entries
+            .get_mut(&self.target)
+            .filter(|slot| slot.view.epoch == self.epoch)
+            .ok_or(super::STALE)?;
+        slot.view.progress = Some(progress);
+        Ok(())
+    }
+}
+
+/// Backoff has a cancellable public epoch but is not a dialing connection.
+/// Its lifetime is tied to the sleep, including early returns and shutdown.
+pub(super) struct Waiting {
+    pool: Admission,
+    key: (String, String),
+}
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.pool
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .waits
+            .remove(&self.key);
+    }
+}
+
 impl Drop for Slot {
     fn drop(&mut self) {
         self.pool
@@ -151,7 +194,10 @@ impl Admission {
             Entry {
                 key: enrollment.map(|v| v.key),
                 operation: operation.to_owned(),
-                epoch: epoch.clone(),
+                view: Snapshot {
+                    epoch: epoch.clone(),
+                    progress: None,
+                },
             },
         );
         Ok(Slot {
@@ -166,7 +212,36 @@ impl Admission {
             .entries
             .get(target)
             .filter(|slot| Some(slot.operation.as_str()) == operation)
-            .map(|s| s.epoch.clone()))
+            .map(|s| s.view.epoch.clone()))
+    }
+    pub(super) fn waiting(&self, target: &Target) -> Api<Waiting> {
+        let key = (
+            target.id.clone(),
+            target.operation.clone().ok_or(super::STALE)?,
+        );
+        let mut state = self.0.lock().map_err(|_| INTERNAL)?;
+        if state.waits.contains_key(&key) {
+            return Err(super::BUSY);
+        }
+        state.waits.insert(key.clone(), id());
+        Ok(Waiting {
+            pool: self.clone(),
+            key,
+        })
+    }
+    pub(super) fn snapshot(&self, target: &str, operation: Option<&str>) -> Api<Option<Snapshot>> {
+        let Some(op) = operation else { return Ok(None) };
+        let state = self.0.lock().map_err(|_| INTERNAL)?;
+        if let Some(slot) = state.entries.get(target).filter(|s| s.operation == op) {
+            return Ok(Some(slot.view.clone()));
+        }
+        Ok(state
+            .waits
+            .get(&(target.to_owned(), op.to_owned()))
+            .map(|epoch| Snapshot {
+                epoch: epoch.clone(),
+                progress: Some("waiting"),
+            }))
     }
 }
 

@@ -35,17 +35,16 @@ async fn empty_vault(db: &mut SqliteConnection) -> Result<bool> {
 }
 
 impl Store {
-    pub(crate) async fn check_vault_write(
+    pub(crate) async fn check_active_vault(
         &self,
         db: &mut SqliteConnection,
         dir: &Path,
     ) -> Result<()> {
         platform::check_private(dir, true)?;
         ensure!(installed(dir)?, "Incomplete Rust state directory");
-        // An offline key replacement must not make a server with stale
-        // in-memory keys publish credentials that its successor cannot open.
-        Self::verify_vault(db, &installed_keys(dir)?).await?;
-        Self::verify_vault(db, &self.keys).await
+        // Both the current key file and the live service must authenticate
+        // the same marker from the caller's credential transaction.
+        Self::verify_vault(db, &installed_keys(dir)?, Some(&self.keys)).await
     }
 
     pub async fn init_vault(config: &Config) -> Result<()> {
@@ -71,7 +70,7 @@ impl Store {
         Self::verify_layout(&mut tx, true).await?;
         if !empty_vault(&mut tx).await? {
             ensure!(existing, "Missing original vault key");
-            Self::verify_vault(&mut tx, &installed_keys(dir)?).await?;
+            Self::verify_vault(&mut tx, &installed_keys(dir)?, None).await?;
             tx.commit().await?;
             inspected.close().await;
             return Ok(());
@@ -99,7 +98,7 @@ impl Store {
             .bind(encrypted)
             .execute(&mut *tx)
             .await?;
-        Self::verify_vault(&mut tx, &keys).await?;
+        Self::verify_vault(&mut tx, &keys, None).await?;
         tx.commit().await?;
         db.close().await;
         Ok(())
@@ -160,9 +159,9 @@ mod tests {
         let path = dir.join("vault-key");
         let old = platform::read(&path)?;
         let mut db = store.db.acquire().await?;
-        store.check_vault_write(&mut db, &dir).await?;
+        store.check_active_vault(&mut db, &dir).await?;
         fs::rename(&path, dir.join("original"))?;
-        assert!(store.check_vault_write(&mut db, &dir).await.is_err());
+        assert!(store.check_active_vault(&mut db, &dir).await.is_err());
         sqlx::raw_sql(
             "DELETE FROM vault_metadata;
              CREATE TRIGGER fail_marker BEFORE INSERT ON vault_metadata

@@ -92,7 +92,7 @@ impl Log {
         };
         let reason = match tag.reason {
             Some(Reason::Timeout) => "timeout",
-            Some(Reason::Rpc) => "rpc",
+            Some(Reason::Rpc(_)) => "rpc",
             Some(Reason::ItemsUnavailable) => "items_list_unavailable",
             Some(Reason::InvalidResponse) => "invalid_response",
             Some(Reason::Identity) => "history_identity",

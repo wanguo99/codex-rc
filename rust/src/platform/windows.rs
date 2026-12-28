@@ -20,11 +20,12 @@ use windows_sys::Win32::{
     Security::{Authorization::*, *},
     Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, CREATE_NEW, CreateDirectoryW, CreateFileW, DELETE,
-        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DELETE_CHILD,
-        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
-        FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, FILE_TYPE_DISK, GetDriveTypeW,
-        GetFileInformationByHandle, GetFileType, GetVolumeInformationW, MOVEFILE_WRITE_THROUGH,
-        MoveFileExW, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
+        FILE_APPEND_DATA, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+        FILE_DELETE_CHILD, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, FILE_TYPE_DISK,
+        FILE_WRITE_DATA, GetDriveTypeW, GetFileInformationByHandle, GetFileType,
+        GetVolumeInformationW, MOVEFILE_WRITE_THROUGH, MoveFileExW, READ_CONTROL, WRITE_DAC,
+        WRITE_OWNER,
     },
     System::{
         SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE},
@@ -280,7 +281,16 @@ fn validate_handle(file: &File, user: &str, directory: bool, private: bool) -> R
             );
             let ace = entry.cast::<ACCESS_ALLOWED_ACE>();
             let sid = sid_text(std::ptr::addr_of_mut!((*ace).SidStart).cast())?;
-            let replacement = FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_ALL;
+            let replacement = FILE_DELETE_CHILD
+                | DELETE
+                | WRITE_DAC
+                | WRITE_OWNER
+                | GENERIC_ALL
+                | if directory {
+                    0
+                } else {
+                    FILE_WRITE_DATA | FILE_APPEND_DATA | GENERIC_WRITE
+                };
             ensure!(
                 trusted(&sid,user,private) || sid == "S-1-3-4" // OWNER RIGHTS
                 || (!private && (*ace).Mask & replacement == 0),
@@ -447,10 +457,14 @@ pub(super) fn publish_new(staged: &Path, path: &Path) -> Result<()> {
 // Production state still requires an explicit path. No legacy store is opened.
 #[cfg(test)]
 pub(super) fn user_local_appdata() -> Result<std::path::PathBuf> {
+    known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData)
+}
+
+fn known_folder(folder: &windows_sys::core::GUID) -> Result<std::path::PathBuf> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
     use windows_sys::Win32::{
         System::Com::CoTaskMemFree,
-        UI::Shell::{FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath},
+        UI::Shell::{KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath},
     };
     let mut token = null_mut();
     let mut name = null_mut();
@@ -462,12 +476,7 @@ pub(super) fn user_local_appdata() -> Result<std::path::PathBuf> {
             TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE,
             &mut token,
         ))?;
-        let status = SHGetKnownFolderPath(
-            &FOLDERID_LocalAppData,
-            KF_FLAG_DONT_VERIFY as u32,
-            token,
-            &mut name,
-        );
+        let status = SHGetKnownFolderPath(folder, KF_FLAG_DONT_VERIFY as u32, token, &mut name);
         CloseHandle(token);
         let result = if status >= 0 && !name.is_null() {
             let mut len = 0;
@@ -479,11 +488,49 @@ pub(super) fn user_local_appdata() -> Result<std::path::PathBuf> {
             None
         };
         CoTaskMemFree(name.cast());
-        result.ok_or_else(|| anyhow::anyhow!("Cannot locate user LocalAppData"))?
+        result.ok_or_else(|| anyhow::anyhow!("Cannot locate known folder"))?
     };
     let path = std::path::PathBuf::from(value);
     local_path(&path)?;
     Ok(path)
+}
+
+/// The controller's public host identity is independent of any user pin.
+/// Only absence is optional. Permission and identity errors fail closed.
+pub(crate) fn local_ssh_public_key() -> Result<Option<String>> {
+    use std::io::Read;
+    let path = known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramData)?
+        .join("ssh")
+        .join("ssh_host_ed25519_key.pub");
+    let user = current_sid()?;
+    let _parents = match parents(&path, &user, false) {
+        Err(e)
+            if e.downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == io::ErrorKind::NotFound) =>
+        {
+            return Ok(None);
+        }
+        other => other?,
+    };
+    let file = match OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&path)
+    {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        other => other?,
+    };
+    let before = validate_handle(&file, &user, false, false)?;
+    let mut key = String::new();
+    (&file).take(4097).read_to_string(&mut key)?;
+    ensure!(
+        before == validate_handle(&file, &user, false, false)?
+            && key.len() <= 4096
+            && key.is_ascii(),
+        "Invalid Windows SSH host public key"
+    );
+    Ok(Some(key))
 }
 
 #[test]

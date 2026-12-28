@@ -1,5 +1,6 @@
 //! In-memory WebSocket peer. A final sentinel proves no denied frame was
 //! delivered and that cancellation released the reader for the next request.
+mod identity;
 use super::*;
 use std::{
     future::pending,
@@ -339,4 +340,50 @@ async fn cancellation_during_mark_cannot_observe_unsent() {
     assert!(marked.load(Ordering::Acquire));
     assert_eq!(next(&mut peer).await, json!({"id":8,"result":"committed"}));
     finish(rpc, peer, task).await;
+}
+
+#[tokio::test]
+async fn preflight_reads_this_same_rpc_and_revocation_at_the_send_lock_prevents_delivery() {
+    let (rpc, mut peer, task) = link().await;
+    let rpc = Arc::new(rpc);
+    let other = rpc.clone();
+    let preflight = async move {
+        let account = other
+            .call_timeout("account/read", json!({"refreshToken":false}), LIMIT)
+            .await?;
+        assert_eq!(account["userId"], "fixture");
+        Ok(())
+    };
+    let cancelled = CancellationToken::new();
+    let guard = guard_active(cancelled.clone()).with_preflight(preflight);
+    let mut request = Box::pin(rpc.guarded("fixture/mutation", json!({}), Some(guard)));
+    assert!(futures_util::poll!(&mut request).is_pending());
+    let frame = next(&mut peer).await;
+    assert_eq!(frame["method"], "account/read");
+    let (guard, ready) = blocked();
+    let mut first = Box::pin(rpc.reply(json!(13), Value::Null, guard));
+    assert!(futures_util::poll!(&mut first).is_pending());
+    timeout(LIMIT, ready).await.unwrap().unwrap();
+    peer.send(Message::Text(
+        json!({"id":frame["id"],"result":{"userId":"fixture"}})
+            .to_string()
+            .into(),
+    ))
+    .await
+    .unwrap();
+    // The response is consumed even while another local check holds the
+    // outgoing queue. Wait until the protected frame is queued behind it.
+    timeout(LIMIT, async {
+        while rpc.sender.capacity() == rpc.sender.max_capacity() {
+            assert!(futures_util::poll!(&mut request).is_pending());
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    cancelled.cancel();
+    drop(first);
+    assert_eq!(timeout(LIMIT, &mut request).await.unwrap(), Err(STALE));
+    drop(request);
+    finish(Arc::try_unwrap(rpc).ok().unwrap(), peer, task).await;
 }

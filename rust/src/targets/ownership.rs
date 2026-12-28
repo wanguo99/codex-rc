@@ -48,6 +48,11 @@ struct Owner {
     paths: Vec<String>,
     local_socket: Option<String>,
 }
+impl Owner {
+    fn matches(&self, user: &User, login: &str) -> bool {
+        self.user_id == user.id && self.workspace_id == user.workspace && self.linux_user == login
+    }
+}
 pub(super) struct Policy {
     revision: String,
     hosts: HashMap<SocketAddr, (String, String)>,
@@ -161,6 +166,15 @@ impl Policy {
             .transpose()
     }
 
+    // An unapproved request does not have a host key. It can describe an
+    // unknown endpoint, but must never conflict with a declared owner.
+    pub(super) fn conflicts(&self, user: &User, addr: SocketAddr, path: &str, login: &str) -> bool {
+        self.hosts
+            .get(&addr)
+            .and_then(|(host, _)| self.paths.get(host)?.get(path))
+            .is_some_and(|&idx| !self.owners[idx].matches(user, login))
+    }
+
     fn socket(
         &self,
         user: &User,
@@ -171,11 +185,7 @@ impl Policy {
     ) -> Option<&str> {
         let (host, pin) = self.hosts.get(&addr)?;
         let owner = self.owners.get(*self.paths.get(host)?.get(path)?)?;
-        (key == pin
-            && owner.user_id == user.id
-            && owner.workspace_id == user.workspace
-            && login == owner.linux_user)
-            .then_some(owner.id.as_str())
+        (key == pin && owner.matches(user, login)).then_some(owner.id.as_str())
     }
 
     pub(super) fn permits(&self, user: &User, row: &SqliteRow) -> Api<bool> {

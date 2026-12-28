@@ -347,7 +347,6 @@ impl Intent {
                 } else {
                     method
                 };
-                dispatch.check_account().await?;
                 let response = l
                     .rpc
                     .guarded(method, args, Some(dispatch.message(version)))
@@ -429,7 +428,6 @@ impl Intent {
                 {
                     return Err(STALE);
                 }
-                dispatch.check_account().await?;
                 catalog::attach(l, thread, &meta, dispatch.plain()).await
             }
             Write::Create(form) => {
@@ -437,7 +435,6 @@ impl Intent {
                 let cwd =
                     directories::selected(app, user, l, &form.cwd, form.directory_token.as_deref())
                         .await?;
-                dispatch.check_account().await?;
                 let result = l
                     .rpc
                     .guarded("thread/start", json!({"cwd":cwd}), Some(dispatch.plain()))
@@ -560,9 +557,11 @@ impl Dispatch {
     fn guard(self: &Arc<Self>, mark: impl FnOnce(&Self) -> Api<()> + Send + 'static) -> Guard {
         let check = self.clone();
         let current = self.clone();
+        let identity = self.clone();
         Guard::checked(async move { check.validate().await }, move || {
             mark(&current)
         })
+        .with_preflight(async move { identity.check_account().await })
     }
     fn plain(self: &Arc<Self>) -> Guard {
         self.guard(|dispatch| dispatch.mark(false))

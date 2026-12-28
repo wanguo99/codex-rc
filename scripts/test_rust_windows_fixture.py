@@ -19,6 +19,45 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path("/work")
 ENROLL = "enroll-windows-ssh"
+DIAGNOSTIC_CASES = {
+    "nocli": ("无法运行 cmd.exe", []),
+    "badcli": ("代理不可用", []),
+    "overflow": ("代理不可用", []),
+    "running": ("代理握手失败", ["daemon"]),
+    "unknown": ("代理不可用", ["daemon"]),
+    "malformed": ("代理不可用", ["daemon"]),
+    "uncertain": ("默认后台状态查询失败", ["daemon", "probe"]),
+    "missing": ("后台未就绪", ["daemon", "probe", "start"]),
+}
+
+
+async def diagnostic_channel(host, process):
+    login = process.get_extra_info("username")
+    command = process.command or ""
+    action = {
+        "cmd.exe /d /c codex --version": "cli",
+        "cmd.exe /d /c codex app-server daemon version": "daemon",
+    }.get(command, host.identify(command))
+    if process.term_type is not None:
+        action = "unexpected"
+    host.record(login, action)
+    if action == "cli":
+        result = {"badcli": b"codex-similar 1\n", "overflow": b"codex-cli " + b"x" * 4096}.get(
+            login, b"  codex-cli 0.180.1\r\n"
+        )
+        process.stdout.write(result)
+        process.exit(int(login == "nocli"))
+    elif action == "daemon":
+        process.stdout.write(
+            {"malformed": b"{", "running": b'{"status":"running"}'}.get(login, b'{"status":"pending"}')
+        )
+        process.exit(int(login in ("uncertain", "missing")))
+    elif action == "probe":
+        process.stdout.write(b"missing\r\n" if login == "missing" else b"missing?\n")
+        process.exit(0)
+    else:
+        # Always refuse the fixed proxy and fixed start. No command is run.
+        process.exit(1)
 
 
 async def endpoint():
@@ -30,10 +69,15 @@ async def endpoint():
     (WORK / "secret").write_text(secrets.token_urlsafe(32))
     (WORK / "actions").touch()
     host = Endpoint("windows")
+    diagnose = os.getenv("RC_FIXTURE_DIAGNOSE") == "1"
+    if diagnose:
+        host.channel = lambda process: diagnostic_channel(host, process)
     host.running.add("alpha")
     async with AsyncExitStack() as stack:
         info = await host.serve(stack)
         active = host.users["alpha"]
+        if diagnose:
+            host.users.update(dict.fromkeys(DIAGNOSTIC_CASES, active))
         active.saved = {ACTIVE, SAVED}
         active.loaded.clear()
         active.pending = None
@@ -198,6 +242,31 @@ async def compare_owners(admin, member, db, address, port):
     )
 
 
+async def compare_diagnostics(admin, member, db, address, port, expected):
+    from rust_diff import check
+
+    secret = (WORK / "secret").read_text()
+    for index, (login, (detail, extra)) in enumerate(DIAGNOSTIC_CASES.items()):
+        client = admin if index < 4 else member
+        body = dict(
+            address=address,
+            port=port,
+            windowsUser=login,
+            label="Windows fixture",
+            credential=dict(operationId=str(uuid4()), method="password", password=secret, remember=True),
+        )
+        response = await client.post(ENROLL, json=body)
+        expected.extend(f"windows {login} {action}" for action in ["auth", "proxy", "cli", *extra])
+        check((WORK / "actions").read_text().splitlines() == expected, ("diagnostic order", login))
+        check(
+            response.status_code == 409 and response.json()["code"] == "HTTP_409",
+            ("diagnostic refusal", login),
+        )
+        check(detail in response.json()["detail"] and secret not in response.text, ("safe diagnostic", login))
+    for table in ("targets", "target_passwords", "approved_bindings"):
+        check(not db.execute(f"SELECT 1 FROM {table}").fetchone(), "unexpected binding")
+
+
 async def compare():
     from rust_cli import free_port
     from rust_contract import checked, finish
@@ -208,6 +277,7 @@ async def compare():
     address = (WORK / "address").read_text()
     info = json.loads((WORK / "ready").read_text())
     expected = []
+    diagnose = os.getenv("RC_FIXTURE_DIAGNOSE") == "1"
     for rust in (False, True):
         checked.clear()
         print("Rust" if rust else "Python", flush=True)
@@ -226,19 +296,26 @@ async def compare():
                     async with login(url, cert.parent, password, "worker") as member:
                         await rotate(member, password, secrets.token_urlsafe(24))
                         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-                            await compare_owners(admin, member, db, address, info["port"])
-            expected.extend(["windows alpha auth", "windows alpha proxy"] * 2)
+                            if diagnose:
+                                await compare_diagnostics(admin, member, db, address, info["port"], expected)
+                            else:
+                                await compare_owners(admin, member, db, address, info["port"])
+                                expected.extend(["windows alpha auth", "windows alpha proxy"] * 2)
             check((WORK / "actions").read_text().splitlines() == expected, "unexpected SSH operation")
-            check(("POST", "/api/v2/enroll-windows-ssh") in checked, "missing enrollment contract")
+            if not diagnose:
+                check(("POST", "/api/v2/enroll-windows-ssh") in checked, "missing enrollment contract")
             finish()
-            print("PASS two owner sessions, private credentials, two fixed proxies, no daemon action")
+            if diagnose:
+                print("PASS eight synthetic Windows diagnostic branches, exact commands and no publication")
+            else:
+                print("PASS two owner sessions, private credentials, two fixed proxies, no daemon action")
 
 
 def docker(*args):
     return subprocess.check_output(["docker", *args], text=True, timeout=30).strip()
 
 
-def run(binary, dist):
+def run(binary, dist, *, diagnose=False):
     if (
         not binary.is_file()
         or not (dist / "index.html").is_file()
@@ -285,6 +362,8 @@ def run(binary, dist):
             "PYTHONPATH=/app/scripts:/app/backend:/deps",
             "-e",
             "HOME=/tmp",
+            "-e",
+            f"RC_FIXTURE_DIAGNOSE={int(diagnose)}",
         ]
         python = ["codex-rc-builder:local", "python", "-B", "-s", "-P", "-c"]
         docker("network", "create", "--internal", name)
@@ -348,5 +427,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--dist", type=Path, required=True)
+    parser.add_argument("--diagnose", action="store_true")
     args = parser.parse_args()
-    run(args.binary.resolve(strict=True), args.dist.resolve(strict=True))
+    run(args.binary.resolve(strict=True), args.dist.resolve(strict=True), diagnose=args.diagnose)

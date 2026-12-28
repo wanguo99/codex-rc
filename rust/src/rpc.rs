@@ -21,8 +21,10 @@ use tokio::{
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use tokio_util::sync::CancellationToken;
 mod history;
+mod rejection;
 mod wire;
 pub(crate) use history::History;
+pub(crate) use rejection::Rejection;
 use wire::reader;
 
 pub const NATIVE: Fault = Fault(
@@ -51,12 +53,30 @@ pub const INIT_TIMEOUT: Fault = Fault(
     "codex_initialize_timeout",
     "Codex 初始化超时，请确认目标后台正常。",
 );
+pub const TIMEOUT: Fault = Fault(StatusCode::GATEWAY_TIMEOUT, LOST.1, LOST.2);
+pub const CATALOG_TIMEOUT: Fault = Fault(
+    StatusCode::GATEWAY_TIMEOUT,
+    "codex_catalog_timeout",
+    "Codex 已初始化，但读取会话目录超时。",
+);
+pub const CATALOG_REJECTED: Fault = Fault(
+    StatusCode::BAD_GATEWAY,
+    "codex_catalog_rejected",
+    "目标 Codex 未接受会话目录查询，请检查 CLI 版本。",
+);
+pub const CATALOG_LOST: Fault = Fault(
+    StatusCode::SERVICE_UNAVAILABLE,
+    "codex_connection_lost",
+    "Codex 连接在验证期间断开，请检查目标后台。",
+);
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 type Response = (Api<(Value, u64)>, Option<Reason>);
 type Reply = oneshot::Sender<Response>;
 
+type Check = Pin<Box<dyn Future<Output = Api<()>> + Send>>;
 pub struct Guard {
-    check: Pin<Box<dyn Future<Output = Api<()>> + Send>>,
+    preflight: Option<Check>,
+    check: Check,
     mark: Box<dyn FnOnce() -> Api<()> + Send>,
     gate: Arc<Mutex<()>>,
 }
@@ -69,10 +89,18 @@ impl Guard {
         mark: impl FnOnce() -> Api<()> + Send + 'static,
     ) -> Self {
         Self {
+            preflight: None,
             check: Box::pin(check),
             mark: Box::new(mark),
             gate: Arc::new(Mutex::new(())),
         }
+    }
+
+    /// Run the request's native identity proof on the caller's task. Only
+    /// local checks and the synchronous claim run under write serialization.
+    pub fn with_preflight(mut self, check: impl Future<Output = Api<()>> + Send + 'static) -> Self {
+        self.preflight = Some(Box::pin(check));
+        self
     }
 
     async fn prepare(
@@ -113,12 +141,9 @@ impl Drop for Pending {
 }
 
 fn wire_failure(error: &Value) -> Reason {
-    if error["code"].as_i64() == Some(-32601)
-        && error["message"] == "thread/items/list is not supported yet"
-    {
-        Reason::ItemsUnavailable
-    } else {
-        Reason::Rpc
+    match Rejection::from_wire(error) {
+        Rejection::ItemsUnavailable => Reason::ItemsUnavailable,
+        other => Reason::Rpc(other),
     }
 }
 struct Outgoing {
@@ -143,13 +168,17 @@ impl Drop for Rpc {
 }
 
 pub(crate) fn account_changed(frame: &Value) -> bool {
+    frame["method"] == "account/updated" && !routing_ready(frame)
+}
+
+pub(crate) fn routing_ready(frame: &Value) -> bool {
     frame["method"] == "account/updated"
-        && !(frame.get("id").is_none()
-            && frame["params"]["reason"] == "workspaceRoutingReady"
-            && matches!(
-                frame["params"]["authMode"].as_str(),
-                Some("chatgpt" | "chatgptAuthTokens")
-            ))
+        && frame.get("id").is_none()
+        && frame["params"]["reason"] == "workspaceRoutingReady"
+        && matches!(
+            frame["params"]["authMode"].as_str(),
+            Some("chatgpt" | "chatgptAuthTokens")
+        )
 }
 
 fn version(agent: &str) -> Option<(u32, u32, u32)> {
@@ -254,10 +283,17 @@ impl Rpc {
     async fn send_until(
         &self,
         frame: Value,
-        guard: Option<Guard>,
+        mut guard: Option<Guard>,
         deadline: Instant,
     ) -> Api<(Value, u64)> {
         reads::note(None);
+        if let Some(check) = guard.as_mut().and_then(|g| g.preflight.take()) {
+            tokio::select! {
+                biased;
+                _ = self.closed.cancelled() => return Err(LOST),
+                result = timeout_at(deadline, check) => result.map_err(|_| LOST)??,
+            }
+        }
         let timeout_error = if frame["method"] == "initialize" {
             INIT_TIMEOUT
         } else {
@@ -293,6 +329,19 @@ impl Rpc {
     pub async fn call(&self, method: &'static str, params: Value) -> Api<Value> {
         self.guarded(method, params, None).await
     }
+    pub async fn call_timeout(
+        &self,
+        method: &'static str,
+        params: Value,
+        wait: Duration,
+    ) -> Api<Value> {
+        timeout(wait, self.call(method, params))
+            .await
+            .map_err(|_| {
+                reads::note(Some(Reason::Timeout));
+                TIMEOUT
+            })?
+    }
     pub async fn guarded(
         &self,
         method: &'static str,
@@ -322,7 +371,10 @@ impl Rpc {
     }
 
     pub async fn identity(&self) -> Api<Account> {
-        let result = self.read_identity().await;
+        let result = self
+            .read_identity()
+            .await
+            .map_err(|error| if error == TIMEOUT { LOST } else { error });
         if matches!(result, Err(ACCOUNT | NATIVE)) {
             reads::note(Some(Reason::Identity));
         }
@@ -350,9 +402,10 @@ impl Rpc {
             return Ok(Account::Chat(a.into(), b.into()));
         }
         let list = self
-            .call(
+            .call_timeout(
                 "accountSession/list",
                 json!({"refreshWorkspaceMetadata":false}),
+                Duration::from_secs(3),
             )
             .await?;
         let active = valid(&list["activeSessionId"]).ok_or(ACCOUNT)?;
@@ -375,8 +428,7 @@ impl Rpc {
 }
 
 fn valid(v: &Value) -> Option<&str> {
-    v.as_str()
-        .filter(|s| !s.trim().is_empty() && s.len() <= 512)
+    v.as_str().filter(|s| !s.trim().is_empty())
 }
 
 #[derive(PartialEq, Eq)]

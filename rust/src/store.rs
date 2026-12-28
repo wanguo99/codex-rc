@@ -265,7 +265,7 @@ impl Store {
     async fn verify_database(db: &SqlitePool, keys: &Secrets, require_admin: bool) -> Result<()> {
         let mut tx = db.begin().await?;
         Self::verify_layout(&mut tx, require_admin).await?;
-        Self::verify_vault(&mut tx, keys).await?;
+        Self::verify_vault(&mut tx, keys, None).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -319,18 +319,29 @@ impl Store {
         Ok(())
     }
 
-    async fn verify_vault(db: &mut SqliteConnection, keys: &Secrets) -> Result<()> {
-        let row=sqlx::query("SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL)").fetch_optional(db).await?.context("Invalid key metadata")?;
-        ensure!(
-            keys.open(
+    async fn verify_vault(
+        db: &mut SqliteConnection,
+        keys: &Secrets,
+        live: Option<&Secrets>,
+    ) -> Result<()> {
+        let row = sqlx::query(
+            "SELECT nonce,key_check FROM vault_metadata WHERE id=1 AND EXISTS(
+                SELECT 1 FROM vault_manifest WHERE id=1 AND active=1 AND pending IS NULL)",
+        )
+        .fetch_optional(db)
+        .await?
+        .context("Invalid key metadata")?;
+        for material in std::iter::once(keys).chain(live) {
+            let marker = material.open(
                 VAULT_CONTEXT,
                 row.try_get("nonce")?,
-                row.try_get("key_check")?
-            )?
-            .as_slice()
-                == VAULT_MARK,
-            "Failed to verify vault key"
-        );
+                row.try_get("key_check")?,
+            )?;
+            ensure!(
+                marker.as_slice() == VAULT_MARK,
+                "Failed to verify vault key"
+            );
+        }
         Ok(())
     }
 

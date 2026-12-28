@@ -154,12 +154,13 @@ pub(super) async fn verified(
     Ok(())
 }
 
-fn error_code(error: Fault) -> &'static str {
+pub(super) fn error_code(error: Fault) -> &'static str {
     match error {
         auth::SESSION_CHANGED | web::AUTH | web::MISSING | web::DENIED | STALE => {
             "authorization_changed"
         }
         rpc::ACCOUNT => "codex_account_changed",
+        rpc::LOST => "codex_connection_lost",
         other if other.1.starts_with("ssh_") || other.1.starts_with("codex_") => other.1,
         _ => "codex_verification",
     }

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 mod ownership;
 pub(crate) mod panel;
+pub(crate) mod proposal;
 use ownership::{Enrollment, Policy};
 pub(crate) use ownership::{check_socket_owners, has_policy};
 
@@ -20,7 +21,7 @@ macro_rules! granted_targets {
             "WITH granted AS (
               SELECT t.id,t.label,t.status,t.config_revision,t.created_at,g.role,g.workspace_id,g.user_id,
                 b.id AS binding_id,b.label AS approval_label,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
-                c.socket_id,a.operation_id,a.error_code,
+                c.socket_id,a.operation_id,a.error_code,a.verified_at AS attempt_verified,
                 CASE WHEN b.id IS NOT NULL THEN
                   (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id)
                 END AS last_verified
@@ -108,6 +109,7 @@ pub struct Target {
     pub password: Option<String>,
     pub updated: Option<f64>,
     pub recovery: Recovery,
+    attempt_verified: Option<f64>,
     enrollment: Option<Enrollment>,
 }
 
@@ -136,6 +138,7 @@ impl Target {
             revision: 1,
             enrollment: None,
             binding,
+            attempt_verified: None,
             operation: None,
             verified: None,
             error: None,
@@ -161,17 +164,17 @@ impl Target {
         };
         let addr = crate::config::address(row.try_get("address")?, row.try_get("port")?)
             .map_err(|_| DENIED)?;
-        let binding = Binding {
-            id: row.try_get("binding_id")?,
+        let binding = Binding::approved(
+            row.try_get("binding_id")?,
             addr,
+            Pin::parse(os, row.try_get("host_key")?).map_err(|_| DENIED)?,
             login,
-            socket: if os == Os::Macos {
+            if os == Os::Macos {
                 "macos-default".into()
             } else {
                 socket
             },
-            pin: Pin::parse(os, row.try_get("host_key")?).map_err(|_| DENIED)?,
-        };
+        );
         let recovery = Recovery {
             policy: row.try_get("policy")?,
             revision: row.try_get("recovery_revision")?,
@@ -194,6 +197,7 @@ impl Target {
             revision: row.try_get("config_revision")?,
             enrollment: None,
             binding,
+            attempt_verified: row.try_get("attempt_verified")?,
             operation: row.try_get("operation_id")?,
             verified: row.try_get("last_verified")?,
             error: row.try_get("error_code")?,
@@ -206,11 +210,13 @@ impl Target {
         self.error.as_deref() == Some("manual_disconnect")
     }
     pub fn verified_password(&self) -> bool {
+        // The public lastVerifiedAt can refer to an older attempt. Only the
+        // latest verified operation may authorize a saved-credential retry.
         self.updated
-            .zip(self.verified)
+            .zip(self.attempt_verified)
             .is_some_and(|(saved, verified)| saved <= verified)
             && self.password.is_some()
-            && self.error.is_none()
+            && matches!(self.error.as_deref(), None | Some("codex_connection_lost"))
             && self.operation.is_some()
             && self.recovery.password == self.password
             && self.recovery.operation == self.operation

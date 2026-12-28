@@ -72,6 +72,8 @@ pub struct Live {
     // use shared access, with thread-level exclusion in the durable journal.
     pub serial: RwLock<()>,
     rescan: Arc<Notify>,
+    pub(crate) initial_scan: CancellationToken,
+    first_snapshot_deadline: Instant,
     pub closed: CancellationToken,
     pub invalid: Arc<AtomicBool>,
     pub changes: watch::Sender<u64>,
@@ -83,6 +85,16 @@ impl Drop for Live {
     }
 }
 impl Live {
+    /// All initial readers share one owner-liveness interval. No later
+    /// request can restart the grace period or cause another scan.
+    pub(crate) async fn first_snapshot(&self) -> Api<()> {
+        tokio::select! {
+            biased;
+            _ = self.closed.cancelled() => Err(STALE),
+            _ = self.initial_scan.cancelled() => Ok(()),
+            _ = tokio::time::sleep_until(self.first_snapshot_deadline) => Ok(()),
+        }
+    }
     fn close(&self) {
         self.closed.cancel();
         self.slot.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -266,26 +278,35 @@ impl Hub {
         operation: Option<&str>,
         last_error: Option<&'a str>,
     ) -> Api<(&'static str, Option<&'a str>)> {
+        let pending = self.admission.snapshot(id, operation)?;
+        self.display_phase(id, online, pending.as_ref(), last_error)
+    }
+
+    fn display_phase<'a>(
+        &self,
+        id: &str,
+        online: bool,
+        pending: Option<&admission::Snapshot>,
+        last_error: Option<&'a str>,
+    ) -> Api<(&'static str, Option<&'a str>)> {
         if last_error == Some("manual_disconnect") {
             return Ok(("offline", None));
         }
         if online {
             return Ok(("online", None));
         }
-        let opening = self.admission.epoch(id, operation)?.is_some();
-        let recovering = match operation {
-            Some(op) => self
-                .recovering
-                .lock()
-                .map_err(|_| INTERNAL)?
-                .contains(&format!("{id}:{op}")),
-            None => false,
-        };
-        if opening || recovering {
-            return Ok(("connecting", None));
+        if let Some(attempt) = pending {
+            return Ok((
+                "connecting",
+                if attempt.progress == Some("waiting") {
+                    last_error
+                } else {
+                    None
+                },
+            ));
         }
         let err = self.errors.lock().map_err(|_| INTERNAL)?.get(id).copied();
-        Ok(match err.or(last_error) {
+        Ok(match last_error.or(err) {
             Some(e) => ("failed", Some(e)),
             None => ("offline", None),
         })
@@ -319,19 +340,19 @@ impl Hub {
 
     fn show(&self, t: &Target) -> Api<Value> {
         let live = self.current(t)?;
-        let (state, error) = self.phase(
-            &t.id,
-            live.is_some(),
-            t.operation.as_deref(),
-            t.error.as_deref(),
-        )?;
-        let pending = self.admission.epoch(&t.id, t.operation.as_deref())?;
+        let pending = self.admission.snapshot(&t.id, t.operation.as_deref())?;
+        let (state, error) =
+            self.display_phase(&t.id, live.is_some(), pending.as_ref(), t.error.as_deref())?;
+        // Read the epoch and phase together. Once published the slot still
+        // counts against capacity but its verification progress is private.
+        let stage = pending.as_ref().filter(|_| state == "connecting");
         let epoch = live
             .as_ref()
             .map(|l| l.epoch.as_str())
-            .or(pending.as_deref());
+            .or_else(|| stage.map(|row| row.epoch.as_str()));
         let mut result = t.status(state, epoch, error);
-        result["progress"] = json!((state == "connecting" && epoch.is_none()).then_some("waiting"));
+        result["progress"] = json!(stage.and_then(|row| row.progress));
+        result["catalogEmpty"] = Value::Null;
         Ok(result)
     }
 }
@@ -422,40 +443,10 @@ async fn establish(
     t: &mut Target,
     proof: &Proof,
     mode: Mode,
-    epoch: String,
+    slot: &admission::Slot,
 ) -> Api<Live> {
+    let epoch = slot.epoch.clone();
     authorize(app, user, t, mode).await?;
-    let ssh = Ssh::authenticate(&t.binding, &proof.credential).await?;
-    if t.binding.addr.ip().is_loopback() {
-        ssh.verify_local_identity(&t.binding).await?;
-    }
-    authorize(app, user, t, mode).await?;
-    let stream = match ssh.websocket(&t.binding, Duration::from_secs(5)).await {
-        Ok(ws) => ws,
-        Err(error) => {
-            let allowed = matches!(mode, Mode::Enroll | Mode::Explicit)
-                || (t.recovery.policy == "enabled" && !t.recovery.claimed);
-            if !allowed || !error.probe || !ssh.missing(&t.binding).await {
-                return Err(error.fault);
-            }
-            authorize(app, user, t, mode)
-                .await
-                .map_err(|_| ssh::CHANGED)?;
-            claim_start(app, user, t, &proof.op, mode).await?;
-            if matches!(mode, Mode::Retry | Mode::Login) {
-                t.recovery.claimed = true;
-            }
-            authorize(app, user, t, mode)
-                .await
-                .map_err(|_| ssh::CHANGED)?;
-            let started = ssh.start(t.binding.pin.os).await;
-            authorize(app, user, t, mode)
-                .await
-                .map_err(|_| ssh::CHANGED)?;
-            started?;
-            ssh.reopen(&t.binding).await?
-        }
-    };
     let data = Arc::new(Mutex::new(Book::default()));
     let closed = app.stop.child_token();
     let invalid = Arc::new(AtomicBool::new(false));
@@ -467,44 +458,90 @@ async fn establish(
     let target = t.id.clone();
     let rescan = Arc::new(Notify::new());
     let trigger = rescan.clone();
-    let rpc = Rpc::open(
-        stream,
-        &app.tasks.connections,
-        &app.stop,
-        move |frame, _sequence| {
-            // Keep evidence received before shutdown, but a detached transport
-            // can no longer settle an interaction for a retired target.
-            if token.is_cancelled() {
-                return;
-            }
-            if matches!(
-                frame["method"].as_str(),
-                Some("thread/started" | "thread/unarchived")
-            ) {
-                // The event alone never authorizes attachment. Trigger the same
-                // loaded + current account intersection as periodic discovery.
-                trigger.notify_one();
-            }
-            if rpc::account_changed(&frame) {
-                changed.store(true, Ordering::Release);
-                token.cancel();
-                wake(&signals);
-                return;
-            }
-            if let Ok(mut book) = events.lock()
-                && book.event(frame)
-            {
-                for (thread, submission) in book.resolved.drain(..) {
-                    journal.resolved(&target, &thread, submission);
+    let (ssh, rpc) = timeout(Duration::from_secs(20), async {
+        let ssh = Ssh::authenticate(&t.binding, &proof.credential).await?;
+        if t.binding.local_identity(&app.cfg)? {
+            ssh.verify_local_identity(&t.binding).await?;
+        }
+        authorize(app, user, t, mode).await?;
+        slot.checking()?;
+        let stream = match ssh.websocket(&t.binding, Duration::from_secs(5)).await {
+            Ok(ws) => ws,
+            Err(error) => {
+                let allowed = matches!(mode, Mode::Enroll | Mode::Explicit)
+                    || (t.recovery.policy == "enabled" && !t.recovery.claimed);
+                ssh.check_start(&t.binding, error, allowed).await?;
+                authorize(app, user, t, mode)
+                    .await
+                    .map_err(|_| ssh::CHANGED)?;
+                claim_start(app, user, t, &proof.op, mode).await?;
+                if matches!(mode, Mode::Retry | Mode::Login) {
+                    t.recovery.claimed = true;
                 }
-                wake(&signals);
+                authorize(app, user, t, mode)
+                    .await
+                    .map_err(|_| ssh::CHANGED)?;
+                slot.starting()?;
+                let started = ssh.start(t.binding.pin.os).await;
+                authorize(app, user, t, mode)
+                    .await
+                    .map_err(|_| ssh::CHANGED)?;
+                started?;
+                slot.checking()?;
+                ssh.reopen(&t.binding).await?
             }
-        },
-    )
-    .await?;
+        };
+        let rpc = Rpc::open(
+            stream,
+            &app.tasks.connections,
+            &app.stop,
+            move |frame, sequence| {
+                // Keep evidence received before shutdown, but a detached transport
+                // can no longer settle an interaction for a retired target.
+                let Ok(mut book) = events.lock() else {
+                    changed.store(true, Ordering::Release);
+                    token.cancel();
+                    return;
+                };
+                if token.is_cancelled() || !book.accept(&frame, sequence) {
+                    return;
+                }
+                if matches!(
+                    frame["method"].as_str(),
+                    Some("thread/started" | "thread/unarchived")
+                ) {
+                    // The event alone never authorizes attachment. Trigger the same
+                    // loaded + current account intersection as periodic discovery.
+                    trigger.notify_one();
+                }
+                if rpc::account_changed(&frame) {
+                    changed.store(true, Ordering::Release);
+                    token.cancel();
+                    wake(&signals);
+                    return;
+                }
+                if book.event(frame) {
+                    for (thread, submission) in book.resolved.drain(..) {
+                        journal.resolved(&target, &thread, submission);
+                    }
+                    wake(&signals);
+                }
+            },
+        )
+        .await?;
+        Ok::<_, Fault>((ssh, rpc))
+    })
+    .await
+    .map_err(|_| rpc::INIT_TIMEOUT)??;
+    authorize(app, user, t, mode).await?;
+    let enrollment_empty = catalog::verify_catalog(&rpc).await?;
+    authorize(app, user, t, mode).await?;
+    if closed.is_cancelled() {
+        return Err(rpc::ACCOUNT);
+    }
     let account = rpc.identity().await?;
     // An SSH login alone cannot prove that the same native user is still
-    // signed in. Check before listing, attaching or publishing any thread.
+    // signed in. Check before attaching or publishing any thread.
     if matches!(mode, Mode::Retry | Mode::Login)
         && t.recovery.digest.as_ref() != Some(&account.recovery_digest(&t.binding.id))
     {
@@ -528,11 +565,13 @@ async fn establish(
         Account::ApiKey => (None, format!("connection:{}", operation(&epoch, "apiKey"))),
         Account::LoggedOut => (None, format!("connection:{}", operation(&epoch, "none"))),
     };
-    let mut l = Live {
+    let l = Live {
         slot: Mutex::new(None),
         target: t.clone(),
         journal: app.journal.clone(),
-        enrollment_empty: None,
+        enrollment_empty,
+        initial_scan: CancellationToken::new(),
+        first_snapshot_deadline: Instant::now() + Duration::from_secs(1),
         revision: AtomicI64::new(t.revision),
         epoch,
         operation_scope,
@@ -550,25 +589,9 @@ async fn establish(
         changes: app.hub.changes.clone(),
     };
     authorize(app, user, t, mode).await?;
-    catalog::scan(app, user, &l).await?;
-    // A target with no loaded threads may not have queried the account's
-    // catalog yet. Never publish its grant, claim or password before that read.
-    if mode == Mode::Enroll {
-        authorize(app, user, t, mode).await?;
-        l.enrollment_empty = catalog::enrollment_empty(&l).await.map_err(|e| {
-            if e == rpc::NATIVE {
-                Fault(
-                    StatusCode::CONFLICT,
-                    "HTTP_409",
-                    "目标 Codex 未接受会话目录查询，请检查 CLI 版本。",
-                )
-            } else {
-                e
-            }
-        })?;
-        authorize(app, user, t, mode).await?;
+    if !l.usable() {
+        return Err(rpc::CATALOG_LOST);
     }
-    l.identity().await?;
     Ok(l)
 }
 
@@ -647,7 +670,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         // A second device cannot take over an in-flight verification, even
         // if the SSH peer stalls before the next authorization checkpoint.
         error = verify_permissions(app,user,t.clone(),mode) => return Err(error.err().unwrap_or(STALE)),
-        result = timeout(Duration::from_secs(25), establish(app, user, &mut t, &proof, mode,slot.epoch.clone())) =>
+        result = timeout(Duration::from_secs(25), establish(app, user, &mut t, &proof, mode,&slot)) =>
             result.map_err(|_| rpc::NATIVE)??,
     };
     authorize(app, user, &t, mode).await?;
@@ -763,16 +786,20 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize) {
             }
         };
         let discovery = async {
+            let mut first = true;
             loop {
-                tokio::select! {
-                    _ = live.closed.cancelled() => break,
-                    _ = live.rpc.closed.cancelled() => break,
-                    _ = sleep(Duration::from_secs(5)) => {},
-                    _ = live.rescan.notified() => {
-                        sleep(Duration::from_millis(200)).await;
-                        if !live.usable() { break; }
+                if !first {
+                    tokio::select! {
+                        _ = live.closed.cancelled() => break,
+                        _ = live.rpc.closed.cancelled() => break,
+                        _ = sleep(Duration::from_secs(5)) => {},
+                        _ = live.rescan.notified() => {
+                            sleep(Duration::from_millis(200)).await;
+                            if !live.usable() { break; }
+                        }
                     }
                 }
+                first = false;
                 let Ok(user) = active_owner(&app, t, &device).await else {
                     retryable = false;
                     break;
@@ -809,6 +836,10 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize) {
                     Err(error) => Err(error),
                     Ok(()) => catalog::scan(&app, &user, &live).await,
                 };
+                if result.is_ok() && !live.initial_scan.is_cancelled() {
+                    live.initial_scan.cancel();
+                    live.wake();
+                }
                 if result == Err(auth::SESSION_CHANGED) {
                     // The selected device may have retired during discovery.
                     // Never use it to attach. Re-check the owner from scratch.
@@ -835,11 +866,13 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize) {
             return;
         }
         if invalid {
-            let _ = block_recovery(&app, t, failure).await;
+            let _ = record_failure(&app, t, failure).await;
             return;
         }
         if lost && let Ok(_slot) = slot {
-            app.hub.error(&t.id, rpc::LOST.1);
+            if record_failure(&app, t, rpc::LOST).await.is_err() {
+                return;
+            }
             let mut target = t.clone();
             target.revision = live.revision();
             drop(live);
@@ -855,7 +888,7 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize) {
     });
 }
 
-async fn block_recovery(app: &App, t: &Target, reason: Fault) -> Api<()> {
+async fn record_failure(app: &App, t: &Target, reason: Fault) -> Api<()> {
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let last:Option<String>=sqlx::query_scalar("SELECT operation_id FROM connection_attempts WHERE target_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1")
         .bind(&t.id).fetch_optional(&mut *tx).await?;
@@ -863,13 +896,13 @@ async fn block_recovery(app: &App, t: &Target, reason: Fault) -> Api<()> {
         sqlx::query(
             "UPDATE connection_attempts SET error_code=? WHERE target_id=? AND operation_id=?",
         )
-        .bind(reason.1)
+        .bind(attempts::error_code(reason))
         .bind(&t.id)
         .bind(&t.operation)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        app.hub.error(&t.id, reason.1);
+        app.hub.error(&t.id, attempts::error_code(reason));
     }
     Ok(())
 }
@@ -927,11 +960,14 @@ async fn recover(
                 return Err(STALE);
             }
         }
+        let waiting = app.hub.admission.waiting(&t)?;
+        wake(&app.hub.changes);
         tokio::select! {
             _ = app.stop.cancelled() => return Ok(()),
             _ = stopped.cancelled() => return Ok(()),
             _ = sleep(Duration::from_secs_f64(delay)) => {}
         }
+        drop(waiting);
         let _lease = app.hub.lease(&t.id)?;
         let user = active_owner(&app, &t, &device).await?;
         let current = targets::get(&app, &user, &t.id).await?;
@@ -967,7 +1003,7 @@ async fn recover(
             }
             Err(e) if e.0 == StatusCode::TOO_MANY_REQUESTS => app.hub.error(&t.id, e.1),
             Err(e) => {
-                block_recovery(&app, &current, e).await?;
+                record_failure(&app, &current, e).await?;
                 return Err(e);
             }
         }
@@ -1015,7 +1051,7 @@ pub fn restore(app: App, user: User) {
                 if transient(e) || e.0 == StatusCode::TOO_MANY_REQUESTS {
                     app.hub.error(&t.id, e.1)
                 } else if e.1 != AUTH.1 && e.1 != STALE.1 {
-                    let _ = block_recovery(&app, &t, e).await;
+                    let _ = record_failure(&app, &t, e).await;
                 }
             }
         }
@@ -1115,6 +1151,7 @@ async fn enroll(
     let l = connect(&app, &user, t, proof, Mode::Enroll, 0)
         .await
         .map_err(ssh::enrollment_error)?;
+    l.first_snapshot().await?;
     let mut view = app.hub.show(&l.target)?;
     view["catalogEmpty"] = json!(l.enrollment_empty);
     l.check(&app, &user).await?;
@@ -1141,9 +1178,8 @@ async fn status(State(app): State<App>, user: User, Path(target): Path<String>) 
     Ok(Json(app.hub.show(&t)?))
 }
 async fn credentials(State(app): State<App>, user: User, Path(target): Path<String>) -> Api {
-    let mut state = vault::state(&targets::get(&app, &user, &target).await?);
-    state["canRememberPassword"] = json!(vault::available(&app).await);
-    Ok(Json(state))
+    let t = targets::get(&app, &user, &target).await?;
+    Ok(Json(vault::state(&t, vault::available(&app).await)))
 }
 
 #[derive(Deserialize)]
@@ -1168,11 +1204,20 @@ async fn reconnect(
     {
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&t)?)));
     }
-    let revision = t.password.ok_or(Fault(
+    let unavailable = Fault(
         StatusCode::CONFLICT,
         "SAVED_SSH_CREDENTIALS_UNAVAILABLE",
-        "请在连接详情中验证并保存 SSH 凭据。",
-    ))?;
+        "保存的 SSH 凭据不可用，请在详情中检查。",
+    );
+    let revision = t
+        .password
+        .ok_or(Fault(
+            StatusCode::CONFLICT,
+            "SAVED_SSH_CREDENTIALS_UNAVAILABLE",
+            "请在详情中验证并保存此连接的 SSH 凭据。",
+        ))?
+        .parse()
+        .map_err(|_| unavailable)?;
     begin(
         State(app),
         user,
@@ -1183,6 +1228,13 @@ async fn reconnect(
         }),
     )
     .await
+    .map_err(|error| {
+        if error == vault::CANNOT_LOAD {
+            unavailable
+        } else {
+            error
+        }
+    })
 }
 
 async fn begin(
@@ -1250,12 +1302,36 @@ async fn disconnect(
     let mut tx = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
     let t = targets::lookup(&mut tx, &user, &target).await?;
     let current = app.hub.current(&t)?;
-    if current.as_ref().map(|l| &l.epoch) != form.connection_epoch.as_ref() {
+    let pending = app
+        .hub
+        .admission
+        .snapshot(&target, t.operation.as_deref())?;
+    let epoch = current
+        .as_ref()
+        .map(|l| &l.epoch)
+        .or_else(|| pending.as_ref().map(|p| &p.epoch));
+    if form
+        .connection_epoch
+        .as_ref()
+        .is_some_and(|expected| Some(expected) != epoch)
+    {
         return Err(STALE);
     }
-    t.attempt(&mut tx, &id(), Some("manual_disconnect")).await?;
-    sqlx::query("UPDATE target_recovery SET generation=NULL,step=0,next_at=NULL WHERE target_id=? AND user_id=?")
+    if !t.manually_offline() {
+        t.attempt(&mut tx, &id(), Some("manual_disconnect")).await?;
+    }
+    sqlx::query("UPDATE target_recovery SET operation_id=NULL,generation=NULL,step=0,next_at=NULL WHERE target_id=? AND user_id=?")
         .bind(&target).bind(&user.id).execute(&mut *tx).await?;
+    sqlx::query(
+        "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at)
+        VALUES(?,?,'target.disconnect',?,'success',?)",
+    )
+    .bind(&user.id)
+    .bind(&user.device)
+    .bind(&target)
+    .bind(now())
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     app.hub.remove(&target, None)?;
     app.hub.errors.lock().map_err(|_| INTERNAL)?.remove(&target);
@@ -1451,7 +1527,10 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/targets", get(list))
         .route("/approved-bindings", get(targets::panel::bindings))
-        .route("/environment-requests", get(targets::panel::requests))
+        .route(
+            "/environment-requests",
+            get(targets::panel::requests).post(targets::proposal::submit),
+        )
         .route("/targets/{target}", get(view).patch(rename).delete(remove))
         .route("/enroll-ssh", post(enroll))
         .route("/enroll-windows-ssh", post(enroll))

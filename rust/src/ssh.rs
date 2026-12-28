@@ -57,6 +57,21 @@ pub const PROXY: Fault = Fault(
     "ssh_windows_proxy_unavailable",
     "SSH 已认证，但 Windows Codex 代理不可用。请检查 Codex CLI、同账号后台和默认控制 Socket。",
 );
+const WINDOWS_CLI: Fault = Fault(
+    StatusCode::BAD_GATEWAY,
+    "ssh_windows_codex_unavailable",
+    "SSH 已认证，但该账号的 SSH 环境无法运行 cmd.exe /d /c codex --version。请检查 Codex CLI 安装和 SSH 的 PATH。",
+);
+const WINDOWS_UNVERIFIED: Fault = Fault(
+    StatusCode::BAD_GATEWAY,
+    "ssh_windows_daemon_unverified",
+    "SSH 能运行 Codex CLI，但默认后台状态查询失败。请核对 CLI 版本、运行 Codex 的 Windows 账号和 CODEX_HOME。",
+);
+const WINDOWS_HANDSHAKE: Fault = Fault(
+    StatusCode::BAD_GATEWAY,
+    "ssh_windows_proxy_handshake",
+    "Windows 默认 Codex 后台可以访问，但通过 SSH 的代理握手失败。请检查 SSH 默认 Shell 的输出及 Codex 代理兼容性。",
+);
 pub const CHANGED: Fault = Fault(
     StatusCode::CONFLICT,
     "authorization_changed",
@@ -81,7 +96,10 @@ const WAIT: Duration = Duration::from_secs(5);
 
 /// Check the full failure, since permanent and temporary failures can share a stage.
 pub fn retryable(error: Fault) -> bool {
-    matches!(error, LINK | SOCKET_IO | HANDSHAKE_IO | rpc::INIT_IO)
+    matches!(
+        error,
+        LINK | SOCKET_IO | HANDSHAKE_IO | rpc::INIT_IO | rpc::CATALOG_LOST
+    )
 }
 
 pub fn enrollment_error(error: Fault) -> Fault {
@@ -93,6 +111,9 @@ pub fn enrollment_error(error: Fault) -> Fault {
         | CHANNEL
         | SOCKET_IO
         | PROXY
+        | WINDOWS_CLI
+        | WINDOWS_UNVERIFIED
+        | WINDOWS_HANDSHAKE
         | HANDSHAKE
         | HANDSHAKE_IO
         | CHANGED
@@ -100,7 +121,10 @@ pub fn enrollment_error(error: Fault) -> Fault {
         | WINDOWS_START
         | rpc::INIT
         | rpc::INIT_IO
-        | rpc::INIT_TIMEOUT => Fault(StatusCode::CONFLICT, "HTTP_409", error.2),
+        | rpc::INIT_TIMEOUT
+        | rpc::CATALOG_TIMEOUT
+        | rpc::CATALOG_REJECTED
+        | rpc::CATALOG_LOST => Fault(StatusCode::CONFLICT, "HTTP_409", error.2),
         _ => error,
     }
 }
@@ -285,9 +309,17 @@ impl Ssh {
     }
 
     async fn fixed(&self, command: Fixed, os: Os) -> Api<Vec<u8>> {
+        let (code, output) = self.fixed_status(command, os).await?;
+        if code != 0 {
+            return Err(CHANNEL);
+        }
+        Ok(output)
+    }
+
+    async fn fixed_status(&self, command: Fixed, os: Os) -> Api<(u32, Vec<u8>)> {
         let timeout_secs = match command {
             Fixed::Start => 10,
-            Fixed::Probe => 3,
+            Fixed::Probe | Fixed::Version | Fixed::DaemonVersion => 3,
             _ => 5,
         };
         let cmd = command.text(os)?;
@@ -300,7 +332,7 @@ impl Ssh {
             channel.exec(true, cmd).await.map_err(|_| CHANNEL)?;
             channel.eof().await.map_err(|_| CHANNEL)?;
             let mut output = Vec::new();
-            let mut success = false;
+            let mut status = None;
             while let Some(msg) = channel.wait().await {
                 match msg {
                     ChannelMsg::Data { data } => {
@@ -311,7 +343,9 @@ impl Ssh {
                     }
                     // As with DEVNULL on the reference, drain and discard stderr.
                     ChannelMsg::ExtendedData { .. } => continue,
-                    ChannelMsg::ExitStatus { exit_status: 0 } => success = true,
+                    ChannelMsg::ExitStatus { exit_status } if status.is_none() => {
+                        status = Some(exit_status)
+                    }
                     ChannelMsg::ExitStatus { .. }
                     | ChannelMsg::ExitSignal { .. }
                     | ChannelMsg::Failure => return Err(CHANNEL),
@@ -319,13 +353,63 @@ impl Ssh {
                     _ => {}
                 }
             }
-            if !success {
-                return Err(CHANNEL);
-            }
-            Ok(output)
+            Ok((status.ok_or(CHANNEL)?, output))
         })
         .await
         .map_err(|_| CHANNEL)?
+    }
+
+    async fn diagnose_windows(&self) -> Fault {
+        let Ok((code, version)) = self.fixed_status(Fixed::Version, Os::Windows).await else {
+            return PROXY;
+        };
+        if code != 0 {
+            return WINDOWS_CLI;
+        }
+        if !version
+            .split(|b| matches!(*b, b'\r' | b'\n'))
+            .any(|line| line.trim_ascii_start().starts_with(b"codex-cli "))
+        {
+            return PROXY;
+        }
+        let Ok((code, daemon)) = self.fixed_status(Fixed::DaemonVersion, Os::Windows).await else {
+            return PROXY;
+        };
+        if code != 0 {
+            return WINDOWS_UNVERIFIED;
+        }
+        if serde_json::from_slice::<serde_json::Value>(&daemon)
+            .is_ok_and(|v| v["status"] == "running")
+        {
+            return WINDOWS_HANDSHAKE;
+        }
+        PROXY
+    }
+
+    /// A channel refusal is terminal. Only diagnose a failed primary proxy
+    /// handshake. Never infer missing state from an unknown diagnostic.
+    pub async fn check_start(
+        &self,
+        binding: &Binding,
+        failure: OpenFailure,
+        allowed: bool,
+    ) -> Api<()> {
+        if !failure.probe {
+            return Err(failure.fault);
+        }
+        let reason = if binding.pin.os == Os::Windows {
+            let stage = self.diagnose_windows().await;
+            if stage != WINDOWS_UNVERIFIED {
+                return Err(stage);
+            }
+            stage
+        } else {
+            failure.fault
+        };
+        if !allowed || !self.missing(binding).await {
+            return Err(reason);
+        }
+        Ok(())
     }
     pub async fn verify_local_identity(&self, binding: &Binding) -> Api<()> {
         #[cfg(windows)]
@@ -453,6 +537,8 @@ enum Fixed {
     Proxy,
     Probe,
     Start,
+    Version,
+    DaemonVersion,
 }
 
 const MAC_PATH: &str = r#"PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.codex/packages/standalone/current/bin:$HOME/.codex/packages/standalone/current"; export PATH"#;
@@ -481,6 +567,11 @@ impl Fixed {
             (_, Self::Identity) => "/usr/bin/id -u".into(),
             (Os::Linux, Self::Proxy) => return Err(DENIED),
             (Os::Windows, Self::Proxy) => "cmd.exe /d /c codex app-server proxy".into(),
+            (Os::Windows, Self::Version) => "cmd.exe /d /c codex --version".into(),
+            (Os::Windows, Self::DaemonVersion) => {
+                "cmd.exe /d /c codex app-server daemon version".into()
+            }
+            (_, Self::Version | Self::DaemonVersion) => return Err(DENIED),
             (Os::Macos, Self::Proxy) => sh(&format!("{MAC_PATH}; exec codex app-server proxy")),
             (Os::Linux, Self::Probe) => sh(&format!(
                 "{}printf '%s\\n' \"$sock\"",

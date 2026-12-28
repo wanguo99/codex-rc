@@ -97,6 +97,9 @@ pub fn turn(row: &Value) -> Api<Value> {
 
 pub struct Thread {
     pub meta: Value,
+    // An older catalog reply cannot overwrite a live settings notification.
+    // Retain only metadata needed by the public thread summary.
+    observed_settings: serde_json::Map<String, Value>,
     pub attached: bool,
     /// Proven by thread/start on this exact connection until the first catalog entry.
     pub created_here: bool,
@@ -120,6 +123,7 @@ impl Thread {
     pub fn new(meta: &Value) -> Self {
         let mut result = Self {
             meta: Value::Null,
+            observed_settings: Default::default(),
             attached: false,
             created_here: false,
             active: None,
@@ -222,6 +226,7 @@ impl Thread {
     }
     pub fn summary(&self) -> Value {
         let d = &self.meta;
+        let setting = |key: &str| self.observed_settings.get(key).unwrap_or(&d[key]).as_str();
         let preview = d["preview"].as_str().unwrap_or("");
         let title = d["name"]
             .as_str()
@@ -238,7 +243,8 @@ impl Thread {
             "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_input(),
             "needsAttention":attention,"blockingAttention":attention,"pendingCount":keys.len(),"pendingKeys":keys,
             "pendingUncertain":self.uncertain||(self.waiting()&&keys.is_empty()),
-            "model":d["model"].as_str(),"modelProvider":d["modelProvider"].as_str(),"reasoningEffort":d["reasoningEffort"].as_str(),
+            "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
+            "collaborationMode":if self.attached {self.observed_settings.get("collaborationMode").and_then(Value::as_str)} else {None},
             "lastMessage":if preview.is_empty(){Value::Null}else{json!({"role":"user","preview":cropped(preview,500)})}})
     }
     pub fn context(&self, r: &Request) -> Value {
@@ -323,6 +329,42 @@ impl Thread {
     }
     fn apply(&mut self, method: &str, p: &Value) -> bool {
         match method {
+            "thread/settings/updated" => {
+                if p["threadId"] != self.meta["id"] {
+                    return false;
+                }
+                let Some(settings) = p["threadSettings"].as_object() else {
+                    return false;
+                };
+                let mut changed = false;
+                for (native, field) in [
+                    ("model", "model"),
+                    ("modelProvider", "modelProvider"),
+                    ("effort", "reasoningEffort"),
+                ] {
+                    if let Some(value) = settings.get(native)
+                        && (value.is_string() || value.is_null())
+                        && self.observed_settings.get(field) != Some(value)
+                    {
+                        self.observed_settings.insert(field.into(), value.clone());
+                        changed = true;
+                    }
+                }
+                if let Some(mode) = settings.get("collaborationMode") {
+                    let name = mode["mode"]
+                        .as_str()
+                        .filter(|v| matches!(*v, "default" | "plan"));
+                    let value = json!(name);
+                    if self.observed_settings.get("collaborationMode") != Some(&value) {
+                        self.observed_settings
+                            .insert("collaborationMode".into(), value);
+                        changed = true;
+                    }
+                }
+                if !changed {
+                    return false;
+                }
+            }
             "thread/status/changed" => {
                 if !matches!(
                     p["status"]["type"].as_str(),
@@ -440,6 +482,9 @@ pub struct Book {
     /// Fence a saved-row lookup if a native removal arrives during the read.
     pub removals: u64,
     pub revision: u64,
+    // Transport order is scoped to this Book and differs from cache revisions.
+    pub last_seq: u64,
+    pub last_control_seq: u64,
     pub catalog: u64,
     pub preferences: u64,
     pub resolved: Vec<(String, crate::interaction::Submission)>,
@@ -448,6 +493,26 @@ impl Book {
     pub fn changed(&mut self) {
         self.revision += 1;
         self.catalog += 1;
+    }
+    /// RPC results occupy sequence numbers too. A gap is valid, an earlier or
+    /// repeated event must not rescan, invalidate an account or settle a receipt.
+    pub fn accept(&mut self, frame: &Value, sequence: u64) -> bool {
+        if sequence <= self.last_seq {
+            return false;
+        }
+        self.last_seq = sequence;
+        if crate::rpc::routing_ready(frame) {
+            return false;
+        }
+        if !matches!(
+            frame["method"].as_str(),
+            Some(
+                "item/agentMessage/delta" | "item/plan/delta" | "item/commandExecution/outputDelta"
+            )
+        ) {
+            self.last_control_seq = sequence;
+        }
+        true
     }
     pub fn event(&mut self, frame: Value) -> bool {
         let p = &frame["params"];
@@ -678,6 +743,55 @@ mod tests {
         .unwrap();
         assert_eq!(t.active.as_deref(), Some("new"));
         assert_eq!(t.meta["status"]["type"], "active");
+    }
+    #[test]
+    fn transport_order_fences_settings_and_keeps_text_out_of_control_revisions() {
+        let mut book = Book::default();
+        let mut thread = Thread::new(&sample());
+        thread.attached = true;
+        book.threads.insert("sample".into(), thread);
+        let settings = |mode: &str, model: &str| {
+            json!({"method":"thread/settings/updated","params":{
+            "threadId":"sample","threadSettings":{"model":model,"effort":"high",
+            "collaborationMode":{"mode":mode,"settings":{"developerInstructions":"never-public"}}}}})
+        };
+        let current = settings("default", "new");
+        assert!(book.accept(&current, 4));
+        assert!(book.event(current));
+        let late = settings("plan", "old");
+        assert!(!book.accept(&late, 3));
+        assert!(!book.accept(&late, 4));
+        assert!(!book.accept(&json!({"method":"account/updated"}), 2));
+        book.threads.get_mut("sample").unwrap().update(&sample());
+        let summary = book.threads["sample"].summary();
+        assert_eq!(summary["model"], "new");
+        assert_eq!(summary["collaborationMode"], "default");
+        assert_eq!(summary["reasoningEffort"], "high");
+        assert!(!summary.to_string().contains("never-public"));
+        let text = json!({"method":"item/agentMessage/delta","params":{"threadId":"sample","turnId":"t","itemId":"i","delta":"a"}});
+        for seq in [9, 10] {
+            assert!(book.accept(&text, seq));
+            assert!(book.event(text.clone()));
+            assert!(!book.accept(&text, seq));
+        }
+        assert_eq!(
+            book.threads["sample"].live_turns()[0]["items"][0]["text"],
+            "aa"
+        );
+        assert!(book.accept(&json!({"method":"item/plan/delta"}), 12));
+        assert!(book.accept(&json!({"method":"item/commandExecution/outputDelta"}), 14));
+        let ready = json!({"method":"account/updated","params":{"reason":"workspaceRoutingReady","authMode":"chatgpt"}});
+        assert!(!book.accept(&ready, 16));
+        assert_eq!((book.last_seq, book.last_control_seq), (16, 4));
+        assert!(!book.accept(&late, 15));
+        assert!(book.accept(&late, 17));
+        assert!(book.event(late.clone()));
+        assert_eq!(
+            book.threads["sample"].summary()["collaborationMode"],
+            "plan"
+        );
+        assert_eq!((book.last_seq, book.last_control_seq), (17, 17));
+        assert!(Book::default().accept(&late, 1));
     }
     #[test]
     fn tokens_do_not_republish_the_catalog() {

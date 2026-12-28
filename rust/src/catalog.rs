@@ -262,7 +262,7 @@ pub async fn scan(app: &App, user: &User, l: &Live) -> Api<()> {
         } else {
             if l.target.manually_offline() {
                 // An explicit reconnect verifies the old marker and grant before
-                // publishing. Only the transaction after a successful scan clears it.
+                // publishing. Only the transaction after successful verification clears it.
                 if crate::targets::get(app, user, &l.target.id).await? != l.target {
                     return Err(STALE);
                 }
@@ -281,38 +281,92 @@ pub async fn scan(app: &App, user: &User, l: &Live) -> Api<()> {
     Ok(())
 }
 
-pub async fn enrollment_empty(l: &Live) -> Api<Option<bool>> {
-    if !l.book()?.threads.is_empty() {
-        return Ok(Some(false));
-    }
+/// Unlike the full discovery pass, this probe cannot attach or wake a
+/// thread. A malformed page is never proof of access or an empty catalog.
+pub async fn verify_catalog(rpc: &crate::rpc::Rpc) -> Api<Option<bool>> {
+    use crate::rpc::{CATALOG_LOST, CATALOG_REJECTED, CATALOG_TIMEOUT, LOST, TIMEOUT};
     let mut params = listing(1, None);
     params["useStateDbOnly"] = json!(true);
-    let result = l.rpc.call("thread/list", params).await?;
-    let (rows, cursor) = page(&result)?;
-    if cursor.as_deref().is_some_and(|c| c.trim().is_empty()) {
-        return Err(NATIVE);
+    let result = rpc
+        .call_timeout("thread/list", params, std::time::Duration::from_secs(7))
+        .await
+        .map_err(|err| match err {
+            TIMEOUT => CATALOG_TIMEOUT,
+            LOST => CATALOG_LOST,
+            NATIVE => CATALOG_REJECTED,
+            other => other,
+        })?;
+    if rpc.closed.is_cancelled() {
+        return Err(CATALOG_LOST);
     }
-    for row in rows {
-        ident(&row["id"])?;
-        let source = &row["source"];
-        if !matches!(
-            row["status"]["type"].as_str(),
+    probe_page(&result).ok_or(CATALOG_REJECTED)
+}
+
+fn probe_page(value: &Value) -> Option<Option<bool>> {
+    let rows = value["data"].as_array()?;
+    let cursor = &value["nextCursor"];
+    if !cursor.is_null()
+        && !cursor
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 4096)
+    {
+        return None;
+    }
+    if !rows.iter().all(probe_row) {
+        return None;
+    }
+    Some(if rows.is_empty() {
+        cursor.is_null().then_some(true)
+    } else {
+        Some(false)
+    })
+}
+
+fn probe_row(row: &Value) -> bool {
+    let valid_id = |v: &Value| {
+        v.as_str()
+            .is_some_and(|s| !s.is_empty() && s.trim() == s && s.chars().count() <= 128)
+    };
+    let status = &row["status"];
+    let source = &row["source"];
+    let git = &row["gitInfo"];
+    valid_id(&row["id"])
+        && matches!(
+            status["type"].as_str(),
             Some("idle" | "active" | "notLoaded" | "systemError")
-        ) || (!matches!(
+        )
+        && status.get("activeFlags").is_none_or(|flags| {
+            flags.as_array().is_some_and(|items| {
+                items
+                    .iter()
+                    .all(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+            })
+        })
+        && (matches!(
             source.as_str(),
             Some("cli" | "vscode" | "exec" | "appServer" | "unknown")
-        ) && source.get("subAgent").is_none()
-            && !source["custom"].is_string())
-        {
-            return Err(NATIVE);
-        }
-    }
-    // A truncated empty page does not prove that the catalog is empty.
-    Ok(if !rows.is_empty() {
-        Some(false)
-    } else {
-        cursor.is_none().then_some(true)
-    })
+        ) || source.get("subAgent").is_some()
+            || source["custom"].is_string())
+        && row.get("ephemeral").is_none_or(Value::is_boolean)
+        && (row["canAcceptDirectInput"].is_null() || row["canAcceptDirectInput"].is_boolean())
+        && ["parentThreadId", "attachedToThreadId", "forkedFromId"]
+            .iter()
+            .all(|&k| row[k].is_null() || valid_id(&row[k]))
+        && [
+            "model",
+            "modelProvider",
+            "reasoningEffort",
+            "cwd",
+            "name",
+            "preview",
+        ]
+        .iter()
+        .all(|&k| row[k].is_null() || row[k].is_string())
+        && ["updatedAt", "recencyAt"]
+            .iter()
+            .all(|&k| row[k].is_null() || row[k].is_i64() || row[k].is_f64())
+        && (git.is_null()
+            || (git.is_object() && (git["branch"].is_null() || git["branch"].is_string())))
 }
 
 fn project(l: &Live, rows: Option<Vec<Value>>, next: Option<String>) -> Api<Value> {
@@ -349,12 +403,13 @@ fn project(l: &Live, rows: Option<Vec<Value>>, next: Option<String>) -> Api<Valu
         values
     };
     Ok(
-        json!({"targetId":l.target.id,"epoch":l.epoch,"threads":threads,"nextCursor":next,"loadedIds":loaded,"loadedComplete":true}),
+        json!({"targetId":l.target.id,"epoch":l.epoch,"threads":threads,"nextCursor":next,"loadedIds":loaded,"loadedComplete":l.initial_scan.is_cancelled()}),
     )
 }
 async fn active(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Snapshot, async {
+        l.first_snapshot().await?;
         Ok(Json(project(&l, None, None)?))
     })
     .await
@@ -558,6 +613,7 @@ async fn transcript(
 async fn pending(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Snapshot, async {
+        l.first_snapshot().await?;
         let book = l.book()?;
         let mut rows = Vec::new();
         for (id, t) in &book.threads {
@@ -569,7 +625,7 @@ async fn pending(State(app): State<App>, user: User, Path(target): Path<String>)
                 "pendingKeys":s["pendingKeys"],"pendingUncertain":s["pendingUncertain"],"blockingAttention":s["blockingAttention"]}));
         }
         Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"revision":book.revision,"items":rows,"complete":true}),
+            json!({"targetId":target,"epoch":l.epoch,"revision":book.last_seq,"items":rows,"complete":l.initial_scan.is_cancelled()}),
         ))
     })
     .await

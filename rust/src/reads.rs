@@ -61,7 +61,7 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Reason {
     Timeout,
-    Rpc,
+    Rpc(rpc::Rejection),
     ItemsUnavailable,
     InvalidResponse,
     Identity,
@@ -130,7 +130,7 @@ impl Refusal {
         let message = if kind == Kind::Transcript {
             match reason {
                 Reason::Timeout => "历史消息读取超时，请稍后重试。",
-                Reason::Rpc => "历史消息暂时无法从 Codex 获取，请稍后重试。",
+                Reason::Rpc(_) => "历史消息暂时无法从 Codex 获取，请稍后重试。",
                 Reason::ItemsUnavailable => "历史消息暂不支持按条分页读取，请稍后重试。",
                 Reason::InvalidResponse => "历史消息返回格式异常，请稍后重试。",
                 Reason::Identity => "历史消息读取时未能核实 Codex 账号，请稍后重试。",
@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn controlled_failure_messages_and_no_operation_receipt() {
         for (reason, detail) in [
-            (Reason::Rpc, "从 Codex 获取"),
+            (Reason::Rpc(rpc::Rejection::Other), "从 Codex 获取"),
             (Reason::Timeout, "读取超时"),
             (Reason::InvalidResponse, "返回格式异常"),
             (Reason::Identity, "核实 Codex 账号"),

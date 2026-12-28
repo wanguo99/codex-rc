@@ -269,7 +269,7 @@ impl Stream {
                 continue;
             }
             let book = l.book()?;
-            versions[&t.id] = json!({"epoch":l.epoch,"revision":book.revision,"catalogRevision":book.catalog,
+            versions[&t.id] = json!({"epoch":l.epoch,"revision":book.last_control_seq,"catalogRevision":book.catalog,
                 "preferencesRevision":book.preferences});
             if let Some(s) = &self.selected
                 && s.target == t.id

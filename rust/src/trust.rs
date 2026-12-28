@@ -6,10 +6,10 @@ use crate::{
     config::{Config, SelfGrant, endpoint},
     platform,
     store::id,
-    web::{Api, App, BAD, BUSY, DENIED, INTERNAL, STALE},
+    web::{Api, App, BAD, BUSY, DENIED, Fault, INTERNAL, STALE},
 };
 use anyhow::{Context, Result, ensure};
-use axum::{Json, extract::State};
+use axum::{Json, extract::State, http::StatusCode};
 use russh::keys::{Algorithm, HashAlg, PublicKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -141,6 +141,10 @@ fn learned_path(cfg: &Config, addr: SocketAddr) -> std::path::PathBuf {
     cfg.dir
         .join(format!("trusted-{}-{}.json", addr.ip(), addr.port()))
 }
+fn loopback_alias(pins: &HashMap<SocketAddr, Pin>, key: &str) -> bool {
+    pins.iter()
+        .any(|(address, p)| address.ip().is_loopback() && p.key == key)
+}
 fn local(ip: IpAddr) -> Api<bool> {
     if ip.is_loopback() {
         return Ok(true);
@@ -151,26 +155,42 @@ fn local(ip: IpAddr) -> Api<bool> {
         _ => Err(DENIED),
     }
 }
-fn network(cfg: &Config, addr: SocketAddr) -> Api<bool> {
+const EXCLUDED: Fault = Fault(
+    StatusCode::FORBIDDEN,
+    "HTTP_403",
+    "此地址不在允许首次连接的 SSH 网段内。",
+);
+
+fn first_use_range(
+    addr: SocketAddr,
+    linux: &[ipnet::Ipv4Net],
+    auto: &[ipnet::Ipv4Net],
+    is_local: impl FnOnce(IpAddr) -> Api<bool>,
+) -> Api<bool> {
     let SocketAddr::V4(addr) = addr else {
-        return Err(DENIED);
+        return Err(EXCLUDED);
     };
     let allows = |net: &ipnet::Ipv4Net| {
         net.contains(addr.ip())
             && (net.prefix_len() >= 31
                 || (*addr.ip() != net.network() && *addr.ip() != net.broadcast()))
     };
-    if addr.port() != 22 || local((*addr.ip()).into())? {
-        return Err(DENIED);
+    let linux_only = !auto.iter().any(allows);
+    if addr.port() != 22
+        || (linux_only && !linux.iter().any(allows))
+        || is_local((*addr.ip()).into()).map_err(|_| EXCLUDED)?
+    {
+        return Err(EXCLUDED);
     }
-    if cfg.auto_use.iter().any(allows) {
-        return Ok(false);
-    }
-    if cfg.first_use.iter().any(allows) {
-        return Ok(true);
-    }
-    Err(DENIED)
+    Ok(linux_only)
 }
+
+fn network(cfg: &Config, addr: SocketAddr) -> Api<bool> {
+    first_use_range(addr, &cfg.first_use, &cfg.auto_use, |ip| {
+        Ok(cfg.lan.is_some_and(|lan| ip == lan) || local(ip)?)
+    })
+}
+
 fn existing(cfg: &Config, addr: SocketAddr) -> Api<Option<Pin>> {
     let pins = configured(cfg).map_err(|_| DENIED)?;
     if let Some(pin) = pins.get(&addr) {
@@ -218,8 +238,56 @@ pub struct Binding {
     pub pin: Pin,
     pub login: String,
     pub socket: String,
+    // An application-supplied Linux socket is never accepted. Keep a
+    // nonstandard path bound to the exact approval loaded under owner SQL.
+    approved_path: Option<String>,
 }
 impl Binding {
+    pub(crate) fn approved(
+        id: String,
+        addr: SocketAddr,
+        pin: Pin,
+        login: String,
+        socket: String,
+    ) -> Self {
+        let approved_path =
+            (pin.os == Os::Linux && socket != pin.os.socket(&login)).then(|| socket.clone());
+        Self {
+            id,
+            addr,
+            pin,
+            login,
+            socket,
+            approved_path,
+        }
+    }
+    fn same_machine(&self, cfg: &Config, pins: &HashMap<SocketAddr, Pin>) -> Api<bool> {
+        let local_host = cfg.lan.is_some_and(|lan| self.addr.ip() == lan)
+            || local(self.addr.ip())?
+            || loopback_alias(pins, &self.pin.key);
+        #[cfg(windows)]
+        if !local_host && let Some(text) = platform::local_ssh_public_key().map_err(|_| DENIED)? {
+            let local = Pin::parse(Os::Windows, text.trim()).map_err(|_| DENIED)?;
+            return Ok(local.key == self.pin.key);
+        }
+        Ok(local_host)
+    }
+    /// Repeat local identity detection on the authenticated transport,
+    /// including aliases for which an address-only test is insufficient.
+    pub(crate) fn local_identity(&self, cfg: &Config) -> Api<bool> {
+        self.same_machine(cfg, &configured(cfg).map_err(|_| DENIED)?)
+    }
+
+    fn allowed_socket(&self, own: bool) -> bool {
+        if self.pin.os != Os::Linux {
+            return self.socket == self.pin.os.socket(&self.login);
+        }
+        crate::config::valid_socket_path(&self.socket)
+            && (own
+                || self.socket == self.pin.os.socket(&self.login)
+                || self.approved_path.as_ref() == Some(&self.socket))
+    }
+
     pub fn persisted_socket(&self) -> String {
         // The schema-25 uniqueness key includes socket_path, not the OS login.
         // This is only a database discriminator. No client-supplied path reaches exec.
@@ -232,6 +300,9 @@ impl Binding {
     /// Evaluate local access only after the endpoint and OS have been
     /// checked. The effective SSH identity is checked again on the wire.
     fn authorize_local(&self, grant: Option<&SelfGrant>, owner: &str, own: bool) -> Api<bool> {
+        if !self.addr.ip().is_loopback() && (own || self.pin.os != Os::Linux) {
+            return Err(DENIED);
+        }
         if !own {
             return if self.pin.os == Os::Windows {
                 Err(DENIED)
@@ -252,12 +323,8 @@ impl Binding {
             return Err(DENIED);
         }
         let pins = configured(cfg).map_err(|_| DENIED)?;
-        let same_machine = local(self.addr.ip())?
-            || pins
-                .iter()
-                .any(|(addr, p)| addr.ip().is_loopback() && p.key == known.key);
-        let own = if same_machine {
-            if !known.os.native() || !self.addr.ip().is_loopback() {
+        let own = if self.same_machine(cfg, &pins)? {
+            if !known.os.native() {
                 return Err(DENIED);
             }
             let own = platform::is_own_user(&self.login).map_err(|_| DENIED)?;
@@ -265,7 +332,7 @@ impl Binding {
         } else {
             false
         };
-        if !own && self.socket != known.os.socket(&self.login) {
+        if !self.allowed_socket(own) {
             return Err(DENIED);
         }
         if known.os == Os::Linux
@@ -278,9 +345,6 @@ impl Binding {
         #[cfg(unix)]
         if own && known.os == Os::Linux {
             platform::verify_self_socket(Path::new(&self.socket)).map_err(|_| DENIED)?;
-        }
-        if known.os == Os::Linux && !crate::config::valid_socket_path(&self.socket) {
-            return Err(BAD);
         }
         Ok(own)
     }
@@ -318,7 +382,9 @@ pub fn approve(
             return Err(DENIED);
         }
         let pin = Pin::parse(os, &item.key).map_err(|_| DENIED)?;
-        if existing(&app.cfg, addr)?.is_some() {
+        if existing(&app.cfg, addr)?.is_some()
+            || loopback_alias(&configured(&app.cfg).map_err(|_| DENIED)?, &pin.key)
+        {
             return Err(STALE);
         }
         let bytes = serde_json::to_vec(&pin).map_err(|_| INTERNAL)?;
@@ -339,6 +405,7 @@ pub fn approve(
         addr,
         pin,
         socket: os.socket(&name),
+        approved_path: None,
         login: name,
     };
     if let Some(grant) = app
@@ -349,6 +416,9 @@ pub fn approve(
         && platform::is_own_user(&binding.login).map_err(|_| DENIED)?
     {
         binding.socket.clone_from(&grant.socket);
+        if os == Os::Linux && binding.socket != os.socket(&binding.login) {
+            binding.approved_path = Some(binding.socket.clone());
+        }
     }
     binding.check(&app.cfg, &user.id)?;
     Ok(binding)
@@ -362,14 +432,27 @@ pub struct Probe {
     linux_user: String,
 }
 
-pub async fn require_first_use(app: &App, user: &User) -> Api<()> {
+const FIXED_HOSTS: Fault = Fault(
+    StatusCode::FORBIDDEN,
+    "HTTP_403",
+    "当前部署使用预先核验的 SSH 主机。",
+);
+
+async fn unrestricted(app: &App, user: &User, blocked: Fault) -> Api<()> {
     let mut tx = app.store.db.begin().await?;
     user.validate(&mut tx, false).await?;
     if crate::targets::has_policy(&mut tx).await? {
-        return Err(DENIED);
+        return Err(blocked);
     }
     tx.commit().await?;
     Ok(())
+}
+
+pub async fn require_first_use(app: &App, user: &User) -> Api<()> {
+    if app.cfg.first_use.is_empty() && app.cfg.auto_use.is_empty() {
+        return Err(FIXED_HOSTS);
+    }
+    unrestricted(app, user, FIXED_HOSTS).await
 }
 
 pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Probe>) -> Api {
@@ -380,7 +463,16 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
     }
     if let Some(pin) = existing(&app.cfg, addr)? {
         if pin.os != Os::Linux {
-            require_first_use(&app, &user).await?;
+            let blocked = if pin.os == Os::Windows {
+                Fault(
+                    StatusCode::FORBIDDEN,
+                    "HTTP_403",
+                    "当前部署未启用 Windows 接入。",
+                )
+            } else {
+                DENIED
+            };
+            unrestricted(&app, &user, blocked).await?;
         }
         return Ok(Json(
             json!({"sshPlatform":pin.os,"confirmationId":null,"fingerprint":null}),
@@ -404,13 +496,17 @@ pub async fn check_host(State(app): State<App>, user: User, Json(probe): Json<Pr
             ))?
     };
     let pins = configured(&app.cfg).map_err(|_| DENIED)?;
-    if pins
-        .iter()
-        .any(|(address, p)| address.ip().is_loopback() && p.key == key)
-    {
-        return Err(DENIED);
+    if loopback_alias(&pins, &key) {
+        return Err(crate::web::Fault(
+            axum::http::StatusCode::FORBIDDEN,
+            "HTTP_403",
+            "本机 SSH 主机使用已有的本机授权配置。",
+        ));
     }
     require_first_use(&app, &user).await?;
+    if network(&app.cfg, addr)? != linux_only || pins.contains_key(&addr) {
+        return Err(STALE);
+    }
     let code = id();
     let fingerprint = Pin::parse(Os::Linux, &key)
         .map_err(|_| DENIED)?
@@ -463,6 +559,71 @@ pub async fn policy(State(app): State<App>, user: User) -> Api {
 mod tests {
     use super::*;
     #[test]
+    fn first_use_rejects_nonstandard_local_and_unverifiable_endpoints() {
+        let linux = [
+            "10.23.4.0/24".parse().unwrap(),
+            "10.23.6.0/31".parse().unwrap(),
+        ];
+        let auto = ["10.23.8.1/32".parse().unwrap()];
+        let admit =
+            |addr: &str, status| first_use_range(addr.parse().unwrap(), &linux, &auto, |_| status);
+        for endpoint in [
+            "127.0.0.1:22",
+            "[::1]:22",
+            "192.0.2.7:22",
+            "10.23.4.0:22",
+            "10.23.4.255:22",
+            "10.23.4.2:2222",
+        ] {
+            assert_eq!(admit(endpoint, Ok(false)), Err(EXCLUDED));
+        }
+        assert_eq!(admit("10.23.4.2:22", Ok(true)), Err(EXCLUDED));
+        assert_eq!(admit("10.23.4.2:22", Err(DENIED)), Err(EXCLUDED));
+        assert_eq!(admit("10.23.4.2:22", Ok(false)), Ok(true));
+        assert_eq!(admit("10.23.6.0:22", Ok(false)), Ok(true));
+        assert_eq!(admit("10.23.6.1:22", Ok(false)), Ok(true));
+        assert_eq!(admit("10.23.8.1:22", Ok(false)), Ok(false));
+    }
+
+    #[test]
+    fn exact_approved_path_and_local_alias_are_separate_checks() {
+        let pin = Pin {
+            os: Os::Linux,
+            key: "fixture".into(),
+        };
+        let pins = HashMap::from([("127.0.0.1:2222".parse().unwrap(), pin.clone())]);
+        assert!(loopback_alias(&pins, &pin.key));
+        assert!(!loopback_alias(&pins, "other"));
+        let mut binding = Binding::approved(
+            id(),
+            "192.0.2.2:22".parse().unwrap(),
+            pin,
+            "ordinary".into(),
+            "/fixture/approved".into(),
+        );
+        assert!(binding.allowed_socket(false));
+        assert_eq!(binding.authorize_local(None, "user", false), Ok(false));
+        let grant = SelfGrant {
+            owner: "user".into(),
+            endpoint: binding.addr,
+            socket: binding.socket.clone(),
+        };
+        assert_eq!(
+            binding.authorize_local(Some(&grant), "user", true),
+            Err(DENIED)
+        );
+        binding.socket.push_str(".changed");
+        assert!(!binding.allowed_socket(false));
+        binding.socket = "/fixture/../invalid".into();
+        assert!(!binding.allowed_socket(true));
+        binding.socket = Os::Linux.socket("ordinary");
+        assert!(binding.allowed_socket(false));
+        binding.pin.os = Os::Windows;
+        assert_eq!(binding.authorize_local(None, "user", false), Err(DENIED));
+        assert!(!binding.allowed_socket(false));
+    }
+
+    #[test]
     fn distinct_mac_accounts_have_separate_bindings_on_schema_25() {
         let binding = |login: &str| Binding {
             id: id(),
@@ -473,6 +634,7 @@ mod tests {
             },
             login: login.into(),
             socket: Os::Macos.socket(login),
+            approved_path: None,
         };
         assert_eq!(binding("alpha").socket, binding("beta").socket);
         assert_ne!(
@@ -492,6 +654,7 @@ mod tests {
                 },
                 login: "alpha".into(),
                 socket: os.socket("alpha"),
+                approved_path: None,
             };
             let mut grant = SelfGrant {
                 owner: "owner".into(),
