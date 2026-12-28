@@ -38,8 +38,8 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   function update(row: SessionRef, change: Partial<Content>) {
     drafts.value.set(keyOf(row), { ...(read(row) ?? empty()), ...change, account: accountScope(row) })
   }
-  function updateDraft(target: string, epoch: string, threadId: string, text: string) {
-    update({ target, epoch, threadId }, { text })
+  function updateDraft(scope: SessionRef, text: string) {
+    update(scope, { text })
   }
   function removeAttachment(scope: SessionRef, index: number, image: boolean) {
     update(
@@ -49,11 +49,8 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
         : { files: fileAttachments(scope).filter((_, i) => i !== index) },
     )
   }
-  function updateImages(target: string, epoch: string, threadId: string, value: string[]) {
-    update({ target, epoch, threadId }, { images: [...value] })
-  }
-  function updateFiles(target: string, epoch: string, threadId: string, value: FileAttachment[]) {
-    update({ target, epoch, threadId }, { files: [...value] })
+  function updateAttachments(scope: SessionRef, images: string[], files: FileAttachment[]) {
+    update(scope, { images: [...images], files: [...files] })
   }
   // Clear all three fields synchronously, before the asynchronous turn preflight.
   function freeze(row: SessionRef) {
@@ -103,7 +100,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   function recover(ref: SessionRef, verifiedAccount: string | null) {
     if (!recoverable(ref) || verifiedAccount !== accountScope(ref)) return
     const entry = saved.value[recoveryKey(ref.target, ref.threadId)]
-    updateDraft(ref.target, ref.epoch, ref.threadId, entry.text)
+    updateDraft(ref, entry.text)
     discard(ref)
   }
   function prune(versions: EnvironmentVersions, authorized: ReadonlySet<string>) {
@@ -134,8 +131,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     fileAttachments,
     updateDraft,
     removeAttachment,
-    updateImages,
-    updateFiles,
+    updateAttachments,
     freeze,
     observeAccount,
     recoverySource,

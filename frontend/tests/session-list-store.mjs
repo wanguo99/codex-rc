@@ -2158,11 +2158,8 @@ test('only same-account unsent text can be recovered once in the original tab', 
     const other = { ...west, threadId: original.threadId }
     const authorized = new Set([east.target, west.target])
     const versions = { east: { epoch: next.epoch, revision: 1 }, west: { epoch: other.epoch, revision: 1 } }
-    drafts.updateDraft(original.target, original.epoch, original.threadId, 'draft')
-    drafts.updateImages(original.target, original.epoch, original.threadId, ['synthetic image'])
-    drafts.updateFiles(original.target, original.epoch, original.threadId, [
-      { name: 'synthetic.txt', text: 'data' },
-    ])
+    drafts.updateDraft(original, 'draft')
+    drafts.updateAttachments(original, ['synthetic image'], [{ name: 'synthetic.txt', text: 'data' }])
     drafts.prune(versions, authorized)
     assert.equal(drafts.draft(next), '')
     assert.equal(drafts.recoverable(other), false)
@@ -2180,18 +2177,18 @@ test('only same-account unsent text can be recovered once in the original tab', 
     drafts.observeAccount(later, account.value)
     account.value = 'verified'
     assert.equal(drafts.recoverable(later), false)
-    drafts.updateDraft(later.target, later.epoch, later.threadId, 'revoked')
+    drafts.updateDraft(later, 'revoked')
     drafts.prune({}, new Set())
     drafts.prune(versions, authorized)
     assert.equal(drafts.recoverable(next), false)
-    drafts.updateDraft(later.target, later.epoch, later.threadId, 'sign out')
+    drafts.updateDraft(later, 'sign out')
     drafts.prune(versions, authorized)
     drafts.clear()
     assert.equal(drafts.recoverable(next), false)
 
     // An unverified account cannot carry text into a new connection epoch.
     account.value = null
-    drafts.updateDraft(original.target, original.epoch, original.threadId, 'unverified')
+    drafts.updateDraft(original, 'unverified')
     drafts.prune(versions, authorized)
     account.value = 'verified'
     assert.equal(drafts.recoverable(next), false)
@@ -2686,9 +2683,8 @@ test('attachment removal is isolated by connection, thread and attachment kind',
   const drafts = scope.run(() => useSessionDrafts(() => 'account'))
   const a = { ...east, threadId: 'shared' },
     b = { ...west, threadId: 'shared' }
-  for (const { target, epoch, threadId } of [a, b]) {
-    drafts.updateImages(target, epoch, threadId, ['image'])
-    drafts.updateFiles(target, epoch, threadId, [{ name: 'fixture.txt', content: 'test' }])
+  for (const row of [a, b]) {
+    drafts.updateAttachments(row, ['image'], [{ name: 'fixture.txt', content: 'test' }])
   }
   drafts.removeAttachment(a, 0, false)
   assert.equal(drafts.fileAttachments(a).length, 0)
@@ -2699,7 +2695,7 @@ test('attachment removal is isolated by connection, thread and attachment kind',
   assert.equal(drafts.fileAttachments(b).length, 1)
   const original = drafts.freeze(b)
   assert.equal(original.restore(), true)
-  drafts.updateDraft(a.target, a.epoch, a.threadId, 'unsent')
+  drafts.updateDraft(a, 'unsent')
   const inFlight = drafts.freeze(a)
   assert.equal(drafts.hasDraft(), true)
   scope.stop()
@@ -3488,16 +3484,15 @@ test('W15-095,098,108: a changed account cannot read or submit a stale draft bef
     const account = ref('first')
     const drafts = scope.run(() => useSessionDrafts(() => account.value))
     const row = { ...east, threadId: 'same' }
-    drafts.updateDraft(row.target, row.epoch, row.threadId, 'only first')
-    drafts.updateImages(row.target, row.epoch, row.threadId, ['synthetic'])
-    drafts.updateFiles(row.target, row.epoch, row.threadId, [{ name: 'private.txt', text: 'first' }])
+    drafts.updateDraft(row, 'only first')
+    drafts.updateAttachments(row, ['synthetic'], [{ name: 'private.txt', text: 'first' }])
     account.value = 'second'
     assert.equal(drafts.draft(row), '')
     assert.deepEqual(drafts.attachments(row), [])
     assert.deepEqual(drafts.fileAttachments(row), [])
     const { restore, ...payload } = drafts.freeze(row)
     assert.deepEqual(payload, { text: '', images: [], files: [] })
-    drafts.updateDraft(row.target, row.epoch, row.threadId, 'only second')
+    drafts.updateDraft(row, 'only second')
     assert.equal(restore(), false)
     assert.equal(drafts.draft(row), 'only second')
   } finally {
@@ -3513,11 +3508,10 @@ test('W15-103–108: only publish a checked draft after the scoped read accepts 
     const account = ref('verified')
     const selected = ref(row)
     const drafts = effects.run(() => useSessionDrafts(() => account.value))
-    drafts.updateDraft(original.target, original.epoch, original.threadId, 'text')
-    drafts.updateImages(original.target, original.epoch, original.threadId, ['synthetic image'])
+    drafts.updateDraft(original, 'text')
+    drafts.updateAttachments(original, ['synthetic image'], [])
     drafts.prune({ [row.target]: { epoch: row.epoch, revision: 1 } }, new Set([row.target]))
-    const errors = [],
-      observed = []
+    const observed = []
     const reply = { ...row, scope: account.value }
     let accept = false
     let read = Promise.withResolvers()
@@ -3542,20 +3536,20 @@ test('W15-103–108: only publish a checked draft after the scoped read accepts 
           observed.push(id)
           drafts.observeAccount(scope, id)
         },
-        (error) => errors.push(error.message),
       ),
     )
     assert.equal(state.canRestoreDraft.value, true)
     const checking = state.restoreDraft()
     read.resolve(reply)
     await checking
-    assert.deepEqual(errors, ['changed binding'])
+    assert.equal(state.draftError.value, 'changed binding')
     assert.deepEqual(observed, [])
     assert.equal(state.restoringDraft.value, false)
     assert.equal(state.draft.value, '')
     accept = true
     read = Promise.withResolvers()
     const late = state.restoreDraft()
+    assert.equal(state.draftError.value, '')
     state.draft.value = 'editing'
     read.resolve(reply)
     await late
@@ -3564,6 +3558,7 @@ test('W15-103–108: only publish a checked draft after the scoped read accepts 
     state.draft.value = ''
     await state.restoreDraft()
     assert.equal(state.draft.value, 'text')
+    assert.equal(state.draftError.value, '')
     assert.deepEqual(state.images.value, [])
     assert.equal(state.canRestoreDraft.value, false)
     assert.deepEqual(observed, ['verified', 'verified'])
@@ -3581,6 +3576,69 @@ test('W15-103–108: only publish a checked draft after the scoped read accepts 
     assert.equal(state.canRestoreDraft.value, false)
     assert.equal(drafts.hasDraft(), false)
     assert.deepEqual(observed, ['verified', 'verified', 'other'])
+  } finally {
+    effects.stop()
+  }
+})
+
+test('W15-105,106: draft recovery failures belong only to the current empty editor', async () => {
+  const effects = effectScope()
+  try {
+    const original = { ...east, threadId: 'draft' }
+    const next = { ...original, epoch: 'new' }
+    const selected = ref(next)
+    const available = ref(true)
+    const drafts = effects.run(() => useSessionDrafts(() => 'account'))
+    drafts.updateDraft(original, 'previous')
+    drafts.prune({ [next.target]: { epoch: next.epoch, revision: 1 } }, new Set([next.target]))
+    let requests = 0
+    let read
+    const state = effects.run(() =>
+      useDraftRecovery(
+        drafts,
+        { selected, inputVerified: ref(true), scopedRead: (s, signal, run) => run(signal) },
+        {
+          readPreferences: () => {
+            requests++
+            read = Promise.withResolvers()
+            return read.promise
+          },
+        },
+        () => available.value,
+        () => true,
+        () => assert.fail('An unsuccessful read cannot verify the account'),
+      ),
+    )
+    async function fail(change = () => {}) {
+      const count = requests
+      const request = state.restoreDraft()
+      await state.restoreDraft()
+      assert.equal(requests, count + 1)
+      change()
+      read.reject(new ApiError('synthetic read error', 422))
+      await request
+      assert.equal(state.restoringDraft.value, false)
+    }
+    await fail()
+    assert.equal(state.draftError.value, 'synthetic read error')
+    assert.equal(state.canRestoreDraft.value, true)
+    state.draft.value = 'new text'
+    state.draft.value = ''
+    assert.equal(state.draftError.value, '')
+    await fail()
+    available.value = false
+    available.value = true
+    assert.equal(state.draftError.value, '')
+    await fail()
+    selected.value = { ...next, threadId: 'another' }
+    selected.value = next
+    assert.equal(state.draftError.value, '')
+    await fail(() => (selected.value = { ...next, threadId: 'another' }))
+    selected.value = next
+    assert.equal(state.draftError.value, '')
+    await fail(() => drafts.clear())
+    assert.equal(state.canRestoreDraft.value, false)
+    assert.equal(state.draftError.value, '')
   } finally {
     effects.stop()
   }

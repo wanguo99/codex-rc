@@ -643,10 +643,18 @@ const editor = useDraftRecovery(
   lifecycleScopeAvailable,
   (scope, signal) => identityCurrent(signal) && sameSelection(scope) && !!currentRow(scope),
   observeInputAccount,
-  report,
 )
-const { inputScope, checkingDraft, images, files, draft, restoringDraft, canRestoreDraft, restoreDraft } =
-  editor
+const {
+  inputScope,
+  checkingDraft,
+  images,
+  files,
+  draft,
+  draftError,
+  restoringDraft,
+  canRestoreDraft,
+  restoreDraft,
+} = editor
 
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
@@ -2222,6 +2230,7 @@ onBeforeUnmount(runtime.stop)
           </p>
           <p v-if="attachmentReading" class="small" role="status">正在处理附件…</p>
           <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
+          <p v-if="draftError" class="error small" role="alert">{{ draftError }}</p>
           <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
             恢复上次草稿
           </button>

@@ -283,12 +283,12 @@ export async function frozen(page, result, event) {
     const { useSessionDrafts } = await import('/src/features/composer/index.ts')
     const scope = Vue.effectScope()
     const row = { target: 'test', epoch: 'epoch', threadId: 'item' }
-    const key = ['test', 'epoch', 'item']
+    const images = ['image']
+    const files = [{ name: 'f', content: 'old' }]
     const drafts = scope.run(() => useSessionDrafts(() => 'owner'))
     try {
-      drafts.updateDraft(...key, '初稿')
-      drafts.updateImages(...key, ['image'])
-      drafts.updateFiles(...key, [{ name: 'f', content: 'old' }])
+      drafts.updateDraft(row, '初稿')
+      drafts.updateAttachments(row, images, files)
       const previous = [drafts.attachments(row), drafts.fileAttachments(row)]
       const saved = drafts.freeze(row)
       const read = () => [
@@ -297,7 +297,7 @@ export async function frozen(page, result, event) {
         drafts.fileAttachments(row).length,
       ]
       const cleared = read()
-      drafts.updateDraft(...key, '新稿')
+      drafts.updateDraft(row, '新稿')
       return [
         saved.images !== previous[0],
         saved.files !== previous[1],

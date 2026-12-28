@@ -106,8 +106,8 @@ export async function accounts(page, result) {
       return values()
     }
     try {
-      drafts.updateDraft('sample', 'epoch', 'thread', '保留')
-      drafts.updateDraft('peer', 'epoch', 'thread', '另一份')
+      drafts.updateDraft(target, '保留')
+      drafts.updateDraft(peer, '另一份')
       owner = 'owner'
       drafts.observeAccount(target, owner)
       const bound = values()

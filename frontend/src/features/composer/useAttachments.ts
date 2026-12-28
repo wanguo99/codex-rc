@@ -78,8 +78,7 @@ export function useAttachments(
       // Never release a send or apply a selection that changed while waiting.
       if ((nextImages.length || nextFiles.length) && valid()) await loadAttachmentPreview()
       if (!valid()) return
-      drafts.updateImages(scope.target, scope.epoch, scope.threadId, nextImages)
-      drafts.updateFiles(scope.target, scope.epoch, scope.threadId, nextFiles)
+      drafts.updateAttachments(scope, nextImages, nextFiles)
       fileError.value = error
       if (overflow.length) {
         const cwd = directory()

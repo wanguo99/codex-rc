@@ -201,6 +201,39 @@ def composer_modules(src: Path, text: str) -> str:
         ).replace("usePromptLibrary('/api/v2/prompts',", "usePromptLibrary(promptPort,")
     if (src / "features/composer/draftsStore.ts").exists():
         text = text.replace("/src/workspace/draftsStore.ts", "/src/features/composer/draftsStore.ts")
+    # The original mounts name their SessionRef before creating the draft.
+    # Adapt only those calls, leaving each intermediate observation in place.
+    store = src / "features/composer/draftsStore.ts"
+    if ".updateDraft(" in text and store.is_file() and "function updateAttachments(" in store.read_text():
+        for fields, scope in (
+            ("'a', 'epoch', 't'", "ref"),
+            ("'a', 'new', 't'", "next"),
+            ("s.target, s.epoch, s.threadId", "s"),
+            ("'sample', 'prior', 'deleted'", "{ ...sample, epoch: 'prior' }"),
+            ("'sample', 'next', 'deleted'", "sample"),
+            ("'sample', 'next', 'sibling'", "{ ...sample, threadId: 'sibling' }"),
+            ("'other', 'next', 'deleted'", "other"),
+        ):
+            text = text.replace(f".updateDraft({fields},", f".updateDraft({scope},")
+        for old, new in (
+            (
+                "drafts.updateImages('a', 'new', 't', ['合成'])",
+                "drafts.updateAttachments(next, ['合成'], [])",
+            ),
+            (
+                "drafts.updateFiles('a', 'new', 't',",
+                "drafts.updateAttachments(next, drafts.attachments(next),",
+            ),
+            (
+                "d.updateImages('sample', 'next', 'deleted', ['合成图像'])",
+                "d.updateAttachments(sample, ['合成图像'], [])",
+            ),
+            (
+                "d.updateFiles('sample', 'next', 'deleted',",
+                "d.updateAttachments(sample, d.attachments(sample),",
+            ),
+        ):
+            text = text.replace(old, new)
     if (src / "features/composer/useAttachments.ts").exists():
         for old, new in (
             ("'AttachmentPreview.vue'", "'shared/ui/AttachmentPreview.vue'"),
