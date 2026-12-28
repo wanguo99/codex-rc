@@ -40,6 +40,69 @@ fn only_confirmed_empty_creation_has_a_clock() {
 }
 
 #[test]
+fn complete_items_reject_late_deltas_even_at_timestamp_zero() {
+    for (kind, method) in [
+        ("agentMessage", "item/agentMessage/delta"),
+        ("plan", "item/plan/delta"),
+        ("commandExecution", "item/commandExecution/outputDelta"),
+    ] {
+        for marker in [json!({"completedAtMs":0}), json!({"status":"completed"})] {
+            let mut t = attached();
+            let mut row = json!({"id":"i","type":kind,"text":"reply","command":"fixture","aggregatedOutput":"out"});
+            row.as_object_mut()
+                .unwrap()
+                .extend(marker.as_object().unwrap().clone());
+            t.seed(&json!({"id":"a","status":"inProgress","items":[row]}))
+                .unwrap();
+            let old = t.live_turns();
+            assert!(!t.apply(
+                method,
+                &json!({
+                    "threadId":"thread","turnId":"a","itemId":"i","delta":"late"
+                })
+            ));
+            assert_eq!(t.live_turns(), old);
+        }
+    }
+}
+
+#[test]
+fn terminal_turns_cannot_gain_new_text_but_open_commands_can_drain() {
+    for status in ["completed", "failed", "interrupted"] {
+        let mut t = attached();
+        t.seed(&json!({"id":"a","status":status,"items":[
+            {"id":"cmd","type":"commandExecution","command":"字".repeat(30_001),
+             "aggregatedOutput":"out","status":"inProgress"}
+        ]}))
+        .unwrap();
+        let before = t.live_turns();
+        let mut args = json!({"threadId":"thread","turnId":"a","itemId":"new","delta":" tail"});
+        assert!(!t.apply("item/plan/delta", &args));
+        assert!(!t.apply("item/agentMessage/delta", &args));
+        assert_eq!(t.live_turns(), before);
+        args["itemId"] = json!("cmd");
+        assert!(t.apply("item/commandExecution/outputDelta", &args));
+        let row = &t.live_turns()[0]["items"][0];
+        assert_eq!(row["truncatedText"], true);
+        assert_ne!(row["truncatedOutput"], true);
+        assert_eq!(row["output"], "out tail");
+    }
+}
+
+#[test]
+fn plan_delta_requires_the_matching_native_thread() {
+    let mut t = attached();
+    let mut plan = json!({"turnId":"a","itemId":"p","delta":"proposal"});
+    assert!(!t.apply("item/plan/delta", &plan));
+    plan["threadId"] = json!("other");
+    assert!(!t.apply("item/plan/delta", &plan));
+    assert!(t.live_turns().is_empty());
+    plan["threadId"] = json!("thread");
+    assert!(t.apply("item/plan/delta", &plan));
+    assert_eq!(t.live_turns()[0]["items"][0]["text"], "proposal");
+}
+
+#[test]
 fn turns_retain_safe_items_and_ignore_late_stream_replays() {
     let mut t = attached();
     assert!(t.apply(

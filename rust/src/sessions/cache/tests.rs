@@ -143,6 +143,66 @@ fn delta_encodes_only_its_own_item_and_keeps_the_uncropped_version_chain() {
 }
 
 #[test]
+fn short_protected_prefixes_stay_frozen_while_the_answer_version_advances() {
+    for (kind, method, field, marker) in [
+        (
+            "agentMessage",
+            "item/agentMessage/delta",
+            "text",
+            "truncatedText",
+        ),
+        ("plan", "item/plan/delta", "text", "truncatedText"),
+        (
+            "commandExecution",
+            "item/commandExecution/outputDelta",
+            "output",
+            "truncatedOutput",
+        ),
+    ] {
+        let mut t = thread();
+        let text = "字🙂".repeat(900);
+        let mut raw = json!({"id":"i","type":kind});
+        if field == "text" {
+            raw["text"] = json!(text);
+        } else {
+            raw["command"] = json!("fixture");
+            raw["aggregatedOutput"] = json!(text);
+        }
+        t.seed(&json!({"id":"a","status":"inProgress","items":[raw]}))
+            .unwrap();
+        t.turns.prune("a", [Some("a"), None], &t.pending, 1024);
+        assert!(exact(&t) <= 1024);
+        let before = t.cached_turn("a").unwrap()["items"][0].clone();
+        let short = before[field].as_str().unwrap();
+        assert!(text.starts_with(short) && !short.is_empty() && short.len() < text.len());
+        assert_eq!(before[marker], true);
+        let mut version = content_version("i", &text);
+        for delta in ["omitted", "late tail"] {
+            assert!(t.apply(
+                method,
+                &json!({
+                    "threadId":"thread","turnId":"a","itemId":"i","delta":delta
+                })
+            ));
+            let after = &t.cached_turn("a").unwrap()["items"][0];
+            assert_eq!(after[field], short);
+            assert_eq!(after[marker], true);
+            if field == "text" {
+                assert_eq!(after["status"], "inProgress");
+            } else {
+                assert_eq!(after["status"], before["status"]);
+            }
+            if kind == "agentMessage" {
+                version = content_version(&version, delta);
+                assert_eq!(after["contentVersion"], version);
+                assert_eq!(t.summary()["lastAgentVersion"], version);
+            }
+            exact(&t);
+        }
+    }
+}
+
+#[test]
 fn mixed_edits_balance_after_old_turns_leave_and_return() {
     let mut t = thread();
     // Cycle turns and IDs independently. Exercise both punctuation changes

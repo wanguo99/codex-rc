@@ -225,6 +225,12 @@ impl Thread {
             {
                 return false;
             }
+            // Snapshots may omit status. Only an accepted text delta can
+            // establish that the reply or plan is streaming. Never infer
+            // a command's lifecycle from its output.
+            if field == "text" && row["status"] != "inProgress" {
+                row["status"] = json!("inProgress");
+            }
             if row[trunc] != true {
                 let mut text = match row[field].take() {
                     Value::String(text) => text,
