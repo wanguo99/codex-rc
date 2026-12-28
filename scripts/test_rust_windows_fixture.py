@@ -166,7 +166,7 @@ async def endpoint():
 
 
 @asynccontextmanager
-async def service(root, port, rust, *, first_use=None):
+async def service(root, port, rust, *, first_use=None, automatic=(), restart=False):
     """The stock start_python harness accepts only Linux loopback pins."""
     from rust_diff import start_rust
 
@@ -177,6 +177,8 @@ async def service(root, port, rust, *, first_use=None):
             if first_use is None
             else f"ssh_first_use_networks=['{first_use}']"
         )
+        if automatic:
+            trust = f"ssh_auto_first_use_networks={json.dumps(automatic)}"
         config.write_text(f"port={port}\nconfig_dir='state'\nssh_direct_only=true\n{trust}\n")
         config.chmod(0o600)
         with start_rust(root, port, Path("/bin/codex-rc")) as started:
@@ -197,9 +199,9 @@ async def service(root, port, rust, *, first_use=None):
     # resolves a local display name independently of the explicit target login.
     os.environ["USER"] = "fixture"
     state = root / "reference"
-    state.mkdir(mode=0o700)
+    state.mkdir(mode=0o700, exist_ok=restart)
     db = state / "central.sqlite3"
-    cert, key = certificate(state)
+    cert, key = (state / "tls.crt", state / "tls.key") if restart else certificate(state)
     password = secrets.token_urlsafe(24)
     config = ServerConfig(
         db,
@@ -211,13 +213,15 @@ async def service(root, port, rust, *, first_use=None):
         port=port,
         ssh_direct_only=True,
         ssh_user_known_hosts=state / "home" / ".ssh" / "known_hosts",
-        windows_ssh_hosts=load_trusted_hosts(root / "windows") if first_use is None else {},
+        windows_ssh_hosts=load_trusted_hosts(root / "windows") if not (first_use or automatic) else {},
         ssh_first_use_networks=(first_use,) if first_use else (),
+        ssh_auto_first_use_networks=automatic,
     )
     options = server_options(config)
     with instance_locks(db), tcp_listeners(("127.0.0.1",), port, options["backlog"]) as listeners:
         app = create_app(config)
-        app.state.repository.bootstrap_admin("admin", hash_password(password), must_change_password=True)
+        if not restart:
+            app.state.repository.bootstrap_admin("admin", hash_password(password), must_change_password=True)
         registry = app.state.services.registry
         CredentialVault(registry, initialize_vault_key(registry, state))
         server = ServiceServer(uvicorn.Config(app, **options))
@@ -270,6 +274,16 @@ async def compare_owners(admin, member, db, address, port):
     check(first["connectionEpoch"] != second["connectionEpoch"], "private epochs")
     duplicate = await member.post(ENROLL, json=form())
     check(duplicate.status_code == 409, ("duplicate", duplicate.status_code))
+    before = (WORK / "actions").read_text()
+    other_login = await member.post(ENROLL, json=dict(form(), windowsUser="Bravo"))
+    check(
+        other_login.status_code == 409
+        and other_login.json()["code"] == "HTTP_409"
+        and "已登记" in other_login.json()["detail"]
+        and secret not in other_login.text,
+        "one Windows endpoint cannot implicitly become a second account",
+    )
+    check((WORK / "actions").read_text() == before, "conflicting Windows login reached SSH")
     scopes = set()
     catalogs = []
     owners = [(admin, left, right), (member, right, left)]
@@ -309,7 +323,9 @@ async def compare_owners(admin, member, db, address, port):
     check(success(await member.get(f"targets/{right}/status"))["state"] == "online", "independent disconnect")
     check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys")
     print(
-        "H031 201 x2, duplicate 409, custom path 422, Linux with Windows pin", wrong.status_code, flush=True
+        "H031 201 x2, duplicate and second account 409, custom path 422, Linux with Windows pin",
+        wrong.status_code,
+        flush=True,
     )
 
 
@@ -406,7 +422,16 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True, timeout=30).strip()
 
 
-def run(binary, dist, *, diagnose=False, probe=False, startup=False, first_use=False):
+def run(
+    binary,
+    dist,
+    *,
+    diagnose=False,
+    probe=False,
+    startup=False,
+    first_use=False,
+    confirm=False,
+):
     module_name = "test_rust_first_use" if first_use else "test_rust_windows_fixture"
     if (
         not binary.is_file()
@@ -461,34 +486,45 @@ def run(binary, dist, *, diagnose=False, probe=False, startup=False, first_use=F
             f"RC_FIXTURE_PROBE={int(probe)}",
             "-e",
             f"RC_FIXTURE_START={int(startup)}",
+            "-e",
+            f"RC_FIXTURE_CONFIRM={int(confirm)}",
         ]
         python = ["codex-rc-builder:local", "python", "-B", "-s", "-P", "-c"]
         docker("network", "create", "--internal", name)
-        target = None
+        targets = []
         try:
-            target = docker(
-                "run",
-                "-d",
-                *common,
-                "-v",
-                f"{work}:/work",
-                *python,
-                f"import asyncio; from {module_name} import endpoint; asyncio.run(endpoint())",
-            )
-            networks = json.loads(docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", target))
-            address = ipaddress.IPv4Address(networks[name]["IPAddress"])
-            if len(networks) != 1 or not address.is_private or address.is_loopback:
-                raise ValueError("Expected a private, non-loopback, single-network fixture")
-            (work / "address").write_text(str(address))
-            deadline = time.monotonic() + 12
-            while not (work / "ready").is_file():
-                if time.monotonic() > deadline:
-                    raise TimeoutError("Synthetic target did not start")
-                time.sleep(0.05)
-            # Keep the simulated daemon's Unix socket outside the RC container.
             metadata = []
-            for item in ("address", "ready", "secret", "actions"):
-                metadata.extend(["-v", f"{work / item}:/work/{item}:ro"])
+            for index in range(2 if confirm else 1):
+                folder, mount = (base / "peer", WORK / "peer") if index else (work, WORK)
+                if index:
+                    folder.mkdir(mode=0o700)
+                target = docker(
+                    "run",
+                    "-d",
+                    *common,
+                    "-v",
+                    f"{folder}:/work",
+                    *python,
+                    f"import asyncio; from {module_name} import endpoint; asyncio.run(endpoint())",
+                )
+                targets.append((target, folder))
+                networks = json.loads(
+                    docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", target)
+                )
+                address = ipaddress.IPv4Address(networks[name]["IPAddress"])
+                if len(networks) != 1 or not address.is_private or address.is_loopback:
+                    raise ValueError("Expected a private, non-loopback, single-network fixture")
+                (folder / "address").write_text(str(address))
+                deadline = time.monotonic() + 12
+                while not (folder / "ready").is_file():
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("Synthetic target did not start")
+                    time.sleep(0.05)
+                # Keep the simulated daemon's Unix socket outside the RC container.
+                for item in ("address", "ready", "secret", "actions"):
+                    metadata.extend(["-v", f"{folder / item}:{mount / item}:ro"])
+                if confirm:
+                    metadata.extend(["-v", f"{folder / 'phase'}:{mount / 'phase'}:rw"])
             runner = docker(
                 "create",
                 *common,
@@ -510,12 +546,14 @@ def run(binary, dist, *, diagnose=False, probe=False, startup=False, first_use=F
                 docker("rm", "-f", runner)
         finally:
             try:
-                if target:
-                    (work / "done").touch()
+                if targets:
+                    ids = [target for target, _ in targets]
                     try:
-                        docker("wait", target)
+                        for _, folder in targets:
+                            (folder / "done").touch()
+                        docker("wait", *ids)
                     finally:
-                        docker("rm", "-f", target)
+                        docker("rm", "-f", *ids)
             finally:
                 docker("network", "rm", name)
 

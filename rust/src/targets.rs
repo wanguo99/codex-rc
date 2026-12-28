@@ -7,6 +7,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
+pub(crate) mod claim;
 mod ownership;
 pub(crate) mod panel;
 pub(crate) mod proposal;
@@ -22,6 +23,7 @@ macro_rules! granted_targets {
               SELECT t.id,t.label,t.status,t.config_revision,t.created_at,g.role,g.workspace_id,g.user_id,
                 b.id AS binding_id,b.label AS approval_label,b.address,b.port,b.linux_user,b.socket_path,b.host_key,
                 c.socket_id,a.operation_id,a.error_code,a.verified_at AS attempt_verified,
+                k.revision AS dedicated_revision,k.public_key AS dedicated_public,
                 CASE WHEN b.id IS NOT NULL THEN
                   (SELECT max(verified_at) FROM connection_attempts WHERE target_id=t.id)
                 END AS last_verified
@@ -32,6 +34,9 @@ macro_rules! granted_targets {
               LEFT JOIN approved_bindings b ON b.target_id=t.id AND b.workspace_id=g.workspace_id
                 AND b.user_id=g.user_id AND b.enabled=1 AND g.role='owner' AND t.status!='disabled'
               LEFT JOIN socket_claims c ON c.binding_id=b.id
+              LEFT JOIN target_credentials k ON k.target_id=t.id AND k.binding_id=b.id
+                AND k.workspace_id=g.workspace_id AND k.user_id=g.user_id
+                AND k.kind='dedicated' AND k.key_version=1
               LEFT JOIN connection_attempts a ON b.id IS NOT NULL AND a.rowid=(
                 SELECT rowid FROM connection_attempts WHERE target_id=t.id
                 ORDER BY created_at DESC,rowid DESC LIMIT 1)
@@ -47,7 +52,7 @@ const OWNED: &str = granted_targets!(
     "SELECT g.*,
       p.revision AS password_revision,p.updated_at AS password_updated,
       coalesce(r.policy,'legacy') AS policy,coalesce(r.revision,0) AS recovery_revision,
-      r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.operation_id AS recovery_operation
+      r.start_claimed,r.generation,r.step,r.next_at,r.binding_digest,r.password_revision AS recovery_password,r.key_revision AS recovery_key,r.operation_id AS recovery_operation
       FROM granted g
       LEFT JOIN target_passwords p ON p.target_id=g.id AND p.binding_id=g.binding_id AND p.user_id=g.user_id AND p.workspace_id=g.workspace_id
       LEFT JOIN target_recovery r ON r.target_id=g.id AND r.user_id=g.user_id AND r.workspace_id=g.workspace_id
@@ -55,11 +60,32 @@ const OWNED: &str = granted_targets!(
       ORDER BY g.created_at,g.id"
 );
 
+// Public key metadata identifies the exact dedicated credential an SSH
+// transport may rely on. It is never returned by target or status views.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Dedicated {
+    pub revision: i64,
+    public: String,
+}
+
+impl Dedicated {
+    fn decode(row: &SqliteRow) -> Api<Option<Self>> {
+        let Some(revision) = row.try_get("dedicated_revision")? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            revision,
+            public: row.try_get("dedicated_public")?,
+        }))
+    }
+}
+
 /// A UI summary cannot be used as a Target for any operation.
 pub struct Summary {
     pub id: String,
     pub revision: i64,
     pub binding_id: Option<String>,
+    pub dedicated: Option<Dedicated>,
     pub error: Option<String>,
     pub operation: Option<String>,
     label: String,
@@ -77,6 +103,7 @@ impl Summary {
             role: row.try_get("role")?,
             revision: row.try_get("config_revision")?,
             binding_id: row.try_get("binding_id")?,
+            dedicated: Dedicated::decode(&row)?,
             verified: row.try_get("last_verified")?,
             error: row.try_get("error_code")?,
             operation: row.try_get("operation_id")?,
@@ -103,6 +130,7 @@ pub struct Target {
     approval_label: String,
     pub revision: i64,
     pub binding: Binding,
+    pub dedicated: Option<Dedicated>,
     pub operation: Option<String>,
     pub verified: Option<f64>,
     pub error: Option<String>,
@@ -123,6 +151,7 @@ pub struct Recovery {
     pub next: Option<f64>,
     pub digest: Option<String>,
     pub password: Option<String>,
+    pub key_revision: Option<i64>,
     pub operation: Option<String>,
 }
 
@@ -138,6 +167,7 @@ impl Target {
             revision: 1,
             enrollment: None,
             binding,
+            dedicated: None,
             attempt_verified: None,
             operation: None,
             verified: None,
@@ -186,6 +216,7 @@ impl Target {
             next: row.try_get("next_at")?,
             digest: row.try_get("binding_digest")?,
             password: row.try_get("recovery_password")?,
+            key_revision: row.try_get("recovery_key")?,
             operation: row.try_get("recovery_operation")?,
         };
         Ok(Self {
@@ -197,6 +228,7 @@ impl Target {
             revision: row.try_get("config_revision")?,
             enrollment: None,
             binding,
+            dedicated: Dedicated::decode(&row)?,
             attempt_verified: row.try_get("attempt_verified")?,
             operation: row.try_get("operation_id")?,
             verified: row.try_get("last_verified")?,
@@ -230,7 +262,9 @@ impl Target {
         self.recovery.policy != "disabled" && self.verified_password()
     }
     pub fn matches(&self, other: &Self) -> bool {
-        self.same_binding(other) && self.revision == other.revision
+        self.same_binding(other)
+            && self.revision == other.revision
+            && self.dedicated == other.dedicated
     }
     pub fn same_binding(&self, other: &Self) -> bool {
         self.id == other.id
@@ -241,16 +275,7 @@ impl Target {
     pub async fn insert(&self, db: &mut SqliteConnection, user: &User) -> Api<()> {
         self.check_enrollment(db, user).await?;
         let time = now();
-        sqlx::query("INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES(?,?,?,'ssh','unconfigured',?)")
-            .bind(&self.id).bind(&self.workspace).bind(&self.label).bind(time).execute(&mut *db).await?;
-        sqlx::query(
-            "INSERT INTO target_grants(workspace_id,target_id,user_id,role) VALUES(?,?,?,'owner')",
-        )
-        .bind(&self.workspace)
-        .bind(&self.id)
-        .bind(&self.owner)
-        .execute(&mut *db)
-        .await?;
+        insert_target(db, user, &self.id, &self.label, time).await?;
         self.publish_binding(db, time).await
     }
     pub async fn attempt(
@@ -269,6 +294,26 @@ impl Target {
             "operationId":self.operation,"lastVerifiedAt":self.verified,"errorCode":error,"manuallyDisconnected":self.manually_offline(),
             "recoveryPolicy":self.recovery.policy,"recoveryRevision":self.recovery.revision})
     }
+}
+
+async fn insert_target(
+    db: &mut SqliteConnection,
+    user: &User,
+    target: &str,
+    label: &str,
+    time: f64,
+) -> Api<()> {
+    sqlx::query("INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES(?,?,?,'ssh','unconfigured',?)")
+            .bind(target).bind(&user.workspace).bind(label).bind(time).execute(&mut *db).await?;
+    sqlx::query(
+        "INSERT INTO target_grants(workspace_id,target_id,user_id,role) VALUES(?,?,?,'owner')",
+    )
+    .bind(&user.workspace)
+    .bind(target)
+    .bind(&user.id)
+    .execute(&mut *db)
+    .await?;
+    Ok(())
 }
 
 pub fn label_text(raw: &str) -> Api<String> {
@@ -312,6 +357,7 @@ pub async fn visible(app: &App, user: &User, target: Option<&str>) -> Api<Vec<Su
             let mut summary = Summary::decode(row)?;
             if !permitted {
                 summary.binding_id = None;
+                summary.dedicated = None;
                 summary.verified = None;
                 summary.operation = None;
                 summary.error = None;

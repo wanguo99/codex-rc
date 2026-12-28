@@ -80,19 +80,43 @@ pub enum Input {
         operation_id: uuid::Uuid,
         revision: uuid::Uuid,
     },
-    // Dedicated key authentication stays disabled until its verification path is ready.
     Dedicated {
         operation_id: uuid::Uuid,
-        #[serde(rename = "revision")]
-        _revision: u64,
+        revision: std::num::NonZeroU64,
     },
     Candidate {
         operation_id: uuid::Uuid,
-        #[serde(rename = "candidateId")]
-        _candidate_id: uuid::Uuid,
-        #[serde(rename = "revision")]
-        _revision: u64,
+        candidate_id: uuid::Uuid,
+        #[serde(deserialize_with = "candidate_revision")]
+        revision: i64,
     },
+}
+
+fn candidate_revision<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
+    let revision = i64::deserialize(d)?;
+    if revision < 2 {
+        return Err(D::Error::custom("Invalid candidate revision"));
+    }
+    Ok(revision)
+}
+
+// The candidate must be genuine before it can conflict with a running
+// connection. Do not turn it into an ordinary temporary SSH key: it needs
+// a separate, atomic promotion on successful verification.
+pub(crate) async fn check_candidate(
+    app: &App,
+    user: &User,
+    target: &Target,
+    revision: i64,
+    candidate: uuid::Uuid,
+) -> Api<()> {
+    let mut tx = app.store.db.begin().await?;
+    if targets::lookup(&mut tx, user, &target.id).await? != *target {
+        return Err(STALE);
+    }
+    dedicated::load(app, &mut tx, target, revision, Some(&candidate.to_string())).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 // Match the reference request model before any pin, budget or target lookup.
@@ -151,6 +175,7 @@ pub struct PreparedPassword {
 pub enum Storage {
     Temporary,
     Remember(PreparedPassword),
+    Dedicated(i64),
     Saved,
 }
 pub struct Proof {
@@ -173,11 +198,19 @@ impl Input {
     pub async fn resolve(self, app: &App, user: &User, t: &Target) -> Api<Proof> {
         let op = self.operation_id().to_string();
         let (credential, storage) = match self {
-            Self::Dedicated { .. } => {
-                if dedicated::public_only(app, user, t).await? {
-                    return Err(dedicated::CHANGED);
+            Self::Dedicated { revision, .. } => {
+                let revision = i64::try_from(revision.get()).map_err(|_| dedicated::CHANGED)?;
+                t.binding.check(&app.cfg, &user.id)?;
+                let mut tx = app.store.db.begin().await?;
+                if targets::lookup(&mut tx, user, &t.id).await? != *t {
+                    return Err(STALE);
                 }
-                return Err(crate::stubs::UNAVAILABLE);
+                let key = dedicated::load(app, &mut tx, t, revision, None).await?;
+                tx.commit().await?;
+                (
+                    Credential::Key(std::sync::Arc::new(key)),
+                    Storage::Dedicated(revision),
+                )
             }
             Self::Candidate { .. } => return Err(crate::stubs::UNAVAILABLE),
             Self::Password {
@@ -336,6 +369,18 @@ pub async fn save(
 ) -> Api<Option<String>> {
     let prepared = match &proof.storage {
         Storage::Temporary => return Ok(None),
+        Storage::Dedicated(revision) => {
+            // Re-open the exact key in the publication transaction after all
+            // remote waits, then compare its derived public key with the signer.
+            let Credential::Key(signer) = &proof.credential else {
+                return Err(BAD);
+            };
+            let current = dedicated::load(app, db, t, *revision, None).await?;
+            if current.public_key() != signer.public_key() {
+                return Err(STALE);
+            }
+            return Ok(None);
+        }
         Storage::Saved => {
             // The SSH handshake and catalog lookup yielded after the original
             // read. Never publish a connection for a now-invalid proof.

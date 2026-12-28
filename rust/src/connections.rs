@@ -60,6 +60,7 @@ pub struct Hub {
 
 pub struct Live {
     pub target: Target,
+    key_revision: Option<i64>,
     slot: Mutex<Option<admission::Slot>>,
     journal: Arc<crate::operations::Journal>,
     enrollment_empty: Option<bool>,
@@ -111,8 +112,16 @@ impl Live {
     pub fn revision(&self) -> i64 {
         self.revision.load(Ordering::Acquire)
     }
+    fn authorized_key(&self, current: Option<&targets::Dedicated>) -> bool {
+        self.key_revision.is_none_or(|revision| {
+            current.is_some_and(|key| key.revision == revision)
+                && self.target.dedicated.as_ref() == current
+        })
+    }
     pub fn matches(&self, other: &Target) -> bool {
-        self.target.same_binding(other) && self.revision() == other.revision
+        self.target.same_binding(other)
+            && self.revision() == other.revision
+            && self.authorized_key(other.dedicated.as_ref())
     }
     pub fn book(&self) -> Api<std::sync::MutexGuard<'_, Book>> {
         self.data.lock().map_err(|_| INTERNAL)
@@ -360,11 +369,12 @@ impl Hub {
                 && live.target.binding.id == *binding
                 && live.target.operation == item.operation
                 && live.revision() == item.revision
+                && live.authorized_key(item.dedicated.as_ref())
                 && live.usable()
         }))
     }
 
-    fn summary(&self, user: &User, item: &targets::Summary) -> Api<Value> {
+    pub(crate) fn summary(&self, user: &User, item: &targets::Summary) -> Api<Value> {
         if item.binding_id.is_none() {
             return Ok(item.view("offline"));
         }
@@ -621,6 +631,10 @@ async fn establish(
     let l = Live {
         slot: Mutex::new(None),
         target: t.clone(),
+        key_revision: match proof.storage {
+            vault::Storage::Dedicated(revision) => Some(revision),
+            _ => None,
+        },
         journal: app.journal.clone(),
         enrollment_empty,
         initial_scan: CancellationToken::new(),
@@ -752,15 +766,19 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
     if mode == Mode::Enroll {
         vault::audit(&mut tx, user, &t.id, "target.self_enroll").await?;
     }
-    if verified.is_some() || t.recovery.revision > 0 {
+    if verified.is_some() || l.key_revision.is_some() || t.recovery.revision > 0 {
         // A new credential version invalidates an extended grant. Continuing
         // the same recovery round keeps the sole daemon-start claim.
-        let digest = verified
-            .as_ref()
-            .map(|_| l.account.recovery_digest(&t.binding.id));
-        let retain = matches!(proof.storage, vault::Storage::Saved)
-            && t.recovery.policy == "enabled"
-            && t.recovery.password == t.password
+        // Record only the credential actually authenticated. Merely generating
+        // a dedicated key must never establish a durable restoration grant.
+        let digest = (verified.is_some() || l.key_revision.is_some())
+            .then(|| l.account.recovery_digest(&t.binding.id));
+        let retain = matches!(
+            proof.storage,
+            vault::Storage::Saved | vault::Storage::Dedicated(_)
+        ) && t.recovery.policy == "enabled"
+            && t.recovery.password == verified
+            && t.recovery.key_revision == l.key_revision
             && digest == t.recovery.digest;
         let policy = match t.recovery.policy.as_str() {
             "enabled" if !retain => "disabled",
@@ -770,16 +788,17 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             + i64::from(
                 t.recovery.revision == 0
                     || verified != t.recovery.password
+                    || l.key_revision != t.recovery.key_revision
                     || policy != t.recovery.policy,
             );
         sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,
-            binding_digest,password_revision,operation_id,step,start_claimed) VALUES(?,?,?,?,?,?,?,?,?,?)
+            binding_digest,password_revision,key_revision,operation_id,step,start_claimed) VALUES(?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,
             revision=excluded.revision,binding_digest=excluded.binding_digest,password_revision=excluded.password_revision,
-            operation_id=excluded.operation_id,step=excluded.step,start_claimed=excluded.start_claimed,
+            key_revision=excluded.key_revision,operation_id=excluded.operation_id,step=excluded.step,start_claimed=excluded.start_claimed,
             generation=NULL,next_at=NULL")
             .bind(&t.workspace).bind(&user.id).bind(&t.id).bind(policy).bind(revision)
-            .bind(digest).bind(verified).bind(&proof.op)
+            .bind(digest).bind(verified).bind(l.key_revision).bind(&proof.op)
             .bind(step as i64).bind(retain && t.recovery.claimed).execute(&mut *tx).await?;
     }
     l.target = targets::lookup(&mut tx, user, &t.id).await?;
@@ -857,8 +876,19 @@ fn monitor(app: App, live: Arc<Live>, device: String, previous: usize, stopped: 
         let lost_owner = async {
             loop {
                 sleep(Duration::from_secs(1)).await;
-                if active_owner(&app, t, &device).await.is_err() {
+                let Ok(user) = active_owner(&app, t, &device).await else {
                     break;
+                };
+                if live.key_revision.is_some() {
+                    // A blocked catalog read must not delay revocation. Device
+                    // changes can select a different active device next pass.
+                    match targets::get(&app, &user, &t.id).await {
+                        Ok(current)
+                            if t.same_binding(&current)
+                                && live.authorized_key(current.dedicated.as_ref()) => {}
+                        Err(auth::SESSION_CHANGED) => continue,
+                        _ => break,
+                    }
                 }
             }
         };
@@ -1355,22 +1385,42 @@ async fn begin(
     if t.operation.as_deref() == Some(operation.as_str()) {
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&t)?)));
     }
-    let proof = form.resolve(&app, &user, &t).await?;
+    let proof = match form {
+        Input::Candidate {
+            candidate_id,
+            revision,
+            ..
+        } => {
+            vault::check_candidate(&app, &user, &t, revision, candidate_id).await?;
+            None
+        }
+        _ => Some(form.resolve(&app, &user, &t).await?),
+    };
     // Serialize admission separately from the SSH verification. While a
     // verification owns this target the original epoch is safe to return.
     let _serial = app.hub.submissions.lock().await;
     let current = targets::get(&app, &user, &target).await?;
     current.binding.check(&app.cfg, &user.id)?;
-    if attempts::seen(&app, &current, &operation).await?
-        || app.hub.current(&current)?.is_some()
+    if attempts::seen(&app, &current, &operation).await? {
+        return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&current)?)));
+    }
+    if app.hub.current(&current)?.is_some()
         || app
             .hub
             .admission
             .epoch(&target, current.operation.as_deref())?
             .is_some()
     {
+        if proof.is_none() {
+            return Err(Fault(
+                StatusCode::CONFLICT,
+                "HTTP_409",
+                "请先断开当前环境连接，再验证新密钥。",
+            ));
+        }
         return Ok((StatusCode::ACCEPTED, Json(app.hub.show(&current)?)));
     }
+    let proof = proof.ok_or(crate::stubs::UNAVAILABLE)?;
     if current != t {
         return Err(STALE);
     }
@@ -1648,7 +1698,7 @@ async fn remove(State(app): State<App>, user: User, Path(target): Path<String>) 
 
 pub fn routes() -> Router<App> {
     Router::new()
-        .route("/targets", get(list))
+        .route("/targets", get(list).post(targets::claim::submit))
         .route("/approved-bindings", get(targets::panel::bindings))
         .route(
             "/environment-requests",

@@ -56,7 +56,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::PUT, "/notifications", Refuse),
     (Method::GET, "/notifications/open/{ticket}", Refuse),
     (Method::POST, "/notifications/test", Refuse),
-    (Method::POST, "/targets", Refuse),
     (Method::GET, "/targets/{target}/account/usage", Usage),
     (Method::POST, "/targets/{target}/batch", Refuse),
     (Method::GET, "/targets/{target}/batches/{batch_id}", Refuse),
@@ -101,7 +100,7 @@ pub fn inventory() -> Value {
         "partial":[
             {"method":"GET","path":"/api/v2/diagnostics","missing":["scan"]},
             {"method":"GET","path":"/api/v2/targets/{target}/account","missing":["plan"]},
-            {"method":"POST","path":"/api/v2/targets/{target}/connect","missing":["dedicated","candidate"]},
+            {"method":"POST","path":"/api/v2/targets/{target}/connect","missing":["candidate"]},
             {"method":"POST","path":"/api/v2/targets/{target}/reconnect","missing":["dedicated"]},
             {"method":"GET","path":"/api/v2/threads","missing":["archived"]},
             {"method":"GET","path":"/api/v2/targets/{target}/threads","missing":["archived"]},

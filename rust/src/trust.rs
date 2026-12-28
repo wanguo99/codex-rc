@@ -346,7 +346,24 @@ impl Binding {
         Ok(true)
     }
     pub fn check(&self, cfg: &Config, owner: &str) -> Api<bool> {
-        let known = existing(cfg, self.addr)?.ok_or(DENIED)?;
+        // In manual Linux deployments without a configured trust source,
+        // the immutable owner-approved record carries its own Ed25519 pin.
+        // Web enrollment still requires existing() or a first-use proof
+        // before it can construct a Binding. Never fall back from an
+        // unreadable file, a conflicting pin, or a direct-only profile.
+        let known = match existing(cfg, self.addr)? {
+            Some(pin) => pin,
+            None if cfg!(target_os = "linux")
+                && self.pin.os == Os::Linux
+                && !cfg.direct_only
+                && cfg.linux_pins.is_none()
+                && cfg.windows_pins.is_none()
+                && cfg.mac_pins.is_none() =>
+            {
+                self.pin.clone()
+            }
+            None => return Err(DENIED),
+        };
         if known != self.pin || login_name(&self.login, self.pin.os)? != self.login {
             return Err(DENIED);
         }

@@ -175,21 +175,6 @@ fn canonical(text: &str) -> Api<String> {
     key.to_openssh().map_err(|_| INVALID)
 }
 
-pub(super) async fn public_only(app: &App, user: &User, t: &Target) -> Api<bool> {
-    let mut tx = app.store.db.begin().await?;
-    if targets::lookup(&mut tx, user, &t.id).await? != *t {
-        return Err(STALE);
-    }
-    let public_only = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM target_credentials
-         WHERE target_id=? AND binding_id=? AND workspace_id=? AND user_id=? AND kind='public_only')",
-    )
-    .bind(&t.id).bind(&t.binding.id).bind(&t.workspace).bind(&t.owner)
-    .fetch_one(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(public_only)
-}
-
 async fn create(
     app: &App,
     db: &mut SqliteConnection,
@@ -255,7 +240,7 @@ async fn create(
 
 // Internal only. Caller obtains the authorized target in this same transaction.
 // A candidate must name its exact id and the active revision it would replace.
-async fn load(
+pub(super) async fn load(
     app: &App,
     db: &mut SqliteConnection,
     t: &Target,

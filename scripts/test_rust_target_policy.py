@@ -1,9 +1,9 @@
-"""P1-04. Offline operator and owner boundaries on disposable state only.
+"""P1-04/05. Offline operator and owner boundaries on disposable state only.
 
 Offline tests reserve two unlistened loopback ports. Only the grant-limit test
 starts private synthetic loopback SSH endpoints.
 First-use and same-account tests use the Python reference with synthetic paths
-and a simulated clock. Rust's claim route is a later, explicitly opt-in check.
+and a simulated clock. Use --claim to include the Rust claim route.
 """
 
 import argparse
@@ -110,7 +110,7 @@ async def unavailable(client, ident):
         check(response.status_code == 404 and "x-rc-stub" not in response.headers, "unverified action")
 
 
-async def ownership(root, binary, dist, port, alias):
+async def ownership(root, binary, dist, port, alias, claim):
     public, fingerprint = public_key(root)
     secret, outsider, initial_other = [secrets.token_urlsafe(24) for _ in range(3)]
     endpoint = dict(address=ADDRESS, port=port, socketPath="/main")
@@ -145,9 +145,8 @@ async def ownership(root, binary, dist, port, alias):
         db.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (unavailable_target, unverified))
 
     activate(root, binary, path, view, port, alias)
-    check(
-        approval(path, binary, alias, "/alias") == main, "canonical claim reused across host and path aliases"
-    )
+    alias_id = approval(path, binary, alias, "/alias")
+    check(alias_id == main, "canonical claim reused across host and path aliases")
     approval(path, binary, alias, "/alias", user="other", ok=False)
     approval(path, binary, port, "/outside", ok=False)
     with connect(path) as db:
@@ -198,10 +197,33 @@ async def ownership(root, binary, dist, port, alias):
         check(not summary["manageable"], "unverified remains a summary only")
         await unavailable(admin, unavailable_target)
         check(not success(await admin.get("enrollment-policy"))["firstUseAvailable"], "first-use gated")
+        if claim:
+            entries = await asyncio.gather(
+                *(admin.post("targets", json={"approvalId": key}) for key in (main, alias_id))
+            )
+            original, aliased = map(success, entries)
+            target = original["id"]
+            check(original == aliased and original["connectionState"] == "offline", "one offline grant")
+            check(
+                (await other.post("targets", json={"approvalId": alias_id})).status_code == 404,
+                "alias scope",
+            )
+            with connect(path) as db:
+                check(
+                    db.execute("SELECT target_id FROM approved_bindings WHERE id=?", (main,)).fetchall()
+                    == [(target,)]
+                    and db.execute("SELECT 1 FROM target_grants WHERE target_id=?", (target,)).fetchall()
+                    == [(1,)]
+                    and not db.execute(
+                        "SELECT 1 FROM connection_attempts WHERE target_id=?", (target,)
+                    ).fetchall(),
+                    "aliases share one grant without dialing",
+                )
 
-    with connect(path) as db, db:
-        target = seed(db, view, "Main")["id"]
-        db.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (target, main))
+    if not claim:
+        with connect(path) as db, db:
+            target = seed(db, view, "Main")["id"]
+            db.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (target, main))
     command(binary, path, "revoke-target", str(uuid4()), ok=False)
     if binary:
         offline_rollback(binary, path, "binding.revoke", "revoke-target", main)
@@ -360,7 +382,9 @@ async def main(binary, dist, claim):
             hold.bind((ADDRESS, 0))
         for exe in [None, binary] if binary else [None]:
             with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-                await ownership(Path(tmp), exe, dist, port.getsockname()[1], alias.getsockname()[1])
+                await ownership(
+                    Path(tmp), exe, dist, port.getsockname()[1], alias.getsockname()[1], not exe or claim
+                )
             with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
                 await capacity(Path(tmp), exe, dist, port.getsockname()[1], not exe or claim)
             with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):

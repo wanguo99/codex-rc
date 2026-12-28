@@ -45,6 +45,10 @@ async def exercise(owner, peer, db, host):
     await closed(host)
     before = count()
     request = dict(method="saved_password", revision=saved["revision"], operationId=str(uuid4()))
+    unknown = dict(method="candidate", revision=2, candidateId=str(uuid4()), operationId=str(uuid4()))
+    await connect(owner, unknown | {"revision": 1}, 422)
+    await connect(owner, unknown, 409)
+    check(count() == before and len(host.auth) == 1, "unavailable candidate not admitted")
     host.block = "initialize"
     try:
         group = await asyncio.gather(*(connect(client, request) for client in (owner, peer, owner, peer)))
@@ -58,6 +62,7 @@ async def exercise(owner, peer, db, host):
             same(accepted, value, "duplicate")
         for _ in range(3):
             same(accepted, await connect(peer, host.enrollment(False)["credential"]), "busy")
+        await connect(peer, unknown, 409)
         check(count() == before + 1 and len(host.auth) == 2, "one pending attempt")
     finally:
         host.block = None
@@ -68,6 +73,8 @@ async def exercise(owner, peer, db, host):
     invalid = request | {"revision": str(uuid4())}
     same(live, await connect(peer, invalid), "latest operation")
     await connect(owner, invalid | {"operationId": str(uuid4())}, 409)
+    await connect(owner, unknown, 409)
+    await connect(owner, unknown | {"operationId": request["operationId"], "revision": 1}, 422)
     temp = host.enrollment(False)["credential"] | {"password": secrets.token_urlsafe(24)}
     same(live, await connect(owner, temp), "reused healthy link")
     other = success(await peer.post(base + "/reconnect", json={"operationId": str(uuid4())}))

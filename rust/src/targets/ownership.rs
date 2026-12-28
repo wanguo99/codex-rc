@@ -228,6 +228,15 @@ pub(super) struct Enrollment {
     approval: Option<(String, String)>,
 }
 
+pub(super) const LIMIT: i64 = 128;
+pub(super) async fn counts(db: &mut SqliteConnection, user: &User) -> Api<(i64, i64)> {
+    Ok(sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM approved_bindings WHERE user_id=? AND enabled=1),
+                (SELECT COUNT(*) FROM target_grants g JOIN targets t ON t.id=g.target_id AND t.workspace_id=g.workspace_id
+                WHERE g.workspace_id=? AND g.user_id=? AND t.kind='ssh')"
+        ).bind(&user.id).bind(&user.workspace).bind(&user.id).fetch_one(db).await?)
+}
+
 impl Target {
     pub(crate) fn enrollment_socket(&self) -> Option<&str> {
         self.enrollment
@@ -303,12 +312,8 @@ impl Target {
                 return Err(CONFLICT);
             }
         }
-        let (bindings, targets): (i64, i64) = sqlx::query_as(
-            "SELECT (SELECT COUNT(*) FROM approved_bindings WHERE user_id=? AND enabled=1),
-                (SELECT COUNT(*) FROM target_grants g JOIN targets t ON t.id=g.target_id AND t.workspace_id=g.workspace_id
-                WHERE g.workspace_id=? AND g.user_id=? AND t.kind='ssh')"
-        ).bind(&user.id).bind(&user.workspace).bind(&user.id).fetch_one(db).await?;
-        if (approval.is_none() && bindings >= 128) || targets >= 128 {
+        let (bindings, targets) = counts(db, user).await?;
+        if (approval.is_none() && bindings >= LIMIT) || targets >= LIMIT {
             return Err(CONFLICT);
         }
         Ok(Enrollment { claim, approval })

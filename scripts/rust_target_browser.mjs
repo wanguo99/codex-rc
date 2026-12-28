@@ -29,7 +29,10 @@ async function probe() {
       if (dest.origin === url) {
         if (method === 'GET') return route.continue()
         if (
-          (method === 'POST' && ['/api/v2/auth/login', '/api/v2/enroll-ssh'].includes(dest.pathname)) ||
+          (method === 'POST' && dest.pathname === '/api/v2/auth/login') ||
+          (method === 'POST' && !approval && dest.pathname === '/api/v2/enroll-ssh') ||
+          (method === 'POST' && approval?.claim && dest.pathname === '/api/v2/targets') ||
+          (method === 'POST' && approval?.claim === 'request' && dest.pathname === '/api/v2/environment-requests') ||
           (connectDetails && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/connect') ||
           ((staleDisconnect || connectDetails) && method === 'POST' && target && dest.pathname === '/api/v2/targets/' + target + '/disconnect') ||
           (target && ['DELETE', 'PATCH'].includes(method) && dest.pathname === '/api/v2/targets/' + target)
@@ -85,6 +88,34 @@ async function probe() {
         await add.waitFor()
       }
       assert.deepEqual(writes, ['POST'])
+      if (approval.claim) {
+        stage = 'claim via ' + approval.claim
+        const claim = replied('/api/v2/targets', 'POST')
+        if (approval.claim === 'request') {
+          await button(panel, '添加 Codex 设备').click()
+          await form.getByLabel('主机 IP').fill(items[0].address)
+          await form.getByLabel('SSH 用户名').fill(items[0].linuxUser)
+          await form.getByLabel('SSH 端口').fill(String(items[0].port))
+          await form.getByLabel('Codex Socket 绝对路径').fill(items[0].socketPath)
+          const request = replied('/environment-requests', 'POST')
+          await button(form, '提交登记').click()
+          assert.equal((await (await request).json()).approvalId, approval.id)
+        } else {
+          await add.click()
+        }
+        stage = 'claim response'
+        const response = await claim
+        assert.deepEqual(response.request().postDataJSON(), { approvalId: approval.id })
+        assert.equal(response.status(), 200)
+        const result = await response.json()
+        assert.equal(result.connectionState, 'offline')
+        assert.equal(result.lastVerifiedAt, null)
+        stage = 'claimed device appears offline'
+        const card = panel.locator('[data-environment-id="' + result.id + '"]')
+        await card.locator('.device-state[data-state=offline]').waitFor()
+        await add.waitFor({ state: 'detached' })
+        assert.equal(writes.length, approval.claim === 'request' ? 3 : 2)
+      }
       assert.equal(blocked, false)
       assert.deepEqual(errors, [])
       return
@@ -106,11 +137,19 @@ async function probe() {
     await form.getByLabel('连接名称').fill('Fixture first')
     await secret.fill(ssh.credential.password)
     await remember.check()
-    stage = 'enroll'
-    const enrolled = replied('/enroll-ssh', 'POST')
+    stage = 'validate enrollment fields'
+    assert.equal(await form.locator('input:invalid').count(), 0)
+    assert.equal(await remember.isChecked(), true)
+    assert.ok((await secret.inputValue()) === ssh.credential.password)
+    stage = 'dispatch enrollment'
+    const pending = page.waitForRequest((request) =>
+      request.url().endsWith('/enroll-ssh') && request.method() === 'POST',
+    )
     await button(form, '验证并连接').click()
+    const sent = await pending
     stage = 'enrollment response'
-    const accepted = await enrolled
+    const accepted = await sent.response()
+    assert.ok(accepted)
     assert.equal(accepted.status(), 201)
     const original = await accepted.json()
     target = original.targetId
