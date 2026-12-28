@@ -1,5 +1,34 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-06"></a>
+## 2026-12-28 · P2-06 实时投影与阅读定位
+
+`baa3456` 对应 374–385，本批 12 项已实现。累计复核 385 项，359 项已实现、26 项部分实现，942 项尚余 583 项未完整实现。回退点 `20642d9`，使用配套私有状态备份。
+
+- 确认创建的空会话只新增排序提示，扫描、历史收录和首个输入分别复验。WSS 以接入实例区分同 ID 的重附加，失去接入时发空重置。取最近两轮合计最多 30 项，正文按 208 KiB 上限和整帧剩余空间取连续后缀。保留空活跃轮和失败原因，整帧不超过 256 KiB。
+- 两个已认证订阅分别关闭和开启执行活动。仅开启方收到当前轮最近 8 项命令、文件和 MCP 活动，计划仍归入助手消息。空闲模式单独发送，模式修订仅供当前选择使用。联验发现目录刷新为 idle 会清掉正在重试的显示，已拆开显示状态和操作准入。最终错误剔除敏感字段、路径及诊断正文。对收到的事件按原版 v2 模型严格检查。
+- 原生轮次插入后最多核对 3 个位置，丢失或游标不前进时拒绝。只读页跳过缺 ID 项，同名条目跨轮保留，接入快照仍严格核验。按 JSON 转义后字节数分摊预览，含游标响应超过 256 KiB 则失败。预取许可要求首轮完整、有下一轮且预算未耗尽。
+- H094 实现文字与输出。原版 Chromium 在两端分别搜索预览外的命中，按 0、30000、60000 读取 63508 个码点。关闭后原聊天节点保留，滚动误差小于 3 像素，无额外聊天读取或书签写入，第二设备读回的位置与修订相同，未唤醒历史会话。切换预览取消旧请求、按保存深度加二且最多 32 页找回书签，以及失败和拒绝访问边界另用原版前端合成响应验证。图片仍明确拒绝，留 P3。
+- Linux x64 格式、Clippy、240 项 Rust 单测和构建、schema、Ruff、Prettier、20 项工具测试、66 项原版 Python 测试、原版前端 85 项及补充 7 项、三项身份检查通过。下列 43 组隔离专项按列明范围通过。并发运行时 Python 参考端在恢复目标授权后回读记录一度返回 404，原断言独立复跑两端通过，未据此更改授权判定。断网原生双客户端验证 19 个 HTTP 操作。配对退出 2，只有 H016 和 H114 的已登记差距。Windows x64 与 Zig 辅助 Apple Silicon 主程序及测试交叉构建通过，缺两平台实机及官方 Apple SDK。下一批 P2-07 验证增量、落盘合并和缓存计量。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_catalog_events test_commercial_runtime_events test_live_transcript test_plan_proposals test_session_history
+for t in live_projection catalog_blank history_anchors history_projection item_detail live_scope workspace_selection history_warm history_continuation history_pages catalog_attachment attachment_patches search_edges reading_position workspace_frames workspace_events serial_messages attachment_order catalog_allowlist catalog_admission shared_reads history_channel control diagnostics online read_samples limits admission intent final_guard late receipt_races notice shutdown account_transition bindings device_switch connection_retire history_reader; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_scan_supervision.py "$RC" --dist "$DIST" --case events --case created --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --case preview --case subscriptions --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_catalog_pages.py "$RC" --dist "$DIST" --case browser --case overview
+(cd frontend && node --test --test-concurrency=3 tests/session-list-store.mjs tests/workspace/{accessible-controls,catalog-refresh,history-window,read-recovery,reading}.mjs)
+node --test --test-concurrency=3 scripts/rust_history_restore_browser.mjs
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p2-05"></a>
 ## 2026-12-28 · P2-05 接入快照与历史续读
 
