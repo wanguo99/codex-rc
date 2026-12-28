@@ -501,8 +501,12 @@ def adapt(tests: Path):
         if path.name == "review-order-transitions.test.mjs":
             # The slot can be present a frame before order is painted.
             wait = "await slot.waitFor()"
-            if text.count(wait) != 1:
+            leave = "await p.mouse.move(p.viewportSize().width - 40, 300)"
+            if text.count(wait) != 1 or text.count(leave) != 1:
                 raise ValueError("Review row drag slot wait")
+            # rowDrag schedules subsequent placements on the next animation
+            # frame. Let it render before measuring, regardless of the value.
+            text = text.replace(leave, leave + "; await tick(p)")
             text = text.replace(
                 wait,
                 wait + "; await p.waitForFunction(() => "

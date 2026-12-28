@@ -117,3 +117,12 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 首批 48 个入口的 Python 和 Rust 各 285 场。Python 3,765 条检查涉及 520 个 W，Rust 2,817 条涉及 350 个 W。这里单独统计 [排序探针](../../scripts/frontend_acceptance/pair_probe.py)的拖动操作。Python 26 次 H114 返回 200，Rust 26 次返回 405，均核对后续权威顺序。另有 Python 受控模拟拒绝 26 次，不计入 Rust。拒绝时重新读取当前目标偏好，保留原行序，不宣告成功。
 
 [执行面板](../../scripts/frontend_acceptance/activity_outputs_pair.mjs)在窄屏 Firefox 首轮关闭时，视图已卸载，测试尚未观察到取消活动订阅的帧。改为等到对应次序的帧，再核对请求数、作用域、活动标记、订阅序号、按钮状态与原回复。双端三内核桌窄共 12 场通过。
+
+### 失效、退避和写入竞争补验
+
+- [扫描](../../scripts/frontend_acceptance/catalog_watch_pair.mjs)、[退避](../../scripts/frontend_acceptance/catalog_backoff_pair.mjs)、[写锁](../../scripts/frontend_acceptance/catalog_contention_pair.py)及[首读与翻页](../../scripts/frontend_acceptance/reader_loss_pair.mjs)双端各 24 场，Python 144 条检查涉及 12 个 W，Rust 129 条涉及 9 个 W。确认使用相同前端、合成账号、独立临时数据库和 SSH 夹具，按实际到达的分支记录。
+- W08-124 至 129 核对两个临时设备的共享扫描。最后一个工作台 WSS 离开后再取 5.6 秒窗口，Python 未新增扫描，Rust 在 SSH 存活时仍扫描。已加载集账号核验不完整时，Python 经 1、2、5、10、20 秒退避后降级，手工恢复并核对在途 H078。Rust 首次遇到相同结果即连接失败，未验证排队。
+- W09-246、247、249、250 在合成个人状态库施加排他锁。Python 的 H114、H074 均命中竞争，分别核对提交一次、延迟期间换号后整笔拒绝及持久记录。Rust 的 H114 返回 405，H074 在个人库仍占用时已提交，第二目标写前换号返回 409，不能证明延迟期间的复查。窄屏 Chromium 的 Rust 第二目标初次等待超时，原脚本独立复验通过。
+- W12-095 首读真实 404，错误行和选择同时撤下，仍可打开另一会话。W12-093 的初版翻页夹具曾移除全部请求头，Rust Chromium 一次未通过。[修订后](../../scripts/frontend_acceptance/expired_session_fixture.mjs)保留设备及其他原头，仅清空游标 GET 的临时登录 Cookie，收到真实 401 后在 H027 复查时撤销浏览器临时登录。双端 12 场均回到登录且只发一次游标请求。该操作故意控制浏览器身份，不代表生产会话自然过期。
+- 另补[重开](../../scripts/frontend_acceptance/reopen_pair.mjs)、[菜单修订](../../scripts/frontend_acceptance/menu_revision_pair.mjs)、[通知](../../scripts/frontend_acceptance/notification_retry_pair.mjs)与[搜索重试](../../scripts/frontend_acceptance/search_retry_pair.mjs)双端各 21 场，Python 156 条检查涉 26 个 W，Rust 114 条涉 19 个 W。H090 首次交付中断后只重试相同的只读查询一次。Rust 占位保留查询，未伪造命中。窄屏 WebKit 的 Python 独立复测有 2/4 次在打开搜索时报告页面尺寸错误，4 次业务断言都到达。已在主线与本次构建复现，留给 FE10.3 单独复验。
+- WebKit 历史拖动用例曾在移出落点后、切只读前读到旧占位序号。后续位移由 [rowDrag](../../frontend/src/shared/browser/rowDrag.ts) 合并到动画帧。[运行副本](../../scripts/frontend_acceptance/fixtures.py)按原 tick 等待渲染，再验证序号、只读切换提示和两个写入数为零。Chromium、Firefox 各 1 次，WebKit 连续 3 次，每次 7 项、68 个断言位置均通过。
