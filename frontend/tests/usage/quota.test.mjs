@@ -168,7 +168,7 @@ test('W20-060/062/064/065/113/241 a marked service placeholder clears stale valu
   })
   await page.evaluate(async () => {
     const { createApp, h } = window.Vue
-    const { ApiV2Adapter } = await import('/src/adapters/apiV2.ts')
+    const { ApiV2Adapter } = await import('/src/adapters/v2/workspace.ts')
     const { bindSessionDevice } = await import('/src/adapters/http/client.ts')
     const { useUsage, loadQuotaDetails } = await import('/src/features/usage/index.ts')
     const { default: Details } = await loadQuotaDetails()

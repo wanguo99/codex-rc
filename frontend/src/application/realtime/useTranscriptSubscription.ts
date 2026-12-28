@@ -27,9 +27,12 @@ export function useTranscriptSubscription(view: Transcript) {
     if (showExecution.value) executionSessions.value.delete(key)
     else executionSessions.value.add(key)
   }
+  function clearActivity() {
+    liveActivity.value = null
+  }
   function sync(force = false) {
     const scope = visibleKey.value ? view.selected.value : null
-    liveActivity.value = null
+    clearActivity()
     select?.(scope, !!scope && showExecution.value, force)
   }
   watch([visibleKey, showExecution], () => sync())
@@ -47,5 +50,5 @@ export function useTranscriptSubscription(view: Transcript) {
     select = subscribe
     sync()
   }
-  return { attach, receive, liveActivity, showExecution, toggleExecution }
+  return { attach, receive, liveActivity, clearActivity, showExecution, toggleExecution }
 }

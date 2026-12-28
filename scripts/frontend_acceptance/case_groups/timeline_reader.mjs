@@ -61,8 +61,8 @@ export async function entry(p) {
     return r.fulfill({ json: data })
   })
   await p.evaluate(async () => {
-    const { ApiV2Adapter } = await import('/src/adapters/apiV2.ts')
-    const { bindSessionDevice } = await import('/src/api.ts')
+    const { ApiV2Adapter } = await import('/src/adapters/v2/workspace.ts')
+    const { bindSessionDevice } = await import('/src/adapters/http/client.ts')
     bindSessionDevice('reader-fixture')
     window.readerAdapter = new ApiV2Adapter()
   })

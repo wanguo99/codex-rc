@@ -10,7 +10,7 @@ import {
 import { runCatalogRefresh, continueCatalog } from './catalogRefresh'
 import { loadedState, resultTarget, type useSessionCatalog, type SessionRowRef } from './sessionCatalogStore'
 import { useSessionPagination, type PaginationOptions } from './sessionPaginationStore'
-import type { CatalogSource } from './catalogSource'
+import type { CatalogSource } from '../../ports/catalog'
 
 type Access = {
   allowed: Set<string>

@@ -1,23 +1,16 @@
 import { ref } from 'vue'
 import { mergePages } from '../../domain/liveTranscript'
 import type { SessionRef } from '../../domain/scope'
+import type { TranscriptPort } from '../../ports/transcript'
 import type { HistoryPage } from '../../domain/session'
 
 export type ReadKind =
   'open' | 'rebind' | 'recover' | 'restore' | 'latest' | 'older' | 'sync' | 'gap' | 'bridge'
 
-type HistorySource = {
-  readTranscript(
-    ref: SessionRef,
-    query: { archived: boolean; cursor?: string; singleAttempt: boolean; onBusy(): void },
-    signal: AbortSignal,
-  ): Promise<HistoryPage>
-}
-
 /** One flight includes a first paint and any bounded follow-up reads. Polls
  * cannot replace explicit navigation. A cancelled flight never drains a newer queue. */
 export function useTranscriptReads(
-  source: HistorySource,
+  source: Pick<TranscriptPort, 'readTranscript'>,
   current: (scope: SessionRef, signal: AbortSignal) => boolean,
   received: (cursor?: string) => void,
 ) {

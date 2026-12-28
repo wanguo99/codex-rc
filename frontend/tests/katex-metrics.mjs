@@ -155,3 +155,22 @@ test('math CSS references every original WOFF2 face without embedding unused gly
     assert.deepEqual(Buffer.from(asset.source), original, name)
   }
 })
+
+test('production size selectors expand back to the exact ordered KaTeX rules', async () => {
+  const sheet = new URL('katex.min.css', import.meta.resolve('katex'))
+  const css = await readFile(sheet, 'utf8')
+  const plugin = config.plugins.find((item) => item.name === 'codex-rc-math-fonts')
+  const id = normalizePath(fileURLToPath(sheet))
+  const rules = css.match(/\.katex \.fontsize-ensurer\.reset-size\d+\.size\d+,[^{}]*\{[^{}]*\}/g)
+  assert.equal(rules.length, 11 * 11)
+  const source = rules.join('')
+  const result = plugin.transform(source, id)
+  const grouped = /\.katex :is\(\.fontsize-ensurer,\.katex-sizing\)(\.reset-size\d+\.size\d+)/g
+  assert.equal(result.match(grouped).length, rules.length)
+  assert.equal(result.replace(grouped, '.katex .fontsize-ensurer$1,.katex .katex-sizing$1'), source)
+  const different =
+    '.katex .fontsize-ensurer.reset-size1.size2,.katex .katex-sizing.reset-size1.size3{font-size:1em}'
+  assert.equal(plugin.transform(different, id), different)
+  assert.equal(plugin.transform('.custom ' + rules[0], id), '.custom ' + rules[0])
+  assert.equal(plugin.transform(source, 'unrelated.css'), undefined)
+})

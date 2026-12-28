@@ -46,6 +46,8 @@ const fromNavigation = existsSync(join(root, 'src', navigation))
 const outgoing = 'features/operations/outgoingMessages.ts'
 const fromPreviews = existsSync(join(root, 'src', outgoing))
 const separateVisibility = descriptor.scriptSetup.content.includes('const chatVisible =')
+const lifetime = 'workspace/runtime/workspaceLifetime.ts'
+const hasLifetime = existsSync(join(root, 'src', lifetime))
 const setup = [
   ...(fromNavigation
     ? [
@@ -63,6 +65,9 @@ const setup = [
         extract('', ['previews', 'retainOutgoing']),
       ]
     : []),
+  ...(hasLifetime
+    ? [extract(lifetime, ['useWorkspaceLifetime']), extract('', ['showToast']), "showToast('synthetic')"]
+    : []),
   extract('application/runtime/useEnvironmentRuntime.ts', ['useEnvironmentRuntime']),
   extract('application/runtime/useWorkspaceRuntime.ts', ['useWorkspaceRuntime']),
   extract('application/runtime/useWorkspaceRecovery.ts', ['useWorkspaceRecovery']),
@@ -78,8 +83,7 @@ const setup = [
     'liveActivity',
     'realtime',
     'mountWorkspace',
-    'pollWorkspace',
-    'releaseWorkspace',
+    ...(hasLifetime ? [] : ['pollWorkspace', 'releaseWorkspace']),
     'onMounted',
     'onBeforeUnmount',
   ]),
@@ -102,6 +106,14 @@ export function bindRuntime(t, context, events) {
     context.layoutMedia.matches = false
     context.window.matchMedia = () => context.layoutMedia
   }
+  if (hasLifetime) {
+    const schedule = context.window.setTimeout
+    context.window.setTimeout = (_, ms) => {
+      context.window.setTimeout = schedule
+      assert.equal(ms, 2400)
+      return context.toastTimer
+    }
+  }
   const { adapter } = context.props
   adapter.recovery = {
     observeReads(signal, lost, restored) {
@@ -118,6 +130,12 @@ export function bindRuntime(t, context, events) {
   })
   const bindings = {
     ...context,
+    commands: {
+      ...context.commands,
+      invalidateControl() {
+        context.commands.control.value = null
+      },
+    },
     positions: { retry: nothing },
     shallowRef: vue.shallowRef,
     observeViewport(update) {

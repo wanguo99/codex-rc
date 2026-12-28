@@ -1,4 +1,4 @@
-import type { ApiSchema } from '../api'
+import type { ApiSchema } from './v2/schema'
 import { parseOperationState, sameOperationId, type CommandRecord } from '../domain/operation'
 import {
   deleteBlockMessage,

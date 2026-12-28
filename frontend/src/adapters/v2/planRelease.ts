@@ -1,7 +1,9 @@
-import { request, type ApiSchema } from '../../api'
+import { request } from '../http/client'
+import type { ApiSchema } from './schema'
 import { isOperationId } from '../../domain/operation'
 import type { SessionRef } from '../../domain/scope'
-import { readOperation, submitOperation, threadPath } from '../apiV2'
+import { readOperation, submitOperation } from './operations'
+import { threadPath } from './requests'
 import { operationRecord } from '../operationReceipts'
 
 const path = (scope: SessionRef) => '/api/v2' + threadPath(scope) + '/plan-release'

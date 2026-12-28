@@ -16,8 +16,8 @@ test.after(() => vite.close())
 const { useSessionInteractions } = await vite.ssrLoadModule(
   '/src/features/interactions/useSessionInteractions.ts',
 )
-const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
-const { bindSessionDevice } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
+const { bindSessionDevice } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
 const { readInteractionRequests } = await vite.ssrLoadModule('/src/adapters/v2/interactions.ts')
 
 const east = { target: 'east', epoch: 'a', threadId: 'same' }
@@ -241,7 +241,7 @@ function http(t, reply) {
   const calls = []
   t.mock.method(globalThis, 'fetch', async (path, options) => {
     calls.push([path, options.method])
-    return reply(path)
+    return reply(path, options)
   })
   return calls
 }
@@ -542,9 +542,20 @@ test('W18-746–749 verify detail before control while operations and permission
   const signal = new AbortController().signal
   const start = Promise.withResolvers()
   const detail = Promise.withResolvers()
-  const operations = [{ id: 'local-journal' }]
-  const controls = []
-  const journals = []
+  const operations = [{ id: 'local-journal', action: 'message', state: 'confirmed', reviewed: false }]
+  const path = '/api/v2/targets/east/threads/same/'
+  const control = path + 'control'
+  const journal = '/api/v2/targets/east/operations?threadId=same'
+  const thread = {
+    id: east.threadId,
+    title: 'synthetic',
+    cwd: '.',
+    flags: [],
+    pendingCount: 1,
+    needsAttention: true,
+    canSend: false,
+  }
+  let hold
   const authorizations = []
   let environments = [{ target: east.target, manageable: true, connection: 'online' }]
   const value = {
@@ -556,17 +567,27 @@ test('W18-746–749 verify detail before control while operations and permission
     needsAttention: true,
     pending: [{ ...snapshot().pending[0], title: '输入', submitted: false }],
   }
-  const calls = http(t, async () => {
+  const calls = http(t, async (url, options) => {
+    if (hold?.path === url) {
+      hold.started.resolve(options.signal)
+      return new Promise((_, reject) =>
+        options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true }),
+      )
+    }
+    if (url === control) return Response.json({ targetId: east.target, epoch: east.epoch, thread })
+    if (url === journal)
+      return Response.json({
+        items: operations.map(({ id, ...item }) => ({
+          ...item,
+          targetId: east.target,
+          threadId: east.threadId,
+          operationId: id,
+        })),
+      })
+    assert.equal(url, path + 'interactions')
     start.resolve()
     await detail.promise
     return Response.json(value)
-  })
-  t.mock.method(adapter, 'readThreadControl', async (...args) => {
-    controls.push(args)
-  })
-  t.mock.method(adapter, 'readThreadOperations', async (...args) => {
-    journals.push(args)
-    return operations
   })
   t.mock.method(adapter, 'listEnvironments', async (...args) => {
     authorizations.push(args)
@@ -575,15 +596,21 @@ test('W18-746–749 verify detail before control while operations and permission
   const current = adapter.readInteractions(east, signal)
   await start.promise
   try {
-    assert.deepEqual(calls, [['/api/v2/targets/east/threads/same/interactions', 'GET']])
-    assert.deepEqual(controls, [])
-    assert.deepEqual(journals, [[east, signal]])
+    // Observe the actual HTTP boundary without relying on private adapter methods.
+    assert.deepEqual([...calls].sort(), [
+      [journal, 'GET'],
+      [path + 'interactions', 'GET'],
+    ])
+    assert.equal(
+      calls.some(([url]) => url === control),
+      false,
+    )
     assert.deepEqual(authorizations, [[signal]])
   } finally {
     detail.resolve()
   }
   const result = await current
-  assert.deepEqual(controls, [[east, signal]])
+  assert.deepEqual(calls.slice(2), [[control, 'GET']])
   assert.deepEqual(result.pending, value.pending)
   assert.deepEqual(result.operations, operations)
   assert.equal(result.permitted, true)
@@ -596,7 +623,18 @@ test('W18-746–749 verify detail before control while operations and permission
   }
   value.epoch = 'retired'
   await assert.rejects(adapter.readInteractions(east, signal), /变化/)
-  assert.equal(controls.length, 4)
+  assert.equal(calls.filter(([url]) => url === control).length, 4)
+  value.epoch = east.epoch
+  for (const path of [control, journal]) {
+    hold = { path, started: Promise.withResolvers() }
+    const controller = new AbortController()
+    const pending = adapter.readInteractions(east, controller.signal)
+    const active = await hold.started.promise
+    assert.equal(active.aborted, false)
+    controller.abort()
+    assert.equal(active.aborted, true)
+    await assert.rejects(pending)
+  }
 })
 
 test('W18-750–752 uncertain views create no drafts and unresolved operations block decisions', async (t) => {

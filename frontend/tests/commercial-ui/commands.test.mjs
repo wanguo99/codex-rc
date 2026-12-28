@@ -73,6 +73,25 @@ function workspace(t, port = {}) {
   return { reader, commands, messages, writes, dispose }
 }
 
+test('a disconnected control fails closed without submitting or reading until an explicit refresh', async (t) => {
+  let reads = 0
+  const { commands, writes } = workspace(t, {
+    async readCommandControl() {
+      reads++
+      return control
+    },
+  })
+  assert.equal(commands.canSend.value, true)
+  commands.invalidateControl()
+  await nextTick()
+  assert.equal(commands.control.value, null)
+  assert.equal(commands.canSend.value, false)
+  assert.deepEqual([reads, writes], [0, []])
+  await commands.refresh(true)
+  assert.equal(commands.canSend.value, true)
+  assert.deepEqual([reads, writes], [1, []])
+})
+
 for (const reason of ['reopened', 'discarded'])
   test('W17-052,120–126: an old send cannot outlive its input scope at preflight · ' + reason, async (t) => {
     const held = Promise.withResolvers()

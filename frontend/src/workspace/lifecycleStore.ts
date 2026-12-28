@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
-import type { LifecyclePort } from '../adapters/ports'
-import { ApiError, definitelyNotSent, opaqueId } from '../api'
+import type { LifecyclePort } from '../ports/lifecycle'
+import { ApiError, definitelyNotSent } from '../shared/requestFailure'
+import { opaqueId } from '../shared/browser/opaqueId'
 import { connectionText } from '../connectionText'
 import { operationBlocked, operationKey, sameOperationId } from '../domain/operation'
 import {

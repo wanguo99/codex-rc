@@ -1,6 +1,6 @@
 import { prepareSessionOrder, confirmSessionOrder } from '../../domain/sessionOrder'
 import { onBeforeUnmount, ref, shallowReactive } from 'vue'
-import type { CatalogFailure } from './catalogSource'
+import type { CatalogFailure } from '../../ports/catalog'
 import type { SessionRowRef as Row } from './sessionCatalogStore'
 import { scopeKey, sessionRefKey, type SessionRef, type EnvironmentScope as Scope } from '../../domain/scope'
 import {

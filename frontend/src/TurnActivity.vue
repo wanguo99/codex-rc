@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import type { ContentField } from './domain/session'
+import type { ActivityPage, ContentField, Item, ItemContentPage } from './domain/session'
 import { useTemplateRef } from 'vue'
 import { useTurnActivity } from './features/activity'
 import ChatItem from './ChatItem.vue'
-import type { Item, ActivityPage, ItemContentPage } from './types'
 
 const props = defineProps<{
   connected: boolean

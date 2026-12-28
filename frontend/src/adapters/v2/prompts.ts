@@ -1,4 +1,4 @@
-import { request, READ_CONNECTION_RESTORED } from '../../api'
+import { request, READ_CONNECTION_RESTORED } from '../http/client'
 import type { PromptPort, PromptSnapshot } from '../../ports/prompts'
 
 const endpoint = '/api/v2/prompts'

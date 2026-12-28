@@ -1,5 +1,6 @@
 import { notificationLink } from '../../domain/scope'
-import { request, deviceLifetime, type ApiSchema } from '../../api'
+import { request, deviceLifetime } from '../http/client'
+import type { ApiSchema } from './schema'
 import type { NotificationPort, NotificationChange } from '../../ports/notifications'
 
 const path = '/api/v2/notifications'

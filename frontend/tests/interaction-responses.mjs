@@ -22,8 +22,8 @@ const { InteractionChanged, reuseInteractionSnapshot } = await vite.ssrLoadModul
 )
 const { useDockDelivery } = await vite.ssrLoadModule('/src/features/interactions/useDockDelivery.ts')
 const { interactionKey, sessionRefKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
-const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
-const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
+const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
 const east = { target: 'east', epoch: 'one', threadId: 'shared' }
 const west = { ...east, target: 'west' }
 const id = 'a'.repeat(32)

@@ -10,6 +10,14 @@ import { compileTemplate, parse } from 'vue/compiler-sfc'
 const extensions = ['.ts', '.vue', '.tsx', '.js', '.mjs']
 const sourceRoot = fileURLToPath(new URL('../src/', import.meta.url))
 const budget = new URL('../tests/fixtures/architecture-budget.json', import.meta.url)
+const retired = new Set([
+  'api.ts',
+  'types.ts',
+  'adapters/apiV2.ts',
+  'adapters/ports.ts',
+  'workspace/readFailure.ts',
+])
+const composition = new Set(['app/RcApp.vue', 'app/SessionWorkspace.ts', 'app/useManagement.ts'])
 const transports = new Set(['request', 'getWhenAvailable', 'uploadFile'])
 const network = new Set(['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest', 'sendBeacon'])
 const browser = new Set([
@@ -105,11 +113,12 @@ export function inspect(files) {
   const graph = new Map([...files.keys()].map((file) => [file, new Set()]))
   for (const [file, raw] of files) {
     const layer = file.split('/')[0]
-    const adapter = layer === 'adapters' || file === 'api.ts'
+    const adapter = layer === 'adapters'
     const add = (kind) => {
       const key = file + ' :: ' + kind
       counts.set(key, (counts.get(key) ?? 0) + 1)
     }
+    if (retired.has(file)) add('retired entry')
     const tree = ts.createSourceFile(
       file,
       script(file, raw),
@@ -140,21 +149,21 @@ export function inspect(files) {
         add('private feature import ' + target)
       if (layer === 'domain' && (other !== 'domain' || target.endsWith('.vue')))
         add('domain dependency ' + target)
-      else if (!adapter && target === 'generated-api-v2.ts') add('generated DTO')
+      else if (file !== 'adapters/v2/schema.ts' && target === 'generated-api-v2.ts') add('generated DTO')
       if (
         adapter &&
         (['app', 'application', 'auth', 'features', 'workspace'].includes(other) || target.endsWith('.vue'))
       )
         add('adapter dependency ' + target)
       if (layer === 'ports' && !['ports', 'domain'].includes(other)) add('port dependency ' + target)
-      // The application root wires adapters once. Existing workspace and
-      // standalone Vue views should drop their concrete dependencies over time.
+      // Concrete bindings are confined to app composition, including type
+      // imports. The bootstrap only checks deployment compatibility.
       if (
         other === 'adapters' &&
-        runtime &&
         !adapter &&
-        file !== 'app/RcApp.vue' &&
-        (layer === 'workspace' || file.endsWith('.vue'))
+        !composition.has(file) &&
+        !(file === 'startApp.ts' && target === 'adapters/deployment.ts') &&
+        !['domain', 'ports', 'application', 'shared', 'features', 'auth'].includes(layer)
       )
         add('concrete adapter ' + target)
       if (

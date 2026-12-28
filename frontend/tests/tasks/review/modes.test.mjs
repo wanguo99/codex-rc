@@ -119,11 +119,15 @@ test('W19-533 a late confirmed change from another selection does not consume th
     control.value.thread.collaborationMode = 'plan'
     writes[1].resolve(true)
     await nextTick()
-    return [prior, writes.map((w) => w.command.expectedModeRevision), plan.notice.value]
+    const firstNotice = plan.notice.value
+    plan.dismissNotice()
+    await nextTick()
+    return [prior, writes.map((w) => w.command.expectedModeRevision), firstNotice, plan.notice.value]
   })
   assert.deepEqual(result[0], [true, '', 1])
   assert.deepEqual(result[1], ['one', 'two'])
   assert.match(result[2], /其他客户端也会切到 Plan/)
+  assert.equal(result[3], '')
 })
 
 test('W19-168 legacy copy success and failure restore focus and selection without leaving the fallback field', async (t) => {

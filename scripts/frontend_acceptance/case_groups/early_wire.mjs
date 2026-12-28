@@ -14,7 +14,7 @@ export function binding(report) {
 }
 export async function cleanup(results, p) {
   const extra = await p.evaluate(async () => {
-    const api = await import('/src/api.ts')
+    const api = await import('/src/adapters/http/client.ts')
     const pending = []
     const before = window.setTimeout,
       after = window.clearTimeout
@@ -93,7 +93,7 @@ export async function cleanup(results, p) {
 }
 export async function summaries(p, results) {
   const outcomes = await p.evaluate(async () => {
-    const { ApiV2Adapter } = await import('/src/adapters/apiV2.ts')
+    const { ApiV2Adapter } = await import('/src/adapters/v2/workspace.ts')
     const adapter = new ApiV2Adapter()
     const signal = new AbortController().signal
     const scope = { target: 'east', epoch: 'e', threadId: 'a' }

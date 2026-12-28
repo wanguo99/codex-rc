@@ -58,7 +58,7 @@ test('W19-099/100/101 a busy retry keeps the same child and cursor, denial drops
   const earlier = button(page, '加载更早消息')
   await earlier.click()
   await page.evaluate(async () => {
-    const { ApiError } = await import('/src/api.ts')
+    const { ApiError } = await import('/src/adapters/http/client.ts')
     task.reads[2].reject(new ApiError('暂时繁忙', 429))
   })
   await page.getByRole('alert').waitFor()

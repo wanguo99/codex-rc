@@ -1,7 +1,9 @@
-import { request, type ApiSchema } from '../../api'
+import { request } from '../http/client'
+import type { ApiSchema } from './schema'
 import type { EnvironmentScope } from '../../domain/scope'
 import { isOperationId } from '../../domain/operation'
-import { readOperation, reviewOperation, submitOperation, targetPath } from '../apiV2'
+import { readOperation, reviewOperation, submitOperation } from './operations'
+import { targetPath } from './requests'
 import { operationRecord } from '../operationReceipts'
 
 export type PlanTool = ApiSchema<'PlanToolView'>

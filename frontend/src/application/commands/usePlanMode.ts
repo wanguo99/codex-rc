@@ -33,13 +33,16 @@ export function usePlanMode(
   const changing = ref(false)
   const starting = ref(false)
   const notice = ref('')
+  function dismissNotice() {
+    notice.value = ''
+  }
   let hinted = false
   let selection = new AbortController()
   onBeforeUnmount(() => selection.abort())
   watch(
     () => checkedThread()?.collaborationMode,
     (mode) => {
-      if (mode !== 'plan' && notice.value === introduction) notice.value = ''
+      if (mode !== 'plan' && notice.value === introduction) dismissNotice()
     },
   )
   watch(
@@ -47,7 +50,7 @@ export function usePlanMode(
     () => {
       selection.abort()
       selection = new AbortController()
-      notice.value = ''
+      dismissNotice()
     },
     { flush: 'sync' },
   )
@@ -73,7 +76,7 @@ export function usePlanMode(
     const token = selection
     const mode = thread.collaborationMode === 'plan' ? 'default' : 'plan'
     changing.value = true
-    notice.value = ''
+    dismissNotice()
     try {
       const success = await commands.submit(
         {
@@ -121,7 +124,7 @@ export function usePlanMode(
     const token = selection
     const leaving = original.collaborationMode === 'plan'
     starting.value = true
-    notice.value = ''
+    dismissNotice()
     try {
       if (leaving) {
         const ok = await commands.submit(
@@ -197,5 +200,5 @@ export function usePlanMode(
       },
     }
   })
-  return { control, starting, notice, startPlan, requestKind }
+  return { control, starting, notice, dismissNotice, startPlan, requestKind }
 }

@@ -13,7 +13,7 @@ const server = await createServer({
 })
 test.after(() => server.close())
 const { useTranscriptReader } = await server.ssrLoadModule('/src/workspace/transcriptStore.ts')
-export const { ApiError } = await server.ssrLoadModule('/src/api.ts')
+export const { ApiError } = await server.ssrLoadModule('/src/adapters/http/client.ts')
 export const scope = { target: 'east', epoch: 'one', threadId: 'shared' }
 export const mark = { turn: 'old', item: 'old', width: 360, block: 0, fraction: 0, offset: 0, pages: 2 }
 export const item = (id) => ({ id, type: 'agentMessage', text: id })

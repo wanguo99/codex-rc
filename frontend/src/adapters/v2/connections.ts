@@ -1,4 +1,6 @@
-import { opaqueId, request, type ApiSchema } from '../../api'
+import { opaqueId } from '../../shared/browser/opaqueId'
+import { request } from '../http/client'
+import type { ApiSchema } from './schema'
 import { sameOperationId } from '../../domain/operation'
 import type {
   Candidate,

@@ -1,0 +1,354 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createServer } from 'vite'
+import { effectScope } from 'vue'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true, watch: null, ws: false },
+  appType: 'custom',
+  logLevel: 'silent',
+})
+test.after(() => server.close())
+const { useWorkspaceLifetime } = await server.ssrLoadModule('/src/workspace/runtime/workspaceLifetime.ts')
+const { useWorkspaceRuntime } = await server.ssrLoadModule('/src/application/runtime/useWorkspaceRuntime.ts')
+const { useWorkspaceInvalidation } = await server.ssrLoadModule(
+  '/src/workspace/runtime/workspaceInvalidation.ts',
+)
+const { useEnvironmentRuntime } = await server.ssrLoadModule(
+  '/src/application/runtime/useEnvironmentRuntime.ts',
+)
+const { useSessionCatalog } = await server.ssrLoadModule('/src/features/catalog/sessionCatalogStore.ts')
+const { useSessionDrafts } = await server.ssrLoadModule('/src/features/composer/draftsStore.ts')
+
+const first = { target: 'a', epoch: 'one', threadId: 'shared' }
+const other = { ...first, target: 'b' }
+const ref = (value) => ({ value })
+function lifetime(t) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  globalThis.window = globalThis
+  globalThis.document = { visibilityState: 'visible' }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.document
+  })
+  const events = []
+  const add =
+    (key) =>
+    (...args) =>
+      events.push([key, ...args])
+  const owners = {
+    retryMutes: add('mutes'),
+    transcriptSync: { poll: add('transcript') },
+    schedule: add('schedule'),
+    quotaRecovery: ref(undefined),
+    commands: { refresh: add('control') },
+    pullUsage: add('usage'),
+    catalog: ref([{ kind: 'ready', page: first }, { kind: 'ready', page: other }, { kind: 'loading' }]),
+    versions: ref({ a: { epoch: 'one' }, b: { epoch: 'one', preferencesRevision: 0 } }),
+    prefs: { pull: add('prefs') },
+    cancelPendingReads: add('pending'),
+    cancelPagination: add('paging'),
+    usage: { prune: add('prune') },
+    reader: { reset: add('reset') },
+    realtime: { stop: add('stop') },
+  }
+  const life = useWorkspaceLifetime(() => owners)
+  return { ...life, events, owners, tick: (ms) => t.mock.timers.tick(ms) }
+}
+test('a replacement notice owns its full timeout and expires without touching other resources', (t) => {
+  const { showToast, toast, tick, events } = lifetime(t)
+  showToast('first')
+  tick(2200)
+  showToast('second')
+  tick(2399)
+  assert.equal(toast.value, 'second')
+  tick(1)
+  assert.equal(toast.value, '')
+  assert.deepEqual(events, [])
+})
+test('poll only retrieves preferences when their revision is absent and quota when requested', (t) => {
+  const { pollWorkspace, owners, events } = lifetime(t)
+  pollWorkspace()
+  assert.deepEqual(events.splice(0), [['mutes'], ['transcript'], ['schedule'], ['prefs', first, 0, true]])
+  owners.quotaRecovery.value = 'waiting'
+  owners.versions.value.a.preferencesRevision = 1
+  pollWorkspace()
+  assert.deepEqual(events, [['mutes'], ['transcript'], ['schedule'], ['control'], ['usage']])
+})
+test('stop aborts active I/O before release and cannot restart polling or notifications', async (t) => {
+  const { releaseWorkspace, pollWorkspace, showToast, toast, tick, events } = lifetime(t)
+  const gate = Promise.withResolvers()
+  const runtime = useWorkspaceRuntime({
+    mount(signal) {
+      signal.addEventListener('abort', () => events.push(['detach']))
+    },
+    begin() {},
+    read(signal) {
+      signal.addEventListener('abort', () => events.push(['abort']))
+      return gate.promise
+    },
+    poll: pollWorkspace,
+    probing: () => false,
+    finish: () => assert.fail('stopped read published a result'),
+    report: () => assert.fail('stopped read emitted an error'),
+    release: releaseWorkspace,
+  })
+  runtime.start()
+  showToast('before')
+  runtime.stop()
+  gate.reject(new Error('late read'))
+  await gate.promise.catch(() => {})
+  releaseWorkspace()
+  showToast('late')
+  pollWorkspace()
+  tick(30000)
+  assert.equal(toast.value, 'before')
+  assert.deepEqual(events, [
+    ['detach'],
+    ['abort'],
+    ['pending'],
+    ['paging'],
+    ['prune', []],
+    ['reset'],
+    ['stop'],
+  ])
+})
+
+const renewed = { ...first, epoch: 'two' }
+const sibling = { ...first, threadId: 'kept' }
+function invalidation(t) {
+  const events = []
+  const add =
+    (key) =>
+    (...args) =>
+      events.push([key, ...args])
+  const effects = effectScope()
+  t.after(() => effects.stop())
+  const drafts = effects.run(() => useSessionDrafts(() => 'synthetic-account'))
+  const projection = useSessionCatalog((name) => name)
+  const scopes = [first, sibling, other, renewed]
+  const refs = [first, other, renewed]
+  projection.catalog.value = refs.map(({ target, epoch }) => ({
+    kind: 'ready',
+    page: {
+      target,
+      epoch,
+      loadedIds: ['shared', 'kept'],
+      rows: ['shared', 'kept'].map((id) => ({ id, terminalSlots: 1 })),
+    },
+  }))
+  projection.restoredRow.value = { ...first, thread: { id: 'shared', terminalSlots: 2 } }
+  const pending = ref(
+    refs.map(({ target, epoch }) => ({
+      target,
+      epoch,
+      items: [{ threadId: 'shared' }, { threadId: 'kept' }],
+    })),
+  )
+  for (const item of scopes) {
+    drafts.updateDraft(item, 'synthetic')
+    assert.equal(drafts.draft(item), 'synthetic')
+  }
+  const outgoing = ref(scopes)
+  const selected = ref(first)
+  const saved = ref(first)
+  const runtime = {
+    active: true,
+    cancel: add('cancel'),
+    schedule: add('schedule'),
+    refresh: add('refresh'),
+    stop() {
+      this.active = false
+      events.push(['stop'])
+    },
+  }
+  const reader = {
+    selected,
+    flushPosition: add('flush'),
+    clearCache: add('cache'),
+    reset: add('reset'),
+    forget: add('forget'),
+    revoke: add('revoke'),
+  }
+  const methods = useWorkspaceInvalidation(() => owners)
+  const environment = useEnvironmentRuntime({}, methods.discardInputs)
+  environment.environments.value = [first, other].map(({ target }) => ({ target, manageable: true }))
+  const owners = {
+    runtime,
+    reader,
+    environment,
+    projection,
+    drafts,
+    pending,
+    error: ref(''),
+    prefs: { prune: add('prefs'), pull: add('read') },
+    retainOutgoing(keep) {
+      outgoing.value = outgoing.value.filter((item) => keep?.(item))
+    },
+    pendingSession: () => saved.value,
+    dismissOpenSession: add('dismiss'),
+    denyPendingTarget: add('deny-index'),
+    forgetTerminal: add('terminal'),
+    forgetTerminalTarget: add('terminals'),
+    forgetUsage: add('usage'),
+    invalidateAttachmentReads: add('attachments'),
+    cancelProjectUpload: add('cancel-upload'),
+    clearRetry: add('retry'),
+    clearAppearance: add('appearance'),
+    clearInteractionPresentation: add('interactions'),
+    clearLocator: add('locator'),
+    expired: add('expired'),
+  }
+  return { ...methods, ...owners, saved, selected, outgoing, events }
+}
+
+test('query reset drops the current catalog only, preserving restored rows, pending work and local drafts', (t) => {
+  const { projection, pending, outgoing, drafts, events } = invalidation(t)
+  const before = [projection.restoredRow.value, pending.value, outgoing.value]
+  assert.ok(projection.catalog.value.length)
+  projection.resetCatalog()
+  assert.deepEqual(projection.catalog.value, [])
+  assert.deepEqual([projection.restoredRow.value, pending.value, outgoing.value], before)
+  assert.equal(drafts.draft(first), 'synthetic')
+  assert.deepEqual(events, [])
+})
+
+test('explicit local clearing flushes positions before clearing history and refreshes without signing out', (t) => {
+  const { clearDeviceData, events, drafts, outgoing, runtime } = invalidation(t)
+  globalThis.history = {
+    state: { codexRcReadingPositions: [{ id: 'synthetic' }], unrelated: true },
+    replaceState(next) {
+      events.push(['history'])
+      this.state = next
+    },
+  }
+  t.after(() => {
+    delete globalThis.history
+  })
+  clearDeviceData()
+  assert.deepEqual(history.state, { codexRcReadingPositions: [], unrelated: true })
+  assert.equal(runtime.active, true)
+  assert.equal(drafts.hasDraft(), false)
+  assert.deepEqual(outgoing.value, [])
+  assert.deepEqual(events, [
+    ['flush'],
+    ['cache'],
+    ['history'],
+    ['dismiss'],
+    ['attachments'],
+    ['appearance'],
+    ['prefs', []],
+    ['refresh'],
+  ])
+})
+test('identity expiry stops first, drops private drafts and presentation, and emits once', (t) => {
+  const { expire, events, drafts, outgoing, runtime } = invalidation(t)
+  const late = drafts.freeze(first)
+  expire()
+  expire()
+  assert.equal(runtime.active, false)
+  assert.equal(late.restore(), false)
+  assert.equal(drafts.hasDraft(), false)
+  assert.deepEqual(outgoing.value, [])
+  assert.deepEqual(events, [['stop'], ['cache'], ['prefs', []], ['interactions'], ['expired']])
+})
+test('account change removes terminal previews and rejected uploads on that target despite a stable epoch', (t) => {
+  const { environment, drafts, projection, events, outgoing } = invalidation(t)
+  const late = drafts.freeze(first)
+  environment.observeAccount(first, 'before')
+  environment.observeAccount(first, 'before')
+  assert.deepEqual(events, [])
+  environment.observeAccount(first, 'after')
+  assert.equal(late.restore(), false)
+  assert.equal(drafts.draft(sibling), '')
+  assert.equal(drafts.draft(renewed), '')
+  assert.equal(drafts.draft(other), 'synthetic')
+  assert.deepEqual(outgoing.value, [other])
+  assert.equal(projection.currentRow(first).thread.terminalSlots, undefined)
+  assert.equal(projection.currentRow(renewed).thread.terminalSlots, undefined)
+  assert.equal(projection.restoredRow.value.thread.terminalSlots, undefined)
+  assert.equal(projection.currentRow(other).thread.terminalSlots, 1)
+  assert.deepEqual(events, [
+    ['terminals', 'a'],
+    ['usage', 'a'],
+    ['attachments'],
+    ['cancel-upload'],
+    ['retry'],
+  ])
+})
+test('denial during a live refresh cancels first and dismisses only the affected locator', (t) => {
+  const { denyLiveTarget, projection, events, outgoing, drafts } = invalidation(t)
+  denyLiveTarget('a')
+  assert.equal(projection.currentRow(first), undefined)
+  assert.equal(projection.currentRow(renewed), undefined)
+  assert.equal(projection.currentRow(other).target, 'b')
+  assert.deepEqual(projection.catalog.value.at(-1), { kind: 'unavailable', target: 'a' })
+  assert.equal(drafts.draft(other), 'synthetic')
+  assert.deepEqual(outgoing.value, [other])
+  assert.deepEqual(events, [
+    ['cancel'],
+    ['terminals', 'a'],
+    ['usage', 'a'],
+    ['attachments'],
+    ['cancel-upload'],
+    ['retry'],
+    ['deny-index', 'a'],
+    ['reset'],
+    ['dismiss'],
+    ['schedule'],
+  ])
+})
+test('a failed page on the other target leaves the selected input, active upload and locator alone', (t) => {
+  const { clearDeniedTarget, projection, events, outgoing, drafts } = invalidation(t)
+  const manageable = new Set(['a', 'b'])
+  clearDeniedTarget('b', manageable)
+  assert.deepEqual([...manageable], ['a'])
+  assert.equal(projection.currentRow(first).thread.terminalSlots, 1)
+  assert.equal(projection.currentRow(other), undefined)
+  assert.equal(drafts.draft(first), 'synthetic')
+  assert.deepEqual(outgoing.value, [first, sibling, renewed])
+  assert.deepEqual(events, [
+    ['terminals', 'b'],
+    ['usage', 'b'],
+    ['deny-index', 'b'],
+  ])
+})
+test('per-thread revocation only erases that exact target, epoch and raw ID from all projections', (t) => {
+  const { forgetForbidden, projection, events, outgoing, drafts, pending, error } = invalidation(t)
+  const late = drafts.freeze(first)
+  forgetForbidden(first)
+  assert.equal(projection.restoredRow.value, null)
+  assert.equal(projection.currentRow(first), undefined)
+  assert.equal(late.restore(), false)
+  assert.deepEqual(
+    projection.catalog.value.map(({ page }) => page.loadedIds),
+    [['kept'], ['shared', 'kept'], ['shared', 'kept']],
+  )
+  assert.deepEqual(
+    pending.value.map((index) => index.items.map((item) => item.threadId)),
+    [['kept'], ['shared', 'kept'], ['shared', 'kept']],
+  )
+  assert.deepEqual(outgoing.value, [sibling, other, renewed])
+  for (const item of outgoing.value) {
+    assert.equal(drafts.draft(item), 'synthetic')
+    assert.equal(projection.currentRow(item).loaded, true)
+  }
+  assert.match(error.value, /授权已变化/)
+  assert.deepEqual(events, [['locator', first], ['revoke', first], ['terminal', first], ['schedule']])
+})
+
+for (const action of ['rename', 'archive', 'unarchive', 'delete']) {
+  test('confirmed ' + action + ' prunes only the intended session state', (t) => {
+    const { applyLifecycleResult, projection, events, outgoing, drafts } = invalidation(t)
+    applyLifecycleResult(first, action)
+    const ids = projection.catalog.value[0].page.rows.map((item) => item.id)
+    assert.deepEqual(ids, action === 'rename' ? ['shared', 'kept'] : ['kept'])
+    assert.equal(drafts.draft(first), action === 'delete' ? '' : 'synthetic')
+    assert.equal(drafts.draft(other), 'synthetic')
+    assert.equal(outgoing.value.includes(first), action !== 'delete')
+    const expected = action === 'rename' ? [] : [['forget', first], ['reset']]
+    if (action === 'delete') expected.push(['read', first, 0, true])
+    assert.deepEqual(events, expected)
+  })
+}

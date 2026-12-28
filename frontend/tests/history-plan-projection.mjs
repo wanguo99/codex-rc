@@ -12,9 +12,9 @@ const vite = await createServer({
   logLevel: 'silent',
 })
 test.after(() => vite.close())
-const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
-const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
-const { normalizeHistoryPage } = await vite.ssrLoadModule('/src/types.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
+const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
+const { normalizeHistoryPage } = await vite.ssrLoadModule('/src/adapters/v2/sessions.ts')
 const { parseLiveTranscript } = await vite.ssrLoadModule('/src/adapters/events/frames.ts')
 const scope = { target: 'fixture', threadId: 'session', epoch: 'first' }
 const address = { targetId: scope.target, threadId: scope.threadId, epoch: scope.epoch }

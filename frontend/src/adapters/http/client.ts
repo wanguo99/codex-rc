@@ -1,3 +1,4 @@
+import { readRetryDelay } from '../../shared/requestFailure'
 import { reserveRead } from './readSlots'
 import { ApiError, beforeDispatch, decodeReply, sessionPath, unverified } from './reply'
 export { ApiError, definitelyNotSent, isStubResponse } from './reply'
@@ -38,7 +39,6 @@ export const READ_CONNECTION_LOST = 'codex-rc:read-connection-lost'
 export const READ_CONNECTION_RESTORED = 'codex-rc:read-connection-restored'
 let readConnectionLost = false
 export const isTransientReadError = (error: unknown) => error instanceof ApiError && error.transientRead
-export { temporaryTranscriptFailure } from '../../shared/requestFailure'
 export function reportReadConnectionLoss() {
   if (readConnectionLost) return
   readConnectionLost = true
@@ -72,14 +72,6 @@ function delay(ms: number, signal?: AbortSignal) {
   })
 }
 
-// A full Web rate window also returns 429. Only read-slot contention
-// carries a short, explicit retry interval.
-export function readRetryDelay(error: unknown) {
-  if (!(error instanceof ApiError) || error.status !== 429 || error.stub) return
-  const wait = error.retryAfterMs
-  return wait && wait <= 3000 ? wait : undefined
-}
-
 // Only the explicitly selected workspace GETs may wait for a read slot.
 // Keep the original browser identity and the caller's deadline across retries.
 export async function getWhenAvailable<T>(
@@ -110,13 +102,6 @@ export async function getWhenAvailable<T>(
       await delay(wait + Math.floor(Math.random() * 150), signal)
     }
   }
-}
-
-export function opaqueId() {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join(
-    '',
-  )
 }
 
 let loginVersion = ''

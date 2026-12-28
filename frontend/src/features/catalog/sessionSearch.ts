@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
-import type { CatalogFailure } from './catalogSource'
+import type { CatalogFailure } from '../../ports/catalog'
 import type { HistorySearchPage } from '../../domain/session'
 import type { SessionRef } from '../../domain/scope'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'

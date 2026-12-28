@@ -20,11 +20,17 @@ from review_probes import DELIVERY, ENGINES, NOTICES, early_groups
 SUPPLEMENT = PROGRESS.with_name("frontend-fe10-1.jsonl")
 STATUSES = {"已验证通过", "部分验证", "存在功能差距", "仅静态核对", "环境受限", "测试异常"}
 RENAMED = {
+    "api.ts": "adapters/http/client.ts",
+    "apiV2.ts": "adapters/v2/workspace.ts",
     "appearanceStore.ts": "features/settings/useWorkspaceAppearance.ts",
+    "catalogSource.ts": "ports/catalog.ts",
     "planMode.ts": "application/commands/usePlanMode.ts",
+    "ports.ts": "ports/workspace.ts",
+    "readFailure.ts": "shared/readFailure.ts",
     "sessionInteractionStore.ts": "features/interactions/useSessionInteractions.ts",
     "sessionManagementStore.ts": "features/lifecycle/useSessionManagement.ts",
     "terminalWorkspace.ts": "features/terminal/useTerminalWorkspace.ts",
+    "types.ts": "adapters/v2/sessions.ts",
     "usageStore.ts": "features/usage/useUsage.ts",
 }
 

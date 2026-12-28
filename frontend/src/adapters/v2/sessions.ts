@@ -1,12 +1,10 @@
-import type { components } from './generated-api-v2'
+import type { ApiSchema } from './schema'
+import type { ActivityPage, HistoryPage, ItemContentPage, ThreadSummary, Turn } from '../../domain/session'
 
-import type { ThreadSummary, Turn, HistoryPage } from './domain/session'
-export * from './domain/session'
-
-export type WireThread = components['schemas']['ThreadSummary']
+type WireThread = ApiSchema<'ThreadSummary'>
 // Some H108 producers return stored proposals as raw plan items. Only
 // project unambiguous text. Never merge or choose among duplicate IDs.
-function historyReplies(items: components['schemas']['TurnView']['items']) {
+function historyReplies(items: ApiSchema<'TurnView'>['items']) {
   if (!items.some((item) => item.type === 'plan')) return items
   const counts = new Map<string, number>()
   for (const item of items) counts.set(item.id, (counts.get(item.id) ?? 0) + 1)
@@ -20,19 +18,25 @@ function historyReplies(items: components['schemas']['TurnView']['items']) {
       : item,
   )
 }
+function invalidItems(items: ApiSchema<'TurnView'>['items']) {
+  return (
+    !Array.isArray(items) ||
+    items.some((item) => typeof item.id !== 'string' || typeof item.type !== 'string')
+  )
+}
+
+function invalidCursor(cursor: unknown) {
+  return cursor != null && typeof cursor !== 'string'
+}
+
 export function normalizeHistoryPage(
-  wire: components['schemas']['TargetTranscript'],
+  wire: ApiSchema<'TargetTranscript'>,
   mainTranscript = false,
 ): HistoryPage {
   if (
     !Array.isArray(wire?.turns) ||
-    wire.turns.some(
-      (turn) =>
-        typeof turn.id !== 'string' ||
-        !Array.isArray(turn.items) ||
-        turn.items.some((item) => typeof item.id !== 'string' || typeof item.type !== 'string'),
-    ) ||
-    (wire.nextCursor != null && typeof wire.nextCursor !== 'string')
+    wire.turns.some((turn) => typeof turn.id !== 'string' || invalidItems(turn.items)) ||
+    invalidCursor(wire.nextCursor)
   )
     throw new Error('会话消息格式不兼容。')
   return {
@@ -45,20 +49,11 @@ export function normalizeHistoryPage(
     nextCursor: wire.nextCursor ?? null,
   }
 }
-export function normalizeActivityPage(
-  wire: components['schemas']['ActivityPage'],
-): import('./domain/session').ActivityPage {
-  if (
-    !Array.isArray(wire?.items) ||
-    wire.items.some((item) => typeof item.id !== 'string' || typeof item.type !== 'string') ||
-    (wire.nextCursor != null && typeof wire.nextCursor !== 'string')
-  )
-    throw new Error('执行记录格式不兼容。')
+export function normalizeActivityPage(wire: ApiSchema<'ActivityPage'>): ActivityPage {
+  if (invalidItems(wire?.items) || invalidCursor(wire.nextCursor)) throw new Error('执行记录格式不兼容。')
   return { items: wire.items, nextCursor: wire.nextCursor ?? null }
 }
-export function normalizeItemContent(
-  wire: components['schemas']['ItemContentResponse'],
-): import('./domain/session').ItemContentPage {
+export function normalizeItemContent(wire: ApiSchema<'ItemContentResponse'>): ItemContentPage {
   if (
     typeof wire?.text !== 'string' ||
     (wire.nextOffset != null && (!Number.isInteger(wire.nextOffset) || wire.nextOffset < 0))

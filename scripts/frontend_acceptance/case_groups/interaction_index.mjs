@@ -4,7 +4,7 @@ import { check } from './check.mjs'
 export async function subscriptions(page, legacy) {
   const outcome = await page.evaluate(async () => {
     const { createInteractionSnapshotReads } = await import('/src/application/interactions/index.ts')
-    const { ApiError } = await import('/src/api.ts')
+    const { ApiError } = await import('/src/adapters/http/client.ts')
     const { store, scope, read, data, index, pending, versions } = window.make()
     const [first, second] = await Promise.all([read(), read()])
     const detail = [first === second, first.drafts === second.drafts, first.pending[0].key]
@@ -147,7 +147,7 @@ export async function reuse(page) {
 
 export async function parallelIndex(page) {
   const observed = await page.evaluate(async () => {
-    const { bindSessionDevice } = await import('/src/api.ts')
+    const { bindSessionDevice } = await import('/src/adapters/http/client.ts')
     const { readPendingIndex } = await import('/src/adapters/v2/interactions.ts')
     const { store, data, pending, versions, scope, environments } = window.make()
     const west = { ...scope, target: 'west', epoch: 'w1' }
@@ -286,7 +286,7 @@ export async function verification(page, notes) {
 // Inspect the delay requested by the real HTTP client. Advance its retry without waiting wall time.
 export async function contention(page) {
   const results = await page.evaluate(async () => {
-    const { bindSessionDevice } = await import('/src/api.ts')
+    const { bindSessionDevice } = await import('/src/adapters/http/client.ts')
     const { readPendingIndex } = await import('/src/adapters/v2/interactions.ts')
     const native = window.fetch
     const schedule = window.setTimeout
@@ -408,7 +408,7 @@ export async function scheduling(page, actual) {
 }
 export async function authorization(page) {
   const outcomes = await page.evaluate(async () => {
-    const { ApiError } = await import('/src/api.ts')
+    const { ApiError } = await import('/src/adapters/http/client.ts')
     const checked = []
     for (const code of [401, 403, 404]) {
       const { data, store, scope, versions, pending } = window.make()

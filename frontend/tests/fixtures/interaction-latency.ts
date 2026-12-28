@@ -1,6 +1,6 @@
 import { createApp, h, ref } from 'vue'
 import { identityPort } from '../../src/adapters/v2/identity'
-import { ApiV2Adapter } from '../../src/adapters/apiV2'
+import { ApiV2Adapter } from '../../src/adapters/v2/workspace'
 import { type SessionRef } from '../../src/domain/scope'
 import type { OperationState } from '../../src/domain/operation'
 import { InteractionDock } from '../../src/features/interactions'
@@ -10,7 +10,7 @@ import '../../src/style.css'
 import '../../src/shared/styles/theme.css'
 import '../../src/workspace-ui.css'
 import { createSessionCoordinator } from '../../src/auth/sessionCoordinator'
-import { ApiError, bindSessionDevice, bindMutationReadiness, request } from '../../src/api'
+import { ApiError, bindSessionDevice, bindMutationReadiness, request } from '../../src/adapters/http/client'
 
 const adapter = new ApiV2Adapter()
 const auth = createSessionCoordinator(identityPort, bindSessionDevice)

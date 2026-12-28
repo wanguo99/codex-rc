@@ -6,19 +6,20 @@ const scan = (files) => inspect(new Map(Object.entries(files)))
 
 test('Vue script and template: aliased requests count separately, shadowed parameters do not', () => {
   const counts = scan({
-    'api.ts': 'export const request = () => fetch("/")',
+    'adapters/http/client.ts': 'export const request = () => fetch("/")',
     'Dialog.vue': `<script setup lang="ts">
-        import { request as send } from './api'
+        import { request as send } from './adapters/http/client'
         const local = (send: () => void) => send()
         const run = () => send()
       </script>
       <template><button @click="send()">Run</button></template>`,
   })
-  assert.deepEqual(counts, { 'Dialog.vue :: imports request': 1, 'Dialog.vue :: uses request': 2 })
-  assert.throws(
-    () => checkBudget(counts, { 'Dialog.vue :: imports request': 1, 'Dialog.vue :: uses request': 1 }),
-    /uses request/,
-  )
+  assert.deepEqual(counts, {
+    'Dialog.vue :: concrete adapter adapters/http/client.ts': 1,
+    'Dialog.vue :: imports request': 1,
+    'Dialog.vue :: uses request': 2,
+  })
+  assert.throws(() => checkBudget(counts, { ...counts, 'Dialog.vue :: uses request': 1 }), /uses request/)
   assert.throws(() => checkBudget({ 'Elsewhere.vue :: uses request': 1 }, counts), /Elsewhere/)
   checkBudget({ 'Dialog.vue :: uses request': 1 }, counts)
 })
@@ -103,37 +104,73 @@ test('unknown local dependencies and indirect HTTP imports cannot bypass the gua
   assert.throws(() => scan({ 'a.ts': "import './missing'" }), /unresolved local module/)
   assert.deepEqual(
     scan({
-      'api.ts': 'export function request() {}',
-      'other.ts': "import * as api from './api'; const load=()=>import(path)",
+      'adapters/http/client.ts': 'export function request() {}',
+      'other.ts': "import * as api from './adapters/http/client'; const load=()=>import(path)",
     }),
-    { 'other.ts :: indirect HTTP import': 1, 'other.ts :: unresolved dynamic import': 1 },
+    {
+      'other.ts :: concrete adapter adapters/http/client.ts': 1,
+      'other.ts :: indirect HTTP import': 1,
+      'other.ts :: unresolved dynamic import': 1,
+    },
   )
 })
 
 test('only the app root may wire a transport adapter into a view', () => {
   const counts = scan({
-    'adapters/apiV2.ts': 'export const request = () => fetch("/")',
-    'app/RcApp.vue': "<script setup>import { request } from '../adapters/apiV2'</script>",
-    'workspace/View.vue': "<script setup>import { request } from '../adapters/apiV2'</script>",
+    'adapters/v2/workspace.ts': 'export const request = () => fetch("/")',
+    'app/RcApp.vue': "<script setup>import { request } from '../adapters/v2/workspace'</script>",
+    'workspace/View.vue': "<script setup>import { request } from '../adapters/v2/workspace'</script>",
     'domain/data.ts': "const data=globalThis.localStorage.getItem('state')",
   })
   assert.deepEqual(counts, {
-    'workspace/View.vue :: concrete adapter adapters/apiV2.ts': 1,
+    'workspace/View.vue :: concrete adapter adapters/v2/workspace.ts': 1,
     'domain/data.ts :: browser localStorage': 1,
   })
 })
 
-test('direct calls to the extracted client consume the same budget as the public entry', () => {
+test('direct calls to the HTTP client count even outside views', () => {
   const counts = scan({
     'adapters/http/client.ts': 'export const request = () => fetch("/")',
     'panel.ts': "import { request as call } from './adapters/http/client'\ncall()",
     'auth/load.ts': "import { request } from '../adapters/http/client'\nrequest()",
   })
   assert.deepEqual(counts, {
+    'panel.ts :: concrete adapter adapters/http/client.ts': 1,
     'panel.ts :: imports request': 1,
     'panel.ts :: uses request': 1,
     'auth/load.ts :: upward dependency adapters/http/client.ts': 1,
     'auth/load.ts :: imports request': 1,
     'auth/load.ts :: uses request': 1,
+  })
+})
+
+test('the removed facades cannot reintroduce a transport, even under the former API entry', () => {
+  for (const file of ['types.ts', 'adapters/apiV2.ts', 'adapters/ports.ts', 'workspace/readFailure.ts']) {
+    assert.deepEqual(scan({ [file]: '' }), { [file + ' :: retired entry']: 1 })
+  }
+  assert.deepEqual(scan({ 'api.ts': 'fetch("/")' }), {
+    'api.ts :: retired entry': 1,
+    'api.ts :: network fetch': 1,
+  })
+})
+
+test('only the schema adapter names generated DTOs and only composition imports concrete adapters', () => {
+  const counts = scan({
+    'generated-api-v2.ts': '',
+    'adapters/v2/schema.ts': "export type { components } from '../../generated-api-v2'",
+    'adapters/v2/usage.ts': "import type { components } from '../../generated-api-v2'",
+    'adapters/deployment.ts': '',
+    'adapters/terminal.ts': '',
+    'app/SessionWorkspace.ts': "export { transport } from '../adapters/terminal'",
+    'app/useManagement.ts': "import '../adapters/v2/usage'",
+    'workspace/usage.ts': "import type { Usage } from '../adapters/v2/usage'",
+    'startApp.ts': "import './adapters/deployment'; import './adapters/v2/usage'",
+    'legacy.ts': "type Client = import('./adapters/terminal').Client",
+  })
+  assert.deepEqual(counts, {
+    'adapters/v2/usage.ts :: generated DTO': 1,
+    'workspace/usage.ts :: concrete adapter adapters/v2/usage.ts': 1,
+    'startApp.ts :: concrete adapter adapters/v2/usage.ts': 1,
+    'legacy.ts :: concrete adapter adapters/terminal.ts': 1,
   })
 })

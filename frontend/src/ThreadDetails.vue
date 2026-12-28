@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import type { ActivityPage, SessionDetails, ThreadSummary, Turn } from './domain/session'
 import { useThreadDetails } from './features/activity'
 import TurnActivity from './TurnActivity.vue'
-import type { ThreadSummary, Turn } from './types'
-import type { ActivityPage, SessionDetails } from './domain/session'
 const props = defineProps<{
   thread: ThreadSummary
   connected: boolean

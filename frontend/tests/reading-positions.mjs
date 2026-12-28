@@ -13,7 +13,7 @@ const vite = await createServer({
   logLevel: 'silent',
 })
 test.after(() => vite.close())
-const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+const { bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
 const { readingPort } = await vite.ssrLoadModule('/src/adapters/v2/reading.ts')
 const { readingPositions } = await vite.ssrLoadModule('/src/workspace/readingPositions.ts')
 const scope = { target: 'east', threadId: 'shared', epoch: 'one' }

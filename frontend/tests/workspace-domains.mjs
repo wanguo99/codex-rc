@@ -6,6 +6,7 @@
 import './workspace/personal-sync.mjs'
 import './workspace/account-forms.mjs'
 import './workspace/session-menu.mjs'
+import './workspace/session-menu-loading.mjs'
 import './workspace/catalog-refresh.mjs'
 import './workspace/catalog-availability.mjs'
 import './workspace/chat-refresh.mjs'

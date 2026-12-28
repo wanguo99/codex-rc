@@ -107,8 +107,8 @@ export async function control(page, seen) {
     ['first- second+ third- third- fourth-', false, null, ''],
   ])
   const snapshot = await page.evaluate(async () => {
-    const { ApiV2Adapter } = await import('/src/adapters/apiV2.ts')
-    const { bindSessionDevice } = await import('/src/api.ts')
+    const { ApiV2Adapter } = await import('/src/adapters/v2/workspace.ts')
+    const { bindSessionDevice } = await import('/src/adapters/http/client.ts')
     bindSessionDevice('synthetic')
     const owner = { target: 'east', threadId: 'active', epoch: 'current' }
     const thread = {

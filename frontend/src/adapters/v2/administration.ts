@@ -1,6 +1,8 @@
 import { check, text } from './managementValue'
 import { managementFailure } from './managementFailure'
-import { isStubResponse, request, type ApiSchema } from '../../api'
+import { isStubResponse } from '../http/reply'
+import { request } from '../http/client'
+import type { ApiSchema } from './schema'
 import type { AdministrationPort, ManagedUser, Ticket } from '../../ports/administration'
 
 const users = '/api/v2/admin/users'

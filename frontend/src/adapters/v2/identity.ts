@@ -1,12 +1,12 @@
 import { detectReplacement, notifyLoginChange, rememberDevice } from '../../browserLogin'
 import {
   request,
-  type ApiSchema as Schema,
   AUTH_EXPIRED,
   bindSessionDevice,
   bindMutationReadiness,
   resetReadConnection,
-} from '../../api'
+} from '../http/client'
+import type { ApiSchema as Schema } from './schema'
 import type { IdentityPort, AuthState, LoginInput, LogoutResult } from '../../ports/identity'
 
 // This exchange must still be possible after dropping the in-memory device

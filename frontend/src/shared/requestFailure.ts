@@ -41,3 +41,11 @@ export function temporaryTranscriptFailure(error: unknown): error is ApiError {
     (error.transientRead || error.status === 429 || error.status >= 500)
   )
 }
+
+// A full Web rate window also returns 429. Only read-slot contention
+// carries a short, explicit retry interval.
+export function readRetryDelay(error: unknown) {
+  if (!(error instanceof ApiError) || error.status !== 429 || error.stub) return
+  const wait = error.retryAfterMs
+  return wait && wait <= 3000 ? wait : undefined
+}

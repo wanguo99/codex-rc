@@ -1,4 +1,7 @@
-import { ApiError, isStubResponse, request, type ApiSchema } from '../../api'
+import { ApiError } from '../../shared/requestFailure'
+import { isStubResponse } from '../http/reply'
+import { request } from '../http/client'
+import type { ApiSchema } from './schema'
 import type { AccountPort, RecoverySettings } from '../../ports/account'
 
 const recovery = '/api/v2/auth/recovery-settings'

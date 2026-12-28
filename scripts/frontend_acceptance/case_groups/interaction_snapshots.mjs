@@ -133,8 +133,8 @@ export async function detail(p, found) {
 
 export async function wire(p) {
   const result = await p.evaluate(async () => {
-    const { bindSessionDevice } = await import('/src/api.ts')
-    const { ApiV2Adapter } = await import('/src/adapters/apiV2.ts')
+    const { bindSessionDevice } = await import('/src/adapters/http/client.ts')
+    const { ApiV2Adapter } = await import('/src/adapters/v2/workspace.ts')
     const adapter = new ApiV2Adapter()
     const ref = { target: 'east', epoch: 'e1', threadId: 't' }
     const base = '/api/v2/targets/east/threads/t'

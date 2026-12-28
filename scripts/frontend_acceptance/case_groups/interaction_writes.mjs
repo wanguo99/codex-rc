@@ -5,9 +5,9 @@ import { check } from './check.mjs'
 export async function commands(p) {
   const result = await p.evaluate(async () => {
     const { useCommands } = await import('/src/application/commands/index.ts')
-    const { ApiV2Adapter } = await import('/src/adapters/apiV2.ts')
+    const { ApiV2Adapter } = await import('/src/adapters/v2/workspace.ts')
     const { operationStorageKey } = await import('/src/browserStorage.ts')
-    const { bindSessionDevice, bindMutationReadiness } = await import('/src/api.ts')
+    const { bindSessionDevice, bindMutationReadiness } = await import('/src/adapters/http/client.ts')
     const { InteractionChanged } = await import('/src/domain/interactionWindows.ts')
     const { createApp, ref } = window.Vue
     const who = { principalId: 'fixture', workspaceId: 'demo', deviceId: 'synthetic' }

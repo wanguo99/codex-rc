@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import type { EnvironmentCatalogResult } from '../../domain/environment'
 import type { EnvironmentScope } from '../../domain/scope'
-import type { CatalogSource } from './catalogSource'
+import type { CatalogSource } from '../../ports/catalog'
 
 type Options = {
   catalog: Readonly<Ref<EnvironmentCatalogResult[]>>

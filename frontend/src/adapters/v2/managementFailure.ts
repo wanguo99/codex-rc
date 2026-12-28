@@ -1,4 +1,5 @@
-import { ApiError, isStubResponse } from '../../api'
+import { ApiError } from '../../shared/requestFailure'
+import { isStubResponse } from '../http/reply'
 
 export function managementFailure(error: unknown) {
   const status = error instanceof ApiError ? error.status : 0

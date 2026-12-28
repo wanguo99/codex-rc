@@ -15,26 +15,33 @@ export async function empty(p, scan, west) {
     [true, true, true, 0, []],
   )
 }
-export async function rescan(p, scan, pageOf) {
-  // The first partial result is published before its catalog refresh settles.
-  // Start recording the next action only when its button is actionable again.
-  await scan.click({ trial: true })
-  const calls = []
-  const onRequest = (request) => {
-    const match = /\/targets\/(east|west)\/(scan|active-threads|threads)$/.exec(
-      new URL(request.url()).pathname,
-    )
-    if (match) calls.push([match[1], request.method() + ' ' + match[2]])
-  }
-  p.on('request', onRequest)
-  try {
-    const [east, west] = await Promise.all([pageOf(p, 'east'), pageOf(p, 'west'), scan.click()])
-    const order = (target) => calls.filter(([id]) => id === target).map(([, method]) => method)
-    const expected = ['POST scan', 'GET active-threads', 'GET threads']
-    check('W08-039', [east.ok(), west.ok(), order('east'), order('west')], [true, true, expected, expected])
-  } finally {
-    p.off('request', onRequest)
-  }
+// Run the success case in its own verified catalog. The original partial
+// scan deliberately schedules a separate recovery read, which can arrive
+// between attaching this observer and the next button activation.
+export async function rescan(workbench, fixed, more, scan, pageOf) {
+  await workbench(async ({ page: p, commandWrites, lifecycleWrites }) => {
+    await more(p).waitFor()
+    const calls = []
+    const onRequest = (request) => {
+      const match = /\/targets\/(east|west)\/(scan|active-threads|threads)$/.exec(
+        new URL(request.url()).pathname,
+      )
+      if (match) calls.push([match[1], request.method() + ' ' + match[2]])
+    }
+    p.on('request', onRequest)
+    try {
+      const [east, west] = await Promise.all([pageOf(p, 'east'), pageOf(p, 'west'), scan(p).click()])
+      const order = (target) => calls.filter(([id]) => id === target).map(([, method]) => method)
+      const expected = ['POST scan', 'GET active-threads', 'GET threads']
+      check(
+        'W08-039',
+        [east.ok(), west.ok(), order('east'), order('west'), commandWrites, lifecycleWrites],
+        [true, true, expected, expected, [], []],
+      )
+    } finally {
+      p.off('request', onRequest)
+    }
+  }, fixed)
 }
 export async function denied(stage, endpoint, code, p, row, commands, life, input) {
   const ids = { 'active-threads': 'W08-033', 'threads?*': 'W08-034' }

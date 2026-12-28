@@ -12,11 +12,14 @@ import {
 import { useWorkspaceNotifications } from '../application/runtime/useWorkspaceNotifications'
 import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
 import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
+import { workspaceRefresh } from '../application/queries/workspaceRefresh'
+import { workspaceAccess } from '../application/queries/workspaceAccess'
 import { useTranscriptSync } from './transcriptSync'
 import { useTerminalWorkspace } from '../features/terminal'
 import type { TerminalPort } from '../ports/terminal'
 import { useTerminalEnabled } from '../shared/browser/deployment'
-import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
+import type { WorkspaceAdapter } from '../ports/workspace'
+import type { PendingIndexSnapshot } from '../ports/interactions'
 import { summarizeDeviceConnections, type DeviceConnectionState } from '../domain/environment'
 import { scopeKey, sessionKey, identityKey, type IdentityContext, type SessionRef } from '../domain/scope'
 import { exportLoadedTranscript } from '../transcript'
@@ -25,12 +28,11 @@ import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { useTranscriptSubscription } from '../application/realtime/useTranscriptSubscription'
 import { useWorkspaceRealtime } from '../application/realtime/useWorkspaceRealtime'
-import { clearReadingPositions, readingPositions } from './readingPositions'
-import { clearOpenSession, readOpenSession, saveOpenSession } from '../shared/browser/openSessionHistory'
+import { readingPositions } from './readingPositions'
+import { useSessionSelection } from './useSessionSelection'
 import {
   ComposerInput,
   recentInputs,
-  extendInputs,
   useSessionDrafts,
   useDraftRecovery,
   useAttachments,
@@ -56,12 +58,15 @@ import { ApiError, definitelyNotSent } from '../shared/requestFailure'
 import { SORT_OPTIONS, type SortMode } from '../domain/sessionSorting'
 import SessionRow from '../SessionRow.vue'
 import type { EnvironmentScope } from '../domain/scope'
-import type { LifecycleAction, LifecycleRecord } from '../domain/lifecycle'
+import type { LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
+import { loadTaskProgress } from '../features/tasks'
 import { useDialogLoader } from '../shared/ui/dialogLoader'
-import SessionManagement from './SessionManagement.vue'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import { useSessionDialogs } from './sessionDialogs'
+import { useWorkspaceInvalidation } from './runtime/workspaceInvalidation'
+import { useWorkspaceLifetime } from './runtime/workspaceLifetime'
+import { sessionQueries } from './runtime/sessionQueries'
 import { useSessionInspector } from './sessionInspector'
 import { operationSettled } from '../domain/operation'
 import {
@@ -108,7 +113,7 @@ import {
 } from '../features/lifecycle'
 import { matchesSession } from '../appearance'
 import { InteractionCenter, InteractionDock, useSessionInteractions } from '../features/interactions'
-import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from './readFailure'
+import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from '../shared/readFailure'
 
 const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 
@@ -152,6 +157,22 @@ defineSlots<{
   }): unknown
   connections(props: { mobile: boolean; enroll: boolean }): unknown
 }>()
+const { toast, showToast, pollWorkspace, releaseWorkspace } = useWorkspaceLifetime(() => ({
+  retryMutes,
+  transcriptSync,
+  schedule,
+  quotaRecovery,
+  commands,
+  pullUsage,
+  catalog,
+  versions,
+  prefs,
+  cancelPendingReads,
+  cancelPagination,
+  usage,
+  reader,
+  realtime,
+}))
 const settingsPanel = ref<'settings' | 'version'>()
 const {
   loaded: appearanceLoaded,
@@ -179,6 +200,7 @@ const {
   () => captureSessionAlerts(refs, pending),
   showToast,
 )
+const { bindSelection, pendingSession, dismissOpenSession } = useSessionSelection(props.identity)
 const {
   mobile,
   mobileChat,
@@ -229,13 +251,49 @@ const {
   },
   closeManagement: () => emit('closeConnections'),
   sessions() {
-    if (mobile.value || rememberedSession) dismissOpenSession()
+    if (mobile.value || pendingSession()) dismissOpenSession()
     sessionFilters.showDevices()
     showList()
   },
 })
 const headerActions = useTemplateRef<HTMLElement>('headerActions')
 const listNotice = useTemplateRef<HTMLElement>('listNotice')
+// Refresh and invalidation must update the same selection and target projections.
+const directoryOwners = () => ({
+  environment,
+  projection,
+  reader,
+  prefs,
+  drafts,
+  pending,
+  error,
+  pendingSession,
+  dismissOpenSession,
+  retainOutgoing,
+})
+const {
+  clearDeviceData,
+  expire,
+  discardInputs,
+  clearDeniedTarget,
+  denyLiveTarget,
+  forgetForbidden,
+  applyLifecycleResult,
+} = useWorkspaceInvalidation(() => ({
+  ...directoryOwners(),
+  runtime,
+  denyPendingTarget,
+  forgetTerminal,
+  forgetTerminalTarget,
+  forgetUsage: usage.forget,
+  invalidateAttachmentReads,
+  cancelProjectUpload,
+  clearRetry: () => (retryPrompt.value = null),
+  clearAppearance,
+  clearInteractionPresentation,
+  expired: () => emit('expired'),
+  clearLocator,
+}))
 const environment = useEnvironmentRuntime(props, discardInputs)
 const { environments, onlineEnvironments, environmentLoaded, versions, targetRevision } = environment
 const connected = computed(() => onlineEnvironments.value.length > 0)
@@ -247,7 +305,7 @@ const runtime = useWorkspaceRuntime({
   release: releaseWorkspace,
   probing: () => probing.value,
   begin: () => pausePaginationForRefresh(),
-  read: readWorkspace,
+  read: (signal) => readWorkspace(signal),
   finish: (success) => finishPaginationRefresh(success),
   defer: () => recovery.defer(),
   report,
@@ -279,7 +337,7 @@ const notifications = useWorkspaceNotifications({
     void refresh()
   },
   filter: (target) => (targetFilter.value = target),
-  open,
+  open: (row) => open(row),
 })
 defineExpose({
   refresh,
@@ -307,47 +365,18 @@ function closeCreate() {
   creationOpen.value = false
   void nextTick(() => listActions.value?.focusCreate())
 }
+const source = props.adapter
 const projection = useSessionCatalog(label)
-const {
-  catalog,
-  refs,
-  replaceCatalog,
-  restoredRow,
-  restoreRow,
-  currentRowScope,
-  currentRow,
-  rememberInputTimes,
-  inputTime,
-} = projection
+const { catalog, refs, currentRowScope, currentRow, inputTime } = projection
 const pending = ref<PendingIndexSnapshot[]>([])
-let rememberedSession = readOpenSession(props.identity)
-async function writeForTargets<T>(targets: EnvironmentScope[], send: () => Promise<T>) {
-  if (!writeReady() || !targets.every(currentRowScope)) throw new Error('身份或连接已变化。')
-  const result = await send()
-  if (!identityCurrent() || !targets.every(currentRowScope)) throw new Error('身份或连接已变化。')
-  return result
-}
-const prefs = useScopedPreferences(
-  {
-    async readPreferences(scope, signal) {
-      if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
-      const snapshot = await props.adapter.readPreferences(scope, signal)
-      if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
-      if (
-        scopeKey(snapshot) === scopeKey(scope) &&
-        currentRowScope(scope) &&
-        (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
-      )
-        observeInputAccount(scope, snapshot.scope)
-      return snapshot
-    },
-    writePreferences: (current, data) =>
-      writeForTargets([current], () => props.adapter.writePreferences(current, data)),
-    writeSessionOrder: (pinned, order) =>
-      writeForTargets([...order.keys()], () => props.adapter.writeSessionOrder(pinned, order)),
-  },
-  catalogFailure,
-)
+const access = workspaceAccess(source, {
+  identityCurrent,
+  writeReady,
+  currentRowScope,
+  versions,
+  observeInputAccount,
+})
+const prefs = useScopedPreferences(access.preferences, catalogFailure)
 // Publish live data immediately, but wait for this account's first ordering
 // before showing a new connection in the list. Failed reads fall back to the catalog.
 const preparingTargets = computed(
@@ -365,9 +394,7 @@ const recovery = useWorkspaceRecovery(props.adapter.recovery, {
   selected: () => selected.value,
   writeReady: () => props.identityWriteReady(props.identity),
   degraded: () => emit('degraded'),
-  invalidateControl() {
-    commands.control.value = null
-  },
+  invalidateControl: () => commands.invalidateControl(),
   refreshControl: () => void commands.refresh(true),
   disconnectPending: (keep) => disconnectPending(keep),
   refreshPending(scope) {
@@ -375,7 +402,7 @@ const recovery = useWorkspaceRecovery(props.adapter.recovery, {
   },
   interrupted(updating) {
     transcriptSync.disconnected(updating)
-    liveActivity.value = null
+    transcriptSubscription.clearActivity()
     usage.disconnected()
   },
   reconnected() {
@@ -415,8 +442,8 @@ const {
   canNotify,
   searchSource: {
     classify: catalogFailure,
-    read: (row, terms, signal) => props.adapter.searchHistory(row, terms, signal),
-    current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
+    read: source.searchHistory.bind(source),
+    current: access.current,
     expired: expire,
     forbidden: forgetForbidden,
   },
@@ -427,7 +454,7 @@ const {
       ? refs.value.filter((row) => !preparingTargets.value.has(row.target))
       : refs.value,
   ),
-  initialArchived: !!rememberedSession?.archived,
+  initialArchived: !!pendingSession()?.archived,
   preference: prefs.data,
   editable: prefs.editable,
   manualRank: prefs.manualRank,
@@ -435,8 +462,8 @@ const {
   timeSource: {
     retryDelay: messageTimeRetryDelay,
     updating,
-    read: (row, isArchived, signal) => props.adapter.readMessageTime(row, isArchived, signal),
-    current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
+    read: source.readMessageTime.bind(source),
+    current: access.current,
     identityKey: () => identityKey(props.identity),
   },
 })
@@ -453,8 +480,6 @@ watch([filter, targetFilter, mobile], () => {
   quickActionsRow.value = null
 })
 
-let toastTimer = 0
-const toast = ref('')
 const { preferenceError, changePreference, markSeen, togglePin } = useCatalogActions(
   prefs,
   currentRow,
@@ -502,6 +527,21 @@ const fullscreenInput = ref(true)
 watch(fullscreen, () => (fullscreenInput.value = true))
 watch(selected, (scope) => {
   if (!scope) exitFullscreen()
+})
+const { open, saveLayout, resetForReconnect, sameSelection, bindCatalog } = bindSelection({
+  source: props.adapter,
+  projection,
+  prefs,
+  reader,
+  runtime,
+  fullscreen,
+  archived,
+  targetRevision,
+  identityCurrent,
+  report,
+  showList,
+  showChat,
+  backToList,
 })
 const reading = computed(() => fullscreen.value && (mobile.value || !fullscreenInput.value))
 watch(mobileChat, (visible) => {
@@ -624,19 +664,6 @@ const transcriptSync = useTranscriptSync({
   probing,
   versions,
 })
-function clearDeviceData() {
-  reader.flushPosition()
-  reader.clearCache()
-  environment.clearAccounts()
-  clearReadingPositions()
-  dismissOpenSession()
-  invalidateAttachmentReads()
-  drafts.clear()
-  retainOutgoing()
-  clearAppearance()
-  prefs.prune([])
-  void refresh()
-}
 const editor = useDraftRecovery(
   drafts,
   reader,
@@ -692,39 +719,9 @@ const {
   pasteFiles,
 } = attachments
 
-// A rejected preview may still own its original upload and resend command.
-// Retire the input together with the draft, never the operation journal.
-function discardInputs(target: string) {
-  forgetTerminalTarget(target)
-  usage.forget(target)
-  // An account can change before the next directory projection. Do not offer a
-  // stale terminal instance during that interval, even if the epoch survives.
-  for (const row of refs.value) if (row.target === target) delete row.thread.terminalSlots
-  if (restoredRow.value?.target === target) delete restoredRow.value.thread.terminalSlots
-  drafts.forgetTarget(target)
-  retainOutgoing((scope) => scope.target !== target)
-  if (selected.value?.target === target) {
-    invalidateAttachmentReads()
-    cancelProjectUpload()
-    retryPrompt.value = null
-  }
-}
 function observeInputAccount(scope: EnvironmentScope, account: string | null) {
   environment.observeAccount(scope, account)
   drafts.observeAccount(scope, account)
-}
-function sameSelection(scope: SessionRef) {
-  return runtime.active && !!selected.value && rowKey(selected.value) === rowKey(scope) && !archived.value
-}
-function readModels(signal: AbortSignal) {
-  const scope = settingsRef.value
-  if (!scope || !sameSelection(scope)) throw new Error('会话已切换。')
-  return reader.scopedRead(scope, signal, (scoped) => props.adapter.readModels(scope, scoped))
-}
-function readProfiles(signal: AbortSignal) {
-  const scope = settingsRef.value
-  if (!scope || !sameSelection(scope)) throw new Error('会话已切换。')
-  return reader.scopedRead(scope, signal, (scoped) => props.adapter.readProfiles(scope, scoped))
 }
 async function applySettings(command: SettingsCommand) {
   const scope = settingsRef.value
@@ -791,20 +788,6 @@ const inputHistory = computed(() =>
       .map((item) => item.text),
   ),
 )
-function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
-  const row = selected.value
-  if (!row) return Promise.resolve([...initial])
-  const archivedView = archived.value
-  return reader.scopedRead(row, signal, (scoped) =>
-    extendInputs(
-      initial,
-      transcript.value?.nextCursor ?? null,
-      (cursor, pageSignal) =>
-        props.adapter.readTranscript(row, { archived: archivedView, cursor }, pageSignal),
-      scoped,
-    ),
-  )
-}
 const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
 const preferenceNotices = computed(() =>
   catalog.value.flatMap((result) => {
@@ -939,13 +922,13 @@ const {
   },
   identityCurrent,
   verifyClipboard,
-  readResumeEndpoint: (scope, signal) => props.adapter.readResumeEndpoint(scope, signal),
-  readCreationModels: (scope, signal) => props.adapter.readCreationModels(scope, signal),
+  readResumeEndpoint: source.readResumeEndpoint.bind(source),
+  readCreationModels: source.readCreationModels.bind(source),
   applyModel: (settings) => commands.submit({ kind: 'settings', ...settings }),
   notSent: definitelyNotSent,
-  readDirectories: (scope, cursor, signal) => props.adapter.readDirectories(scope, cursor, signal),
-  createDirectory: (scope, input, signal) => props.adapter.createDirectory(scope, input, signal),
-  browseDirectories: (scope, query, signal) => props.adapter.browseDirectories(scope, query, signal),
+  readDirectories: source.readDirectories.bind(source),
+  createDirectory: source.createDirectory.bind(source),
+  browseDirectories: source.browseDirectories.bind(source),
   createTargets,
   selectedEnvironment,
   applyLifecycleResult,
@@ -1019,6 +1002,27 @@ const {
   busy: () => lifecycleBusy.value || managementCopying.value,
   anchor: () => chatHeader.value?.menuButton() ?? null,
 })
+const SessionManagement = useDialogLoader(
+  () => !!menuRow.value && !managementAction.value,
+  async () => {
+    const menu = import('./SessionManagement.vue')
+    // A direct plan and its swipe preview should not wait for the menu
+    // module before the browser can request the plan view.
+    if (!floatingPlan.value && !(swipePreview.value && swipePlan.value)) return menu
+    const [component] = await Promise.all([menu, loadTaskProgress()])
+    return component
+  },
+  () => {
+    previewForward(false)
+    closeManagement()
+  },
+  showToast,
+)
+function cancelDialogLoad() {
+  if (creationOpen.value) closeCreate()
+  else if (managementAction.value) closeManagementAction()
+  else closeManagement()
+}
 function tapWorkspace(event: MouseEvent) {
   const target = event.target
   if (event.defaultPrevented || !(target instanceof Element)) return
@@ -1044,20 +1048,6 @@ function discussPlan() {
   void nextTick(() => {
     if (row && sameSelection(row)) composerInput.value?.focusInput()
   })
-}
-async function inspectDeletion(signal: AbortSignal) {
-  const row = managedRow.value
-  const current = () =>
-    row &&
-    props.deleteThreads &&
-    identityCurrent(signal) &&
-    lifecycleScopeAvailable(row) &&
-    managedRow.value &&
-    rowKey(managedRow.value) === rowKey(row)
-  if (!row || !current()) throw new Error('会话或连接已变化。')
-  const result = await props.adapter.readDeleteDiagnostics(row, archived.value, signal)
-  if (!current()) throw new Error('会话或连接已变化。')
-  return result
 }
 const workspaceModalOpen = computed(
   () =>
@@ -1099,53 +1089,20 @@ async function checkPendingManagement() {
   await checkManagement()
   if (entry && entry === management.value && managementPending.value.length) openManagementRecords()
 }
-function showToast(message: string) {
-  clearTimeout(toastTimer)
-  toast.value = message
-  toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
-}
-// The live page may drop the selected row before its saved page arrives.
-// Keep only a locator during this gap, never the detached thread's authority.
-let waitingKey = ''
-let unloadedKey = ''
-watch([selected, archived, current, releaseNote], ([ref, cold, row, note]) => {
-  if (!ref || cold || rowKey(ref) !== waitingKey) waitingKey = ''
-  if (row || !ref || cold || rowKey(ref) !== unloadedKey) unloadedKey = ''
-  if (!row) return
-  if (note) {
-    waitingKey = rowKey(row)
-    if (restoredRow.value && restoredRow.value !== row) restoredRow.value = null
-    return
-  }
-  if (!waitingKey || rowKey(row) !== waitingKey) return
-  if (row.loaded === false) {
-    if (managedRow.value && sameSelection(managedRow.value)) closeManagement()
-    showToast('原会话已卸载，请点击「恢复会话」。')
-  } else if (row.thread.attached) {
-    showToast('会话未卸载，RC 已恢复监控。请在其他终端退出这条会话后重试。')
-  } else return
-  waitingKey = ''
+const { clearLocator, ...catalogSelection } = bindCatalog({
+  versions,
+  current,
+  managedRow,
+  releaseNote,
+  closeManagement,
+  showToast,
+  consume: (target) => notifications.consume(target, catalogQuery.value, refs.value),
+  forgetForbidden,
+  refreshSelected() {
+    void commands.refresh()
+    pullUsage()
+  },
 })
-function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
-  if (action !== 'rename') {
-    reader.forget(scope)
-    if (selected.value && rowKey(selected.value) === rowKey(scope)) reader.reset()
-    catalog.value = catalog.value.map((item) =>
-      item.kind === 'ready' && scopeKey(item.page) === scopeKey(scope)
-        ? {
-            ...item,
-            page: { ...item.page, rows: item.page.rows.filter((thread) => thread.id !== scope.threadId) },
-          }
-        : item,
-    )
-  }
-  if (action === 'delete') {
-    drafts.forget(scope)
-    retainOutgoing((other) => rowKey(other) !== rowKey(scope))
-    // Persisted preferences are pruned by the service in the confirmed deletion path.
-    void prefs.pull(scope, 0, true)
-  }
-}
 function openManagementRecords() {
   const entry = management.value
   if (!entry || !authorizedOperationTarget(entry.scope.target)) return
@@ -1216,26 +1173,11 @@ const {
     if (!batchMode.value) quickActionsRow.value = key
   },
 )
-function clearDeniedTarget(target: string, manageable: Set<string>) {
-  manageable.delete(target)
-  environment.forget(target)
-  drafts.prune({}, manageable)
-  denyPendingTarget(target)
-  replaceCatalog(target, { kind: 'unavailable', target })
-  if (selected.value?.target === target) reader.reset()
-  if (rememberedSession?.target === target) dismissOpenSession()
-}
-function denyLiveTarget(target: string) {
-  // A refresh started before the denial may still hold an authorized projection.
-  runtime.cancel()
-  clearDeniedTarget(target, environment.manageableTargets())
-  schedule()
-}
 watch(
   [query, archived],
   () => {
     clearDepths()
-    catalog.value = []
+    projection.resetCatalog()
     cancelPagination()
     runtime.cancel()
     schedule()
@@ -1263,12 +1205,7 @@ const selectedMuted = computed(() => !!selected.value && !canNotify(selected.val
 const headerStatusTone = computed(() =>
   current.value ? sessionStatusTone(current.value.thread, current.value.loaded, selectedMuted.value) : 'cold',
 )
-const usage = useUsage(async (scope, signal) => {
-  if (!identityCurrent(signal)) throw new Error('身份已变化。')
-  const result = await props.adapter.readLimits(scope, signal)
-  if (!identityCurrent(signal) || !currentRowScope(scope)) throw new Error('身份或连接已变化。')
-  return result
-})
+const usage = useUsage(access.readLimits)
 const quota = computed(() => usage.value(selected.value))
 function pullUsage() {
   const scope = selected.value
@@ -1319,8 +1256,8 @@ const {
   versions,
   label,
   commands,
-  readInteractions: (scope, signal) => props.adapter.readInteractions(scope, signal),
-  readPendingIndex: (scope, signal, onBusy) => props.adapter.readPendingIndex(scope, signal, onBusy),
+  readInteractions: source.readInteractions.bind(source),
+  readPendingIndex: source.readPendingIndex.bind(source),
   isActive: () => runtime.active,
   identityCurrent,
   writeReady,
@@ -1352,16 +1289,6 @@ function bindInteractionDock(node: unknown) {
 }
 function label(target: string) {
   return environments.value.find((env) => env.target === target)?.label ?? target
-}
-function expire() {
-  if (!runtime.active) return
-  runtime.stop()
-  reader.clearCache()
-  prefs.prune([])
-  drafts.clear()
-  retainOutgoing()
-  clearInteractionPresentation()
-  emit('expired')
 }
 function identityCurrent(signal?: AbortSignal) {
   return runtime.active && props.identityCurrent(props.identity, signal)
@@ -1408,114 +1335,20 @@ const {
   valid: (row) => writeReady() && !!currentRow(row),
   showToast,
 })
-function forgetForbidden(scope: SessionRef) {
-  if (sameSelection(scope)) waitingKey = unloadedKey = ''
-  if (rememberedSession && rowKey(rememberedSession) === rowKey(scope)) dismissOpenSession()
-  reader.revoke(scope)
-  forgetTerminal(scope)
-  if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
-  const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
-  catalog.value = catalog.value.map((result) => {
-    if (result.kind !== 'ready' || !sameEnvironment(result.page)) return result
-    const page = result.page
-    return {
-      kind: 'ready',
-      page: {
-        ...page,
-        rows: page.rows.filter((row) => row.id !== scope.threadId),
-        loadedIds: page.loadedIds.filter((id) => id !== scope.threadId),
-      },
-    }
-  })
-  pending.value = pending.value.map((index) =>
-    sameEnvironment(index)
-      ? { ...index, items: index.items.filter((item) => item.threadId !== scope.threadId) }
-      : index,
-  )
-  retainOutgoing((other) => rowKey(other) !== rowKey(scope))
-  drafts.forget(scope)
-  error.value = '会话授权已变化，正在重新核对目录。'
-  schedule()
-}
-function saveLayout(scope: SessionRef) {
-  saveOpenSession(props.identity, scope, archived.value, {
-    account: prefs.accountScope(scope),
-    revision: targetRevision(scope),
-    fullscreen: fullscreen.value,
-  })
-}
-watch(
-  [
-    fullscreen,
-    () => selected.value && prefs.accountScope(selected.value),
-    () => selected.value && targetRevision(selected.value),
-  ],
-  () => {
-    const scope = selected.value
-    if (!scope || rememberedSession || !runtime.active || !currentRowScope(scope)) return
-    const saved = readOpenSession(props.identity)
-    if (saved && rowKey(saved) === rowKey(scope)) saveLayout(scope)
+const { readModels, readProfiles, loadInputHistory, inspectDeletion, readTerminalEndpoint } = sessionQueries(
+  source,
+  {
+    reader,
+    terminal,
+    settingsRef,
+    managedRow,
+    archived,
+    identityCurrent,
+    sameSelection,
+    lifecycleScopeAvailable,
+    canDelete: () => props.deleteThreads,
   },
 )
-function resetForReconnect() {
-  const saved = readOpenSession(props.identity)
-  if (saved && selected.value && rowKey(saved) === rowKey(selected.value)) rememberedSession = saved
-  reader.reset()
-}
-function open(ref: SessionRef, keep = false) {
-  if (!keep) {
-    rememberedSession = null
-    if (restoredRow.value && rowKey(restoredRow.value) !== rowKey(ref)) restoredRow.value = null
-    showChat()
-    saveLayout(ref)
-  }
-  return reader.load(ref, keep ? 'latest' : 'open')
-}
-function dismissOpenSession() {
-  rememberedSession = null
-  clearOpenSession()
-}
-watch(selected, (scope) => {
-  if (!scope && runtime.active) {
-    restoredRow.value = null
-    if (!rememberedSession) backToList()
-    else showList()
-  }
-})
-function locateSaved(ref: SessionRef, archived: boolean, signal: AbortSignal, current: () => boolean) {
-  return restoreRow(
-    ref,
-    () => props.adapter.readCatalogPage(ref, { search: ref.threadId, archived }, null, signal),
-    current,
-  )
-}
-async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) {
-  const locator = rememberedSession
-  if (!locator || locator.target !== scope.target || !currentRowScope(scope)) return
-  const current = () => rememberedSession === locator && identityCurrent(signal) && currentRowScope(scope)
-  const matches = () =>
-    scope.epoch === locator.epoch ||
-    (locator.account &&
-      prefs.accountScope(scope) === locator.account &&
-      Number.isSafeInteger(locator.revision) &&
-      locator.revision === targetRevision(scope))
-  if (scope.epoch !== locator.epoch && !prefs.loaded(scope)) return
-  if (!matches()) return dismissOpenSession()
-  const saved = { ...locator, epoch: scope.epoch }
-  try {
-    const row = await locateSaved(saved, saved.archived, signal, () => current() && !!matches())
-    if (!current()) return
-    if (!matches() || row === null) return dismissOpenSession()
-    if (row) {
-      void open(row)
-      if (saved.fullscreen) fullscreen.value = true
-    }
-  } catch (e) {
-    if (!runtime.active || signal.aborted || rememberedSession !== locator) return
-    if (e instanceof ApiError && [403, 404].includes(e.status)) dismissOpenSession()
-    else report(e)
-  }
-}
 const {
   pageable,
   paginating,
@@ -1552,136 +1385,22 @@ const {
   forgetIndex(target) {
     pending.value = pending.value.filter((index) => index.target !== target)
   },
-  unavailable(target) {
-    if (selected.value?.target === target) resetForReconnect()
-  },
-  current,
-  unloaded(prior) {
-    unloadedKey = rowKey(prior)
-    restoredRow.value = null
-  },
-  async onActive(activePage, signal) {
-    const { target } = activePage
-    const activePrefs = prefs.pull(activePage, versions.value?.[target]?.preferencesRevision ?? 0)
-    if (rememberedSession?.target === target && activePage.loadedIds.includes(rememberedSession.threadId)) {
-      if (rememberedSession.epoch !== activePage.epoch) await activePrefs
-      await restoreOpenSession(activePage, signal)
-      return selected.value ? rowKey(selected.value) : null
-    }
-
-    return null
-  },
-  async onReady(page, signal, earlySelection, currentRefresh, reportHistory) {
-    const { target } = page
-    const before = selected.value
-    const pagePrefs = prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
-    props.adapter.recovery.confirmReadConnection()
-    if (notifications.consume(target, catalogQuery.value, refs.value)) return
-    // Only the selected target's own authorized page/index is needed to
-    // restore its history. A slow peer cannot hold this operation open.
-    if (rememberedSession?.target === target) {
-      if (rememberedSession.epoch !== page.epoch) await pagePrefs
-      await restoreOpenSession(page, signal)
-    }
-    if (
-      before?.target === target &&
-      before.epoch === page.epoch &&
-      !current.value &&
-      (waitingKey || unloadedKey)
-    ) {
-      // A long-running session can fall well beyond the first saved page
-      // the moment it leaves the active list. Read just that original ID.
-      // Keep the locator across transient errors so the next ordinary
-      // directory refresh can retry. Never carry it to another selection.
-      const valid = () =>
-        currentRefresh() && sameSelection(before) && (waitingKey || unloadedKey) === rowKey(before)
-      try {
-        const row = await locateSaved(before, false, signal, valid)
-        if (row === null && valid()) waitingKey = unloadedKey = ''
-      } catch (error) {
-        if (valid()) {
-          if (error instanceof ApiError && [403, 404].includes(error.status)) forgetForbidden(before)
-          else reportHistory(error)
-        }
-      }
-    }
-    if (!currentRefresh()) return
-    if (
-      before?.target === target &&
-      selected.value &&
-      rowKey(selected.value) === rowKey(before) &&
-      rowKey(before) !== earlySelection
-    ) {
-      if (before.epoch !== page.epoch) reader.reset()
-      else if (current.value) {
-        if (archived.value) void open(before, true)
-        void commands.refresh()
-        pullUsage()
-      }
-    }
-  },
+  ...catalogSelection,
 })
-async function readWorkspace(refreshSignal: AbortSignal) {
-  const requested = catalogQuery.value
-  const currentRefresh = () =>
-    !refreshSignal.aborted &&
-    identityCurrent(refreshSignal) &&
-    requested.search === catalogQuery.value.search &&
-    requested.archived === catalogQuery.value.archived
-  const access = await environment.refresh(refreshSignal, currentRefresh)
-  if (!access || !currentRefresh()) return
-  const { allowed, manageable, scopeValid } = access
-  if (access.missed) schedule()
-  drafts.prune({}, manageable)
-  catalog.value = catalog.value.filter((item) => allowed.has(resultTarget(item)))
-  pending.value = pending.value.filter((index) => allowed.has(index.target))
-  const chosen = selected.value
-  if (
-    chosen &&
-    (!allowed.has(chosen.target) ||
-      (versions.value?.[chosen.target] && versions.value[chosen.target].epoch !== chosen.epoch))
-  )
-    resetForReconnect()
-  if (rememberedSession && !manageable.has(rememberedSession.target)) dismissOpenSession()
-  if (targetFilter.value && !environments.value.some((item) => item.target === targetFilter.value))
-    targetFilter.value = ''
-  for (const target of allowed) {
-    if (!catalog.value.some((item) => resultTarget(item) === target))
-      replaceCatalog(target, { kind: 'loading', target })
-  }
-  // A fresh authorized environment list confirms the Web connection. Device
-  // failures are independent and never wait on a peer's native request.
-  props.adapter.recovery.confirmReadConnection()
-  const priority = rememberedSession?.target ?? notifications.target ?? selected.value?.target
-  const result = await readCatalog(access, priority, refreshSignal, currentRefresh)
-  if (!result || !currentRefresh()) return
-  const { pageFailures, completedDepths } = result
-  const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
-  prefs.prune(preferenceScopes)
-  usage.prune([...preferenceScopes, ...pending.value].filter(scopeValid))
-  const authorizedVersions = access.authorizedVersions(preferenceScopes)
-  retainOutgoing(
-    (item) =>
-      allowed.has(item.target) &&
-      (!authorizedVersions[item.target] || authorizedVersions[item.target].epoch === item.epoch),
-  )
-  drafts.prune(authorizedVersions, manageable)
-  pruneSelection()
-  const live = new Set(preferenceScopes.map(scopeKey))
-  commitDepths(completedDepths, live)
-  rememberInputTimes(live)
-  error.value = pageFailures.join(' · ')
-  notifications.prune(manageable)
-  if (
-    chosen &&
-    selected.value &&
-    rowKey(chosen) === rowKey(selected.value) &&
-    (!allowed.has(chosen.target) ||
-      (authorizedVersions[chosen.target] && authorizedVersions[chosen.target].epoch !== chosen.epoch))
-  )
-    reader.reset()
-  return pageFailures.length === 0 && currentRefresh()
-}
+const readWorkspace = workspaceRefresh({
+  ...directoryOwners(),
+  recovery: props.adapter.recovery,
+  notifications,
+  usage,
+  catalogQuery,
+  targetFilter,
+  readCatalog,
+  commitDepths,
+  identityCurrent,
+  resetForReconnect,
+  schedule,
+  pruneSelection,
+})
 const transcriptSubscription = useTranscriptSubscription({
   selected,
   archived,
@@ -1746,26 +1465,6 @@ function mountWorkspace(signal: AbortSignal) {
   window.addEventListener('keydown', stopShortcut, { signal })
   recovery.observe(signal, positions.retry)
   realtime.start()
-}
-function pollWorkspace() {
-  retryMutes()
-  transcriptSync.poll()
-  schedule()
-  if (quotaRecovery.value) {
-    void commands.refresh()
-    pullUsage()
-  }
-  for (const result of catalog.value)
-    if (result.kind === 'ready' && versions.value?.[result.page.target]?.preferencesRevision === undefined)
-      void prefs.pull(result.page, 0, true)
-}
-function releaseWorkspace() {
-  cancelPendingReads()
-  cancelPagination()
-  usage.prune([])
-  reader.reset()
-  realtime.stop()
-  clearTimeout(toastTimer)
 }
 onMounted(runtime.start)
 onBeforeUnmount(runtime.stop)
@@ -2242,7 +1941,7 @@ onBeforeUnmount(runtime.stop)
             :retry="transcript?.turns.find((turn) => turn.id === statusThread?.activeTurnId)?.retryProgress"
             :control="planMode.control.value"
             :notice="planMode.notice.value"
-            @dismiss="planMode.notice.value = ''"
+            @dismiss="planMode.dismissNotice"
             @plan="viewPlan"
           />
           <ComposerInput
@@ -2505,13 +2204,16 @@ onBeforeUnmount(runtime.stop)
       </footer>
     </WorkspaceModal>
     <WorkspaceModal
-      v-if="(creationOpen && !WorkspaceDialog) || (managedRow && managementAction && !LifecycleDialog)"
+      v-if="
+        (creationOpen && !WorkspaceDialog) ||
+        (managedRow && !floatingPlan && (managementAction ? !LifecycleDialog : !SessionManagement))
+      "
       label="正在加载会话操作"
-      @close="creationOpen ? closeCreate() : closeManagementAction()"
+      @close="cancelDialogLoad"
     >
       <div class="dialog-body" role="status">正在加载会话操作…</div>
       <footer class="dialog-footer">
-        <button class="outline" @click="creationOpen ? closeCreate() : closeManagementAction()">取消</button>
+        <button class="outline" @click="cancelDialogLoad">取消</button>
       </footer>
     </WorkspaceModal>
     <WorkspaceDialog
@@ -2539,7 +2241,7 @@ onBeforeUnmount(runtime.stop)
       @done="closeManagement"
     />
     <SessionManagement
-      v-else-if="menuRow && !managementAction"
+      v-else-if="SessionManagement && menuRow && !managementAction"
       :key="rowKey(menuRow) + ':' + Number(swipePreview)"
       :section="swipePreview && swipePlan ? 'plan' : taskSection"
       @update:section="taskSection = $event"
@@ -2726,7 +2428,7 @@ onBeforeUnmount(runtime.stop)
         ? current.threadId
         : undefined
     "
-    :read-endpoint="(signal) => adapter.readResumeEndpoint(terminal!, signal)"
+    :read-endpoint="readTerminalEndpoint"
     :verify-sensitive="verifyClipboard"
     :confirm-system-paste="appearance.confirmSystemPaste"
     @update:confirm-system-paste="savePersonal({ confirmSystemPaste: $event })"

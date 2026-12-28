@@ -338,10 +338,17 @@ function mathFonts(): Plugin {
     apply: 'build',
     transform(css, id) {
       if (!id.endsWith('/katex/dist/katex.min.css')) return
-      return css.replace(
-        /(url\((fonts\/KaTeX_[\w-]+)\.woff2\) format\("woff2"\)),url\(\2\.woff\) format\("woff"\),url\(\2\.ttf\) format\("truetype"\)/g,
-        '$1',
-      )
+      // Both sizing classes have identical specificity. Share the common
+      // reset/size suffix without changing declaration order or font metrics.
+      // Leave any differently shaped selector untouched on a library update.
+      const paired =
+        /(^|})\.katex \.fontsize-ensurer(\.reset-size\d+\.size\d+),\.katex \.katex-sizing\2(?=\{)/g
+      return css
+        .replace(paired, '$1.katex :is(.fontsize-ensurer,.katex-sizing)$2')
+        .replace(
+          /(url\((fonts\/KaTeX_[\w-]+)\.woff2\) format\("woff2"\)),url\(\2\.woff\) format\("woff"\),url\(\2\.ttf\) format\("truetype"\)/g,
+          '$1',
+        )
     },
   }
 }

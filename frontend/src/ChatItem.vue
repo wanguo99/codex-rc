@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import type { ContentField } from './domain/session'
+import type { ContentField, Item, ItemContentPage } from './domain/session'
 import { computed, useTemplateRef } from 'vue'
-import type { Item, ItemContentPage } from './types'
 import type { OutgoingMessage } from './features/operations'
 import AttachmentPreview from './shared/ui/attachmentViewer'
 import MessageContent from './MessageContent.vue'

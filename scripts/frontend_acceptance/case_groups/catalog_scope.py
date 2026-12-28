@@ -3,7 +3,7 @@
 SITES = {
     "proof-early-catalog": {
         26: ("扫描活动会话", "empty(p,scan(p),westReads())"),
-        94: (")", "rescan(p,scan(p),pageOf)"),
+        94: (")", "rescan(workbench,fixed,more,scan,pageOf)"),
     },
     "paths/paths-early-catalog": {
         137: ("最近消息", "denied('removed',endpoint,code,p,sessionRow,commandWrites,lifecycleWrites,input)"),

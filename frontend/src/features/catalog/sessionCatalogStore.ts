@@ -144,11 +144,51 @@ export function useSessionCatalog(label: (target: string) => string) {
       if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
     }
   }
+  // An account can change before the next catalog projection. Hide terminal
+  // instances for that target immediately even if its epoch survives.
+  function forgetTerminalSlots(target: string) {
+    for (const row of refs.value) if (row.target === target) delete row.thread.terminalSlots
+    if (restoredRow.value?.target === target) delete restoredRow.value.thread.terminalSlots
+  }
+  function removeRow(scope: SessionRef, forbidden = false) {
+    if (forbidden && restoredRow.value && rowKey(restoredRow.value) === rowKey(scope))
+      restoredRow.value = null
+    const key = scopeKey(scope)
+    catalog.value = catalog.value.map((entry) => {
+      if (entry.kind !== 'ready' || scopeKey(entry.page) !== key) return entry
+      const { page } = entry
+      return {
+        ...entry,
+        page: {
+          ...page,
+          rows: page.rows.filter((row) => row.id !== scope.threadId),
+          loadedIds: forbidden ? page.loadedIds.filter((id) => id !== scope.threadId) : page.loadedIds,
+        },
+      }
+    })
+  }
+  function resetCatalog() {
+    catalog.value = []
+  }
+  function retainTargets(allowed: ReadonlySet<string>) {
+    catalog.value = catalog.value.filter((item) => allowed.has(resultTarget(item)))
+  }
+  function stageTargets(allowed: ReadonlySet<string>) {
+    for (const target of allowed) {
+      if (!catalog.value.some((item) => resultTarget(item) === target))
+        replaceCatalog(target, { kind: 'loading', target })
+    }
+  }
   function replaceCatalog(target: string, result: EnvironmentCatalogResult) {
     catalog.value = [...catalog.value.filter((item) => resultTarget(item) !== target), result]
   }
   return {
     catalog,
+    forgetTerminalSlots,
+    resetCatalog,
+    removeRow,
+    retainTargets,
+    stageTargets,
     replaceCatalog,
     refs,
     restoredRow,

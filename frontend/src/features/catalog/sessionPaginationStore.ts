@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, type Ref } from 'vue'
-import type { CatalogSource, CatalogFailure } from './catalogSource'
+import type { CatalogSource, CatalogFailure } from '../../ports/catalog'
 import {
   mergeCatalogPage,
   type CatalogPage,

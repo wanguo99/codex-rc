@@ -18,9 +18,11 @@ const { useOperationJournal, restrictedReviewOrigin } = await vite.ssrLoadModule
 )
 const { useReceiptChecks } = await vite.ssrLoadModule('/src/application/commands/receiptChecks.ts')
 const { useLifecycle } = await vite.ssrLoadModule('/src/workspace/lifecycleStore.ts')
-const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
 const { subscribeEvents } = await vite.ssrLoadModule('/src/adapters/events.ts')
-const { ApiError, definitelyNotSent, bindSessionDevice } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiError, definitelyNotSent, bindSessionDevice } = await vite.ssrLoadModule(
+  '/src/adapters/http/client.ts',
+)
 const { composerText, goalContent, goalFields } = await vite.ssrLoadModule('/src/domain/composer.ts')
 const { sameOperationId } = await vite.ssrLoadModule('/src/domain/operation.ts')
 
@@ -527,7 +529,7 @@ test('W21-081,083,085,088–089: discard empty locators and retire duplicate spe
 
 test('W21-060,068,075: losing a target during the exact receipt read prevents the review POST', async (t) => {
   const { useOperationHistory } = await vite.ssrLoadModule('/src/features/operations/operationHistory.ts')
-  const { bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+  const { bindMutationReadiness } = await vite.ssrLoadModule('/src/adapters/http/client.ts')
   let granted = true
   const methods = []
   const op = {

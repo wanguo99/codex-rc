@@ -32,7 +32,7 @@ const { useTranscriptSubscription } = await vite.ssrLoadModule(
 const { createWorkspaceEventHandler } = await vite.ssrLoadModule('/src/application/realtime/workspaceSync.ts')
 const { mergeActiveCatalog } = await vite.ssrLoadModule('/src/domain/environment.ts')
 const { useSessionList } = await vite.ssrLoadModule('/src/features/catalog/sessionListStore.ts')
-const { catalogFailure, messageTimeRetryDelay } = await vite.ssrLoadModule('/src/workspace/readFailure.ts')
+const { catalogFailure, messageTimeRetryDelay } = await vite.ssrLoadModule('/src/shared/readFailure.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/features/catalog/sessionPaginationStore.ts')
 const { useSessionBatch } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionBatch.ts')
 const { useSessionManagement } = await vite.ssrLoadModule('/src/features/lifecycle/useSessionManagement.ts')
@@ -47,8 +47,10 @@ const { defaults, loadAppearance, matchesSession, saveAppearance } =
   await vite.ssrLoadModule('/src/appearance.ts')
 const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.ts')
 const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
-const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
-const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/apiV2.ts')
+const { ApiError, bindSessionDevice, bindMutationReadiness } = await vite.ssrLoadModule(
+  '/src/adapters/http/client.ts',
+)
+const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
 const { createTerminalChannel } = await vite.ssrLoadModule('/src/application/realtime/terminalChannel.ts')
 const { terminalResumeCommand } = await vite.ssrLoadModule('/src/domain/terminalResume.ts')
 const { directoryPath, directoryName } = await vite.ssrLoadModule('/src/domain/sessionGroups.ts')
@@ -2820,6 +2822,15 @@ test('realtime: a pending selection cannot cross identity replacement or reopen 
   subscription.toggleExecution()
   await nextTick()
   assert.deepEqual(frames.at(-1), [active, true, false])
+  const subscribed = frames.length
+  const activity = { id: 'synthetic' }
+  receive({ kind: 'transcript', scope: active, reset: false, turns: [], activity })
+  assert.deepEqual(subscription.liveActivity.value, activity)
+  subscription.clearActivity()
+  await nextTick()
+  assert.equal(subscription.liveActivity.value, null)
+  assert.equal(subscription.showExecution.value, true)
+  assert.equal(frames.length, subscribed)
   visible.value = false
   receive(event)
   await nextTick()

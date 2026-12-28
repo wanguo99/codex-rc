@@ -1,4 +1,6 @@
-import { deviceLifetime, request, ApiError, type ApiSchema } from '../../api'
+import { deviceLifetime, request } from '../http/client'
+import { ApiError } from '../../shared/requestFailure'
+import type { ApiSchema } from './schema'
 import type { UpdatePort } from '../../ports/updates'
 import { readReceipt, writeReceipt } from '../storage/installReceipt'
 

@@ -1,6 +1,6 @@
 import type { ContentField } from '../domain/session'
 import type { Ref } from 'vue'
-import type { WorkspaceReadPort } from '../adapters/ports'
+import type { InspectionPort } from '../ports/transcript'
 import type { SessionRef } from '../domain/scope'
 import { useLoadedSearch } from '../features/conversation'
 import type { useSessionDialogs } from './sessionDialogs'
@@ -9,7 +9,7 @@ import type { useTranscriptReader } from './transcriptStore'
 // Message inspection uses the workbench's single reader and scopedRead guard.
 // Do not create a second session selection, history cache or transport.
 export function useSessionInspector(
-  adapter: WorkspaceReadPort,
+  adapter: InspectionPort,
   reader: ReturnType<typeof useTranscriptReader>,
   archived: Readonly<Ref<boolean>>,
   { detailRef, historySearchRef, closeSessionDialog }: ReturnType<typeof useSessionDialogs>,

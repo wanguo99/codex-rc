@@ -1,4 +1,4 @@
-import type { ThreadSummary, Turn } from './types'
+import type { ThreadSummary, Turn } from './domain/session'
 
 export const VIRTUALIZE_AFTER = 120
 

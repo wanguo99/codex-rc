@@ -100,6 +100,9 @@ export function useCommands(
   previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
 ) {
   const control = ref<CommandControl | null>(null)
+  function invalidateControl() {
+    control.value = null
+  }
   const submission = ref<{ kind: SessionCommand['kind'] | 'interaction' | 'goal'; scope: SessionRef } | null>(
     null,
   )
@@ -242,7 +245,7 @@ export function useCommands(
       return value
     } catch (e) {
       if (same(scope) && !ctl.signal.aborted) {
-        control.value = null
+        invalidateControl()
         error.value = (e as Error).message
       }
     } finally {
@@ -361,7 +364,7 @@ export function useCommands(
       preflight = undefined
       if (active) {
         submission.value = null
-        control.value = null
+        invalidateControl()
         if (modeChange) {
           // Confirm this selection without refreshing all rows or the conversation.
           await refresh(true)
@@ -502,7 +505,7 @@ export function useCommands(
     } finally {
       if (active) {
         submission.value = null
-        control.value = null
+        invalidateControl()
         changed()
         void refresh()
       }
@@ -510,7 +513,7 @@ export function useCommands(
   }
   watch([selected, archived], (_, [previous]) => {
     cancelReads()
-    control.value = null
+    invalidateControl()
     // A configuration refresh immediately rebinds the same row. Retain the
     // neutral preflight warning only, never target errors or a previous epoch.
     if (error.value !== SCOPE_CHANGED || !previous || !same(previous)) {
@@ -525,6 +528,7 @@ export function useCommands(
   })
   return {
     control,
+    invalidateControl,
     error,
     busy,
     sendingMessage,

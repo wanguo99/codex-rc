@@ -431,3 +431,342 @@ test('计划预览只显示当前项，直达与菜单进入保留各自返回�
   assert.equal(nav.taskSection.value, undefined)
   assert.equal(management.value, null)
 })
+
+async function selectionFixture(t) {
+  const { useSessionSelection } = await vite.ssrLoadModule('/src/workspace/useSessionSelection.ts')
+  const { useSessionCatalog } = await vite.ssrLoadModule('/src/features/catalog/index.ts')
+  const { saveOpenSession } = await vite.ssrLoadModule('/src/shared/browser/openSessionHistory.ts')
+  const identity = { principalId: 'owner', workspaceId: 'space', deviceId: 'device' }
+  const saved = { target: 'east', epoch: 'prior', threadId: 'shared' }
+  const page = { target: 'east', epoch: 'next', rows: [], loadedIds: [], loadedComplete: true }
+  globalThis.history = {
+    state: { keep: true },
+    replaceState(next) {
+      this.state = next
+    },
+  }
+  t.after(() => delete globalThis.history)
+  saveOpenSession(identity, saved, true, { account: 'account', revision: 7, fullscreen: true })
+  const owner = useSessionSelection(identity)
+  const archived = ref(owner.pendingSession().archived)
+  const preferences = Promise.withResolvers()
+  const checks = []
+  const gate = Promise.withResolvers()
+  const request = new AbortController()
+  const reads = [],
+    events = [],
+    errors = []
+  const access = { account: 'account', revision: 7, loaded: true, active: true }
+  const projection = useSessionCatalog((target) => target)
+  projection.catalog.value = [{ kind: 'ready', page }]
+  const selected = ref(null)
+  const fullscreen = ref(false)
+  const actions = mount(t, () =>
+    owner.bindSelection({
+      runtime: access,
+      source: {
+        recovery: { confirmReadConnection: () => checks.push('confirmed') },
+        readCatalogPage(ref, query, cursor, signal) {
+          reads.push([ref.target, ref.epoch, query, cursor, signal])
+          return gate.promise
+        },
+      },
+      reader: {
+        selected,
+        reset() {
+          selected.value = null
+        },
+        load(scope, kind) {
+          events.push([kind, scope.target, scope.epoch, scope.threadId])
+          selected.value = scope
+        },
+      },
+      projection,
+      prefs: {
+        loaded: () => access.loaded,
+        accountScope: () => access.account,
+        pull(scope, revision) {
+          checks.push(['prefs', scope.target, revision])
+          return preferences.promise
+        },
+      },
+      archived,
+      fullscreen,
+      targetRevision: () => access.revision,
+      identityCurrent: (signal) => access.active && !signal.aborted,
+      report: (error) => errors.push(error),
+      showChat: () => events.push('chat'),
+      showList: () => events.push('list'),
+      backToList: () => events.push('back'),
+    }),
+  )
+  return {
+    ...owner,
+    ...actions,
+    page,
+    archived,
+    preferences,
+    checks,
+    access,
+    events,
+    errors,
+    gate,
+    reads,
+    request,
+    selected,
+    projection,
+    fullscreen,
+    restore: () => actions.restoreOpenSession(page, request.signal),
+    reply: () => gate.resolve({ ...page, rows: [{ id: 'shared' }] }),
+  }
+}
+
+test('恢复跨代次定位，等待同账号和配置版本，回读归档原始 ID，断线保留新定位', async (t) => {
+  const c = await selectionFixture(t)
+  c.access.loaded = false
+  await c.restore()
+  assert.deepEqual(c.reads, [])
+  assert.equal(c.pendingSession().epoch, 'prior')
+  c.access.loaded = true
+  const done = c.restore()
+  assert.deepEqual(c.reads, [['east', 'next', { search: 'shared', archived: true }, null, c.request.signal]])
+  c.reply()
+  await done
+  await nextTick()
+  assert.deepEqual(c.events, ['chat', ['open', 'east', 'next', 'shared']])
+  assert.equal(c.fullscreen.value, true)
+  assert.equal(history.state.codexRcOpenSession.fullscreen, true)
+  assert.equal(c.pendingSession(), null)
+  c.resetForReconnect()
+  await nextTick()
+  assert.equal(c.pendingSession().epoch, 'next')
+  assert.equal(c.events.at(-1), 'list')
+  c.dismissOpenSession()
+  assert.deepEqual(history.state, { keep: true, codexRcOpenSession: null })
+})
+
+for (const [field, value] of [
+  ['account', 'other'],
+  ['revision', 8],
+]) {
+  test('代次变化后不恢复失配定位 ' + field, async (t) => {
+    const c = await selectionFixture(t)
+    c.access[field] = value
+    await c.restore()
+    assert.deepEqual(
+      [c.reads, c.events, c.pendingSession(), history.state.codexRcOpenSession],
+      [[], [], null, null],
+    )
+  })
+}
+for (const reason of ['dismiss', 'switch', 'abort', 'revoked']) {
+  test('丢弃迟到的会话定位回读 ' + reason, async (t) => {
+    const c = await selectionFixture(t)
+    const done = c.restore()
+    assert.equal(c.reads.length, 1)
+    if (reason === 'switch') c.open({ target: 'west', epoch: 'same', threadId: 'shared' })
+    if (reason === 'dismiss') c.dismissOpenSession()
+    if (reason === 'abort') c.request.abort()
+    if (reason === 'revoked') c.access.active = false
+    const snapshot = structuredClone(history.state)
+    c.reply()
+    await done
+    assert.deepEqual(c.events, reason === 'switch' ? ['chat', ['open', 'west', 'same', 'shared']] : [])
+    assert.equal(c.projection.restoredRow.value, null)
+    assert.deepEqual(history.state, snapshot)
+    assert.equal(c.fullscreen.value, false)
+  })
+}
+for (const status of [403, 404, 503]) {
+  test('只在明确失效时丢弃定位，临时错误保留待核对 ' + status, async (t) => {
+    const { ApiError } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+    const c = await selectionFixture(t)
+    const done = c.restore()
+    c.gate.reject(new ApiError('fixture', status))
+    await done
+    assert.deepEqual(c.events, [])
+    assert.equal(!!c.pendingSession(), status === 503)
+    assert.equal(!!history.state.codexRcOpenSession, status === 503)
+    assert.deepEqual(
+      c.errors.map((error) => error.status),
+      status === 503 ? [503] : [],
+    )
+  })
+}
+
+for (const status of [403, 404, 503]) {
+  test('先前连接代次的迟到错误不能清除新目录待核对的定位或覆盖当前错误 ' + status, async (t) => {
+    const { ApiError } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+    const c = await selectionFixture(t)
+    const done = c.restore()
+    const prior = c.pendingSession()
+    const historyBefore = structuredClone(history.state)
+    const current = c.projection.catalog.value[0]
+    c.projection.catalog.value = [{ ...current, page: { ...current.page, epoch: 'newer' } }]
+    c.gate.reject(new ApiError('old catalog', status))
+    await done
+    assert.deepEqual([c.events, c.errors], [[], []])
+    assert.equal(c.pendingSession(), prior)
+    assert.deepEqual(history.state, historyBefore)
+  })
+}
+
+async function catalogSelection(t) {
+  const ctx = await selectionFixture(t)
+  const { checks, page, request } = ctx
+  const selected = { target: page.target, epoch: page.epoch, threadId: 'shared' }
+  const current = ref()
+  const releaseNote = ref('')
+  const notice = ref(false)
+  const valid = ref(true)
+  const binding = mount(t, () =>
+    ctx.bindCatalog({
+      versions: ref({ east: { epoch: page.epoch, preferencesRevision: 4 } }),
+      current,
+      releaseNote,
+      managedRow: ref(selected),
+      closeManagement: () => checks.push('close'),
+      showToast: (text) => checks.push(['toast', text]),
+      consume(target) {
+        checks.push(['notice', target])
+        return notice.value
+      },
+      forgetForbidden: (scope) => checks.push(['forbidden', scope]),
+      refreshSelected: () => checks.push('refresh'),
+    }),
+  )
+  return {
+    ...ctx,
+    ...binding,
+    current,
+    releaseNote,
+    notice,
+    valid,
+    scope: selected,
+    ready: (early = null) =>
+      binding.onReady(
+        page,
+        request.signal,
+        early,
+        () => valid.value,
+        (error) => checks.push(['history', error.status]),
+      ),
+  }
+}
+
+test('未加载的定位只在同一目标、代次和会话撤权时清除，迟到的目录结果不能重开', async (t) => {
+  const c = await catalogSelection(t)
+  const saved = c.pendingSession()
+  const loading = c.restore()
+  assert.equal(c.reads.length, 1)
+  for (const change of [{ target: 'west' }, { epoch: 'other' }, { threadId: 'other' }]) {
+    c.clearLocator({ ...saved, ...change })
+    assert.equal(c.pendingSession(), saved)
+  }
+  c.clearLocator(saved)
+  assert.equal(c.pendingSession(), null)
+  assert.deepEqual(history.state, { keep: true, codexRcOpenSession: null })
+  c.reply()
+  await loading
+  assert.deepEqual(c.events, [])
+  assert.equal(c.selected.value, null)
+})
+
+test('跨代次的活跃定位先等本目标偏好，同页历史不重复刷新已打开的会话', async (t) => {
+  const c = await catalogSelection(t)
+  const active = { ...c.page, rows: [{ id: 'shared' }], loadedIds: ['shared'] }
+  c.projection.catalog.value = [{ kind: 'ready', page: active }]
+  const begun = c.onActive(active, c.request.signal)
+  await Promise.resolve()
+  assert.deepEqual(c.events, [])
+  assert.deepEqual(c.checks, [['prefs', 'east', 4]])
+  c.preferences.resolve()
+  const key = await begun
+  assert.equal(key, JSON.stringify(['east', 'next', 'shared']))
+  assert.deepEqual(c.events, ['chat', ['open', 'east', 'next', 'shared']])
+  c.current.value = c.projection.currentRow(c.scope)
+  await c.ready(key)
+  assert.deepEqual(c.checks, [['prefs', 'east', 4], ['prefs', 'east', 4], 'confirmed', ['notice', 'east']])
+  assert.deepEqual(c.reads, [])
+})
+test('通知先于保存的定位生效，其他目标的活跃页不能打开同名会话', async (t) => {
+  const c = await catalogSelection(t)
+  const other = { ...c.page, target: 'other', loadedIds: ['shared'] }
+  assert.equal(await c.onActive(other, c.request.signal), null)
+  c.notice.value = true
+  await c.ready()
+  assert.deepEqual(c.checks, [['prefs', 'other', 0], ['prefs', 'east', 4], 'confirmed', ['notice', 'east']])
+  assert.deepEqual([c.events, c.reads], [[], []])
+  assert.equal(c.pendingSession().target, 'east')
+})
+for (const mode of ['switch', 'new-query', 'denied', 'missing', 'temporary']) {
+  test('会话离开首页后按原编号回读，只处理仍属于当前选择的结果 ' + mode, async (t) => {
+    const { ApiError } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
+    const c = await catalogSelection(t)
+    c.dismissOpenSession()
+    c.archived.value = false
+    c.selected.value = c.scope
+    await nextTick()
+    c.unloaded(c.scope)
+    const done = c.ready()
+    assert.deepEqual(c.reads, [
+      ['east', 'next', { search: 'shared', archived: false }, null, c.request.signal],
+    ])
+    if (mode === 'new-query') c.valid.value = false
+    if (mode === 'switch') c.selected.value = { ...c.scope, target: 'other' }
+    const code = mode === 'temporary' ? 503 : mode === 'missing' ? 404 : 403
+    c.gate.reject(new ApiError('synthetic', code))
+    await done
+    const prefix = [['prefs', 'east', 4], 'confirmed', ['notice', 'east']]
+    if (mode === 'denied' || mode === 'missing') prefix.push(['forbidden', c.scope])
+    if (mode === 'temporary') prefix.push(['history', 503])
+    assert.deepEqual(c.checks, prefix)
+    assert.deepEqual(c.events, [])
+    assert.equal(c.projection.restoredRow.value, null)
+  })
+}
+for (const unloaded of [false, true]) {
+  test('计划释放完成后区分卸载与接入恢复，提醒只出现一次 ' + unloaded, async (t) => {
+    const c = await catalogSelection(t)
+    c.dismissOpenSession()
+    c.archived.value = false
+    c.selected.value = c.scope
+    c.current.value = { ...c.scope, thread: { attached: true }, loaded: true }
+    c.releaseNote.value = 'pending'
+    await nextTick()
+    c.current.value = { ...c.scope, thread: { attached: !unloaded }, loaded: !unloaded }
+    c.releaseNote.value = ''
+    await nextTick()
+    c.current.value = { ...c.current.value }
+    await nextTick()
+    assert.deepEqual(
+      c.checks,
+      unloaded
+        ? ['close', ['toast', '原会话已卸载，请点击「恢复会话」。']]
+        : [['toast', '会话未卸载，RC 已恢复监控。请在其他终端退出这条会话后重试。']],
+    )
+    assert.deepEqual([c.reads, c.events], [[], []])
+  })
+}
+
+for (const page of ['活跃', '历史']) {
+  test('已取消的' + page + '页不能用迟到的偏好结果丢弃原定位', async (t) => {
+    const c = await catalogSelection(t)
+    const remembered = c.pendingSession()
+    const before = structuredClone(history.state)
+    const pending =
+      page === '活跃' ? c.onActive({ ...c.page, loadedIds: ['shared'] }, c.request.signal) : c.ready()
+    c.request.abort()
+    c.access.account = 'other-account'
+    c.preferences.resolve()
+    await pending
+    assert.equal(c.pendingSession(), remembered)
+    assert.deepEqual(history.state, before)
+    assert.deepEqual([c.events, c.reads, c.errors], [[], [], []])
+    assert.equal(c.selected.value, null)
+    await c.restoreOpenSession(c.page, new AbortController().signal)
+    assert.equal(c.pendingSession(), null)
+    assert.equal(history.state.codexRcOpenSession, null)
+    assert.deepEqual([c.events, c.reads, c.errors], [[], [], []])
+  })
+}

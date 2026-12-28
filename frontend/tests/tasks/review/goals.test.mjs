@@ -221,7 +221,7 @@ test('W19-480 a temporary error retains a conflicting preview but a later denial
   await saved.waitFor()
   await refresh.click()
   await page.evaluate(async () => {
-    const { ApiError } = await import('/src/api.ts')
+    const { ApiError } = await import('/src/adapters/http/client.ts')
     task.reads.at(-1).reject(new ApiError('暂时不可用', 503))
   })
   await page.getByText('暂时不可用', { exact: true }).waitFor()

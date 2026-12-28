@@ -204,7 +204,7 @@ export async function identity(page, info) {
   check('W16-212', conflict, [409, '合成错误', 'FIXTURE', null])
 
   const result = await page.evaluate(async () => {
-    const { ApiV2Adapter } = await import('/src/adapters/apiV2.ts')
+    const { ApiV2Adapter } = await import('/src/adapters/v2/workspace.ts')
     const adapter = new ApiV2Adapter()
     const original = window.records.length
     const ctl = new AbortController()

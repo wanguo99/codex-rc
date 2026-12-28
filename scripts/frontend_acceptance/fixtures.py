@@ -254,6 +254,25 @@ def composer_modules(src: Path, text: str) -> str:
     return text
 
 
+def source_modules(source: Path, text: str) -> str:
+    """Keep historical imports and line numbers intact outside this private replay."""
+    if (source / "adapters/v2/operations.ts").is_file():
+        for method in ("submitOperation", "reviewOperation"):
+            prefix = f"{{ {method} }} = await import("
+            text = text.replace(
+                prefix + "'/src/adapters/apiV2.ts')", prefix + "'/src/adapters/v2/operations.ts')"
+            )
+    for original, replacement in (
+        ("api.ts", "adapters/http/client.ts"),
+        ("adapters/apiV2.ts", "adapters/v2/workspace.ts"),
+        ("workspace/readFailure.ts", "shared/readFailure.ts"),
+        ("types.ts", "adapters/v2/sessions.ts"),
+    ):
+        if not (source / original).is_file() and (source / replacement).is_file():
+            text = text.replace(f"/src/{original}", f"/src/{replacement}")
+    return text
+
+
 def adapt(tests: Path):
     changes = {}
     # Older isolated mounts lack the stage order supplied by the workspace.
@@ -374,7 +393,7 @@ def adapt(tests: Path):
                 (props.scoped ?? props).notSent ??= (await import("/src/api.ts")).definitelyNotSent;
             }
         """
-    harness.write_text(content.replace(entry, " ".join(setup.split()) + entry))
+    harness.write_text(source_modules(source, content.replace(entry, " ".join(setup.split()) + entry)))
     scoped_deployment = (tests.parent / "run/frontend/src/ports/deployment.ts").exists()
     http_adapter = (tests.parent / "run/frontend/src/adapters/http/readSlots.ts").exists()
     recovery = (tests.parent / "run/frontend/src/application/runtime/useWorkspaceRecovery.ts").exists()
@@ -385,6 +404,7 @@ def adapt(tests: Path):
         [
             *tests.rglob("*.test.mjs"),
             *tests.glob("connection-fixture.mjs"),
+            *tests.glob("refresh-plan-progress.mjs"),
             *tests.glob("terminal-fixture.mjs"),
         ]
     ):
@@ -993,6 +1013,7 @@ def adapt(tests: Path):
         text = text.replace("'更新工作计划'", "/^(生成计划|更新计划)$/")
         text = text.replace("'设置任务目标'", "/^(创建或执行|创建目标)$/")
         text = text.replace("'查看任务目标'", "'创建或执行'")
+        text = source_modules(source, text)
         if text != original:
             changes[str(path.relative_to(tests))] = [
                 n

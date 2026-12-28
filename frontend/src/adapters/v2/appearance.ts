@@ -1,4 +1,6 @@
-import { deviceLifetime, ApiError, definitelyNotSent, request, type ApiSchema } from '../../api'
+import { deviceLifetime, request } from '../http/client'
+import { ApiError, definitelyNotSent } from '../../shared/requestFailure'
+import type { ApiSchema } from './schema'
 import {
   CHAT_BUTTONS,
   SESSION_ACTIONS,

@@ -1,5 +1,6 @@
-import type { CatalogPage, CatalogQuery } from '../../domain/environment'
-import type { EnvironmentScope } from '../../domain/scope'
+import type { CatalogPage, CatalogQuery } from '../domain/environment'
+import type { SessionRef, EnvironmentScope } from '../domain/scope'
+import type { SessionTimes } from '../domain/session'
 
 // The workspace supplies a single authorized reader for the entire projection.
 export interface CatalogSource {
@@ -12,6 +13,9 @@ export interface CatalogSource {
     cursor: string | null,
     signal: AbortSignal,
   ): Promise<CatalogPage>
+}
+export interface CatalogPort extends CatalogSource {
+  readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<SessionTimes>
 }
 export type CatalogFailure = (
   cause: unknown,

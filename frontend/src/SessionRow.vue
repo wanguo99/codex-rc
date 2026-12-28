@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { rowDrag, type DragSlot } from './shared/browser/rowDrag'
 import { computed, nextTick, ref, useId } from 'vue'
-import type { ThreadSummary } from './types'
+import type { ThreadSummary } from './domain/session'
 import type { SessionStatusTone } from './domain/sessionStatus'
 import SessionStatusDot from './SessionStatusDot.vue'
 import SessionClock from './SessionClock.vue'

@@ -1,4 +1,7 @@
-import { ApiError, definitelyNotSent, deviceLifetime, opaqueId, request, type ApiSchema } from '../../api'
+import { ApiError, definitelyNotSent } from '../../shared/requestFailure'
+import { deviceLifetime, request } from '../http/client'
+import { opaqueId } from '../../shared/browser/opaqueId'
+import type { ApiSchema } from './schema'
 import type { ReadingMark, ReadingPort, ReadingTarget, ReadingSnapshot } from '../../ports/reading'
 
 function url({ session: { target, threadId, epoch }, archived, account }: ReadingTarget) {

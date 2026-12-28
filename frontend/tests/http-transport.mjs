@@ -20,12 +20,13 @@ const {
   bindMutationReadiness,
   request,
   getWhenAvailable,
-  readRetryDelay,
   definitelyNotSent,
   isStubResponse,
   resetReadConnection,
   uploadFile,
-} = await vite.ssrLoadModule('/src/api.ts')
+} = await vite.ssrLoadModule('/src/adapters/http/client.ts')
+
+const { readRetryDelay } = await vite.ssrLoadModule('/src/shared/requestFailure.ts')
 
 test.beforeEach((t) => {
   globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout })
@@ -461,3 +462,56 @@ test('W22-148–152: bound each H079 attempt on the v2 route and clear its own t
   ])
   assert.deepEqual(released, [1, 2, 3, 4, 5, 6])
 })
+
+for (const outcome of ['revoked', 'confirmed', 'reviewed']) {
+  test(
+    'review keeps the original operation and checks permission immediately before POST: ' + outcome,
+    async (t) => {
+      const { ApiV2Adapter } = await vite.ssrLoadModule('/src/adapters/v2/workspace.ts')
+      const id = '1'.repeat(32)
+      const operation = target + '/operations/' + id
+      const item = { target: 'east', threadId: 'fixture', id, action: 'message' }
+      const receipt = {
+        targetId: 'east',
+        threadId: 'fixture',
+        operationId: id,
+        action: 'message',
+        state: 'unknown',
+        reviewed: false,
+      }
+      const reads = Promise.withResolvers()
+      const sent = Promise.withResolvers()
+      const calls = []
+      let ready = true
+      t.mock.method(globalThis, 'fetch', async (path, options) => {
+        calls.push([options.method, path])
+        if (options.method === 'GET') {
+          sent.resolve()
+          await reads.promise
+          return Response.json({ ...receipt, state: outcome === 'confirmed' ? 'confirmed' : 'unknown' })
+        }
+        assert.deepEqual(JSON.parse(options.body), {})
+        return Response.json({ ...receipt, reviewed: true })
+      })
+      const pending = new ApiV2Adapter().reviewOperation(item, new AbortController().signal, () => {
+        calls.push('check')
+        return ready
+      })
+      await sent.promise
+      ready = outcome !== 'revoked'
+      reads.resolve()
+      if (!ready) await assert.rejects(pending, /连接或登录身份已变化/)
+      else {
+        const result = await pending
+        assert.deepEqual(
+          [result.id, result.state, result.reviewed],
+          [id, outcome === 'confirmed' ? 'confirmed' : 'unknown', outcome === 'reviewed'],
+        )
+      }
+      const expected = [['GET', operation]]
+      if (outcome !== 'confirmed') expected.push('check')
+      if (outcome === 'reviewed') expected.push(['POST', operation + '/review'])
+      assert.deepEqual(calls, expected)
+    },
+  )
+}

@@ -1,7 +1,9 @@
 import type { Pending } from '../../domain/session'
 import type { EnvironmentScope, SessionRef } from '../../domain/scope'
 import type { PendingIndexSnapshot, PendingSummary } from '../../ports/interactions'
-import { ApiError, getWhenAvailable, type ApiSchema } from '../../api'
+import { ApiError } from '../../shared/requestFailure'
+import { getWhenAvailable } from '../http/client'
+import type { ApiSchema } from './schema'
 
 export function normalizePendingRequests(value: unknown): Pending[] {
   const object = (item: unknown): item is Record<string, unknown> =>

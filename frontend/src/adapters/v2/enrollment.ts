@@ -1,7 +1,10 @@
 import { check, text } from './managementValue'
 import { managementFailure } from './managementFailure'
 import { sameOperationId } from '../../domain/operation'
-import { isStubResponse, opaqueId, request, type ApiSchema } from '../../api'
+import { isStubResponse } from '../http/reply'
+import { opaqueId } from '../../shared/browser/opaqueId'
+import { request } from '../http/client'
+import type { ApiSchema } from './schema'
 import type { EnrollmentPort, Pending } from '../../ports/enrollment'
 
 const registrations = '/api/v2/environment-requests'

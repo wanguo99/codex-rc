@@ -35,7 +35,7 @@ async function settings(t, { denyFirst = false, provider = true } = {}) {
     })
   })
   await page.evaluate(async (provider) => {
-    const { bindSessionDevice, bindMutationReadiness } = await import('/src/api.ts')
+    const { bindSessionDevice, bindMutationReadiness } = await import('/src/adapters/http/client.ts')
     bindSessionDevice('test-plan')
     bindMutationReadiness(() => true)
     const { createApp, h, reactive } = window.Vue
