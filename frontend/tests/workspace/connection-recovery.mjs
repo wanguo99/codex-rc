@@ -333,3 +333,75 @@ test('W06-136–146 touch confirmation, one write per action, diagnostics, teard
     'online',
     touch,
   ))
+
+test('W06-035 a fresh disconnect confirmation survives the same target being verified again', () =>
+  connectionPanel(async ({ page, card, status, hooks, writes, reads }) => {
+    const trigger = button(card, '断开')
+    const confirm = dialog(page, '断开连接')
+    const accept = button(confirm, '断开连接')
+    const epochs = []
+    hooks.write = ({ path }, body) => {
+      assert.equal(path, '/disconnect')
+      epochs.push(body.connectionEpoch)
+      return { status: 409, json: { detail: '连接已变化，请重新确认。' } }
+    }
+    await button(page, '连接管理').click()
+    await trigger.click()
+    await confirm.waitFor()
+    status.connectionEpoch = 'new-epoch'
+    status.lastVerifiedAt = 2
+    await accept.click()
+    await card.getByText(/连接已变化/).waitFor()
+    assert.deepEqual(epochs, ['east-epoch'])
+    // Re-reading the replacement epoch also re-publishes the same target ID.
+    const next = page.waitForResponse('**/api/v2/targets')
+    await trigger.click()
+    await next
+    await confirm.waitFor()
+    assert.equal(reads.status, 2)
+    assert.equal(writes.length, 1)
+    await accept.click()
+    await card.getByText(/连接已变化/).waitFor()
+    assert.deepEqual(epochs, ['east-epoch', 'new-epoch'])
+  }, 'online'))
+
+test('W06-050 a same-target status refresh preserves the unsubmitted label', () =>
+  connectionPanel(async ({ page, status, open, details, close, writes }) => {
+    await page.clock.install()
+    await open()
+    await button(details, '改名').click()
+    const input = field(details, '连接显示名')
+    await input.fill('仍在编辑')
+    status.lastVerifiedAt = 5
+    await Promise.all([
+      page.waitForResponse('**/east/status'),
+      page.waitForResponse('**/api/v2/targets'),
+      page.clock.fastForward(10500),
+    ])
+    await page.clock.runFor(50)
+    assert.equal(await input.inputValue(), '仍在编辑')
+    await close.click()
+    await open()
+    assert.equal(await input.count(), 0)
+    assert.equal(writes.length, 0)
+  }, 'online'))
+
+test('W06-050 a new target configuration revokes a stale rename draft', () =>
+  connectionPanel(async ({ page, status, open, details, targets, writes }) => {
+    await page.clock.install()
+    await open()
+    await button(details, '改名').click()
+    const input = field(details, '连接显示名')
+    await input.fill('旧配置的输入')
+    targets.find((target) => target.id === 'east').configRevision++
+    status.lastVerifiedAt = 6
+    await Promise.all([
+      page.waitForResponse('**/east/status'),
+      page.waitForResponse('**/api/v2/targets'),
+      page.clock.fastForward(10500),
+    ])
+    await page.clock.runFor(50)
+    await input.waitFor({ state: 'detached' })
+    assert.ok(await button(details, '改名').isEnabled())
+    assert.equal(writes.length, 0)
+  }, 'online'))

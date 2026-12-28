@@ -78,7 +78,7 @@ async def verify_dist(origin, cert):
     }
 
 
-async def probe(mode, port, cert, password, script, *, narrow=False):
+async def probe(mode, port, cert, password, script, *, narrow=False, synthetic_ssh=None):
     dist = await verify_dist(f"https://127.0.0.1:{port}", cert)
     process = await asyncio.create_subprocess_exec(
         "node",
@@ -88,7 +88,10 @@ async def probe(mode, port, cert, password, script, *, narrow=False):
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        payload = json.dumps({"port": port, "password": password, "mode": mode, "narrow": narrow}).encode()
+        data = {"port": port, "password": password, "mode": mode, "narrow": narrow}
+        if synthetic_ssh is not None:
+            data["syntheticSSH"] = synthetic_ssh
+        payload = json.dumps(data).encode()
         output, _ = await asyncio.wait_for(process.communicate(payload), 120)
     finally:
         if process.returncode is None:

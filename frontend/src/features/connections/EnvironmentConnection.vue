@@ -59,12 +59,10 @@ const {
 onBeforeUnmount(() => {
   if (props.open) emit('close')
 })
-watch(
-  () => [props.open, props.target.id],
-  () => {
-    newLabel.value = disconnectEpoch.value = null
-  },
-)
+// Keep drafts across status polls, but never reuse them for a different configuration.
+watch([() => props.open, () => props.target.id, () => props.target.configRevision], () => {
+  newLabel.value = disconnectEpoch.value = null
+})
 function openDetails(trigger: EventTarget | null) {
   if (props.open || busy.value || props.locked) return
   returnTo = trigger instanceof HTMLElement ? trigger : null

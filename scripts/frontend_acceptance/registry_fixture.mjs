@@ -5,7 +5,8 @@ import { randomBytes } from 'node:crypto'
 import { json } from 'node:stream/consumers'
 import { engine, launchFixtureBrowser } from '../../frontend/tests/fixture-browser.mjs'
 
-const { port, mode, password, narrow } = await json(process.stdin)
+const { port, mode, password, narrow, syntheticSSH } = await json(process.stdin)
+export { syntheticSSH }
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535 && ['python', 'rust'].includes(mode))
 const origin = 'https://127.0.0.1:' + port
 const api = origin + '/api/v2/'
