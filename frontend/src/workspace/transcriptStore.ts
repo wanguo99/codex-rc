@@ -42,6 +42,7 @@ export function useTranscriptReader(
   positions: Pick<ReturnType<typeof readingPositions>, 'read' | 'write' | 'account' | 'ready'>,
   visible: () => boolean,
   binding: (ref: SessionRef) => TimelineBinding | undefined,
+  canRebind: (ref: SessionRef) => boolean = (scope) => !!binding(scope),
 ) {
   const selected = ref<SessionRef | null>(null)
   const pages = shallowRef<HistoryPage[]>([])
@@ -258,6 +259,7 @@ export function useTranscriptReader(
   const cache = createTimelineCache()
   const inputVerified = ref(false)
   let openedWith: TimelineBinding | undefined
+  const held = ref(false)
   let warm = false
   let awaitingVerification = false
   let leftAt: ReadingMark | null | undefined
@@ -269,7 +271,9 @@ export function useTranscriptReader(
     cache.prune(binding)
     if (!scope) return
     const now = binding(scope)
-    if (openedWith && now && !sameBinding(openedWith, now)) {
+    // Cold and archived rows have no cache binding. A replacement must
+    // authorize their directory row and preferences before any read.
+    if (held.value ? canRebind(scope) : openedWith && now && !sameBinding(openedWith, now)) {
       // Discard every old projection. The still-selected, loaded row can be
       // read anew, without applying a bookmark from the previous account.
       if (visible()) void load(scope, 'rebind')
@@ -432,12 +436,13 @@ export function useTranscriptReader(
     reads.cancel()
   }
 
-  function reset() {
+  function reset(holdSelection = false) {
     flushPosition()
     warm = false
     inputVerified.value = false
     awaitingVerification = false
     leftAt = undefined
+    held.value = holdSelection
     openedWith = undefined
     invalidate()
     restored = undefined
@@ -453,7 +458,7 @@ export function useTranscriptReader(
     cancelRead()
     lifetime.abort()
     lifetime = new AbortController()
-    selected.value = null
+    if (!holdSelection) selected.value = null
     windowed.clear()
     nextMeasure = 0
     pages.value = []
@@ -521,6 +526,7 @@ export function useTranscriptReader(
   )
   function current(ref: SessionRef, signal: AbortSignal) {
     return (
+      !held.value &&
       identityCurrent(signal) &&
       selectedSession(ref) &&
       archived.value === archivedAtOpen &&
@@ -829,6 +835,7 @@ export function useTranscriptReader(
     chat,
     content,
     error,
+    held,
     busy,
     following,
     unseen,

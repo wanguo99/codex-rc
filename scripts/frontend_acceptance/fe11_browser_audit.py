@@ -19,10 +19,12 @@ SIGNATURE = "06a133b1e6cb5e32336d4f1378f5bc62800b5a7f98d2103dfbf7fb78e21e0742"
 SECOND = ARCHIVE.with_name("frontend-fe11-second.jsonl")
 SECOND_SIGNATURE = "4c3a541e5407d66e4734970f9b0977cc860f4af9d87544eb55503db4f5e341a6"
 THIRD = ARCHIVE.with_name("frontend-fe11-third.jsonl")
+FOURTH = ARCHIVE.with_name("frontend-fe11-fourth.jsonl")
 SIGNATURES = {
     ARCHIVE: SIGNATURE,
     SECOND: SECOND_SIGNATURE,
     THIRD: "032aa902001b0ae8c495bc5980f2b253f398e3f897c8d83333f9a044104accc2",
+    FOURTH: "db6d6b39a7160132fb134cf212fa6e1d8f7ff3c95b058bd11a8369998b6e47cd",
 }
 # In the six-suite order below, each digest pins the inputs reconstructed by
 # fe11_browser.recipe at the time of the run. A later observer edit must not
@@ -31,6 +33,7 @@ INPUTS = {
     "bef2b7d7": "be873d57c2dda1f2fdeb9cf0bd5cec9a6bd8fd4d1e4893636a4b4d0a4e377ba5",
     "34380fa0": "553aa7db60ee8a43455dfd3c7e4d009587f71dd73e3551d11edd89981a850ce1",
     "fc3d9bd1": "9559c5294a18d087e1b3684bfe302d53f611b28a24533ad5276290f9e10714cc",
+    "6939a5d4": "450aba71a32ed80338f71969d9d77a63859de42fa4e5d6fa9a2d07d8a0654db5",
 }
 FIELDS = ("snapshot", "adaptations", "cases", "probes", "tools", "tests", "frontend")
 SUITES = ("history", "workspace")
@@ -173,12 +176,12 @@ def fingerprint(meta):
     return checksum(json.dumps(values, sort_keys=True, separators=(",", ":")))
 
 
-def verify_inputs(inputs, frontend, first, current, third=False):
+def verify_inputs(inputs, frontend, revision):
     actual = []
     for suite in SUITES:
         for engine in ENGINES:
             meta = inputs[suite, engine][1]
-            if current:
+            if revision is None:
                 from fe11_browser import recipe
 
                 expected = recipe(frontend.resolve(), True, suite == "history", engine)
@@ -187,8 +190,7 @@ def verify_inputs(inputs, frontend, first, current, third=False):
                     "Unreviewed current inputs",
                 )
             actual.append(fingerprint(meta))
-    if not current:
-        revision = "bef2b7d7" if first else "fc3d9bd1" if third else "34380fa0"
+    if revision is not None:
         require(checksum("\n".join(actual)) == INPUTS[revision], f"Changed {revision} inputs")
 
 
@@ -352,7 +354,10 @@ def main():
         action="store_true",
         help="Check frozen bef2b7d7 inputs and results (default inputs are 34380fa0)",
     )
-    which.add_argument("--third", action="store_true", help="Check frozen fc3d9bd1 inputs and results")
+    for name, path in (("second", SECOND), ("third", THIRD), ("fourth", FOURTH)):
+        which.add_argument(
+            f"--{name}", action="store_const", const=path, dest="frozen", help=f"Check {path.name}"
+        )
     which.add_argument(
         "--current",
         action="store_true",
@@ -362,8 +367,8 @@ def main():
     cli.add_argument("--out", type=Path, help="New directory for the local per-title audit")
     args = cli.parse_args()
     stored = reference()
-    if not (args.labs or args.first or args.third or args.current or args.frontend or args.out):
-        for records in (stored, reference(SECOND), reference(THIRD)):
+    if not (args.labs or args.first or args.frozen or args.current or args.frontend or args.out):
+        for records in map(reference, SIGNATURES):
             for run, _ in records.values():
                 print(run["revision"][:8], run["suite"], run["engine"], run["tap"])
         print("Original failures and skips remain recorded.")
@@ -381,8 +386,10 @@ def main():
     assets = digest(args.frontend / "dist")
     runs = []
     cases = []
-    verify_inputs(inputs, args.frontend, args.first, args.current, args.third)
-    frozen = None if args.current or args.first else reference(THIRD if args.third else SECOND)
+    frozen = None if args.current or args.first else reference(args.frozen or SECOND)
+    revisions = {s["revision"][:8] for s, _ in (frozen or stored).values()}
+    require(len(revisions) == 1, "Mixed frozen revisions")
+    verify_inputs(inputs, args.frontend, None if args.current else revisions.pop())
     for key, prior in stored.items():
         lab, meta = inputs[key]
         require((meta["source"], meta["assets"]) == (source, assets), "Mixed sources or assets")

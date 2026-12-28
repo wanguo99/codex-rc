@@ -2600,6 +2600,147 @@ function coordinated(t, source, options = {}) {
   }
 }
 
+// Use the same target-scoped cancellation callback as SessionWorkspace.
+function boundDirectory(t, source, options = {}) {
+  const projection = useSessionCatalog(
+    (target) => target,
+    (scope, resetDepth) => suite.coordinator.cancelDirectory(scope, resetDepth),
+  )
+  const suite = coordinated(t, source, { projection, ...options })
+  const oldRow = { ...east, threadId: 'passive' }
+  const restored = { ...east, threadId: 'beyond-list' }
+  const counterpart = { ...west, threadId: 'passive' }
+  projection.catalog.value = [east, west].map((scope) =>
+    ready(
+      page(
+        scope,
+        [
+          thread('occupied', 90, { terminalSlots: 2 }),
+          thread('passive', 80, { status: 'notLoaded', attached: false }),
+        ],
+        { loadedIds: ['occupied'], nextCursor: 'old-' + scope.target },
+      ),
+    ),
+  )
+  return { ...suite, ...projection, oldRow, restored, counterpart }
+}
+
+test('W08-019/070/119 retiring a binding removes old page, retained locator and queued continuation immediately', async (t) => {
+  let refreshing = true
+  const continuations = []
+  const s = boundDirectory(
+    t,
+    {
+      readCatalogPage: async (scope, _query, cursor) => {
+        continuations.push(cursor)
+        return page(scope, [])
+      },
+    },
+    { refreshInProgress: () => refreshing },
+  )
+  const { coordinator: p } = s
+  const outside = await s.restoreRow(
+    s.restored,
+    async () => page(east, [thread('beyond-list', 100, { terminalSlots: 1 })]),
+    () => true,
+  )
+  assert.ok(outside)
+  const old = s.currentRow({ ...east, threadId: 'occupied' })
+  const peer = s.currentRow(s.counterpart)
+  p.pausePaginationForRefresh()
+  await p.loadMore(p.pageable.value.find((row) => row.target === east.target))
+  assert.ok(p.paginating.value.has(east.target))
+  s.forgetTargetState(east.target)
+  assert.equal(old.thread.lastInputAt, undefined)
+  assert.equal(old.thread.terminalSlots, undefined)
+  assert.equal(outside.thread.lastInputAt, undefined)
+  assert.equal(outside.thread.terminalSlots, undefined)
+  assert.deepEqual(s.catalog.value[0], { kind: 'loading', target: east.target })
+  assert.equal(s.currentRowScope(east), false)
+  assert.equal(s.currentRow(s.oldRow), undefined)
+  assert.equal(s.currentRow(s.restored), undefined)
+  assert.equal(s.restoredRow.value, null)
+  assert.equal(p.paginating.value.has(east.target), false)
+  assert.deepEqual(
+    p.pageable.value.map((row) => row.nextCursor),
+    ['old-west'],
+  )
+  assert.equal(s.currentRow(s.counterpart).thread, peer.thread)
+  s.replaceCatalog(east.target, ready(page(east, [thread('new', 1)], { nextCursor: 'new' })))
+  refreshing = false
+  p.finishPaginationRefresh(true)
+  assert.deepEqual(continuations, [])
+  assert.equal(s.currentRow(s.restored), undefined)
+  assert.equal(s.currentRow(s.oldRow), undefined)
+  assert.equal(s.currentRow({ ...east, threadId: 'new' }).thread.lastInputAt, 1)
+})
+
+for (const replaced of [true, false]) {
+  test(
+    'W08-015/032 transient history fallback after ' + (replaced ? 'retiring' : 'keeping') + ' the binding',
+    async (t) => {
+      const held = Promise.withResolvers()
+      const started = Promise.withResolvers()
+      let attempts = 0
+      const s = boundDirectory(t, {
+        readActiveCatalog: async () => page(east, [thread('new-live', 2)]),
+        async readTargetCatalog() {
+          if (attempts++) return page(east, [thread('passive', 3, { title: 'fresh' })])
+          started.resolve()
+          return held.promise
+        },
+      })
+      if (replaced) s.forgetTargetState(east.target)
+      const load = s.read()
+      await started.promise
+      const during = s.currentRow(s.oldRow)
+      held.reject(new ApiError('temporary', 503))
+      const result = await load
+      assert.equal(result.pageFailures.length, 1)
+      assert.equal(!!during, !replaced)
+      assert.equal(!!s.currentRow(s.oldRow), !replaced)
+      assert.equal(s.currentRow(s.counterpart).thread.title, 'passive')
+      assert.equal(s.currentRow({ ...east, threadId: 'new-live' }).loaded, true)
+      assert.deepEqual((await s.read()).pageFailures, [])
+      assert.equal(s.currentRow(s.oldRow).thread.title, 'fresh')
+    },
+  )
+}
+
+for (const replaced of [true, false]) {
+  test(
+    'W08-067/069 completed page depth after ' + (replaced ? 'a binding change' : 'a single row removal'),
+    async (t) => {
+      const calls = []
+      const s = boundDirectory(t, {
+        readActiveCatalog: async (target) => page(target === 'east' ? east : west, [thread('live', 3)]),
+        readTargetCatalog: async (target) =>
+          page(target === 'east' ? east : west, [thread('first', 2)], { nextCursor: 'new-' + target }),
+        readCatalogPage: async (scope, _query, cursor) => {
+          calls.push(cursor)
+          return page(scope.target === 'east' ? east : west, [thread('second', 1)])
+        },
+      })
+      s.access.allowed.add(west.target)
+      s.access.manageable.add(west.target)
+      const { coordinator: p } = s
+      for (const page of [...p.pageable.value]) await p.loadMore(page)
+      assert.deepEqual(calls, ['old-east', 'old-west'])
+      assert.equal(p.completedDepth(east), 2)
+      assert.equal(p.completedDepth(west), 2)
+      if (replaced) s.forgetTargetState(east.target)
+      else s.removeRow(s.oldRow, true)
+      calls.length = 0
+      const result = await s.read()
+      assert.deepEqual(calls.sort(), replaced ? ['new-west'] : ['new-east', 'new-west'])
+      assert.equal(result.completedDepths.get(scopeKey(east)), replaced ? 1 : 2)
+      assert.equal(result.completedDepths.get(scopeKey(west)), 2)
+      assert.equal(!!s.currentRow({ ...east, threadId: 'second' }), !replaced)
+      assert.ok(s.currentRow({ ...west, threadId: 'second' }))
+    },
+  )
+}
+
 test('W08-009/010/015/020: publish verified live rows with passive history before the bounded page', async (t) => {
   const pending = Promise.withResolvers(),
     started = Promise.withResolvers(),
@@ -4306,4 +4447,395 @@ test('W18-712 adapter checks retain target, epoch, thread and caller failure mes
       message: '交互请求归属已变化。',
     })
   }
+})
+
+// One target's account can change while another target is still refreshing.
+// The displayed label cannot identify the author of a history error.
+for (const failure of ['none', 'peer', 'replacement']) {
+  test('W08-030/032 recheck retains only current history failures · ' + failure, async (t) => {
+    const reads = { east: 0, west: 0 }
+    const indexReads = { east: 0, west: 0 }
+    const firstDone = Promise.withResolvers()
+    const releasePeer = Promise.withResolvers()
+    const s = coordinated(
+      t,
+      {
+        async readActiveCatalog(target) {
+          return page(target === 'east' ? east : west, [thread('live', 1)])
+        },
+        async readTargetCatalog(target) {
+          reads[target]++
+          if (target === 'east' && reads.east === 1) throw new ApiError('retired', 503)
+          if (target === 'west') await releasePeer.promise
+          if (target === 'west' && failure === 'peer') throw new ApiError('peer', 503)
+          if (target === 'east' && failure === 'replacement') throw new ApiError('replacement', 503)
+          return page(target === 'east' ? east : west, [thread(target + '-fresh', 2)])
+        },
+      },
+      {
+        label: () => '同名设备',
+        versions: ref({ east: { epoch: east.epoch, revision: 1 }, west: { epoch: west.epoch, revision: 1 } }),
+        readIndex: async (scope) => {
+          indexReads[scope.target]++
+          return { index: scope }
+        },
+        reason: (cause) => cause.message,
+        onReady: async (row, signal) => {
+          if (row.target === 'east' && reads.east === 1) firstDone.resolve(signal)
+        },
+      },
+    )
+    s.access.allowed.add(west.target)
+    s.access.manageable.add(west.target)
+    const refresh = s.read()
+    const previous = await firstDone.promise
+    s.coordinator.cancelDirectory(east)
+    s.coordinator.recheckAccount(east)
+    assert.equal(previous.aborted, true)
+    releasePeer.resolve()
+    const result = await refresh
+    assert.deepEqual(reads, { east: 2, west: 1 })
+    assert.deepEqual(indexReads, reads)
+    assert.equal(s.events.includes('schedule'), false)
+    assert.equal(s.ids().includes('east-fresh'), failure !== 'replacement')
+    assert.equal(s.ids().includes('west-fresh'), failure !== 'peer')
+    assert.equal(s.currentRowScope(east), true)
+    assert.equal(s.currentRowScope(west), true)
+    assert.deepEqual(
+      result.pageFailures,
+      failure === 'none' ? [] : ['同名设备 · 历史目录暂不可用（' + failure + '）'],
+    )
+  })
+}
+
+// A re-authorized target may reuse both the epoch and the preferences
+// revision. A stale GET, CAS reply or cached account cannot own that slot.
+async function preferenceBinding(t, overrides = {}) {
+  const { useEnvironmentRuntime } = await vite.ssrLoadModule(
+    '/src/application/runtime/useEnvironmentRuntime.ts',
+  )
+  const { workspaceAccess } = await vite.ssrLoadModule('/src/application/queries/workspaceAccess.ts')
+  const projection = useSessionCatalog((target) => target)
+  const publish = (scope) => projection.replaceCatalog(scope.target, ready(page(scope, [thread('same', 1)])))
+  publish(east)
+  publish(west)
+  const next = [east, west].map(({ target }) => ({
+    target,
+    label: 'same',
+    connection: 'online',
+    manageable: true,
+    configRevision: 1,
+  }))
+  const reads = []
+  const environment = useEnvironmentRuntime(
+    {
+      adapter: { listEnvironments: async () => next },
+      revalidateRecovery: async () => true,
+    },
+    projection.forgetTargetState,
+    (target) => prefs.forgetTarget(target),
+  )
+  environment.environments.value = structuredClone(next)
+  const access = workspaceAccess(
+    {
+      async readPreferences(scope, signal) {
+        reads.push({ target: scope.target, signal })
+        const fresh =
+          scope.target === east.target && reads.filter((item) => item.target === east.target).length > 1
+        const view = preferenceView(scope, {
+          scope: fresh ? 'fresh' : scope.target,
+          data: { ...emptyOrganization(), pins: fresh ? [] : ['same'] },
+        })
+        return overrides.read?.(view, signal) ?? view
+      },
+      writePreferences: overrides.write ?? assert.fail,
+    },
+    {
+      identityCurrent: (signal) => !signal?.aborted,
+      writeReady: () => true,
+      currentRowScope: projection.currentRowScope,
+      versions: environment.versions,
+      observeInputAccount: environment.observeAccount,
+    },
+  )
+  const prefs = await scopedPreferences(t, access.preferences)
+  await prefs.pull(west, 1)
+  return { prefs, reads, publish, next, environment }
+}
+
+for (const reason of ['denial', 'configuration']) {
+  test('W08-032/035 ' + reason + ' retires a cached preference revision only for that target', async (t) => {
+    const { prefs, reads, publish, next, environment } = await preferenceBinding(t)
+    await prefs.pull(east, 1)
+    assert.equal(prefs.accountScope(east), 'east')
+    if (reason === 'denial') environment.forget(east.target)
+    else {
+      next[0].configRevision++
+      await environment.refresh(new AbortController().signal, () => true)
+    }
+    assert.equal(prefs.accountScope(east), null)
+    assert.equal(prefs.editable(east), false)
+    assert.deepEqual(prefs.data(east).pins, [])
+    assert.deepEqual(prefs.data(west).pins, ['same'])
+    publish(east)
+    await prefs.pull(east, 1)
+    await prefs.pull(west, 1)
+    assert.equal(prefs.accountScope(east), 'fresh')
+    assert.equal(prefs.accountScope(west), 'west')
+    assert.deepEqual(
+      reads.map((item) => item.target),
+      ['west', 'east', 'east'],
+    )
+  })
+}
+
+test('W08-032/035 a late preferences GET cannot repopulate a re-authorized scope', async (t) => {
+  const old = Promise.withResolvers()
+  const { prefs, reads, publish, environment } = await preferenceBinding(t, {
+    read: (view) => (view.scope === 'east' ? old.promise : view),
+  })
+  const first = prefs.pull(east, 1)
+  environment.forget(east.target)
+  publish(east)
+  await prefs.pull(east, 1)
+  old.resolve(preferenceView(east))
+  await first
+  assert.equal(reads[1].signal.aborted, true)
+  assert.equal(prefs.accountScope(east), 'fresh')
+  assert.deepEqual(prefs.data(east).pins, [])
+  assert.equal(prefs.accountScope(west), 'west')
+})
+
+test('W08-032/035 a late preferences write cannot confirm or refresh over a replacement', async (t) => {
+  const held = Promise.withResolvers()
+  let writes = 0
+  const { prefs, reads, publish, environment } = await preferenceBinding(t, {
+    write: async (scope, data) => {
+      writes++
+      await held.promise
+      return { ...scope, data, revision: scope.revision + 1 }
+    },
+  })
+  await prefs.pull(east, 1)
+  const edit = prefs.change(east, (data) => {
+    data.pins = ['prior']
+  })
+  assert.equal(writes, 1)
+  environment.forget(east.target)
+  publish(east)
+  await prefs.pull(east, 1)
+  held.resolve()
+  assert.equal(await edit, false)
+  assert.equal(prefs.accountScope(east), 'fresh')
+  assert.deepEqual(prefs.data(east).pins, [])
+  assert.equal(prefs.accountScope(west), 'west')
+  assert.deepEqual(
+    reads.map((item) => item.target),
+    ['west', 'east', 'east'],
+  )
+  assert.equal(writes, 1)
+})
+
+test('W08-032 observing a new account must not abort the preferences read that established it', async (t) => {
+  const { prefs, reads, publish } = await preferenceBinding(t)
+  await prefs.pull(east, 1)
+  await prefs.pull(east, 2)
+  assert.equal(reads[2].signal.aborted, false)
+  assert.equal(prefs.accountScope(east), 'fresh')
+  publish(east)
+  await prefs.pull(east, 2)
+  assert.deepEqual(
+    reads.map((item) => item.target),
+    ['west', 'east', 'east'],
+  )
+})
+
+// The same target, epoch, raw ID and server timestamps may be published
+// immediately after the previous binding retires. No filter change is needed.
+function scopedLookups(t, { search, time }) {
+  const events = []
+  const current = (row, signal) => !signal.aborted && store.currentRowScope(row)
+  const store = state(t, { ...quietTimes, current, read: time ?? quietTimes.read }, undefined, {
+    current,
+    classify: catalogFailure,
+    read: search,
+    forbidden: (row) => events.push(row.target),
+    expired: () => events.push('expired'),
+  })
+  const publish = (scope) =>
+    store.replaceCatalog(
+      scope.target,
+      ready(
+        page(
+          scope,
+          [thread('same', null, { status: 'notLoaded', attached: false, updatedAt: 10, recencyAt: 5 })],
+          { loadedIds: [] },
+        ),
+      ),
+    )
+  if (search) {
+    store.search.value = 'term absent from titles'
+    store.submitSearch()
+  } else store.sort.value = 'message-recent'
+  return {
+    store,
+    events,
+    publish,
+    replace() {
+      store.forgetTarget(east.target)
+      store.forgetTargetState(east.target)
+      publish(east)
+    },
+    excerpt: (scope) => store.scans.get(rowKey({ ...scope, threadId: 'same' }))?.excerpt,
+    clock: (scope) =>
+      store.visibleRows.value.find((row) => row.target === scope.target)?.thread.lastMessageAt,
+  }
+}
+
+for (const status of [200, 401, 403, 404]) {
+  test(
+    'W09-039/042/044 late H090 ' + status + ' cannot affect a re-authorized row or erase a peer hit',
+    async (t) => {
+      const held = Promise.withResolvers(),
+        entered = Promise.withResolvers()
+      const calls = []
+      const { store, events, publish, replace, excerpt } = scopedLookups(t, {
+        search: async (row, _query, signal) => {
+          calls.push(row.target)
+          if (row.target === east.target && calls.length === 2) {
+            entered.resolve(signal)
+            return held.promise
+          }
+          return { matches: [{ excerpt: 'current ' + row.target }] }
+        },
+      })
+      publish(west)
+      publish(east)
+      const scan = store.searchMessages()
+      const signal = await entered.promise
+      assert.equal(excerpt(west), 'current west')
+      replace()
+      if (status === 200) held.resolve({ matches: [{ excerpt: 'retired' }] })
+      else held.reject(new ApiError('retired', status))
+      await scan
+      assert.deepEqual(events, [])
+      assert.equal(excerpt(east), undefined)
+      assert.equal(signal.aborted, true)
+      assert.equal(excerpt(west), 'current west')
+      assert.equal(store.searchBusy.value, false)
+      await store.searchMessages()
+      assert.equal(excerpt(east), 'current east')
+      assert.deepEqual(calls, ['west', 'east', 'east'])
+    },
+  )
+}
+
+test('W09-042/044 peer H090 survives targeted retirement and ordinary row replacement', async (t) => {
+  const held = Promise.withResolvers(),
+    entered = Promise.withResolvers()
+  const calls = []
+  const { store, publish, replace, excerpt } = scopedLookups(t, {
+    search: async (row, _query, signal) => {
+      calls.push(row.target)
+      if (row.target === west.target) {
+        entered.resolve(signal)
+        return held.promise
+      }
+      return { matches: [{ excerpt: 'before' }] }
+    },
+  })
+  publish(east)
+  publish(west)
+  const scan = store.searchMessages()
+  const signal = await entered.promise
+  assert.equal(excerpt(east), 'before')
+  replace()
+  assert.equal(signal.aborted, false)
+  held.resolve({ matches: [{ excerpt: 'preserved' }] })
+  await scan
+  assert.equal(excerpt(east), undefined)
+  assert.equal(excerpt(west), 'preserved')
+  publish(west)
+  await nextTick()
+  assert.equal(excerpt(west), 'preserved')
+  assert.deepEqual(calls, ['east', 'west'])
+})
+
+for (const phase of ['cached', 'running', 'failed']) {
+  test('W08-101/103/105/106/107 retire only one target’s ' + phase + ' H095 state', async (t) => {
+    const calls = []
+    const first = Promise.withResolvers(),
+      peer = Promise.withResolvers()
+    const { publish, replace, clock } = scopedLookups(t, {
+      time: async (row, _archived, signal) => {
+        calls.push({ target: row.target, signal })
+        if (row.target === west.target) return peer.promise
+        if (calls.length === 1) {
+          if (phase === 'running') return first.promise
+          if (phase === 'failed') throw new ApiError('retired', 404)
+          return { lastMessageAt: 10, lastInputAt: 1 }
+        }
+        return { lastMessageAt: 20, lastInputAt: 2 }
+      },
+    })
+    publish(east)
+    publish(west)
+    await settled()
+    assert.deepEqual(
+      calls.map((c) => c.target),
+      ['east', 'west'],
+    )
+    if (phase === 'cached') {
+      peer.resolve({ lastMessageAt: 30, lastInputAt: 3 })
+      await settled()
+      assert.equal(clock(east), 10)
+    }
+    replace()
+    assert.equal(calls[1].signal.aborted, false)
+    if (phase === 'running') {
+      assert.equal(calls[0].signal.aborted, true)
+      first.resolve({ lastMessageAt: 10, lastInputAt: 1 })
+    }
+    peer.resolve({ lastMessageAt: 30, lastInputAt: 3 })
+    await settled()
+    assert.equal(clock(east), 20)
+    assert.equal(clock(west), 30)
+    publish(east)
+    publish(west)
+    await settled()
+    assert.deepEqual(
+      calls.map((c) => c.target),
+      ['east', 'west', 'east'],
+    )
+  })
+}
+
+test('W09-035/043 H090 ignores queued work for a retired target until a fresh explicit scan', async (t) => {
+  const entered = Promise.withResolvers(),
+    held = Promise.withResolvers()
+  const calls = []
+  const { store, publish, replace, excerpt } = scopedLookups(t, {
+    search: async (row, _query, signal) => {
+      calls.push(row.target)
+      if (row.target === west.target) {
+        entered.resolve(signal)
+        return held.promise
+      }
+      return { matches: [{ excerpt: 'current east' }] }
+    },
+  })
+  publish(west)
+  publish(east)
+  const scan = store.searchMessages()
+  const signal = await entered.promise
+  replace()
+  assert.equal(signal.aborted, false)
+  held.resolve({ matches: [{ excerpt: 'peer' }] })
+  await scan
+  assert.deepEqual(calls, ['west'])
+  assert.equal(excerpt(west), 'peer')
+  assert.equal(excerpt(east), undefined)
+  await store.searchMessages()
+  assert.deepEqual(calls, ['west', 'east'])
+  assert.equal(excerpt(east), 'current east')
 })

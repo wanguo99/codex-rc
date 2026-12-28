@@ -221,3 +221,49 @@ for engine in chromium firefox webkit; do
   PLAYWRIGHT_BROWSER="$engine" node --test --test-concurrency=2 scripts/frontend_acceptance/fe11_{answer_scope,directory_clock,catalog_race}.mjs frontend/tests/workspace/{interaction-queue,question-editor,pending-lifecycle,interaction-delivery}.mjs
 done
 ```
+
+### R38 P0 换绑后的历史目录与定位
+
+- 涉及 F09-074、W08-015、019、030、032、067 至 070、119、W09-060、102、239。先主动读完续页，再只改变 H045 配置修订或 H073 账号作用域，保持目标、代次与原始会话编号，令 H080 首次回读返回 503。旧版可重新显示上个账号的历史行、已定位的行和原来的分页深度。核对失败提示时，相同名称的另一目标还可能被误清或错误保留。改变账号的合成场景只证明客户端边界，实际原生账号变更通常还会换代。
+- [目录投影](../../frontend/src/features/catalog/sessionCatalogStore.ts)清掉失效行上的终端和时间字段、定位行及目标的原始页面。同一目标先进入加载状态。[分页](../../frontend/src/features/catalog/sessionPaginationStore.ts)区分目标换绑和单行删除，只有前者重置已确认的深度。[目录协调](../../frontend/src/features/catalog/useCatalogCoordinator.ts)按目标记录每次回读的失败，不按名称消除告警。
+- [历史页对照](../../scripts/frontend_acceptance/fe11_catalog_binding.mjs)在 `fbf6ce51` 三核各 1/3。新账号与新配置下的反例分别失败，未改变的对照保留原历史和已读深度。修复后只有明确点击才能读取新绑定的第二页。按旧页、加载入口、请求游标、新页、另一目标和写入次数逐个断言。
+- [排序冲突对照](../../scripts/frontend_acceptance/fe11_order_recheck.mjs)在 `da458a80`、`68b918a5`、`6939a5d4` 三核各 2 例，共 18 个实例都在旧行退场处失败。H114 冲突后同时挂起两端 H073，先放行次目标，再释放首目标。仅首目标未换号才显示重新应用提示。暂停新 H052 时只允许未换号行可见，随后用不同的合成标题区分活跃和历史投影，最终核对原确认顺序、两端偏好及仅一次 H114。保留原 `review-order-transitions.test.mjs:175` 的失败。
+
+### R39 P0 旧偏好、历史搜索和消息时间
+
+W08-032、035、101、103、105 至 107 及 W09-035、039、042 至 044。拒权取消整轮刷新时，最后的偏好修剪可能永远不执行。重授的目标使用同一修订时仍能命中旧账号缓存。迟到的读取和保存还可能改变新快照。H090 排队及在途结果、H095 缓存和退避计时也可在同号复用时留下旧数据。
+
+[目标运行时](../../frontend/src/application/runtime/useEnvironmentRuntime.ts)退出旧配置或权限时立即作废对应[偏好](../../frontend/src/features/catalog/preferencesStore.ts)，保留用于识别账号变化的当前 H073。[历史搜索](../../frontend/src/features/catalog/sessionSearch.ts)每批按目标取消在途与尚未开始的读取，不让旧 401、403、404 影响重授目标或另一目标。[消息时间](../../frontend/src/features/catalog/sessionMessageTimes.ts)一并撤销该目标的定时器、读取和缓存。[本地作用域键](../../frontend/src/domain/scope.ts)统一解析目标字段，回归含引号与分隔符。
+
+[目录模块测试](../../frontend/tests/session-list-store.mjs)在独立补证时，旧偏好组 113/117、旧检索和时钟组 117/125。部分反例直接需要新增的撤销入口，缺少方法时报错，只能证明模块缺少这一生命周期，不能作为浏览器已泄漏数据的依据。另用 R38、R40 与 R44 验证真实页面的切换和写入结果。
+
+### R40 P0 历史正文与实时订阅
+
+针对 W08-032、W12-065、096、218、W14-011 至 017、W22-040。在同号换绑期间延迟原正文、首次订阅帧和执行记录。仅清空缓存仍可让已显示的正文及晚到的控制提示继续进入页面。旧版[读取器](../../frontend/tests/conversation/reading.test.mjs)和[实时帧](../../frontend/tests/conversation/streaming.test.mjs)的独立补测分别 10/16、9/13。
+
+[正文读取器](../../frontend/src/workspace/transcriptStore.ts)保留定位，撤掉页面、书签、活动读取及旧的输入验证。[工作台](../../frontend/src/workspace/SessionWorkspace.vue)核对当前目标、行与偏好后才重新读取，不带回原账号的书签。未加载、归档和已加载会话分别覆盖。[实时订阅](../../frontend/src/application/realtime/useTranscriptSubscription.ts)同步发空范围，监听重新选中的对象，防止同一更新周期换回原编号时漏订或承接上次序号。W14-011 仍按目标、代次和原始会话编号保留本页开关，执行明细必须由新订阅重新取得。取消同步注销的负控失败 4 项，移除选中对象监听失败 2 项。
+
+### R41 P2 分包和状态重复计算
+
+序列化状态和控制保护叠加后，两次完整工作台检查分别出现 200,167 和 200,035 字节，超过 200,000 的既有上限。[连接显示](../../frontend/src/connectionHealth.ts)统一归纳正文状态。[菜单模块](../../frontend/src/workspace/SessionManagement.vue)携带仅能从菜单进入的消息查找和[详情外层](../../frontend/src/workspace/SessionDetailsDialog.vue)。详细数据的模块继续延迟加载，加载取消后不能开始读取。错误时提供明确提示，用户仍可决定是否导出已加载记录。
+
+[桌面与触摸回归](../../scripts/frontend_acceptance/fe11_inspection_loading.mjs)覆盖 W12-001、014、040、057 至 063、279。核对首次菜单请求、查找输入焦点、取消和失败、前后焦点循环、拒绝下载、确认后文件名称及下载中实际包含的轮次，不导出未发草稿或其他会话。早期夹具误把其他会话才有的详情路径当作当前路径，成功分支 2 项超时。按现有适配器补齐该会话不带查询参数的 GET 夹具，保留原正文与读取次数断言。用户数据未进入测试。
+
+### R42 P1 核对活动轮变化
+
+涉及 W19-349、350 和 H086。先截住空闲轮的控制 GET，目录已进入活动轮并发布相同协作模式，随后放行旧 GET，延迟下一轮目录轮询。主线与第四候选在旧请求重叠时都仍显示整理阶段清单，未改为追加消息核对进度。没有悬挂旧请求的对照可按时更新。
+
+[命令控制](../../frontend/src/application/commands/commandStore.ts)让在途读取记住最后一次选中目录提示。只有起止或更换活动轮与结果不符时才发起新的权威读取，空闲用 null，未提供提示用 undefined。目录永远不能授权发送。覆盖活动轮开始、结束、替换、已一致、再次切换和旧提示不引发循环。[计划时序](../../scripts/frontend_acceptance/fe11_plan_refresh.mjs)同时检查原草稿、按钮标题、可用状态、行高亮、零写入。此证据只支持动作选择，实际发送及计划上报须另核对。
+
+### R43 P1 账号入口与表单能力不一致
+
+F02-003、F03-037、W02-019、W03-001 至 005、012 至 044、159、160、162、163。用账号票据、自助找回和公开注册三个开关的全部 8 种组合，核对点击、直接入口、离开、原口令字段与管理员入口。主线和此前重构版三核均在票据关闭且另外至少一个入口开启时出现每核 6 个错配，其中 4 次明确点提交仍提交旧登录表单。测试的 POST 全部拦截并返回 422。
+
+[外壳](../../frontend/src/app/RcApp.vue)按所选流程复查开关。[账号表单](../../frontend/src/features/account/AccountTicketForm.vue)仅在票据开启时提供管理员恢复。邀请和管理员凭据仍需票据。公开注册按 F03-037 和当前可见入口处理。W03-001、012 至 020 的前置描述还包含票据开关，需主线统一。[能力测试](../../scripts/frontend_acceptance/fe11_registration_matrix.mjs)未证明后端放行注册。两个后端当前普通对照配置均开启票据，此为组合兼容性修复。
+
+### R44 P0 撤销旧编辑授权和提交前检查
+
+- W08-032、W16-154、162、180、W17-052、120、121、205、206、217、W20-197、W21-008。R40 保留的定位对象可能被当成仍可操作的会话。在 HTML SHA-256 `3a4443bc1f0d154117d05b75d2c44dbfccf81c32154c3f801781a8a3452dfb66` 的中间构建中，先在合成服务端完成 H086，延迟浏览器取得响应，再换号或改配置，截住新的 H052。行、正文与实时订阅已退场，放行旧 H086 后仍实际收到 H107 设置或 H093 中断。旧消息预览本身已阻止写入。初始 8 例三核各 1/8，未提交的配置弹窗本来就会关闭。
+- [工作台](../../frontend/src/workspace/SessionWorkspace.vue)区分目录定位和可编辑选择。重验期间后者为空，命令、编辑、附件、详情、设置、停止确认、搜索、历史和待办按同一选择退场。[命令模块](../../frontend/src/application/commands/commandStore.ts)同步取消提交前读取，已发起的操作归原流水管理。普通旧 GET 即使完成也不能重新授权。预检失败后的通用提示只随同一行恢复，切换目标、代次或放弃恢复时清除。曾在 Firefox 复现该提示提前消失，模块反例为 0/3。随后新增放弃恢复一例，又检出 1 次旧提示残留。
+- [14 个浏览器反例](../../scripts/frontend_acceptance/fe11_binding_commands.mjs)对账号、配置分别核对 7 种状态。按实际点击或按键捕获提交前请求，原生读取已完成才暂停响应。检查浏览器调用、网络请求、合成服务写入、已取消信号、新订阅和重授后输入。操作历史、停止确认、旧订阅更新和跨代次帧分别验证。早期夹具误拦普通后台 GET，或同时挂住旧 H080 令替换 H052 无法发出。改为分开控制确实已发出的请求，保留写入与界面断言。
+- 配置修订包含[重命名环境](../../backend/codex_rc/server/connections.py)的 `config_revision` 递增。按现行 W08-032 边界，即使仅改名也会停止原输入并清理该配置下的未发送内容。若产品希望仅重命名可以跨修订保留，需要可核实的绑定连续性定义。没有以名称或同号推断可以继承。

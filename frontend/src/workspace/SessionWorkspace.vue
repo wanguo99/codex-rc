@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  computed,
-  defineAsyncComponent,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  useTemplateRef,
-  watch,
-} from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useWorkspaceNotifications } from '../application/runtime/useWorkspaceNotifications'
 import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
 import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
@@ -26,7 +17,6 @@ import {
   type DeviceConnectionState,
 } from '../domain/environment'
 import { scopeKey, sessionKey, identityKey, type IdentityContext, type SessionRef } from '../domain/scope'
-import { exportLoadedTranscript } from '../transcript'
 import type { ConnectionIssue } from '../ports/realtime'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
@@ -67,7 +57,6 @@ import { useLifecycle } from './lifecycleStore'
 import { loadTaskProgress } from '../features/tasks'
 import { useDialogLoader } from '../shared/ui/dialogLoader'
 import { restoreLostFocus } from '../shared/accessibility/dialogFocus'
-import MessageSearchPanel from '../MessageSearchPanel.vue'
 import { useSessionDialogs } from './sessionDialogs'
 import { useWorkspaceInvalidation } from './runtime/workspaceInvalidation'
 import { useWorkspaceLifetime } from './runtime/workspaceLifetime'
@@ -120,8 +109,6 @@ import {
 import { matchesSession } from '../appearance'
 import { InteractionCenter, InteractionDock, useSessionInteractions } from '../features/interactions'
 import { catalogFailure, messageTimeRetryDelay, workspaceReadReason } from '../shared/readFailure'
-
-const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 
 const sshTerminalEnabled = useTerminalEnabled()
 const props = defineProps<{
@@ -290,6 +277,7 @@ const {
   ...directoryOwners(),
   runtime,
   denyPendingTarget,
+  forgetListState,
   revokePositions: positions.revoke,
   cancelDirectory(scope) {
     cancelIndexReads(scope.target)
@@ -306,7 +294,7 @@ const {
   expired: () => emit('expired'),
   clearLocator,
 }))
-const environment = useEnvironmentRuntime(props, discardInputs)
+const environment = useEnvironmentRuntime(props, discardInputs, (target) => prefs.forgetTarget(target))
 const { environments, onlineEnvironments, environmentLoaded, versions, targetRevision } = environment
 const connected = computed(() => onlineEnvironments.value.length > 0)
 // The avatar describes the last verified device overview, not browser transport health.
@@ -378,7 +366,7 @@ function closeCreate() {
   void nextTick(() => listActions.value?.focusCreate())
 }
 const source = props.adapter
-const projection = useSessionCatalog(label, (scope) => cancelCatalogReads(scope))
+const projection = useSessionCatalog(label, (scope, resetDepth) => cancelCatalogReads(scope, resetDepth))
 const { catalog, refs, currentRowScope, currentRow, inputTime } = projection
 const pending = ref<PendingIndexSnapshot[]>([])
 const access = workspaceAccess(source, {
@@ -448,6 +436,7 @@ const {
   reorderPeers,
   filterGroups,
   clearSearch,
+  forgetTarget: forgetListState,
   submitSearch,
   rowIsUnread,
 } = useSessionList({
@@ -531,8 +520,13 @@ const reader = useTranscriptReader(
     )
       return { account, revision }
   },
+  (scope) => lifecycleScopeAvailable(scope) && !!currentRow(scope) && prefs.loaded(scope),
 )
 const { selected, transcript, chat } = reader
+// The directory may keep a locator while it rechecks a replacement binding.
+// Only a verified selection owns controls, dialogs, searches and draft edits.
+const activeSelection = computed(() => (reader.held.value ? null : selected.value))
+const activeReader = { ...reader, selected: activeSelection }
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
 const fullscreenInput = ref(true)
 watch(fullscreen, () => (fullscreenInput.value = true))
@@ -559,7 +553,7 @@ const reading = computed(() => fullscreen.value && (mobile.value || !fullscreenI
 watch(mobileChat, (visible) => {
   if (!visible) exitFullscreen()
 })
-const dialogs = useSessionDialogs(selected, archived, showToast)
+const dialogs = useSessionDialogs(activeSelection, archived, showToast)
 const {
   settingsRef,
   quotaRef,
@@ -590,9 +584,9 @@ const {
   activityLoader,
   contentLoader,
   itemLoader,
-} = useSessionInspector(props.adapter, reader, archived, dialogs)
+} = useSessionInspector(props.adapter, activeReader, archived, dialogs)
 const drafts = useSessionDrafts(prefs.accountScope)
-const previews = useOutgoingMessages(reader, archived)
+const previews = useOutgoingMessages(activeReader, archived)
 const {
   outgoing,
   retainOutgoing,
@@ -605,7 +599,7 @@ const {
 const commands = useCommands(
   props.adapter,
   props.identity,
-  selected,
+  activeSelection,
   archived,
   writeReady,
   identityCurrent,
@@ -617,9 +611,7 @@ const commands = useCommands(
     updateMessage(record, subject)
   },
   lifecycleScopeAvailable,
-  previewAnswer,
-  suspendInput,
-  previews.unknownMessage,
+  { previewAnswer, unverified: suspendInput, unknownMessage: previews.unknownMessage, held: reader.held },
 )
 function suspendInput(scope: SessionRef, denied?: boolean) {
   if (denied) denyLiveTarget(scope.target)
@@ -627,7 +619,7 @@ function suspendInput(scope: SessionRef, denied?: boolean) {
 }
 const planMode = usePlanMode(
   commands,
-  selected,
+  activeSelection,
   (scope, signal) =>
     sameSelection(scope) &&
     lifecycleScopeAvailable(scope) &&
@@ -647,7 +639,7 @@ watch(
     },
   ],
   ([control, checking, revision], [, , previous]) => {
-    const scope = selected.value
+    const scope = activeSelection.value
     if (!scope) return
     // The directory or control read can see a replacement first. Do not
     // let an otherwise permitted control authorize actions across revisions.
@@ -705,7 +697,7 @@ const transcriptSync = useTranscriptSync({
 })
 const editor = useDraftRecovery(
   drafts,
-  reader,
+  activeReader,
   props.adapter,
   lifecycleScopeAvailable,
   (scope, signal) => identityCurrent(signal) && sameSelection(scope) && !!currentRow(scope),
@@ -730,7 +722,7 @@ const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const attachments = useAttachments(
   drafts,
   props.adapter,
-  selected,
+  activeSelection,
   archived,
   commands,
   projectUploadReady,
@@ -774,7 +766,7 @@ async function applySettings(command: SettingsCommand) {
 function closeRecords() {
   recordContext.value = null
 }
-watch([selected, archived], closeRecords)
+watch([activeSelection, archived], closeRecords)
 function openCommandRecords() {
   const scope = selected.value
   if (!scope) return
@@ -811,7 +803,7 @@ const {
 )
 const { interruptPrompt, stopShortcut, openInterrupt, closeInterrupt, confirmInterrupt } = useInterrupt(
   commands,
-  () => (chatVisible() ? selected.value : null),
+  () => (chatVisible() ? activeSelection.value : null),
   messageSearchOpen,
   fullscreen,
   exitFullscreen,
@@ -862,7 +854,7 @@ const { knownOperations, loadOperationHistory, reviewHistoryOperation } = useOpe
   adapter: props.adapter,
   commands,
   lifecycle,
-  selected,
+  selected: activeSelection,
   authorizedOperationTarget,
   identityCurrent,
   writeReady,
@@ -1060,9 +1052,17 @@ function cancelMenuLoad() {
   closeManagement(false)
   void nextTick(() => restoreLostFocus(anchor))
 }
+type SearchPanel = typeof import('../MessageSearchPanel.vue').default
+const MessageSearchPanel = shallowRef<SearchPanel>()
+const SessionDetailsDialog = shallowRef<typeof import('./SessionDetailsDialog.vue').default>()
 const SessionManagement = useDialogLoader(
   menuOpen,
-  () => import('./SessionManagement.vue'),
+  async () => {
+    const menu = await import('./SessionManagement.vue')
+    MessageSearchPanel.value = menu.MessageSearchPanel
+    SessionDetailsDialog.value = menu.SessionDetailsDialog
+    return menu
+  },
   cancelMenuLoad,
   showToast,
 )
@@ -1118,7 +1118,7 @@ const workspaceModalOpen = computed(
     !!retryPrompt.value ||
     !!interruptPrompt.value,
 )
-const messageSearchPanel = ref<InstanceType<typeof MessageSearchPanel> | null>(null)
+const messageSearchPanel = useTemplateRef<InstanceType<SearchPanel>>('messageSearchPanel')
 function openMessageSearch() {
   messageSearchOpen.value = true
   void nextTick(() => messageSearchPanel.value?.focusInput())
@@ -1154,7 +1154,7 @@ const { clearLocator, ...catalogSelection } = bindCatalog({
   showToast,
   consume: (target) => notifications.consume(target, catalogQuery.value, refs.value),
   refreshSelected() {
-    void commands.refresh()
+    void commands.refresh(false, current.value?.thread.activeTurnId)
     pullUsage()
   },
 })
@@ -1306,7 +1306,7 @@ const {
   visibleRows,
   appearance,
   archived,
-  selected,
+  selected: activeSelection,
   environments,
   environmentLoaded,
   versions,
@@ -1394,7 +1394,7 @@ const {
 const { readModels, readProfiles, loadInputHistory, inspectDeletion, readTerminalEndpoint } = sessionQueries(
   source,
   {
-    reader,
+    reader: activeReader,
     terminal,
     settingsRef,
     managedRow,
@@ -1463,6 +1463,7 @@ const readWorkspace = workspaceRefresh({
 const transcriptSubscription = useTranscriptSubscription({
   selected,
   archived,
+  held: reader.held,
   visible: chatVisible,
   acceptLive: reader.acceptLive,
   clearLive: reader.clearLive,
@@ -1987,7 +1988,10 @@ onBeforeUnmount(runtime.stop)
             v-model:templates="templates"
             :template-library="promptLibrary"
             :disabled="
-              changedBinding === selected || drafts.hiddenInput(selected) || (checkingDraft && !inputScope)
+              !activeSelection ||
+              changedBinding === selected ||
+              drafts.hiddenInput(selected) ||
+              (checkingDraft && !inputScope)
             "
             :placeholder="
               !canSend && (statusThread?.blockingAttention ?? statusThread?.needsAttention)
@@ -2176,37 +2180,19 @@ onBeforeUnmount(runtime.stop)
         </button>
       </footer>
     </WorkspaceModal>
-    <WorkspaceModal
+    <SessionDetailsDialog
       v-if="detailRef && statusThread"
-      label="会话详情"
+      :key="rowKey(detailRef)"
       :return-to="inspectionOrigin"
+      :environment="label(detailRef.target)"
+      :thread="statusThread"
+      :connected="currentRowScope(detailRef)"
+      :read-only="archived || !statusThread.attached"
+      :turns="transcript?.turns"
+      :load-details="loadDetails"
+      :activity-page="detailActivity"
       @close="closeSessionDialog"
-    >
-      <header class="dialog-header">
-        <h2>会话详情</h2>
-        <button class="dialog-close icon-btn" aria-label="关闭会话详情" @click="closeSessionDialog">×</button>
-      </header>
-      <div class="dialog-body">
-        <strong>{{ statusThread.title }}</strong>
-        <p class="muted small">{{ label(detailRef.target) }} · {{ statusThread.cwd }}</p>
-        <ThreadDetails
-          :key="sessionKey(detailRef.target, detailRef.epoch, detailRef.threadId)"
-          :thread="statusThread"
-          :connected="currentRowScope(detailRef)"
-          :read-only="archived || !statusThread.attached"
-          :turns="transcript?.turns"
-          :load-details="loadDetails"
-          :activity-page="detailActivity"
-        />
-        <button
-          class="outline"
-          :disabled="!transcript"
-          @click="exportLoadedTranscript(statusThread, transcript?.turns ?? [])"
-        >
-          导出已加载消息
-        </button>
-      </div>
-    </WorkspaceModal>
+    />
     <WorkspaceModal
       v-if="retryPrompt"
       label="重新发送消息？"

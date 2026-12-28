@@ -6,6 +6,7 @@ import type { WorkspaceEvents } from '../../ports/realtime'
 type Transcript = {
   selected: Readonly<Ref<SessionRef | null>>
   archived: Readonly<Ref<boolean>>
+  held?: Readonly<Ref<boolean>>
   visible(): boolean
   acceptLive(frame: LiveTranscript): boolean
   clearLive(): void
@@ -20,7 +21,9 @@ export function useTranscriptSubscription(view: Transcript) {
   let select: WorkspaceEvents['selectTranscript'] | undefined
   const selectedKey = computed(() => (view.selected.value ? sessionRefKey(view.selected.value) : ''))
   const showExecution = computed(() => !view.archived.value && executionSessions.value.has(selectedKey.value))
-  const visibleKey = computed(() => (view.visible() && !view.archived.value ? selectedKey.value : ''))
+  const visibleKey = computed(() =>
+    view.visible() && !view.archived.value && !view.held?.value ? selectedKey.value : '',
+  )
   function toggleExecution() {
     const key = selectedKey.value
     if (!key || view.archived.value) return
@@ -35,7 +38,17 @@ export function useTranscriptSubscription(view: Transcript) {
     clearActivity()
     select?.(scope, !!scope && showExecution.value, force)
   }
-  watch([visibleKey, showExecution], () => sync())
+  // Retire the wire subscription before the old first frame can arrive.
+  // Reopening the same key in this tick still creates a new selection.
+  if (view.held)
+    watch(
+      view.held,
+      (held) => {
+        if (held) sync()
+      },
+      { flush: 'sync' },
+    )
+  watch([visibleKey, showExecution, view.selected], () => sync())
   function receive(event: LiveTranscript) {
     if (!select || sessionRefKey(event.scope) !== visibleKey.value) return
     if (event.collaboration) view.syncMode(event.scope, event.collaboration)

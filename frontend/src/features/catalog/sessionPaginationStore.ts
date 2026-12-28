@@ -175,8 +175,9 @@ export function useSessionPagination(options: PaginationOptions) {
       if (page) void loadMore(page)
     }
   }
-  function cancelPage(scope: EnvironmentScope) {
+  function cancelPage(scope: EnvironmentScope, resetDepth = false) {
     const key = scopeKey(scope)
+    if (resetDepth) pageCounts.delete(key)
     const read = paginationReads.get(scope.target)
     if (read && scopeKey(read.scope) === key) {
       read.controller.abort()

@@ -6,7 +6,7 @@ import RecoveryQuestionFields from './RecoveryQuestionFields.vue'
 import { recoveryMethods } from './recovery'
 import { useAccountForm } from './useAccountForm'
 
-const props = defineProps<{ port: AccountPort; seed: AccountSeed }>()
+const props = defineProps<{ port: AccountPort; seed: AccountSeed; accountTickets: boolean }>()
 const emit = defineEmits<{ accepted: [username: string]; cancel: []; adminRecovery: [username: string] }>()
 const username = ref(props.seed.username ?? '')
 const code = ref(props.seed.code ?? '')
@@ -124,7 +124,7 @@ function submit() {
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <button class="primary" :disabled="busy">{{ seed.flow === 'register' ? '创建账号' : '设置密码' }}</button>
     <button
-      v-if="seed.flow === 'recover'"
+      v-if="seed.flow === 'recover' && accountTickets"
       type="button"
       class="outline"
       :disabled="busy"

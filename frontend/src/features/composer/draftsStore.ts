@@ -1,6 +1,7 @@
 import { onScopeDispose, ref } from 'vue'
 import {
   currentScope,
+  scopeTarget,
   sessionRefKey as keyOf,
   type SessionRef,
   type EnvironmentScope,
@@ -83,7 +84,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
       else if (previous === epoch && account) entry.account = account
     }
     for (const [key, entry] of Object.entries(saved.value))
-      if (JSON.parse(key)[0] === target && entry.account !== account) delete saved.value[key]
+      if (scopeTarget(key) === target && entry.account !== account) delete saved.value[key]
   }
   function discard(ref: SessionRef) {
     delete saved.value[recoveryKey(ref.target, ref.threadId)]
@@ -93,8 +94,8 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
     discard(ref)
   }
   function forgetTarget(target: string) {
-    for (const k of drafts.value.keys()) if (JSON.parse(k)[0] === target) drafts.value.delete(k)
-    for (const k of Object.keys(saved.value)) if (JSON.parse(k)[0] === target) delete saved.value[k]
+    for (const k of drafts.value.keys()) if (scopeTarget(k) === target) drafts.value.delete(k)
+    for (const k of Object.keys(saved.value)) if (scopeTarget(k) === target) delete saved.value[k]
   }
   function recoverySource(ref: SessionRef) {
     const entry = saved.value[recoveryKey(ref.target, ref.threadId)]
@@ -122,8 +123,7 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
           originEpoch: epoch,
         }
     }
-    for (const key of Object.keys(saved.value))
-      if (!authorized.has(JSON.parse(key)[0])) delete saved.value[key]
+    for (const key of Object.keys(saved.value)) if (!authorized.has(scopeTarget(key))) delete saved.value[key]
   }
   function clear() {
     drafts.value.clear()

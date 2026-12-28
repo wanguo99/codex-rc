@@ -83,7 +83,7 @@ export function useSessionSelection(identity: Parameters<typeof readOpenSession>
       ],
       () => {
         const scope = selected.value
-        if (!scope || rememberedSession || !runtime.active || !currentRowScope(scope)) return
+        if (!scope || rememberedSession || !runtime.active) return
         const saved = readOpenSession(identity)
         if (saved && rowKey(saved) === rowKey(scope)) saveLayout(scope)
       },

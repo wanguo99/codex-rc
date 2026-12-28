@@ -18,6 +18,34 @@ export const conversationHealth: InjectionKey<
     | undefined
 > = Symbol()
 
+// The live channel and the most recent history request are independent.
+// An open socket does not imply that either one has delivered a snapshot.
+export function conversationStages(status: {
+  interrupted: boolean
+  probing: boolean
+  liveReady: boolean
+  failed: boolean
+  reading: boolean
+  historyRead: boolean
+}) {
+  return {
+    live: status.interrupted
+      ? '已中断，等待重连'
+      : status.probing
+        ? '核验中'
+        : status.liveReady
+          ? '已收到实时快照'
+          : '等待快照',
+    history: status.failed
+      ? '读取失败，请返回对话重试'
+      : status.reading
+        ? '读取中'
+        : status.historyRead
+          ? '最近读取成功'
+          : '未读取',
+  }
+}
+
 // Describe the last reported stage, never infer a healthy link from an
 // unrelated successful request (or an SSH failure from a history timeout).
 export function connectionStages({ state, progress, errorCode }: Status) {

@@ -4,6 +4,7 @@ import { deleteRange } from '../src/domain/deleteDiagnostics.ts'
 import { applyBatch } from '../src/domain/sessionSelection.ts'
 import {
   scopeKey,
+  scopeTarget,
   sessionKey,
   sessionRefKey,
   interactionKey,
@@ -79,6 +80,12 @@ test('same thread and request IDs stay distinct across environments and epochs',
   assert.equal(currentScope(east, versions), false)
   assert.equal(currentScope(west, versions), true)
   assert.equal(currentScope(reconnected, versions), true)
+})
+
+test('target-scoped cache retirement uses the complete first field even with quoted separators', () => {
+  const scope = { target: 'a","b', epoch: 'two', threadId: 'same' }
+  for (const key of [scopeKey(scope), sessionRefKey(scope), JSON.stringify([scope.target, 'user', 0, false])])
+    assert.equal(scopeTarget(key), scope.target)
 })
 
 test('identity key changes across users, workspaces, devices and reauthentication', () => {

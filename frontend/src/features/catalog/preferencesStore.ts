@@ -2,7 +2,13 @@ import { prepareSessionOrder, confirmSessionOrder } from '../../domain/sessionOr
 import { onBeforeUnmount, ref, shallowReactive } from 'vue'
 import type { CatalogFailure } from '../../ports/catalog'
 import type { SessionRowRef as Row } from './sessionCatalogStore'
-import { scopeKey, sessionRefKey, type SessionRef, type EnvironmentScope as Scope } from '../../domain/scope'
+import {
+  scopeKey,
+  scopeTarget,
+  sessionRefKey,
+  type SessionRef,
+  type EnvironmentScope as Scope,
+} from '../../domain/scope'
 import {
   emptyOrganization,
   type Organization,
@@ -236,12 +242,15 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
   }
   function prune(scopes: Scope[]) {
     const valid = new Set(scopes.map(key))
+    removeWhere((k) => !valid.has(k))
+  }
+  function removeWhere(retired: (k: string) => boolean) {
     for (const k of new Set([
       ...Object.keys(records.value),
       ...reads.keys(),
       ...Object.keys(notices.value),
     ])) {
-      if (valid.has(k)) continue
+      if (!retired(k)) continue
       preview.clear()
       reads.get(k)?.abort()
       reads.delete(k)
@@ -274,6 +283,7 @@ export function useScopedPreferences(port: PreferencePort, classify: CatalogFail
     manualRank,
     reorder,
     prune,
+    forgetTarget: (target: string) => removeWhere((k) => scopeTarget(k) === target),
     key,
   }
 }

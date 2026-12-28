@@ -8,6 +8,7 @@ import unittest
 from fe11_browser_audit import (
     ADDED,
     ARCHIVE,
+    FOURTH,
     SECOND,
     THIRD,
     compare,
@@ -59,6 +60,15 @@ not ok 3 - retry
 
 
 class BrowserAudit(unittest.TestCase):
+    def test_fourth_run_keeps_all_exceptions(self):
+        runs = reference(FOURTH)
+        self.assertEqual(len(runs), 6)
+        self.assertEqual(
+            [sum(s["tap"][k] for s, _ in runs.values()) for k in ("pass", "fail", "skipped")], [6392, 30, 7]
+        )
+        self.assertEqual(sum(len(rows) for _, rows in runs.values()), 37)
+        self.assertTrue(all(s["revision"].startswith("6939a5d4") for s, _ in runs.values()))
+
     def test_third_run_keeps_all_exceptions(self):
         runs = reference(THIRD)
         self.assertEqual(len(runs), 6)

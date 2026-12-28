@@ -1,3 +1,10 @@
+<script lang="ts">
+// Both inspection controls are entered exclusively through this menu.
+// Fetch their shells with the menu so the action can focus them synchronously.
+export { default as SessionDetailsDialog } from './SessionDetailsDialog.vue'
+export { default as MessageSearchPanel } from '../MessageSearchPanel.vue'
+</script>
+
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import type { SessionAction, SessionMenuKey } from '../appearance'

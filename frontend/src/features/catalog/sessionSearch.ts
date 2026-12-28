@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import type { CatalogFailure } from '../../ports/catalog'
 import type { HistorySearchPage } from '../../domain/session'
-import type { SessionRef } from '../../domain/scope'
+import { scopeTarget, type SessionRef } from '../../domain/scope'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
 type Scan = { cursor: string | null; excerpt?: string; partial: boolean }
@@ -27,10 +27,16 @@ export function useSessionSearch(
   const terms = computed(() => normalize(query.value).split(/\s+/).filter(Boolean))
   const scans = reactive(new Map<string, Scan>())
   const busy = ref(false)
-  let controller: AbortController | undefined
+  // A batch may span bindings. Retire its remaining work for just one
+  // target even when the same thread key immediately reappears.
+  let controllers: Map<string, AbortController> | undefined
+  function forgetTarget(target: string) {
+    controllers?.get(target)?.abort()
+    for (const key of scans.keys()) if (scopeTarget(key) === target) scans.delete(key)
+  }
   function reset() {
-    controller?.abort()
-    controller = undefined
+    controllers?.forEach((controller) => controller.abort())
+    controllers = undefined
     scans.clear()
     busy.value = false
   }
@@ -79,11 +85,13 @@ export function useSessionSearch(
     if (!query.value || busy.value) return
     const batch = pending.value.slice(0, 6)
     busy.value = true
-    const ctl = (controller = new AbortController())
+    const reads = (controllers = new Map(batch.map((row) => [row.target, new AbortController()])))
     try {
       for (const row of batch) {
+        const ctl = reads.get(row.target)!
         const key = rowKey(row)
-        if (ctl.signal.aborted || !source.current(row, ctl.signal)) break
+        if (ctl.signal.aborted) continue
+        if (!source.current(row, ctl.signal)) break
         if (!keys.value.has(key)) continue
         const previous = scans.get(key)
         try {
@@ -99,7 +107,8 @@ export function useSessionSearch(
               partial: !!previous?.partial || !!page.partialCount || !!page.limitReached,
             })
         } catch (e) {
-          if (ctl.signal.aborted || !source.current(row, ctl.signal)) break
+          if (ctl.signal.aborted) continue
+          if (!source.current(row, ctl.signal)) break
           const failure = source.classify(e)
           if (failure === 'expired') {
             source.expired()
@@ -110,8 +119,20 @@ export function useSessionSearch(
         }
       }
     } finally {
-      if (controller === ctl) busy.value = false
+      if (controllers === reads) {
+        controllers = undefined
+        busy.value = false
+      }
     }
   }
-  return { results, scans, busy, hasMore: computed(() => pending.value.length > 0), scan, status, reset }
+  return {
+    results,
+    scans,
+    busy,
+    hasMore: computed(() => pending.value.length > 0),
+    scan,
+    status,
+    reset,
+    forgetTarget,
+  }
 }

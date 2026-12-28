@@ -30,7 +30,7 @@ import {
 
 const SCOPE_CHANGED = '连接或会话状态已变化，请重新操作。'
 
-type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration }
+type ControlRead = { controller: AbortController; modeHint?: LiveCollaboration; catalogTurn?: string | null }
 
 function modeDiffers(control: CommandControl | null, hint: LiveCollaboration) {
   const thread = control?.thread
@@ -87,6 +87,13 @@ export function requireCurrentInteraction(
   return token
 }
 
+type CommandEditor = {
+  previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined
+  unverified?: (scope: SessionRef, denied?: boolean) => void
+  unknownMessage?: (scope: SessionRef, id: string) => { readonly reviewed?: boolean } | undefined
+  held?: Readonly<Ref<boolean>>
+}
+
 export function useCommands(
   adapter: CommandPort,
   identity: IdentityContext,
@@ -97,9 +104,7 @@ export function useCommands(
   changed: (sent?: SessionRef) => void,
   updated: (record: CommandRecord, subject: CommandSubject & { epoch?: string }) => void,
   authorized?: (scope: SessionRef) => boolean,
-  previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
-  unverified?: (scope: SessionRef, denied?: boolean) => void,
-  unknownMessage?: (scope: SessionRef, id: string) => { readonly reviewed?: boolean } | undefined,
+  { previewAnswer, unverified, unknownMessage, held }: CommandEditor = {},
 ) {
   const control = ref<CommandControl | null>(null)
   function invalidateControl() {
@@ -231,19 +236,27 @@ export function useCommands(
     if (read) read.modeHint = hint
     if ((!read || control.value) && modeDiffers(control.value, hint)) void refresh(!!read)
   }
-  async function refresh(force = false): Promise<CommandControl | undefined> {
+  async function refresh(force = false, catalogTurn?: string | null): Promise<CommandControl | undefined> {
     const scope = selected.value
-    if (!scope || archived.value || busy.value || (read && !force)) return
+    if (!scope || archived.value || busy.value) return
+    if (read && !force) {
+      // Only a directory that arrived during this GET can supersede it.
+      // A null turn is a real transition to idle. Never adopt the hint as control.
+      if (catalogTurn !== undefined) read.catalogTurn = catalogTurn
+      return
+    }
     read?.controller.abort()
     const ctl = new AbortController()
     const request: ControlRead = (read = { controller: ctl })
     const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(15000)])
+    const current = () =>
+      selected.value === scope && same(scope) && !signal.aborted && identityCurrent(signal)
     checking.value = true
     const entries = force ? [...pending.value] : []
     try {
       if (!identityCurrent(signal)) return
       const value = await adapter.readCommandControl(scope, signal)
-      if (!same(scope) || signal.aborted || !identityCurrent(signal)) return
+      if (!current()) return
       const records = await Promise.all(
         entries.map(async (entry) => {
           try {
@@ -253,14 +266,18 @@ export function useCommands(
           }
         }),
       )
-      if (!same(scope) || signal.aborted || !identityCurrent(signal)) return
-      if (request.modeHint && modeDiffers(value, request.modeHint)) return refresh(true)
+      if (!current()) return
+      if (
+        (request.modeHint && modeDiffers(value, request.modeHint)) ||
+        (request.catalogTurn !== undefined && request.catalogTurn !== value.thread.activeTurnId)
+      )
+        return refresh(true)
       for (const record of [...value.operations, ...records]) reviewKnown(scope, record)
       control.value = value
       if (!blocked.value && !refusal.value) error.value = ''
       return value
     } catch (e) {
-      if (same(scope) && !ctl.signal.aborted) {
+      if (selected.value === scope && same(scope) && !ctl.signal.aborted) {
         invalidateControl()
         error.value = (e as Error).message
       }
@@ -350,6 +367,7 @@ export function useCommands(
         )
           throw new Error('会话模式已变化，请重新核对。')
       }
+      preflight = undefined
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
         remember(scope, operationId, command.kind)
@@ -537,12 +555,34 @@ export function useCommands(
       }
     }
   }
-  watch([selected, archived], (_, [previous]) => {
-    cancelReads()
+  // A held locator keeps no write authority. Stop the preflight in the
+  // invalidating tick, even if the replacement reuses the same thread ID.
+  let heldScope: SessionRef | null = null
+  if (held)
+    watch(
+      held,
+      (value) => {
+        if (value) {
+          if (preflight && !preflight.signal.aborted) {
+            preflight.abort(new Error(SCOPE_CHANGED))
+            error.value = SCOPE_CHANGED
+            refusal.value = true
+          }
+          invalidateControl()
+        }
+      },
+      { flush: 'sync' },
+    )
+  watch([selected, archived, () => held?.value], ([, , holding], [previous]) => {
+    // An ordinary control GET can finish without a selection. Its result
+    // cannot authorize a replacement, and reselecting aborts it as usual.
+    if (!holding) cancelReads()
     invalidateControl()
     // A configuration refresh immediately rebinds the same row. Retain the
     // neutral preflight warning only, never target errors or a previous epoch.
-    if (error.value !== SCOPE_CHANGED || !previous || !same(previous)) {
+    const prior = previous ?? heldScope
+    heldScope = holding ? prior : null
+    if (error.value !== SCOPE_CHANGED || !prior || (!heldScope && !same(prior))) {
       error.value = ''
       refusal.value = false
     }

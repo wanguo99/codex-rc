@@ -73,9 +73,7 @@ async function setup(t, inject = true) {
         () => {},
         messages.updateMessage,
         () => io.allowed,
-        undefined,
-        undefined,
-        inject ? messages.unknownMessage : undefined,
+        { unknownMessage: inject ? messages.unknownMessage : undefined },
       )
       commands.control.value = control
       return () => null

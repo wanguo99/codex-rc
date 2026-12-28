@@ -11,7 +11,11 @@ type Context = {
 
 // The management list and the live epoch snapshot are independent. A saved
 // draft may outlive a short outage, never a confirmed account/binding change.
-export function useEnvironmentRuntime(props: Context, discard: (target: string) => void) {
+export function useEnvironmentRuntime(
+  props: Context,
+  discard: (target: string) => void,
+  forgetPreferences?: (target: string) => void,
+) {
   const environments = ref<EnvironmentSummary[]>([])
   const environmentLoaded = ref(false)
   const versions = ref<EnvironmentVersions | null>(null)
@@ -20,6 +24,7 @@ export function useEnvironmentRuntime(props: Context, discard: (target: string) 
 
   function forget(target: string) {
     accounts.delete(target)
+    forgetPreferences?.(target)
     discard(target)
   }
   function observeAccount({ target }: EnvironmentScope, account: string | null) {

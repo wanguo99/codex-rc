@@ -836,6 +836,7 @@ function setupBinding(t, overrides = {}) {
   const { store, pending } = fixture
   const owners = {
     projection: { forgetTargetState: noop },
+    forgetListState: noop,
     reader: { selected: ref(null) },
     drafts: { forgetTarget: noop },
     revokePositions: noop,

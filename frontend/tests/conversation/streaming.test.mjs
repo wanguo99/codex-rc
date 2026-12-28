@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createRenderer, nextTick, ref } from 'vue'
-import { ApiError, openReader, page, scope, turn, useTranscriptSync } from './reader.mjs'
+import { createRenderer, effectScope, nextTick, ref } from 'vue'
+import {
+  ApiError,
+  openReader,
+  page,
+  scope,
+  turn,
+  useTranscriptSync,
+  useTranscriptSubscription,
+  createTranscriptSubscription,
+} from './reader.mjs'
 
 const writing = (text) => ({
   id: 'turn',
@@ -239,3 +248,116 @@ test('W12-083/149 · repeated snapshots, deltas and prepends do not count as add
   reader.followReply()
   assert.equal(reader.unseen.value, 0)
 })
+
+// Keep the real wire decoder and subscription serials. Old and new accounts
+// deliberately share the target, epoch, thread, turn and item identifiers.
+for (const recovery of [false, true]) {
+  for (const reopen of [false, true]) {
+    test(
+      'W08-032/W14-016/W22-040 · retire live binding before ' +
+        (reopen ? 'same-tick reopen' : 'verified rebind') +
+        (recovery ? ' with recovery' : ' on legacy frames'),
+      async (t) => {
+        const checked = ref(false)
+        const { reader, archived, visible, binding, calls, load, drain, ids } = openReader(t, undefined, {
+          canRebind: () => checked.value,
+        })
+        const effects = effectScope()
+        t.after(() => effects.stop())
+        const sent = [],
+          modes = []
+        const subscription = effects.run(() =>
+          useTranscriptSubscription({
+            selected: reader.selected,
+            held: reader.held,
+            archived,
+            visible: () => visible.value,
+            acceptLive: reader.acceptLive,
+            clearLive: reader.clearLive,
+            syncMode: (_, hint) => modes.push(hint.mode),
+          }),
+        )
+        const wire = createTranscriptSubscription(
+          (text) => sent.push(JSON.parse(text)),
+          (event) => {
+            if (event.kind === 'transcript') subscription.receive(event)
+          },
+        )
+        wire.targetsChanged({ east: { epoch: scope.epoch } }, recovery)
+        subscription.attach(wire.selectTranscript)
+        function deliver(selection, seq, text, mode = 'plan') {
+          wire.receive({
+            type: 'transcript.live',
+            schemaVersion: 2,
+            subscription: selection.subscription,
+            targetId: scope.target,
+            epoch: scope.epoch,
+            threadId: scope.threadId,
+            reset: true,
+            turns: [writing(text)],
+            activity: {
+              turnId: 'turn',
+              items: [{ id: 'op', type: 'commandExecution', text }],
+            },
+            collaboration: { mode, revision: null },
+            ...(recovery && {
+              seq,
+              streamId: selection.subscription.toString(16).padStart(32, '0'),
+              resetReason: seq === 1 ? 'initial' : 'window',
+            }),
+          })
+        }
+        const opening = load()
+        calls[0].resolve(partial('before'))
+        await opening
+        subscription.toggleExecution()
+        await drain()
+        const old = sent.at(-1)
+        assert.deepEqual(old.scope, scope)
+        assert.equal(old.activity, true)
+        const initialCount = sent.length
+        if (reopen) {
+          deliver(old, 1, 'old')
+          assert.equal(currentText(reader), 'old')
+          assert.equal(subscription.liveActivity.value.items[0].text, 'old')
+          assert.deepEqual(modes.splice(0), ['plan'])
+        }
+        reader.cancelPosition()
+        reader.reset(true)
+        assert.equal(sent.at(-1).scope, null, 'unsubscribe synchronously before any late frame')
+        assert.equal(subscription.liveActivity.value, null)
+        if (reopen) deliver(old, 2, 'during hold')
+        assert.equal(subscription.liveActivity.value, null)
+        assert.deepEqual(modes, [])
+        binding.value = undefined
+        if (!reopen) await drain()
+        assert.equal(calls.length, 1)
+        assert.equal(ids(), undefined)
+        binding.value = { account: 'replacement', revision: 2 }
+        checked.value = true
+        const next = reopen ? load() : undefined
+        await drain()
+        assert.equal(calls.length, 2)
+        calls[1].resolve(partial('after'))
+        await next
+        await drain()
+        const active = sent.at(-1)
+        assert.equal(sent.length, initialCount + 2)
+        assert.deepEqual(active.scope, scope)
+        assert.notEqual(active.subscription, old.subscription)
+        assert.equal(active.activity, true)
+        deliver(old, reopen ? 3 : 1, 'retired')
+        assert.equal(currentText(reader), 'after')
+        assert.equal(reader.liveReady.value, false)
+        assert.equal(subscription.liveActivity.value, null)
+        assert.deepEqual(modes, [])
+        deliver(active, 1, 'fresh', 'default')
+        assert.equal(currentText(reader), 'fresh')
+        assert.equal(reader.liveReady.value, true)
+        assert.equal(subscription.liveActivity.value.items[0].text, 'fresh')
+        assert.deepEqual(modes, ['default'])
+        assert.equal(calls.length, 2)
+      },
+    )
+  }
+}

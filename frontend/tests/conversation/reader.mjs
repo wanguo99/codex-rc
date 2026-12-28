@@ -22,7 +22,7 @@ export const page = (id, nextCursor = null) => ({ turns: [turn(id)], nextCursor 
 
 // Exercise the real Vue setup/unmount hooks without a fake HTTP service, DOM or clock.
 // An abandoned port may still resolve. Tests deliberately do not reject it on abort.
-export function openReader(t, bookmark = async () => undefined) {
+export function openReader(t, bookmark = async () => undefined, { account, canRebind } = {}) {
   const calls = []
   const reports = []
   const archived = ref(false)
@@ -31,7 +31,7 @@ export function openReader(t, bookmark = async () => undefined) {
   const binding = ref({ account: 'owner', revision: 1 })
   const settingsReady = ref(true)
   const positions = {
-    account: () => binding.value?.account,
+    account: account ?? (() => binding.value?.account),
     ready: () => settingsReady.value,
     read: bookmark,
     write: (...args) => reports.push(['write', ...args]),
@@ -71,6 +71,7 @@ export function openReader(t, bookmark = async () => undefined) {
         positions,
         () => visible.value,
         () => binding.value,
+        canRebind,
       )
       return () => null
     },
@@ -97,3 +98,9 @@ export function openReader(t, bookmark = async () => undefined) {
   }
 }
 export const { useTranscriptSync } = await server.ssrLoadModule('/src/workspace/transcriptSync.ts')
+export const { useTranscriptSubscription } = await server.ssrLoadModule(
+  '/src/application/realtime/useTranscriptSubscription.ts',
+)
+export const { createTranscriptSubscription } = await server.ssrLoadModule(
+  '/src/adapters/events/transcript.ts',
+)

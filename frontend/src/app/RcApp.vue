@@ -129,6 +129,17 @@ const promptScope = computed(() =>
 )
 const promptLibrary = usePromptLibrary(promptPort, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
+// Invitations and administrator recovery consume tickets. Self-service flows have their own flags.
+watch([auth, ticketForm], ([session, ticket]) => {
+  if (!ticket) return
+  const capability =
+    ticket.flow === 'register'
+      ? 'publicRegistration'
+      : ticket.flow === 'recover'
+        ? 'accountRecovery'
+        : 'accountTickets'
+  if (!session?.[capability] || session.authenticated) ticketForm.value = null
+})
 function openTicket(seed: AccountSeed) {
   ticketFormVersion.value++
   ticketForm.value = seed
@@ -411,10 +422,11 @@ const backdropEvents = backdropDismiss(closeAccount)
         @expired="expired"
       />
       <AccountTicketForm
-        v-else-if="ticketForm && auth?.accountTickets && !auth.authenticated"
+        v-else-if="ticketForm && auth && !auth.authenticated"
         :key="ticketFormVersion"
         :port="accountPort"
         :seed="ticketForm"
+        :account-tickets="!!auth.accountTickets"
         @cancel="ticketForm = null"
         @admin-recovery="openTicket({ flow: 'admin-recovery', username: $event })"
         @accepted="acceptedTicket"

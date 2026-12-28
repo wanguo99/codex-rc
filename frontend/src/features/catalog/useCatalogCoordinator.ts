@@ -92,10 +92,10 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
   // only reads which could contain the denied row, including any locator.
   const activeReads = new Map<string, () => void>()
   const changedAccounts = new Set<string>()
-  function cancelDirectory(scope: EnvironmentScope) {
+  function cancelDirectory(scope: EnvironmentScope, resetDepth = false) {
     changedAccounts.delete(scope.target)
     activeReads.get(scope.target)?.()
-    pagination.cancelPage(scope)
+    pagination.cancelPage(scope, resetDepth)
   }
   function recheckAccount({ target }: EnvironmentScope) {
     if (activeReads.has(target)) changedAccounts.add(target)
@@ -110,8 +110,12 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
     const interrupted = new Set<string>()
     const requested = options.catalogQuery.value
     const completedDepths = new Map<string, number>()
-    const pageFailures: string[] = []
+    const failures = new Map<string, string[]>()
     async function readTarget(target: string) {
+      // A recheck supersedes only this target's errors, even when two
+      // environments share a display label.
+      const pageFailures: string[] = []
+      failures.set(target, pageFailures)
       const targetCtl = new AbortController()
       const currentRefresh = () => currentWorkspace() && !targetCtl.signal.aborted
       activeReads.set(target, () => {
@@ -306,7 +310,7 @@ export function useCatalogCoordinator<P extends PendingRead>(options: Options<P>
     // Keep the denial notice until the scheduled, fresh read confirms access.
     if (!currentWorkspace() || interrupted.size) return
 
-    return { completedDepths, pageFailures }
+    return { completedDepths, pageFailures: [...failures.values()].flat() }
   }
   return { ...pagination, pageErrors, readCatalog, cancelDirectory, recheckAccount }
 }

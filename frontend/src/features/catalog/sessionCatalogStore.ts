@@ -63,7 +63,7 @@ export const loadedState = (page: CatalogPage, id: string) =>
 /** One catalog projection and recency cache per mounted, verified workspace. */
 export function useSessionCatalog(
   label: (target: string) => string,
-  cancelReads?: (scope: EnvironmentScope) => void,
+  cancelReads?: (scope: EnvironmentScope, resetDepth?: boolean) => void,
 ) {
   const catalog = ref<EnvironmentCatalogResult[]>([])
   const inputTimes = shallowReactive(new Map<string, number>())
@@ -154,7 +154,7 @@ export function useSessionCatalog(
   // a refresh may still commit these rows after the invalidation.
   function forgetTargetState(target: string) {
     for (const entry of catalog.value)
-      if (entry.kind === 'ready' && entry.page.target === target) cancelReads?.(entry.page)
+      if (entry.kind === 'ready' && entry.page.target === target) cancelReads?.(entry.page, true)
     pruneTimes((scope) => scope.target !== target)
     function clear(row: SessionRowRef | null) {
       if (row?.target !== target) return
@@ -163,6 +163,10 @@ export function useSessionCatalog(
     }
     refs.value.forEach(clear)
     clear(restoredRow.value)
+    if (restoredRow.value?.target === target) restoredRow.value = null
+    // Same-epoch history fallback and held pagination belong to the
+    // previous binding. Keep only the slot until fresh rows arrive.
+    replaceCatalog(target, { kind: 'loading', target })
   }
   function removeRow(scope: SessionRef, retire = false) {
     // A previously started directory or continuation can still contain

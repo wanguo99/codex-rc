@@ -1,6 +1,6 @@
 import { computed, provide, watch, type Ref } from 'vue'
 import type { ConnectionIssue } from '../ports/realtime'
-import { conversationHealth } from '../connectionHealth'
+import { conversationHealth, conversationStages } from '../connectionHealth'
 import type { EnvironmentVersions, SessionRef } from '../domain/scope'
 import type { OutgoingMessage } from '../features/operations'
 import type { useTranscriptReader } from './transcriptStore'
@@ -22,22 +22,14 @@ export function useTranscriptSync(options: SyncOptions) {
   provide(conversationHealth, (target, epoch) => {
     const scope = liveHistoryScope.value
     if (!scope || scope.target !== target || scope.epoch !== epoch) return
-    return {
-      live: streamIssue.value
-        ? '已中断，等待重连'
-        : probing.value
-          ? '核验中'
-          : reader.liveReady.value
-            ? '已收到实时快照'
-            : '等待快照',
-      history: reader.historyIssue.value
-        ? '读取失败，请返回对话重试'
-        : reader.busy.value
-          ? '读取中'
-          : reader.historyRead.value
-            ? '最近读取成功'
-            : '未读取',
-    }
+    return conversationStages({
+      interrupted: !!streamIssue.value,
+      probing: probing.value,
+      liveReady: reader.liveReady.value,
+      failed: !!reader.historyIssue.value,
+      reading: reader.busy.value,
+      historyRead: reader.historyRead.value,
+    })
   })
   const awaitingMessageId = computed(() => {
     if (!liveHistoryScope.value) return

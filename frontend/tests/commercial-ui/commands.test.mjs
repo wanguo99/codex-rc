@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createRenderer, nextTick, ref } from 'vue'
+import { computed, createRenderer, nextTick, ref } from 'vue'
 import { createServer } from 'vite'
 
 const vite = await createServer({
@@ -26,7 +26,7 @@ const control = {
   operations: [],
 }
 
-function workspace(t, port = {}) {
+function workspace(t, port = {}, held) {
   const reader = {
     selected: ref(subject),
     transcript: ref({ turns: [] }),
@@ -52,12 +52,14 @@ function workspace(t, port = {}) {
           ...port,
         },
         identity,
-        reader.selected,
+        held ? computed(() => (held.value ? null : reader.selected.value)) : reader.selected,
         archived,
         () => true,
         () => true,
         () => {},
         messages.updateMessage,
+        undefined,
+        { held },
       )
       commands.control.value = control
       return () => null
@@ -176,6 +178,78 @@ const running = {
 }
 const interrupt = { kind: 'interrupt', expectedTurnId: 'turn' }
 
+for (const sameTick of [true, false])
+  test(
+    'W08-032/W17-206 · abort even if a same-ID replacement reopens in this tick · ' + sameTick,
+    async (t) => {
+      const held = ref(false)
+      const gate = Promise.withResolvers()
+      let first
+      const { reader, commands, writes } = workspace(
+        t,
+        {
+          readCommandControl(_scope, signal) {
+            if (first) return Promise.resolve(control)
+            first = signal
+            return gate.promise
+          },
+        },
+        held,
+      )
+      commands.control.value = running
+      const pending = commands.submit(interrupt)
+      assert.equal(first.aborted, false)
+      held.value = true
+      assert.equal(first.aborted, true)
+      assert.equal(commands.canInterrupt.value, false)
+      assert.equal(commands.control.value, null)
+      if (!sameTick) await nextTick()
+      reader.selected.value = { ...subject }
+      held.value = false
+      gate.resolve(running)
+      await pending
+      await nextTick()
+      assert.deepEqual(writes, [])
+      assert.deepEqual(commands.pendingOperations.value, [])
+      assert.equal(commands.control.value.thread.status, 'idle')
+    },
+  )
+
+for (const late of ['success', 'failure'])
+  test('W08-032/W16-154 · an ordinary late GET cannot reactivate a held editor · ' + late, async (t) => {
+    const held = ref(false)
+    const gate = Promise.withResolvers()
+    let reads = 0
+    const { reader, commands, writes } = workspace(
+      t,
+      {
+        readCommandControl() {
+          return ++reads === 1 ? gate.promise : Promise.resolve(control)
+        },
+      },
+      held,
+    )
+    const old = commands.refresh()
+    held.value = true
+    await nextTick()
+    await commands.refresh(true)
+    assert.equal(reads, 1)
+    if (late === 'success') gate.resolve(running)
+    else gate.reject(new Error('old target'))
+    await old
+    assert.equal(commands.control.value, null)
+    assert.equal(commands.error.value, '')
+    assert.equal(commands.canSend.value, false)
+    reader.selected.value = { ...subject }
+    held.value = false
+    await nextTick()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(reads, 2)
+    assert.equal(commands.control.value.thread.status, 'idle')
+    assert.equal(commands.canSend.value, true)
+    assert.deepEqual(writes, [])
+  })
+
 for (const reason of ['switched', 'unmounted', 'aborted'])
   test('W17-202,209–210: retire an unfinished interrupt preflight · ' + reason, async (t) => {
     const held = Promise.withResolvers()
@@ -285,5 +359,112 @@ test('W17-052,121,217: same-row rebind retains only the neutral scope warning, a
   reader.selected.value = { ...subject, epoch: 'replacement' }
   await nextTick()
   assert.equal(commands.error.value, '')
+  assert.deepEqual(writes, [])
+})
+
+for (const next of ['same', 'peer', 'epoch', 'abandoned']) {
+  test('W17-052/121/217 neutral warning through a held locator · ' + next, async (t) => {
+    const held = ref(false)
+    const { reader, commands, writes } = workspace(
+      t,
+      { readCommandControl: async () => ({ ...control, targetRevision: 2 }) },
+      held,
+    )
+    await commands.submit({ kind: 'message', text: '旧输入', expectedTurnId: null })
+    const warning = '连接或会话状态已变化，请重新操作。'
+    assert.equal(commands.error.value, warning)
+    held.value = true
+    await nextTick()
+    assert.equal(commands.error.value, warning)
+    assert.equal(commands.control.value, null)
+    if (next === 'abandoned') {
+      reader.selected.value = null
+      held.value = false
+      await nextTick()
+      assert.equal(commands.error.value, '')
+    }
+    const scope = { ...subject }
+    if (next === 'peer') scope.target = 'west'
+    if (next === 'epoch') scope.epoch = 'replacement'
+    reader.selected.value = scope
+    held.value = false
+    await nextTick()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(commands.error.value, next === 'same' ? warning : '')
+    assert.deepEqual(writes, [])
+  })
+}
+
+for (const [direction, delayed, catalogTurn, expected] of [
+  ['start', null, 'second', 2],
+  ['finish', 'first', null, 2],
+  ['replace', 'first', 'second', 2],
+  ['current', 'second', 'second', 1],
+  ['already idle', null, null, 1],
+]) {
+  test('H086 a control read overtaken by the selected directory · ' + direction, async (t) => {
+    const first = Promise.withResolvers()
+    const at = (activeTurnId) => ({
+      ...control,
+      thread: { ...control.thread, status: activeTurnId ? 'active' : 'idle', activeTurnId },
+    })
+    let reads = 0
+    const { commands, writes } = workspace(t, {
+      readCommandControl: (scope) => {
+        assert.deepEqual(scope, subject)
+        return ++reads === 1 ? first.promise : Promise.resolve(at(catalogTurn))
+      },
+    })
+    const inFlight = commands.refresh()
+    await commands.refresh(false, 'transient')
+    await commands.refresh(false, catalogTurn)
+    await commands.refresh()
+    assert.equal(reads, 1)
+    first.resolve(at(delayed))
+    const result = await inFlight
+    assert.equal(reads, expected)
+    assert.equal(result.thread.activeTurnId, catalogTurn)
+    assert.equal(commands.control.value.thread.activeTurnId, catalogTurn)
+    assert.equal(commands.checking.value, false)
+    assert.deepEqual(writes, [])
+  })
+}
+
+test('A stale catalog hint cannot override the next H086 or cause a poll loop', async (t) => {
+  const first = Promise.withResolvers()
+  let reads = 0
+  const { commands, writes } = workspace(t, {
+    async readCommandControl() {
+      reads++
+      return reads === 1 ? first.promise : control
+    },
+  })
+  const before = commands.refresh()
+  await commands.refresh(false, 'finished-before-recheck')
+  first.resolve(control)
+  assert.equal((await before).thread.activeTurnId, null)
+  assert.equal(reads, 2)
+  assert.equal(commands.control.value.thread.status, 'idle')
+  assert.deepEqual(writes, [])
+})
+
+test('H086 switching rows retires the old control hint before a late reply', async (t) => {
+  const first = Promise.withResolvers()
+  const reads = []
+  const { reader, commands, writes } = workspace(t, {
+    readCommandControl(scope) {
+      reads.push(scope.target)
+      if (scope.target === 'east') return first.promise
+      return Promise.resolve({ ...control, targetRevision: 2 })
+    },
+  })
+  const previous = commands.refresh()
+  await commands.refresh(false, 'old-turn')
+  reader.selected.value = { ...subject, target: 'west' }
+  await nextTick()
+  first.resolve(control)
+  assert.equal(await previous, undefined)
+  assert.deepEqual(reads, ['east', 'west'])
+  assert.equal(commands.control.value.targetRevision, 2)
   assert.deepEqual(writes, [])
 })

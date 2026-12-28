@@ -19,6 +19,9 @@ export const scopeKey = (scope: EnvironmentScope) => JSON.stringify([scope.targe
 export const sessionKey = (target: string, epoch: string, thread: string) =>
   JSON.stringify([target, epoch, thread])
 export const sessionRefKey = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
+// Local scope, session, draft and message-time keys are JSON tuples with
+// the target first. Never use this for an identity key or external input.
+export const scopeTarget = (key: string) => (JSON.parse(key) as [string, ...unknown[]])[0]
 export const interactionKey = (ref: SessionRef, requestKey: string) =>
   JSON.stringify([ref.target, ref.epoch, ref.threadId, requestKey])
 export const identityKey = (identity: IdentityContext) =>

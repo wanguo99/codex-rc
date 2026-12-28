@@ -1,17 +1,6 @@
-import type { ThreadSummary, Turn } from './domain/session'
+import type { Turn } from './domain/session'
 
 export const VIRTUALIZE_AFTER = 120
-
-export function exportLoadedTranscript(thread: Pick<ThreadSummary, 'id' | 'title'>, turns: Turn[]) {
-  if (!window.confirm('导出当前已加载的会话内容？文件可能含敏感信息，将保存在此浏览器的下载目录。')) return
-  const payload = { threadId: thread.id, title: thread.title, scope: 'loaded-view', turns }
-  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'codex-rc-' + thread.id + '.json'
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 export function transcriptBlocks(turns: Turn[]) {
   return turns.flatMap((turn) => {

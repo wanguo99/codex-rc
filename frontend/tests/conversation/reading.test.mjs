@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ref } from 'vue'
 import { ApiError, mark, openReader, page, scope, turn } from './reader.mjs'
 
 test('W12-065/096 · returning to the same thread still invalidates its earlier reads and denials', async (t) => {
@@ -220,4 +221,106 @@ test('W18-712 · a denied scope cancels its bookmark and in-flight history, even
     reports.some(([kind]) => kind === 'write'),
     false,
   )
+})
+
+// Account and cache permission are independent. The catalog still identifies
+// a verified archived or unloaded row even though no warm snapshot is allowed.
+for (const kind of ['archived', 'passive', 'late active', 'active', 'configuration']) {
+  test(
+    'W08-032/W12-096/218 · verify held ' + kind + ' selection before rereading without the old bookmark',
+    async (t) => {
+      const account = ref('owner')
+      const checked = ref(false)
+      let bookmarks = 0
+      const x = openReader(
+        t,
+        async () => {
+          return ++bookmarks === 1 ? undefined : mark
+        },
+        {
+          account: () => account.value,
+          canRebind: (row) =>
+            checked.value &&
+            row.target === scope.target &&
+            row.epoch === scope.epoch &&
+            row.threadId === scope.threadId,
+        },
+      )
+      const { reader, archived, binding, calls, load, drain, ids, reports } = x
+      archived.value = kind === 'archived'
+      if (kind !== 'active' && kind !== 'configuration') binding.value = undefined
+      const opening = load()
+      calls[0].resolve(page('before'))
+      await opening
+      await drain()
+      assert.deepEqual(ids(), ['before'])
+      assert.equal(bookmarks, 1)
+      const stale = load(archived.value ? 'latest' : 'sync')
+      assert.equal(calls.length, 2)
+      reader.cancelPosition()
+      reader.reset(true)
+      assert.equal(calls[1].signal.aborted, true)
+      assert.deepEqual(reader.selected.value, scope)
+      assert.equal(ids(), undefined)
+      binding.value = undefined
+      if (kind !== 'configuration') account.value = 'replacement'
+      if (kind !== 'archived' && kind !== 'passive') binding.value = { account: account.value, revision: 2 }
+      await drain()
+      assert.equal(calls.length, 2, 'a cache binding alone cannot release the hold')
+      checked.value = true
+      await drain()
+      assert.equal(
+        calls.length,
+        3,
+        'the verified directory must restart history even without a cache binding',
+      )
+      assert.deepEqual(calls[2].ref, scope)
+      assert.equal(calls[2].query.archived, archived.value)
+      assert.equal(calls[2].query.cursor, undefined)
+      calls[2].resolve(page('after', 'older'))
+      await drain()
+      calls[1].reject(new ApiError('obsolete', 403))
+      await stale
+      await drain()
+      assert.deepEqual(ids(), ['after'])
+      assert.deepEqual(reader.selected.value, scope)
+      assert.equal(reader.busy.value, false)
+      assert.equal(bookmarks, 1)
+      assert.ok(reports.every(([type]) => type === 'seen'))
+      assert.equal(calls.length, 3)
+    },
+  )
+}
+
+test('W08-032/W12-065 · a held row rejects stale live frames, polls, scoped reads and late authorization', async (t) => {
+  const checked = ref(false)
+  const { reader, calls, load, drain, ids } = openReader(t, undefined, { canRebind: () => checked.value })
+  const opening = load()
+  calls[0].resolve(page('old'))
+  await opening
+  reader.cancelPosition()
+  reader.reset(true)
+  reader.acceptLive({ scope, reset: true, turns: [turn('retired')] })
+  assert.equal(ids(), undefined)
+  assert.equal(reader.liveReady.value, false)
+  const polling = load('sync')
+  assert.equal(calls.length, 1)
+  await polling
+  let dispatched = false
+  await assert.rejects(
+    reader.scopedRead(scope, new AbortController().signal, async () => {
+      dispatched = true
+    }),
+  )
+  assert.equal(dispatched, false)
+  const other = { ...scope, target: 'west' }
+  const next = load('open', other)
+  assert.equal(calls.length, 2)
+  calls[1].resolve(page('peer'))
+  await next
+  checked.value = true
+  await drain()
+  assert.deepEqual(ids(), ['peer'])
+  assert.deepEqual(reader.selected.value, other)
+  assert.equal(calls.length, 2)
 })

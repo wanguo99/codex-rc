@@ -153,3 +153,37 @@ done
 ```
 
 以上 69 项入口中的 `fe11_startup.mjs` 为增补后的时钟复核版。旧历史套件仍原样执行。计数只适用于对应运行，不把 2 项重跑累加到旧轮的通过数。
+
+## 第四轮与复查
+
+2026-12-29 对 `6939a5d4a4bee2fbea91fcff52ce598798ccee0e` 重新干净构建。HTML SHA-256 与冻结前相同。[第四轮原始摘要](frontend-fe11-fourth.jsonl)的 SHA-256 为 `db6d6b39a7160132fb134cf212fa6e1d8f7ff3c95b058bd11a8369998b6e47cd`。以 `--current` 重建六份原始报告，再以 `--fourth` 复查输入、输出摘要及逐题例外。两次均完整读出 6,429 项并返回 1。
+
+| 套件 | 内核 | 通过 | 失败 | 跳过 | 共计 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 历史 | Chromium | 1,447 | 9 | 0 | 1,456 |
+| 历史 | Firefox | 1,447 | 9 | 0 | 1,456 |
+| 历史 | WebKit | 1,445 | 10 | 1 | 1,456 |
+| 工作台 | Chromium | 687 | 0 | 0 | 687 |
+| 工作台 | Firefox | 682 | 2 | 3 | 687 |
+| 工作台 | WebKit | 684 | 0 | 3 | 687 |
+| 合计 | 三内核 | 6,392 | 30 | 7 | 6,429 |
+
+- 18 项仍停在首轮的旧计划操作、文案或高亮预期，7 项仍是首轮记录的环境限制。旧套件的失败原样保留。复验仅采用已执行到且有结果的断言。
+- 历史第 1147、1148 项共 6 次，均停在 `review-order-transitions.test.mjs:175`。旧题在排序回到 recent 后两帧内要求三行仍可见。409 后的两个 H073、各目标提示已过。第四轮更换账号时撤下输入时间，仍保留原始标题，顺序随之改变。见 [R38 的目录及排序复现](frontend-fe11-repairs.md#r38-p0-换绑后的历史目录与定位)。新测在旧行退场和正式页返回两处分别取证。
+- 历史 Chromium 第 125 项停在首次连接状态计数，WebKit 第 216 项等待新标题、第 358 项扫描前 401。三处均有第三轮相同停止位置，复查按原等待时限和独立时序记录。
+- Firefox 历史第 218 项和额外 operations 第 34 项在核对发送边界时未等到预期警告。额外 23 组每核 766 个 TAP 实例，Chromium 和 WebKit 各 766 通过，Firefox 765 通过、1 失败。额外套件与全量可能重复，不合计覆盖率。[受控预检](../../scripts/frontend_acceptance/fe11_send_version.mjs)分别延迟点击提交和后台 GET，核对无输入版本时无写入、原草稿、停止按钮和随后一次明确发送的请求字段。准备阶段用按键捕获锁定本次预检，避免把刚结束的目录轮询当作本次 GET。
+- Firefox 工作台第 76 项的审批在连续目录通知中未于 2,500 毫秒内出现。第 448 项在 `plan-mode.mjs:2031` 等待 `追加消息核对进度`。前者在后续构建三内核各三次单独复查均通过。后者另行构造陈旧控制与新目录重叠，见 [R42](frontend-fe11-repairs.md#r42-p1-核对活动轮变化)。单独重现的机制不能确定原超时只有这一个原因。
+
+### 第五轮冻结前
+
+[整改 R38 至 R44](frontend-fe11-repairs.md#r38-p0-换绑后的历史目录与定位)后，锁定生产构建 HTML SHA-256 为 `6c3d4a0e199f065371c1c061deb438944b1f26589c2d5b61de1019c3d16296d6`。完整工作台 199,913/200,000，非任务非终端原始 1,449,229/1,449,521，正文读取器 8,597/8,700，状态栏 7,993/8,000 字节。16 个工程入口通过，状态模块 237/237，三核专项分别 135/135，另有授权顺序各 4/4。
+
+中间构建 0aa586f8 的 202 个实例中 Chromium 和 Firefox 各 201 通过，WebKit 全过。Firefox 丢失中性预检提示见 R44。Chromium 的 W18-712 在 interaction-denial.mjs:146 读到 0 行。旧题先令另一目标换代，拦到的 H045 可能早于拒权，随后挂起的才是真正新目录。新代次尚无 H052、H073 或 H080，旧行已撤下。保留原失败。[两种顺序](../../scripts/frontend_acceptance/fe11_denial_recheck.mjs)分别固定另一目标新旧读取，确认重授权后仍有该行、被拒行不能复现、旧草稿不恢复且无重放。旧版 fbf6ce51 叠加新探针时 22 题有 2 次通过、14 次未到达换绑前置而超时、6 次断言失败。不能把超时都算为已证明的错误操作。
+
+```bash
+(cd frontend && node --test tests/{workspace-cleanup,session-list-store,interaction-state,workspace-runtime,conversation/{reading,streaming}.test,commercial-ui/commands.test}.mjs)
+for engine in chromium firefox webkit; do
+ PLAYWRIGHT_BROWSER=$engine node --test --test-concurrency=2 scripts/frontend_acceptance/fe11_{catalog_binding,registration_matrix,plan_refresh,order_recheck,binding_commands}.mjs scripts/frontend_acceptance/fe11_{inspection_loading,send_version,upload_reset}.mjs frontend/tests/workspace/{project-upload,echo-identity}.mjs frontend/tests/commercial-ui/message-ownership.test.mjs scripts/frontend_acceptance/fe11_{catalog_denials,answer_scope,directory_clock,catalog_race}.mjs frontend/tests/workspace/{session-scope,personal-sync}.mjs
+ PLAYWRIGHT_BROWSER=$engine node --test scripts/frontend_acceptance/fe11_denial_recheck.mjs
+done
+```

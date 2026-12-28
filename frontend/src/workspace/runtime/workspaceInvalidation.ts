@@ -27,6 +27,7 @@ type Owners = {
   pendingSession(): EnvironmentRef | null
   dismissOpenSession(): void
   denyPendingTarget(target: string): void
+  forgetListState(target: string): void
   revokePositions(scope: EnvironmentRef | SessionRef): void
   cancelDirectory(scope: SessionRef): void
   forgetTerminal(scope: SessionRef): void
@@ -86,10 +87,12 @@ export function useWorkspaceInvalidation(resolve: () => Owners) {
     owners.forgetTerminalTarget(target)
     owners.forgetUsage(target)
     owners.projection.forgetTargetState(target)
+    owners.forgetListState(target)
     owners.drafts.forgetTarget(target)
     owners.retainOutgoing((scope) => scope.target !== target)
     if (owners.reader.selected.value?.target === target) {
       owners.reader.cancelPosition()
+      owners.reader.reset(true)
       retireEditor(owners)
       owners.cancelProjectUpload()
       owners.clearRetry()

@@ -62,10 +62,15 @@ export function useSessionList(options: Options) {
     hasMore: moreMessages,
     scan: searchMessages,
     status: searchStatus,
+    forgetTarget: forgetSearch,
     reset,
   } = useSessionSearch(candidates, query, archived, options.searchSource)
   watch([search, query, archived, filterSelection], reset, { flush: 'sync' })
-  const { timedRows, clockVisible } = useSessionMessageTimes(filteredRows, archived, sort, options.timeSource)
+  const {
+    timedRows,
+    clockVisible,
+    forgetTarget: forgetTimes,
+  } = useSessionMessageTimes(filteredRows, archived, sort, options.timeSource)
   const visibleRows = computed(() =>
     sortRows(timedRows.value, preference, inputTime, sort.value, options.manualRank, options.editable),
   )
@@ -132,6 +137,10 @@ export function useSessionList(options: Options) {
 
   onScopeDispose(() => clearTimeout(searchTimer))
   return {
+    forgetTarget(target: string) {
+      forgetSearch(target)
+      forgetTimes(target)
+    },
     search,
     query,
     scans,

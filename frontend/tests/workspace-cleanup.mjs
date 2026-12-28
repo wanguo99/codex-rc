@@ -191,6 +191,7 @@ function invalidation(t) {
     pendingSession: () => saved.value,
     dismissOpenSession: add('dismiss'),
     denyPendingTarget: add('deny-index'),
+    forgetListState: add('forget-list'),
     cancelDirectory: add('cancel-directory'),
     revokePositions: add('revoke-positions'),
     forgetTerminal: add('terminal'),
@@ -260,6 +261,15 @@ test('identity expiry stops first, drops private drafts and presentation, and em
 test('account change removes terminal previews and rejected uploads on that target despite a stable epoch', (t) => {
   const { environment, drafts, projection, events, outgoing } = invalidation(t)
   const late = drafts.freeze(first)
+  const previous = [
+    projection.currentRow(first),
+    projection.currentRow(renewed),
+    projection.restoredRow.value,
+  ]
+  assert.deepEqual(
+    previous.map((row) => row.thread.terminalSlots),
+    [1, 1, 2],
+  )
   environment.observeAccount(first, 'before')
   environment.observeAccount(first, 'before')
   assert.deepEqual(events, [])
@@ -269,15 +279,18 @@ test('account change removes terminal previews and rejected uploads on that targ
   assert.equal(drafts.draft(renewed), '')
   assert.equal(drafts.draft(other), 'synthetic')
   assert.deepEqual(outgoing.value, [other])
-  assert.equal(projection.currentRow(first).thread.terminalSlots, undefined)
-  assert.equal(projection.currentRow(renewed).thread.terminalSlots, undefined)
-  assert.equal(projection.restoredRow.value.thread.terminalSlots, undefined)
+  for (const row of previous) assert.equal(row.thread.terminalSlots, undefined)
+  assert.equal(projection.currentRow(first), undefined)
+  assert.equal(projection.currentRow(renewed), undefined)
+  assert.equal(projection.restoredRow.value, null)
   assert.equal(projection.currentRow(other).thread.terminalSlots, 1)
   assert.deepEqual(events, [
     ['revoke-positions', { target: 'a' }],
     ['terminals', 'a'],
     ['usage', 'a'],
+    ['forget-list', 'a'],
     ['cancel-position'],
+    ['reset', true],
     ['attachments'],
     ['cancel-upload'],
     ['retry'],
@@ -298,7 +311,9 @@ test('denial during a live refresh cancels first and dismisses only the affected
     ['revoke-positions', { target: 'a' }],
     ['terminals', 'a'],
     ['usage', 'a'],
+    ['forget-list', 'a'],
     ['cancel-position'],
+    ['reset', true],
     ['attachments'],
     ['cancel-upload'],
     ['retry'],
@@ -321,6 +336,7 @@ test('a failed page on the other target leaves the selected input, active upload
     ['revoke-positions', { target: 'b' }],
     ['terminals', 'b'],
     ['usage', 'b'],
+    ['forget-list', 'b'],
     ['deny-index', 'b'],
   ])
 })
@@ -396,7 +412,8 @@ for (const change of ['account', 'configuration', 'target denial', 'thread denia
       ['filtered', 70],
     ])
     publish([['shared'], ['kept', 80]])
-    const observed = computed(() => clock(first))
+    const previous = projection.currentRow(first)
+    const observed = computed(() => projection.inputTime(previous))
     assert.equal(observed.value, 90)
     if (change === 'account') {
       environment.observeAccount(first, 'previous')
@@ -423,7 +440,10 @@ for (const change of ['account', 'configuration', 'target denial', 'thread denia
     } else if (change === 'target denial') f.denyLiveTarget(first.target)
     else if (change === 'thread denial') f.forgetForbidden(first)
     else f.applyLifecycleResult(first, change)
-    if (change === 'account' || change === 'configuration') assert.equal(observed.value, 10)
+    if (change === 'account' || change === 'configuration') {
+      assert.equal(observed.value, 10)
+      assert.equal(projection.currentRow(first), undefined)
+    }
     // A late refresh commits before the old projection is replaced.
     commit()
     publish([['shared'], ['kept'], ['filtered']])

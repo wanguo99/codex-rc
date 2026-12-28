@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, shallowReactive, shallowRef, triggerRef, watch, type Ref } from 'vue'
-import type { SessionRef } from '../../domain/scope'
+import { scopeTarget, type SessionRef } from '../../domain/scope'
 import type { SessionTimes } from '../../domain/session'
 import { isKnownTime, type SortMode } from '../../domain/sessionSorting'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
@@ -41,7 +41,7 @@ export function useSessionMessageTimes(
     const archive = archived.value
     return rows.value.map((row) => {
       const { updatedAt, recencyAt, status } = row.thread
-      const key = JSON.stringify([owner, rowKey(row), archive, updatedAt, recencyAt, status])
+      const key = JSON.stringify([row.target, owner, rowKey(row), archive, updatedAt, recencyAt, status])
       return { row, archived: archive, key }
     })
   })
@@ -77,6 +77,16 @@ export function useSessionMessageTimes(
     }),
   )
   const currentKeys = computed(() => new Set(entries.value.map((entry) => entry.key)))
+  function forgetTarget(target: string) {
+    running.get(target)?.controller.abort()
+    for (const key of cache.value.keys()) if (scopeTarget(key) === target) cache.value.delete(key)
+    for (const [key, retry] of retries) {
+      if (scopeTarget(key) !== target) continue
+      clearTimeout(retry.timer)
+      retries.delete(key)
+    }
+    triggerRef(cache)
+  }
   function trimCache() {
     // Retain every currently sorted key even across more than 500 paged rows.
     // Evict stale metadata and past filters before any current row.
@@ -165,5 +175,5 @@ export function useSessionMessageTimes(
     clearTimeout(publishTimer)
     cache.value.clear()
   })
-  return { timedRows, clockVisible }
+  return { timedRows, clockVisible, forgetTarget }
 }
