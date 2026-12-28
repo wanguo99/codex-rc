@@ -157,14 +157,20 @@ def additional_hits(lab, meta, hits, delta, found):
             found.setdefault(proof["id"], set()).add((lab.name, location))
 
 
-def verify_case_basis(key, refs, found, delta, extra):
-    # Four plan branches have new per-result probes and a full delta checklist
-    # instead of a historical V assertion. Retain both independent requirements.
+def verify_case_basis(key, refs, found, delta, extra, conditions=frozenset()):
+    # Per-case checks supplement the original assertion, the full delta
+    # checklist or (for condition-only rows) the independent result probe.
     if refs:
         require(all(v in found for v in refs), f"Missing shared assertions for {key}")
         return
     expected = set(delta.get(key, {}).get("checks", []))
     actual = {location for _, location in extra.get(key, ())}
+    if key in conditions and key not in delta:
+        require(
+            any(p.startswith("scripts/frontend_acceptance/condition-probes.mjs:") for p in actual),
+            f"Missing condition result for {key}",
+        )
+        return
     require(expected and expected <= actual, f"Missing shared delta assertions for {key}")
 
 
@@ -230,7 +236,7 @@ def reconcile(rows, labs):
         }
         key = row["id"]
         if key in cases:
-            verify_case_basis(key, refs, found, delta, extra)
+            verify_case_basis(key, refs, found, delta, extra, conditions)
             checks["case"] = sorted(cases[key])
         if key in extra:
             require(not refs, f"Review duplicate evidence {key}")

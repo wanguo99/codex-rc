@@ -10,7 +10,7 @@ import { commonSessionActions, openSessionMenu } from './session-inspection.mjs'
 // fix ships, keeping the request counts and negative assertions below.
 const observed = {
   preview: { focus: 'inside', nextStillVisible: false },
-  goalKeepsOldError: true,
+  goalKeepsOldError: false,
   settings: { focus: 'inside', stillOpen: false },
   updateKeepsOldSuccess: false,
 }

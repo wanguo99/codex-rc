@@ -152,6 +152,21 @@ REVIEWS = [
         },
         {"V1557": [162], "V1558": [163, 166]},
     ),
+    (
+        "features/tasks/useGoalProgress.ts",
+        "review/review-goal-transitions.test.mjs",
+        {
+            74: (
+                "// A quiet success leaves the prior alert in place. A revision change forces an ordinary read.",
+                "// W19-700: Both successful paths now retire the obsolete read alert.",
+            ),
+            76: (
+                "assert.equal(await p.getByRole('alert').count(), hidden ? 1 : 0)",
+                "assert.equal(await p.getByRole('alert').count(), 0)",
+            ),
+        },
+        {"V3387": [76]},
+    ),
 ]
 
 

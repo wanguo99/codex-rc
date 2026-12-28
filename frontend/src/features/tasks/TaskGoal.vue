@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { GOAL_LIMIT, goalContent, goalThreadIdle } from '../domain/composer'
-import type { GoalChange, PlanProposal, SessionDetails, ThreadSummary } from '../domain/session'
-import type { CommandRecord } from '../domain/operation'
-import { formatDuration } from '../turnTiming'
-import { TaskProposal } from '../features/tasks'
+import { computed, ref } from 'vue'
+import { GOAL_LIMIT, goalContent, goalThreadIdle } from '../../domain/composer'
+import type { GoalChange, PlanProposal, SessionDetails, ThreadSummary } from '../../domain/session'
+import type { CommandRecord } from '../../domain/operation'
+import { useGoalProgress } from './useGoalProgress'
+import { goalStartBlock } from '../../domain/goal'
+import TaskProposal from './TaskProposal.vue'
 
 type Change = GoalChange['change']
 const props = defineProps<{
@@ -20,35 +21,7 @@ const props = defineProps<{
 }>()
 const change = defineModel<Change>('change')
 const goal = computed(() => props.data.goal)
-const elapsed = ref(0)
-// Only time can advance between native reports. Re-reading an unchanged
-// snapshot must not keep resetting the clock to zero.
-watch(
-  [
-    () => goal.value?.status,
-    () => goal.value?.timeUsedSeconds,
-    () => goal.value?.revision ?? goal.value?.objective,
-  ],
-  ([status, seconds], _, cleanup) => {
-    elapsed.value = 0
-    if (status !== 'active' || seconds == null) return
-    const observed = Date.now()
-    const timer = window.setInterval(() => {
-      if (!document.hidden) elapsed.value = Math.max(0, Math.floor((Date.now() - observed) / 1000))
-    }, 1000)
-    cleanup(() => window.clearInterval(timer))
-  },
-  { immediate: true },
-)
-const usage = computed(() => {
-  const { tokensUsed, tokenBudget, timeUsedSeconds } = goal.value ?? {}
-  const rows = [
-    ['已用 Token', tokensUsed?.toLocaleString()],
-    ['Token 预算', tokenBudget?.toLocaleString()],
-    ['累计用时', timeUsedSeconds == null ? null : formatDuration(timeUsedSeconds + elapsed.value)],
-  ] as const
-  return rows.filter(([, value]) => value != null)
-})
+const usage = useGoalProgress(goal)
 const emit = defineEmits<{
   confirm: [objective?: string, creationMode?: GoalChange['creationMode'], replace?: boolean]
 }>()
@@ -92,13 +65,7 @@ const actions = computed(() => {
 })
 const editing = computed(() => props.draft || change.value === 'create' || change.value === 'edit')
 const choices = computed(() => props.data.creationModes && (props.draft || change.value === 'create'))
-const launchBlock = computed(() => {
-  const t = props.thread
-  if (t.needsAttention || t.pendingCount || t.flags.length) return '请先处理待交互请求。'
-  if (t.status !== 'idle' || t.activeTurnId) return '请等会话空闲后再开始。'
-  if (!t.modeRevision) return '会话模式待核对，暂时只能创建暂停目标。'
-  return ''
-})
+const launchBlock = computed(() => goalStartBlock(props.thread))
 const execution = computed(() => {
   const t = props.thread
   if (t.needsAttention || t.pendingCount) return '会话正在等待你的处理。'

@@ -7,7 +7,7 @@ SITES = {
         70: ("wait", "composer(mode,switching,input,commandWrites,3)"),
         72: ("wait", "composer(mode,switching,input,commandWrites,4)"),
         74: ("wait", "composer(mode,switching,input,commandWrites,5)"),
-        82: ("commandWrites", "operations(switching)"),
+        81: ("input", "operations(switching)"),
         103: ("switching", "conflict(p,switching)"),
         114: ("isDisabled", "locked(p,mode,switching)"),
         187: ("result", "retired(p,result)"),

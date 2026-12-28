@@ -37,7 +37,15 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
   const child = ref<Agent>()
   const history = ref<HistoryPage>()
   const busy = ref(false)
-  const error = ref('')
+  // Read and action failures can have identical messages. Only a successful
+  // read can retire its own alert without acknowledging a separate action.
+  const failure = ref<{ text: string; read?: boolean }>()
+  const error = computed({
+    get: () => failure.value?.text ?? '',
+    set: (text: string) => {
+      failure.value = { text }
+    },
+  })
   const goalRevision = ref(0)
   const goalStale = computed(
     () =>
@@ -104,6 +112,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
         const result = await props.adapter.readSessionDetails(props.scope, signal, section.value)
         if (!valid(signal)) return
         if (quiet && (!canRefresh.value || goalStale.value || !result.hasGoals)) return
+        if (failure.value?.read) failure.value = undefined
         const prior = data.value?.goal
         data.value = result
         options.accepted(result, prior)
@@ -124,7 +133,7 @@ export function useTaskDetails(props: Reader, section: Ref<TaskSection>, options
         // A changed scope, access denial or malformed reply must clear the view.
         if (!agent || !temporary) data.value = history.value = undefined
         if (!temporary) options.reset()
-        error.value = (e as Error).message
+        failure.value = { read: true, text: (e as Error).message }
       }
     } finally {
       if (request?.signal === signal) request = undefined

@@ -5,16 +5,16 @@ import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from '../application/commands'
 import type { ModeSwitch, usePlanMode } from '../application/commands/usePlanMode'
 import type { PlanRequest } from '../domain/planRequest'
-import { goalFields, goalThreadIdle } from '../domain/composer'
+import { goalFields } from '../domain/composer'
+import { checkGoalChange } from '../domain/goal'
 import type { SessionRef } from '../domain/scope'
-import type { GoalChange, PlanProposal, SessionDetails, TaskSection, ThreadSummary } from '../domain/session'
+import type { GoalChange, PlanProposal, TaskSection, ThreadSummary } from '../domain/session'
 import { definitelyNotSent, READ_CONNECTION_RESTORED, temporaryTranscriptFailure } from '../api'
-import { operationBlocked, operationSettled, type CommandRecord } from '../domain/operation'
+import { operationSettled, type CommandRecord } from '../domain/operation'
 import { useTaskDetails } from '../application/queries/taskDetails'
-import TaskGoal from './TaskGoal.vue'
 import PlanActions from './PlanActions.vue'
 import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
-import { TaskPlan, PlanWindow, useTaskTrail } from '../features/tasks'
+import { TaskPlan, TaskGoal, PlanWindow, useTaskTrail, useAgentView } from '../features/tasks'
 
 export type TaskContext = {
   preview?: boolean
@@ -38,14 +38,15 @@ const props = defineProps<
   }
 >()
 const emit = defineEmits<{ close: []; discuss: [] }>()
-type Agent = SessionDetails['children'][number]
 const section = defineModel<TaskSection>('section', { required: true })
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const compactPlan = ref(false)
 const planPosition = ref<Record<string, string>>()
 const planActions = useTemplateRef('planActions')
 const expansion = new Map<string, boolean>()
-const historyOpen = ref(false)
+const { AgentDetails, failed } = useAgentView(
+  () => !props.preview && props.thread.attached && section.value === 'children',
+)
 const writing = ref('')
 const releaseInterrupted = ref(false)
 const change = ref<GoalChange['change']>()
@@ -111,24 +112,6 @@ const startBlocked = computed(() => {
   if (thread.activeTurnId || thread.status === 'active') return '请等当前轮结束再开始。'
   return props.mode?.enabled && props.writable() ? '' : '暂时无法开始，请核对会话状态和操作权限。'
 })
-const agents = computed(() => {
-  const active: Agent[] = []
-  const other: Agent[] = []
-  const past: Agent[] = []
-  // Only a native notLoaded status is enough to hide a row by default.
-  for (const agent of data.value?.children ?? []) {
-    if (agent.status === 'active') active.push(agent)
-    else if (agent.status === 'notLoaded') past.push(agent)
-    else other.push(agent)
-  }
-  return { active: active.length, groups: { section: active.concat(other), details: past } }
-})
-const statuses: Record<string, string> = {
-  active: '活跃',
-  idle: '空闲',
-  notLoaded: '未加载',
-  systemError: '异常',
-}
 // A peer can keep the native instance alive past RC's waiting period.
 // Keep the outcome in the open panel after the workspace toast disappears.
 watch(
@@ -206,40 +189,16 @@ async function manualGoal(
   const goal = data.value?.goal
   if (goal?.attachment === 'unavailable' && (action === 'edit' || action === 'resume'))
     throw new Error('目标附件暂时无法读取，请刷新重试。')
+  const { modeRevision } = props.thread
   const control = await props.adapter.readCommandControl(props.scope, signal)
-  if (!valid(signal) || !props.writable(signal) || !props.thread.attached) return
+  if (!valid(signal) || !props.thread.attached) return
+  if (!props.writable(signal)) throw new Error('目标暂不可修改，请核对操作记录。')
   const pending = control.operations.find((op) => op.action === 'goal' && !operationSettled(op))
   if (pending) {
     review.value = pending.id
     return
   }
-  if (!control.settingsPermitted || !control.thread.attached || operationBlocked(control.operations, null))
-    throw new Error('目标暂不可修改，请核对操作记录。')
-  if (
-    replace &&
-    (action !== 'edit' ||
-      !goal?.revision ||
-      goalStale.value ||
-      !goalThreadIdle(control.thread) ||
-      !goalThreadIdle(props.thread))
-  )
-    throw new Error('会话或目标状态已变化，未替换目标。请核对后重试。')
-  if (
-    creationMode === 'start' &&
-    (!control.thread.modeRevision ||
-      control.thread.modeRevision !== props.thread.modeRevision ||
-      control.thread.status !== 'idle' ||
-      control.thread.activeTurnId ||
-      control.thread.needsAttention ||
-      control.thread.pendingCount ||
-      control.thread.flags.length)
-  )
-    throw new Error('会话状态已变化，请核对后再开始。')
-  if (
-    (action === 'create' || action === 'resume') &&
-    (props.thread.collaborationMode === 'plan' || control.thread.collaborationMode === 'plan')
-  )
-    throw new Error('请先退出 Plan 模式，再手动创建或恢复目标。')
+  checkGoalChange(control, props.thread, modeRevision, action, creationMode, goal, goalStale.value, replace)
   return props.changeGoal(
     props.scope,
     {
@@ -325,7 +284,7 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         {{ compactPlan ? '放大' : '缩小' }}
       </button>
       <button
-        v-if="readable && !change && !review"
+        v-if="readable && !change && !review && !failed"
         class="outline"
         type="button"
         :disabled="busy"
@@ -355,62 +314,22 @@ async function submit(objective?: string, creationMode?: GoalChange['creationMod
         <code>{{ review }}</code>
         <button type="button" class="outline" :disabled="busy" @click="checkResult">核对结果</button>
       </template>
-      <template v-else-if="thread.attached && child">
-        <div class="task-line">
-          <button class="outline" type="button" @click="show()">返回子智能体</button>
-          <span class="muted">只读对话</span>
-        </div>
-        <button v-if="history?.nextCursor" class="outline" :disabled="busy" @click="read(history.nextCursor)">
-          加载更早消息
-        </button>
-        <p v-if="history && !history.turns.length && !busy">暂无可显示的消息</p>
-        <section v-for="turn in history?.turns" :key="turn.id">
-          <article v-for="item in turn.items" :key="item.id">
-            <strong>{{ item.type === 'userMessage' ? '用户' : child.title }}</strong>
-            <p class="task-text">{{ item.text }}</p>
-            <small v-if="item.truncatedText">内容已截断</small>
-          </article>
-          <p v-if="turn.failureMessage" class="error">{{ turn.failureMessage }}</p>
-        </section>
+      <template v-else-if="section === 'children' && thread.attached && !preview">
+        <AgentDetails
+          v-if="AgentDetails"
+          :data="data"
+          :busy="busy"
+          :child="child"
+          :history="history"
+          @show="show"
+          @earlier="read"
+        />
+        <p v-else-if="failed" role="alert" class="error">子智能体视图加载失败，请刷新页面后重试。</p>
+        <p v-else-if="!busy && !error" role="status">正在加载子智能体视图…</p>
       </template>
       <template v-else-if="readable && data">
-        <template v-if="section === 'children'">
-          <p v-if="!data.hasChildren">当前后台无法提供子智能体信息。</p>
-          <p v-else-if="!data.children.length">暂无子智能体。分派任务后可查看状态和只读对话。</p>
-          <template v-else>
-            <div class="task-line">
-              <strong>当前智能体 · {{ agents.groups.section.length }}</strong>
-              <span class="task-status">{{ agents.active }} 个活跃</span>
-            </div>
-            <small class="muted">点击查看只读对话</small>
-            <template v-for="(items, tag) in agents.groups" :key="tag">
-              <component
-                :is="tag"
-                v-if="items.length"
-                :open="tag === 'details' && historyOpen"
-                @toggle="historyOpen = ($event.target as HTMLDetailsElement).open"
-              >
-                <summary v-if="tag === 'details'" tabindex="0">历史记录 · {{ items.length }}</summary>
-                <button
-                  v-for="agent in items"
-                  :key="agent.id"
-                  type="button"
-                  class="outline agent-row"
-                  :disabled="busy"
-                  @click="show(agent)"
-                >
-                  <span class="agent-name" :title="agent.title"
-                    >{{ agent.title }}<small v-if="agent.role" class="muted"> · {{ agent.role }}</small></span
-                  >
-                  <span>{{ statuses[agent.status ?? ''] ?? agent.status ?? '未知' }} ›</span>
-                </button>
-              </component>
-            </template>
-            <small v-if="data.moreChildren">仅显示首批可核验记录。</small>
-          </template>
-        </template>
         <TaskPlan
-          v-else-if="section === 'plan'"
+          v-if="section === 'plan'"
           :expansion="expansion"
           :sort="stageSort"
           :data="data"

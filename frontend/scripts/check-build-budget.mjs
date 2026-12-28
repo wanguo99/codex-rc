@@ -107,6 +107,10 @@ const checks = {
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
   taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 },
+  // The read-only child list loads only on entry alongside its scoped read.
+  // It is still included in every existing nonterminal and bundle cap.
+  agentDetailsRaw: { actual: groups.get('AgentDetails').raw, max: 4000 },
+  agentDetails: { actual: sum(['AgentDetails']), max: 2000 },
   menuEditorRaw: { actual: groups.get('SessionMenuEditor').raw, max: menuEditor },
   menuEditor: { actual: sum(['SessionMenuEditor']), max: 4_900 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },

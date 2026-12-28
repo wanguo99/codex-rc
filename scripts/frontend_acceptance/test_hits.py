@@ -56,6 +56,16 @@ class EvidenceTests(TestCase):
         with self.assertRaisesRegex(ValueError, "Missing shared assertions"):
             verify_case_basis(key, ["V1", "V2"], {"V1": {("run", "a:1")}}, delta, complete)
 
+    def test_goal_condition_still_needs_the_result_probe(self):
+        key = "W19-201"
+        result = {key: {("run", "scripts/frontend_acceptance/condition-probes.mjs:373")}}
+        verify_case_basis(key, [], {}, {}, result, {key})
+        for missing in ({}, {key: {("run", "a:1")}}, {"W19-202": result[key]}):
+            with self.assertRaisesRegex(ValueError, "Missing condition result"):
+                verify_case_basis(key, [], {}, {}, missing, {key})
+        with self.assertRaisesRegex(ValueError, "Missing shared delta"):
+            verify_case_basis(key, [], {}, {key: {"checks": ["other:1"]}}, result, {key})
+
     def test_selection_registers_workspace_helpers(self):
         folder = self.copy.parent / "workspace"
         folder.mkdir()

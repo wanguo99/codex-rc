@@ -268,7 +268,7 @@ def adapt(tests: Path):
         content = content.replace(
             "window.mountedApp?.unmount()",
             "window.mountedApp?.unmount(); "
-            'if (["workspace/TaskPlan.vue","workspace/PlanWindow.vue"].includes(path)) '
+            'if (["workspace/TaskPlan.vue","workspace/PlanWindow.vue","workspace/TaskGoal.vue"].includes(path)) '
             'path = path.replace("workspace/", "features/tasks/")',
         )
     task_mode = (tests.parent / "run/frontend/src/application/commands/usePlanMode.ts").is_file()

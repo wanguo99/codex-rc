@@ -40,3 +40,12 @@ done
 2. 原组件在隐藏当前卡片前排定了恢复焦点的回调，执行时节点还未卸载。新[焦点逻辑](../../frontend/src/features/interactions/useDockFocus.ts)在渲染后处理已记录的来源，限焦点确实丢失、卡片可操作且未被遮罩隔离时恢复，避免覆盖用户主动移往其他位置的焦点。
 3. 首次 Esc 回到剩余问题，焦点留在该面板。第二次 Esc 关闭本页卡片并回到有效入口。原消息草稿和两条未决请求均保留。无答复、关闭请求、审批或新消息写入。在各内核分别复验四种切换输入和两个视口的连续 Escape，另核对关闭过程中主动移焦时不抢焦点。W18-844 的辅助函数默认回退与工作台显式关闭该回退分开验证。
 4. [隔离回放](../../scripts/frontend_acceptance/revisions.py)仅在迁移后组件存在且原始检查文本匹配时替换两处失焦预期。原主线文件不变。运行 `npm --prefix frontend run test:review`，再从前端目录按内核指定 `PLAYWRIGHT_BROWSER` 运行 `node --test tests/workspace/interaction-focus.mjs`。从仓库根运行 `python3 -B scripts/frontend_acceptance/run_browser.py --owner FE7.4 --conditions --cases --jobs 3` 可核对组件与打包工作台。
+
+## W19-700 分支行为修订
+
+主线清单 `96bfb982` 保留 [W19-700](../product-inventory/interactions/W19-07.md#w19-700) 的原有记录。前端分支沿用原编号，并把成功复查后仍提示读取失败的现象列为已修复。
+
+1. 在 `1a776318` 上按 [工作台场景](../../frontend/tests/interaction-review.mjs#L280) 复查。Chromium、Firefox、WebKit 各在桌面和手机模拟确认，后台收到 403 时原目标及用量 31 消失，切回前台后新目标及用量 57 出现，旧错误仍在。以修复后的预期运行同一旧组件，三个内核均复现残留。
+2. [详情读取](../../frontend/src/application/queries/taskDetails.ts) 区分读取和操作的错误来源。仅在有效作用域接受新快照后清除过期的读取错误。[补充测试](../../frontend/tests/tasks/goals.test.mjs) 另核对后一次操作失败和早先读取错误文案相同，静默成功仍保留操作错误。
+3. [原断言](../web-feature-inventory/tests/review/review-goal-transitions.test.mjs#L50) V3383、V3384 保留。[隔离回放](../../scripts/frontend_acceptance/revisions.py) 识别迁移后的组件并核对原文，V3387 第 76 行由按后台状态区分一条或零条错误修订为两条路径都为零。工作台另查后台静置 650 ms 无额外读取，前台第三次读取即清除旧提示，手动刷新仅增加第四次 GET，目标写入为零。
+4. 运行 `npm --prefix frontend run test:review` 与 `npm --prefix frontend run test:tasks`，再从仓库根按内核指定 `PLAYWRIGHT_BROWSER` 运行 `python3 -B scripts/frontend_acceptance/run_browser.py --owner FE8.3 --conditions --cases --jobs 3`。三内核均在隔离夹具中复验。真机和生产服务不在本项证据内。
