@@ -18,6 +18,7 @@ pub(super) struct Recent {
 struct Turn {
     id: String,
     started: Option<f64>,
+    completed: Option<f64>,
     messages: VecDeque<Message>,
     closed: bool,
 }
@@ -83,6 +84,11 @@ impl Message {
 }
 
 impl Recent {
+    pub(super) fn reset_window(&mut self) {
+        self.turns.clear();
+        self.count = 0;
+    }
+
     fn turn(&mut self, id: &str) -> &mut Turn {
         if let Some(index) = self.turns.iter().rposition(|t| t.id == id) {
             return &mut self.turns[index];
@@ -94,6 +100,7 @@ impl Recent {
         self.turns.push_back(Turn {
             id: id.into(),
             started: None,
+            completed: None,
             messages: VecDeque::new(),
             closed: false,
         });
@@ -131,6 +138,10 @@ impl Recent {
             .as_f64()
             .filter(|v| *v >= 0.0 && v.is_finite())
             .or(turn.started);
+        turn.completed = native["completedAt"]
+            .as_f64()
+            .filter(|v| *v >= 0.0 && v.is_finite())
+            .or(turn.completed);
         turn.closed = matches!(
             native["status"].as_str(),
             Some("completed" | "failed" | "interrupted")
@@ -143,24 +154,22 @@ impl Recent {
     }
 
     pub(super) fn observe(&mut self, turn: &str, row: &Value, closed: bool) {
+        self.notify(turn, row, &Value::Null, closed)
+    }
+
+    pub(super) fn notify(&mut self, turn: &str, row: &Value, envelope: &Value, closed: bool) {
         let Ok(id) = ident(&row["id"]) else { return };
         let agent = row["type"] == "agentMessage";
         if !agent && row["type"] != "userMessage" {
             return;
         }
-        if !agent {
-            let start = self.turn(turn).started;
-            let at = timestamp(&row["startedAtMs"])
-                .or_else(|| timestamp(&row["completedAtMs"]))
-                .map(|v| v as f64 / 1000.0)
-                .or(start);
-            if let Some(at) = at {
-                self.last_input = Some(self.last_input.unwrap_or(0.0).max(at));
-            }
-        }
+        let start = self.turn(turn).started;
+        let timing = |field: &str| timestamp(&envelope[field]).or_else(|| timestamp(&row[field]));
         let m = self.message(turn, id);
-        m.started = timestamp(&row["startedAtMs"]).or(m.started);
-        m.completed = timestamp(&row["completedAtMs"]).or(m.completed);
+        // A replay of an existing id can fill a gap, never replace a
+        // producer timestamp with a later completion or a turn fallback.
+        m.started = m.started.or_else(|| timing("startedAtMs"));
+        m.completed = m.completed.or_else(|| timing("completedAtMs"));
         m.closed = closed || row["status"] == "completed";
         m.preview.clear();
         m.space = false;
@@ -182,6 +191,25 @@ impl Recent {
                 }
             }
         }
+        if !agent && let Some(at) = m.time().or(start) {
+            self.last_input = Some(self.last_input.unwrap_or(0.0).max(at));
+        }
+    }
+
+    pub(super) fn activity(&self, mut updated: f64) -> f64 {
+        for turn in self.turns.iter().rev() {
+            updated = updated
+                .max(turn.started.unwrap_or_default())
+                .max(turn.completed.unwrap_or_default());
+            if turn
+                .messages
+                .iter()
+                .any(|m| m.version.is_some() && m.length > 0)
+            {
+                break;
+            }
+        }
+        updated
     }
 
     pub(super) fn delta(&mut self, turn: &str, id: &str, delta: &str) -> bool {

@@ -24,9 +24,6 @@ pub(super) struct Filter {
 }
 
 pub(super) async fn all(State(app): State<App>, user: User, Query(filter): Query<Filter>) -> Api {
-    if filter.archived {
-        return Err(crate::stubs::UNAVAILABLE);
-    }
     if filter.search.chars().count() > 160 {
         return Err(BAD);
     }
@@ -41,7 +38,7 @@ pub(super) async fn all(State(app): State<App>, user: User, Query(filter): Query
         let (app, user) = (&app, &user);
         let form = List {
             search: Some(filter.search.clone()),
-            archived: None,
+            archived: Some(filter.archived),
             cursor: None,
             limit: None,
         };

@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::Instant;
 
+const BACKOFF: [u64; 5] = [1, 2, 5, 10, 20];
+
 #[derive(Default)]
 pub(crate) struct Scan {
     last_success: Option<f64>,
@@ -13,6 +15,7 @@ pub(crate) struct Scan {
     failures: u64,
     error: Option<&'static str>,
     expires: Option<Instant>,
+    retry: Option<Instant>,
 }
 
 impl Scan {
@@ -20,15 +23,30 @@ impl Scan {
         self.stale_since.is_some() || self.last_success.is_none()
     }
 
-    pub(crate) fn view(&self, epoch: &str) -> Value {
+    pub(crate) fn degraded(&self) -> bool {
+        self.failures > BACKOFF.len() as u64
+    }
+
+    pub(crate) fn retry(&self) -> Option<Instant> {
+        self.retry
+    }
+
+    pub(crate) fn view(&self, epoch: &str, listening: bool) -> Value {
+        let retry = self
+            .retry
+            .filter(|at| listening && *at > Instant::now())
+            .map(|at| now() + at.saturating_duration_since(Instant::now()).as_secs_f64());
         json!({"epoch":epoch, "lastSuccessAt":self.last_success, "stale":self.stale(),
                "staleSince":self.stale_since, "consecutiveFailures":self.failures,
-               "errorCode": self.error, "nextRetryAt": null, "degraded":false})
+               "errorCode": self.error, "nextRetryAt": retry, "degraded":self.degraded()})
     }
 
     fn failed(&mut self, code: &'static str) {
         self.stale_since.get_or_insert_with(now);
         self.error = Some(code);
+        self.retry = BACKOFF
+            .get(self.failures as usize)
+            .map(|&delay| Instant::now() + Duration::from_secs(delay));
         self.failures = self.failures.saturating_add(1);
     }
 }
@@ -44,6 +62,7 @@ impl Book {
             self.scan.stale_since = None;
             self.scan.error = None;
             self.scan.failures = 0;
+            self.scan.retry = None;
         }
         if changed {
             self.changed();
@@ -57,7 +76,7 @@ impl Book {
         let ids = self
             .threads
             .iter()
-            .filter(|(_, thread)| thread.attached)
+            .filter(|(_, thread)| thread.discovered())
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         for id in ids {
@@ -69,6 +88,14 @@ impl Book {
     pub(crate) fn scan_failed(&mut self, code: &'static str) {
         self.scan.failed(code);
         self.quarantine();
+    }
+
+    pub(crate) fn next_expiry(&self) -> Option<Instant> {
+        self.scan
+            .expires
+            .into_iter()
+            .chain(self.held.values().map(|(deadline, _)| *deadline))
+            .min()
     }
 
     pub(crate) fn expire(&mut self) -> bool {
@@ -100,6 +127,53 @@ impl Book {
 mod tests {
     use super::*;
     use crate::sessions::Thread;
+
+    #[test]
+    fn partial_and_failed_scans_share_one_retry_budget_until_manual_success() {
+        let mut book = Book::default();
+        for (n, delay) in BACKOFF.iter().enumerate() {
+            let before = Instant::now();
+            if n % 2 == 0 {
+                book.scanned(Some("partial"));
+            } else {
+                book.scan_failed("timeout");
+            }
+            let deadline = book.scan.retry().unwrap();
+            assert!(deadline >= before + Duration::from_secs(*delay));
+            assert!(deadline <= Instant::now() + Duration::from_secs(*delay));
+            assert!(!book.scan.degraded());
+            assert!(book.scan.view("test", false)["nextRetryAt"].is_null());
+            assert!(book.scan.view("test", true)["nextRetryAt"].is_number());
+        }
+        book.scan_failed("timeout");
+        assert!(book.scan.degraded());
+        assert_eq!(book.scan.retry(), None);
+        book.scanned(None);
+        assert!(!book.scan.degraded());
+        assert!(!book.scan.stale());
+        assert_eq!(book.scan.retry(), None);
+    }
+
+    #[test]
+    fn earliest_expiry_wakes_before_later_hints_and_scan() {
+        let mut book = Book::default();
+        book.scanned(None);
+        let scan = book.next_expiry().unwrap();
+        for (id, seconds) in [("soon", 2), ("later", 1)] {
+            book.held.insert(
+                id.into(),
+                (
+                    scan - Duration::from_secs(seconds),
+                    Thread::new(&json!({"id":id})),
+                ),
+            );
+        }
+        assert_eq!(book.next_expiry(), Some(scan - Duration::from_secs(2)));
+        book.held.remove("soon");
+        assert_eq!(book.next_expiry(), Some(scan - Duration::from_secs(1)));
+        book.held.clear();
+        assert_eq!(book.next_expiry(), Some(scan));
+    }
 
     #[test]
     fn expiration_is_not_an_rpc_failure_and_does_not_extend_old_hints() {

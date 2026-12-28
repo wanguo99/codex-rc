@@ -262,6 +262,21 @@ async fn preferences(db: &mut SqliteConnection, user: &User, l: &Live) -> Api<Va
         json!({"targetId":l.target.id,"epoch":l.epoch,"scope":l.scope,"writable":l.scope.is_some() && !l.thread_scope.restricted(),"revision":revision,"data":data}),
     )
 }
+/// Called only after the requesting reader has proved the live account.
+/// Preferences are scoped by the validated target, workspace and identity.
+pub(crate) async fn catalog_pins(app: &App, user: &User, l: &Live) -> Api<Vec<String>> {
+    let view = preferences(&mut *app.store.db.acquire().await?, user, l).await?;
+    Ok(view["data"]["pins"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| crate::sessions::thread_id(id).ok())
+        .filter(|id| l.thread_scope.allows(id))
+        .take(100)
+        .map(str::to_owned)
+        .collect())
+}
+
 async fn read_prefs(
     State(app): State<App>,
     user: User,
@@ -400,11 +415,13 @@ async fn reading(
     if !l.thread_scope.allows(thread) || l.scope.as_ref() != Some(&query.scope) {
         return Err(STALE);
     }
-    if query.archived {
-        return Err(crate::stubs::UNAVAILABLE);
-    }
-    let access =
-        catalog::history::authorize(l, thread, catalog::history::Purpose::Bookmark).await?;
+    let access = catalog::history::authorize(
+        l,
+        thread,
+        catalog::history::Purpose::Bookmark,
+        query.archived,
+    )
+    .await?;
     l.recheck(app, user).await?;
     access.check()?;
 
@@ -522,35 +539,11 @@ async fn times(
     let l = live(&app, &user, &target, None).await?;
     l.thread_scope.require(&id)?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        if query.archived {
-            return Err(crate::stubs::UNAVAILABLE);
-        }
-        catalog::review(&l, &id).await?;
-        if l.book()?
-            .threads
-            .get(&id)
-            .is_some_and(crate::sessions::Thread::fresh_empty)
-        {
-            return Ok(Json(
-                json!({"targetId":target,"epoch":l.epoch,"threadId":id,"lastInputAt":null,"lastMessageAt":null}),
-            ));
-        }
-        let result = l
-            .rpc
-            .call(
-                "thread/turns/list",
-                json!({"threadId":id,"limit":1,"itemsView":"notLoaded","sortDirection":"desc"}),
-            )
-            .await?;
-        let latest = catalog::page(&result)?.0.first();
-        let last = latest.and_then(|r| {
-            r["completedAt"]
-                .as_i64()
-                .or_else(|| r["startedAt"].as_i64())
-        });
-        Ok(Json(
-            json!({"targetId":target,"epoch":l.epoch,"threadId":id,"lastInputAt":latest.and_then(|r|r["startedAt"].as_i64()),"lastMessageAt":last}),
-        ))
+        let (message, input) = catalog::search::times(&l, &id, query.archived).await?;
+        Ok(Json(json!({
+            "targetId":target,"epoch":l.epoch,"threadId":id,
+            "lastInputAt":input,"lastMessageAt":message
+        })))
     })
     .await
 }

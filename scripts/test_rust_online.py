@@ -31,6 +31,12 @@ class OnlineHost(Host):
         finally:
             self.sockets.discard(ws)
 
+    async def rpc(self, ws, method, params):
+        if method == "thread/list" and params.get("archived"):
+            check(params["currentAccountOnly"] and params["useStateDbOnly"], "private archive")
+            return {"data": [self.meta(SAVED)]}
+        return await super().rpc(ws, method, params)
+
     async def change_account(self):
         # Python may be using a separate history channel. Only its synchronized
         # primary channel receives the native account transition.
@@ -107,7 +113,7 @@ async def device_revoked(db, owner, peer, target, hosts):
     check(success(await peer.get(route))["epoch"] == target["connectionEpoch"], "peer no longer online")
 
 
-async def aggregate(peer, targets, hosts, binary):
+async def aggregate(peer, targets, hosts):
     ids = [t["targetId"] for t in targets]
     query = {"search": "  match "}
     response = await peer.get("threads", params=query)
@@ -119,11 +125,13 @@ async def aggregate(peer, targets, hosts, binary):
     for host in hosts:
         check(any(p.get("searchTerm") == "match" for p in host.calls("thread/list")), "search normalization")
     check((await peer.get("threads", params={"search": "界" * 161})).status_code == 422, "search bound")
-    if binary:
-        archived = await peer.get("threads", params={"archived": "true"})
-        check(
-            archived.status_code == 422 and archived.headers.get("x-rc-stub") == "true", "archive unsupported"
-        )
+    archived = await peer.get("threads", params={"archived": "true"})
+    check("x-rc-stub" not in archived.headers, "archive placeholder")
+    groups = success(archived)["items"]
+    check([g["targetId"] for g in groups] == ids, "archive order")
+    for g in groups:
+        check(g["available"] and not g["page"]["loadedIds"], "archive is passive")
+        check([row["id"] for row in g["page"]["threads"]] == [SAVED], "independent archive")
     async with blocked(hosts[0], "catalog", 1) as read:
         task = read(peer, "threads", query)
         await hosts[0].wait(1)
@@ -230,7 +238,7 @@ async def exercise(root, binary, dist):
                             == targets[0]["connectionEpoch"],
                             "label revision",
                         )
-                        await aggregate(peer, targets, hosts, binary)
+                        await aggregate(peer, targets, hosts)
                         await approval_revoked(db, peer, targets, hosts)
                         await account_changed(peer, b, targets[1]["targetId"])
             check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys")

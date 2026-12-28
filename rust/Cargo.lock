@@ -513,6 +513,7 @@ dependencies = [
  "blake2 0.10.6",
  "clap",
  "futures-util",
+ "icu_normalizer",
  "ipnet",
  "libc",
  "mime_guess",

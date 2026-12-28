@@ -4,6 +4,7 @@ use crate::{interaction::Request, rpc::NATIVE, web::Api};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
+mod attachment;
 mod preview;
 
 pub fn ident(v: &Value) -> Api<&str> {
@@ -137,6 +138,15 @@ pub fn turn(row: &Value) -> Api<Value> {
     Ok(result)
 }
 
+// Count only concrete native activity IDs. No tool output or approval data
+// is put on the live message channel to implement this hint.
+#[derive(Default)]
+struct Activities {
+    turn: String,
+    ids: std::collections::BTreeSet<String>,
+    partial: bool,
+}
+
 pub struct Thread {
     /// A fresh attachment of the same native ID is a different input boundary.
     pub(crate) instance: uuid::Uuid,
@@ -145,6 +155,7 @@ pub struct Thread {
     // Retain only metadata needed by the public thread summary.
     observed_settings: serde_json::Map<String, Value>,
     pub attached: bool,
+    attachment: attachment::State,
     /// Proven by thread/start on this exact connection until the first catalog entry.
     pub created_here: bool,
     pub active: Option<String>,
@@ -152,6 +163,7 @@ pub struct Thread {
     pub pending: BTreeMap<String, Request>,
     contexts: VecDeque<(String, String, Value)>,
     turns: VecDeque<Value>,
+    activities: VecDeque<Activities>,
     preview: preview::Recent,
     // Keep only the failed turn ID. Raw native error text stays out of projections.
     quota_failure_turn: Option<String>,
@@ -171,12 +183,14 @@ impl Thread {
             meta: Value::Null,
             observed_settings: Default::default(),
             attached: false,
+            attachment: Default::default(),
             created_here: false,
             active: None,
             started: None,
             pending: BTreeMap::new(),
             contexts: VecDeque::new(),
             turns: VecDeque::new(),
+            activities: VecDeque::new(),
             preview: Default::default(),
             quota_failure_turn: None,
             version: 0,
@@ -217,10 +231,8 @@ impl Thread {
             self.meta = meta;
         }
     }
-    pub fn fresh_empty(&self) -> bool {
-        self.created_here
-            && self.attached
-            && self.meta["status"]["type"] == "idle"
+    pub(crate) fn empty_history(&self) -> bool {
+        self.meta["status"]["type"] == "idle"
             && self.turns.is_empty()
             && self.active.is_none()
             && self.pending.is_empty()
@@ -307,10 +319,10 @@ impl Thread {
         let source = d["source"].as_str().unwrap_or("custom");
         json!({"id":d["id"],"title":title,"cwd":cwd,"source":source,
             "gitBranch":d["gitInfo"]["branch"],
-            "status":if self.attached{d["status"]["type"].as_str().unwrap_or("notLoaded")}else{"notLoaded"},
-            "flags":if self.attached{d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
-            "updatedAt":d["updatedAt"].as_f64().unwrap_or_default(),"initialCreatedAt":d["createdAt"].as_i64(),
-            "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"attachNote":"",
+            "status":if self.discovered(){d["status"]["type"].as_str().unwrap_or("notLoaded")}else{"notLoaded"},
+            "flags":if self.discovered(){d["status"]["activeFlags"].as_array().cloned().unwrap_or_default()}else{vec![]},
+            "updatedAt":self.preview.activity(d["updatedAt"].as_f64().unwrap_or_default()),"initialCreatedAt":d["createdAt"].as_i64(),
+            "recencyAt":d["recencyAt"].as_f64(),"attached":self.attached,"attachNote":self.attach_note(),
             "activeTurnId":self.active,"activeTurnStartedAt":self.started,"canSend":self.can_input(),
             "needsAttention":attention,"blockingAttention":attention,"pendingCount":keys.len(),"pendingKeys":keys,
             "pendingUncertain":self.uncertain||(self.waiting()&&keys.is_empty()),
@@ -328,7 +340,38 @@ impl Thread {
             .map(|(_, _, item)| item);
         r.view(ctx)
     }
+    pub(crate) fn activity_count(&self, id: &str) -> Option<(usize, bool)> {
+        self.turns.iter().find(|t| t["id"] == id)?;
+        let a = self.activities.iter().find(|a| a.turn == id)?;
+        Some((a.ids.len(), a.partial))
+    }
+    fn activities(&mut self, id: &str) -> &mut Activities {
+        if let Some(idx) = self.activities.iter().position(|a| a.turn == id) {
+            return &mut self.activities[idx];
+        }
+        if self.activities.len() == 2 {
+            self.activities.pop_front();
+        }
+        self.activities.push_back(Activities {
+            turn: id.to_owned(),
+            ..Default::default()
+        });
+        self.activities.back_mut().unwrap()
+    }
     pub fn observe_item(&mut self, turn_id: &str, row: &Value) {
+        if matches!(
+            row["type"].as_str(),
+            Some("commandExecution" | "fileChange" | "mcpToolCall")
+        ) && let Ok(id) = ident(&row["id"])
+        {
+            let activity = self.activities(turn_id);
+            if activity.ids.len() < 250 {
+                activity.ids.insert(id.to_owned());
+            } else if !activity.ids.contains(id) {
+                activity.partial = true;
+            }
+        }
+
         if matches!(
             row["type"].as_str(),
             Some("commandExecution" | "fileChange")
@@ -363,6 +406,7 @@ impl Thread {
             self.active = Some(turn_id.to_owned());
             self.started = first["startedAt"].as_i64();
         }
+        self.activities(turn_id).partial = first["truncatedItems"] == true;
         if let Some(items) = first["items"].as_array() {
             for row in items {
                 self.observe_item(turn_id, row);
@@ -511,7 +555,7 @@ impl Thread {
                 ) && let Some(row) = item(&p["item"])
                 {
                     self.preview
-                        .observe(id, &p["item"], method == "item/completed");
+                        .notify(id, &p["item"], p, method == "item/completed");
                     let items = self.current(id)["items"].as_array_mut().unwrap();
                     if let Some(old) = items.iter_mut().find(|v| v["id"] == row["id"]) {
                         *old = row;
@@ -601,7 +645,8 @@ impl Book {
                 .any(|key| key == id)
     }
     pub(crate) fn hide(&mut self, id: &str) {
-        if let Some(thread) = self.threads.remove(id) {
+        if let Some(mut thread) = self.threads.remove(id) {
+            thread.abandon_attachment();
             let until = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
             self.held.insert(id.to_owned(), (until, thread));
         }
@@ -706,6 +751,9 @@ impl Book {
                 self.resolved.push((id.to_owned(), op));
             }
             t.version += 1;
+        } else if t.attachment_pending() {
+            t.buffer(self.last_seq, frame);
+            return false;
         } else {
             if !t.apply(method, p) {
                 return false;
@@ -739,6 +787,26 @@ mod tests {
     fn sample() -> Value {
         json!({"id":"sample","cwd":"/project","source":"cli","status":{"type":"idle"}})
     }
+    #[test]
+    fn tool_hints_are_distinct_bounded_and_not_live_chat() {
+        let mut t = Thread::new(&sample());
+        let item = json!({"id":"i","type":"mcpToolCall","arguments":"private"});
+        t.seed(&json!({"id":"t","status":"completed","items":[item],"truncatedItems":true}))
+            .unwrap();
+        assert_eq!(t.activity_count("t"), Some((1, true)));
+        t.observe_item("t", &item);
+        assert_eq!(t.activity_count("t"), Some((1, true)));
+        assert!(!json!(t.live_turns()).to_string().contains("private"));
+        assert_eq!(t.activity_count("absent"), None);
+        for id in 0..260 {
+            t.observe_item("t", &json!({"id":id.to_string(),"type":"mcpToolCall"}));
+        }
+        assert_eq!(t.activity_count("t"), Some((250, true)));
+        t.current("second");
+        t.current("third");
+        assert_eq!(t.activity_count("t"), None);
+    }
+
     fn quota_failure() -> Value {
         json!({"id":"failed","status":"failed","error":{
             "codexErrorInfo":"usageLimitExceeded","message":"fixture-private-error"

@@ -83,10 +83,12 @@ pub struct Live {
     pub operation_scope: String,
     pub data: Arc<Mutex<Book>>,
     pub pages: crate::reads::Pages,
+    pub(crate) long_pages: crate::tokens::LongPages,
     // Discovery and label changes replace shared state. Independent writes
     // use shared access, with thread-level exclusion in the durable journal.
     pub serial: RwLock<()>,
     rescan: Arc<Notify>,
+    pub(crate) manual_scan: Notify,
     pub(crate) initial_scan: CancellationToken,
     first_snapshot_deadline: Instant,
     pub closed: CancellationToken,
@@ -689,8 +691,10 @@ async fn establish(
         scope,
         data,
         pages: Default::default(),
+        long_pages: Default::default(),
         serial: RwLock::new(()),
         rescan,
+        manual_scan: Notify::new(),
         closed,
         invalid,
         changes: app.hub.changes.clone(),
@@ -967,12 +971,19 @@ fn monitor(
         // cadence, a busy writer, or a stalled native account/catalog read.
         let lost_owner = async {
             loop {
-                sleep(Duration::from_secs(1)).await;
-                // Expire old snapshots and hints even if no client is
-                // reading them. This never initiates an account or catalog RPC.
-                match live.book() {
-                    Ok(book) => drop(book),
-                    Err(error) => break error,
+                let owner_check = Instant::now() + Duration::from_secs(1);
+                // Expire old snapshots and hints even without readers. New
+                // hints last 30 seconds, longer than this owner interval.
+                // Earlier deadlines never delay or multiply owner checks.
+                while Instant::now() < owner_check {
+                    let expiry = match live.book() {
+                        Ok(book) => book.next_expiry().unwrap_or(owner_check),
+                        Err(error) => return error,
+                    };
+                    tokio::time::sleep_until(expiry.min(owner_check)).await;
+                }
+                if let Err(error) = live.book() {
+                    break error;
                 }
                 let user = match active_owner(&app, t, &device).await {
                     Ok(user) => user,
@@ -1004,23 +1015,30 @@ fn monitor(
                 } else {
                     // The initial snapshot belongs to the connection. After
                     // that, only a subscribed owner may drive discovery.
-                    let due = Instant::now() + Duration::from_secs(5);
+                    let mut due = Instant::now() + Duration::from_secs(5);
                     loop {
                         changes.borrow_and_update();
                         let listening = subscribed();
+                        let (degraded, retry) = match live.book() {
+                            Ok(book) => (book.scan.degraded(), book.scan.retry()),
+                            Err(_) => return,
+                        };
                         if listening && !observing {
-                            observing = true;
-                            break;
+                            due = Instant::now();
                         }
                         observing = listening;
+                        // Neither re-subscribing nor a stream of native events
+                        // resets a failed scan's monotonic retry deadline.
                         tokio::select! {
                             _ = live.closed.cancelled() => return,
                             _ = live.rpc.closed.cancelled() => return,
                             result = changes.changed() => if result.is_err() {return},
-                            _ = tokio::time::sleep_until(due), if listening => break,
-                            _ = live.rescan.notified(), if listening => {
-                                sleep(Duration::from_millis(100)).await;
-                                break;
+                            _ = live.manual_scan.notified() => {
+                                due = Instant::now() + Duration::from_secs(5);
+                            }
+                            _ = tokio::time::sleep_until(retry.unwrap_or(due)), if listening && !degraded => break,
+                            _ = live.rescan.notified(), if listening && !degraded && retry.is_none() => {
+                                due = due.min(Instant::now() + Duration::from_millis(100));
                             }
                         }
                     }
@@ -1037,6 +1055,16 @@ fn monitor(
                 if source == catalog::ScanSource::Workbench && !subscribed() {
                     observing = false;
                     continue;
+                }
+                // A manual scan could have changed health while we waited
+                // for the same lock. Never dispatch early in that case.
+                if source == catalog::ScanSource::Workbench {
+                    let Ok(book) = live.book() else { break };
+                    if book.scan.degraded()
+                        || book.scan.retry().is_some_and(|at| at > Instant::now())
+                    {
+                        continue;
+                    }
                 }
                 let user = match active_owner(&app, t, &device).await {
                     Ok(user) => user,
@@ -1063,7 +1091,17 @@ fn monitor(
                 // service restart must not mint a second daemon-start claim.
                 let result = match live.identity().await {
                     // A failed read does not establish an account transition.
-                    Err(rpc::ACCOUNT | rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => continue,
+                    Err(rpc::ACCOUNT | rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => {
+                        // A failed identity probe during retry must consume a
+                        // delay too, or the expired deadline would spin.
+                        if (source == catalog::ScanSource::Initial || subscribed())
+                            && let Ok(mut book) = live.book()
+                        {
+                            book.scan_failed("internal");
+                            live.wake();
+                        }
+                        continue;
+                    }
                     Err(error) => Err(error),
                     Ok(()) => match catalog::scan(&app, &user, &live, source).await {
                         Ok(_) => Ok(()),

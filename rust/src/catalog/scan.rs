@@ -42,7 +42,10 @@ impl ScanSource {
                 self.check(&app, &live)?;
                 let book = live.book()?;
                 if book.removed_after(&thread, removals)
-                    || !book.threads.get(&thread).is_some_and(|t| !t.attached)
+                    || !book
+                        .threads
+                        .get(&thread)
+                        .is_some_and(Thread::attachment_pending)
                 {
                     return Err(STALE);
                 }
@@ -192,7 +195,15 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
     let mut unreadable = snapshot.unreadable.len();
     let mut malformed = snapshot.malformed;
     for (id, row, _) in snapshot.rows {
-        if before.contains(&id) || l.book()?.removed_after(&id, removals) {
+        if l.book()?.removed_after(&id, removals) {
+            continue;
+        }
+        if let Some(thread) = l.book()?.threads.get(&id) {
+            if !thread.retry_ready() {
+                unreadable += usize::from(!thread.attached);
+                continue;
+            }
+        } else if before.contains(&id) {
             continue;
         }
         source.verify(app, user, l).await?;
@@ -200,7 +211,10 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
             continue;
         }
         let guard = source.guard(app, user, l, &id, removals);
-        match attach(l, &id, &row, guard).await {
+        match attach_inner(l, &id, &row, guard, true).await {
+            Ok(()) => {
+                unreadable += usize::from(l.book()?.threads.get(&id).is_some_and(|t| !t.attached));
+            }
             Err(NATIVE) if l.usable() => {
                 unreadable += 1;
                 malformed = true;
@@ -254,6 +268,11 @@ pub async fn scan(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> 
         };
         l.book()?.scan_failed(code);
         l.wake();
+    }
+    if source == ScanSource::Manual {
+        // A manual failure changes the next retry. A success also unblocks
+        // a supervisor that has exhausted its entire automatic budget.
+        l.manual_scan.notify_one();
     }
     result
 }

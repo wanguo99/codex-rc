@@ -212,17 +212,22 @@ async def exercise(root):
         ] == tid
         print("PASS SSH released, original client still reads its loaded thread")
 
-    async with server(host, "history", 1) as (client, peer, model, _, _):
+    # The idle latest turn now uses the lazy read-only channel, but only
+    # after the user's explicit resume. Both channels reuse one SSH login.
+    previous = len(host.paths)
+    async with server(host, "history", 2) as (client, peer, model, _, _):
         assert not await loaded(peer, tid)
         target = success(await client.post(ENROLL, json=host.enrollment(False)))
         base = "targets/" + target["targetId"]
         history = success(await client.get(base + "/threads"))
         assert tid not in history["loadedIds"] and any(t["id"] == tid for t in history["threads"])
         assert not await loaded(peer, tid)
+        assert host.paths[previous:] == [host.expected_path]
         body = {"connectionEpoch": target["connectionEpoch"], "operationId": str(uuid4())}
         receipt = success(await client.post(base + "/threads/" + tid + "/resume", json=body))
         assert receipt["state"] == "confirmed" and receipt["threadId"] == tid
         assert await loaded(peer, tid) and model.requests == 0
+        assert len(host.auth) == 3 and host.paths[previous:] == [host.expected_path] * 2
         print("PASS history inert until explicit resume on the original thread, no turn")
     finish()
 

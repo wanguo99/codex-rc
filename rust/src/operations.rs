@@ -451,25 +451,43 @@ impl Intent {
                     .await
             }
             Write::Resume => {
+                let removed = l.book()?.removals;
                 let meta = catalog::review(l, thread).await?;
                 let existing = {
                     let book = l.book()?;
-                    if book.held.contains_key(thread) {
+                    if book.held.contains_key(thread) || book.removed_after(thread, removed) {
                         return Err(STALE);
                     }
-                    book.threads
-                        .get(thread)
-                        .map(|t| t.attached && t.meta["status"]["type"] != "notLoaded")
+                    if let Some(t) = book.threads.get(thread) {
+                        if t.attached && t.meta["status"]["type"] != "notLoaded" {
+                            return Ok(Outcome::Complete);
+                        }
+                        // A verified automatic failure may be retried by the
+                        // owner. A pending attachment must never be duplicated.
+                        if !t.discovered() || t.attachment_pending() {
+                            return Err(STALE);
+                        }
+                        true
+                    } else {
+                        false
+                    }
                 };
-                if let Some(attached) = existing {
-                    // A verified live root is already resumed. A pending or
-                    // quarantined one must not be woken by a second request.
-                    return attached.then_some(Outcome::Complete).ok_or(STALE);
-                }
-                if catalog::loaded(l).await?.contains(thread) {
+                if !existing && catalog::loaded(l).await?.contains(thread) {
                     return Err(STALE);
                 }
-                catalog::attach(l, thread, &meta, dispatch.plain()).await
+                let guard = dispatch.guard(move |current| {
+                    let book = current.l.book()?;
+                    if book.removed_after(&current.thread, removed)
+                        || !book
+                            .threads
+                            .get(&current.thread)
+                            .is_some_and(|t| t.attachment_pending())
+                    {
+                        return Err(STALE);
+                    }
+                    current.mark(false)
+                });
+                catalog::attach(l, thread, &meta, guard).await
             }
             Write::Create(form) => {
                 dispatch.check_account().await?;

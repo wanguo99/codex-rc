@@ -17,12 +17,16 @@ use std::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Key {
     Catalog {
+        archived: bool,
+        pins: Vec<String>,
         search: String,
         limit: usize,
         cursor: Option<String>,
     },
     Transcript {
         thread: String,
+        archived: bool,
+        attached: Option<uuid::Uuid>,
         position: Option<String>,
     },
 }
@@ -136,6 +140,8 @@ mod tests {
 
     fn key() -> Key {
         Key::Catalog {
+            archived: false,
+            pins: Vec::new(),
             search: String::new(),
             limit: 30,
             cursor: None,

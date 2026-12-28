@@ -1,6 +1,40 @@
 //! A historical lookup is only proof for one read. It never adds a Thread to
 //! the live book and cannot grant permission to attach, send or approve.
 use super::*;
+mod pages;
+pub(crate) mod projection;
+pub(super) use pages::latest;
+
+const HISTORY_BYTES: usize = 2 * 1024 * 1024;
+/// Chat, activity, message clocks and search use the same native byte budget.
+/// A metadata page consumes bytes but never changes the item density estimate.
+pub(super) struct Budget {
+    remaining: usize,
+    pub(super) batch: usize,
+    calls: usize,
+}
+impl Budget {
+    pub(super) fn new(calls: usize) -> Self {
+        Self {
+            remaining: HISTORY_BYTES,
+            batch: 4,
+            calls,
+        }
+    }
+    pub(super) fn more(&self) -> bool {
+        self.calls != 0 && self.remaining != 0
+    }
+    pub(super) fn begin(&mut self) -> Api<()> {
+        self.calls = self.calls.checked_sub(1).ok_or(NATIVE)?;
+        Ok(())
+    }
+    pub(super) fn charge(&mut self, bytes: usize, entries: usize) {
+        self.remaining = self.remaining.saturating_sub(bytes);
+        if entries > 0 {
+            self.batch = (self.remaining.min(256 * 1024) * entries / bytes.max(1)).clamp(1, 16);
+        }
+    }
+}
 
 pub(crate) enum Purpose {
     Transcript,
@@ -10,8 +44,9 @@ pub(crate) enum Purpose {
 pub(crate) struct Scope<'a> {
     entry: &'a Live,
     id: &'a str,
-    pub(super) removals: u64,
-    attached: Option<uuid::Uuid>,
+    pub(crate) removals: u64,
+    pub(crate) indexed: bool,
+    pub(crate) attached: Option<uuid::Uuid>,
 }
 
 // The scan publishes an entry only after native directory and thread
@@ -21,6 +56,16 @@ fn verified(thread: &Thread) -> bool {
 }
 
 impl Scope<'_> {
+    pub(crate) fn empty(&self) -> Api<bool> {
+        self.check()?;
+        let book = self.entry.book()?;
+        Ok(self.attached.is_some_and(|instance| {
+            book.threads
+                .get(self.id)
+                .is_some_and(|t| t.instance == instance && t.empty_history())
+        }))
+    }
+
     pub(crate) fn check(&self) -> Api<()> {
         let book = self.entry.book()?;
         if !self.entry.usable()
@@ -38,7 +83,7 @@ impl Scope<'_> {
     }
 }
 
-fn saved(id: &str, purpose: Purpose) -> Value {
+fn saved(id: &str, purpose: Purpose, archived: bool) -> Value {
     let mut params = listing(
         match purpose {
             Purpose::Transcript => 40,
@@ -46,6 +91,7 @@ fn saved(id: &str, purpose: Purpose) -> Value {
         },
         None,
     );
+    params["archived"] = json!(archived);
     params["useStateDbOnly"] = json!(true);
     params["includedThreadIds"] = json!([id]);
     params
@@ -55,18 +101,21 @@ pub(crate) async fn authorize<'a>(
     entry: &'a Live,
     id: &'a str,
     purpose: Purpose,
+    archived: bool,
 ) -> Api<Scope<'a>> {
     entry.thread_scope.require(id)?;
-    let scope = {
+    let indexed = |row: &Value| row["recencyAt"].as_f64().is_some_and(|at| at > 0.0);
+    let mut scope = {
         let book = entry.book()?;
         Scope {
             entry,
             id,
             removals: book.removals,
+            indexed: book.threads.get(id).is_some_and(|t| indexed(&t.meta)),
             attached: book
                 .threads
                 .get(id)
-                .filter(|t| verified(t))
+                .filter(|t| !archived && verified(t))
                 .map(|t| t.instance),
         }
     };
@@ -76,18 +125,126 @@ pub(crate) async fn authorize<'a>(
     }
     scope.check()?;
     if scope.attached.is_none() {
-        let reply = entry.rpc.call("thread/list", saved(id, purpose)).await?;
+        let reply = entry
+            .rpc
+            .call("thread/list", saved(id, purpose, archived))
+            .await?;
         // A removal observed before this older response invalidates even
         // a positive state-database match.
         scope.check()?;
         let (rows, _) = catalog_page(&reply)?;
         match rows {
-            [row] if row["id"] == id && sessions::root(row) => {}
+            [row] if row["id"] == id && allowed(row, archived) => scope.indexed = indexed(row),
             [] | [_] => return Err(MISSING),
             _ => return Err(NATIVE),
         }
     }
     Ok(scope)
+}
+
+fn allowed(row: &Value, archived: bool) -> bool {
+    row.get("archived")
+        .is_none_or(|flag| flag.as_bool() == Some(archived))
+        && row["parentThreadId"].is_null()
+        && row["attachedToThreadId"].is_null()
+        && row["source"].get("subAgent").is_none()
+        && row["ephemeral"] != true
+}
+
+pub(super) async fn transcript(
+    State(app): State<App>,
+    user: User,
+    Path((target, id)): Path<(String, String)>,
+    Query(query): Query<ReadQuery>,
+) -> ReadResponse {
+    let l = live(&app, &user, &target, None).await?;
+    l.thread_scope.require(&id)?;
+    reads::run(&app, &user, &l, Kind::Transcript, async {
+        let archived = query.archived.unwrap_or_default();
+        let purpose = json!(["transcript", id, archived]);
+        let position =
+            crate::tokens::history_read(&app, &user, &l, &purpose, query.cursor.as_deref())?;
+        let pos = pages::Position::parse(position.as_deref())?;
+        let access = authorize(&l, &id, Purpose::Transcript, archived).await?;
+        l.recheck(&app, &user).await?;
+        access.check()?;
+
+        // Only in-flight native work is shared. The read proof in the task
+        // and each HTTP waiter's own proof must still hold when it completes.
+        let Scope {
+            removals,
+            attached,
+            indexed,
+            ..
+        } = access;
+        let key = reads::PageKey::Transcript {
+            thread: id.clone(),
+            position,
+            archived,
+            attached,
+        };
+        let entry = l.clone();
+        let thread = id.clone();
+        let revision = l.book()?.revision;
+        let (mut view, next) = l
+            .pages
+            .read(l.revision(), revision, key, async move {
+                let reader = Scope {
+                    entry: &entry,
+                    id: &thread,
+                    removals,
+                    attached,
+                    indexed,
+                };
+                let page = pages::transcript(&reader, pos).await?;
+                reader.check()?;
+                Ok(page)
+            })
+            .await?;
+        access.check()?;
+        view["nextCursor"] = json!(crate::tokens::history_issue(
+            &app, &user, &l, &purpose, next, 0
+        )?);
+        view["targetId"] = json!(target);
+        view["threadId"] = json!(id);
+        view["epoch"] = json!(l.epoch);
+        Ok(Json(view))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct ActivityQuery {
+    cursor: Option<String>,
+    limit: Option<usize>,
+    #[serde(default)]
+    archived: bool,
+}
+
+pub(super) async fn activity(
+    State(app): State<App>,
+    user: User,
+    Path((target, id, turn)): Path<(String, String, String)>,
+    Query(query): Query<ActivityQuery>,
+) -> ReadResponse {
+    let limit = query.limit.unwrap_or(30);
+    if !(1..=50).contains(&limit) {
+        return Err(BAD.into());
+    }
+    let l = live(&app, &user, &target, None).await?;
+    l.thread_scope.require(&id)?;
+    reads::run(&app, &user, &l, Kind::Native, async {
+        let purpose = json!(["activity", id, turn, query.archived]);
+        let cursor =
+            crate::tokens::history_read(&app, &user, &l, &purpose, query.cursor.as_deref())?;
+        let access = authorize(&l, &id, Purpose::Transcript, query.archived).await?;
+        l.recheck(&app, &user).await?;
+        let (items, next) = pages::activity(&access, &turn, cursor, limit).await?;
+        access.check()?;
+        let cursor = crate::tokens::history_issue(&app, &user, &l, &purpose, next, 0)?;
+        Ok(Json(json!({"items":items,"nextCursor":cursor})))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -97,12 +254,31 @@ mod tests {
     #[test]
     fn lookups_are_private_and_never_include_history_bodies() {
         for (purpose, limit) in [(Purpose::Transcript, 40), (Purpose::Bookmark, 1)] {
-            let req = saved("opaque", purpose);
+            let req = saved("opaque", purpose, false);
             assert_eq!(req["limit"], limit);
             assert_eq!(req["currentAccountOnly"], true);
             assert_eq!(req["useStateDbOnly"], true);
             assert_eq!(req["includedThreadIds"], json!(["opaque"]));
             assert_eq!(req["archived"], false);
+        }
+    }
+
+    #[test]
+    fn archive_authority_is_distinct_and_only_includes_roots() {
+        let req = saved("opaque", Purpose::Bookmark, true);
+        assert_eq!(req["archived"], true);
+        assert_eq!(req["useStateDbOnly"], true);
+        assert!(allowed(&json!({"id":"r","archived":true}), true));
+        assert!(!allowed(&json!({"id":"r","archived":true}), false));
+        assert!(!allowed(&json!({"id":"r","archived":false}), true));
+        for child in [
+            json!({"parentThreadId":"p"}),
+            json!({"attachedToThreadId":"p"}),
+            json!({"ephemeral":true}),
+            json!({"source":{"subAgent":{}}}),
+        ] {
+            assert!(!allowed(&child, true));
+            assert!(!allowed(&child, false));
         }
     }
 

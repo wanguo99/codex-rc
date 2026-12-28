@@ -151,7 +151,14 @@ pub(super) async fn snapshot(State(app): State<App>, user: User) -> Api {
         let scan = current
             .as_ref()
             .filter(|_| target.binding.check(&app.cfg, &user.id).is_ok())
-            .map(|live| live.book().map(|book| book.scan.view(&live.epoch)))
+            .map(|live| {
+                let listening = app
+                    .hub
+                    .watchers
+                    .subscribed(&target.owner, &target.workspace);
+                live.book()
+                    .map(|book| book.scan.view(&live.epoch, listening))
+            })
             .transpose()?;
         targets.push(json!({
             "targetId": target.id,

@@ -20,8 +20,11 @@ pub(super) async fn read(app: &App, user: &User, target: &str, id: &str, l: &Liv
                 return Err(STALE);
             }
             if !t.attached {
-                // Approval replay may already be buffered. Do not expose it
-                // before the native attachment and snapshot are validated.
+                // Only automatic attachment follows a verified live scan.
+                // A saved resume's replay is private until it succeeds.
+                if t.discovered() {
+                    return Ok(view(app, user, l, t, t.attachment_pending()));
+                }
                 return Ok(view(app, user, l, &Thread::new(&t.meta), true));
             }
             let Some(turn) = t.quota_retry_turn() else {
@@ -74,6 +77,6 @@ pub(super) async fn read(app: &App, user: &User, target: &str, id: &str, l: &Liv
     let mut inert = row.clone();
     inert["status"] = json!({"type":"notLoaded"});
     inert["canAcceptDirectInput"] = json!(false);
-    let pending = book.scan.stale() || l.serial.try_read().is_err();
+    let pending = !book.scan.degraded() && (book.scan.stale() || l.serial.try_read().is_err());
     Ok(view(app, user, l, &Thread::new(&inert), pending))
 }
