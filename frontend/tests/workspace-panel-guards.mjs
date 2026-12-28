@@ -286,7 +286,8 @@ async function settings({ page, api }, { hasTouch, personal }) {
   assert.deepEqual(writes, [[0, next, 75]])
   pass(id + '.late')
 }
-// Invalidate only a launcher in the synthetic page. Test the actual close path and focus events.
+// Keep a valid launcher as the positive control. Invalidate only the original
+// element in the other cases and observe focus events on the actual close path.
 async function unavailableFocus({ page }) {
   const opener = button(page, '系统设置')
   const panel = dialog(page, '系统设置')
@@ -306,13 +307,14 @@ async function unavailableFocus({ page }) {
       if (state === 'negative') node.tabIndex = -1
       return () => {
         node.removeEventListener('focus', onFocus)
-        const unavailable = {
+        const expectedState = {
+          available: node.tabIndex >= 0 && !node.matches(':disabled') && !!node.getClientRects().length,
           disabled: node.matches(':disabled'),
           inert: node.inert,
           hidden: node.getClientRects().length === 0,
           negative: node.tabIndex === -1,
         }
-        const result = [node.isConnected, unavailable[state], focusCount, document.activeElement === node]
+        const result = [node.isConnected, expectedState[state], focusCount, document.activeElement === node]
         for (const key of ['disabled', 'inert', 'style', 'tabindex']) {
           const value = saved.getAttribute(key)
           if (value === null) node.removeAttribute(key)
@@ -331,14 +333,14 @@ async function unavailableFocus({ page }) {
     await close.press('Escape')
     await panel.waitFor({ state: 'detached' })
     await settled(page)
-    assert.deepEqual(await probe.evaluate((read) => read()), [true, true, 0, false], state)
+    const restore = state === 'available' && !moved
+    assert.deepEqual(await probe.evaluate((read) => read()), [true, true, Number(restore), restore], state)
     if (moved) assert.ok(await active(competitor))
-    pass('W24-192.' + state + (moved ? '.moved' : ''))
+    pass(moved ? 'W24-192.' + state + '.moved' : 'W24-191.' + state)
   }
-  const unavailable = ['disabled', 'inert', 'hidden']
-  for (const state of unavailable) await closeWith(state, false)
-  // A negative tab index prevents Tab navigation but still permits programmatic focus.
-  for (const state of [...unavailable, 'negative']) await closeWith(state, true)
+  for (const moved of [false, true])
+    for (const state of ['available', 'disabled', 'inert', 'hidden', 'negative'])
+      await closeWith(state, moved)
 }
 await run(administration, { updates: [] })
 // Pause the unrelated opening version frame so it cannot initiate its own directory refresh.

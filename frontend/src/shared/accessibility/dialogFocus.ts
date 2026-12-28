@@ -5,6 +5,7 @@ import { nextTick, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 export function restoreLostFocus(previous?: HTMLElement | null) {
   if (
     previous?.isConnected &&
+    previous.tabIndex >= 0 &&
     previous.getClientRects().length &&
     !previous.closest('[inert]') &&
     !previous.matches(':disabled') &&
