@@ -106,7 +106,44 @@ pub struct Secrets {
     vault: aead::LessSafeKey,
 }
 
+// Python's authenticated history context uses json.dumps with its default
+// comma spacing. Values here are scalars and nested arrays, never objects.
+pub(crate) fn plan_wire(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::Array(a) => format!(
+            "[{}]",
+            a.iter().map(plan_wire).collect::<Vec<_>>().join(", ")
+        ),
+        _ => ascii_json(&v.to_string()),
+    }
+}
+
 impl Secrets {
+    pub(crate) fn plan_key(&self) -> aead::LessSafeKey {
+        let seed = hmac::sign(&self.session, b"codex-rc/personal/plan/v1");
+        aead::LessSafeKey::new(
+            aead::UnboundKey::new(&aead::AES_256_GCM, seed.as_ref()).expect("SHA-256 key"),
+        )
+    }
+    pub(crate) fn plan_binding(&self, t: &crate::targets::Target, revision: i64) -> String {
+        let b = &t.binding;
+        let input = plan_wire(&serde_json::json!([
+            "thread-binding-v1",
+            t.id,
+            t.workspace,
+            t.owner,
+            revision,
+            [
+                b.id,
+                b.addr.ip().to_string(),
+                b.addr.port(),
+                b.login,
+                b.persisted_socket(),
+                b.pin.key
+            ]
+        ]));
+        hex(hmac::sign(&self.session, input.as_bytes()).as_ref())
+    }
     pub fn new(session: &[u8], vault: &[u8]) -> Result<Self> {
         ensure!(
             session.len() == 32 && vault.len() == 32,

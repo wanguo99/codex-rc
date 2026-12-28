@@ -29,6 +29,7 @@ pub(crate) struct Tasks {
     // HTTP can go away while a COMMIT or an admitted operation is in flight.
     pub(crate) requests: TaskTracker,
     pub(crate) settlements: TaskTracker,
+    pub(crate) plans: TaskTracker,
     pub(crate) connections: TaskTracker,
 }
 
@@ -131,6 +132,11 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
         drain(&app.tasks.settlements).await;
     })
     .await;
+    let plans = timeout_at(
+        Instant::now() + Duration::from_secs(3),
+        drain(&app.tasks.plans),
+    )
+    .await;
     let receipts = app.journal.drain(app).await;
     app.writer.close().await;
     let pools = timeout_at(Instant::now() + CLEANUP, async {
@@ -140,6 +146,7 @@ async fn close(app: &App, control: &Control, servers: &mut Servers) -> Result<()
     anyhow::ensure!(closed, "Unable to finish connection cleanup");
     anyhow::ensure!(!matches!(drained, Ok(false)), "HTTPS shutdown failed");
     workers.context("Service workers did not finish")?;
+    plans.context("Plan history writer did not finish")?;
     receipts.map_err(|_| anyhow!("Unable to settle pending operations"))?;
     pools.context("Database shutdown timed out")?;
     Ok(())
@@ -173,6 +180,7 @@ mod tests {
             &app.tasks.requests,
             &app.tasks.connections,
             &app.tasks.settlements,
+            &app.tasks.plans,
         ] {
             assert!(tasks.is_closed() && tasks.is_empty());
         }

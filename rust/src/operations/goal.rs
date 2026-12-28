@@ -201,3 +201,25 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
     l.wake();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn long_objective_requires_explicit_confirmation_and_preserves_unicode() {
+        for n in [4000, 4001, 30000, 30001] {
+            let text = "🙂".repeat(n);
+            let mut raw = json!({"change":"create","objective":format!("  {text}  ")});
+            assert_eq!(parse(raw.clone()).is_ok(), n == 4000);
+            for flag in [Value::Null, json!(false), json!("true"), json!(true)] {
+                raw["useAttachment"] = flag.clone();
+                let result = parse(raw.clone());
+                if flag == true && (4001..=30000).contains(&n) {
+                    assert_eq!(result.unwrap()["objective"], text);
+                } else {
+                    assert!(result.is_err());
+                }
+            }
+        }
+    }
+}

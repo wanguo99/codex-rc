@@ -2,9 +2,15 @@
 
 import argparse
 import asyncio
+from contextlib import closing
+import hmac
+import json
+import sqlite3
 from pathlib import Path
 import secrets
 import tempfile
+
+from codex_rc.server.controls import SettingsBody
 
 from rust_cli import free_port
 from rust_contract import finish
@@ -54,7 +60,7 @@ class Models(Host):
         return result
 
 
-async def exercise(t, peer, outsider):
+async def exercise(t, peer, outsider, key, binary):
     c, h = t.client, t.host
     models, epoch = t.base + "/models", dict(epoch=t.epoch)
     hidden(await outsider.get(models, params=epoch))
@@ -106,6 +112,24 @@ async def exercise(t, peer, outsider):
     receipt = success(await c.patch(path, json=body))
     check(receipt["state"] == "confirmed" and receipt["action"] == "settings", "settings receipt")
     check(success(await peer.patch(path, json=body)) == receipt, "peer retry")
+    record = t.row(body)
+    intent = SettingsBody.model_validate(body).intent()
+
+    def sign(value):
+        fields = [record["workspace_id"], record["user_id"], t.id, ident, "settings", value]
+        payload = json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()
+        return hmac.digest(key, payload, "sha256").hex()
+
+    check(record["fingerprint"] == sign(intent), "v2 settings fingerprint")
+    if binary:
+        # Synthetic pre-P4-02 receipt. A retry must leave the original record intact.
+        old = sign(dict(intent, settings=dict(version=2, settings=fields)))
+        t.db.execute(
+            "UPDATE central_operations SET fingerprint=? WHERE target_id=? AND operation_id=?",
+            (old, t.id, body["operationId"]),
+        )
+        check(success(await peer.patch(path, json=body)) == receipt, "legacy retry")
+        check(t.row(body)["fingerprint"] == old, "legacy receipt modified")
     for tier in (None, "fast"):
         conflict(await peer.patch(path, json=dict(body, serviceTier=tier)))
         result = success(await c.patch(path, json=t.body(serviceTier=tier)))
@@ -132,7 +156,12 @@ async def run(root, binary, dist):
     url = f"https://127.0.0.1:{port}"
     async with Models(root).listen() as host:
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
-        with server as (initial, cert, _):
+        with (
+            server as (initial, cert, database),
+            closing(sqlite3.connect(database, isolation_level=None)) as db,
+        ):
+            db.row_factory = sqlite3.Row
+            key = (database.parent / "session-key").read_bytes()
             async with login(url, cert.parent, initial) as admin:
                 await rotate(admin, initial, secrets.token_urlsafe(24))
                 _, secret = await create(admin, url, cert.parent, "worker")
@@ -141,7 +170,7 @@ async def run(root, binary, dist):
                     login(url, cert.parent, secret, "worker") as peer,
                 ):
                     link = success(await actor.post(ENROLL, json=host.enrollment(False)))
-                    await exercise(Target(actor, host, None, link), peer, admin)
+                    await exercise(Target(actor, host, db, link), peer, admin, key, binary)
     print("PASS", "Rust" if binary else "Python", "creation, model receipts and revocation")
 
 

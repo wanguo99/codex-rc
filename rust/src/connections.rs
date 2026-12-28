@@ -78,8 +78,7 @@ pub struct Live {
     pub rpc: Rpc,
     pub history: rpc::History,
     identities: rpc::Identities,
-    pub(crate) account_view: tokio::sync::Mutex<Option<(Instant, Value)>>,
-    pub(crate) collaboration: tokio::sync::Mutex<Option<(Instant, bool)>>,
+    pub(crate) advertisements: crate::catalog::usage::Cache,
     pub account: Account,
     pub scope: Option<String>,
     pub operation_scope: String,
@@ -709,8 +708,7 @@ async fn establish(
         rpc,
         history: rpc::History::new(&app.tasks.connections, &app.stop),
         identities: Default::default(),
-        account_view: Default::default(),
-        collaboration: Default::default(),
+        advertisements: Default::default(),
         account,
         scope,
         data,
@@ -984,6 +982,7 @@ fn monitor(
     stopped: CancellationToken,
 ) {
     crate::operations::management::subscribe(&app, &live);
+    crate::sessions::checklist::history::subscribe(&app, &live);
     // Never keep serving snapshots if the synchronization task was aborted.
     let watching = live.closed.clone().drop_guard();
     background(app, |app| async move {

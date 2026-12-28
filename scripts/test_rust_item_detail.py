@@ -11,7 +11,9 @@ from test_rust_reading_position import refused
 DETAIL = "thread/items/read"
 TURN = "轮🙂" * 64
 TEXT = "文🙂e\u0301" * 7501
+LONG = "评🙂e\u0301" * 30000 + "尾"
 CALLS = {
+    "large": item("large", "commandExecution", command="example", aggregatedOutput=LONG),
     "agent": item("agent", text=TEXT),
     "user": item(
         "user",
@@ -89,6 +91,20 @@ async def fields(w):
                 ),
                 ("exact public field", name, field, offset),
             )
+    offset = 0
+    for client in (w.owner, w.peer, w.owner, w.peer, w.owner):
+        page_data = success(
+            await client.get(url(w, "large"), params=dict(turnId=TURN, field="output", offset=offset))
+        )
+        end = offset + 30000
+        check(
+            page_data
+            == dict(
+                text=LONG[offset:end], totalLength=len(LONG), nextOffset=end if end < len(LONG) else None
+            ),
+            "complete five-page output",
+        )
+        offset = end
     chunks = await asyncio.gather(*(read(w, "command", field="output", offset=n) for n in (1, 30000)))
     for n, chunk in zip((1, 30000), chunks, strict=True):
         check(

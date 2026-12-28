@@ -195,6 +195,7 @@ pub struct Core {
     pub hub: crate::connections::Hub,
     pub trust: crate::trust::Trust,
     pub store: Store,
+    pub(crate) plans: crate::sessions::checklist::history::Writer,
     pub journal: Arc<crate::operations::Journal>,
     pub writer: crate::operations::Writer,
     pub limits: Limits,
@@ -210,6 +211,9 @@ pub struct Core {
 }
 
 impl App {
+    pub(crate) fn weak(&self) -> std::sync::Weak<Core> {
+        Arc::downgrade(&self.0)
+    }
     // Auth, the target registry, and the operation journal all borrow this
     // same Store and Hub. Validate before starting recovery or serving HTTP.
     pub fn assemble(cfg: Config, store: Store) -> anyhow::Result<Self> {
@@ -221,6 +225,7 @@ impl App {
         Ok(Self(Arc::new(Core {
             cfg,
             store,
+            plans: Default::default(),
             journal: Default::default(),
             writer,
             hub: Default::default(),

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 mod attachment;
 mod cache;
-mod checklist;
+pub(crate) mod checklist;
 mod children;
 mod collaboration;
 pub(crate) mod dismissals;
@@ -16,7 +16,9 @@ mod live;
 mod live_tests;
 mod notice;
 mod preview;
+mod proposals;
 mod questions;
+mod usage;
 pub(crate) use notice::failure;
 pub(crate) use preview::content_version;
 pub(crate) use questions::answer_preview;
@@ -161,6 +163,7 @@ pub struct Thread {
     preview: preview::Recent,
     // Quota recovery requires a typed native error. Display text alone is never sufficient.
     quota_failure_turn: Option<String>,
+    token_usage: Value,
     pub version: u64,
     pub tokens: u64,
     pub uncertain: bool,
@@ -198,6 +201,7 @@ impl Thread {
             activities: VecDeque::new(),
             preview: Default::default(),
             quota_failure_turn: None,
+            token_usage: Value::Null,
             version: 0,
             tokens: 0,
             uncertain: false,
@@ -399,7 +403,10 @@ impl Thread {
             "model":setting("model"),"modelProvider":setting("modelProvider"),"reasoningEffort":setting("reasoningEffort"),
             "serviceTier":setting("serviceTier"),"permissionProfile":setting("permissionProfile"),
             "collaborationMode":if self.attached {self.input_mode()} else {None},
+            "proposalRevision":if self.attached{self.checklist.proposals.revision()}else{None},
+            "proposalPending":self.attached&&self.checklist.proposals.pending(),
             "planRevision":if self.attached {self.checklist.revision.as_deref()}else{None},
+            "tokenUsage":self.token_usage,"contextRemainingPercent":usage::remaining(&self.token_usage),
             "goalRevision":if self.attached {self.goal_seq}else{0},
             "modeRevision":if self.attached {self.mode_revision.as_deref()} else {None},
             "actualModel":self.projected_active().and_then(|id|self.cached_turn(id)).and_then(|t|t["actualModel"].as_str()),
@@ -539,6 +546,12 @@ impl Thread {
                 }
                 self.meta["name"] = json!(name);
             }
+            "thread/tokenUsage/updated" => {
+                if p["threadId"] != self.meta["id"] {
+                    return false;
+                }
+                self.token_usage = usage::observe(&p["tokenUsage"]);
+            }
             "thread/settings/updated" => {
                 if p["threadId"] != self.meta["id"] {
                     return false;
@@ -601,6 +614,19 @@ impl Thread {
                 };
                 self.observed_turn = true;
                 let opening = method == "turn/started";
+                if !opening
+                    && self.turns.is_empty()
+                    && self.live_current.is_none()
+                    && t["status"] == "completed"
+                {
+                    self.checklist.proposals.restore(&self.meta["id"], id, t);
+                    self.checklist.refresh();
+                } else if opening || self.live_current.as_deref() == Some(id) {
+                    self.checklist
+                        .proposals
+                        .turn(&self.meta["id"], id, t, opening);
+                    self.checklist.refresh();
+                }
                 if opening {
                     self.checklist.advance(Some(id));
                     if self.live_current.as_deref() != Some(id) {
@@ -668,9 +694,6 @@ impl Thread {
     }
 }
 
-// Each Live constructs a fresh Book. No observations cross connection epochs.
-pub(crate) type QuotaCache = tokio::sync::Mutex<Option<(std::time::Instant, &'static str)>>;
-
 mod health;
 
 type ApprovalContext = (String, String, String, std::sync::Arc<Value>);
@@ -681,7 +704,7 @@ pub struct Book {
     pub(crate) paths: crate::catalog::children::Paths,
     pub(crate) replay_after: HashMap<String, tokio::time::Instant>,
     pub(crate) wait_ended: HashMap<String, u64>,
-    pub(crate) quota: std::sync::Arc<QuotaCache>,
+    pub(crate) plans: checklist::history::Memory,
     pub threads: HashMap<String, Thread>,
     // Hidden from every read, subscription and write. Keep the original
     // attachment briefly to correlate a resolution during a failed scan.
@@ -753,6 +776,7 @@ impl Book {
     }
     pub(crate) fn remove_thread(&mut self, id: &str, deleted: bool) -> bool {
         if deleted {
+            self.plans.delete(id);
             self.dismissed.retain(|(thread, _)| thread != id);
         }
         let child_changed = self.forget_children(id);
@@ -785,6 +809,10 @@ impl Book {
         let Some(method) = frame["method"].as_str() else {
             return false;
         };
+        if method == "account/rateLimits/updated" {
+            self.changed();
+            return true;
+        }
         let Ok(id) = thread_id(&p["threadId"]).or_else(|_| thread_id(&p["thread"]["id"])) else {
             return false;
         };
@@ -833,8 +861,17 @@ impl Book {
             t.buffer(self.last_seq, frame);
             return false;
         } else {
+            let pending = t.checklist.proposals.pending();
             if !t.apply(method, p) {
                 return false;
+            }
+            if method == "item/plan/delta" && pending != t.checklist.proposals.pending() {
+                t.version += 1;
+                self.changed();
+                return true;
+            }
+            if method == "turn/plan/updated" {
+                self.remember_plan(id);
             }
             if matches!(
                 method,

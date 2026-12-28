@@ -26,19 +26,20 @@ pub(super) async fn read(
         &user,
         &l,
         Kind::Native,
-        view(&l, &id, archived, section),
+        view(&app, &l, &id, archived, section),
     )
     .await
 }
 
-async fn view(l: &Live, id: &str, archived: bool, section: Option<&str>) -> Api {
+async fn view(app: &App, l: &Live, id: &str, archived: bool, section: Option<&str>) -> Api {
     let (access, row) =
         history::authorized_row(l, id, history::Purpose::Transcript, archived).await?;
     let mut result = json!({"targetId":l.target.id,"threadId":id,"epoch":l.epoch,
         "children":null,"goal":null,"plan":null,"lastPlan":null,
         "planConfirmedAt":null,"lastPlanConfirmedAt":null,
         "proposal":null,"proposalPending":false,"adoptedProposal":null});
-    if let Some(instance) = access.attached {
+    let requested = section.is_none_or(|s| s == "plan");
+    if access.attached.is_some() {
         if section.is_none_or(|s| s == "children") {
             result["children"] = match reads::observe(children::list(l, id)).await {
                 (Err(NATIVE), Some(reads::Reason::Rpc(_))) => Value::Null,
@@ -49,19 +50,37 @@ async fn view(l: &Live, id: &str, archived: bool, section: Option<&str>) -> Api 
         if section.is_none_or(|s| s == "goal") {
             result["goal"] = goal::present_goal(l, id).await?;
         }
-        access.check()?;
+    }
+    let needs_history = requested
+        && (access.attached.is_none()
+            || !l
+                .book()?
+                .attached_root(id)
+                .is_some_and(Thread::has_live_steps));
+    let saved = if needs_history {
+        sessions::checklist::history::lookup(app, l, id).await?
+    } else {
+        None
+    };
+    access.check()?;
+    let mut use_saved = true;
+    if let Some(instance) = access.attached {
         let book = l.book()?;
         let t = book
             .attached_root(id)
             .filter(|t| t.instance == instance)
             .ok_or(STALE)?;
         result["thread"] = t.summary();
-        if section.is_none_or(|s| s == "plan") {
+        if requested {
             t.show_steps(&mut result);
         }
+        use_saved = !t.has_live_steps();
     } else {
-        access.check()?;
         result["thread"] = Thread::new(&row.ok_or(MISSING)?).summary();
+    }
+    if use_saved && let Some((plan, at)) = saved {
+        result["lastPlan"] = plan;
+        result["lastPlanConfirmedAt"] = json!(at);
     }
     Ok(Json(result))
 }

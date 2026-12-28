@@ -120,6 +120,15 @@ impl IntoResponse for Refusal {
 }
 
 impl Refusal {
+    // A read that was already waiting on the native reply lost its
+    // transport. Keep an obsolete request rejected before dispatch stale.
+    pub(crate) fn interrupted_rpc(self) -> Self {
+        if self.0 == STALE {
+            Self::unavailable(Kind::Native, Reason::Transport)
+        } else {
+            self
+        }
+    }
     fn limited(limit: Limit) -> Self {
         Self(
             Fault(

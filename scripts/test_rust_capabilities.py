@@ -33,12 +33,16 @@ class Catalog(Models):
     plan = "team"
     modes = ["default", "plan"]
     config = []
+    wrong_reader = False
+    reader = None
     repeat = False
     model_cycle = False
     version = "0.180.0"
 
     async def rpc(self, ws, method, p):
         if method == "initialize":
+            if p["capabilities"] == {"experimentalApi": True}:
+                self.reader = ws
             return dict(userAgent=f"fixture/{self.version}", codexHome=HOME)
         if method == "config/read":
             check(p == dict(includeLayers=True, excludeOrigins=True), "broad config read")
@@ -60,6 +64,8 @@ class Catalog(Models):
         data = await super().rpc(ws, method, p)
         if method == "account/read":
             data["account"].update(planType=self.plan, email=PRIVATE)
+            if self.wrong_reader and ws is self.reader:
+                data["userId"] = "different-identity"
         if method == "thread/resume":
             data.update(
                 model="fixture",
@@ -167,6 +173,15 @@ async def exercise(t, peer, outsider):
             check(all(s not in str(v) for s in (PRIVATE, HOME, "sha256:")), "configuration leak")
         if reason is None:
             check(views[0]["revision"] != views[1]["revision"], "device binding")
+    calls = len(h.calls("config/read"))
+    h.wrong_reader = True
+    mismatched = await peer.get(tool, params=query)
+    h.wrong_reader = False
+    check(
+        mismatched.status_code == 503 and len(h.calls("config/read")) == calls,
+        ("reader identity", mismatched.status_code, mismatched.json().get("code")),
+    )
+    success(await c.get(tool, params=query))
     h.loaded.clear()
     h.modes = ["default"]
     h.version = "0.179.0"

@@ -98,6 +98,7 @@ fn keep_event(
         "thread/name/updated"
             | "thread/status/changed"
             | "thread/settings/updated"
+            | "thread/tokenUsage/updated"
             | "model/rerouted"
     ) {
         return sequence > resume;
@@ -209,6 +210,7 @@ impl Thread {
             Some(
                 "thread/name/updated"
                     | "thread/settings/updated"
+                    | "thread/tokenUsage/updated"
                     | "thread/goal/updated"
                     | "thread/goal/cleared"
                     | "turn/plan/updated"
@@ -260,6 +262,32 @@ impl Thread {
         resume_seq: u64,
         turns_seq: u64,
     ) -> Api<()> {
+        // The initial turn snapshot can arrive after its last checklist.
+        // A completion already seen on the wire closes that earlier window.
+        let head = first
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .map(|s| &s.head);
+        let active = head
+            .filter(|h| h["status"] == "inProgress")
+            .and_then(|h| h["id"].as_str());
+        let mut steps = head
+            .filter(|h| {
+                matches!(
+                    h["status"].as_str(),
+                    Some("inProgress" | "completed" | "failed" | "interrupted")
+                )
+            })
+            .and_then(|h| h["id"].as_str())
+            .filter(|id| {
+                !self.cached_turn(id).is_some_and(|t| {
+                    matches!(
+                        t["status"].as_str(),
+                        Some("completed" | "failed" | "interrupted")
+                    )
+                })
+            });
         let queue = self.attachment.queue.as_mut().ok_or(STALE)?;
         if queue.overflow {
             return Err(NATIVE);
@@ -269,6 +297,24 @@ impl Thread {
             let covered = covered(first.as_ref().ok().and_then(Option::as_ref));
             captured.extend(covered.keys().map(|key| (*key).to_owned()));
             queue.events.retain_mut(|(seq, frame)| {
+                if *seq <= turns_seq && frame["params"]["threadId"] == data["id"] {
+                    let p = &frame["params"];
+                    match frame["method"].as_str() {
+                        Some("turn/completed") if steps.is_some_and(|id| p["turn"]["id"] == id) => {
+                            steps = None
+                        }
+                        Some("turn/plan/updated") => {
+                            return steps.is_some_and(|id| p["turnId"] == id);
+                        }
+                        Some("item/completed")
+                            if p["item"]["type"] == "plan"
+                                && active.is_some_and(|id| p["turnId"] == id) =>
+                        {
+                            return true;
+                        }
+                        _ => (),
+                    }
+                }
                 keep_event(*seq, frame, &covered, resume_seq, turns_seq)
             });
         }
@@ -287,9 +333,14 @@ impl Thread {
         self.tokens += 1;
         let queue = self.attachment.queue.take().ok_or(STALE)?;
         self.attachment = State::default();
-        for (_, event) in queue.events {
+        for (seq, event) in queue.events {
             let method = event["method"].as_str().unwrap();
             let p = &event["params"];
+            if seq <= turns_seq && method == "turn/plan/updated" {
+                self.checklist
+                    .observe(&self.meta["id"], p["turnId"].as_str(), p);
+                continue;
+            }
             // Older prefetched turns still contribute to the input clock,
             // but replay must not recreate evicted entries as the latest turn.
             if let Some(id) = p["turnId"].as_str()
@@ -352,6 +403,36 @@ mod tests {
 
     fn row() -> Value {
         json!({"id":"root","name":"now","status":{"type":"active"}})
+    }
+
+    #[test]
+    fn attachment_keeps_steps_until_completion_and_only_authoritative_proposals() {
+        for running in [true, false] {
+            let mut t = Thread::new(&row());
+            t.start_attachment(true).unwrap();
+            let step = json!({"step":"核对","status":"completed"});
+            let update = |steps: Value| json!({"method":"turn/plan/updated","params":{"threadId":"root","turnId":"t","plan":steps}});
+            t.buffer(1, update(json!([step])));
+            let mut item = json!({"id":"p","type":"plan","text":"native"});
+            t.buffer(2,json!({"method":"item/completed","params":{"threadId":"root","turnId":"t","item":item}}));
+            if !running {
+                t.buffer(3,json!({"method":"turn/completed","params":{"threadId":"root","turn":{"id":"t","status":"completed"}}}));
+                t.buffer(4, update(json!([])));
+            } else {
+                item["text"] = json!("partial");
+            }
+            let head =
+                json!({"id":"t","status":if running{"inProgress"}else{"completed"},"items":[item]});
+            t.complete_attachment(&row(), &Value::Null, Ok(Some(head.into())), 5, 5)
+                .unwrap();
+            let mut d = json!({});
+            t.show_steps(&mut d);
+            assert_eq!(d["plan"]["steps"], json!([step]));
+            assert_eq!(d["proposal"]["text"], "native");
+            assert_eq!(d["proposalPending"], false);
+            assert!(t.summary()["proposalRevision"].is_string());
+            assert!(!t.summary().to_string().contains("native"));
+        }
     }
 
     #[test]

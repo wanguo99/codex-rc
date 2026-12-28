@@ -33,8 +33,6 @@ enum Reply {
     Refuse,
     Updates,
     Notifications,
-    Usage,
-    Limits,
     PlanRelease,
 }
 
@@ -49,8 +47,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::PUT, "/notifications", Refuse),
     (Method::GET, "/notifications/open/{ticket}", Refuse),
     (Method::POST, "/notifications/test", Refuse),
-    (Method::GET, "/targets/{target}/account/usage", Usage),
-    (Method::GET, "/targets/{target}/limits", Limits),
     (Method::PATCH, "/targets/{target}/plan-tool", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
     (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
@@ -68,7 +64,7 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[
-            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["storedPlan","proposal","proposalPending","adoptedProposal","goalAttachmentContent"]},
+            {"method":"GET","path":"/api/v2/targets/{target}/threads/{id}/details","missing":["proposalFromHistory","adoptedProposal","goalAttachmentContent"]},
             {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/goal","missing":["useAttachment","creationMode=start","replaceIfIdle","expectedProposalRevision"]},
             {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["permissions","collaborationMode","expectedModeRevision","expectedProposalRevision"]}
         ],
@@ -123,8 +119,6 @@ async fn respond(
         Updates => json!({"managed":false,"configurable":false,"channel":"stable","state":"idle",
             "error":null,"installable":false,"currentCommit":null,"checkedAt":null,"latest":null,
             "operationId":null,"strategy":"ignore","period":"off"}),
-        Usage => json!({"available":false,"summary":{},"daily":[]}),
-        Limits => json!({"available":false,"items":[],"updatedAt":0}),
         PlanRelease => json!({"targetId":target,"threadId":thread,"epoch":epoch,
             "state":"unavailable","enabled":null,"revision":null}),
     };

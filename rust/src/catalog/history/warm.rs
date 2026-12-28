@@ -40,7 +40,7 @@ fn normalize(mut row: Value) -> Api<Value> {
     }
     // Completion is a local observation. Do not trust an extension field
     // in the incoming object to indicate coverage of the item cursor.
-    row["truncatedItems"] = json!(items.is_empty());
+    row["truncatedItems"] = json!(items.is_empty() || row["truncatedItems"] == true);
     row["items"] = Value::Array(items);
     Ok(row)
 }

@@ -20,6 +20,11 @@ pub(super) const DISMISSALS: &str = "CREATE TABLE thread_dismissals(
     target TEXT NOT NULL,binding TEXT NOT NULL,thread TEXT NOT NULL,scope TEXT NOT NULL,
     marker BLOB NOT NULL CHECK(length(marker)=32),PRIMARY KEY(target,binding,thread,scope,marker));";
 
+pub(super) const PLANS:&str="CREATE TABLE thread_plans(
+    target TEXT NOT NULL,binding TEXT NOT NULL,thread TEXT NOT NULL,scope TEXT NOT NULL,
+    confirmed_at INTEGER NOT NULL,nonce BLOB NOT NULL CHECK(length(nonce)=12),ciphertext BLOB NOT NULL,
+    PRIMARY KEY(target,binding,thread,scope));";
+
 pub(super) fn present(path: &Path) -> Result<bool> {
     match path.symlink_metadata() {
         Ok(_) => {

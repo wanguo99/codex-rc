@@ -30,6 +30,28 @@ struct Tier {
 }
 
 pub(crate) async fn list(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
+    let provider = provider.filter(|s| !s.is_empty()).map(str::to_owned);
+    let mut cache = l.advertisements.lock().await;
+    if !l.usable() {
+        return Err(STALE);
+    }
+    if let Some((at, items)) = cache.models.get(&provider)
+        && at.elapsed() < std::time::Duration::from_secs(120)
+    {
+        return Ok(items.clone());
+    }
+    let items = fetch(l, provider.as_deref()).await?;
+    if !l.usable() {
+        return Err(STALE);
+    }
+    cache.admit();
+    cache
+        .models
+        .insert(provider, (tokio::time::Instant::now(), items.clone()));
+    Ok(items)
+}
+
+async fn fetch(l: &Live, provider: Option<&str>) -> Api<Vec<Value>> {
     let mut params = json!({"includeHidden":false,"limit":100});
     if let Some(provider) = provider.filter(|s| !s.is_empty()) {
         params["modelProvider"] = json!(provider);

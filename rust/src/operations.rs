@@ -162,7 +162,7 @@ impl Write {
             Self::Resume => json!({}),
             Self::Manage(form) => json!(form),
             Self::Goal(fields) => fields.clone(),
-            Self::Settings(fields) => json!({"version":2,"settings":fields}),
+            Self::Settings(fields) => fields.clone(),
             Self::Interrupt(turn) => json!({"expectedTurnId":turn}),
         };
         body["operationId"] = json!(op);
@@ -223,6 +223,22 @@ impl Intent {
         };
         let saved: &str = row.get("fingerprint");
         if saved != self.fingerprint {
+            // Early Rust settings receipts wrapped the fields twice. Compare only
+            // after scope.lookup has authorized the owner and native account.
+            if let Write::Settings(fields) = &self.write {
+                let legacy = fingerprint::compute(
+                    &app.store.keys,
+                    (&user.workspace, &user.id),
+                    &scope.target.id,
+                    &self.thread,
+                    self.action,
+                    json!({"version":2,"settings":fields,"operationId":self.op,"connectionEpoch":self.epoch}),
+                    None,
+                )?;
+                if legacy == saved {
+                    return Ok(true);
+                }
+            }
             // Older Rust receipts signed the exact submitted JSON and the
             // initiating device. Use only the already-authorized row's actor
             // for that comparison. Never rebind, migrate or re-send a write.

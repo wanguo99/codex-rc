@@ -77,9 +77,9 @@ pub(super) struct Epoch {
 // Capability advertisements are shared, but mode and revision belong to
 // one specific attachment and must be read after waiting on the cache.
 async fn supports_modes(l: &Live, scope: &history::Scope<'_>) -> Api<bool> {
-    let mut cache = l.collaboration.lock().await;
+    let mut cache = l.advertisements.lock().await;
     scope.check()?;
-    if let Some((time, available)) = *cache
+    if let Some((time, available)) = cache.collaboration
         && time.elapsed() < Duration::from_secs(120)
     {
         return Ok(available);
@@ -94,7 +94,8 @@ async fn supports_modes(l: &Live, scope: &history::Scope<'_>) -> Api<bool> {
                 .all(|mode| masks.iter().any(|v| v["mode"] == *mode))
         }),
     };
-    *cache = Some((tokio::time::Instant::now(), available));
+    cache.admit();
+    cache.collaboration = Some((tokio::time::Instant::now(), available));
     Ok(available)
 }
 

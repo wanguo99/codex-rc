@@ -186,6 +186,26 @@ impl Thread {
                 || raw["type"] == "userMessage"
                 || (complete && raw["delivery"] == "async");
         };
+        if raw["type"] == "plan" && self.live_current.as_deref() == Some(turn) {
+            let repeated = self
+                .cached_turn(turn)
+                .and_then(|t| t["items"].as_array())
+                .is_some_and(|rows| {
+                    rows.iter()
+                        .any(|i| i["id"] == id && i["status"] == "completed")
+                });
+            if complete {
+                if self
+                    .checklist
+                    .proposals
+                    .complete(&self.meta["id"], turn, raw, repeated)
+                {
+                    self.checklist.refresh();
+                }
+            } else if !repeated {
+                self.checklist.proposals.start(turn, id);
+            }
+        }
         if matches!(raw["type"].as_str(), Some("agentMessage" | "plan")) {
             row["status"] = json!(if complete { "completed" } else { "inProgress" });
         }
@@ -264,6 +284,9 @@ impl Thread {
             true
         });
         if changed {
+            if kind == "plan" && self.live_current.as_deref() == Some(turn) {
+                self.checklist.proposals.start(turn, id)
+            }
             self.prune_cache(turn);
             if kind == "agentMessage" {
                 self.preview.delta(turn, id, delta);

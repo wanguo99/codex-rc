@@ -35,6 +35,7 @@ mod scan;
 mod scope;
 pub(crate) mod search;
 mod timing;
+pub(crate) mod usage;
 pub use scan::{ScanSource, scan};
 pub(crate) use scope::ThreadScope;
 
@@ -335,6 +336,7 @@ async fn attach_inner(
     if !l.usable() || l.revision() != revision {
         return Err(STALE);
     }
+    let before = t.plan_updates();
     t.complete_attachment(
         &data,
         &response,
@@ -342,6 +344,9 @@ async fn attach_inner(
         resume_sequence,
         turns_sequence.unwrap_or(resume_sequence),
     )?;
+    if t.plan_updates() != before {
+        book.remember_plan(id);
+    }
     book.changed();
     Ok(())
 }
@@ -532,8 +537,8 @@ async fn refresh(State(app): State<App>, user: User, Path(target): Path<String>)
 async fn account(State(app): State<App>, user: User, Path(target): Path<String>) -> ReadResponse {
     let l = live(&app, &user, &target, None).await?;
     reads::run(&app, &user, &l, Kind::Native, async {
-        let mut cache = l.account_view.lock().await;
-        if let Some((time, view)) = cache.as_ref()
+        let mut cache = l.advertisements.lock().await;
+        if let Some((time, view)) = cache.account.as_ref()
             && time.elapsed() < std::time::Duration::from_secs(30)
         {
             return Ok(Json(view.clone()));
@@ -545,7 +550,8 @@ async fn account(State(app): State<App>, user: User, Path(target): Path<String>)
             Account::LoggedOut => None,
         };
         let view = json!({"type":name,"plan":plan,"updatedAt":now() as i64});
-        *cache = Some((tokio::time::Instant::now(), view.clone()));
+        cache.admit();
+        cache.account = Some((tokio::time::Instant::now(), view.clone()));
         Ok(Json(view))
     })
     .await
@@ -570,6 +576,8 @@ pub fn routes() -> Router<App> {
             get(models::settings),
         )
         .route("/targets/{target}/account", get(account))
+        .route("/targets/{target}/account/usage", get(usage::show))
+        .route("/targets/{target}/limits", get(quota::limits))
         .route("/targets/{target}/active-threads", get(active))
         .route("/targets/{target}/threads", get(history))
         .route("/targets/{target}/pending", get(pending))

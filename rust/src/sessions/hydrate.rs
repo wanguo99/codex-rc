@@ -67,6 +67,10 @@ impl Thread {
             self.checklist
                 .advance(snapshot.as_ref().and_then(|s| s.head["id"].as_str()));
         }
+        if let Some(head) = &snapshot {
+            self.checklist.proposals.hydrate(&self.meta["id"], head);
+            self.checklist.refresh();
+        }
         self.turns.clear();
         self.preview.reset_window();
         self.activities.clear();
@@ -190,6 +194,15 @@ mod tests {
         assert_eq!(t.cached_turn(id).unwrap()["actualModel"], "model");
         assert!(t.summary()["actualModel"].is_null());
         assert_eq!(t.projected_active(), Some("new"));
+        assert!(t.apply(
+            "model/rerouted",
+            &json!({"turnId":"new","toModel":"new-model"})
+        ));
+        t.finish_attachment(&meta(), snapshot(row("new", true), row(id, false)))
+            .unwrap();
+        exact(&t);
+        assert_eq!(t.summary()["actualModel"], "new-model");
+        assert_eq!(t.cached_turn(id).unwrap()["actualModel"], "model");
         t.finish_attachment(&meta(), Ok(None)).unwrap();
         exact(&t);
         assert!(t.live_turns().is_empty());

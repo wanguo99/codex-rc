@@ -45,6 +45,16 @@ def expected(raw, limit):
 
 class Projection(Anchors):
     async def rpc(self, ws, method, p):
+        if self.mode == "mixed" and method == ITEMS:
+            rows = [
+                item("m", "mcpToolCall", server="s", tool="t", arguments={"private": True}),
+                item("f", "fileChange", changes=[dict(path="x", diff="+a")]),
+                item("a", text="chat"),
+                item("c", "commandExecution", command="pwd", exitCode=0),
+            ]
+            start = int(p.get("cursor") or 0)
+            end = start + p["limit"]
+            return page("head", rows[start:end], str(end) if end < len(rows) else None)
         if self.mode == "answers":
             if method == TURNS:
                 return {"data": [turn("head") | dict(startedAt=110, completedAt=115)]}
@@ -154,6 +164,20 @@ async def answers(w):
     )
 
 
+async def mixed(w):
+    url = w.thread() + "/turns/head/activity"
+    a = success(await w.owner.get(url, params=dict(limit=2)))
+    q = dict(limit=2, cursor=a["nextCursor"])
+    before = len(w.host.calls(ITEMS))
+    for path, args in [(url, dict(q, archived=True)), (url.replace("/head/", "/old/"), q)]:
+        refused(await w.peer.get(path, params=args), 409)
+    check(len(w.host.calls(ITEMS)) == before, "mismatched cursor read items")
+    b = success(await w.peer.get(url, params=q))
+    rows = b["items"] + a["items"]
+    check(not b.get("nextCursor") and [r["id"] for r in rows] == ["c", "f", "m"], "activity order")
+    check("private" not in str(rows), "private arguments")
+
+
 async def output(w):
     response = await w.owner.get(w.thread() + "/turns/head/activity", params=dict(limit=50))
     (row,) = success(response)["items"]
@@ -204,6 +228,7 @@ if __name__ == "__main__":
             repeat=repeat,
             sparse=sparse,
             version=version,
+            mixed=mixed,
             output=output,
             page_cap=page_cap,
             retry=retry,

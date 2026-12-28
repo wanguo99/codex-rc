@@ -83,6 +83,12 @@ mod tests {
             "140f4913af1af7e00c2b5860fb59ba5e2ef3e9aa203a573687d630b841f1f087"
         );
         let clear = json!({"serviceTier":null});
+        let normalized = super::super::Write::Settings(clear.clone())
+            .normalized("12345678-1234-4123-8123-123456789abc", "original");
+        assert_eq!(
+            fingerprint("settings", normalized),
+            fingerprint("settings", clear.clone())
+        );
         assert_eq!(
             fingerprint("settings", clear.clone()),
             "b9e821b0baf3fd1f263cdf07a96d1ef7f45b3d8166f51c4755e71dd9245cd8e0"
