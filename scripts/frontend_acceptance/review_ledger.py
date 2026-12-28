@@ -1,4 +1,4 @@
-"""Resolve W, F and transport IDs to independent phase evidence, including FE1 and the FE10.1 supplement."""
+"""Resolve W, F and transport IDs to independent phase evidence, the FE10.1 supplement and paired runs."""
 
 import argparse
 from collections import Counter
@@ -12,6 +12,8 @@ from case_assertions import case_lines, filename
 from check_ledger import PHASES, check_archive, git_tree, read_rows
 from hits import original
 from matrix import INVENTORY, PROGRESS, ROOT, index, matrix, require, validate
+from pair_evidence import PAIR_ARCHIVES, SERVICES
+from review_pairs import verify_pairs
 from review_probes import DELIVERY, ENGINES, NOTICES, early_groups
 
 SUPPLEMENT = PROGRESS.with_name("frontend-fe10-1.jsonl")
@@ -220,6 +222,7 @@ def review():
         == {k for k, v in progress.items() if any(u["evidence"]["stage"] == "FE10.1" for u in v["updates"])},
         "Unlinked supplement",
     )
+    pairs = verify_pairs({path: read_rows(path) for path in PAIR_ARCHIVES}, progress)
     counts = Counter(
         ref.removeprefix("replacement:") for _, case, _ in owned.values() for ref in case["checks"]
     )
@@ -249,6 +252,14 @@ def review():
         }
         if k in extra:
             item["supplement"] = extra[k]
+        if k in pairs:
+            item["pairs"] = pairs[k]
+            paired = next(x["evidence"] for x in progress[k]["updates"] if x["evidence"]["stage"] == "FE10.2")
+            item["pairedEvidence"] = {
+                name: paired[name] for name in (*SERVICES, "device", "realDevice", "observed")
+            }
+            if "rustPrerequisite" in paired:
+                item["rustPrerequisite"] = paired["rustPrerequisite"]
         result.append(item)
     require(
         Counter(x["scope"] for x in result if x["initial"] == "部分验证")
@@ -262,11 +273,27 @@ def review():
     return result, replaced
 
 
+def observed_on(item, service):
+    """Select direct FE10.2 observations separately from prerequisite checks."""
+    pairs = item.get("pairs", {})
+    if service == "both":
+        return all(name in pairs for name in SERVICES)
+    if service == "rust-prerequisite":
+        return "rustPrerequisite" in item
+    return service is None or service in pairs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--id", help="W (including an old W), F, H, E, T or P")
     parser.add_argument("--partial", action="store_true", help="review all originally partial items")
     parser.add_argument("--priority", action="store_true")
+    parser.add_argument(
+        "--observed",
+        choices=(*SERVICES, "both", "rust-prerequisite"),
+        help="Select direct FE10.2 observations or an earlier Rust gate. Includes refusals.",
+    )
+    parser.add_argument("--status", choices=sorted(STATUSES), help="Filter by the latest W verdict")
     parser.add_argument("--jsonl", action="store_true")
     args = parser.parse_args()
     rows, replaced = review()
@@ -276,6 +303,8 @@ def main():
         for r in rows
         if (not args.partial or r["initial"] == "部分验证")
         and (not args.priority or r["priority"])
+        and (not args.status or r["status"] == args.status)
+        and observed_on(r, args.observed)
         and (not args.id or r["id"] in ids or args.id in r["features"] + r["transport"] + r["requires"])
     ]
     if not selected:

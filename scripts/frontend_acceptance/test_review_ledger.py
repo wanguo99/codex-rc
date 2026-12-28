@@ -6,7 +6,24 @@ import unittest
 
 from check_ledger import check_archive, read_rows
 from matrix import PROGRESS, index, matrix
-from review_ledger import basis, validate_progress
+from review_ledger import basis, observed_on, validate_progress
+
+
+class ObservationTests(unittest.TestCase):
+    def test_rust_prerequisite_is_not_a_direct_observation(self):
+        item = {"pairs": {"python": {"py": ["chromium"]}}, "rustPrerequisite": {"id": "blocked"}}
+        self.assertTrue(observed_on(item, "python"))
+        self.assertTrue(observed_on(item, "rust-prerequisite"))
+        self.assertFalse(observed_on(item, "both"))
+        self.assertFalse(observed_on(item, "rust"))
+
+    def test_observation_is_independent_of_verdict(self):
+        item = {"pairs": {"python": {}, "rust": {}}, "status": "存在功能差距"}
+        self.assertTrue(observed_on(item, "both"))
+        self.assertTrue(observed_on(item, "rust"))
+        self.assertFalse(observed_on(item, "rust-prerequisite"))
+        self.assertFalse(observed_on({}, "python"))
+        self.assertTrue(observed_on({}, None))
 
 
 class ReviewTests(unittest.TestCase):
