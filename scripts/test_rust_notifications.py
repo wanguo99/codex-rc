@@ -19,6 +19,8 @@ async def verify(t, peer, other):
             return conn.execute("SELECT * FROM " + table).fetchall()
 
     check(not rows("central_push_key"), "eager key")
+    check(success(await c.post(path + "/test")) == dict(channel="failed"), "absent channels")
+    check((await c.get(path + "/open/absent")).status_code == 404, "unissued ticket")
     a, b = map(success, await asyncio.gather(c.get(path), peer.get(path)))
     check(a == b == dict(publicKey=a["publicKey"], enabled=False, bark=False), "initial")
     ec.EllipticCurvePublicKey.from_encoded_point(

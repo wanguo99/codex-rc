@@ -63,6 +63,8 @@ async fn serve(
     servers: &mut Servers,
 ) -> Result<()> {
     crate::operations::Journal::start(app);
+    crate::notifications::start(app);
+    crate::operations::management::start_cleanup(app);
     connections::restart(app)
         .await
         .map_err(|_| anyhow!("Cannot read recovery policy"))?;

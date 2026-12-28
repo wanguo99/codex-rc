@@ -1,5 +1,6 @@
 //! An interactive connection is always authenticated separately from the RPC transport.
 use super::*;
+mod inventory;
 use crate::{
     auth::{self, User},
     catalog::history,
@@ -113,8 +114,23 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
     if raw.len() > 4096 || !raw.trim_start().starts_with('{') {
         return Err("frame");
     }
-    let b: Open = serde_json::from_str(&raw).map_err(|_| "frame")?;
-    if b.r#type != "open"
+    let mut input: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "frame")?;
+    let inspect = input["type"] == "inspect";
+    if inspect {
+        if input.as_object().is_none_or(|o| {
+            o.len() != 5
+                || !["type", "threadId", "targetId", "epoch", "pageId"]
+                    .iter()
+                    .all(|k| o.contains_key(*k))
+        }) {
+            return Err("frame");
+        }
+        // Inspect has no PTY size. Keep its allowed keys separate from open.
+        input["cols"] = json!(80);
+        input["rows"] = json!(24);
+    }
+    let b: Open = serde_json::from_value(input).map_err(|_| "frame")?;
+    if !matches!(b.r#type.as_str(), "open" | "inspect")
         || ![&b.target_id, &b.thread_id, &b.epoch]
             .iter()
             .all(|s| (1..=128).contains(&s.chars().count()))
@@ -151,6 +167,9 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
     .await
     .map_err(|_| "connection")?
     .map_err(|_| "changed")?;
+    if inspect && t.binding.pin.os == Os::Windows {
+        return Err("platform");
+    }
     let s = timeout_at(
         d,
         history::authorize(&l, &b.thread_id, history::Purpose::Transcript, false),
@@ -174,7 +193,7 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
         s.check().map_err(|_| "changed")?;
         Ok(())
     };
-    let (_ssh, mut ch) = timeout_at(d, async {
+    let Some((_ssh, mut ch)) = timeout_at(d, async {
         if s.attached.is_none() {
             l.identity().await.map_err(|_| "changed")?;
         }
@@ -199,6 +218,14 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
                 .map_err(|_| "restricted")?;
         }
         check().await?;
+        if inspect {
+            let space = a.store.keys.terminal_space(&t, &b.thread_id, &l);
+            let slots = inventory::inspect(&ssh, &space).await?;
+            check().await?;
+            let body = json!({"type":"inventory","slots":slots});
+            io(w.send(Message::Text(body.to_string().into()))).await?;
+            return Ok(None);
+        }
         let mut c = io(ssh.handle.channel_open_session()).await?;
         io(c.request_pty(true, "xterm-256color", b.cols, b.rows, 0, 0, &[])).await?;
         ack(&mut c).await?;
@@ -217,10 +244,13 @@ async fn serve(a: &App, u: &User, w: &mut WebSocket) -> R<()> {
             ready["directoryIssue"] = json!("此版本仅支持账号默认目录");
         }
         io(w.send(Message::Text(ready.to_string().into()))).await?;
-        Ok::<_, &'static str>((ssh, c))
+        Ok::<_, &'static str>(Some((ssh, c)))
     })
     .await
-    .map_err(|_| "connection")??;
+    .map_err(|_| "connection")??
+    else {
+        return Ok(());
+    };
     #[derive(serde::Deserialize)]
     #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
     enum Control {

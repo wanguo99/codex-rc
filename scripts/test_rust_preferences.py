@@ -61,6 +61,28 @@ async def verify(t, peer, other):
     data["seen"][a] = "2" * 24
     changed = success(await send(1, data))
     check(not h.lookups and changed["data"]["seen"][a] == "2" * 24, "seen-only CAS")
+    entry = dict(
+        targetId=t.id,
+        connectionEpoch=t.epoch,
+        scope=initial["scope"],
+        revision=2,
+        positions={ids[1]: 1, ids[2]: 0},
+    )
+    for malformed in [
+        dict(pinned=0, targets=[entry]),
+        dict(pinned=False, targets=[]),
+        dict(pinned=False, targets=[entry, entry]),
+        dict(pinned=True, targets=[entry | dict(positions={})]),
+        dict(pinned=True, targets=[entry | dict(revision=True)]),
+    ]:
+        check((await c.patch("session-order", json=malformed)).status_code == 422, "invalid order")
+    check(not h.lookups, "invalid order before directory")
+    order = dict(pinned=False, targets=[entry])
+    (saved,) = success(await c.patch("session-order", json=order))
+    check(saved["revision"] == 3 and saved["manualRanks"] == {ids[2]: 0, ids[1]: 1}, "slots")
+    check(saved["data"]["manualOrder"][:3] == [a, ids[2], ids[1]], "hidden slot")
+    check((await c.patch("session-order", json=order)).status_code == 409, "stale order")
+    check(success(await peer.get(path)) == saved, "order visible")
     check(not h.calls("thread/resume") and not h.calls("turn/start"), "no loading")
 
 

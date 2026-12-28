@@ -745,7 +745,7 @@ pub struct Book {
     pub removals: u64,
     pub(crate) removed_ids: VecDeque<String>,
     pub(crate) deleted: VecDeque<String>,
-    pub(crate) cleanup: Option<tokio::sync::mpsc::Sender<String>>,
+    pub(crate) cleanup: Option<crate::operations::management::Enqueue>,
     pub revision: u64,
     // Transport order is scoped to this Book and differs from cache revisions.
     pub last_seq: u64,
@@ -824,7 +824,7 @@ impl Book {
             && !self.deleted.iter().any(|s| s == id)
             && let Some(send) = &self.cleanup
         {
-            if send.try_send(id.to_owned()).is_ok() {
+            if send(id) {
                 if self.deleted.len() == 1024 {
                     self.deleted.pop_front();
                 }
@@ -930,7 +930,9 @@ mod tests {
     fn only_permanent_removal_notifies_cleanup_once() {
         let (send, mut receiver) = tokio::sync::mpsc::channel(1);
         let mut book = Book {
-            cleanup: Some(send),
+            cleanup: Some(std::sync::Arc::new(move |id| {
+                send.try_send(id.to_owned()).is_ok()
+            })),
             ..Book::default()
         };
         let notice = |method: &str, id: &str| json!({"method":method,"params":{"threadId":id}});

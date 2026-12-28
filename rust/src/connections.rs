@@ -307,7 +307,7 @@ impl Hub {
         }
         wake(&self.changes);
     }
-    fn raw(&self, id: &str) -> Api<Option<Arc<Live>>> {
+    pub(crate) fn raw(&self, id: &str) -> Api<Option<Arc<Live>>> {
         Ok(self.live.lock().map_err(|_| INTERNAL)?.get(id).cloned())
     }
     /// Shared workbench metadata only. Each subscriber still checks the

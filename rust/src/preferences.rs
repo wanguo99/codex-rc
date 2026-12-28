@@ -1,5 +1,6 @@
 //! Personal UI data is separate from session contents. Mutations are CAS
 //! protected and account settings are never returned for a different target.
+mod order;
 use crate::reads::{self, Kind, Read as ReadResponse};
 use crate::{
     auth::User,
@@ -61,7 +62,7 @@ fn menu(raw: Option<String>, all: bool) -> Api<Value> {
     }
 }
 
-async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Value> {
+pub(crate) async fn appearance(db: &mut SqliteConnection, user: &User) -> Api<Value> {
     let row:Option<(String,Option<String>,Option<String>)>=sqlx::query_as("SELECT a.data,m.shortcuts,m.action_order FROM appearance a LEFT JOIN session_menus m USING(workspace,user) WHERE a.workspace=? AND a.user=?")
       .bind(&user.workspace).bind(&user.id).fetch_optional(db).await?;
     let Some((raw, shortcuts, order)) = row else {
@@ -99,18 +100,103 @@ async fn save_menu(
 
 fn stored_appearance(raw: &str) -> Api<Value> {
     let mut data = parse(raw)?;
-    data.as_object_mut()
+    let version = data
+        .as_object_mut()
         .ok_or(INTERNAL)?
         .remove("statusFieldsVersion");
-    // Only an absent row may default to an unconfigured workspace. A broken
-    // opt-out must not silently enable cross-device reading.
-    let view = Appearance::deserialize(&data).map_err(|_| INTERNAL)?;
+    let settings = data["settings"].as_object_mut().ok_or(INTERNAL)?;
+    if settings.remove("chatMargin").is_some() {
+        settings.entry("chatWidth").or_insert(json!(90));
+    }
+    let mut view = Appearance::deserialize(&data).map_err(|_| INTERNAL)?;
     if view.revision < 0 {
         return Err(INTERNAL);
     }
-    Ok(data)
+    let s = &mut view.settings;
+    validate_settings(s).map_err(|_| INTERNAL)?;
+    if s.muted_sessions.is_none() {
+        s.muted_sessions = Some(if s.auto_interaction_popup {
+            std::mem::take(&mut s.popup_exceptions)
+        } else {
+            vec![]
+        });
+    }
+    s.popup_exceptions.clear();
+    if version.is_none_or(|v| v == 1) {
+        if let Some(i) = s.status_fields.iter().position(|k| k == "model") {
+            s.status_fields.insert(i + 1, "effort".to_owned());
+        }
+        s.status_fields.push("permission".to_owned());
+        if s.status_fields.iter().any(|k| k == "quota") {
+            s.status_fields
+                .extend(["resetTime".to_owned(), "resetCountdown".to_owned()]);
+        }
+    }
+    let mut result = json!({"revision":view.revision,"settings":s});
+    if let Some(actions) = &s.session_menu_actions {
+        result["settings"]["sessionMenuActions"] = json!(actions);
+    }
+    if let Some(order) = &s.session_menu_order {
+        result["settings"]["sessionMenuOrder"] = json!(order);
+    }
+    Ok(result)
+}
+
+// Only consult a private, per-user export under the configured Rust state
+// directory. Never search another installation or overwrite a concurrent save.
+async fn import_legacy(app: &App, u: &User) -> Api<()> {
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM appearance WHERE workspace=? AND user=?)")
+            .bind(&u.workspace)
+            .bind(&u.id)
+            .fetch_one(&app.store.personal)
+            .await?;
+    if exists {
+        return Ok(());
+    }
+    let key =
+        crate::crypto::sha256(format!("central.sqlite3\0{}\0{}", u.workspace, u.id).as_bytes());
+    let path = app.cfg.dir.join(format!("appearance-{key}.json"));
+    let legacy = tokio::task::spawn_blocking(move || match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(INTERNAL),
+        Ok(_) => crate::platform::read(&path).map(Some).map_err(|_| INTERNAL),
+    })
+    .await
+    .map_err(|_| INTERNAL)??;
+    let Some(legacy) = legacy else {
+        return Ok(());
+    };
+    let raw = std::str::from_utf8(&legacy).map_err(|_| INTERNAL)?;
+    if parse(raw)? == json!({}) {
+        return Ok(());
+    }
+    let view = stored_appearance(raw)?;
+    let value = Appearance::deserialize(&view).map_err(|_| INTERNAL)?;
+    let mut db = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+    let mut authority = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    u.validate(&mut authority, false).await?;
+    let data = json!({"revision":value.revision,"settings":value.settings,"statusFieldsVersion":2});
+    let result = sqlx::query("INSERT OR IGNORE INTO appearance VALUES(?,?,?)")
+        .bind(&u.workspace)
+        .bind(&u.id)
+        .bind(data.to_string())
+        .execute(&mut *db)
+        .await?;
+    if result.rows_affected() > 0 {
+        save_menu(&mut db, u, &value.settings, &view).await?;
+    }
+    db.commit().await?;
+    authority.rollback().await?;
+    Ok(())
 }
 async fn read_ui(State(app): State<App>, user: User) -> Api {
+    let _slot = app
+        .appearance_slots
+        .try_acquire()
+        .map_err(|_| crate::web::BUSY)?;
+    import_legacy(&app, &user).await?;
+    user.recheck(&app).await?;
     Ok(Json(
         appearance(&mut *app.store.personal.acquire().await?, &user).await?,
     ))
@@ -183,8 +269,7 @@ struct Appearance {
     revision: i64,
     settings: Settings,
 }
-async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appearance>) -> Api {
-    let s = &mut change.settings;
+fn validate_settings(s: &Settings) -> Api<()> {
     if !matches!(s.theme.as_str(), "system" | "dark" | "light")
         || s.session_menu_actions
             .as_ref()
@@ -223,7 +308,20 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
     {
         return Err(BAD);
     }
+    Ok(())
+}
+async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appearance>) -> Api {
+    let _slot = app
+        .appearance_slots
+        .try_acquire()
+        .map_err(|_| crate::web::BUSY)?;
+    let s = &mut change.settings;
+    validate_settings(s)?;
+    if change.revision < 0 {
+        return Err(BAD);
+    }
     s.popup_exceptions.clear();
+    import_legacy(&app, &user).await?;
     let mut db = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
     // Always lock personal before central. Hold the authorization snapshot
     // against concurrent revocation until the personal write has committed.
@@ -246,6 +344,24 @@ async fn save_ui(State(app): State<App>, user: User, Json(mut change): Json<Appe
         .await?;
     let result = appearance(&mut db, &user).await?;
     db.commit().await?;
+    if muted {
+        let ids = |v: &Value| {
+            v["settings"]["mutedSessions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| {
+                    Some((
+                        m["target"].as_str()?.to_owned(),
+                        m["threadId"].as_str()?.to_owned(),
+                    ))
+                })
+                .collect::<HashSet<_>>()
+        };
+        for (target, id) in ids(&result).symmetric_difference(&ids(&view)) {
+            app.alerts.mute_changed(target, id);
+        }
+    }
     if changed {
         app.hub
             .watchers
@@ -647,6 +763,7 @@ async fn reading(
     l.recheck(app, user).await?;
     access.check()?;
 
+    import_legacy(app, user).await?;
     // Serialize writes with appearance changes. A GET uses one snapshot for
     // deletion, opt-out and position so it cannot combine different revisions.
     let mut db = app
@@ -774,6 +891,7 @@ async fn times(
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/appearance", get(read_ui).put(save_ui))
+        .route("/session-order", axum::routing::patch(order::save))
         .route("/prompts", get(read_prompts).put(save_prompts))
         .route(
             "/targets/{target}/preferences",
@@ -790,6 +908,33 @@ pub fn routes() -> Router<App> {
 mod reading_tests {
     use super::*;
 
+    #[test]
+    fn legacy_width_status_and_mutes() {
+        let old = json!({"target":"fixture","threadId":"thread"});
+        let mut row = json!({"revision":4,"settings":{"theme":"light","chatMargin":12,"statusFields":["model","quota"],"renderAllMessages":false,"autoInteractionPopup":true,"terminalPasteEnter":true,"confirmSystemPaste":true,"popupExceptions":[old]}});
+        let v = stored_appearance(&row.to_string()).unwrap();
+        assert_eq!(v["settings"]["mutedSessions"], json!([old]));
+        assert_eq!(v["settings"]["popupExceptions"], json!([]));
+        assert_eq!(v["settings"]["chatWidth"], 90);
+        assert_eq!(
+            v["settings"]["statusFields"],
+            json!([
+                "model",
+                "effort",
+                "quota",
+                "permission",
+                "resetTime",
+                "resetCountdown"
+            ])
+        );
+        row["settings"]["mutedSessions"] = json!([]);
+        assert_eq!(
+            stored_appearance(&row.to_string()).unwrap()["settings"]["mutedSessions"],
+            json!([])
+        );
+        row["settings"]["theme"] = json!("malformed");
+        assert_eq!(stored_appearance(&row.to_string()), Err(INTERNAL));
+    }
     #[test]
     fn broken_stored_settings_cannot_enable_position_sync() {
         for raw in [

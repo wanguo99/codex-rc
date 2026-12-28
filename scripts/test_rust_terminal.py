@@ -4,6 +4,7 @@ import asyncio
 from functools import partial
 import json
 import secrets
+import shlex
 import ssl
 from uuid import uuid4
 
@@ -27,6 +28,23 @@ class Terminal(Transport):
         self.closed = asyncio.Event()
 
     async def command(self, process):
+        if (
+            not process.get_terminal_type()
+            and process.command
+            and process.command.startswith("exec /bin/sh -c ")
+        ):
+            command = shlex.split(process.command)
+            check(len(command) == 4, "fixed shell probe")
+            script = command[-1]
+            if "list-sessions -F" in script:
+                process.stdout.write(b"2:rc2-" + b"a" * 32 + b"\n")
+            elif "list-panes -s -t =rc2-" + "a" * 32 in script:
+                process.stdout.write(b"0:56:sh\n")
+            else:
+                process.exit(1)
+                return
+            process.exit(0)
+            return
         if not process.get_terminal_type():
             return await super().command(process)
         self.ptys.append((process.command, process.get_terminal_type(), process.get_terminal_size()[:2]))
@@ -145,6 +163,27 @@ async def run(root, binary, dist, port, *, enabled):
                         await ws.send(json.dumps(dict(type="close")))
                         await asyncio.wait_for(ws.wait_closed(), 5)
                     await asyncio.wait_for(host.closed.wait(), 4)
+                    inspect = {key: body[key] for key in ("targetId", "threadId", "epoch", "pageId")} | {
+                        "type": "inspect"
+                    }
+                    async with terminal(client, cert) as ws:
+                        await ws.send(json.dumps(inspect | {"cols": 80}))
+                        check(json.loads(await ws.recv())["code"] == "frame", "inspect size")
+                    async with terminal(client, cert) as ws:
+                        await ws.send(json.dumps(inspect))
+                        result = json.loads(await asyncio.wait_for(ws.recv(), 9))
+                        check(result["type"] == "inventory", ("inventory", result.get("code")))
+                        (slot,) = result["slots"]
+                        check(
+                            slot["slot"] == 2
+                            and slot["instance"] == "a" * 32
+                            and slot["state"] == "idle"
+                            and slot["confirmedAt"] > 0,
+                            "slot",
+                        )
+                        check(
+                            len(host.ptys) == 1 and len(host.auth) == 3, "inspect separate SSH without shell"
+                        )
                     status = success(await peer.get(f"targets/{link['targetId']}/status"))
                     check(
                         status["connectionEpoch"] == body["epoch"] and status["state"] == "online", "primary"

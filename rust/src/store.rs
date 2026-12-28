@@ -207,7 +207,15 @@ async fn verify_personal(path: &Path) -> Result<()> {
 }
 
 async fn initialize_personal(db: &SqlitePool) -> Result<()> {
+    prepare_personal(db, false).await
+}
+async fn prepare_personal(db: &SqlitePool, fresh: bool) -> Result<()> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    if fresh {
+        sqlx::raw_sql(bootstrap::PERSONAL_SCHEMA)
+            .execute(&mut *tx)
+            .await?;
+    }
     let version = personal_version(&mut tx).await?;
     if version == 0 {
         sqlx::raw_sql(bootstrap::DELETIONS)
@@ -549,6 +557,29 @@ mod tests {
         assert_eq!(fs::read_to_string(implicit)?, "port=6305");
         store.db.close().await;
         store.personal.close().await;
+        Ok(())
+    }
+    #[tokio::test]
+    async fn personal_schema_atomicity() -> Result<()> {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await?;
+        sqlx::query("CREATE TABLE reading(wrong TEXT)")
+            .execute(&db)
+            .await?;
+        assert!(prepare_personal(&db, true).await.is_err());
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM sqlite_schema WHERE name='appearance'"
+            )
+            .fetch_one(&db)
+            .await?,
+            0
+        );
+        sqlx::query("DROP TABLE reading").execute(&db).await?;
+        prepare_personal(&db, true).await?;
+        assert_eq!(personal_version(&mut *db.acquire().await?).await?, 4);
         Ok(())
     }
     #[tokio::test]

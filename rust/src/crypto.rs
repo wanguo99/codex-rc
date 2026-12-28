@@ -104,6 +104,7 @@ pub(crate) fn upgrade_verified(encoded: &str, password: &str) -> Result<Option<S
 pub struct Secrets {
     session: hmac::Key,
     vault: aead::LessSafeKey,
+    terminal: hmac::Key,
 }
 
 // Python's authenticated history context uses json.dumps with its default
@@ -119,6 +120,39 @@ pub(crate) fn plan_wire(v: &serde_json::Value) -> String {
 }
 
 impl Secrets {
+    pub(crate) fn terminal_space(
+        &self,
+        t: &crate::targets::Target,
+        id: &str,
+        l: &crate::connections::Live,
+    ) -> String {
+        use crate::rpc::Account::*;
+        use serde_json::json;
+        let p = match &l.account {
+            Chat(u, w) => json!([u, w]),
+            ApiKey => json!(["apiKey", l.epoch]),
+            LoggedOut => json!(["none", l.epoch]),
+        };
+        let b = &t.binding;
+        let v = plan_wire(&json!([
+            t.owner,
+            t.workspace,
+            t.id,
+            [
+                b.addr.ip().to_string(),
+                b.addr.port(),
+                b.login,
+                b.socket,
+                b.pin.key
+            ],
+            id,
+            p
+        ]));
+        let mut c = hmac::Context::with_key(&self.terminal);
+        c.update(b"codex-rc/terminal/v1\0");
+        c.update(v.as_bytes());
+        format!("rc-{}", hex(&c.sign().as_ref()[..20]))
+    }
     pub(crate) fn plan_key(&self) -> aead::LessSafeKey {
         self.session_cipher(b"codex-rc/personal/plan/v1")
     }
@@ -157,6 +191,7 @@ impl Secrets {
         Ok(Self {
             session: hmac::Key::new(hmac::HMAC_SHA256, session),
             vault: aead::LessSafeKey::new(key),
+            terminal: hmac::Key::new(hmac::HMAC_SHA256, vault),
         })
     }
 

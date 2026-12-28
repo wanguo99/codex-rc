@@ -39,8 +39,6 @@ use Reply::*;
 const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/admin/updates", Updates),
     (Method::POST, "/admin/updates", Refuse),
-    (Method::GET, "/notifications/open/{ticket}", Refuse),
-    (Method::POST, "/notifications/test", Refuse),
 ];
 
 pub fn inventory() -> Value {

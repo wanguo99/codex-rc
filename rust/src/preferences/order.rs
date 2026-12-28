@@ -1,0 +1,283 @@
+//! Atomic ordering of one visible pin tier across account-scoped targets.
+use super::*;
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Order {
+    pinned: bool,
+    targets: Vec<Item>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Item {
+    target_id: String,
+    connection_epoch: String,
+    scope: String,
+    revision: i64,
+    positions: HashMap<String, usize>,
+}
+struct Checked<'a> {
+    item: &'a Item,
+    live: Arc<Live>,
+    before: u64,
+    ids: HashSet<String>,
+}
+impl Order {
+    fn validate(&self) -> Api<()> {
+        let mut targets = HashSet::new();
+        let mut positions = BTreeSet::new();
+        if !(1..=128).contains(&self.targets.len()) {
+            return Err(BAD);
+        }
+        let valid = |s: &str| (1..=128).contains(&s.chars().count());
+        for t in &self.targets {
+            if !valid(&t.target_id)
+                || !targets.insert(&t.target_id)
+                || !valid(&t.connection_epoch)
+                || t.revision < 0
+                || t.scope.len() != 64
+                || !t
+                    .scope
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                || t.positions.is_empty()
+                || t.positions
+                    .iter()
+                    .any(|(id, n)| !valid(id) || *n >= 2000 || !positions.insert(*n))
+            {
+                return Err(BAD);
+            }
+        }
+        if positions.len() < 2 || !positions.iter().copied().eq(0..positions.len()) {
+            return Err(BAD);
+        }
+        Ok(())
+    }
+}
+struct Record {
+    data: Prefs,
+    ranks: HashMap<String, i64>,
+}
+impl Checked<'_> {
+    fn check(&self) -> Api<()> {
+        if self.live.thread_scope.restricted() {
+            return Err(CONFLICT);
+        }
+        if self.live.scope.as_ref() != Some(&self.item.scope) {
+            return Err(STALE);
+        }
+        check_refs(&self.live, &self.ids, self.before)
+    }
+    async fn read(&self, db: &mut SqliteConnection, user: &User, pinned: bool) -> Api<Record> {
+        let v = preferences(db, user, &self.live).await?;
+        if v["revision"] != self.item.revision {
+            return Err(CONFLICT);
+        }
+        let data: Prefs = serde_json::from_value(v["data"].clone()).map_err(|_| INTERNAL)?;
+        let ranks: HashMap<String, i64> = v
+            .get("manualRanks")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| INTERNAL)?
+            .unwrap_or_default();
+        if self.ids.iter().any(|id| data.pins.contains(id) != pinned)
+            || ranks.keys().chain(&self.ids).collect::<HashSet<_>>().len() > 2000
+            || data
+                .manual_order
+                .iter()
+                .chain(&self.ids)
+                .collect::<HashSet<_>>()
+                .len()
+                > 2000
+        {
+            return Err(CONFLICT);
+        }
+        Ok(Record { data, ranks })
+    }
+    async fn verify(&self, app: &App, user: &User, pinned: bool) -> Api<()> {
+        let _slot = app
+            .reads
+            .preference_slot(user, &self.item.target_id)
+            .await?;
+        let l = &self.live;
+        l.recheck(app, user).await?;
+        self.check()?;
+        l.private_identity(false).await?;
+        self.read(&mut *app.store.db.acquire().await?, user, pinned)
+            .await?;
+        let mut ids: Vec<_> = {
+            let book = l.book()?;
+            self.ids
+                .iter()
+                .filter(|id| !book.attached_root(id).is_some_and(|t| t.created_here))
+                .map(String::as_str)
+                .collect()
+        };
+        ids.sort_unstable();
+        for batch in ids.chunks(100) {
+            let mut p = catalog::listing(100, None);
+            p["useStateDbOnly"] = json!(true);
+            p["includedThreadIds"] = json!(batch);
+            let reply = l.rpc.call("thread/list", p).await?;
+            self.check()?;
+            l.recheck(app, user).await?;
+            let rows = catalog::catalog_page(&reply)?.0;
+            if batch.iter().any(|id| {
+                !rows
+                    .iter()
+                    .any(|r| r["id"] == *id && crate::sessions::root(r))
+            }) {
+                return Err(CONFLICT);
+            }
+        }
+        Ok(())
+    }
+}
+fn assign(record: &mut Record, item: &Item, slots: &[i64]) {
+    for (id, index) in &item.positions {
+        record.ranks.insert(id.clone(), slots[*index]);
+    }
+    let mut ids: Vec<_> = item.positions.keys().cloned().collect();
+    ids.sort_by_key(|k| item.positions[k]);
+    let mut ordered = ids.into_iter();
+    let mut seen = HashSet::new();
+    record
+        .data
+        .manual_order
+        .retain(|id| seen.insert(id.clone()));
+    for old in &mut record.data.manual_order {
+        if item.positions.contains_key(old) {
+            *old = ordered.next().expect("distinct selected slot");
+        }
+    }
+    record.data.manual_order.extend(ordered);
+}
+async fn commit(app: &App, user: &User, pinned: bool, checks: &[Checked<'_>]) -> Api {
+    let mut personal = app.store.personal.begin_with("BEGIN IMMEDIATE").await?;
+    let mut db = app.store.db.begin_with("BEGIN IMMEDIATE").await?;
+    let mut records = Vec::new();
+    let mut slots = BTreeSet::new();
+    let mut count = 0;
+    for c in checks {
+        c.check()?;
+        let item = c.item;
+        let target = targets::lookup(&mut db, user, &item.target_id).await?;
+        target.binding.check(&app.cfg, &user.id)?;
+        if !app
+            .hub
+            .current(&target)?
+            .is_some_and(|l| Arc::ptr_eq(&l, &c.live))
+        {
+            return Err(STALE);
+        }
+        let r = c.read(&mut db, user, pinned).await?;
+        let removed: Vec<String> =
+            sqlx::query_scalar("SELECT thread FROM thread_deletions WHERE target=? AND scope=?")
+                .bind(&item.target_id)
+                .bind(&item.scope)
+                .fetch_all(&mut *personal)
+                .await?;
+        if removed.iter().any(|id| c.ids.contains(id)) {
+            return Err(STALE);
+        }
+        slots.extend(c.ids.iter().filter_map(|id| r.ranks.get(id).copied()));
+        count += c.ids.len();
+        records.push(r);
+    }
+    let mut slots: Vec<_> = slots.into_iter().collect();
+    if slots.len() < count {
+        let max:i64=sqlx::query_scalar("SELECT COALESCE(MAX(r.value),-1) FROM central_preferences p, json_each(CASE WHEN json_valid(p.data) THEN p.data ELSE '{}' END,'$.manualRanks') r WHERE p.workspace_id=? AND p.user_id=? AND r.type='integer'")
+         .bind(&user.workspace).bind(&user.id).fetch_one(&mut *db).await?;
+        let end = max
+            .checked_add((count - slots.len()) as i64)
+            .filter(|v| *v <= 9007199254740991)
+            .ok_or(CONFLICT)?;
+        slots.extend(max + 1..=end);
+    }
+    let mut result = Vec::new();
+    for (c, mut record) in checks.iter().zip(records) {
+        let i = c.item;
+        assign(&mut record, i, &slots);
+        let mut data = json!(record.data);
+        data["manualRanks"] = json!(record.ranks);
+        sqlx::query("INSERT OR REPLACE INTO central_preferences(target_id,workspace_id,user_id,account_scope,revision,data) VALUES(?,?,?,?,?,?)")
+        .bind(&i.target_id).bind(&user.workspace).bind(&user.id).bind(&i.scope).bind(i.revision.checked_add(1).ok_or(INTERNAL)?)
+        .bind(data.to_string()).execute(&mut *db).await?;
+        result.push(preferences(&mut db, user, &c.live).await?);
+    }
+    for c in checks {
+        c.check()?;
+    }
+    if app.draining.is_cancelled() {
+        return Err(STALE);
+    }
+    db.commit().await?;
+    drop(personal);
+    for c in checks {
+        if let Ok(mut b) = c.live.book() {
+            b.preferences += 1;
+        }
+        c.live.wake();
+    }
+    Ok(Json(Value::Array(result)))
+}
+async fn execute(app: &App, user: &User, form: &Order) -> Api {
+    let mut checks = Vec::new();
+    for item in &form.targets {
+        let l = live(app, user, &item.target_id, Some(&item.connection_epoch)).await?;
+        if l.thread_scope.restricted() {
+            return Err(CONFLICT);
+        }
+        let before = l.book()?.removals;
+        checks.push(Checked {
+            item,
+            live: l,
+            before,
+            ids: item.positions.keys().cloned().collect(),
+        });
+    }
+    for c in &checks {
+        c.verify(app, user, form.pinned).await?;
+    }
+    for c in &checks {
+        let _slot = app.reads.preference_slot(user, &c.item.target_id).await?;
+        c.live.recheck(app, user).await?;
+        c.check()?;
+        c.live.private_identity(true).await?;
+        c.check()?;
+    }
+    commit(app, user, form.pinned, &checks).await
+}
+pub(super) async fn save(State(app): State<App>, user: User, Json(form): Json<Order>) -> Api {
+    form.validate()?;
+    tokio::time::timeout(Duration::from_secs(20), execute(&app, &user, &form))
+        .await
+        .map_err(|_| INTERNAL)?
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tier_and_permutation() {
+        let mut v = json!({"pinned":false,"targets":[{"targetId":"t","scope":"a".repeat(64),"connectionEpoch":"e","revision":0,"positions":{"a":1,"b":0}}]});
+        let valid = |v: &Value| Order::deserialize(v).is_ok_and(|f| f.validate().is_ok());
+        assert!(valid(&v));
+        let row = v["targets"][0].clone();
+        for (key, bad) in [
+            ("revision", json!(true)),
+            ("positions", json!({})),
+            ("positions", json!({"a":0,"b":2})),
+            ("positions", json!({"a":0,"b":0})),
+            ("targetId", json!("")),
+            ("scope", json!("A".repeat(64))),
+        ] {
+            let mut b = v.clone();
+            b["targets"][0][key] = bad;
+            assert!(!valid(&b));
+        }
+        v["targets"] = json!([row, row]);
+        assert!(!valid(&v));
+    }
+}

@@ -1,4 +1,6 @@
 //! Device-owned push settings. Only presence flags and the application public key leave the server.
+mod delivery;
+mod provider;
 use crate::{
     auth::User,
     crypto::{self, Secrets},
@@ -15,6 +17,7 @@ use base64::{
     Engine, alphabet,
     engine::{GeneralPurpose, GeneralPurposeConfig, general_purpose::URL_SAFE_NO_PAD as B64},
 };
+pub(crate) use delivery::start;
 use ring::{
     aead, agreement,
     rand::SystemRandom,
@@ -222,7 +225,7 @@ async fn save(db: &mut SqliteConnection, k: &Secrets, u: &User, v: &Value) -> Ap
             _=>Fault::from(e)})?;
     Ok(())
 }
-async fn settings(a: App, u: User, change: Option<(Change, String)>) -> Api {
+async fn signer<'a>(a: &'a App, u: &User) -> Api<&'a EcdsaKeyPair> {
     let db = &a.store.db;
     let k = &a.store.keys;
     let signing = a
@@ -235,7 +238,13 @@ async fn settings(a: App, u: User, change: Option<(Change, String)>) -> Api {
             Ok::<_, Fault>(signing)
         })
         .await?;
-    let public = B64.encode(signing.public_key().as_ref());
+
+    Ok(signing)
+}
+async fn settings(a: App, u: User, change: Option<(Change, String)>) -> Api {
+    let db = &a.store.db;
+    let k = &a.store.keys;
+    let public = B64.encode(signer(&a, &u).await?.public_key().as_ref());
     let mut tx = if change.is_some() {
         db.begin_with("BEGIN IMMEDIATE").await?
     } else {
@@ -279,7 +288,10 @@ async fn change(
     settings(a, u, Some((c, origin.to_owned()))).await
 }
 pub(crate) fn routes() -> Router<App> {
-    Router::new().route("/notifications", get(status).put(change))
+    Router::new()
+        .route("/notifications", get(status).put(change))
+        .route("/notifications/test", axum::routing::post(delivery::test))
+        .route("/notifications/open/{ticket}", get(delivery::open_link))
 }
 
 #[cfg(test)]
@@ -308,7 +320,7 @@ mod tests {
 }
 // The native stream never blocks on a delivery or stores message contents.
 use std::{collections::VecDeque, sync::Mutex};
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Notice {
     target: String,
     epoch: String,
@@ -318,6 +330,8 @@ pub(crate) struct Notice {
 }
 #[derive(Default)]
 struct Pending {
+    links: VecDeque<delivery::Link>,
+    invalidated: std::collections::HashSet<Notice>,
     seen: VecDeque<Notice>,
     queue: VecDeque<(tokio::time::Instant, Notice)>,
 }
@@ -356,8 +370,10 @@ impl Alerts {
             return;
         }
         pending.seen.push_back(key.clone());
-        if pending.seen.len() > 2048 {
-            pending.seen.pop_front();
+        if pending.seen.len() > 2048
+            && let Some(old) = pending.seen.pop_front()
+        {
+            pending.invalidated.remove(&old);
         }
         pending.queue.push_back((now, key));
         self.ready.notify_one();

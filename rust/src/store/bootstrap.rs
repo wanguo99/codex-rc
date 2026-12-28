@@ -223,8 +223,7 @@ impl Setup {
                 "Unsealed setup databases"
             );
             let scratch = Scratch::new(dir).await?;
-            sqlx::raw_sql(PERSONAL_SCHEMA).execute(&scratch.db).await?;
-            initialize_personal(&scratch.db).await?;
+            prepare_personal(&scratch.db, true).await?;
             let first = scratch.image().await?;
             let (second, admin) = self.admin_image(dir, keys, credentials).await?;
             let mut images = Zeroizing::new(vec![0; 64]);

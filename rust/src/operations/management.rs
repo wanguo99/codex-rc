@@ -7,7 +7,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Mutex;
 mod cleanup;
 mod inspection;
-pub(crate) use cleanup::subscribe;
+pub(crate) use cleanup::{Cleanup, Enqueue, start_cleanup, subscribe};
 use inspection::{Block, Inspection};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
