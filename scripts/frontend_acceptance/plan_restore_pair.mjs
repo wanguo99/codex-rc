@@ -4,7 +4,10 @@ import { touchDrag } from '../../frontend/tests/workspace/touch.mjs'
 import { narrow, button, check, pair, fixture } from './registry_fixture.mjs'
 import { reader, signal, rust, exact, selectActive } from './plan_fixture.mjs'
 async function run(page, writes, activate) {
-  const { plan, header, h088, requests, read, transcript, path } = await selectActive(page, activate)
+  const { plan, header, h088, requests, read, transcript, path, base, deviceId } = await selectActive(
+    page,
+    activate,
+  )
   const details = () => requests.filter((q) => q.url() === h088 + 'plan').length
   await signal('stages')
   await exact(transcript, 'alpha paired message ready').waitFor()
@@ -21,21 +24,78 @@ async function run(page, writes, activate) {
       (rust ? !fresh.plan : fresh.plan.steps.length === 2),
     '同一会话在释放前可见操作区，核对原生阶段有无',
   )
-  await signal('release')
-  await resume.waitFor({ timeout: 18000 })
-  await plan.waitFor({ state: 'detached' })
-  check(
-    'W19-053.release',
-    !(await controls.count()) &&
-      !(await rows.count()) &&
-      (await header.isEnabled()) &&
-      (await resume.isEnabled()) &&
-      noWrite(),
-    '合成原生端卸载后，原浮窗关闭，旧阶段及操作区清除，保留历史计划与明确恢复入口',
-  )
+  const marker = rust ? '暂无已保存的阶段记录。' : '上次阶段'
+  const beforeRelease = requests.length
+  // Reproduce an observed ordering deterministically on Rust. The real active
+  // directory may have been served while the history request is still pending.
+  // No response bodies are changed and no browser operation restores the row.
+  const between = rust && process.env.FE8_RELEASE_BETWEEN === '1'
+  if (between) {
+    await page.route(
+      (u) => u.href.startsWith(base + '/threads?'),
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.abort()
+        await signal('release')
+        await new Promise((done) => setTimeout(done, 600))
+        await route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) })
+      },
+      { times: 1 },
+    )
+  } else await signal('release')
+  await resume.waitFor({ timeout: between ? 30000 : 18000 })
+  // If the active page briefly omits the selected ID, the workspace closes
+  // the window. An uninterrupted same-ID transition may retain the window and
+  // automatically re-read its history. A stale live pane must fail either way.
+  await page.waitForFunction((marker) => {
+    const view = document.querySelector('.plan-window')
+    return !view || (!view.querySelector('.plan-controls') && view.textContent.includes(marker))
+  }, marker)
+  const retained = !!(await plan.count())
+  if (retained) {
+    const q = requests.slice(beforeRelease).findLast((q) => q.url() === h088 + 'plan')
+    const response = await q.response()
+    const history = await response.json()
+    check(
+      'W19-053.history',
+      response.ok() &&
+        !response.headers()['x-rc-stub'] &&
+        q.method() === 'GET' &&
+        q.headers()['x-rc-device'] === deviceId &&
+        history.targetId === fresh.targetId &&
+        history.epoch === fresh.epoch &&
+        history.threadId === fresh.threadId &&
+        history.thread.id === fresh.thread.id &&
+        !history.thread.attached &&
+        !history.plan &&
+        !history.proposal &&
+        (rust ? !history.lastPlan : history.lastPlan?.turnId === fresh.plan.turnId) &&
+        (await exact(plan, marker).isVisible()) &&
+        !(await controls.count()) &&
+        !(await plan.locator('progress,[aria-current=step]').count()) &&
+        !(await plan
+          .getByRole('button', { name: /创建|讨论|更新计划|生成计划|任务目标|开启 Plan/ })
+          .count()) &&
+        (await button(plan, '刷新').isEnabled()) &&
+        (await resume.isEnabled()) &&
+        noWrite(),
+      '原会话仍在授权目录，接入解除后原窗自动读取同代次历史，不残留当前阶段和写入口，保留刷新与明确恢复',
+    )
+    await activate(button(plan, '关闭工作计划'))
+    await plan.waitFor({ state: 'detached' })
+  } else {
+    check(
+      'W19-053.release',
+      !between &&
+        !(await controls.count()) &&
+        !(await rows.count()) &&
+        (await header.isEnabled()) &&
+        (await resume.isEnabled()) &&
+        noWrite(),
+      '合成原生端卸载后，原浮窗关闭，旧阶段及操作区清除，保留历史计划与明确恢复入口',
+    )
+  }
   const n = details()
   const cold = await read('plan', () => activate(header))
-  const marker = rust ? '暂无已保存的阶段记录。' : '上次阶段'
   await exact(plan, marker).waitFor()
   const refresh = button(plan, '刷新')
   const close = button(plan, '关闭工作计划')

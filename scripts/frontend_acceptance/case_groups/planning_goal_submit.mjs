@@ -117,7 +117,12 @@ export async function submit(workbench, fixture) {
         const controlCount = () => reads.filter((path) => path.endsWith('/control')).length
         const before = controlCount()
         try {
-          await action.tap()
+          // Progress appears before preflight finishes. Observe the real
+          // settings request before counting it, while the reply stays held.
+          await Promise.all([
+            startFlow && p.waitForRequest('**/targets/east/threads/shared/settings'),
+            action.tap(),
+          ])
           if (startFlow) {
             const warnings = target.locator('.caution,[role=alert]')
             await target.getByText(/正在退出 Plan/).waitFor()

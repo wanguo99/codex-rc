@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { goalFields } from '../../domain/composer'
 import type { SessionRef } from '../../domain/scope'
 import type { GoalChange, ThreadSummary } from '../../domain/session'
-import { planRequestKind } from '../../domain/planRequest'
+import { planRequestKind, planThreadIdle } from '../../domain/planRequest'
 import type { useCommands } from './index'
 
 type PlanCommands = Pick<
@@ -17,6 +17,7 @@ export type ModeSwitch = {
   changing: boolean
   verifying?: boolean
   display?: ThreadSummary
+  idleInput?: string | null
   toggle: () => void
 }
 
@@ -27,6 +28,7 @@ export function usePlanMode(
   selected: Ref<SessionRef | null | undefined>,
   ready: (scope: SessionRef, signal?: AbortSignal) => boolean,
 ) {
+  const { control: checked } = commands
   const changing = ref(false)
   const starting = ref(false)
   const notice = ref('')
@@ -34,7 +36,7 @@ export function usePlanMode(
   let selection = new AbortController()
   onBeforeUnmount(() => selection.abort())
   watch(
-    () => commands.control.value?.thread.collaborationMode,
+    () => checked.value?.thread.collaborationMode,
     (mode) => {
       if (mode !== 'plan' && notice.value === introduction) notice.value = ''
     },
@@ -49,24 +51,23 @@ export function usePlanMode(
     { flush: 'sync' },
   )
   const idle = computed(() => {
-    const t = commands.control.value?.thread
+    const t = checked.value?.thread
     return !!(
       selected.value &&
       ready(selected.value) &&
       commands.canSettings.value &&
       t?.modeRevision &&
-      t.status === 'idle' &&
-      !t.activeTurnId &&
+      planThreadIdle(t) &&
       !t.pendingCount &&
       !t.flags.length
     )
   })
   const enabled = computed(() => idle.value && !changing.value && !starting.value)
   function requestKind(scope: SessionRef) {
-    return !changing.value && ready(scope) ? planRequestKind(commands.control.value) : undefined
+    return !changing.value && ready(scope) ? planRequestKind(checked.value) : undefined
   }
   async function changeMode() {
-    const thread = commands.control.value?.thread
+    const thread = checked.value?.thread
     if (!enabled.value || !thread?.modeRevision) return
     const token = selection
     const mode = thread.collaborationMode === 'plan' ? 'default' : 'plan'
@@ -83,7 +84,7 @@ export function usePlanMode(
         token.signal,
       )
       if (token.signal.aborted || !success) return
-      if (commands.control.value?.thread.collaborationMode !== mode) {
+      if (checked.value?.thread.collaborationMode !== mode) {
         notice.value = '模式已变化，请核对当前状态后再发消息。'
       } else if (mode === 'plan' && !hinted) {
         hinted = true
@@ -104,7 +105,7 @@ export function usePlanMode(
     const fields = goalFields(objective, attachmentSupported)
     const signal = AbortSignal.any([lifetime, selection.signal])
     const scope = selected.value
-    const before = commands.control.value
+    const before = checked.value
     const original = before?.thread
     if (
       !scope ||
@@ -134,7 +135,7 @@ export function usePlanMode(
         )
         if (!ok) throw new Error(commands.error.value || '未确认退出 Plan，未创建目标。请核对操作记录。')
       }
-      const fresh = leaving ? commands.control.value : await commands.refresh(true)
+      const fresh = leaving ? checked.value : await commands.refresh(true)
       const thread = fresh?.thread
       if (
         token !== selection ||
@@ -175,12 +176,18 @@ export function usePlanMode(
   const control = computed<ModeSwitch & { signal: AbortSignal }>((previous) => {
     const scope = selected.value
     const { signal } = selection
-    const verifying = !commands.control.value && commands.checking?.value
+    const verified = checked.value
+    const thread = verified?.thread
+    const verifying = !verified && commands.checking?.value
     return {
       // Only the two Plan controls may retain this selection's last checked
       // view during readback. The live control still owns every write guard.
       signal,
-      display: verifying && previous?.signal === signal ? previous.display : commands.control.value?.thread,
+      display: verifying && previous?.signal === signal ? previous.display : thread,
+      idleInput:
+        verified?.permitted && thread?.attached && thread.canSend && planThreadIdle(thread)
+          ? verified.inputVersion
+          : undefined,
       verifying,
       enabled: enabled.value,
       changing: changing.value,

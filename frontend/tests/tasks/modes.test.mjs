@@ -88,6 +88,41 @@ test('W19-356/358/772/777 clarification ends before the request completes withou
   assert.match(sent[0].text, /只讨论，不执行任务或修改文件。/)
 })
 
+test('W19-358/777 an idle readback needs both a new input and a new reply after a confirmed start', async (t) => {
+  const page = await pendingRequest(t)
+  const button = page.locator('.plan-request')
+  await page.evaluate(async () => {
+    const { props } = task
+    task.checked = async (input, lastAgentVersion) => {
+      props.mode.display = { ...props.thread, lastAgentVersion }
+      props.mode.idleInput = input
+      await window.Vue.nextTick()
+    }
+    await task.checked('previous', 'earlier')
+  })
+  await button.click()
+  await page.evaluate(async () => {
+    await task.checked(undefined, 'earlier')
+    await task.update({ lastAgentVersion: 'catalog-only' })
+    task.complete('')
+    await window.Vue.nextTick()
+  })
+  const waiting = page.getByText('已发送，等待 Codex 回复')
+  for (const [input, reply] of [
+    ['previous', 'later'],
+    ['current', 'earlier'],
+    ['current', null],
+  ]) {
+    await page.evaluate(([input, reply]) => task.checked(input, reply), [input, reply])
+    assert.equal(await waiting.isVisible(), true)
+    assert.equal(await button.isDisabled(), true)
+  }
+  await page.evaluate(() => task.checked('current', 'later'))
+  assert.equal(await waiting.count(), 0)
+  assert.equal(await button.isEnabled(), true)
+  assert.equal(await page.evaluate(() => task.writes.length), 1)
+})
+
 test('W19-347/355/536/772 a readonly plan cannot submit even with a stale request callback', async (t) => {
   const page = await pendingRequest(t)
   await page.evaluate(async () => {

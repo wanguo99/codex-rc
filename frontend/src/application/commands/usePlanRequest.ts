@@ -42,6 +42,8 @@ export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>) {
   // A clarification can end before the message receipt arrives. Do not
   // restore a wait which the corresponding turn or revision already released.
   let generation = 0
+  let initialInput: string | null | undefined
+  let initialReply: string | null | undefined
   function release() {
     generation++
     sent.value = false
@@ -52,6 +54,8 @@ export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>) {
     result.value = ''
     sending.value = true
     const before = generation
+    initialInput = props.mode?.idleInput
+    initialReply = thread.value.lastAgentVersion
     const plan = discussing.value
     const text = planPrompt(plan, props.hasPlan, !!props.thread.activeTurnId)
     try {
@@ -66,6 +70,16 @@ export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>) {
   // A peer switching mode can be the reason the send failed. Keep that error visible.
   // A clarifying reply may also end the turn without publishing a new plan.
   watch([discussing, revision], release)
+  // A new turn may start and end while its receipt is in flight. The
+  // selected control then goes directly from idle to idle. Require both
+  // a changed input version and a new reply on the verified idle control.
+  watch(
+    [sent, () => props.mode?.idleInput, () => props.mode?.display?.lastAgentVersion],
+    ([confirmed, input, reply]) => {
+      if (confirmed && initialInput && input && input !== initialInput && reply && reply !== initialReply)
+        release()
+    },
+  )
   watch(
     () => thread.value.activeTurnId,
     (turn) => {
