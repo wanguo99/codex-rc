@@ -49,7 +49,25 @@ async function run(page, writes, activate) {
   await running.waitFor()
   await cold.waitFor()
   const id = await active.getAttribute('data-thread-id')
-  const first = await replies.find((r) => r.url() === live && r.ok()).json()
+  // During startup the active projection may precede native verification.
+  // Inject the fault only after a complete snapshot, without skipping a
+  // different target, a replaced epoch or a complete but empty catalog.
+  let first, epoch
+  let cursor = 0
+  await observe(async () => {
+    while (cursor < replies.length) {
+      const response = replies[cursor++]
+      if (response.url() !== live || !response.ok()) continue
+      const projection = await response.json()
+      epoch ??= projection.epoch
+      if (!epoch || projection.targetId !== target.id || projection.epoch !== epoch)
+        throw new Error('Active catalog scope changed before fault injection')
+      if (projection.loadedComplete === false) continue
+      first = projection
+      return true
+    }
+    return false
+  })
   await observe(() => versions.at(-1)?.[target.id]?.epoch === first.epoch)
   const version = () => versions.at(-1)?.[target.id]?.catalogRevision
   const initialVersion = version()
