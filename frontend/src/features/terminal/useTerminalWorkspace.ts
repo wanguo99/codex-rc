@@ -1,18 +1,19 @@
-import { defineAsyncComponent, ref, shallowReactive, watch, type Ref } from 'vue'
-import type { EnvironmentSummary } from '../domain/environment'
+import { computed, defineAsyncComponent, ref, shallowReactive, watch, type Ref } from 'vue'
+import type { EnvironmentSummary } from '../../domain/environment'
 import {
   currentScope,
   sessionRefKey as rowKey,
   type EnvironmentVersions,
   type SessionRef,
-} from '../domain/scope'
-import type { TerminalSlot } from '../domain/session'
-import type { SessionRowRef as Row } from '../features/catalog'
-import { controlOnlyMessage, prepareTerminal } from './terminalSocket'
-import { describeTerminals, useTerminalReports } from './terminalStatus'
+} from '../../domain/scope'
+import type { TerminalSlot } from '../../domain/session'
+import type { SessionRowRef as Row } from '../catalog'
+import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
+import { controlOnlyMessage, describeTerminals, useTerminalReports } from './terminalStatus'
 
 type Options = {
   sshTerminalEnabled: boolean
+  transport: TerminalPort
   current: Readonly<Ref<Row | undefined>>
   inspection: Readonly<Ref<Row | undefined>>
   environments: Readonly<Ref<EnvironmentSummary[]>>
@@ -27,9 +28,13 @@ type Options = {
 /** The workbench owns the authorization signals. Terminal windows, pending
  * connections and observation lifetimes stay together in this controller. */
 export function useTerminalWorkspace(options: Options) {
-  const { sshTerminalEnabled } = options
+  const { sshTerminalEnabled, transport } = options
   const { current, environments, versions, archived, workspaceModalOpen, showToast } = options
-  const terminalReports = useTerminalReports(versions)
+  const entry = computed(() => {
+    const row = current.value
+    return sshTerminalEnabled && row && !archived.value && row.loaded !== false ? row : undefined
+  })
+  const terminalReports = useTerminalReports(versions, transport.inspect)
   watch(() => options.inspection.value && rowKey(options.inspection.value), terminalReports.cancel)
   const SshTerminal = defineAsyncComponent({
     loader: () => import('./SshTerminal.vue'),
@@ -40,7 +45,12 @@ export function useTerminalWorkspace(options: Options) {
     },
   })
   const terminal = ref<
-    | (SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal>; slots: TerminalSlot[] })
+    | (SessionRef & {
+        label: string
+        pending: TerminalHandshake
+        transport: TerminalPort
+        slots: TerminalSlot[]
+      })
     | null
   >(null)
   watch(
@@ -59,6 +69,12 @@ export function useTerminalWorkspace(options: Options) {
     { flush: 'sync' },
   )
   const terminalWindow = ref<InstanceType<typeof SshTerminal> | null>(null)
+  // Until a pane mounts, the handshake belongs only to the initiating selection.
+  // Once mounted, other panes can remain open while browsing another chat.
+  watch(entry, (row) => {
+    const scope = terminal.value
+    if (scope && !terminalWindow.value && (!row || rowKey(row) !== rowKey(scope))) terminal.value = null
+  })
   const states = shallowReactive(new Map<string, { scope: SessionRef; label: string }>())
   function reportTerminal(scope: SessionRef, label: string) {
     if (versions.value && !currentScope(scope, versions.value)) return
@@ -122,11 +138,11 @@ export function useTerminalWorkspace(options: Options) {
     }
   }
   function openTerminal() {
-    const row = current.value
-    if (!row || !sshTerminalEnabled || archived.value || row.loaded === false || workspaceModalOpen.value)
-      return
+    const row = entry.value
+    if (!row || workspaceModalOpen.value || !options.valid(row)) return
     const env = environments.value.find((item) => item.target === row.target)
-    if (env?.terminalRestricted) return showToast(controlOnlyMessage)
+    if (!env?.manageable || env.connection !== 'online') return
+    if (env.terminalRestricted) return showToast(controlOnlyMessage)
     if (
       terminal.value &&
       rowKey(terminal.value) === rowKey(row) &&
@@ -137,14 +153,16 @@ export function useTerminalWorkspace(options: Options) {
       target: row.target,
       threadId: row.threadId,
       epoch: row.epoch,
-      label: env?.label || 'SSH 终端',
+      label: env.label || 'SSH 终端',
       slots: terminalReports.read(row),
-      pending: prepareTerminal(options.device()),
+      transport,
+      pending: transport.prepare(options.device()),
     }
   }
 
   return {
     SshTerminal,
+    terminalEntry: entry,
     terminal,
     terminalWindow,
     terminalLabel,

@@ -1,8 +1,7 @@
-import type { SessionRef } from '../domain/scope'
+import type { SessionRef } from '../../domain/scope'
+import type { TerminalPort } from '../../ports/terminal'
 
-export const controlOnlyMessage = '此连接仅支持 Codex，无法打开 SSH 终端。'
-
-export function terminalSocket(device: string) {
+function terminalSocket(device: string) {
   return new WebSocket(
     (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v2/terminal',
     ['codex-rc-terminal-v1', 'device.' + device],
@@ -66,4 +65,10 @@ export function prepareTerminal(device: string) {
       return ws
     },
   }
+}
+
+export const terminalPort: TerminalPort = {
+  prepare: prepareTerminal,
+  inspect: inspectTerminal,
+  connect: terminalSocket,
 }

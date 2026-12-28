@@ -315,6 +315,12 @@ def adapt(tests: Path):
     if shared:
         content = content.replace("./src/theme.css", "./src/shared/styles/theme.css")
     session_changes = session_modules(source)
+    terminal = (source / "adapters/terminal/socket.ts").exists()
+    if terminal:
+        setup += """
+            if (path === "workspace/SessionWorkspace.vue")
+                props.terminalPort ??= (await import("/src/adapters/terminal/socket.ts")).terminalPort;
+        """
     if (source / "features/directories/useDirectoryTree.ts").is_file():
         setup += """
             if (path.endsWith("DirectoryBrowser.vue") || path.endsWith("WorkspaceDialog.vue")) {
@@ -668,6 +674,15 @@ def adapt(tests: Path):
                     )
                     text = text.replace(before, uncancellable + before)
         text = composer_modules(tests.parent / "run/frontend/src", text)
+        if terminal and path.name == "terminal-status.test.mjs":
+            text = (
+                text.replace("/src/workspace/terminalStatus.ts", "/src/features/terminal/terminalStatus.ts")
+                .replace(
+                    "const { prepareTerminal } = await import('/src/workspace/terminalSocket.ts')",
+                    "const { prepareTerminal, inspectTerminal } = await import('/src/adapters/terminal/socket.ts')",
+                )
+                .replace("useTerminalReports(versions)", "useTerminalReports(versions, inspectTerminal)")
+            )
         if shared:
             for old, new in (
                 ("workspace/WorkspaceModal", "shared/ui/WorkspaceModal"),

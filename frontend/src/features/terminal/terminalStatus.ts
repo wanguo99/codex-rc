@@ -4,9 +4,11 @@ import {
   sessionRefKey as key,
   type EnvironmentVersions,
   type SessionRef,
-} from '../domain/scope'
-import type { TerminalSlot } from '../domain/session'
-import { inspectTerminal } from './terminalSocket'
+} from '../../domain/scope'
+import type { TerminalSlot } from '../../domain/session'
+import type { TerminalPort } from '../../ports/terminal'
+
+export const controlOnlyMessage = '此连接仅支持 Codex，无法打开 SSH 终端。'
 
 export const terminalLabels = {
   active: '运行中',
@@ -77,7 +79,10 @@ type ReportRow = SessionRef & { thread: { terminalSlots?: TerminalSlot[] | null 
 type Report = { scope: SessionRef; slots: TerminalSlot[]; failedAt?: number }
 
 // A live pane may be newer than an in-flight page. Keep only scoped metadata in memory.
-export function useTerminalReports(versions: Ref<EnvironmentVersions | null>) {
+export function useTerminalReports(
+  versions: Ref<EnvironmentVersions | null>,
+  inspectTerminal: TerminalPort['inspect'],
+) {
   const observations = shallowReactive(new Map<string, Report>())
   const pending = shallowRef<{ scope: SessionRef; controller: AbortController }>()
   function cancel() {

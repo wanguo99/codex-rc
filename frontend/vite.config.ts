@@ -29,6 +29,52 @@ function budgetGraph(): Plugin {
   }
 }
 
+// A dynamic import runs only after its host's static dependencies have been
+// fetched. Keep all lazy-only modules and every stylesheet in Vite's preload
+// list. This changes preload hints only, never actual imports or budget data.
+function skipLoadedPreloads(): Plugin {
+  const ready = new Map<string, Set<string>>()
+  return {
+    name: 'codex-rc-skip-loaded-preloads',
+    apply: 'build',
+    config() {
+      return {
+        build: {
+          modulePreload: {
+            resolveDependencies(_, dependencies, { hostType, hostId }) {
+              const loaded = hostType === 'js' && ready.get(hostId)
+              return loaded ? dependencies.filter((path) => !loaded.has(path)) : dependencies
+            },
+          },
+        },
+      }
+    },
+    // Vite writes the preload arrays after Rollup hashes the host. Keep this
+    // new policy separate from previously cached versions of the same code.
+    augmentChunkHash(chunk) {
+      if (chunk.dynamicImports.length) return 'static-preloads-v1'
+    },
+    generateBundle: {
+      order: 'pre',
+      handler(_, bundle) {
+        ready.clear()
+        for (const host of Object.values(bundle)) {
+          if (host.type !== 'chunk' || !host.dynamicImports.length) continue
+          const loaded = new Set<string>()
+          function visit(path: string) {
+            const item = bundle[path]
+            if (!item || item.type !== 'chunk' || loaded.has(path)) return
+            loaded.add(path)
+            item.imports.forEach(visit)
+          }
+          host.imports.forEach(visit)
+          ready.set(host.fileName, loaded)
+        }
+      },
+    },
+  }
+}
+
 function themeBootstrap(): Plugin {
   const filename = fileURLToPath(new URL('./src/shared/browser/documentTheme.ts', import.meta.url))
   const palette = new URL('./src/browser-chrome.css', import.meta.url)
@@ -320,6 +366,7 @@ const scopeOwners = new Map<string, string>()
 export default defineConfig({
   plugins: [
     budgetGraph(),
+    skipLoadedPreloads(),
     vue({
       compiler: {
         ...sfc,
@@ -398,7 +445,12 @@ export default defineConfig({
             return 'transcriptStore'
           // Status and window management are shared by the menu and the lazy
           // terminal pane. Keep xterm itself outside this small initial chunk.
-          if (/\/src\/workspace\/terminal(Workspace|Status|Socket)\.ts$/.test(id)) return 'terminalControls'
+          if (
+            /\/src\/(?:features\/terminal\/(?:useTerminalWorkspace|terminalStatus)|adapters\/terminal\/socket)\.ts$/.test(
+              id,
+            )
+          )
+            return 'terminalControls'
           // The initial list uses both drag and media rules. Keep them in one
           // transfer, also reused by the composer and the lazy directory picker.
           if (id.endsWith('/src/shared/browser/rowDrag.ts') || id.endsWith('/src/shared/browser/media.ts'))

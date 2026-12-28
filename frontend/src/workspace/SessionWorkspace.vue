@@ -13,7 +13,8 @@ import { useWorkspaceNotifications } from '../application/runtime/useWorkspaceNo
 import { useWorkspaceRuntime } from '../application/runtime/useWorkspaceRuntime'
 import { useEnvironmentRuntime } from '../application/runtime/useEnvironmentRuntime'
 import { useTranscriptSync } from './transcriptSync'
-import { useTerminalWorkspace } from './terminalWorkspace'
+import { useTerminalWorkspace } from '../features/terminal'
+import type { TerminalPort } from '../ports/terminal'
 import { useTerminalEnabled } from '../shared/browser/deployment'
 import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import { summarizeDeviceConnections, type DeviceConnectionState } from '../domain/environment'
@@ -114,6 +115,7 @@ const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 const sshTerminalEnabled = useTerminalEnabled()
 const props = defineProps<{
   adapter: WorkspaceAdapter
+  terminalPort: TerminalPort
   identity: IdentityContext
   verifySensitive: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
   identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
@@ -1371,6 +1373,7 @@ function report(e: unknown) {
 }
 const {
   SshTerminal,
+  terminalEntry,
   terminal,
   terminalWindow,
   terminalLabel,
@@ -1381,6 +1384,7 @@ const {
   reportTerminal,
   rememberTerminal,
 } = useTerminalWorkspace({
+  transport: props.terminalPort,
   sshTerminalEnabled,
   current,
   inspection: computed(() => {
@@ -2071,13 +2075,7 @@ onBeforeUnmount(runtime.stop)
         :plan="canViewPlan && appearance.chatButtons.includes('plan')"
         :plan-open="floatingPlan"
         @plan="floatingPlan ? closeManagement() : viewPlan($event)"
-        :terminal="
-          sshTerminalEnabled &&
-          appearance.chatButtons.includes('terminal') &&
-          !!current &&
-          !archived &&
-          current.loaded !== false
-        "
+        :terminal="!!terminalEntry && appearance.chatButtons.includes('terminal')"
         @terminal="openTerminal"
         :initials="headerThread ? initials(headerThread) : ''"
         :status="current ? statusText(current.thread, selectedMuted) : '正在核对任务状态'"

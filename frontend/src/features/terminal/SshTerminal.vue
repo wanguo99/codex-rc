@@ -5,16 +5,17 @@ import {
   sessionRefKey as key,
   type EnvironmentVersions,
   type SessionRef,
-} from '../domain/scope'
-import type { TerminalSlot } from '../domain/session'
-import type { ResumeEndpoint } from '../terminalResume'
+} from '../../domain/scope'
+import type { TerminalSlot } from '../../domain/session'
+import type { ResumeEndpoint } from '../../terminalResume'
 import TerminalPane from './TerminalPane.vue'
-import { prepareTerminal } from './terminalSocket'
+import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
 import { mergeTerminals } from './terminalStatus'
 
 type Scope = SessionRef & {
   label: string
-  pending: ReturnType<typeof prepareTerminal>
+  pending: TerminalHandshake
+  transport: TerminalPort
   slots: TerminalSlot[]
 }
 type Pane = {
@@ -74,7 +75,10 @@ function show(slot?: number) {
   const instance = available.get(id)?.[selected]
   panes.value.push({
     id: crypto.randomUUID(),
-    scope: { ...props.scope, pending: slot ? prepareTerminal(props.device) : props.scope.pending },
+    scope: {
+      ...props.scope,
+      pending: slot ? props.scope.transport.prepare(props.device) : props.scope.pending,
+    },
     slot: selected,
     instance: instance || undefined,
     state: '',

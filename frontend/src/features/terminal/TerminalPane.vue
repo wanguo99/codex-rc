@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { media } from '../shared/browser/media'
-import { controlOnlyMessage, terminalSocket, inspectTerminal, type prepareTerminal } from './terminalSocket'
-import FullscreenIcon from '../shared/ui/FullscreenIcon.vue'
+import { media } from '../../shared/browser/media'
+import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
+import FullscreenIcon from '../../shared/ui/FullscreenIcon.vue'
 import TerminalKeyboard from './TerminalKeyboard.vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { terminalResumeCommand, type ResumeEndpoint } from '../terminalResume'
-import type { SessionRef } from '../domain/scope'
-import type { TerminalSlot } from '../domain/session'
-import { readTerminalSlots, terminalLabels, terminalTime } from './terminalStatus'
+import { terminalResumeCommand, type ResumeEndpoint } from '../../terminalResume'
+import type { SessionRef } from '../../domain/scope'
+import type { TerminalSlot } from '../../domain/session'
+import { controlOnlyMessage, readTerminalSlots, terminalLabels, terminalTime } from './terminalStatus'
 
 const props = defineProps<{
-  scope: SessionRef & { label: string; pending: ReturnType<typeof prepareTerminal> }
+  scope: SessionRef & { label: string; pending: TerminalHandshake; transport: TerminalPort }
   page: string
   slotNumber: number
   instance?: string
@@ -568,7 +568,7 @@ async function refreshTerminals() {
   // A displaced or disconnected pane may inspect its slot without opening a PTY.
   const controller = (inspector = new AbortController())
   try {
-    const rows = await inspectTerminal(props.scope, props.device, controller.signal)
+    const rows = await props.scope.transport.inspect(props.scope, props.device, controller.signal)
     if (!controller.signal.aborted) receiveInspection(rows)
   } catch (err) {
     if (controller.signal.aborted) return
@@ -582,7 +582,7 @@ function connect(defaultDirectory = false) {
   stopInspection()
   error.value = ''
   note.value = ''
-  const ws = defaultDirectory ? terminalSocket(props.device) : props.scope.pending.take()
+  const ws = defaultDirectory ? props.scope.transport.connect(props.device) : props.scope.pending.take()
   socket = ws
   ws.binaryType = 'arraybuffer'
   const sendOpen = () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { backdropDismiss } from '../shared/browser/backdropDismiss'
-import { computed, defineAsyncComponent, onMounted, provide, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useNoticeNavigation } from '../application/runtime/useNoticeNavigation'
 import { identityKey } from '../domain/scope'
 import { ApiV2Adapter } from '../adapters/apiV2'
@@ -21,6 +21,7 @@ import StartupShell from './StartupShell.vue'
 import ServiceNotice from './ServiceNotice.vue'
 
 import LogoutPending from '../LogoutPending.vue'
+import type { TerminalPort } from '../ports/terminal'
 import type WorkspaceComponent from '../workspace/SessionWorkspace.vue'
 import { clearOpenSession } from '../shared/browser/openSessionHistory'
 import { clearReadingPositions } from '../workspace/readingPositions'
@@ -70,8 +71,14 @@ const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
 const managementPanel = ref<ManagementTab | 'tutorial' | null>(null)
 const managementLocked = ref(false)
+// Keep the independent socket adapter in the authenticated workspace chunk.
+const terminalPort = shallowRef<TerminalPort>()
 const SessionWorkspace = defineAsyncComponent({
-  loader: () => import('../workspace/SessionWorkspace.vue'),
+  loader: async () => {
+    const { default: view, transport } = await import('./SessionWorkspace')
+    terminalPort.value = transport
+    return view
+  },
   loadingComponent: StartupShell,
   errorComponent: StartupShell,
   delay: 0,
@@ -278,6 +285,7 @@ const backdropEvents = backdropDismiss(closeAccount)
     ref="workspaceView"
     :identity="auth.identity"
     :adapter="adapter"
+    :terminal-port="terminalPort!"
     :verify-sensitive="authSession.verifySensitive"
     :identity-current="authSession.isCurrent"
     :identity-write-ready="authSession.canWrite"
