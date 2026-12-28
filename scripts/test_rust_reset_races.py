@@ -16,13 +16,77 @@ from codex_rc.passwords import hash_password
 from rust_cli import free_port
 from rust_contract import async_response, finish
 from rust_diff import check, private_environment, start_python, start_rust
-from rust_fixture import ENROLL, eventually, login, success, workbench
+from rust_fixture import ACTIVE, ENROLL, TURN, eventually, login, success, workbench
 from test_rust_account_budgets import RECOVER, snapshot
 from test_rust_accounts import rotate
 from test_rust_intent import IntentHost
 from test_rust_lifecycle import error
 from test_rust_roles import create, isolated, password, proofs
 from test_rust_tickets import EMPTY, SETTINGS
+
+
+class ResetHost(IntentHost):
+    """Identify each original RPC by its authenticated role and actual reads."""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.routes = {}
+
+    async def handle(self, ws):
+        # Observe notifications and responses too, not just request IDs sent
+        # to Fixture.rpc. A read-only client must never answer an approval.
+        class Wire:
+            async def __aiter__(wire):
+                async for raw in ws:
+                    frame = json.loads(raw)
+                    self.routes[wire].append((frame.get("method"), frame.get("params")))
+                    yield raw
+
+            async def send(wire, data):
+                await ws.send(data)
+
+        wire = Wire()
+        self.routes[wire] = []
+        await super().handle(wire)
+
+    def verify(self, owners):
+        check(len(self.auth) == owners and self.paths == [self.expected_path] * (2 * owners), "SSH paths")
+        check(
+            len(self.routes) == owners * 2 and not self.unexpected and not self.responses, "no extra channels"
+        )
+        primary = set()
+        for wire, calls in self.routes.items():
+            methods = [name for name, _ in calls]
+            check(
+                methods[:2] == ["initialize", "initialized"] and methods.count("initialize") == 1,
+                "RPC handshake",
+            )
+            capabilities = calls[0][1]["capabilities"]
+            if capabilities == {"experimentalApi": True, "requiredHumanApproval": True}:
+                primary.add(wire)
+                check("thread/items/list" not in methods and "thread/resume" in methods, "primary RPC")
+            else:
+                check(capabilities == {"experimentalApi": True}, "history without human approvals")
+                check(set(methods[2:]) == {"account/read", "thread/items/list"}, "only verified item reads")
+                check(methods[2] == "account/read", "verify history identity before reading")
+                for name, params in calls[2:]:
+                    if name == "account/read":
+                        check(params == {"refreshToken": False}, "no account refresh")
+                    else:
+                        check(params["threadId"] == ACTIVE and params["turnId"] == TURN, "bound history")
+        check(len(primary) == owners, "one primary and one history RPC per SSH")
+        return primary
+
+    async def connected(self, owners):
+        async def ready():
+            return (
+                sum(any(name == "thread/items/list" for name, _ in calls) for calls in self.routes.values())
+                >= owners
+            )
+
+        await eventually(ready)
+        check(len(self.channels) == owners and self.clients == set(self.routes), "all original channels live")
+        return self.verify(owners)
 
 
 def guest(url, cert, source):
@@ -134,13 +198,20 @@ async def consume(db, user, member, peer, visitor, ws, body, own, other):
 
 async def exercise(db, user, current, member, peer, admin, visitor, url, tls, host):
     other = success(await admin.post(ENROLL, json=host.enrollment(remember=False)))
-    survivor = host.channels.copy()
+    # Establish both RPCs before the second owner has any SSH transport.
+    # This also exercises servers that discover threads only for a live page.
+    async with workbench(admin, url, tls, admin.headers["X-RC-Device"]) as page:
+        await ping(page, 1)
+        primary = await host.connected(1)
+        survivor = host.channels.copy()
+        original = host.clients.copy()
     own = success(await member.post(ENROLL, json=host.enrollment(remember=False)))
     check(survivor and survivor < host.channels, "two independent transports to one SSH account")
     body = await configure(member, "worker")
     device = member.headers["X-RC-Device"]
     async with workbench(member, url, tls, device) as ws:
         await ping(ws, 1)
+        check(primary < await host.connected(2) and original < host.clients, "independent RPC pairs")
         chosen, lost = await consume(db, user, member, peer, visitor, ws, body, own, other)
         await asyncio.wait_for(ws.wait_closed(), 8)
         check(ws.close_code == 1008, ("revoked workbench close", ws.close_code))
@@ -155,7 +226,7 @@ async def exercise(db, user, current, member, peer, admin, visitor, url, tls, ho
         print("PASS revoked workbench closed", ws.close_code, "and re-entry denied", 403, flush=True)
 
     async def survivor_only():
-        return host.channels == survivor and len(host.clients) == 1
+        return host.channels == survivor and host.clients == original
 
     await eventually(survivor_only)
     await isolated(admin, other["targetId"], own["targetId"], other["connectionEpoch"])
@@ -177,6 +248,7 @@ async def exercise(db, user, current, member, peer, admin, visitor, url, tls, ho
         check(replacement["code"] != body["code"], "new proof")
         denied(await visitor.post(RECOVER, json=body))
         check(success(await fresh.get(SETTINGS))["method"] == "both", "replacement retained")
+    check(await survivor_only() and host.verify(2) & host.clients == primary, "original owner RPCs only")
     check(audits(db, user) == [(None, None, "success")], "no replay")
     print("PASS audit rollback, simultaneous reset, browser, WSS and SSH invalidation", flush=True)
 
@@ -184,7 +256,7 @@ async def exercise(db, user, current, member, peer, admin, visitor, url, tls, ho
 async def run(root, binary, dist):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
-    async with IntentHost(root).listen() as host:
+    async with ResetHost(root).listen() as host:
         service = start_rust(root, port, binary) if binary else start_python(root, port, dist)
         with service as (initial, cert, path), closing(sqlite3.connect(path, isolation_level=None)) as db:
             async with (
