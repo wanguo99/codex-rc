@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, shallowRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import type { SessionAction, SessionMenuKey } from '../appearance'
 import { sessionKey } from '../domain/scope'
-import { SessionMenuFrame, SessionMenuEditor, useSessionMenu } from '../features/navigation'
+import { SessionMenuFrame, loadSessionMenuEditor, useSessionMenu } from '../features/navigation'
 import type { MenuLifecycleAction } from '../domain/lifecycle'
 import type { TaskSection, ThreadSummary } from '../domain/session'
-import { loadTaskProgress, type TaskContext } from '../features/tasks'
+import type { loadTaskProgress, TaskContext } from '../features/tasks'
+import { useDialogLoader } from '../shared/ui/dialogLoader'
+import { restoreLostFocus } from '../shared/accessibility/dialogFocus'
 
-const TaskProgress = defineAsyncComponent(loadTaskProgress)
 const props = defineProps<{
+  taskView?: Awaited<ReturnType<typeof loadTaskProgress>>['default']
+  showToast: (message: string) => void
   progress?: TaskContext
   mobile: boolean
   anchor?: HTMLElement | null
@@ -41,6 +44,14 @@ watch(taskOpen, (open) => {
 })
 const { allOpen, editing, saving, failed, available, disabled, groups, edit, cancel, save } =
   useSessionMenu(props)
+// Replacing the edit trigger can leave Escape targeted at document.body.
+watch(useTemplateRef<HTMLButtonElement>('cancelEditorLoad'), restoreLostFocus)
+const SessionMenuEditor = useDialogLoader(
+  () => !!editing.value,
+  loadSessionMenuEditor,
+  cancel,
+  props.showToast,
+)
 const tools: Record<SessionAction, [string, string]> = {
   pin: ['置顶会话', 'M8 3h8l-1 7 4 4H5l4-4zM12 14v7'],
   rename: ['重命名', 'M4 16 16 4l4 4L8 20H4zM13 7l4 4'],
@@ -107,8 +118,9 @@ function run(id: SessionAction, event: MouseEvent) {
 
 <template>
   <div class="session-layers">
-    <TaskProgress
-      v-if="viewingProgress && progress"
+    <component
+      :is="taskView"
+      v-if="viewingProgress && progress && taskView"
       :key="sessionKey(progress.scope.target, progress.scope.epoch, progress.scope.threadId)"
       v-bind="progress"
       v-model:section="viewingProgress"
@@ -128,7 +140,7 @@ function run(id: SessionAction, event: MouseEvent) {
       @close="editing ? cancel() : emit('close')"
     >
       <SessionMenuEditor
-        v-if="editing"
+        v-if="editing && SessionMenuEditor"
         :catalog="catalog"
         :initial="editing.initial"
         :actions="editing.key === 'sessionMenuActions' ? favorites : order"
@@ -138,6 +150,10 @@ function run(id: SessionAction, event: MouseEvent) {
         @cancel="cancel"
         @save="save"
       />
+      <div v-else-if="editing" role="status">
+        正在加载菜单编辑器…
+        <button ref="cancelEditorLoad" type="button" class="outline" @click="cancel">取消</button>
+      </div>
       <template v-else>
         <section
           v-for="{ common, title, ids, more } in groups"

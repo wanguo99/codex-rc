@@ -1,3 +1,1 @@
-import { defineAsyncComponent } from 'vue'
-
-export const TutorialPanel = defineAsyncComponent(() => import('./TutorialPanel.vue'))
+export const loadTutorialPanel = () => import('./TutorialPanel.vue')

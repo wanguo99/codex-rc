@@ -25,7 +25,7 @@ from matrix import BOOK, HISTORY, ROOT, index, matrix, require, validate, read
 from run_browser import digest, prepare
 
 HERE = Path(__file__).parent
-HELPERS = "7af2cac1d11430cc3bba8f197bb468853ee8f341474c1f698b0e126e7535a725"
+HELPERS = "73a724227920b51ff7eb5a1acd7b5e2e46f668da78729e94ae2642cb8f3eebe5"
 # Old Shift movement requirements conflict with the new resize interaction.
 CONFLICT = {f"W19-{n}" for n in (491, 495, 499, 503)}
 
@@ -47,6 +47,9 @@ def reviewed_sites():
             n = {31: 36, 41: 51, 45: 55, 48: 58, 98: 108}.get(n, n)
         if path == "scripts/frontend_acceptance/case_groups/receipt_reconcile.mjs" and 121 <= n <= 128:
             n += 1
+        # The dock's listener instrumentation moved below the assertions.
+        if path == "scripts/frontend_acceptance/case_groups/interaction_layout.mjs" and n > 184:
+            n -= 18 if n < 290 else 17
         if path not in sources:
             sources[path] = (ROOT / path).read_text().splitlines()
         check_call(key, path, sources[path], n)
@@ -68,7 +71,9 @@ def reviewed_sites():
                 for ref in refs:
                     path, line = ref.rsplit(":", 1)
                     bind(row["id"], path, int(line))
-    require(len(expected) == 4956 and sum(map(len, expected.values())) == 5315, "Review W probes")
+    # Verify both the background timer and the two actual transcript reads.
+    bind("W12-243", "scripts/frontend_acceptance/case_groups/timeline_sync.mjs", 61)
+    require(len(expected) == 4956 and sum(map(len, expected.values())) == 5316, "Review W probes")
     require(all(keys <= expected.keys() for _, keys in groups().values()), "New case ID")
     return expected
 
@@ -134,7 +139,7 @@ def green_tap(text):
 
 
 def replay(parent, lab):
-    # Keep the original 179/183 failure visible. Only the red-free, named replay can contribute.
+    # The original failures remain. Only a complete, named replay can contribute.
     require(not (lab / "run.json").exists(), "Mixed replay and full run")
     partial = json.loads((lab / "partial.json").read_bytes())
     if partial.get("kind") == SUPPORTED:

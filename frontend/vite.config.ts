@@ -382,7 +382,21 @@ function inlineLabels(filename: string) {
 function sharePropertyKeys(): Plugin {
   const prefix = '__rcPropertyKey'
   const threshold = 48
-  const members = new Set(['value', 'target', 'threadId', 'request'])
+  const members = new Set([
+    'value',
+    'target',
+    'threadId',
+    'request',
+    'scope',
+    'epoch',
+    'thread',
+    'signal',
+    'aborted',
+    'status',
+    'disabled',
+    'content',
+    'state',
+  ])
   return {
     name: 'codex-rc-share-property-keys',
     apply: 'build',

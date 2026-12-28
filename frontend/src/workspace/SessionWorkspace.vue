@@ -51,7 +51,7 @@ import type { PromptLibrary } from '../application/queries/promptLibrary'
 import { useCommands } from '../application/commands'
 import {
   useOperationHistory,
-  OperationHistoryPanel,
+  loadOperationHistoryPanel,
   useOutgoingMessages,
   useDelivery,
   useInterrupt,
@@ -66,6 +66,7 @@ import type { LifecycleRecord } from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
 import { loadTaskProgress } from '../features/tasks'
 import { useDialogLoader } from '../shared/ui/dialogLoader'
+import { restoreLostFocus } from '../shared/accessibility/dialogFocus'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import { useSessionDialogs } from './sessionDialogs'
 import { useWorkspaceInvalidation } from './runtime/workspaceInvalidation'
@@ -86,7 +87,7 @@ import {
   useListSearch,
 } from '../features/navigation'
 import {
-  SettingsDialog,
+  loadSettingsDialog,
   useWorkspaceAppearance,
   useServiceUpdates,
   UpdateProgress,
@@ -765,9 +766,10 @@ async function applySettings(command: SettingsCommand) {
   if (!scope || !sameSelection(scope) || !(await commands.submit(command)))
     throw new Error(commandError.value || '设置操作未确认，请核对。')
 }
-watch([selected, archived], () => {
+function closeRecords() {
   recordContext.value = null
-})
+}
+watch([selected, archived], closeRecords)
 function openCommandRecords() {
   const scope = selected.value
   if (!scope) return
@@ -969,6 +971,18 @@ const {
   },
   schedule,
 })
+const SettingsDialog = useDialogLoader(
+  () => !!settingsPanel.value,
+  loadSettingsDialog,
+  closeSettings,
+  () => showToast('设置面板加载失败，请刷新页面后重试。'),
+)
+const OperationHistoryPanel = useDialogLoader(
+  () => !!recordContext.value,
+  loadOperationHistoryPanel,
+  closeRecords,
+  showToast,
+)
 const SessionBatchPanel = useDialogLoader(
   () => batchMode.value,
   loadBatchPanel,
@@ -1031,24 +1045,32 @@ const {
   busy: () => lifecycleBusy.value || managementCopying.value,
   anchor: () => chatHeader.value?.menuButton() ?? null,
 })
+// Fetch both views concurrently on direct entry. A cached menu must not
+// bypass error handling when a task is first requested from that menu.
+const menuOpen = () => !!menuRow.value && !managementAction.value
+const menuSection = computed(() => (swipePreview.value && swipePlan.value ? 'plan' : taskSection.value))
+function cancelMenuLoad() {
+  const anchor = managementAnchor.value
+  previewForward(false)
+  closeManagement(false)
+  void nextTick(() => restoreLostFocus(anchor))
+}
 const SessionManagement = useDialogLoader(
-  () => !!menuRow.value && !managementAction.value,
-  async () => {
-    const menu = import('./SessionManagement.vue')
-    // A direct plan and its swipe preview should not wait for the menu
-    // module before the browser can request the plan view.
-    if (!floatingPlan.value && !(swipePreview.value && swipePlan.value)) return menu
-    const [component] = await Promise.all([menu, loadTaskProgress()])
-    return component
-  },
-  () => {
-    previewForward(false)
-    closeManagement()
-  },
+  menuOpen,
+  () => import('./SessionManagement.vue'),
+  cancelMenuLoad,
+  showToast,
+)
+const taskView = useDialogLoader(
+  () => menuOpen() && !!menuSection.value,
+  loadTaskProgress,
+  cancelMenuLoad,
   showToast,
 )
 function cancelDialogLoad() {
-  if (creationOpen.value) closeCreate()
+  if (settingsPanel.value) closeSettings()
+  else if (recordContext.value) closeRecords()
+  else if (creationOpen.value) closeCreate()
   else if (managementAction.value) closeManagementAction()
   else closeManagement()
 }
@@ -2213,13 +2235,17 @@ onBeforeUnmount(runtime.stop)
     </WorkspaceModal>
     <WorkspaceModal
       v-if="
+        (settingsPanel && !SettingsDialog) ||
+        (recordContext && !OperationHistoryPanel) ||
         (creationOpen && !WorkspaceDialog) ||
-        (managedRow && !floatingPlan && (managementAction ? !LifecycleDialog : !SessionManagement))
+        (managedRow &&
+          !floatingPlan &&
+          (managementAction ? !LifecycleDialog : !SessionManagement || (taskSection && !taskView)))
       "
-      label="正在加载会话操作"
+      :label="settingsPanel ? '正在打开面板' : '正在加载会话操作'"
       @close="cancelDialogLoad"
     >
-      <div class="dialog-body" role="status">正在加载会话操作…</div>
+      <div class="dialog-body" role="status">{{ settingsPanel ? '正在打开面板…' : '正在加载会话操作…' }}</div>
       <footer class="dialog-footer">
         <button class="outline" @click="cancelDialogLoad">取消</button>
       </footer>
@@ -2251,7 +2277,9 @@ onBeforeUnmount(runtime.stop)
     <SessionManagement
       v-else-if="SessionManagement && menuRow && !managementAction"
       :key="rowKey(menuRow) + ':' + Number(swipePreview)"
-      :section="swipePreview && swipePlan ? 'plan' : taskSection"
+      :section="menuSection"
+      :task-view="taskView"
+      :show-toast="showToast"
       @update:section="taskSection = $event"
       v-on="closeSwipe"
       :inert="swipePreview || (floatingPlan && (workspaceModalOpen || !!activePanel || drawerOpen))"
@@ -2370,7 +2398,7 @@ onBeforeUnmount(runtime.stop)
     <SettingsDialog
       :notifications="adapter.notifications"
       :updates="manageUpdates ? serviceUpdates : undefined"
-      v-if="settingsPanel"
+      v-if="settingsPanel && SettingsDialog"
       :key="settingsPanel"
       :panel="settingsPanel"
       :sync-error="syncError"
@@ -2384,14 +2412,14 @@ onBeforeUnmount(runtime.stop)
     />
     <slot name="connections" :mobile="mobile" :enroll="!!connectionEntry && !environments.length" />
     <OperationHistoryPanel
-      v-if="recordContext"
+      v-if="recordContext && OperationHistoryPanel"
       :targets="operationTargets"
       :initial-target="recordContext.target"
       :initial-thread="recordContext.threadId"
       :load-page="loadOperationHistory"
       :known="knownOperations"
       :review="reviewHistoryOperation"
-      @close="recordContext = null"
+      @close="closeRecords"
     />
     <QuotaDetailsDialog
       v-if="quotaRef"

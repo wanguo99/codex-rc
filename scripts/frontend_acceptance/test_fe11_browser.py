@@ -99,6 +99,8 @@ assert.ok(a);assert.ok(b)
         self.assertIn(prefix + "catalog_scope.mjs:36", sites["W08-039"])
         self.assertIn(prefix + "receipt_reconcile.mjs:129", sites["W21-136"])
         self.assertNotIn(prefix + "receipt_reconcile.mjs:128", sites["W21-136"])
+        self.assertEqual(sites["W12-243"], {prefix + f"timeline_sync.mjs:{n}" for n in (21, 61)})
+        self.assertEqual(sites["W18-618"], {prefix + f"interaction_layout.mjs:{n}" for n in (136, 277)})
 
     def test_shared_expression_even_under_distinct_v_ids_is_not_unique(self):
         items = [row("a", "V1"), row("b", "V2")]

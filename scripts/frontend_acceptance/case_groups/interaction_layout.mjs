@@ -162,26 +162,8 @@ async function column(p, tick, layout, left, top, width) {
 
 export async function geometry(t, component, setup, tick, approval, question) {
   const p = await component(t)
+  await p.evaluate(trackGeometryListeners)
   await p.evaluate(() => {
-    window.geometryHandlers = []
-    for (const [node, types] of [
-      [window, ['resize', 'scroll', 'blur']],
-      [window.visualViewport, ['resize', 'scroll']],
-      [document, ['pointerup', 'pointercancel', 'focusin']],
-    ]) {
-      const add = node.addEventListener.bind(node)
-      const remove = node.removeEventListener.bind(node)
-      node.addEventListener = (type, fn, opts) => {
-        if (types.includes(type)) window.geometryHandlers.push({ node, type, fn })
-        return add(type, fn, opts)
-      }
-      node.removeEventListener = (type, fn, opts) => {
-        window.geometryHandlers = window.geometryHandlers.filter(
-          (row) => row.node !== node || row.type !== type || row.fn !== fn,
-        )
-        return remove(type, fn, opts)
-      }
-    }
     window.layoutObservers = new Set()
     window.ResizeObserver = class extends window.ResizeObserver {
       observe(el, options) {
@@ -287,6 +269,7 @@ export async function geometry(t, component, setup, tick, approval, question) {
     window.dispatchEvent(new Event('scroll'))
     window.mountedApp.unmount()
     window.measureCount = 0
+    if (window.fireAfterUnmount()) throw new Error('W18-618 listener called after unmount')
     window.dispatchEvent(new Event('resize'))
     window.visualViewport.dispatchEvent(new Event('scroll'))
   })
@@ -380,4 +363,60 @@ export async function keepVisible(t, component, setup, tick, question) {
   check('W18-597', lower, expected)
   check('W18-617', lower.slice(1), expected.slice(1))
   check('W18-598', await scroll(true), expected)
+}
+
+// Instrument the native registrations. Aborting a signal removes a listener
+// internally without calling an overridden removeEventListener.
+export function trackGeometryListeners() {
+  window.geometryHandlers = []
+  let late = false
+  let calls = 0
+  const events = [
+    [window, ['resize', 'scroll', 'blur']],
+    [window.visualViewport, ['resize', 'scroll']],
+    [document, ['pointerup', 'pointercancel', 'focusin']],
+  ]
+  for (const [node, types] of events) {
+    const add = node.addEventListener.bind(node)
+    const remove = node.removeEventListener.bind(node)
+    const find = (type, fn, opts) =>
+      window.geometryHandlers.find(
+        (row) =>
+          row.node === node &&
+          row.type === type &&
+          row.fn === fn &&
+          row.capture === (opts === true || !!opts?.capture),
+      )
+    const forget = (entry) => {
+      window.geometryHandlers = window.geometryHandlers.filter((row) => row !== entry)
+    }
+    node.addEventListener = (type, fn, opts) => {
+      if (!types.includes(type) || !fn || opts?.signal?.aborted) return add(type, fn, opts)
+      const known = find(type, fn, opts)
+      if (known) return add(type, known.wrapped, opts)
+      const entry = { node, type, fn, capture: opts === true || !!opts?.capture }
+      entry.wrapped = function (event) {
+        if (late) calls++
+        if (opts?.once) forget(entry)
+        if (typeof fn === 'function') return fn.call(this, event)
+        return fn.handleEvent(event)
+      }
+      add(type, entry.wrapped, opts)
+      window.geometryHandlers.push(entry)
+      opts?.signal?.addEventListener('abort', () => forget(entry), { once: true })
+    }
+    node.removeEventListener = (type, fn, opts) => {
+      const entry = find(type, fn, opts)
+      if (!entry) return remove(type, fn, opts)
+      remove(type, entry.wrapped, opts)
+      forget(entry)
+    }
+  }
+  window.fireAfterUnmount = () => {
+    late = true
+    for (const [node, types] of events) {
+      for (const type of types) node.dispatchEvent(new Event(type))
+    }
+    return calls
+  }
 }

@@ -1,4 +1,4 @@
-"""Replay only independently named W19 history tests, preserving the red parent run."""
+"""Replay independent history titles in two reviewed suites, preserving their red parent runs."""
 
 import argparse
 import hashlib
@@ -22,6 +22,34 @@ RED = {
     "工作计划浮窗仅聚焦自身时响应方向键，拖动不接管按钮或正文": "tools/case_groups/planning_window.mjs:14",
     "浮窗缺少当前会话控制时禁用按钮，模式未定或连接只读时保留明确状态": "tools/case_groups/planning_request.mjs:92",
 }
+PLAN_FAILURES = {
+    "tests/paths/paths-mid-remark.test.mjs:287": ("ERR_ASSERTION", "+   60\n    -   36"),
+    "tools/case_groups/planning_request.mjs:38": (
+        "locator.isEnabled: Timeout 5000ms",
+        "/^(生成计划|更新计划)$/",
+    ),
+    "tools/case_groups/planning_window.mjs:14": ("ERR_ASSERTION", "W19-023", "Shift 加方向键调整大小"),
+    "tools/case_groups/planning_request.mjs:92": ("ERR_ASSERTION", "W19-347", "+   false,\n    -   true,"),
+}
+PLAN_PROBES = {
+    f"tests/{name}.test.mjs"
+    for name in (
+        "planning-panels",
+        "planning-stages",
+        "planning-goals",
+        "planning-mode",
+        "planning-tools",
+        "late-plans",
+    )
+}
+# W08-130 and W08-132 now require the selected row to stay highlighted.
+ROW_FILES = "780224563c2b0d947a5e336c0f5045a245f0c1cb601f62c16b5c6d9ad1b9cb7d"
+ROW_TITLES = "6479cf168f181592194594875c3f83d23ef4582d0a428c6666ba74720b8c5903"
+ROW_RED = {
+    device
+    + " quick panel tracks its own button and is dismissed by a second activation or the same row": "tools/case_groups/catalog_rows.mjs:143"
+    for device in ("desktop", "mobile")
+}
 
 
 def checksum(text):
@@ -43,10 +71,34 @@ def tap(text, failures):
     for block, (title, location) in zip(bad, failures.items(), strict=True):
         site = re.search(r"/" + re.escape(location) + r":\d+\)", block)
         require(block.startswith(f"# Subtest: {title}\n") and site, "Failure changed")
+        if title in RED:
+            require(all(detail in block for detail in PLAN_FAILURES[location]), "Unexpected plan failure")
+        if title in ROW_RED:
+            code = "W08-130" if title.startswith("desktop ") else "W08-132"
+            require(
+                re.search(rf"^    {code}$", block, re.M) and "ERR_ASSERTION" in block and "inset" in block,
+                "Expected the old selected-row paint assertion",
+            )
     n = len(titles)
     summary = f"1..{n}\n# tests {n}\n# suites 0\n# pass {n - len(bad)}\n# fail {len(bad)}\n"
     require(summary + "# cancelled 0\n# skipped 0\n# todo 0\n" in text, "Incomplete TAP")
     return titles
+
+
+def required_logs(meta):
+    files = ordered(meta["files"])
+    require(files in {FILES, ROW_FILES}, "Unreviewed scope")
+    expected = {"output.log", "observed.txt", "assertions.jsonl", "cases.jsonl"}
+    conditions = {"tests/" + name for name in meta["files"]}.intersection(meta["probes"])
+    # Only the plan set contains condition probes. The two organization
+    # files have detailed cases but no condition driver of their own.
+    require(
+        meta["probes"] and conditions == (PLAN_PROBES if files == FILES else set()),
+        "Changed condition coverage",
+    )
+    if files == FILES:
+        expected.add("conditions.jsonl")
+    return expected
 
 
 def verify_files(lab, meta):
@@ -60,7 +112,7 @@ def verify_files(lab, meta):
         require(digest(lab / path) == meta[key], "Changed " + key)
     require((lab / "snapshot").read_text() == meta["snapshot"], "Changed snapshot")
     logs = log_digests(lab)
-    require(len(logs) == 5, "Missing log")
+    require(logs.keys() == required_logs(meta), "Missing or unexpected log")
     cases = {}
     read_cases(lab, meta, cases)
     require(cases, "No detailed results")
@@ -76,23 +128,25 @@ def original(lab):
     raw = (lab / "run.json").read_text()
     meta = json.loads(raw)
     require(meta["suite"] == "history" and meta["exitCode"] == 1, "Expected full red history input")
-    require(ordered(meta["files"]) == FILES and not meta["engineOverride"], "Unexpected scope")
+    files = ordered(meta["files"])
+    require(files in {FILES, ROW_FILES} and not meta["engineOverride"], "Unexpected scope")
+    red, signature = (RED, TITLES) if files == FILES else (ROW_RED, ROW_TITLES)
     require(verify_files(lab, meta) == meta["logs"], "Changed parent evidence")
-    titles = tap((lab / "output.log").read_text(), RED)
-    require(ordered(titles) == TITLES, "Unexpected full test list")
+    titles = tap((lab / "output.log").read_text(), red)
+    require(ordered(titles) == signature, "Unexpected full test list")
     require(not any(not (lab / "tests" / name).is_file() for name in meta["files"]), "Missing test file")
     return meta, {
         "kind": "partialReplay",
         "parent": checksum(raw),
         "reader": checksum(Path(__file__).read_text()),
         "original": digest(lab / "original"),
-        "excluded": RED,
-        "selected": [s for s in titles if s not in RED],
+        "excluded": red,
+        "selected": [s for s in titles if s not in red],
     }
 
 
 def replay(parent, meta, selection):
-    lab = Path(tempfile.mkdtemp(prefix="w19-replay-", dir=parent.parent))
+    lab = Path(tempfile.mkdtemp(prefix="fe11-replay-", dir=parent.parent))
     print(lab.name, flush=True)
     for path in ("original", "run", "tests", "tools"):
         shutil.copytree(parent / path, lab / path, symlinks=True, ignore=shutil.ignore_patterns(".vite"))
@@ -127,7 +181,9 @@ def main():
     require(evidence == {**selection, "logs": verify_files(lab, meta)}, "Changed replay manifest")
     require(selection["original"] == digest(lab / "original"), "Changed observer input")
     require(tap((lab / "output.log").read_text(), {}) == selection["selected"], "Changed selection")
-    print("W19 partial replay 179/179. Parent remains 179/183.")
+    n = len(selection["selected"])
+    total = n + len(selection["excluded"])
+    print(f"Independent replay {n}/{n}. Parent remains {n}/{total}.")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,21 @@ from pathlib import Path
 # Marker file, test path, source-line substitutions, replacement V references.
 GOAL_READY = "; await p.locator('.progress-body dd').first().waitFor()"
 REVIEWS = [
+    # The first history read can still be in flight when the active rows
+    # appear. Arm the expiry at the requested scan so it cannot remove the
+    # scan button before the explicit click. Test the earlier 401 separately.
+    (
+        "features/catalog/useCatalogCoordinator.ts",
+        "shared.test.mjs",
+        {
+            10: (
+                "controls.expireOnRead = api + '/' + endpoint",
+                "await p.route('**/api/v2/targets/*/scan', r => { "
+                "controls.expireOnRead = api + '/' + endpoint; return r.fallback() }, { times: 1 })",
+            ),
+        },
+        {},
+    ),
     # The FE11 async component loads after the isolated fixture mount returns.
     # Begin controlling the clock only after the goal usage has rendered.
     (
@@ -20,8 +35,23 @@ REVIEWS = [
             n: (line, line + GOAL_READY)
             for n, line in (
                 (28, "await progress(p, { thread: { tokenUsage: { total: { totalTokens: 987 } } } })"),
+                (69, "await progress(p)"),
                 (104, "await progress(p, { goal: { tokensUsed: 38 } })"),
+                (157, "await progress(p)"),
             )
+        },
+        {},
+    ),
+    # The archive options are rendered by a lazy panel. Keep the five
+    # values and their original order checks after the select is mounted.
+    (
+        "features/lifecycle/SessionBatchPanel.vue",
+        "probes-early-menu.test.mjs",
+        {
+            118: (
+                "const select = field(p, '批量操作')",
+                "const select = field(p, '批量操作'); await select.waitFor()",
+            ),
         },
         {},
     ),

@@ -32,7 +32,7 @@ import { useDialogLoader } from '../shared/ui/dialogLoader'
 import WorkspaceModal from '../shared/ui/WorkspaceModal.vue'
 import type { ManagementTab } from './ManagementPanel.vue'
 import { identityPort } from '../adapters/v2/identity'
-import { TutorialPanel } from '../features/tutorial'
+import { loadTutorialPanel } from '../features/tutorial'
 import { useWebSession } from '../auth/useWebSession'
 
 const adapter = new ApiV2Adapter()
@@ -87,11 +87,20 @@ const SessionWorkspace = defineAsyncComponent({
 })
 // A hidden slot must not fetch the management views. Reuse the loaded
 // component within this workspace and cancel a pending open when it closes.
+function panelFailed() {
+  workspace.value?.showToast('管理面板加载失败，请刷新页面后重试。')
+}
 const ManagementPanel = useDialogLoader(
   () => managementPanel.value === 'targets' || managementPanel.value === 'users',
   () => import('./ManagementPanel.vue'),
   closeManagementPanel,
-  () => workspace.value?.showToast('管理面板加载失败，请刷新页面后重试。'),
+  panelFailed,
+)
+const TutorialPanel = useDialogLoader(
+  () => managementPanel.value === 'tutorial',
+  loadTutorialPanel,
+  closeManagementPanel,
+  panelFailed,
 )
 // Vue forwards the async component ref to its loading and error shells too.
 // Neither shell owns a prompt library or can receive notification navigation.
@@ -195,6 +204,7 @@ function clearScope() {
   managementPanel.value = null
   managementLocked.value = false
   ManagementPanel.value = undefined
+  TutorialPanel.value = undefined
 }
 // A copied invitation may change only the fragment of an already open login
 // page. Handle that navigation as well as a fresh page load, without retaining
@@ -336,10 +346,14 @@ const backdropEvents = backdropDismiss(closeAccount)
       />
     </template>
     <template #connections="{ mobile, enroll }">
-      <TutorialPanel v-if="managementPanel === 'tutorial'" :mobile="mobile" @close="closeManagementPanel" />
+      <TutorialPanel
+        v-if="managementPanel === 'tutorial' && TutorialPanel"
+        :mobile="mobile"
+        @close="closeManagementPanel"
+      />
       <ManagementPanel
         :enroll="enroll"
-        v-else-if="ManagementPanel && auth?.identity && account"
+        v-else-if="managementPanel !== 'tutorial' && ManagementPanel && auth?.identity && account"
         :panel="managementPanel"
         :mobile="mobile"
         :identity="auth.identity"

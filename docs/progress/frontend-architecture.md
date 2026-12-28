@@ -25,6 +25,10 @@ FE11 对应清单 `da458a80`、产品 `d2da14d9`。FE0 至 FE10 的[历史记录
 
 ## 接口与依赖
 
+[按需面板](../../frontend/src/shared/ui/dialogLoader.ts)将组件代码缓存和打开意图分开。工作台同时启动管理菜单和直达任务的加载，预览本身不读取任务数据。已加载菜单中的任务入口也必须经过同一个加载器。用户取消、切换选择或失去原入口后，不允许过期结果启动详情请求。设置、操作记录、教程和菜单编辑同样保留等待时的关闭途径。加载错误、失焦和主动再次打开分别验证，见 [R26](frontend-fe11-repairs.md#fe117-第二轮回归后补修)。
+
+第三轮冻结前，工作台单文件仍有 2,611 行，顶层 409 个绑定、31 个函数、9 个 watch，直接运行依赖 56 个。它承担多类视图的装配，也还负责协调失效顺序。Vue 和 TypeScript 共 412 个本地脚本文件，运行依赖 763 条，计入类型共 1,322 条，均无循环。静态图不能反映回调的先后约束，后续应优先按状态所有者维护，避免仅移动代码。
+
 工作计划的[数据适配](../../frontend/src/adapters/v2/tasks.ts)保留上报编号和失败说明，[详情读取](../../frontend/src/application/queries/taskDetails.ts)负责作用域、取消和临时故障，[本轮请求](../../frontend/src/application/commands/usePlanRequest.ts)区分消息回执、方案回复与清单上报。[阶段规则](../../frontend/src/domain/planStages.ts)核对轮次、内容和进度。[浮窗](../../frontend/src/features/tasks/PlanWindow.vue)管理拖动和键盘调整，[尺寸存储](../../frontend/src/shared/browser/planSize.ts)只记宽高。[视图加载](../../frontend/src/features/tasks/useTaskView.ts)与详情读取并行，计划工具、目标与子智能体按当前区域分别加载。
 
 [审批卡片](../../frontend/src/features/interactions/InteractionPanel.vue)只接收可用的快捷同意按钮，交给[焦点工具](../../frontend/src/features/interactions/interactionFocus.ts)核验可见性、编辑和遮挡状态。[卡片切换](../../frontend/src/features/interactions/useDockFocus.ts)传递来源，[目录列表](../../frontend/src/features/catalog/sessionListStore.ts)在待处理行提到前面后核对原按钮是否仍存在。焦点操作不提交答案。

@@ -58,3 +58,50 @@ for engine in chromium firefox webkit; do
   node --test --test-concurrency=3 scripts/frontend_acceptance/{fe11_dock_anchor,fe11_catalog_highlight,rejected_binding,plan_contracts}.mjs scripts/frontend_acceptance/{fe11_retry_preflight,plan_hints,plan_readback}.mjs scripts/frontend_acceptance/plan_idle.mjs frontend/tests/workspace/{delivery-boundaries,operation-receipts,drag-steps,session-preferences}.mjs
 done
 ```
+
+## 第二轮与复查
+
+`34380fa04542ec65e09ce2c3708034159b007399` 的构建与冻结前逐文件相同。三内核对照 [首轮原始摘要](frontend-fe11-first.jsonl) 和 [第二轮原始摘要](frontend-fe11-second.jsonl)，在同一快照下以每套两进程执行。第二轮增加了 5 个工作台用例，每内核 687 项。原题名顺序、失败位置、各内核范围和摘要由 [复核工具](../../scripts/frontend_acceptance/fe11_browser_audit.py) 核对。对存在未通过的完整运行，该工具输出差异并返回 1。
+
+| 套件 | 内核 | 通过 | 失败 | 跳过 | 共计 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 历史 | Chromium | 1,447 | 9 | 0 | 1,456 |
+| 历史 | Firefox | 1,448 | 8 | 0 | 1,456 |
+| 历史 | WebKit | 1,446 | 9 | 1 | 1,456 |
+| 工作台 | Chromium | 687 | 0 | 0 | 687 |
+| 工作台 | Firefox | 684 | 0 | 3 | 687 |
+| 工作台 | WebKit | 684 | 0 | 3 | 687 |
+| 合计 | 全部 | 6,396 | 26 | 7 | 6,429 |
+
+- 34 个首轮失败中 15 个转绿，19 个仍失败，18 个停止点也相同。原通过题有 7 个在第二轮失败。15 个新增实例通过，7 个跳过仍无该项环境证据。
+- 26 个失败包括 W19 的 4 个旧题与 W08 的 2 个旧题各乘三内核、W18-618 监听器统计三次、`delivery-scope.test.mjs` 三次、Chromium 归档选项未挂载一次、WebKit 401 抢在扫描前返回一次。两份摘要均保留旧用例。详见[第二轮整改](frontend-fe11-repairs.md#fe117-第二轮回归后补修)。
+- 修复观测器后，保留相同的第二轮构建和测试注册表，`decisions-cards.test.mjs` 三内核各 28/28。Chromium 的 25 个计划相关文件和 2 个行菜单文件原始结果分别 179/183、20/22。按完整题名、固定顺序、失败堆栈与实际错误文本匹配的[独立重放](../../scripts/frontend_acceptance/fe11_history_replay.py)分别 179/179、20/20。额外通过仅用于对应已执行的题名。父运行保留红项。
+- 原始观察不能由通过率换算成 W 状态。还需逐条核对谁作断言、断言结果、作用域、后端以及原生端的实际响应。
+
+### 第三轮冻结前
+
+2026-12-29 完成 R24 至 R27 的代码与工具调整。主线产品目录、接口和后端保持一致。再次从锁定依赖构建，HTML SHA-256 为 `37231a72c4c675058c8ba6f1777ae572687d752d20666f26b03b2166394ab62d`。
+
+| 检查 | 结果 |
+| --- | --- |
+| 工程检查 | 上述 16 个 npm 入口全部成功。身份预算 16 处 18 次，架构 412 文件、11 项用例，适配器外直接请求导入 0。原始快照、清单、账本、Ruff 及验收工具 148 项通过 |
+| 完整预算 | `nonTerminalWithoutTasksRaw` 1,447,467/1,449,521，`workspaceWithControllers` 196,499/200,000。原 `composerStatusRaw` 与 `transcriptStore` 仍只有 7 及 10 字节余量 |
+| 分包、操作历史及目录失效 | 三内核各 26/26、5/5、1/1。首屏 401 固定在活跃行已可操作时注入。另跑 `shared.test.mjs` 各 8/8，28 个断言位置 |
+| 计划容量、审批输入、行高亮、目录时钟和监听器 | Chromium 与 WebKit 各 24/24，Firefox 23/24。在 `fe11_catalog_highlight.mjs:156` 等待项目 B 的快捷面板超时，独立复跑三次各 2/2，尚未确认原因。保持原超时与窗口唯一性断言 |
+| 计划视口及原生滚动对照 | Chromium、WebKit 各 5/5，Firefox 3/5。W19-038 默认布局三内核均通过。强制 html 可滚动时 Firefox 外层从 240 变至 880 或 0，主线和分支都出现。纯 HTML 的 fixed 和 nested 各自有 auto 正控，contain 与 none 在 Firefox 仍穿透。未据此推断真实设备结果 |
+
+第三轮冻结前的追加复验命令如下。各次保留退出码和 TAP，特别是独立原生滚动对照。扫描题的准备条件在临时副本中适配，历史清单与原文件不动。
+
+```bash
+export PYTHONPATH=backend:tests:scripts
+.venv/bin/python -B scripts/frontend_acceptance/fe11_browser_audit.py
+for engine in chromium firefox webkit; do
+  export PLAYWRIGHT_BROWSER="$engine"
+  node --test --test-concurrency=2 scripts/frontend_acceptance/{fe11_panel_recovery,fe11_task_load_recovery}.mjs frontend/tests/workspace/{session-menu-loading,operation-history}.mjs
+  node --test scripts/frontend_acceptance/fe11_record_recovery.mjs
+  node --test scripts/frontend_acceptance/fe11_catalog_expiry.mjs
+  .venv/bin/python -B scripts/frontend_acceptance/run_browser.py --suite history --jobs 2 --cases --conditions --match shared.test.mjs
+  node --test --test-concurrency=1 scripts/frontend_acceptance/{fe11_plan_controls,fe11_plan_capacity,fe11_approval_input,fe11_catalog_highlight,fe11_catalog_batch,fe11_directory_clock,fe11_listener_probe}.mjs
+  node --test --test-concurrency=1 scripts/frontend_acceptance/{fe11_plan_viewport,fe11_scroll_compare}.mjs
+done
+```

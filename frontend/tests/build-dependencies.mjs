@@ -120,6 +120,48 @@ test('large application chunks share frequent keys without changing member acces
   assert.deepEqual(before.run(), [128, 128, 17, 130, 130, 131, 2, undefined, '.value', true])
   assert.deepEqual(after.run(), before.run())
   assert.ok(after.size < before.size)
+  // Exercise the workspace keys together, including getter counts, optional
+  // chains and a cancellation during a read. The API wire keys are unchanged.
+  const workspace = `
+    export default function run() {
+      let reads = 0
+      const session = {
+        value: 0, thread: { content: 'draft', status: 'draft', disabled: false },
+        scope: { epoch: 3 }, state: 'pending',
+        signal: { get aborted() { return ++reads > 50 } }
+      }
+      ${`if (!session.signal.aborted && !session.thread.disabled &&
+              session.thread.content === session.thread.status && session.state === 'pending')
+             session.value += session.scope.epoch;
+      `.repeat(80)}
+      return [reads, session.value, session?.scope.epoch, session.thread?.content, JSON.stringify(session.thread)]
+    }
+  `
+  const packed = await render(workspace)
+  for (const key of [
+    'scope',
+    'epoch',
+    'thread',
+    'signal',
+    'aborted',
+    'status',
+    'disabled',
+    'content',
+    'state',
+  ])
+    assert.ok(packed.includes(JSON.stringify(key)), key)
+  assert.ok(packed.includes('session?.scope') && packed.includes('?.content'))
+  const original = await compile(workspace)
+  const minified = await compile(packed)
+  assert.deepEqual(original.run(), [
+    80,
+    150,
+    3,
+    'draft',
+    '{"content":"draft","status":"draft","disabled":false}',
+  ])
+  assert.deepEqual(minified.run(), original.run())
+  assert.ok(minified.size < original.size)
   assert.equal(await render('const local = ref.value'), undefined)
   assert.equal(await render('ref?.value;'.repeat(300)), undefined)
   assert.equal(await plugin.renderChunk(source, { moduleIds: ['third-party'] }, {}), undefined)
