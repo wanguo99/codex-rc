@@ -126,3 +126,35 @@ bash scripts/test-rust-native.sh "$RUST_BINARY"
 - W12-095 首读真实 404，错误行和选择同时撤下，仍可打开另一会话。W12-093 的初版翻页夹具曾移除全部请求头，Rust Chromium 一次未通过。[修订后](../../scripts/frontend_acceptance/expired_session_fixture.mjs)保留设备及其他原头，仅清空游标 GET 的临时登录 Cookie，收到真实 401 后在 H027 复查时撤销浏览器临时登录。双端 12 场均回到登录且只发一次游标请求。该操作故意控制浏览器身份，不代表生产会话自然过期。
 - 另补[重开](../../scripts/frontend_acceptance/reopen_pair.mjs)、[菜单修订](../../scripts/frontend_acceptance/menu_revision_pair.mjs)、[通知](../../scripts/frontend_acceptance/notification_retry_pair.mjs)与[搜索重试](../../scripts/frontend_acceptance/search_retry_pair.mjs)双端各 21 场，Python 156 条检查涉 26 个 W，Rust 114 条涉 19 个 W。H090 首次交付中断后只重试相同的只读查询一次。Rust 占位保留查询，未伪造命中。窄屏 WebKit 的 Python 独立复测有 2/4 次在打开搜索时报告页面尺寸错误，4 次业务断言都到达。已在主线与本次构建复现，留给 FE10.3 单独复验。
 - WebKit 历史拖动用例曾在移出落点后、切只读前读到旧占位序号。后续位移由 [rowDrag](../../frontend/src/shared/browser/rowDrag.ts) 合并到动画帧。[运行副本](../../scripts/frontend_acceptance/fixtures.py)按原 tick 等待渲染，再验证序号、只读切换提示和两个写入数为零。Chromium、Firefox 各 1 次，WebKit 连续 3 次，每次 7 项、68 个断言位置均通过。
+
+### 同号操作和批次隔离
+
+三内核的历史工作台均完整通过 215 个文件、1,456 项用例。Chromium、Firefox、WebKit 分别到达 6,522、6,523、6,516 个断言位置，以各自完整通过的运行计算。浏览器条件造成的行数差异不换算为 W 数。
+
+[手动核对](../../scripts/frontend_acceptance/receipt_targets_pair.py)在 `c8adad8b` 上两端各 30 场、66 条检查，覆盖 W21-012、014、074、075。控制相同的临时操作号和原始会话号，在两个授权目标分别发出一次合成消息，延后 H066、H068 或 H069 的交付。已核对授权范围、未决操作和另一目标日志。
+
+[并发对照](../../scripts/frontend_acceptance/receipt_parallel_pair.mjs)另核 W21-102、159。在首个目标的真实 H068 响应到达、尚未交付时，观察第二目标发起的自动查询，随后仅核对第二目标。人工打开记录产生的读取不计入自动查询。两份前端构建分别配对 Python 和 Rust，使用三内核桌面和窄屏，共四组各 12 场。
+
+| 前端 | 两个目标的操作号 | 第二个目标自动 H068 | H069 后第一个目标的请求 | 严格断言 |
+|---|---|---:|---|---:|
+| `c8adad8b` | 异号 | 1 | 有效 | 12/12 |
+| `c8adad8b` | 同号 | 0 | 取消 | 0/12 |
+| `28491b41` | 异号 | 1 | 有效 | 12/12 |
+| `28491b41` | 同号 | 1 | 有效 | 12/12 |
+
+旧版在检查自动次数时失败，取消状态取自此前的独立观察。所有场次均保留第一目标未决记录和第二目标新草稿，各目标各发送一次，只有一次人工核对。
+
+[操作日志](../../frontend/src/application/commands/operationJournal.ts)及[会话管理](../../frontend/src/workspace/lifecycleStore.ts)用原目标、连接代次、会话和规范化操作号定位单笔核对。批次按原目标、连接代次和原批次号恢复，再按会话定位成员。[界面](../../frontend/src/features/lifecycle/useSessionBatch.ts)仅在同一作用域使用本地标题。HTTP 原始编号、存储字段和新代次授权复查不变。
+
+- [领域测试](../../frontend/tests/commercial-ui/domain.test.mjs)新增 6 项。旧版 6 项均失败，修复后含原有 14 项共 20 项通过。涵盖重载后自动读取、手动取消、同号批次重建、按成员保留和释放、同号单笔与批次分别调度。另核对跨目标批次标题。历史测试仅在其单一批次的上下文解析原始批次号，仍检查成员顺序和权限。
+- 三内核各通过 79 项操作测试、15 项回执相关历史用例和 30 项工作台用例。类型、格式、构建、架构、资源预算、领域、会话列表、运行时、会话、交互、身份协调和静态入口检查通过。Chromium 另通过身份基线和交互性能。
+- 用 `28491b416216c146552cc6ae17bc95fee5014705` 分别构建两个 Linux 单文件，Python 48,915,008 字节，SHA-256 `2390a434b1d536cdf92afb6dfb052a4cdc5b5556c8bd98d753d5cfb53cb49da8`。Rust 16,998,264 字节，SHA-256 `931a0341437251ee8f2a3b5338ef80e24edec0197e890a60ccb5fc9709b7ea5d`，构建时 18 项单测通过。只用于隔离验收。
+- 两个单文件与 Python ASGI 在每种内核分别通过相同 46 条入口检查。111 份公开文件的清单摘要为 `bfdfe6c1f87a1a5242a8ca073c068ba6e9319df2a6747c9d3b321781c2611510`，79 份 Brotli 和 79 份 gzip 的合并摘要为 `af2795ce3426c4cc24fd9d7329d65839539972a9ed9a110eae155b7f2480035a`。
+
+### 权威回读和偏好变更
+
+下列证据属于 `c8adad8b`，只计对应视口与实际输入。
+
+- [目录和搜索过期](../../scripts/frontend_acceptance/catalog_expiration_pair.mjs)、[筛选排序](../../scripts/frontend_acceptance/catalog_slots_pair.mjs)、[排序回执](../../scripts/frontend_acceptance/catalog_receipts_pair.mjs)和[勿扰修订](../../scripts/frontend_acceptance/catalog_mutes_pair.mjs)双端各 24 场，Python 189 条检查涉及 22 个 W，Rust 108 条涉及 9 个。W08-111 至 113、W09-039 分别对 H045、H052、H080、H090 核对临时登录缺失、401、H027 复查和没有重发。W09-201 只计 Chromium 触摸长按，另两核窄屏鼠标单列。
+- W09-226 至 238 先确认 Python 的 H114 返回成功，再仅修改交付给前端的回执副本，检查实际 H073 与原响应一致且只有一次写入。Rust 原请求已拒绝，不制造成功。另在回执交付前撤销一个合成目标，回读只查存续目标。W09-093 的 Python 两设备经历三次 H016，延迟中间的读取，第三次修订后以最新读取为准。Rust 拒绝完整偏好，另一端重开无新值。
+- [侧栏和主题](../../scripts/frontend_acceptance/rail_theme_pair.mjs)、[菜单键盘](../../scripts/frontend_acceptance/menu_keys_pair.mjs)和[设置事件](../../scripts/frontend_acceptance/event_settings_pair.mjs)双端各 9 场。Python 123 条检查涉及 33 个 W，Rust 102 条涉及 26 个。包含失败保护和占位路径。
