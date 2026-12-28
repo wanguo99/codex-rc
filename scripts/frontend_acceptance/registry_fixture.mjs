@@ -46,8 +46,8 @@ async function fixture(touch, run, permit = () => false) {
     hasTouch: touch,
   })
   context.setDefaultTimeout(10000)
-  let blocked = 0,
-    errors = 0
+  let blocked = 0
+  const errors = []
   const writes = []
   await context.route('**/*', (route) => {
     const req = route.request()
@@ -68,13 +68,24 @@ async function fixture(touch, run, permit = () => false) {
     return route.continue()
   })
   const page = await context.newPage()
-  page.on('pageerror', () => errors++)
+  page.on('pageerror', (error) => errors.push(errorCategory(error)))
   await run(page, writes, touch ? (el) => el.tap() : (el) => el.click())
-  if (errors || blocked) report.boundary = { errors, blocked }
-  check('FE3.account.scope', !errors && !blocked, '只向隔离服务发出预期写请求，页面没有未捕获错误')
+  if (errors.length || blocked) report.boundary = { errors: errors.length, blocked, categories: errors }
+  check('FE3.account.scope', !errors.length && !blocked, '只向隔离服务发出预期写请求，页面没有未捕获错误')
   await context.close()
   device = previous
 }
+function errorCategory(error) {
+  // Store only a fixed category. Browser messages can include sensitive input.
+  return ['TypeError', 'AbortError', 'ReferenceError', 'SyntaxError'].includes(error.name)
+    ? error.name
+    : /ResizeObserver loop/i.test(error.message)
+      ? 'resize'
+      : /Load failed|NetworkError|Failed to fetch/i.test(error.message)
+        ? 'load'
+        : 'other'
+}
+
 async function fillNew(page, replacement) {
   for (const label of ['新密码', '确认新密码']) await field(page, label).fill(replacement)
 }

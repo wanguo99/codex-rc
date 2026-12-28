@@ -16,7 +16,7 @@ import {
   stage,
 } from './interaction_pair.mjs'
 
-const { family, section, rows } = JSON.parse(process.env.RC_TEST_APPROVAL_SERIES)
+const { family, section, rows } = JSON.parse(process.env.RC_TEST_APPROVAL_SERIES ?? '{}')
 const labels = {
   accept: '允许本次',
   acceptForSession: '本会话内允许',
@@ -48,7 +48,7 @@ const cases = new Set()
 
 // Observe only the application's requests that start in this explicit action
 // and precede the matching H092 POST. Never substitute a fixture read.
-function observe(peer, displayed) {
+function observe(peer, displayed, expectedPosts = 1) {
   const { base, path, thread, target, epoch } = peer
   const url = path + '/interactions/' + encodeURIComponent(displayed.key) + '/responses'
   const reads = new Map([
@@ -109,7 +109,7 @@ function observe(peer, displayed) {
   return async () => {
     peer.page.off('request', track)
     const verified = new Set(await Promise.all(jobs))
-    return post === 1 && [...reads.values()].every(([name]) => verified.has(name))
+    return post === expectedPosts && [...reads.values()].every(([name]) => verified.has(name))
   }
 }
 
@@ -332,4 +332,6 @@ async function verify(a, b) {
     '共 ' + delivered + ' 次明确决定，原始响应逐条匹配。无自动回答、重复写或首端代答',
   )
 }
-await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))
+export { observe, switchInline, pace, inline, noExtra }
+if (process.argv[1] === import.meta.filename)
+  await pair(() => client(false, (a) => client(narrow, (b) => verify(a, b))))

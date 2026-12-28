@@ -198,7 +198,12 @@ def main():
     observer.write_text(
         observer.read_text().replace("process.env.NODE_V8_COVERAGE", "process.env.RC_ASSERT_DIR")
     )
-    env.update(RC_ASSERT_DIR=str(lab), NODE_OPTIONS=f"--import={observer.as_uri()}")
+    async_observer = observer.with_name("observe-async.mjs")
+    shutil.copyfile(Path(__file__).with_name(async_observer.name), async_observer)
+    env.update(
+        RC_ASSERT_DIR=str(lab),
+        NODE_OPTIONS=f"--import={observer.as_uri()} --import={async_observer.as_uri()}",
+    )
     files = []
     if args.suite == "history" or (
         args.suite == "workspace" and (args.priority or args.match or args.owner or args.jobs > 1)
