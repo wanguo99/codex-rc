@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from pair_evidence import ENGINES, PAIR_ARCHIVES, Scenario, matches, resources, summarize, variants, w_ids
-from review_pairs import pair_index, verify_assertion, verify_pairs, verify_prerequisite
+from review_pairs import pair_index, verify_assertion, verify_browser_links, verify_pairs, verify_prerequisite
 from run_pairs import command, select
 
 
@@ -26,6 +26,33 @@ def observation(item="W18-712", input_mode="touch"):
 
 
 class PairTests(unittest.TestCase):
+    def test_independent_ui_branches_keep_their_own_test_snapshot(self):
+        snapshot = dict(commit="product", testCommit="ui", stage="FE10.7")
+        paired = dict(snapshot, testCommit="service")
+        key = "W04-006"
+        refs = {key: ["ui:2", "ui:3"]}
+        evidence = dict(
+            stage="FE10.7", previous="original", boundaries=refs[key], testCommit="ui", references=refs[key]
+        )
+        old = dict(evidence=dict(references=["original"]))
+        progress = {key: dict(updates=[old, dict(commit="product", evidence=evidence)])}
+
+        def verify():
+            return verify_browser_links(snapshot, paired, refs, progress, "boundaries")
+
+        self.assertEqual(verify(), refs)
+        evidence["references"] = ["pair:2"]
+        with self.assertRaisesRegex(ValueError, key):
+            verify()
+        evidence.update(observed={"python": ["webkit"]}, testCommit="service")
+        self.assertEqual(verify(), refs)
+        evidence["boundaries"] = ["ui:2"]
+        with self.assertRaisesRegex(ValueError, key):
+            verify()
+        paired["commit"] = "other"
+        with self.assertRaisesRegex(ValueError, "builds differ"):
+            verify()
+
     def test_search_focus_cannot_stand_in_for_layout_or_a_rust_gate(self):
         python = Scenario("find_quota_pair", "python", ("--narrow",))
         rust = Scenario("find_quota_pair", "rust", ("--narrow",))

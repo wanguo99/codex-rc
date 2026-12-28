@@ -12,10 +12,12 @@ from case_assertions import case_lines, filename
 from check_ledger import PHASES, check_archive, git_tree, read_rows
 from hits import original
 from matrix import INVENTORY, PROGRESS, ROOT, index, matrix, require, validate
-from pair_evidence import LAYOUT, PAIRED_STAGES, PANELS, SERVICES, SHORT
+from pair_evidence import FINAL, FOCUS_BUILD, LAYOUT, PAIRED_STAGES, PANELS, SERVICES, SHORT
+from review_boundaries import BOUNDARIES, PANEL, SWIPE, boundary_index
 from review_focus import FOCUS, verify_focus
-from review_pairs import verify_pairs
+from review_pairs import verify_browser_links, verify_pairs
 from review_probes import DELIVERY, ENGINES, NOTICES, early_groups
+from rust_gap_closure import verify_gates
 
 SUPPLEMENT = PROGRESS.with_name("frontend-fe10-1.jsonl")
 STATUSES = {"已验证通过", "部分验证", "存在功能差距", "仅静态核对", "环境受限", "测试异常"}
@@ -233,15 +235,24 @@ def review(pair_stage="FE10.2"):
     # targeted runs are verified even when looking up a different stage.
     paired_runs = {}
     focus = {}
+    boundaries = {}
     for stage, paths in PAIRED_STAGES.items():
         archives = {path: read_rows(path) for path in paths}
+        browser = None
         if stage == "FE10.3":
             focus = verify_focus(
                 read_rows(FOCUS), archives[LAYOUT][0], archives[PANELS][0], archives[SHORT][0], progress
             )
-        paired_runs[stage] = verify_pairs(
-            archives, progress, stage, focus=focus if stage == "FE10.3" else None
-        )
+            browser = focus
+        elif stage == "FE10.7":
+            ui = read_rows(BOUNDARIES)
+            require({PANEL, SWIPE} <= git_tree(ui[0]["testCommit"]), "Missing UI test sources")
+            boundaries = verify_browser_links(
+                ui[0], archives[FOCUS_BUILD][0], boundary_index(ui), progress, "boundaries"
+            )
+            browser = boundaries
+            verify_gates(archives[FINAL], progress)
+        paired_runs[stage] = verify_pairs(archives, progress, stage, browser=browser)
     pairs = paired_runs[pair_stage]
     counts = Counter(
         ref.removeprefix("replacement:") for _, case, _ in owned.values() for ref in case["checks"]
@@ -274,6 +285,8 @@ def review(pair_stage="FE10.2"):
             item["supplement"] = extra[k]
         if k in focus:
             item["focus"] = focus[k]
+        if k in boundaries:
+            item["boundaries"] = boundaries[k]
         if k in pairs:
             item["pairs"] = pairs[k]
             item["pairStage"] = pair_stage

@@ -10,11 +10,10 @@ import json
 import re
 
 from matrix import INVENTORY, PROGRESS, index, require
-from pair_evidence import ENGINES, PAIR_ARCHIVES, SERVICES, Scenario, read_reports, variants, w_ids
+from pair_evidence import ENGINES, FINAL, PAIR_ARCHIVES, SERVICES, Scenario, read_reports, variants, w_ids
 from rust_prerequisite_audit import EXPECTED, audit
 
 
-FINAL = PROGRESS.with_name("frontend-fe10-7.jsonl")
 ENTRY = "gap_boundaries_pair"
 DIRECT = {"W01-003", "W01-004", "W04-022"}
 # One actual condition can block several later W. Keep the observed input, too.
@@ -100,6 +99,21 @@ def boundary_cases(records):
         cases[case.backend] = found
     require(cases.keys() == set(SERVICES), "Missing Python or Rust boundary report")
     return cases
+
+
+def verify_gates(records, progress):
+    """Each withheld action must point to its own gate, even when two share a report."""
+    rust = boundary_cases(records)["rust"]
+    for gate, keys in GATES.items():
+        marker = f"FE107.{gate}.blocked"
+        reference = rust[marker][0]["reference"]
+        expected = dict(reference=reference, id=marker, scope=SCOPES[marker])
+        for key in keys:
+            evidence = [u["evidence"] for u in progress[key]["updates"] if u["evidence"]["stage"] == "FE10.7"]
+            require(
+                len(evidence) == 1 and evidence[0].get("rustPrerequisite") == expected,
+                f"Missing or misattributed Rust boundary {key}",
+            )
 
 
 def supplement(results, records):

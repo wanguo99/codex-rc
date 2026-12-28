@@ -6,6 +6,7 @@ import subprocess
 
 from matrix import INVENTORY, PROGRESS, ROOT, require
 from pair_evidence import ENGINES
+from review_pairs import verify_browser_links
 
 FOCUS = PROGRESS.with_name("frontend-fe10-3-focus.jsonl")
 TESTS = (
@@ -75,25 +76,4 @@ def verify_focus(archive, old, panels, new, progress):
         for path in TESTS
     }
     refs = focus_index(rows, sources)
-    linked = set()
-    for key, item in progress.items():
-        for n, update in enumerate(item["updates"]):
-            evidence = update["evidence"]
-            if "focus" not in evidence:
-                continue
-            require(
-                n > 0
-                and key in refs
-                and key not in linked
-                and evidence["stage"] == snapshot["stage"]
-                and update["commit"] == snapshot["commit"]
-                and evidence["testCommit"]
-                == (new["testCommit"] if evidence.get("observed") else snapshot["testCommit"])
-                and evidence["previous"] == item["updates"][n - 1]["evidence"]["references"][0]
-                and evidence["focus"] == refs[key]
-                and (evidence.get("observed") or evidence["references"] == refs[key]),
-                f"Focus evidence mismatch for {key}",
-            )
-            linked.add(key)
-    require(linked == refs.keys(), "Unlinked focus case")
-    return refs
+    return verify_browser_links(snapshot, new, refs, progress, "focus")

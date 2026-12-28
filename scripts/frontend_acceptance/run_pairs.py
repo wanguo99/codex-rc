@@ -9,6 +9,7 @@ Examples (from the repository root after building frontend/dist):
   python3 -B scripts/frontend_acceptance/run_pairs.py --layout --id W12-278 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --panels --id W24-470 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --short --id W24-596 --list
+  python3 -B scripts/frontend_acceptance/run_pairs.py --final --id W04-022 --list
   python3 -B scripts/frontend_acceptance/run_pairs.py --id W18-712 --backend python
   python3 -B scripts/frontend_acceptance/run_pairs.py --rust-binary "$RUST_BINARY" --jobs 3
 """
@@ -26,9 +27,12 @@ import tempfile
 from matrix import ROOT, require
 from pair_evidence import (
     ARCHIVE,
+    BADGE_BUILD,
     DEADLINES,
     DRAFTS,
     ENGINES,
+    FINAL,
+    FOCUS_BUILD,
     LAYOUT,
     PANELS,
     RECEIPTS,
@@ -149,6 +153,9 @@ def main():
         ("--layout", LAYOUT, "Use the layout and keyboard regression build"),
         ("--panels", PANELS, "Use the build with responsive panel focus and deferred management"),
         ("--short", SHORT, "Use the follow-up build for short desktop viewports"),
+        ("--final", FINAL, "Use the post-migration build for final regression and refusal checks"),
+        ("--focus", FOCUS_BUILD, "Use the final follow-up build with dialog focus recovery"),
+        ("--badges", BADGE_BUILD, "Use the follow-up build with verified pending badges"),
     ):
         versions.add_argument(option, dest="archive", action="store_const", const=path, help=description)
     parser.add_argument(

@@ -17,12 +17,16 @@ DEADLINES = PROGRESS.with_name("frontend-fe10-2-deadlines.jsonl")
 LAYOUT = PROGRESS.with_name("frontend-fe10-3.jsonl")
 PANELS = PROGRESS.with_name("frontend-fe10-3-panels.jsonl")
 SHORT = PROGRESS.with_name("frontend-fe10-3-short.jsonl")
+FINAL = PROGRESS.with_name("frontend-fe10-7.jsonl")
+FOCUS_BUILD = PROGRESS.with_name("frontend-fe10-7-focus.jsonl")
+BADGE_BUILD = PROGRESS.with_name("frontend-fe10-7-badges.jsonl")
 # Most recent observations first. Keep an earlier result when later
 # targeted runs did not repeat every branch for the same W.
 PAIR_ARCHIVES = (DEADLINES, DRAFTS, RECEIPTS, ARCHIVE)
 PAIRED_STAGES = {
     "FE10.2": PAIR_ARCHIVES,
     "FE10.3": (SHORT, PANELS, LAYOUT),
+    "FE10.7": (BADGE_BUILD, FOCUS_BUILD, FINAL),
 }
 ENGINES = ("chromium", "firefox", "webkit")
 SERVICES = ("python", "rust")

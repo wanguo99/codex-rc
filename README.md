@@ -131,6 +131,7 @@ codex resume --remote 'unix://' SESSION_ID
 | [配置与运维参考](docs/deployment-reference.md) | 完整配置、凭据、迁移、备份及回退 |
 | [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。Linux 单文件内置发行公钥和版本检测，默认每天提示。托管服务可由获授权管理员选择手动或自动升级 |
 | [架构与协议参考](docs/architecture-overview.md) | App Server、API 及事件契约 |
+| [前端工作台架构](docs/progress/frontend-architecture.md) | 会话状态归属、接口适配与[测试入口](docs/testing.md#前端) |
 | [项目反馈](docs/support-tickets.md) | 提交问题与隐私说明 |
 | [消息时间线设计与进展](docs/conversation-timeline-design.md) | 发送回显、历史分页、切换缓存与断线恢复 |
 | [完整文档索引](docs/index.md) | 开发计划、架构设计、验证及维护记录 |

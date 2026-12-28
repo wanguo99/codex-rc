@@ -141,7 +141,34 @@ def verify_prerequisite(archives, direct, item):
     )
 
 
-def verify_pairs(archives, progress, stage="FE10.2", *, focus=None):
+def verify_browser_links(snapshot, paired, refs, progress, field):
+    """Bind browser branches to one update, without inferring any service was reached."""
+    require(snapshot["commit"] == paired["commit"], "Browser and pair builds differ")
+    linked = set()
+    for key, item in progress.items():
+        for n, update in enumerate(item["updates"]):
+            evidence = update["evidence"]
+            if field not in evidence:
+                continue
+            test = paired["testCommit"] if evidence.get("observed") else snapshot["testCommit"]
+            require(
+                n > 0
+                and key in refs
+                and key not in linked
+                and evidence["stage"] == snapshot["stage"]
+                and update["commit"] == snapshot["commit"]
+                and evidence["testCommit"] == test
+                and evidence["previous"] == item["updates"][n - 1]["evidence"]["references"][0]
+                and evidence[field] == refs[key]
+                and (evidence.get("observed") or evidence["references"] == refs[key]),
+                f"{field} evidence mismatch for {key}",
+            )
+            linked.add(key)
+    require(linked == refs.keys(), f"Unlinked {field} case")
+    return refs
+
+
+def verify_pairs(archives, progress, stage="FE10.2", *, browser=None):
     """Check one stage without inheriting any observations from another build or phase."""
     paths = PAIRED_STAGES[stage]
     require(archives.keys() == set(paths), "Missing paired build")
@@ -173,7 +200,7 @@ def verify_pairs(archives, progress, stage="FE10.2", *, focus=None):
         for index, entry in enumerate(item["updates"]):
             evidence = entry["evidence"]
             if evidence["stage"] == stage:
-                if focus and key in focus and key not in refs:
+                if browser and key in browser and key not in refs:
                     require(
                         "observed" not in evidence and "rustPrerequisite" not in evidence,
                         f"Browser-only case cannot supply a service observation for {key}",

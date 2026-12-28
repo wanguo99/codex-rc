@@ -5,7 +5,7 @@ import unittest
 
 from matrix import INVENTORY
 from pair_evidence import ENGINES
-from rust_gap_closure import DIRECT, ENTRY, GATES, MODES, SCOPES, supplement
+from rust_gap_closure import DIRECT, ENTRY, GATES, MODES, SCOPES, supplement, verify_gates
 
 
 def case(backend):
@@ -44,6 +44,18 @@ def case(backend):
 
 
 class FinalAuditTests(unittest.TestCase):
+    def test_withheld_actions_use_the_correct_gate_even_in_one_report(self):
+        progress = {}
+        for row in supplement(self.rows, self.archive):
+            extra = row["supplement"]
+            if "rustPrerequisite" in extra:
+                evidence = dict(stage="FE10.7", rustPrerequisite=extra["rustPrerequisite"])
+                progress[row["id"]] = dict(updates=[dict(evidence=evidence)])
+        verify_gates(self.archive, progress)
+        progress["W03-015"] = progress["W03-033"]
+        with self.assertRaisesRegex(ValueError, "W03-015"):
+            verify_gates(self.archive, progress)
+
     def setUp(self):
         self.rows = [dict(id=key, kind="unlinked") for key in sorted(DIRECT.union(*GATES.values()))]
         self.archive = [
