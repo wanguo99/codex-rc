@@ -1,5 +1,34 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-05"></a>
+## 2026-12-28 · P2-05 接入快照与历史续读
+
+`d66cb52` 对应 351–373。本批 21 项已实现，F09-052 和 F16-040 部分实现。累计复核 373 项，347 项已实现，26 项部分实现。942 项中还有 595 项未完整实现。回退点 `9a1bcae`，使用同版本的 Rust 私有状态快照。
+
+- P2-04 的自动扫描可能在手动测试前先完成一次。把测试线程改成在首次扫描后才出现，再核对两端同一次接入。元数据和轮次按两次实际响应序号分界，重复消息仅展示一次。接入时，文件补丁和快照冲突或动作异常均禁用接受选项，合成测试只读取待办。常态补丁、目标及用量更新、最终方案和步骤仍需 P3、P4 联验。
+- 只在最新原生页缺时钟时，按同轮的最近聊天和用户项批量补读，最多两个 ID。异常或缺失保持未知。已确认的页外置顶复用当前接入摘要，移除或隔离时不复用。WSS 选中会话仅取已核验主线程，发送前再次对照实例和版本。任务取消及异常断开均释放设备和前台可见状态，原生接入仍可复用。
+- 历史预取最多补两轮，限制 12 次条目请求、2 MiB 和单次 2 秒。一次扫描共享 4 秒额度。合成 4 个慢会话只发出两次条目请求，四个会话均已接入。大帧重试保持原位置，单项失败按 4、2、1 停止。超时或断链保留可用后缀、实时增量和待办。缺失、错轮或重复数据不扩展到未核验的范围。
+- H108 分别验证归档和普通入口。同一位置按投影和偏好修订合并，不接受无效游标借用结果。35 项先读 30 项，再补 5 项后才切轮。H090 和 H095 分别验证初始游标的空值与省略。修复连字及切罗基文大小写处理，合成时钟验证 900 秒搜索期限，实测 100 页、20 项和 8 秒上限。原版浏览器先搜 6 项再继续，慢目标不阻塞其他目标。未穷举 Unicode 版本差异或等长词命中锚点。
+- H102、H103 验证普通与归档书签、重复追尾、丢回执及双设备同版并发。另一设备在原生核验期间关闭同步，旧请求收到 `READING_SYNC_DISABLED`，再开启后原位置仍在。旧页迟到和刷新用原版前端模拟，H016 仅受支持的设置子集可提交，全量菜单仍返回 422，保留给 P5。
+- Linux x64 格式、Clippy、225 项 Rust 单测与构建、schema、Ruff、Prettier、20 项工具测试、146 项原版 Python 测试、原版前端 124 项及补充 7 项、三项身份检查通过。下列 38 组隔离脚本按列明场景通过，断网原生双客户端验证 19 个 HTTP 操作。配对检查退出 2，仅已登记的 H016 和 H114。Windows x64 与 Zig 辅助 Apple Silicon 主程序和测试交叉构建通过，两平台实机及官方 Apple SDK 仍缺。下一批 P2-06 核验实时窗口、活动、重试、单条原文和阅读锚点。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_catalog_events test_catalog_queries test_commercial_runtime_events test_history_channel test_history_loading test_personal_sync test_read_pressure test_reference_features test_session_history test_sessions
+for t in catalog_attachment history_continuation history_warm attachment_patches live_scope workspace_selection search_edges search_bounds history_pages catalog_pages reading_position workspace_frames workspace_events serial_messages attachment_order catalog_allowlist catalog_admission shared_reads history_channel control diagnostics account_transition bindings intent final_guard limits admission online read_samples late receipt_races notice shutdown device_switch connection_retire; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_scan_supervision.py "$RC" --dist "$DIST" --case events --case retire --case unsubscribe --case created --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --case isolation --case staging --case preview --case subscriptions --diagnostics
+(cd frontend && node --test --test-concurrency=3 tests/{reading-positions,session-list-store}.mjs tests/workspace/{catalog-availability,catalog-search,personal-sync,reading}.mjs)
+node --test --test-concurrency=3 scripts/rust_{history_search_browser,reading_reopen,history_demand}.mjs
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p2-04"></a>
 ## 2026-12-28 · P2-04 目录刷新与历史首屏
 
