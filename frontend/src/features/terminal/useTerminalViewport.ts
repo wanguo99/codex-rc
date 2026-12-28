@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, type Ref, useTemplateRef } from 'vue'
 import { media } from '../../shared/browser/media'
 
 /** Geometry, native viewport changes and the compact history marker have
@@ -12,8 +12,8 @@ export function useTerminalViewport(
   blur: () => void,
   signal: AbortSignal,
 ) {
-  const host = ref<HTMLElement>()
-  const frame = ref<HTMLElement>()
+  const host = useTemplateRef<HTMLElement>('host')
+  const frame = useTemplateRef<HTMLElement>('frame')
   const maximized = ref(false)
   let observer: ResizeObserver
   let animation = 0

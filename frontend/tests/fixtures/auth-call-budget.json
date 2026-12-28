@@ -14,5 +14,5 @@
   "features/catalog/useCatalogCoordinator.ts :: readTarget :: recovery-call": 2,
   "features/lifecycle/useSessionManagement.ts :: copyManaged :: sensitive-recheck": 1,
   "workspace/SessionWorkspace.vue :: verifyClipboard :: sensitive-recheck": 1,
-  "features/terminal/TerminalPane.vue :: resumeSession :: sensitive-recheck": 1
+  "features/terminal/useTerminalInput.ts :: resumeSession :: sensitive-recheck": 1
 }

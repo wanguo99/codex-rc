@@ -20,6 +20,13 @@ const rows = computed(() => {
     return shift.value ? ['[]{}<>^%+=', '_~\\|:;`#$', '?!&*(),"'] : ['1234567890', '#":;()$&@', ".,?!'|_="]
   return shift.value ? ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM.'] : ['qwertyuiop', 'asdfghjkl', 'zxcvbnm.']
 })
+const bottom = [
+  ['/'],
+  ['-'],
+  [' ', '空格', 'space'],
+  ['系统键盘', '', 'special switcher'],
+  ['回车', '', 'enter'],
+]
 const shortcuts = {
   read: ['Esc', 'Tab', '↑', '↓', '回车', '命令键盘', '系统键盘'],
   command: ['Esc', 'Tab', 'Ctrl', '←', '↑', '↓', '→'],
@@ -125,13 +132,16 @@ function press(key: string) {
         <button type="button" class="special" :disabled="disabled" @click="toggleSymbols">
           {{ symbols ? 'ABC' : '123' }}
         </button>
-        <button type="button" :disabled="disabled" @click="press('/')">/</button>
-        <button type="button" :disabled="disabled" @click="press('-')">-</button>
-        <button type="button" class="space" :disabled="disabled" @click="press(' ')">空格</button>
-        <button type="button" class="special switcher" :disabled="disabled" @click="emit('change', 'system')">
-          系统键盘
+        <button
+          v-for="[key, label, style] in bottom"
+          :key="key"
+          type="button"
+          :class="style"
+          :disabled="disabled"
+          @click="press(key)"
+        >
+          {{ label || key }}
         </button>
-        <button type="button" class="enter" :disabled="disabled" @click="press('回车')">回车</button>
       </div>
     </div>
   </div>

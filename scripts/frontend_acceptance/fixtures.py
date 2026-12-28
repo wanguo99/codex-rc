@@ -639,6 +639,17 @@ def adapt(tests: Path):
                 "assert.ok(await prompt.isVisible()); assert.deepEqual(binary, []); "
                 "await button(prompt, '取消').click(); await gone(prompt)",
             )
+        if path.name == "terminal-events.test.mjs" and engine == "firefox":
+            # Gecko constructs a DataTransfer even for clipboardData: null.
+            # W23-336 needs the absent object, with all valid copies untouched.
+            dispatch = "start.dispatchEvent(event)"
+            if text.count(dispatch) != 1 or "clipboardData: kind === 'no-data' ? null" not in text:
+                raise ValueError("Review terminal copy fixture")
+            text = text.replace(
+                dispatch,
+                "if (kind === 'no-data') Object.defineProperty(event, 'clipboardData', {value:null}); "
+                + dispatch,
+            )
         if path.name == "terminal-fixture.mjs" and engine == "firefox":
             # Firefox discards DataTransfer from a constructed ClipboardEvent.
             # Give the isolated synthetic paste the same bytes as other engines.

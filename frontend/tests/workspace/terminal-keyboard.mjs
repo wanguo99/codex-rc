@@ -233,3 +233,79 @@ test('terminal keyboard: single-row viewing, narrow screen, landscape and termin
     await check([])
     assert.ok(controls.some((m) => m.type === 'resize' && m.rows < controls[0].rows))
   }))
+
+test('W23-649,659: a retired clipboard success is silent but a denial still has a visible explanation', () =>
+  mobileTerminal(async ({ page, tap, check, panel, focused }) => {
+    await page.evaluate(() => {
+      window.reads = 0
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          readText: () =>
+            new Promise((resolve, reject) => {
+              window.reads++
+              window.settleRead = (denied) =>
+                denied ? reject(new Error('fixture denial')) : resolve('fixture')
+            }),
+        },
+      })
+    })
+    await tap('粘贴', '系统键盘')
+    assert.equal(await focused(), true)
+    await page.evaluate(() => window.settleRead(false))
+    await check([])
+    assert.equal(await panel.locator('.notice,.paste').count(), 0)
+    await tap('粘贴', '命令键盘')
+    assert.equal(await focused(), false)
+    await page.evaluate(() => window.settleRead(true))
+    const explanation = panel.getByText('剪贴板不可用，请使用系统复制或粘贴。', { exact: true })
+    await explanation.waitFor()
+    assert.equal(await explanation.isVisible(), true)
+    assert.equal(await page.evaluate(() => window.reads), 2)
+    await check([])
+  }))
+
+test('W23-157–159,665,668–670: native composition shields the candidate and consumes the final text once', () =>
+  mobileTerminal(async ({ page, panel, tap, check, native, focused }) => {
+    await page.evaluate(() => {
+      window.reads = 0
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          readText: async () => {
+            window.reads++
+            return 'fixture'
+          },
+        },
+      })
+    })
+    await tap('系统键盘')
+    await native.evaluate((el) => {
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      el.value = 'ce'
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+      const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      Object.defineProperty(key, 'keyCode', { value: 229 })
+      el.dispatchEvent(key)
+    })
+    await tap('粘贴', '回车', '命令键盘', '收起键盘')
+    const consumed = await native.evaluate((el) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'fixture' } })
+      return !el.dispatchEvent(event)
+    })
+    assert.equal(consumed, true)
+    assert.equal(await focused(), true)
+    assert.equal(await native.inputValue(), 'ce')
+    assert.equal(await panel.locator('.paste').count(), 0)
+    assert.equal(await page.evaluate(() => window.reads), 0)
+    await check([])
+    await native.evaluate((el) => {
+      el.value = '测'
+      el.dispatchEvent(new InputEvent('input', { inputType: 'insertFromComposition', bubbles: true }))
+      el.dispatchEvent(new CompositionEvent('compositionend', { data: '测', bubbles: true }))
+    })
+    await check(['测'])
+    assert.equal(await native.inputValue(), '')
+    assert.equal(await page.evaluate(() => window.reads), 0)
+  }))

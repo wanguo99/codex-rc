@@ -6,7 +6,8 @@ import type { TerminalPort, TerminalHandshake } from '../../ports/terminal'
 import FullscreenIcon from '../../shared/ui/FullscreenIcon.vue'
 import TerminalKeyboard from './TerminalKeyboard.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { terminalResumeCommand, type ResumeEndpoint } from '../../terminalResume'
+import type { ResumeEndpoint } from '../../terminalResume'
+import { useTerminalInput } from './useTerminalInput'
 import type { SessionRef } from '../../domain/scope'
 import type { TerminalSlot } from '../../domain/session'
 import {
@@ -55,26 +56,20 @@ const replacement = computed(() => {
 const error = ref('')
 const note = ref('')
 const confirmSystemPaste = defineModel<boolean>('confirmSystemPaste', { required: true })
-const skipPrompt = ref(false)
-const preview = ref('')
-const snapshot = ref<string>()
-const output = ref<HTMLTextAreaElement>()
-const needsReview = (text: string) => /[\r\n\u2028\u2029]|[\x00-\x08\x0b-\x1f\x7f]/.test(text)
-// Paste and resume share the same input stream. Either operation, a later
-// keystroke or a keyboard switch retires any earlier asynchronous input.
-let inputVersion = 0
-const { term, fit, attach } = createTerminalRenderer()
+const renderer = createTerminalRenderer()
+const { term, fit } = renderer
 const previous = document.activeElement
 const lifecycle = new AbortController()
-const { host, frame, maximized, compact, placement, historyEntry, pop, layout, drag } = useTerminalViewport(
+const viewport = useTerminalViewport(
   props.page,
   hidden,
   fit,
-  dismissControls,
+  () => dismissControls(),
   minimize,
   () => term.blur(),
   lifecycle.signal,
 )
+const { maximized, compact, placement, historyEntry, pop, layout, drag } = viewport
 const errors: Record<string, string> = {
   credentials: '没有可用的 SSH 登录凭据，请在连接管理中核对。',
   capacity: '终端连接数或请求频率已达上限。',
@@ -103,267 +98,39 @@ const { inspecting, inspectionError, stopInspection, receiveInspection, refreshT
     disconnect,
     emit,
   })
-const modifier = ref('')
-const keyboardMode = ref<'read' | 'command' | 'system'>('read')
-const management = ref(false)
-const keys: Record<string, string> = {
-  'Ctrl+C': '\x03',
-  Esc: '\x1b',
-  Tab: '\t',
-  Home: '\x1b[H',
-  End: '\x1b[F',
-  退格: '\x7f',
-  '←': '\x1b[D',
-  '↑': '\x1b[A',
-  '↓': '\x1b[B',
-  '→': '\x1b[C',
-}
-function input(data: string) {
-  const key = modifier.value
-  modifier.value = ''
-  if (key === 'Ctrl' && (data === 'v' || data === 'V')) {
-    void clipboard(false, false)
-    return
-  }
-  if (key === 'Ctrl' && /^[A-Za-z@[\]\\^_]$/.test(data)) data = String.fromCharCode(data.charCodeAt(0) & 31)
-  if (key === 'Alt') data = '\x1b' + data
-  send(new TextEncoder().encode(data))
-  if (data === '\r') keyboard.value?.blur()
-}
-function virtualEnter() {
-  // Never submit a partial IME candidate or open the soft keyboard just to close it.
-  if (composing || commitTimer !== undefined) return
-  modifier.value = ''
-  flushKeyboard()
-  input('\r')
-  if (!compact.value) focus()
-}
-function shortcut(key: string) {
-  if (!canType() || composing || commitTimer !== undefined) return
-  if (key === '回车') return virtualEnter()
-  if (key === 'Ctrl' || key === 'Alt') {
-    inputVersion++
-    modifier.value = modifier.value === key ? '' : key
-    return
-  }
-  if (key === 'Ctrl+C') modifier.value = ''
-  input(keys[key] ?? key)
-}
-const keyboard = ref<HTMLTextAreaElement>()
-let composing = false
-let commitTimer: number | undefined
-
-// Keep native touch selection on the rendered rows. A visual wrap isn't a shell newline.
-function copyRows(event: ClipboardEvent) {
-  const rows = host.value?.querySelector('.xterm-rows')
-  const selection = window.getSelection()
-  if (!compact.value || !rows || !event.clipboardData || !selection?.rangeCount || selection.isCollapsed)
-    return
-  const range = selection.getRangeAt(0)
-  if (!rows.contains(range.startContainer) || !rows.contains(range.endContainer)) return
-  const buffer = term.buffer.active
-  const parts: string[] = []
-  for (const [index, row] of Array.from(rows.children).entries()) {
-    if (!range.intersectsNode(row)) continue
-    const piece = range.cloneRange()
-    if (!row.contains(range.startContainer)) piece.setStart(row, 0)
-    if (!row.contains(range.endContainer)) piece.setEnd(row, row.childNodes.length)
-    if (parts.length && !buffer.getLine(buffer.viewportY + index)?.isWrapped) parts.push('\n')
-    parts.push(piece.toString())
-  }
-  if (!parts.length) return
-  event.clipboardData.setData('text/plain', parts.join(''))
-  event.preventDefault()
-  event.stopPropagation()
-}
-// Give the OS first chance to show its selection handles and Copy menu.
-let holdTimer: number | undefined
-let held = false
-function cancelHold() {
-  clearTimeout(holdTimer)
-}
-function startHold(event: TouchEvent) {
-  held = false
-  cancelHold()
-  if (!compact.value || event.touches.length !== 1) return
-  const { clientX: x, clientY: y } = event.touches[0]
-  const row = (event.target as Element).closest('.xterm-rows > div')
-  if (!row) return
-  holdTimer = window.setTimeout(() => {
-    held = true
-    const selection = window.getSelection()
-    if (!selection?.isCollapsed || props.blocked || hidden.value || !compact.value || !row.isConnected) return
-    const range = document.caretRangeFromPoint?.(x, y)
-    if (!range || !row.contains(range.startContainer)) return
-    selection.removeAllRanges()
-    selection.addRange(range)
-    selection.modify('move', 'backward', 'word')
-    selection.modify('extend', 'forward', 'word')
-  }, 650)
-}
-function preserveSelection(event: MouseEvent) {
-  if (!compact.value) {
-    // Expose the selection before the browser hit-tests the context menu.
-    const field = term.textarea
-    if (event.button === 2 && field?.offsetParent && term.hasSelection()) {
-      const rect = field.offsetParent.getBoundingClientRect()
-      Object.assign(field.style, {
-        left: event.clientX - rect.left - 10 + 'px',
-        top: event.clientY - rect.top - 10 + 'px',
-        width: '20px',
-        height: '20px',
-        zIndex: '1000',
-      })
-      field.value = term.getSelection()
-      field.focus({ preventScroll: true })
-      field.select()
-    }
-    return
-  }
-  // A compatibility mouse event after touchend would collapse the new selection.
-  if (held || document.activeElement === keyboard.value) event.preventDefault()
-  event.stopPropagation()
-}
-function canType() {
-  return ready.value && !hidden.value && !props.blocked && !preview.value && snapshot.value === undefined
-}
-function switchKeyboard(mode: typeof keyboardMode.value) {
-  if (!compact.value || !canType() || composing || commitTimer !== undefined) return
-  inputVersion++
-  management.value = false
-  modifier.value = ''
-  keyboardMode.value = mode
-  if (mode === 'system') {
-    // Focus synchronously inside this gesture. No focus changes on a terminal tap or shortcut.
-    resetKeyboard()
-    keyboard.value?.focus({ preventScroll: true })
-  } else keyboard.value?.blur()
-}
-function dismissControls() {
-  inputVersion++
-  management.value = false
-  keyboardMode.value = 'read'
-  modifier.value = ''
-  keyboard.value?.blur()
-  resetKeyboard()
-}
-function toggleManagement() {
-  if (composing || commitTimer !== undefined) return
-  const open = !management.value
-  dismissControls()
-  management.value = open
-}
-function nativeBlur() {
-  if (keyboardMode.value === 'system') keyboardMode.value = 'read'
-  resetKeyboard()
-}
-function resetKeyboard() {
-  clearTimeout(commitTimer)
-  commitTimer = undefined
-  composing = false
-  if (keyboard.value) keyboard.value.value = ''
-}
-function nativeActive() {
-  return keyboardMode.value === 'system' && document.activeElement === keyboard.value && canType()
-}
-function flushKeyboard() {
-  const field = keyboard.value
-  if (!field || composing || !nativeActive()) return
-  const text = field.value
-  field.value = ''
-  if (!text) return
-  if (/[\r\n\x00-\x1f\x7f\u2028\u2029]/.test(text)) paste(text)
-  else input(text)
-}
-function beginComposition() {
-  if (compact.value && !nativeActive()) return
-  // Composition begins before the first committed character reaches send().
-  inputVersion++
-  composing = true
-}
-function commitComposition() {
-  if (!composing) return
-  composing = false
-  if (!compact.value) return // xterm commits desktop input itself.
-  // WebKit and Chromium deliver the final input on different sides of compositionend.
-  commitTimer = window.setTimeout(() => {
-    commitTimer = undefined
-    flushKeyboard()
-  }, 0)
-}
-function nativeInput(e: Event) {
-  if (!(e as InputEvent).isComposing && commitTimer === undefined) flushKeyboard()
-}
-function beforeInput(e: InputEvent) {
-  if (!nativeActive() || composing || e.isComposing) return
-  if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') {
-    // A non-cancelable edit will arrive through input. Consume it there only.
-    if (!e.cancelable) return
-    const text = e.dataTransfer?.getData('text/plain') || e.data
-    if (!text) return
-    e.preventDefault()
-    paste(text)
-    return
-  }
-  const code = (
-    {
-      deleteContentBackward: '\x7f',
-      deleteContentForward: '\x1b[3~',
-      insertLineBreak: '\r',
-      insertParagraph: '\r',
-    } as Record<string, string>
-  )[e.inputType]
-  if (code && e.cancelable) {
-    e.preventDefault()
-    if (commitTimer !== undefined) return
-    flushKeyboard()
-    input(code)
-  }
-}
-function nativeKey(e: KeyboardEvent) {
-  if (!nativeActive() || composing || e.isComposing || e.keyCode === 229) return
-  const code = (
-    {
-      Enter: '\r',
-      Backspace: '\x7f',
-      Escape: keys.Esc,
-      Tab: keys.Tab,
-      ArrowUp: keys['↑'],
-      ArrowDown: keys['↓'],
-      ArrowLeft: keys['←'],
-      ArrowRight: keys['→'],
-    } as Record<string, string>
-  )[e.key]
-  if (code) {
-    e.preventDefault()
-    if (commitTimer !== undefined) return
-    flushKeyboard()
-    input(code)
-  } else if (e.ctrlKey && !e.metaKey && /^[a-z]$/i.test(e.key)) {
-    e.preventDefault()
-    input(String.fromCharCode(e.key.charCodeAt(0) & 31))
-  }
-}
+const {
+  actions,
+  skipPrompt,
+  preview,
+  snapshot,
+  keyboardMode,
+  modifier,
+  management,
+  resuming,
+  focus,
+  dismissControls,
+  retireInput,
+  screenEvents,
+  fieldEvents,
+  paneEvents,
+} = useTerminalInput(props, renderer, channel, viewport, {
+  ready,
+  hidden,
+  note,
+  confirmSystemPaste,
+  signal: lifecycle.signal,
+})
 // Toolbar presses must not blur a live input or commit an IME candidate.
 function preserveFocus(event: Event) {
   event.preventDefault()
-}
-function focus() {
-  if (snapshot.value !== undefined || hidden.value || props.blocked || preview.value) return
-  if (compact.value) {
-    if (document.activeElement !== keyboard.value) frame.value?.focus({ preventScroll: true })
-  } else term.focus()
 }
 function restoreFocus() {
   if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
 }
 function hide() {
   stopInspection()
-  cancelHold()
-  snapshot.value = undefined
-  dismissControls()
+  retireInput()
   hidden.value = true
-  preview.value = ''
   term.blur()
 }
 function minimize() {
@@ -382,10 +149,7 @@ function show() {
 defineExpose({ show, hide })
 function close() {
   stopInspection()
-  cancelHold()
-  snapshot.value = undefined
-  dismissControls()
-  preview.value = ''
+  retireInput()
   channel.close()
 }
 function endCurrent() {
@@ -421,42 +185,15 @@ function fail(code: string) {
   note.value = ''
   close()
 }
-const resuming = ref(false)
 watch(
   () => props.blocked,
   (blocked) => {
     if (!blocked) return
     stopInspection()
-    cancelHold()
-    dismissControls()
+    retireInput(false)
     term.blur()
   },
 )
-async function resumeSession() {
-  const id = props.resumeId
-  if (!id || !canType() || resuming.value || composing || commitTimer !== undefined) return
-  modifier.value = ''
-  const ws = channel.token()
-  const version = ++inputVersion
-  const valid = () => channel.token() === ws && canType() && props.resumeId === id && version === inputVersion
-  const signal = AbortSignal.timeout(12000)
-  resuming.value = true
-  try {
-    const command = terminalResumeCommand(id, await props.readEndpoint(signal))
-    if (!valid() || !(await props.verifySensitive(signal)) || !valid()) return
-    send(new TextEncoder().encode(command + '\r'))
-    keyboard.value?.blur()
-    if (!compact.value) focus()
-  } catch {
-    if (valid()) note.value = '无法获取恢复命令，请检查连接后重试。'
-  } finally {
-    resuming.value = false
-  }
-}
-function send(bytes: Uint8Array) {
-  inputVersion++
-  if (canType() && channel.write(bytes)) note.value = ''
-}
 function connect(defaultDirectory = false) {
   if (channel.token()) return
   if (props.blocked) return disconnect()
@@ -500,125 +237,8 @@ function receive(msg: TerminalUpdate) {
   } else if (msg?.type === 'idle') note.value = '一分钟后将因无输入断开'
   else fail(msg?.code ?? 'connection')
 }
-function paste(text: string, fromButton = false) {
-  if (!canType() || !text || composing || commitTimer !== undefined) return
-  inputVersion++
-  modifier.value = ''
-  if (text.length > 262144) {
-    note.value = '粘贴内容过长，请分段粘贴。'
-    return
-  }
-  const enter = fromButton && props.terminalPasteEnter && !/[\r\n]$/.test(text)
-  if (!fromButton && confirmSystemPaste.value && needsReview(text)) {
-    skipPrompt.value = false
-    preview.value = text
-    term.blur()
-    void nextTick(() => frame.value?.querySelector<HTMLButtonElement>('.paste button')?.focus())
-  } else writePaste(text, enter)
-}
-function writePaste(text: string, enter: boolean) {
-  if (!text || !ready.value || props.blocked || hidden.value) return
-  term.paste(text)
-  // The Enter key must be outside xterm's bracketed paste sequence.
-  if (enter) input('\r')
-}
-function preserveSystemPaste(e: KeyboardEvent) {
-  // Let the browser deliver a single paste event. Sending ^V to the PTY first
-  // would quote the leading ESC of the shell's bracketed paste sequence.
-  if (
-    !e.altKey &&
-    (((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'v' || e.code === 'KeyV')) ||
-      (e.shiftKey && e.key === 'Insert'))
-  )
-    e.stopPropagation()
-}
-function onPaste(e: ClipboardEvent) {
-  e.preventDefault()
-  e.stopImmediatePropagation()
-  if (e.target === keyboard.value && !nativeActive()) return
-  paste(e.clipboardData?.getData('text/plain') ?? '')
-}
-function confirmPaste(mode: 'cancel' | 'send') {
-  const text = preview.value
-  preview.value = ''
-  if (mode === 'send' && text && ready.value && !props.blocked && !hidden.value) {
-    writePaste(text, false)
-    if (skipPrompt.value) confirmSystemPaste.value = false
-  }
-  void nextTick(focus)
-}
-// Freeze the rendered buffer only. Preserve hard line breaks, not xterm's soft wraps.
-function selectOutput() {
-  dismissControls()
-  term.blur()
-  note.value = ''
-  const buffer = term.buffer.active
-  const lines: string[] = []
-  for (let i = 0; i < buffer.length; i++) {
-    const line = buffer.getLine(i)
-    if (!line) continue
-    if (i && !line.isWrapped) lines.push('\n')
-    lines.push(line.translateToString(!buffer.getLine(i + 1)?.isWrapped))
-  }
-  snapshot.value = lines.join('').replace(/\n+$/, '')
-  void nextTick(() => {
-    const el = output.value
-    if (el) el.scrollTop = el.scrollHeight
-  })
-}
-function returnToShell() {
-  snapshot.value = undefined
-  note.value = ''
-  void nextTick(() => {
-    layout()
-    focus()
-  })
-}
-async function clipboard(copy: boolean, fromButton = true) {
-  const ws = channel.token()
-  try {
-    if (copy) {
-      const el = output.value
-      const text = el ? el.value.slice(el.selectionStart, el.selectionEnd) : term.getSelection()
-      if (!el && !text) return selectOutput()
-      if (!text) {
-        note.value = '请先选中要复制的内容'
-        return
-      }
-      await navigator.clipboard.writeText(text)
-      note.value = '已复制'
-    } else {
-      if (!canType() || composing || commitTimer !== undefined) return
-      // Safari does not always focus a tapped button. Keep the terminal as the input target.
-      modifier.value = ''
-      focus()
-      const version = ++inputVersion
-      const text = await navigator.clipboard.readText()
-      if (
-        version !== inputVersion ||
-        !ws ||
-        channel.token() !== ws ||
-        !canType() ||
-        !frame.value?.contains(document.activeElement)
-      )
-        return
-      if (text) paste(text, fromButton)
-      else note.value = '剪贴板中没有文本。'
-    }
-  } catch {
-    note.value = '剪贴板不可用，请使用系统复制或粘贴。'
-  }
-}
 onMounted(() => {
-  attach(host.value!, compact, input, send, channel.resize, () => void clipboard(true))
   const options = { signal: lifecycle.signal }
-  window.addEventListener(
-    'blur',
-    () => {
-      modifier.value = ''
-    },
-    options,
-  )
   window.addEventListener(
     'pagehide',
     () => {
@@ -645,15 +265,9 @@ onBeforeUnmount(() => {
       :tabindex="compact ? -1 : undefined"
       class="ssh-terminal"
       :class="{ maximized: maximized && !compact, compact }"
-      @focusout="modifier = ''"
+      v-bind="paneEvents"
       :style="placement"
       :inert="blocked"
-      @compositionstart.capture="beginComposition"
-      @compositionend.capture="commitComposition"
-      @keydown.capture="preserveSystemPaste"
-      @keydown.stop
-      @keyup.stop
-      @paste.capture="onPaste"
     >
       <div class="terminal-content" :inert="!!preview">
         <header @pointerdown="drag">
@@ -665,7 +279,7 @@ onBeforeUnmount(() => {
             :aria-expanded="management"
             @pointerdown="preserveFocus"
             @mousedown="preserveFocus"
-            @click="toggleManagement"
+            @click="actions.toggleManagement()"
           >
             终端 {{ slotNumber }} <span aria-hidden="true">{{ management ? '▴' : '▾' }}</span>
           </button>
@@ -678,7 +292,7 @@ onBeforeUnmount(() => {
             :disabled="resuming"
             @pointerdown="preserveFocus"
             @mousedown="preserveFocus"
-            @click="resumeSession"
+            @click="actions.resumeSession()"
           >
             {{ compact ? '恢复' : '恢复会话' }}
           </button>
@@ -688,7 +302,7 @@ onBeforeUnmount(() => {
             :disabled="!ready"
             @pointerdown="preserveFocus"
             @mousedown="preserveFocus"
-            @click="clipboard(false)"
+            @click="actions.clipboard(false)"
           >
             粘贴
           </button>
@@ -719,9 +333,9 @@ onBeforeUnmount(() => {
         </header>
         <div v-if="snapshot !== undefined" class="tools">
           <span>{{ note || (compact ? '长按选字' : '拖动选字') }}</span>
-          <button type="button" @click="output?.select()">全选</button>
-          <button type="button" @mousedown="preserveFocus" @click="clipboard(true)">复制选中</button>
-          <button type="button" @click="returnToShell">返回终端</button>
+          <button type="button" @click="actions.selectAll()">全选</button>
+          <button type="button" @mousedown="preserveFocus" @click="actions.clipboard(true)">复制选中</button>
+          <button type="button" @click="actions.returnToShell()">返回终端</button>
         </div>
         <div v-else-if="!compact || management || error" class="terminal-options">
           <div v-if="compact && ready" class="manage-row">
@@ -745,7 +359,7 @@ onBeforeUnmount(() => {
               :disabled="!ready"
               @pointerdown="preserveFocus"
               @mousedown="preserveFocus"
-              @click="virtualEnter"
+              @click="actions.virtualEnter()"
             >
               回车
             </button>
@@ -792,21 +406,9 @@ onBeforeUnmount(() => {
           :value="snapshot"
           readonly
           spellcheck="false"
-          @keydown.esc.prevent="returnToShell"
+          @keydown.esc.prevent="actions.returnToShell()"
         ></textarea>
-        <div
-          v-show="snapshot === undefined"
-          ref="host"
-          class="screen"
-          @focusout="resetKeyboard"
-          @touchstart.passive="startHold"
-          @touchmove.passive="cancelHold"
-          @touchend="cancelHold"
-          @touchcancel="cancelHold"
-          @mousedown.capture="preserveSelection"
-          @copy.capture="copyRows"
-          @click="management = false"
-        ></div>
+        <div v-show="snapshot === undefined" ref="host" class="screen" v-bind="screenEvents"></div>
         <textarea
           v-if="compact && snapshot === undefined"
           ref="keyboard"
@@ -820,10 +422,7 @@ onBeforeUnmount(() => {
           :spellcheck="false"
           :disabled="!ready"
           tabindex="-1"
-          @input="nativeInput"
-          @beforeinput="beforeInput"
-          @keydown="nativeKey"
-          @blur="nativeBlur"
+          v-bind="fieldEvents"
         ></textarea>
         <TerminalKeyboard
           v-if="compact && snapshot === undefined"
@@ -831,8 +430,8 @@ onBeforeUnmount(() => {
           :mode="keyboardMode"
           :disabled="!ready"
           :modifier="modifier"
-          @change="switchKeyboard"
-          @press="shortcut"
+          @change="actions.switchKeyboard"
+          @press="actions.shortcut"
         />
         <div
           v-if="error || ((note || preferenceError) && snapshot === undefined)"
@@ -861,8 +460,8 @@ onBeforeUnmount(() => {
       <div
         v-if="preview"
         class="paste-backdrop"
-        @click.self="confirmPaste('cancel')"
-        @keydown.esc.prevent="confirmPaste('cancel')"
+        @click.self="actions.confirmPaste('cancel')"
+        @keydown.esc.prevent="actions.confirmPaste('cancel')"
       >
         <div role="dialog" aria-label="确认粘贴" class="paste">
           <strong>确认粘贴</strong>
@@ -870,8 +469,8 @@ onBeforeUnmount(() => {
           <pre dir="auto">{{ preview }}</pre>
           <div class="paste-actions">
             <label><input v-model="skipPrompt" type="checkbox" />不再提示</label>
-            <button type="button" @click="confirmPaste('cancel')">取消</button>
-            <button type="button" class="confirm" @click="confirmPaste('send')">原样发送</button>
+            <button type="button" @click="actions.confirmPaste('cancel')">取消</button>
+            <button type="button" class="confirm" @click="actions.confirmPaste('send')">原样发送</button>
           </div>
         </div>
       </div>
@@ -913,14 +512,18 @@ onBeforeUnmount(() => {
   border-radius: 0;
 }
 header,
-.tools {
+.tools,
+.inventory {
   display: flex;
+  gap: 6px;
+}
+header,
+.tools {
   align-items: center;
   padding: 4px 10px;
-  gap: 6px;
-  background: #192330;
 }
 header {
+  background: #192330;
   cursor: move;
   touch-action: none;
   user-select: none;
@@ -932,7 +535,8 @@ header strong,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tools {
+.tools,
+.inventory {
   font-size: 12px;
   color: #c4d0de;
   background: #141e2b;
@@ -950,13 +554,8 @@ header strong,
   color: #fff;
 }
 .inventory {
-  display: flex;
   align-items: flex-start;
-  gap: 6px;
-  background: #141e2b;
-  color: #c4d0de;
   padding: 0 10px 4px;
-  font-size: 12px;
 }
 .inventory details {
   min-width: 0;
@@ -984,14 +583,14 @@ header strong,
   box-sizing: border-box;
   resize: none;
   border: 0;
-  background: #101721;
-  color: #e2e9ef;
   font: 16px/1.4 monospace;
+}
+.copy-output,
+.paste pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  -webkit-user-select: text;
-  user-select: text;
-  -webkit-touch-callout: default;
+  background: #101721;
+  color: #e2e9ef;
 }
 .screen {
   flex: 1;
@@ -1056,16 +655,12 @@ header strong,
   font-size: 13px;
 }
 .paste pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
   margin: 0;
   overflow: auto;
   max-height: min(28dvh, 150px);
   min-height: 24px;
   padding: 9px;
   border-radius: 7px;
-  background: #101721;
-  color: #e2e9ef;
   font: 13px/1.5 monospace;
 }
 .paste-actions {
@@ -1164,6 +759,7 @@ header span {
 .compact .screen :deep(.xterm-rows) {
   pointer-events: auto;
 }
+.copy-output,
 .compact .screen :deep(.xterm-rows),
 .compact .screen :deep(.xterm-rows *) {
   -webkit-user-select: text;
