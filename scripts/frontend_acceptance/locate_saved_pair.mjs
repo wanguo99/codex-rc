@@ -13,12 +13,28 @@ import {
   check,
 } from './registry_fixture.mjs'
 
-function prepare() {
+function prepare(targets) {
   const send = window.fetch
   const { inject, id } = history.state?.testLocator ?? {}
+  // Only the login document has no saved locator. A late initial map can
+  // otherwise trigger a catch-up refresh while we inspect the second page.
+  const versions = !id && !history.state?.codexRcOpenSession && Promise.withResolvers()
+  if (versions) {
+    window.WebSocket = new Proxy(window.WebSocket, {
+      construct(W, args) {
+        const ws = new W(...args)
+        ws.addEventListener('message', (e) => {
+          const frame = JSON.parse(e.data)
+          if (frame.type === 'targets.changed' && frame.schemaVersion === 2) versions.resolve()
+        })
+        return ws
+      },
+    })
+  }
   window.denials = []
   window.fetch = function (input, init) {
     const url = new URL(input, location.href)
+    if (versions && url.href === targets) return versions.promise.then(() => send(input, init))
     const exact = url.pathname.endsWith('/threads') && url.searchParams.get('search') === id
     const reply = send(input, init)
     if (!exact || !inject) return reply
@@ -35,7 +51,7 @@ const saved = (page) => page.evaluate(() => history.state?.codexRcOpenSession)
 const frame = (page) =>
   page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 async function run(page, writes, activate) {
-  await page.addInitScript(prepare)
+  await page.addInitScript(prepare, api + 'targets')
   await page.goto(origin)
   const loaded = page.waitForResponse(api + 'targets')
   const { deviceId } = await login(page, 'admin', password, activate)
