@@ -87,8 +87,15 @@ for (const height of [viewport.height, 250])
         await button(menu, '排序全部操作').click()
         const order = () =>
           menu.locator('ol > li').evaluateAll((rows) => rows.map((row) => row.dataset.action))
-        const original = await order()
         const handle = menu.locator('.grip').first()
+        // The editor is mounted after the menu action. An empty snapshot
+        // cannot establish that cancellation restored the original order.
+        await handle.waitFor()
+        const original = await order()
+        assert.deepEqual(
+          original,
+          'pin rename mute copyId search details plan goal children copyResume unarchive delete'.split(' '),
+        )
         await down(page, handle)
         const steps = await handle.evaluate(async (el) => {
           const body = el.closest('.session-menu-body')

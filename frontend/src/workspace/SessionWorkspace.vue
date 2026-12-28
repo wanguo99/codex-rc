@@ -617,7 +617,12 @@ const commands = useCommands(
   },
   lifecycleScopeAvailable,
   previewAnswer,
+  suspendInput,
 )
+function suspendInput(scope: SessionRef, denied?: boolean) {
+  if (denied) denyLiveTarget(scope.target)
+  else reader.forget(scope)
+}
 const planMode = usePlanMode(
   commands,
   selected,
@@ -666,7 +671,8 @@ watch(
       changedBinding.value = undefined
       return reader.restoreSnapshot(scope)
     }
-    reader.forget(scope)
+    if (control && !control.permitted && !control.targetDenied) schedule()
+    suspendInput(scope, control?.targetDenied)
   },
 )
 const {

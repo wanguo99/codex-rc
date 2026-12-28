@@ -12,17 +12,14 @@ export function viewportBounds(mode: 'visual' | 'layout-scale' = 'visual') {
 
 export function observeViewport(update: () => void, scroll?: 'window' | 'capture') {
   const visual = window.visualViewport
-  const capture = scroll === 'capture'
-  window.addEventListener('resize', update)
-  if (scroll) window.addEventListener('scroll', update, { capture, passive: true })
-  visual?.addEventListener('resize', update)
-  visual?.addEventListener('scroll', update)
-  return () => {
-    window.removeEventListener('resize', update)
-    if (scroll) window.removeEventListener('scroll', update, capture)
-    visual?.removeEventListener('resize', update)
-    visual?.removeEventListener('scroll', update)
-  }
+  const binding = new AbortController()
+  const options = { signal: binding.signal }
+  window.addEventListener('resize', update, options)
+  if (scroll)
+    window.addEventListener('scroll', update, { ...options, capture: scroll === 'capture', passive: true })
+  visual?.addEventListener('resize', update, options)
+  visual?.addEventListener('scroll', update, options)
+  return () => binding.abort()
 }
 
 export function createFrameScheduler(update: () => void) {

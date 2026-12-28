@@ -111,6 +111,7 @@ onBeforeUnmount(() => {
 .status-strip {
   display: flex;
   align-items: start;
+  overflow-x: clip;
   gap: 1px 10px;
   min-width: 0;
   width: 100%;
@@ -138,13 +139,6 @@ onBeforeUnmount(() => {
   grid-column: 1;
   justify-self: start;
 }
-.status-wrapped .status-fold {
-  grid-column: 2;
-  display: grid;
-  place-items: center;
-  min-width: 30px;
-  padding: 3px;
-}
 .status-fold svg {
   width: 16px;
   height: 16px;
@@ -153,9 +147,15 @@ onBeforeUnmount(() => {
   grid-column: 1 / -1;
   justify-self: start;
 }
-.status-wrapped:not([data-measuring]) .status-row-secondary {
+.status-strip:not([data-measuring]) .status-row-secondary {
   flex-wrap: wrap;
   row-gap: 0;
+}
+/* Both groups share one line until the next frame measures a late quota.
+   With no primary controls or with the fold button between rows, the
+   secondary fields have their own line and can wrap to their full height. */
+.status-row-primary:not(:empty) + .status-row-secondary {
+  min-width: max-content;
 }
 .status-strip[data-measuring] .status-row {
   position: fixed;
@@ -197,8 +197,12 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   border-radius: 4px;
 }
-.status-strip .status-fold {
+.status-wrapped .status-fold {
+  grid-column: 2;
   display: grid;
+  place-items: center;
+  min-width: 30px;
+  padding: 3px;
 }
 .status-strip :deep(button.status-control) {
   appearance: none;

@@ -11,7 +11,7 @@ for (const outcome of ['confirmed', 'blank', 'rejected', 'unknown', 'model-rejec
   test('NS07 named creation · ' + outcome, () => assertCreationName(outcome))
 }
 
-for (const reason of ['revoked', 'offline', 'epoch'])
+for (const reason of ['revoked', 'offline', 'epoch', 'new-epoch'])
   for (const width of [375, 1280])
     test(`MR06 retry preflight ${reason} at ${width}`, () =>
       withWorkspaceFixture((ctx) => assertRetryPreflight(ctx, reason), { viewport: { width, height: 800 } }))

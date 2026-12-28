@@ -4,20 +4,20 @@ import argparse
 from collections import Counter, defaultdict
 from functools import cache
 from hashlib import sha256
-from io import BytesIO
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
-import tarfile
 import tempfile
 
 from case_assertions import add_cases, groups
 from condition_assertions import apply_conditions
 from fe11_current import changes
+from fe11_non_tap import archive, completion, driver_source
 from fe11_history_replay import original, tap, verify_files
+from fe11_supported import KIND as SUPPORTED, verify as verify_supported
 from fe11_snapshot import ARCHIVES, CURRENT, LIVE, archive_digest, inventory_digest, digest as bundle, tables
 from hits import collect, read_run, BRANCH_TESTS, original as baseline
 from ledger_sources import check_call
@@ -74,14 +74,7 @@ def reviewed_sites():
 
 
 def verify_commit(frontend, commit):
-    require(re.fullmatch("[a-f0-9]{40}", commit), "Expected full frontend commit")
-    repo = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True, cwd=ROOT).strip()
-    data = subprocess.check_output(["git", "archive", commit, "frontend"], cwd=repo)
-    with tarfile.open(fileobj=BytesIO(data)) as archive:
-        expected = {}
-        for entry in archive:
-            if entry.isfile():
-                expected[entry.name.removeprefix("frontend/")] = archive.extractfile(entry).read()
+    expected = {k.removeprefix("frontend/"): v for k, v in archive(commit, "frontend").items()}
     actual = {
         path.relative_to(frontend).as_posix(): path.read_bytes()
         for path in frontend.rglob("*")
@@ -142,9 +135,11 @@ def green_tap(text):
 
 def replay(parent, lab):
     # Keep the original 179/183 failure visible. Only the red-free, named replay can contribute.
-    meta, selection = original(parent)
     require(not (lab / "run.json").exists(), "Mixed replay and full run")
     partial = json.loads((lab / "partial.json").read_bytes())
+    if partial.get("kind") == SUPPORTED:
+        return verify_supported(parent, lab)
+    meta, selection = original(parent)
     require(partial == {**selection, "logs": verify_files(lab, meta)}, "Changed partial manifest")
     require(selection["original"] == digest(lab / "original"), "Changed replay input")
     require(tap((lab / "output.log").read_text(), {}) == selection["selected"], "Changed selection")
@@ -227,6 +222,8 @@ MARKERS = {
 
 def completed(meta, lab):
     text = (lab / "output.log").read_text()
+    if meta["suite"] in {"login", "receipts", "timeline"}:
+        return completion(meta, lab, text)
     if "TAP version 13" in text:
         return {"tests": green_tap(text)}
     # These four npm scripts do not use node:test. Require every completion marker.
@@ -311,7 +308,18 @@ def observe(frontend, lab, parent=None):
     )
     if parent:
         info["partialOf"] = stored["parent"]
+        info["excluded"] = stored["excluded"]
     return info, (meta, counts)
+
+
+# The same bootstrap, focus or mock request can occur during unrelated tests.
+# These checks may support ID-specific results but never establish one by themselves.
+SUPPORT_SOURCES = {
+    HISTORY + "harness.mjs",
+    "frontend/tests/fixture-browser.mjs",
+    "frontend/tests/workspace/login.mjs",
+    "frontend/tests/workspace/fixture.mjs",
+}
 
 
 def bases(rows, found, replacements, cases, extra, delta, sites, changed):
@@ -345,21 +353,29 @@ def bases(rows, found, replacements, cases, extra, delta, sites, changed):
             review.append("conflict")
         if missing or missing_cases or missing_delta:
             review.append("incomplete")
+        support = [
+            name
+            for name, locations in hits.items()
+            if any(site.rsplit(":", 1)[0] in SUPPORT_SOURCES for _, site in locations)
+        ]
         direct = []
         if not review:
-            direct = [kind for kind in ("case", "result", "delta") if kind in hits]
+            direct = [kind for kind in ("case", "result", "delta") if kind in hits and kind not in support]
             if not direct:
                 direct = [
                     name
                     for name, locations in hits.items()
-                    if all(owners[site] == {key} for _, site in locations)
+                    if name not in support and all(owners[site] == {key} for _, site in locations)
                 ]
             if not direct:
-                review.append("shared" if hits else "none")
+                review.append(
+                    "support" if support and len(hits) == len(support) else "shared" if hits else "none"
+                )
         yield dict(
             id=key,
             hits=hits,
             direct=direct,
+            support=support,
             missing=missing,
             missingDelta=missing_delta,
             missingCases=missing_cases,
@@ -393,6 +409,8 @@ def review(frontend, commit, labs, pairs, *, include_observations=False):
     for parent, lab in [*((None, lab) for lab in labs), *pairs]:
         require(lab.name not in runs, "Duplicate lab name")
         info, sample = observe(frontend, lab, parent)
+        if info["suite"] in {"login", "receipts"}:
+            info["driver"] = driver_source(lab, commit, info["suite"])
         require(info["id"] not in manifests, "Duplicate evidence")
         manifests[info["id"]] = info
         runs[lab.name] = info["id"]

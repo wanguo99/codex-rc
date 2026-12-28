@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../../shared/browser/viewport'
 import { revealInteractionOption } from './interactionFocus'
 
@@ -13,23 +13,13 @@ export function useDockLayout(
   const shortPanel = ref(false)
   const answerInWorkspace = ref(false)
   const overlayStyle = ref<Record<string, string>>()
+  const observed = new Set<Element>()
   let observer: ResizeObserver | undefined
-  let observedWorkspace: Element | null = null
   let observedEditor: HTMLElement | null = null
-  let observedComposer: HTMLElement | null = null
-  let observedLayout: HTMLElement | null = null
-  let observedTranscript: Element | null = null
-  let stopObservingViewport: (() => void) | undefined
   let boundsPointer: number | null = null
   function updateBounds() {
-    if (!stack.value) return
+    if (!stack.value || !observer) return
     const workspace = stack.value.closest('.workspace')
-    // The workspace can finish resizing on a later animation frame than the viewport event.
-    if (observedWorkspace !== workspace) {
-      if (observedWorkspace) observer?.unobserve(observedWorkspace)
-      observedWorkspace = workspace
-      if (workspace) observer?.observe(workspace)
-    }
     const lifecycle = workspace?.querySelector<HTMLElement>('.chat .reader-lifecycle')
     const editor = lifecycle?.getClientRects().length
       ? lifecycle
@@ -40,24 +30,21 @@ export function useDockLayout(
               '.composer .composer-input, .catalog-chat .composer-input',
             ),
           ].find((element) => element.getClientRects().length) ?? null)
-    if (observedEditor !== editor) {
-      if (observedEditor) observer?.unobserve(observedEditor)
-      if (observedComposer) observer?.unobserve(observedComposer)
-      if (observedLayout) observer?.unobserve(observedLayout)
-      observedEditor = editor
-      observedComposer = editor?.closest<HTMLElement>('.composer, .catalog-chat') ?? null
-      observedLayout = editor?.closest<HTMLElement>('.chat, .catalog-chat') ?? null
-      if (editor) observer?.observe(editor)
-      if (observedComposer && observedComposer !== editor) observer?.observe(observedComposer)
-      if (observedLayout && observedLayout !== observedComposer) observer?.observe(observedLayout)
-    }
+    observedEditor = editor
+    const composer = editor?.closest('.composer, .catalog-chat')
+    const layout = editor?.closest('.chat, .catalog-chat')
     // The status bar below the composer can move it without resizing it or the
     // chat. Only observe the flexible viewport, never its streaming content.
-    const transcript = observedLayout?.querySelector('.transcript-wrap') ?? null
-    if (transcript !== observedTranscript) {
-      if (observedTranscript) observer?.unobserve(observedTranscript)
-      observedTranscript = transcript
-      if (transcript) observer?.observe(transcript)
+    const targets = [workspace, editor, composer, layout, layout?.querySelector('.transcript-wrap')]
+    for (const target of observed) {
+      if (targets.includes(target)) continue
+      observer.unobserve(target)
+      observed.delete(target)
+    }
+    for (const target of targets) {
+      if (!target || observed.has(target)) continue
+      observer.observe(target)
+      observed.add(target)
     }
     const answering = answerInputOpen.value
     const reviewing = panelMode.value === 'approval'
@@ -76,7 +63,7 @@ export function useDockLayout(
     const rect = editor?.getBoundingClientRect()
     const attachment = answering
       ? null
-      : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
+      : composer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
     const anchor =
       (answering
         ? Math.min(viewportBottom, frame?.bottom ?? viewportBottom)
@@ -147,7 +134,7 @@ export function useDockLayout(
     confirmAnchor = false
   })
   function scheduleBounds() {
-    if (boundsPointer !== null || !(windowCount() || deferredCount())) return
+    if (boundsPointer !== null || !stack.value) return
     confirmAnchor = true
     boundsFrame.schedule()
   }
@@ -166,40 +153,42 @@ export function useDockLayout(
   watch([windowCount, deferredCount, layoutKey, panelMode], scheduleBounds, {
     flush: 'post',
   })
-  // Keep the last session reachable below a variable-height notification stack.
-  // Only the mobile list uses this space, never the conversation or its composer.
   watch(stack, (node, _, onCleanup) => {
-    const list = node?.closest('.workspace')?.querySelector<HTMLElement>('.thread-list')
-    if (!node || !list) return
-    const size = new ResizeObserver(([entry]) => {
-      list.style.setProperty('--list-dock-height', Math.ceil(entry.contentRect.height) + 'px')
-    })
-    size.observe(node)
-    onCleanup(() => {
-      size.disconnect()
-      list.style.removeProperty('--list-dock-height')
-    })
-  })
-  onMounted(() => {
+    if (!node) return
     observer = new ResizeObserver(scheduleBounds)
     observer.observe(document.documentElement)
-    document.addEventListener('focusin', scheduleBounds)
-    document.addEventListener('pointerup', releaseBounds, true)
-    document.addEventListener('pointercancel', releaseBounds, true)
-    window.addEventListener('blur', releaseBounds)
+    // Anchor the first hit target before paint. Later changes stay frame-coalesced.
+    updateBounds()
+    // Only the mobile list needs space below a variable-height stack.
+    const list = node.closest('.workspace')?.querySelector<HTMLElement>('.thread-list')
+    const size =
+      list &&
+      new ResizeObserver(([entry]) => {
+        list.style.setProperty('--list-dock-height', Math.ceil(entry.contentRect.height) + 'px')
+      })
+    size?.observe(node)
+    const binding = new AbortController()
+    const { signal } = binding
+    const pointer = { signal, capture: true }
+    document.addEventListener('focusin', scheduleBounds, { signal })
+    document.addEventListener('pointerup', releaseBounds, pointer)
+    document.addEventListener('pointercancel', releaseBounds, pointer)
+    window.addEventListener('blur', releaseBounds, { signal })
     // Transcript and dialog scrolling cannot move the fixed composer. Only
     // observe viewport scrolling and actual layout/size changes.
-    stopObservingViewport = observeViewport(scheduleBounds, 'window')
-    scheduleBounds()
-  })
-  onBeforeUnmount(() => {
-    observer?.disconnect()
-    boundsFrame.cancel()
-    document.removeEventListener('focusin', scheduleBounds)
-    document.removeEventListener('pointerup', releaseBounds, true)
-    document.removeEventListener('pointercancel', releaseBounds, true)
-    window.removeEventListener('blur', releaseBounds)
-    stopObservingViewport?.()
+    const stop = observeViewport(scheduleBounds, 'window')
+    onCleanup(() => {
+      observer?.disconnect()
+      observer = undefined
+      observed.clear()
+      observedEditor = null
+      boundsPointer = null
+      boundsFrame.cancel()
+      size?.disconnect()
+      list?.style.removeProperty('--list-dock-height')
+      binding.abort()
+      stop()
+    })
   })
 
   return { stack, panelMode, answerInputOpen, answerInWorkspace, shortPanel, overlayStyle, holdBounds }

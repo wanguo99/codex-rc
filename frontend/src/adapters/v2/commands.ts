@@ -118,6 +118,7 @@ export async function readCommandControl(
   return {
     ...control,
     targetRevision: environment?.configRevision,
+    targetDenied: !environment && !environments.some((item) => item.target === ref.target && item.manageable),
     settingsPermitted: permitted,
     approvalPermitted: permitted,
     permitted,

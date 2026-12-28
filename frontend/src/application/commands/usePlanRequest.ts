@@ -29,6 +29,7 @@ export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>, r
   const locked = computed(() => props.busy || sending.value || releasing.value || props.mode?.changing)
   const report = computed(() => checklistReport(check.value, props.data))
   const waiting = computed(() => !!check.value && !check.value.ended && !check.value.expired && !report.value)
+  const pendingReport = computed(() => waiting.value && !sending.value)
   const request = computed(() =>
     !props.writable || props.mode?.verifying || locked.value || proposalSent.value || waiting.value
       ? undefined
@@ -94,43 +95,50 @@ export function usePlanRequest(props: RequestContext, releasing: Ref<boolean>, r
     release()
   })
   watch(() => thread.value.proposalRevision, release)
+  function ended() {
+    if (!check.value || check.value.ended || report.value) return
+    check.value.ended = true
+    recheck()
+  }
   // A new turn may start and end while its receipt is in flight. The
   // selected control then goes directly from idle to idle. Require both
   // a changed input version and a new reply on the verified idle control.
   watch(
-    [proposalSent, () => props.mode?.idleInput, () => thread.value.lastAgentVersion],
-    ([confirmed, input, reply]) => {
-      if (confirmed && initialInput && input && input !== initialInput && reply && reply !== initialReply)
-        release()
+    [
+      proposalSent,
+      () => pendingReport.value && !props.busy,
+      () => props.mode?.idleInput,
+      () => thread.value.lastAgentVersion,
+    ],
+    ([confirmed, pending, input, reply]) => {
+      if (!initialInput || !input || input === initialInput || !reply || reply === initialReply) return
+      if (confirmed) release()
+      else if (pending && !check.value?.turn) ended()
     },
   )
+  // Let a report already in flight settle before deciding it is missing.
   watch(
-    () => thread.value.activeTurnId,
-    (turn, prior) => {
-      if (!turn) release()
+    [() => thread.value.activeTurnId, () => props.busy, pendingReport],
+    ([turn, busy, pending], [prior]) => {
+      if (!turn && prior) release()
       const attempt = check.value
       if (!attempt) return
       if (turn) {
         if (attempt.turn && attempt.turn !== turn) check.value = undefined
         else attempt.turn = turn
-      } else if (prior && !report.value) {
-        attempt.ended = true
-        recheck()
-      }
+      } else if (attempt.turn && !busy && pending) ended()
     },
   )
-  watch(
-    () => waiting.value && !sending.value,
-    (pending, _, cleanup) => {
-      if (!pending) return
-      const timer = window.setTimeout(() => {
-        if (!check.value) return
-        check.value.expired = true
-        recheck()
-      }, 60000)
-      cleanup(() => window.clearTimeout(timer))
-    },
-  )
+  watch(pendingReport, (pending, _, cleanup) => {
+    if (!pending) return
+    const timer = window.setTimeout(() => {
+      if (!check.value) return
+      check.value.expired = true
+      // A manual refresh or a plan notification may already own the read.
+      if (!props.busy) recheck()
+    }, 60000)
+    cleanup(() => window.clearTimeout(timer))
+  })
 
   return { sending, discussing, locked, request, hint, update }
 }

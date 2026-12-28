@@ -124,3 +124,74 @@ for (const cause of ['detached', 403, 404]) {
       { personal: { revision: 1, settings: { autoInteractionPopup: false } } },
     ))
 }
+
+for (const removed of [false, true])
+  test(
+    'W17-122/125 directory refusal during retry retires this target before recheck · removed=' + removed,
+    () =>
+      withWorkspaceFixture(async (ctx) => {
+        const { page, targets, commandWrites, controls, sessionRow } = ctx
+        page.setDefaultTimeout(8000)
+        ctx.updateAttention(false, undefined, false)
+        await loginWorkspace(ctx)
+        await select(ctx, '项目 A')
+        const input = page.getByLabel('会话消息输入')
+        const rejected = page.getByRole('button', { name: '发送失败', exact: true })
+        const history = page.getByText('项目 A 最近消息', { exact: true })
+        const attachment = page.locator('.attach-button:enabled')
+        const preview = page.locator('.transcript').getByText('授权失效前的消息', { exact: true })
+        controls.rejectNext = true
+        await input.fill('授权失效前的消息')
+        await Promise.all([
+          page.waitForResponse('**/targets/east/threads?*'),
+          page.locator('button.send:enabled').click(),
+        ])
+        await rejected.waitFor()
+        await attachment.waitFor()
+        await input.fill('授权失效前的草稿')
+        await rejected.click()
+        const retry = page.getByRole('button', { name: '重新发送', exact: true })
+        await retry.waitFor()
+        const directory = '**/api/v2/targets'
+        const later = Promise.withResolvers()
+        let reads = 0
+        // Only H045 rejects this binding. H086 and the WebSocket still name the
+        // previous epoch. Hold all later reads until the revocation is visible.
+        await page.route(directory, async (route) => {
+          if (++reads === 1) {
+            const items = targets.flatMap((target) =>
+              target.id !== 'east' ? [target] : removed ? [] : [{ ...target, manageable: false }],
+            )
+            return route.fulfill({ json: { items } })
+          }
+          await later.promise
+          await route.fallback()
+        })
+        try {
+          const [directoryRead, control] = await Promise.all([
+            page.waitForResponse(directory),
+            page.waitForResponse('**/targets/east/threads/shared/control'),
+            retry.click(),
+          ])
+          assert.equal(directoryRead.status(), 200)
+          assert.equal(control.status(), 200)
+          await sessionRow('项目 A').waitFor({ state: 'detached' })
+          assert.equal(await history.count(), 0)
+          assert.equal(await preview.count(), 0)
+          assert.equal(await page.locator('button.send:enabled').count(), 0)
+          assert.equal(await retry.count(), 0)
+          assert.equal(commandWrites.length, 1)
+        } finally {
+          later.resolve()
+        }
+        await select(ctx, '项目 A')
+        await attachment.waitFor()
+        await history.waitFor()
+        assert.ok(reads >= 2)
+        assert.equal(await input.inputValue(), '')
+        assert.equal(await preview.count(), 0)
+        assert.equal(await rejected.count(), 0)
+        assert.equal(await page.getByRole('button', { name: '恢复上次草稿' }).count(), 0)
+        assert.equal(commandWrites.length, 1)
+      }),
+  )

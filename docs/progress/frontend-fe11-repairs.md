@@ -146,3 +146,21 @@ done
 PLAYWRIGHT_BROWSER=chromium RC_TIMELINE_HEAP=1 npm --prefix frontend run test:timeline
 PLAYWRIGHT_BROWSER=chromium .venv/bin/python -B scripts/frontend_acceptance/run_browser.py --suite history --original-reviews --match decisions-cards.test.mjs,proof-early-connections.test.mjs,connection-auth.test.mjs,paths-late-remark.test.mjs,settings.test.mjs,review-goal-transitions.test.mjs,probes-usage.test.mjs
 ```
+
+## FE11.7 首轮回归后补修
+
+首轮版本 `bef2b7d7` 的通过数、失败与跳过分开见[候选复验](frontend-fe11-candidate.md)。下表保留修复前的观察条件。源码位于 `frontend/src`，补测入口位于 `frontend/tests/workspace` 或 `scripts/frontend_acceptance`。测试中的权限、目标、用户、会话和文件均为合成数据。
+
+| 编号与级别 | 触发条件及影响 | 改动与判据 |
+| --- | --- | --- |
+| R19 P1 · W20-029、W12-278 | R06 修复后若手机只配置次要字段，320 像素下权限等按钮可缩至 8 像素，重置文字越界 29 像素。三内核历史 `usage-status.test.mjs:54` 失败。无条件换行又会使迟到额度将状态栏从 28 撑至 54 像素、记录区从 521 压至 495 像素 | `features/models/StatusStrip.vue` 仅在两组同排待测时保留完整宽度，单组或展开后允许自然换行。复核 `session-preferences.mjs:373` 的 320、680、320 循环，四控件实际矩形、文字宽度、按钮可点且无写入。迟到额度仍查 28 和 521 两个高度 |
+| R20 P1 · W18-276、286、584、942、943 | WebKit 首张审批卡在下一帧才从 (41,716) 移到 (611,661)，按标题可能命中工具栏。主线可复现。关闭后仍观察 6 个布局元素 | `features/interactions/useDockLayout.ts` 在浮窗节点就绪时定位，后续按帧合并。关闭或替换时清理元素集合、尺寸观察、输入事件、待执行帧及列表占位。与 `shared/browser/viewport.ts` 一起使用可取消的监听。用 `fe11_dock_anchor.mjs` 断言单卡、多卡、已有草稿下实际鼠标和模拟触摸命中、无审批提交、重复开关后资源释放 |
+| R21 P0 · W17-086、122、123、125、160 | R04 覆盖了常规刷新。重试前 H086 返回连接代次不符、403、404 或 detached，随后控制读取长时间未回，原失败气泡、确认框、独立草稿附件仍可见。两种宽度下 8 个负例均可触发 | `application/commands/commandStore.ts` 在本次编辑器仍有效且未取得操作 ID 时先通知 `workspace/SessionWorkspace.vue` 暂停本地投影。忽略已取消和已切换编辑器的旧结果。用 `fe11_retry_preflight.mjs` 暂挂下一次读取，既检查内容已不可见，也检查没有第二次发送。两个同一授权且仅不可发送的对照仍保留草稿 |
+| R22 P0 · W17-086、122、125、156 | H045 已移除该目标或不再允许管理，H086 和事件仍是旧的成功状态。阻塞后续 H045 后，可超过 8 秒保留旧行和本地内容 | `adapters/v2/commands.ts`、`domain/operation.ts` 显式区分撤权与离线，`SessionWorkspace.vue` 将已证实撤权交回既有目标清理入口。用 `delivery-boundaries.mjs` 单次撤权后持续挂起重查，验证立即清理、无重发以及重新授权不带回旧内容。临时离线单独验证 |
+| R23 P1 · F18-113，W19-358、777、778 | 普通模式下 H096 返回前原生澄清已经结束，H086 只见前后两次空闲，输入版本和代理回复均已更新。未收到清单时仍等待 60 秒。早期修复又会打断已在途的 H088 并短暂误报，手动刷新恰逢超时也会重复读取 | `application/commands/usePlanRequest.ts` 仅在发送确认后判定，区分已观察到的活跃轮与两次空闲间的完整回复。缺少可核对的版本变化时继续等待。已有读取先完成，60 秒解除等待时复用在途读取。用 `plan_idle.mjs`、`plan_readback.mjs`、`plan_hints.mjs` 和隔离服务查请求数、事件顺序、提示、报告内容和按钮。超时只读，任何路径都不自动重发 |
+
+### 失败用例与补测的关系
+
+- MR06 原 `epoch` 用例把 H086 永久改到另一代次，仍期待旧失败气泡与独立草稿。与 W17-086 要求的输入范围核验冲突。首轮两种宽度乘三内核的 6 次失败保留。现在 `outgoing.mjs:383` 先拦截目录重读，验证确认框和旧内容消失、输入被禁用，再让 H086 实际核准旧绑定后执行原恢复断言。另增 `new-epoch` 确实切到新代次，必须经用户单击才能恢复独立文字，旧失败气泡不转移。两条路径均保留无重复写入的检查。
+- W07-266、267 原 `drag-steps.mjs` 可能在菜单仍为空时取到初值。加入拖动前控件就绪、12 项完整顺序前置断言，保留逐帧移动、取消和停止后的顺序断言。
+- R23 的普通新轮早结束可在 Python 服务与合成原生端重现。已见活跃轮但回执未到即结束的极端顺序由组件夹具注入，工作台发送期间会限制控制刷新，尚无证据证明该顺序在实际工作台发生。模拟时钟分别检查 59,999 和 60,000 毫秒，真实秒数另由服务配对记录。

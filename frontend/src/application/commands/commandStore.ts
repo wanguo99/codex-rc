@@ -98,6 +98,7 @@ export function useCommands(
   updated: (record: CommandRecord, subject: CommandSubject & { epoch?: string }) => void,
   authorized?: (scope: SessionRef) => boolean,
   previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
+  unverified?: (scope: SessionRef, denied?: boolean) => void,
 ) {
   const control = ref<CommandControl | null>(null)
   function invalidateControl() {
@@ -276,10 +277,11 @@ export function useCommands(
     const mode = control.value?.thread.collaborationMode ?? null
     const modeChange = command.kind === 'settings' && 'collaborationMode' in command ? command : undefined
     let id: string | undefined
+    let fresh: CommandControl | undefined
     let confirmed = false
     try {
       if (signal.aborted || !writeReady(signal)) throw new Error('连接或登录身份已变化。')
-      const fresh = await adapter.readCommandControl(scope, signal)
+      fresh = await adapter.readCommandControl(scope, signal)
       // Reopening the same ID starts a new editor. Discarded local inputs
       // must not survive a slow read, even when the connection is unchanged.
       if (
@@ -349,8 +351,17 @@ export function useCommands(
       }
     } catch (e) {
       if (!active) return
-      if (!id) preview?.refused(e instanceof MessageInputChanged)
-      else {
+      if (!id) {
+        // The next control read can stall. Suspend local previews as soon
+        // as this editor loses verification, even if a refresh is starting.
+        if (
+          !preparing.signal.aborted &&
+          selected.value === scope &&
+          (!fresh?.permitted || !fresh.thread.attached || fresh.targetRevision !== revision)
+        )
+          unverified?.(scope, fresh?.targetDenied)
+        preview?.refused(e instanceof MessageInputChanged)
+      } else {
         resolve(scope, { id, state: definitelyNotSent(e) ? 'rejected' : 'unknown' })
         checkLater(scope, id, e)
       }
