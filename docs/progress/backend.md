@@ -1,6 +1,27 @@
 # Rust 后端进度与专项验证
 
-[第 54 阶段开发交接](backend-handoff.md)列出当前进度、剩余 30 个子阶段和下一批的复核步骤。
+[第 55 阶段开发交接](backend-handoff.md)列出当前进度、剩余 29 个子阶段和下一批的复核步骤。
+
+<a id="p4-03"></a>
+## 2026-12-28 · P4-03 子代理、计划工具和额度
+
+实现 `b1a1e7ae`，第 582–611 项。复核 30 项，28 项已实现，F18-080 和 F18-081 的模式写入联动留 P4-05。累计复核 611/942，已实现 586 项，部分实现 25 项，未进入批次 331 项，待收尾 356 项。
+
+- [计划工具](../../rust/src/operations/plan_tool.rs)只接收明确确认的单键写入。独立读取通道排队后再查授权，提交原生版本并回读。冲突、相同值和不确定结果分别处理。权限只写允许的名称，发送前复查会话目录与设备。
+- [长目标](../../rust/src/catalog/goal/files.rs)按受信原生主目录和操作回执派生唯一目录，核验空目录及完整回读。长正文和路径不进回执。目标未提交时可能留下已经写入的独立文件，不做自动删除。更换账号、超限、链接、内容改动、撤权及静默替换均有双端用例。
+- [方案](../../rust/src/sessions/proposals.rs)按连续历史位置收集。默认模式可按核验的完整稿暂停创建目标。联合版本包括冻结稿，通知或读取确认目标已变就解除关联。切换模式后立即启动和空闲重拟仍待后续批次。验证忙库期间实时清单、模型、重路由、双设备额度缓存和权限目录五页上限。
+
+**隔离验证**
+
+Linux x64 断网构建。调整验收节奏前通过格式、严格 Clippy、308 个 Rust 测试、schema、Python 497 加 33 项、原版三项身份检查、领域 57、编辑器 23、工作台 124 加 28 和 Chromium 工作台套件。追加采纳逻辑后按新要求只跑相关检查，清单及目标各 4 个 Rust 单测通过。初次双端采纳测试以 HTTP 字段顺序计算摘要，在 Python 端失败，按原生投影顺序构造独立预期后两端均通过。未修改原版测试或接口。
+
+```bash
+for test in adoption goal_files task_progress proposal_pages plan_history usage plan_tool models capabilities; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+```
+
+以上脚本逐项使用隔离目录、设备和合成 SSH。P4 末再验同候选、浏览器、跨平台及完整回归。Windows 和 Apple Silicon 无新增实机证据。保留 H016、H114 与 F07-043。回退使用 `ff327502` 源码构建和运行前成套状态副本，本批无库升级，旧程序不能编辑本批创建的文件目标。
 
 <a id="p4-02"></a>
 ## 2026-12-28 · P4-02 阶段、模型与活动分页
