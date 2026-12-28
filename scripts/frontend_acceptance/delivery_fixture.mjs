@@ -46,7 +46,17 @@ async function open(page, activate) {
   const initial = page.waitForResponse(api + 'targets')
   // Opening a row can mark it as seen before the control read returns.
   // TargetView has no connection epoch. Bind to the row's own projection.
-  const live = page.waitForResponse((r) => r.ok() && r.url().endsWith('/active-threads'))
+  // The native scan can still be starting on the first authenticated read.
+  // Skip only an explicitly incomplete, empty projection. A complete empty
+  // response or the wrong target, epoch or row still fails the checks below.
+  const starting = []
+  const live = page.waitForResponse(async (r) => {
+    if (!r.ok() || !r.url().endsWith('/active-threads')) return false
+    const data = await r.json()
+    if (data.loadedComplete !== false || data.loadedIds.length !== 0) return true
+    starting.push({ targetId: data.targetId, epoch: data.epoch })
+    return false
+  })
   await page.goto(origin)
   const session = await login(page, 'admin', password, activate)
   const recipient = (await (await initial).json()).items[0]
@@ -64,6 +74,7 @@ async function open(page, activate) {
     epoch &&
       projection.epoch === epoch &&
       projection.targetId === target &&
+      starting.every((row) => row.targetId === target && row.epoch === epoch) &&
       projection.loadedIds.includes(thread),
   )
   const ready = page.waitForResponse(selected + '/control')

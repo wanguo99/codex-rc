@@ -112,15 +112,27 @@ async function run(page, writes, activate) {
   await activate(resume)
   await page.waitForFunction(() => !!window.preflight.release, null, { timeout: 6000 })
   assert.ok((await resume.isDisabled()) && writes.length === 1)
-  const response = peer.waitForResponse(path)
   single = { device: session.deviceId, path, peer }
-  await activate(restore)
-  const latest = await response
+  // An explicit resume need not advance the advertised catalog revision.
+  // Wait for the original tab's authorized read (possibly its normal 10 s poll).
+  // The original preflight must still be live on release, as checked below.
+  const [latest, refreshed] = await Promise.all([
+    peer.waitForResponse(path),
+    page.waitForResponse(
+      async (r) =>
+        r.ok() && r.url() === base + '/active-threads' && (await r.json()).loadedIds.includes(thread),
+      { timeout: 12000 },
+    ),
+    activate(restore),
+  ])
   const body = latest.request().postDataJSON()
   const result = await latest.json()
+  const projection = await refreshed.json()
   assert.ok(
     !single &&
       latest.ok() &&
+      projection.targetId === target &&
+      projection.epoch === body.connectionEpoch &&
       result.targetId === target &&
       result.threadId === thread &&
       result.operationId === body.operationId &&
