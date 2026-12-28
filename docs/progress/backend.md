@@ -1,5 +1,34 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-05"></a>
+## 2026-12-28 · P1-05 认领与健康复用
+
+`bde9f95` 对应 255–260。6 项中 5 项已实现，F05-042 部分实现。补齐 F05-016、F05-022、F05-061，补充 F04-010 的专用密钥版本证据，候选切换留给 P1-07。累计复核 260 项，239 项已实现，21 项部分实现。942 项尚余 703 项。回退点为 `30b503d`。
+
+- H046 认领仅使用不可更改的本人批准标识。四路并发创建单个目标，成功操作各有审计，Rust 审计故障整笔回滚。清单别名指向同一离线目标，达到 128 个授权仍可重复认领，第 129 个新目标拒绝。原版 Chromium 点击已批准项、提交匹配现有批准的登记两条路径均只发送批准标识，不触及 SSH。直接模式隐藏入口。Linux 非直接且没有配置任何平台固定主机文件时可验证独立批准的公钥，错误公钥未投递密码。直接模式缺失或变更部署固定公钥返回冲突。
+- 原版连接域 14 项含未知平台、取消、人工选择和字段验证。内部网络双端 H044 两台合成主机验证确认绑定、同键并发、写入失败、SSH 认证前的私有文件及重启后复用。H031 同一所有者同主机不同 Windows 账号无额外认证。下轮提前测试发现更改为仅 Linux 网段后，原有 Windows 记录使 Rust H044 返回 403，Python 另发 Linux 确认。两端均拒绝用原记录重连，P1-06 处理重新探测和两平台记录隔离。
+- H055 授权专用公钥后完成实际合成 SSH 签名验证及重启再连。错版、公钥无私钥、远端拒绝、验证中换版、撤权及注销均有专项。在线客户端按建立连接时的版本及公钥检查，密码连接期间生成密钥不影响现有代次。当前操作与早期操作、验证中和在线复用均无额外认证。合法候选与健康专用连接冲突返回 409，不试拨。离线候选验证尚未开通。原始 `rust_stubs.py` 仍把这些操作硬编码为占位，保留原样。
+- 预检中一次 Chromium 连接登记未等到响应，增加表单有效性、派发和同一请求响应的逐步检查。重跑原场景以及合并后回归均通过，未确定最初超时原因。Linux x64 格式、Clippy、160 个 Rust 单测、构建、schema、Ruff、18 个工具测试、Python 120 项、三项身份检查通过。断网 CLI 双客户端通过 19 个 v2 操作，配对差异仍为 H016 与 H114。Windows x64 和 Zig 辅助 Apple Silicon 主程序及测试交叉构建通过，缺 Apple 官方 SDK 和两平台实机。下一轮 P1-06 核对登记预算、重载、密钥轮换准备和恢复凭据选择。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_registry_vault test_self_enrollment test_ssh_access test_transport test_web_accounts
+for t in dedicated vault key_limits target_claim target_sources saved credential_setup connection_status connection_reuse connection_verify connection_retire bindings revocation target_admission online shared_reads device_switch disconnect_browser target_browser manual_stop account_transition final_guard receipt_races roles shutdown; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+(cd frontend && node --test tests/workspace/connections.mjs)
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_approval_browser.py "$RC" --dist "$DIST" --claim
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_target_policy.py "$RC" --dist "$DIST" --claim
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_target_requests.py "$RC" --dist "$DIST" --handoff
+.venv/bin/python -B scripts/test_rust_first_use.py "$RC" --dist "$DIST" --confirm
+.venv/bin/python -B scripts/test_rust_windows_fixture.py "$RC" --dist "$DIST"
+.venv/bin/python -B scripts/test_rust_self_socket.py "$RC" --dist "$DIST"
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-04"></a>
 ## 2026-12-28 · P1-04 撤权、保存密码和单次启动
 
