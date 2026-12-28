@@ -2,7 +2,7 @@
 
 from test_collaboration import settings
 from rust_diff import check
-from rust_fixture import success
+from rust_fixture import eventually, success
 from test_rust_capabilities import main
 from test_rust_task_progress import Progress
 from test_rust_intent import hidden
@@ -116,6 +116,29 @@ async def exercise(t, peer, other):
     latest = success(await c.get(root + "/collaboration", params=dict(epoch=t.epoch)))
     check(not latest["revision"] and not latest["supported"], "missing event retained revision")
     check(len(h.calls(SET)) == 5 and not h.calls("turn/start"), "implicit task")
+    check(success(await c.post(t.record(missing) + "/review"))["reviewed"], "review missing")
+    await notice("plan")
+
+    async def read():
+        return success(await c.get(root + "/collaboration", params=dict(epoch=t.epoch)))
+
+    async def ready():
+        v = await read()
+        return v["revision"] if v["mode"] == "plan" else None
+
+    interrupted = body("default", await eventually(ready))
+    async with h.hold(SET, [c.patch(url, json=interrupted)]) as jobs:
+        await h.emit("thread/goal/cleared", threadId=h.threads[0])
+    result = success(jobs[0].result())
+    current = await read()
+    check(
+        result["state"] == "unknown"
+        and current["mode"] == "plan"
+        and not current["revision"]
+        and not current["supported"],
+        "interrupted switch",
+    )
+    check(success(await c.patch(url, json=interrupted)) == result and len(h.calls(SET)) == 6, "no retry")
 
 
 if __name__ == "__main__":

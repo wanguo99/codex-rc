@@ -89,11 +89,15 @@ impl Thread {
         json!({"mode":self.input_mode(),"revision":self.mode_revision})
     }
 
-    pub(crate) fn invalidate_mode(&mut self) {
+    pub(crate) fn invalidate_mode(&mut self, keep_mode: bool) {
         self.mode_revision = None;
         self.switched_from = None;
-        self.observed_settings
-            .insert("collaborationMode".into(), Value::Null);
+        // Activity can cancel confirmation before the daemon reports the
+        // new settings. Keep the last observed Plan restriction in force.
+        if !keep_mode {
+            self.observed_settings
+                .insert("collaborationMode".into(), Value::Null);
+        }
         self.version += 1;
     }
     pub(crate) fn confirm_mode(&mut self, target: &str, previous: &str, row: &Value) -> bool {
@@ -124,9 +128,11 @@ impl Thread {
             {
                 if key != "modelProvider"
                     && self.observed_settings.get(key).unwrap_or(&Value::Null) != value
-                    && self.mode_revision.take().is_some()
                 {
-                    self.tokens += 1;
+                    self.switched_from = None;
+                    if self.mode_revision.take().is_some() {
+                        self.tokens += 1;
+                    }
                 }
                 self.observed_settings.insert(key.into(), value.clone());
             }

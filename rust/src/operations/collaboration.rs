@@ -81,7 +81,7 @@ impl Drop for Pending<'_> {
             && t.instance == s.id
             && t.settings_seq == s.settings
         {
-            t.invalidate_mode();
+            t.invalidate_mode(t.activity_seq != s.activity);
             book.changed();
             drop(book);
             d.l.wake();

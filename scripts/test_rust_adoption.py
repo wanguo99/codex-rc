@@ -6,6 +6,19 @@ from test_rust_capabilities import main
 from test_rust_task_progress import Progress
 from test_rust_plan_history import digest
 from test_rust_intent import hidden
+from test_rust_collaboration import Modes, SET as MODE
+from test_rust_goal_start import Launch, SET, START, QUEUE, START_MESSAGE
+
+
+class PlanStart(Modes, Launch):
+    async def rpc(self, ws, method, p):
+        if method == "thread/turns/list" and self.goal and "initialTurnsPage" not in p:
+            check(
+                p == dict(threadId=self.threads[0], limit=1, itemsView="notLoaded", sortDirection="desc"),
+                "last turn",
+            )
+            return dict(data=[dict(id="discussion", status="completed", itemsView="notLoaded", items=[])])
+        return await super().rpc(ws, method, p)
 
 
 async def exercise(t, peer, outsider):
@@ -38,6 +51,67 @@ async def exercise(t, peer, outsider):
             expectedModeRevision=v["thread"]["modeRevision"],
             expectedProposalRevision=v["proposal"]["revision"],
         )
+
+    if isinstance(h, PlanStart):
+
+        async def mode(name):
+            v = success(await peer.get(root + "/collaboration", params=dict(epoch=t.epoch)))
+            check(v["mode"] == name and v["revision"], "mode")
+            return v["revision"]
+
+        async def switch(name, rev, **extra):
+            b = t.body(collaborationMode=name, expectedModeRevision=rev, **extra)
+            r = success(await c.patch(root + "/settings", json=b))
+            check(
+                r["state"] == "confirmed" and success(await peer.patch(root + "/settings", json=b)) == r,
+                "switch once",
+            )
+
+        await switch("plan", await mode("default"))
+        v = await publish("discussion", "approved plan")
+        proposal = v["proposal"]
+        old = await mode("plan")
+        await switch("default", old, expectedProposalRevision=proposal["revision"])
+        proof = dict(
+            change="create",
+            objective=proposal["text"],
+            creationMode="start",
+            expectedModeRevision=await mode("default"),
+            expectedProposalRevision=proposal["revision"],
+            expectedSwitchRevision=old,
+        )
+        bad = t.body(**dict(proof, expectedSwitchRevision="0" * 32))
+        check(
+            success(await peer.patch(url, json=bad))["state"] == "rejected" and not h.calls(SET),
+            "stale switch",
+        )
+        h.goal = dict(threadId=tid, objective="another client", status="active", createdAt=1, updatedAt=1)
+        check(
+            success(await c.patch(url, json=t.body(**proof)))["state"] == "rejected" and not h.calls(SET),
+            "competing goal",
+        )
+        h.goal = None
+        b = t.body(**proof)
+        r = success(await c.patch(url, json=b))
+        check(r.pop("goalStart", None) == "sent" and r["state"] == "confirmed", ("launch", r["state"]))
+        check(success(await peer.patch(url, json=b)) == r, "goal replay")
+        check(
+            h.calls(SET) == [dict(threadId=tid, origin="user", objective=proposal["text"], status="active")],
+            "goal args",
+        )
+        check(
+            [x["collaborationMode"]["mode"] for x in h.calls(MODE)] == ["plan", "default"]
+            and len(h.calls(QUEUE)) == 1,
+            "mode order",
+        )
+        (msg,) = h.calls(START)
+        check(
+            msg["input"] == [dict(type="text", text=START_MESSAGE)]
+            and msg["clientUserMessageId"] != b["operationId"],
+            "independent start",
+        )
+        check((await view(peer, "goal"))["adoptedProposal"] == proposal, "bound proposal")
+        return
 
     first = await publish("a", "first proposal")
     old = adopt(first)
@@ -93,4 +167,5 @@ async def exercise(t, peer, outsider):
 
 
 if __name__ == "__main__":
+    main(PlanStart, exercise)
     main(Progress, exercise)
