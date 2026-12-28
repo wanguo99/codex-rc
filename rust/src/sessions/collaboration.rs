@@ -1,5 +1,4 @@
-//! Observation only. Neither an indicated mode nor its display revision is
-//! a permit to dispatch settings or start a turn.
+//! Revisions belong to one attachment and verified native settings.
 use super::Thread;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -88,7 +87,29 @@ impl Thread {
         json!({"mode":self.input_mode(),"revision":self.mode_revision})
     }
 
+    pub(crate) fn invalidate_mode(&mut self) {
+        self.mode_revision = None;
+        self.switched_from = None;
+        self.observed_settings
+            .insert("collaborationMode".into(), Value::Null);
+        self.version += 1;
+    }
+    pub(crate) fn confirm_mode(&mut self, target: &str, previous: &str, row: &Value) -> bool {
+        if self.mode_revision.is_none()
+            || self.input_mode() != Some(target)
+            || !self.matches_idle_settings(row)
+        {
+            return false;
+        }
+        if target == "default" {
+            self.switched_from = Some(previous.into());
+        }
+        true
+    }
+
     pub(super) fn mode_activity(&mut self) {
+        self.activity_seq = self.activity_seq.wrapping_add(1);
+        self.switched_from = None;
         if self.mode_revision.is_some() && self.input_mode() == Some("default") {
             self.mode_revision = Some(revision());
         }
@@ -111,6 +132,8 @@ impl Thread {
     }
 
     pub(super) fn observe_settings(&mut self, settings: &Value, resumed: bool) {
+        self.settings_seq = self.settings_seq.wrapping_add(1);
+        self.switched_from = None;
         let effort = if resumed { "reasoningEffort" } else { "effort" };
         let raw = &settings["collaborationMode"];
         let mode = raw["mode"]

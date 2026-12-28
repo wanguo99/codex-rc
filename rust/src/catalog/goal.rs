@@ -1,6 +1,8 @@
 //! A native home proves a path is addressable. Opening a goal file also needs a scoped receipt.
 use super::*;
-use crate::{crypto, web::Fault};
+#[cfg(test)]
+use crate::crypto;
+use crate::web::Fault;
 use icu_properties::{
     CodePointMapData,
     props::{GeneralCategory, GeneralCategoryGroup as G},
@@ -86,16 +88,7 @@ impl<'a> Home<'a> {
     }
 }
 
-pub(crate) fn revision(g: &Value) -> String {
-    let wire = json!([
-        g["threadId"],
-        g["createdAt"],
-        g["objective"],
-        g["status"],
-        g["tokenBudget"]
-    ]);
-    crypto::sha256(crypto::ascii_json(&wire.to_string()).as_bytes())
-}
+pub(crate) use crate::sessions::goal_revision as revision;
 
 fn stamp(l: &Live, id: &str) -> Api<(Uuid, u64)> {
     l.thread_scope.require(id)?;
@@ -136,19 +129,18 @@ pub(crate) async fn get(l: &Live, id: &str, guard: Guard) -> Api<Option<Value>> 
     if before.1 != after.1 {
         return Err(CHANGED);
     }
-    let current = decode(r, id)?;
-    if current.is_none() {
-        let mut book = l.book()?;
-        let t = book
-            .threads
-            .get_mut(id)
-            .filter(|t| (t.instance, t.goal_seq) == before && t.attached)
-            .ok_or(CHANGED)?;
-        if t.reconcile_proposal(None) {
-            book.changed();
-            drop(book);
-            l.wake();
-        }
+    let mut current = decode(r, id)?;
+    let mut book = l.book()?;
+    let t = book
+        .threads
+        .get_mut(id)
+        .filter(|t| (t.instance, t.goal_seq) == before && t.attached)
+        .ok_or(CHANGED)?;
+    t.merge_goal_usage(&mut current);
+    if current.is_none() && t.reconcile_proposal(None) {
+        book.changed();
+        drop(book);
+        l.wake();
     }
     Ok(current)
 }

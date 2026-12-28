@@ -94,7 +94,7 @@ pub(super) struct Epoch {
 
 // Capability advertisements are shared, but mode and revision belong to
 // one specific attachment and must be read after waiting on the cache.
-async fn supports_modes(l: &Live, scope: &history::Scope<'_>) -> Api<bool> {
+pub(crate) async fn supports_modes(l: &Live, scope: &history::Scope<'_>) -> Api<bool> {
     let mut cache = l.advertisements.lock().await;
     scope.check()?;
     if let Some((time, available)) = cache.collaboration

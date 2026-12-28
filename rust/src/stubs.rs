@@ -63,8 +63,7 @@ pub fn inventory() -> Value {
         "apiVersion":2,
         "routes":routes,
         "partial":[
-            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/goal","missing":["creationMode=start","replaceIfIdle","expectedSwitchRevision"]},
-            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/settings","missing":["collaborationMode","expectedModeRevision","expectedProposalRevision"]}
+            {"method":"PATCH","path":"/api/v2/targets/{target}/threads/{id}/goal","missing":["creationMode=start","replaceIfIdle","expectedSwitchRevision"]}
         ],
         "websocket":[
             {"path":"/api/v2/terminal","enabled":false}

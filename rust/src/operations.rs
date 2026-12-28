@@ -2,6 +2,7 @@
 //! a write after a timeout, crash or an ambiguous transport failure.
 mod admission;
 mod batch;
+mod collaboration;
 mod diagnostics;
 mod fingerprint;
 #[cfg(test)]

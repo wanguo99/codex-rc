@@ -10,6 +10,8 @@ pub(crate) mod checklist;
 mod children;
 mod collaboration;
 pub(crate) mod dismissals;
+mod goal_usage;
+pub(crate) use goal_usage::revision as goal_revision;
 mod hydrate;
 mod live;
 #[cfg(test)]
@@ -141,9 +143,13 @@ pub struct Thread {
     // Retain only metadata needed by the public thread summary.
     observed_settings: serde_json::Map<String, Value>,
     mode_revision: Option<String>,
+    pub(crate) settings_seq: u64,
+    pub(crate) activity_seq: u64,
+    pub(crate) switched_from: Option<String>,
     checklist: checklist::Checklist,
     pub(crate) goal_seq: u64,
     pub(crate) goal_notice: Option<String>,
+    goal_usage: Option<goal_usage::Usage>,
     initial_created: Option<f64>,
     retry: Option<String>,
     // A metadata refresh may be older than turn/started. Keep the native
@@ -183,9 +189,13 @@ impl Thread {
             pending_name: None,
             observed_settings: Default::default(),
             mode_revision: None,
+            settings_seq: 0,
+            activity_seq: 0,
+            switched_from: None,
             checklist: Default::default(),
             goal_seq: 0,
             goal_notice: None,
+            goal_usage: None,
             initial_created: None,
             retry: None,
             live_current: None,
@@ -579,6 +589,11 @@ impl Thread {
                     None
                 };
                 self.reconcile_proposal(key.as_deref());
+                self.goal_usage = if method == "thread/goal/updated" {
+                    goal_usage::Usage::read(&self.meta["id"], &p["goal"])
+                } else {
+                    None
+                };
                 self.goal_notice = key;
             }
             "model/rerouted" => {

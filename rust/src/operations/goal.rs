@@ -283,10 +283,9 @@ pub(super) async fn apply(d: &Arc<Dispatch>, v: &Value) -> Api<()> {
         return Err(rpc::NATIVE);
     }
     if matches!(change, "create" | "clear" | "edit") {
-        book.threads
-            .get_mut(id)
-            .ok_or(STALE)?
-            .bind_proposal(frozen, g);
+        let t = book.threads.get_mut(id).ok_or(STALE)?;
+        t.forget_goal_usage(pin.1, change == "clear");
+        t.bind_proposal(frozen, g);
     }
     book.changed();
     drop(book);

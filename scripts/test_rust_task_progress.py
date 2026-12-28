@@ -189,8 +189,58 @@ async def descendants(t, peer, outsider):
         (await c.get(url.replace("/leaf/", "/worker/"), params=older)).status_code in (409, 422),
         "cross-child cursor",
     )
+
+    def positions():
+        return [p.get("cursor") for p in h.calls(TURNS) if p.get("threadId") == "leaf"]
+
+    offset = len(positions())
+    hidden(await outsider.get(url, params=older))
+    for other_path, query in (
+        (t.thread(1) + "/children/leaf/transcript", older),
+        (root + "/transcript", dict(cursor=older["cursor"])),
+    ):
+        result = await c.get(other_path, params=query)
+        check(
+            result.status_code == 409 and "turns" not in result.json(),
+            ("child cursor scope", result.status_code),
+        )
+    check(len(positions()) == offset, "foreign cursor reached native")
+    async with h.hold(TURNS, [c.get(url, params=older)]) as jobs:
+        ws, raw = h.held.pop()
+        h.pause = None
+        await ws.send(json.dumps(dict(id=json.loads(raw)["id"], error=dict(code=-32603, message=PRIVATE))))
+    failure = jobs[0].result()
+    check(
+        failure.status_code == 503
+        and failure.json()["code"] == "TARGET_READ_UNAVAILABLE"
+        and "子智能体历史消息" in failure.json()["detail"]
+        and PRIVATE not in failure.text
+        and "turns" not in failure.json(),
+        ("child retry", failure.status_code, failure.json().get("detail")),
+    )
+    check(positions()[offset:] == ["more"], "automatic retry")
     check(
         success(await peer.get(url, params=older))["turns"][0]["items"][0]["text"] == "older", "older child"
+    )
+    check(positions()[offset:] == ["more", "more"], "retry position")
+    async with h.hold(TURNS, [peer.get(url, params=older)]) as jobs:
+        ws, raw = h.held.pop()
+        h.pause = None
+        frame = json.loads(raw)
+        frame["result"]["nextCursor"] = "more"
+        await ws.send(json.dumps(frame))
+    check(jobs[0].result().status_code == 409, "non-advancing child cursor")
+    item_reads = len(h.calls(ITEMS))
+    async with h.hold(TURNS, [c.get(url, params=older)]) as jobs:
+        ws, _ = h.held[0]
+        await ws.send(json.dumps(dict(method="thread/closed", params=dict(threadId="leaf"))))
+    revoked = jobs[0].result()
+    check(
+        revoked.status_code == 409
+        and "turns" not in revoked.json()
+        and "older" not in revoked.text
+        and len(h.calls(ITEMS)) == item_reads,
+        ("retired child", revoked.status_code),
     )
     h.broken = True
     reads = len(h.calls(TURNS))

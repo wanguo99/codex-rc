@@ -3,6 +3,9 @@
 use super::*;
 
 pub(super) fn parse(fields: Value) -> Api<Value> {
+    if fields.get("collaborationMode").is_some() {
+        return collaboration::parse(fields);
+    }
     let invalid = crate::web::INVALID_BODY;
     let map = fields.as_object().ok_or(invalid)?;
     if map.is_empty() {
@@ -37,7 +40,11 @@ fn current(d: &Dispatch) -> Api<(uuid::Uuid, Value)> {
     }
     Ok((
         thread.instance,
-        json!([summary["model"], summary["modelProvider"]]),
+        json!([
+            summary["model"],
+            summary["modelProvider"],
+            thread.settings_seq
+        ]),
     ))
 }
 
@@ -93,6 +100,9 @@ async fn permission(d: &Arc<Dispatch>, name: &str) -> Api<()> {
 }
 
 pub(super) async fn apply(d: &Arc<Dispatch>, fields: &Value) -> Api<()> {
+    if fields.get("collaborationMode").is_some() {
+        return collaboration::apply(d, fields).await;
+    }
     if let Some(name) = fields["permissions"].as_str() {
         return permission(d, name).await;
     }
