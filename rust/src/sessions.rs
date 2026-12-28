@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 mod attachment;
 mod cache;
+mod children;
 mod collaboration;
 mod hydrate;
 mod live;
@@ -127,6 +128,9 @@ pub struct Thread {
     // Retain the result of testing the complete row before stripping them.
     native_root: bool,
     pub meta: Value,
+    // thread/list and thread/read can both lag a confirmed thread/name/set.
+    // Retain this only until the matching echo or a different native title.
+    pending_name: Option<(Option<String>, String)>,
     // Retain only metadata needed by the public thread summary.
     observed_settings: serde_json::Map<String, Value>,
     mode_revision: Option<String>,
@@ -142,7 +146,7 @@ pub struct Thread {
     pub active: Option<String>,
     pub started: Option<i64>,
     pub pending: BTreeMap<String, Request>,
-    contexts: VecDeque<(String, String, std::sync::Arc<Value>)>,
+    contexts: VecDeque<ApprovalContext>,
     turns: cache::Cache,
     activities: VecDeque<Activities>,
     preview: preview::Recent,
@@ -163,6 +167,7 @@ impl Thread {
             instance: uuid::Uuid::new_v4(),
             native_root: false,
             meta: Value::Null,
+            pending_name: None,
             observed_settings: Default::default(),
             mode_revision: None,
             initial_created: None,
@@ -188,6 +193,19 @@ impl Thread {
         result.update(meta);
         result
     }
+    pub(crate) fn confirm_name(&mut self, name: &str) {
+        let old = self.meta["name"].as_str().map(str::to_owned);
+        self.pending_name = Some((old, name.to_owned()));
+        self.meta["name"] = json!(name);
+        self.version += 1;
+    }
+
+    pub(crate) fn confirmed_name(&self, observed: &Value) -> Option<&str> {
+        let (old, name) = self.pending_name.as_ref()?;
+        let observed = observed.as_str().filter(|s| !s.is_empty());
+        (observed.is_none() || observed == old.as_deref()).then_some(name)
+    }
+
     pub fn update(&mut self, raw: &Value) {
         let mut meta = json!({});
         for key in [
@@ -207,6 +225,11 @@ impl Thread {
             "canAcceptDirectInput",
         ] {
             meta[key] = raw[key].clone();
+        }
+        if let Some(confirmed) = self.confirmed_name(&meta["name"]) {
+            meta["name"] = json!(confirmed);
+        } else {
+            self.pending_name = None;
         }
         if meta["status"]["type"] != "active" {
             self.active = None;
@@ -457,6 +480,7 @@ impl Thread {
         let progress = self.progress(method, p);
         match method {
             "thread/name/updated" => {
+                self.pending_name = None;
                 let name = p["threadName"]
                     .as_str()
                     .filter(|s| !s.is_empty())
@@ -578,8 +602,11 @@ pub(crate) type QuotaCache = tokio::sync::Mutex<Option<(std::time::Instant, &'st
 
 mod health;
 
+type ApprovalContext = (String, String, String, std::sync::Arc<Value>);
+
 #[derive(Default)]
 pub struct Book {
+    pub(crate) paths: crate::catalog::children::Paths,
     pub(crate) quota: std::sync::Arc<QuotaCache>,
     pub threads: HashMap<String, Thread>,
     // Hidden from every read, subscription and write. Keep the original
@@ -651,6 +678,7 @@ impl Book {
         true
     }
     pub(crate) fn remove_thread(&mut self, id: &str, deleted: bool) -> bool {
+        let child_changed = self.forget_children(id);
         self.removals = self.removals.wrapping_add(1);
         if self.removed_ids.len() == 1024 {
             self.removed_ids.pop_front();
@@ -673,7 +701,7 @@ impl Book {
                 eprintln!("Thread preference cleanup unavailable");
             }
         }
-        removed || deleted
+        removed || deleted || child_changed
     }
     pub fn event(&mut self, frame: Value) -> bool {
         let p = &frame["params"];
@@ -690,6 +718,9 @@ impl Book {
         {
             return self.remove_thread(id, method == "thread/deleted");
         }
+        if self.paths.contains_key(id) {
+            return self.child_event(id, &frame);
+        }
         let Some(t) = self.threads.get_mut(id).or_else(|| {
             self.held
                 .get_mut(id)
@@ -699,34 +730,8 @@ impl Book {
             return false;
         };
         if frame.get("id").is_some() {
-            let bound = t.recent_context(p).cloned();
-            if let Some(old) = t.pending.values_mut().find(|v| v.raw_id == frame["id"]) {
-                if p["threadId"] != id || (old.method == method && old.params == *p) {
-                    return false;
-                }
-                // A replacement retains the public key and the submitted
-                // flag, but cannot confirm the previous native request.
-                let submitted = old.sending || old.operation.take().is_some();
-                old.sending = submitted;
-                if let Some(mut request) = Request::parse(&frame) {
-                    request.item_context = bound;
-                    request.key.clone_from(&old.key);
-                    request.position = old.position;
-                    request.sending = submitted;
-                    *old = request;
-                } else {
-                    old.sending = true;
-                    t.uncertain = true;
-                }
-            } else if p["threadId"] == id
-                && t.pending.len() < 32
-                && let Some(mut request) = Request::parse(&frame)
-            {
-                request.item_context = bound;
-                request.position = t.version;
-                t.pending.insert(request.key.clone(), request);
-            } else {
-                t.uncertain = true
+            if !t.record_request(&frame, &[]) {
+                return false;
             }
             t.version += 1;
         } else if method == "serverRequest/resolved" {
@@ -736,7 +741,7 @@ impl Book {
             let Some(key) = t
                 .pending
                 .iter()
-                .find(|(_, r)| r.raw_id == p["requestId"])
+                .find(|(_, r)| r.approval_path.is_empty() && r.raw_id == p["requestId"])
                 .map(|(k, _)| k.clone())
             else {
                 return false;

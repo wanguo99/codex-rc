@@ -15,10 +15,6 @@ use axum::{
     routing::post,
 };
 use futures_util::StreamExt;
-use icu_properties::{
-    CodePointMapData,
-    props::{GeneralCategory, GeneralCategoryGroup},
-};
 use russh_sftp::{
     client::{RawSftpSession as Sftp, error::Error},
     protocol::{FileAttributes, OpenFlags, SftpHandle, StatusCode as Code},
@@ -62,9 +58,6 @@ const BUSY: Fault = Fault(
     "工程文件上传繁忙，请稍后重试。",
 );
 
-fn other(c: char) -> bool {
-    GeneralCategoryGroup::Other.contains(CodePointMapData::<GeneralCategory>::new().get(c))
-}
 fn filename(header: &str) -> Api<String> {
     if !(1..=3096).contains(&header.len()) || !header.is_ascii() {
         return Err(INVALID_NAME);
@@ -84,17 +77,13 @@ fn filename(header: &str) -> Api<String> {
         });
     }
     let name = String::from_utf8(bytes).map_err(|_| INVALID_NAME)?;
-    if name.starts_with('.')
-        || name.trim() != name
-        || name.chars().any(other)
-        || !directories::safe_name(&name, true)
-    {
+    if name.starts_with('.') || name.trim() != name || !directories::safe_name(&name, true) {
         return Err(INVALID_NAME);
     }
     Ok(name)
 }
 fn project_path(cwd: &str, win: bool) -> Api<String> {
-    if cwd.chars().any(other) || !directories::workspace(cwd, win) {
+    if !directories::workspace(cwd, win) {
         return Err(DIRECTORY);
     }
     directories::normalize(cwd, win).map_err(|_| DIRECTORY)

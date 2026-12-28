@@ -272,6 +272,11 @@ impl Thread {
             self.observed_turn = false;
         }
         self.finish_attachment(data, first)?;
+        // MCP requests replayed before resume have no turnId. Pin them to this
+        // snapshot before applying any following turn/started notification.
+        for req in self.pending.values_mut() {
+            req.bind_turn(self.active.as_deref());
+        }
         self.observe_settings(settings, true);
         self.tokens += 1;
         let queue = self.attachment.queue.take().ok_or(STALE)?;

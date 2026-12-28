@@ -53,6 +53,9 @@ def reference(root, port, dist, allowed):
 
 
 class Scope(Fixture):
+    def meta(self, thread):
+        return dict(super().meta(thread), cwd="/workspace" if thread in VISIBLE else "/excluded")
+
     def __init__(self, root):
         super().__init__(root)
         self.loaded = {ACTIVE, OTHER_LIVE}
@@ -145,6 +148,16 @@ async def run(root, binary, dist, allowed):
                     check(request.get("includedThreadIds") == expected, "history filter threshold")
                     check(all(p["threadId"] in loaded for p in host.calls("thread/read")), "excluded read")
                     await denied(owner, host, history, epoch)
+                    common = success(await owner.get(base + "/directories"))
+                    check(common["paths"] == ["/workspace"], "excluded directory returned")
+                    scope = {"connectionEpoch": epoch}
+                    denied_tree = await owner.post(base + "/directory-tree", json=scope)
+                    check(denied_tree.status_code == 409, "restricted SFTP tree")
+                    denied_create = await owner.post(
+                        base + "/directories", json=dict(scope, parent="invalid", name="child")
+                    )
+                    check(denied_create.status_code == 409, "restricted mkdir")
+                    check(not (host.file_root / "child").exists(), "directory created")
                 check(host.attached() == sorted(loaded), "implicit history resume")
                 receipt = success(await resume(owner, f"{history}/{SAVED}", epoch))
                 check(

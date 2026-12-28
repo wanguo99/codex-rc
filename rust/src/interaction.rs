@@ -6,11 +6,17 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::collections::HashSet;
+mod consent;
 
+const MCP: &str = "mcpServer/elicitation/request";
 const COMMAND: &str = "item/commandExecution/requestApproval";
 const FILE: &str = "item/fileChange/requestApproval";
 const QUESTION: &str = "item/tool/requestUserInput";
 const PERMISSION: &str = "item/permissions/requestApproval";
+
+pub(crate) fn child_approval(method: &str) -> bool {
+    matches!(method, COMMAND | FILE | PERMISSION)
+}
 
 pub struct Submission {
     pub operation: String,
@@ -22,6 +28,8 @@ pub struct Request {
     revision: uuid::Uuid,
     pub(crate) position: u64,
     pub raw_id: Value,
+    pub(crate) approval_path: Vec<String>,
+    bound_turn: Option<String>,
     pub method: String,
     pub params: Value,
     pub(crate) item_context: Option<std::sync::Arc<Value>>,
@@ -49,6 +57,8 @@ impl Request {
             revision: uuid::Uuid::new_v4(),
             position: 0,
             raw_id,
+            approval_path: Vec::new(),
+            bound_turn: None,
             method: method.into(),
             params: params.clone(),
             item_context: None,
@@ -57,6 +67,36 @@ impl Request {
             sending: false,
         })
     }
+    pub(crate) fn bind_turn(&mut self, active: Option<&str>) {
+        if self.method == MCP && self.bound_turn.is_none() {
+            self.bound_turn = active.map(str::to_owned);
+        }
+    }
+
+    pub(crate) fn matches_turn(&self, active: Option<&str>) -> bool {
+        if !self.approval_path.is_empty() {
+            return child_approval(&self.method)
+                && crate::sessions::ident(&self.params["turnId"]).is_ok();
+        }
+        if self.method == MCP {
+            return active.is_some()
+                && self.bound_turn.as_deref() == active
+                && (self.params["turnId"].is_null() || self.params["turnId"].as_str() == active);
+        }
+        active.is_some_and(|turn| self.params["turnId"] == turn)
+    }
+
+    pub(crate) fn claim_fields(&self, active: Option<&str>) -> [Value; 3] {
+        let mut keys = ["turnId", "itemId", "approvalId"].map(|name| self.params[name].clone());
+        if self.method == MCP {
+            keys[0] = json!(active);
+            if keys[1].is_null() {
+                keys[1] = json!(["elicitation", self.raw_id]);
+            }
+        }
+        keys
+    }
+
     pub fn view(&self, context: Option<&Value>, active: Option<&str>) -> Value {
         let p = &self.params;
         let mut view = json!({"key":self.key,"method":self.method,"title":"请在原终端处理此请求",
@@ -65,6 +105,18 @@ impl Request {
             .iter()
             .all(|field| crate::sessions::ident(&p[*field]).is_ok());
         match self.method.as_str() {
+            MCP => {
+                complete = true;
+                if let Some(form) = consent::form(p) {
+                    view.as_object_mut()
+                        .unwrap()
+                        .extend(form.as_object().unwrap().clone());
+                } else {
+                    view["title"] = json!("MCP 交互");
+                    view["reason"] = json!("请在原 Codex 客户端核对并处理。");
+                    view["contextIssue"] = json!("unsupported");
+                }
+            }
             FILE | COMMAND => {
                 let kind = p["kind"].as_str().unwrap_or("command");
                 let file = self.method == FILE;
@@ -212,7 +264,15 @@ impl Request {
                 view["questions"] = json!([])
             }
         }
+        if !self.approval_path.is_empty() {
+            view["approvalSource"] = json!("subAgent");
+            view["title"] = json!(format!(
+                "子代理 · {}",
+                view["title"].as_str().unwrap_or_default()
+            ));
+        }
         let binding = (
+            &self.approval_path,
             self.revision,
             active,
             &self.raw_id,
@@ -250,13 +310,15 @@ impl Request {
                             )))
             }
             PERMISSION | QUESTION => view["contextIncomplete"] != true,
+            MCP => view["approvalKind"] == "mcpTool" && self.matches_turn(thread.active.as_deref()),
             _ => false,
         };
         if !usable
             || self.submitted()
             || thread.uncertain
             || !thread.attached
-            || self.params["threadId"] != thread.meta["id"]
+            || !self.matches_turn(thread.active.as_deref())
+            || !self.belongs_to(&thread.meta["id"])
         {
             view["contextVersion"] = Value::Null;
         } else {
@@ -279,6 +341,18 @@ impl Request {
             );
         }
         view
+    }
+
+    fn belongs_to(&self, root: &Value) -> bool {
+        match self.approval_path.as_slice() {
+            [] => self.params["threadId"] == *root,
+            [source, .., end] => {
+                child_approval(&self.method)
+                    && self.params["threadId"] == source.as_str()
+                    && root == end.as_str()
+            }
+            _ => false,
+        }
     }
 
     pub fn reply(
@@ -331,6 +405,7 @@ impl Request {
         }
         match self.method.as_str() {
             FILE | COMMAND => Ok(json!({"decision":choice})),
+            MCP => consent::response(choice),
             PERMISSION => Ok(
                 json!({"permissions":if choice=="accept"{self.params["permissions"].clone()}else{json!({})},"scope":"turn"}),
             ),

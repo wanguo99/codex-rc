@@ -66,7 +66,6 @@ const STUBS: &[(Method, &str, Reply)] = &[
     (Method::GET, "/targets/{target}/threads/{id}/permission-profiles", Profiles),
     (Method::GET, "/targets/{target}/threads/{id}/plan-release", PlanRelease),
     (Method::POST, "/targets/{target}/threads/{id}/plan-release", Refuse),
-    (Method::POST, "/targets/{target}/threads/{id}/rename", Refuse),
     (Method::GET, "/targets/{target}/threads/{id}/settings", Settings),
     (Method::PATCH, "/targets/{target}/threads/{id}/settings", Refuse),
 ];

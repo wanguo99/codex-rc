@@ -5,8 +5,11 @@ import asyncio
 from pathlib import Path
 import secrets
 import tempfile
+from unittest.mock import patch
 from urllib.parse import quote
 from uuid import uuid4
+
+import asyncssh
 
 from rust_cli import free_port
 from rust_contract import finish
@@ -78,7 +81,43 @@ async def exercise(actor, host, db, rust):
     finally:
         original.rename(directory)
     check(not list(outside.iterdir()) and set(directory.iterdir()) == before, "stale upload escaped")
-    result = await upload(data)
+    original_open = asyncssh.SFTPServer.open
+    reached = asyncio.Event()
+    release = asyncio.Event()
+    collision = []
+
+    async def exclusive(server, path, flags, attrs):
+        check(path.startswith(b"/workspace/.codex-rc-upload-") and path.endswith(b".part"), "temporary")
+        check(flags & asyncssh.FXF_EXCL and flags & asyncssh.FXF_CREAT, "SFTP exclusive creation")
+        check(attrs.permissions & 0o777 == 0o600, "initial temporary mode")
+        if not reached.is_set():
+            reached.set()
+            await release.wait()
+            return original_open(server, path, flags, attrs)
+        existing = directory / path.decode().split("/")[-1]
+        existing.write_bytes(b"other owner")
+        collision.append(existing)
+        if len(collision) == 2:
+            await asyncio.sleep(12)
+        raise asyncssh.SFTPFailure("synthetic ambiguous open")
+
+    with patch.object(asyncssh.SFTPServer, "open", exclusive):
+        pending = asyncio.create_task(upload(data))
+        try:
+            await asyncio.wait_for(reached.wait(), 8)
+            busy = await upload(data, **{"X-RC-File-Name": "second.bin"})
+            check(busy.status_code == 429, ("same target concurrency", busy.status_code))
+        finally:
+            release.set()
+            result = await pending
+        failed = await upload(data, **{"X-RC-File-Name": "third.bin"})
+        check(failed.status_code in (409, 503), ("ambiguous open", failed.status_code))
+        check(len(collision) == 1 and collision[0].read_bytes() == b"other owner", "foreign file removed")
+        timeout = await upload(data, **{"X-RC-File-Name": "timeout.bin"})
+        check(timeout.status_code == 503, ("open timeout", timeout.status_code))
+        check(len(collision) == 2 and collision[1].read_bytes() == b"other owner", "removed on timeout")
+        for stale in collision:
+            stale.unlink()
     check(
         result.status_code == 201 and success(result) == dict(name=NAME, size=CAP),
         ("project ceiling", result.status_code),

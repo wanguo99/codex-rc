@@ -43,6 +43,19 @@ fn scope(user: &User, l: &Live, purpose: &Value) -> Vec<u8> {
     .to_string()
     .into_bytes()
 }
+fn cursor_limit(purpose: &Value) -> Option<usize> {
+    if purpose[0] == "directory-page" {
+        Some(128)
+    } else if purpose[0] == "list"
+        || purpose == "directory-navigate"
+        || purpose == "common-directories"
+    {
+        Some(4200)
+    } else {
+        None
+    }
+}
+
 pub fn issue(
     app: &App,
     user: &User,
@@ -51,8 +64,8 @@ pub fn issue(
     value: Option<String>,
 ) -> Api<Option<String>> {
     let value = encode(app, &scope(user, l, purpose), value, Some(now() + 1800.))?;
-    if purpose[0] == "list" {
-        l.long_pages.store(value, 4200)
+    if let Some(limit) = cursor_limit(purpose) {
+        l.long_pages.store(value, limit)
     } else {
         Ok(value)
     }
@@ -85,7 +98,7 @@ pub fn read(
     if token.is_some_and(|s| s.len() > 16384) {
         return Err(BAD);
     }
-    if purpose[0] == "list" {
+    if cursor_limit(purpose).is_some() {
         let token = l.long_pages.resolve(token)?;
         return decode(app, &scope(user, l, purpose), token.as_deref(), false).map_err(|_| STALE);
     }

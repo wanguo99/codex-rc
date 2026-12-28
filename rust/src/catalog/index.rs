@@ -159,6 +159,9 @@ fn overlay(row: &mut Value, meta: &Value, live: Option<&Thread>) {
         row["title"] = verified["title"].clone();
     }
     if let Some(t) = live {
+        if let Some(name) = t.confirmed_name(&meta["name"]) {
+            row["title"] = json!(name);
+        }
         let summary = t.summary();
         for key in [
             "pendingCount",

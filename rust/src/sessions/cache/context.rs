@@ -63,17 +63,23 @@ fn evidence(row: &Value) -> Option<Value> {
 
 impl Thread {
     pub(in crate::sessions) fn recent_context(&self, p: &Value) -> Option<&Arc<Value>> {
-        if p["threadId"] != self.meta["id"] {
-            return None;
-        }
         self.contexts
             .iter()
             .rev()
-            .find(|(turn, item, _)| p["turnId"] == *turn && p["itemId"] == *item)
-            .map(|(_, _, value)| value)
+            .find(|(source, turn, item, _)| {
+                p["threadId"] == *source && p["turnId"] == *turn && p["itemId"] == *item
+            })
+            .map(|(_, _, _, value)| value)
     }
 
     pub(in crate::sessions) fn remember_context(&mut self, turn: &str, row: &Value) {
+        let Some(source) = self.meta["id"].as_str().map(str::to_owned) else {
+            return;
+        };
+        self.remember_source(&source, turn, row);
+    }
+
+    pub(in crate::sessions) fn remember_source(&mut self, source: &str, turn: &str, row: &Value) {
         let Ok(id) = ident(&row["id"]) else {
             return;
         };
@@ -82,17 +88,18 @@ impl Thread {
         let context = evidence(row)
             .or_else(|| (row["type"] == "fileChange").then(|| json!({"invalid":true})))
             .map(Arc::new);
-        self.contexts.retain(|(t, i, _)| t != turn || i != id);
+        self.contexts
+            .retain(|(s, t, i, _)| s != source || t != turn || i != id);
         if let Some(value) = &context {
             if self.contexts.len() == RECENT {
                 self.contexts.pop_front();
             }
             self.contexts
-                .push_back((turn.into(), id.into(), Arc::clone(value)));
+                .push_back((source.into(), turn.into(), id.into(), Arc::clone(value)));
         }
         for request in self.pending.values_mut() {
             let p = &request.params;
-            if p["threadId"] == self.meta["id"]
+            if p["threadId"] == source
                 && p["turnId"] == turn
                 && p["itemId"] == id
                 && request.item_context != context

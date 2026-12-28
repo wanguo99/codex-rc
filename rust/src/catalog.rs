@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
 mod aggregate;
+pub(crate) mod children;
 mod control;
 mod detail;
 pub(crate) mod history;

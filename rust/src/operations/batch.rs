@@ -31,6 +31,8 @@ struct Manifest {
 pub(super) struct Reservation {
     batch: String,
     executor: String,
+    position: Option<usize>,
+    manifest: String,
 }
 
 impl Reservation {
@@ -45,11 +47,11 @@ impl Reservation {
         let result = sqlx::query(
             "UPDATE central_batch_members SET decision='admitted',updated_at=?
             WHERE target_id=? AND batch_id=? AND thread_id=? AND operation_id=? AND fingerprint=?
-            AND decision='pending' AND EXISTS (
+            AND position=? AND decision='pending' AND EXISTS (
               SELECT 1 FROM central_batches b WHERE b.target_id=central_batch_members.target_id
               AND b.batch_id=central_batch_members.batch_id AND b.executor_id=?
               AND b.actor_device=? AND b.workspace_id=? AND b.user_id=? AND b.account_scope=?
-              AND b.origin_epoch=? AND b.action=?)",
+              AND b.origin_epoch=? AND b.action=? AND b.fingerprint=?)",
         )
         .bind(now())
         .bind(&scope.target.id)
@@ -57,6 +59,7 @@ impl Reservation {
         .bind(&intent.thread)
         .bind(&intent.op)
         .bind(&intent.fingerprint)
+        .bind(self.position.ok_or(STALE)? as i64)
         .bind(&self.executor)
         .bind(&user.device)
         .bind(&user.workspace)
@@ -64,6 +67,7 @@ impl Reservation {
         .bind(&live.operation_scope)
         .bind(&live.epoch)
         .bind(intent.action)
+        .bind(&self.manifest)
         .execute(db)
         .await?;
         if result.rows_affected() != 1 {
@@ -149,10 +153,6 @@ impl Manifest {
     fn prepare(self, app: &App, user: &User, target: &str, executor: String) -> Api<Batch> {
         let action = self.validate()?;
         let batch = self.batch_id.to_string();
-        let reservation = Reservation {
-            batch: batch.clone(),
-            executor,
-        };
         let digest = |thread: &str, action: &str, body| {
             fingerprint::compute(
                 &app.store.keys,
@@ -165,6 +165,12 @@ impl Manifest {
             )
         };
         let fingerprint = digest("", "batch", json!(self))?;
+        let reservation = Reservation {
+            batch: batch.clone(),
+            executor,
+            manifest: fingerprint.clone(),
+            position: None,
+        };
         let epoch = self.connection_epoch;
         let mut members = Vec::new();
         for item in self.items {
@@ -181,7 +187,10 @@ impl Manifest {
             let original = write.normalized(&op, &epoch);
             let fingerprint = digest(&thread, action, original.clone())?;
             members.push(Arc::new(Intent {
-                reservation: Some(reservation.clone()),
+                reservation: Some(Reservation {
+                    position: Some(members.len()),
+                    ..reservation.clone()
+                }),
                 op,
                 action,
                 thread,
@@ -344,6 +353,65 @@ impl Batch {
     }
 }
 
+// The member/receipt join alone cannot detect whole members exchanged between
+// positions. Rebuild the exact ordered intent, including unstarted siblings.
+// Schema 25 stores delete's archived flag only in each member fingerprint.
+fn check_manifest(
+    app: &App,
+    user: &User,
+    target: &str,
+    row: &SqliteRow,
+    members: &[SqliteRow],
+) -> Api<()> {
+    let action: &str = row.get("action");
+    let epoch: &str = row.get("origin_epoch");
+    let mut items = Vec::with_capacity(members.len());
+    for m in members {
+        let thread: &str = m.get("thread_id");
+        let op: &str = m.get("operation_id");
+        let mut archived = action == "unarchive";
+        if action == "delete" {
+            let standard = fingerprint::compute(
+                &app.store.keys,
+                (&user.workspace, &user.id),
+                target,
+                thread,
+                action,
+                json!({"confirmId":thread,"archived":false,"operationId":op,"connectionEpoch":epoch}),
+                None,
+            )?;
+            archived = standard != m.get::<&str, _>("fingerprint");
+        }
+        items.push(Item {
+            thread_id: thread.to_owned(),
+            operation_id: Uuid::parse_str(op).map_err(|_| MISSING)?,
+            archived,
+        });
+    }
+    let original = Manifest {
+        batch_id: Uuid::parse_str(row.get("batch_id")).map_err(|_| MISSING)?,
+        connection_epoch: epoch.to_owned(),
+        confirmed: true,
+        action: action.to_owned(),
+        items,
+    }
+    .prepare(app, user, target, row.get("executor_id"))
+    .map_err(|_| MISSING)?;
+    if original.fingerprint != row.get::<&str, _>("fingerprint")
+        || original
+            .members
+            .iter()
+            .zip(members)
+            .any(|(intent, member)| {
+                intent.op != member.get::<&str, _>("operation_id")
+                    || intent.fingerprint != member.get::<&str, _>("fingerprint")
+            })
+    {
+        return Err(MISSING);
+    }
+    Ok(())
+}
+
 async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
     let scope = Scope::read(app, user, target).await?;
     let mut db = app.store.db.begin().await?;
@@ -362,7 +430,7 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
         return Err(MISSING);
     }
     let members = sqlx::query(
-        "SELECT m.position,m.target_id,m.thread_id,m.operation_id,m.decision,
+        "SELECT m.position,m.target_id,m.thread_id,m.operation_id,m.decision,m.fingerprint,
           o.action,o.state,o.reviewed_at FROM central_batch_members m LEFT JOIN central_operations o
           ON m.target_id=o.target_id AND m.thread_id=o.thread_id AND m.operation_id=o.operation_id
           AND m.fingerprint=o.fingerprint AND o.action=? AND o.user_id=? AND o.workspace_id=?
@@ -381,11 +449,13 @@ async fn record(app: &App, user: &User, target: &str, id: &str) -> Api {
     if members.len() != count as usize {
         return Err(MISSING);
     }
+    check_manifest(app, user, target, &row, &members)?;
     let mut items = Vec::new();
     for (position, m) in members.iter().enumerate() {
         let decision: &str = m.get("decision");
         let actual: Option<&str> = m.get("state");
         if m.get::<i64, _>("position") != position as i64
+            || !matches!(decision, "pending" | "admitted" | "rejected" | "skipped")
             || (decision == "admitted") != actual.is_some()
         {
             return Err(MISSING);

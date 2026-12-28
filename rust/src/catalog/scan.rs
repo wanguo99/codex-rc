@@ -66,6 +66,7 @@ pub struct Report {
 
 #[derive(Default)]
 struct Snapshot {
+    spawns: children::Spawns,
     rows: Vec<(String, Value, Option<u64>)>,
     unreadable: HashSet<String>,
     materialized: HashSet<String>,
@@ -99,6 +100,7 @@ async fn discover(l: &Live) -> Api<Snapshot> {
         for row in accessible(l, chunk, true).await? {
             let id = sessions::thread_id(&row["id"])?;
             snapshot.materialized.insert(id.to_owned());
+            snapshot.spawns.observe(id, &row);
             if sessions::root(&row) {
                 allowed.insert(id.to_owned());
             }
@@ -199,6 +201,7 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
     // Earlier attachments spend the shared history allowance. Even when it
     // is exhausted, later roots must still receive their live subscription.
     let mut history = Duration::from_secs(4).min(SCAN_TIMEOUT / 4);
+    let roots = snapshot.rows.iter().map(|(id, _, _)| id.clone()).collect();
     for (id, row, _) in snapshot.rows {
         if l.book()?.removed_after(&id, removals) {
             continue;
@@ -233,6 +236,10 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
     }
     source.verify(app, user, l).await?;
     let mut book = l.book()?;
+    let paths = snapshot.spawns.paths(&book, &roots, removals);
+    if book.replace_paths(paths) {
+        l.wake();
+    }
     let partial = (unreadable > 0).then_some(if malformed {
         "invalid_response"
     } else {

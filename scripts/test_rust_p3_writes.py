@@ -114,6 +114,9 @@ async def messages(t, peer):
         bad = t.body(text="", expectedTurnId=None, images=[f"data:image/{mime};base64," + t.host.tiff])
         check(success(await t.message(0, bad))["state"] == "rejected", "disguised TIFF")
     check(not t.host.writes(0), "no unsupported dispatch")
+    # Only a fresh operation may resend a rejected message. Keep the original
+    # attempt immutable, including when another device reads the receipt.
+    check(success(await peer.get(t.record(bad)))["state"] == "rejected", "failed receipt lost")
     files = [dict(name=" 名 ", content="第一行\n😀")]
     body = t.body(text="  😀e\u0301  ", expectedTurnId=None, files=files, images=t.host.pictures)
     reply = success(await t.message(0, body))
@@ -139,6 +142,17 @@ async def messages(t, peer):
     check(receipt["state"] == "confirmed", "interrupt")
     check(success(await t.client.post(interrupt, json=intent)) == receipt, "interrupt retry")
     check(t.host.calls("turn/interrupt") == [dict(threadId=t.host.threads[0], turnId=turn)], "only once")
+
+
+async def model_race(t):
+    check(success(await t.resume(5, t.body()))["state"] == "confirmed", "image race attachment")
+    ident = t.host.threads[5]
+    data = t.body(text="model guard", expectedTurnId=None, images=t.host.pictures[:1])
+    async with t.host.hold("model/list", [t.message(5, data)]) as tasks:
+        t.host.pause = None
+        await t.host.emit("thread/settings/updated", threadId=ident, threadSettings={"model": "text-only"})
+    check(success(tasks[0].result())["state"] == "rejected", "image sent after model changed")
+    check(not t.host.writes(5), "image reached unsupported provider")
 
 
 async def batches(t, peer):
@@ -271,6 +285,7 @@ async def run(root, binary, dist, reduced=False):
                     if reduced:
                         await boundaries(target)
                     else:
+                        await model_race(target)
                         await messages(target, peer)
                         await batches(target, peer)
                     check(not host.unexpected, host.unexpected)

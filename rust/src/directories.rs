@@ -16,6 +16,10 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
+use icu_properties::{
+    CodePointMapData,
+    props::{GeneralCategory, GeneralCategoryGroup},
+};
 use russh_sftp::{
     client::{RawSftpSession as Sftp, error::Error},
     protocol::{FileAttributes, StatusCode as SftpCode},
@@ -32,9 +36,9 @@ pub(crate) fn safe_name(s: &str, win: bool) -> bool {
             "." | ".." | ".git" | ".ssh" | ".codex" | ".codex-rc"
         )
         || s.chars().any(|c| {
-            c.is_control()
-                || matches!(c, '/' | '\\' | '\u{200b}'..='\u{200f}'
-                | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+            matches!(c, '/' | '\\')
+                || GeneralCategoryGroup::Other
+                    .contains(CodePointMapData::<GeneralCategory>::new().get(c))
         })
     {
         return false;
@@ -150,6 +154,19 @@ pub(crate) async fn verify(sftp: &Sftp, path: &str, win: bool) -> Api<()> {
     Ok(())
 }
 
+// A stat or even a successful OPENDIR does not establish permission to list.
+// An empty directory has permission too, as evidenced by READDIR returning EOF.
+async fn probe(sftp: &Sftp, path: &str) -> Api<()> {
+    let handle = sftp.opendir(path).await.map_err(|_| STALE)?.handle;
+    let first = sftp.readdir(handle.clone()).await;
+    sftp.close(handle).await.map_err(|_| STALE)?;
+    match first {
+        Ok(page) if !page.files.is_empty() => Ok(()),
+        Err(Error::Status(s)) if s.status_code == SftpCode::Eof => Ok(()),
+        _ => Err(STALE),
+    }
+}
+
 fn selection(app: &App, user: &User, l: &Live, cwd: &str) -> String {
     app.store.keys.digest(
         "directory-selection",
@@ -185,7 +202,9 @@ pub async fn selected(
         if selection(app, user, l, cwd) != token || native(&path, win) != cwd {
             return Err(STALE);
         }
-        verify(&l.ssh.sftp().await?, &path, win).await?;
+        let sftp = l.ssh.sftp().await.map_err(|_| STALE)?;
+        verify(&sftp, &path, win).await.map_err(|_| STALE)?;
+        probe(&sftp, &path).await?;
     } else {
         let mut params = listing(100, None);
         params["cwd"] = json!(cwd);
@@ -200,7 +219,11 @@ pub async fn selected(
             .any(|v| l.thread_scope.eligible(v, None) && v["cwd"] == cwd)
         {
             let fresh = |t: &sessions::Thread| {
-                t.attached && t.created_here && sessions::root(&t.meta) && t.meta["cwd"] == cwd
+                t.attached
+                    && t.created_here
+                    && sessions::root(&t.meta)
+                    && matches!(t.meta["status"]["type"].as_str(), Some("idle" | "active"))
+                    && t.meta["cwd"] == cwd
             };
             let (id, instance) = l
                 .book()?
@@ -273,9 +296,12 @@ async fn candidates(
         }
     }
     if form.cursor.is_none() {
-        for (id, t) in &l.book()?.threads {
+        let book = l.book()?;
+        for (id, t) in &book.threads {
             if t.attached
                 && t.created_here
+                && !book.scan.stale()
+                && matches!(t.meta["status"]["type"].as_str(), Some("idle" | "active"))
                 && l.thread_scope.allows(id)
                 && sessions::root(&t.meta)
                 && let Some(cwd) = t.meta["cwd"].as_str()
@@ -318,15 +344,15 @@ async fn children(sftp: &Sftp, path: &str, win: bool) -> Api<Vec<String>> {
     }
     let handle = sftp.opendir(path).await.map_err(|_| SFTP)?.handle;
     let mut count = 0;
-    loop {
+    let result = loop {
         let page = match sftp.readdir(handle.clone()).await {
             Ok(rows) => rows,
-            Err(Error::Status(s)) if s.status_code == SftpCode::Eof => break,
-            _ => return Err(SFTP),
+            Err(Error::Status(s)) if s.status_code == SftpCode::Eof => break Ok(()),
+            _ => break Err(STALE),
         };
         count += page.files.len();
         if count > 8192 || page.files.is_empty() {
-            return Err(SFTP);
+            break Err(STALE);
         }
         for entry in page.files {
             if !entry.attrs.file_type().is_dir() {
@@ -341,12 +367,13 @@ async fn children(sftp: &Sftp, path: &str, win: bool) -> Api<Vec<String>> {
                 {
                     names.insert(format!("{}/", name.to_ascii_uppercase()));
                 }
-            } else if safe_name(name, win) && path.len() + name.len() < 4096 {
+            } else if safe_name(name, win) && path.trim_end_matches('/').len() + name.len() < 4096 {
                 names.insert(name.to_owned());
             }
         }
-    }
+    };
     sftp.close(handle).await.map_err(|_| SFTP)?;
+    result?;
     let mut names = names.into_iter().collect::<Vec<_>>();
     names.sort_by_cached_key(|v| v.to_lowercase());
     Ok(names)
@@ -362,9 +389,10 @@ async fn tree(
 ) -> Api {
     let win = l.target.binding.pin.os == Os::Windows;
     let purpose = json!("directory-navigate");
+    let navigation = tokens::read(app, user, l, &purpose, directory)?;
     l.identity().await?;
     let sftp = l.ssh.sftp().await?;
-    let mut path = match tokens::read(app, user, l, &purpose, directory)? {
+    let mut path = match navigation {
         Some(p) => normalize(&p, win)?,
         None => canonical(&sftp, ".", win).await?,
     };
@@ -375,14 +403,14 @@ async fn tree(
         if !selectable(&path, win) || !safe_name(name, win) {
             return Err(BAD);
         }
-        let handle = sftp.opendir(path.as_str()).await.map_err(|_| SFTP)?.handle;
-        sftp.close(handle).await.map_err(|_| SFTP)?;
-        l.check(app, user).await?;
+        probe(&sftp, &path).await?;
         verify(&sftp, &path, win).await?;
         path = normalize(&format!("{path}/{name}"), win)?;
         let mut attrs = FileAttributes::empty();
         attrs.permissions = Some(0o700);
+        l.check(app, user).await?;
         sftp.mkdir(path.as_str(), attrs).await.map_err(|_| STALE)?;
+        l.check(app, user).await?;
         verify(&sftp, &path, win).await?;
     }
     let names = children(&sftp, &path, win).await?;
@@ -437,12 +465,22 @@ async fn tree(
     ))
 }
 
+fn invalid(value: &str, limit: usize) -> bool {
+    value.is_empty() || value.chars().count() > limit
+}
+
 async fn browse(
     State(app): State<App>,
     user: User,
     Path(target): Path<String>,
     Json(form): Json<Browse>,
 ) -> Api {
+    if invalid(&form.connection_epoch, 128)
+        || form.directory.as_deref().is_some_and(|v| invalid(v, 4200))
+        || form.cursor.as_deref().is_some_and(|v| invalid(v, 128))
+    {
+        return Err(crate::web::INVALID_BODY);
+    }
     let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
     if l.thread_scope.restricted() {
         return Err(STALE);
@@ -467,6 +505,12 @@ async fn create(
     Path(target): Path<String>,
     Json(form): Json<Create>,
 ) -> Api<(StatusCode, Json<Value>)> {
+    if invalid(&form.connection_epoch, 128)
+        || invalid(&form.parent, 4200)
+        || invalid(&form.name, 255)
+    {
+        return Err(crate::web::INVALID_BODY);
+    }
     let l = live(&app, &user, &target, Some(&form.connection_epoch)).await?;
     if l.thread_scope.restricted() {
         return Err(STALE);
@@ -477,6 +521,13 @@ async fn create(
     )
     .await
     .map_err(|_| SFTP)??;
+    crate::vault::audit(
+        &mut *app.store.db.acquire().await?,
+        &user,
+        &target,
+        "directory.create",
+    )
+    .await?;
     Ok((StatusCode::CREATED, view))
 }
 pub fn routes() -> Router<App> {
@@ -491,6 +542,14 @@ pub fn routes() -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn directory_names_limit_encoded_bytes_and_reject_unicode_other() {
+        assert!(safe_name(&"界".repeat(85), false));
+        assert!(!safe_name(&"界".repeat(86), false));
+        for c in ['\u{feff}', '\u{ad}', '\u{e000}', '\u{e0001}', '\u{0007}'] {
+            assert!(!safe_name(&format!("file{c}"), false));
+        }
+    }
     #[test]
     fn native_workspaces_do_not_accept_sftp_aliases_or_roots() {
         assert!(candidate("/", false));

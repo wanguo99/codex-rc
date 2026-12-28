@@ -6,7 +6,9 @@ use crate::web::{Api, INTERNAL, STALE};
 use std::{borrow::Cow, collections::VecDeque, sync::Mutex};
 use uuid::Uuid;
 
-const MAX_ENTRIES: usize = 64;
+// One SFTP response can contain 80 children, 64 ancestors and a page
+// position. Even the first breadcrumb must still work when the last is signed.
+const MAX_ENTRIES: usize = 160;
 const MAX_BYTES: usize = 1024 * 1024;
 
 #[derive(Default)]

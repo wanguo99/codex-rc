@@ -21,12 +21,28 @@ pub(super) struct Delete {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub(super) enum Form {
+    Rename(Rename),
     Archive {},
     Unarchive {},
     Delete(Delete),
 }
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Rename {
+    name: String,
+    #[serde(default)]
+    archived: bool,
+}
 pub(super) fn parse(action: &str, fields: Value) -> Api<Form> {
     match action {
+        "rename" => {
+            let mut body: Rename = serde_json::from_value(fields).map_err(|_| INVALID_BODY)?;
+            body.name = body.name.trim().to_owned();
+            if !(1..=120).contains(&body.name.chars().count()) {
+                return Err(INVALID_BODY);
+            }
+            Ok(Form::Rename(body))
+        }
         "archive" if fields == json!({}) => Ok(Form::Archive {}),
         "unarchive" if fields == json!({}) => Ok(Form::Unarchive {}),
         "delete" => {
@@ -164,6 +180,7 @@ pub(super) fn routes() -> Router<App> {
         get(diagnostics),
     );
     for (path, action) in [
+        ("/targets/{target}/threads/{id}/rename", "rename"),
         ("/targets/{target}/threads/{id}/archive", "archive"),
         ("/targets/{target}/threads/{id}/unarchive", "unarchive"),
         ("/targets/{target}/threads/{id}", "delete"),
@@ -189,6 +206,7 @@ pub(super) async fn change(d: &Arc<Dispatch>, form: &Form) -> Api<Outcome> {
     use rpc::Rejection::*;
     let (l, id) = (&d.l, &d.thread);
     let (method, archived, side) = match form {
+        Form::Rename(body) => ("thread/name/set", body.archived, Vec::new()),
         Form::Archive {} => ("thread/archive", false, Vec::new()),
         Form::Unarchive {} => ("thread/unarchive", true, Vec::new()),
         Form::Delete(body) => (
@@ -198,7 +216,7 @@ pub(super) async fn change(d: &Arc<Dispatch>, form: &Form) -> Api<Outcome> {
         ),
     };
     let deleting = matches!(form, Form::Delete(_));
-    let removing = !matches!(form, Form::Unarchive {});
+    let removing = matches!(form, Form::Archive {} | Form::Delete(_));
     let reject = |block| {
         if deleting {
             d.app.journal.delete_blocks.remember(d, block);
@@ -232,6 +250,9 @@ pub(super) async fn change(d: &Arc<Dispatch>, form: &Form) -> Api<Outcome> {
         }
     }
     let mut args = json!({"threadId":id});
+    if let Form::Rename(body) = form {
+        args["name"] = json!(body.name);
+    }
     if !side.is_empty() {
         args["savedSideChatIds"] = json!(side);
     }
@@ -253,7 +274,7 @@ pub(super) async fn change(d: &Arc<Dispatch>, form: &Form) -> Api<Outcome> {
         if b.removed_after(id, removed)
             || b.held.contains_key(id)
             || b.threads.get(id).map(|t| t.instance) != instance
-            || (deleting && b.last_seq != seq)
+            || (removing && b.last_seq != seq)
             || (removing
                 && (b.threads.get(id).map(|t| t.version) != version
                     || b.threads.get(id).is_some_and(inspection::local_busy)))
@@ -296,6 +317,14 @@ pub(super) async fn change(d: &Arc<Dispatch>, form: &Form) -> Api<Outcome> {
         }
         b.remove_thread(id, deleting);
     } else {
+        if let Form::Rename(body) = form
+            && !body.archived
+            && let Some(t) = b.threads.get_mut(id)
+            && Some(t.instance) == instance
+            && Some(t.version) == version
+        {
+            t.confirm_name(&body.name);
+        }
         b.changed();
     }
     Ok(Outcome::Complete)

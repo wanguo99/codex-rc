@@ -83,10 +83,112 @@ async def revisions(t, peer):
     check(len(host.responses) == 1 and len(host.calls("thread/resume")) == 1, "duplicate delivery")
 
 
+async def consent(t):
+    meta = dict(
+        codex_approval_kind="mcp_tool_call",
+        tool_name="fixture",
+        tool_params={"project": "hidden-value"},
+        tool_params_display=[dict(name="project", display_name="项目", value="visible")],
+        persist=["session", "always"],
+    )
+    params = dict(
+        threadId=ACTIVE,
+        mode="form",
+        serverName="local",
+        message="Allow tool?",
+        requestedSchema=dict(type="object", properties={}),
+        _meta=meta,
+    )
+
+    async def send(ident, fields):
+        await t.host.inject(dict(id=ident, method="mcpServer/elicitation/request", params=fields))
+        return await eventually(t.pending)
+
+    before = len(t.host.responses)
+    for number, extra in enumerate(
+        (
+            {"mode": "url"},
+            {"_meta": {}},
+            {"requestedSchema": {"type": "object", "properties": {"x": {}}}},
+            {"_meta": dict(meta, codex_requires_user_input=True)},
+            {"message": "x" * 16001},
+        ),
+        70,
+    ):
+        item = await send(number, params | extra)
+        check(not item["options"] and not item.get("contextVersion"), "ordinary MCP form actionable")
+        await t.host.resolved(number)
+        await t.cleared()
+    check(len(t.host.responses) == before, "implicit MCP response")
+    for number, (choice, expected) in enumerate(
+        (
+            ("accept", dict(action="accept", content=None)),
+            ("acceptForSession", dict(action="accept", content=None, _meta={"persist": "session"})),
+            ("acceptAlways", dict(action="accept", content=None, _meta={"persist": "always"})),
+            (
+                "cancel",
+                dict(action="cancel", content=None, _meta={"codex_approval_cancellation_reason": "user"}),
+            ),
+        ),
+        80,
+    ):
+        item = await send(number, params)
+        check(item["options"] == ["accept", "acceptForSession", "acceptAlways", "cancel"], "MCP options")
+        check(item["approvalKind"] == "mcpTool" and "local.fixture" in item["title"], "tool identity")
+        check("visible" in item["reason"] and "hidden-value" not in str(item), "MCP projection")
+        url = t.interactions + "/" + item["key"] + "/responses"
+        data = t.body(choice=choice, contextVersion=item["contextVersion"])
+        result = success(await t.client.post(url, json=data))
+        check(result["state"] == "awaiting_confirmation", "MCP request not sent")
+        await t.host.resolved(number)
+        await t.cleared()
+        await t.durable(data, "confirmed")
+        check(t.host.responses[-1] == {"id": number, "result": expected}, "MCP native choice")
+    check(len(t.host.responses) == before + 4, "MCP duplicate")
+
+
+class PendingHost(ConfirmHost):
+    unreadable = False
+
+    async def rpc(self, ws, method, params):
+        if self.unreadable and method == "thread/read" and params["threadId"] == ACTIVE:
+            return {"thread": self.meta(SAVED)}
+        return await super().rpc(ws, method, params)
+
+
+async def uncertainty(t):
+    h = t.host
+    item = question()
+    item["id"] = 210
+    item["params"]["itemId"] = "private-question"
+    await h.inject(item)
+    old = await eventually(t.pending)
+    h.unreadable = True
+    report = success(await t.client.post(t.base + "/scan"))
+    check(report["unreadable"] == 1, "stale membership fixture")
+    index = success(await t.client.get(t.base + "/pending"))
+    (hint,) = index["items"]
+    check(not index["complete"] and hint["pendingUncertain"] and not hint["attached"], "no uncertainty")
+    check(hint["pendingCount"] == 1 and not hint["pendingKeys"], "actionable held key")
+    check(old["key"] not in str(index) and "private-question" not in str(index), "content disclosed")
+    unavailable = await t.client.get(t.interactions)
+    check(old["key"] not in unavailable.text and "private-question" not in unavailable.text, "held contents")
+    count = len(h.responses)
+    attempt = t.body(answers={"value": ["First"]}, contextVersion=old["contextVersion"])
+    rejected = await t.client.post(t.interactions + "/" + old["key"] + "/responses", json=attempt)
+    check(rejected.is_error or rejected.json()["state"] == "rejected", "unverified reply")
+    check(len(h.responses) == count, "delivery despite quarantine")
+    h.unreadable = False
+    success(await t.client.post(t.base + "/scan"))
+    check((await eventually(t.pending))["key"] == old["key"], "lost verified card")
+    await h.resolved(item["id"])
+    await t.cleared()
+
+
 async def run(root, binary, dist):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
-    async with ConfirmHost(root).listen() as host:
+    async with PendingHost(root).listen() as host:
         server = start_rust(root, port, binary) if binary else start_python(root, port, dist)
         with server as (initial, cert, path), closing(sqlite3.connect(path, isolation_level=None)) as db:
             db.row_factory = sqlite3.Row
@@ -102,6 +204,8 @@ async def run(root, binary, dist):
                     )
                     await t.attach()
                     await revisions(t, peer)
+                    await consent(t)
+                    await uncertainty(t)
     print("PASS", "Rust" if binary else "Python", "pending revisions and two-device receipts", flush=True)
 
 

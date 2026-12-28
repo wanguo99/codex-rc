@@ -393,6 +393,14 @@ impl Intent {
                     if !t.can_submit_message()
                         || t.active.as_deref() != expected
                         || meta["canAcceptDirectInput"] != true
+                        || model.as_ref().is_some_and(|verified| {
+                            ["model", "modelProvider"]
+                                .iter()
+                                .enumerate()
+                                .any(|(index, key)| {
+                                    !meta[*key].is_null() && meta[*key] != verified[index]
+                                })
+                        })
                         || recovery
                             .as_ref()
                             .is_some_and(|id| t.last_turn() != Some(id.as_str()))
@@ -421,11 +429,20 @@ impl Intent {
             }
             Write::Answer(key, form) => {
                 catalog::review(l, thread).await?;
-                if !catalog::loaded(l).await?.contains(thread) {
+                let loaded = catalog::loaded(l).await?;
+                if !loaded.contains(thread) {
                     return Err(STALE);
                 }
+                let path = {
+                    let book = l.book()?;
+                    let root = book.attached_root(thread).ok_or(STALE)?;
+                    root.pending.get(key).ok_or(STALE)?.approval_path.clone()
+                };
+                if !path.is_empty() {
+                    catalog::children::verify(l, &path, &loaded).await?;
+                }
                 let meta = catalog::read(l, thread).await?;
-                if meta["status"]["type"] != "active" {
+                if path.is_empty() && meta["status"]["type"] != "active" {
                     return Err(STALE);
                 }
                 let (id, result, claim) = {
@@ -436,9 +453,9 @@ impl Intent {
                         .filter(|t| t.attached)
                         .ok_or(STALE)?;
                     let req = t.pending.get(key).ok_or(STALE)?;
-                    if t.active
-                        .as_deref()
-                        .is_none_or(|active| req.params["turnId"] != active)
+                    if req.approval_path != path
+                        || (!path.is_empty() && !book.current_path(&path))
+                        || !req.matches_turn(t.active.as_deref())
                     {
                         return Err(STALE);
                     }
@@ -456,19 +473,18 @@ impl Intent {
                         &form.answers,
                     )?;
                     let b = &l.target.binding;
-                    // Two authorized Web owners can see the same native request. The
-                    // native turn/item identity, not the client-local RPC id, wins.
+                    let [turn, item, approval] = req.claim_fields(t.active.as_deref());
                     let fingerprint = app.store.keys.digest(
                         "native-interaction",
                         &json!([
                             b.pin.key,
                             b.login,
                             b.persisted_socket(),
-                            thread,
+                            req.params["threadId"],
                             req.method,
-                            req.params["turnId"],
-                            req.params["itemId"],
-                            req.params["approvalId"]
+                            turn,
+                            item,
+                            approval
                         ])
                         .to_string(),
                     );
@@ -687,13 +703,12 @@ impl Dispatch {
     fn answer(self: &Arc<Self>, key: String, version: String) -> Guard {
         self.guard(move |dispatch| {
             let mut book = dispatch.l.book()?;
-            let t = book.threads.get_mut(&dispatch.thread).ok_or(STALE)?;
+            let t = book.attached_root(&dispatch.thread).ok_or(STALE)?;
             let req = t.pending.get(&key).ok_or(STALE)?;
             if req.operation.is_some()
                 || req.sending
-                || t.active
-                    .as_deref()
-                    .is_none_or(|active| req.params["turnId"] != active)
+                || (!req.approval_path.is_empty() && !book.current_path(&req.approval_path))
+                || !req.matches_turn(t.active.as_deref())
             {
                 return Err(STALE);
             }
@@ -702,7 +717,13 @@ impl Dispatch {
             {
                 return Err(INTERACTION_CHANGED);
             }
-            let pending = t.pending.get_mut(&key).ok_or(STALE)?;
+            let pending = book
+                .threads
+                .get_mut(&dispatch.thread)
+                .ok_or(STALE)?
+                .pending
+                .get_mut(&key)
+                .ok_or(STALE)?;
             dispatch.mark(true)?;
             pending.operation = Some(crate::interaction::Submission {
                 operation: dispatch.op.clone(),
@@ -827,7 +848,9 @@ fn parse(
                 }
                 Write::Create(form)
             }
-            "delete" | "archive" | "unarchive" => Write::Manage(management::parse(action, fields)?),
+            "delete" | "archive" | "unarchive" | "rename" => {
+                Write::Manage(management::parse(action, fields)?)
+            }
             "interrupt" if object.len() == 1 => Write::Interrupt(
                 object
                     .get("expectedTurnId")
