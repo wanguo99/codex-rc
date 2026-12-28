@@ -12,6 +12,7 @@ import {
 import type { StageSort } from '../appearance'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import type { useCommands } from './commandStore'
+import { savedPlanSize } from './planSize'
 import type { ModeSwitch, usePlanMode, PlanRequest } from './planMode'
 import { goalFields, goalThreadIdle } from '../domain/composer'
 import type { SessionRef } from '../domain/scope'
@@ -60,7 +61,7 @@ const section = defineModel<TaskSection>('section', { required: true })
 const readable = computed(() => props.thread.attached || section.value === 'plan')
 const label = computed(() => ({ plan: '工作计划', goal: '任务目标', children: '子智能体' })[section.value])
 const compactPlan = ref(false)
-const planPosition = ref<Record<string, string>>()
+const planPosition = ref<Record<string, string> | undefined>(savedPlanSize())
 const planActions = useTemplateRef('planActions')
 const expansion = new Map<string, boolean>()
 const heading = ref<HTMLElement>()

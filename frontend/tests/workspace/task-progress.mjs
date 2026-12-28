@@ -202,11 +202,18 @@ test('plan window: desktop checklist leaves chat usable, moves, resets and close
     const larger = await plan.boundingBox()
     assert.equal(larger.width, initial.width + 100)
     assert.ok(Math.abs(larger.height - initial.height - 40) < 1)
+    await toggle.click()
+    await plan.waitFor({ state: 'hidden' })
+    await toggle.click()
+    await plan.waitFor()
+    assert.equal((await plan.boundingBox()).width, larger.width)
+    assert.ok(Math.abs((await plan.boundingBox()).height - larger.height) < 1)
     await plan.focus()
     await page.keyboard.press('Shift+ArrowRight')
     assert.equal((await plan.boundingBox()).width, larger.width - 24)
     await page.keyboard.press('Home')
     assert.deepEqual(await plan.boundingBox(), initial)
+    assert.equal(await page.evaluate(() => localStorage.getItem('rc.planSize')), null)
     const bar = await plan.locator('.task-title').boundingBox()
     await page.mouse.move(bar.x + 8, bar.y + 10)
     await page.mouse.down()
@@ -238,7 +245,7 @@ test('plan window: desktop checklist leaves chat usable, moves, resets and close
     await sessionRow('项目 B').locator('.thread-row').click()
     await plan.waitFor({ state: 'detached' })
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    assert.deepEqual(requests, ['plan', 'plan', 'plan', 'plan'])
+    assert.deepEqual(requests, ['plan', 'plan', 'plan', 'plan', 'plan'])
     assert.deepEqual(calls, [])
     noOtherWrites(ctx)
   }))
@@ -304,7 +311,7 @@ test('plan window: a right swipe follows the entry path and restores the compact
     await button(plan, '创建目标').waitFor()
     assert.equal(await page.locator('.session-menu-dialog').count(), 0)
     await swipe(plan.locator('.task-title'), 65, 150)
-    await swipe(button(plan, '更新计划'), 65, 150)
+    await swipe(button(plan, '更新方案'), 65, 150)
     await swipe(body, 65, 140, 145)
     await swipe(body, 12, 155)
     await swipe(body, 230, -152)
@@ -659,7 +666,9 @@ test('task progress: unloaded history shows the last checklist without resuming 
     assert.equal(await panel.getByRole('progressbar').count(), 0)
     assert.equal(
       await panel
-        .getByRole('button', { name: /生成计划|更新计划|创建目标|创建或执行|任务目标|继续讨论|应用到原会话/ })
+        .getByRole('button', {
+          name: /生成方案|更新方案|生成计划|更新计划|创建目标|创建或执行|任务目标|继续讨论|应用到原会话/,
+        })
         .count(),
       0,
     )
@@ -832,6 +841,13 @@ test('task progress: live stages require native completion even after a turn end
         planConfirmedAt: Date.UTC(2026, 4, 24, 12),
       }))
       const panel = await open(page, '工作计划')
+      const excerpt = panel.locator('.plan-excerpt summary')
+      await excerpt.waitFor()
+      const height = (await excerpt.boundingBox()).height
+      await excerpt.tap()
+      assert.ok((await excerpt.boundingBox()).height > height)
+      await excerpt.tap()
+      assert.equal((await excerpt.boundingBox()).height, height)
       const rows = panel.locator('ol[aria-label="本轮阶段"] > li')
       function update(patch) {
         Object.assign(a, patch)

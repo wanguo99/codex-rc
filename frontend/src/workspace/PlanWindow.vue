@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef, useAttrs } from 'vue'
 
+import { remember } from './planSize'
+
 const props = defineProps<{ label: string; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: []; position: [value?: Record<string, string>] }>()
 const panel = useTemplateRef<HTMLElement>('panel')
@@ -18,9 +20,10 @@ function move(x: number, y: number, size = attrs.style as Record<string, string>
 function resize(el: HTMLElement, w: number, h: number, right: number, top: number) {
   const layer = el.parentElement!
   const width = Math.min(layer.clientWidth, Math.max(320, w))
+  const height = Math.min(layer.clientHeight, Math.max(210, h))
   move(Math.max(0, right - width), top, {
     '--plan-width': width + 'px',
-    '--plan-height': Math.min(layer.clientHeight, Math.max(210, h)) + 'px',
+    '--plan-height': height + 'px',
   })
 }
 function dragHandle(event: Event) {
@@ -45,16 +48,19 @@ function drag(event: PointerEvent) {
     else move(x + next.clientX, y + next.clientY)
   }
   el.onlostpointercapture = (end) => {
-    if (end.pointerId === event.pointerId) el.onpointermove = el.onlostpointercapture = null
+    if (end.pointerId !== event.pointerId) return
+    if (sizing) remember(el.offsetWidth, el.offsetHeight)
+    el.onpointermove = el.onlostpointercapture = null
   }
 }
 function moveByKey(event: KeyboardEvent) {
   const el = event.currentTarget as HTMLElement
   const { key } = event
   if (key === 'Home') {
+    remember()
     emit('position')
   } else if (key.startsWith('Arrow')) {
-    if (event.shiftKey)
+    if (event.shiftKey) {
       resize(
         el,
         el.offsetWidth + (key === 'ArrowLeft' ? 24 : key === 'ArrowRight' ? -24 : 0),
@@ -62,7 +68,8 @@ function moveByKey(event: KeyboardEvent) {
         el.offsetLeft + el.offsetWidth,
         el.offsetTop,
       )
-    else
+      queueMicrotask(() => remember(el.offsetWidth, el.offsetHeight))
+    } else
       move(
         el.offsetLeft + (key === 'ArrowLeft' ? -24 : key === 'ArrowRight' ? 24 : 0),
         el.offsetTop + (key === 'ArrowUp' ? -24 : key === 'ArrowDown' ? 24 : 0),
@@ -131,6 +138,10 @@ function moveByKey(event: KeyboardEvent) {
   cursor: nesw-resize;
   background: repeating-linear-gradient(45deg, var(--muted) 0 2px, var(--dialog-bg) 2px 5px);
   clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+.mobile-layout .compact-plan .plan-window {
+  --w: min(448px, 96%);
+  --h: min(600px, max(160px, 58%), 100%);
 }
 .mobile-layout .plan-grip {
   display: none;

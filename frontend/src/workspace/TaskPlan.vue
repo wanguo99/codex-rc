@@ -104,7 +104,11 @@ async function copyExample() {
       }}</strong>
       <span class="task-status">已完成 {{ done }} / {{ steps.length }}</span>
     </div>
-    <p v-if="active >= 0" class="task-text clipped">{{ steps[active].step }}</p>
+    <details v-if="active >= 0" :key="data.plan?.turnId + ':' + active" class="plan-excerpt">
+      <summary title="展开或收起当前阶段详情">
+        <span class="task-text" dir="auto">{{ steps[active].step }}</span>
+      </summary>
+    </details>
     <div class="plan-meter">
       <progress aria-label="已完成阶段" :value="done" :max="steps.length" />
       <span>{{ Math.floor((done * 100) / steps.length) }}%</span>
@@ -191,7 +195,25 @@ async function copyExample() {
   gap: 3px;
   font-size: 13px;
   line-height: 1.4;
-  --lines: 2;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plan-overview .plan-excerpt summary {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.plan-excerpt summary::before {
+  content: '▸';
+}
+.plan-excerpt[open] summary::before {
+  content: '▾';
+}
+.plan-excerpt:not([open]) .task-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .plan-overview .muted {
   font-size: 12px;

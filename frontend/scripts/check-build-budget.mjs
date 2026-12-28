@@ -68,8 +68,8 @@ const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute ind
 const composerAllowance = 8_000
 // Creation choices, receipts, dated checklist, native usage refresh, and
 // the idle-only revision editor (including original text and restore).
-// Resize grip and independent stage disclosures in the lazy plan window.
-const progressAllowance = 28_000 + 4_800 + 4_000 + 1_700
+// Resize grip, saved dimensions and stage disclosures in the lazy plan window.
+const progressAllowance = 28_000 + 4_800 + 4_000 + 1_700 + 1_200
 // The sortable editor loads only on explicit customization. Keep its budget
 // separate from the non-task workspace and the initial transfer caps.
 const menuEditor = 10_500
@@ -124,7 +124,7 @@ const checks = {
   deleteCheckRaw: { actual: groups.get('DeleteCheck').raw, max: 5500 },
   deleteCheck: { actual: sum(['DeleteCheck']), max: 2900 },
   taskProgressRaw: { actual: groups.get('TaskProgress').raw, max: progressAllowance + planWindow },
-  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 + 400 },
+  taskProgress: { actual: sum(['TaskProgress']), max: 13_100 + 400 + 1_400 + 400 + 400 },
   menuEditorRaw: { actual: groups.get('SessionMenuEditor').raw, max: menuEditor },
   menuEditor: { actual: sum(['SessionMenuEditor']), max: 4_900 },
   planControlsRaw: { actual: groups.get('planControls').raw, max: planControls + 250 },

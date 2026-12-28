@@ -30,11 +30,11 @@ const revision = computed(() =>
   discussing.value ? props.thread.proposalRevision : props.thread.planRevision,
 )
 const hint = computed(() => {
-  if (sending.value) return '正在发送计划请求'
+  if (sending.value) return discussing.value ? '正在发送方案请求' : '正在发送计划请求'
   if (sent.value) return '已发送，等待 Codex 回复'
   if (result.value) return result.value
   if (props.busy || props.mode?.changing || releasing.value) return ''
-  if (discussing.value && props.thread.activeTurnId) return '本轮结束后可请求计划'
+  if (discussing.value && props.thread.activeTurnId) return '本轮结束后可请求方案'
   if (!props.requestPlan) return '请核对会话模式、待办和权限'
   return ''
 })
@@ -92,7 +92,7 @@ watch(
         :disabled="!request"
         @click="update"
       >
-        {{ sending ? '正在发送…' : hasPlan ? '更新计划' : '生成计划' }}
+        {{ sending ? '正在发送…' : (hasPlan ? '更新' : '生成') + (discussing ? '方案' : '计划') }}
       </button>
       <button
         type="button"

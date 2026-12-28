@@ -466,7 +466,7 @@ for (const width of [320, 1280]) {
         })
         await modeAction(planDialog, '关闭 Plan').waitFor()
         assert.ok(await toggle.isChecked())
-        assert.ok(await update.isEnabled())
+        assert.ok(await button(planDialog, '更新方案').isEnabled())
         assert.equal(writes.length, 1)
         if (width === 320) await button(planDialog, '缩小工作计划').tap()
         await toggle.click()
@@ -853,7 +853,10 @@ for (const [scenario, active, mode, existingProposal = false] of [
       await attached.waitFor()
       await page.locator('button.send:enabled').waitFor()
       await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
-      const request = button(planDialog, active || existingProposal ? '更新计划' : '生成计划')
+      const request = button(
+        planDialog,
+        mode === 'plan' ? (existingProposal ? '更新方案' : '生成方案') : active ? '更新计划' : '生成计划',
+      )
       await request.waitFor()
       assert.ok(await request.isEnabled())
       if (active) assert.ok(await planDialog.locator('button.plan-mode').isDisabled())
@@ -946,7 +949,7 @@ for (const [scenario, mode, { active, unverified, missingInput, preflight }] of 
         },
       })
       await button(commonSessionActions(await openSessionMenu(page)), '工作计划').tap()
-      const request = button(planDialog, '更新计划')
+      const request = button(planDialog, mode === 'plan' ? '更新方案' : '更新计划')
       await request.waitFor()
       if (!preflight) {
         if (unverified) {
