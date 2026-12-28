@@ -66,6 +66,7 @@ pub struct Hub {
 pub struct Live {
     pub target: Target,
     key_revision: Option<i64>,
+    verified_saved: bool,
     slot: Mutex<Option<Arc<admission::Slot>>>,
     journal: Arc<crate::operations::Journal>,
     enrollment_empty: Option<bool>,
@@ -651,6 +652,7 @@ async fn establish(
     let l = Live {
         slot: Mutex::new(None),
         target: t.clone(),
+        verified_saved: false,
         key_revision: match proof.storage {
             vault::Storage::Dedicated { revision, .. } => Some(revision),
             _ => None,
@@ -817,14 +819,12 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
         _ => verified,
     };
     let saved_key = l.key_revision.filter(|_| verified.is_none());
-    if verified.is_some()
-        || saved_key.is_some()
-        || t.recovery.revision > 0
-        || t.recovery.digest.is_some()
-    {
+    l.verified_saved = verified.is_some() || saved_key.is_some();
+    if l.verified_saved || t.recovery.revision > 0 || t.recovery.digest.is_some() {
         // A new credential version invalidates an extended grant. Continuing
         // the same recovery round keeps the sole daemon-start claim.
-        let digest = (verified.is_some() || saved_key.is_some())
+        let digest = l
+            .verified_saved
             .then(|| l.account.recovery_digest(&t.binding.id));
         let retain = matches!(
             proof.storage,
@@ -847,8 +847,19 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             {
                 return Err(STALE);
             }
+        } else if policy == "enabled" && !retain {
+            // A manual login with a different account or credential cannot
+            // rewrite the owner's grant, even on a second successful login.
+            sqlx::query(
+                "UPDATE target_recovery SET operation_id=NULL,next_at=NULL
+                         WHERE workspace_id=? AND user_id=? AND target_id=?",
+            )
+            .bind(&t.workspace)
+            .bind(&t.owner)
+            .bind(&t.id)
+            .execute(&mut *tx)
+            .await?;
         } else {
-            let granted = policy != "enabled" || retain;
             sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,
             binding_digest,password_revision,key_revision,operation_id,step,start_claimed) VALUES(?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,
@@ -856,7 +867,7 @@ async fn publish(app: &App, user: &User, attempt: attempts::Pending) -> Api<Arc<
             key_revision=excluded.key_revision,operation_id=excluded.operation_id,step=excluded.step,start_claimed=excluded.start_claimed,
             generation=NULL,next_at=NULL")
             .bind(&t.workspace).bind(&user.id).bind(&t.id).bind(policy).bind(revision)
-            .bind(digest).bind(verified).bind(saved_key).bind(granted.then_some(&proof.op))
+            .bind(digest).bind(verified).bind(saved_key).bind(&proof.op)
             .bind(0).bind(false).execute(&mut *tx).await?;
         }
     }
@@ -1134,6 +1145,11 @@ async fn recover(
         // with manual admission. Never keep this lock across a deadline.
         let registration = app.hub.submissions.lock().await;
         let mut t = targets::get(&app, &user, &expected.id).await?;
+        // A retry can reach the start claim and then lose the transport
+        // before verification completes. The claim only moves forward.
+        if extended && expected.recovery.generation.is_some() && t.recovery.claimed {
+            expected.recovery.claimed = true;
+        }
         if !t.same_recovery_grant(&expected)
             || t.recovery != expected.recovery
             || t.operation != expected.operation

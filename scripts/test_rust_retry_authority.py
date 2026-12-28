@@ -20,7 +20,7 @@ from rust_contract import finish
 from rust_diff import check, private_environment, start_python, start_rust
 from rust_fixture import ENROLL, eventually, login, success
 from test_rust_accounts import USERS, rotate
-from test_rust_credential_setup import Host, attempts
+from test_rust_credential_setup import Host, attempts, online
 from test_rust_device_switch import expire
 from test_rust_lifecycle import error, wait_disconnected
 from test_rust_saved_selection import generated
@@ -36,7 +36,7 @@ GROUPS = {
 }
 
 
-async def fixtures(stack, root):
+async def fixtures(stack, root, extended):
     # Retain the synthetic listener to change its actual host key between
     # connections. The web service runs in a different process, unmodified.
     listeners = {}
@@ -49,15 +49,19 @@ async def fixtures(stack, root):
 
     hosts = {}
     with patch.object(asyncssh, "create_server", listen):
-        for group in GROUPS.values():
-            for name in group:
-                host = Host(root / name)
-                host.loaded.clear()
-                hosts[name] = await stack.enter_async_context(host.listen())
+        names = (
+            ("early", "late", "native", "control")
+            if extended
+            else (n for group in GROUPS.values() for n in group)
+        )
+        for name in names:
+            host = Host(root / name)
+            host.loaded.clear()
+            hosts[name] = await stack.enter_async_context(host.listen())
     pins = root / "known_hosts"
     pins.write_bytes(b"".join((h.root / "known_hosts").read_bytes() for h in hosts.values()))
     pins.chmod(0o600)
-    return hosts, listeners[hosts["pin"].port]
+    return hosts, None if extended else listeners[hosts["pin"].port]
 
 
 async def provision(stack, url, tls, admin, hosts, db):
@@ -249,11 +253,91 @@ async def recheck(stack, url, tls, db, path, hosts, listener, clients, links, pa
     )
 
 
-async def run(root, binary, dist):
+async def extended_attempts(owner, hosts, db):
+    links = {}
+    for name, host in hosts.items():
+        if name == "control":
+            base, ready = await generated(owner, host, db, False)
+        else:
+            ready = success(await owner.post(ENROLL, json=host.enrollment(True)))
+            base = "targets/" + ready["targetId"]
+        policy = dict(
+            policy="enabled",
+            expectedRevision=ready["recoveryRevision"],
+            connectionEpoch=ready["connectionEpoch"],
+        )
+        links[name] = success(await owner.post(base + "/recovery", json=policy))
+        check(links[name]["recoveryPolicy"] == "enabled", "extended recovery opted in")
+        host.auth.clear()
+
+    ids = {name: link["targetId"] for name, link in links.items()}
+    await asyncio.gather(*(lose(host, owner, links[name]) for name, host in hosts.items()))
+    before = {name: attempts(db, target) for name, target in ids.items()}
+    plans = {name: record(db, "target_recovery", target) for name, target in ids.items()}
+    check(all(plan["generation"] and plan["next_at"] for plan in plans.values()), "durable retry scheduled")
+
+    def replace(name):
+        count = db.execute(
+            "UPDATE target_recovery SET generation=? WHERE target_id=? AND generation=?",
+            (str(uuid4()), ids[name], plans[name]["generation"]),
+        ).rowcount
+        check(count == 1, "replace only original generation")
+
+    replace("early")
+    hosts["native"].account = "other-synthetic-account"
+    late = hosts["late"]
+    late.waiting.clear()
+    late.release.clear()
+    try:
+        await asyncio.wait_for(late.waiting.wait(), 8)
+        check(len(attempts(db, ids["late"])) == len(before["late"]) + 1, "in-flight automatic attempt")
+        replace("late")
+    finally:
+        late.release.set()
+
+    async def settled(name):
+        status = success(await owner.get("targets/" + ids[name] + "/status"))
+        return status if status["state"] != "connecting" else None
+
+    early, late, native = await asyncio.gather(
+        *(eventually(lambda name=name: settled(name)) for name in ("early", "late", "native"))
+    )
+    check(
+        early["state"] == "failed"
+        and not hosts["early"].auth
+        and attempts(db, ids["early"]) == before["early"],
+        "superseded generation rejected before admission",
+    )
+    for name, status, expected in (
+        ("late", late, "codex_verification"),
+        ("native", native, "codex_account_changed"),
+    ):
+        check(
+            status["state"] == "failed"
+            and status["errorCode"] == expected
+            and status["operationId"].startswith("recovery-")
+            and attempts(db, ids[name])[status["operationId"]] == (None, expected),
+            ("unpublished extended attempt", name, status["state"], status["errorCode"]),
+        )
+        await wait_disconnected(hosts[name])
+    current = await online(owner, "targets/" + ids["control"])
+    check(
+        current["connectionEpoch"] != links["control"]["connectionEpoch"]
+        and current["operationId"].startswith("recovery-")
+        and {method for _, method in hosts["control"].auth} == {"key"},
+        "unrelated eligible key still recovers",
+    )
+    print(
+        "PASS extended generation replaced before and after dialing, native account change, healthy key",
+        flush=True,
+    )
+
+
+async def run(root, binary, dist, extended):
     port = free_port()
     url = f"https://127.0.0.1:{port}"
     async with AsyncExitStack() as stack:
-        hosts, listener = await fixtures(stack, root)
+        hosts, listener = await fixtures(stack, root, extended)
         service = start_rust(root, port, binary) if binary else start_python(root, port, dist)
         initial, cert, path = stack.enter_context(service)
         db = stack.enter_context(closing(sqlite3.connect(path, isolation_level=None)))
@@ -261,8 +345,11 @@ async def run(root, binary, dist):
         db.execute("PRAGMA foreign_keys=ON")
         admin = await stack.enter_async_context(login(url, cert.parent, initial))
         await rotate(admin, initial, secrets.token_urlsafe(24))
-        clients, links, password = await provision(stack, url, cert.parent, admin, hosts, db)
-        await recheck(stack, url, cert.parent, db, path, hosts, listener, clients, links, password)
+        if extended:
+            await extended_attempts(admin, hosts, db)
+        else:
+            clients, links, password = await provision(stack, url, cert.parent, admin, hosts, db)
+            await recheck(stack, url, cert.parent, db, path, hosts, listener, clients, links, password)
         check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys restored")
         for host in hosts.values():
             check(
@@ -276,8 +363,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, nargs="?", help="Omit for Python only")
     parser.add_argument("--dist", type=Path, required=True)
+    parser.add_argument(
+        "--extended", action="store_true", help="Run durable recovery checks in a fresh profile instead"
+    )
     args = parser.parse_args()
     for binary in (None, args.binary.resolve(strict=True)) if args.binary else (None,):
         with tempfile.TemporaryDirectory() as tmp, private_environment(Path(tmp)):
-            asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True)))
+            asyncio.run(run(Path(tmp), binary, args.dist.resolve(strict=True), args.extended))
     finish()

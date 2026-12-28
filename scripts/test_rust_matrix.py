@@ -48,6 +48,25 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(rust["observedWithoutCheck"], ["H020", "H026"])
         self.assertEqual(len(rust["unobserved"]), 42)
 
+    def test_evidence_is_filtered_by_phase_and_build(self):
+        first = self.put(
+            "first",
+            ("H031", "rust", "checked", 201),
+            ("H031", "python", "checked", 201),
+            ("H031", "mixed", "checked", 201),
+        )
+        other = self.put("unrelated", ("H023", "rust", "checked", 200))
+        report = rust_matrix.report([first, other], "P1")
+        self.assertEqual(report["staticOnly"]["counts"], dict(F=136, H=25, P=0, W=173))
+        self.assertEqual(report["http"]["checkedOnBoth"], ["H031"])
+        self.assertEqual(report["withoutP1Observations"], ["test_rust_unrelated.py"])
+        self.assertNotIn("H023", report["http"]["evidence"])
+        for phase in rust_matrix.PHASES:
+            result = rust_matrix.report([other], phase)
+            self.assertEqual(len(result["staticOnly"]["features"]), rust_matrix.PHASES[phase][0])
+        with self.assertRaises(ValueError):
+            rust_matrix.report([first], "unknown")
+
     def test_duplicate_scripts_and_mixed_builds_fail(self):
         first = self.put("first")
         other = self.put("second", digest="b" * 64)

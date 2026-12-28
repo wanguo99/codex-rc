@@ -99,11 +99,7 @@ pub(super) async fn configure(
         t.binding.check(&app.cfg, &user.id)?;
         let live = app.hub.current(&t)?.ok_or(OFFLINE)?;
         live.identity().await.map_err(|_| IDENTITY)?;
-        Some((
-            live.epoch.clone(),
-            live.account.recovery_digest(&t.binding.id),
-            t,
-        ))
+        Some((live.epoch.clone(), t))
     } else {
         None
     };
@@ -118,7 +114,8 @@ pub(super) async fn configure(
     if form.expected_revision != t.recovery.revision || epoch != form.connection_epoch.as_ref() {
         return Err(CHANGED);
     }
-    if let Some((epoch, digest, original)) = &proof {
+    let mut grant = t.recovery.clone();
+    if let Some((epoch, original)) = &proof {
         t.binding.check(&app.cfg, &user.id)?;
         if live.as_ref().is_none_or(|l| l.epoch != *epoch)
             || t.operation != original.operation
@@ -126,25 +123,29 @@ pub(super) async fn configure(
         {
             return Err(CHANGED);
         }
-        if !t.saved_revision().is_some_and(|s| s.matches(&t.recovery))
-            || t.recovery.digest.as_ref() != Some(digest)
-        {
-            return Err(UNVERIFIED);
-        }
     }
-    // Internal default proofs stay bound to the authenticated operation.
-    // No prior generation or daemon-start claim survives a policy write.
-    let operation = if proof.is_some() {
-        &t.operation
-    } else {
-        &t.recovery.operation
-    };
+    // Only a deliberate policy write can bind a previously paused grant
+    // to the credential and account verified by this exact live link.
+    if let Some(live) = live.as_ref()
+        && live.verified_saved
+        && let Some(saved) = t.saved_revision()
+        && live.target.saved_revision() == Some(saved)
+    {
+        (grant.password, grant.key_revision) = match saved {
+            targets::SavedRevision::Password(version) => (Some(version.to_owned()), None),
+            targets::SavedRevision::Dedicated(revision) => (None, Some(revision)),
+        };
+        grant.digest = Some(live.account.recovery_digest(&t.binding.id));
+        grant.operation.clone_from(&t.operation);
+    } else if proof.is_some() {
+        return Err(UNVERIFIED);
+    }
     sqlx::query("INSERT INTO target_recovery(workspace_id,user_id,target_id,policy,revision,binding_digest,password_revision,key_revision,operation_id)
         VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace_id,user_id,target_id) DO UPDATE SET policy=excluded.policy,revision=excluded.revision,
         binding_digest=excluded.binding_digest,password_revision=excluded.password_revision,key_revision=excluded.key_revision,operation_id=excluded.operation_id,
         generation=NULL,step=0,next_at=NULL,start_claimed=0")
         .bind(&t.workspace).bind(&user.id).bind(&target).bind(&form.policy).bind(t.recovery.revision+1)
-        .bind(&t.recovery.digest).bind(&t.recovery.password).bind(t.recovery.key_revision).bind(operation).execute(&mut *tx).await?;
+        .bind(&grant.digest).bind(&grant.password).bind(grant.key_revision).bind(&grant.operation).execute(&mut *tx).await?;
     sqlx::query(
         "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at)
         VALUES(?,?,'target.recovery',?,?,?)",

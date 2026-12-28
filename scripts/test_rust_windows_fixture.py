@@ -16,6 +16,8 @@ import tempfile
 import time
 from uuid import uuid4
 
+import rust_matrix_container
+
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path("/work")
 ENROLL = "enroll-windows-ssh"
@@ -183,7 +185,7 @@ async def service(root, port, rust, *, first_use=None, automatic=(), restart=Fal
             trust = f"ssh_auto_first_use_networks={json.dumps(automatic)}"
         config.write_text(f"port={port}\nconfig_dir='state'\nssh_direct_only=true\n{trust}\n")
         config.chmod(0o600)
-        with start_rust(root, port, Path("/bin/codex-rc")) as started:
+        with start_rust(root, port, Path("/bin/codex-rc")) as started, rust_matrix_container.service(True):
             yield started
         return
 
@@ -234,7 +236,8 @@ async def service(root, port, rust, *, first_use=None, automatic=(), restart=Fal
                     if running.done():
                         raise RuntimeError("Reference service did not start")
                     await asyncio.sleep(0.02)
-            yield password, cert, db
+            with rust_matrix_container.service(False):
+                yield password, cert, db
         finally:
             server.should_exit = True
             await running
@@ -469,6 +472,7 @@ def run(
             "rust_diff_python",
             "rust_cli",
             "rust_contract",
+            "rust_matrix_container",
             "fixture_tls",
             "test_rust_accounts",
         ):
@@ -541,25 +545,26 @@ def run(
                     metadata.extend(["-v", f"{folder / item}:{mount / item}:ro"])
                 if confirm or reload_pins:
                     metadata.extend(["-v", f"{folder / 'phase'}:{mount / 'phase'}:rw"])
-            runner = docker(
-                "create",
-                *common,
-                *metadata,
-                "-v",
-                f"{binary}:/bin/codex-rc:ro",
-                "-v",
-                f"{ROOT}/backend/codex_rc:/app/backend/codex_rc:ro",
-                "-v",
-                f"{dist}:/dist:ro",
-                *python,
-                f"import asyncio; from {module_name} import compare; asyncio.run(compare())",
-            )
-            try:
-                subprocess.run(["docker", "start", "-a", runner], timeout=100, check=True)
-                if docker("wait", runner) != "0":
-                    raise RuntimeError("Isolated SSH comparison failed")
-            finally:
-                docker("rm", "-f", runner)
+            with rust_matrix_container.mount(base, metadata):
+                runner = docker(
+                    "create",
+                    *common,
+                    *metadata,
+                    "-v",
+                    f"{binary}:/bin/codex-rc:ro",
+                    "-v",
+                    f"{ROOT}/backend/codex_rc:/app/backend/codex_rc:ro",
+                    "-v",
+                    f"{dist}:/dist:ro",
+                    *python,
+                    f"import asyncio; from {module_name} import compare; asyncio.run(compare())",
+                )
+                try:
+                    subprocess.run(["docker", "start", "-a", runner], timeout=100, check=True)
+                    if docker("wait", runner) != "0":
+                        raise RuntimeError("Isolated SSH comparison failed")
+                finally:
+                    docker("rm", "-f", runner)
         finally:
             try:
                 if targets:

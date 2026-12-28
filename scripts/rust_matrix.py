@@ -1,9 +1,9 @@
-"""Collect existing rust_contract observations and report P0 HTTP coverage.
+"""Collect existing rust_contract observations and report per-phase HTTP coverage.
 
 Use python -B scripts/rust_matrix.py capture --output <new.json> --
 scripts/test_rust_history.py <binary> --dist <dist> for one script.
 Keep the original arguments, including --binary where required.
-Run report <capture.json> ... [--output <new.json>] on one candidate's captures.
+Run report [--phase P0] <capture.json> ... [--output <new.json>] on one candidate's captures.
 No extra HTTP hooks are installed. Raw clients, browsers and subprocesses can
 exercise routes without producing observations here.
 """
@@ -24,6 +24,17 @@ from rust_inventory import CATALOG, ROOT, read, require, scenarios
 SIDES = ("rust", "python", "mixed")
 SCRIPT = re.compile(r"test_rust_[a-z0-9_]+\.py")
 FORMAT = "rust-contract-v1"
+# Contract counts for the pinned task catalog. Changing the baseline requires
+# explicit review even when the numbers of implemented features increase.
+PHASES = {
+    "P0": (154, 45, 2, 402),
+    "P1": (136, 25, 0, 173),
+    "P2": (110, 16, 0, 262),
+    "P3": (123, 26, 0, 799),
+    "P4": (147, 24, 0, 894),
+    "P5": (150, 14, 0, 1062),
+    "P6": (122, 8, 1, 120),
+}
 
 
 def digest(binary):
@@ -51,6 +62,7 @@ def capture(command):
     import rust_contract
     import rust_diff
     import rust_diff_python
+    import rust_matrix_container
     from starlette.routing import compile_path
 
     require(len(command) >= 2 and command[0] == "--", "Expected -- scripts/test_rust_*.py ...")
@@ -72,6 +84,14 @@ def capture(command):
     observations = set()
     active = {}
     validate = rust_contract.validate
+    templates = {route: key for key, route in transports().items()}
+
+    def isolated(side, template, code):
+        require(
+            side in ("rust", "python") and template in templates and type(code) is int and 200 <= code < 300,
+            "Invalid container sample",
+        )
+        observations.add((templates[template], side, "checked", code))
 
     def observe(response):
         result = validate(response)
@@ -106,6 +126,7 @@ def capture(command):
         patch.object(rust_diff_python, "start_python", python),
         patch.object(rust_diff, "start_rust", track(rust_diff.start_rust, "rust")),
         patch.object(rust_contract, "validate", observe),
+        patch.object(rust_matrix_container, "receiver", isolated),
         patch.object(sys, "argv", command[1:]),
     ):
         try:
@@ -126,12 +147,13 @@ def capture(command):
     }
 
 
-def report(files):
+def report(files, phase="P0"):
+    require(phase in PHASES, "Unknown inventory phase")
     queue, _, _ = scenarios()
     features = {
         k: {"operations": t["operations"], "interactions": t["interactions"]}
         for k, t in queue.items()
-        if t["priority"] == "P0"
+        if t["priority"] == phase
     }
     operations = {key for t in features.values() for key in t["operations"]}
     pages = sorted(key for key in operations if key.startswith("P"))
@@ -139,7 +161,7 @@ def report(files):
     catalog = transports()
     http = {k: {"route": catalog[k]} for k in sorted(operations) if k.startswith("H")}
     counts = dict(F=len(features), H=len(http), P=len(pages), W=len(interactions))
-    require(counts == dict(F=154, H=45, P=2, W=402), "P0 inventory changed")
+    require(tuple(counts.values()) == PHASES[phase], f"{phase} inventory changed")
 
     scripts = {}
     candidate = None
@@ -184,7 +206,7 @@ def report(files):
         "binarySha256": candidate,
         "staticOnly": {"counts": counts, "pages": pages, "features": features},
         "scripts": sorted(scripts),
-        "withoutP0Observations": sorted(name for name, keys in scripts.items() if not keys),
+        f"without{phase}Observations": sorted(name for name, keys in scripts.items() if not keys),
         "http": {"coverage": coverage, "checkedOnBoth": both, "evidence": http},
     }
 
@@ -196,6 +218,7 @@ def main():
     collect.add_argument("--output", required=True, type=Path)
     collect.add_argument("command", nargs=argparse.REMAINDER)
     summary = modes.add_parser("report")
+    summary.add_argument("--phase", choices=PHASES, default="P0")
     summary.add_argument("--output", type=Path)
     summary.add_argument("files", nargs="+", type=Path)
     args = parser.parse_args()
@@ -206,7 +229,7 @@ def main():
         sys.path.insert(1, str(ROOT / "backend"))
         result = capture(args.command)
     else:
-        result = report(args.files)
+        result = report(args.files, args.phase)
     text = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     if args.output:
         with open(args.output, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
