@@ -1,6 +1,6 @@
 """Release a synthetic thread between two authentic catalog pages, leaving its goal view open."""
 
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from single_target import run_single
 
 

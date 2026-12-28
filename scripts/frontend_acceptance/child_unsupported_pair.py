@@ -1,7 +1,7 @@
 """A synthetic App Server explicitly rejects the child-list method."""
 
 import json
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE, SAVED
 from single_target import run_single
 

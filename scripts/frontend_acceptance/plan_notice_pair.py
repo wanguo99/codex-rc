@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from unittest.mock import patch
 
 from codex_rc.server.notifications import Notifications
-from plan_fixture import READS, PlanTarget
+from plan_target import READS, PlanTarget
 from rust_fixture import ACTIVE, SAVED
 from single_target import run_single
 

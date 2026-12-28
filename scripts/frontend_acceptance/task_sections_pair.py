@@ -1,7 +1,7 @@
 """Read task sections through their own controls without any native writes."""
 
 from uuid import uuid4
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE, metadata
 from single_target import run_single
 

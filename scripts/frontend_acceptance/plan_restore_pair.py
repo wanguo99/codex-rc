@@ -1,6 +1,6 @@
 """Synthetic native release, cold history and subsequent peer reattachment."""
 
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE, TURN
 from single_target import run_single
 

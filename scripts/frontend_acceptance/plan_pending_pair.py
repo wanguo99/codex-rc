@@ -1,6 +1,6 @@
 """Check the real service boundary for W19-008 without manufacturing an idle proposal."""
 
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE, TURN
 from single_target import run_single
 

@@ -448,6 +448,28 @@ def adapt(tests: Path):
             text = text.replace("'net::ERR_ABORTED'", repr(reason))
             helper = tests.parent / "tools/held-pointer.mjs"
             shutil.copyfile(Path(__file__).with_name(helper.name), helper)
+        if (
+            path.name == "reading-motion.test.mjs"
+            and (source / "application/runtime/useWorkspaceRecovery.ts").is_file()
+        ):
+            # SessionWorkspace now owns both listeners. Mount its production
+            # observer with the same positions port and an unmount signal.
+            # Preserve the original event dispatch, counts and line numbers.
+            reader = "const { useTranscriptReader } = await import('/src/workspace/transcriptStore.ts')"
+            mount = "window.reader = r\n"
+            if text.count(reader) != 2 or text.count(mount) != 1:
+                raise ValueError("Review read recovery fixture")
+            text = text.replace(
+                reader,
+                reader
+                + "; const { useWorkspaceRecovery } = await import('/src/application/runtime/useWorkspaceRecovery.ts')"
+                + "; const { recoveryPort } = await import('/src/adapters/http/recovery.ts')",
+                1,
+            ).replace(
+                mount,
+                "const lifetime = new AbortController(); window.Vue.onBeforeUnmount(() => lifetime.abort()); "
+                "useWorkspaceRecovery(recoveryPort, {}).observe(lifetime.signal, positions.retry); " + mount,
+            )
         if path.name == "reading-motion.test.mjs" and engine == "firefox":
             # Only the intent test constructs a TouchEvent. Firefox exposes
             # that constructor in a touch context. Keep all native events.

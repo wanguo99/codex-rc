@@ -90,3 +90,24 @@ done
 bash scripts/test-rust-native.sh "$RUST_BINARY"
 .venv/bin/python -B scripts/test-rust-server.py "$RUST_BINARY" --browser --proxies --verify-missing-order --verify-macos-boundary
 ```
+
+### 身份、偏好和连接配对
+
+首批按服务、参数和浏览器去重，沿用上面的两份构建。后续功能夹具中的 Python 使用同产品树 ASGI 和同一份静态文件，Rust 直接运行单文件。用户、目录、设备、SSH 目标和原生操作全部隔离。三内核都运行桌面和触摸分支，具体视口依用例。桌面入口的重复参数试跑未纳入窄屏证据。
+
+| 首批 | 场次 | 带编号检查 | 出现过的不同 W |
+|---|---:|---:|---:|
+| Python | 201 | 3,863 | 642 |
+| Rust | 189 | 2,792 | 465 |
+
+两端有 460 个共同编号。部分脚本还会检查环境前置、受控响应、明确拒绝或后续恢复，不能把场次、检查数和通过的 W 数混用。
+
+- [目标状态期限](../../scripts/frontend_acceptance/status_deadline_pair.mjs)只延迟首次实际 H079 成功响应的浏览器交付。调用方设置 12,000 ms，实测 12,000 至 12,001 ms 取消。主动重开详情时同代次仍在线，无连接写入。与基线相同，[共享 HTTP](../../frontend/src/adapters/http/client.ts)对真实 `/status` 单次计时仍为 25,000 ms。使用 `FE_H079_STRICT_ATTEMPT=1` 追加的内层 12 秒断言双端各三次均失败。W22-149 区分用户可见期限与内部计时，不将旧 `/state` 的模拟结果外推。
+- [设备清除](../../scripts/frontend_acceptance/profile_device_pair.mjs)曾在正文出现、控制权限仍未到达时粘贴合成文件。暂缓控制响应可见禁止粘贴提示。现在等待附件可用并确认草稿还在，两端三内核共 6 次通过。
+- [恢复命令](../../scripts/frontend_acceptance/copy_observer.mjs)用同一调用的取消信号区分 H070 和并发轮询。未区分时出现第二个无关的 H070，内存复制仍然一次。修订后 Linux 双端 12 次和 Python 合成 Windows 6 次通过，逐次核对目标、代次、身份和内存复制次数。未执行命令或访问系统剪贴板。Rust 在该回环夹具无法提供等价的 Windows 预配入口。
+- 初轮 WebKit 连接详情和 Firefox 偏好等待失败，独立复验保留原断言通过。三内核分别通过隔离 HTTPS 登录及终端验证，Chromium 另通过 6 项回执与跨设备浏览器测试。
+
+### 工作台与终端
+
+- 三内核分别通过工作台 63 个文件的 604 项测试。终端单独完成 Python 249 次、2,957 条检查及 Rust 12 次、36 条检查。WebKit 模块加载失败时取消握手的首轮观察失败，单独运行同一脚本通过。Rust 只覆盖默认关闭边界。Python 模拟不接触真实终端，不向实际会话发送输入。
+- [历史阅读夹具](../../scripts/frontend_acceptance/fixtures.py)漏装从读取器迁到工作台的恢复订阅，三内核都观察到重试 0 次。已用真实端口和工作台监听器装配，保留 2 次重试和卸载后不增长的断言。首次 Chromium 附件转存弹窗等待超时，WebKit 扫描序列受上轮刷新影响。三内核逐一复验这三个文件各 28 项通过。[扫描探针](../../scripts/frontend_acceptance/case_groups/catalog_scope.mjs)另等按钮重新可操作才记录下轮请求，继续要求每个目标按顺序扫描、读取活跃行和历史页。

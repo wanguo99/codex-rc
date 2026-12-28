@@ -16,6 +16,9 @@ export async function empty(p, scan, west) {
   )
 }
 export async function rescan(p, scan, pageOf) {
+  // The first partial result is published before its catalog refresh settles.
+  // Start recording the next action only when its button is actionable again.
+  await scan.click({ trial: true })
   const calls = []
   const onRequest = (request) => {
     const match = /\/targets\/(east|west)\/(scan|active-threads|threads)$/.exec(

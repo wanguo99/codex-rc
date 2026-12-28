@@ -1,7 +1,7 @@
 """H084 paging, revalidation and latest-page refresh, with a single synthetic child."""
 
 from uuid import uuid4
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE, metadata
 from single_target import run_single
 

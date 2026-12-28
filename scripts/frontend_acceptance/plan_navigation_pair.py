@@ -1,6 +1,6 @@
 """Manual goal preview and explicit refresh against fixed synthetic reports only."""
 
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE
 from single_target import run_single
 

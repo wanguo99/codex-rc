@@ -1,6 +1,6 @@
 """Exercise a previously selected local swipe preference without saving account settings."""
 
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE
 from single_target import run_single
 

@@ -1,6 +1,6 @@
 """Two live stage groups through native events and H088. No native writes."""
 
-from plan_fixture import PlanTarget
+from plan_target import PlanTarget
 from rust_fixture import ACTIVE, TURN
 from single_target import run_single
 

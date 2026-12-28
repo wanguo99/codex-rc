@@ -1,6 +1,6 @@
 """Two loaded, synthetic native threads. Only the second may switch its mode once."""
 
-from plan_fixture import READS
+from plan_target import READS
 from plan_modes_pair import ModeTarget, MODEL, EFFORT, native
 from rust_fixture import ACTIVE, SAVED
 from single_target import run_single
