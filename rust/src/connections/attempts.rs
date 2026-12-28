@@ -297,7 +297,9 @@ pub(super) async fn failed(
     if update.rows_affected() == 0 {
         return Ok(());
     }
-    if !continuing && code != "authorization_changed" {
+    // A lost Web session can pause a grant. Object revocation, changed
+    // credentials and a rejected host binding must retire it instead.
+    if !continuing && !matches!(error, web::AUTH | auth::SESSION_CHANGED) {
         sqlx::query(
             "UPDATE target_recovery SET operation_id=NULL, next_at=NULL
              WHERE workspace_id=? AND user_id=? AND target_id=? AND generation IS ? AND ?=(

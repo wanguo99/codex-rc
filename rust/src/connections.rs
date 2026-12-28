@@ -944,7 +944,6 @@ fn monitor(
         let _watching = watching;
         let start = Instant::now();
         let t = &live.target;
-        let mut stable = false;
         let mut retryable = true;
         let mut failure = rpc::ACCOUNT;
         // Device liveness is independent of the five-second discovery
@@ -952,8 +951,9 @@ fn monitor(
         let lost_owner = async {
             loop {
                 sleep(Duration::from_secs(1)).await;
-                let Ok(user) = active_owner(&app, t, &device).await else {
-                    break;
+                let user = match active_owner(&app, t, &device).await {
+                    Ok(user) => user,
+                    Err(error) => break error,
                 };
                 if live.key_revision.is_some() {
                     // A blocked catalog read must not delay revocation. Device
@@ -963,7 +963,7 @@ fn monitor(
                             if t.same_binding(&current)
                                 && live.authorized_key(current.dedicated.as_ref()) => {}
                         Err(auth::SESSION_CHANGED) => continue,
-                        _ => break,
+                        _ => break STALE,
                     }
                 }
             }
@@ -983,10 +983,13 @@ fn monitor(
                     }
                 }
                 first = false;
-                let Ok(user) = active_owner(&app, t, &device).await else {
-                    failure = STALE;
-                    retryable = false;
-                    break;
+                let user = match active_owner(&app, t, &device).await {
+                    Ok(user) => user,
+                    Err(error) => {
+                        failure = error;
+                        retryable = false;
+                        break;
+                    }
                 };
                 let Ok(_guard) = live.serial.try_write() else {
                     continue;
@@ -1004,17 +1007,8 @@ fn monitor(
                     }
                     break;
                 }
-                if !stable && start.elapsed() >= recovery::STABLE {
-                    stable = true;
-                    let _ = sqlx::query(
-                        "UPDATE target_recovery SET generation=NULL,step=0,next_at=NULL,start_claimed=0
-                         WHERE target_id=? AND operation_id=? AND policy='enabled'",
-                    )
-                    .bind(&t.id)
-                    .bind(&t.operation)
-                    .execute(&app.store.db)
-                    .await;
-                }
+                // Stability is evaluated on actual transport loss. A normal
+                // service restart must not mint a second daemon-start claim.
                 let result = match live.identity().await {
                     // A failed read does not establish an account transition.
                     Err(rpc::ACCOUNT | rpc::NATIVE | rpc::LOST | BUSY) if live.usable() => continue,
@@ -1058,8 +1052,8 @@ fn monitor(
             // awaits a native reply. Manual disconnect removes the entry
             // itself, and ordinary transport loss leaves this token intact.
             _ = live.closed.cancelled() => {}
-            _ = lost_owner => {
-                failure = STALE;
+            error = lost_owner => {
+                failure = error;
                 retryable = false;
             }
             _ = discovery => {}
@@ -1110,12 +1104,6 @@ fn monitor(
             let _ = recover(app, target, device, round, false, stopped).await;
         }
     });
-}
-
-async fn record_failure(app: &App, t: &Target, reason: Fault) -> Api<()> {
-    // Pre-admission failures have no new row. Only the recorded operation
-    // may receive this error, never the operation that replaced it.
-    attempts::failed(app, t, None, reason, false).await
 }
 
 async fn recover(
@@ -1205,14 +1193,16 @@ async fn recover(
             Err(e) if e.0 == StatusCode::TOO_MANY_REQUESTS => {
                 app.hub
                     .error(&t.id, t.operation.as_deref(), attempts::error_code(e));
+                if !extended {
+                    return Ok(());
+                }
                 expected = t;
-                deferred = extended;
+                deferred = true;
                 continue;
             }
-            Err(e) => {
-                record_failure(&app, &t, e).await?;
-                return Err(e);
-            }
+            // Admission did not commit. The previous operation and any
+            // persisted wait still belong to the preceding verification.
+            Err(e) => return Err(e),
         };
         expected = attempt.target.clone();
         match verify(&app, &user, attempt).await {

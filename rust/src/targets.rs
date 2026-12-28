@@ -333,6 +333,11 @@ impl Target {
     pub(crate) fn extended_candidate(&self) -> bool {
         self.recovery.policy == "enabled"
             && (self.verified_credentials()
+                || (self.attempt_verified.is_some()
+                    && self.error.as_deref() == Some("authorization_changed")
+                    && self.operation.is_some()
+                    && self.recovery.operation == self.operation
+                    && self.saved_proof())
                 || (self.recovery.generation.is_some()
                     && self.recovery.step > 0
                     && self
@@ -344,7 +349,8 @@ impl Target {
                     && matches!(
                         self.error.as_deref(),
                         None | Some(
-                            "ssh_connection"
+                            "authorization_changed"
+                                | "ssh_connection"
                                 | "ssh_socket_unavailable"
                                 | "codex_handshake"
                                 | "codex_initialize_failed"
