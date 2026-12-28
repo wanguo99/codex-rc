@@ -1,6 +1,25 @@
 # Rust 后端进度与专项验证
 
-[第 58 阶段开发交接](backend-handoff.md)列出当前进度、剩余 26 个子阶段和下一批的复核步骤。
+[第 59 阶段开发交接](backend-handoff.md)列出当前进度、剩余 25 个子阶段和下一批的复核步骤。
+
+<a id="p4-07"></a>
+## 2026-12-28 · P4-07 按方案启动与暂停订阅
+
+实现 `e671629d`。复核 661–664。本批新增或复验 6 条记录。累计复核 664/942，已实现 640 项，部分实现 24 项，未进入批次 278 项，待收尾 302 项。
+
+[协作模式](../../rust/src/sessions/collaboration.rs)在元数据变化时清除切换来源。原生通知前有其他活动时，保留最后观察到的模式限制，取消授权下一步的修订。双客户端分别确认模式、冻结方案、创建目标和独立启动消息，校验过期来源、他端先创建和同号重查。
+
+Linux x64 断网编译、格式检查及两份脚本 Ruff 通过。Python 专项 34 项、四组双后端脚本和原版浏览器 26 项通过。Rust 单测按 collaboration 过滤未匹配测试，以上实际联测使用新二进制。
+
+```bash
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_collaboration test_plan_release_api
+for test in adoption collaboration first_mode release_check; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+(cd frontend && node --test --test-name-pattern="Goal creation|Plan release: explicit|Plan release: invalidating|Plan release: no confirmation|Plan: closing|Plan: explicit toggle|Plan: changes during|Plan: already default|Plan: attachment|Plan: unknown initial|Plan: three compact|Plan: a right swipe|Plan release: visible" tests/workspace/plan-mode.mjs)
+```
+
+补验 F18-029、039，F18-073 已验原版确认框，实际提交留到下一批。回退使用 `0cfba3a0` 与运行前状态快照，库版本未变。
 
 <a id="p4-06"></a>
 ## 2026-12-28 · P4-06 创建并开始与目标重拟
