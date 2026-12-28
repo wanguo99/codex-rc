@@ -1,6 +1,26 @@
 # Rust 后端进度与专项验证
 
-[第 60 阶段开发交接](backend-handoff.md)列出当前进度、剩余 24 个子阶段和下一批的复核步骤。
+[第 61 阶段开发交接](backend-handoff.md)列出当前进度、剩余 23 个子阶段和下一批的复核步骤。
+
+<a id="p4-09"></a>
+## 2026-12-28 · P4-09 卸载等待与恢复
+
+实现 `24848e10`。复核 667–668。本批新增或复验 2 条记录。累计复核 668/942，已实现 649 项，部分实现 19 项，未进入批次 274 项，待收尾 293 项。
+
+[扫描](../../rust/src/catalog/scan.rs)保存开始时的暂停记录，按单调时间和新鲜目录决定是否恢复监控。等待中发生工作或审批只触发复核，未经授权的派生链不能参与重放。已接入会话的 canSend 表达原生直接输入能力，实际发送仍核对待办和当前轮次。
+
+首轮子审批测试预期已恢复的父会话一定报告 canSend 为假，Python 实际随原生元数据返回真，Rust 原先按发送门禁返回假。已按主线区分能力与写入许可。保留禁止直接输入的断言，另测原生允许时两端均显示能力，同时确实拒绝写入，原生发送为零。断网格式和构建、4 项 Rust 扫描测试、36 项 Python 专项、3 项原版等待提示浏览器专项通过。双后端覆盖外部工作、子审批两种输入能力、控制、接入顺序、扫描监督与子审批重放。时钟边界通过注入时间验证。
+
+```bash
+cargo test --manifest-path rust/Cargo.toml --locked catalog::scan
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_plan_release_scan test_plan_release_api
+for test in release_scan approval_recovery scan_supervision control attachment_order; do
+  PYTHONPATH=backend:tests:scripts .venv/bin/python -B "scripts/test_rust_${test}.py" rust/target/debug/codex-rc --dist frontend/dist || exit 1
+done
+(cd frontend && node --test --test-name-pattern="Plan release: (live wait|waiting|the open panel)" tests/workspace/plan-mode.mjs)
+```
+
+目录缺口和手动恢复留到 P4-10。回退使用 `66268f74` 与启动前快照，保留未知回执。
 
 <a id="p4-08"></a>
 ## 2026-12-28 · P4-08 指定会话退订
