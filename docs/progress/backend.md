@@ -1,5 +1,34 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-06"></a>
+## 2026-12-28 · P1-06 直接登记与轮换准备
+
+`4b6bc8a` 对应 261–266。6 项已实现，并补齐 F05-042。累计复核 266 项，246 项已实现、20 项部分实现，942 项尚余 696 项。回退点为 `5acdff4`。
+
+- H030/H031 双端在 Linux 合成主机实际进行 SSH 认证。核对固定公钥、离线启用独立 Socket 后的别名与跨用户占位、失败释放、旧部署 pin 变化、个人模式同用户跨设备互斥。单账号四次及主机十二次用真实请求验证，服务 120 次、错开限流和 300 秒释放边界用注入时钟单测。Windows 只接受本地用户名与固定代理，拒绝额外 Linux 字段、域账号、命令或路径，不发起 SSH。
+- H044/H075 在内部网络验证 Windows 首次确认后重启、范围收窄为仅 Linux、独立确认、混合策略和恢复自动识别。原平台记录保留，两平台同值及异值均通过。Rust 持实例锁载入信任，使用时重新核对文件、平台和网段，拒绝孤立、篡改、同平台冲突或容量超限。公钥冲突时只有密钥交换，未发送用户认证，恢复固定公钥后同一目标成功换代。
+- H059 双端核对重复与并发准备、错版、无现用密钥。Rust 在复用前额外验证候选及密文可用性，审计失败回滚，重启后仍能用原密钥。候选提升和取消留在 P1-07。H075、登录与实际断线选择最近验证前的保存密码或合格专用密钥。密码优先且损坏时不再试拨，刚生成的专用密钥不会激活恢复。初测的活跃目录发生自动订阅，改用全部未加载的合成目录复测，未发生恢复历史、任务派发或审批。
+- Linux x64 格式、Clippy、164 个 Rust 单测、构建、schema、Ruff、18 个工具测试、84 个 Python 测试、三项身份检查和原版前端连接域 14 项通过。双客户端断网 CLI 覆盖 19 个 v2 操作。双端配对仅余 H016 与 H114，退出 2。Windows x64 和 Zig 辅助 Apple Silicon 测试及主程序交叉构建通过，缺 Apple 官方 SDK 和两平台实机。下一轮 P1-07 验证候选提升和取消、手动接替、Web 登录与设备 WSS 恢复。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_connection_policy test_self_enrollment test_ssh_access test_transport
+for t in saved_selection dedicated target_enrollment target_admission rotation vault key_limits saved credential_setup target_claim target_sources connection_reuse connection_verify connection_retire manual_stop connection_status online shared_reads device_switch bindings revocation disconnect_browser target_browser final_guard receipt_races roles shutdown; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+.venv/bin/python -B scripts/test_rust_first_use.py "$RC" --dist "$DIST"
+.venv/bin/python -B scripts/test_rust_first_use.py "$RC" --dist "$DIST" --reload
+.venv/bin/python -B scripts/test_rust_first_use.py "$RC" --dist "$DIST" --confirm
+.venv/bin/python -B scripts/test_rust_windows_fixture.py "$RC" --dist "$DIST"
+.venv/bin/python -B scripts/test_rust_self_socket.py "$RC" --dist "$DIST"
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_target_policy.py "$RC" --dist "$DIST" --claim
+(cd frontend && node --test tests/workspace/connections.mjs)
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
 <a id="p1-05"></a>
 ## 2026-12-28 · P1-05 认领与健康复用
 
