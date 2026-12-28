@@ -1,5 +1,36 @@
 # Rust 后端进度与专项验证
 
+<a id="p1-03"></a>
+## 2026-12-28 · P1-03 审批、凭据和历史隔离
+
+`5d9be2d` 对应 200–233。本轮 34 项中 32 项已实现，F05-061、F07-043 部分实现。补齐 F05-027，补充 F08-021 主副通道对照，实际写入的版本门槛仍待验。累计复核 233 项，212 项已实现，21 项部分实现。942 项尚余 730 项。回退点为 `49b1ff9`。
+
+- 双端验证待办、本人撤回、批准复用、离线核准和清单激活。Rust 另验实例锁、审计失败回滚和冲突禁用。隔离用户文件和合成系统公钥覆盖精确、哈希、撤销、冲突和回环检查。更换部署公钥后 H055 与 H075 均冲突且未认证。P1-05 还需补独立离线批准、无部署固定记录的非直接模式。H044 在内部网络两个临时容器以合成主机密钥完成一次握手，两端指纹一致，停止在确认前，没有 SSH 认证或目标。
+- H056 只返回本人凭据元信息，H057 默认和明确选择 dedicated 均可创建专用密钥，并发仅一次成功。Python 可解开合成 Rust 密文，重启、错绑定、版本不符、篡改和公钥不符均有专项。密钥实际连接与轮换留给后续轮次。没有使用真实凭据或主机。
+- 原版 Chromium 双端验证取消、换代冲突和最新确认。验证中取消后新连接仍可用。账号变化只结算原操作，撤权取消对应所有者的登记、在线、在验和等待，不影响其他人或复权后的新连接。普通关停两端都无重拨。额外保留空闲 HTTPS 连接时，Python 在 4.28 秒退出等待中对一个目标多尝试一次，Rust 约 0.02 秒退出且没有重拨。单独保留 `--case keepalive` 的失败以便复现。Rust 另验阻塞登记时关停。会话清理与计划持久化排空待 P2、P4。
+- 原生账号初始变更一次可重读，连续三次拒绝发布。工作区路由就绪、活动账号补查、模糊身份拒写、已有回执隔离通过。普通读取可复用 30 秒以内的正向证据，写入和回执单独核验。历史副通道按枚举与固定参数限制方法，串行开通及读取。内存 WS 验证配置与单项队列探针的目录及版本限制。模拟 1009 只导致副通道退役与历史缩页。未测实机大帧上限。
+- 首次回归发现读取中改显示名称使 Rust 错返 409。已修复为再次确认相同实例、设备和授权，普通读取不因改名丢失。原场景及撤权、代次切换、共享读取、历史开通超时、写入排队和回执竞态回归通过。断网双客户端 CLI 0.180.0 复验通过 19 个 v2 操作，原生客户端保留访问。
+- Linux x64 格式、Clippy、152 个 Rust 单测、构建、schema、Ruff、18 个工具测试、Python 247 项、前端三项身份检查均通过。Windows x64 交叉构建和 Zig 辅助的 Apple Silicon 主程序与测试链接通过，缺官方 Apple SDK 与两平台实机。配对运行器退出 2，仅 H016 和 H114。下一轮 P1-04 核验撤权、保存密码、两分钟设备确认和单次启动，包括启动成功后重新握手失败的分类。
+
+复现沿用 [P0 隔离方法](backend-p0.md) 和 P1-01 编译检查。使用 Linux 私有临时 HOME，隐藏宿主 SSH 文件。容器夹具在隔离网络中单独运行。最后两条分别保留已登记差距和 Python 关停差异。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_commercial_runtime_recovery test_commercial_writes_diagnostics test_commercial_writes_receipts test_connection_policy test_daemon_start test_history_channel test_history_transport test_management test_registry_vault test_self_enrollment test_sessions test_socket_ownership test_ssh_access test_transport test_web_accounts
+runner=(bwrap --ro-bind / / --bind /tmp /tmp --tmpfs /etc/ssh --dev /dev --proc /proc --setenv PLAYWRIGHT_BROWSERS_PATH "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" --setenv HOME "$(mktemp -d)" --)
+for t in target_sources target_admission target_browser connection_verify catalog_probe vault key_limits credential_setup disconnect_browser connection_retire connection_stop account_transition native_identity history_channel transport_start online shared_reads final_guard receipt_races shutdown device_switch roles write_queue connection_capacity revocation; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_reads.py "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_target_requests.py "$RC" --dist "$DIST" --handoff
+.venv/bin/python -B scripts/test_rust_first_use.py "$RC" --dist "$DIST"
+.venv/bin/python -B scripts/test_rust_windows_fixture.py "$RC" --dist "$DIST"
+.venv/bin/python -B scripts/test_rust_windows_fixture.py "$RC" --dist "$DIST" --probe
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_connection_stop.py "$RC" --dist "$DIST" --case keepalive
+```
+
 <a id="p1-02"></a>
 ## 2026-12-28 · P1-02 申请、通道与账号识别
 

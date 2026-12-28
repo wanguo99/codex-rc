@@ -114,6 +114,17 @@
 ./codex-rc --data-dir ~/.codex-rc-rust-test check-socket-owners --inventory ./socket-owners.toml --known-hosts ./known_hosts
 ```
 
+### 离线激活归属策略与核准 Linux 目标
+
+服务停止后，先运行上面的只读检查。确认归属清单与冲突项后再激活。激活会禁用有冲突的旧绑定及目标，不把绑定转移给新所有者。核准时使用有效 Web 用户名、数字地址、SSH 账号和已独立核对的 Ed25519 主机公钥文件。以下为文档示例，需按隔离环境替换。
+
+```bash
+./codex-rc --data-dir ~/.codex-rc-rust-test activate-socket-owners --inventory ./socket-owners.toml --known-hosts ./known_hosts
+./codex-rc --data-dir ~/.codex-rc-rust-test approve-target --user worker --address 192.0.2.10 --port 22 --linux-user worker --host-key-file ./host_ed25519.pub
+```
+
+可用 `--label` 指定名称，特殊的固定路径通过 `--socket-path` 明确指定。命令独占 Rust 实例，不发起 SSH 连接。核准后返回批准标识并移除对应的本人待办。尚未核准的申请可由申请人撤回。认领与在线验证另行执行。
+
 ### 离线撤销 SSH 批准
 
 部署者可在 Rust 服务停止后运行 `./codex-rc --data-dir ~/.codex-rc-rust-test revoke-target APPROVAL_ID`。将 `APPROVAL_ID` 替换为核对过的批准 UUID。操作会禁用绑定及其已认领的目标，旧批准不能重新启用。重复撤销不会再次记账，未知编号、目录正在使用或审计写入失败时拒绝操作。该命令不会启动 SSH。
@@ -138,6 +149,8 @@
 ssh_direct_only = true
 macos_ssh_known_hosts = "~/.codex-rc-rust-test/known_hosts.macos"
 ```
+
+Linux 试用版还读取当前进程用户的 `~/.ssh/known_hosts` 与系统的 `/etc/ssh/ssh_host_ed25519_key.pub`。系统公钥仅用于回环检查。用户文件接受确切或哈希匹配，通配项不授予权限。部署指定的固定公钥优先。同服务账号仍须单独授权。
 
 连接远端设备时可以用相应的 `ssh_known_hosts`、`windows_ssh_known_hosts` 和 `macos_ssh_known_hosts`。仅对明确允许的私网，可选用 `ssh_auto_first_use_networks`，允许远端 SSH 22 端口首次确认。`ssh_first_use_networks` 仅限 Linux。首次确认先展示主机指纹，在另一可信渠道核对并选择正确系统后，RC 才进行 SSH 凭据认证。确认绑定当前 Web 账号、设备和 SSH 目标。本机必须预置公钥，不能走首次确认。
 
@@ -165,7 +178,7 @@ self_ssh_socket = "windows-default"
 ### 凭据、会话与恢复
 
 - 服务共用 128 个 SSH 连接名额，在线连接、正在验证的连接和正在登记的新目标都会占用。已登记目标每五分钟允许 4 次普通验证，自动恢复另计 5 次。超额会返回等待时间。重复查询连接状态不会拨号。
-- SSH 密码可单次使用，只有明确勾选记住且连接验证成功后才加密保存。一次性的 OpenSSH Ed25519 私钥可以使用口令解锁。私钥和口令只用于本次认证。暂不提供专用密钥管理和交互式 SSH 终端。
+- SSH 密码可单次使用，只有明确勾选记住且连接验证成功后才加密保存。一次性的 OpenSSH Ed25519 私钥可以使用口令解锁。私钥和口令只用于本次认证。已支持查询凭据元信息和创建加密保管的连接专用 Ed25519 密钥。专用密钥实际拨号、轮换和交互式 SSH 终端仍待验证。
 - 手动连接优先复用已有共享后台。仅当固定探测确认标准路径的默认 Socket 缺失、授权仍有效时，才允许在同一 SSH 链路上尝试一次官方 `codex app-server daemon start`。后台无响应、公钥变化或权限不明时不得重启或接管后台。
 - 验证 SSH 连接期间，发起设备须保持登录。上线后优先沿用原设备，原登录失效时选择同一用户在同一工作区最近签发的有效登录。最后一个有效登录消失后，RC 关闭自己的连接。
 - 刷新和重新登录只会尝试恢复当前所有者已验证的连接。意外掉线默认按 3、5、15、30、60 秒退避，每一步检查有效的 Web 登录、授权、SSH 绑定和凭据版本。默认恢复不会启动后台。在「连接详情」显式启用扩展恢复后，才允许延长等待、服务重启后继续恢复和经确认缺失时的单次启动。手动断开持续生效。原生账号变化时请在「连接管理」核实后手动重连。
@@ -208,7 +221,7 @@ self_ssh_socket = "windows-default"
 
 已登记环境的连接请求返回 HTTP 202 后，请等待相同操作和连接代次的状态变为在线，再使用会话。检查、启动和等待恢复的进度来自该环境当前的连接尝试。刷新状态不会拨号。手动断开时若代次已变化，请先刷新再确认。
 
-Rust 可核验状态库内已激活的 Linux Socket 归属清单。登记时核对获准的主机及别名、固定路径、SSH 账号、工作区和 Web 所有者，并在目录验证后与目标一起提交归属记录。已有目标须与该记录匹配。已在隔离夹具验证，离线激活命令尚未提供。请勿手工修改数据库。
+Rust 可核验状态库内已激活的 Linux Socket 归属清单。登记时核对获准的主机及别名、固定路径、SSH 账号、工作区和 Web 所有者，并在目录验证后与目标一起提交归属记录。已有目标须与该记录匹配。离线激活与冲突处理已在合成夹具验证。请勿手工修改数据库。
 
 管理员可创建、停用和重新启用账号，变更角色、重设临时密码或永久关闭账号。角色变更会撤销原设备和相关授权。永久关闭后不能重新启用。服务会保护最后一名已完成初次改密的可用管理员。创建用户时，`initial_password_policy` 默认 `manual`，改成 `random` 后只能生成初始密码。生成结果只在创建响应中返回一次。
 
