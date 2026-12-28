@@ -196,11 +196,11 @@ async fn verify(
         if !loaded.contains(&id) {
             continue;
         }
-        if added.contains(&id) {
+        if added.contains(&id) && l.thread_scope.allows(&id) {
             let book = l.book()?;
-            if let Some(t) = book.threads.get(&id).filter(|t| {
-                t.attached && t.meta["status"]["type"] != "notLoaded" && sessions::root(&t.meta)
-            }) {
+            if !book.removed_after(&id, removals)
+                && let Some(t) = book.attached_root(&id)
+            {
                 *row = t.summary();
                 continue;
             }

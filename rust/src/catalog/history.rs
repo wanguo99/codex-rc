@@ -3,7 +3,8 @@
 use super::*;
 mod pages;
 pub(crate) mod projection;
-pub(super) use pages::latest;
+mod warm;
+pub(super) use warm::latest;
 
 const HISTORY_BYTES: usize = 2 * 1024 * 1024;
 /// Chat, activity, message clocks and search use the same native byte budget.
@@ -47,12 +48,7 @@ pub(crate) struct Scope<'a> {
     pub(crate) removals: u64,
     pub(crate) indexed: bool,
     pub(crate) attached: Option<uuid::Uuid>,
-}
-
-// The scan publishes an entry only after native directory and thread
-// verification. An attachment in progress may already hold private callbacks.
-fn verified(thread: &Thread) -> bool {
-    thread.attached && thread.meta["status"]["type"] != "notLoaded" && sessions::root(&thread.meta)
+    attempt: Option<uuid::Uuid>,
 }
 
 impl Scope<'_> {
@@ -68,13 +64,22 @@ impl Scope<'_> {
 
     pub(crate) fn check(&self) -> Api<()> {
         let book = self.entry.book()?;
+        self.check_book(&book)
+    }
+
+    fn check_book(&self, book: &sessions::Book) -> Api<()> {
         if !self.entry.usable()
             || book.removed_after(self.id, self.removals)
-            || self.attached.is_some_and(|instance| {
+            || self.attempt.is_some_and(|attempt| {
                 !book
                     .threads
                     .get(self.id)
-                    .is_some_and(|thread| thread.instance == instance && verified(thread))
+                    .is_some_and(|t| t.owns_attachment(attempt))
+            })
+            || self.attached.is_some_and(|instance| {
+                !book
+                    .attached_root(self.id)
+                    .is_some_and(|thread| thread.instance == instance)
             })
         {
             return Err(STALE);
@@ -111,11 +116,11 @@ pub(crate) async fn authorize<'a>(
             entry,
             id,
             removals: book.removals,
+            attempt: None,
             indexed: book.threads.get(id).is_some_and(|t| indexed(&t.meta)),
             attached: book
-                .threads
-                .get(id)
-                .filter(|t| !archived && verified(t))
+                .attached_root(id)
+                .filter(|_| !archived)
                 .map(|t| t.instance),
         }
     };
@@ -177,7 +182,14 @@ pub(super) async fn transcript(
             indexed,
             ..
         } = access;
+        // A preference write can change the projection without changing
+        // native membership. Capture the two revisions in one critical section.
+        let (revision, preferences) = {
+            let book = l.book()?;
+            (book.revision, book.preferences)
+        };
         let key = reads::PageKey::Transcript {
+            preferences,
             thread: id.clone(),
             position,
             archived,
@@ -185,12 +197,12 @@ pub(super) async fn transcript(
         };
         let entry = l.clone();
         let thread = id.clone();
-        let revision = l.book()?.revision;
         let (mut view, next) = l
             .pages
             .read(l.revision(), revision, key, async move {
                 let reader = Scope {
                     entry: &entry,
+                    attempt: None,
                     id: &thread,
                     removals,
                     attached,
@@ -285,10 +297,10 @@ mod tests {
     #[test]
     fn pending_or_not_loaded_is_not_an_attached_read() {
         let mut t = Thread::new(&json!({"id":"opaque","status":{"type":"idle"},"source":"cli"}));
-        assert!(!verified(&t));
+        assert!(!t.attached_as("opaque"));
         t.attached = true;
-        assert!(verified(&t));
+        assert!(t.attached_as("opaque"));
         t.meta["status"]["type"] = json!("notLoaded");
-        assert!(!verified(&t));
+        assert!(!t.attached_as("opaque"));
     }
 }

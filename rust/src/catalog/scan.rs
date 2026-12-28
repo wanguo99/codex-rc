@@ -4,6 +4,8 @@ use super::*;
 use crate::sessions::Book;
 use std::{sync::Arc, time::Duration};
 
+const SCAN_TIMEOUT: Duration = Duration::from_secs(20);
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum ScanSource {
     Initial,
@@ -194,6 +196,9 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
     }
     let mut unreadable = snapshot.unreadable.len();
     let mut malformed = snapshot.malformed;
+    // Earlier attachments spend the shared history allowance. Even when it
+    // is exhausted, later roots must still receive their live subscription.
+    let mut history = Duration::from_secs(4).min(SCAN_TIMEOUT / 4);
     for (id, row, _) in snapshot.rows {
         if l.book()?.removed_after(&id, removals) {
             continue;
@@ -211,7 +216,10 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
             continue;
         }
         let guard = source.guard(app, user, l, &id, removals);
-        match attach_inner(l, &id, &row, guard, true).await {
+        let started = tokio::time::Instant::now();
+        let result = attach_inner(l, &id, &row, guard, Some(history)).await;
+        history = history.saturating_sub(started.elapsed());
+        match result {
             Ok(()) => {
                 unreadable += usize::from(l.book()?.threads.get(&id).is_some_and(|t| !t.attached));
             }
@@ -248,7 +256,7 @@ async fn refresh(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> A
 }
 
 pub async fn scan(app: &App, user: &User, l: &Arc<Live>, source: ScanSource) -> Api<Report> {
-    let bounded = tokio::time::timeout(Duration::from_secs(20), refresh(app, user, l, source));
+    let bounded = tokio::time::timeout(SCAN_TIMEOUT, refresh(app, user, l, source));
     let (result, reason) = reads::observe(bounded).await;
     let (result, reason) = match result {
         Ok(outcome) => (outcome, reason),

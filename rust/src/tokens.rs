@@ -50,7 +50,7 @@ pub fn issue(
     purpose: &Value,
     value: Option<String>,
 ) -> Api<Option<String>> {
-    let value = encode(app, &scope(user, l, purpose), value, Some(1800))?;
+    let value = encode(app, &scope(user, l, purpose), value, Some(now() + 1800.))?;
     if purpose[0] == "list" {
         l.long_pages.store(value, 4200)
     } else {
@@ -62,10 +62,10 @@ fn encode(
     app: &App,
     context: &[u8],
     value: Option<String>,
-    seconds: Option<u32>,
+    expires: Option<f64>,
 ) -> Api<Option<String>> {
     let Some(value) = value else { return Ok(None) };
-    let plain = json!([seconds.map(|s| now() + f64::from(s)), value]).to_string();
+    let plain = json!([expires, value]).to_string();
     let (nonce, data) = app
         .store
         .keys
@@ -92,7 +92,12 @@ pub fn read(
     decode(app, &scope(user, l, purpose), token, false)
 }
 
-fn decode(app: &App, context: &[u8], token: Option<&str>, history: bool) -> Api<Option<String>> {
+fn decode(
+    app: &App,
+    context: &[u8],
+    token: Option<&str>,
+    allow_no_expiry: bool,
+) -> Api<Option<String>> {
     let Some(token) = token else { return Ok(None) };
     let bytes = URL_SAFE_NO_PAD.decode(token).map_err(|_| BAD)?;
     if bytes.len() < 29 {
@@ -103,11 +108,15 @@ fn decode(app: &App, context: &[u8], token: Option<&str>, history: bool) -> Api<
         .keys
         .open(context, &bytes[..12], &bytes[12..])
         .map_err(|_| STALE)?;
-    let (expiry, value): (Option<f64>, String) = serde_json::from_slice(&plain).map_err(|_| BAD)?;
-    if expiry.map_or(!history, |v| v < now()) {
+    unpack(&plain, allow_no_expiry, now()).map(Some)
+}
+
+fn unpack(plain: &[u8], allow_no_expiry: bool, at: f64) -> Api<String> {
+    let (expiry, value): (Option<f64>, String) = serde_json::from_slice(plain).map_err(|_| BAD)?;
+    if expiry.map_or(!allow_no_expiry, |v| v < at) {
         return Err(STALE);
     }
-    Ok(Some(value))
+    Ok(value)
 }
 
 // Each page request separately verifies the current device. Only history
@@ -132,6 +141,16 @@ fn history_limit(purpose: &Value) -> usize {
     }
 }
 
+fn history_expiry(purpose: &Value, seconds: u32, at: f64) -> Option<f64> {
+    // Search uses the reference's integer issuance second. Transcript
+    // and activity anchors last for the lifetime of their native epoch.
+    if purpose[0] == "history-search" {
+        Some(at.floor() + f64::from(seconds))
+    } else {
+        (seconds > 0).then(|| at + f64::from(seconds))
+    }
+}
+
 pub(crate) fn history_issue(
     app: &App,
     user: &User,
@@ -144,7 +163,7 @@ pub(crate) fn history_issue(
         app,
         &history_scope(user, l, purpose),
         value,
-        (seconds > 0).then_some(seconds),
+        history_expiry(purpose, seconds, now()),
     )?;
     l.long_pages.store(result, history_limit(purpose))
 }
@@ -163,7 +182,27 @@ pub(crate) fn history_read(
         app,
         &history_scope(user, l, purpose),
         token.as_deref(),
-        true,
+        purpose[0] != "history-search",
     )
     .map_err(|_| STALE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_deadline_uses_whole_issuance_seconds_and_is_mandatory() {
+        let search = json!(["history-search"]);
+        let expiry = history_expiry(&search, 900, 1000.75);
+        assert_eq!(expiry, Some(1900.));
+        let payload = json!([expiry, "next"]).to_string();
+        assert_eq!(unpack(payload.as_bytes(), false, 1900.).unwrap(), "next");
+        assert_eq!(unpack(payload.as_bytes(), false, 1900.01), Err(STALE));
+        let page = history_expiry(&json!(["transcript"]), 0, 1000.75);
+        assert_eq!(page, None);
+        let payload = json!([page, "next"]).to_string();
+        assert_eq!(unpack(payload.as_bytes(), true, 1900.01).unwrap(), "next");
+        assert_eq!(unpack(payload.as_bytes(), false, 1900.01), Err(STALE));
+    }
 }

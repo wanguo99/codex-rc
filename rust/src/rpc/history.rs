@@ -66,6 +66,7 @@ pub(crate) struct HistoryRead {
     method: Method,
     name: &'static str,
     params: Value,
+    attempt: Option<uuid::Uuid>,
 }
 
 impl HistoryRead {
@@ -78,7 +79,13 @@ impl HistoryRead {
             method,
             name,
             params,
+            attempt: None,
         })
+    }
+
+    pub(crate) fn during_attachment(mut self, attempt: Option<uuid::Uuid>) -> Self {
+        self.attempt = attempt;
+        self
     }
 }
 
@@ -247,9 +254,16 @@ impl History {
                 Some(id.to_owned())
             }
         };
+        let attempt = request.attempt;
         let removed = move |book: &crate::sessions::Book, id: Option<&str>| {
             id.map_or(book.removals != removals, |id| {
                 book.removed_after(id, removals)
+                    || attempt.is_some_and(|expected| {
+                        !book
+                            .threads
+                            .get(id)
+                            .is_some_and(|thread| thread.owns_attachment(expected))
+                    })
             })
         };
         let current = || {

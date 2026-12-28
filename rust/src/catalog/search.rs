@@ -39,24 +39,34 @@ async fn empty_probe(l: &Live, id: &str) -> Api<bool> {
 }
 
 use history::Budget;
+
+enum Index {
+    Search,
+    Clock,
+}
+
 impl Budget {
     async fn read_index(
         &mut self,
         l: &Live,
         id: &str,
         scope: &history::Scope<'_>,
+        index: Index,
         cursor: Option<&str>,
         mut limit: usize,
     ) -> Api<(Vec<Value>, Option<String>)> {
         self.begin()?;
         let mut result = loop {
             scope.check()?;
-            let request = HistoryRead::new(
-                "thread/items/list",
-                json!({
-                    "threadId":id,"cursor":cursor,"limit":limit,"sortDirection":"desc","deferImages":true
-                }),
-            )?;
+            let mut params = json!({
+                "threadId":id,"limit":limit,"sortDirection":"desc","deferImages":true
+            });
+            // The first message-time read omits cursor. The search API sends
+            // an explicit null for its initial page.
+            if cursor.is_some() || matches!(index, Index::Search) {
+                params["cursor"] = json!(cursor);
+            }
+            let request = HistoryRead::new("thread/items/list", params)?;
             let (reply, failure) = reads::observe(l.history.read(l, request, scope.removals)).await;
             scope.check()?;
             match reply {
@@ -171,7 +181,14 @@ pub(crate) async fn times(l: &Live, id: &str, archived: bool) -> Api<Times> {
     let mut seen = HashSet::new();
     for _ in 0..3 {
         let (rows, next) = budget
-            .read_index(l, id, &access, cursor.as_deref(), budget.batch)
+            .read_index(
+                l,
+                id,
+                &access,
+                Index::Clock,
+                cursor.as_deref(),
+                budget.batch,
+            )
             .await?;
         for row in &rows {
             clocks.observe(row);
@@ -213,6 +230,11 @@ fn nfc(value: &str) -> Cow<'_, str> {
 // Match literal characters case-insensitively without changing the number
 // of code points. An expansion such as ß -> SS must not shift the excerpt.
 fn simple(c: char) -> char {
+    // CPython re.IGNORECASE also pairs the two ST ligatures. Both
+    // expand to two letters in uppercase but occupy one source position.
+    if c == 'ﬅ' {
+        return 'ﬆ';
+    }
     let lower = c.to_lowercase().next().unwrap_or(c);
     let mut upper = lower.to_uppercase();
     let head = upper.next().unwrap_or(lower);
@@ -222,10 +244,12 @@ fn simple(c: char) -> char {
 fn fold(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars().flat_map(char::to_lowercase) {
-        if c == 'ı' {
-            out.push(c);
-        } else {
-            out.extend(c.to_uppercase().flat_map(char::to_lowercase));
+        // Extra keywords use full case folding. Dotless i stays distinct
+        // and Cherokee folds to capitals even when the input is lowercase.
+        match c {
+            'ı' => out.push(c),
+            '\u{13f8}'..='\u{13fd}' | '\u{ab70}'..='\u{abbf}' => out.extend(c.to_uppercase()),
+            _ => out.extend(c.to_uppercase().flat_map(char::to_lowercase)),
         }
     }
     out
@@ -321,7 +345,7 @@ async fn scan_items(
     for _ in 0..2 {
         let limit = budget.batch.min(20 - entries.len());
         let (mut rows, next) = budget
-            .read_index(l, id, scope, cursor.as_deref(), limit)
+            .read_index(l, id, scope, Index::Search, cursor.as_deref(), limit)
             .await?;
         let short = rows.len() < limit;
         entries.append(&mut rows);
@@ -427,6 +451,20 @@ mod tests {
         let words = Pattern::new("schedule Straße schedule", true);
         assert!(words.excerpt("STRASSE, then SCHEDULE").is_some());
         assert!(words.excerpt("schedule only").is_none());
+    }
+
+    #[test]
+    fn literal_equivalence_is_distinct_from_full_keyword_folding() {
+        let source = "ﬅ K ſ İ ς ΰ";
+        assert_eq!(
+            Pattern::new(&nfc("ﬆ K S ı Σ ΰ"), false).excerpt(source),
+            Some(nfc(source).into_owned())
+        );
+        assert_eq!(Pattern::new("SS", false).excerpt("ß"), None);
+        assert_eq!(
+            fold("ẞ ß ﬃ ς ſ İ ı ꭰ Ꭰ ᏸ"),
+            "ss ss ffi σ s i\u{307} ı Ꭰ Ꭰ Ᏸ"
+        );
     }
 
     #[test]

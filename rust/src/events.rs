@@ -130,6 +130,23 @@ fn update_frames(authorized: bool) -> impl Iterator<Item = Message> {
     notice.into_iter().chain([close])
 }
 
+/// Counters restart on reattachment even when the target, epoch and raw
+/// thread ID stay the same. Never diff across two distinct native lifetimes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PublicationKey {
+    instance: uuid::Uuid,
+    tokens: u64,
+}
+
+impl From<&crate::sessions::Thread> for PublicationKey {
+    fn from(thread: &crate::sessions::Thread) -> Self {
+        Self {
+            instance: thread.instance,
+            tokens: thread.tokens,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Stream {
     selected: Option<Selection>,
@@ -138,7 +155,7 @@ struct Stream {
     appearance_revision: i64,
     sent: Option<Vec<Value>>,
     versions: Value,
-    token_version: Option<u64>,
+    token_version: Option<PublicationKey>,
 }
 
 fn diff(previous: &[Value], current: &[Value]) -> Option<Vec<Value>> {
@@ -188,6 +205,14 @@ fn diff(previous: &[Value], current: &[Value]) -> Option<Vec<Value>> {
 }
 
 impl Stream {
+    fn changes(&self, key: PublicationKey, turns: &[Value]) -> Option<Vec<Value>> {
+        let previous = self.token_version?;
+        if previous.instance != key.instance {
+            return None;
+        }
+        diff(self.sent.as_ref()?, turns)
+    }
+
     /// Return true only for a new subscription that needs an initial snapshot.
     async fn receive(
         &mut self,
@@ -254,12 +279,14 @@ impl Stream {
             if let Some(s) = &self.selected
                 && s.target == t.id
                 && s.epoch == l.epoch
+                && l.thread_scope.allows(&s.thread_id)
                 && let book = l.book()?
-                && let Some(thread) = book.threads.get(&s.thread_id).filter(|t| t.attached)
+                && let Some(thread) = book.attached_root(&s.thread_id)
             {
                 attached = true;
-                if self.token_version != Some(thread.tokens) {
-                    selected = Some((l.clone(), thread.tokens, thread.live_turns()));
+                let key = PublicationKey::from(thread);
+                if self.token_version != Some(key) {
+                    selected = Some((l.clone(), key, thread.live_turns()));
                 }
             }
         }
@@ -284,21 +311,18 @@ impl Stream {
         if let Some((l, version, turns)) = selected
             && let Some(s) = &self.selected
         {
-            let change = self
-                .token_version
-                .and(self.sent.as_ref())
-                .and_then(|prev| diff(prev, &turns));
+            let change = self.changes(version, &turns);
             let reset = change.is_none();
             let frame = json!({"type":"transcript.live","schemaVersion":2,"targetId":s.target,"epoch":s.epoch,
                 "threadId":s.thread_id,"subscription":self.subscription,"reset":reset,"turns":change.as_ref().unwrap_or(&turns)});
             l.recheck(app, user).await?;
             // An intervening scan may have quarantined or detached this
             // thread while authorization was being checked.
-            if !l
-                .book()?
-                .threads
-                .get(&s.thread_id)
-                .is_some_and(|t| t.attached && t.tokens == version)
+            if !l.thread_scope.allows(&s.thread_id)
+                || l.book()?
+                    .attached_root(&s.thread_id)
+                    .map(PublicationKey::from)
+                    != Some(version)
             {
                 return Ok(());
             }
@@ -455,6 +479,43 @@ mod tests {
             json!({"type":"service.updating", "schemaVersion":2})
         );
         assert!(frames.eq([close(1012)]));
+    }
+
+    #[test]
+    fn replacement_with_the_same_counter_cannot_reuse_a_baseline() {
+        use crate::sessions::{Book, Thread};
+        let meta = json!({"id":"root","source":"cli","status":{"type":"active"}});
+        let mut book = Book::default();
+        book.threads.insert("root".into(), Thread::new(&meta));
+        assert!(book.attached_root("root").is_none());
+        book.threads.get_mut("root").unwrap().attached = true;
+        let key = PublicationKey::from(book.attached_root("root").unwrap());
+        let stream = Stream {
+            token_version: Some(key),
+            sent: Some(vec![]),
+            ..Default::default()
+        };
+        assert!(stream.changes(key, &[]).is_some());
+        let mut replacement = Thread::new(&meta);
+        replacement.attached = true;
+        let next = PublicationKey::from(&replacement);
+        assert_eq!(key.tokens, next.tokens);
+        assert!(key != next && stream.changes(next, &[]).is_none());
+        for invalid in [
+            json!({"id":"other"}),
+            json!({"ephemeral":true}),
+            json!({"source":{"subAgent":"review"}}),
+            json!({"parentThreadId":"other"}),
+            json!({"status":{"type":"notLoaded"}}),
+            json!({"status":{"type":"invalid"}}),
+        ] {
+            let mut row = meta.clone();
+            row.as_object_mut()
+                .unwrap()
+                .extend(invalid.as_object().unwrap().clone());
+            book.threads.get_mut("root").unwrap().update(&row);
+            assert!(book.attached_root("root").is_none());
+        }
     }
 
     #[test]

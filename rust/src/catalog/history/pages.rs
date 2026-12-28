@@ -3,7 +3,6 @@
 use super::*;
 use crate::web::Fault;
 use axum::http::StatusCode;
-use std::time::Duration;
 
 const CHAT_LIMIT: usize = 30;
 const CONFLICT: Fault = Fault(
@@ -13,7 +12,7 @@ const CONFLICT: Fault = Fault(
 );
 
 impl Budget {
-    async fn read(
+    pub(super) async fn read(
         &mut self,
         scope: &Scope<'_>,
         turn: &str,
@@ -30,14 +29,22 @@ impl Budget {
             if defer {
                 params["deferOutput"] = json!({"commandExecution":true,"mcpToolCall":true});
             }
-            let request = HistoryRead::new("thread/items/list", params)?;
+            let request =
+                HistoryRead::new("thread/items/list", params)?.during_attachment(scope.attempt);
             match scope
                 .entry
                 .history
                 .read(scope.entry, request, scope.removals)
                 .await
             {
-                Err(HISTORY_TOO_LARGE) if limit > 1 => limit /= 2,
+                Err(HISTORY_TOO_LARGE) if limit > 1 => {
+                    // Warm-up has a strict cap on physical reads, including
+                    // channel retries. Ordinary pages count indivisible batches.
+                    if scope.attempt.is_some() {
+                        self.begin()?;
+                    }
+                    limit /= 2;
+                }
                 response => break response?,
             }
         };
@@ -71,7 +78,10 @@ impl Budget {
     }
 }
 
-fn metadata(result: &Value, previous: Option<&str>) -> Api<(Option<Value>, Option<String>)> {
+pub(super) fn metadata(
+    result: &Value,
+    previous: Option<&str>,
+) -> Api<(Option<Value>, Option<String>)> {
     let (rows, next) = page(result)?;
     if rows.len() > 1
         || next
@@ -91,81 +101,6 @@ fn metadata(result: &Value, previous: Option<&str>) -> Api<(Option<Value>, Optio
         return Err(NATIVE);
     }
     Ok((Some(row.clone()), next))
-}
-
-/// A successful resume already registered the live receiver. Failures on
-/// the optional history channel must not invalidate buffered approvals.
-pub(in crate::catalog) async fn latest(
-    l: &Live,
-    id: &str,
-    initial: Option<Value>,
-) -> (Api<Option<Value>>, Option<u64>) {
-    let mut sequence = None;
-    let result = async {
-        let scope = Scope {
-            entry: l,
-            id,
-            attached: None,
-            indexed: false,
-            removals: l.book()?.removals,
-        };
-        let data = match initial {
-            Some(data) => data,
-            None => {
-                let args = json!({
-                    "threadId":id, "limit":1, "itemsView":"notLoaded", "sortDirection":"desc"
-                });
-                let (page, seq) = l.rpc.request("thread/turns/list", args, None).await?;
-                sequence = Some(seq);
-                page
-            }
-        };
-        scope.check()?;
-        let (Some(mut first), _) = metadata(&data, None)? else {
-            return Ok(None);
-        };
-        if first["items"]
-            .as_array()
-            .is_some_and(|items| !items.is_empty())
-        {
-            return Ok(Some(first));
-        }
-        let turn = ident(&first["id"])?;
-        let mut budget = Budget::new(12);
-        budget.charge(projection::bytes(&data)?, 0);
-        let mut seen = HashSet::new();
-        let mut ids = HashSet::new();
-        let mut rows = Vec::new();
-        let fill = async {
-            let mut cursor = None;
-            while budget.more() {
-                let (batch, next) = budget
-                    .read(&scope, turn, cursor.as_deref(), 16, true)
-                    .await?;
-                for item in batch {
-                    if ids.insert(ident(&item["id"])?.to_owned()) {
-                        rows.push(item);
-                    }
-                }
-                let Some(next) = next else {
-                    return Ok::<_, Fault>(true);
-                };
-                cursor = Some(advance(&mut seen, next)?);
-            }
-            Ok(false)
-        };
-        let complete = matches!(
-            tokio::time::timeout(Duration::from_secs(2), fill).await,
-            Ok(Ok(true))
-        );
-        scope.check()?;
-        first["truncatedItems"] = json!(!complete);
-        rows.reverse();
-        first["items"] = Value::Array(rows);
-        Ok(Some(first))
-    }
-    .await;
-    (result, sequence)
 }
 
 #[derive(Default, Deserialize, serde::Serialize)]

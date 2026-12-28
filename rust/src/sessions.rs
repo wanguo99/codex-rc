@@ -147,9 +147,32 @@ struct Activities {
     partial: bool,
 }
 
+/// Internal attachment result. Never deserialize the provenance flag or
+/// predecessor list from a native turn's optional extension fields.
+pub(crate) struct Snapshot {
+    pub(crate) head: Value,
+    pub(crate) inline: bool,
+    /// Preceding native turns, newest first.
+    pub(crate) prior: Vec<Value>,
+}
+
+impl From<Value> for Snapshot {
+    fn from(head: Value) -> Self {
+        let inline = head["items"].as_array().is_some_and(|v| !v.is_empty());
+        Self {
+            head,
+            inline,
+            prior: Vec::new(),
+        }
+    }
+}
+
 pub struct Thread {
     /// A fresh attachment of the same native ID is a different input boundary.
     pub(crate) instance: uuid::Uuid,
+    // The public summary omits native parent IDs and ephemeral flags.
+    // Retain the result of testing the complete row before stripping them.
+    native_root: bool,
     pub meta: Value,
     // An older catalog reply cannot overwrite a live settings notification.
     // Retain only metadata needed by the public thread summary.
@@ -180,6 +203,7 @@ impl Thread {
     pub fn new(meta: &Value) -> Self {
         let mut result = Self {
             instance: uuid::Uuid::new_v4(),
+            native_root: false,
             meta: Value::Null,
             observed_settings: Default::default(),
             attached: false,
@@ -226,10 +250,18 @@ impl Thread {
             self.active = None;
             self.started = None;
         }
-        if self.meta != meta {
+        let native_root = root(raw);
+        if self.meta != meta || self.native_root != native_root {
             self.version += 1;
             self.meta = meta;
+            self.native_root = native_root;
         }
+    }
+    pub(crate) fn attached_as(&self, id: &str) -> bool {
+        self.attached
+            && self.native_root
+            && valid(&self.meta, id)
+            && self.meta["status"]["type"] != "notLoaded"
     }
     pub(crate) fn empty_history(&self) -> bool {
         self.meta["status"]["type"] == "idle"
@@ -387,11 +419,23 @@ impl Thread {
             }
         }
     }
-    pub fn finish_attachment(&mut self, data: &Value, snapshot: Api<Option<Value>>) -> Api<()> {
+    pub(crate) fn finish_attachment(
+        &mut self,
+        data: &Value,
+        snapshot: Api<Option<Snapshot>>,
+    ) -> Api<()> {
         if !self.observed_turn {
             self.update(data);
             match snapshot {
-                Ok(Some(first)) => self.seed(&first)?,
+                Ok(Some(first)) => {
+                    // The preview clock and WSS window are updated oldest
+                    // first. No preceding turn may become the active turn or
+                    // grant quota recovery for the current one.
+                    for earlier in first.prior.iter().rev() {
+                        self.seed_row(earlier, false)?;
+                    }
+                    self.seed(&first.head)?;
+                }
                 Err(_) if data["status"]["type"] == "active" => self.uncertain = true,
                 _ => {}
             }
@@ -401,8 +445,17 @@ impl Thread {
     }
 
     pub fn seed(&mut self, first: &Value) -> Api<()> {
+        self.seed_row(first, true)
+    }
+
+    fn seed_row(&mut self, first: &Value, latest: bool) -> Api<()> {
         let turn_id = ident(&first["id"])?;
-        if self.meta["status"]["type"] == "active" && first["status"] == "inProgress" {
+        // A resume snapshot can carry an in-progress head just before
+        // the buffered thread/status/changed event turns the thread active.
+        if latest
+            && first["status"] == "inProgress"
+            && (!self.attached || self.meta["status"]["type"] == "active")
+        {
             self.active = Some(turn_id.to_owned());
             self.started = first["startedAt"].as_i64();
         }
@@ -421,15 +474,12 @@ impl Thread {
         rows.drain(0..rows.len().saturating_sub(15));
         if let Some(existing) = self.turns.iter_mut().find(|t| t["id"] == turn_id) {
             existing["status"] = live["status"].take();
-        } else if self.attached {
-            // A turn/start reply can precede its first notification. It is
-            // newer than the previous failed turn, unlike a resume snapshot.
-            *self.current(turn_id) = live;
         } else {
-            self.turns.push_front(live);
-            self.turns.truncate(2);
+            *self.current(turn_id) = live;
         }
-        self.record_quota_failure(turn_id, first);
+        if latest {
+            self.record_quota_failure(turn_id, first);
+        }
         Ok(())
     }
     fn current(&mut self, id: &str) -> &mut Value {
@@ -620,6 +670,7 @@ pub struct Book {
     // attachment briefly to correlate a resolution during a failed scan.
     pub(crate) held: HashMap<String, (tokio::time::Instant, Thread)>,
     pub(crate) scan: health::Scan,
+    pub(crate) partial_history: u64,
     /// Fence a saved-row lookup if a native removal arrives during the read.
     pub removals: u64,
     pub(crate) removed_ids: VecDeque<String>,
@@ -632,6 +683,12 @@ pub struct Book {
     pub resolved: Vec<(String, crate::interaction::Submission)>,
 }
 impl Book {
+    /// Only the current, verified map supplies a transcript or a reusable
+    /// pinned summary. Quarantined threads and pending restores stay private.
+    pub(crate) fn attached_root(&self, id: &str) -> Option<&Thread> {
+        self.threads.get(id).filter(|thread| thread.attached_as(id))
+    }
+
     /// A burst longer than the bounded window requires a new read. No
     /// removed identifier is retained for the lifetime of a busy daemon.
     pub(crate) fn removed_after(&self, id: &str, before: u64) -> bool {
@@ -788,6 +845,39 @@ mod tests {
         json!({"id":"sample","cwd":"/project","source":"cli","status":{"type":"idle"}})
     }
     #[test]
+    fn prior_turns_seed_in_order_without_selecting_an_older_active_turn() {
+        let mut t = Thread::new(&sample());
+        let mut snapshot = Snapshot::from(json!({"id":"latest","status":"completed","items":[]}));
+        snapshot.prior = vec![
+            json!({"id":"previous","status":"inProgress","truncatedItems":true}),
+            json!({"id":"oldest","status":"completed","items":[{"type":"userMessage","id":"q","startedAtMs":1000,"content":[{"type":"text","text":"question"}]}]}),
+        ];
+        t.finish_attachment(&sample(), Ok(Some(snapshot))).unwrap();
+        assert_eq!(
+            t.live_turns()
+                .iter()
+                .map(|v| v["id"].clone())
+                .collect::<Vec<_>>(),
+            vec![json!("previous"), json!("latest")]
+        );
+        assert_eq!(t.last_input(), Some(1.0));
+        assert_eq!(t.active, None);
+        assert_eq!(t.activity_count("previous"), Some((0, true)));
+
+        let mut active = Thread::new(&sample());
+        let snapshot = Snapshot::from(json!({"id":"running","status":"inProgress","startedAt":5}));
+        active
+            .finish_attachment(&sample(), Ok(Some(snapshot)))
+            .unwrap();
+        active.apply(
+            "thread/status/changed",
+            &json!({"status":{"type":"active"}}),
+        );
+        assert_eq!(active.active.as_deref(), Some("running"));
+        assert_eq!(active.started, Some(5));
+    }
+
+    #[test]
     fn tool_hints_are_distinct_bounded_and_not_live_chat() {
         let mut t = Thread::new(&sample());
         let item = json!({"id":"i","type":"mcpToolCall","arguments":"private"});
@@ -833,12 +923,12 @@ mod tests {
             failed["error"]["codexErrorInfo"] = other;
             failed["error"]["message"] = json!("usageLimitExceeded");
             thread
-                .finish_attachment(&meta, Ok(Some(failed.clone())))
+                .finish_attachment(&meta, Ok(Some(failed.clone().into())))
                 .unwrap();
             assert_eq!(thread.quota_retry_turn(), None);
         }
         thread
-            .finish_attachment(&meta, Ok(Some(quota_failure())))
+            .finish_attachment(&meta, Ok(Some(quota_failure().into())))
             .unwrap();
         assert_eq!(thread.quota_retry_turn(), Some("failed"));
         let public = json!([thread.summary(), thread.live_turns()]).to_string();
@@ -874,7 +964,7 @@ mod tests {
         let meta = system_error();
         let mut thread = Thread::new(&meta);
         thread
-            .finish_attachment(&meta, Ok(Some(quota_failure())))
+            .finish_attachment(&meta, Ok(Some(quota_failure().into())))
             .unwrap();
         assert_eq!(thread.quota_retry_turn(), Some("failed"));
         thread.meta["status"] = json!({"type":"active"});
@@ -945,7 +1035,9 @@ mod tests {
         assert!(t.apply("turn/started", &json!({"turn":{"id":"new"}})));
         t.finish_attachment(
             &sample(),
-            Ok(Some(json!({"id":"old","status":"completed","items":[]}))),
+            Ok(Some(
+                json!({"id":"old","status":"completed","items":[]}).into(),
+            )),
         )
         .unwrap();
         assert_eq!(t.active.as_deref(), Some("new"));

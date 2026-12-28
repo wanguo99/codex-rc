@@ -24,6 +24,7 @@ pub(crate) enum Key {
         cursor: Option<String>,
     },
     Transcript {
+        preferences: u64,
         thread: String,
         archived: bool,
         attached: Option<uuid::Uuid>,
@@ -154,6 +155,28 @@ mod tests {
             page: key(),
         }
     }
+    #[test]
+    fn transcript_waiters_require_equal_positions_and_preference_revisions() {
+        let pages = Pages::default();
+        let key = |preferences, archived, cursor: &str| Scope {
+            page: Key::Transcript {
+                thread: "t".to_owned(),
+                archived,
+                preferences,
+                attached: None,
+                position: Some(cursor.to_owned()),
+            },
+            ..scope(1)
+        };
+        let join = |key| pages.join(key, async { unreachable!() }).unwrap();
+        let old = join(key(2, false, "a"));
+        let peer = join(key(2, false, "a"));
+        assert!(old.task.ptr_eq(&peer.task));
+        for next in [key(3, false, "a"), key(2, true, "a"), key(2, false, "b")] {
+            assert!(!old.task.ptr_eq(&join(next).task));
+        }
+    }
+
     #[tokio::test]
     async fn finished_page_does_not_serve_an_arrival_while_old_waiter_is_leaving() {
         let pages = Pages::default();

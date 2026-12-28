@@ -376,6 +376,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cancelling_a_visible_socket_releases_the_worker_and_device_lease() {
+        let pages = Watchers::default();
+        let page = pages.enter("owner", "device").unwrap();
+        let (sender, feed) = fixture("workspace");
+        let listeners = page.join("workspace", |_| feed).unwrap();
+        let now = Instant::now();
+        page.visibility(true, now).unwrap();
+        assert!(pages.foreground("owner", "device", now));
+        let task = tokio::spawn(async move {
+            let _owned = (page, listeners);
+            std::future::pending::<()>().await;
+        });
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        timeout(Duration::from_secs(1), sender.closed())
+            .await
+            .unwrap();
+        assert!(!pages.subscribed("owner", "workspace"));
+        assert!(!pages.foreground("owner", "device", now));
+        assert_eq!(pages.count("owner"), Ok(0));
+    }
+
+    #[tokio::test]
     async fn share_by_owner_and_workspace_until_last_page_exits() {
         let pages = Watchers::default();
         let first = pages.enter("one", "a").unwrap();

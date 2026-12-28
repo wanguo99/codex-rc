@@ -26,6 +26,7 @@ mod quota;
 mod scan;
 mod scope;
 pub(crate) mod search;
+mod timing;
 pub use scan::{ScanSource, scan};
 pub(crate) use scope::ThreadScope;
 
@@ -199,11 +200,21 @@ impl Drop for Attaching<'_> {
     }
 }
 
+const ATTACH_HISTORY: std::time::Duration = std::time::Duration::from_secs(2);
+
 pub async fn attach(l: &Live, id: &str, meta: &Value, guard: Guard) -> Api<()> {
-    attach_inner(l, id, meta, guard, false).await
+    attach_inner(l, id, meta, guard, None).await
 }
 
-async fn attach_inner(l: &Live, id: &str, meta: &Value, guard: Guard, automatic: bool) -> Api<()> {
+async fn attach_inner(
+    l: &Live,
+    id: &str,
+    meta: &Value,
+    guard: Guard,
+    scan_budget: Option<std::time::Duration>,
+) -> Api<()> {
+    let automatic = scan_budget.is_some();
+    let history_budget = scan_budget.unwrap_or(ATTACH_HISTORY).min(ATTACH_HISTORY);
     l.thread_scope.require(id)?;
     let attempt = {
         let mut book = l.book()?;
@@ -259,8 +270,14 @@ async fn attach_inner(l: &Live, id: &str, meta: &Value, guard: Guard, automatic:
         .filter(|v| !v.is_null())
         .map(Value::take);
     // Keep the nested history reader out of the scan and write futures.
-    let ((mut first, turns_sequence), reason) =
-        reads::observe(Box::pin(history::latest(l, id, initial))).await;
+    let ((mut first, turns_sequence), reason) = reads::observe(Box::pin(history::latest(
+        l,
+        id,
+        initial,
+        attempt,
+        history_budget,
+    )))
+    .await;
     if matches!(first, Err(NATIVE)) && turns_sequence.is_none() && refused(reason) {
         // No saved history is expected for a newly created idle thread.
         // Pending work or any previous turn makes that inference unsafe.
@@ -278,6 +295,11 @@ async fn attach_inner(l: &Live, id: &str, meta: &Value, guard: Guard, automatic:
         } else {
             return pending.refused(automatic);
         }
+    }
+    if let Ok(Some(snapshot)) = &mut first
+        && snapshot.inline
+    {
+        Box::pin(timing::fill(&pending, &mut snapshot.head)).await?;
     }
     let mut book = l.book()?;
     let t = book
