@@ -10,7 +10,7 @@
 
 三个构建目标共用 Linux、Windows 和 macOS 的 SSH 连接代码。本轮在 Linux 上构建和运行隔离测试。Windows 与 Apple Silicon 已用 0.0.5 工作台进行交叉编译，Apple 使用 Zig 补充链接，仍待官方 SDK 构建及两平台原生实机验收。此前 Mac 试用包的最低系统标记为 macOS 13.0。两端试用包均未做开发者签名或公证。此阶段没有桌面窗口、安装器、Intel Mac 构建和旧库接管。不要拿试用程序替换生产服务。
 
-**已知兼容性问题**　配合主线 `ee625a36` 的 0.0.5 工作台使用时，Rust 试用程序仍标记为 0.0.4。会话手动排序无法保存，返回 HTTP 405。设置面板保存返回 HTTP 422，即使只改主题也无法保存。参阅[P0 账号与操作](progress/backend-p0.md)、[P1 SSH 连接与恢复](progress/backend-p1.md)、[P2 会话与阅读](progress/backend-p2.md)和[早期主线增量](feature-inventory/updates/d2af81d9.md)。
+**已知兼容性问题**　配合主线 `ee625a36` 的 0.0.5 工作台使用时，Rust 试用程序仍标记为 0.0.4。[P5-03](progress/backend.md#p5-03) 的单目标和跨目标排序接口均返回 200，整组并发与浏览器回归仍待联验。设置面板保存返回 HTTP 422，即使只改主题也无法保存。参阅[P0 账号与操作](progress/backend-p0.md)、[P1 SSH 连接与恢复](progress/backend-p1.md)、[P2 会话与阅读](progress/backend-p2.md)和[早期主线增量](feature-inventory/updates/d2af81d9.md)。
 
 ## 首次启动
 
@@ -246,7 +246,7 @@ self_ssh_socket = "windows-default"
 | `partial` | 已有实现中仍待补齐的部分，如有尚未接通的参数会列出名称。 |
 | `websocket` | 仍未接通的 WebSocket 路径。独立终端入口已接通，默认关闭。 |
 
-主线的 94 条 HTTP v2 路径、114 个操作均已注册。P5-02 的清单含 1 个类型化占位、1 个明确拒绝、0 个登记为部分实现的操作。`PATCH /api/v2/session-order` 已通过单目标和跨目标隔离保存，原 405 记录见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
+主线的 94 条 HTTP v2 路径、114 个操作均已注册。P5-03 的清单含 1 个类型化占位、1 个明确拒绝、0 个登记为部分实现的操作。`PATCH /api/v2/session-order` 已通过单目标和跨目标隔离保存，原 405 记录见[排序专项](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
 
 工作区与成员查询仅返回当前用户的个人工作区和唯一所有者。平台管理员也不能列出其他工作区成员。写入前会在事务内复核角色、设备、工作区及登录签发时间。
 
@@ -262,7 +262,7 @@ Rust 可核验状态库内已激活的 Linux Socket 归属清单。登记时核�
 
 通过身份与对象检查后的占位响应带有 `X-RC-Stub: true`。账号、额度窗口、最近 90 个有效日桶和模型目录按当前连接读取。模型可按提供方选择，设置支持模型、推理强度和服务档位。权限和协作模式按原生能力及当前会话核验。删除诊断按账号核对派生和关联会话。无法证明归属或读取完整列表时隐藏标题，引用数显示未知。已登记为拒绝的写操作及无法安全给出空结果的查询返回 HTTP 422 和 `NOT_IMPLEMENTED`，并标记 `before_dispatch`，不会生成操作回执或调用原生写接口。工作台对 5xx 读取会按网络故障重试，因此这里使用明确的 4xx 响应。
 
-P5-01 支持通过 `PUT /api/v2/appearance` 保存 `sessionMenuActions` 和 `sessionMenuOrder`，省略时保留原值。完整面板的其他新增字段暂未支持。个人库升为 4，回退需要升级前完整状态。P5-02 可按设备投递 Web Push 和 Bark，固定 HTTPS 直连，不读取环境代理。已用合成消息验证签名、加密和响应判定，实际设备接收待验。
+P5-01 支持通过 `PUT /api/v2/appearance` 保存 `sessionMenuActions` 和 `sessionMenuOrder`，省略时保留原值。完整面板的其他新增字段暂未支持。P5-03 将个人库升到 5，补记已验证会话的勿扰归属。回退需要升级前完整状态。P5-02 可按设备投递 Web Push 和 Bark，固定 HTTPS 直连，不读取环境代理。已用合成消息验证签名、加密和响应判定，实际设备接收待验。
 
 `ssh_terminal_enabled` 默认关闭。开启后，明确请求可使用保存的 SSH 凭据单独认证并打开账号默认目录的临时终端。权限由目标系统账号决定。独立终端与 Codex 通道隔离，暂不支持持久实例和会话目录启动。
 
@@ -318,6 +318,15 @@ rust/target/debug/codex-rc --package-info
 
 `dev` 从当前工作树复制 Rust 源码和清单，前端使用当前提交的原版文件。容器断网，运行前端构建、Rust 格式检查、Clippy、单测与调试构建。只复用本工作树的 `rust/target` 编译缓存。需要核验已提交候选时，使用 `bash scripts/container-build-rust.sh build`，该入口不复用开发构建产物。两个入口均核对镜像里的 Cargo 与 npm 清单和锁文件摘要。依赖改变后须重新准备镜像。
 
+本轮已导出 `codex-rc-rust-builder-1.101.0-p5.tar.gz`，镜像 ID 为 `sha256:9972c2f76f80ba852e2500af519e2095a92c3c384acb5606a237b852cc31fff4`。归档与同名 `.sha256` 文件由开发者线下移交，原构建机存放在忽略目录 `.local/containers/`。P5-02 改动了 Cargo 依赖声明，旧版归档与当前锁文件不匹配。接收方可在归档目录执行以下命令。
+
+```bash
+set -eu
+echo '99819354312147963a53610556b0b65b90542a6c4a3e9be8cb59cb4040e6f470  codex-rc-rust-builder-1.101.0-p5.tar.gz' | sha256sum -c -
+docker load -i codex-rc-rust-builder-1.101.0-p5.tar.gz
+docker image inspect --format '{{.Id}}' codex-rc-rust-builder:1.101.0
+```
+
 首次制作镜像时，先准备基础镜像 `codex-rc-builder:local`，再在分支根目录执行以下命令。已有完整缓存可跳过第一行。
 
 ```bash
@@ -356,7 +365,7 @@ PYTHONPATH=backend:tests .venv/bin/python -B scripts/test-rust-server.py "$RC" -
 bash scripts/test-rust-native.sh "$RC"
 ```
 
-**当前冒烟结果**　原版接口检查在匿名提交空票据时中止，期望 401，Python 与 Rust 均先校验请求体并返回 422。原版整组仍未通过。独立双客户端和[双端差异验证](progress/backend-p0.md)另行记录。旧基线在排序接口中止的记录见[历史验证](feature-inventory/crosscheck.md#验证批次)。
+**已记录的冒烟差异**　[P4 同候选验收](progress/backend-p4.md)保留了原探针期望 403 实得 409、旧原生探针紧接 202 读取时实得 409 `TARGET_OFFLINE` 的结果。等待就绪后的双客户端测试另记。早期空票据验证见 [P0 报告](progress/backend-p0.md)。旧基线在排序接口中止的记录见[历史验证](feature-inventory/crosscheck.md#验证批次)。
 
 - `--browser` 从真实 HTTPS 页面登录，打开会话、人工处理请求并发送消息。`--native` 使用独立的 Codex 配置和前台 App Server 验证创建与断开。`--proxies` 在 Docker 内部网络验证双地址 HTTPS、主机指纹确认、两种代理命令、缺失探测、多账号隔离及目录选择。Windows 和 macOS 目标由 Linux 测试程序模拟。
 - `test-rust-native.sh` 在禁用外部网络的容器内运行官方 Linux CLI、两个客户端和本地合成模型，检查运行中会话接入、问答和审批重放、原终端联动、追加消息与手动恢复。需要时用 `CODEX_BIN` 指定 Linux x64 原生可执行文件。测试不挂载个人 Codex 目录，不使用真实模型账号。

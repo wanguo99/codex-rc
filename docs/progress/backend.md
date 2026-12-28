@@ -1,6 +1,110 @@
 # Rust 后端进度与专项验证
 
-[第 64 阶段开发交接](backend-handoff.md)列出当前进度、剩余 20 个子阶段和下一批的复核步骤。
+[第 65 阶段开发交接](backend-handoff.md)列出当前进度、剩余 19 个子阶段和下一批的复核步骤。
+
+<a id="p5-03"></a>
+## 2026-12-29 · P5-03 跨端冲突与终端认证
+
+实现 `fc100dc1`。复核 711–726。本批新增或复验 18 条记录。累计复核 726/942，已实现 712 项，部分实现 14 项，未进入批次 216 项，待收尾 230 项。
+
+原生账号检查前后均重验引用，等待后核对设备、授权、连接及修订。个人库只读连接关闭自动等待，只有 SQLite 返回的错误码恰为 5 时才让出中央库事务，分别等 50、200 毫秒后重试未提交的检查。避免重发目录请求和重复写入。H114 拒绝非对象及非连续排列。双端验证排队超时 429、等待中撤销设备 403、另一账号仍可读、持续锁定 503，修订不变。受限构造夹具验证 H074、H114 预检 409，补齐 F21-020 与 F21-022。
+
+Rust 个人库升到 5，按主体、目标、会话和原生账号记录已核验的勿扰归属。停服前再登记延后任务。中断恢复只清理原账号，保留同名会话、损坏记录和无归属的离线勿扰，单独更新偏好和外观修订。重启夹具核对只有序位的引用、菜单和原生消息计数。H016 基础设置同一修订两次并发保存得到 200 和 409，旧客户端更新宽度不清空菜单。
+
+通知展示再次检查前台和待办，点击已有提醒仍须当前设备和目标权限。离线解密、验签、撤权和票据淘汰通过。终端另建 SSH，历史通道继续使用。按原版算法核对命名空间，同账号换代及跨设备稳定，换线程或原生账号隔离。只使用合成 SSH，未连接外部推送服务。持久终端、真实设备接收及平台实机仍未验。
+
+Linux x64 断网调试构建 SHA-256 为 `aa0444bccf2fcd93d71ce1b4a5f891cd5fee562b684ef80b37c56e77f67fab2d`。首次全目标 Clippy 报测试模块位置及显式解引用错误，调整后格式、Clippy、下列 Rust 专项、受影响脚本 Ruff 及中央库结构检查均通过。Python 基准 92 项、前端 17 项、双端 7 组及允许列表专项通过。原版命令见下，隔离环境用 [P4 复现步骤](backend-p4.md#复现)中的 Bash 数组 `runner`、`DIST` 及临时目录。小批次没有执行大阶段全量验收。
+
+```bash
+set -eu
+export PYTHONPATH=backend:tests:scripts
+RC="$PWD/rust/target/debug/codex-rc"
+cargo fmt --manifest-path rust/Cargo.toml --check
+cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
+for test in cleanup preference personal runtime:: notifications ssh::terminal reads::budget; do
+  cargo test --manifest-path rust/Cargo.toml --locked "$test"
+done
+PYTHONPATH=backend .venv/bin/python -B scripts/export-rust-schema.py --check
+"${runner[@]}" .venv/bin/python -B -m unittest test_thread_cleanup test_catalog_controls test_notifications test_session_order test_preference_slots test_personal_sync test_terminal_status test_terminal_mux test_terminal
+(cd frontend && "${runner[@]}" node --test tests/notification-worker.mjs tests/workspace/session-menu.mjs tests/workspace/session-preferences.mjs)
+for test in preferences terminal preference_cleanup session_menus notifications management scopes; do
+  "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${test}.py" "$RC" --dist "$DIST"
+done
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+P5-02 的匿名中断出现在携带正文的写入被提前拒绝后。HTTP/1.1 对这类 401、403 和 413 显式关闭连接，防止客户端继续复用可能未读完的请求流。复测 16 轮共 1,824 个匿名请求未见偏差。保留原始失败，不据此推断所有传输异常已消除。同候选差异脚本退出 2，双方 `failures` 均为空。H114 匿名 401、单目标及跨目标 200。唯一 `knownGaps` 为 H016 完整设置 422。以下命令单独复现匿名循环，复用上方环境。
+
+```bash
+"${runner[@]}" .venv/bin/python -B - "$RC" <<'PY'
+import asyncio
+from collections import Counter
+from pathlib import Path
+import ssl
+import sys
+import tempfile
+
+import httpx
+
+from rust_diff import anonymous, free_port, private_environment, start_rust
+from rust_fixture import Fixture
+
+
+async def repeat():
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmp, private_environment(Path(tmp)):
+        root = Path(tmp)
+        host = Fixture(root / "left")
+        async with host.listen():
+            (root / "known_hosts").write_bytes((host.root / "known_hosts").read_bytes())
+        (root / "known_hosts").chmod(0o600)
+        port = free_port()
+        url = f"https://127.0.0.1:{port}"
+        with start_rust(root, port, Path(sys.argv[1])) as (_, cert, db):
+            async with httpx.AsyncClient(
+                base_url=url,
+                headers={"Origin": url, "Accept-Encoding": "identity"},
+                verify=ssl.create_default_context(cafile=str(cert)),
+                trust_env=False,
+                timeout=10,
+            ) as c:
+                r = Counter()
+                for _ in range(16):
+                    result = await anonymous(c, reference=False)
+                    r.update(result["deviations"].keys())
+                print(r)
+                assert not r
+
+
+asyncio.run(repeat())
+PY
+```
+
+受限构造测试仅在新的临时目录修改构造参数，默认二进制没有允许列表环境变量入口。Python 基准覆盖 0、100、101 项，正常 Rust 候选覆盖 0 项，独立构造版覆盖 100、101 项。以下命令需普通用户具有 Docker 权限，构造版不作交付。
+
+```bash
+mkdir "$work/rust"
+cp -r rust/src rust/Cargo.toml rust/Cargo.lock "$work/rust/"
+.venv/bin/python -B - "$work/rust/src/connections.rs" <<'PY'
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+s = p.read_text()
+key = "catalog::ThreadScope::new(Default::default())"
+assert s.count(key) == 1
+p.write_text(
+    s.replace(
+        key,
+        "catalog::ThreadScope::new(std::env::var(\"TEST_THREAD_SCOPE\").unwrap().split(',').map(str::to_owned).collect())",
+    )
+)
+PY
+docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges -v "$work/rust:/work/src/rust" -v "$PWD/frontend/dist:/work/src/frontend/dist:ro" -e CARGO_BUILD_JOBS=8 codex-rc-rust-builder:1.101.0 bash -euc "cd rust && cargo build --locked --quiet"
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_catalog_allowlist.py "$RC" --dist "$DIST" --scoped-fixture "$work/rust/target/debug/codex-rc" > "$work/scope.log" 2>&1 || { tail -22 "$work/scope.log"; exit 1; }
+grep 'PASS allowlist\|^Rust\|^Python' "$work/scope.log"
+```
+
+回退使用 `a773959a` 和升级前整套 Rust 状态副本，须同时恢复中央库、个人库、配置及密钥。旧程序拒绝个人库 5，禁止手改版本号。隔离验证覆盖旧 Rust 库升级及损坏拒绝，完整换包演练留待大阶段验收。
 
 <a id="p5-02"></a>
 ## 2026-12-28 · P5-02 个人库初始化与通知渠道

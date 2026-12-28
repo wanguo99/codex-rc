@@ -10,8 +10,8 @@
 - [FRP 与 Tailscale 远程访问指南](remote-access-guide.md)：官方下载安装、HTTPS、配置示例与连接验证。
 - [前后端并行开发交接](rust-parallel-handoff.md)说明两个开发工作树的分工、接口核对与联调。
 - [Rust 后端进度](progress/backend.md)按[统一清单](product-inventory/README.md)的 F 号查实现差距、迁移顺序、技术评审与专项验证。
-  隔离验收报告分为 [P0 账号与操作](progress/backend-p0.md)、[P1 SSH 连接与恢复](progress/backend-p1.md)和 [P2 会话、阅读与实时订阅](progress/backend-p2.md)。
-- [Rust 后端开发交接](progress/backend-handoff.md)记录第 46 阶段停止点、P3-01 接手步骤、27 项收尾及剩余 38 个子阶段。
+  隔离验收报告分为 [P0 账号与操作](progress/backend-p0.md)、[P1 SSH 连接与恢复](progress/backend-p1.md)、[P2 会话、阅读与实时订阅](progress/backend-p2.md)、[P3 会话操作与人工响应](progress/backend-p3.md)和 [P4 计划、目标与账号](progress/backend-p4.md)。
+- [Rust 后端开发交接](progress/backend-handoff.md)记录第 65 阶段 P5-03 交接点、P5-04 接手步骤、14 项部分实现和剩余 19 个阶段。
 - [Rust 命令行服务试用指南](rust-rc-server.md)介绍三平台构建、独立状态目录、本机 SSH、Mac 多账号和隔离验证。
 - [历史基线 · 主线全功能盘点与 Rust 对照](feature-inventory/README.md)仅供复验，包含[离线网页](feature-inventory/index.html)、[功能表](feature-inventory/features.csv)、[差距与依赖顺序](feature-inventory/gaps.md)、[代码核销](feature-inventory/coverage.md)和[验证边界](feature-inventory/crosscheck.md)。
 - [历史增量 · 主线 7fa96714 至 d2af81d9 的功能变化](feature-inventory/updates/d2af81d9.md)覆盖手机全屏菜单、跨账号排序、离线升级、Linux 0.0.5 发布和前版首页核验，附[逐文件审查](feature-inventory/updates/d2af81d9-files.csv)、[逐功能变化](feature-inventory/updates/d2af81d9-features.csv)与 [Rust 接口验证结果](feature-inventory/crosscheck.md#会话排序与原版接口回归)。
