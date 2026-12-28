@@ -331,6 +331,18 @@ impl Target {
     pub fn can_restore(&self) -> bool {
         self.recovery.policy != "disabled" && self.verified_credentials()
     }
+    // Retry operations and their timers advance within a round. The owner,
+    // SSH binding, credential versions and identity grant must stay fixed.
+    pub(crate) fn same_recovery_grant(&self, other: &Self) -> bool {
+        self.matches(other)
+            && self.password == other.password
+            && self.updated == other.updated
+            && self.recovery.revision == other.recovery.revision
+            && self.recovery.policy == other.recovery.policy
+            && self.recovery.password == other.recovery.password
+            && self.recovery.key_revision == other.recovery.key_revision
+            && self.recovery.digest == other.recovery.digest
+    }
     pub fn matches(&self, other: &Self) -> bool {
         self.same_binding(other)
             && self.revision == other.revision

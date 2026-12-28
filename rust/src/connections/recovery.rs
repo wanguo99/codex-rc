@@ -110,6 +110,7 @@ pub(super) async fn configure(
         Some((
             live.epoch.clone(),
             live.account.recovery_digest(&t.binding.id),
+            t,
         ))
     } else {
         None
@@ -125,9 +126,12 @@ pub(super) async fn configure(
     if form.expected_revision != t.recovery.revision || epoch != form.connection_epoch.as_ref() {
         return Err(CHANGED);
     }
-    if let Some((original, digest)) = &proof {
+    if let Some((epoch, digest, original)) = &proof {
         t.binding.check(&app.cfg, &user.id)?;
-        if live.as_ref().is_none_or(|l| l.epoch != *original) {
+        if live.as_ref().is_none_or(|l| l.epoch != *epoch)
+            || t.operation != original.operation
+            || !t.same_recovery_grant(original)
+        {
             return Err(CHANGED);
         }
         if !t.saved_revision().is_some_and(|s| s.matches(&t.recovery))

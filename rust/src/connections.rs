@@ -1107,6 +1107,11 @@ async fn recover(
         return Ok(());
     }
     let mut latest = original.operation.clone();
+    let mut latest_error = if restart {
+        original.error.clone()
+    } else {
+        Some(attempts::error_code(rpc::LOST).to_owned())
+    };
     let generation = original.recovery.generation.clone().unwrap_or_else(id);
     let mut resume = restart;
     loop {
@@ -1118,16 +1123,10 @@ async fn recover(
         // manual commit must either cancel this wait or precede this read.
         let registration = app.hub.submissions.lock().await;
         let t = targets::get(&app, &user, &original.id).await?;
-        if !t.matches(&original)
-            || t.password != original.password
-            || t.updated != original.updated
-            || t.recovery.revision != original.recovery.revision
-            || t.recovery.policy != original.recovery.policy
-            || t.recovery.password != original.recovery.password
-            || t.recovery.key_revision != original.recovery.key_revision
-            || t.recovery.digest != original.recovery.digest
+        if !t.same_recovery_grant(&original)
             || t.recovery.operation != original.recovery.operation
             || t.operation != latest
+            || t.error != latest_error
             || t.manually_offline()
             || app.hub.current(&t)?.is_some()
         {
@@ -1165,22 +1164,16 @@ async fn recover(
         }
         let user = active_owner(&app, &t, &device).await?;
         let current = targets::get(&app, &user, &t.id).await?;
-        if !t.matches(&current)
+        if !t.same_recovery_grant(&current)
             || t.operation != current.operation
             || t.error != current.error
-            || t.password != current.password
-            || t.updated != current.updated
-            || t.recovery.revision != current.recovery.revision
-            || t.recovery.password != current.recovery.password
-            || t.recovery.key_revision != current.recovery.key_revision
             || t.recovery.operation != current.recovery.operation
-            || t.recovery.digest != current.recovery.digest
-            || t.recovery.policy != current.recovery.policy
             || app.hub.current(&current)?.is_some()
             || (extended && current.recovery.generation.as_ref() != Some(&generation))
         {
             return Ok(());
         }
+        current.binding.check(&app.cfg, &user.id)?;
         let mut proof = Input::restore(&app, &user, &current).await?;
         proof.op.insert_str(0, "recovery-");
         let op = proof.op.clone();
@@ -1211,6 +1204,7 @@ async fn recover(
             Err(_) if stopped.is_cancelled() => return Ok(()),
             Err(e) if transient(e) => {
                 latest = Some(op);
+                latest_error = Some(attempts::error_code(e).to_owned());
                 app.hub
                     .error(&t.id, latest.as_deref(), attempts::error_code(e));
             }
