@@ -1,12 +1,50 @@
 # Rust 后端进度与专项验证
 
+<a id="p2-03"></a>
+## 2026-12-28 · P2-03 活跃优先与阅读起点
+
+`d9ba707` 对应 305–316，本批 10 项已实现，F14-013、014 部分实现。另复核 F23-044，F23-045 从部分实现转为已实现。累计复核 316 项，293 项已实现、23 项部分实现，942 项尚余 649 项。回退点 `73145dd`，需同时恢复原程序和与其配套的私有状态快照。
+
+- 两端验证阻塞历史仍可先读活跃目录，首读 30 条后再读 7 条。按 1、100、0、101 核对页长边界。末条未回前不发布新扫描，单条错 ID 仅隔离该行，健康行可继续操作。20 秒整次超时、30 秒无新扫描及 30 秒旧关联到期分别实测，故障重试不续期。控制面和诊断按当前连接代次返回状态，已接入会话明确恢复时只确认一次。
+- 初次发现后仅工作台订阅驱动周期及事件扫描。订阅按所有者与工作区共享，可见租约按设备及标签页独立维护。两个页面接收勿扰集合变更时只发送修订，另一所有者收不到。原版 Chromium 验证前台续报及隐藏。推送消费及 H016 完整布局留 P5，菜单次序提交 Python 成功、Rust 422。P2-02 慢写测试的阻塞和实际计时方式已据单测校正。
+- 摘要使用已锁定的 blake2 依赖记录助手版本。验证标题、最近聊天、工具排除及用户续发后助手版本。已附加会话开放串行消息，双设备 10 个场景覆盖跟随、完成后再启动、模式切换、中途外部任务、错误设备、未知结果、同 ID、4 个名额、10 秒上限及其他会话独立发送。排队时不写回执，接续时不改原始指纹。
+- 在线和未加载历史、读取标记等 10 组通过。未加载历史仅复核原生索引，同一会话移除拒绝旧响应，其他会话移除不再引发误拒。每个连接仅保存最近 1024 次移除，超过窗口按范围失效处理。关闭同步保留原标记，个人库删除记录阻断读取和保存。归档标记接口 Python 成功、Rust 422，P2-04 继续处理。
+- Rust 个人库新增删除标记和版本 1。隔离核验原 Rust 版本 0 只在启动时升级，旧标记保留，`--check` 不写。丢表、超前版本、额外表及 Python 个人库拒绝。仅有合成库证据，未导入 Python 数据。旧程序不支持新版个人库。
+- 早期设备切换专项假设没有工作台时仍扫描，未等到阻塞。改用已认证的活动工作台，保持扫描阻塞时让最后设备到期，双端均按期关闭。另测账号变更及时退役。Linux x64 格式、Clippy、195 个 Rust 单测和构建、Ruff、20 个迁移工具测试、schema、128 个 Python 用例、原版前端 162 项、双设备回执探针 6 项、三项身份检查通过。断网原生双客户端 19 个 HTTP 操作通过。配对只余 H016 和 H114。Windows x64 与 Zig 辅助 Apple Silicon 主程序和测试交叉构建通过，两平台实机和官方 Apple SDK 仍缺。下一批 P2-04 验证退避降级、目录交叉核实、归档和历史首屏。
+
+复现沿用 P1-03 的私有目录、`runner`、`RC` 和 `DIST`。
+
+```bash
+export PYTHONPATH=backend:tests
+.venv/bin/python -B -m unittest test_catalog_queries test_commercial_runtime_events test_commercial_runtime_scan test_personal_sync test_sessions test_thread_cleanup
+for t in reading_position serial_messages catalog_allowlist catalog_admission workspace_frames workspace_events device_switch control diagnostics shared_reads history_channel intent final_guard limits admission installed storage_faults online read_samples late receipt_races notice shutdown account_transition bindings connection_retire connection_status; do
+    "${runner[@]}" .venv/bin/python -B "scripts/test_rust_${t}.py" "$RC" --dist "$DIST" || exit 1
+done
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_active_catalog.py "$RC" --dist "$DIST" --diagnostics
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case visibility --case mutes --case browser
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_startup.py "$RC"
+.venv/bin/python -B -m unittest test_device_commands
+(cd frontend && node --test --test-concurrency=3 tests/commercial-ui/domain.test.mjs tests/workspace/{catalog-availability,plan-mode,shared-preferences,task-progress,reading}.mjs)
+"${runner[@]}" .venv/bin/python -B scripts/probe-browser-receipts.py
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_transport_start.py "$RC" --dist "$DIST" --case retire
+bash scripts/test-rust-native-clients.sh "$RC"
+"${runner[@]}" .venv/bin/python -B scripts/rust_diff.py "$RC" --dist "$DIST"
+```
+
+以下为已登记差异的单独复现，当前 Rust 会在各自的首个缺失字段或归档操作处失败。
+
+```bash
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_workspace_presence.py "$RC" --dist "$DIST" --case layouts
+"${runner[@]}" .venv/bin/python -B scripts/test_rust_reading_position.py "$RC" --dist "$DIST" --case archived
+```
+
 <a id="p2-02"></a>
 ## 2026-12-28 · P2-02 允许列表与事件恢复
 
 `f699b5e` 对应 298–304。本批 5 项已实现，F09-078、082 部分实现。累计复核 304 项，282 项已实现，22 项部分实现，942 项尚余 660 项。回退点为 `0ca90e2`。
 
 - 沿用主线构造时提供允许集合的方式，正式服务默认空集。已加载目录、精确搜索、会话读取、恢复与偏好均受同一范围限制。空集使用普通程序，100 和 101 项用独立构造夹具验证，超过原生上限仍由本地裁剪。夹具不加入产品设置或正式候选。
-- 同用户同工作区共享版本汇总，每个页面独立重新授权、订阅和发送。双端实测突发合并、暂停一个接收方、两页同步待办解决、断流重建正文、不重放恢复或写入、离线清理和第三方空版本。慢写超时以模拟时钟单测验证，没有据此推断系统套接字缓冲区耗尽。临时程序区分升级前显式提示后关闭与普通重启仅 1012。
+- 同用户同工作区共享版本汇总，每个页面独立重新授权、订阅和发送。双端实测突发合并、暂停一个接收方、两页同步待办解决、断流重建正文、不重放恢复或写入、离线清理和第三方空版本。慢写以阻塞发送和 30 毫秒真实超时单测验证，没有据此推断系统套接字缓冲区耗尽。临时程序区分升级前显式提示后关闭与普通重启仅 1012。
 - 原版 Chromium 分别保留手机和桌面显示方式。Python 按筛选提交、反向同步和刷新成功，Rust H114 仍为 405，真实请求回退。额外模拟成功仅核对前端分组。H016 完整外观和 H114 是配对中仅有的差距，P5 补齐。
 - Linux x64 格式、Clippy、181 个 Rust 单测、构建、schema、Ruff、20 个迁移工具测试、49 个 Python 测试、三项身份检查、27 项原版前端测试和断网双原生客户端 19 个 HTTP 操作通过。Windows x64、Zig 辅助 Apple Silicon 主程序与测试交叉构建通过，官方 Apple SDK 及两平台实机仍缺。下一批 P2-03 按活跃优先、可见页面和阅读位置核验。
 

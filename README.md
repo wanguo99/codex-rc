@@ -10,7 +10,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 正式版服务部署使用 Linux x64 单文件，源码用于开发和构建。旧版 Windows 服务端构建已停用，Linux 服务仍可通过 SSH 接入 [Windows 目标](docs/getting-started.md#windows-原生目标)。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [旧版桌面控制台记录](docs/windows-desktop.md)
 
-本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。请使用独立新目录和测试账号。Linux 隔离验收已覆盖[账号注册、找回、设备撤销和操作回执](docs/progress/backend-p0.md)，以及 [SSH 环境授权、专用密钥轮换和断线恢复](docs/progress/backend-p1.md)。Windows 和 macOS 仍待实机验收。
+本分支另提供 [Rust 命令行试用版](docs/rust-rc-server.md)，面向 Linux x64、Windows x64 和 Apple Silicon Mac，直接使用主线 Web 工作台。请使用独立新目录和测试账号。Linux 隔离验收已覆盖[账号注册、找回、设备撤销和操作回执](docs/progress/backend-p0.md)、[SSH 环境授权、专用密钥轮换和断线恢复](docs/progress/backend-p1.md)。正在验证[工作台会话与阅读](docs/rust-rc-server.md#工作台会话与阅读)。试用旧 Rust 数据前请备份完整专属目录，个人库升级后旧程序无法直接打开。Windows 和 macOS 仍待实机验收。
 
 **试用限制**　Rust 程序仍标为 0.0.4，内嵌主线 0.0.5 工作台。会话手动排序无法保存（HTTP 405），设置面板只改主题也会收到 HTTP 422。参阅[最新组合验证](docs/progress/backend.md#paired)和[待实现接口](docs/rust-rc-server.md#pending-api)。[历史功能清单](docs/feature-inventory/README.md)与[跨项目方案对照](docs/feature-inventory/comparison/README.md)提供逐项依据，也可下载[单文件网页](docs/feature-inventory/index.html)离线筛选。
 
