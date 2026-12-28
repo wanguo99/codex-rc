@@ -11,7 +11,7 @@ import {
   markRaw,
 } from 'vue'
 import InteractionPanel from './InteractionPanel.vue'
-import { revealInteractionOption } from './interactionFocus'
+import { restoreControl, revealInteractionOption } from './interactionFocus'
 import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
@@ -185,17 +185,18 @@ function restoreFocus(key: string) {
   const origin = origins.get(key)
   origins.delete(key)
   if (!panels.get(key)?.element?.contains(document.activeElement)) return
-  void nextTick(() => {
-    if (document.activeElement !== document.body || stack.value?.closest('[inert]')) return
+  // Callers capture the origin before they enqueue the removal render.
+  void nextTick(async () => {
+    await nextTick()
     const entry = front.value
     const next = entry && entry.key !== key ? panels.get(entry.key) : null
-    if (next?.element && entry) {
-      if (origin) origins.set(entry.key, origin)
-      next.element.focus({ preventScroll: true })
+    if (origin && next && entry) origins.set(entry.key, origin)
+    if (document.activeElement !== document.body || stack.value?.closest('[inert]')) return
+    if (next?.element) {
+      next.focusPreview(true)
       return
     }
-    if (origin?.isConnected && origin.getClientRects().length && !origin.closest('[inert]'))
-      origin.focus({ preventScroll: true })
+    restoreControl(origin)
   })
 }
 function bringForward(entry: Entry) {
@@ -206,7 +207,7 @@ function bringForward(entry: Entry) {
   frontKey.value = entry.key
   void nextTick(() => {
     if (front.value?.key === entry.key && !stack.value?.closest('[inert]'))
-      panels.get(entry.key)?.element?.focus({ preventScroll: true })
+      panels.get(entry.key)?.focusPreview(true)
   })
 }
 function focusManual() {

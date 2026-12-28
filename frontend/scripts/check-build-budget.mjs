@@ -62,7 +62,8 @@ const html = (await stat(join(root, 'index.html'))).size
 // Allow 3 kB for the slider in each aggregate that includes it.
 const sliderAllowance = 3000
 // Per-session popup exceptions, management and notification filtering.
-const routingAllowance = 2500 + 1500 // Includes the swipe shortcut and mute indicator.
+// Swipe shortcut, mute indicator and approval focus after verification or modal changes.
+const routingAllowance = 2500 + 1500 + 500
 // Isolate the mode/clock row and the on-demand proposal/goal dialogs. Count
 // both initial chunks together against the existing compressed workspace cap.
 const composerAllowance = 8_000

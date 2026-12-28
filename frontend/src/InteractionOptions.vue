@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick } from 'vue'
-import { revealInteractionOption } from './interactionFocus'
+import { focusControl, revealInteractionOption } from './interactionFocus'
 const props = defineProps<{
   options: { value: string; label: string; description?: string }[]
   label: string
@@ -43,7 +43,7 @@ function keyboard(event: KeyboardEvent) {
           : props.options.length - 1
         : (index.value + direction + props.options.length) % props.options.length
     active.value = props.options[next].value
-    buttons[next]?.focus({ preventScroll: true })
+    focusControl(buttons[next])
   } else if (activate) {
     event.preventDefault()
     event.stopPropagation()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { focusPendingAction } from './interactionFocus'
+import { focusApproval, focusControl, focusPendingAction, restoreControl } from './interactionFocus'
 import { interactionTone } from './interactionTone'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
 import { interactionIssue, questionSummary } from './interactionWindows'
@@ -28,6 +28,7 @@ const emit = defineEmits<{
 }>()
 const element = ref<HTMLElement | null>(null)
 const banner = ref<HTMLButtonElement | null>(null)
+const accept = ref<HTMLButtonElement | null>(null)
 const expanded = ref(false)
 const detailsRequested = ref(false)
 const contentId = useId()
@@ -93,29 +94,21 @@ async function expand(focus = true) {
   expanded.value = true
   await nextTick()
   if (focus && element.value) {
-    element.value.focus({ preventScroll: true })
+    focusControl(element.value)
     focusPendingAction(element.value, false)
   }
 }
 async function expandDetails() {
   detailsRequested.value = true
   await expand(false)
-  element.value
-    ?.querySelector<HTMLElement>('.request-approval-details summary')
-    ?.focus({ preventScroll: true })
+  focusControl(element.value?.querySelector<HTMLElement>('.request-approval-details summary'))
 }
 async function collapse(restore = true) {
   detailsRequested.value = false
   expanded.value = false
   if (!restore) return
   await nextTick()
-  if (
-    previousOutside?.isConnected &&
-    previousOutside.getClientRects().length &&
-    !previousOutside.closest('[inert]')
-  )
-    previousOutside.focus({ preventScroll: true })
-  else banner.value?.focus({ preventScroll: true })
+  restoreControl(previousOutside, banner.value)
 }
 function focusOutside(event: FocusEvent) {
   if (!props.dock || !expanded.value || !(event.target instanceof HTMLElement)) return
@@ -125,9 +118,17 @@ function focusOutside(event: FocusEvent) {
   )
     void collapse(false)
 }
-function focusPreview() {
-  const target = banner.value ?? element.value
-  target?.focus({ preventScroll: true })
+let cancelFocus: (() => void) | undefined
+function focusAccept() {
+  cancelFocus?.()
+  const button = accept.value
+  cancelFocus = button && !button.disabled ? focusApproval(button) : undefined
+  return !!cancelFocus
+}
+function focusPreview(container = false) {
+  if (focusAccept()) return
+  const target = container ? element.value : (banner.value ?? element.value)
+  focusControl(target)
 }
 // In a list of inline requests, the cards above the open one can wrap on
 // rotation. Align only the last opened card, without scrolling the page.
@@ -155,19 +156,11 @@ function followInlineReview(event: Event) {
 onMounted(() => {
   if (!props.dock) return
   document.addEventListener('focusin', focusOutside)
-  const active = document.activeElement
-  if (
-    !document.hidden &&
-    (active === document.body ||
-      (active instanceof HTMLTextAreaElement &&
-        active.matches('.composer-editor textarea:not([data-composing])') &&
-        !active.value))
-  )
-    element.value
-      ?.querySelector<HTMLElement>('.interaction-banner-buttons .primary:enabled')
-      ?.focus({ preventScroll: true })
+  // An approval can be waiting for its predecessor's receipt or for verification.
+  watch(() => canQuickAccept.value && !quickDisabled.value, focusAccept, { immediate: true, flush: 'post' })
 })
 onBeforeUnmount(() => {
+  cancelFocus?.()
   inlineObserver?.disconnect()
   document.removeEventListener('focusin', focusOutside)
 })
@@ -265,6 +258,7 @@ defineExpose({ element, focusPreview })
           </button>
           <button
             v-if="hasAccept"
+            ref="accept"
             type="button"
             class="primary"
             :disabled="quickDisabled || !canQuickAccept"
